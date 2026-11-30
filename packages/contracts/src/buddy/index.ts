@@ -542,8 +542,26 @@ export const buddyAskArgumentsSchema = z
   });
 
 /** The poses a pet shows. Each pack maps every pose onto one of its own animations. `sleeping` is the pose the idle
- *  timer puts the pet in; no mood shows it. */
-export const BUDDY_POSES = ["idle", "working", "thinking", "cheering", "proud", "hurt", "sulking", "sleeping"] as const;
+ *  timer puts the pet in; no mood shows it. `eating` and `running` play only while the Den answers a treat or play, and
+ *  the facing poses only while the pet wanders its room: a pack with no side-facing rows holds its nearest. */
+export const BUDDY_POSES = [
+  "idle",
+  "working",
+  "thinking",
+  "cheering",
+  "proud",
+  "hurt",
+  "sulking",
+  "sleeping",
+  "eating",
+  "running",
+  "walking-left",
+  "walking-right",
+  "running-left",
+  "running-right",
+  "sitting-left",
+  "sitting-right",
+] as const;
 export type BuddyPose = (typeof BUDDY_POSES)[number];
 
 /** The moods a host event can set. `content` is where every mood settles. */
@@ -570,7 +588,8 @@ type BuddyOwnSheetRow = (typeof BUDDY_OWN_SHEET_ROWS)[number];
 /** The `codex-pet-v1` grid a made-your-own sheet is drawn to. */
 export const BUDDY_OWN_SHEET_GRID = { columns: 8, rows: BUDDY_OWN_SHEET_ROWS.length, cellWidth: 192, cellHeight: 208 } as const;
 
-/** Each pose's row on a made-your-own sheet. The `codex-pet-v1` grid has no sleeping row, so a sleeping pet holds `idle`. */
+/** Each pose's row on a made-your-own sheet. The `codex-pet-v1` grid has no sleeping or eating row, so those poses hold
+ *  `idle`. */
 export const BUDDY_OWN_SHEET_POSES = {
   idle: "idle",
   working: "running",
@@ -580,6 +599,14 @@ export const BUDDY_OWN_SHEET_POSES = {
   hurt: "failed",
   sulking: "review",
   sleeping: "idle",
+  eating: "idle",
+  running: "running",
+  "walking-left": "running-left",
+  "walking-right": "running-right",
+  "running-left": "running-left",
+  "running-right": "running-right",
+  "sitting-left": "waiting",
+  "sitting-right": "waiting",
 } as const satisfies Record<BuddyPose, BuddyOwnSheetRow>;
 
 interface PetCreature {
@@ -628,6 +655,14 @@ const COZY_POSES = {
   hurt: "hurt-down",
   sulking: "angry-down",
   sleeping: "sleep-down",
+  eating: "eat-down",
+  running: "run-down",
+  "walking-left": "walk-left",
+  "walking-right": "walk-right",
+  "running-left": "run-left",
+  "running-right": "run-right",
+  "sitting-left": "sit-left",
+  "sitting-right": "sit-right",
 } as const satisfies Record<BuddyPose, string>;
 
 // The two atlases (one per frame size) come from the pack's own `animals.json` through `pnpm buddy:pet-pack`.
@@ -668,17 +703,51 @@ interface PulsarCreature extends PetCreature {
 }
 
 /** UNVERIFIED: the creature, variant and animation ids come from the pack's store page, not its atlas JSON, and the
- *  pack's files are not bundled. A pose with no known animation (`sleeping`) holds `idle`. */
+ *  pack's files are not bundled. A pose with no known animation (`sleeping`, `eating`) holds `idle`. */
 const PULSAR_PACK = {
   license: "CC0-1.0",
   creatures: {
     "spirit-fox": {
       variants: ["spirit", "ember", "shadow", "gold"],
-      poses: { idle: "idle", working: "run", thinking: "walk", cheering: "jump", proud: "foxfire", hurt: "hurt", sulking: "pounce", sleeping: "idle" },
+      poses: {
+        idle: "idle",
+        working: "run",
+        thinking: "walk",
+        cheering: "jump",
+        proud: "foxfire",
+        hurt: "hurt",
+        sulking: "pounce",
+        sleeping: "idle",
+        eating: "idle",
+        running: "run",
+        "walking-left": "run",
+        "walking-right": "run",
+        "running-left": "run",
+        "running-right": "run",
+        "sitting-left": "idle",
+        "sitting-right": "idle",
+      },
     },
     "emberwing-dragon": {
       variants: ["ember", "frost", "venom", "void"],
-      poses: { idle: "idle", working: "fly", thinking: "walk", cheering: "roar", proud: "fire-breath", hurt: "hurt", sulking: "bite", sleeping: "idle" },
+      poses: {
+        idle: "idle",
+        working: "fly",
+        thinking: "walk",
+        cheering: "roar",
+        proud: "fire-breath",
+        hurt: "hurt",
+        sulking: "bite",
+        sleeping: "idle",
+        eating: "idle",
+        running: "fly",
+        "walking-left": "fly",
+        "walking-right": "fly",
+        "running-left": "fly",
+        "running-right": "fly",
+        "sitting-left": "idle",
+        "sitting-right": "idle",
+      },
     },
     "rune-golem": {
       variants: ["crystal", "magma", "frost", "void"],
@@ -691,6 +760,14 @@ const PULSAR_PACK = {
         hurt: "hurt",
         sulking: "punch",
         sleeping: "idle",
+        eating: "idle",
+        running: "walk",
+        "walking-left": "walk",
+        "walking-right": "walk",
+        "running-left": "walk",
+        "running-right": "walk",
+        "sitting-left": "idle",
+        "sitting-right": "idle",
       },
     },
     "abyss-jelly": {
@@ -704,6 +781,14 @@ const PULSAR_PACK = {
         hurt: "hurt",
         sulking: "idle",
         sleeping: "idle",
+        eating: "idle",
+        running: "swim",
+        "walking-left": "swim",
+        "walking-right": "swim",
+        "running-left": "swim",
+        "running-right": "swim",
+        "sitting-left": "idle",
+        "sitting-right": "idle",
       },
     },
   },
@@ -856,6 +941,26 @@ export const BUDDY_EVENT_DEFS = {
   "memory-kept": { mood: "content", stat: "warmth", xp: 3 },
 } as const satisfies Record<BuddyEvent, { readonly mood: BuddyMood; readonly stat: BuddyStat | null; readonly xp: number }>;
 
+/** The foods the Den offers. Each familiar has one favourite among them, which the Den never names; feeding it draws
+ *  `fed-favourite`, and every other food the plain `fed`. */
+export const BUDDY_FOODS = ["cupcake", "mushrooms", "tea"] as const;
+export type BuddyFood = (typeof BUDDY_FOODS)[number];
+
+/** The food a pet likes best: a fixed pick its creature makes (its sheet, for a pet the user drew), so every fox loves
+ *  the same food and a familiar's favourite moves only when its pet does. */
+export function buddyFavouriteFood(pet: BuddyPet): BuddyFood {
+  const kind = pet.pack === BUDDY_OWN_PET_PACK ? pet.sheetAssetId : `${pet.pack}/${pet.creature}`;
+  let sum = 0;
+  for (const unit of kind) {
+    sum += unit.codePointAt(0) ?? 0;
+  }
+  return BUDDY_FOODS[sum % BUDDY_FOODS.length] ?? BUDDY_FOODS[0];
+}
+
+/** What a treat names: the food the user served. */
+export const buddyFeedInputSchema = z.strictObject({ food: z.enum(BUDDY_FOODS) });
+export type BuddyFeedInput = z.infer<typeof buddyFeedInputSchema>;
+
 /** Where a reaction line came from: a host pool, or the buddy's own model writing in its voice. */
 export const BUDDY_REACTION_SOURCES = ["pool", "model"] as const;
 export type BuddyReactionSource = (typeof BUDDY_REACTION_SOURCES)[number];
@@ -978,6 +1083,8 @@ export interface BuddyGreeting {
   readonly proposalsWaiting: number;
   /** The build waiting at its limit, or `null`. */
   readonly stopped: BuddyLimitStop | null;
+  /** What the familiar did while the user was away, told on a return past the idle timer; `null` on a quick return. */
+  readonly story: string | null;
 }
 
 export const buddyGreetingSchema = z.strictObject({
@@ -985,6 +1092,7 @@ export const buddyGreetingSchema = z.strictObject({
   endedSince: z.array(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), outcome: z.enum(BUDDY_BUILD_OUTCOMES), endedAt: z.int() })).readonly(),
   proposalsWaiting: z.int().nonnegative(),
   stopped: limitStopSchema.nullable(),
+  story: z.string().min(1).nullable(),
 }) satisfies z.ZodType<BuddyGreeting>;
 
 /** What one memory is about: its user, a preference they hold, a decision they made, or a project of theirs. */

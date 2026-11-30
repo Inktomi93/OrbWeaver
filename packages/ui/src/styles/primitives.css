@@ -1166,6 +1166,10 @@
   [data-slot="pixel-scene-slot"][data-rest="top"] {
     align-items: flex-start;
   }
+  /* A gliding slot walks to its new place at a steady pace; the reduced-motion floor removes the transition. */
+  [data-slot="pixel-scene-slot"][data-glide] {
+    transition: inset-inline-start var(--motion-glide) linear;
+  }
   [data-slot="pixel-scene-slot"] > * {
     translate: calc(var(--orb-slot-shift-x, 0) * var(--pixel-unit)) 0;
   }

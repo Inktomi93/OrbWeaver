@@ -15,6 +15,7 @@
 
 import { spawn } from "node:child_process";
 import {
+  BUDDY_FOODS,
   BUDDY_MEMORY_TEXT_MAX,
   BUDDY_OWN_PET_PACK,
   BUDDY_PET_DEFAULT,
@@ -1085,7 +1086,7 @@ async function livedIn(
   await hatched(root, caller);
   await caller.buddy.setGrants({ actions: DRAFT_GRANTS });
   await caller.buddy.setMemoryOn({ on: true });
-  await caller.buddy.feed();
+  await caller.buddy.feed({ food: BUDDY_FOODS[0] });
   await caller.buddy.chat({ text: "Hello." });
   const written = await root.services.buddy.writeDraft({ principal: await root.principalFor(root.ownerId), kind: "settings", value: ENTER_SENDS_OFF });
   expect(written).toMatchObject({ kind: "stored" });

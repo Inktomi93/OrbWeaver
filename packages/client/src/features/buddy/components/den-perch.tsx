@@ -1,6 +1,7 @@
-// The buddy's corner of the Den, drawn as a cozy pixel game screen: the pet in its room with the husk of its cocoon and a
-// mood emote, a dialogue box with its portrait, name plate and line (its newest reaction, else its mood's line), its line
-// history, and a stat panel with its build state, bond, stats and the session's context. It shows with or without a
+// The buddy's corner of the Den, drawn as a cozy pixel game screen: the pet in its room with the husk of its cocoon, its
+// toy, the food last served and a mood emote, a dialogue box with its portrait, name plate and line (its newest reaction,
+// else its mood's line; never a reaction while the session's model is at work), its line history, its care (treat, play,
+// mute), and a stat panel with its build state, bond, stats and the session's context. It shows with or without a
 // session; the session parts wait for one. On a phone it is one strip, the name, bond and personality beside the narrow
 // perch, and the stats move to the settings view. All of it is the companion as the server works it out
 // (`buddy.companion`); the room reads no prose. Every picture is decoration beside text that says the same thing, except
@@ -10,7 +11,6 @@ import type { BuddyPose } from "@orb/contracts/buddy";
 import { BUDDY_STATS } from "@orb/contracts/buddy";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Avatar } from "@orb/ui/avatar";
-import { Button } from "@orb/ui/button";
 import { Card } from "@orb/ui/card";
 import { COZY_PIXEL_ART } from "@orb/ui/cozy-pixel";
 import { Grid, Row, Stack } from "@orb/ui/layout";
@@ -23,17 +23,15 @@ import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
 import { StatusChip } from "#components";
 import type { Trpc } from "#data";
-import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { rethrowUnlessTrpcFailure } from "#lib";
+import { useSuspenseQuery, useTRPC } from "#data";
 import { useMobileViewport } from "#state";
-import { useFeedBuddy } from "../hooks/use-buddy-mutations.ts";
+import { useDenPetMotion } from "../hooks/use-den-quirks.ts";
 import { ownSheetAssetId, useOwnSheetPack } from "../hooks/use-own-sheet-pack.ts";
 import {
   BUDDY_AVATAR_LABEL,
   DEN_BOND_LABEL,
   DEN_CONTEXT_LABEL,
   DEN_DEFAULT_PET_NAME,
-  DEN_FEED_ACTION,
   DEN_STATS_NAME,
   denBondReadout,
   denContextReadout,
@@ -43,17 +41,19 @@ import type { BuildState } from "../lib/den-model.ts";
 import {
   BUILD_STATE_VOCABULARY,
   DEN_BOND_TIER_LABELS,
+  DEN_FOOD_ART,
   DEN_MOOD_EMOTE,
   DEN_MOOD_LINES,
   DEN_STAT_LABELS,
+  DEN_STREAMING_STATES,
   denBondProgress,
   denMood,
-  denPose,
   denStatScale,
 } from "../lib/den-model.ts";
 import type { DenPetLook } from "../lib/den-pet.ts";
 import { denPetLook } from "../lib/den-pet.ts";
 import { denRoomFor } from "../lib/den-rooms.ts";
+import { DenCareActions } from "./den-care.tsx";
 import { DenChangePet } from "./den-change-pet.tsx";
 import { DenCocoon } from "./den-cocoon.tsx";
 import { DenReactions } from "./den-reactions.tsx";
@@ -166,28 +166,33 @@ function SessionContext({ sessionId }: { readonly sessionId: BuddyBranchId }): R
 export function DenPerch({ session, greeting }: DenPerchProps): ReactElement {
   const trpc = useTRPC();
   const phone = useMobileViewport();
-  const feed = useFeedBuddy({ trpc, invalidation: useInvalidation() });
   const companion = useCompanion();
+  const motion = useDenPetMotion(companion, session?.state ?? "idle");
   const { data: settings } = useSuspenseQuery(trpc.settings.getUserSettings.queryOptions());
   const arrival = useHatchArrival();
   const mood = denMood(companion);
   const look = denPetLook(companion.pet, useOwnSheetPack(ownSheetAssetId(companion.pet)));
   const name = companion.name ?? DEN_DEFAULT_PET_NAME;
   const bond = denBondProgress(companion.bond);
-  // The welcome back speaks first, then the familiar's newest reaction while it is awake, then its mood's own line.
-  const reaction = companion.asleep ? null : companion.reaction;
+  // The welcome back speaks first, then the familiar's newest reaction while it is awake and its session's model is not at
+  // work, then its mood's own line.
+  const streaming = session !== null && DEN_STREAMING_STATES.has(session.state);
+  const reaction = companion.asleep || streaming ? null : companion.reaction;
   const line = greeting === "" ? (reaction?.line ?? DEN_MOOD_LINES[mood]) : greeting;
   const room = (
     <DenRoom
       room={denRoomFor(settings.config.buddy.denRoom, companion.stats)}
       asleep={companion.asleep}
       view={phone ? "perch" : "room"}
+      familiarLeft={motion.left}
       fixed={{
         cocoon: <DenCocoon stage="husk" />,
+        toy: <Sprite pack={COZY_PIXEL_ART.yarn} pose="play" label={null} size="pixel" />,
+        ...(motion.care.food === null ? {} : { food: <Sprite pack={COZY_PIXEL_ART[DEN_FOOD_ART[motion.care.food]]} pose="play" label={null} size="pixel" /> }),
         familiar: (
           <Stack gap="tight" align="center" {...(arrival === undefined ? {} : { arrival })}>
             <Sprite pack={COZY_PIXEL_ART[DEN_MOOD_EMOTE[mood]]} pose="play" label={null} size="pixel" />
-            <Pet look={look} pose={denPose(session?.state ?? "idle", companion)} label={BUDDY_AVATAR_LABEL} />
+            <Pet look={look} pose={motion.pose} label={BUDDY_AVATAR_LABEL} />
           </Stack>
         ),
       }}
@@ -207,17 +212,9 @@ export function DenPerch({ session, greeting }: DenPerchProps): ReactElement {
   const care = (
     <Row gap="row" align="center" justify="between" wrap={true}>
       {session === null ? null : <StatusChip vocabulary={BUILD_STATE_VOCABULARY} status={session.state} />}
-      <Button
-        variant="outline"
-        size="sm"
-        loading={feed.isPending}
-        onClick={(): void => {
-          // useFeedBuddy carries its errorToast.
-          feed.mutateAsync().catch(rethrowUnlessTrpcFailure);
-        }}
-      >
-        {DEN_FEED_ACTION}
-      </Button>
+      <Row gap="row" align="center" wrap={true}>
+        <DenCareActions pet={companion.pet} care={motion.care} />
+      </Row>
     </Row>
   );
 

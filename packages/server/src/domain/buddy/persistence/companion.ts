@@ -131,6 +131,11 @@ async function applyCompanionEvent(
     .where(eq(buddies.agentUserId, agentUserId));
 }
 
+/** Let the familiar's mood settle to its baseline now, ending any hold; nothing else of it moves. */
+export async function settleMood(db: Db, agentUserId: UserId): Promise<void> {
+  await db.update(buddies).set({ moodAt: null }).where(eq(buddies.agentUserId, agentUserId));
+}
+
 /** Stamp the user's visit, and answer the one before it. */
 export async function stampSeen(db: Db, agentUserId: UserId, at: number): Promise<number | null | undefined> {
   const before = await db.select({ lastSeenAt: buddies.lastSeenAt }).from(buddies).where(eq(buddies.agentUserId, agentUserId)).limit(1);

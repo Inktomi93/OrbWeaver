@@ -39,7 +39,6 @@ import {
   DEN_BUSY_NOTE,
   DEN_CHECK_PASSED_LINE,
   DEN_FAILED_CHECKS_LINE,
-  DEN_FEED_ACTION,
   DEN_HATCH_ACTION,
   DEN_HATCH_NEEDS_MODEL,
   DEN_HATCH_TITLE,
@@ -76,7 +75,7 @@ import {
   workshopSpend,
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import { PLUGIN_INSTALL_NAME } from "#client/features/plugin/lib/plugin-copy.ts";
-import { USAGE } from "./_buddy-world.ts";
+import { giveTreat, USAGE } from "./_buddy-world.ts";
 import type { DenStory } from "./_den-stories.tsx";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -454,7 +453,7 @@ test("the habitat shows the companion, and a treat moves its line and its warmth
   const warmth = page.getByRole("meter", { name: DEN_STAT_WORDS.warmth, exact: true });
   await expect(warmth).toHaveAttribute("aria-valuenow", String(before.stats.warmth));
 
-  await page.getByRole("button", { name: DEN_FEED_ACTION, exact: true }).click();
+  await giveTreat(page);
   await expect(warmth).toHaveAttribute("aria-valuenow", String(before.stats.warmth + 1));
   // The treat is a host event the familiar reacts to, so the bubble says its line in place of the mood's own.
   const fed = await caller.buddy.companion();

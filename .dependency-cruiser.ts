@@ -454,7 +454,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/buddy/substrate/reactions.ts":
     "reactionPool and poolLine: the pool a reaction draws from and the pick its key makes, which the pool suite drives one mood, stat and pack at a time",
   "packages/server/src/domain/buddy/substrate/reaction-pools.ts":
-    "REACTION_LINES and HELD_LINES: the reaction pools, whose size, spread and line cap the pool suite checks",
+    "REACTION_LINES and HELD_LINES: the reaction pools, whose size, spread and line cap the pool suite checks; AWAY_STORIES: the stories the away suite finds a return tells",
   "packages/server/src/domain/buddy/substrate/companion.ts":
     "voiceText, VOICE_SHOW_NOT_TELL, VOICE_FORM_OPENING, voiceNameLine and voicePersonalityLine: the buddy's voice block and its lines, which the voice suites drive one companion field at a time",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
@@ -1282,6 +1282,14 @@ const PACKAGE_TEST_REACHES = {
   },
   "tests/client/features/buddy/den-room.ct.tsx": {
     "packages/client/src/features/buddy/lib/den-rooms.ts": "DEN_STAGE and denRoomSlots: the stage the room's unit fits and the wall each room draws first",
+  },
+  "tests/client/features/buddy/den-care.ct.tsx": {
+    "packages/client/src/features/buddy/lib/den-model.ts": "DEN_CARE_POSES and DEN_FOOD_ART: the poses each care plays and the art each served food stands as",
+  },
+  "tests/client/features/buddy/den-quirks.ct.tsx": {
+    "packages/client/src/features/buddy/lib/den-model.ts":
+      "DEN_QUIRKS, DEN_QUIRK_EVERY_MS and DEN_POSE_STEP_MS: each tier's quirks and the rest and step clocks the pet plays them on",
+    "packages/client/src/features/buddy/lib/den-rooms.ts": "DEN_FIXED_SLOTS: the familiar's own place a wander leaves and returns to",
   },
   "tests/client/features/chat/lib/display-row.test.ts": {
     "packages/client/src/features/chat/lib/display-row.ts": "displayDepthsOf and roomStandingOf: the depth and seat inputs every row's display call reads",

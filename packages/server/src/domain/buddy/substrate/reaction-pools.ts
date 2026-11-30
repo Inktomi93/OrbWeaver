@@ -501,3 +501,38 @@ export const HELD_LINES: Readonly<Record<BuddyMood, readonly string[]>> = {
     "I can't stop thinking about the budget.",
   ],
 };
+
+/** What the familiar did while its user was away, by its strongest stat: one is told on a return past the idle timer.
+ *  Every story is warm. The welcome back carries no guilt and no debt, so none says it missed the user or was sad. */
+export const AWAY_STORIES: Readonly<StatCells> = {
+  lore: [
+    "I spent the quiet hours reading old maps and found a road nobody remembers.",
+    "I wrote a whole new chapter of our chronicle. You're the hero, naturally.",
+    "I catalogued every book on the shelf. Twice. The second time was for fun.",
+    "I dreamed up a legend about a lantern that only lights for friends.",
+  ],
+  wit: [
+    "I practised three new jokes on the teapot. It laughed at none of them.",
+    "I invented a word game. I won every round, which seems fair.",
+    "I rearranged the cushions into a very clever pun. You'll have to trust me.",
+    "I held a debate with my own shadow. We agreed to call it a draw.",
+  ],
+  warmth: [
+    "I tidied the Den and saved you the comfiest spot.",
+    "I watered the plants and hummed to them. They seem happier.",
+    "I knitted a tiny scarf. It's for nobody in particular. It's for you.",
+    "I baked an imaginary pie. It's still warm, if you squint.",
+  ],
+  mischief: [
+    "I may have chased the yarn ball all over the Den. It's fine. Mostly.",
+    "I built a fort out of pillows and declared myself its king.",
+    "I hid one of your socks somewhere fun. Consider it a quest.",
+    "I raced my own tail around the room. New record, I think.",
+  ],
+  focus: [
+    "I sorted my notes into neat little piles while you were out.",
+    "I sat by the window and planned our next project in detail.",
+    "I practised my tidiest handwriting. Page after page of it.",
+    "I counted the stars on the ceiling. There are more than I thought.",
+  ],
+};

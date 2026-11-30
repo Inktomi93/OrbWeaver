@@ -20,7 +20,7 @@ import type { BuddyContext } from "../contract/service.ts";
 import { dominantStat } from "./companion.ts";
 import type { BuddyConnection } from "./connection.ts";
 import { addUsage, NO_USAGE, usageOf } from "./connection.ts";
-import { HELD_LINES, REACTION_LINES } from "./reaction-pools.ts";
+import { AWAY_STORIES, HELD_LINES, REACTION_LINES } from "./reaction-pools.ts";
 import { soulLine } from "./soul.ts";
 
 /** How each host event reacts. `bypassesCooldown`: a failure always speaks. `prompt`: the host's description of the
@@ -74,6 +74,12 @@ export function reactionPool(args: {
     return HELD_LINES[args.mood];
   }
   return [...REACTION_LINES[args.event][dominantStat(args.stats)], ...(buddyPackLines(args.pet)[args.event] ?? [])];
+}
+
+/** The story a return past the idle timer tells: a warm one for the familiar's strongest stat, the same for the same
+ *  visit `key`. */
+export function awayStory(stats: BuddyStats, key: string): string {
+  return poolLine(AWAY_STORIES[dominantStat(stats)], key);
 }
 
 /** The pool line for the event `key` names: the same key always picks the same line. */

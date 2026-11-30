@@ -7,8 +7,17 @@
 // greeting names what ended while the user was away.
 
 import { spawn } from "node:child_process";
-import type { BuddyCompanionView, BuddyPose } from "@orb/contracts/buddy";
-import { BUDDY_EVENT_DEFS, BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_HOLD_MS, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS, BUDDY_TEMPERAMENT_STATS } from "@orb/contracts/buddy";
+import type { BuddyCompanionView, BuddyFood, BuddyPet, BuddyPose } from "@orb/contracts/buddy";
+import {
+  BUDDY_EVENT_DEFS,
+  BUDDY_FOODS,
+  BUDDY_MOOD_DECAY_MS,
+  BUDDY_MOOD_HOLD_MS,
+  BUDDY_PET_DEFAULT,
+  BUDDY_PET_PACKS,
+  BUDDY_TEMPERAMENT_STATS,
+  buddyFavouriteFood,
+} from "@orb/contracts/buddy";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { BUDDY_DEN_ROOM_AUTO, BUDDY_IDLE_MINUTES_DEFAULT, parseUserSettings, USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -29,6 +38,11 @@ import { builtResult, runQueued } from "./build-run.ts";
 
 const USAGE = { promptTokens: 40, completionTokens: 8 };
 const FOX = BUDDY_PET_PACKS["pulsarcp-fantasy-creatures"].creatures["spirit-fox"];
+const EMBER_FOX = { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "ember" } as const satisfies BuddyPet;
+// A treat of a food the pet does not favour: the plain `fed`, whatever the pick.
+const plainTreat = (pet: BuddyPet): { readonly food: BuddyFood } => ({
+  food: BUDDY_FOODS.find((food) => food !== buddyFavouriteFood(pet)) ?? BUDDY_FOODS[0],
+});
 // A Cozy creature's row for a pose, as the pack's bound sprite plays it; the default pet unless one is named.
 function cozyRow(pose: BuddyPose, creature: string = BUDDY_PET_DEFAULT.creature): string {
   const found = BUDDY_PET_PACKS["cozy-pixel-animals"].creatures[creature];
@@ -124,7 +138,7 @@ test("the hatch form applies once; chat and feed set the mood by priority and ho
   expect(talked.stats).toStrictEqual({ ...start, wit: start.wit + 1 });
 
   // Feeding outranks talk, so it sets its mood at once.
-  await caller.buddy.feed();
+  await caller.buddy.feed(plainTreat(EMBER_FOX));
   const fed = await caller.buddy.companion();
   expect(fed).toMatchObject({ mood: BUDDY_EVENT_DEFS.fed.mood, bond: { xp: BUDDY_EVENT_DEFS.talk.xp + BUDDY_EVENT_DEFS.fed.xp } });
   expect(fed.stats).toStrictEqual({ ...start, wit: start.wit + 1, warmth: start.warmth + 1 });
@@ -175,7 +189,7 @@ test("the buddy sleeps past its user's idle timer, and the greeting names what e
   const sessionId = (await caller.buddy.startSession({ name: "greet" })).id;
 
   // The first visit has nothing before it.
-  await expect(caller.buddy.greet()).resolves.toStrictEqual({ awayMs: null, endedSince: [], proposalsWaiting: 0, stopped: null });
+  await expect(caller.buddy.greet()).resolves.toStrictEqual({ awayMs: null, endedSince: [], proposalsWaiting: 0, stopped: null, story: null });
   const { id } = await caller.buddy.send({ sessionId, text: "Hi." });
   expect(builtResult(await runQueued(root, principal, id))).toMatchObject({ end: "replied" });
   const endedAt = root.clock.now();
@@ -198,6 +212,8 @@ test("the buddy sleeps past its user's idle timer, and the greeting names what e
     endedSince: [{ sessionId, outcome: "replied", endedAt }],
     proposalsWaiting: 0,
     stopped: null,
+    // Past the idle timer the familiar also tells what it did; the care suite checks which story.
+    story: expect.any(String),
   });
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: false });
   // A second visit names nothing new.

@@ -7,6 +7,7 @@ import type {
   BuddyCompanionView,
   BuddyEvent,
   BuddyExample,
+  BuddyFeedInput,
   BuddyGreeting,
   BuddyIdleMinutes,
   BuddyMemoryView,
@@ -324,8 +325,10 @@ export interface BuddyService {
   readonly companion: (params: ListBuddySessionsParams) => Promise<BuddyCompanionView>;
   /** What happened since the user's last visit, and stamp this one. */
   readonly greet: (params: ListBuddySessionsParams) => Promise<BuddyGreeting>;
-  /** Feed the buddy: a host event of its own. */
-  readonly feed: (params: ListBuddySessionsParams) => Promise<void>;
+  /** Feed the buddy one food: its favourite draws `fed-favourite`, any other food `fed`. */
+  readonly feed: (params: ListBuddySessionsParams & BuddyFeedInput) => Promise<void>;
+  /** Play with the buddy's toy: the `played` host event. */
+  readonly play: (params: ListBuddySessionsParams) => Promise<void>;
   /** Every fact, kept or waiting for the user: the one door that shows a waiting fact. */
   readonly listMemories: (params: ListBuddySessionsParams) => Promise<readonly BuddyMemoryView[]>;
   /** Keep a waiting fact, so recall may show it.

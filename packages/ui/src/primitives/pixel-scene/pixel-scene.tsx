@@ -62,11 +62,22 @@ export interface PixelSceneSlotProps {
   readonly shiftX?: number;
   /** A stable name for the slot, for owner CSS and probes. */
   readonly name?: string;
+  /** The slot walks to a new box over one glide step instead of jumping; reduced motion makes it jump. */
+  readonly glide?: boolean;
   /** What stands there, in a row along its resting edge; clipped to the box. */
   readonly children?: ReactNode;
 }
 
-export function PixelSceneSlot({ box, paint, align = "center", rest = "bottom", shiftX = 0, name, children }: PixelSceneSlotProps): ReactElement {
+export function PixelSceneSlot({
+  box,
+  paint,
+  align = "center",
+  rest = "bottom",
+  shiftX = 0,
+  name,
+  glide = false,
+  children,
+}: PixelSceneSlotProps): ReactElement {
   const place: CSSProperties & Record<"--orb-slot-x" | "--orb-slot-y" | "--orb-slot-w" | "--orb-slot-h" | "--orb-slot-shift-x", number> = {
     "--orb-slot-x": box.x,
     "--orb-slot-y": box.y,
@@ -90,6 +101,7 @@ export function PixelSceneSlot({ box, paint, align = "center", rest = "bottom", 
       data-scene-slot={name}
       data-align={align}
       data-rest={rest}
+      {...(glide ? { "data-glide": true } : {})}
       className={pixelSceneVariants().slot()}
       style={place}
       {...surface}
