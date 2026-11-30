@@ -99,7 +99,7 @@ export { useCutPart } from "./use-is-cut.ts";
 export { useModelRunConfirm } from "./use-model-run-confirm.ts";
 export type { RowDeleteFocus } from "./use-row-delete-focus.ts";
 export { returnFocusToRow, useReturnToRowOnClose, useRowDeleteFocus } from "./use-row-delete-focus.ts";
-export { useRerankModel, useUtilityModel } from "./use-utility-model.ts";
+export { useImageModel, useRerankModel, useUtilityModel } from "./use-utility-model.ts";
 export { UserMacroEditorDialog } from "./user-macro-editor-dialog.tsx";
 export type { UserMacrosFormValues } from "./user-macro-editor-model.ts";
 export { admitUserMacroValues, canonicalUserMacroValues, macroRowIdsMatch, newMacroRowIds } from "./user-macro-editor-model.ts";

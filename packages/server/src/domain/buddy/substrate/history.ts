@@ -3,12 +3,12 @@
 // caller's own user id (the store is scoped to the owner), so a snapshot id or session name of another user answers
 // as unknown and returns no files.
 
+import { BUDDY_SESSION_NAME_MAX } from "@orb/contracts/buddy";
 import type { BuddySnapshotId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { GitAnswer, WorkbenchGit } from "@orb/workbench";
 import type { BuddyContext } from "../contract/service.ts";
 import type { BuddySession, BuddySessionStore } from "../contract/workspace.ts";
-import { BUDDY_SESSION_NAME_MAX } from "../contract/workspace.ts";
 import { blobHash, sameFiles } from "./workspace.ts";
 
 /** The most entries `git log` prints. */

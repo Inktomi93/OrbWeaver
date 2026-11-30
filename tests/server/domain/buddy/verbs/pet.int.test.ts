@@ -5,7 +5,8 @@
 // instance draws nothing.
 
 import { spawn } from "node:child_process";
-import { BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
+import type { BuddyPet } from "@orb/contracts/buddy";
+import { BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ROWS, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
@@ -21,11 +22,13 @@ import {
   makeAssetBytes,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 const IMAGE_MODEL = modelIdSchema.parse("buddy-pet-image");
 const imageRequestSchema = z.object({ prompt: z.string() });
 const DESCRIPTION = "a moss-green owl with a lantern";
+const PULSAR_PACK_ID = "pulsarcp-fantasy-creatures";
 
 function imageWire(): { readonly execute: typeof fetch; readonly images: Uint8Array[]; readonly prompts: string[] } {
   const images: Uint8Array[] = [];
@@ -109,4 +112,38 @@ test("a switched-off instance draws no pet and calls no image model", { tags: ["
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   await expect(caller.buddy.drawPet({ description: DESCRIPTION })).resolves.toMatchObject({ pack: BUDDY_OWN_PET_PACK });
   expect(wire.prompts).toHaveLength(1);
+});
+
+test("a hatched familiar changes its pet to a bundled creature or to its owner's sheet, and never to another user's", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const wire = imageWire();
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const { caller } = await drawer(root);
+  const { caller: other } = await drawer(root);
+  const early = await root.internalCallerFor((await root.actor()).id);
+  wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)), makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  const mine = await caller.buddy.drawPet({ description: DESCRIPTION });
+  const theirs = await other.buddy.drawPet({ description: DESCRIPTION });
+  const [creature, held] = Object.entries(BUDDY_PET_PACKS[PULSAR_PACK_ID].creatures)[0] ?? [];
+  if (creature === undefined || held === undefined) {
+    throw new Error("the pack holds no creature");
+  }
+  const variant = "variants" in held ? held.variants[0] : undefined;
+  const bundled: BuddyPet = { pack: PULSAR_PACK_ID, creature, ...(variant === undefined ? {} : { variant }) };
+
+  // Not hatched: there is no familiar to dress.
+  await expect(early.buddy.setPet({ pet: bundled })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
+
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), pet: mine });
+  await caller.buddy.setPet({ pet: bundled });
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: bundled });
+  await caller.buddy.setPet({ pet: mine });
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: mine });
+
+  // Another user's sheet reads as an asset that does not exist, and the pet stays what it was.
+  await expect(caller.buddy.setPet({ pet: theirs })).toThrowTRPCError("NOT_FOUND");
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: mine });
 });
