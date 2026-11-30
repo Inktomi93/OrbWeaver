@@ -25,7 +25,7 @@
 // The companion (D362): a temperament picked at the hatch, five stats and a bond grown by host events, and a mood
 // worked out when it is read. Nothing in it comes from model text. Growth is flavor and never an unlock.
 
-import type { BuddyBranchId } from "@orb/kit/ids";
+import type { BuddyBranchId, BuddyMemoryId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { SpritePack } from "@orb/kit/sprite-atlas";
 import { defineSpritePack, parseSpriteAtlas } from "@orb/kit/sprite-atlas";
@@ -827,27 +827,32 @@ export const buddyGreetingSchema = z.strictObject({
   stopped: limitStopSchema.nullable(),
 }) satisfies z.ZodType<BuddyGreeting>;
 
-/** How many memories one tier below a memory covers: a tier-`t` memory spans `BUDDY_MEMORY_FAN_OUT ** t` builds. */
-export const BUDDY_MEMORY_FAN_OUT = 4;
-/** The highest tier a consolidation reaches. */
-export const BUDDY_MEMORY_MAX_TIER = 3;
+/** What one memory is about: its user, a preference they hold, a decision they made, or a project of theirs. */
+export const BUDDY_MEMORY_KINDS = ["user", "preference", "decision", "project"] as const;
+export type BuddyMemoryKind = (typeof BUDDY_MEMORY_KINDS)[number];
 
-/** One memory as its user sees it. A pending one waits for the user's keep and is never recalled. */
+/** The longest fact the buddy keeps, in characters: one sentence, so recall can show many of them in a small share. */
+export const BUDDY_MEMORY_TEXT_MAX = 280;
+
+/** One memory as its user sees it: a fact. A pending one waits for the user's keep and is never recalled. */
 export interface BuddyMemoryView {
-  readonly sessionId: BuddyBranchId;
-  readonly tier: number;
-  readonly blockIdx: number;
+  readonly id: BuddyMemoryId;
+  readonly kind: BuddyMemoryKind;
   readonly text: string;
   readonly kept: boolean;
+  /** How many builds recalled it, plus how often a later session found it again. */
+  readonly useCount: number;
+  readonly lastUsedAt: number;
   readonly createdAt: number;
 }
 
 export const buddyMemoryViewSchema = z.strictObject({
-  sessionId: typeIdSchema(ID_PREFIX.buddyBranch),
-  tier: z.int().nonnegative(),
-  blockIdx: z.int().nonnegative(),
+  id: typeIdSchema(ID_PREFIX.buddyMemory),
+  kind: z.enum(BUDDY_MEMORY_KINDS),
   text: z.string(),
   kept: z.boolean(),
+  useCount: z.int().nonnegative(),
+  lastUsedAt: z.int(),
   createdAt: z.int(),
 }) satisfies z.ZodType<BuddyMemoryView>;
 

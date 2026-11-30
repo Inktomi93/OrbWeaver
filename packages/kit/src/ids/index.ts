@@ -139,6 +139,7 @@ export const ID_PREFIX = {
   buddyBranch: "buddy_branch",
   buddyBuildLog: "buddy_build_log",
   buddyDraft: "buddy_draft",
+  buddyMemory: "buddy_memory",
 } as const;
 
 // --- Identity / auth ---------------------------------------------------------
@@ -308,6 +309,7 @@ export type BuddySnapshotId = TypeIdOf<"buddy_snapshot">;
 export type BuddyBranchId = TypeIdOf<"buddy_branch">;
 export type BuddyBuildLogId = TypeIdOf<"buddy_build_log">;
 export type BuddyDraftId = TypeIdOf<"buddy_draft">;
+export type BuddyMemoryId = TypeIdOf<"buddy_memory">;
 
 // --- Refinery (card-refinery pipeline sessions + append-only run log) ---------
 export type RefinerySessionId = TypeIdOf<"refinery_session">;
