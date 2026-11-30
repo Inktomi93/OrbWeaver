@@ -138,3 +138,44 @@ test("rejections at the WASM memory wall are each reported or counted, and the c
     ctx.dispose();
   }).not.toThrow();
 });
+
+// More rejections than the tracker holds: the last `OVERFLOW` of them reject past the held count, and a reaction is then
+// attached to the first `handled` of those. Only the ones still without a reaction are unhandled.
+const OVERFLOW = 40;
+
+test.for([0, 10, OVERFLOW])("%i of the rejections past the held count are handled, and only the rest are counted unreported", async (handled) => {
+  const quickjs = await getPluginQuickJS();
+  const ctx = quickjs.newContext();
+  let reported = 0;
+  let untracked = 0;
+  installRejectionTracker(ctx, {
+    rejected: () => {
+      reported += 1;
+    },
+    untracked: (count) => {
+      untracked += count;
+    },
+    unheld: () => {
+      throw new Error("the guest's memory was not expected to be full");
+    },
+  });
+  ctx
+    .evalCode(
+      `const promises = [];
+const rejects = [];
+for (let i = 0; i < ${PLUGIN_LOG_LINES_MAX + OVERFLOW}; i++) { promises.push(new Promise((_, reject) => { rejects.push(reject); })); }
+for (const reject of rejects) { reject(new Error("unhandled")); }
+for (const promise of promises.slice(${PLUGIN_LOG_LINES_MAX}, ${PLUGIN_LOG_LINES_MAX + handled})) { promise.catch(() => {}); }`,
+    )
+    .unwrap()
+    .dispose();
+  ctx.runtime.executePendingJobs().dispose();
+  reportUnhandledRejections(ctx);
+
+  expect(reported).toBe(PLUGIN_LOG_LINES_MAX);
+  expect(untracked).toBe(OVERFLOW - handled);
+  releaseRejections(ctx);
+  expect(() => {
+    ctx.dispose();
+  }).not.toThrow();
+});

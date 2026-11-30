@@ -16,6 +16,10 @@
 // (vendor/quickjs-emscripten/patches/0005-heap-slot-failure-holds-no-reference.patch and
 // vendor/quickjs-emscripten/patches/0006-host-allocation-failure-throws.patch). Such a rejection is counted, never
 // held, and the copy that did succeed is released, so teardown finds nothing leaked.
+//
+// Past the held count a rejection keeps only a dup of its promise, no reason, so a later reaction on it still cancels
+// the count: a rejection that was handled within the drain is not unhandled, and is never reported as one. A pinned
+// promise lives in the guest's heap, so the guest's memory limit bounds how many a guest can have the host hold.
 
 import { PLUGIN_LOG_LINES_MAX } from "@orb/contracts/plugin";
 import type { QuickJSContext, QuickJSHandle } from "quickjs-emscripten-core";
@@ -37,8 +41,8 @@ interface TrackedRejection {
 
 interface RejectionTracker {
   readonly unreported: Map<number, TrackedRejection>;
-  /** Rejections left unhandled past the held count since the last report. */
-  untracked: number;
+  /** Rejections past the held count that are still unhandled since the last report, by their pinned promise. */
+  readonly overflow: Map<number, QuickJSHandle>;
   /** Rejections whose handle copy found no memory since the last report. */
   unheld: number;
   readonly report: RejectionReport;
@@ -75,22 +79,47 @@ function release(tracked: TrackedRejection): void {
   tracked.reason.dispose();
 }
 
+function releaseOverflow(tracker: RejectionTracker): void {
+  for (const promise of tracker.overflow.values()) {
+    promise.dispose();
+  }
+  tracker.overflow.clear();
+}
+
+// A reaction reached a rejected promise: it is no longer unhandled, held in full or by its promise alone.
+function forget(tracker: RejectionTracker, promiseId: number): void {
+  const tracked = tracker.unreported.get(promiseId);
+  if (tracked !== undefined) {
+    tracker.unreported.delete(promiseId);
+    release(tracked);
+  }
+  tracker.overflow.get(promiseId)?.dispose();
+  tracker.overflow.delete(promiseId);
+}
+
+function holdPromise(tracker: RejectionTracker, promise: QuickJSHandle, promiseId: number): void {
+  try {
+    tracker.overflow.set(promiseId, promise.dup());
+  } catch (error) {
+    if (!isAllocationFailure(error)) {
+      throw error;
+    }
+    tracker.unheld += 1;
+  }
+}
+
 /** Install the context-lifetime rejection tracker. Called once per context at boot, before any guest source runs. */
 export function installRejectionTracker(ctx: QuickJSContext, report: RejectionReport): void {
-  const tracker: RejectionTracker = { unreported: new Map(), untracked: 0, unheld: 0, report };
+  const tracker: RejectionTracker = { unreported: new Map(), overflow: new Map(), unheld: 0, report };
   TRACKERS.set(ctx, tracker);
   ctx.runtime.setPromiseRejectionTracker(({ promise, reason, isHandled, promiseId }) => {
     if (isHandled) {
-      const tracked = tracker.unreported.get(promiseId);
-      if (tracked !== undefined) {
-        tracker.unreported.delete(promiseId);
-        release(tracked);
-      }
+      forget(tracker, promiseId);
       return;
     }
-    // The ring keeps no more lines than this per drain, so a larger hold would only cost host memory a guest controls.
+    // The ring keeps no more lines than this per drain, so only the promise is held past it, never the reason.
     if (tracker.unreported.size >= PLUGIN_LOG_LINES_MAX) {
-      tracker.untracked += 1;
+      holdPromise(tracker, promise, promiseId);
       return;
     }
     const tracked = hold(promise, reason);
@@ -106,15 +135,15 @@ export function installRejectionTracker(ctx: QuickJSContext, report: RejectionRe
  *  drain, while the window has time left: the report reads each reason, which can run guest code. */
 export function reportUnhandledRejections(ctx: QuickJSContext): void {
   const tracker = TRACKERS.get(ctx);
-  if (tracker === undefined || (tracker.unreported.size === 0 && tracker.untracked === 0 && tracker.unheld === 0)) {
+  if (tracker === undefined || (tracker.unreported.size === 0 && tracker.overflow.size === 0 && tracker.unheld === 0)) {
     return;
   }
   // Take the batch first: a reason read can reject another promise, which waits for the next drain.
   const batch = [...tracker.unreported.values()];
   tracker.unreported.clear();
-  const { untracked } = tracker;
+  const untracked = tracker.overflow.size;
+  releaseOverflow(tracker);
   let { unheld } = tracker;
-  tracker.untracked = 0;
   tracker.unheld = 0;
   for (const tracked of batch) {
     try {
@@ -147,6 +176,6 @@ export function releaseRejections(ctx: QuickJSContext): void {
     release(tracked);
   }
   tracker.unreported.clear();
-  tracker.untracked = 0;
+  releaseOverflow(tracker);
   tracker.unheld = 0;
 }
