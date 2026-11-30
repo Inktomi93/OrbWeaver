@@ -20,7 +20,7 @@ import type { BuddyBranchId, WorkloadId } from "@orb/kit/ids";
 import { reclaimLocksOnBoot } from "@orb/server/entry/boot";
 import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import type { OwnedBuddyDb, ServerTestHarness } from "@orb/testkit/node/composed";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -28,7 +28,9 @@ import {
   CORPUS_STRUCTURED_REPLIES,
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
+  createDbStatementHold,
   createServerHarness,
+  freshBuddyDb,
   guestRunner,
   installGuest,
   SECRET_BOX_TEST_KEY,
@@ -36,7 +38,7 @@ import {
 import { bootGrantFor } from "@orb/testkit/node/helpers";
 import { BUDDY_MESSAGES } from "#server/domain/buddy/contract/errors.ts";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
-import { PLUGIN_INVOCATION_CANCELLED } from "#server/infra/plugin-host/process-protocol.ts";
+import { PLUGIN_INVOCATION_ENDED_PARKED } from "#server/infra/plugin-host/process-protocol.ts";
 import { createPluginProcessEdge, frameField } from "../../../infra/plugin-host/process-runtime.fixtures.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued } from "./build-run.ts";
@@ -92,7 +94,14 @@ const localModel: Bind = async (root, principal) =>
     },
   });
 
-async function buildRoot(providerFetch: typeof fetch, bind: Bind = localModel, env: HarnessEnv = {}, pluginSpawn: PluginSpawn = spawn): Promise<BuildRoot> {
+// What a case may swap in under the root: the buddy database a case reads back, and the plugin process edge.
+interface RootSeams {
+  readonly buddyDb?: OwnedBuddyDb["db"];
+  readonly pluginSpawn?: PluginSpawn;
+}
+
+async function buildRoot(providerFetch: typeof fetch, bind: Bind = localModel, env: HarnessEnv = {}, seams: RootSeams = {}): Promise<BuildRoot> {
+  const { buddyDb, pluginSpawn = spawn } = seams;
   await using construction = new AsyncDisposableStack();
   const root = construction.use(
     await createServerHarness({
@@ -102,6 +111,7 @@ async function buildRoot(providerFetch: typeof fetch, bind: Bind = localModel, e
       secretBoxKey: SECRET_BOX_TEST_KEY,
       networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
       env,
+      ...(buddyDb === undefined ? {} : { buddyDb }),
     }),
   );
   const admin = await root.internalCallerFor(root.ownerId);
@@ -334,6 +344,99 @@ test("a restore is refused while a build runs in the session, and goes through o
   expect((await member.caller.buddy.sessionHistory({ sessionId: member.sessionId })).entries[0]).toMatchObject({ id: snapshotId, kind: "restore" });
 });
 
+test("a restore whose write waits behind a build that starts and commits first is refused, and the build's snapshot stays on the head", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("restore-races-build", [bash("printf 'built\\n' > b.txt"), done("Built.")]);
+  // The restore's snapshot write is held at the buddy database, after its live-run check passed and before it moves the head.
+  const hold = createDbStatementHold();
+  using buddyDb = await freshBuddyDb(hold.wrap);
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { buddyDb: buddyDb.db });
+  const { root, member } = build;
+  await root.services.buddy.runWorkbench({ principal: member.principal, sessionId: member.sessionId, script: "printf 'kept\\n' > a.txt" });
+  const before = (await member.caller.buddy.sessionHistory({ sessionId: member.sessionId })).entries;
+  const [head, start] = before;
+  const restoreStart = (): ReturnType<typeof member.caller.buddy.restoreSnapshot> =>
+    member.caller.buddy.restoreSnapshot({ sessionId: member.sessionId, snapshotId: present(start).id });
+
+  const gate = hold.hold(/^insert into "buddy_snapshots"/u);
+  const restoring = restoreStart().then(
+    () => null,
+    (error: unknown) => error,
+  );
+  await gate.reached;
+  gate.disarm();
+  builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Build." }));
+  // Released before any assertion, so a wrong answer fails on it rather than hanging the root's teardown.
+  gate.release();
+  const refused = await restoring;
+
+  expect(refused).toMatchObject({ code: "CONFLICT", message: BUDDY_MESSAGES.building });
+  const after = (await member.caller.buddy.sessionHistory({ sessionId: member.sessionId })).entries;
+  // The build's snapshot is the head, on the snapshot it began from, and the refused restore wrote none.
+  expect(after.map((entry) => entry.kind)).not.toContain("restore");
+  expect(after).toHaveLength(before.length + 1);
+  expect(after[1]?.id).toBe(present(head).id);
+  expect((await member.caller.buddy.sessionFiles({ sessionId: member.sessionId })).map((file) => file.path)).toEqual(["a.txt", "b.txt"]);
+
+  // The same restore, made once the build has ended, goes through on top of the build's snapshot.
+  const { snapshotId } = await restoreStart();
+  expect((await member.caller.buddy.sessionHistory({ sessionId: member.sessionId })).entries[0]).toMatchObject({
+    id: snapshotId,
+    kind: "restore",
+    parentId: after[0]?.id,
+  });
+});
+
+test("a restore that finds a build live after its reads is refused, and the build keeps the head", { tags: ["slow"], timeout: 120_000 }, async () => {
+  const gate = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  using replies = finiteReplies("restore-meets-live-build", [bash("printf 'built\\n' > b.txt"), done("Built.")]);
+  const provider = corpus(replies);
+  let held = false;
+  const edge: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (!held && request.url.endsWith("/chat/completions")) {
+      held = true;
+      entered.resolve();
+      await gate.promise;
+    }
+    return await provider.execute(request);
+  };
+  // The restore's last read before its write is held at the buddy database, while a build starts beside it.
+  const hold = createDbStatementHold();
+  using buddyDb = await freshBuddyDb(hold.wrap);
+  await using build = await buildRoot(edge, localModel, {}, { buddyDb: buddyDb.db });
+  const { root, member } = build;
+  await root.services.buddy.runWorkbench({ principal: member.principal, sessionId: member.sessionId, script: "printf 'kept\\n' > a.txt" });
+  const before = (await member.caller.buddy.sessionHistory({ sessionId: member.sessionId })).entries;
+  const [, start] = before;
+
+  const read = hold.hold(/^select "id", "parent_id", "created_at", "kind"/u);
+  const restoring = member.caller.buddy.restoreSnapshot({ sessionId: member.sessionId, snapshotId: present(start).id }).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  await read.reached;
+  read.disarm();
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Build." });
+  const running = runQueued(root, member.principal, id);
+  await entered.promise;
+  read.release();
+  const refused = await restoring;
+  // Released before any assertion, so a wrong answer fails on it rather than hanging the root's teardown.
+  gate.resolve();
+  const built = await running;
+
+  expect(refused).toMatchObject({ code: "CONFLICT", message: BUDDY_MESSAGES.building });
+  expect(builtResult(built)).toMatchObject({ reply: "Built." });
+  const after = (await member.caller.buddy.sessionHistory({ sessionId: member.sessionId })).entries;
+  expect(after.map((entry) => entry.kind)).not.toContain("restore");
+  expect(after).toHaveLength(before.length + 1);
+  expect((await member.caller.buddy.sessionFiles({ sessionId: member.sessionId })).map((file) => file.path)).toEqual(["a.txt", "b.txt"]);
+});
+
 test("a cancel stops a running build in its turn, and the step it cut off leaves no entry", { tags: ["slow"], timeout: 120_000 }, async () => {
   using replies = finiteReplies("cancel", []);
   const provider = corpus(replies);
@@ -359,13 +462,13 @@ test("a cancel stops a running build in its turn, and the step it cut off leaves
 // A `js` guest that logs, then waits on a promise that never settles: only its run's cancel or its own wall ends it.
 const HUNG_GUEST = '(async () => { console.log("started"); await new Promise(() => {}); })()';
 
-test("a cancel during a build's js run reaches its guest through the plugin broker, which ends the guest as cancelled", {
+test("a cancel during a build's js run reaches its guest through the plugin broker, which ends the guest at once", {
   tags: ["slow"],
   timeout: 120_000,
 }, async () => {
   using replies = finiteReplies("js-cancel", [bash(`printf '%s' '${HUNG_GUEST}' | js`)]);
   const edge = createPluginProcessEdge();
-  await using build = await buildRoot(corpus(replies).execute, localModel, {}, edge.spawn);
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { pluginSpawn: edge.spawn });
   const { root, member } = build;
   const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." });
   const command = edge.nextSent((message) => frameField(message, "kind") === "command" && frameField(message, "operation") === "snippet");
@@ -379,10 +482,11 @@ test("a cancel during a build's js run reaches its guest through the plugin brok
 
   expect(await running).toMatchObject({ status: "cancelled" });
   await withdrawn;
-  // The guest ran, and the broker answered it as cancelled rather than at its own wall.
+  // The guest ran, and the broker ended it at the cancel rather than at its own wall. A js guest holds no host call open,
+  // so the end is the parked one.
   expect(frameField(await answer.reached, "value")).toStrictEqual({
     logLines: ["[info] started"],
-    error: PLUGIN_INVOCATION_CANCELLED,
+    error: PLUGIN_INVOCATION_ENDED_PARKED,
     errorKind: "runtime",
   });
 });

@@ -9,7 +9,7 @@ import type { ListInboxParams } from "../contract/params.ts";
 import type { NotificationsContext, NotificationsService } from "../contract/service.ts";
 import { selectInbox } from "../persistence/queries.ts";
 import { asksNothing, asSettled, NO_STANDING_ASKS, standingAsksOf, withActionable } from "../substrate/actionable.ts";
-import { mutedTypesOf } from "../substrate/muted.ts";
+import { mutedTypesOf, splitMutedKinds } from "../substrate/muted.ts";
 
 // One page of the inbox; the client pages by `nextCursor`.
 const PAGE_SIZE = 50;
@@ -18,7 +18,10 @@ export function createList(ctx: NotificationsContext): Pick<NotificationsService
   async function list(params: ListInboxParams): Promise<ListInboxResult> {
     const state = params.state ?? "active";
     // A muted kind is withheld from both states: its rows exist (record always writes) but the reader chose not to see them.
-    const withheld = await mutedTypesOf(ctx, params.principal.userId);
+    // The active state keeps a muted invite that is still open, so the inbox row's Accept stays reachable.
+    const muted = await mutedTypesOf(ctx, params.principal.userId);
+    const { hidden, whileOpen } = splitMutedKinds(muted);
+    const withheld = state === "active" ? hidden : muted;
     const { rows, nextCursor, unreadable } = await selectInbox(ctx.db, params.principal.userId, { state, cursor: params.cursor, limit: PAGE_SIZE, withheld });
     if (unreadable.length > 0) {
       // Ids only: the stored payload is the thing that failed to decode, and it is the user's own text.
@@ -32,7 +35,9 @@ export function createList(ctx: NotificationsContext): Pick<NotificationsService
     // carrying `InboxView` can never disagree about the bell's dot.
     const asks = standingAsksOf(rows, params.principal.userId);
     const standing = asksNothing(asks) ? NO_STANDING_ASKS : await ctx.resolveStandingAsks(asks);
-    return { items: withActionable(rows, standing), nextCursor };
+    // A settled muted invite is dropped after the read, so a page can come back short of PAGE_SIZE and still carry a cursor.
+    const items = withActionable(rows, standing).filter((item) => item.actionable || !whileOpen.includes(item.type));
+    return { items, nextCursor };
   }
   return { list };
 }

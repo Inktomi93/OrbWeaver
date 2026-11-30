@@ -14,6 +14,11 @@ if ! command -v pnpm > /dev/null 2>&1; then
   exit 1
 fi
 
+# The owner-password reset runs beside a running server, so it skips the already-running check.
+if [ "${1:-}" = "--reset-owner-password" ]; then
+  exec pnpm start "$@"
+fi
+
 port=$(orb_port)
 if orb_running "$port"; then
   orb_ok "Orbweaver is already running at http://localhost:$port"

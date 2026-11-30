@@ -29,11 +29,11 @@ import {
 } from "@orb/db/buddy-schema";
 import type { BatchStmt } from "@orb/db/query";
 import { batchLed, batchMany, isConstraintViolation } from "@orb/db/query";
-import { DomainOperationError } from "@orb/kit/errors";
+import { DomainConflictError, DomainOperationError } from "@orb/kit/errors";
 import type { BuddyBranchId, BuddySnapshotId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, asc, count, eq, gt, inArray, notExists, notInArray, sql } from "drizzle-orm";
-import { BUDDY_OP_CODES } from "../contract/errors.ts";
+import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyHistoryEntry } from "../contract/history.ts";
 import type { BuddySessionFile } from "../contract/pane.ts";
 import type {
@@ -196,20 +196,37 @@ export async function insertSession(
 
 /** Commit several snapshots on a branch, in order, and move the branch head to the last, in one batch. An upstream
  *  merge writes the new import and the merge commit this way.
+ *
+ *  `branch.from` is the head the writes were made against. A branch whose head is no longer `from` takes none of them and the
+ *  call throws the building conflict: a concurrent writer moved the head, and committing over it would orphan its
+ *  snapshot. The guard rides in the head update, which sets the NOT NULL head column to NULL when the head moved, so
+ *  the batch rolls back whole; a batch cannot read ahead of its writes (`batchMany`).
  *  @throws a `DomainOperationError` coded `workspaceFull` past one of {@link BUDDY_WORKSPACE_CAPS} */
 export async function commitSnapshots(
   db: BuddyDb,
   owner: WorkspaceOwner,
-  branchId: BuddyBranchId,
+  branch: { readonly id: BuddyBranchId; readonly from: BuddySnapshotId },
   writes: readonly [SnapshotWrite, ...SnapshotWrite[]],
 ): Promise<void> {
   await refuseWorkspaceGrowth(db, owner, { writes, sessions: 0 });
   const last = writes.at(-1) ?? writes[0];
+  const { id: branchId, from } = branch;
   const head = db
     .update(buddyBranches)
-    .set({ headSnapshotId: last.id, updatedAt: last.at })
+    .set({ headSnapshotId: sql`case when ${buddyBranches.headSnapshotId} = ${from} then ${last.id} end`, updatedAt: last.at })
     .where(and(eq(buddyBranches.id, branchId), eq(buddyBranches.ownerUserId, owner.ownerUserId)));
-  await db.batch(batchMany([...writes.flatMap((write) => snapshotStatements(db, owner, write)), head]));
+  const statements = [...writes.flatMap((write) => snapshotStatements(db, owner, write)), head];
+  try {
+    await db.batch(batchMany(statements));
+  } catch (err) {
+    const violation = isConstraintViolation(err);
+    if (violation?.kind === "not-null" && violation.statementIndex === statements.length - 1) {
+      const busy = new DomainConflictError(BUDDY_MESSAGES.building);
+      busy.cause = err;
+      throw busy;
+    }
+    throw err;
+  }
 }
 
 /** Every snapshot the owner holds, as graph nodes: the merge walks them from a head. */
@@ -406,7 +423,7 @@ async function insertBranch(db: BuddyDb, owner: WorkspaceOwner, branch: Paramete
 /** The history rows of one of the owner's sessions, for a workbench run's `git`. */
 export function sessionStore(db: BuddyDb, owner: WorkspaceOwner, branchId: BuddyBranchId): BuddySessionStore {
   return {
-    commit: (write) => commitSnapshots(db, owner, branchId, [write]),
+    commit: (write) => commitSnapshots(db, owner, { id: branchId, from: write.parentId }, [write]),
     snapshot: (id) => selectSnapshot(db, owner.ownerUserId, id),
     files: (id) => selectSnapshotFiles(db, owner.ownerUserId, id),
     sessions: () => selectSessions(db, owner.ownerUserId),

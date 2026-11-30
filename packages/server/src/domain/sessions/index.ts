@@ -15,6 +15,7 @@ export { createSessionsService } from "./service.ts";
 export { createSessionsRolePolicy } from "./substrate/role-policy.ts";
 export { createTokenHasher } from "./tokens/tokens.ts";
 // The disabled-account containment read compose wires into every non-request consumer (fail-closed on a missing row).
+export { createResetOwnerPassword } from "./verbs/reset-owner-password.ts";
 export { createResolveUserEnabled } from "./verbs/resolve-user-enabled.ts";
 export { createSeedOwner } from "./verbs/seed-owner.ts";
 // A boot verb that reads or writes rows of every owner takes `BootDatabaseHandle`, which only boot mints (D335).

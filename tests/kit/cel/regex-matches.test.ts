@@ -70,6 +70,19 @@ const ANSWERS: readonly (readonly [string, string, boolean])[] = [
   ["(a*)*b", "aaab", true],
   ["(a|ab)(c|bcd)(d*)", "abcd", true],
   ["^(a|)+$", "aaa", true],
+  // Annex B: inside a class `\c` takes a digit or `_` as a control letter, and without one it is a backslash and `c`.
+  ["^[\\c1]$", "\x11", true],
+  ["^[\\c1]$", "1", false],
+  ["^[\\c1]$", "c", false],
+  ["^[\\c1]$", "\\", false],
+  ["^[\\c_]$", "\x1f", true],
+  ["^[\\c]$", "c", true],
+  ["^[\\c]$", "\\", true],
+  ["^[\\c*]$", "*", true],
+  ["^\\c1$", "\\c1", true],
+  // The same group name in different alternatives is one JavaScript allows.
+  ["(?<a>x)|(?<a>y)", "y", true],
+  ["(?:(?<a>x)|(?<b>y))(?<c>z)", "yz", true],
 ];
 
 test.for(ANSWERS)("%s against %j answers %s, as the native engine does", ([pattern, subject, expected]) => {
@@ -78,7 +91,21 @@ test.for(ANSWERS)("%s against %j answers %s, as the native engine does", ([patte
 });
 
 // Patterns JavaScript itself rejects.
-const SYNTAX_ERRORS: readonly string[] = ["(a", "a)", "*a", "a**", "[b-a]", "\\", "[a", "^*", "a{2,1}", "(?x)"];
+const SYNTAX_ERRORS: readonly string[] = [
+  "(a",
+  "a)",
+  "*a",
+  "a**",
+  "[b-a]",
+  "\\",
+  "[a",
+  "^*",
+  "a{2,1}",
+  "(?x)",
+  "(?<a>x)(?<a>y)",
+  "(?:(?<a>x)|(?<a>y))(?<a>z)",
+  "(?<a>x)(?:(?<b>y)|(?<a>z))",
+];
 
 test.for(SYNTAX_ERRORS)("%s is refused as JavaScript refuses it", (pattern) => {
   expect(() => matches("a", pattern)).toThrow(CelEvalError);
@@ -96,4 +123,12 @@ test.for(UNSUPPORTED)("%s is refused, though JavaScript would run it", (pattern)
 
 test("a count at RE2's ceiling still runs", () => {
   expect(matches("a".repeat(1000), "^a{1000}$")).toBe(true);
+});
+
+test("groups nested past the cap are refused by name, where JavaScript runs them", () => {
+  const nested = (depth: number): string => `${"(".repeat(depth)}a${")".repeat(depth)}`;
+  expect(matches("a", nested(100))).toBe(true);
+  expect(() => matches("a", nested(2000))).toThrow(/nested deeper than/);
+  expect(new RegExp(nested(2000)).test("a")).toBe(true);
+  expect(() => matches("a", `${"(?:".repeat(2000)}a${")".repeat(2000)}`)).toThrow(/nested deeper than/);
 });

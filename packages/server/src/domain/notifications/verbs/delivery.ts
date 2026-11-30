@@ -4,7 +4,8 @@
 //
 // `record` never asks: the row is always written, so a producer's co-statements, a standing ask's supersede and a
 // later un-mute all stay correct. The choice only decides what the recipient is SHOWN — `list` and `replaySince`
-// drop a muted kind (`substrate/muted.ts`), and the live room raises no frame for it.
+// drop a muted kind (`substrate/muted.ts`; `list` keeps a muted invite or nomination that is still open), and the live room raises no
+// frame for it.
 
 import type { NotificationDelivery } from "@orb/contracts/notifications";
 import { resolveNotificationDelivery } from "@orb/contracts/notifications";

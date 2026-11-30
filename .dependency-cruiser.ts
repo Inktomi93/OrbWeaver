@@ -49,6 +49,7 @@ const ENTRY_DRIVERS = {
   "boot/migrate.ts": "runs the migrations, backups and integrity check, and resolves the migrations folder through node:module",
   "boot/migrate-data-layout.ts": "opens, snapshots and detaches the legacy database while the data layout moves",
   "boot/report-regex-two-axis.ts": "reads the scripts migration 0020 rewrites, before and after boot/migrate.ts runs it",
+  "reset-owner-password.ts": "the operator's owner-password reset opens the database itself, as its own process",
 } as const satisfies Readonly<Record<string, string>>;
 const ENTRY_DRIVER_PATTERN = `${ENTRY_SOURCE}(?:${Object.keys(ENTRY_DRIVERS)
   .map((path) => RegExp.escape(path))
@@ -551,7 +552,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/infra/plugin-host/process-permission.ts":
     "pluginBrokerExecArgv: the production flags the permission-drop suite starts a real broker under",
   "packages/server/src/infra/plugin-host/process-protocol.ts":
-    "parseBrokerParentMessage, parseMessageLine and serializeMessage: the frame codec the permission-drop suite speaks as the watchdog; PLUGIN_BROKER_SYNC_TIMEOUT_MS: the synchronous seam bound the command bounds suite counts; channelFullBridgeResult and channelFullResponse: the refusal frames the channel suite routes; PLUGIN_INVOCATION_CANCELLED: the answer the buddy build suite reads for a guest its run cancelled",
+    "parseBrokerParentMessage, parseMessageLine and serializeMessage: the frame codec the permission-drop suite speaks as the watchdog; PLUGIN_BROKER_SYNC_TIMEOUT_MS: the synchronous seam bound the command bounds suite counts; channelFullBridgeResult and channelFullResponse: the refusal frames the channel suite routes; PLUGIN_INVOCATION_ENDED_PARKED: the answer the buddy build suite reads for a guest its run cancelled",
   "packages/server/src/infra/plugin-host/rejection-tracker.ts":
     "installRejectionTracker, reportUnhandledRejections and releaseRejections: the tracker its unit suite drives on a raw context at the WASM wall, where no command can enter the guest to pump it",
   "packages/server/src/infra/plugin-host/sandbox.ts": "Sandbox: the sandbox class its unit suite constructs",
@@ -906,7 +907,7 @@ const SERVER_TEST_REACHES = {
   // build's js guest is answered as cancelled on the broker channel.
   "tests/server/domain/buddy/verbs/build.int.test.ts": {
     "entry/boot": "reclaimLocksOnBoot: the boot step a restart runs",
-    "infra/plugin-host": "PLUGIN_INVOCATION_CANCELLED: the broker's answer for a guest whose caller cancelled it",
+    "infra/plugin-host": "PLUGIN_INVOCATION_ENDED_PARKED: the broker's answer for a guest whose caller cancelled it",
   },
   // Each cross-owner boot verb must refuse a plain handle cast to the boot grant before a row moves (D335).
   "tests/server/entry/boot/persistence/forged-boot-grant.int.test.ts": {
@@ -1001,6 +1002,11 @@ const SERVER_TEST_REACHES = {
       "DATA_LAYOUT_DIRS, SECRET_FILE_NAMES and DATABASE_URL_KEY: the suite plants the session keyfile and the database key by their production names",
     "foundation/env": "APP_SECRET_ENV_KEYS: the boot scrub's own list, which the suite plants and then looks for in a child's env",
   },
+  "tests/server/entry/reset-owner-password.int.test.ts": {
+    "foundation/data-layout":
+      "DATA_LAYOUT_DIRS, DB_FILE_NAME, SECRET_FILE_NAMES and INITIAL_PASSWORD_FILE_NAME: the suite finds the database, the session keyfile and the reset's password file by their production names",
+    "foundation/env": "LOCAL_INITIAL_PASSWORD_ENV: the suite boots the server with the password its owner later forgets",
+  },
   "tests/server/foundation/env/host-env-allowlist.int.test.ts": {
     "foundation/data-layout": "SESSION_SECRET_ENV: the suite plants the session secret in the host env by its production name",
   },
@@ -1031,6 +1037,9 @@ const SERVER_TEST_REACHES = {
   // The broker-loss holds are judged on a stepped clock while the parent's production timers run beside it.
   "tests/server/infra/plugin-host/persistence/broker-liveness.int.test.ts": {
     "infra/timers": "systemTimers: the production timers that run beside the stepped clock the broker-loss holds are judged on",
+  },
+  "tests/server/infra/plugin-host/persistence/cancel-strikes.int.test.ts": {
+    "domain/plugin": "PLUGIN_CRASH_DISABLE_THRESHOLD: the strikes that repeated parked cancels must reach to disable the plugin",
   },
   // A stuck Worker must end before the parent's command timeout fires on production timers, and a lost broker must
   // never add up to a disable.

@@ -1,7 +1,7 @@
 ---
 kind: law
 status: active
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # Orbweaver — Spine: Identity, Auth, and Permission
@@ -338,6 +338,13 @@ The sanctioned `Principal`/credential construction and cookie sites; everything 
   authenticated.
 - `packages/server/src/entry/boot/seed-owner.ts` — the one-time boot-only `role=owner` backfill for `OWNER_HANDLES`: no
   owner `Principal` exists at boot to call the guarded `admin.setRole`.
+- `packages/server/src/entry/reset-owner-password.ts` — the operator's reset of a forgotten `local` owner password. It is a
+  process entry with no route, so only a shell that already holds the database and the session pepper runs it, and it
+  mints no `Principal`. `createResetOwnerPassword` (`domain/sessions`) writes the owner row's `password_hash`, its audit
+  row and the revoke of every owner session in one batch. The password goes to `data/secrets/initial_password`, never
+  to the output. On bare metal the other recovery is break-glass: `AUTH_FALLBACK=owner` with `AUTH_BREAK_GLASS=true`
+  and a browser on the box, then Users → Reset password. A container cannot use break-glass, because its published port
+  never delivers a loopback peer.
 - The role-clients binder, folded into `packages/server/src/entry/compose/services.ts`, constructs no `Principal` (D135
   clause G). It takes the row-to-`Principal` resolver as a dependency because
   `packages/server/src/entry/compose/automation-plugin.ts`'s `/autobg` path binds a bundle for an automation rule's author

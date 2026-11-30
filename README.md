@@ -192,6 +192,8 @@ In Docker, a login mode takes one line: `AUTH_MODE=local` (or `oidc` or `forward
 
 A device on your network signs in over plain http, so the password and the session cookie travel in clear; the login screen says so. Put HTTPS in front when you can. An IP address and `http://<this machine>.local:8788` work as is; add any other name to `ALLOWED_HOSTS` in `.env`. Under WSL2, turn on mirrored networking (`networkingMode=mirrored` in `.wslconfig`, Windows 11) so other devices reach the app.
 
+Forgot the owner password? In the checkout, run `pnpm start --reset-owner-password` (or `./start.sh --reset-owner-password`, `start.cmd --reset-owner-password` on Windows). It sets a new password, signs the owner out on every device, and prints the command that reads the password from `data/secrets/initial_password`. Sign in, change the password in Settings, then delete that file. It works while the app runs. In Docker, run `docker compose exec orbweaver node packages/server/src/entry/reset-owner-password.ts` instead.
+
 ### Share over the internet
 
 - `pnpm share` runs one launch with a password login and a public link, which the log prints. The server downloads a pinned `cloudflared` on the first share. `.env` is not changed.

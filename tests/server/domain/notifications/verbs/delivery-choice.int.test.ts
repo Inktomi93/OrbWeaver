@@ -1,8 +1,10 @@
 // A user's per-kind delivery choice: toast and inbox, inbox only, or muted. Muted rows are still recorded, and the inbox's
 // two reads (`list`, `replaySince`) withhold them and mark-all-read leaves them unread; the live room's frames are in the
 // stream suite.
-// Entry: the composed root's `notifications` service for record, list, replaySince, markAllRead and deliveryFor, and the
-// owner's own tRPC caller for the settings write. Layer: server integration, because the rule spans the settings tier, the
+// The one exception: a muted invite or host nomination its recipient can still accept stays listed, because the inbox row's
+// Accept is the only in-app door to it, and opening the inbox reads it. Resume and the live room still withhold it.
+// Entry: the composed root's `notifications` service for record, list, replaySince, markAllRead and deliveryFor, the chat
+// service's `acceptInvite`, and the owner's own tRPC caller for the settings write. Layer: server integration, because the rule spans the settings tier, the
 // verbs and their SQL. Red: `withholding` dropped from either read (a muted kind lists) or from the read flip (a muted row
 // is marked read and counted), `record` skipping a muted kind (un-muting brings nothing back), or `deliveryFor` ignoring
 // the stored choice.
@@ -10,13 +12,14 @@
 // @subject packages/server/src/domain/notifications/substrate/muted.ts
 // @subject packages/server/src/domain/notifications/persistence/queries.ts
 
+import type { Principal } from "@orb/contracts/identity";
 import type { InboxView, NotificationDelivery, NotificationEvent } from "@orb/contracts/notifications";
 import { NOTIFICATION_DELIVERIES, NOTIFICATION_DELIVERY_DEFAULTS } from "@orb/contracts/notifications";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, freshDb } from "@orb/testkit/node/composed";
 import { describe } from "vitest";
-import { expect, test } from "../_fixtures.ts";
+import { expect, listEveryPage, recordPastOnePage, test } from "../_fixtures.ts";
 
 type Kicked = Extract<NotificationEvent, { readonly type: "kicked" }>;
 
@@ -35,6 +38,14 @@ async function shownTypes(
   return (await harness.services.notifications.list({ principal })).items.map((item) => item.type);
 }
 
+function kickedFor(recipient: Principal, actors: { readonly room: { readonly id: Kicked["chatId"] } }): Kicked {
+  return { type: "kicked", recipientUserId: recipient.userId, chatId: actors.room.id };
+}
+
+function handoffAcceptedFor(recipient: Principal, actors: { readonly room: { readonly id: Kicked["chatId"] }; readonly host: Principal }): NotificationEvent {
+  return { type: "handoff-accepted", recipientUserId: recipient.userId, chatId: actors.room.id, newHostHandle: actors.host.handle };
+}
+
 describe("a kind the user never chose", () => {
   test("follows its default, and the recorded row is shown", async ({ harness, notificationActors: actors }) => {
     const recorded = await harness.services.notifications.record({ event: actors.aliceInvite });
@@ -50,12 +61,12 @@ describe("each delivery, chosen for one kind", () => {
   test.for(NOTIFICATION_DELIVERIES)(
     "%s: the choice resolves, and the recorded row is shown only when the delivery shows it",
     async (delivery, { harness, notificationActors: actors }) => {
-      await choose(harness, actors.alice.userId, { invite: delivery });
-      const recorded = await harness.services.notifications.record({ event: actors.aliceInvite });
+      await choose(harness, actors.alice.userId, { kicked: delivery });
+      const recorded = await harness.services.notifications.record({ event: kickedFor(actors.alice, actors) });
       const listed = (await harness.services.notifications.list({ principal: actors.alice })).items.map((item) => item.id);
       const resumed = (await harness.services.notifications.replaySince({ principal: actors.alice, afterSeq: 0 })).map((item) => item.id);
 
-      expect(await harness.services.notifications.deliveryFor({ recipientUserId: actors.alice.userId, type: "invite" })).toBe(delivery);
+      expect(await harness.services.notifications.deliveryFor({ recipientUserId: actors.alice.userId, type: "kicked" })).toBe(delivery);
       expect(listed).toEqual(SHOWN[delivery] ? [recorded.id] : []);
       expect(resumed).toEqual(SHOWN[delivery] ? [recorded.id] : []);
     },
@@ -67,16 +78,15 @@ describe("a muted kind", () => {
     harness,
     notificationActors: actors,
   }) => {
-    const kicked: Kicked = { type: "kicked", recipientUserId: actors.alice.userId, chatId: actors.room.id };
-    await choose(harness, actors.alice.userId, { invite: "mute" });
-    const muted = await harness.services.notifications.record({ event: actors.aliceInvite });
-    const shown = await harness.services.notifications.record({ event: kicked });
+    await choose(harness, actors.alice.userId, { kicked: "mute" });
+    const muted = await harness.services.notifications.record({ event: kickedFor(actors.alice, actors) });
+    const shown = await harness.services.notifications.record({ event: handoffAcceptedFor(actors.alice, actors) });
 
-    expect(await shownTypes(harness, actors.alice)).toEqual(["kicked"]);
+    expect(await shownTypes(harness, actors.alice)).toEqual(["handoff-accepted"]);
     expect((await harness.services.notifications.replaySince({ principal: actors.alice, afterSeq: 0 })).map((row) => row.id)).toEqual([shown.id]);
 
     // Clearing the choice (`null`) returns the kind to its default, and the row recorded while it was muted is there.
-    await choose(harness, actors.alice.userId, { invite: null });
+    await choose(harness, actors.alice.userId, { kicked: null });
     expect((await harness.services.notifications.list({ principal: actors.alice })).items.map((item) => item.id)).toEqual([shown.id, muted.id]);
   });
 
@@ -108,14 +118,13 @@ describe("a muted kind", () => {
     harness,
     notificationActors: actors,
   }) => {
-    const kicked: Kicked = { type: "kicked", recipientUserId: actors.alice.userId, chatId: actors.room.id };
-    await choose(harness, actors.alice.userId, { invite: "mute" });
-    const muted = await harness.services.notifications.record({ event: actors.aliceInvite });
-    const shown = await harness.services.notifications.record({ event: kicked });
+    await choose(harness, actors.alice.userId, { kicked: "mute" });
+    const muted = await harness.services.notifications.record({ event: kickedFor(actors.alice, actors) });
+    const shown = await harness.services.notifications.record({ event: handoffAcceptedFor(actors.alice, actors) });
 
     expect(await harness.services.notifications.markAllRead({ principal: actors.alice })).toEqual({ markedCount: 1 });
 
-    await choose(harness, actors.alice.userId, { invite: null });
+    await choose(harness, actors.alice.userId, { kicked: null });
     const rows = (await harness.services.notifications.list({ principal: actors.alice })).items;
     expect(rows.map((row) => [row.id, row.readAt !== null])).toEqual([
       [shown.id, true],
@@ -124,12 +133,82 @@ describe("a muted kind", () => {
   });
 
   test("withholds only the recipient's own choice: another recipient of the same kind still sees it", async ({ harness, notificationActors: actors }) => {
-    await choose(harness, actors.alice.userId, { invite: "mute" });
-    await harness.services.notifications.record({ event: actors.aliceInvite });
-    const bobsRow = await harness.services.notifications.record({ event: actors.bobInvite });
+    await choose(harness, actors.alice.userId, { kicked: "mute" });
+    await harness.services.notifications.record({ event: kickedFor(actors.alice, actors) });
+    const bobsRow = await harness.services.notifications.record({ event: kickedFor(actors.bob, actors) });
 
     expect(await shownTypes(harness, actors.alice)).toEqual([]);
     expect((await harness.services.notifications.list({ principal: actors.bob })).items.map((item) => item.id)).toEqual([bobsRow.id]);
+  });
+});
+
+describe("a muted invite or host nomination the recipient can still accept", () => {
+  test("stays listed while it is open, leaves resume and the live room, and is gone once it is settled", async ({ harness, notificationActors: actors }) => {
+    await choose(harness, actors.alice.userId, { invite: "mute" });
+    const recorded = await harness.services.notifications.record({ event: actors.aliceInvite });
+
+    const open = (await harness.services.notifications.list({ principal: actors.alice })).items;
+    expect(open.map((item) => [item.id, item.actionable])).toEqual([[recorded.id, true]]);
+    expect(await harness.services.notifications.replaySince({ principal: actors.alice, afterSeq: 0 })).toEqual([]);
+
+    await harness.services.chat.acceptInvite({ principal: actors.alice, inviteId: actors.aliceInvite.inviteId });
+
+    expect((await harness.services.notifications.list({ principal: actors.alice })).items).toEqual([]);
+  });
+
+  test("keeps a host nomination listed while it is open, and drops it once it is accepted", async ({
+    harness,
+    notificationActors: actors,
+    notificationDecisions: decisions,
+  }) => {
+    await choose(harness, actors.alice.userId, { "handoff-nominated": "mute" });
+    const recorded = await harness.services.notifications.record({ event: decisions.nomination });
+
+    const open = (await harness.services.notifications.list({ principal: actors.alice })).items;
+    expect(open.map((item) => [item.id, item.actionable])).toEqual([[recorded.id, true]]);
+    expect(await harness.services.notifications.replaySince({ principal: actors.alice, afterSeq: 0 })).toEqual([]);
+    expect(await harness.services.notifications.markAllRead({ principal: actors.alice })).toEqual({ markedCount: 1 });
+
+    await harness.services.chat.acceptHostHandoff({ principal: actors.alice, chatId: decisions.nomination.chatId });
+
+    expect((await harness.services.notifications.list({ principal: actors.alice })).items).toEqual([]);
+  });
+
+  test("is read when the inbox is opened, so it never keeps a new mark", async ({ harness, notificationActors: actors }) => {
+    await choose(harness, actors.alice.userId, { invite: "mute" });
+    const recorded = await harness.services.notifications.record({ event: actors.aliceInvite });
+
+    expect(await harness.services.notifications.markAllRead({ principal: actors.alice })).toEqual({ markedCount: 1 });
+
+    const [row] = (await harness.services.notifications.list({ principal: actors.alice })).items;
+    expect([row?.id, row?.readAt !== null]).toEqual([recorded.id, true]);
+  });
+
+  test("hides an invite that was settled before it was recorded, and leaves a muted kind that asks nothing hidden", async ({
+    harness,
+    notificationActors: actors,
+  }) => {
+    await choose(harness, actors.alice.userId, { invite: "mute", kicked: "mute" });
+    await harness.services.chat.acceptInvite({ principal: actors.alice, inviteId: actors.aliceInvite.inviteId });
+    await harness.services.notifications.record({ event: actors.aliceInvite });
+    await harness.services.notifications.record({ event: kickedFor(actors.alice, actors) });
+
+    expect(await shownTypes(harness, actors.alice)).toEqual([]);
+    // Opening the inbox reads nothing the reader was never shown.
+    expect(await harness.services.notifications.markAllRead({ principal: actors.alice })).toEqual({ markedCount: 0 });
+  });
+
+  test("never spends a list page on a muted kind that asks nothing", async ({ harness, notificationActors: actors }) => {
+    const shown = await harness.services.notifications.record({ event: handoffAcceptedFor(actors.alice, actors) });
+    // The row the reader can see is the oldest, so a page spent on muted rows would end before it. The kind is shown while
+    // the rows pile up, because production sets the page size and only an unmuted read reveals where a page ends.
+    await recordPastOnePage(harness, actors.alice, kickedFor(actors.alice, actors));
+    await choose(harness, actors.alice.userId, { kicked: "mute" });
+
+    const [first] = await listEveryPage(harness, actors.alice);
+
+    expect(first?.items.map((item) => item.id)).toEqual([shown.id]);
+    expect(first?.nextCursor).toBeNull();
   });
 });
 

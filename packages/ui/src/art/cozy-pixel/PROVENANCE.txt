@@ -1,0 +1,10 @@
+Cozy Pixel UI (frames, patterns, emotes, loaders and the display font)
+
+Author: Riclmbr
+Source: https://riclmbr.itch.io/cozy-pixel-ui-4261-sprites-12-themes-9-slice-panels-buttons-hud-icons-portraits
+License: CC0 1.0 Universal (LICENSE.txt in this directory; the font carries the same dedication in ../../fonts/CC0-cozy-pixel.txt)
+Version: not recorded
+Downloaded: not recorded (first added to this repository 2026-11-29)
+
+Cut by `pnpm art:cozy-pixel` (tooling/src/art/cozy-pixel.ts). Framed pieces ship as shape-only masks that the theme recolors;
+illustrations (emotes, critters, decor, loaders, meters) ship as the author drew them.

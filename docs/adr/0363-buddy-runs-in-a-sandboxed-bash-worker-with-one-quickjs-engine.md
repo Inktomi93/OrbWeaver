@@ -33,6 +33,12 @@ Homes: the toolchain's file-source seam in `packages/plugin-toolchain/src/index.
 
 A script that escapes the interpreter holds the child's authority and nothing more: reads of the code it loads and a pipe whose every frame the host parses, one host command at a time. Node's permission model is a control for trusted code, so the boundary narrows an escape. The string code generation flag does not cover `node:vm`: after an escape the permission model holds, not the flag. No Node scope gates signals, so the preload holds them; the model refuses `process.binding` and FFI, the ways back that `tests/workbench/escape-corpus-node.int.test.ts` tries. A V8 memory bug past that is accepted. The plugin broker runs a copy of the preload, and `--disable-sigusr1` keeps the app's inspector shut. The agent-sdk child is native, not Node: SIGUSR1 ends it and opens no listener (Linux, observed, not pinned). Every just-bash bump owes the containment and limit tests the plan's test plan names. No foreign key cascades across the two database files, so a purge test stands in for the cascade.
 
+Three limits are accepted, each with its reason:
+
+- The child's heap limit (`--max-old-space-size`) bounds V8's heap and does not count ArrayBuffer memory, which lives off the heap. A script can hold more than the limit through buffers. The deadline and the host's kill bound the run, and a portable per-process memory cap does not exist on all three platforms.
+- The host deserializes frames from a child that may have escaped (`packages/workbench/src/frames.ts`). The length cap bounds each frame, and bytes that do not deserialize end that run, but `v8.deserialize` of hostile bytes is parser exposure that a plain pipe cannot remove. A bug in it is a V8 memory bug past the permission boundary, the residual risk named above.
+- The host ends a workbench child with a forced kill (`kill` in `packages/workbench/src/sandbox.ts`). This is a scoped exception to the plugin host's rule to stop a child by closing its IPC channel: the workbench child has no IPC channel by design, because Node's IPC messages reach an internal handler before any parse. A forced kill ends a process at once on all three platforms, and the child cannot signal any other process. The plugin host keeps the rule.
+
 ## Alternatives rejected
 
 - Whole-tree typecheck, ESLint and dependency rules on buddy output: rejected, the plugin is small, checked against a small SDK, and untrusted at run time.

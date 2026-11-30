@@ -35,5 +35,5 @@ One history exists, in one database, and a backup, a restore or a purge moves it
 
 ## Alternatives rejected
 
-- isomorphic-git on an adapter: rejected, it needs a node-fs-shaped `fs` that just-bash's filesystem is not, it would keep a second history as git objects beside the snapshot graph, and it adds a dependency.
+- isomorphic-git on an adapter: rejected, it needs a node-fs-shaped `fs` that just-bash's filesystem is not, it would keep a second history as git objects beside the snapshot graph. It is already a server dependency for plugin installs from git (`packages/server/src/infra/network/plugin-git.ts`), so the dependency is not the reason.
 - A real git binary: rejected, the bash child runs no host binaries and no shell outside just-bash.

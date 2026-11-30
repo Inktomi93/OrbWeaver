@@ -6,6 +6,7 @@
 // refusal `tests/tooling/stack/index.test.ts` records for `stack up prod`), and the answers that matter
 // most here are for macOS and WINDOWS — platforms this box does not have. Every platform-sensitive answer
 // is therefore a value computed from `{platform, env}`. A macOS/Windows boot remains unverified by construction.
+import { join } from "node:path";
 import { parseEnv } from "node:util";
 import type { AuthMode } from "@orb/contracts/identity";
 import {
@@ -25,13 +26,14 @@ import { shortCommit, UNKNOWN_COMMIT } from "@orb/kit/version-identity";
 import { SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
 import { exportsOwnerFallback, OPENROUTER_API_KEY_ENV } from "@orb/server/foundation/env/record";
 import { expect, test } from "@orb/testkit/tooling";
-import { SERVER_ENTRY_REL } from "@orb/tooling/floor/process/server-entry";
+import { OWNER_PASSWORD_RESET_ENTRY_REL, SERVER_ENTRY_REL } from "@orb/tooling/floor/process/server-entry";
 import type { StartLaunch } from "../../../../tooling/src/stack/index.ts";
 import {
   decideStartBuild,
   decideStartBundle,
   effectiveAuthMode,
   OPEN_BROWSER_KEY,
+  ownerPasswordResetPlan,
   PORT_ENV,
   parseStartArgv,
   restateFileEnv,
@@ -68,6 +70,31 @@ test("argv: --setup asks again, and --port takes one TCP port as the next word o
   for (const bad of [["--port"], ["--port", "--setup"], ["--port=0"], ["--port", "65536"], ["--port=eighty"]]) {
     expect(parseStartArgv(bad).ok).toBe(false);
   }
+});
+
+test("argv: --reset-owner-password runs the owner-password reset alone, and refuses any launch flag beside it", () => {
+  expect(parseStartArgv(["--reset-owner-password"])).toEqual({ ok: true, resetOwnerPassword: true });
+  for (const bad of [
+    ["--reset-owner-password", "--setup"],
+    ["--share", "--reset-owner-password"],
+    ["--reset-owner-password", "--reset-owner-password"],
+  ]) {
+    expect(parseStartArgv(bad)).toEqual({ ok: false, error: expect.stringMatching(/--reset-owner-password takes no other argument/u) });
+  }
+});
+
+test("the owner-password reset runs the server package's reset entry from the repo root, under the server's NODE_ENV", () => {
+  const plan = ownerPasswordResetPlan({
+    repoRoot: "/repo",
+    nodePath: "/usr/bin/node",
+    baseEnv: { ["PATH"]: "/bin", ["NODE_ENV"]: "development", ["UNSET"]: undefined },
+  });
+  expect(plan).toEqual({
+    command: "/usr/bin/node",
+    args: [join("/repo", OWNER_PASSWORD_RESET_ENTRY_REL)],
+    cwd: "/repo",
+    env: { ["PATH"]: "/bin", ["NODE_ENV"]: "production" },
+  });
 });
 
 test("a --port override wins over .env for this launch only, and every other .env value still wins over the shell", () => {

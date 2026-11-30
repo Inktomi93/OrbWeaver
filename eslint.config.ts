@@ -814,7 +814,8 @@ const OWN_POLICY_HEADER_SYNTAX = {
 };
 // Every server source but the header's home refuses the name; inference serves no response.
 const SERVER_SOURCE_SYNTAX = [...SERVER_SYNTAX, OWN_POLICY_HEADER_SYNTAX];
-const SERVER_CLOCK_HOME = homes("packages/server/src/entry/lifecycle.ts");
+// Each process entry that composes its own root mints the one real clock it injects.
+const SERVER_CLOCK_HOME = homes("packages/server/src/entry/lifecycle.ts", "packages/server/src/entry/reset-owner-password.ts");
 const KIT_CLOCK_HOME = homes("packages/kit/src/time/index.ts");
 // Every server stream is a room on the one `stream.connect` socket (D118). The stream router is the socket's own home,
 // and `chat.impersonateStream` in the chat router is the one permanent exception, owner-ruled.

@@ -1447,6 +1447,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       matchRecordedAccount: (userId, recorded) => sessions.matchRecordedAccount(userId, recorded),
       ownsImageAsset,
       readOwnedAssetBytes: assets.readOwnedAssetBytes,
+      decodeRgba: imageAdapter.decodeRgba,
       resolvePrincipal: resolveHostPrincipal,
       allowsGlobal,
     }),

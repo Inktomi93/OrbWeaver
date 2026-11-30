@@ -15,6 +15,7 @@
 // @subject packages/server/src/domain/sessions/substrate/login-identity.ts
 
 import { spawn } from "node:child_process";
+import type { BuddyReactionSource } from "@orb/contracts/buddy";
 import {
   BUDDY_BUILD_OUTCOMES,
   BUDDY_EVENTS,
@@ -92,7 +93,7 @@ import {
   seedAsset,
 } from "@orb/testkit/node/composed";
 import { failOnExportNote } from "@orb/testkit/node/helpers";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { builtResult, runBuild } from "../verbs/build-run.ts";
@@ -1547,6 +1548,36 @@ test("a restored personality line is cleaned again: one line, no credential; a p
   expect(await restore(older)).toBeNull();
 });
 
+const reactionWireSchema = z.looseObject({ reactions: z.array(z.looseObject({ eventKey: z.string(), line: z.string() })) });
+
+test("a restored reaction line is cleaned like a fresh one: a model line loses its asterisks, any line its breaks and credentials, and a line that cleans to nothing is dropped", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root, caller } = source;
+  await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
+  await caller.buddy.feed({ food: BUDDY_FOODS[0] });
+  const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
+  const [said] = reactionWireSchema.parse(part).reactions;
+  const restore = async (lines: readonly { readonly line: string; readonly source: BuddyReactionSource }[]): Promise<readonly string[]> => {
+    await caller.buddy.delete();
+    const reactions = lines.map((entry, index) => ({ ...present(said), eventKey: `restored-${String(index)}`, ...entry }));
+    expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: bytesOfWire({ ...part, reactions }) })).toMatchObject({ ok: true });
+    return (await caller.buddy.companion()).reactions.map((reaction) => reaction.line).toSorted();
+  };
+
+  expect(
+    await restore([
+      { line: `*waves* Hums.\nKeeps ${CANARY} handy.`, source: "model" },
+      { line: "**", source: "model" },
+      { line: `Pool\nline ${CANARY}.`, source: "pool" },
+      // Positive control: a pool line as the pool wrote it, action marks and all, lands as the file spells it.
+      { line: "*does a happy little hop* More of that, please.", source: "pool" },
+    ]),
+  ).toStrictEqual(
+    [`waves Hums. Keeps ${SECRET_SHAPE_MARKER} handy.`, `Pool line ${SECRET_SHAPE_MARKER}.`, "*does a happy little hop* More of that, please."].toSorted(),
+  );
+});
+
 // ── what a restore reports and writes ─────────────────────────────────────────────────────────────
 
 test(
@@ -1842,10 +1873,13 @@ test("an agent part stamped past the restore time is refused and hatches nothing
   expect((await caller.buddy.companion()).reactions.map((reaction) => reaction.line)).toStrictEqual([datedLine]);
 });
 
-// A text column drops a NUL, so a line of one NUL passes the file's schema and fails the reaction table's own length check.
-const NUL_LINE = String.fromCodePoint(0);
 // The database's own refusal of a row its table's checks forbid, which the restore passes on after it takes the familiar back.
 const refusedByCheck = (error: unknown): boolean => isConstraintViolation(error)?.kind === "check";
+// A restored line is cleaned before it is written, so no line in a file fails the reaction table's checks. A trigger the
+// case plants refuses this one line instead: the write after the hatch fails as a database fault would.
+const TRIGGER_REFUSED_LINE = "Refused at the table.";
+const TRIGGER_REFUSAL = "restored line refused";
+const refusedByTrigger = (error: unknown): boolean => error instanceof Error && error.cause instanceof Error && error.cause.message === TRIGGER_REFUSAL;
 
 test("an agent part whose write fails after the hatch leaves no familiar and none of the rows it wrote; with a whole line it restores", async () => {
   using held = await freshBuddyDb();
@@ -1864,7 +1898,10 @@ test("an agent part whose write fails after the hatch leaves no familiar and non
       reactions: [{ eventKey: "restored", event: BUDDY_EVENTS[0], line, source: BUDDY_REACTION_SOURCES[0], at: root.clock.now() }],
     });
 
-  await expect(buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: saying(NUL_LINE) })).rejects.toSatisfy(refusedByCheck);
+  await root.db.run(
+    sql`CREATE TRIGGER refuse_restored_line BEFORE INSERT ON buddy_reactions WHEN new.line = ${sql.raw(`'${TRIGGER_REFUSED_LINE}'`)} BEGIN SELECT RAISE(ABORT, ${sql.raw(`'${TRIGGER_REFUSAL}'`)}); END`,
+  );
+  await expect(buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: saying(TRIGGER_REFUSED_LINE) })).rejects.toSatisfy(refusedByTrigger);
   expect(await buddyHeld(root, root.ownerId)).toEqual(unhatched);
   expect(await countsOf(held.db, root.ownerId)).toEqual(NOTHING);
 

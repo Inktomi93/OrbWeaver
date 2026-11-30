@@ -120,6 +120,7 @@ export {
   decideStartBuild,
   decideStartBundle,
   OPEN_BROWSER_KEY,
+  ownerPasswordResetPlan,
   parseStartArgv,
   restateFileEnv,
   START_USAGE,

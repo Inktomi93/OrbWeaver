@@ -50,7 +50,7 @@ import type { InFlightCounter, MembraneRuntime } from "./membrane.ts";
 import { getPluginQuickJS } from "./module.ts";
 // An ended invocation's error is surfaced as DATA on the outcome (nothing crosses back into the guest: its realm is
 // torn down). The domain's crash policy sees it as a rejected `invoke`, so a hang counts toward the auto-disable.
-import { PLUGIN_INVOCATION_CANCELLED, PLUGIN_INVOCATION_ENDED } from "./process-protocol.ts";
+import { PLUGIN_INVOCATION_CANCELLED, PLUGIN_INVOCATION_ENDED, PLUGIN_INVOCATION_ENDED_PARKED } from "./process-protocol.ts";
 import type { HostSeams, LogMirror } from "./realm.ts";
 import { installRealm, LogRing } from "./realm.ts";
 import { installRejectionTracker, releaseRejections } from "./rejection-tracker.ts";
@@ -64,8 +64,11 @@ type GuestProduce = () => ReturnType<QuickJSContext["evalCode"]> | { readonly re
 /** The settlement-race sentinel — a unique symbol so a guest value can never impersonate the deadline arm. */
 const ENDED = Symbol("plugin-invocation-ended");
 
-/** The cancel-race sentinel: the invocation's caller stopped waiting before the guest settled. */
+/** The cancel-race sentinel: the invocation's caller stopped waiting before the guest settled, with a host call open. */
 const CANCELLED = Symbol("plugin-invocation-cancelled");
+
+/** The cancel-race sentinel for a caller that stopped waiting on a guest with no host call open (D347). */
+const CANCELLED_PARKED = Symbol("plugin-invocation-cancelled-parked");
 
 /** The contained outcome every call into an instance whose realm was torn down by an ENDED invocation gets. */
 function endedInstanceOutcome(): EvalOutcome {
@@ -513,11 +516,12 @@ export class Sandbox implements Disposable {
    *  bounds guest BYTECODE; this bounds the INVOCATION — the two are not the same bound, and only this one can
    *  end a guest that has stopped executing (a never-settling promise, a fire-and-forget await). The timer is
    *  `unref`'d (it must never hold the process open) and cleared on the settle arm. A caller's `cancel` ends the
-   *  invocation the same way, sooner. */
+   *  invocation the same way, sooner. The cancel arm reads, at the abort itself, whether a host call is still open: the
+   *  cancel rejects the bridge calls, so a later read would see them gone. */
   private raceSettlement(
     native: Promise<VmCallResult<QuickJSHandle>>,
     cancel: AbortSignal,
-  ): Promise<VmCallResult<QuickJSHandle> | typeof ENDED | typeof CANCELLED> {
+  ): Promise<VmCallResult<QuickJSHandle> | typeof ENDED | typeof CANCELLED | typeof CANCELLED_PARKED> {
     const wallMs = settlementWallMs(this.limits);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const wall = new Promise<typeof ENDED>((resolve) => {
@@ -525,8 +529,8 @@ export class Sandbox implements Disposable {
       timer.unref();
     });
     let onCancel: (() => void) | undefined;
-    const cancelled = new Promise<typeof CANCELLED>((resolve) => {
-      onCancel = (): void => resolve(CANCELLED);
+    const cancelled = new Promise<typeof CANCELLED | typeof CANCELLED_PARKED>((resolve) => {
+      onCancel = (): void => resolve(this.state.pending.size > 0 ? CANCELLED : CANCELLED_PARKED);
       if (cancel.aborted) {
         onCancel();
       } else {
@@ -574,13 +578,25 @@ export class Sandbox implements Disposable {
 
   /** End an invocation its caller stopped waiting for, by the same three steps as {@link Sandbox.endInvocation}, so the
    *  guest is left exactly as the wall leaves it and the next invocation on this context finds nothing of this one's
-   *  scope. It carries no ended mark: the guest did not run past a bound, so it is no strike (D347). */
+   *  scope. It carries no ended mark: the guest waits on an open host call, so it is no strike (D347). */
   private cancelInvocation(handle: QuickJSHandle): EvalOutcome {
     return {
       ok: false,
       error: { name: "Error", message: PLUGIN_INVOCATION_CANCELLED },
       logs: this.abandonInvocation(handle),
       cancelled: true,
+    };
+  }
+
+  /** End an invocation its caller stopped waiting for while the guest had no host call open. Nothing can ever settle its
+   *  promise, so it is stuck in its own code and not waiting on a slow host: it carries the ended mark and strikes, as
+   *  the settlement wall's end does (D347). A cancel with a host call open stays {@link Sandbox.cancelInvocation}'s. */
+  private endParkedInvocation(handle: QuickJSHandle): EvalOutcome {
+    return {
+      ok: false,
+      error: { name: PLUGIN_INVOCATION_ENDED, message: PLUGIN_INVOCATION_ENDED_PARKED },
+      logs: this.abandonInvocation(handle),
+      ended: true,
     };
   }
 
@@ -726,6 +742,9 @@ export class Sandbox implements Disposable {
     }
     if (settled === CANCELLED) {
       return this.cancelInvocation(handle);
+    }
+    if (settled === CANCELLED_PARKED) {
+      return this.endParkedInvocation(handle);
     }
     // Reading the settled value can run its getters and proxy traps: guest code, so a span on the same account.
     const closeSpan = openCpuWindow(this.ctx);

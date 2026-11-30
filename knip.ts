@@ -161,7 +161,8 @@ export const config = {
       // Contract types remain importable even when their consumers use them through enclosing signatures.
       ignoreExportsUsedInFile: { interface: true, type: true },
       // The declaration compiler consumes src/index.ts; client imports resolve to its generated output.
-      entry: ["src/entry/index.ts!", "src/index.ts!"],
+      // The operator reset is a process entry the launcher and the container docs name by path.
+      entry: ["src/entry/index.ts!", "src/entry/reset-owner-password.ts!", "src/index.ts!"],
       // Public entries come from package.json exports.
       // The shipped script entries are added for the production view below (PRODUCTION_SCRIPT_ENTRIES).
       project: ["src/**/*.ts!"],

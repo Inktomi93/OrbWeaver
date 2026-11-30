@@ -25,6 +25,8 @@ export const IP_CERTIFICATE_FILE_NAMES = {
 } as const;
 /** The `oidc` owner claim URL's file under `secrets/` (D289): written while the owner is unclaimed, removed once claimed. */
 export const OWNER_CLAIM_URL_FILE_NAME = "owner_claim_url";
+/** The `local` owner's generated password under `secrets/`: the container's first boot and the operator reset write it. */
+export const INITIAL_PASSWORD_FILE_NAME = "initial_password";
 /** The generated boot secrets' legacy names at the root, before the layout moved them under `secrets/`. */
 export const LEGACY_SECRET_FILE_NAMES = { credentialsKey: ".credentials-key", sessionSecret: ".session-secret" } as const;
 /** The env key naming the legacy root entries a layout migration leaves in place, comma-separated. */
