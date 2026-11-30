@@ -91,9 +91,6 @@ export async function selectBranchRows(db: BuddyDb, ownerUserId: UserId): Promis
 /** The snapshots in `ids` the owner holds, each with its file map, in `ids` order. A snapshot's author is `agent`
  *  when the buddy's principal wrote it and `owner` otherwise: the column holds only those two. */
 export async function selectSnapshotRows(db: BuddyDb, owner: WorkspaceOwner, ids: readonly BuddySnapshotId[]): Promise<readonly Snapshot[]> {
-  if (ids.length === 0) {
-    return [];
-  }
   const rows = await db
     .select({
       id: buddySnapshots.id,
