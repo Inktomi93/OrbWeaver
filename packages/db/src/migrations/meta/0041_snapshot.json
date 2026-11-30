@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "15e50fee-c927-46db-abd6-8c176b200953",
+  "id": "402138cd-9d45-4c4c-8d5d-969729d328f8",
   "prevId": "2f1dcd78-9546-4bd4-b254-48377c617a16",
   "tables": {
     "asset_kinds": {
@@ -1000,6 +1000,93 @@
         "buddies_bond_xp_check": {
           "name": "buddies_bond_xp_check",
           "value": "\"buddies\".\"bond_xp\" >= 0"
+        }
+      }
+    },
+    "buddy_reactions": {
+      "name": "buddy_reactions",
+      "columns": {
+        "agent_user_id": {
+          "name": "agent_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "event_key": {
+          "name": "event_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "event": {
+          "name": "event",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "line": {
+          "name": "line",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "at": {
+          "name": "at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "buddy_reactions_agent_at_idx": {
+          "name": "buddy_reactions_agent_at_idx",
+          "columns": ["agent_user_id", "at"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "buddy_reactions_agent_user_id_users_id_fk": {
+          "name": "buddy_reactions_agent_user_id_users_id_fk",
+          "tableFrom": "buddy_reactions",
+          "tableTo": "users",
+          "columnsFrom": ["agent_user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "buddy_reactions_agent_user_id_event_key_pk": {
+          "columns": ["agent_user_id", "event_key"],
+          "name": "buddy_reactions_agent_user_id_event_key_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "buddy_reactions_event_check": {
+          "name": "buddy_reactions_event_check",
+          "value": "event in ('talk', 'fed', 'build-started', 'landed', 'failed', 'limit-warning', 'capped', 'plugin-approved', 'memory-kept')"
+        },
+        "buddy_reactions_source_check": {
+          "name": "buddy_reactions_source_check",
+          "value": "source in ('pool', 'model')"
+        },
+        "buddy_reactions_line_check": {
+          "name": "buddy_reactions_line_check",
+          "value": "length(line) between 1 and 160"
         }
       }
     },
