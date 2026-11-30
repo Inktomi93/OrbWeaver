@@ -210,12 +210,21 @@ test(
   SLOW,
   async () => {
     const key = ["sk", "-", "or", "-", "v1", "-", "a1b2c3d4".repeat(6)].join("");
-    // Past the cap, so the line is cut, and cut right after a space, which the cut line drops.
-    const long = `${"a".repeat(BUDDY_PERSONALITY_MAX - 1)} bcd`;
+    // Sentences past the cap: the line keeps the whole sentences that fit. The fixture holds only when five fit and six
+    // do not, so the cut lands between two of them.
+    const Sentence = "It maps the hills and names every stream it finds.";
+    const fitting = Array.from({ length: 5 }, () => Sentence).join(" ");
+    expect(fitting.length).toBeLessThanOrEqual(BUDDY_PERSONALITY_MAX);
+    expect(`${fitting} ${Sentence}`.length).toBeGreaterThan(BUDDY_PERSONALITY_MAX);
+    // One run-on sentence past the cap has no sentence end to cut at, so the line keeps the whole words that fit.
+    const Word = "gadgets";
+    const runOn = Array.from({ length: 60 }, () => Word).join(" ");
+    const wordsFitting = Array.from({ length: Math.floor((BUDDY_PERSONALITY_MAX + 1) / (Word.length + 1)) }, () => Word).join(" ");
     using replies = finiteReplies("voice-soul", [
       soul({ name: "Moss", personality: `Quiet  and kind.\nIt hums when it works. ${key}` }),
-      soul({ name: "Fern", personality: long }),
-      soul({ name: "n".repeat(BUDDY_NAME_MAX + 5), personality: "Bold." }),
+      soul({ name: "Fern", personality: `${fitting} ${Sentence} ${Sentence}` }),
+      soul({ name: "n".repeat(BUDDY_NAME_MAX + 5), personality: runOn }),
+      done("Hi."),
       done("Hi."),
       done("Hi."),
     ]);
@@ -236,10 +245,12 @@ test(
     expect((await longNamed.caller.buddy.companion()).name).toBe("n".repeat(BUDDY_NAME_MAX));
     await unnamed.caller.buddy.chat({ text: "Hi." });
     await named.caller.buddy.chat({ text: "Hi." });
-    const [, , , unnamedChat, namedChat] = sent;
+    await longNamed.caller.buddy.chat({ text: "Hi." });
+    const [, , , unnamedChat, namedChat, longNamedChat] = sent;
     expect(systemOf(unnamedChat)).toContain(`Your personality: Quiet and kind. It hums when it works. ${SECRET_SHAPE_MARKER}`);
     expect(systemOf(unnamedChat)).not.toContain(key);
-    expect(systemOf(namedChat)).toContain(`Your personality: ${"a".repeat(BUDDY_PERSONALITY_MAX - 1)}\\n`);
+    expect(systemOf(namedChat)).toContain(`Your personality: ${fitting}\\n`);
+    expect(systemOf(longNamedChat)).toContain(`Your personality: ${wordsFitting}\\n`);
   },
 );
 

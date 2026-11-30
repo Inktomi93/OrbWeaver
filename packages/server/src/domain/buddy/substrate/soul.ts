@@ -26,7 +26,12 @@ export interface BuddySoul {
 
 const soulSchema = z.strictObject({
   name: z.string().min(1).describe("A short, memorable name: one or two words."),
-  personality: z.string().min(1).describe("One or two sentences of personality that match the temperament and the strongest and weakest stats."),
+  personality: z
+    .string()
+    .min(1)
+    .describe(
+      `One or two sentences of personality, at most ${String(BUDDY_PERSONALITY_MAX)} characters, that match the temperament and the strongest and weakest stats.`,
+    ),
 });
 
 const SOUL_FORMAT: ResponseFormat = { name: "buddy_soul", schema: projectJsonSchema(soulSchema) };
@@ -41,12 +46,32 @@ function soulRequest(companion: { readonly temperament: BuddyTemperament; readon
   return `Temperament: ${companion.temperament}. Stats: ${stats}.`;
 }
 
+// A sentence's last mark, where a line past its cap may end: a mark a space follows.
+const SENTENCE_END = /[.!?](?= )/gu;
+
+// The longest start of `line` within `max` that ends a sentence, else one that ends a word, else the bare cut. The
+// line arrives trimmed with its spaces collapsed, so a cut before a space leaves nothing to trim.
+function fitted(line: string, max: number): string {
+  if (line.length <= max) {
+    return line;
+  }
+  // One character past the cap, so a sentence or a word that ends exactly at the cap is seen to end there.
+  const head = line.slice(0, max + 1);
+  const sentenceEnd = [...head.matchAll(SENTENCE_END)].at(-1)?.index;
+  if (sentenceEnd !== undefined) {
+    return line.slice(0, sentenceEnd + 1);
+  }
+  const space = head.lastIndexOf(" ");
+  return line.slice(0, space === -1 ? max : space);
+}
+
 /** One line of model text as the voice may carry it: every control character, the line breaks included, becomes a
  *  space, so the text cannot open a line of its own in the voice block. Secret shapes go before the cap, so the cap
- *  never splits one into a readable prefix. A restored soul passes it again, as a backup file is not trusted. */
+ *  never splits one into a readable prefix. A line past the cap ends at its last whole sentence, else its last whole
+ *  word. A restored soul passes it again, as a backup file is not trusted. */
 export function soulLine(text: string, max: number): string {
   const flat = text.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ");
-  return redactSecretShapes(flat).replaceAll(/\s+/gu, " ").trim().slice(0, max).trim();
+  return fitted(redactSecretShapes(flat).replaceAll(/\s+/gu, " ").trim(), max);
 }
 
 /** What a soul request spent across its attempts, and the cleaned soul, or `undefined` when the canned soul stays. */

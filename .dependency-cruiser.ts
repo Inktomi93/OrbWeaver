@@ -446,7 +446,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/buddy/substrate/prompt.ts":
     "BATCH_NUDGE_LINE, COMPACTION_INSTRUCTION and RESTATE_LINE: the rows the buddy loop suite finds at the end of a sent copy",
   "packages/server/src/domain/buddy/substrate/companion.ts":
-    "voiceText: the buddy's voice block, which its unit suite drives one companion field at a time across every member",
+    "voiceText and VOICE_SHOW_NOT_TELL: the buddy's voice block, which its unit suite drives one companion field at a time across every member",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
   "packages/inference/src/backends/http/abort-wait.ts":
     "RESOLUTION_ABORTED_MESSAGE: the refusal a cancelled connection resolve throws, which tells it from a later call's abort",
