@@ -484,7 +484,7 @@ export const BUDDY_INSTANCE_SETTINGS_TOOL = "draft_instance_settings";
 /** How many answer choices an ask may offer, when it offers any. */
 export const BUDDY_ASK_CHOICES = { min: 2, max: 4 } as const;
 /** The longest label one answer choice carries: a tap sends it as the user's reply. */
-export const BUDDY_ASK_CHOICE_MAX = 80;
+const BUDDY_ASK_CHOICE_MAX = 80;
 
 const askChoiceSchema = z.strictObject({
   label: z
