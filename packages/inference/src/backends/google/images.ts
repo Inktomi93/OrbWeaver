@@ -1,6 +1,6 @@
-import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
-import type { GenerationUsage, ResolvedWarning } from "@orb/contracts/inference";
-import { acceptsImageEdit } from "@orb/contracts/inference";
+import type { JSONObject, LanguageModelV4GenerateResult } from "@ai-sdk/provider";
+import type { GenerationUsage, ImageSizeTier, ResolvedWarning } from "@orb/contracts/inference";
+import { acceptsImageEdit, IMAGE_SIZE_TIER_EDGE } from "@orb/contracts/inference";
 import type { GoogleBackendDeps, ImageGenerateRequest, ImageGenerateResult } from "#contract";
 import { generationOf, ProviderError } from "#contract";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
@@ -56,7 +56,7 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: Go
           [GOOGLE_KEY]: {
             ...googleExtras(connection, warnings),
             responseModalities: ["TEXT", "IMAGE"],
-            ...(req.size === undefined ? {} : { imageConfig: { aspectRatio: aspectRatioOf(req.size.width, req.size.height) } }),
+            ...(req.size === undefined ? {} : { imageConfig: imageConfigOf(req.size, generation.imageSizes) }),
           },
         },
         abortSignal: req.signal,
@@ -82,6 +82,18 @@ function imageSources(req: ImageGenerateRequest, warnings: ResolvedWarning[]): r
     warnings.push({ code: "image_edit_dropped", message: "The model cannot edit images; generated from text" });
   }
   return [...(edit?.image === undefined ? [] : [edit.image]), ...(edit?.references ?? [])];
+}
+
+type ImageSize = NonNullable<ImageGenerateRequest["size"]>;
+
+/** The aspect ratio always, and an `imageSize` tier only for a model whose row lists tiers: the tier nearest the asked
+ *  size by its geometric-mean side, so a 2:3 preset at 1024 by 1536 stays on 1K instead of rounding up to 2K. */
+function imageConfigOf(size: ImageSize, tiers: readonly ImageSizeTier[] | undefined): JSONObject {
+  const aspectRatio = aspectRatioOf(size.width, size.height);
+  const side = Math.sqrt(size.width * size.height);
+  const distance = (tier: ImageSizeTier): number => Math.abs(Math.log(side / IMAGE_SIZE_TIER_EDGE[tier]));
+  const nearest = tiers?.toSorted((a, b) => distance(a) - distance(b))[0];
+  return nearest === undefined ? { aspectRatio } : { aspectRatio, imageSize: nearest };
 }
 
 function aspectRatioOf(width: number, height: number): string {
