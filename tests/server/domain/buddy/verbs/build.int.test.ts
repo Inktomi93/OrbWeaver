@@ -290,6 +290,46 @@ test("builds run one at a time on the box: another user's queued build waits whi
   expect(builtResult(await runQueued(root, someone.principal, second.id))).toMatchObject({ reply: "Second." });
 });
 
+test("a restore is refused while a build runs in the session, and goes through once the build ends", { tags: ["slow"], timeout: 120_000 }, async () => {
+  const gate = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  using replies = finiteReplies("restore-while-building", [done("Held.")]);
+  const provider = corpus(replies);
+  let held = false;
+  const edge: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (!held && request.url.endsWith("/chat/completions")) {
+      held = true;
+      entered.resolve();
+      await gate.promise;
+    }
+    return await provider.execute(request);
+  };
+  await using build = await buildRoot(edge);
+  const { root, member } = build;
+  await root.services.buddy.runWorkbench({ principal: member.principal, sessionId: member.sessionId, script: "printf 'kept\\n' > a.txt" });
+  const [head, start] = (await member.caller.buddy.sessionHistory({ sessionId: member.sessionId })).entries;
+  const restoreStart = (): ReturnType<typeof member.caller.buddy.restoreSnapshot> =>
+    member.caller.buddy.restoreSnapshot({ sessionId: member.sessionId, snapshotId: present(start).id });
+
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Hold." });
+  const running = runQueued(root, member.principal, id);
+  await entered.promise;
+  // Released before any assertion, so a wrong answer fails on it rather than hanging the root's teardown.
+  const refused = await restoreStart().then(
+    () => null,
+    (error: unknown) => error,
+  );
+  gate.resolve();
+  expect(refused).toMatchObject({ code: "CONFLICT", message: BUDDY_MESSAGES.building });
+  await running;
+  expect((await member.caller.buddy.sessionHistory({ sessionId: member.sessionId })).entries[0]?.id).toBe(present(head).id);
+
+  // The build ended, so the same restore goes through as the session's new head.
+  const { snapshotId } = await restoreStart();
+  expect((await member.caller.buddy.sessionHistory({ sessionId: member.sessionId })).entries[0]).toMatchObject({ id: snapshotId, kind: "restore" });
+});
+
 test("a cancel stops a running build in its turn, and the step it cut off leaves no entry", { tags: ["slow"], timeout: 120_000 }, async () => {
   using replies = finiteReplies("cancel", []);
   const provider = corpus(replies);

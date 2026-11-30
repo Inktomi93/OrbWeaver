@@ -27,6 +27,7 @@ import type {
   BuddyPet,
   BuddyProposalKind,
   BuddyReactionSource,
+  BuddySnapshotKind,
   BuddyStats,
   BuddyTemperament,
 } from "@orb/contracts/buddy";
@@ -41,6 +42,7 @@ import {
   BUDDY_REACTION_HISTORY_MAX,
   BUDDY_REACTION_LINE_MAX,
   BUDDY_REACTION_SOURCES,
+  BUDDY_SNAPSHOT_KINDS,
   BUDDY_STAT_MAX,
   BUDDY_STATS,
   BUDDY_TEMPERAMENTS,
@@ -81,6 +83,8 @@ const snapshotSchema = z.strictObject({
   parentId: typeIdSchema(ID_PREFIX.buddySnapshot).nullable(),
   mergeParentId: typeIdSchema(ID_PREFIX.buddySnapshot).nullable(),
   message: z.string(),
+  // A backup made before snapshots carried their kind reads every one as a build's.
+  kind: z.enum(BUDDY_SNAPSHOT_KINDS).default("build"),
   author: z.enum(BUDDY_SNAPSHOT_AUTHORS),
   sourcePluginId: typeIdSchema(ID_PREFIX.plugin).nullable(),
   sourceVersion: z.string().nullable(),
@@ -290,6 +294,7 @@ export interface PortableBuddySession extends PortableBuddyHeader {
     readonly parentId: BuddySnapshotId | null;
     readonly mergeParentId: BuddySnapshotId | null;
     readonly message: string;
+    readonly kind: BuddySnapshotKind;
     readonly author: BuddySnapshotAuthor;
     readonly sourcePluginId: PluginId | null;
     readonly sourceVersion: string | null;

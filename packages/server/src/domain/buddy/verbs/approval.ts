@@ -56,7 +56,7 @@ import type {
   ListBuddySessionsParams,
 } from "../contract/params.ts";
 import type { BuddyContext, BuddyService, RecordHostEvent } from "../contract/service.ts";
-import type { BuddySession } from "../contract/workspace.ts";
+import type { BuddyProposalAnswer, BuddySession } from "../contract/workspace.ts";
 import { BUDDY_PROPOSAL_ANSWER_MESSAGES } from "../contract/workspace.ts";
 import { selectAgentGrants } from "../persistence/grants.ts";
 import { selectLoopEntries } from "../persistence/loop.ts";
@@ -271,7 +271,7 @@ async function consumeProposals(
   ctx: BuddyContext,
   params: DiscardBuddyProposalsParams,
   agentUserId: UserId,
-  answered: { readonly paths: readonly string[]; readonly message: string },
+  answered: { readonly paths: readonly string[]; readonly answer: BuddyProposalAnswer },
 ): Promise<void> {
   if (answered.paths.length === 0) {
     return;
@@ -285,7 +285,8 @@ async function consumeProposals(
     {
       id: ctx.idSource.typeId(ID_PREFIX.buddySnapshot),
       parentId: session.headSnapshotId,
-      message: answered.message,
+      message: BUDDY_PROPOSAL_ANSWER_MESSAGES[answered.answer],
+      kind: answered.answer === "applied" ? "apply" : "discard",
       authorUserId: ownerUserId,
       files,
       blobs: new Map(),
@@ -417,7 +418,7 @@ export function createApprovalVerbs(
           applied.push(item.path);
         }
       } finally {
-        await consumeProposals(ctx, params, agentUserId, { paths: applied, message: BUDDY_PROPOSAL_ANSWER_MESSAGES.applied });
+        await consumeProposals(ctx, params, agentUserId, { paths: applied, answer: "applied" });
       }
       return { plugin, applied: [...(plugin === null ? [] : [BUDDY_PLUGIN_ITEM]), ...applied] };
     },
@@ -433,7 +434,7 @@ export function createApprovalVerbs(
       const head = await selectSnapshotFiles(ctx.buddyDb, ownerUserId, session.headSnapshotId);
       const pinned = await selectSnapshotFiles(ctx.buddyDb, ownerUserId, params.pin.snapshotId);
       const checked = await checkedItems(ctx, params, head, pinned);
-      await consumeProposals(ctx, params, agentUserId, { paths: checked.map((item) => item.path), message: BUDDY_PROPOSAL_ANSWER_MESSAGES["turned-down"] });
+      await consumeProposals(ctx, params, agentUserId, { paths: checked.map((item) => item.path), answer: "turned-down" });
     },
   };
 }

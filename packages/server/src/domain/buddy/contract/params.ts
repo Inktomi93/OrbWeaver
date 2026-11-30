@@ -5,7 +5,7 @@
 import type { BuddyHatchForm, BuddyLimit, BuddyPet, BuddyProposalKind } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import type { BUDDY_BUILD_WORKLOAD_KIND, ReportProgress, WorkloadParamsByKind } from "@orb/contracts/workloads";
-import type { BuddyBranchId, BuddyDraftId, BuddyMemoryId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { BuddyBranchId, BuddyDraftId, BuddyMemoryId, BuddySnapshotId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
 import type { BuddyApprovalPin, BuddyForkSource, BuddyMergeFrom, BuddyMergeResolutions, BuddyProposalsPin } from "./fork.ts";
 
@@ -67,6 +67,22 @@ export interface ListBuddySessionsParams {
 export interface BuddySessionParams {
   readonly principal: Principal;
   readonly sessionId: BuddyBranchId;
+}
+
+export interface BuddyHistoryParams extends BuddySessionParams {
+  /** The snapshot the page starts at, as the previous page's `next` names it; the session's head when absent. */
+  readonly from?: BuddySnapshotId;
+}
+
+export interface BuddySnapshotDiffParams extends BuddySessionParams {
+  readonly snapshotId: BuddySnapshotId;
+  /** The snapshot to compare against; the snapshot's parent (nothing, for a root) when absent. */
+  readonly against?: BuddySnapshotId;
+}
+
+export interface RestoreBuddySnapshotParams extends BuddySessionParams {
+  /** The snapshot whose files the session's workspace returns to. */
+  readonly snapshotId: BuddySnapshotId;
 }
 
 export interface RunBuddyWorkbenchParams extends BuddySessionParams {

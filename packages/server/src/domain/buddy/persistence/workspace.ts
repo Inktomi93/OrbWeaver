@@ -24,6 +24,7 @@ import { batchMany, isConstraintViolation } from "@orb/db/query";
 import type { BuddyBranchId, BuddySnapshotId, UserId } from "@orb/kit/ids";
 import type { SQL } from "drizzle-orm";
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import type { BuddyHistoryEntry } from "../contract/history.ts";
 import type { BuddySessionFile } from "../contract/pane.ts";
 import type {
   BuddyProposalAnswer,
@@ -56,6 +57,7 @@ function snapshotStatements(db: BuddyDb, owner: WorkspaceOwner, write: SnapshotW
     sourcePluginId: write.source?.pluginId ?? null,
     sourceVersion: write.source?.version ?? null,
     message: write.message,
+    kind: write.kind,
     authorUserId: write.authorUserId,
     createdAt: write.at,
   });
@@ -78,6 +80,7 @@ export async function insertSession(
     id: session.rootId,
     parentId: null,
     message: root.message ?? session.name,
+    kind: root.kind ?? "start",
     authorUserId: owner.ownerUserId,
     at: session.at,
   });
@@ -184,6 +187,44 @@ export async function selectSnapshotHashes(
     maps.get(row.snapshotId)?.set(row.path, row.blobHash);
   }
   return maps;
+}
+
+/** The snapshots among `ids` the owner holds, as a history lists them: no files, in `ids` order. */
+export async function selectSnapshotEntries(
+  db: BuddyDb,
+  owner: WorkspaceOwner,
+  ids: readonly BuddySnapshotId[],
+): Promise<readonly Omit<BuddyHistoryEntry, "files">[]> {
+  if (ids.length === 0) {
+    return [];
+  }
+  const rows = await db
+    .select({
+      id: buddySnapshots.id,
+      parentId: buddySnapshots.parentId,
+      createdAt: buddySnapshots.createdAt,
+      kind: buddySnapshots.kind,
+      authorUserId: buddySnapshots.authorUserId,
+      message: buddySnapshots.message,
+    })
+    .from(buddySnapshots)
+    .where(and(eq(buddySnapshots.ownerUserId, owner.ownerUserId), inArray(buddySnapshots.id, ids)));
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return ids.flatMap((id) => {
+    const row = byId.get(id);
+    return row === undefined
+      ? []
+      : [
+          {
+            id,
+            parentId: row.parentId,
+            createdAt: row.createdAt,
+            kind: row.kind,
+            author: row.authorUserId === owner.agentUserId ? ("agent" as const) : ("owner" as const),
+            message: row.message,
+          },
+        ];
+  });
 }
 
 const SESSION_COLUMNS = {

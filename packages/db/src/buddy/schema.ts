@@ -8,8 +8,8 @@
 // A snapshot is immutable: a path-to-blob map with up to two parents (a merge has two), a message and its author. A
 // branch names a head snapshot. Blobs are content-addressed per owner, so a purge never reads another user's rows.
 
-import type { BuddyMemoryKind, BuddyProposalKind } from "@orb/contracts/buddy";
-import { BUDDY_BUILD_OUTCOMES, BUDDY_MEMORY_KINDS, BUDDY_PROPOSAL_KINDS } from "@orb/contracts/buddy";
+import type { BuddyMemoryKind, BuddyProposalKind, BuddySnapshotKind } from "@orb/contracts/buddy";
+import { BUDDY_BUILD_OUTCOMES, BUDDY_MEMORY_KINDS, BUDDY_PROPOSAL_KINDS, BUDDY_SNAPSHOT_KINDS } from "@orb/contracts/buddy";
 import type { BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddyMemoryId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue, UnreadableJsonText } from "@orb/kit/json";
 import { sql } from "drizzle-orm";
@@ -47,6 +47,8 @@ export const buddySnapshots = sqliteTable(
       .$type<BuddySnapshotId>()
       .references((): AnySQLiteColumn => buddySnapshots.id),
     message: nulFreeText("message").notNull(),
+    /** What made the snapshot; the session's history reads it, never the message. */
+    kind: nulFreeText("kind").$type<BuddySnapshotKind>().notNull().default("build"),
     /** The buddy's agent principal or its user. */
     authorUserId: nulFreeText("author_user_id").$type<UserId>().notNull(),
     /** A fork's import snapshot names the plugin and version it came from (D365). */
@@ -54,7 +56,11 @@ export const buddySnapshots = sqliteTable(
     sourceVersion: nulFreeText("source_version"),
     createdAt: stampColumn("created_at"),
   },
-  (t) => [index("buddy_snapshots_owner_idx").on(t.ownerUserId), index("buddy_snapshots_parent_idx").on(t.parentId)],
+  (t) => [
+    index("buddy_snapshots_owner_idx").on(t.ownerUserId),
+    index("buddy_snapshots_parent_idx").on(t.parentId),
+    check("buddy_snapshots_kind_check", sql.raw(`kind in (${checkList(BUDDY_SNAPSHOT_KINDS)})`)),
+  ],
 );
 
 export const buddySnapshotFiles = sqliteTable(

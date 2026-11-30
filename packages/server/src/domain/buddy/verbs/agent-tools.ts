@@ -100,7 +100,10 @@ async function commitFiles(
   if (refusal !== undefined) {
     return `the workspace would hold ${refusal}`;
   }
-  await createSessionHistory(ctx, sessionStore(ctx.buddyDb, owner, head.session.id), owner.agentUserId, head).commitIfChanged(change.files, change.message);
+  await createSessionHistory(ctx, sessionStore(ctx.buddyDb, owner, head.session.id), owner.agentUserId, head).commitIfChanged(change.files, {
+    message: change.message,
+    kind: "build",
+  });
   return undefined;
 }
 
