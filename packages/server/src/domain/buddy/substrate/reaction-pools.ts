@@ -81,6 +81,90 @@ export const REACTION_LINES: Readonly<Record<BuddyEvent, StatCells>> = {
     ],
     focus: ["Thank you. Back to work.", "Fuel. Good.", "Appreciated.", "That helps. Thanks.", "Fed and ready.", "Good. Let's keep going."],
   },
+  "fed-favourite": {
+    lore: [
+      "My favourite! The old tales were right about you.",
+      "A legendary snack, and my very favourite.",
+      "This one goes in the chronicle twice.",
+      "You remembered my favourite. That's a story worth telling.",
+      "The finest provisions in all the land!",
+      "Oh, my favourite. A feast for the ages.",
+    ],
+    wit: [
+      "My favourite? You clever thing.",
+      "Ooh, you know me too well.",
+      "Favourite snack acquired. Mood: excellent.",
+      "This is the good stuff, and you know it.",
+      "You picked my favourite. Smart move.",
+      "Best. Snack. Ever.",
+    ],
+    warmth: [
+      "My favourite! You really know me.",
+      "Oh, you remembered. That's so kind.",
+      "This is the one I love most. Thank you.",
+      "My favourite, from my favourite person.",
+      "That made my whole day warmer.",
+      "You spoil me, and I love it.",
+    ],
+    mischief: [
+      "My favourite! Quick, before anyone else sees.",
+      "Yesss. The good snack.",
+      "I'd do tricks for this one. Don't tell anyone.",
+      "My favourite! I'm doing a little dance.",
+      "Favourite snack secured. Mischief can wait.",
+      "Ooh, the one I'd steal if you didn't give it.",
+    ],
+    focus: [
+      "My favourite. Perfect fuel.",
+      "Exactly the snack I wanted.",
+      "This one keeps me sharp. Thank you.",
+      "My favourite. I'll be extra focused now.",
+      "The best brain food there is.",
+      "Precisely right. My favourite.",
+    ],
+  },
+  played: {
+    lore: [
+      "A grand adventure with a ball of yarn!",
+      "Every hero needs a good game between quests.",
+      "That chase will go down in legend.",
+      "The ballad of the runaway yarn, chapter one.",
+      "What a tale that game was.",
+      "Play is an old and honourable tradition.",
+    ],
+    wit: [
+      "Ha! I almost had it that time.",
+      "Round two? I've worked out a strategy.",
+      "That was a clever throw.",
+      "I see your game, and I like it.",
+      "Bet you can't throw it farther.",
+      "Well played. Literally.",
+    ],
+    warmth: [
+      "That was fun. Thanks for playing with me.",
+      "I love it when we play together.",
+      "Again? Only if you want to.",
+      "Playing with you is the best part of my day.",
+      "That made me so happy.",
+      "Thank you for the game.",
+    ],
+    mischief: [
+      "Got it! Now you have to chase me.",
+      "Wheee! Throw it again!",
+      "I'm hiding the yarn. You'll never find it.",
+      "Tag, you're it!",
+      "One more round. Please, please, please.",
+      "I may have tangled it on purpose.",
+    ],
+    focus: [
+      "A short break. Good for the mind.",
+      "Caught it on the first try.",
+      "A quick game, then back to work.",
+      "Good throw. I tracked it all the way.",
+      "That cleared my head nicely.",
+      "Play first, then focus.",
+    ],
+  },
   "build-started": {
     lore: [
       "A new quest begins!",
@@ -415,5 +499,40 @@ export const HELD_LINES: Readonly<Record<BuddyMood, readonly string[]>> = {
     "That limit is still on my mind.",
     "Still anxious over here.",
     "I can't stop thinking about the budget.",
+  ],
+};
+
+/** What the familiar did while its user was away, by its strongest stat: one is told on a return past the idle timer.
+ *  Every story is warm. The welcome back carries no guilt and no debt, so none says it missed the user or was sad. */
+export const AWAY_STORIES: Readonly<StatCells> = {
+  lore: [
+    "I spent the quiet hours reading old maps and found a road nobody remembers.",
+    "I wrote a whole new chapter of our chronicle. You're the hero, naturally.",
+    "I catalogued every book on the shelf. Twice. The second time was for fun.",
+    "I dreamed up a legend about a lantern that only lights for friends.",
+  ],
+  wit: [
+    "I practised three new jokes on the teapot. It laughed at none of them.",
+    "I invented a word game. I won every round, which seems fair.",
+    "I rearranged the cushions into a very clever pun. You'll have to trust me.",
+    "I held a debate with my own shadow. We agreed to call it a draw.",
+  ],
+  warmth: [
+    "I tidied the Den and saved you the comfiest spot.",
+    "I watered the plants and hummed to them. They seem happier.",
+    "I knitted a tiny scarf. It's for nobody in particular. It's for you.",
+    "I baked an imaginary pie. It's still warm, if you squint.",
+  ],
+  mischief: [
+    "I may have chased the yarn ball all over the Den. It's fine. Mostly.",
+    "I built a fort out of pillows and declared myself its king.",
+    "I hid one of your socks somewhere fun. Consider it a quest.",
+    "I raced my own tail around the room. New record, I think.",
+  ],
+  focus: [
+    "I sorted my notes into neat little piles while you were out.",
+    "I sat by the window and planned our next project in detail.",
+    "I practised my tidiest handwriting. Page after page of it.",
+    "I counted the stars on the ceiling. There are more than I thought.",
   ],
 };

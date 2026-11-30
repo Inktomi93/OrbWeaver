@@ -78,7 +78,7 @@ function recordTokens(entries: readonly BuddyLoopEntry[]): number {
 
 /** How full the next step's context is: the last step's reported prompt and reply, plus what arrived since. Before
  *  any step reported, the record's own estimate. */
-export function contextFill(entries: readonly BuddyLoopEntry[]): number {
+function contextFill(entries: readonly BuddyLoopEntry[]): number {
   const { rest } = visibleEntries(entries);
   const lastIndex = rest.findLastIndex((entry) => entry.kind === "assistant" && entry.usage.tokensIn !== null);
   const last = rest[lastIndex];

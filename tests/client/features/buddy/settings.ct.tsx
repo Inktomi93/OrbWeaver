@@ -11,9 +11,10 @@ import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { MS_PER_DAY } from "@orb/kit/time";
+import type { TrpcRecorder } from "@orb/testkit/ct";
 import { routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -196,8 +197,8 @@ async function drawFacts(root: Harness, caller: Caller): Promise<void> {
   await root.settleBackground();
 }
 
-async function serveDen(page: Page, caller: Caller): Promise<void> {
-  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+async function serveDen(page: Page, caller: Caller): Promise<TrpcRecorder> {
+  return await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
 }
 
 const settingsTab = (page: Page): ReturnType<Page["getByRole"]> => page.getByRole("tab", { name: DEN_VIEW_LABEL.settings, exact: true });
@@ -286,17 +287,23 @@ test("the familiar's switch turns it off, leaves the off state, and turns it bac
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, true);
   await caller.buddy.startSession({ name: SESSION });
-  await serveDen(page, caller);
+  const calls = await serveDen(page, caller);
   await mount<typeof DenStory>(STORY, { width: WIDTH });
   await settingsTab(page).click();
 
   const power = page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true });
   await expect(power).toBeChecked();
+  const sessionReads = calls.count("buddy.listSessions");
+  const statusReads = calls.count("buddy.status");
   await power.click();
   // Turned off, every familiar door but its switch refuses, so the Den offers that switch and the delete, and no session.
   await expect(page.getByRole("heading", { name: BUDDY_OFF_TITLE, exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: DEN_SESSION_FIELD_NAME, exact: true })).toHaveCount(0);
   expect(await caller.buddy.status()).toMatchObject({ hatched: true, on: false });
+  // Turning it off asks the one door that still answers and no other: the sessions read is refused while it is off, so
+  // nothing asked it. The status read did run, so the switch's own refresh happened.
+  expect(calls.count("buddy.status")).toBeGreaterThan(statusReads);
+  expect(calls.count("buddy.listSessions")).toBe(sessionReads);
   // The off state's switch is named for what it does, so no switch there says the familiar is on beside a title that says off.
   await expect(page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true })).toHaveCount(0);
   const turnOn = page.getByRole("switch", { name: BUDDY_TURN_ON_LABEL, exact: true });
@@ -461,9 +468,9 @@ test("Delete session is the last of the session actions, not the first", async (
   const names = [DEN_NEW_SESSION_ACTION, DEN_FORK_ACTION, SESSION_DELETE_ACTION];
   const places = await page
     .locator("button")
-    .evaluateAll((buttons, wanted) => wanted.map((name) => buttons.findIndex((node) => node.textContent?.trim() === name)), names);
+    .evaluateAll((buttons, wanted) => wanted.map((name) => buttons.findIndex((node) => node.textContent.trim() === name)), names);
   // Positive control: every action is on the page, so a missing one cannot read as "after".
-  expect(places.every((place) => place >= 0)).toBe(true);
+  expect(nonEmpty(places).every((place) => place >= 0)).toBe(true);
   const [start, fork, remove] = places;
   expect(remove).toBeGreaterThan(Math.max(start ?? 0, fork ?? 0));
 });

@@ -42,8 +42,3 @@ export interface PixelScenePaint {
   readonly ink?: PixelSceneRole;
   readonly weight?: "faint" | "strong";
 }
-
-/** Whether two boxes share any art pixel. Touching edges do not. */
-export function pixelBoxesOverlap(a: PixelSceneBox, b: PixelSceneBox): boolean {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-}

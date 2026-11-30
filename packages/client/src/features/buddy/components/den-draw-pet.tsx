@@ -3,7 +3,7 @@
 // and a user with no running role sees why and gets the door to bind one beside the disabled Draw. A hatched buddy wears
 // the drawing at once; before the hatch the hatch form holds it for the user to pick.
 
-import type { BuddyPet } from "@orb/contracts/buddy";
+import type { BuddyOwnPet } from "@orb/contracts/buddy";
 import { BUDDY_PET_DESCRIPTION_MAX } from "@orb/contracts/buddy";
 import { Button } from "@orb/ui/button";
 import { Field } from "@orb/ui/field";
@@ -28,7 +28,7 @@ import {
   DRAW_PET_WORN,
 } from "../lib/fork-copy.ts";
 
-type DrawnPet = Extract<BuddyPet, { readonly pack: "own" }>;
+type DrawnPet = BuddyOwnPet;
 
 export interface DenDrawPetProps {
   /** The drawing, as the form holding it needs it. A hatched buddy already wears it. */

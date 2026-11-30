@@ -32,10 +32,6 @@ export interface DenFixedSlotPlace {
   readonly align: "start" | "center" | "end";
   readonly shiftX: number;
 }
-/** The empty husk the hatched Den keeps in its web corner: the art of the hatch row's last frame, which fills the first 44
- *  columns and 50 rows of the stage. The cocoon's slot is taller, for the wrap that falls during the hatch; no furnishing
- *  may stand in the husk, because it stays in every room. */
-export const DEN_COCOON_HUSK: PixelSceneBox = { x: 0, y: 0, w: 44, h: 50 };
 /** The room the sealed cocoon hangs in and hatches in. A familiar not yet hatched has no stats, so it is the room a tie
  *  of stats gives; only this room draws the falling wrap, so only its furnishings keep clear of the cocoon's whole box. */
 export const DEN_HATCH_ROOM: BuddyDenRoom = "hearth";

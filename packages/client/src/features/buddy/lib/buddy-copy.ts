@@ -1,6 +1,6 @@
 // The words of the Den and the Workshop (D362, D364), in a module with only type imports so a spec reads the same names it renders.
 
-import type { BuddyMemoryKind } from "@orb/contracts/buddy";
+import type { BuddyFood, BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import type { BuddyDenRoom } from "@orb/contracts/settings";
 
@@ -446,20 +446,30 @@ export const DEN_BOND_TIER_WORDS = { stranger: "Stranger", acquaintance: "Acquai
 export const DEN_STATS_NAME = "Stats";
 export const DEN_STAT_WORDS = { lore: "Lore", wit: "Wit", warmth: "Warmth", mischief: "Mischief", focus: "Focus" } as const;
 export const DEN_FEED_ACTION = "Give a treat";
-export const DEN_FEED_FAILED = "Couldn't give your buddy a treat.";
+export const DEN_FEED_FAILED = "Couldn't give your familiar a treat.";
+/** The treat menu's word for each food. */
+export const DEN_FOOD_LABEL = { cupcake: "Cupcake", mushrooms: "Mushrooms", tea: "Tea" } as const satisfies Record<BuddyFood, string>;
+export const DEN_PLAY_ACTION = "Play";
+export const DEN_PLAY_FAILED = "Couldn't play with your familiar.";
+/** The care row's mute: pressed, the familiar says no reaction lines, the same as the Reactions switch off. */
+export const DEN_MUTE_ACTION = "Mute";
+export const DEN_MUTE_FAILED = "Couldn't change whether your familiar speaks.";
 
 /** The bond's tier and its experience toward the next tier, or the whole experience at the last one. */
 export function denBondReadout(tier: string, xp: number, nextTierXp: number | null): string {
   return nextTierXp === null ? `${tier} · ${String(xp)} XP` : `${tier} · ${String(xp)} of ${String(nextTierXp)} XP`;
 }
 
-/** What happened while the user was away, said by the buddy; empty when nothing did. */
-export function denGreetingLine(ended: number, waiting: number): string {
+/** What the familiar says on a visit: after a return past the idle timer the welcome and its `story`, then what happened
+ *  while the user was away; empty when there is neither. */
+export function denGreetingLine(ended: number, waiting: number, story: string | null): string {
   const parts = [
     ...(ended === 0 ? [] : [`${String(ended)} ${ended === 1 ? "build" : "builds"} finished while you were away`]),
     ...(waiting === 0 ? [] : [`${String(waiting)} ${waiting === 1 ? "change waits" : "changes wait"} in your inbox`]),
   ];
-  return parts.length === 0 ? "" : `Welcome back. ${parts.join(", and ")}.`;
+  const news = parts.length === 0 ? [] : [`${parts.join(", and ")}.`];
+  const said = story === null ? news : ["Welcome back.", story, ...news];
+  return said.join(" ");
 }
 
 /** Each Den room's name, shown in the familiar's settings. */

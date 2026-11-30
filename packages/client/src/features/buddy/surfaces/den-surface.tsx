@@ -255,7 +255,7 @@ function useVisitGreeting(): string {
   const fire = greet.mutate;
   useEffect(() => {
     fire(undefined, {
-      onSuccess: (greeting): void => setLine((first) => first ?? denGreetingLine(greeting.endedSince.length, greeting.proposalsWaiting)),
+      onSuccess: (greeting): void => setLine((first) => first ?? denGreetingLine(greeting.endedSince.length, greeting.proposalsWaiting, greeting.story)),
     });
   }, [fire]);
   return line ?? "";
