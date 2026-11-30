@@ -83,6 +83,7 @@ import type {
   SetBuddyLimitParams,
   SetBuddyMemoryOnParams,
   SetBuddyOnParams,
+  SetBuddyPetParams,
   StartBuddySessionParams,
   WriteBuddyDraftParams,
 } from "./params.ts";
@@ -300,6 +301,10 @@ export interface BuddyService {
   /** Draw the user's own pet sheet on their image connection, owned by them. A hatched buddy wears it at once; before the
    *  hatch, the hatch form names it. */
   readonly drawPet: (params: DrawBuddyPetParams) => Promise<BuddyPet>;
+  /** Dress the hatched buddy in another pet: a bundled creature, or a sheet the caller owns.
+   *  @throws a `DomainNotFoundError` for a sheet that is not the caller's asset, and a `DomainOperationError` with
+   *  `BUDDY_OP_CODES.notHatched` before the hatch. */
+  readonly setPet: (params: SetBuddyPetParams) => Promise<void>;
   /** Let the buddy draw facts from the user's finished sessions, or stop it. Off makes no memory call and charges nothing. */
   readonly setMemoryOn: (params: SetBuddyMemoryOnParams) => Promise<void>;
   /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).

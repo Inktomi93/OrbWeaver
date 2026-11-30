@@ -5,7 +5,9 @@
 import { automationRuleTimeZoneSchema } from "@orb/contracts/automation";
 import type { BuddyProposalKind } from "@orb/contracts/buddy";
 import {
+  BUDDY_MERGE_CHOICES,
   BUDDY_PET_DESCRIPTION_MAX,
+  BUDDY_SESSION_NAME_MAX,
   buddyCompanionViewSchema,
   buddyExampleSchema,
   buddyGreetingSchema,
@@ -40,16 +42,7 @@ import type {
   BuddyTranscriptEntry,
   BuddyUpstreamMerge,
 } from "#domain/buddy";
-import {
-  BUDDY_ACTIVITIES,
-  BUDDY_DIFF_BASES,
-  BUDDY_FILE_CHANGES,
-  BUDDY_FORK_SOURCE_KINDS,
-  BUDDY_HOST_COMMANDS,
-  BUDDY_MERGE_CHOICES,
-  BUDDY_MERGE_FROM,
-  BUDDY_SESSION_NAME_MAX,
-} from "#domain/buddy";
+import { BUDDY_ACTIVITIES, BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_FORK_SOURCE_KINDS, BUDDY_HOST_COMMANDS, BUDDY_MERGE_FROM } from "#domain/buddy";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const sessionNameSchema = z.string().trim().min(1).max(BUDDY_SESSION_NAME_MAX);
@@ -251,6 +244,10 @@ export const buddyRouter = t.router({
     .input(z.strictObject({ description: z.string().trim().min(1).max(BUDDY_PET_DESCRIPTION_MAX) }))
     .output(buddyPetSchema)
     .mutation(({ ctx, input, signal }) => ctx.services.buddy.drawPet({ principal: ctx.auth, description: input.description, signal: procedureSignal(signal) })),
+  setPet: authedProcedure
+    .input(z.strictObject({ pet: buddyPetSchema }))
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.setPet({ principal: ctx.auth, pet: input.pet })),
   setMemoryOn: authedProcedure
     .input(z.strictObject({ on: z.boolean() }))
     .output(z.void())

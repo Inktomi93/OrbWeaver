@@ -1,4 +1,4 @@
-// @subject packages/server/src/domain/buddy/verbs/fork-origin.ts
+// @subject packages/server/src/domain/buddy/verbs/sessions.ts
 // @subject packages/server/src/domain/buddy/verbs/sessions.ts
 // What the buddy's session list says of a fork's source, and the shipped examples a session can fork (D365), through the
 // composed root and the tRPC door. The Den offers Merge only on a fork and names its source from this read.
@@ -44,7 +44,7 @@ function installBytes(root: ServerTestHarness, version: string): Uint8Array {
     version,
     hostVersion: PLUGIN_HOST_VERSIONS[0],
     entry: PLUGIN_MAIN_ENTRY,
-    description: "A plugin a buddy forks.",
+    description: "A plugin a familiar forks.",
     capabilities: [],
   });
   return makePluginBundle(manifest, "// v1\n", root.clock.now());

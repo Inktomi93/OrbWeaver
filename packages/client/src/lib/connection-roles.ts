@@ -208,6 +208,9 @@ function labelNamesModel(label: string, model: string): boolean {
 // so a door and the leaf it opens cannot drift apart.
 const MODEL_ROLES_ADDRESS = { group: "connections", sub: MODEL_ROLES_SUBCATEGORY_ID } as const;
 
+/** Where a door to Model roles lands, for a role with no picker of its own to name: Image generation. */
+export const MODEL_ROLES_DOOR = MODEL_ROLES_ADDRESS;
+
 /** Where a door to the Utility role lands: Model roles, at the Utility picker. */
 export const UTILITY_ROLE_DOOR = { ...MODEL_ROLES_ADDRESS, setting: UTILITY_MODEL_SETTING } as const;
 

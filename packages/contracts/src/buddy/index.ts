@@ -927,6 +927,14 @@ export interface BuddyWorkspaceBudget {
   readonly spent: BuddySpend;
 }
 
+/** The longest session name a user may give. */
+export const BUDDY_SESSION_NAME_MAX = 80;
+
+/** How the user settles a file that changed in a fork and upstream both. `keep-theirs` keeps the fork's copy,
+ *  `take-upstream` takes upstream's, and `hand-to-buddy` writes both into the file with conflict markers. */
+export const BUDDY_MERGE_CHOICES = ["keep-theirs", "take-upstream", "hand-to-buddy"] as const;
+export type BuddyMergeChoice = (typeof BUDDY_MERGE_CHOICES)[number];
+
 /** One shipped showcase plugin a session can fork: the slug `forkPlugin` takes and the name the user reads. */
 export interface BuddyExample {
   readonly slug: string;

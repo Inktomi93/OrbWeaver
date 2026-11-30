@@ -3,17 +3,28 @@
 // session reads as not found, whatever the caller's role.
 
 import type { BuddyExample } from "@orb/contracts/buddy";
+import { PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
 import { isConstraintViolation } from "@orb/db/query";
 import { DomainConflictError, DomainNotFoundError, notFoundIdRef } from "@orb/kit/errors";
+import type { BuddySnapshotId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
-import type { BuddyListedSession } from "../contract/fork.ts";
+import type { BuddyForkOrigin, BuddyListedSession } from "../contract/fork.ts";
 import type { BuddySessionFile } from "../contract/pane.ts";
 import type { BuddySessionParams, ListBuddySessionsParams, StartBuddySessionParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
-import type { BuddySession, StartNamedSession } from "../contract/workspace.ts";
-import { deleteSessionBranch, insertSession, selectSession, selectSessions, selectSnapshotFileSizes, selectSnapshotGraph } from "../persistence/workspace.ts";
+import type { BuddySession, BuddySnapshotNode, StartNamedSession } from "../contract/workspace.ts";
+import {
+  deleteSessionBranch,
+  insertSession,
+  selectSession,
+  selectSessions,
+  selectSnapshotFile,
+  selectSnapshotFileSizes,
+  selectSnapshotGraph,
+} from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
-import { exampleList, forkOriginOf } from "./fork-origin.ts";
+import { manifestNameOf } from "../substrate/bundle.ts";
+import { forkHistory } from "../substrate/fork.ts";
 
 export function createStartNamedSession(ctx: BuddyContext): StartNamedSession {
   return async (owner, name, root) => {
@@ -37,6 +48,36 @@ export function createStartNamedSession(ctx: BuddyContext): StartNamedSession {
     }
     return session;
   };
+}
+
+// A fork reads its source by name from the manifest its import snapshot stored, so a source the user has since uninstalled
+// still reads by name. Both reads run under the caller's own user id.
+/** The source of the newest import a session's head reaches, or `null` when it reaches none. */
+export async function forkOriginOf(
+  ctx: BuddyContext,
+  ownerUserId: UserId,
+  graph: readonly BuddySnapshotNode[],
+  headId: BuddySnapshotId,
+): Promise<BuddyForkOrigin | null> {
+  const history = forkHistory(graph, headId);
+  if (history === undefined) {
+    return null;
+  }
+  const { id, sourcePluginId, sourceVersion } = history.base;
+  const sourceName = manifestNameOf(await selectSnapshotFile(ctx.buddyDb, ownerUserId, id, PLUGIN_MANIFEST_ENTRY));
+  // An import whose manifest names nothing has no source to name, so the list reports no fork for it.
+  return sourceName === undefined ? null : { sourceKind: sourcePluginId === null ? "showcase" : "install", sourceName, version: sourceVersion };
+}
+
+/** Every shipped showcase plugin, named by its authored manifest, in the order the build ships them. */
+export async function exampleList(ctx: BuddyContext): Promise<readonly BuddyExample[]> {
+  const listed = await Promise.all(
+    ctx.showcaseSlugs.map(async (slug): Promise<BuddyExample> => {
+      const files = await ctx.readShowcaseSource(slug);
+      return { slug, name: manifestNameOf(files?.get(PLUGIN_MANIFEST_ENTRY)) ?? slug };
+    }),
+  );
+  return listed;
 }
 
 export function createSessionVerbs(

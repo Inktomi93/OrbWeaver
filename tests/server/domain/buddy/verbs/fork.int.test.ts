@@ -13,6 +13,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import type { BuddyMergeChoice } from "@orb/contracts/buddy";
 import { BUDDY_PLUGIN_ITEM, BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { PluginCapability, PluginManifest } from "@orb/contracts/plugin";
@@ -35,7 +36,6 @@ import { testProcessEnv } from "@orb/tooling/floor/process/process-env";
 import type { WorkbenchRunResult } from "@orb/workbench";
 import { strToU8 } from "fflate";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import type { BUDDY_MERGE_CHOICES } from "#server/domain/buddy/index.ts";
 import { WORK_BYTES_MAX } from "#workbench/limits.ts";
 import { buddyModel } from "../buddy-model.ts";
 
@@ -221,7 +221,7 @@ test("a fork of an install whose row changed before the fork ever installed diff
 });
 
 // Each choice settles the one file both sides changed; the user's other outside edit merges by itself either way.
-const INSTALL_MERGE_CASES: readonly (readonly [(typeof BUDDY_MERGE_CHOICES)[number], string])[] = [
+const INSTALL_MERGE_CASES: readonly (readonly [BuddyMergeChoice, string])[] = [
   ["keep-theirs", "// v1\n// mine\n// more\n"],
   ["take-upstream", "// v1\n// mine\n// user\n"],
 ];
