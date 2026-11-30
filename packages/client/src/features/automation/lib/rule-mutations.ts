@@ -149,6 +149,14 @@ export const useSetRuleSuggestOnRefusal = createEntityMutation<
   errorToast: "Couldn't change whether that rule offers to run when it's rate-capped.",
 });
 
+/** The familiar kill switch (D364): turns off every rule the caller's familiar made, in every chat and in the library,
+ *  so a settle repaints every cached rule list rather than one scope's. */
+export const useDisableFamiliarRules = createEntityMutation<void, inferOutput<Trpc["automation"]["disableBuddyRules"]>>({
+  options: (trpc) => trpc.automation.disableBuddyRules.mutationOptions(),
+  invalidates: (trpc) => [trpc.automation.listRules.queryFilter(), trpc.automation.listOwnerRules.queryFilter()],
+  errorToast: "Couldn't turn off the rules your familiar made.",
+});
+
 /** Delete a rule (host-only). No optimistic removal — a failed delete flashing a row back is worse than the
  *  brief settle-refetch, and the row carries no in-flight state a member could act on meanwhile. */
 export const useDeleteRule = createEntityMutation<DeleteRuleVars, inferOutput<Trpc["automation"]["deleteRule"]>>({

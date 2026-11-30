@@ -14,6 +14,7 @@ import { activeDurableLocalUserId, beginRuleCreation, forgetRuleCreation, pruneC
 import { RULE_WRITE_OWN_NAME } from "../lib/rule-copy.ts";
 import { ruleEditorDrafts } from "../lib/rule-editor-drafts.ts";
 import { useReorderRules } from "../lib/rule-mutations.ts";
+import { FamiliarRulesControl } from "./familiar-rules-control.tsx";
 import { RuleDraftRow } from "./rule-draft-row.tsx";
 import { RuleEditor } from "./rule-editor.tsx";
 import { RulePresetPicker } from "./rule-preset-picker.tsx";
@@ -113,6 +114,7 @@ export function RuleManager({ chatId, rules }: { readonly chatId: ChatId | null;
             />
           ),
         )}
+      <FamiliarRulesControl rules={rules} />
       <Stack gap="field">
         <Row gap="field" wrap={true}>
           <Button

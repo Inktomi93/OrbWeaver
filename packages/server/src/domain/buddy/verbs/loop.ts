@@ -10,7 +10,9 @@
 // counter can drift from the record.
 //
 // One step: compact first when the fill passes the compaction threshold, refuse the step when the copy would still
-// start past the context size, send the copy, store the reply, then run its tool calls one at a time. On a wire whose
+// start past the context size, send the copy, store the reply, then run its tool calls one at a time. The workspace
+// limit is weighed before a compaction and before the send: the last reported prompt and reply plus the tool output
+// stored since is what the next send costs at the least. On a wire whose
 // backend runs the tool rounds itself (the Agent SDK), the calls arrive through the offer's execute during the turn,
 // so trimming and compaction apply between steps only. The stops that end a build between steps (an ask, a run of
 // failed checks, the caller's standing, the workspace limit) are asked again before every call on both wires, and after
@@ -335,19 +337,50 @@ function stepPrefix(smallWindow: boolean, preamble: string, definitions: BuddyTo
 // message would compact into a restatement of it, and the step after would send as much again.
 const compactable = (entries: readonly BuddyLoopEntry[]): boolean => visibleEntries(entries).rest.some((entry) => entry.kind === "assistant");
 
+// The stop the workspace limit ends the build on before a send of `sending` estimated tokens, or `undefined` to send
+// it. The estimate is the last reported prompt and reply plus the output stored since; until some call has reported
+// usage the spend is unknown too, so only the limit itself can stop the send.
+async function limitStop(turn: LoopTurn, owned: OwnedSession, record: readonly BuddyLoopEntry[], sending: number): Promise<StepOutcome | undefined> {
+  const budget = await workspaceBudget(turn.ctx.buddyDb, owned.owner.ownerUserId, owned.session.id, turn.resolved.provider.metered);
+  const reported = recordUsages(record).some((usage) => usage.tokensIn !== null);
+  const limit = limitStopOf(budget, reported ? sending : 0);
+  return limit === null ? undefined : { continues: false, stop: { end: "capped", limit } };
+}
+
+// Compacts the session when its fill passes the compaction point, unless the limit has no room for that send: a
+// compaction sends the whole stored record, tool output included, and is spend like any step.
+async function compactFirst(turn: LoopTurn, owned: OwnedSession, offer: BuddyToolOffer, size: number): Promise<StepOutcome | undefined> {
+  const before = await selectLoopEntries(turn.ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id });
+  const filling = sendingTokens(before, stepPrefix(turn.smallWindow, turn.preamble, offer.definitions));
+  if (!compactable(before) || filling <= size * COMPACT_AT_SHARE) {
+    return undefined;
+  }
+  const refused = await limitStop(turn, owned, before, filling);
+  if (refused === undefined) {
+    await compactSession(turn, owned, size, false);
+  }
+  return refused;
+}
+
 async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { offer, gate }: StepTools): Promise<StepOutcome> {
   const { ctx } = turn;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const view = await contextViewOf(ctx.db, owned.owner.agentUserId, turn.resolved);
-  const before = await selectLoopEntries(ctx.buddyDb, scope);
-  if (compactable(before) && sendingTokens(before, stepPrefix(turn.smallWindow, turn.preamble, offer.definitions)) > view.size * COMPACT_AT_SHARE) {
-    await compactSession(turn, owned, view.size, false);
+  const refusedCompaction = await compactFirst(turn, owned, offer, view.size);
+  if (refusedCompaction !== undefined) {
+    return refusedCompaction;
   }
   const entries = await selectLoopEntries(ctx.buddyDb, scope);
   const copy = sendCopy(entries, view.size, stepCarry(turn));
   // A restatement step offers no tools; every other step sends their definitions beside the prompt.
   const definitions = copy.restatement ? undefined : offer.definitions;
   const sending = sendingTokens(entries, stepPrefix(turn.smallWindow, turn.preamble, definitions));
+  // The send is the last report plus the output stored since, so it also covers the step after a compaction, whose
+  // own spend is charged by now.
+  const refused = await limitStop(turn, owned, entries, sending);
+  if (refused !== undefined) {
+    return refused;
+  }
   if (sending > view.size * (1 - REPLY_RESERVE_SHARE)) {
     throw new DomainOperationError(
       BUDDY_OP_CODES.contextOver,
@@ -473,26 +506,13 @@ function buildResult(record: readonly BuddyLoopEntry[], metered: boolean, { end,
   };
 }
 
-// Why the build must stop before its next step, or `undefined` to run it. The workspace limit is read last, because it
-// is the only stop the user lifts by raising a number.
-async function stopBefore(ctx: BuddyContext, loop: LoopRun, record: readonly BuddyLoopEntry[]): Promise<BuildStop | undefined> {
+// Why the build must stop before its next step, or `undefined` to run it. The workspace limit is weighed inside the
+// step, because only the step knows what it would send.
+function stopBefore(record: readonly BuddyLoopEntry[]): BuildStop | undefined {
   if (failedCheckRun(record) !== undefined) {
     return { end: "failed-checks" };
   }
-  if (record.filter((entry) => entry.kind === "assistant").length >= LOOP_STEPS_MAX) {
-    return { end: "step-limit" };
-  }
-  const { owner, session } = loop.owned;
-  const budget = await workspaceBudget(ctx.buddyDb, owner.ownerUserId, session.id, loop.metered);
-  const limit = limitStopOf(budget, nextStepTokens(record));
-  return limit === null ? undefined : { end: "capped", limit };
-}
-
-// What the next step will spend at the least, from the connection's own report: it sends everything the last step sent
-// and answered. Before the build's first step nothing is reported, so only the limit itself can stop it.
-function nextStepTokens(record: readonly BuddyLoopEntry[]): number {
-  const last = record.findLast((entry) => entry.kind === "assistant");
-  return last === undefined ? 0 : (last.usage.tokensIn ?? 0) + (last.usage.tokensOut ?? 0);
+  return record.filter((entry) => entry.kind === "assistant").length >= LOOP_STEPS_MAX ? { end: "step-limit" } : undefined;
 }
 
 // The build's row, begun with its opening entries on the first run. A rerun after a restart finds it and answers only
@@ -849,7 +869,7 @@ async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Pro
     const before = await record();
     const progress = buildResult(before, metered, { end: "replied" });
     run.report({ message: `step ${String(progress.steps + 1)}`, current: progress.spend.tokens });
-    const stop = await stopBefore(ctx, loop, before);
+    const stop = stopBefore(before);
     if (stop !== undefined) {
       return await endedOn(loop, stop, build.workloadId, buildResult(before, metered, stop));
     }
