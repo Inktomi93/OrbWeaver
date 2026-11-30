@@ -2,7 +2,8 @@
 // workspace, so a draft waits as one buddy-database row instead of a proposal file.
 //
 // THE HOST PARSES BEFORE IT STORES. writeDraft is a host op a chat-area tool calls: it re-reads the kind's grant, runs
-// the kind's own parse, and stores only an admitted value, so a draft the schema refuses never reaches a card. The row
+// the kind's own parse and then the kind's card view, which runs the applying door's own checks for the human, and
+// stores only a value both admit, so a draft the schema or the door refuses never reaches a card. The row
 // is immutable, so it is its own pin. applyDrafts parses each row again, re-reads each kind's grant, applies through the
 // same per-kind op a proposal file uses, and deletes what it applied. The buddy never reaches reviewDrafts or
 // applyDrafts; both are the user's doors.
@@ -60,7 +61,12 @@ export function createDraftVerbs(ctx: BuddyContext): Pick<BuddyService, "writeDr
       if (!parsed.ok) {
         return { kind: "refused", issues: parsed.issues };
       }
-      await insertDraft(ctx.buddyDb, { ownerUserId, agentUserId }, { id, kind, value: jsonValueSchema.parse(value), at: ctx.now() });
+      const stored = jsonValueSchema.parse(value);
+      const shown = await cardOf(cardBuilders(ctx, principal), parsed.value, draftDigest(stored));
+      if ("issues" in shown) {
+        return { kind: "refused", issues: shown.issues };
+      }
+      await insertDraft(ctx.buddyDb, { ownerUserId, agentUserId }, { id, kind, value: stored, at: ctx.now() });
       return { kind: "stored", draftId: id };
     },
 
