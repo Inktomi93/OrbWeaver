@@ -91,6 +91,21 @@ async function watchFrames(sprite: Locator): Promise<void> {
 }
 const cocoon = (page: Page): Locator => page.locator('[data-scene-slot="cocoon"] [data-slot="sprite"]');
 
+// Each painted pixel-frame box inside another one, named as outer > inner. A frame is a box that draws the pixel frame layer.
+// A pixel meter draws its track and its fill as one control's art, so neither is counted.
+async function nestedFrames(page: Page): Promise<readonly string[]> {
+  return await den(page).evaluate((host) => {
+    const framed = [...host.querySelectorAll('[data-slot="pixel-frame"]')].flatMap((layer) =>
+      layer.parentElement === null || !layer.parentElement.checkVisibility() || layer.parentElement.closest('[data-slot="meter-track"]')
+        ? []
+        : [layer.parentElement],
+    );
+    const named = (node: Element): string =>
+      node.getAttribute("data-slot") ?? `${node.parentElement?.closest("[data-slot]")?.getAttribute("data-slot") ?? ""} ${node.tagName}`;
+    return framed.flatMap((node) => framed.filter((other) => other !== node && other.contains(node)).map((outer) => `${named(outer)} > ${named(node)}`));
+  });
+}
+
 // A phone reaches the Den through the You sheet.
 async function openDenOnPhone(page: Page): Promise<void> {
   await page.getByRole("button", { name: YOU_TAB_LABEL, exact: true }).click();
@@ -130,22 +145,12 @@ for (const width of PHONES) {
       expect(reviewBox?.y).toBeGreaterThanOrEqual((nameBox?.y ?? Number.POSITIVE_INFINITY) + (nameBox?.height ?? 0));
 
       const facts = await den(page).evaluate((host) => {
-        // A frame is a box that draws the pixel frame layer. A pixel meter draws its fill inside its track: that is one
-        // control's art, so a fill is not counted.
-        const framed = [...host.querySelectorAll('[data-slot="pixel-frame"]')].flatMap((layer) =>
-          layer.parentElement === null || layer.parentElement.parentElement?.closest('[data-slot="meter-track"]') ? [] : [layer.parentElement],
-        );
         const named = (node: Element): string =>
           node.getAttribute("data-slot") ?? `${node.parentElement?.closest("[data-slot]")?.getAttribute("data-slot") ?? ""} ${node.tagName}`;
-        // Each framed box inside another, named as outer > inner.
-        const nested = framed.flatMap((node) =>
-          framed.filter((other) => other !== node && other.contains(node)).map((outer) => `${named(outer)} > ${named(node)}`),
-        );
         const stage = host.querySelector('[data-slot="pixel-scene-window"]');
         const unit = stage === null ? Number.NaN : Number.parseFloat(getComputedStyle(stage).getPropertyValue("--pixel-unit"));
         const scroller = document.scrollingElement;
         return {
-          nested,
           unit,
           spill: scroller === null ? 0 : scroller.scrollWidth - scroller.clientWidth,
           denSpill: host.scrollWidth - host.clientWidth,
@@ -169,7 +174,7 @@ for (const width of PHONES) {
           })(),
         };
       });
-      expect(facts.nested).toEqual([]);
+      expect(await nestedFrames(page)).toEqual([]);
       // The kit measures each control's hit area, a glyph button's overflowing one included, against the live floor.
       expect(await touchTargetFindings(page)).toEqual([]);
       expect(Number.isInteger(facts.unit)).toBe(true);
@@ -190,6 +195,32 @@ for (const width of PHONES) {
         }),
       ).toBe(true);
       await page.screenshot({ path: test.info().outputPath(`cb-den-phone-${String(width)}.png`), fullPage: true });
+
+      // Every other tab keeps to one frame level too, and each draws something to measure.
+      for (const label of Object.values(DEN_VIEW_LABEL).filter((tabName) => tabName !== DEN_VIEW_LABEL.den)) {
+        await page.getByRole("tab", { name: label, exact: true }).click();
+        await expect(page.getByRole("tab", { name: label, exact: true })).toHaveAttribute("aria-selected", "true");
+        const panel = page.getByRole("tabpanel");
+        await expect(panel).toBeVisible();
+        expect(await panel.locator('[data-slot="pixel-frame"]').count()).toBeGreaterThan(0);
+        expect(await nestedFrames(page)).toEqual([]);
+      }
+    });
+
+    test("the hatch form on a phone keeps to one frame level and fits the pane", async ({ corpus, mount, page }) => {
+      await page.emulateMedia(MEDIA);
+      await using root = await buddyCorpusHarness(() => {
+        throw new Error("a form that is not submitted never calls the model");
+      });
+      const caller = await root.internalCallerFor(root.ownerId);
+      await toolModelFor(caller);
+      await serveShell(page, corpus, caller);
+      await mount<typeof BuddyShellStory>(SHELL_STORY, {});
+      await openDenOnPhone(page);
+      await expect(page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true })).toBeVisible();
+      expect(await nestedFrames(page)).toEqual([]);
+      expect(await den(page).evaluate((host) => host.scrollWidth - host.clientWidth)).toBe(0);
+      await page.screenshot({ path: test.info().outputPath(`cb-den-phone-hatch-${String(width)}.png`), fullPage: true });
     });
 
     test("with no session the Den still draws the familiar's perch", async ({ corpus, mount, page }) => {
