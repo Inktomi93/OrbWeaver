@@ -56,7 +56,7 @@ import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { FactsReach, ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
-import { behaveAs, behavedFeatures, detectionUrl, ownServerFeaturesRefused } from "./behave-as.ts";
+import { behaveAs, behavedFeatures, detectionUrl, ownServerFeaturesRefused, serverDetectUrl } from "./behave-as.ts";
 import { resolveApi } from "./coherence.ts";
 import { normalizeModelId } from "./heal.ts";
 import { foldBindings } from "./precedence.ts";
@@ -380,6 +380,10 @@ async function heldFacts(ctx: ResolverContext, provider: ProviderDef, connection
   const detectUrl = detectionUrl(provider, connection);
   if (detectUrl !== null) {
     await ctx.detectedServer(detectUrl).hydrate();
+    const serverUrl = serverDetectUrl(ctx, provider, connection);
+    if (serverUrl !== null && serverUrl !== detectUrl) {
+      await ctx.detectedServer(serverUrl).hydrate();
+    }
   }
   const behaved = behaveAs(ctx, provider, connection);
   await catalogMirrorOf(ctx, behaved, connection)?.hydrate();

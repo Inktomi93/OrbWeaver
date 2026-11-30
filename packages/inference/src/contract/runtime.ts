@@ -155,13 +155,19 @@ export type EndpointModel = z.infer<typeof endpointModelSchema>;
 /** The local servers a detecting row can identify, each named by the id of the built-in row that reads it. */
 const DETECTED_SERVERS = ["koboldcpp", "llama-cpp", "ollama", VLLM_PROVIDER_ID] as const;
 
+/** The model proxies a detecting row can identify. A proxy is never the server it fronts: the server behind it is a
+ *  per-model fact, read at the proxy's own path for that model. */
+export const DETECTED_PROXIES = ["llama-swap"] as const;
+
 /** A detecting row's cached server probe: the server it identified as, or `null` for a server that answered
- *  and is none of the known local servers. */
-export const detectedServerSchema = z.object({ server: z.enum(DETECTED_SERVERS).nullable() }).strip();
+ *  and is none of the known local servers; a proxy is named apart, with no server of its own. */
+export const detectedServerSchema = z.object({ server: z.enum(DETECTED_SERVERS).nullable(), proxy: z.enum(DETECTED_PROXIES).optional() }).strip();
 export type DetectedServer = z.infer<typeof detectedServerSchema>;
 export interface DetectionProbe {
   readonly server: NonNullable<DetectedServer["server"]>;
   readonly path: string;
+  /** `text` reads a short plain-text answer; every other probe reads JSON. */
+  readonly body?: "text";
   readonly schema: Pick<z.ZodType, "safeParse">;
 }
 export const endpointModelsSchema = z.array(endpointModelSchema) satisfies z.ZodType<EndpointModel[]>;

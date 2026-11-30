@@ -4,6 +4,7 @@
 
 import type { EndpointFeatures, ProviderDef, UserConnection } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, endpointFeaturesSchema, foldFeatures, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
+import { proxyUpstreamUrl } from "../catalog/detect.ts";
 import type { DetectedServer } from "../contract/runtime.ts";
 import type { DetectCache } from "../contract/task-resolution.ts";
 
@@ -22,11 +23,22 @@ export function detectionUrl(provider: ProviderDef, connection: UserConnection):
   return provider.baseUrl ?? connection.baseUrl;
 }
 
-/** The row whose features and model-info API this connection reads. A cold detect cache reads the registered
- *  row; the resolver warms the cache before its first provider-dependent step. */
-export function behaveAs(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): ProviderDef {
+/** The URL whose detect answer names this connection's server: its own, or behind a proxy the proxy's root for the
+ *  connection's model. `null` when the row does not detect. */
+export function serverDetectUrl(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): string | null {
   const baseUrl = detectionUrl(provider, connection);
-  const detected = baseUrl === null ? null : ctx.detectedServer(baseUrl).get()?.server;
+  if (baseUrl === null) {
+    return null;
+  }
+  return ctx.detectedServer(baseUrl).get()?.proxy === undefined ? baseUrl : proxyUpstreamUrl(baseUrl, connection.model);
+}
+
+/** The row whose features and model-info API this connection reads. A cold detect cache reads the registered
+ *  row, and so does a model behind a proxy whose server is not known yet; the resolver warms the cache before its
+ *  first provider-dependent step. */
+export function behaveAs(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): ProviderDef {
+  const url = serverDetectUrl(ctx, provider, connection);
+  const detected = url === null ? null : ctx.detectedServer(url).get()?.server;
   return (detected === null || detected === undefined ? undefined : detectedRow(detected)) ?? provider;
 }
 

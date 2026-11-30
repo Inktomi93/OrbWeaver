@@ -47,7 +47,7 @@ export function bodyByteReader(body: ReadableStream<Uint8Array>): ReadableStream
  *  caller's display bound PLUS the scrub over-read — it is counted in code units because that is the
  *  unit `String.includes` matches in, so a byte-counted read against a code-unit slice would reopen the
  *  straddle hole for any body with multi-byte content ahead of the credential. */
-async function readCapped(res: Response, limit: number): Promise<string> {
+export async function readCapped(res: Response, limit: number): Promise<string> {
   if (res.body === null) {
     return "";
   }
