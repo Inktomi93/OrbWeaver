@@ -62,7 +62,7 @@ async function memberWithBuddy(root: ServerTestHarness): Promise<Caller> {
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ grants: [...DRAFT_GRANTS], connectionId: await buddyModel(caller) });
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller), grants: [...DRAFT_GRANTS] });
   const connection = await root.services.connection.create({
     principal: await root.principalFor(member.id),
     providerId: "custom-openai",

@@ -43,7 +43,7 @@ export const BUDDY_SETTINGS_SAVE_FAILED = "Couldn't save your buddy settings.";
 export const DEN_LOG_NAME = "Den log";
 export const WORKSHOP_LOG_NAME = "Build log";
 export const DEN_VIEW_TABS_NAME = "Den views";
-export const DEN_VIEW_LABEL = { den: "Den", workshop: "Workshop", chat: "Chat", settings: "Settings" } as const;
+export const DEN_VIEW_LABEL = { den: "Den", workshop: "Workshop", settings: "Settings", chat: "Chat" } as const;
 
 export const BUDDY_NAME = "buddy";
 export const BUDDY_YOU = "you";
@@ -81,6 +81,8 @@ export const DEN_CHAT_SEND_NAME = "Send to your familiar in chat";
 export const DEN_CHAT_NOTE = "Chat has no workspace: your familiar builds nothing here, and nothing it drafts changes anything until you apply it.";
 export const DEN_CHAT_DRAFTS_HEADING = "Drafts waiting for you";
 export const DEN_CHAT_DRAFTS_ISSUES_HEADING = "What it could not include";
+/** What the drafts read names when they cannot load. */
+export const DEN_DRAFTS_NAME = "the changes your familiar drafted";
 export const DEN_CHAT_FAILED = "Your familiar couldn't answer that.";
 export const DEN_APPLY_FAILED = "Couldn't apply that change.";
 export const DEN_DISCARD_FAILED = "Couldn't turn that draft down.";

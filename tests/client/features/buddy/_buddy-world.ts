@@ -4,6 +4,7 @@
 
 import { spawn } from "node:child_process";
 import { AGENT_ACTIONS } from "@orb/contracts/identity";
+import type { TrpcRoutes } from "@orb/testkit/ct";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import {
@@ -75,7 +76,7 @@ export async function hatchedUser(root: Harness, who: "member" | "instanceOwner"
       features: { detectServer: false },
     },
   });
-  await caller.buddy.hatch({ grants: [...AGENT_ACTIONS], connectionId: connection.id });
+  await caller.buddy.hatch({ connectionId: connection.id, grants: [...AGENT_ACTIONS] });
   return caller;
 }
 
@@ -91,6 +92,7 @@ export const DEN_PROCEDURES = [
   "sessions.me",
   "settings.getUserSettings",
   "settings.updateUserSettingsSection",
+  "settings.listThemes",
   "buddy.status",
   "buddy.companion",
   "buddy.greet",
@@ -100,7 +102,10 @@ export const DEN_PROCEDURES = [
   "buddy.reviewSession",
   "buddy.installSession",
   "buddy.applyProposals",
+  "buddy.discardProposals",
   "buddy.transcript",
+  "buddy.grants",
+  "buddy.listMemories",
   "buddy.context",
   "buddy.budget",
   "buddy.setLimit",
@@ -113,8 +118,6 @@ export const DEN_PROCEDURES = [
   "buddy.reviewDrafts",
   "buddy.applyDrafts",
   "buddy.discardDrafts",
-  "buddy.grants",
-  "buddy.listMemories",
   "workloads.list",
   "workloads.cancel",
   "plugin.list",
@@ -123,7 +126,13 @@ export const DEN_PROCEDURES = [
   "connection.listBindings",
 ] as const;
 
-/** Serve the Den's doors from `caller`'s root: the page reads and writes through the real procedures. */
-export async function serveDenDoors(page: Page, caller: Caller, procedures: Parameters<typeof serveCorpusProcedures>[1]): Promise<void> {
-  await routeTrpc(page, serveCorpusProcedures(caller, procedures));
+/** Serve the Den's doors from `caller`'s root: the page reads and writes through the real procedures. `overrides` replace
+ *  a served procedure, for a request the test holds or fails. */
+export async function serveDenDoors(
+  page: Page,
+  caller: Caller,
+  procedures: Parameters<typeof serveCorpusProcedures>[1],
+  overrides: TrpcRoutes = {},
+): Promise<void> {
+  await routeTrpc(page, { ...serveCorpusProcedures(caller, procedures), ...overrides });
 }

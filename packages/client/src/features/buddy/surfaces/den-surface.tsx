@@ -216,8 +216,8 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
             </Button>
           }
         />
-        <DenChat />
         <DenSettings />
+        <DenChat />
       </Stack>
     );
   }

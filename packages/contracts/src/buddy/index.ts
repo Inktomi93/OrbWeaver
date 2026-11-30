@@ -479,6 +479,8 @@ export const BUDDY_PERSONALITY_MAX = 300;
 /** The buddy's structured ask (D363): the call ends its turn, and the host and the Den read the ask from the call's
  *  arguments, never from prose. */
 export const BUDDY_ASK_TOOL = "ask_user";
+/** The chat tool that drafts an instance settings change. Only an admin's buddy is offered it. */
+export const BUDDY_INSTANCE_SETTINGS_TOOL = "draft_instance_settings";
 /** How many answer choices an ask may offer, when it offers any. */
 export const BUDDY_ASK_CHOICES = { min: 2, max: 4 } as const;
 /** The longest label one answer choice carries: a tap sends it as the user's reply. */

@@ -53,6 +53,7 @@ const SHELL_PROCEDURES = [
   "buddy.listSessions",
   "buddy.listProposals",
   "buddy.transcript",
+  "buddy.reviewDrafts",
   "buddy.context",
   "buddy.budget",
   "buddy.sessionFiles",

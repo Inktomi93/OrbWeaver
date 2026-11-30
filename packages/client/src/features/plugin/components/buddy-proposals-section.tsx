@@ -36,7 +36,7 @@ import {
   buddyProposalTitle,
 } from "../lib/buddy-approval-copy.ts";
 import { PLUGIN_INSTALL_NAME } from "../lib/plugin-copy.ts";
-import { useApplyBuddyProposals, useApproveBuddySession } from "../lib/plugin-mutations.ts";
+import { useApplyBuddyProposals, useApproveBuddySession, useDiscardBuddyProposals } from "../lib/plugin-mutations.ts";
 import { PLUGINS_BUDDY_SUBCATEGORY } from "../lib/plugins-nav.ts";
 import { PluginGrantList } from "./plugin-grant-list.tsx";
 import { GrantSummary } from "./plugin-install-card.tsx";
@@ -83,11 +83,13 @@ function BuddySays({ text }: { readonly text: string }): ReactElement | null {
   );
 }
 
-// The rule, setting and connection changes the session proposes, each on its own card the user applies on its own: the
-// card is the host's view of the file, and applying names the pin the screen was rendered for.
+// The rule, setting and connection changes the session proposes, each on its own card the user applies or turns down on its
+// own: the card is the host's view of the file, and either answer names the pin the screen was rendered for.
 function ProposalItems({ approval }: { readonly approval: Approval }): ReactElement | null {
   const trpc = useTRPC();
-  const apply = useApplyBuddyProposals({ trpc, invalidation: useInvalidation() });
+  const invalidation = useInvalidation();
+  const apply = useApplyBuddyProposals({ trpc, invalidation });
+  const discard = useDiscardBuddyProposals({ trpc, invalidation });
   if (approval.proposals.length === 0) {
     return null;
   }
@@ -95,11 +97,22 @@ function ProposalItems({ approval }: { readonly approval: Approval }): ReactElem
     // useApplyBuddyProposals carries its errorToast; a stale pin's reason reaches the user there.
     apply.mutateAsync({ sessionId: approval.sessionId, pin: approval.pin, items: [card.path], timeZone: viewerTimeZone() }).catch(rethrowUnlessTrpcFailure);
   };
+  const discardCard = (card: BuddyProposalCardData): void => {
+    // useDiscardBuddyProposals carries its errorToast, as the apply does.
+    discard.mutateAsync({ sessionId: approval.sessionId, pin: approval.pin, items: [card.path] }).catch(rethrowUnlessTrpcFailure);
+  };
   return (
     <Stack gap="block">
       <Text voice="label">{BUDDY_ITEMS_HEADING}</Text>
       {approval.proposals.map((card) => (
-        <BuddyProposalCard key={card.path} card={card} applying={apply.isPending} onApply={(): void => applyCard(card)} />
+        <BuddyProposalCard
+          key={card.path}
+          card={card}
+          applying={apply.isPending}
+          rejecting={discard.pendingVariables?.items.includes(card.path) === true}
+          onApply={(): void => applyCard(card)}
+          onReject={(): void => discardCard(card)}
+        />
       ))}
     </Stack>
   );

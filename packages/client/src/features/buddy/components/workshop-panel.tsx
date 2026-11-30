@@ -68,6 +68,7 @@ import {
 } from "../lib/buddy-copy.ts";
 import type { BuddyBuildRow, BuildState } from "../lib/den-model.ts";
 import { buildWaitsToContinue, isBuildActive, workshopLines } from "../lib/den-model.ts";
+import { DenDrafts } from "./den-drafts.tsx";
 
 type Budget = inferOutput<Trpc["buddy"]["budget"]>;
 type WorkspaceBudget = NonNullable<Budget["workspace"]>;
@@ -377,6 +378,7 @@ export function WorkshopPanel({ sessionId, build, state, progress, approval }: W
         <Section level={2} kicker={WORKSHOP_APPROVAL_HEADING}>
           {approval ?? <MutedLine>{WORKSHOP_APPROVAL_EMPTY}</MutedLine>}
         </Section>
+        <DenDrafts />
       </Stack>
     </Card>
   );

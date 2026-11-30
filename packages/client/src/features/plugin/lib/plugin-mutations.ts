@@ -92,6 +92,14 @@ export const useApplyBuddyProposals = createEntityMutation<inferInput<Trpc["budd
   errorToast: serverReason("Couldn't apply your familiar's change."),
 });
 
+/** The user's turning down of one proposal item of a buddy session: the file leaves the session and nothing applies. The pin
+ *  names what the card showed, so a file the buddy changed since is refused with the server's own sentence. */
+export const useDiscardBuddyProposals = createEntityMutation<inferInput<Trpc["buddy"]["discardProposals"]>, inferOutput<Trpc["buddy"]["discardProposals"]>>({
+  options: (trpc) => trpc.buddy.discardProposals.mutationOptions(),
+  invalidates: (trpc) => [trpc.buddy.listProposals.queryFilter(), trpc.buddy.reviewSession.queryFilter()],
+  errorToast: serverReason("Couldn't turn down your familiar's change."),
+});
+
 /** PREVIEW a plugin bundle at a caller-supplied URL (U8, seam 15) — the server fetches it THROUGH the egress
  *  guard and returns its manifest plus exact-byte identity, so the SAME consent/grant screen a file install
  *  shows can be built from a URL the client never fetched itself and bound to the later install. Reconciles
