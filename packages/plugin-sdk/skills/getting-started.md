@@ -61,7 +61,8 @@ estimate from `host.tokens.count(text)`.
   write, plugin storage, notification, network call and spend is refused, and it installs nothing.
 - `logs plugin` prints the log of the user's installed plugin with the manifest's `id`.
 - `js <file>` (or `node`, or a script on stdin) runs a script once in the plugin guest runtime, with no grants and no
-  host bridge. `console.log` prints to stdout. Use it to try a pure function; judge the plugin only by `check`.
+  host bridge. It runs plain JavaScript and does not strip TypeScript types, so a test it runs is a `.js` file.
+  `console.log` prints to stdout. Use it to try a pure function; judge the plugin only by `check`.
 - Your work is saved as you go: every file write or edit, and every shell run that changes `/work`, is saved as a
   snapshot. You never need to commit, and `git commit` after a save answers "nothing to commit", which means the work
   is already kept.

@@ -41,6 +41,13 @@ export interface WorkbenchPlugin {
 export const GIT_SUBCOMMANDS = ["status", "diff", "add", "restore", "commit", "log", "branch", "checkout"] as const;
 export type GitSubcommand = (typeof GIT_SUBCOMMANDS)[number];
 
+/** Flags `git` takes and ignores, because its output already has their form: a model reaches for them by habit, and a
+ *  refusal there reads as if the command before it failed. Every other flag is refused by its usage. */
+export const GIT_NO_OP_FLAGS = {
+  log: ["--oneline"],
+  status: ["-s", "--short"],
+} as const satisfies Partial<Record<GitSubcommand, readonly string[]>>;
+
 /** What the host's history answers for one `git` subcommand. A checkout also returns the snapshot's files. */
 export interface GitAnswer {
   readonly stdout: string;

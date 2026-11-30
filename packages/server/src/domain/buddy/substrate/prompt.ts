@@ -12,7 +12,7 @@
 
 import { BUDDY_ASK_CHOICES, BUDDY_ASK_TOOL, BUDDY_OWN_SHEET_GRID, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
 import type { GitSubcommand, HostCommand } from "@orb/workbench";
-import { GIT_SUBCOMMANDS, HOST_REFUSED_EXIT } from "@orb/workbench";
+import { GIT_NO_OP_FLAGS, GIT_SUBCOMMANDS, HOST_REFUSED_EXIT } from "@orb/workbench";
 import type { BuddyToolName } from "../contract/loop.ts";
 import { SMALL_WINDOW_CORE_COMMANDS } from "../contract/loop.ts";
 
@@ -41,14 +41,17 @@ const ROLE = [
   "You never install, enable or approve anything. The user does that from the review screen.",
 ].join("\n");
 
+// The optional flags the workbench's git takes and ignores, as a usage suffix.
+const noOpFlags = (subcommand: keyof typeof GIT_NO_OP_FLAGS): string => ` [${GIT_NO_OP_FLAGS[subcommand].join(" | ")}]`;
+
 // The forms the workbench's git takes; it accepts no other flag.
 const GIT_USAGE: Readonly<Record<GitSubcommand, string>> = {
-  status: "`git status` lists changed files",
+  status: `\`git status${noOpFlags("status")}\` lists changed files`,
   diff: "`git diff [--staged]` shows the changes",
   add: "`git add <path>` or `git add -A` stages",
   restore: "`git restore [--staged] <path>` undoes a change",
   commit: '`git commit -m "<message>"` labels staged bash changes',
-  log: "`git log` lists snapshots, newest first",
+  log: `\`git log${noOpFlags("log")}\` lists snapshots, newest first`,
   branch: "`git branch [<name>]` lists sessions or starts one",
   checkout: "`git checkout <snapshot-id>` returns /work to a snapshot",
 };
