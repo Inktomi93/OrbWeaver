@@ -1418,3 +1418,35 @@ test("a restored fact passes the extraction's redaction again: a credential neve
   // The fact that was nothing but the credential is dropped, not kept as a bare marker.
   expect(listed).toHaveLength(3);
 });
+
+/** The personality line the owner's companion row holds, as stored. */
+async function storedPersonality(root: ServerTestHarness): Promise<string | null | undefined> {
+  const agent = await agentIdOf(root, root.ownerId);
+  return (
+    await root.db
+      .select({ personality: buddies.personality })
+      .from(buddies)
+      .where(eq(buddies.agentUserId, agent ?? root.ownerId))
+  ).at(0)?.personality;
+}
+
+test("a restored personality line is cleaned again: one line, no credential; a part from before souls restores none", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root, caller } = source;
+  await caller.buddy.hatch({ ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
+  const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
+  const restore = async (companion: Record<string, unknown>): Promise<string | null | undefined> => {
+    await caller.buddy.delete();
+    expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: bytesOfWire({ ...part, companion }) })).toMatchObject({ ok: true });
+    return await storedPersonality(root);
+  };
+
+  expect(await restore({ ...part.companion, personality: `Hums while it works.\nKeeps ${CANARY} handy.` })).toBe(
+    `Hums while it works. Keeps ${SECRET_SHAPE_MARKER} handy.`,
+  );
+  // Positive control: a clean line lands as the file spells it.
+  expect(await restore({ ...part.companion, personality: "Hums while it works." })).toBe("Hums while it works.");
+  const { personality: _gone, ...older } = part.companion;
+  expect(await restore(older)).toBeNull();
+});

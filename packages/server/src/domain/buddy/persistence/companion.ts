@@ -14,6 +14,8 @@ import { moodAfter } from "../substrate/companion.ts";
 /** The companion as stored. */
 export interface CompanionRow {
   readonly name: string | null;
+  /** The soul's personality line, canned or written by the buddy's model at hatch; `null` on a row from before souls. */
+  readonly personality: string | null;
   readonly temperament: BuddyTemperament;
   readonly pet: BuddyPet | null;
   readonly stats: BuddyStats;
@@ -35,6 +37,7 @@ export async function selectCompanion(db: Db, agentUserId: UserId): Promise<Comp
   }
   return {
     name: row.name,
+    personality: row.personality,
     temperament: row.temperament,
     pet: petOf(row),
     stats: { lore: row.lore, wit: row.wit, warmth: row.warmth, mischief: row.mischief, focus: row.focus },
@@ -72,6 +75,7 @@ export async function insertCompanion(
   args: {
     readonly agentUserId: UserId;
     readonly name: string | null;
+    readonly personality: string;
     readonly temperament: BuddyTemperament;
     readonly pet: BuddyPet;
     readonly stats: BuddyStats;
@@ -81,8 +85,24 @@ export async function insertCompanion(
   const petColumns = petColumnsOf(args.pet);
   await db
     .insert(buddies)
-    .values({ agentUserId: args.agentUserId, name: args.name, temperament: args.temperament, ...petColumns, ...args.stats, hatchedAt: args.at })
+    .values({
+      agentUserId: args.agentUserId,
+      name: args.name,
+      personality: args.personality,
+      temperament: args.temperament,
+      ...petColumns,
+      ...args.stats,
+      hatchedAt: args.at,
+    })
     .onConflictDoNothing();
+}
+
+/** Write the soul the buddy's model gave it at hatch over the canned one. Its name lands only where the user gave none. */
+export async function writeSoul(db: Db, agentUserId: UserId, soul: { readonly name: string; readonly personality: string }): Promise<void> {
+  await db
+    .update(buddies)
+    .set({ personality: soul.personality, name: sql`coalesce(${buddies.name}, ${soul.name})` })
+    .where(eq(buddies.agentUserId, agentUserId));
 }
 
 /** Write a restored companion whole, as its backup carries it; a buddy that holds one keeps it. */

@@ -472,6 +472,9 @@ export const BUDDY_STAT_MAX = 100;
 /** The longest name the hatch form takes. */
 export const BUDDY_NAME_MAX = 40;
 
+/** The longest personality line a buddy's soul carries. */
+export const BUDDY_PERSONALITY_MAX = 300;
+
 /** The buddy's structured ask (D363): the call ends its turn, and the host and the Den read the ask from the call's
  *  arguments, never from prose. */
 export const BUDDY_ASK_TOOL = "ask_user";
@@ -755,12 +758,14 @@ export const BUDDY_BUILD_OUTCOMES = ["replied", "step-limit", "capped", "failed-
 export type BuddyBuildOutcome = (typeof BUDDY_BUILD_OUTCOMES)[number];
 
 /** The hatch form: the model the buddy is born with, which the hatch judges and binds, and the choices that apply at the
- *  first hatch only, each optional. */
+ *  first hatch only, each optional. `soul` asks that model for the buddy's name and personality, charged like any of its
+ *  calls; without it the buddy keeps the canned soul for its temperament and the hatch makes no model call. */
 export const buddyHatchFormSchema = z.strictObject({
   connectionId: typeIdSchema(ID_PREFIX.userConnection),
   name: z.string().trim().min(1).max(BUDDY_NAME_MAX).optional(),
   temperament: z.enum(BUDDY_TEMPERAMENTS).optional(),
   pet: buddyPetSchema.optional(),
+  soul: z.literal(true).optional(),
 });
 export type BuddyHatchForm = z.infer<typeof buddyHatchFormSchema>;
 
