@@ -23,6 +23,7 @@ export const ADMIN_CATALOG = {
     settings: {
       [DEFAULT_HTML_STEP_CONFIG_SETTING]: {
         label: "Default for characters",
+        appKey: "defaultHtmlStep",
         keywords: ["html", "trust", "interactive", "cards", "scripts", "javascript", "sanitize"],
         teach: {
           summary:
@@ -32,6 +33,7 @@ export const ADMIN_CATALOG = {
       },
       [FORBID_EXTERNAL_MEDIA_CONFIG_SETTING]: {
         label: "Load internet media",
+        appKey: "forbidExternalMedia",
         keywords: ["url", "image", "privacy", "ssrf", "tracking", "pixel"],
         teach: {
           summary: "Lets characters' content load images and media by internet URL. Off: no tracking pixels, no SSRF, no surprise fetches.",
@@ -50,9 +52,14 @@ export const ADMIN_CATALOG = {
     settings: {
       ["local-multi-user"]: {
         label: "Allow multiple humans (local mode)",
+        appKey: "localMultiUser",
         teach: { summary: "Allows more than one human account in local mode.", affects: ["sign-up and rooms' member ceilings, deployment-wide"] },
       },
-      ["discreet-login"]: { label: "Discreet login", teach: { summary: "Hides account handles on the login screen.", affects: ["the login screen only"] } },
+      ["discreet-login"]: {
+        label: "Discreet login",
+        appKey: "discreetLogin",
+        teach: { summary: "Hides account handles on the login screen.", affects: ["the login screen only"] },
+      },
     },
   },
   ["operations"]: {
@@ -65,11 +72,13 @@ export const ADMIN_CATALOG = {
     settings: {
       ["corpus-autoindex"]: {
         label: "Background corpus indexing",
+        appKey: "corpusAutoindex",
         keywords: ["index", "embeddings", "corpus", "background"],
         teach: { summary: "Keeps the corpus index warm in the background as content changes.", affects: ["background indexing load and search freshness"] },
       },
       ["log-level"]: {
         label: "Log level",
+        appKey: "logLevel",
         keywords: ["logging", "verbosity", "debug", "trace"],
         teach: { summary: "How verbose the server log is.", affects: ["server logging only: never user data"] },
       },
@@ -227,6 +236,7 @@ export const ADMIN_CATALOG = {
     settings: {
       ["promptCacheMinDepth"]: {
         label: "Prompt-cache depth floor",
+        appKey: "promptCacheMinDepth",
         keywords: ["cache", "depth", "breakpoint", "anthropic", "claude", "cost"],
         teach: {
           summary: "The shallowest prompt depth a cache breakpoint may sit at. Deeper floors trade cache hits for fewer billed cache writes.",

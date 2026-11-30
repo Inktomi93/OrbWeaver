@@ -3,7 +3,7 @@ import { Radio } from "@base-ui/react/radio";
 import type { RadioGroupProps as BaseRadioGroupProps } from "@base-ui/react/radio-group";
 import { RadioGroup as BaseRadioGroup } from "@base-ui/react/radio-group";
 import type { ReactElement, ReactNode } from "react";
-import { useState } from "react";
+import { createContext, use, useState } from "react";
 import type { VariantProps } from "tailwind-variants";
 import { cn, mergeRefs } from "#lib";
 import { useFieldIdentity } from "#primitives/field";
@@ -81,9 +81,13 @@ export function RadioGroupItem({ className, children, ...rest }: RadioGroupItemP
   );
 }
 
-export interface RadioGroupPickerProps extends BaseRadioGroupProps, Pick<VariantProps<typeof pickerCellVariants>, "detail"> {
+export interface RadioGroupPickerProps extends BaseRadioGroupProps, Pick<VariantProps<typeof pickerCellVariants>, "detail" | "density"> {
   className?: string;
 }
+
+// The group's density reaches its items, so a grid of tiles cannot hold one roomy cell.
+const PickerDensity = createContext<PickerCellProps["density"]>("roomy");
+PickerDensity.displayName = "PickerDensity";
 
 /**
  * THE PICTURE PICKER (#929 E6 / #981 F20). A single-choice collection whose options are SEEN, not read —
@@ -93,12 +97,20 @@ export interface RadioGroupPickerProps extends BaseRadioGroupProps, Pick<Variant
  * five of these as N independent `aria-pressed` buttons, so a keyboard user paid 8 tab stops to reach the
  * option after the one they wanted (F20), and nothing announced the set as a choice.
  *
+ * `density="tile"` is the dense arm for many small pictures named by a word (a pet): three to a row at the narrowest
+ * pane and six at the widest, each item `shape="square"`, the name clipped to one line while `aria-labelledby` still
+ * reads it whole. The group hands its density to its items, so one grid never mixes the two.
+ *
  * NOT for a genuine multi-select or a real grid selector: Appearance's background thumbnails stay a
  * `MediaGrid` with `gridcell` semantics and its own roving arrows (#981's scope correction) — one VISUAL
  * family does not mean one SEMANTIC model.
  */
-export function RadioGroupPicker({ className, detail, ...rest }: RadioGroupPickerProps): ReactElement {
-  return <BaseRadioGroup className={cn(pickerCellVariants({ detail }).grid(), className)} data-slot="radio-group-picker" {...rest} />;
+export function RadioGroupPicker({ className, detail, density = "roomy", ...rest }: RadioGroupPickerProps): ReactElement {
+  return (
+    <PickerDensity value={density}>
+      <BaseRadioGroup className={cn(pickerCellVariants({ detail, density }).grid(), className)} data-slot="radio-group-picker" {...rest} />
+    </PickerDensity>
+  );
 }
 
 export interface RadioGroupPickerItemProps extends Omit<RadioRootProps, "children"> {
@@ -141,6 +153,7 @@ export function RadioGroupPickerItem({
   idPrefix,
   ...rest
 }: RadioGroupPickerItemProps): ReactElement {
+  const density = use(PickerDensity);
   const labelId = `${idPrefix}-label`;
   const descriptionId = `${idPrefix}-description`;
   return (
@@ -154,6 +167,7 @@ export function RadioGroupPickerItem({
           art={art}
           className={radioGroupPickerItemBoxVariants({ width, className })}
           corners={corners}
+          density={density}
           descriptionId={descriptionId}
           label={label}
           labelId={labelId}

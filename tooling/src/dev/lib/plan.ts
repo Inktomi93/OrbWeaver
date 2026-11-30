@@ -13,8 +13,6 @@ export const DEV_USAGE = "usage: pnpm dev";
 export const SERVER_PACKAGE = "@orb/server";
 export const CLIENT_PACKAGE = "@orb/client";
 
-const SOURCE_DIR = "src";
-
 /** The env keys vite.config.ts reads for its port and its `/api` proxy target. */
 export const VITE_PORT_ENV = "VITE_PORT";
 export const VITE_API_TARGET_ENV = "VITE_API_TARGET";
@@ -45,7 +43,7 @@ export function findPackage(packages: readonly WorkspacePackage[], name: string)
   return found;
 }
 
-/** The `src` directory of the server and of every workspace package it reaches through runtime
+/** The source directory of the server and of every workspace package it reaches through runtime
  *  dependencies. Watching these, and nothing under node_modules, restarts the server on any source edit
  *  it can load without restarting it when tooling touches installed files. */
 export function serverWatchRoots(packages: readonly WorkspacePackage[]): readonly string[] {
@@ -54,7 +52,7 @@ export function serverWatchRoots(packages: readonly WorkspacePackage[]): readonl
   const queue = [findPackage(packages, SERVER_PACKAGE)];
   const roots: string[] = [];
   for (let pkg = queue.shift(); pkg !== undefined; pkg = queue.shift()) {
-    roots.push(join(pkg.dir, SOURCE_DIR));
+    roots.push(pkg.sourceDir);
     for (const dep of pkg.workspaceDeps) {
       const next = byName.get(dep);
       if (next !== undefined && !seen.has(dep)) {

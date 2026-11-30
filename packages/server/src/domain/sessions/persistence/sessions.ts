@@ -3,9 +3,11 @@ import type { SessionView } from "@orb/contracts/session";
 import type { Db } from "@orb/db";
 import { sessions, users } from "@orb/db";
 import type { AwaitableBatchStmt } from "@orb/db/query";
-import type { ExternalId, Handle, SessionId, UserId } from "@orb/kit/ids";
+import type { Handle, SessionId, UserId } from "@orb/kit/ids";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Sealed } from "#infra/crypto";
+import type { SsoSubject } from "../contract/results.ts";
+import { holdsSubject } from "./users.ts";
 
 // domain/sessions/persistence/sessions — all `sessions`-table access (queries only). Every timestamp
 // arrives as a param (no ambient Date.now()); the token is never stored, lookups key on `tokenHash`.
@@ -167,18 +169,18 @@ export async function revokeAllForUser(db: Db, userId: UserId, revokedAt: number
   return revoked.map((r) => r.id);
 }
 
-/** A5 — revoke every live session belonging to the user(s) bound to a stable external subject (`sub`). One
- *  atomic UPDATE over a `userId IN (SELECT id FROM users WHERE external_id = sub)` subquery + the
+/** A5 — revoke every live session belonging to the user(s) bound to a stable external subject (`sub` from its
+ *  issuer). One atomic UPDATE over a `userId IN (SELECT id FROM users WHERE <the subject>)` subquery + the
  *  `revokedAt IS NULL` guard, so an already-revoked row is never revoked twice. The token replay refusal lives in
  *  the back-channel verifier (`packages/server/src/infra/auth/backchannel.ts`), not here. Returns the revoked rows so only real revocations are logged/audited —
  *  `userId` included because one subject can be bound to more than one row, and the entry tier evicts those
  *  users' live sockets (W7a): a revoked cookie the SSE generator already froze its Principal from would
  *  otherwise keep streaming until the socket died of natural causes. */
-export async function revokeAllForExternalId(db: Db, externalId: ExternalId, revokedAt: number): Promise<{ id: SessionId; userId: UserId }[]> {
+export async function revokeAllForExternalId(db: Db, subject: SsoSubject, revokedAt: number): Promise<{ id: SessionId; userId: UserId }[]> {
   return await db
     .update(sessions)
     .set({ revokedAt, ...CLEAR_OIDC_ID_TOKEN })
-    .where(and(inArray(sessions.userId, db.select({ id: users.id }).from(users).where(eq(users.externalId, externalId))), isNull(sessions.revokedAt)))
+    .where(and(inArray(sessions.userId, db.select({ id: users.id }).from(users).where(holdsSubject(subject))), isNull(sessions.revokedAt)))
     .returning({ id: sessions.id, userId: sessions.userId });
 }
 

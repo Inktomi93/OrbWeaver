@@ -7,6 +7,7 @@ import type { AuthMode } from "@orb/contracts/identity";
 import type { AppSettings, EffectiveAppConfig, RateLimits, ResolvedRateLimits } from "@orb/contracts/settings";
 import {
   DEFAULT_BUDDY_ENABLED,
+  DEFAULT_BUDDY_IDLE_CEILING_MINUTES,
   DEFAULT_DISCREET_LOGIN,
   DEFAULT_LOCAL_MULTI_USER,
   DEFAULT_MAX_IMAGE_BYTES,
@@ -101,6 +102,7 @@ export function layer(overrides: AppSettings, floor: SettingsEnvFloor): Effectiv
     localMultiUser: overrides.localMultiUser ?? DEFAULT_LOCAL_MULTI_USER,
     discreetLogin: overrides.discreetLogin ?? DEFAULT_DISCREET_LOGIN,
     buddyEnabled: overrides.buddyEnabled ?? DEFAULT_BUDDY_ENABLED,
+    buddyIdleCeilingMinutes: overrides.buddyIdleCeilingMinutes ?? DEFAULT_BUDDY_IDLE_CEILING_MINUTES,
     ipCertificate: overrides.ipCertificate ?? null,
     promptCacheMinDepth: overrides.promptCacheMinDepth ?? PROMPT_CACHE_MIN_DEPTH_FLOOR,
   };

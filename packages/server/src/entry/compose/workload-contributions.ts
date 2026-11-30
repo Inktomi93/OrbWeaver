@@ -28,7 +28,7 @@ import type { RefineryWorkloadDeps } from "#domain/refinery";
 import { createRefineryWorkloadContributions } from "#domain/refinery";
 import type { StatsWorkloadDeps } from "#domain/stats";
 import { createStatsWorkloadContributions } from "#domain/stats";
-import type { AnyWorkloadContribution, WorkloadContributions } from "#domain/workloads";
+import type { AnyWorkloadContribution, WorkloadContribution, WorkloadContributions } from "#domain/workloads";
 import { createReservedWorkloadContributions } from "#domain/workloads";
 
 /** What the registry seam needs from the composition root: the union of each owning domain's contribution
@@ -43,6 +43,8 @@ export interface WorkloadContributionsDeps
     DatabankWorkloadDeps {
   readonly importWorkloads: ImportWorkloadDeps;
   readonly refineryWorkloads: RefineryWorkloadDeps;
+  /** The buddy service builds its own kind, because a build runs on the live loop state the service holds. */
+  readonly buddyWorkload: WorkloadContribution<"buddy-build">;
 }
 
 /** Key a flat contribution list by kind, asserting exhaustive + duplicate-free registration. */
@@ -73,6 +75,7 @@ export function buildWorkloadContributions(deps: WorkloadContributionsDeps): Wor
     ...createDatabankWorkloadContributions(deps),
     ...createImportWorkloadContributions(deps.importWorkloads),
     ...createRefineryWorkloadContributions(deps.refineryWorkloads),
+    deps.buddyWorkload,
     ...createReservedWorkloadContributions(),
   ]);
 }

@@ -18,7 +18,7 @@ import {
 } from "../../../../tooling/src/dev/index.ts";
 
 function pkg(name: string, workspaceDeps: readonly string[] = []): WorkspacePackage {
-  return { name, dir: join("/repo", "packages", name), workspaceDeps };
+  return { name, dir: join("/repo", "packages", name), sourceDir: join("/repo", "packages", name, "src"), workspaceDeps };
 }
 
 test("the server watches its own source and every workspace package it reaches, transitively, and nothing else", () => {

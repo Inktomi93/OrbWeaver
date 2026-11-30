@@ -65,7 +65,8 @@ packages/ui/
         combobox · separator · collapsible · accordion · scroll-area · alert-dialog · progress ·
         badge · skeleton · spinner · empty-state · card · list-row · selection-bar ·
         save-bar · compare-blocks · avatar-stack · file-dropzone · file-trigger ·
-        highlighted-text · log-viewer · color-field · tool-call-block · crossfade-image · reveal-gate)
+        highlighted-text · log-viewer · color-field · tool-call-block · crossfade-image · reveal-gate ·
+        sprite · pixel-scene)
       + aria-announcer/ · fieldset/ · kbd/ · table/ · text/  (the small hand-authored primitives;
         no lib, tv() over semantic HTML/ARIA)
     fuzzy-search/       # minisearch's second sealed home — the generic browse-search hook,
@@ -94,7 +95,8 @@ packages/ui/
                         #   reduced-motion/result-count helpers. Primitives import from here, never a raw lib.
     styles/             # globals.css · layers.css · tiers.css · theme.css (GENERATED @theme) · the region
                         #   sheets globals.css imports (see lockdown §4.2)
-    art/                # WebWeave glyph art (§12)
+    art/                # WebWeave glyph art (§12) · buddy-sheet/ (the placeholder pet sheet) · cozy-pixel/ (the
+                        #   Cozy Pixel kit cut: frame and shape masks, illustration strips, LICENSE; UI-Primitives-and-Reuse §13.7)
   (no root barrel — subpath exports only, one per group; see below)
 ```
 

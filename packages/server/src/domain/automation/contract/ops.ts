@@ -9,6 +9,7 @@ import type {
   ChatAutomationReads,
   EmitAutomationEvent,
   FireView,
+  RuleOrigin,
   RulePresetId,
   RulePresetKnobValues,
   SuggestibleAction,
@@ -74,6 +75,7 @@ export interface PlannedRuleInsert {
   readonly chatId: ChatId | null;
   readonly name: string;
   readonly description: string | null;
+  readonly origin: RuleOrigin;
   readonly triggerBus: AutomationTrigger["bus"];
   readonly triggerType: AutomationTrigger["type"];
   readonly predicateCel: string | null;

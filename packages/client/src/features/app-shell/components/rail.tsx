@@ -29,7 +29,7 @@ import type { ChromeEntry, MobileCuration, ModalSlotId, SectionId } from "#state
 import { mobileBarCuration, SECTION_GROUPS, sheetOverflowChrome, useChromeRegistry, useModalRegistry } from "#state";
 import { useRailSectionsFit } from "../hooks/use-rail-sections-fit.ts";
 import { SHELL_ACCENT_TONE } from "../lib/shell-accent.ts";
-import { RailButton } from "./rail-button.tsx";
+import { RailButton, RailStatusMark } from "./rail-button.tsx";
 
 export interface RailProps {
   readonly activeSection: SectionId;
@@ -60,6 +60,7 @@ function RailChromeEntry({
   readonly onSelectSection: (id: SectionId) => void;
   readonly onOpenModal: (id: ModalSlotId) => void;
 }): ReactNode {
+  const status = entry.useStatus?.();
   const visible = entry.useVisible?.() ?? true;
   if (!visible) {
     return null;
@@ -79,7 +80,7 @@ function RailChromeEntry({
     behavior.kind === "section"
       ? { active: behavior.sectionId === activeSection, onClick: (): void => onSelectSection(behavior.sectionId) }
       : { modalId: behavior.modalId, onClick: (): void => onOpenModal(behavior.modalId) };
-  return <RailButton icon={behavior.icon} label={entry.label} mobile={mobile} {...button} />;
+  return <RailButton icon={behavior.icon} label={entry.label} mobile={mobile} {...(status === undefined ? {} : { status })} {...button} />;
 }
 
 /** The BRAND cell as a real affordance. The Weave glyph was a decorative
@@ -208,6 +209,24 @@ function SheetBadgeCount({ entryId, label, useBadge }: { readonly entryId: strin
   );
 }
 
+/** A section folded into the You sheet that waits for the user: the tab wears the attention mark, and the section's
+ *  status name is a node the tab's description points at, as a sheet-hosted count is. Work in progress stays in the
+ *  sheet's own row, so the phone bar never breathes for a section it does not show. */
+function SheetSectionAttention({ entry }: { readonly entry: ChromeEntry }): ReactNode {
+  const status = entry.useStatus?.();
+  if (status?.mark !== "attention") {
+    return null;
+  }
+  return (
+    <>
+      <RailStatusMark mark={status.mark} />
+      <Text as="span" className="sr-only" id={sheetBadgeId(entry.id)} role="status">
+        {status.name}
+      </Text>
+    </>
+  );
+}
+
 export function Rail({ activeSection, onSelectSection, onOpenModal, inert }: RailProps): ReactElement {
   const sectionsRef = useRef<HTMLDivElement>(null);
   // The fit writes the scroller's size, so the fade is told after each fit and never observes the box itself.
@@ -236,6 +255,9 @@ export function Rail({ activeSection, onSelectSection, onOpenModal, inert }: Rai
   // the sheet (`mobileBarCuration`, #state), so the door and its contents can never disagree about who is a
   // tab right now. Desktop is untouched — the rail column renders every entry regardless of `data-mobile`.
   const curation = mobileBarCuration(entries, activeSection);
+  const sheetSections = entries.filter(
+    (e) => e.behavior.kind === "section" && e.zone === "rail.nav" && curation.get(e.id) === "sheet" && e.useStatus !== undefined,
+  );
   return (
     <nav className="shell-rail" aria-label={PRIMARY_NAV_NAME} data-tone={SHELL_ACCENT_TONE} inert={inert}>
       {brandEntry === undefined ? (
@@ -332,12 +354,13 @@ export function Rail({ activeSection, onSelectSection, onOpenModal, inert }: Rai
           because a state it can never enter is rot, not caution. */}
       {youModal === undefined ? null : (
         <RailButton
-          badge={sheetOverflowChrome(entries).map((e) => <SheetBadge entry={e} key={e.id} />)}
+          badge={[
+            ...sheetOverflowChrome(entries).map((e) => <SheetBadge entry={e} key={e.id} />),
+            ...sheetSections.map((e) => <SheetSectionAttention entry={e} key={e.id} />),
+          ]}
           // Every sheet-hosted entry's count node, by id — the ids are known from the door-frozen list
           // without calling one hook, which is exactly why the tab can describe counts it may not read.
-          describedById={sheetOverflowChrome(entries)
-            .map((e) => sheetBadgeId(e.id))
-            .join(" ")}
+          describedById={[...sheetOverflowChrome(entries), ...sheetSections].map((e) => sheetBadgeId(e.id)).join(" ")}
           icon={youModal.trigger.icon}
           label={youModal.trigger.label}
           mobile="tab"

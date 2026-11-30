@@ -1,7 +1,7 @@
 // Deleting the crowned persona names, before the confirm, the persona the crown moves to.
 
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { deleteMovesDefaultNote, PERSONA_DELETE_NAME, PERSONA_DELETE_TITLE, personaDetailsToggleName } from "#client/features/persona/lib/persona-copy.ts";
@@ -9,7 +9,7 @@ import type { PersonaActionGroupsStory } from "./_persona-action-groups-stories.
 
 const STORY = "tests/client/features/persona/components/_persona-action-groups-stories/PersonaActionGroupsStory";
 const PROCEDURES = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "persona.list",
   "persona.remove",
