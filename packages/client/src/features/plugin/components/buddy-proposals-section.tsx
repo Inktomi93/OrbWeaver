@@ -1,10 +1,12 @@
-// The buddy's approval screen (Settings → Plugins → From your buddy, D364): each session whose head holds a plugin
-// change the user has not installed, reviewed on the shipped install review's own surface.
+// The buddy's approval screen (D364): the plugin change a session's head holds, reviewed on the shipped install review's
+// own surface. It lives in one place, the Den's Workshop (`BuddyProposalReview`, handed in through `makeDenSection`).
+// Settings → Plugins → From your buddy only lists the sessions whose changes wait and opens the Den on each.
 //
 // THE SCREEN IS THE SERVER'S RENDER OF THE BYTES. Every line of what the plugin can do comes from `buddy.reviewSession`,
 // which is the plugin domain's funnel parse and widening rule over the bundle the head installs, and the diff of the
-// session's files. The buddy's last reply sits beside them under its own heading, as plain text: never markdown and
-// never HTML, so a reply cannot style itself into the permission list or hide a host the manifest declares.
+// session's files. The buddy's last reply sits beside them under its own heading, through the house markdown on its
+// untrusted tier (images and unsafe urls dropped), so a reply cannot style itself into the permission list or hide a host
+// the manifest declares.
 //
 // APPROVE-ALL, like the install card (#1855): the approval grants the whole declared ask. Approve names the pin the
 // screen was rendered for, so a session the buddy changed after this render is refused and re-reviewed, never
@@ -12,8 +14,10 @@
 
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
+import { Card } from "@orb/ui/card";
 import { DiffView } from "@orb/ui/diff";
 import { Row, Section, Stack } from "@orb/ui/layout";
+import { Markdown } from "@orb/ui/markdown";
 import { Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
@@ -22,6 +26,7 @@ import { BuddyProposalCard, MutedLine, QueryBoundary } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { BUDDY_FILE_CHANGE_LABEL, rethrowUnlessTrpcFailure, viewerTimeZone } from "#lib";
+import { openBuddySession } from "#state";
 import {
   BUDDY_ASKS_HEADING,
   BUDDY_BINARY_FILE_LINE,
@@ -31,9 +36,12 @@ import {
   BUDDY_ISSUES_HEADING,
   BUDDY_ITEMS_HEADING,
   BUDDY_PROPOSALS_EMPTY,
+  BUDDY_PROPOSALS_POINTER,
+  BUDDY_REVIEW_IN_DEN,
   BUDDY_SAYS_HEADING,
   buddyApproveLine,
   buddyProposalTitle,
+  buddyReviewInDenName,
 } from "../lib/buddy-approval-copy.ts";
 import { PLUGIN_INSTALL_NAME } from "../lib/plugin-copy.ts";
 import { useApplyBuddyProposals, useApproveBuddySession, useDiscardBuddyProposals } from "../lib/plugin-mutations.ts";
@@ -76,9 +84,11 @@ function BuddySays({ text }: { readonly text: string }): ReactElement | null {
   return text === "" ? null : (
     <Stack gap="tight">
       <Text voice="label">{BUDDY_SAYS_HEADING}</Text>
-      <Text cap="prose" prose={true} voice="gloss" data-slot="buddy-says">
-        {text}
-      </Text>
+      <Stack gap="tight" data-slot="buddy-says">
+        <Markdown trust="untrusted" mode="static">
+          {text}
+        </Markdown>
+      </Stack>
     </Stack>
   );
 }
@@ -221,10 +231,24 @@ function ProposalList(): ReactElement {
     return <MutedLine>{BUDDY_PROPOSALS_EMPTY}</MutedLine>;
   }
   return (
-    <Stack gap="section">
-      {proposals.map((session) => (
-        <BuddyProposalReview key={session.id} headSnapshotId={session.headSnapshotId} name={session.name} sessionId={session.id} />
-      ))}
+    <Stack gap="block">
+      <Text cap="prose" voice="gloss" ink="muted">
+        {BUDDY_PROPOSALS_POINTER}
+      </Text>
+      <Stack role="list" aria-label={PLUGINS_BUDDY_SUBCATEGORY.label} gap="row">
+        {proposals.map((session) => (
+          <Card role="listitem" key={session.id} frame="soft">
+            <Row align="center" justify="between" gap="row" wrap={true}>
+              <Text voice="label" truncate={true}>
+                {session.name}
+              </Text>
+              <Button size="sm" aria-label={buddyReviewInDenName(session.name)} onClick={(): void => openBuddySession(session.id, "workshop")}>
+                {BUDDY_REVIEW_IN_DEN}
+              </Button>
+            </Row>
+          </Card>
+        ))}
+      </Stack>
     </Stack>
   );
 }

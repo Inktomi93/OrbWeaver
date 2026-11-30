@@ -5,12 +5,13 @@
 import type { CheckRuleCondition } from "@orb/contracts/automation";
 import type {
   BuddyCompanionView,
+  BuddyDrawnPet,
   BuddyEvent,
   BuddyExample,
+  BuddyFeedInput,
   BuddyGreeting,
   BuddyIdleMinutes,
   BuddyMemoryView,
-  BuddyOwnPet,
   BuddyPet,
   BuddyProposalKind,
   BuddyProposalValues,
@@ -18,7 +19,7 @@ import type {
 } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { AgentAction, CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
-import type { GeneratePicture, ListGeneratedByPrompt } from "@orb/contracts/imagery";
+import type { GeneratePicture, ListGeneratedByPurpose } from "@orb/contracts/imagery";
 import type {
   AgentConnectionCatalog,
   BindBuddyRoleOp,
@@ -111,7 +112,7 @@ export interface BuddyContext {
   /** Imagery's picture op, on its non-room arm: the caller funds, styles and owns the picture (D204). */
   readonly generatePicture: GeneratePicture<AbortSignal>;
   /** Imagery's read of the owner's own generated images by the prompt they opened with, newest first. */
-  readonly listGeneratedByPrompt: ListGeneratedByPrompt;
+  readonly listGeneratedByPurpose: ListGeneratedByPurpose;
   /** Arm a one-shot timer on the injected scheduler; the answer disarms it. */
   readonly scheduleTimeout: ScheduleOp;
   /** Run work the caller does not wait for under the root's background supervision, which logs its failure and holds
@@ -324,8 +325,10 @@ export interface BuddyService {
   readonly companion: (params: ListBuddySessionsParams) => Promise<BuddyCompanionView>;
   /** What happened since the user's last visit, and stamp this one. */
   readonly greet: (params: ListBuddySessionsParams) => Promise<BuddyGreeting>;
-  /** Feed the buddy: a host event of its own. */
-  readonly feed: (params: ListBuddySessionsParams) => Promise<void>;
+  /** Feed the buddy one food: its favourite draws `fed-favourite`, any other food `fed`. */
+  readonly feed: (params: ListBuddySessionsParams & BuddyFeedInput) => Promise<void>;
+  /** Play with the buddy's toy: the `played` host event. */
+  readonly play: (params: ListBuddySessionsParams) => Promise<void>;
   /** Every fact, kept or waiting for the user: the one door that shows a waiting fact. */
   readonly listMemories: (params: ListBuddySessionsParams) => Promise<readonly BuddyMemoryView[]>;
   /** Keep a waiting fact, so recall may show it.
@@ -341,9 +344,10 @@ export interface BuddyService {
    *  @throws a `DomainNotFoundError` for a sheet that is not the caller's asset, and a `DomainOperationError` with
    *  `BUDDY_OP_CODES.notHatched` before the hatch. */
   readonly setPet: (params: SetBuddyPetParams) => Promise<void>;
-  /** The sheets the caller has drawn, newest first, at most `BUDDY_DRAWN_PETS_MAX`: the user's own, never another's.
+  /** The sheets the caller has drawn, newest first, at most `BUDDY_DRAWN_PETS_MAX`: the user's own, never another's. Each
+   *  carries its place in the order the caller drew them, which does not move when the oldest ones fall off the list.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the instance switch is off. */
-  readonly drawnPets: (params: ListBuddySessionsParams) => Promise<readonly BuddyOwnPet[]>;
+  readonly drawnPets: (params: ListBuddySessionsParams) => Promise<readonly BuddyDrawnPet[]>;
   /** Let the buddy draw facts from the user's finished sessions, or stop it. Off makes no memory call and charges nothing. */
   readonly setMemoryOn: (params: SetBuddyMemoryOnParams) => Promise<void>;
   /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).

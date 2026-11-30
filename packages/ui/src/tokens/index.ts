@@ -343,6 +343,7 @@ export const TOKENS = {
   "motion.breathe": { cssVar: "--motion-breathe", value: "3000ms" },
   "motion.precip": { cssVar: "--motion-precip", value: "1100ms" },
   "motion.transit": { cssVar: "--motion-transit", value: "1400ms" },
+  "motion.glide": { cssVar: "--motion-glide", value: "1200ms" },
   "motion.ambient": { cssVar: "--motion-ambient", value: "16000ms" },
   "ease.out-expo": { cssVar: "--ease-out-expo", value: "cubic-bezier(0.16, 1, 0.3, 1)" },
   "ease.spinner": { cssVar: "--ease-spinner", value: "cubic-bezier(0.45, 0.05, 0.35, 0.95)" },

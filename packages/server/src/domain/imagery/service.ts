@@ -12,7 +12,7 @@ import { createExportProvenance } from "./verbs/export-provenance.ts";
 import { createExtractPrompt, createResolvePrompt } from "./verbs/extract-prompt.ts";
 import { createGeneratePicture } from "./verbs/generate-picture.ts";
 import { createImportProvenance } from "./verbs/import-provenance.ts";
-import { createListGeneratedByPrompt } from "./verbs/list-generated.ts";
+import { createListGeneratedByPurpose } from "./verbs/list-generated.ts";
 import { createReadProvenance } from "./verbs/read-provenance.ts";
 
 export function createImageryService(input: ImageryAssemblyInput): ImageryService {
@@ -30,7 +30,7 @@ export function createImageryService(input: ImageryAssemblyInput): ImageryServic
     generatePicture: createGeneratePicture(ctx, { resolvePrompt }),
     extractPrompt: createExtractPrompt(ctx, { resolvePrompt }),
     readProvenance: createReadProvenance(ctx),
-    listGeneratedByPrompt: createListGeneratedByPrompt(ctx),
+    listGeneratedByPurpose: createListGeneratedByPurpose(ctx),
     editImage: createEditImage(ctx),
   };
 }

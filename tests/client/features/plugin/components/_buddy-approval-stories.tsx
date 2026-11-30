@@ -1,18 +1,31 @@
 import { pluginsBuddySection, pluginsInstalledSection } from "@orb/client/features/plugin";
-import { CtClientProviders } from "@orb/testkit/browser";
+import { ConfigSectionRegistryProvider, useSectionRegistry } from "@orb/client/state";
+import { CtClientProviders, configSections } from "@orb/testkit/browser";
 import { Container, Stack } from "@orb/ui/layout";
 import type { ReactElement } from "react";
 
-/** The registered Installed and buddy contributions side by side, so an approval's install shows up in the list live. */
+function DenContent(): ReactElement {
+  const content = useSectionRegistry().get("den").content;
+  if (typeof content !== "function") {
+    throw new Error("the Den section must provide its production content");
+  }
+  return <>{content()}</>;
+}
+
+/** The registered Installed and buddy contributions beside the composed Den, so an approval made in the Den's Workshop
+ *  shows up in the Installed list live, and the buddy section's pointer opens that Den. */
 export function BuddyApprovalStory({ width }: { readonly width: number }): ReactElement {
   return (
     <CtClientProviders>
-      <Container data-slot="buddy-approval-subject" style={{ inlineSize: width }}>
-        <Stack gap="section">
-          {pluginsInstalledSection.body("buddy-approval-installed")}
-          {pluginsBuddySection.body("buddy-approval-proposals")}
-        </Stack>
-      </Container>
+      <ConfigSectionRegistryProvider value={configSections}>
+        <Container data-slot="buddy-approval-subject" style={{ inlineSize: width }}>
+          <Stack gap="section">
+            {pluginsInstalledSection.body("buddy-approval-installed")}
+            {pluginsBuddySection.body("buddy-approval-proposals")}
+            <DenContent />
+          </Stack>
+        </Container>
+      </ConfigSectionRegistryProvider>
     </CtClientProviders>
   );
 }

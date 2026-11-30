@@ -17,6 +17,8 @@ export interface DenRoomProps {
   readonly view: "room" | "perch";
   /** What stands in each fixed slot; the familiar's is required, the rest wait empty until their art lands. */
   readonly fixed: Readonly<Partial<Record<DenFixedSlot, ReactNode>>> & { readonly familiar: ReactNode };
+  /** How far left of its own place the familiar stands, in art pixels, while it wanders; it glides there. */
+  readonly familiarLeft?: number;
 }
 
 // A room's slots never share a box, so the box names the slot.
@@ -35,10 +37,9 @@ function RoomSlot({ slot }: { readonly slot: DenRoomSlot }): ReactElement {
   );
 }
 
-export function DenRoom({ room, asleep, view, fixed }: DenRoomProps): ReactElement {
+export function DenRoom({ room, asleep, view, fixed, familiarLeft = 0 }: DenRoomProps): ReactElement {
   const now = asleep ? "asleep" : "awake";
-  const filled = DEN_FIXED_SLOT_NAMES.filter((name) => name !== "familiar" && fixed[name] !== undefined).map((name) => DEN_FIXED_SLOTS[name].box);
-  const slots = denRoomSlots(room, filled).filter((slot) => slot.kind === "surface" || slot.shows === undefined || slot.shows === now);
+  const slots = denRoomSlots(room).filter((slot) => slot.kind === "surface" || slot.shows === undefined || slot.shows === now);
   return (
     <PixelScene
       width={DEN_STAGE.w}
@@ -56,7 +57,15 @@ export function DenRoom({ room, asleep, view, fixed }: DenRoomProps): ReactEleme
             {DEN_FIXED_SLOT_NAMES.filter((name) => DEN_FIXED_SLOTS[name].depth === depth).map((name) => {
               const place: DenFixedSlotPlace = DEN_FIXED_SLOTS[name];
               return (
-                <PixelSceneSlot key={name} box={place.box} name={name} rest={place.rest} align={place.align} shiftX={place.shiftX}>
+                <PixelSceneSlot
+                  key={name}
+                  box={name === "familiar" ? { ...place.box, x: place.box.x - familiarLeft } : place.box}
+                  name={name}
+                  rest={place.rest}
+                  align={place.align}
+                  shiftX={place.shiftX}
+                  glide={name === "familiar"}
+                >
                   {fixed[name]}
                 </PixelSceneSlot>
               );

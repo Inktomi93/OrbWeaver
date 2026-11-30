@@ -9,12 +9,13 @@ import {
   BUDDY_PET_DESCRIPTION_MAX,
   BUDDY_SESSION_NAME_MAX,
   buddyCompanionViewSchema,
+  buddyDrawnPetSchema,
   buddyExampleSchema,
+  buddyFeedInputSchema,
   buddyGreetingSchema,
   buddyHatchFormSchema,
   buddyLimitSchema,
   buddyMemoryViewSchema,
-  buddyOwnPetSchema,
   buddyPetSchema,
   buddyRuleProposalSchema,
   buddySettingsSectionSchema,
@@ -241,7 +242,11 @@ export const buddyRouter = t.router({
     .query(({ ctx }) => ctx.services.buddy.hatchModels({ principal: ctx.auth })),
   companion: authedProcedure.output(buddyCompanionViewSchema).query(({ ctx }) => ctx.services.buddy.companion({ principal: ctx.auth })),
   greet: authedProcedure.output(buddyGreetingSchema).mutation(({ ctx }) => ctx.services.buddy.greet({ principal: ctx.auth })),
-  feed: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.feed({ principal: ctx.auth })),
+  feed: authedProcedure
+    .input(buddyFeedInputSchema)
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.feed({ principal: ctx.auth, food: input.food })),
+  play: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.play({ principal: ctx.auth })),
   listMemories: authedProcedure.output(z.array(buddyMemoryViewSchema).readonly()).query(({ ctx }) => ctx.services.buddy.listMemories({ principal: ctx.auth })),
   keepMemory: authedProcedure
     .input(memoryInputSchema)
@@ -255,7 +260,7 @@ export const buddyRouter = t.router({
     .input(z.strictObject({ description: z.string().trim().min(1).max(BUDDY_PET_DESCRIPTION_MAX) }))
     .output(buddyPetSchema)
     .mutation(({ ctx, input, signal }) => ctx.services.buddy.drawPet({ principal: ctx.auth, description: input.description, signal: procedureSignal(signal) })),
-  drawnPets: authedProcedure.output(z.array(buddyOwnPetSchema).readonly()).query(({ ctx }) => ctx.services.buddy.drawnPets({ principal: ctx.auth })),
+  drawnPets: authedProcedure.output(z.array(buddyDrawnPetSchema).readonly()).query(({ ctx }) => ctx.services.buddy.drawnPets({ principal: ctx.auth })),
   setPet: authedProcedure
     .input(z.strictObject({ pet: buddyPetSchema }))
     .output(z.void())

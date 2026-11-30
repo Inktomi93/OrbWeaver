@@ -10,7 +10,7 @@
 
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
-import { BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
+import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, builtinProvider } from "@orb/contracts/inference";
 import type { WorkloadRowAnyKind } from "@orb/contracts/workloads";
@@ -361,6 +361,57 @@ test("a build that dies mid-run is continued by its rerun: no second message, an
     limitEstimate: null,
   });
   expect(await kindsOf(member)).toStrictEqual(["user", "assistant", "tool", "assistant"]);
+});
+
+test("a landed build its rerun lands again says its line once, with no second call for it", { tags: ["slow"], timeout: 120_000 }, async () => {
+  using replies = finiteReplies("reaction-once", [done("Done."), done("Done again.")]);
+  const provider = corpus(replies);
+  const dying = new AbortController();
+  let calls = 0;
+  let root: ServerTestHarness | undefined;
+  let die: (() => Promise<void>) | undefined;
+  const edge: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith("/chat/completions")) {
+      calls += 1;
+      // Each call takes a whole cooldown, as a real build's step takes minutes, so every landing may speak.
+      root?.clock.advance(BUDDY_REACTION_COOLDOWN_MS);
+      // The process dies during the landed line's call: the line falls back to the pool, and boot puts the row back.
+      if (calls === 2 && die !== undefined) {
+        await die();
+        dying.abort();
+        request.signal.throwIfAborted();
+      }
+    }
+    return await provider.execute(request);
+  };
+  await using build = await buildRoot(edge);
+  ({ root } = build);
+  const { member } = build;
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Count." });
+  const harness = build.root;
+  die = async (): Promise<void> => {
+    await reclaimLocksOnBoot({
+      logger: harness.logger,
+      db: bootGrantFor(harness.db),
+      contributions: harness.app.workloadContributions,
+      now: harness.clock.now,
+      holder: "buddy-build-restart",
+      emitWorkloadEvent: harness.app.workloadEvents.emitWorkloadEvent,
+    });
+  };
+
+  expect(await runQueued(harness, member.principal, id, dying.signal)).toMatchObject({ status: "queued" });
+  const said = await member.caller.buddy.companion();
+  expect(said.reactions.map((reaction) => [reaction.event, reaction.source])).toStrictEqual([
+    ["landed", "pool"],
+    ["build-started", "pool"],
+  ]);
+  die = undefined;
+  expect(builtResult(await runQueued(harness, member.principal, id))).toMatchObject({ end: "replied", reply: "Done again." });
+  // The rerun's step was the only call: the landing it reached again had already spoken.
+  expect(calls).toBe(3);
+  await expect(member.caller.buddy.companion()).resolves.toMatchObject({ reactions: said.reactions });
 });
 
 test("turning the buddy off stops a running build at its next step and fails a queued one by name", { tags: ["slow"], timeout: 120_000 }, async () => {

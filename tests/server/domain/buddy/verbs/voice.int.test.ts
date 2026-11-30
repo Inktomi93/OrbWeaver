@@ -9,7 +9,8 @@
 
 import { spawn } from "node:child_process";
 import type { BuddyHatchForm } from "@orb/contracts/buddy";
-import { BUDDY_NAME_MAX, BUDDY_PERSONALITY_MAX, BUDDY_PET_DEFAULT, BUDDY_TEMPERAMENT_STATS } from "@orb/contracts/buddy";
+import { BUDDY_FOODS, BUDDY_NAME_MAX, BUDDY_PERSONALITY_MAX, BUDDY_PET_DEFAULT, BUDDY_TEMPERAMENT_STATS, buddyFavouriteFood } from "@orb/contracts/buddy";
+import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import type { FiniteReplies } from "@orb/testkit/iso";
 import { finiteReplies, present } from "@orb/testkit/iso";
@@ -32,6 +33,8 @@ import { builtResult, runBuild, runQueued } from "./build-run.ts";
 const SLOW = { tags: ["slow" as const], timeout: 180_000 };
 const USAGE = { promptTokens: 100, completionTokens: 10 };
 const STEP_TOKENS = USAGE.promptTokens + USAGE.completionTokens;
+// A treat of a food the default pet does not favour: the plain `fed`.
+const TREAT = { food: BUDDY_FOODS.find((food) => food !== buddyFavouriteFood(BUDDY_PET_DEFAULT)) ?? BUDDY_FOODS[0] };
 
 type Reply = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 /** A structured-output answer: the payload rides the vehicle the request planned, a forced tool call or the JSON text. */
@@ -51,6 +54,7 @@ const bodySchema = z.object({
   messages: z.array(z.object({ role: z.string(), content: z.unknown() })),
   tools: z.unknown().optional(),
   ["tool_choice"]: z.union([z.string(), z.object({ function: z.object({ name: z.string() }) })]).optional(),
+  temperature: z.number().optional(),
 });
 const parsedBody = (body: string | undefined): z.infer<typeof bodySchema> => bodySchema.parse(JSON.parse(body ?? "{}"));
 // The system text a request carried: the stable prompt and the companion block.
@@ -154,8 +158,8 @@ test("two very different companions send different voice lines, and the same too
   const steady = await hatchedBuddy(root, { name: "Pip", temperament: "steady" }, ["build"]);
   const playful = await hatchedBuddy(root, { name: "Zed", temperament: "playful" }, ["build"]);
   // Treats move the mood and grow a stat, so the two differ in every field the voice reads.
-  await playful.caller.buddy.feed();
-  await playful.caller.buddy.feed();
+  await playful.caller.buddy.feed(TREAT);
+  await playful.caller.buddy.feed(TREAT);
   const limit = { tokens: 100 * STEP_TOKENS, usd: null };
   for (const buddy of [steady, playful]) {
     await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit });
@@ -195,7 +199,7 @@ test("a build resumed after its limit sends the voice it began with, though the 
   expect(builtResult(await runQueued(root, buddy.principal, id))).toMatchObject({ end: "capped", steps: 2 });
 
   // A treat moves the mood before the raised limit continues the same build.
-  await buddy.caller.buddy.feed();
+  await buddy.caller.buddy.feed(TREAT);
   const raised = await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: 10 * STEP_TOKENS, usd: null } });
   expect(builtResult(await runQueued(root, buddy.principal, present(raised).id))).toMatchObject({ end: "replied", steps: 4 });
   expect(sent).toHaveLength(4);
@@ -238,6 +242,8 @@ test(
     // The model is told the temperament and every stat, and nothing of the pet.
     expect(userOf(sent[0])).toContain(soulRequest({ temperament: "studious", stats: BUDDY_TEMPERAMENT_STATS.studious }));
     expect(userOf(sent[0])).not.toContain(BUDDY_PET_DEFAULT.creature);
+    // It samples at the soul's own temperature.
+    expect(parsedBody(sent[0]).temperature).toBe(SIDE_GEN_POSTURES.buddy_soul.temperature);
 
     expect((await unnamed.caller.buddy.companion()).name).toBe("Moss");
     // The user's own name wins over the model's, and a model's name is cut to the hatch form's own bound.

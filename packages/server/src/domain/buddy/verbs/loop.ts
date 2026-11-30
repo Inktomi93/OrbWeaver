@@ -42,6 +42,7 @@ import { DomainConflictError, DomainNotFoundError, DomainOperationError, notFoun
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { WorkbenchCheckRun } from "@orb/workbench";
+import { getLog } from "#foundation/observability";
 import { BUDDY_OP_CODES, BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
 import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import {
@@ -78,7 +79,7 @@ import { requireCallerAgent } from "../substrate/agent.ts";
 import { ceilingDueIn, companionVoice, preambleText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
 import { loopConnection, usageOf } from "../substrate/connection.ts";
-import { compactionCopy, contextFill, recordUsages, sendCopy, sendingTokens, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
+import { compactionCopy, recordUsages, sendCopy, sendingTokens, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
 import { limitStopOf } from "../substrate/limits.ts";
 import { buddySystemPrompt, COMPACTION_INSTRUCTION } from "../substrate/prompt.ts";
 import { holdsInstallOf } from "../substrate/proposals.ts";
@@ -289,23 +290,31 @@ type ToolEntryWrite = Extract<BuddyLoopEntryWrite, { kind: "tool" }>;
 // session's last entry says that it waits on its user.
 const asksUser = (entry: ToolEntryWrite): boolean => entry.name === BUDDY_ASK_TOOL && !entry.isError;
 
+/** The estimated fixed part of every step's request: the system prompt, the build's preamble and the tool
+ *  definitions, when the step offers them. */
+function stepPrefix(smallWindow: boolean, preamble: string, definitions: BuddyToolOffer["definitions"] | undefined): number {
+  return (
+    estimateTokens(buddySystemPrompt(smallWindow)) + estimateTokens(preamble) + (definitions === undefined ? 0 : estimateTokens(JSON.stringify(definitions)))
+  );
+}
+
+// Only a step the model took is worth a summary: a record past the last compaction that holds nothing but the user's
+// message would compact into a restatement of it, and the step after would send as much again.
+const compactable = (entries: readonly BuddyLoopEntry[]): boolean => visibleEntries(entries).rest.some((entry) => entry.kind === "assistant");
+
 async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { offer, gate }: StepTools): Promise<StepOutcome> {
   const { ctx } = turn;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const view = await contextViewOf(ctx.db, owned.owner.agentUserId, turn.resolved);
-  if (contextFill(await selectLoopEntries(ctx.buddyDb, scope)) > view.size * COMPACT_AT_SHARE) {
+  const before = await selectLoopEntries(ctx.buddyDb, scope);
+  if (compactable(before) && sendingTokens(before, stepPrefix(turn.smallWindow, turn.preamble, offer.definitions)) > view.size * COMPACT_AT_SHARE) {
     await compactSession(turn, owned, view.size, false);
   }
   const entries = await selectLoopEntries(ctx.buddyDb, scope);
   const copy = sendCopy(entries, view.size, stepCarry(turn));
   // A restatement step offers no tools; every other step sends their definitions beside the prompt.
   const definitions = copy.restatement ? undefined : offer.definitions;
-  const sending = sendingTokens(
-    entries,
-    estimateTokens(buddySystemPrompt(turn.smallWindow)) +
-      estimateTokens(turn.preamble) +
-      (definitions === undefined ? 0 : estimateTokens(JSON.stringify(definitions))),
-  );
+  const sending = sendingTokens(entries, stepPrefix(turn.smallWindow, turn.preamble, definitions));
   if (sending > view.size * (1 - REPLY_RESERVE_SHARE)) {
     throw new DomainOperationError(
       BUDDY_OP_CODES.contextOver,
@@ -316,15 +325,15 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { off
   // Each round a backend runs resends the step's copy with every call and result so far, so the next send is the
   // copy plus those. Until the step's usage is charged, the step has spent every send before it.
   const estimate = { sent: sending, copy: sending };
-  const nextSend = (before: readonly ToolEntryWrite[]): number =>
-    estimate.copy + before.reduce((sum, entry) => sum + estimateTokens(entry.arguments) + estimateTokens(entry.result), 0);
+  const nextSend = (prior: readonly ToolEntryWrite[]): number =>
+    estimate.copy + prior.reduce((sum, entry) => sum + estimateTokens(entry.arguments) + estimateTokens(entry.result), 0);
   const gated: { last: RoundStop | null } = { last: null };
   // SECURITY: the gate is asked before every call, on both wires, over the step's calls that ran before it. A model
   // batches several calls into one round, so a stop that trips partway through a batch (a switch-off, the limit, the
   // failed-check run, an ask) refuses the calls after it instead of waiting for the round to end; the refused call
   // does not run and its answer names the stop.
-  const gatedCall = async (call: Pick<ToolCallInput, "toolCallId" | "name" | "arguments">, before: readonly ToolEntryWrite[]): Promise<ToolEntryWrite> => {
-    const stop = await gate(before, { sent: estimate.sent, next: nextSend(before) });
+  const gatedCall = async (call: Pick<ToolCallInput, "toolCallId" | "name" | "arguments">, prior: readonly ToolEntryWrite[]): Promise<ToolEntryWrite> => {
+    const stop = await gate(prior, { sent: estimate.sent, next: nextSend(prior) });
     if (stop === null) {
       return await executeCall(offer, live, call, turn.signal);
     }
@@ -500,17 +509,23 @@ function buildDetail(owned: OwnedSession, why: string | null): string {
   return why === null ? where : `${why} ${where}`;
 }
 
-// A build's end, keyed by the build: a rerun or a continue of the same build is the same end and says nothing new.
+// A build's end, keyed by the build: a rerun or a continue of the same build is the same end and says nothing new. A
+// reply that ends on the familiar's ask waits on its user and is not ready to review, so it says no line; the ask is
+// read from the stored call, as the notice reads it.
 async function recordEnd(
+  ctx: BuddyContext,
   react: RecordHostEvent,
   owned: OwnedSession,
-  end: BuddyBuildResult["end"],
-  model: ReactionModel & { readonly workloadId: string },
+  { end, model }: { readonly end: BuddyBuildResult["end"]; readonly model: ReactionModel & { readonly workloadId: string } },
 ): Promise<void> {
   const ended = END_EVENT[end];
-  if (ended !== null) {
-    await react(owned.owner, { event: ended.event, record: model.workloadId, detail: buildDetail(owned, ended.why) }, model);
+  if (ended === null) {
+    return;
   }
+  if (end === "replied" && (await sessionAsks(ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id }))) {
+    return;
+  }
+  await react(owned.owner, { event: ended.event, record: model.workloadId, detail: buildDetail(owned, ended.why) }, model);
 }
 
 // The admin's inactivity ceiling over a running build: once the user has been away past it, the build is cancelled
@@ -552,13 +567,33 @@ function watchCeiling(ctx: BuddyContext, agentUserId: UserId, workload: AbortSig
   };
 }
 
+// A build's side effects (its reactions, and its end's line and notice) never fail it: whatever one throws is logged and
+// the build goes on. Without this a fault after the build's end is stored would rewrite that end as failed and skip
+// what follows it.
+async function spared(ctx: BuddyContext, fields: Readonly<Record<string, string>>, work: () => Promise<void>): Promise<void> {
+  try {
+    await work();
+  } catch (err) {
+    getLog(ctx.logger).error({ err, ...fields }, "buddy: a build's side effect failed; the build goes on");
+  }
+}
+
+function sparedReactions(ctx: BuddyContext, react: RecordHostEvent): RecordHostEvent {
+  return async (owner, hostEvent, model) => {
+    await spared(ctx, { event: hostEvent.event, record: hostEvent.record }, async () => {
+      await react(owner, hostEvent, model);
+    });
+  };
+}
+
 /** One build, run by the `buddy-build` workload. */
 export function createRunBuild(
   ctx: BuddyContext,
   runs: LiveRuns,
   memory: BuddyBuildMemory,
-  react: RecordHostEvent,
+  recordEvent: RecordHostEvent,
 ): (run: BuddyBuildRunParams) => Promise<BuddyBuildResult> {
+  const react = sparedReactions(ctx, recordEvent);
   return async (queued) => {
     const principal = await ctx.resolvePrincipal(queued.ownerUserId);
     const owned = await callerSession(ctx, principal, queued.params.sessionId);
@@ -598,9 +633,14 @@ export function createRunBuild(
       });
       const result = await runLoop(ctx, { owned, run, live, resolved, metered, smallWindow: view.smallWindow, react }, build);
       await endBuild(ctx.buddyDb, built, result.end, ctx.now());
-      await recordEnd(react, owned, result.end, { resolved, signal: run.signal, workloadId: built.workloadId });
+      const ending = { end: result.end, record: built.workloadId };
+      await spared(ctx, ending, async () => {
+        await recordEnd(ctx, react, owned, { end: result.end, model: { resolved, signal: run.signal, workloadId: built.workloadId } });
+      });
       memory.scheduleExtraction(owned.owner, owned.session.id);
-      await notifyEnd(ctx, principal, owned.session.id, result.end);
+      await spared(ctx, ending, async () => {
+        await notifyEnd(ctx, principal, owned.session.id, result.end);
+      });
       return result;
     } catch (err) {
       await endBuild(ctx.buddyDb, built, run.signal.aborted ? "cancelled" : "failed", ctx.now());
@@ -872,9 +912,14 @@ export function createLoopVerbs(
       const agentUserId = await requireCallerAgent(ctx, principal.userId);
       const owned = sessionId === undefined ? undefined : await callerSession(ctx, principal, sessionId);
       const view = await contextViewOf(ctx.db, agentUserId, await loopConnection(ctx, principal, new AbortController().signal));
-      const fill =
-        owned === undefined ? null : contextFill(await selectLoopEntries(ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id }));
-      return { ...view, fill };
+      if (owned === undefined) {
+        return { ...view, fill: null };
+      }
+      const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
+      // The next step sends what the latest build's steps sent: its preamble and the offered tools beside the record.
+      const preamble = (await selectLatestSessionBuild(ctx.buddyDb, scope))?.preamble ?? "";
+      const prefix = stepPrefix(view.smallWindow, preamble, ctx.agentTools(BUDDY_TOOL_NAMES).definitions);
+      return { ...view, fill: sendingTokens(await selectLoopEntries(ctx.buddyDb, scope), prefix) };
     },
     setContextSize: async ({ principal, tokens }: SetBuddyContextSizeParams): Promise<void> => {
       const agentUserId = await requireCallerAgent(ctx, principal.userId);

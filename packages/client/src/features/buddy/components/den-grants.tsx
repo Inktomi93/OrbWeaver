@@ -8,9 +8,10 @@ import { AGENT_ACTIONS } from "@orb/contracts/identity";
 import { Button } from "@orb/ui/button";
 import { Fieldset, FieldsetLegend } from "@orb/ui/fieldset";
 import { Row, Stack } from "@orb/ui/layout";
+import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { useState } from "react";
-import { MutedLine, SettingCheckboxRow } from "#components";
+import { SettingCheckboxRow } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
 import { useSetBuddyGrants } from "../hooks/use-buddy-mutations.ts";
@@ -69,7 +70,9 @@ function GrantsForm({ granted }: { readonly granted: readonly AgentAction[] }): 
           {GRANTS_SAVE}
         </Button>
       </Row>
-      <MutedLine>{GRANTS_NOTE}</MutedLine>
+      <Text voice="gloss" ink="muted" cap="prose">
+        {GRANTS_NOTE}
+      </Text>
     </Stack>
   );
 }

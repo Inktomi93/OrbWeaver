@@ -1502,7 +1502,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     scheduleTimeout: timers.timeout,
     superviseDetached: (name, attrs, operation) => background.supervise(`buddy:${newOpaqueId()}`, name, attrs, operation),
     generatePicture: imagery.generatePicture,
-    listGeneratedByPrompt: imagery.listGeneratedByPrompt,
+    listGeneratedByPurpose: imagery.listGeneratedByPurpose,
     ownsImageAsset,
     readIdleMinutes: async (userId) => (await settings.loadUserSettings(userId)).buddy.idleMinutes,
     readReactionsOn: async (userId) => (await settings.loadUserSettings(userId)).buddy.reactions,

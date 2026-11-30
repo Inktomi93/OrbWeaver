@@ -1,6 +1,6 @@
 // The words of the Den and the Workshop (D362, D364), in a module with only type imports so a spec reads the same names it renders.
 
-import type { BuddyMemoryKind } from "@orb/contracts/buddy";
+import type { BuddyFood, BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import type { BuddyDenRoom } from "@orb/contracts/settings";
 
@@ -81,6 +81,12 @@ export const DEN_CHAT_PROMPT_PLACEHOLDER = "Ask about a setting, or ask for a ch
 export const DEN_CHAT_SEND_NAME = "Send to your familiar in chat";
 export const DEN_CHAT_NOTE = "Chat has no workspace: your familiar builds nothing here, and nothing it drafts changes anything until you apply it.";
 export const DEN_CHAT_DRAFTS_HEADING = "Drafts waiting for you";
+/** The cards for the places in Settings your familiar pointed you at. */
+export const DEN_CHAT_LINKS_HEADING = "Where to find it";
+export const DEN_CHAT_LINK_OPEN = "Open";
+export function denOpenSettingName(label: string): string {
+  return `Open ${label}`;
+}
 export const DEN_CHAT_DRAFTS_ISSUES_HEADING = "What it could not include";
 /** What the drafts read names when they cannot load. */
 export const DEN_DRAFTS_NAME = "the changes your familiar drafted";
@@ -116,11 +122,19 @@ export const DEN_COMPACT_FAILED = "Couldn't compact this session.";
 export const DEN_COMPACTION_SOURCE = "compaction";
 /** The source a check run's console line names. */
 export const DEN_CHECK_SOURCE = "check";
+/** The build log's lines for what a bash call printed, named by the stream. */
+export const DEN_STDOUT_SOURCE = "stdout";
+export const DEN_STDERR_SOURCE = "stderr";
+export function denBashExitLine(exitCode: number): string {
+  return `Exit ${String(exitCode)}.`;
+}
 export const DEN_CHECK_PASSED_LINE = "Checks passed.";
 export function denCheckFailedLine(exitCode: number): string {
   return `Checks failed (exit ${String(exitCode)}).`;
 }
 export const DEN_FAILED_CHECKS_LINE = "The checks kept failing, so your Familiar stopped. Their last output:";
+/** What a build that broke says before the reason the server gave it. */
+export const DEN_BUILD_FAILED_LINE = "This build failed.";
 /** The console's action on a build stopped at the workspace limit: the Workshop holds the limit. */
 export const DEN_RAISE_LIMIT_ACTION = "Raise the limit";
 
@@ -135,6 +149,10 @@ export const DEN_INBOX_EMPTY = "Nothing is waiting. When your buddy builds a plu
 export const DEN_INBOX_KIND_PLUGIN = "Plugin";
 export const DEN_INBOX_KIND_ITEMS = "Rules and settings";
 export const DEN_INBOX_ROUTE = "Review opens the approval screen. Only you can approve it, and it installs switched off.";
+/** The inbox card's title: the plugin and version the bundle names, and what approving does to the user's plugins. */
+export function denProposalTitle(name: string, version: string, installedVersion: string | null): string {
+  return installedVersion === null ? `${name} ${version}, a new plugin` : `${name} ${version}, an update from ${installedVersion}`;
+}
 export const DEN_INBOX_REVIEW = "Review";
 
 /** The inbox summary: how many proposals wait. */
@@ -281,6 +299,8 @@ export const DEN_SLEEPS_ON_ITS_OWN = "Sleeps on its own when idle";
 export const BUDDY_ON_LABEL = "Your familiar is on";
 export const BUDDY_ON_DESCRIPTION =
   "Turned off, your familiar does nothing: no builds, no chat and no memory. Its sessions, memories and permissions are kept, and it picks up again when you turn it back on.";
+/** The switch's name in the off state, where it is the one thing to do: named for its action, not the state it is in. */
+export const BUDDY_TURN_ON_LABEL = "Turn your familiar on";
 export const BUDDY_ON_FAILED = "Couldn't change your familiar's switch.";
 export const BUDDY_OFF_TITLE = "Your familiar is turned off";
 export const BUDDY_OFF_DESCRIPTION = "Its sessions, memories and permissions are kept. Turn it on to use it again.";
@@ -431,20 +451,30 @@ export const DEN_BOND_TIER_WORDS = { stranger: "Stranger", acquaintance: "Acquai
 export const DEN_STATS_NAME = "Stats";
 export const DEN_STAT_WORDS = { lore: "Lore", wit: "Wit", warmth: "Warmth", mischief: "Mischief", focus: "Focus" } as const;
 export const DEN_FEED_ACTION = "Give a treat";
-export const DEN_FEED_FAILED = "Couldn't give your buddy a treat.";
+export const DEN_FEED_FAILED = "Couldn't give your familiar a treat.";
+/** The treat menu's word for each food. */
+export const DEN_FOOD_LABEL = { cupcake: "Cupcake", mushrooms: "Mushrooms", tea: "Tea" } as const satisfies Record<BuddyFood, string>;
+export const DEN_PLAY_ACTION = "Play";
+export const DEN_PLAY_FAILED = "Couldn't play with your familiar.";
+/** The care row's mute: pressed, the familiar says no reaction lines, the same as the Reactions switch off. */
+export const DEN_MUTE_ACTION = "Mute";
+export const DEN_MUTE_FAILED = "Couldn't change whether your familiar speaks.";
 
 /** The bond's tier and its experience toward the next tier, or the whole experience at the last one. */
 export function denBondReadout(tier: string, xp: number, nextTierXp: number | null): string {
   return nextTierXp === null ? `${tier} · ${String(xp)} XP` : `${tier} · ${String(xp)} of ${String(nextTierXp)} XP`;
 }
 
-/** What happened while the user was away, said by the buddy; empty when nothing did. */
-export function denGreetingLine(ended: number, waiting: number): string {
+/** What the familiar says on a visit: after a return past the idle timer the welcome and its `story`, then what happened
+ *  while the user was away; empty when there is neither. */
+export function denGreetingLine(ended: number, waiting: number, story: string | null): string {
   const parts = [
     ...(ended === 0 ? [] : [`${String(ended)} ${ended === 1 ? "build" : "builds"} finished while you were away`]),
     ...(waiting === 0 ? [] : [`${String(waiting)} ${waiting === 1 ? "change waits" : "changes wait"} in your inbox`]),
   ];
-  return parts.length === 0 ? "" : `Welcome back. ${parts.join(", and ")}.`;
+  const news = parts.length === 0 ? [] : [`${parts.join(", and ")}.`];
+  const said = story === null ? news : ["Welcome back.", story, ...news];
+  return said.join(" ");
 }
 
 /** Each Den room's name, shown in the familiar's settings. */

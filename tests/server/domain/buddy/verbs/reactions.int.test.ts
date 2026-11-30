@@ -8,8 +8,17 @@
 // sent back to the model.
 
 import { spawn } from "node:child_process";
-import type { BuddyReactionView } from "@orb/contracts/buddy";
-import { BUDDY_EVENT_DEFS, BUDDY_MOOD_DECAY_MS, BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_HISTORY_MAX } from "@orb/contracts/buddy";
+import type { BuddyFood, BuddyPet, BuddyReactionView } from "@orb/contracts/buddy";
+import {
+  BUDDY_ASK_TOOL,
+  BUDDY_EVENT_DEFS,
+  BUDDY_FOODS,
+  BUDDY_MOOD_DECAY_MS,
+  BUDDY_PET_DEFAULT,
+  BUDDY_REACTION_COOLDOWN_MS,
+  BUDDY_REACTION_HISTORY_MAX,
+  buddyFavouriteFood,
+} from "@orb/contracts/buddy";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import type { FiniteReplies } from "@orb/testkit/iso";
 import { finiteReplies, present } from "@orb/testkit/iso";
@@ -28,6 +37,11 @@ import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued } from "./build-run.ts";
 
 const SLOW = { tags: ["slow" as const], timeout: 180_000 };
+// A treat of a food the pet does not favour: the plain `fed`, whatever the pick.
+const plainTreat = (pet: BuddyPet): { readonly food: BuddyFood } => ({
+  food: BUDDY_FOODS.find((food) => food !== buddyFavouriteFood(pet)) ?? BUDDY_FOODS[0],
+});
+const TREAT = plainTreat(BUDDY_PET_DEFAULT);
 const USAGE = { promptTokens: 100, completionTokens: 10 };
 const STEP_TOKENS = USAGE.promptTokens + USAGE.completionTokens;
 
@@ -47,6 +61,7 @@ const step = (calls: readonly { readonly name: string; readonly args: Record<str
 });
 const done = (text: string): Reply => step([], text);
 const shell = (script: string): Reply => step([{ name: "bash", args: { script } }]);
+const ask = (question: string): Reply => step([{ name: BUDDY_ASK_TOOL, args: { question } }]);
 const said = (value: unknown): Payload => ({ payload: JSON.stringify(value) });
 const slow = (reply: Reply): Slow => ({ slow: reply });
 
@@ -142,7 +157,7 @@ test("a feed says a pool line in the bubble and keeps it; a second inside the co
   const familiar = await hatched(root);
   await expect(familiar.caller.buddy.companion()).resolves.toMatchObject({ reaction: null, reactions: [] });
 
-  await familiar.caller.buddy.feed();
+  await familiar.caller.buddy.feed(TREAT);
   const first = await familiar.caller.buddy.companion();
   expect(first.reaction).toMatchObject({ event: "fed", source: "pool" });
   expect(first.reaction?.line).toMatch(/\S/u);
@@ -150,13 +165,13 @@ test("a feed says a pool line in the bubble and keeps it; a second inside the co
 
   // Inside the cooldown the feed still moves the familiar, and says nothing.
   root.clock.advance(BUDDY_REACTION_COOLDOWN_MS - 1);
-  await familiar.caller.buddy.feed();
+  await familiar.caller.buddy.feed(TREAT);
   const cooling = await familiar.caller.buddy.companion();
   expect(cooling.bond.xp).toBe(2 * BUDDY_EVENT_DEFS.fed.xp);
   expect(cooling.reactions).toHaveLength(1);
 
   root.clock.advance(1);
-  await familiar.caller.buddy.feed();
+  await familiar.caller.buddy.feed(TREAT);
   const after = await familiar.caller.buddy.companion();
   expect(after.reactions).toHaveLength(2);
   expect(after.reactions[0]).toMatchObject({ event: "fed", at: root.clock.now() });
@@ -167,13 +182,13 @@ test("with reactions off a feed moves the familiar and says nothing; turned back
   await using root = await createServerHarness({ startJobs: false });
   const familiar = await hatched(root);
   await familiar.caller.settings.updateUserSettingsSection({ section: "buddy", patch: { reactions: false } });
-  await familiar.caller.buddy.feed();
+  await familiar.caller.buddy.feed(TREAT);
   const quiet = await familiar.caller.buddy.companion();
   expect(quiet.mood).toBe(BUDDY_EVENT_DEFS.fed.mood);
   expect(quiet.reactions).toStrictEqual([]);
 
   await familiar.caller.settings.updateUserSettingsSection({ section: "buddy", patch: { reactions: true } });
-  await familiar.caller.buddy.feed();
+  await familiar.caller.buddy.feed(TREAT);
   await expect(eventsOf(familiar)).resolves.toStrictEqual(["fed"]);
 });
 
@@ -182,7 +197,7 @@ test("the history keeps the newest lines up to its cap, and the bubble's line go
   const familiar = await hatched(root);
   const firstAt = root.clock.now();
   for (let index = 0; index <= BUDDY_REACTION_HISTORY_MAX; index += 1) {
-    await familiar.caller.buddy.feed();
+    await familiar.caller.buddy.feed(TREAT);
     root.clock.advance(BUDDY_REACTION_COOLDOWN_MS);
   }
   const full = await familiar.caller.buddy.companion();
@@ -231,7 +246,7 @@ test("a build that fails speaks inside the cooldown, from the pool, with no seco
   const edge = edgeOver(replies);
   await using root = await createServerHarness(edge.options);
   const familiar = await hatched(root, edge);
-  await familiar.caller.buddy.feed();
+  await familiar.caller.buddy.feed(TREAT);
   // The provider refuses the build's request as malformed, so the build fails.
   edge.refusals.count = 1;
   const { id } = await familiar.caller.buddy.send({ sessionId: familiar.sessionId, text: "Build me a lantern." });
@@ -260,6 +275,25 @@ test("a landed build whose familiar's model refuses its line says the pool's lin
   const companion = await familiar.caller.buddy.companion();
   expect(companion.reaction).toMatchObject({ event: "landed", source: "pool" });
   expect(companion.reactions.map((reaction) => reaction.event)).toStrictEqual(["landed", "build-started"]);
+});
+
+test("a build that ends on the familiar's ask says no line of a landed build; the build the user's answer starts does", SLOW, async () => {
+  using replies = finiteReplies("reaction-ask", [slow(ask("Which city?")), slow(done("Showing Lisbon.")), said({ line: "Lisbon it is!" })]);
+  const edge = edgeOver(replies);
+  await using root = await createServerHarness(edge.options);
+  const familiar = await hatched(root, edge);
+  builtResult(await runBuild(root, familiar.principal, { sessionId: familiar.sessionId, text: "Make me a weather plugin." }));
+  // Past the cooldown, the build waits on its user: no landed line, and no call for one.
+  expect(edge.sent).toHaveLength(1);
+  await expect(eventsOf(familiar)).resolves.toStrictEqual(["build-started"]);
+
+  builtResult(await runBuild(root, familiar.principal, { sessionId: familiar.sessionId, text: "Lisbon." }));
+  expect(edge.sent).toHaveLength(3);
+  await expect(reactionsOf(familiar)).resolves.toMatchObject([
+    { event: "landed", source: "model", line: "Lisbon it is!" },
+    { event: "build-started" },
+    { event: "build-started" },
+  ]);
 });
 
 test("a build that stops at its limit again before the same step says its line once; its next event still speaks", SLOW, async () => {

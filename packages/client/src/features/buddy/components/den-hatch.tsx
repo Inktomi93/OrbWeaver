@@ -9,7 +9,6 @@ import type { BuddyHatchForm, BuddyTemperament } from "@orb/contracts/buddy";
 import { BUDDY_NAME_MAX, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS, BUDDY_TEMPERAMENTS } from "@orb/contracts/buddy";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
-import { Card } from "@orb/ui/card";
 import { COZY_PIXEL_ART } from "@orb/ui/cozy-pixel";
 import { Field } from "@orb/ui/field";
 import { Input } from "@orb/ui/input";
@@ -80,94 +79,92 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
     ...(soul ? { soul: true } : {}),
   };
   return (
-    <Card frame="panel" data-slot="den-hatch">
-      <Stack gap="section" minWidth="shrinks">
-        <Stack gap="tight">
-          <Heading level={2} face="display">
-            {DEN_HATCH_TITLE}
-          </Heading>
-          <Text voice="quiet">{DEN_HATCH_DESCRIPTION}</Text>
-        </Stack>
+    <Stack gap="section" minWidth="shrinks" data-slot="den-hatch">
+      <Stack gap="tight">
+        <Heading level={2} face="display">
+          {DEN_HATCH_TITLE}
+        </Heading>
+        <Text voice="quiet">{DEN_HATCH_DESCRIPTION}</Text>
+      </Stack>
 
-        <HatchPreview own={own} creature={picked} />
+      <HatchPreview own={own} creature={picked} />
 
-        <Field label={HATCH_NAME_LABEL}>
-          <Input value={name} maxLength={BUDDY_NAME_MAX} placeholder={HATCH_NAME_PLACEHOLDER} onValueChange={setName} />
-        </Field>
+      <Field label={HATCH_NAME_LABEL}>
+        <Input value={name} maxLength={BUDDY_NAME_MAX} placeholder={HATCH_NAME_PLACEHOLDER} onValueChange={setName} />
+      </Field>
 
-        <Stack gap="tight">
-          <Heading level={3} voice="kicker" id={temperamentHeading}>
-            {HATCH_TEMPERAMENT_LABEL}
-          </Heading>
-          <RadioGroupPicker
-            aria-labelledby={temperamentHeading}
-            value={temperament}
-            onValueChange={(value): void => {
-              if (isTemperament(value)) {
-                setTemperament(value);
-              }
-            }}
-          >
-            {BUDDY_TEMPERAMENTS.map((id) => (
-              <RadioGroupPickerItem
-                key={id}
-                value={id}
-                idPrefix={`${ids}-temperament-${id}`}
-                label={HATCH_TEMPERAMENTS[id].label}
-                description={HATCH_TEMPERAMENTS[id].description}
-                shape="none"
-                meta={<Sprite pack={COZY_PIXEL_ART[HATCH_TEMPERAMENT_EMOTE[id]]} pose="play" label={null} size="pixel" frame={0} />}
-              />
-            ))}
-          </RadioGroupPicker>
-        </Stack>
-
-        <Stack gap="tight" minWidth="shrinks">
-          <Heading level={3} voice="kicker" id={petHeading}>
-            {HATCH_PET_LABEL}
-          </Heading>
-          <DenPetPicker creature={creature} onCreature={setCreature} own={own} labelledBy={petHeading} idPrefix={ids} wornAtOnce={false} />
-        </Stack>
-
-        {model}
-        <SettingSwitchRow label={HATCH_SOUL_LABEL} description={HATCH_SOUL_DESCRIPTION} checked={soul} onChange={setSoul} />
-        <Stack gap="tight">
-          <Heading level={3} voice="kicker">
-            {GRANTS_HEADING}
-          </Heading>
-          <GrantsChecklist value={grants} onChange={setGrants} />
-          <Text voice="quiet">{GRANTS_NOTE}</Text>
-        </Stack>
-        {connectionId === null ? (
-          <Text voice="quiet" id={needsModel}>
-            {DEN_HATCH_NEEDS_MODEL}
-          </Text>
-        ) : null}
-        {refusal === null ? null : (
-          <Text voice="gloss" role="alert" cap="prose" tone="warning">
-            {refusal}
-          </Text>
-        )}
-        <Button
-          loading={hatch.isPending || reveal.phase === "hatching"}
-          disabled={connectionId === null}
-          {...(connectionId === null ? { "aria-describedby": needsModel } : {})}
-          onClick={(): void => {
-            if (connectionId === null) {
-              return;
+      <Stack gap="tight">
+        <Heading level={3} voice="kicker" id={temperamentHeading}>
+          {HATCH_TEMPERAMENT_LABEL}
+        </Heading>
+        <RadioGroupPicker
+          aria-labelledby={temperamentHeading}
+          value={temperament}
+          onValueChange={(value): void => {
+            if (isTemperament(value)) {
+              setTemperament(value);
             }
-            // The cocoon hatches while the hatch is sent; a refusal seals it again. A refused pick is said beside Hatch;
-            // useHatchBuddy toasts any other refusal, such as the switch turned off.
-            reveal.begin();
-            hatch.mutateAsync({ ...form, connectionId }).catch((error: unknown) => {
-              reveal.refused();
-              rethrowUnlessTrpcFailure(error);
-            });
           }}
         >
-          {DEN_HATCH_ACTION}
-        </Button>
+          {BUDDY_TEMPERAMENTS.map((id) => (
+            <RadioGroupPickerItem
+              key={id}
+              value={id}
+              idPrefix={`${ids}-temperament-${id}`}
+              label={HATCH_TEMPERAMENTS[id].label}
+              description={HATCH_TEMPERAMENTS[id].description}
+              shape="none"
+              meta={<Sprite pack={COZY_PIXEL_ART[HATCH_TEMPERAMENT_EMOTE[id]]} pose="play" label={null} size="pixel" frame={0} />}
+            />
+          ))}
+        </RadioGroupPicker>
       </Stack>
-    </Card>
+
+      <Stack gap="tight" minWidth="shrinks">
+        <Heading level={3} voice="kicker" id={petHeading}>
+          {HATCH_PET_LABEL}
+        </Heading>
+        <DenPetPicker creature={creature} onCreature={setCreature} own={own} labelledBy={petHeading} idPrefix={ids} wornAtOnce={false} />
+      </Stack>
+
+      {model}
+      <SettingSwitchRow label={HATCH_SOUL_LABEL} description={HATCH_SOUL_DESCRIPTION} checked={soul} onChange={setSoul} />
+      <Stack gap="tight">
+        <Heading level={3} voice="kicker">
+          {GRANTS_HEADING}
+        </Heading>
+        <GrantsChecklist value={grants} onChange={setGrants} />
+        <Text voice="quiet">{GRANTS_NOTE}</Text>
+      </Stack>
+      {connectionId === null ? (
+        <Text voice="quiet" id={needsModel}>
+          {DEN_HATCH_NEEDS_MODEL}
+        </Text>
+      ) : null}
+      {refusal === null ? null : (
+        <Text voice="gloss" role="alert" cap="prose" tone="warning">
+          {refusal}
+        </Text>
+      )}
+      <Button
+        loading={hatch.isPending || reveal.phase === "hatching"}
+        disabled={connectionId === null}
+        {...(connectionId === null ? { "aria-describedby": needsModel } : {})}
+        onClick={(): void => {
+          if (connectionId === null) {
+            return;
+          }
+          // The cocoon hatches while the hatch is sent; a refusal seals it again. A refused pick is said beside Hatch;
+          // useHatchBuddy toasts any other refusal, such as the switch turned off.
+          reveal.begin();
+          hatch.mutateAsync({ ...form, connectionId }).catch((error: unknown) => {
+            reveal.refused();
+            rethrowUnlessTrpcFailure(error);
+          });
+        }}
+      >
+        {DEN_HATCH_ACTION}
+      </Button>
+    </Stack>
   );
 }
