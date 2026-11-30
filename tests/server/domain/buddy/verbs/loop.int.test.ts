@@ -30,7 +30,7 @@ import {
 import { GIT_SUBCOMMANDS } from "@orb/workbench";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { BUDDY_HOST_COMMANDS, BUDDY_TOOL_NAMES, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "#server/domain/buddy/contract/loop.ts";
+import { BUDDY_HOST_COMMANDS, BUDDY_TOOL_NAMES, REPLY_RESERVE_SHARE, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "#server/domain/buddy/contract/loop.ts";
 import { BATCH_NUDGE_LINE, buddySystemPrompt, COMPACTION_INSTRUCTION, RESTATE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { buddyModel } from "../buddy-model.ts";
@@ -398,6 +398,28 @@ test("a step that would start past the context size even after compaction is ref
     error: expect.stringContaining("even after compaction"),
   });
   expect(buddy.sent).toHaveLength(2);
+});
+
+test("a step whose tool definitions would take it past the context size is refused before it reaches the model", async () => {
+  // What the first step sends besides its history, measured at a roomy small-window size.
+  const measured = await (async (): Promise<{ readonly system: number; readonly tools: number }> => {
+    using replies = finiteReplies("measure", [done("Hi.")]);
+    await using probe = await loopBuddy(replies, 8000);
+    builtResult(await runBuild(probe.root, probe.principal, { sessionId: probe.sessionId, text: "Say hi." }));
+    const first = probe.sent[0] ?? { messages: [] };
+    return { system: estimateTokens(systemOf(first)), tools: estimateTokens(JSON.stringify(first.tools)) };
+  })();
+  // A size whose sendable share holds the prompt, the voice and the turn, with room for only half the tool definitions.
+  const size = Math.ceil((measured.system + measured.tools / 2) / (1 - REPLY_RESERVE_SHARE));
+  expect(size).toBeLessThan(SMALL_WINDOW_TOKENS);
+  using replies = finiteReplies("tools over", []);
+  await using buddy = await loopBuddy(replies, size);
+
+  expect(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." })).toMatchObject({
+    status: "failed",
+    error: expect.stringContaining("even after compaction"),
+  });
+  expect(buddy.sent).toStrictEqual([]);
 });
 
 test("every loop door refuses before hatch and with the switch off, and another user's session reads as not found", async () => {

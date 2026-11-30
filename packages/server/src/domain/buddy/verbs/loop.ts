@@ -271,7 +271,13 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, offer
   }
   const entries = await selectLoopEntries(ctx.buddyDb, scope);
   const copy = sendCopy(entries, view.size, stepCarry(turn));
-  const sending = contextFill(entries) + estimateTokens(buddySystemPrompt(turn.smallWindow)) + estimateTokens(turn.preamble);
+  // A restatement step offers no tools; every other step sends their definitions beside the prompt.
+  const definitions = copy.restatement ? undefined : offer.definitions;
+  const sending =
+    contextFill(entries) +
+    estimateTokens(buddySystemPrompt(turn.smallWindow)) +
+    estimateTokens(turn.preamble) +
+    (definitions === undefined ? 0 : estimateTokens(JSON.stringify(definitions)));
   if (sending > view.size * (1 - REPLY_RESERVE_SHARE)) {
     throw new DomainOperationError(
       BUDDY_OP_CODES.contextOver,
@@ -279,20 +285,21 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, offer
     );
   }
   const backendCalls: ToolEntryWrite[] = [];
-  const tools: ChatTurnInput["tools"] = copy.restatement
-    ? undefined
-    : {
-        offer: {
-          definitions: offer.definitions,
-          turnLimit: LOOP_STEPS_MAX,
-          execute: async (call) => {
-            const entry = await executeCall(offer, live, call, turn.signal);
-            backendCalls.push(entry);
-            live.stepSeen.push(...entry.seen);
-            return { text: entry.result, isError: entry.isError };
+  const tools: ChatTurnInput["tools"] =
+    definitions === undefined
+      ? undefined
+      : {
+          offer: {
+            definitions,
+            turnLimit: LOOP_STEPS_MAX,
+            execute: async (call) => {
+              const entry = await executeCall(offer, live, call, turn.signal);
+              backendCalls.push(entry);
+              live.stepSeen.push(...entry.seen);
+              return { text: entry.result, isError: entry.isError };
+            },
           },
-        },
-      };
+        };
   const result = await ctx.runChatTurn(turnInput(turn, STEP_INTENT, copy.history, tools));
   const calls = result.toolCalls ?? [];
   const usage = usageOf(result);
