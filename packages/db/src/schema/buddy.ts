@@ -13,15 +13,29 @@
 // buddy_settings — the buddy settings its user sets (D366). An absent row is every default: the context size is then
 // the assigned model's window. Keyed on the agent principal, so a user who never hatched has no row to find (D362).
 //
+// buddy_hatch_runs — a user's run of the draw-your-own hatch: the identity lock, the canonical image and its approval.
+// Keyed on the human user, not the agent principal, because a user draws before they hatch. One run per user; a new run
+// replaces the old one and its rows. A row sheet is drawn only after `canonical_approved_at` is set, and redrawing the
+// canonical image clears the approval and the rows drawn from the old one.
+//
+// buddy_hatch_rows — one animation row of a run: the sheet drawn for it, or a mirror of its counterpart row (a
+// symmetric design only). A row with no sheet and no mirror has no row at all. Deleting the run or the sheet deletes it.
+//
+// buddy_drawn_sheets — the packed sheets a user's hatch runs made, listed with the imagery-tagged one-shot drawings in
+// the picker. The run row is replaced by the next run, so the packed sheet's listing lives here.
+
 // buddy_reactions — the lines the buddy said about host events, kept up to the history cap. The key is the event's own
 // host id, so one event reacts once. The newest row's `at` is the user's cooldown clock. A line is never read back into
 // a prompt. Deleting the agent row deletes them.
 
 import {
   BUDDY_EVENTS,
+  BUDDY_HATCH_LOCK_FIELD_MAX,
+  BUDDY_HATCH_LOCK_FIELDS,
   BUDDY_MOODS,
   BUDDY_NAME_MAX,
   BUDDY_OWN_PET_PACK,
+  BUDDY_OWN_SHEET_ROWS,
   BUDDY_PET_PACK_IDS,
   BUDDY_REACTION_LINE_MAX,
   BUDDY_REACTION_SOURCES,
@@ -133,6 +147,73 @@ export const buddyReactions = sqliteTable(
     check("buddy_reactions_source_check", sql.raw(`source in (${checkList(BUDDY_REACTION_SOURCES)})`)),
     check("buddy_reactions_line_check", sql.raw(`length(line) between 1 and ${String(BUDDY_REACTION_LINE_MAX)}`)),
   ],
+);
+
+export const buddyHatchRuns = sqliteTable(
+  "buddy_hatch_runs",
+  {
+    ownerUserId: nulFreeText("owner_user_id")
+      .$type<UserId>()
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    identity: nulFreeText("identity").notNull(),
+    expression: nulFreeText("expression").notNull(),
+    style: nulFreeText("style").notNull(),
+    view: nulFreeText("view").notNull(),
+    /** Whether the user said the design is left-right symmetric, which lets a mirror row be mirrored instead of drawn. */
+    symmetric: integer("symmetric", { mode: "boolean" }).notNull(),
+    /** The canonical image, or `null` before it is drawn. An asset delete nulls it, and the run starts over from it. */
+    canonicalAssetId: nulFreeText("canonical_asset_id")
+      .$type<AssetId>()
+      .references(() => assets.id, { onDelete: "set null" }),
+    /** When the user approved the canonical image, or `null` while it waits. */
+    canonicalApprovedAt: integer("canonical_approved_at"),
+    createdAt: stampColumn("created_at"),
+  },
+  (t) => [
+    index("buddy_hatch_runs_canonical_asset_idx").on(t.canonicalAssetId),
+    ...BUDDY_HATCH_LOCK_FIELDS.map((field) => check(`buddy_hatch_runs_${field}_check`, sql.raw(`length(${field}) <= ${String(BUDDY_HATCH_LOCK_FIELD_MAX)}`))),
+    check("buddy_hatch_runs_approval_check", sql`${t.canonicalApprovedAt} is null or ${t.canonicalAssetId} is not null`),
+  ],
+);
+
+export const buddyHatchRows = sqliteTable(
+  "buddy_hatch_rows",
+  {
+    ownerUserId: nulFreeText("owner_user_id")
+      .$type<UserId>()
+      .notNull()
+      .references(() => buddyHatchRuns.ownerUserId, { onDelete: "cascade" }),
+    row: text("row", { enum: BUDDY_OWN_SHEET_ROWS }).notNull(),
+    /** The sheet drawn for the row, or `null` for a mirrored row. */
+    sheetAssetId: nulFreeText("sheet_asset_id")
+      .$type<AssetId>()
+      .references(() => assets.id, { onDelete: "cascade" }),
+    mirrored: integer("mirrored", { mode: "boolean" }).notNull(),
+    drawnAt: stampColumn("drawn_at"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ownerUserId, t.row] }),
+    index("buddy_hatch_rows_sheet_asset_idx").on(t.sheetAssetId),
+    check("buddy_hatch_rows_row_check", sql.raw(`row in (${checkList(BUDDY_OWN_SHEET_ROWS)})`)),
+    check("buddy_hatch_rows_shape_check", sql`${t.mirrored} = (${t.sheetAssetId} is null)`),
+  ],
+);
+
+export const buddyDrawnSheets = sqliteTable(
+  "buddy_drawn_sheets",
+  {
+    ownerUserId: nulFreeText("owner_user_id")
+      .$type<UserId>()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sheetAssetId: nulFreeText("sheet_asset_id")
+      .$type<AssetId>()
+      .notNull()
+      .references(() => assets.id, { onDelete: "cascade" }),
+    createdAt: stampColumn("created_at"),
+  },
+  (t) => [primaryKey({ columns: [t.ownerUserId, t.sheetAssetId] }), index("buddy_drawn_sheets_sheet_asset_idx").on(t.sheetAssetId)],
 );
 
 export const buddySettings = sqliteTable(

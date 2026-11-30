@@ -4,7 +4,7 @@
 // is the wire's coded refusal and never the table's raw CHECK error. The census reads every length CHECK from the real
 // drizzle schema; the writers of each are named here, because a production export only a test reads fails `pnpm knip:prod`.
 import { automationRuleEditableSchema, globalVariableKeySchema } from "@orb/contracts/automation";
-import { buddyHatchFormSchema } from "@orb/contracts/buddy";
+import { buddyHatchFormSchema, buddyHatchLockSchema } from "@orb/contracts/buddy";
 import { pluginKvKeySchema, pluginKvValueSchema, pluginUiHostArgsSchemas } from "@orb/contracts/plugin";
 // biome-ignore lint/performance/noNamespaceImport: the census denominator is every schema export, including tables a named import would omit.
 import * as schema from "@orb/db/schema";
@@ -117,6 +117,10 @@ function admittedBy(wire: z.ZodType, place: (value: string) => unknown = (value)
 const WIRE_WRITERS: Writers = new Map([
   ["automation_rules_name_check", [admittedBy(automationRuleEditableSchema.shape.name)]],
   ["buddies_name_check", [admittedBy(buddyHatchFormSchema.shape.name.unwrap())]],
+  ["buddy_hatch_runs_identity_check", [admittedBy(buddyHatchLockSchema.shape.identity)]],
+  ["buddy_hatch_runs_expression_check", [admittedBy(buddyHatchLockSchema.shape.expression)]],
+  ["buddy_hatch_runs_style_check", [admittedBy(buddyHatchLockSchema.shape.style)]],
+  ["buddy_hatch_runs_view_check", [admittedBy(buddyHatchLockSchema.shape.view)]],
   ["global_variables_key_check", [admittedBy(globalVariableKeySchema), admittedBy(pluginUiHostArgsSchemas["variables.set"], (value) => [value, SHORT_PROBE])]],
   ["global_variables_value_check", [admittedBy(pluginUiHostArgsSchemas["variables.set"], (value) => [SHORT_PROBE, value])]],
   [

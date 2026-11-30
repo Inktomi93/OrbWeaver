@@ -25,7 +25,7 @@
 // The companion (D362): a temperament picked at the hatch, five stats and a bond grown by host events, and a mood
 // worked out when it is read. Nothing in it comes from model text. Growth is flavor and never an unlock.
 
-import type { BuddyBranchId, BuddyMemoryId } from "@orb/kit/ids";
+import type { AssetId, BuddyBranchId, BuddyMemoryId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { SpritePack } from "@orb/kit/sprite-atlas";
 import { defineSpritePack, parseSpriteAtlas } from "@orb/kit/sprite-atlas";
@@ -565,7 +565,7 @@ export const BUDDY_MOOD_DEFS = {
 
 /** A made-your-own sheet follows the `codex-pet-v1` atlas contract: one row per state, in this order. */
 export const BUDDY_OWN_SHEET_ROWS = ["idle", "running-right", "running-left", "waving", "jumping", "failed", "waiting", "running", "review"] as const;
-type BuddyOwnSheetRow = (typeof BUDDY_OWN_SHEET_ROWS)[number];
+export type BuddyOwnSheetRow = (typeof BUDDY_OWN_SHEET_ROWS)[number];
 
 /** The `codex-pet-v1` grid a made-your-own sheet is drawn to. */
 export const BUDDY_OWN_SHEET_GRID = { columns: 8, rows: BUDDY_OWN_SHEET_ROWS.length, cellWidth: 192, cellHeight: 208 } as const;
@@ -755,6 +755,107 @@ export type BuddyDrawnPet = z.infer<typeof buddyDrawnPetSchema>;
  *  sheet the caller owns. */
 export const buddyPetSchema = z.union([bundledPetSchema, buddyOwnPetSchema]);
 export type BuddyPet = z.infer<typeof buddyPetSchema>;
+
+/** The identity lock of a drawn familiar: the four fields every image request of its hatch run repeats. Each holds
+ *  physical facts a stranger could check against the picture (counts, colours, what the eyelids and mouth do, the
+ *  medium, the camera), never personality words, which a model draws literally. */
+export const BUDDY_HATCH_LOCK_FIELDS = ["identity", "expression", "style", "view"] as const;
+export type BuddyHatchLockField = (typeof BUDDY_HATCH_LOCK_FIELDS)[number];
+/** The longest one field of the identity lock may be. */
+export const BUDDY_HATCH_LOCK_FIELD_MAX = 400;
+const lockFieldSchema = z.string().trim().min(1).max(BUDDY_HATCH_LOCK_FIELD_MAX);
+export const buddyHatchLockSchema = z.strictObject({ identity: lockFieldSchema, expression: lockFieldSchema, style: lockFieldSchema, view: lockFieldSchema });
+export type BuddyHatchLock = z.infer<typeof buddyHatchLockSchema>;
+
+/** The words a lock field should not lean on: personality, which a model draws as a literal face. A warning the
+ *  lock step shows, never a refusal. */
+export const BUDDY_HATCH_PERSONALITY_WORDS = [
+  "aloof",
+  "cheerful",
+  "cheery",
+  "competent",
+  "cynical",
+  "dry",
+  "friendly",
+  "grumpy",
+  "manic",
+  "moody",
+  "playful",
+  "sarcastic",
+  "sassy",
+  "serious",
+  "skeptical",
+  "sceptical",
+  "smug",
+  "stoic",
+  "witty",
+  "wry",
+] as const;
+
+/** The personality words a lock field uses, in the order of the list. */
+export function hatchPersonalityWords(text: string): readonly string[] {
+  const words = new Set(text.toLowerCase().match(/[a-z]+/gu) ?? []);
+  return BUDDY_HATCH_PERSONALITY_WORDS.filter((word) => words.has(word));
+}
+
+/** One row of a hatch run: a sheet drawn for it, a mirror of its counterpart row, or nothing yet. */
+export type BuddyHatchRowView =
+  | { readonly kind: "drawn"; readonly sheetAssetId: AssetId }
+  | { readonly kind: "mirrored"; readonly from: BuddyOwnSheetRow }
+  | { readonly kind: "missing" };
+
+/** The rows a symmetric design may mirror instead of drawing, each from the row it mirrors. */
+export const BUDDY_HATCH_MIRRORS = { "running-left": "running-right" } as const satisfies Partial<Record<BuddyOwnSheetRow, BuddyOwnSheetRow>>;
+export type BuddyHatchMirrorRow = keyof typeof BUDDY_HATCH_MIRRORS;
+
+/** A user's hatch run as the drawing steps read it. `callsOwed` is how many image calls the run still needs on the
+ *  user's own connection: the canonical image until it is approved, then one per row not yet drawn or mirrored. */
+export interface BuddyHatchRunView {
+  readonly lock: BuddyHatchLock;
+  readonly symmetric: boolean;
+  readonly canonical: { readonly assetId: AssetId; readonly approved: boolean } | null;
+  readonly rows: Readonly<Record<BuddyOwnSheetRow, BuddyHatchRowView>>;
+  readonly callsOwed: number;
+}
+
+/** What the measuring code can find wrong with one row. An error keeps the sheet from packing until that row is
+ *  redrawn; a warning packs and is shown. */
+export const BUDDY_HATCH_ROW_PROBLEMS = {
+  /** The background was not removed: the model painted it a colour that is not the key, or drew no background at all. */
+  "background-kept": "error",
+  /** Fewer separate poses than frames: the poses touch, so the frames were cut on the grid. */
+  "poses-touch": "warning",
+  /** More poses than frames: the model filled a cell meant to stay empty, and the surplus was left out. */
+  "extra-pose": "warning",
+  /** A frame is empty. */
+  "empty-frame": "error",
+  /** The character changes scale inside the row, which registration cannot repair. */
+  "scale-changes": "error",
+  /** The character changes scale inside the row a little. */
+  "scale-drifts": "warning",
+  /** Two neighbouring frames are the same picture. */
+  "frames-repeat": "error",
+  /** No frame's outline differs much from the resting still, so the state reads as idle. */
+  "reads-as-idle": "warning",
+  /** The row could not be drawn at the resting size and was shrunk. */
+  shrunk: "warning",
+  /** Straight lines the model drew (a floor, cell borders) were erased. */
+  "lines-erased": "warning",
+  /** Key-tinted pixels remain inside the character. */
+  "key-tint": "error",
+  /** A jump that never leaves the ground. */
+  "never-leaves-ground": "warning",
+} as const satisfies Readonly<Record<string, "error" | "warning">>;
+export type BuddyHatchRowProblem = keyof typeof BUDDY_HATCH_ROW_PROBLEMS;
+
+/** What packing a hatch run answers: the packed sheet and the warnings it carries, or the rows to redraw. */
+export type BuddyHatchPackResult =
+  | {
+      readonly packed: true;
+      readonly pet: BuddyOwnPet;
+      readonly warnings: readonly { readonly row: BuddyOwnSheetRow; readonly problem: BuddyHatchRowProblem }[];
+    }
+  | { readonly packed: false; readonly problems: readonly { readonly row: BuddyOwnSheetRow; readonly problem: BuddyHatchRowProblem }[] };
 
 /** The pet a hatch with no choice takes. */
 export const BUDDY_PET_DEFAULT = { pack: "cozy-pixel-animals", creature: "fox" } as const satisfies BuddyPet;

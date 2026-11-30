@@ -11,6 +11,9 @@ import {
   adminDistributedPlugins,
   assets,
   buddies,
+  buddyDrawnSheets,
+  buddyHatchRows,
+  buddyHatchRuns,
   characters,
   chatParticipants,
   chats,
@@ -46,6 +49,11 @@ const ASSET_REFS: readonly AssetRef[] = [
   { table: personas, column: personas.avatarAssetId },
   // A buddy's made-your-own pet sheet (SET NULL on purge; the pet then shows the default).
   { table: buddies, column: buddies.petSheetAssetId },
+  // A hatch run's canonical image and row sheets, and the packed sheets the picker lists. The run's pictures are also
+  // imagery generations; the packed sheet is retained only here.
+  { table: buddyHatchRuns, column: buddyHatchRuns.canonicalAssetId },
+  { table: buddyHatchRows, column: buddyHatchRows.sheetAssetId },
+  { table: buddyDrawnSheets, column: buddyDrawnSheets.sheetAssetId },
   { table: galleryItems, column: galleryItems.assetId },
 
   { table: imageryGenerations, column: imageryGenerations.assetId },
