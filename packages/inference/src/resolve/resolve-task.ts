@@ -56,7 +56,7 @@ import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { FactsReach, ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
-import { behaveAs, behavedFeatures, detectionUrl, ownServerFeaturesRefused, serverDetectUrl } from "./behave-as.ts";
+import { behaveAs, behavedFeatures, catalogUrl, detectionUrl, ownServerFeaturesRefused, serverDetectUrl } from "./behave-as.ts";
 import { resolveApi } from "./coherence.ts";
 import { normalizeModelId } from "./heal.ts";
 import { foldBindings } from "./precedence.ts";
@@ -155,7 +155,7 @@ function endpointEntryFor(
   ctx: ResolverContext,
   { provider, connection, model }: { readonly provider: ProviderDef; readonly connection: UserConnection; readonly model: ModelId },
 ): EndpointModel | undefined {
-  const baseUrl = provider.wire === "openai-compat" || provider.wire === "google-generative-ai" ? (provider.baseUrl ?? connection.baseUrl) : null;
+  const baseUrl = provider.wire === "openai-compat" || provider.wire === "google-generative-ai" ? catalogUrl(ctx, provider, connection) : null;
   if (baseUrl === null) {
     return;
   }
@@ -370,7 +370,7 @@ function catalogMirrorOf(ctx: ResolverContext, provider: ProviderDef, connection
   if (provider.dialect === "openrouter") {
     return ctx.openRouterCatalog;
   }
-  const baseUrl = provider.baseUrl ?? connection.baseUrl;
+  const baseUrl = catalogUrl(ctx, provider, connection);
   return baseUrl === null ? undefined : ctx.endpointModels(baseUrl, modelInfoApiOf(ctx, provider, connection), endpointMirrorTenant(connection));
 }
 
@@ -403,7 +403,7 @@ function kindFactsHeld(ctx: ResolverContext, registered: ProviderDef, behaved: P
   if (behaved.dialect === "openrouter") {
     return ctx.openRouterCatalog.get() !== null;
   }
-  const baseUrl = behaved.baseUrl ?? connection.baseUrl;
+  const baseUrl = catalogUrl(ctx, behaved, connection);
   if ((behaved.wire !== "openai-compat" && behaved.wire !== "google-generative-ai") || baseUrl === null) {
     return true;
   }

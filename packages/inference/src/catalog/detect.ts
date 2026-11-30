@@ -23,6 +23,7 @@ const TEXT_PROBE_LIMIT = 64;
 const LLAMA_SWAP_OWNER = "llama-swap";
 /** The only state in which llama-swap's pass-through answers without loading the model. */
 const LLAMA_SWAP_READY = "ready";
+const MODEL_LIST_PATH = "/v1/models";
 
 const koboldVersionSchema = z.looseObject({ result: z.literal(KOBOLDCPP_RESULT) });
 /** `build_info` is llama.cpp's own; KoboldCpp's `/props` carries neither field. */
@@ -41,7 +42,7 @@ const PROBES = [
   { server: "koboldcpp", path: "/api/extra/version", schema: koboldVersionSchema },
   { server: "llama-cpp", path: "/props", schema: llamaCppPropsSchema },
   { server: "ollama", path: "/", body: "text", schema: ollamaRootSchema },
-  { server: VLLM_PROVIDER_ID, path: "/v1/models", schema: vllmModelsSchema },
+  { server: VLLM_PROVIDER_ID, path: MODEL_LIST_PATH, schema: vllmModelsSchema },
 ] as const satisfies readonly DetectionProbe[];
 
 type AnswerArgs = DetectArgs & { readonly signal: AbortSignal };
@@ -78,11 +79,14 @@ export async function detectServer(args: DetectArgs): Promise<DetectedServer> {
   const deadline = deadlineSignal(args.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
   try {
     const signalled = { ...args, signal: deadline.signal };
-    if (llamaSwapModelsSchema.safeParse(await answer(signalled, "/v1/models", undefined)).success) {
+    // The proxy's stamp and vLLM's cards are both read from the model list; it is asked once.
+    const models = await answer(signalled, MODEL_LIST_PATH, undefined);
+    if (llamaSwapModelsSchema.safeParse(models).success) {
       return { server: null, proxy: LLAMA_SWAP_OWNER };
     }
     for (const probe of PROBES) {
-      if (probe.schema.safeParse(await answer(signalled, probe.path, "body" in probe ? probe.body : undefined)).success) {
+      const body = probe.path === MODEL_LIST_PATH ? models : await answer(signalled, probe.path, "body" in probe ? probe.body : undefined);
+      if (probe.schema.safeParse(body).success) {
         return { server: probe.server };
       }
     }
@@ -96,6 +100,11 @@ export async function detectServer(args: DetectArgs): Promise<DetectedServer> {
  *  may hold `/`, which llama-swap finds by walking the raw path's segments, so each segment is encoded on its own. */
 export function proxyUpstreamUrl(baseUrl: string, model: string): string {
   return `${serverRootOf(baseUrl)}/upstream/${model.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+/** A connection's URL moved under one model's pass-through: the same path below the upstream root as below the proxy's. */
+export function proxyUpstreamBaseUrl(baseUrl: string, model: string): string {
+  return `${proxyUpstreamUrl(baseUrl, model)}${baseUrl.slice(serverRootOf(baseUrl).length)}`;
 }
 
 /** Whether llama-swap reports `model` loaded and ready, so its pass-through answers without starting it. Any other

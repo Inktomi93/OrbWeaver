@@ -4,7 +4,7 @@
 
 import type { EndpointFeatures, ProviderDef, UserConnection } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, endpointFeaturesSchema, foldFeatures, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
-import { proxyUpstreamUrl } from "../catalog/detect.ts";
+import { proxyUpstreamBaseUrl, proxyUpstreamUrl } from "../catalog/detect.ts";
 import type { DetectedServer } from "../contract/runtime.ts";
 import type { DetectCache } from "../contract/task-resolution.ts";
 
@@ -31,6 +31,19 @@ export function serverDetectUrl(ctx: DetectCache, provider: ProviderDef, connect
     return null;
   }
   return ctx.detectedServer(baseUrl).get()?.proxy === undefined ? baseUrl : proxyUpstreamUrl(baseUrl, connection.model);
+}
+
+/** The URL a connection's model list is read from: its own, or behind a proxy whose model's server is identified, that
+ *  model's own server at the proxy's pass-through, so the list states what the server runs (its window) rather than
+ *  what the proxy relabels. `provider` is the registered row or the row it behaves as. */
+export function catalogUrl(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): string | null {
+  const baseUrl = provider.baseUrl ?? connection.baseUrl;
+  if (baseUrl === null || provider.wire !== "openai-compat" || ctx.detectedServer(baseUrl).get()?.proxy === undefined) {
+    return baseUrl;
+  }
+  const upstream = proxyUpstreamUrl(baseUrl, connection.model);
+  const server = ctx.detectedServer(upstream).get()?.server;
+  return server === null || server === undefined ? baseUrl : proxyUpstreamBaseUrl(baseUrl, connection.model);
 }
 
 /** The row whose features and model-info API this connection reads. A cold detect cache reads the registered
