@@ -33,6 +33,7 @@ const STRUCTURED_LANES = [
   "refine-schema-test",
   "buddy-memory",
   "buddy-soul",
+  "buddy-hatch-lock",
   "buddy-reaction",
   "buddy-compaction",
 ] as const;

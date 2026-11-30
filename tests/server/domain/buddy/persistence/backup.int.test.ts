@@ -40,7 +40,7 @@ import { PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import type { LoginIdentity } from "@orb/contracts/session";
 import { loginIdentitySchema } from "@orb/contracts/session";
 import type { BuddyDb } from "@orb/db";
-import { agentGrants, buddies, buddySettings, users } from "@orb/db";
+import { agentGrants, buddies, buddyDrawnSheets, buddySettings, users } from "@orb/db";
 import {
   buddyBlobs,
   buddyBranches,
@@ -273,7 +273,7 @@ function rewrittenHeader(bytes: Uint8Array, rewrite: (header: z.infer<typeof hea
 }
 
 // The keys a part gained after version 1: the maker's login, and the companion with the rows that came with it.
-const PRE_IDENTITY_ABSENT = ["ownerIdentity", "companion", "drafts", "chatEntries", "memories", "reactions", "limit", "memoryCalls"] as const;
+const PRE_IDENTITY_ABSENT = ["ownerIdentity", "companion", "drafts", "chatEntries", "memories", "reactions", "drawnSheets", "limit", "memoryCalls"] as const;
 
 /** The part as a build from before login identities wrote it: version 1, none of the keys later versions added. */
 function preIdentityPart(bytes: Uint8Array): Uint8Array {
@@ -1226,6 +1226,50 @@ test(
   },
 );
 
+// The last file version whose agent part carried no packed hatch sheets.
+const BEFORE_DRAWN_SHEETS = 4;
+
+test("the sheets the user's hatch runs packed travel in the backup, and a restore lists only those on the restoring account's own images", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root, caller } = source;
+  const member = await root.actor();
+  const image = async (userId: UserId): Promise<AssetId> =>
+    (
+      await seedAsset(root, {
+        automationDepth: 0,
+        principal: await root.principalFor(userId),
+        bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+        kind: "generated",
+        mime: "image/png",
+      })
+    ).stored.assetId;
+  const mine = await image(root.ownerId);
+  const theirs = await image(member.id);
+  const packedAt = root.clock.now();
+  await root.db.insert(buddyDrawnSheets).values({ ownerUserId: root.ownerId, sheetAssetId: mine, createdAt: packedAt });
+  await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
+  const part = z
+    .looseObject({ drawnSheets: z.array(z.strictObject({ assetId: typeIdSchema(ID_PREFIX.asset), createdAt: z.int() })) })
+    .parse(JSON.parse(new TextDecoder().decode(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)))));
+  expect(part.drawnSheets).toStrictEqual([{ assetId: mine, createdAt: packedAt }]);
+
+  // The box loses the list; the file names the user's own sheet and another user's image.
+  await caller.buddy.delete();
+  await root.db.delete(buddyDrawnSheets).where(eq(buddyDrawnSheets.ownerUserId, root.ownerId));
+  // The sheets belong to the version that brought them: the version before it carrying them is refused.
+  expect(
+    await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: bytesOfWire({ ...part, schemaVersion: BEFORE_DRAWN_SHEETS }) }),
+  ).toMatchObject({ ok: false, error: expect.stringContaining("do not match") });
+  const bytes = bytesOfWire({ ...part, drawnSheets: [...part.drawnSheets, { assetId: theirs, createdAt: packedAt }] });
+  expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes })).toMatchObject({ ok: true, created: true });
+  await expect(caller.buddy.drawnPets()).resolves.toStrictEqual([{ pack: BUDDY_OWN_PET_PACK, sheetAssetId: mine, number: 1 }]);
+  // Listing a sheet dresses nothing and grants nothing: the companion keeps the pet the part carries.
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: HATCH_FORM.pet });
+  expect(await grantsOf(root, present(await agentIdOf(root, root.ownerId)))).toStrictEqual([]);
+  await expect((await root.internalCallerFor(member.id)).buddy.drawnPets()).resolves.toStrictEqual([]);
+});
+
 // The agent part as its file spells it. Only the keys a case changes are named; the rest rides along as the export wrote it.
 const agentWireSchema = z.looseObject({
   companion: z.looseObject({ pet: z.json(), stats: z.record(z.string(), z.number()) }),
@@ -1466,7 +1510,11 @@ test("an agent part of the version before reaction lines restores with none; one
   await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
   await caller.buddy.feed({ food: BUDDY_FOODS[0] });
   const original = present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE));
-  const { reactions, ...older } = z.looseObject({ reactions: z.array(z.json()) }).parse(JSON.parse(new TextDecoder().decode(original)));
+  const {
+    reactions,
+    drawnSheets: _sheets,
+    ...older
+  } = z.looseObject({ reactions: z.array(z.json()), drawnSheets: z.array(z.json()) }).parse(JSON.parse(new TextDecoder().decode(original)));
   expect(reactions).toHaveLength(1);
   const restore = async (part: unknown): Promise<unknown> => {
     await caller.buddy.delete();
@@ -1479,6 +1527,6 @@ test("an agent part of the version before reaction lines restores with none; one
   // The kept lines belong to the version that brought them: the version before it carrying them is refused.
   expect(await restore({ ...older, schemaVersion: BEFORE_REACTIONS, reactions })).toMatchObject({ ok: false, error: expect.stringContaining("do not match") });
   // Positive control: the part as exported brings its line back.
-  expect(await restore({ ...older, reactions })).toMatchObject({ ok: true });
+  expect(await restore({ ...older, reactions, drawnSheets: [] })).toMatchObject({ ok: true });
   expect(await keptEvents()).toStrictEqual(["fed"]);
 });

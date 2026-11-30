@@ -457,6 +457,21 @@ const TEST_CONSTANT_HOMES = {
     "REACTION_LINES and HELD_LINES: the reaction pools, whose size, spread and line cap the pool suite checks; AWAY_STORIES: the stories the away suite finds a return tells",
   "packages/server/src/domain/buddy/substrate/companion.ts":
     "voiceText, VOICE_SHOW_NOT_TELL, VOICE_FORM_OPENING, voiceNameLine and voicePersonalityLine: the buddy's voice block and its lines, which the voice suites drive one companion field at a time",
+  // The hatch run's measuring stages: the hatch suite drives each on sprites drawn in code, because the run's door
+  // reaches them only behind paid image calls and cannot hand a stage a crafted sheet.
+  "packages/server/src/domain/buddy/substrate/hatch/raster.ts":
+    "Rgba, blankRgba, cropRgba, flipRgba, maskBox, pasteRgba, resizeRgba and visibleMask: the pixel buffer the hatch suites draw sprites into and measure",
+  "packages/server/src/domain/buddy/substrate/hatch/matte.ts":
+    "chooseKey, chromaMatte, clampAlpha, HatchSheetError, keyTintedPixels and matteSheet: the hatch matte",
+  "packages/server/src/domain/buddy/substrate/hatch/lines.ts": "removeGuideLines: the hatch guide-line eraser",
+  "packages/server/src/domain/buddy/substrate/hatch/layout.ts": "chooseLayout and sheetLayout: the hatch sheet grid per frame count",
+  "packages/server/src/domain/buddy/substrate/hatch/poses.ts": "cutPoses: the hatch pose split",
+  "packages/server/src/domain/buddy/substrate/hatch/register.ts": "CELL_PADDING, mirrorFrames and registerRow: hatch row registration",
+  "packages/server/src/domain/buddy/substrate/hatch/atlas.ts": "packAtlas and validateAtlas: the hatch packer and its validation",
+  "packages/server/src/domain/buddy/substrate/hatch/pipeline.ts":
+    "packHatchRun and rowLayout: the whole measuring run, and the grid and size a row is drawn on, which the run suite's image edge draws to",
+  "packages/server/src/domain/buddy/verbs/hatch-run.ts":
+    "HATCH_LOCK_FORMAT_NAME: the response format the lock draft names, which the run suite's model edge answers",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
   "packages/inference/src/backends/http/abort-wait.ts":
     "RESOLUTION_ABORTED_MESSAGE: the refusal a cancelled connection resolve throws, which tells it from a later call's abort",
