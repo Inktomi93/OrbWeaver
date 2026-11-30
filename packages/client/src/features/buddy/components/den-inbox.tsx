@@ -24,6 +24,7 @@ import {
   denProposalEvidence,
   denReviewProposalName,
 } from "../lib/buddy-copy.ts";
+import { DenDrafts } from "./den-drafts.tsx";
 
 // What a session proposes: a plugin change, rule and settings changes, or both, each with its own evidence line.
 function ProposalEvidence({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement {
@@ -53,6 +54,8 @@ function ProposalEvidence({ sessionId }: { readonly sessionId: BuddyBranchId }):
 export function DenInbox({ ref }: { readonly ref: Ref<HTMLElement> }): ReactElement {
   const trpc = useTRPC();
   const { data: proposals } = useSuspenseQuery(trpc.buddy.listProposals.queryOptions());
+  const { data: drafts } = useSuspenseQuery(trpc.buddy.reviewDrafts.queryOptions());
+  const waiting = proposals.length + drafts.drafts.length;
   return (
     <Card frame="panel">
       <Section
@@ -62,12 +65,12 @@ export function DenInbox({ ref }: { readonly ref: Ref<HTMLElement> }): ReactElem
         kicker={DEN_INBOX_HEADING}
         trailing={
           <Text voice="gloss" ink="muted">
-            {denInboxSummary(proposals.length)}
+            {denInboxSummary(waiting)}
           </Text>
         }
         data-slot="den-inbox"
       >
-        {proposals.length === 0 ? (
+        {waiting === 0 ? (
           <MutedLine>{DEN_INBOX_EMPTY}</MutedLine>
         ) : (
           <Stack role="list" gap="block">
@@ -94,6 +97,7 @@ export function DenInbox({ ref }: { readonly ref: Ref<HTMLElement> }): ReactElem
             ))}
           </Stack>
         )}
+        <DenDrafts />
         <Text voice="gloss" ink="muted">
           {DEN_INBOX_ROUTE}
         </Text>

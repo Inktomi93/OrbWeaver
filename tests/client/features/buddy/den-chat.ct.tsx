@@ -19,10 +19,12 @@ import {
   triggerLabel,
 } from "@orb/client/lib";
 import { automationTriggerFor } from "@orb/contracts/automation";
+import { BUDDY_INSTANCE_SETTINGS_TOOL } from "@orb/contracts/buddy";
+import { STREAM_SCROLL_MODES } from "@orb/contracts/settings";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { finiteReplies } from "@orb/testkit/iso";
-import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "@orb/testkit/node/composed";
+import { finiteReplies, present } from "@orb/testkit/iso";
+import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createFirstBootHarness } from "@orb/testkit/node/composed";
 import { DEN_CHAT_LOG_NAME, DEN_CHAT_PROMPT_NAME, DEN_CHAT_SEND_NAME, DEN_VIEW_LABEL, denCommandName } from "#client/features/buddy/lib/buddy-copy.ts";
 import { buddyHarness, DEN_PROCEDURES, hatchedUser, serveDenDoors, step } from "./_buddy-world.ts";
 import type { DenStory } from "./_den-stories.tsx";
@@ -183,17 +185,75 @@ test("a drafted connection names its provider, server and key need, and Apply ad
   expect(await caller.connection.list()).toHaveLength(before + 1);
 });
 
+test("a drafted choice setting and a drafted theme show the words their controls show, not the stored values", async ({ mount, page }) => {
+  const scrollLabel = CONFIG_CATALOG["chat-behavior"].streaming.settings["stream-follow"].label;
+  const themesLabel = CONFIG_CATALOG.appearance.looks.settings["shipped-looks"].label;
+  const [kept, pinned] = STREAM_SCROLL_MODES;
+  // A fresh boot, which installs the shipped palettes, so the look a null selection means has its row and its name.
+  await using root = await createFirstBootHarness();
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const owner = await hatchedUser(root, "instanceOwner");
+  const principal = await root.principalFor(root.ownerId);
+  const dusk = await owner.settings.createTheme({ name: "Dusk", override: {}, css: null });
+  // The chat tool's own host op writes both drafts: the model is not what these cards are about, and a theme's id exists
+  // only once the theme does.
+  for (const changes of [[{ section: "chat", key: "streamScrollMode", value: pinned }], [{ section: "theme", key: "selectedThemeId", value: dusk.id }]]) {
+    expect((await root.services.buddy.writeDraft({ principal, kind: "settings", value: { changes } })).kind).toBe("stored");
+  }
+  const fallback = present((await owner.settings.listThemes()).find((theme) => theme.isDefault));
+  await serveDenDoors(page, owner, DEN_PROCEDURES);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  const scrollCard = page.getByRole("group", { name: scrollLabel, exact: true });
+  // The option labels live in the client's section registry and reach no node-side door, so the case holds that the stored
+  // token is not what the card shows, beside a positive control that each block shows something.
+  const scrollBefore = scrollCard.locator('[data-slot="compare-block-before"]');
+  const scrollAfter = scrollCard.locator('[data-slot="compare-block-after"]');
+  await expect(scrollBefore).not.toBeEmpty();
+  await expect(scrollAfter).not.toBeEmpty();
+  await expect(scrollBefore).not.toContainText(kept);
+  await expect(scrollAfter).not.toContainText(pinned);
+  const themeCard = page.getByRole("group", { name: themesLabel, exact: true });
+  await expect(themeCard.locator('[data-slot="compare-block-before"]')).toContainText(fallback.name);
+  await expect(themeCard.locator('[data-slot="compare-block-after"]')).toContainText(dusk.name);
+});
+
+test("a draft waits in every Den view that lists the session, and answering it in one clears it from all", async ({ mount, page }) => {
+  using replies = finiteReplies("den-chat-every-view", enterSendsDraft);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await hatchedUser(root, "member");
+  await caller.buddy.startSession({ name: "dice" });
+  await caller.buddy.chat({ text: "Turn off Enter to send." });
+  await serveDenDoors(page, caller, DEN_PROCEDURES);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  const card = page.getByRole("group", { name: ENTER_SENDS, exact: true });
+
+  // The Den's inbox, the Workshop beside its approval, and the chat each hold the same draft.
+  await expect(card).toBeVisible();
+  for (const view of [DEN_VIEW_LABEL.workshop, DEN_VIEW_LABEL.chat]) {
+    await page.getByRole("tab", { name: view, exact: true }).click();
+    // Scoped to the view's own panel: the panel being left stays painted while it animates out.
+    await expect(page.getByRole("tabpanel", { name: view, exact: true }).getByRole("group", { name: ENTER_SENDS, exact: true })).toBeVisible();
+  }
+  await page.getByRole("tab", { name: DEN_VIEW_LABEL.den, exact: true }).click();
+  await page.getByRole("button", { name: buddyCardApplyName(ENTER_SENDS), exact: true }).click();
+
+  await expect(card).toHaveCount(0);
+  await expect.poll(async () => (await caller.settings.getUserSettings()).config.chat.enterSends).toBe(false);
+  await page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true }).click();
+  await expect(card).toHaveCount(0);
+});
+
 const INSTANCE_DRAFT = { changes: [{ key: "corpusAutoindex", value: false }] };
 
 test("an admin's instance setting draft is a card, and Apply changes the server's setting", async ({ mount, page }) => {
-  using replies = finiteReplies("den-chat-instance", []);
+  using replies = finiteReplies("den-chat-instance", draftingTurn(BUDDY_INSTANCE_SETTINGS_TOOL, { json: JSON.stringify(INSTANCE_DRAFT) }));
   await using root = await buddyHarness(() => replies.take());
   const admin = await hatchedUser(root, "instanceOwner");
   await admin.settings.updateAppSettings({ partial: { corpusAutoindex: true } });
-  // The chat tool that drafts this kind is the host op below; its offer to an admin alone is proved at the server
-  // (`tests/server/domain/buddy/verbs/instance-settings.int.test.ts`), since no client door names the tool.
-  const written = await root.services.buddy.writeDraft({ principal: await root.principalFor(root.ownerId), kind: "instanceSettings", value: INSTANCE_DRAFT });
-  expect(written.kind).toBe("stored");
+  // The admin's buddy is offered the instance tool, and its call leaves a draft for the user to apply.
+  await admin.buddy.chat({ text: "Stop the background indexing." });
+  expect((await admin.buddy.reviewDrafts()).drafts).toMatchObject([{ kind: "instanceSettings" }]);
   await serveDenDoors(page, admin, DEN_PROCEDURES);
   await mount<typeof DenStory>(STORY, { width: WIDTH });
 

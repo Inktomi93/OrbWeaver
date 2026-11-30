@@ -94,6 +94,8 @@ const PROCEDURES = [
   "buddy.listProposals",
   "buddy.reviewSession",
   "buddy.transcript",
+  "buddy.chatTranscript",
+  "buddy.reviewDrafts",
   "buddy.context",
   "buddy.setContextSize",
   "buddy.budget",

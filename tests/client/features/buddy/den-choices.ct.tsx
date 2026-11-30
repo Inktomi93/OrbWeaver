@@ -6,6 +6,7 @@
 // @subject packages/client/src/features/buddy/lib/den-model.ts
 
 import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
+import { holdCorpusProcedure } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies } from "@orb/testkit/iso";
 import { BUILD_STATE_WORDS, DEN_CHOICES_NAME, DEN_LOG_NAME, DEN_PROMPT_NAME, denChoiceName } from "#client/features/buddy/lib/buddy-copy.ts";
@@ -57,4 +58,36 @@ test("an ask that offers no choices shows none, and the prompt stays the way to 
   await expect(page.getByRole("log", { name: DEN_LOG_NAME, exact: true })).toContainText(QUESTION);
   await expect(page.getByRole("group", { name: DEN_CHOICES_NAME, exact: true })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: DEN_PROMPT_NAME, exact: true })).toBeEnabled();
+});
+
+test("while a tapped choice's reply is on its way every choice is disabled, so one ask is answered once", async ({ mount, page }) => {
+  using replies = finiteReplies("den-choices-pending", [
+    step([{ name: BUDDY_ASK_TOOL, args: { question: QUESTION, choices: [{ label: ONE }, { label: SEVERAL, recommended: true }] } }]),
+  ]);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await hatchedUser(root, "member");
+  const session = await caller.buddy.startSession({ name: "dice" });
+  await runBuild(root, (await caller.buddy.send({ sessionId: session.id, text: ASK })).id);
+  const held = holdCorpusProcedure(caller, "buddy.send");
+  await serveDenDoors(
+    page,
+    caller,
+    DEN_PROCEDURES.filter((path) => path !== "buddy.send"),
+    held.routes,
+  );
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  const choices = page.getByRole("group", { name: DEN_CHOICES_NAME, exact: true });
+  const one = choices.getByRole("button", { name: denChoiceName(ONE, false), exact: true });
+  const several = choices.getByRole("button", { name: denChoiceName(SEVERAL, true), exact: true });
+  await expect(one).toBeEnabled();
+
+  await several.click();
+  await held.requested;
+
+  await expect(one).toBeDisabled();
+  await expect(several).toBeDisabled();
+  held.release();
+  await expect(choices).toHaveCount(0);
+  const queued = (await caller.workloads.list({ kind: "buddy-build" })).filter((row) => row.status === "queued");
+  expect(queued).toMatchObject([{ params: { sessionId: session.id, text: SEVERAL } }]);
 });

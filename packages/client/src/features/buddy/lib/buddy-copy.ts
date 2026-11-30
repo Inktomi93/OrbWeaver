@@ -81,6 +81,8 @@ export const DEN_CHAT_SEND_NAME = "Send to your familiar in chat";
 export const DEN_CHAT_NOTE = "Chat has no workspace: your familiar builds nothing here, and nothing it drafts changes anything until you apply it.";
 export const DEN_CHAT_DRAFTS_HEADING = "Drafts waiting for you";
 export const DEN_CHAT_DRAFTS_ISSUES_HEADING = "What it could not include";
+/** What the drafts read names when they cannot load. */
+export const DEN_DRAFTS_NAME = "the changes your familiar drafted";
 export const DEN_CHAT_FAILED = "Your familiar couldn't answer that.";
 export const DEN_APPLY_FAILED = "Couldn't apply that change.";
 export const DEN_DISCARD_FAILED = "Couldn't turn that draft down.";

@@ -7,6 +7,7 @@
 // own label, the rule's trigger and arm phrases) and shows the value it replaces beside the value it would hold.
 
 import type { BuddyProposalKind } from "@orb/contracts/buddy";
+import type { UserSettings } from "@orb/contracts/settings";
 import type { CatalogGroup } from "@orb/contracts/settings-catalog";
 import { CONFIG_CATALOG, catalogLeavesOf } from "@orb/contracts/settings-catalog";
 import type { JsonValue } from "@orb/kit/json";
@@ -16,9 +17,12 @@ import type { CompareBlock } from "@orb/ui/compare-blocks";
 import { CompareBlocks } from "@orb/ui/compare-blocks";
 import { Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
+import { useQuery } from "@tanstack/react-query";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
+import { use } from "react";
 import type { Trpc } from "#data";
+import { useTRPC } from "#data";
 import {
   BUDDY_CARD_APPLY,
   BUDDY_CARD_INSTANCE_NOTE,
@@ -33,6 +37,8 @@ import {
   ruleGloss,
   ruleScopeLabel,
 } from "#lib";
+import type { ConfigSectionContribution } from "#state";
+import { configSectionRegistryContext } from "#state";
 
 /** One proposed change as the server renders it for review: a chat-area draft and a session's proposal item share it. */
 export type BuddyProposalCardData = inferOutput<Trpc["buddy"]["reviewDrafts"]>["drafts"][number];
@@ -66,14 +72,51 @@ function appSettingLabel(key: string): string {
   return catalogLabel(undefined, key);
 }
 
-function valueText(value: JsonValue): string {
+// The theme setting stores a theme's id, and the themes it can name are the user's own rows, so the catalog cannot hold their names.
+const THEME_KEY = "selectedThemeId" satisfies keyof UserSettings["theme"];
+
+type OptionTable = NonNullable<ConfigSectionContribution["nav"]["settings"]>[number]["options"];
+
+function valueText(value: JsonValue, options?: OptionTable): string {
   if (typeof value === "boolean") {
     return value ? BUDDY_CARD_VALUE_WORD.on : BUDDY_CARD_VALUE_WORD.off;
   }
   if (value === null) {
     return BUDDY_CARD_VALUE_WORD.unset;
   }
-  return typeof value === "string" ? value : JSON.stringify(value);
+  return typeof value === "string" ? (options?.find((option) => option.value === value)?.label ?? value) : JSON.stringify(value);
+}
+
+/** What a change's value reads as: the word the setting's own control shows for it (the option table the settings page
+ *  hands that control), the theme's name for the theme setting, and else the value itself. */
+interface ValueWords {
+  readonly ofSetting: (change: { readonly section: string; readonly key: string }, value: JsonValue) => string;
+  readonly ofInstanceSetting: (key: string, value: JsonValue) => string;
+}
+
+function useValueWords(card: BuddyProposalCardData): ValueWords {
+  const registry = use(configSectionRegistryContext.Context);
+  const trpc = useTRPC();
+  const namesTheme = card.kind === "settings" && card.view.some((change) => change.key === THEME_KEY);
+  const { data: themes } = useQuery({ ...trpc.settings.listThemes.queryOptions(), enabled: namesTheme });
+  const leaves = (registry?.list() ?? []).flatMap((contribution) => contribution.nav.settings?.map((leaf) => ({ contribution, leaf })) ?? []);
+  return {
+    ofSetting: (change, value): string => {
+      if (change.key === THEME_KEY && (typeof value === "string" || value === null)) {
+        const theme = value === null ? themes?.find((row) => row.isDefault) : themes?.find((row) => row.id === value);
+        if (theme !== undefined) {
+          return theme.name;
+        }
+      }
+      const found = catalogLeavesOf(CONFIG_CATALOG, change)[0];
+      const own =
+        found === undefined
+          ? undefined
+          : leaves.find(({ contribution, leaf }) => contribution.anchor === found.group && contribution.nav.id === found.sub && leaf.id === found.setting);
+      return valueText(value, own?.leaf.options);
+    },
+    ofInstanceSetting: (key, value): string => valueText(value, leaves.find(({ leaf }) => leaf.appKey === key)?.leaf.options),
+  };
 }
 
 interface Body {
@@ -84,7 +127,7 @@ interface Body {
   readonly notes: readonly string[];
 }
 
-const BODIES: { readonly [K in BuddyProposalKind]: (card: CardOf<K>) => Body } = {
+const BODIES: { readonly [K in BuddyProposalKind]: (card: CardOf<K>, words: ValueWords) => Body } = {
   rule: ({ view }) => {
     const title = view.name;
     return {
@@ -99,9 +142,13 @@ const BODIES: { readonly [K in BuddyProposalKind]: (card: CardOf<K>) => Body } =
       notes: [],
     };
   },
-  settings: ({ view }) => {
+  settings: ({ view }, words) => {
     const blocks = view.map(
-      (change): CompareBlock => ({ label: userSettingLabel(change.section, change.key), before: valueText(change.before), after: valueText(change.after) }),
+      (change): CompareBlock => ({
+        label: userSettingLabel(change.section, change.key),
+        before: words.ofSetting(change, change.before),
+        after: words.ofSetting(change, change.after),
+      }),
     );
     return { title: blocks.map((block) => block.label).join(", "), blocks, notes: [] };
   },
@@ -114,30 +161,34 @@ const BODIES: { readonly [K in BuddyProposalKind]: (card: CardOf<K>) => Body } =
       notes: [...(endpoint === null ? [] : [buddyCardEndpointLine(endpoint)]), BUDDY_CARD_KEY_NOTE[keyNeed]],
     };
   },
-  instanceSettings: ({ view }) => {
+  instanceSettings: ({ view }, words) => {
     const blocks = view.map(
-      (change): CompareBlock => ({ label: appSettingLabel(change.key), before: valueText(change.before), after: valueText(change.after) }),
+      (change): CompareBlock => ({
+        label: appSettingLabel(change.key),
+        before: words.ofInstanceSetting(change.key, change.before),
+        after: words.ofInstanceSetting(change.key, change.after),
+      }),
     );
     return { title: blocks.map((block) => block.label).join(", "), blocks, notes: [BUDDY_CARD_INSTANCE_NOTE] };
   },
 };
 
-function bodyOf<K extends BuddyProposalKind>(card: CardOf<K>): Body {
-  return BODIES[card.kind](card);
+function bodyOf<K extends BuddyProposalKind>(card: CardOf<K>, words: ValueWords): Body {
+  return BODIES[card.kind](card, words);
 }
 
 export interface BuddyProposalCardProps {
   readonly card: BuddyProposalCardData;
   readonly onApply: () => void;
-  /** Absent where the card has no door to turn it down. */
-  readonly onReject?: () => void;
+  readonly onReject: () => void;
   readonly applying: boolean;
-  readonly rejecting?: boolean;
+  readonly rejecting: boolean;
 }
 
 /** One proposal card: its kind, the change in the host's words, and the user's two answers. */
-export function BuddyProposalCard({ card, onApply, onReject, applying, rejecting = false }: BuddyProposalCardProps): ReactElement {
-  const { title, blocks, notes } = bodyOf(card);
+export function BuddyProposalCard({ card, onApply, onReject, applying, rejecting }: BuddyProposalCardProps): ReactElement {
+  const words = useValueWords(card);
+  const { title, blocks, notes } = bodyOf(card, words);
   return (
     <Card role="group" aria-label={title} frame="soft" variant="soft" tone="primary" data-slot="buddy-proposal-card" data-kind={card.kind}>
       <Stack gap="row">
@@ -152,11 +203,9 @@ export function BuddyProposalCard({ card, onApply, onReject, applying, rejecting
           <Button aria-label={buddyCardApplyName(title)} loading={applying} disabled={rejecting} onClick={onApply}>
             {BUDDY_CARD_APPLY}
           </Button>
-          {onReject === undefined ? null : (
-            <Button aria-label={buddyCardRejectName(title)} variant="outline" loading={rejecting} disabled={applying} onClick={onReject}>
-              {BUDDY_CARD_REJECT}
-            </Button>
-          )}
+          <Button aria-label={buddyCardRejectName(title)} variant="outline" loading={rejecting} disabled={applying} onClick={onReject}>
+            {BUDDY_CARD_REJECT}
+          </Button>
         </Row>
       </Stack>
     </Card>

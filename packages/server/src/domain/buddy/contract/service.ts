@@ -62,6 +62,7 @@ import type {
   BuddySessionParams,
   DeleteBuddyParams,
   DiscardBuddyDraftsParams,
+  DiscardBuddyProposalsParams,
   DrawBuddyPetParams,
   ForkBuddyPluginParams,
   HatchBuddyParams,
@@ -354,6 +355,13 @@ export interface BuddyService {
    *  digest moved, and `approvalRefused` when its kind's grant is gone or its file no longer parses, before any item
    *  applies. */
   readonly applyProposals: (params: ApplyBuddyProposalsParams) => Promise<BuddyApplied>;
+  /** Turn down the named proposal files of a reviewed session: each must still sit in the head with its pinned digest,
+   *  as for {@link BuddyService.applyProposals}, and nothing applies. The files leave the session in a snapshot the
+   *  caller authors, so the buddy's next turn finds them gone. Needs no kind grant, since nothing is changed on the
+   *  caller's behalf.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.approvalStale` for an item the pin does not name or whose
+   *  digest moved, and `approvalRefused` for the session's plugin, which is installed or left, never turned down. */
+  readonly discardProposals: (params: DiscardBuddyProposalsParams) => Promise<void>;
   /** Host op for a chat-area tool: store one draft only when its kind's grant holds and its kind's parse admits it.
    *  Never a user door; a refusal comes back as data for the tool to show the buddy. */
   readonly writeDraft: (params: WriteBuddyDraftParams) => Promise<WrittenBuddyDraft>;
