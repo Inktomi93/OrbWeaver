@@ -12,8 +12,23 @@
 //
 // buddy_settings — the buddy settings its user sets (D366). An absent row is every default: the context size is then
 // the assigned model's window. Keyed on the agent principal, so a user who never hatched has no row to find (D362).
+//
+// buddy_reactions — the lines the buddy said about host events, kept up to the history cap. The key is the event's own
+// host id, so one event reacts once. The newest row's `at` is the user's cooldown clock. A line is never read back into
+// a prompt. Deleting the agent row deletes them.
 
-import { BUDDY_MOODS, BUDDY_NAME_MAX, BUDDY_OWN_PET_PACK, BUDDY_PET_PACK_IDS, BUDDY_STAT_MAX, BUDDY_STATS, BUDDY_TEMPERAMENTS } from "@orb/contracts/buddy";
+import {
+  BUDDY_EVENTS,
+  BUDDY_MOODS,
+  BUDDY_NAME_MAX,
+  BUDDY_OWN_PET_PACK,
+  BUDDY_PET_PACK_IDS,
+  BUDDY_REACTION_LINE_MAX,
+  BUDDY_REACTION_SOURCES,
+  BUDDY_STAT_MAX,
+  BUDDY_STATS,
+  BUDDY_TEMPERAMENTS,
+} from "@orb/contracts/buddy";
 import { AGENT_ACTIONS } from "@orb/contracts/identity";
 import type { AssetId, UserId } from "@orb/kit/ids";
 import { sql } from "drizzle-orm";
@@ -94,6 +109,29 @@ export const buddies = sqliteTable(
     check("buddies_name_check", sql.raw(`length(name) <= ${String(BUDDY_NAME_MAX)}`)),
     check("buddies_stats_check", sql.raw(STATS_CHECK)),
     check("buddies_bond_xp_check", sql`${t.bondXp} >= 0`),
+  ],
+);
+
+export const buddyReactions = sqliteTable(
+  "buddy_reactions",
+  {
+    agentUserId: nulFreeText("agent_user_id")
+      .$type<UserId>()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The event's host id (a workload, a memory, a snapshot, a chat turn), unique per buddy. */
+    eventKey: nulFreeText("event_key").notNull(),
+    event: text("event", { enum: BUDDY_EVENTS }).notNull(),
+    line: nulFreeText("line").notNull(),
+    source: text("source", { enum: BUDDY_REACTION_SOURCES }).notNull(),
+    at: stampColumn("at"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.agentUserId, t.eventKey] }),
+    index("buddy_reactions_agent_at_idx").on(t.agentUserId, t.at),
+    check("buddy_reactions_event_check", sql.raw(`event in (${checkList(BUDDY_EVENTS)})`)),
+    check("buddy_reactions_source_check", sql.raw(`source in (${checkList(BUDDY_REACTION_SOURCES)})`)),
+    check("buddy_reactions_line_check", sql.raw(`length(line) between 1 and ${String(BUDDY_REACTION_LINE_MAX)}`)),
   ],
 );
 

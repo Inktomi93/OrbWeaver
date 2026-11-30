@@ -788,7 +788,7 @@ export const BUDDY_TEMPERAMENT_STATS = {
 
 // The host events the companion grows by. Each comes from the host's own records (a send, a build's end, an install),
 // never from model text.
-const BUDDY_EVENTS = ["talk", "fed", "build-started", "landed", "failed", "limit-warning", "capped", "plugin-approved", "memory-kept"] as const;
+export const BUDDY_EVENTS = ["talk", "fed", "build-started", "landed", "failed", "limit-warning", "capped", "plugin-approved", "memory-kept"] as const;
 export type BuddyEvent = (typeof BUDDY_EVENTS)[number];
 
 /** What each host event does: the mood it sets, the stat it grows by one (or none) and the bond experience it adds. */
@@ -803,6 +803,31 @@ export const BUDDY_EVENT_DEFS = {
   "plugin-approved": { mood: "excited", stat: "lore", xp: 10 },
   "memory-kept": { mood: "content", stat: "warmth", xp: 3 },
 } as const satisfies Record<BuddyEvent, { readonly mood: BuddyMood; readonly stat: BuddyStat | null; readonly xp: number }>;
+
+/** Where a reaction line came from: a host pool, or the buddy's own model writing in its voice. */
+export const BUDDY_REACTION_SOURCES = ["pool", "model"] as const;
+export type BuddyReactionSource = (typeof BUDDY_REACTION_SOURCES)[number];
+
+/** The longest reaction line the Den shows: one short sentence for the bubble. */
+export const BUDDY_REACTION_LINE_MAX = 160;
+
+/** How many reactions the buddy keeps; the oldest beyond this go. */
+export const BUDDY_REACTION_HISTORY_MAX = 30;
+
+/** One line the buddy said about a host event. The line is host data or cleaned model output, never an instruction. */
+export interface BuddyReactionView {
+  readonly event: BuddyEvent;
+  readonly line: string;
+  readonly source: BuddyReactionSource;
+  readonly at: number;
+}
+
+const reactionViewSchema = z.strictObject({
+  event: z.enum(BUDDY_EVENTS),
+  line: z.string(),
+  source: z.enum(BUDDY_REACTION_SOURCES),
+  at: z.int(),
+}) satisfies z.ZodType<BuddyReactionView>;
 
 /** How a build ended, as the companion remembers it: the loop's own ends, a thrown build and a cancel.
  *  `provider-failed` is the model provider failing the build (unreachable, overloaded, refusing the connection's
@@ -856,6 +881,10 @@ export interface BuddyCompanionView {
   readonly memoryOn: boolean;
   /** The build waiting at its limit, or `null`. */
   readonly stopped: BuddyLimitStop | null;
+  /** The newest reaction while the mood it came with still shows, else `null`: the line the Den's bubble says. */
+  readonly reaction: BuddyReactionView | null;
+  /** The kept reactions, newest first. */
+  readonly reactions: readonly BuddyReactionView[];
 }
 
 const statsSchema = z.strictObject({
@@ -879,6 +908,8 @@ export const buddyCompanionViewSchema = z.strictObject({
   bond: z.strictObject({ xp: z.int(), tier: z.enum(BUDDY_BOND_TIERS), nextTierXp: z.int().nullable() }),
   memoryOn: z.boolean(),
   stopped: limitStopSchema.nullable(),
+  reaction: reactionViewSchema.nullable(),
+  reactions: z.array(reactionViewSchema).readonly(),
 }) satisfies z.ZodType<BuddyCompanionView>;
 
 /** What happened while the user was away: the builds that ended since their last visit and the proposals waiting. */
