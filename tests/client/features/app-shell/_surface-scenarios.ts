@@ -7,7 +7,7 @@ import { nameShape } from "@orb/testkit/iso";
 import type { Page } from "@playwright/test";
 import { YOU_SHEET_ACCOUNT_NAME } from "#client/features/app-shell/lib/app-shell-names.ts";
 import { OWNER_RULE_RATE_FIELD_NAME, OWNER_RULES_INTRO } from "#client/features/automation/lib/automation-names.ts";
-import { DEN_HATCH_ACTION, DEN_HATCH_TITLE } from "#client/features/buddy/lib/buddy-copy.ts";
+import { BUDDY_ON_LABEL, DEN_HATCH_ACTION, DEN_HATCH_TITLE } from "#client/features/buddy/lib/buddy-copy.ts";
 import { CHARACTER_LANDING_RESUME_TITLE, CHARACTER_LIBRARY_NAME } from "#client/features/character/lib/character-names.ts";
 import { APPEARANCE_MESSAGE_STYLE_SUBCATEGORY } from "#client/features/chat/lib/appearance-message-style-model.ts";
 import { CHAT_MESSAGE_HANDLING_SUBCATEGORY } from "#client/features/chat/lib/chat-behavior-message-handling-model.ts";
@@ -136,6 +136,7 @@ const GROUP_WITNESSES = {
     page.locator('[data-collection="rosterPreset"][data-slot="config-collection-landing"] [data-slot="list-row-body"]').first(),
   ],
   plugins: (page): Witnesses => [page.getByRole("group", { name: nameShape(pluginCardLabel) }).first()],
+  buddy: (page): Witnesses => [page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true })],
 } satisfies Record<ConfigGroupId, (page: Page) => Witnesses>;
 
 const MODAL_SCENARIOS = {

@@ -30,7 +30,7 @@ import {
   DEN_RAIL_NAMES,
   DEN_RAIL_STATE_PREFIX,
   DEN_SEND_NAME,
-  DEN_VIEW_LABEL,
+  DEN_VIEW_WORDS,
   denReviewProposalName,
   HATCH_MODEL_LABEL,
   HATCH_PROMPT_HATCH,
@@ -202,7 +202,7 @@ test("a build that spends its limit stops, the Den says so, and raising the limi
   const transcriptBefore = (await trpc.buddy.transcript.query({ sessionId: session.id })).length;
 
   const den = await openDen(page);
-  await den.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true }).click();
+  await den.getByRole("radio", { name: DEN_VIEW_WORDS.changes, exact: true }).click();
   await expect(den.getByText(BUILD_STATE_WORDS.capped, { exact: true })).toBeVisible({ timeout: WAIT_SURFACE_MS });
   // The status says the stop and, when the build weighed one, the estimate, exactly as the Workshop composes it.
   const stoppedEstimate = (await latestBuddyBuild(session.id))?.result?.limitEstimate ?? null;

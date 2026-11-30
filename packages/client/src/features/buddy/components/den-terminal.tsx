@@ -1,11 +1,22 @@
 // The Den's terminal frame, shared by the console and the chat with the familiar: the log fills the pane and scrolls inside
 // it, and the writing region (choices, chips, the prompt and its notes) sits pinned at the foot. The page never grows with
-// the log, and the pane's own surface is the one frame: no card holds the log or the prompt.
+// the log, and the pane's own surface is the one frame: no card holds the log or the prompt. The familiar's prose in
+// either log goes through the house markdown renderer, which folds a code block it draws as the log folds output.
 
 import { RoomPane, RoomPaneBody, RoomPaneThread, Stack } from "@orb/ui/layout";
+import { Markdown } from "@orb/ui/markdown";
 import type { ReactElement, ReactNode } from "react";
 import { useRef } from "react";
 import { useFocusOnMount } from "#lib";
+
+/** How a Den log draws the familiar's prose: untrusted, since the text is its model's. */
+export function DenProse({ text }: { readonly text: string }): ReactElement {
+  return (
+    <Markdown trust="untrusted" mode="static" foldCode={true}>
+      {text}
+    </Markdown>
+  );
+}
 
 export interface DenTerminalProps {
   /** The terminal's name, which is the content pane's group name. */

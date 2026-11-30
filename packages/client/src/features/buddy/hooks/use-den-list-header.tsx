@@ -1,12 +1,14 @@
-// The Den's LIST band: its title, how many sessions there are, and the two ways to a new session, starting one and
-// forking a plugin. Before the hatch, and while the familiar is off, the band carries no actions: the list teaches.
+// The Den's LIST band, on the band anatomy Chats set: its title, how many sessions there are, a primary New that starts
+// a session, and Fork beside it as a ghost icon, a second way to a new session. Before the hatch, and while the familiar
+// is off, the band carries no actions: the list teaches.
 
-import { GlyphButton } from "@orb/ui/glyph-button";
+import { Button } from "@orb/ui/button";
 import { GitFork, Icon, Plus } from "@orb/ui/icons";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "@orb/ui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { useInvalidation, useTRPC } from "#data";
 import type { ListPaneHeaderView } from "#lib";
-import { rethrowUnlessTrpcFailure } from "#lib";
+import { BAND_NEW_LABEL, rethrowUnlessTrpcFailure } from "#lib";
 import { selectBuddySession } from "#state";
 import { DenFork } from "../components/den-fork.tsx";
 import { DEN_LIST_NAME, DEN_NEW_SESSION_ACTION, newSessionName } from "../lib/buddy-copy.ts";
@@ -29,31 +31,41 @@ export function useDenListHeader(): ListPaneHeaderView {
   if (sessions.data === undefined) {
     return { title: DEN_LIST_NAME };
   }
+  const newSession = { id: "den-start", label: DEN_NEW_SESSION_ACTION, icon: Plus, onSelect: startSession };
   return {
     title: DEN_LIST_NAME,
     count: sessions.data.length,
     actions: [
       {
-        id: "den-start",
-        inline: (
-          <GlyphButton aria-label={DEN_NEW_SESSION_ACTION} aria-busy={start.isPending} variant="ghost" glyph="md" onClick={startSession}>
-            <Icon icon={Plus} size="sm" />
-          </GlyphButton>
-        ),
-        menu: [{ id: "den-start", label: DEN_NEW_SESSION_ACTION, icon: Plus, onSelect: startSession }],
-      },
-      {
         id: "den-fork",
         inline: (
-          <DenFork
-            trigger={
-              <GlyphButton aria-label={DEN_FORK_ACTION} variant="ghost" glyph="md">
-                <Icon icon={GitFork} size="sm" />
-              </GlyphButton>
-            }
-          />
+          <Tooltip>
+            <DenFork
+              trigger={
+                <TooltipTrigger
+                  render={
+                    <Button aria-label={DEN_FORK_ACTION} variant="ghost" size="sm" square={true}>
+                      <Icon icon={GitFork} size="sm" />
+                    </Button>
+                  }
+                />
+              }
+            />
+            <TooltipPopup side="bottom">{DEN_FORK_ACTION}</TooltipPopup>
+          </Tooltip>
         ),
         menu: [{ id: "den-fork", label: DEN_FORK_ACTION, icon: GitFork, onSelect: (): void => denForkRequests.request() }],
+      },
+      {
+        id: "den-start",
+        inline: (
+          <Button loading={start.isPending} onClick={startSession} size="sm">
+            <Icon icon={Plus} size="sm" />
+            {BAND_NEW_LABEL}
+          </Button>
+        ),
+        menu: [newSession],
+        compact: newSession,
       },
     ],
   };

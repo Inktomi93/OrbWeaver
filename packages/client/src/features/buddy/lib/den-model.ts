@@ -46,6 +46,7 @@ import {
   BUDDY_YOU,
   BUILD_STATE_WORDS,
   DEN_BOND_TIER_WORDS,
+  DEN_BUILD_FAILED_DETAIL_HINT,
   DEN_BUILD_FAILED_LINE,
   DEN_CHECK_PASSED_LINE,
   DEN_CHECK_SOURCE,
@@ -148,7 +149,7 @@ function spokenLine(entry: BuddyTranscriptEntry): LogLine[] {
     case "user":
       return [{ text: entry.text, speaker: YOU }];
     case "assistant":
-      return entry.text === "" ? [] : [{ text: entry.text, speaker: BUDDY }];
+      return entry.text === "" ? [] : [{ text: entry.text, speaker: BUDDY, prose: true }];
     case "compaction":
       return [{ text: DEN_COMPACTED_LINE, speaker: HOST, source: DEN_COMPACTION_SOURCE, level: "info" }];
     case "tool": {
@@ -191,11 +192,12 @@ function endingLines({ state, failedCheck, limitEstimate, error }: DenEnding): L
     case "provider-failed":
       return [{ text: WORKSHOP_UNREACHABLE_LINE, speaker: HOST, level: "warn" }];
     case "failed":
+      // The server's own reason names hosts, models and codes: it waits under Details in Changes.
       return error === null
         ? [{ text: DEN_BUILD_FAILED_LINE, speaker: HOST, level: "error" }]
         : [
             { text: DEN_BUILD_FAILED_LINE, speaker: HOST, level: "error" },
-            { text: error, speaker: HOST, level: "error" },
+            { text: DEN_BUILD_FAILED_DETAIL_HINT, speaker: HOST, level: "error" },
           ];
     case "idle":
     case "queued":
@@ -445,7 +447,6 @@ export const DEN_CARE_POSES = {
   "fed-favourite": ["eating", "cheering"],
   played: ["running", "cheering"],
 } as const satisfies Record<Extract<BuddyEvent, "fed" | "fed-favourite" | "played">, readonly BuddyPose[]>;
-export type { DenCareKind } from "#state";
 
 /** How long each care or quirk pose plays before the next, or before the pet returns to its own pose. A wander step
  *  glides for the `--motion-glide` token's span, so the two keep the same pace. */

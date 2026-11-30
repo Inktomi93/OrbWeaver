@@ -5,34 +5,34 @@
 // @subject packages/client/src/features/buddy/components/den-room.tsx
 // @subject packages/ui/src/primitives/pixel-scene/pixel-scene.tsx
 
-import { BUDDY_STAT_ROOM, BUDDY_STATS } from "@orb/contracts/buddy";
+import { BUDDY_PET_PACKS, BUDDY_STAT_ROOM, BUDDY_STATS } from "@orb/contracts/buddy";
 import { BUDDY_DEN_ROOMS } from "@orb/contracts/settings";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { DARK_CUSTOM_THEME, LIGHT_TONE_THEME } from "@orb/testkit/iso";
+import { DARK_CUSTOM_THEME, LIGHT_TONE_THEME, present } from "@orb/testkit/iso";
 import { PIXEL_SCENE_DEPTHS } from "@orb/ui/pixel-scene";
 import { TOKENS } from "@orb/ui/tokens";
 import type { Locator, Page, TestInfo } from "@playwright/test";
-import { DEN_DEFAULT_PET_NAME, DEN_FEED_ACTION, DEN_PLAY_ACTION, DEN_ROOM_LABEL, DEN_VIEW_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_DEFAULT_PET_NAME, DEN_FEED_ACTION, DEN_OPEN_SETTINGS, DEN_PLAY_ACTION, DEN_ROOM_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
 import { DEN_STAGE, denRoomSlots } from "#client/features/buddy/lib/den-rooms.ts";
-import type { Caller } from "./_buddy-world.ts";
-import { buddyHarness, DEN_PROCEDURES, giveTreat, hatchedUser, serveDenDoors } from "./_buddy-world.ts";
-import type { DenStory } from "./_den-stories.tsx";
+import type { Caller, CorpusPlayback } from "./_buddy-world.ts";
+import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, giveTreat, hatchedUser, serveDenDoors, showFamiliarPane } from "./_buddy-world.ts";
+import type { DenStory } from "./_shell-stories.tsx";
 
-const STORY = "tests/client/features/buddy/_den-stories/DenStory";
-const DESKTOP = 960;
+const STORY = "tests/client/features/buddy/_shell-stories/DenStory";
+const DESKTOP = 1280;
 const PHONES = [360, 390] as const;
 const MEDIA = { colorScheme: "dark", contrast: "no-preference", forcedColors: "none", reducedMotion: "reduce" } as const;
 const ROOM_FIELD = CONFIG_CATALOG.buddy.den.settings.room.label;
 
-// A hatched member with one session, so the Den draws its perch. The hatch's default temperament makes focus the top stat.
-async function denWithSession(page: Page): Promise<{ readonly caller: Caller } & AsyncDisposable> {
-  const root = await buddyHarness(() => {
+// A hatched member with one session, so the Den draws its band. The hatch's default temperament makes focus the top stat.
+async function denWithSession(page: Page, corpus: CorpusPlayback): Promise<{ readonly caller: Caller } & AsyncDisposable> {
+  const root = await buddyCorpusHarness(() => {
     throw new Error("the room never calls the model");
   });
-  const caller = await hatchedUser(root, "member");
+  const caller = await hatchedUser(root, "instanceOwner");
   await caller.buddy.startSession({ name: "Room" });
-  await serveDenDoors(page, caller, [...DEN_PROCEDURES, "buddy.feed", "buddy.play"]);
+  await serveDenDoors({ page, corpus }, caller, [...DEN_PROCEDURES, "buddy.feed", "buddy.play"]);
   return {
     caller,
     [Symbol.asyncDispose]: async (): Promise<void> => {
@@ -41,7 +41,7 @@ async function denWithSession(page: Page): Promise<{ readonly caller: Caller } &
   };
 }
 
-const scene = (page: Page): Locator => page.locator('[data-slot="den-perch"] [data-slot="pixel-scene"]');
+const scene = (page: Page): Locator => page.locator('[data-slot="den-band"] [data-slot="pixel-scene"]');
 // The wall is the back layer's first surface: its figure names the room.
 const wall = (page: Page): Locator => scene(page).locator('[data-slot="pixel-scene-layer"][data-depth="back"] > [data-slot="pixel-scene-slot"]').first();
 const wallOf = (room: (typeof BUDDY_DEN_ROOMS)[number]): string => {
@@ -59,10 +59,11 @@ async function shoot(page: Page, testInfo: TestInfo, name: string): Promise<void
 
 test.use({ viewport: { width: 1100, height: 1400 } });
 
-test("the layers stack in depth order and the familiar paints over the rug it stands on", async ({ mount, page }) => {
+test("the layers stack in depth order and the familiar paints over the rug it stands on", async ({ corpus, mount, page }) => {
   await page.emulateMedia(MEDIA);
-  await using _den = await denWithSession(page);
-  await mount<typeof DenStory>(STORY, { width: DESKTOP });
+  await using _den = await denWithSession(page, corpus);
+  await denViewport(page, DESKTOP);
+  await mount<typeof DenStory>(STORY, {});
   await expect(scene(page)).toBeVisible();
   // Each layer is its own stacking context, drawn in depth order, so document order is paint order.
   const order = await scene(page)
@@ -82,10 +83,12 @@ test("the layers stack in depth order and the familiar paints over the rug it st
 });
 
 for (const width of [...PHONES, DESKTOP]) {
-  test(`at ${String(width)}px every art pixel is whole, the stage fits, and no prop touches the familiar's slot`, async ({ mount, page }, testInfo) => {
+  test(`at ${String(width)}px every art pixel is whole, the stage fits, and no prop touches the familiar's slot`, async ({ corpus, mount, page }, testInfo) => {
     await page.emulateMedia(MEDIA);
-    await using _den = await denWithSession(page);
-    await mount<typeof DenStory>(STORY, { width });
+    await using _den = await denWithSession(page, corpus);
+    await denViewport(page, width);
+    await mount<typeof DenStory>(STORY, {});
+    await showFamiliarPane(page);
     await expect(scene(page)).toBeVisible();
     const geometry = await scene(page).evaluate((root, stage) => {
       const window = root.querySelector('[data-slot="pixel-scene-window"]');
@@ -117,16 +120,16 @@ for (const width of [...PHONES, DESKTOP]) {
       (box) => box.x < familiar.x + familiar.width && familiar.x < box.x + box.width && box.y < familiar.y + familiar.height && familiar.y < box.y + box.height,
     );
     expect(touching).toEqual([]);
-    // Nothing in the Den spills sideways out of its pane.
-    const overflow = await page.locator('[data-slot="den-subject"]').evaluate((host) => host.scrollWidth - host.clientWidth);
+    // Nothing in the familiar's band spills sideways out of its pane.
+    const overflow = await page.locator('[data-slot="den-band"]').evaluate((host) => host.scrollWidth - host.clientWidth);
     expect(overflow).toBe(0);
     await shoot(page, testInfo, `bounds-${String(width)}`);
   });
 }
 
-test("the room takes the active theme's colors: a seed palette and a custom theme each recolor its wall", async ({ mount, page }, testInfo) => {
+test("the room takes the active theme's colors: a seed palette and a custom theme each recolor its wall", async ({ corpus, mount, page }, testInfo) => {
   await page.emulateMedia(MEDIA);
-  await using _den = await denWithSession(page);
+  await using _den = await denWithSession(page, corpus);
   const colors = (): Promise<{ wall: string; floor: string }> =>
     scene(page).evaluate((root) => {
       const slots = root.querySelectorAll('[data-slot="pixel-scene-layer"][data-depth="back"] > [data-slot="pixel-scene-slot"]');
@@ -139,7 +142,8 @@ test("the room takes the active theme's colors: a seed palette and a custom them
       };
       return { wall: color(0), floor: color(2) };
     });
-  await mount<typeof DenStory>(STORY, { width: DESKTOP });
+  await denViewport(page, DESKTOP);
+  await mount<typeof DenStory>(STORY, {});
   await expect(scene(page)).toBeVisible();
   const hearth = await colors();
   await shoot(page, testInfo, "theme-hearth");
@@ -156,17 +160,19 @@ test("the room takes the active theme's colors: a seed palette and a custom them
     ["custom-dark", DARK_CUSTOM_THEME],
     ["custom-light", LIGHT_TONE_THEME],
   ] as const) {
-    await mount<typeof DenStory>(STORY, { width: DESKTOP, tokens });
+    await denViewport(page, DESKTOP);
+    await mount<typeof DenStory>(STORY, { tokens });
     await expect(scene(page)).toBeVisible();
     expect((await colors()).wall).not.toBe(hearth.wall);
     await shoot(page, testInfo, `theme-${name}`);
   }
 });
 
-test("the rug's figure paints in the theme's own hue in the perch, outside any tone scope", async ({ mount, page }) => {
+test("the rug's figure paints in the theme's own hue in the perch, outside any tone scope", async ({ corpus, mount, page }) => {
   await page.emulateMedia(MEDIA);
-  await using _den = await denWithSession(page);
-  await mount<typeof DenStory>(STORY, { width: DESKTOP });
+  await using _den = await denWithSession(page, corpus);
+  await denViewport(page, DESKTOP);
+  await mount<typeof DenStory>(STORY, {});
   const rug = scene(page).locator('[data-slot="pixel-scene-layer"][data-depth="floor"] > [data-slot="pixel-scene-slot"][data-weight="strong"]').first();
   await expect(rug).toBeAttached();
   // Both colors drawn to a canvas, since the computed values are oklch.
@@ -193,10 +199,11 @@ test("the rug's figure paints in the theme's own hue in the perch, outside any t
   expect(paint.figure).toBe(paint.primary);
 });
 
-test("the room follows the familiar's strongest stat as host events grow it", async ({ mount, page }) => {
+test("the room follows the familiar's strongest stat as host events grow it", async ({ corpus, mount, page }) => {
   await page.emulateMedia(MEDIA);
-  await using _den = await denWithSession(page);
-  await mount<typeof DenStory>(STORY, { width: DESKTOP });
+  await using _den = await denWithSession(page, corpus);
+  await denViewport(page, DESKTOP);
+  await mount<typeof DenStory>(STORY, {});
   // A fresh familiar of the default temperament leads with focus.
   await expect(wall(page)).toHaveAttribute("data-shape", wallOf("studio"));
   const feed = page.getByRole("button", { name: DEN_FEED_ACTION, exact: true });
@@ -208,11 +215,12 @@ test("the room follows the familiar's strongest stat as host events grow it", as
   await expect(wall(page)).toHaveAttribute("data-shape", wallOf("garden"));
 });
 
-test("playing with the familiar makes Mischief its strongest stat, and the Den follows it to the playroom", async ({ mount, page }) => {
+test("playing with the familiar makes Mischief its strongest stat, and the Den follows it to the playroom", async ({ corpus, mount, page }) => {
   await page.emulateMedia(MEDIA);
-  await using den = await denWithSession(page);
+  await using den = await denWithSession(page, corpus);
   const { stats } = await den.caller.buddy.companion();
-  await mount<typeof DenStory>(STORY, { width: DESKTOP });
+  await denViewport(page, DESKTOP);
+  await mount<typeof DenStory>(STORY, {});
   await expect(wall(page)).toHaveAttribute("data-shape", wallOf("studio"));
   const play = page.getByRole("button", { name: DEN_PLAY_ACTION, exact: true });
   // One play past the strongest other stat puts Mischief alone at the top.
@@ -224,12 +232,13 @@ test("playing with the familiar makes Mischief its strongest stat, and the Den f
   await expect(wall(page)).toHaveAttribute("data-shape", wallOf(BUDDY_STAT_ROOM.mischief));
 });
 
-test("a room picked in the familiar's settings is the one the Den draws after a reload", async ({ mount, page }) => {
+test("a room picked in the familiar's settings is the one the Den draws after a reload", async ({ corpus, mount, page }) => {
   await page.emulateMedia(MEDIA);
-  await using den = await denWithSession(page);
-  await mount<typeof DenStory>(STORY, { width: DESKTOP });
+  await using den = await denWithSession(page, corpus);
+  await denViewport(page, DESKTOP);
+  await mount<typeof DenStory>(STORY, {});
   await expect(wall(page)).toHaveAttribute("data-shape", wallOf("studio"));
-  await page.getByRole("tab", { name: DEN_VIEW_LABEL.settings, exact: true }).click();
+  await page.getByRole("button", { name: DEN_OPEN_SETTINGS, exact: true }).first().click();
   await page.getByRole("combobox", { name: ROOM_FIELD, exact: true }).click();
   await page.getByRole("option", { name: DEN_ROOM_LABEL.library, exact: true }).click();
   await expect(page.getByRole("combobox", { name: ROOM_FIELD, exact: true })).toHaveText(DEN_ROOM_LABEL.library);
@@ -237,7 +246,8 @@ test("a room picked in the familiar's settings is the one the Den draws after a 
   expect(stored.config.buddy.denRoom).toBe("library");
 
   // A fresh mount navigates the page again: nothing survives but what the server stored.
-  await mount<typeof DenStory>(STORY, { width: DESKTOP });
+  await denViewport(page, DESKTOP);
+  await mount<typeof DenStory>(STORY, {});
   await expect(wall(page)).toHaveAttribute("data-shape", wallOf("library"));
 });
 
@@ -251,18 +261,20 @@ const THEMES = [
 
 for (const room of BUDDY_DEN_ROOMS) {
   test(`the ${room} draws its own wall under every shipped theme and a light and a dark custom theme, each in its own colors`, async ({
+    corpus,
     mount,
     page,
   }, testInfo) => {
     // Ten mounts of the composed Den in one case.
     test.slow();
-    await using den = await denWithSession(page);
+    await using den = await denWithSession(page, corpus);
     await den.caller.settings.updateUserSettingsSection({ section: "buddy", patch: { denRoom: room } });
     const walls = new Set<string>();
     for (const theme of THEMES) {
       await page.emulateMedia({ ...MEDIA, colorScheme: theme.scheme });
       for (const width of [PHONES[1], DESKTOP]) {
-        await mount<typeof DenStory>(STORY, "tokens" in theme ? { width, tokens: theme.tokens } : { width });
+        await denViewport(page, width);
+        await mount<typeof DenStory>(STORY, "tokens" in theme ? { tokens: theme.tokens } : {});
         await page.evaluate((name) => {
           if (name === "hearth" || name.startsWith("custom")) {
             document.documentElement.removeAttribute("data-theme");
@@ -270,11 +282,69 @@ for (const room of BUDDY_DEN_ROOMS) {
             document.documentElement.dataset["theme"] = name;
           }
         }, theme.name);
+        await showFamiliarPane(page);
         await expect(wall(page)).toHaveAttribute("data-shape", wallOf(room));
         walls.add(await wall(page).evaluate((node) => getComputedStyle(node).backgroundColor));
         await shoot(page, testInfo, `${room}-${theme.name}-${String(width)}`);
       }
     }
     expect(walls.size).toBe(THEMES.length);
+  });
+}
+
+// The animals at the two ends of the pack's headroom, and the default between: the turkey's art all but fills its frame,
+// the newt's sits in its lower part.
+const HEADROOM_ANIMALS = ["turkey", "fox", "newt"] as const;
+// How far above the head the emote may stand, in art pixels: the familiar's tight gap, never the frame's empty rows.
+const EMOTE_GAP_MAX = 8;
+const RGBA_CHANNELS = 4;
+
+for (const creature of HEADROOM_ANIMALS) {
+  test(`the mood emote stands on the ${creature}'s head, not over its frame's empty rows`, async ({ corpus, mount, page }) => {
+    await page.emulateMedia(MEDIA);
+    await using den = await denWithSession(page, corpus);
+    await den.caller.buddy.setPet({ pet: { pack: "cozy-pixel-animals", creature } });
+    await denViewport(page, DESKTOP);
+    await mount<typeof DenStory>(STORY, {});
+    const familiar = scene(page).locator('[data-scene-slot="familiar"]');
+    const pet = familiar.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true });
+    await expect(pet).toBeVisible();
+    const sheet = present(BUDDY_PET_PACKS["cozy-pixel-animals"].creatures[creature]);
+    const rows = Object.fromEntries(Object.entries(sheet.sprite.rows).map(([pose, state]) => [pose, state.row]));
+    // The head's top is read from the sheet's own pixels: the first opaque row of the frame the pet shows.
+    const fit = await pet.evaluate(
+      async (node, { rows: poseRows, frame, channels }) => {
+        const emote = node.parentElement?.querySelector('[data-slot="sprite"]');
+        const row = poseRows[node.getAttribute("data-pose") ?? ""];
+        if (emote === null || emote === undefined || row === undefined) {
+          throw new Error("no emote, or a pose the sheet has no row for");
+        }
+        const image = new Image();
+        image.src = /url\("(.+)"\)/u.exec(getComputedStyle(node).backgroundImage)?.[1] ?? "";
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = frame;
+        canvas.height = frame;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (context === null) {
+          throw new Error("no 2d context");
+        }
+        const cell = Number(node.getAttribute("data-frame") ?? "0");
+        context.drawImage(image, cell * frame, row * frame, frame, frame, 0, 0, frame, frame);
+        const alpha = context.getImageData(0, 0, frame, frame).data;
+        const opaque = Array.from({ length: frame }, (_row, y) =>
+          Array.from({ length: frame }, (_column, x) => alpha[(y * frame + x) * channels + channels - 1] ?? 0).some((value) => value > 0),
+        );
+        const top = opaque.indexOf(true);
+        const box = node.getBoundingClientRect();
+        const artPixel = box.height / frame;
+        const head = box.top + top * artPixel;
+        return { gap: (head - emote.getBoundingClientRect().bottom) / artPixel };
+      },
+      { rows, frame: sheet.frame, channels: RGBA_CHANNELS },
+    );
+    // On the head: never into it, and no further above it than a few art pixels.
+    expect(fit.gap).toBeGreaterThanOrEqual(0);
+    expect(fit.gap).toBeLessThanOrEqual(EMOTE_GAP_MAX);
   });
 }

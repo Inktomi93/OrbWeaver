@@ -1268,7 +1268,8 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/features/chat/lib/move-neighbours.ts": "moveNeighboursAt and moveReasons: the pure edge and generating gates the move arrows read",
   },
   "tests/client/features/buddy/_shell-stories.tsx": {
-    "packages/client/src/routes/app-root.tsx": "AppRoot: the hatch prompt and the Den's rail state mount at the app root, and no door forwards a route",
+    "packages/client/src/routes/app-root.tsx":
+      "AppRoot: the hatch prompt, the Den's rail state and the Den on the shell's panes mount at the app root, and no door forwards a route",
   },
   "tests/client/features/buddy/lib/den-model.dom.test.ts": {
     "packages/client/src/features/buddy/lib/den-model.ts":

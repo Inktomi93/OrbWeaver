@@ -1,5 +1,5 @@
 // The Familiar settings group: the familiar's switches, on the app's own Settings rather than in the Den. The Den keeps
-// what the familiar is and does (its room, care, stats, memories and Workshop); every switch and limit lives here, with
+// what the familiar is and does (its room, care, stats, memories and each session's Changes); every switch and limit lives here, with
 // its section's catalog teaching. Shown once the viewer has hatched a familiar on an instance that allows one. The
 // familiar's row state (on, grants, context size, memory) is written through its own verbs, so only the room, the
 // reactions switch and the sleep timer claim user settings keys; `buddy.hatchPrompt` is the hatch prompt's own record.
@@ -18,13 +18,14 @@ import { DenReactionsSwitch } from "../components/den-reactions.tsx";
 import { DenRoomPicker } from "../components/den-room-picker.tsx";
 import { DenSleep } from "../components/den-sleep.tsx";
 import { FamiliarPersonality, FamiliarSettingSection } from "../components/familiar-setting-section.tsx";
+import { FAMILIAR_SETTINGS_GROUP_LABEL } from "./buddy-copy.ts";
 
 const hatched = (viewer: SettingsViewerView): boolean => viewer.buddyHatched;
 
 export const familiarGroup: ConfigGroupDefinition = {
   id: "buddy",
   shelf: "user",
-  label: "Familiar",
+  label: FAMILIAR_SETTINGS_GROUP_LABEL,
   icon: Bug,
   description: "Your familiar's switches: whether it runs, what it may do, what it remembers, its room and when it sleeps.",
   body: { kind: "sections" },

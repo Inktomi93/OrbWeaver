@@ -41,7 +41,7 @@ import {
 } from "../lib/buddy-copy.ts";
 import type { DenEnding } from "../lib/den-model.ts";
 import { denLines, openChoices } from "../lib/den-model.ts";
-import { DenTerminal } from "./den-terminal.tsx";
+import { DenProse, DenTerminal } from "./den-terminal.tsx";
 import { DenWorkingLoader } from "./den-working-loader.tsx";
 
 const COMMANDS = Object.keys(DEN_COMMANDS) as DenCommand[];
@@ -201,7 +201,13 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
       label={DEN_LOG_NAME}
       slot="den-console"
       lead={lead}
-      log={lines.length === 0 ? <MutedLine>{DEN_LOG_EMPTY}</MutedLine> : <LogViewer lines={lines} what={DEN_LOG_NAME} frame="none" fill={true} />}
+      log={
+        lines.length === 0 ? (
+          <MutedLine>{DEN_LOG_EMPTY}</MutedLine>
+        ) : (
+          <LogViewer lines={lines} what={DEN_LOG_NAME} frame="none" fill={true} prose={(text): ReactElement => <DenProse text={text} />} />
+        )
+      }
       writing={
         <>
           {answers}

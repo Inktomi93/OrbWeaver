@@ -1,5 +1,5 @@
 // The cards a build's rule and setting proposals wait on (D364) through the composed Den over a real root: the buddy's
-// scripted build writes its proposal files, the inbox's Review opens the Workshop, and each file is a host-rendered card
+// scripted build writes its proposal files, the list's Review opens the session's Changes, and each file is a host-rendered card
 // the user applies or turns down on its own. Applying changes the real setting or creates the rule enabled; turning one
 // down takes its file out of the session and changes nothing.
 // @subject packages/client/src/features/plugin/components/buddy-proposals-section.tsx
@@ -13,11 +13,11 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies, nonEmpty } from "@orb/testkit/iso";
 import { denReviewProposalName } from "#client/features/buddy/lib/buddy-copy.ts";
 import { BUDDY_ITEMS_HEADING } from "#client/features/plugin/lib/buddy-approval-copy.ts";
-import { buddyHarness, DEN_PROCEDURES, hatchedUser, runBuild, serveDenDoors, step } from "./_buddy-world.ts";
-import type { DenStory } from "./_den-stories.tsx";
+import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, hatchedUser, runBuild, serveDenDoors, step } from "./_buddy-world.ts";
+import type { DenStory } from "./_shell-stories.tsx";
 
-const STORY = "tests/client/features/buddy/_den-stories/DenStory";
-const WIDTH = 960;
+const STORY = "tests/client/features/buddy/_shell-stories/DenStory";
+const WIDTH = 1280;
 const SESSION = "tweaks";
 const ENTER_SENDS = CONFIG_CATALOG["chat-behavior"]["message-handling"].settings["enter-sends"].label;
 const RULE_NAME = "Count library edits";
@@ -38,18 +38,19 @@ const PROPOSAL_BUILD = [
 
 // A user whose familiar built a session that proposes a setting and a rule.
 async function userWithProposals(root: Parameters<typeof hatchedUser>[0] & Parameters<typeof runBuild>[0]): Promise<Awaited<ReturnType<typeof hatchedUser>>> {
-  const caller = await hatchedUser(root, "member");
+  const caller = await hatchedUser(root, "instanceOwner");
   const session = await caller.buddy.startSession({ name: SESSION });
   await runBuild(root, (await caller.buddy.send({ sessionId: session.id, text: "Tweak my chat and count edits." })).id);
   return caller;
 }
 
-test("a session's rule and setting proposals are cards the user applies one by one", async ({ mount, page }, testInfo) => {
+test("a session's rule and setting proposals are cards the user applies one by one", async ({ corpus, mount, page }, testInfo) => {
   using replies = finiteReplies("den-proposal-items", PROPOSAL_BUILD);
-  await using root = await buddyHarness(() => replies.take());
+  await using root = await buddyCorpusHarness(() => replies.take());
   const caller = await userWithProposals(root);
-  await serveDenDoors(page, caller, DEN_PROCEDURES);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDenDoors({ page, corpus }, caller, DEN_PROCEDURES);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
   await page.getByRole("button", { name: denReviewProposalName(SESSION), exact: true }).click();
   await expect(page.getByText(BUDDY_ITEMS_HEADING, { exact: true })).toBeVisible();
@@ -75,13 +76,14 @@ test("a session's rule and setting proposals are cards the user applies one by o
     .toEqual([{ name: RULE_NAME, enabled: true }]);
 });
 
-test("turning a session's proposal down takes its file out and changes nothing, and the other card still applies", async ({ mount, page }) => {
+test("turning a session's proposal down takes its file out and changes nothing, and the other card still applies", async ({ corpus, mount, page }) => {
   using replies = finiteReplies("den-proposal-reject", PROPOSAL_BUILD);
-  await using root = await buddyHarness(() => replies.take());
+  await using root = await buddyCorpusHarness(() => replies.take());
   const caller = await userWithProposals(root);
   const before = (await caller.settings.getUserSettings()).config.chat;
-  await serveDenDoors(page, caller, DEN_PROCEDURES);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDenDoors({ page, corpus }, caller, DEN_PROCEDURES);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
   await page.getByRole("button", { name: denReviewProposalName(SESSION), exact: true }).click();
   const setting = page.getByRole("group", { name: ENTER_SENDS, exact: true });
   const rule = page.getByRole("group", { name: RULE_NAME, exact: true });

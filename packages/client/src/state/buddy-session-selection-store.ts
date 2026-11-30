@@ -53,9 +53,10 @@ export function consumeDenReview(): void {
 }
 
 function landOn(sessionId: BuddyBranchId, view: DenSessionView): void {
-  store.select({ kind: "session", sessionId });
   if (view === "changes") {
-    store.selectSecondary("review");
+    store.selectWithSecondary({ kind: "session", sessionId }, "review");
+  } else {
+    store.select({ kind: "session", sessionId });
   }
 }
 

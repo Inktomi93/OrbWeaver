@@ -34,7 +34,7 @@ import {
   BUDDY_OFF_TITLE,
   DEN_CHAT_DRAFTS_HEADING,
   DEN_CHAT_LOG_NAME,
-  DEN_HATCH_ACTION,
+  DEN_LIST_HATCH_ACTION,
   DEN_LIST_LOADING_NAME,
   DEN_LIST_NAME,
   DEN_LIST_SKIP,
@@ -156,7 +156,7 @@ function DenListTeaching(): ReactElement {
       description={DEN_LIST_UNHATCHED_DESCRIPTION}
       action={
         <Button size="sm" onClick={openDenHatch}>
-          {DEN_HATCH_ACTION}
+          {DEN_LIST_HATCH_ACTION}
         </Button>
       }
     />

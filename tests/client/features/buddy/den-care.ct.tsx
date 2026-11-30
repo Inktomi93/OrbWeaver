@@ -8,19 +8,20 @@
 
 import type { BuddyFood } from "@orb/contracts/buddy";
 import { BUDDY_EVENT_DEFS, BUDDY_FOODS, BUDDY_PET_DEFAULT, buddyFavouriteFood } from "@orb/contracts/buddy";
-import { routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { present } from "@orb/testkit/iso";
 import { COZY_PIXEL_ART } from "@orb/ui/cozy-pixel";
 import type { Locator, Page } from "@playwright/test";
 import { DEN_DEFAULT_PET_NAME, DEN_MOOD_LINE, DEN_MUTE_ACTION, DEN_MUTE_FAILED, DEN_PLAY_ACTION } from "#client/features/buddy/lib/buddy-copy.ts";
 import { DEN_CARE_POSES, DEN_FOOD_ART } from "#client/features/buddy/lib/den-model.ts";
-import type { Caller } from "./_buddy-world.ts";
-import { buddyHarness, DEN_PROCEDURES, giveTreat, hatchedUser, PLAIN_FOOD, serveDenDoors } from "./_buddy-world.ts";
-import type { DenStory } from "./_den-stories.tsx";
+import type { Caller, CorpusPlayback } from "./_buddy-world.ts";
+import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, giveTreat, hatchedUser, PLAIN_FOOD, serveDenDoors } from "./_buddy-world.ts";
+import type { DenStory } from "./_shell-stories.tsx";
 
-const STORY = "tests/client/features/buddy/_den-stories/DenStory";
-const WIDTH = 960;
+const STORY = "tests/client/features/buddy/_shell-stories/DenStory";
+// A desktop wide enough that the shell docks the list and the familiar's pane beside the content.
+const WIDTH = 1280;
 const FAVOURITE: BuddyFood = buddyFavouriteFood(BUDDY_PET_DEFAULT);
 
 // The mute is the buddy section's `reactions` patch (the same write as the Reactions switch).
@@ -37,25 +38,24 @@ function isMuteWrite(write: unknown): boolean {
   );
 }
 
-async function careDen(page: Page, refuseMute = false): Promise<{ readonly caller: Caller } & AsyncDisposable> {
-  const root = await buddyHarness(() => {
+async function careDen(page: Page, corpus: CorpusPlayback, refuseMute = false): Promise<{ readonly caller: Caller } & AsyncDisposable> {
+  const root = await buddyCorpusHarness(() => {
     throw new Error("care never calls the model");
   });
-  const caller = await hatchedUser(root, "member");
+  const caller = await hatchedUser(root, "instanceOwner");
   await caller.buddy.startSession({ name: "Care" });
   const doors = [...DEN_PROCEDURES, "buddy.feed", "buddy.play"] as const;
   if (refuseMute) {
     // Only the mute's own write is refused before the server sees it; every other settings write reaches the real server.
     const settingsWrite = "settings.updateUserSettingsSection";
-    await routeTrpc(page, {
-      ...serveCorpusProcedures(
-        caller,
-        doors.filter((door) => door !== settingsWrite),
-      ),
-      ...serveCorpusProcedures(caller, [settingsWrite], (write) => (isMuteWrite(write) ? trpcError({ code: "INTERNAL_SERVER_ERROR" }) : undefined)),
-    });
+    await serveDenDoors(
+      { page, corpus },
+      caller,
+      doors.filter((door) => door !== settingsWrite),
+      serveCorpusProcedures(caller, [settingsWrite], (write) => (isMuteWrite(write) ? trpcError({ code: "INTERNAL_SERVER_ERROR" }) : undefined)),
+    );
   } else {
-    await serveDenDoors(page, caller, doors);
+    await serveDenDoors({ page, corpus }, caller, doors);
   }
   return {
     caller,
@@ -76,9 +76,10 @@ async function playsInOrder(page: Page, poses: readonly string[], rest: string):
   await expect(pet(page)).toHaveAttribute("data-pose", rest);
 }
 
-test("the plain food plays the eating pose and the favourite plays eating then happy, each standing in the food slot", async ({ mount, page }) => {
-  await using den = await careDen(page);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+test("the plain food plays the eating pose and the favourite plays eating then happy, each standing in the food slot", async ({ corpus, mount, page }) => {
+  await using den = await careDen(page, corpus);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
   await expect(foodSlot(page)).toHaveCount(0);
 
   await giveTreat(page, PLAIN_FOOD);
@@ -97,34 +98,39 @@ test("the plain food plays the eating pose and the favourite plays eating then h
   await expect(foodSlot(page)).toHaveCSS("background-image", new RegExp(`/${stem}-[^/]+\\.png`, "u"));
 });
 
-test("play plays running then happy and grows the familiar's Mischief", async ({ mount, page }) => {
-  await using den = await careDen(page);
+test("play plays running then happy and grows the familiar's Mischief", async ({ corpus, mount, page }) => {
+  await using den = await careDen(page, corpus);
   const before = await den.caller.buddy.companion();
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
   await page.getByRole("button", { name: DEN_PLAY_ACTION, exact: true }).click();
   await expect.poll(async () => (await den.caller.buddy.companion()).stats.mischief).toBe(before.stats.mischief + 1);
   await playsInOrder(page, DEN_CARE_POSES.played, (await den.caller.buddy.companion()).pose);
 });
 
-test("the mute holds across a remount, and muted a treat says no line", async ({ mount, page }) => {
-  await using den = await careDen(page);
-  const mounted = await mount<typeof DenStory>(STORY, { width: WIDTH });
+test("the mute holds across a remount, and muted a treat says no line", async ({ corpus, mount, page }) => {
+  await using den = await careDen(page, corpus);
+  await denViewport(page, WIDTH);
+  const mounted = await mount<typeof DenStory>(STORY, {});
   const mute = page.getByRole("button", { name: DEN_MUTE_ACTION, exact: true });
   await expect(mute).toHaveAttribute("aria-pressed", "false");
   await mute.click();
   await expect.poll(async () => (await den.caller.settings.getUserSettings()).config.buddy.reactions).toBe(false);
   await mounted.unmount();
 
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await denViewport(page, WIDTH);
+
+  await mount<typeof DenStory>(STORY, {});
   await expect(mute).toHaveAttribute("aria-pressed", "true");
   await giveTreat(page);
   await expect(page.getByText(DEN_MOOD_LINE.playful, { exact: true })).toBeVisible();
   expect((await den.caller.buddy.companion()).reactions).toStrictEqual([]);
 });
 
-test("a refused mute says so in its own words and leaves the familiar unmuted", async ({ mount, page }) => {
-  await using den = await careDen(page, true);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+test("a refused mute says so in its own words and leaves the familiar unmuted", async ({ corpus, mount, page }) => {
+  await using den = await careDen(page, corpus, true);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
   const mute = page.getByRole("button", { name: DEN_MUTE_ACTION, exact: true });
   await mute.click();
   await expect(page.getByText(DEN_MUTE_FAILED, { exact: true })).toBeVisible();
@@ -132,14 +138,17 @@ test("a refused mute says so in its own words and leaves the familiar unmuted", 
   expect((await den.caller.settings.getUserSettings()).config.buddy.reactions).toBe(true);
 });
 
-test("while the session's model is at work the bubble keeps to the mood's line, not the newest reaction", async ({ mount, page }) => {
-  await using den = await careDen(page);
+test("while the session's model is at work the bubble keeps to the mood's line, not the newest reaction", async ({ corpus, mount, page }) => {
+  await using den = await careDen(page, corpus);
   await den.caller.buddy.feed({ food: PLAIN_FOOD });
   const fed = await den.caller.buddy.companion();
   const [session] = await den.caller.buddy.listSessions();
   // The harness runs no jobs, so the build stays queued: its model is about to stream.
   await den.caller.buddy.send({ sessionId: present(session).id, text: "Count." });
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
-  await expect(page.getByText(DEN_MOOD_LINE[(await den.caller.buddy.companion()).mood], { exact: true })).toBeVisible();
-  await expect(page.getByText(present(fed.reaction).line, { exact: true })).toHaveCount(0);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+  // The band's line, not the line history in the Familiar tab, which keeps every line said.
+  const band = page.locator('[data-slot="den-band"]');
+  await expect(band.getByText(DEN_MOOD_LINE[(await den.caller.buddy.companion()).mood], { exact: true })).toBeVisible();
+  await expect(band.getByText(present(fed.reaction).line, { exact: true })).toHaveCount(0);
 });

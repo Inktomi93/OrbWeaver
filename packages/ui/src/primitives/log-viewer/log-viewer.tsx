@@ -52,6 +52,8 @@ export type LogLine =
       /** Output, not prose: a tool's result, a stream or a check's output. Past `LOG_FOLD_LINES` it folds behind a
        *  control that shows the rest. */
       readonly fold?: boolean;
+      /** A speaker's prose, drawn by the viewer's `prose` renderer when its surface hands one in. */
+      readonly prose?: boolean;
     };
 
 // The copied text keeps every column a reader saw, in reading order.
@@ -76,9 +78,13 @@ const VIRTUALIZE_THRESHOLD = 200;
 // lines after every scroll that revealed rows, as each one measured and virtual-core corrected scrollTop.
 const ESTIMATED_LINE_HEIGHT_PX = LENGTH_BASE_PX["leading.label-relaxed"];
 
+/** How a surface draws a prose line's text, such as through the markdown renderer. */
+export type LogProseRenderer = (text: string) => ReactNode;
+
 interface LogLineRowProps {
   readonly line: LogLine;
   readonly slots: ReturnType<typeof logViewerVariants>;
+  readonly prose: LogProseRenderer | undefined;
 }
 
 // An output line past the fold shows its first lines and a control for the rest, as a coding agent's console folds a long
@@ -102,7 +108,7 @@ function FoldedText({ text, slots }: { readonly text: string; readonly slots: Re
 }
 
 /** One rendered line — shared by the plain and virtualized paths so the markup lives once. */
-function LogLineRow({ line, slots }: LogLineRowProps): ReactElement {
+function LogLineRow({ line, slots, prose }: LogLineRowProps): ReactElement {
   const level = levelOf(line);
   if (typeof line === "string") {
     return (
@@ -112,7 +118,12 @@ function LogLineRow({ line, slots }: LogLineRowProps): ReactElement {
     );
   }
   const spoken = line.speaker !== undefined;
-  const text = line.fold === true ? <FoldedText text={line.text} slots={slots} /> : line.text;
+  let text: ReactNode = line.text;
+  if (line.prose === true && prose !== undefined) {
+    text = prose(line.text);
+  } else if (line.fold === true) {
+    text = <FoldedText text={line.text} slots={slots} />;
+  }
   return (
     <div data-log-line="" data-level={level} data-slot="log-viewer-line" className={slots.line({ level, spoken })}>
       {level === undefined ? null : (
@@ -158,6 +169,8 @@ export interface LogViewerProps extends VariantProps<typeof logViewerBoxVariants
   /** What the log holds. It names the copy control `Copy <what>` and the log region itself, so two logs on one
    *  surface name their own. Without it the control reads `Copy log` and the region `Log entries`. */
   readonly what?: string;
+  /** How a line marked `prose` draws its text. Without it a prose line is plain text. */
+  readonly prose?: LogProseRenderer;
   readonly className?: string;
 }
 
@@ -167,7 +180,7 @@ export interface LogViewerProps extends VariantProps<typeof logViewerBoxVariants
  * glyph+intent-token pair per line (never color alone). Virtualizes above `VIRTUALIZE_THRESHOLD`
  * lines via `message-list`, which then requires a bounded height on `className` (e.g. `h-(--height-scroll-md)`).
  */
-export function LogViewer({ lines, maxLines, maxHeight, frame, fill, what, className }: LogViewerProps): ReactElement {
+export function LogViewer({ lines, maxLines, maxHeight, frame, fill, what, prose, className }: LogViewerProps): ReactElement {
   const logName = what ?? UNNAMED_LOG_NAME;
   const scrollRef = useRef<HTMLDivElement | null>(null);
   // Updated only from a real scroll event, never from the autoscroll effect — reflects "was the
@@ -261,7 +274,7 @@ export function LogViewer({ lines, maxLines, maxHeight, frame, fill, what, class
             items={visible}
             getItemKey={(_line, index): number => keyOffset + index}
             estimateSize={(): number => ESTIMATED_LINE_HEIGHT_PX}
-            renderItem={(line): ReactElement => <LogLineRow line={line} slots={slots} />}
+            renderItem={(line): ReactElement => <LogLineRow line={line} slots={slots} prose={prose} />}
             scrollContainerRef={registerVirtualScrollNode}
             // This component owns its own pin-not-yank logic above; opt out of message-list's built-in
             // tail-follow so the two don't both drive the scroll.
@@ -282,7 +295,7 @@ export function LogViewer({ lines, maxLines, maxHeight, frame, fill, what, class
           >
             {visible.map((line, index) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: line rows contain controlled text/glyphs only; the sliding window carries no row-local state or actions.
-              <LogLineRow key={index} line={line} slots={slots} />
+              <LogLineRow key={index} line={line} slots={slots} prose={prose} />
             ))}
           </div>
         )}

@@ -3,13 +3,14 @@
 // own chat-area tools through a chat turn, and a scripted build that writes the proposal files.
 
 import { spawn } from "node:child_process";
-import { connectionSummary } from "@orb/client/lib";
+import { connectionSummary, contextToggleLabel } from "@orb/client/lib";
 import type { BuddyFood } from "@orb/contracts/buddy";
 import { BUDDY_FOODS, BUDDY_PET_DEFAULT, buddyFavouriteFood } from "@orb/contracts/buddy";
 import { AGENT_ACTIONS } from "@orb/contracts/identity";
-import type { TrpcRoutes } from "@orb/testkit/ct";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import type { TrpcRecorder, TrpcRoutes } from "@orb/testkit/ct";
+import { createShellAmbientReads, routeOrbSocket, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import type { createServerHarness } from "@orb/testkit/node/composed";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -18,12 +19,11 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusHarness,
   createCorpusProviderExecution,
-  createServerHarness,
   SECRET_BOX_TEST_KEY,
   WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
-import type { Page } from "@playwright/test";
-import { DEN_FEED_ACTION, DEN_FOOD_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
+import type { Locator, Page } from "@playwright/test";
+import { DEN_CHAT_LOG_NAME, DEN_FEED_ACTION, DEN_FOOD_LABEL, DEN_LIST_NAME } from "#client/features/buddy/lib/buddy-copy.ts";
 
 export type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 export type Harness = Awaited<ReturnType<typeof createServerHarness>>;
@@ -65,15 +65,6 @@ function buddyRootOptions(
 // The buddy is an instance setting: the owner switches it on.
 async function switchOn(root: BuddyRoot): Promise<void> {
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
-}
-
-/** A root with the buddy switched on, its model scripted at the HTTP edge by `take`. */
-export async function buddyHarness(take: () => CorpusProviderCompletion): Promise<Harness> {
-  await using construction = new AsyncDisposableStack();
-  const root = construction.use(await createServerHarness(buddyRootOptions(take)));
-  await switchOn(root);
-  construction.move();
-  return root;
 }
 
 /** The same root over the committed corpus, whose owner is the viewer the shell's captured reads were taken as: the
@@ -166,15 +157,59 @@ export const DEN_PROCEDURES = [
   "connection.listBindings",
 ] as const;
 
-/** Serve the Den's doors from `caller`'s root: the page reads and writes through the real procedures. `overrides` replace
- *  a served procedure, for a request the test holds or fails. */
+/** The corpus capture the shell's ambient reads replay. */
+export type CorpusPlayback = Parameters<typeof createShellAmbientReads>[0];
+
+// The shell joins the user's own rooms; any other room is not this test's to serve.
+const STREAM_ROUTES: TrpcRoutes<"stream.attach" | "stream.detach"> = {
+  "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "notifications" ? null : trpcError({ code: "NOT_FOUND" })),
+  "stream.detach": ({ ref }) => (ref.channel === "user" || ref.channel === "notifications" ? null : trpcError({ code: "NOT_FOUND" })),
+};
+
+/** Serve the app shell over the corpus and the Den's doors from `caller`'s root, the corpus owner: the page reads and
+ *  writes through the real procedures. `overrides` replace a served procedure, for a request the test holds or fails. */
 export async function serveDenDoors(
-  page: Page,
+  { page, corpus }: { readonly page: Page; readonly corpus: CorpusPlayback },
   caller: Caller,
   procedures: Parameters<typeof serveCorpusProcedures>[1],
   overrides: TrpcRoutes = {},
-): Promise<void> {
-  await routeTrpc(page, { ...serveCorpusProcedures(caller, procedures), ...overrides });
+): Promise<TrpcRecorder> {
+  const viewer = await caller.sessions.me();
+  const recorder = await routeTrpc(page, {
+    ...createShellAmbientReads(corpus, viewer.userId),
+    ...serveCorpusProcedures(caller, [...SECTION_PROCEDURES, ...procedures]),
+    ...STREAM_ROUTES,
+    ...overrides,
+  });
+  await routeOrbSocket(page);
+  return recorder;
+}
+
+// The block size every Den CT opens at: a tall phone's, which a laptop's screen also holds.
+const DEN_VIEWPORT_BLOCK = 844;
+
+/** Size the page to `width` before the Den mounts: the shell picks its regime from the viewport, not from a box. */
+export async function denViewport(page: Page, width: number): Promise<void> {
+  await page.setViewportSize({ width, height: DEN_VIEWPORT_BLOCK });
+}
+
+/** Bring the familiar's pane into view: docked beside the content on a desktop, behind the detail toggle on a phone.
+ *  The toggle offers to show the pane only while it is hidden, so a docked pane is left as it is. */
+export async function showFamiliarPane(page: Page): Promise<void> {
+  const show = page.getByRole("button", { name: contextToggleLabel(true), exact: true });
+  if (await show.isVisible()) {
+    await show.click();
+  }
+}
+
+/** A session's row in the Den's list; the session on show is the row that is `aria-current`. */
+export function sessionRow(page: Page, name: string): Locator {
+  return page.getByRole("region", { name: DEN_LIST_NAME, exact: true }).getByRole("button", { name, exact: true });
+}
+
+/** Open the chat with the familiar through its row in the Den's list, as a user does. */
+export async function openChatRow(page: Page): Promise<void> {
+  await page.getByRole("region", { name: DEN_LIST_NAME, exact: true }).getByRole("button", { name: DEN_CHAT_LOG_NAME, exact: true }).click();
 }
 
 /** A food the default pet does not favour: its treat is the plain `fed`. */

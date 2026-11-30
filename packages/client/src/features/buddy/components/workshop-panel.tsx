@@ -8,6 +8,7 @@ import type { BuddyBranchId } from "@orb/kit/ids";
 import { formatBytes } from "@orb/kit/strings";
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { Button } from "@orb/ui/button";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@orb/ui/collapsible";
 import { Row, Section, Stack } from "@orb/ui/layout";
 import { LogViewer } from "@orb/ui/log-viewer";
 import { Meter } from "@orb/ui/meter";
@@ -31,6 +32,7 @@ import {
   WORKSHOP_BUDGET_NOTE,
   WORKSHOP_BUDGET_TOKENS_LABEL,
   WORKSHOP_CONTINUE_NAME,
+  WORKSHOP_FAILURE_DETAILS,
   WORKSHOP_FILE_COLUMN,
   WORKSHOP_FILES_EMPTY,
   WORKSHOP_FILES_HEADING,
@@ -369,9 +371,24 @@ export function WorkshopPanel({ sessionId, build, state, approval, reviewing, on
             </Text>
           ) : null}
           {state === "failed" ? (
-            <Text voice="gloss" tone="destructive" role="status">
-              {build?.error ?? DEN_BUILD_FAILED_LINE}
-            </Text>
+            <Stack gap="tight">
+              <Text voice="gloss" tone="destructive" role="status">
+                {DEN_BUILD_FAILED_LINE}
+              </Text>
+              {/* The server's own reason is for a bug report, not the first read: it names hosts, models and codes. */}
+              {build?.error === null || build?.error === undefined ? null : (
+                <Collapsible>
+                  <CollapsibleTrigger size="text" touchFloor="block">
+                    {WORKSHOP_FAILURE_DETAILS}
+                  </CollapsibleTrigger>
+                  <CollapsiblePanel>
+                    <Text voice="code" data-slot="workshop-failure-detail">
+                      {build.error}
+                    </Text>
+                  </CollapsiblePanel>
+                </Collapsible>
+              )}
+            </Stack>
           ) : null}
           {build === null ? null : <BuildControls build={build} state={state} />}
           <BuildLog sessionId={sessionId} turns={budget.build?.turns ?? []} />

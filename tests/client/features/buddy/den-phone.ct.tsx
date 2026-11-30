@@ -5,38 +5,37 @@
 // tapped, and hatches once to the husk the Den keeps; under reduced motion it holds the sealed still, then the husk.
 // Layer: CT, because the subject is the composed layout and the art's playback in a real browser. Red: a nested frame,
 // an undersized control, a fractional unit, a composer scrolled off screen, a missing perch, a looping or skipped hatch.
-// @subject packages/client/src/features/buddy/surfaces/den-surface.tsx
+// @subject packages/client/src/features/buddy/surfaces/den-content-surface.tsx
 // @subject packages/client/src/features/buddy/components/den-cocoon.tsx
 
+import { contextToggleLabel } from "@orb/client/lib";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { touchTargetFindings } from "@orb/testkit/browser/spec";
-import type { TrpcRoutes } from "@orb/testkit/ct";
-import { absenceWindow, createShellAmbientReads, routeOrbSocket, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { absenceWindow, SECTION_PROCEDURES } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies } from "@orb/testkit/iso";
 import type { Locator, Page } from "@playwright/test";
 import {
   DEN_COCOON_NUDGE_NAME,
   DEN_DEFAULT_PET_NAME,
+  DEN_FAMILIAR_TAB,
   DEN_HATCH_ACTION,
+  DEN_LIST_HATCH_ACTION,
+  DEN_LIST_NAME,
+  DEN_MEMORIES_TAB,
   DEN_NEW_SESSION_ACTION,
   DEN_NO_SESSION_TITLE,
   DEN_PROMPT_NAME,
   DEN_SECTION_LABEL,
-  DEN_VIEW_LABEL,
   denReviewProposalName,
   HATCH_MODEL_LABEL,
   HATCH_SOUL_LABEL,
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import { COCOON_HUSK_FRAME, cocoonPlayMs } from "#client/features/buddy/lib/den-cocoon.ts";
-import { buddyProposalTitle } from "#client/features/plugin/lib/buddy-approval-copy.ts";
 import { YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
-import type { Caller } from "./_buddy-world.ts";
-import { buddyCorpusHarness, buddyHarness, DEN_PROCEDURES, hatchedUser, runBuild, step, toolModelFor } from "./_buddy-world.ts";
-import type { DenStory } from "./_den-stories.tsx";
-import type { BuddyShellStory } from "./_shell-stories.tsx";
-
-type CorpusPlayback = Parameters<typeof createShellAmbientReads>[0];
+import type { Caller, CorpusPlayback } from "./_buddy-world.ts";
+import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, hatchedUser, runBuild, serveDenDoors, step, toolModelFor } from "./_buddy-world.ts";
+import type { BuddyShellStory, DenStory } from "./_shell-stories.tsx";
 
 const SHELL_STORY = "tests/client/features/buddy/_shell-stories/BuddyShellStory";
 const SESSION = "dice";
@@ -50,11 +49,11 @@ const MANIFEST_VALUE = pluginManifestSchema.parse({
   capabilities: [],
 });
 const MANIFEST = JSON.stringify(MANIFEST_VALUE);
-const DEN_STORY = "tests/client/features/buddy/_den-stories/DenStory";
+const DEN_STORY = "tests/client/features/buddy/_shell-stories/DenStory";
 // The two widths the phone layout is held to, and the large phone it is shot at.
 const PHONES = [360, 390, 430] as const;
 const PHONE_HEIGHT = 740;
-const DESKTOP = 960;
+const DESKTOP = 1280;
 const MEDIA = { colorScheme: "dark", contrast: "no-preference", forcedColors: "none", reducedMotion: "no-preference" } as const;
 const PROCEDURES = [
   ...SECTION_PROCEDURES,
@@ -65,18 +64,12 @@ const PROCEDURES = [
   "buddy.hatch",
   "buddy.hatchModels",
 ] as const;
-const STREAM_ROUTES: TrpcRoutes<"stream.attach" | "stream.detach"> = {
-  "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "notifications" ? null : trpcError({ code: "NOT_FOUND" })),
-  "stream.detach": ({ ref }) => (ref.channel === "user" || ref.channel === "notifications" ? null : trpcError({ code: "NOT_FOUND" })),
-};
-
 async function serveShell(page: Page, corpus: CorpusPlayback, caller: Caller): Promise<void> {
-  const viewer = await caller.sessions.me();
-  await routeTrpc(page, { ...createShellAmbientReads(corpus, viewer.userId), ...serveCorpusProcedures(caller, PROCEDURES), ...STREAM_ROUTES });
-  await routeOrbSocket(page);
+  await serveDenDoors({ page, corpus }, caller, PROCEDURES);
 }
 
-const den = (page: Page): Locator => page.locator('[data-slot="den"]');
+// The page itself: on the shell's panes no Den view is a scroller of its own, so what fits is what the page holds.
+const den = (page: Page): Locator => page.locator("body");
 
 // Every frame a sprite moves to from now on, written onto the sprite itself so a later read sees what happened meanwhile.
 const FRAMES_SEEN = "data-frames-seen";
@@ -106,11 +99,17 @@ async function nestedFrames(page: Page): Promise<readonly string[]> {
   });
 }
 
-// A phone reaches the Den through the You sheet.
+// A phone reaches the Den through the You sheet, and lands on its list.
 async function openDenOnPhone(page: Page): Promise<void> {
   await page.getByRole("button", { name: YOU_TAB_LABEL, exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: DEN_SECTION_LABEL, exact: true }).click();
-  await expect(den(page)).toBeVisible();
+  await expect(page.getByRole("region", { name: DEN_LIST_NAME, exact: true })).toBeVisible();
+}
+
+// The familiar's pane is the phone's detail sheet, opened from the top bar.
+async function openFamiliarSheet(page: Page): Promise<void> {
+  await page.getByRole("button", { name: contextToggleLabel(true), exact: true }).click();
+  await expect(page.locator('[data-slot="den-band"]')).toBeVisible();
 }
 
 for (const width of PHONES) {
@@ -136,24 +135,22 @@ for (const width of PHONES) {
       await serveShell(page, corpus, caller);
       await mount<typeof BuddyShellStory>(SHELL_STORY, {});
       await openDenOnPhone(page);
-      await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();
-      // The card stacks its Review under the proposal, not beside its title, which is the plugin it holds.
+      // The waiting change leads the list, above the session it came from.
       const review = page.getByRole("button", { name: denReviewProposalName(SESSION), exact: true });
+      const row = page.getByRole("button", { name: SESSION, exact: true });
       await expect(review).toBeVisible();
-      const name = page
-        .locator('[data-slot="den-inbox"] [role="listitem"]')
-        .getByText(buddyProposalTitle(MANIFEST_VALUE.name, MANIFEST_VALUE.version, null), { exact: true });
-      const [nameBox, reviewBox] = [await name.boundingBox(), await review.boundingBox()];
-      expect(reviewBox?.y).toBeGreaterThanOrEqual((nameBox?.y ?? Number.POSITIVE_INFINITY) + (nameBox?.height ?? 0));
+      const [reviewBox, rowBox] = [await review.boundingBox(), await row.boundingBox()];
+      expect(reviewBox?.y).toBeLessThan(rowBox?.y ?? Number.NEGATIVE_INFINITY);
+      expect(await touchTargetFindings(page)).toEqual([]);
+      await row.click();
 
+      const composer = page.getByRole("textbox", { name: DEN_PROMPT_NAME, exact: true });
+      await expect(composer).toBeVisible();
       const facts = await den(page).evaluate((host) => {
         const named = (node: Element): string =>
           node.getAttribute("data-slot") ?? `${node.parentElement?.closest("[data-slot]")?.getAttribute("data-slot") ?? ""} ${node.tagName}`;
-        const stage = host.querySelector('[data-slot="pixel-scene-window"]');
-        const unit = stage === null ? Number.NaN : Number.parseFloat(getComputedStyle(stage).getPropertyValue("--pixel-unit"));
         const scroller = document.scrollingElement;
         return {
-          unit,
           spill: scroller === null ? 0 : scroller.scrollWidth - scroller.clientWidth,
           denSpill: host.scrollWidth - host.clientWidth,
           // The innermost boxes that cross the pane's inline end: what to fix, not every box that holds it.
@@ -179,15 +176,11 @@ for (const width of PHONES) {
       expect(await nestedFrames(page)).toEqual([]);
       // The kit measures each control's hit area, a glyph button's overflowing one included, against the live floor.
       expect(await touchTargetFindings(page)).toEqual([]);
-      expect(Number.isInteger(facts.unit)).toBe(true);
-      expect(facts.unit).toBeGreaterThanOrEqual(1);
       expect(facts.spill).toBe(0);
       expect(facts.past).toEqual([]);
       expect(facts.denSpill).toBe(0);
 
-      // The Den is taller than the phone; with its pane at the top the composer is still in view and nothing covers it.
-      await den(page).evaluate((node) => node.scrollIntoView({ block: "start" }));
-      const composer = page.getByRole("textbox", { name: DEN_PROMPT_NAME, exact: true });
+      // The composer is pinned in view under the log, and nothing covers it.
       await expect(composer).toBeInViewport({ ratio: 1 });
       expect(
         await composer.evaluate((node) => {
@@ -198,13 +191,17 @@ for (const width of PHONES) {
       ).toBe(true);
       await page.screenshot({ path: test.info().outputPath(`cb-den-phone-${String(width)}.png`), fullPage: true });
 
-      // Every other tab keeps to one frame level too, and each draws something to measure.
-      for (const label of Object.values(DEN_VIEW_LABEL).filter((tabName) => tabName !== DEN_VIEW_LABEL.den)) {
+      // The familiar's sheet: its scene at a whole pixel unit, and each tab keeps to one frame level.
+      await openFamiliarSheet(page);
+      await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();
+      const unit = await page
+        .locator('[data-slot="pixel-scene-window"]')
+        .evaluate((stage) => Number.parseFloat(getComputedStyle(stage).getPropertyValue("--pixel-unit")));
+      expect(Number.isInteger(unit)).toBe(true);
+      expect(unit).toBeGreaterThanOrEqual(1);
+      for (const label of [DEN_FAMILIAR_TAB, DEN_MEMORIES_TAB]) {
         await page.getByRole("tab", { name: label, exact: true }).click();
         await expect(page.getByRole("tab", { name: label, exact: true })).toHaveAttribute("aria-selected", "true");
-        const panel = page.getByRole("tabpanel");
-        await expect(panel).toBeVisible();
-        expect(await panel.locator('[data-slot="pixel-frame"]').count()).toBeGreaterThan(0);
         expect(await nestedFrames(page)).toEqual([]);
       }
     });
@@ -219,13 +216,14 @@ for (const width of PHONES) {
       await serveShell(page, corpus, caller);
       await mount<typeof BuddyShellStory>(SHELL_STORY, {});
       await openDenOnPhone(page);
+      await page.getByRole("button", { name: DEN_LIST_HATCH_ACTION, exact: true }).click();
       await expect(page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true })).toBeVisible();
       expect(await nestedFrames(page)).toEqual([]);
       expect(await den(page).evaluate((host) => host.scrollWidth - host.clientWidth)).toBe(0);
       await page.screenshot({ path: test.info().outputPath(`cb-den-phone-hatch-${String(width)}.png`), fullPage: true });
     });
 
-    test("with no session the Den still draws the familiar's perch", async ({ corpus, mount, page }) => {
+    test("with no session the familiar's sheet still draws the familiar and its husk", async ({ corpus, mount, page }) => {
       await page.emulateMedia(MEDIA);
       await using root = await buddyCorpusHarness(() => {
         throw new Error("the layout never calls the model");
@@ -234,7 +232,7 @@ for (const width of PHONES) {
       await serveShell(page, corpus, caller);
       await mount<typeof BuddyShellStory>(SHELL_STORY, {});
       await openDenOnPhone(page);
-      await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
+      await openFamiliarSheet(page);
       await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();
       await expect(cocoon(page)).toHaveAttribute("data-frame", String(COCOON_HUSK_FRAME));
       await page.screenshot({ path: test.info().outputPath(`cb-den-phone-nosession-hearth-${String(width)}.png`), fullPage: true });
@@ -253,17 +251,16 @@ test.describe("the cocoon", () => {
   test.use({ viewport: { width: 1100, height: 1400 } });
 
   async function hatchForm(
-    page: Page,
+    shell: { readonly page: Page; readonly corpus: CorpusPlayback },
     reducedMotion: "reduce" | "no-preference",
   ): Promise<{ readonly caller: Caller; readonly model: string } & AsyncDisposable> {
-    await page.emulateMedia({ ...MEDIA, reducedMotion });
-    const root = await buddyHarness(() => {
+    await shell.page.emulateMedia({ ...MEDIA, reducedMotion });
+    const root = await buddyCorpusHarness(() => {
       throw new Error("a hatch with no soul never calls the model");
     });
-    const actor = await root.actor();
-    const caller = await root.internalCallerFor(actor.id);
+    const caller = await root.internalCallerFor(root.ownerId);
     const model = await toolModelFor(caller);
-    await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+    await serveShell(shell.page, shell.corpus, caller);
     return {
       caller,
       model,
@@ -280,9 +277,10 @@ test.describe("the cocoon", () => {
     await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
   }
 
-  test("before the hatch it breathes, a tap wiggles it once, and the hatch plays once to the husk the Den keeps", async ({ mount, page }) => {
-    await using form = await hatchForm(page, "no-preference");
-    await mount<typeof DenStory>(DEN_STORY, { width: DESKTOP });
+  test("before the hatch it breathes, a tap wiggles it once, and the hatch plays once to the husk the Den keeps", async ({ corpus, mount, page }) => {
+    await using form = await hatchForm({ page, corpus }, "no-preference");
+    await denViewport(page, DESKTOP);
+    await mount<typeof DenStory>(DEN_STORY, {});
     await expect(cocoon(page)).toHaveAttribute("data-pose", "idle");
     // The idle plays: the frame watcher the husk check below relies on sees it move.
     await watchFrames(cocoon(page));
@@ -319,9 +317,10 @@ test.describe("the cocoon", () => {
     await expect(cocoon(page)).not.toHaveAttribute(FRAMES_SEEN, /./u);
   });
 
-  test("the familiar fades in once per hatch: a perch mounted later stands there at once", async ({ mount, page }) => {
-    await using form = await hatchForm(page, "no-preference");
-    await mount<typeof DenStory>(DEN_STORY, { width: DESKTOP });
+  test("the familiar fades in once per hatch: a perch mounted later stands there at once", async ({ corpus, mount, page }) => {
+    await using form = await hatchForm({ page, corpus }, "no-preference");
+    await denViewport(page, DESKTOP);
+    await mount<typeof DenStory>(DEN_STORY, {});
     // Whether the familiar's slot holds an element that eases its position: the fade-in's arrival treatment (a stack's own
     // opacity ease is always there).
     const fadesIn = (): Promise<boolean> =>
@@ -332,16 +331,17 @@ test.describe("the cocoon", () => {
     await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();
     // The positive control: the familiar fresh out of its cocoon is the one that fades.
     expect(await fadesIn()).toBe(true);
-    // Starting a session mounts the perch again, inside the same hatch.
-    await page.getByRole("button", { name: DEN_NEW_SESSION_ACTION, exact: true }).click();
-    await expect(page.getByRole("tab", { name: DEN_VIEW_LABEL.den, exact: true })).toBeVisible();
+    // Starting a session mounts the band again on that session, inside the same hatch.
+    await page.getByRole("button", { name: DEN_NEW_SESSION_ACTION, exact: true }).first().click();
+    await expect(page.getByRole("textbox", { name: DEN_PROMPT_NAME, exact: true })).toBeVisible();
     await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();
     expect(await fadesIn()).toBe(false);
   });
 
-  test("under reduced motion it holds the sealed still, and the hatch goes straight to the husk", async ({ mount, page }) => {
-    await using form = await hatchForm(page, "reduce");
-    await mount<typeof DenStory>(DEN_STORY, { width: DESKTOP });
+  test("under reduced motion it holds the sealed still, and the hatch goes straight to the husk", async ({ corpus, mount, page }) => {
+    await using form = await hatchForm({ page, corpus }, "reduce");
+    await denViewport(page, DESKTOP);
+    await mount<typeof DenStory>(DEN_STORY, {});
     await expect(cocoon(page)).toHaveAttribute("data-pose", "idle");
     await expect(cocoon(page)).toHaveAttribute("data-frame", "0");
     await hatch(page, form.model);

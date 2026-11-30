@@ -27,7 +27,7 @@ import type { DenEnding } from "../lib/den-model.ts";
 import { denLines, settingLinksOf } from "../lib/den-model.ts";
 import { DenDrafts } from "./den-drafts.tsx";
 import { DenSettingLinks } from "./den-setting-links.tsx";
-import { DenTerminal } from "./den-terminal.tsx";
+import { DenProse, DenTerminal } from "./den-terminal.tsx";
 
 // A chat has no build, so its log has no ending to close on.
 const NO_BUILD: DenEnding = { state: "idle", failedCheck: null, limitEstimate: null, error: null };
@@ -36,7 +36,11 @@ function ChatLog(): ReactElement {
   const trpc = useTRPC();
   const { data: transcript } = useSuspenseQuery(trpc.buddy.chatTranscript.queryOptions());
   const lines = denLines(transcript, NO_BUILD);
-  return lines.length === 0 ? <MutedLine>{DEN_CHAT_LOG_EMPTY}</MutedLine> : <LogViewer lines={lines} what={DEN_CHAT_LOG_NAME} frame="none" fill={true} />;
+  return lines.length === 0 ? (
+    <MutedLine>{DEN_CHAT_LOG_EMPTY}</MutedLine>
+  ) : (
+    <LogViewer lines={lines} what={DEN_CHAT_LOG_NAME} frame="none" fill={true} prose={(text): ReactElement => <DenProse text={text} />} />
+  );
 }
 
 function ChatLinks(): ReactElement | null {

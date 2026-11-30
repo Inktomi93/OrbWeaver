@@ -22,29 +22,29 @@ import { DEN_DEFAULT_PET_NAME } from "#client/features/buddy/lib/buddy-copy.ts";
 import type { DenQuirkStep } from "#client/features/buddy/lib/den-model.ts";
 import { DEN_POSE_STEP_MS, DEN_QUIRK_EVERY_MS, DEN_QUIRKS } from "#client/features/buddy/lib/den-model.ts";
 import { DEN_FIXED_SLOTS } from "#client/features/buddy/lib/den-rooms.ts";
-import type { Caller } from "./_buddy-world.ts";
-import { buddyHarness, DEN_PROCEDURES, hatchedUser, serveDenDoors } from "./_buddy-world.ts";
-import type { DenStory } from "./_den-stories.tsx";
+import type { Caller, CorpusPlayback } from "./_buddy-world.ts";
+import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, hatchedUser, serveDenDoors } from "./_buddy-world.ts";
+import type { DenStory } from "./_shell-stories.tsx";
 
-const STORY = "tests/client/features/buddy/_den-stories/DenStory";
-const WIDTH = 960;
+const STORY = "tests/client/features/buddy/_shell-stories/DenStory";
+const WIDTH = 1280;
 
 const pet = (page: Page): Locator => page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true });
 const familiarSlot = (page: Page): Locator => page.locator('[data-scene-slot="familiar"]');
 
 // A hatched member whose familiar has just reached `tier`, through the favourite food's treats.
-async function denAtTier(page: Page, tier: BuddyBondTier): Promise<{ readonly caller: Caller } & AsyncDisposable> {
-  const root = await buddyHarness(() => {
+async function denAtTier(page: Page, corpus: CorpusPlayback, tier: BuddyBondTier): Promise<{ readonly caller: Caller } & AsyncDisposable> {
+  const root = await buddyCorpusHarness(() => {
     throw new Error("quirks never call the model");
   });
-  const caller = await hatchedUser(root, "member");
+  const caller = await hatchedUser(root, "instanceOwner");
   await caller.buddy.startSession({ name: "Quirks" });
   const food = buddyFavouriteFood(BUDDY_PET_DEFAULT);
   for (let xp = 0; xp < BUDDY_BOND_TIER_XP[tier]; xp += BUDDY_EVENT_DEFS["fed-favourite"].xp) {
     await caller.buddy.feed({ food });
   }
   expect((await caller.buddy.companion()).bond.tier).toBe(tier);
-  await serveDenDoors(page, caller, DEN_PROCEDURES);
+  await serveDenDoors({ page, corpus }, caller, DEN_PROCEDURES);
   return {
     caller,
     [Symbol.asyncDispose]: async (): Promise<void> => {
@@ -81,13 +81,14 @@ test("every tier's quirk openings are distinct and no mood's pose, so an opening
 });
 
 for (const tier of BUDDY_BOND_TIERS) {
-  test(`a familiar at the ${tier} tier plays its own and every lower tier's quirks in turn, and never a higher tier's`, async ({ mount, page }) => {
+  test(`a familiar at the ${tier} tier plays its own and every lower tier's quirks in turn, and never a higher tier's`, async ({ corpus, mount, page }) => {
     // Every step plays at its own pace: a long run at the higher tiers.
     test.slow();
     await page.clock.install();
-    await using den = await denAtTier(page, tier);
+    await using den = await denAtTier(page, corpus, tier);
     const { pose: rest } = await den.caller.buddy.companion();
-    await mount<typeof DenStory>(STORY, { width: WIDTH });
+    await denViewport(page, WIDTH);
+    await mount<typeof DenStory>(STORY, {});
     await expect(pet(page)).toHaveAttribute("data-pose", rest);
     const reached = BUDDY_BOND_TIERS.slice(0, BUDDY_BOND_TIERS.indexOf(tier) + 1).flatMap(
       (unlocked): readonly (readonly DenQuirkStep[])[] => DEN_QUIRKS[unlocked],
@@ -99,12 +100,13 @@ for (const tier of BUDDY_BOND_TIERS) {
   });
 }
 
-test("a wander glides the familiar's slot along the floor: its slot eases to the new place instead of jumping", async ({ mount, page }) => {
+test("a wander glides the familiar's slot along the floor: its slot eases to the new place instead of jumping", async ({ corpus, mount, page }) => {
   await page.emulateMedia({ colorScheme: "dark", contrast: "no-preference", forcedColors: "none", reducedMotion: "no-preference" });
   await page.clock.install();
-  await using den = await denAtTier(page, "acquaintance");
+  await using den = await denAtTier(page, corpus, "acquaintance");
   const { pose: rest } = await den.caller.buddy.companion();
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
   // The stranger tier's quirk comes first and stays in place; the acquaintance tier's stroll follows it.
   const [look] = DEN_QUIRKS.stranger;
   await playsQuirk(page, look, rest);

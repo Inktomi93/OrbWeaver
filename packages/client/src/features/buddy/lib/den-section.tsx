@@ -1,17 +1,19 @@
 // The Den rail section (client-architecture-lockdown.md §6a): the familiar's own room, open to its user only, on the
 // shell's three panes. LIST finds: what waits on top, the chat with the familiar, then the sessions. CONTENT does: the
-// terminal of the session or chat on show. CONTEXT is the familiar itself: its band (the scene, its line, its bond and
-// care) over its Care, Stats, Memories and Workshop tabs, with a header action to its switches in Settings > Familiar.
+// terminal of the session or chat on show, or a session's Changes. CONTEXT is the familiar itself: its band (the scene,
+// its line, its bond) over its Familiar and Memories tabs, with a header action to its switches in Settings > Familiar.
 // Before the hatch the rail entry stays and the content is only the hatch (D362); a section has no visibility predicate,
-// so an instance with the familiar switched off shows the hatch too, and the hatch refusal says why. The rail entry
-// wears what the familiar is doing (`useDenRailStatus`).
+// so with the familiar switched off the entry stays too, and the content says so and points at its switch. The rail
+// entry wears what the familiar is doing (`useDenRailStatus`).
 //
 // `makeDenSection(approval)` is the factory posture `makeCharactersSection` set: the door hands in the plugin feature's
-// approval screen, so the Workshop renders the one approval the Settings list points at and this feature imports no other.
+// approval screen, so a session's Changes renders the one approval the Settings list points at and this feature imports
+// no other.
 
 import type { BuddyBranchId } from "@orb/kit/ids";
-import { GlyphButton } from "@orb/ui/glyph-button";
+import { Button } from "@orb/ui/button";
 import { Bug, Icon, Settings } from "@orb/ui/icons";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "@orb/ui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useTRPC } from "#data";
@@ -107,9 +109,16 @@ export function makeDenSection(approval: DenApprovalSlot): SectionDefinition {
       railLabel: DEN_SECTION_LABEL,
       header: (state): ReactElement => <DenBandBody sessionId={state.sessionId} />,
       actions: (): ReactElement => (
-        <GlyphButton aria-label={DEN_OPEN_SETTINGS} variant="ghost" glyph="md" onClick={(): void => openConfigTo("buddy")}>
-          <Icon icon={Settings} size="sm" />
-        </GlyphButton>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button aria-label={DEN_OPEN_SETTINGS} variant="ghost" size="sm" square={true} onClick={(): void => openConfigTo("buddy")}>
+                <Icon icon={Settings} size="sm" />
+              </Button>
+            }
+          />
+          <TooltipPopup side="bottom">{DEN_OPEN_SETTINGS}</TooltipPopup>
+        </Tooltip>
       ),
       tabs: DEN_TABS,
       empty: { title: DEN_PLACEHOLDER_TITLE, description: DEN_CONTEXT_EMPTY_DESCRIPTION },

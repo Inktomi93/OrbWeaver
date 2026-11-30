@@ -8,6 +8,7 @@ import { MARKDOWN_BLOCKQUOTE_COMPONENTS } from "./blockquote-component.tsx";
 import { MARKDOWN_COLOUR_FONT_COMPONENTS } from "./colour-font-component.tsx";
 import { DIALOGUE_COMPONENTS } from "./dialogue-paragraph.tsx";
 import { DICE_COMPONENTS, remarkInlineDice } from "./dice-inline.tsx";
+import { MARKDOWN_FOLD_CODE_COMPONENTS } from "./fold-code-component.tsx";
 import { MARKDOWN_INLINE_CODE_COMPONENTS } from "./inline-code-component.tsx";
 import { MARKDOWN_LIST_COMPONENTS } from "./list-components.tsx";
 import { MARKDOWN_REMARK_PLUGINS } from "./policy.ts";
@@ -31,15 +32,23 @@ const SEAL_COMPONENTS_WITH_DIALOGUE: NonNullable<StreamdownProps["components"]> 
 const DICE_SEAL_COMPONENTS = { ...SEAL_COMPONENTS, ...DICE_COMPONENTS };
 const DICE_SEAL_COMPONENTS_WITH_DIALOGUE = { ...SEAL_COMPONENTS_WITH_DIALOGUE, ...DICE_COMPONENTS };
 
+const FOLDED_COMPONENTS = new WeakMap<object, NonNullable<StreamdownProps["components"]>>();
+
 /** The remark plugins with the chat-only inline dice stamp grammar added. */
 export const DICE_REMARK_PLUGINS: NonNullable<StreamdownProps["remarkPlugins"]> = [...MARKDOWN_REMARK_PLUGINS, remarkInlineDice];
 
 /** The seal's element map for the two chat switches. */
-export function sealComponents(inlineDice: boolean, colorQuotes: boolean): NonNullable<StreamdownProps["components"]> {
-  if (inlineDice) {
-    return colorQuotes ? DICE_SEAL_COMPONENTS_WITH_DIALOGUE : DICE_SEAL_COMPONENTS;
+export function sealComponents(inlineDice: boolean, colorQuotes: boolean, foldCode = false): NonNullable<StreamdownProps["components"]> {
+  const dice = colorQuotes ? DICE_SEAL_COMPONENTS_WITH_DIALOGUE : DICE_SEAL_COMPONENTS;
+  const plain = colorQuotes ? SEAL_COMPONENTS_WITH_DIALOGUE : SEAL_COMPONENTS;
+  const base = inlineDice ? dice : plain;
+  if (!foldCode) {
+    return base;
   }
-  return colorQuotes ? SEAL_COMPONENTS_WITH_DIALOGUE : SEAL_COMPONENTS;
+  // One folding map per seal map, made once, for the same stable identity the Block memo needs.
+  const folded = FOLDED_COMPONENTS.get(base) ?? { ...base, ...MARKDOWN_FOLD_CODE_COMPONENTS };
+  FOLDED_COMPONENTS.set(base, folded);
+  return folded;
 }
 
 /** The seal's root classes over a caller's own. */

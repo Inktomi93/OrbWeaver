@@ -3,7 +3,7 @@
 // says the session is current, shows a clean merge's result, or waits on each conflicted file's choice and applies it. A
 // familiar is drawn on the caller's own image model, scripted at its HTTP edge: a hatched familiar wears it at once, the
 // hatch holds it as a pick, and a user with no image model sees why and where to bind one.
-// @subject packages/client/src/features/buddy/surfaces/den-surface.tsx
+// @subject packages/client/src/features/buddy/surfaces/den-content-surface.tsx
 // @subject packages/client/src/features/buddy/components/den-fork.tsx
 // @subject packages/client/src/features/buddy/components/den-merge.tsx
 // @subject packages/client/src/features/buddy/components/den-draw-pet.tsx
@@ -17,7 +17,7 @@ import { modelIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { AssetId, UserConnectionId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import type { TrpcRoutes } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import {
@@ -26,21 +26,14 @@ import {
   CORPUS_PROVIDER_ENDPOINT,
   CORPUS_STRUCTURED_REPLIES,
   CORPUS_TEXT_MODEL,
+  createCorpusHarness,
   createCorpusProviderExecution,
-  createServerHarness,
   makeAssetBytes,
   makePluginBundle,
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
-import {
-  DEN_DEFAULT_PET_NAME,
-  DEN_HATCH_ACTION,
-  DEN_NO_SESSION_TITLE,
-  DEN_SESSION_FIELD_NAME,
-  HATCH_MODEL_LABEL,
-  HATCH_PET_TABS_NAME,
-} from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_DEFAULT_PET_NAME, DEN_HATCH_ACTION, DEN_NO_SESSION_TITLE, HATCH_MODEL_LABEL, HATCH_PET_TABS_NAME } from "#client/features/buddy/lib/buddy-copy.ts";
 import {
   CHANGE_PET_ACTION,
   CHANGE_PET_SUBMIT,
@@ -70,14 +63,15 @@ import {
   MERGE_SUBMIT,
   mergeFileGroupName,
 } from "#client/features/buddy/lib/fork-copy.ts";
-import { DEN_PROCEDURES } from "./_buddy-world.ts";
-import type { DenStory } from "./_den-stories.tsx";
+import type { CorpusPlayback } from "./_buddy-world.ts";
+import { DEN_PROCEDURES, denViewport, serveDenDoors, sessionRow } from "./_buddy-world.ts";
+import type { DenStory } from "./_shell-stories.tsx";
 
-type Harness = Awaited<ReturnType<typeof createServerHarness>>;
+type Harness = Awaited<ReturnType<typeof createCorpusHarness>>;
 type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
 
-const STORY = "tests/client/features/buddy/_den-stories/DenStory";
-const WIDTH = 960;
+const STORY = "tests/client/features/buddy/_shell-stories/DenStory";
+const WIDTH = 1280;
 const IMAGE_MODEL = modelIdSchema.parse("buddy-fork-image");
 const PLUGIN_NAME = "Forked Charm";
 const MODEL_LABEL = "Builder";
@@ -117,7 +111,7 @@ async function forkHarness(images: Uint8Array[]): Promise<Harness> {
   });
   await using construction = new AsyncDisposableStack();
   const root = construction.use(
-    await createServerHarness({
+    await createCorpusHarness(undefined, {
       pluginSpawn: spawn,
       providerFetch: provider.execute,
       startJobs: false,
@@ -175,12 +169,17 @@ const RUN_WRITE = "workspace-write" as const satisfies AgentAction;
 
 /** One user of the root, hatched or not. */
 async function user(root: Harness, hatched: boolean): Promise<Buddy> {
-  const account = await root.actor();
-  const caller = await root.internalCallerFor(account.id);
+  const caller = await root.internalCallerFor(root.ownerId);
   if (hatched) {
     await caller.buddy.hatch({ grants: [RUN_WRITE], connectionId: await buddyModel(caller) });
   }
-  return { caller, principal: await root.principalFor(account.id) };
+  return { caller, principal: await root.principalFor(root.ownerId) };
+}
+
+/** A second user of the root, not the one the page shows: what they make is never the viewer's. */
+async function stranger(root: Harness): Promise<Buddy> {
+  const { id } = await root.actor();
+  return { caller: await root.internalCallerFor(id), principal: await root.principalFor(id) };
 }
 
 function charm(root: Harness, version: string, main: string, entries: Readonly<Record<string, Uint8Array>> = {}): Uint8Array {
@@ -208,8 +207,8 @@ async function mainOf(root: Harness, buddy: Buddy, sessionId: Parameters<Caller[
   return run.stdout;
 }
 
-async function serveDen(page: Page, caller: Caller): Promise<void> {
-  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+async function serveDen(page: Page, corpus: CorpusPlayback, caller: Caller, overrides: TrpcRoutes = {}): Promise<void> {
+  await serveDenDoors({ page, corpus }, caller, PROCEDURES, overrides);
 }
 
 /** Change your familiar's dialog, on the tab where a familiar is drawn. */
@@ -220,15 +219,14 @@ async function openDrawTab(page: Page): Promise<ReturnType<Page["getByRole"]>> {
   return dialog;
 }
 
-const sessionPicker = (page: Page): ReturnType<Page["getByRole"]> => page.getByRole("combobox", { name: DEN_SESSION_FIELD_NAME, exact: true });
-
-test("Fork a plugin from an install names the session, records the source, and opens the fork in the Den", async ({ mount, page }) => {
+test("Fork a plugin from an install names the session, records the source, and opens the fork in the Den", async ({ corpus, mount, page }) => {
   await using root = await forkHarness([]);
   const buddy = await user(root, true);
   await buddy.caller.buddy.startSession({ name: SESSION_NAME });
   await installCharm(root, buddy);
-  await serveDen(page, buddy.caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDen(page, corpus, buddy.caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
   await page.getByRole("button", { name: DEN_FORK_ACTION, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: FORK_DIALOG_TITLE, exact: true });
@@ -240,14 +238,14 @@ test("Fork a plugin from an install names the session, records the source, and o
   await name.fill("my charm");
   await dialog.getByRole("button", { name: FORK_SUBMIT, exact: true }).click();
 
-  await expect(sessionPicker(page)).toHaveText("my charm");
+  await expect(sessionRow(page, "my charm")).toHaveAttribute("aria-current", "true");
   await expect(page.getByText(denForkedFrom(PLUGIN_NAME, "1.0.0"), { exact: true })).toBeVisible();
   const forked = (await buddy.caller.buddy.listSessions()).find((session) => session.name === "my charm");
   expect(forked?.fork).toEqual({ sourceKind: "install", sourceName: PLUGIN_NAME, version: "1.0.0" });
   expect(forked === undefined ? null : await mainOf(root, buddy, forked.id)).toBe(UPSTREAM_V1);
 });
 
-test("Fork a plugin from a shipped example forks the example's source, and a session that is no fork offers no Merge", async ({ mount, page }) => {
+test("Fork a plugin from a shipped example forks the example's source, and a session that is no fork offers no Merge", async ({ corpus, mount, page }) => {
   await using root = await forkHarness([]);
   const buddy = await user(root, true);
   await buddy.caller.buddy.startSession({ name: SESSION_NAME });
@@ -255,11 +253,12 @@ test("Fork a plugin from a shipped example forks the example's source, and a ses
   if (example === undefined) {
     throw new Error("the build ships no example");
   }
-  await serveDen(page, buddy.caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDen(page, corpus, buddy.caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
   // The plain session has no upstream, so there is nothing to merge.
-  await expect(sessionPicker(page)).toHaveText(SESSION_NAME);
+  await expect(sessionRow(page, SESSION_NAME)).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("button", { name: DEN_MERGE_ACTION, exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: DEN_FORK_ACTION, exact: true }).click();
@@ -270,19 +269,20 @@ test("Fork a plugin from a shipped example forks the example's source, and a ses
   await shipped.click();
   await dialog.getByRole("button", { name: FORK_SUBMIT, exact: true }).click();
 
-  await expect(sessionPicker(page)).toHaveText(example.name);
+  await expect(sessionRow(page, example.name)).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("button", { name: DEN_MERGE_ACTION, exact: true })).toBeVisible();
   const forked = (await buddy.caller.buddy.listSessions()).find((session) => session.name === example.name);
   expect(forked?.fork).toMatchObject({ sourceKind: "showcase", sourceName: example.name });
 });
 
-test("Merge upstream says a current session is current, and shows the result of a clean merge", async ({ mount, page }) => {
+test("Merge upstream says a current session is current, and shows the result of a clean merge", async ({ corpus, mount, page }) => {
   await using root = await forkHarness([]);
   const buddy = await user(root, true);
   const pluginId = await installCharm(root, buddy);
   const session = await buddy.caller.buddy.forkPlugin({ name: "charm", source: { kind: "install", pluginId } });
-  await serveDen(page, buddy.caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDen(page, corpus, buddy.caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
   await page.getByRole("button", { name: DEN_MERGE_ACTION, exact: true }).click();
   const current = page.getByRole("dialog", { name: MERGE_CURRENT_TITLE, exact: true });
@@ -307,12 +307,13 @@ async function conflictedFork(root: Harness, buddy: Buddy): Promise<Awaited<Retu
   return session;
 }
 
-test("Merge upstream lists the files changed on both sides and applies the choice made for each", async ({ mount, page }) => {
+test("Merge upstream lists the files changed on both sides and applies the choice made for each", async ({ corpus, mount, page }) => {
   await using root = await forkHarness([]);
   const buddy = await user(root, true);
   const session = await conflictedFork(root, buddy);
-  await serveDen(page, buddy.caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDen(page, corpus, buddy.caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
   await page.getByRole("button", { name: DEN_MERGE_ACTION, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: MERGE_CONFLICTS_TITLE, exact: true });
@@ -335,7 +336,7 @@ test("Merge upstream lists the files changed on both sides and applies the choic
   expect(await mainOf(root, buddy, session.id)).toBe(THEIRS);
 });
 
-test("a conflicted image shows no diff and cannot be handed to the familiar, but can be kept or taken", async ({ mount, page }) => {
+test("a conflicted image shows no diff and cannot be handed to the familiar, but can be kept or taken", async ({ corpus, mount, page }) => {
   await using root = await forkHarness([]);
   const buddy = await user(root, true);
   const icon = (): Uint8Array => makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
@@ -344,8 +345,9 @@ test("a conflicted image shows no diff and cannot be handed to the familiar, but
   // The fork removes the image while upstream replaces it.
   await root.services.buddy.runWorkbench({ principal: buddy.principal, sessionId: session.id, script: `rm ${ICON}` });
   await root.services.plugin.upgrade({ caller: buddy.principal, pluginId: installed.id, bundle: charm(root, "1.1.0", UPSTREAM_V1, { [ICON]: icon() }) });
-  await serveDen(page, buddy.caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDen(page, corpus, buddy.caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
   await page.getByRole("button", { name: DEN_MERGE_ACTION, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: MERGE_CONFLICTS_TITLE, exact: true });
@@ -362,12 +364,13 @@ test("a conflicted image shows no diff and cannot be handed to the familiar, but
   expect(listing.kind === "finished" ? listing.stdout : "").toBe(`${ICON}\n`);
 });
 
-test("a conflicted file handed to the familiar is named, and lands in the session with both copies", async ({ mount, page }) => {
+test("a conflicted file handed to the familiar is named, and lands in the session with both copies", async ({ corpus, mount, page }) => {
   await using root = await forkHarness([]);
   const buddy = await user(root, true);
   const session = await conflictedFork(root, buddy);
-  await serveDen(page, buddy.caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDen(page, corpus, buddy.caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
   await page.getByRole("button", { name: DEN_MERGE_ACTION, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: MERGE_CONFLICTS_TITLE, exact: true });
@@ -394,15 +397,16 @@ async function sheetHash(caller: Caller, sheet: AssetId): Promise<string> {
   return ref.hash;
 }
 
-test("a hatched familiar wears the familiar its owner draws, and the Den plays the drawing", async ({ mount, page }) => {
+test("a hatched familiar wears the familiar its owner draws, and the Den plays the drawing", async ({ corpus, mount, page }) => {
   const images: Uint8Array[] = [];
   await using root = await forkHarness(images);
   const buddy = await user(root, true);
   await buddy.caller.buddy.startSession({ name: SESSION_NAME });
   await bindImageRole(buddy.caller);
   images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
-  await serveDen(page, buddy.caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDen(page, corpus, buddy.caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
   const dialog = await openDrawTab(page);
   await expect(dialog.getByRole("button", { name: DRAW_PET_ACTION, exact: true })).toBeDisabled();
@@ -421,15 +425,16 @@ test("a hatched familiar wears the familiar its owner draws, and the Den plays t
   );
 });
 
-test("the hatch holds a drawn familiar as one more pick, and hatches with it when it is picked", async ({ mount, page }) => {
+test("the hatch holds a drawn familiar as one more pick, and hatches with it when it is picked", async ({ corpus, mount, page }) => {
   const images: Uint8Array[] = [];
   await using root = await forkHarness(images);
   const buddy = await user(root, false);
   await buddyModel(buddy.caller);
   await bindImageRole(buddy.caller);
   images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
-  await serveDen(page, buddy.caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDen(page, corpus, buddy.caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
   await page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: DRAW_PET_OWN_TAB, exact: true }).click();
   await page.getByRole("textbox", { name: DRAW_PET_FIELD, exact: true }).fill(DESCRIPTION);
@@ -451,15 +456,16 @@ test("the hatch holds a drawn familiar as one more pick, and hatches with it whe
   expect(await sheetHash(buddy.caller, pet.sheetAssetId)).toMatch(/^[0-9a-f]+$/);
 });
 
-test("a drawn familiar left unpicked hatches the default creature", async ({ mount, page }) => {
+test("a drawn familiar left unpicked hatches the default creature", async ({ corpus, mount, page }) => {
   const images: Uint8Array[] = [];
   await using root = await forkHarness(images);
   const buddy = await user(root, false);
   await buddyModel(buddy.caller);
   await bindImageRole(buddy.caller);
   images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
-  await serveDen(page, buddy.caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDen(page, corpus, buddy.caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
   await page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: DRAW_PET_OWN_TAB, exact: true }).click();
   await page.getByRole("textbox", { name: DRAW_PET_FIELD, exact: true }).fill(DESCRIPTION);
@@ -473,7 +479,7 @@ test("a drawn familiar left unpicked hatches the default creature", async ({ mou
   expect((await buddy.caller.buddy.companion()).pet).toMatchObject({ pack: BUDDY_PET_DEFAULT.pack, creature: BUDDY_PET_DEFAULT.creature });
 });
 
-test("Change your familiar saves a creature pick, and a drawing worn before it is replaced", async ({ mount, page }) => {
+test("Change your familiar saves a creature pick, and a drawing worn before it is replaced", async ({ corpus, mount, page }) => {
   const images: Uint8Array[] = [];
   await using root = await forkHarness(images);
   const buddy = await user(root, true);
@@ -485,8 +491,9 @@ test("Change your familiar saves a creature pick, and a drawing worn before it i
     throw new Error("the pack holds only the default creature");
   }
   await buddy.caller.buddy.drawPet({ description: DESCRIPTION });
-  await serveDen(page, buddy.caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDen(page, corpus, buddy.caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
   await page.getByRole("button", { name: CHANGE_PET_ACTION, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: CHANGE_PET_ACTION, exact: true });
@@ -504,23 +511,24 @@ test("Change your familiar saves a creature pick, and a drawing worn before it i
   expect((await buddy.caller.buddy.companion()).pet).toMatchObject({ pack: BUDDY_PET_DEFAULT.pack, creature: pickedId });
 });
 
-test("Change your familiar lists the user's own drawings and wears an earlier one again", async ({ mount, page }) => {
+test("Change your familiar lists the user's own drawings and wears an earlier one again", async ({ corpus, mount, page }) => {
   const images: Uint8Array[] = [];
   await using root = await forkHarness(images);
   const buddy = await user(root, true);
-  const stranger = await user(root, false);
+  const other = await stranger(root);
   await buddy.caller.buddy.startSession({ name: SESSION_NAME });
   await bindImageRole(buddy.caller);
-  await bindImageRole(stranger.caller);
+  await bindImageRole(other.caller);
   for (let draws = 0; draws < 3; draws += 1) {
     images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
   }
   const earlier = await buddy.caller.buddy.drawPet({ description: DESCRIPTION });
   root.clock.advance(DRAW_GAP_MS);
   await buddy.caller.buddy.drawPet({ description: DESCRIPTION });
-  await stranger.caller.buddy.drawPet({ description: DESCRIPTION });
-  await serveDen(page, buddy.caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await other.caller.buddy.drawPet({ description: DESCRIPTION });
+  await serveDen(page, corpus, buddy.caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
   const dialog = await openDrawTab(page);
   const drawings = dialog.getByRole("radiogroup", { name: DRAW_PET_LIST_LABEL, exact: true });
@@ -534,7 +542,7 @@ test("Change your familiar lists the user's own drawings and wears an earlier on
   expect((await buddy.caller.buddy.companion()).pet).toStrictEqual(earlier);
 });
 
-test("a drawing keeps its number when older drawings have fallen off the list", async ({ mount, page }) => {
+test("a drawing keeps its number when older drawings have fallen off the list", async ({ corpus, mount, page }) => {
   const images: Uint8Array[] = [];
   await using root = await forkHarness(images);
   const buddy = await user(root, true);
@@ -548,8 +556,9 @@ test("a drawing keeps its number when older drawings have fallen off the list", 
     await buddy.caller.buddy.drawPet({ description: DESCRIPTION });
     root.clock.advance(DRAW_GAP_MS);
   }
-  await serveDen(page, buddy.caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await serveDen(page, corpus, buddy.caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
   const list = (await openDrawTab(page)).getByRole("radiogroup", { name: DRAW_PET_LIST_LABEL, exact: true });
   // The first drawing has fallen off, so the oldest tile is the second, and the newest is the last one drawn.
@@ -559,12 +568,16 @@ test("a drawing keeps its number when older drawings have fallen off the list", 
   await expect(list.getByRole("radio", { name: drawnPetLabel(1), exact: true })).toHaveCount(0);
 });
 
-test("with no Image generation model the draw waits, says why, and opens Model roles", async ({ mount, page }) => {
+test("with no Image generation model the draw waits, says why, and opens Model roles", async ({ corpus, mount, page }) => {
   await using root = await forkHarness([]);
   const buddy = await user(root, true);
   await buddy.caller.buddy.startSession({ name: SESSION_NAME });
-  await serveDen(page, buddy.caller);
-  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  // The corpus owner draws on a model the corpus binds; the case is a user with none.
+  await buddy.caller.connection.setBinding({ task: "generateImage", connectionId: null });
+  expect((await buddy.caller.connection.listBindings()).find((view) => view.task === "generateImage")?.resolved ?? null).toBeNull();
+  await serveDen(page, corpus, buddy.caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
 
   const dialog = await openDrawTab(page);
   const field = dialog.getByRole("textbox", { name: DRAW_PET_FIELD, exact: true });
