@@ -826,7 +826,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/workbench/src/commands.ts": "HOST_COMMAND_ACTION: the agent action each host command asks its grant for",
   "packages/workbench/src/host-result.ts": "hostRefusalText: the line a refused host command prints, for each refusal",
   "packages/workbench/src/protocol.ts": "ARG_CHARS_MAX, ARGS_MAX and SOURCE_CHARS_MAX: the request bounds an honest script is refused past",
-  "packages/workbench/src/refusal-line.ts": "HOST_REFUSED_EXIT: the exit code of a refused host command",
+  "packages/workbench/src/refusal-line.ts":
+    "HOST_REFUSED_EXIT and the refusal line's mark and separators: the exit code of a refused host command and the shape of the line the model reads",
   "packages/workbench/src/just-bash-dropped.ts": "JUST_BASH_DROPPED: the just-bash dependencies the overrides drop and the grant walk skips",
   "packages/workbench/src/limits.ts": "WORK_BYTES_MAX: the /work byte cap the cap case fills past",
   "packages/workbench/src/paths.ts": "workspacePath: the one workspace path check, which its unit suite drives directly",
