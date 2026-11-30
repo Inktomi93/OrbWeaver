@@ -429,3 +429,13 @@ export async function claimOwnerPasswordIfUnset(db: Db, passwordHash: string): P
     .returning({ id: users.id });
   return updated.at(0)?.id;
 }
+
+/** The UNEXECUTED operator reset of the owner row's local password: it matches only while `userId` still holds the
+ *  owner role, so the batch's `changes()`-guarded audit row records a write that happened. */
+export function setOwnerPasswordStatement(db: Db, userId: UserId, passwordHash: string): AwaitableBatchStmt<{ id: UserId }[]> {
+  return db
+    .update(users)
+    .set({ passwordHash })
+    .where(and(eq(users.id, userId), eq(users.role, "owner")))
+    .returning({ id: users.id });
+}
