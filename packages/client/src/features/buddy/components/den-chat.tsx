@@ -25,6 +25,7 @@ import {
   DEN_CHAT_PROMPT_PLACEHOLDER,
   DEN_CHAT_SEND_NAME,
 } from "../lib/buddy-copy.ts";
+import type { DenEnding } from "../lib/den-model.ts";
 import { denLines, draftIdOf } from "../lib/den-model.ts";
 
 // The drafts waiting for the user: each is the host's view of the stored draft, and a stored draft that no longer passes its
@@ -71,10 +72,13 @@ function ChatDrafts(): ReactElement | null {
   );
 }
 
+// A chat has no build, so its log has no ending to close on.
+const NO_BUILD: DenEnding = { state: "idle", failedCheck: null };
+
 function ChatLog(): ReactElement {
   const trpc = useTRPC();
   const { data: transcript } = useSuspenseQuery(trpc.buddy.chatTranscript.queryOptions());
-  const lines = denLines(transcript);
+  const lines = denLines(transcript, NO_BUILD);
   return lines.length === 0 ? <MutedLine>{DEN_CHAT_LOG_EMPTY}</MutedLine> : <LogViewer lines={lines} what={DEN_CHAT_LOG_NAME} />;
 }
 
