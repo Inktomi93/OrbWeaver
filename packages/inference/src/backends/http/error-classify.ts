@@ -25,6 +25,20 @@ import { decodedJsonText, NO_PROVIDER_SECRETS, sanitizeApiError } from "./saniti
 const TRANSIENT_TRANSPORT_RE = /timeout|connection|network|overload/i;
 const ABORT_NAME_RE = /abort/i;
 
+// The system error codes a fetch raises when the endpoint cannot be reached, read off the error's typed `code` down the
+// cause chain (undici wraps them in `TypeError: fetch failed`), never off its message. A name that does not resolve or a
+// network with no route stays down on a retry; a refused or dropped connection, or a lookup that timed out, may not.
+const UNREACHABLE_CODES: ReadonlyMap<string, boolean> = new Map([
+  ["ENOTFOUND", false],
+  ["EHOSTUNREACH", false],
+  ["ENETUNREACH", false],
+  ["EAI_FAIL", false],
+  ["EAI_AGAIN", true],
+  ["ECONNREFUSED", true],
+  ["ECONNRESET", true],
+  ["ETIMEDOUT", true],
+]);
+
 // Documented OpenAI/OpenRouter/Anthropic status codes (named per noMagicNumbers).
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
@@ -99,6 +113,18 @@ function classifyTransportName(name: string, message: string): ErrorClassificati
   const haystack = `${name} ${message}`;
   if (TRANSIENT_TRANSPORT_RE.test(haystack)) {
     return { kind: "server", retryable: true };
+  }
+  return null;
+}
+
+// File-local: the endpoint was out of reach, from the first system code down the cause chain that names it so.
+function classifyUnreachable(error: unknown): ErrorClassification | null {
+  for (let at: unknown = error; isRecord(at); at = at["cause"]) {
+    const code = at["code"];
+    const retryable = typeof code === "string" ? UNREACHABLE_CODES.get(code) : undefined;
+    if (retryable !== undefined) {
+      return { kind: "server", retryable };
+    }
   }
   return null;
 }
@@ -243,6 +269,10 @@ function classifyHttpError(error: unknown): ErrorClassification & { status: numb
   }
   if (status !== undefined) {
     return { ...classifyHttpStatus(status), status };
+  }
+  const unreachable = classifyUnreachable(error);
+  if (unreachable !== null) {
+    return { ...unreachable, status: undefined };
   }
   const name = error instanceof Error ? error.name : "";
   const transport = classifyTransportName(name, errorMessage(error));

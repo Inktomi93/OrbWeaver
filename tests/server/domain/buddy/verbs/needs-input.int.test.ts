@@ -58,6 +58,8 @@ interface EdgeControl {
   /** Answer every model call with a credentials refusal while set: the provider refusing the connection, which no
    *  retry repeats. A retried outage would wait on the harness clock between attempts. */
   credentialsRefused: boolean;
+  /** Fail every model call as fetch fails when the endpoint's name does not resolve, while set. */
+  unreachable: boolean;
   /** Read before each model call reaches the scripted model, while the build is live. */
   onCall: (() => Promise<void>) | undefined;
 }
@@ -72,7 +74,7 @@ function askEdge(replies: FiniteReplies<CorpusProviderCompletion>): {
   readonly options: Parameters<typeof createServerHarness>[0];
   readonly control: EdgeControl;
 } {
-  const control: EdgeControl = { failNext: false, credentialsRefused: false, onCall: undefined };
+  const control: EdgeControl = { failNext: false, credentialsRefused: false, unreachable: false, onCall: undefined };
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
@@ -85,6 +87,10 @@ function askEdge(replies: FiniteReplies<CorpusProviderCompletion>): {
     const request = new Request(input, init);
     if (request.method === "POST" && request.url.endsWith("/chat/completions")) {
       await control.onCall?.();
+      if (control.unreachable) {
+        // undici's own shape: a TypeError over the resolver's system error, which carries the code.
+        throw new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo ENOTFOUND model.invalid"), { code: "ENOTFOUND" }) });
+      }
       if (control.credentialsRefused) {
         return new Response(JSON.stringify({ error: { message: "scripted credentials refusal" } }), {
           status: 401,
@@ -222,10 +228,16 @@ test(
     expect((await caller.buddy.companion()).mood).toBe(BUDDY_EVENT_DEFS["build-started"].mood);
     expect(await activity(caller)).toBe("idle");
 
+    // An endpoint whose name does not resolve is the model out of reach too, never a failed build.
+    control.unreachable = true;
+    expect(builtResult(await runBuild(root, principal, { sessionId, text: "And again." })).end).toBe("provider-failed");
+    control.unreachable = false;
+    expect(await buddyNotices(caller)).toStrictEqual(["buddy-model-unreachable", "buddy-model-unreachable", "buddy-build-failed"]);
+
     // A request the provider refuses as malformed is the host's own fault, so it stays a failed build.
     control.failNext = true;
     expect((await runBuild(root, principal, { sessionId, text: "Once more." })).status).toBe("failed");
-    expect(await buddyNotices(caller)).toStrictEqual(["buddy-build-failed", "buddy-model-unreachable", "buddy-build-failed"]);
+    expect(await buddyNotices(caller)).toStrictEqual(["buddy-build-failed", "buddy-model-unreachable", "buddy-model-unreachable", "buddy-build-failed"]);
     expect((await caller.buddy.companion()).mood).toBe(BUDDY_EVENT_DEFS.failed.mood);
   },
 );
