@@ -20,6 +20,7 @@
     "./band-button": "./src/primitives/band-button/index.ts",
     "./bar-list": "./src/charts/bar-list/index.ts",
     "./buddy-sheet": "./src/art/buddy-sheet/index.ts",
+    "./cocoon-sheet": "./src/art/cocoon-sheet/index.ts",
     "./cozy-pixel": "./src/art/cozy-pixel/index.ts",
     "./button": "./src/primitives/button/index.ts",
     "./button/box-hit-area": "./src/primitives/button/box-hit-area.ts",

@@ -49,6 +49,8 @@ export const OWNER_CSS_RENAMES: readonly OwnerCssRename[] = [
   { kind: "slot", name: "inert-card-hint", to: null, see: "plain-notice" },
   // The empty library's line moved from the finder band into the rows, drawn by the shared empty state.
   { kind: "slot", name: "labels-finder-empty", to: null, see: "empty-state-root" },
+  // The scene's ground band became its room's floor surface, one slot among the layers.
+  { kind: "slot", name: "pixel-scene-ground", to: null, see: "pixel-scene-slot" },
   { kind: "slot", name: "stat-figure-delta", to: null },
   { kind: "slot", name: "stat-figure-sparkline", to: null },
   { kind: "slot", name: "compare-block-accept", to: null },

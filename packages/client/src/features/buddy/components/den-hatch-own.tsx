@@ -4,16 +4,20 @@
 import type { BuddyPose } from "@orb/contracts/buddy";
 import type { SpritePack } from "@orb/kit/sprite-atlas";
 import { Stack } from "@orb/ui/layout";
-import { PixelScene, PixelSceneSlot } from "@orb/ui/pixel-scene";
 import { RadioGroupPicker, RadioGroupPickerItem } from "@orb/ui/radio-group";
 import { Sprite } from "@orb/ui/sprite";
 import type { ReactElement } from "react";
 import type { OwnPetPick } from "../hooks/use-own-pet-pick.ts";
 import { useOwnSheetPack } from "../hooks/use-own-sheet-pack.ts";
 import { HATCH_PREVIEW_LABEL } from "../lib/buddy-copy.ts";
+import { COCOON_PACK } from "../lib/den-cocoon.ts";
 import { denPetLook } from "../lib/den-pet.ts";
 import { DRAW_PET_RESULT_LABEL } from "../lib/fork-copy.ts";
 import { DenDrawPet } from "./den-draw-pet.tsx";
+import { DenRoom } from "./den-room.tsx";
+
+// A familiar not yet hatched has no stats, so its preview stands in the room a tie of stats gives.
+const HATCH_PREVIEW_ROOM = "hearth";
 
 /** The tab of the user's own drawing, beside the pack's category tabs. */
 export const HATCH_OWN_TAB = "own-drawing";
@@ -29,19 +33,27 @@ export function HatchPreview({ own, creature }: { readonly own: OwnPetPick; read
   const pack = useOwnSheetPack(own.pick === null ? null : own.pick.sheetAssetId);
   if (own.pick !== null) {
     return (
-      <PixelScene>
-        <PixelSceneSlot anchor="ground-center">
-          <Sprite pack={denPetLook(own.pick, pack).pack} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${DRAW_PET_RESULT_LABEL}`} size="lg" />
-        </PixelSceneSlot>
-      </PixelScene>
+      <DenRoom
+        room={HATCH_PREVIEW_ROOM}
+        asleep={false}
+        view="room"
+        fixed={{
+          cocoon: <Sprite pack={COCOON_PACK} pose="idle" label={null} size="pixel" />,
+          familiar: <Sprite pack={denPetLook(own.pick, pack).pack} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${DRAW_PET_RESULT_LABEL}`} size="lg" />,
+        }}
+      />
     );
   }
   return creature === undefined ? null : (
-    <PixelScene>
-      <PixelSceneSlot anchor="ground-center">
-        <Sprite pack={creature.sprite} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${creature.name}`} size="pixel" zoom={2} />
-      </PixelSceneSlot>
-    </PixelScene>
+    <DenRoom
+      room={HATCH_PREVIEW_ROOM}
+      asleep={false}
+      view="room"
+      fixed={{
+        cocoon: <Sprite pack={COCOON_PACK} pose="idle" label={null} size="pixel" />,
+        familiar: <Sprite pack={creature.sprite} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${creature.name}`} size="pixel" zoom={2} />,
+      }}
+    />
   );
 }
 

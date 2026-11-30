@@ -644,10 +644,21 @@ export const BUDDY_HATCH_PROMPT_ASKS_MAX = 3;
 /** The hatch prompt's answer for a user who chose "Don't ask again". */
 export const BUDDY_HATCH_PROMPT_NEVER = "never";
 
+/** The Den's rooms. Each stat has one (`BUDDY_STAT_ROOM`); `hearth` belongs to a familiar whose strongest stats tie. */
+export const BUDDY_DEN_ROOMS = ["hearth", "library", "stage", "garden", "playroom", "studio"] as const;
+export type BuddyDenRoom = (typeof BUDDY_DEN_ROOMS)[number];
+/** The Den room choice that follows the familiar's strongest stat. */
+export const BUDDY_DEN_ROOM_AUTO = "auto";
+
 // The buddy's per-user settings. `idleMinutes` is the user's sleep timer, or "never" to leave only the admin's ceiling.
 // `hatchPrompt` counts the user's "Not now" answers to the hatch prompt, or is "never" once they silence it (D362).
+// `denRoom` is the room the user picked for the Den, or "auto" to follow the familiar's strongest stat.
 const buddySettingsSchema = z
   .object({
+    denRoom: z
+      .union([z.literal(BUDDY_DEN_ROOM_AUTO), z.enum(BUDDY_DEN_ROOMS)])
+      .catch(BUDDY_DEN_ROOM_AUTO)
+      .default(BUDDY_DEN_ROOM_AUTO),
     idleMinutes: z
       .union([z.int().min(BUDDY_IDLE_MINUTES_MIN).max(BUDDY_IDLE_MINUTES_MAX), z.literal("never")])
       .catch(BUDDY_IDLE_MINUTES_DEFAULT)
