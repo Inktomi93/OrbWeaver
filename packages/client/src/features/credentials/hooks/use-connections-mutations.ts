@@ -116,7 +116,7 @@ export const useInspectEndpoint = createEntityMutation<inferInput<Trpc["connecti
 });
 
 /** The inline "Admit `<host>`" write (§5.3a) — the deployment's private-endpoint allowlist, OWNER-gated at
- *  the verb (`domain/settings/verbs/app-settings.ts::OWNER_GATED_FIELDS`). It lives here rather than being
+ *  the verb (`APP_SETTINGS_OWNER_GATED_FIELDS` in `@orb/contracts/settings`). It lives here rather than being
  *  imported from `features/user-admin`: a feature imports no other feature (UI-Arch §2.1), and the
  *  cross-domain read rides `trpc.settings.*` like every other. */
 export const useAdmitPrivateEndpoint = createEntityMutation<

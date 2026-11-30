@@ -105,6 +105,7 @@
     "./mutation-arid": "./src/mutation-arid/index.ts",
     "./mutation-run": "./src/mutation-run/index.ts",
     "./plugin-author-showcase": "./src/plugin-author-showcase/index.ts",
+    "./plugin-author-skills": "./src/plugin-author-skills/index.ts",
     "./render-trace": "./src/render-trace/index.ts",
     "./seed": "./src/seed/index.ts",
     "./snap": "./src/snap/index.ts",

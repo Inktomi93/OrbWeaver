@@ -13,10 +13,11 @@
 import type { UserSettings } from "@orb/contracts/settings";
 import { Row, Section, Stack } from "@orb/ui/layout";
 import type { ReactElement } from "react";
-import { QueryBoundary, SettingRowGroup, SettingTrackRow } from "#components";
+import { ConfigTeachScope, QueryBoundary, SettingRow, SettingRowGroup } from "#components";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import type { AutosaveSession } from "#forms/editor";
 import { SectionSaveStatus } from "#forms/editor";
+import { configSettingLabel } from "#state";
 import { useUpdateWorldInfoSettings } from "../hooks/use-world-info-mutations.ts";
 import { WORLD_INFO_SETTINGS_ENTITY_ID, WorldInfoSettingsAutosaveForm } from "../hooks/use-world-info-settings-form.ts";
 import { SCAN_DEPTH_MAX, SCAN_DEPTH_MIN, WI_TOKEN_BUDGET_MAX, WI_TOKEN_BUDGET_MIN } from "../lib/world-info-settings-model.ts";
@@ -71,32 +72,28 @@ function WorldInfoSettingsBody({
   return (
     <Section divider={true} heading={WORLD_INFO_SETTINGS_SUBCATEGORY.label} id={anchorId}>
       <Stack gap="field">
-        <SettingRowGroup>
-          <SettingTrackRow>
-            <form.AppField name="scanDepth">
-              {(field): ReactElement => (
-                <field.NumberField
-                  label="Scan depth"
-                  description="How many recent messages world-info keywords are matched against. Higher catches older mentions; lower keeps the scan tight."
-                  min={SCAN_DEPTH_MIN}
-                  max={SCAN_DEPTH_MAX}
-                />
-              )}
-            </form.AppField>
-          </SettingTrackRow>
-          <SettingTrackRow>
-            <form.AppField name="tokenBudget">
-              {(field): ReactElement => (
-                <field.NumberField
-                  label="Token budget"
-                  description="The most tokens of matched world-info entries injected into a turn. Lower-priority entries are dropped first; entries set to Always include are never dropped. 0 means no limit."
-                  min={WI_TOKEN_BUDGET_MIN}
-                  max={WI_TOKEN_BUDGET_MAX}
-                />
-              )}
-            </form.AppField>
-          </SettingTrackRow>
-        </SettingRowGroup>
+        <ConfigTeachScope value={{ group: "chat-behavior", sub: WORLD_INFO_SETTINGS_SUBCATEGORY }}>
+          <SettingRowGroup>
+            <SettingRow settingId="scan-depth">
+              <form.AppField name="scanDepth">
+                {(field): ReactElement => (
+                  <field.NumberField label={configSettingLabel(WORLD_INFO_SETTINGS_SUBCATEGORY, "scanDepth")} min={SCAN_DEPTH_MIN} max={SCAN_DEPTH_MAX} />
+                )}
+              </form.AppField>
+            </SettingRow>
+            <SettingRow settingId="token-budget">
+              <form.AppField name="tokenBudget">
+                {(field): ReactElement => (
+                  <field.NumberField
+                    label={configSettingLabel(WORLD_INFO_SETTINGS_SUBCATEGORY, "tokenBudget")}
+                    min={WI_TOKEN_BUDGET_MIN}
+                    max={WI_TOKEN_BUDGET_MAX}
+                  />
+                )}
+              </form.AppField>
+            </SettingRow>
+          </SettingRowGroup>
+        </ConfigTeachScope>
         <Row gap="field" align="center">
           <SectionSaveStatus id={sectionId} state={saveState} onRetry={retrySave} />
         </Row>

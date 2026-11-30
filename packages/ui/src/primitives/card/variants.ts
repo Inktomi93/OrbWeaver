@@ -9,6 +9,9 @@ import { ART_DECORATION } from "#src/lib/art-decoration.ts";
 // feature never picks island padding or radius. `rounded-base` (grouped content), never `rounded-card` —
 // D6 demoted `--radius-card` to ELEVATED/floating islands only, which is what `elevated` opts into.
 
+// A framed card's own border, radius, fill and padding give way to its pixel frame.
+const PIXEL_FRAMED = "rounded-none border-0 bg-transparent p-0 shadow-none";
+
 const MEANING_EDGE = "border-tone-solid data-[tone=neutral]:border-tone-edge";
 
 export const cardVariants = tv({
@@ -78,6 +81,17 @@ export const cardVariants = tv({
       true: "rounded-inset border-0",
       false: "",
     },
+    // THE PIXEL FRAME: a cozy pixel shape drawn behind the content instead of the border, radius and fill. The frame is
+    // its own layer (`pixelFrameLayer`, painted in styles/primitives.css from the stamped `data-pixel-shape`), tinted by
+    // the theme: the fill style picks its ground (surface: the card, soft: the tone's tint) and the tone's solid inks it.
+    // Its padding keeps the content inside the frame's slice, so the tier padding steps aside.
+    frame: {
+      none: "",
+      panel: PIXEL_FRAMED,
+      soft: PIXEL_FRAMED,
+      plate: PIXEL_FRAMED,
+      bubble: PIXEL_FRAMED,
+    },
     // The one padding arm: the island delegates its inset to its own content (a collapse row's trigger, so the
     // whole closed row is one tap target). `tier` is the resolved tier step.
     // A padding utility loses to the tier rule inside a Surface, so `data-padding` re-declares `none` in tiers.css.
@@ -109,5 +123,6 @@ export const cardVariants = tv({
     glow: "none",
     rail: "none",
     focusable: false,
+    frame: "none",
   },
 });

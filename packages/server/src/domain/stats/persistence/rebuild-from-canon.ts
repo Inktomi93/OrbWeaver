@@ -298,6 +298,7 @@ const LEDGER_FOLD: Readonly<Record<SpendLedgerKind, (row: LedgerRow) => SpendDel
   compaction: ledgerCallDelta,
   "image-extraction": ledgerCallDelta,
   "image-caption": ledgerCallDelta,
+  buddy: ledgerCallDelta,
   "retired-canon": (row) => retiredCanonSpendDelta({ ...row, now: row.createdAt }),
 };
 

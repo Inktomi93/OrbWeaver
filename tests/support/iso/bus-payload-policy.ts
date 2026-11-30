@@ -1,6 +1,8 @@
 // Native bus assertions inspect resolved wire values, including referenced carriers, in each test world.
-// The exceptions name actual economics, folded-name and branded-ID fields, not arbitrary secret-shaped data.
+// The exceptions name actual economics (a chat view's token counts, a buddy build's spent tokens), folded-name and
+// branded-ID fields, not arbitrary secret-shaped data.
 import type { TokenProvenance } from "@orb/contracts/chat";
+import type { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { UserCredentialId } from "@orb/kit/ids";
 
 const FORBIDDEN_WORDS = ["secret", "token", "apikey", "password", "credential", "key"] as const;
@@ -58,7 +60,15 @@ type LicensedField<V, Root extends string, Path extends string, Event, Kind> = u
                   : false
                 : false
               : false
-            : false
+            : [Kind] extends [typeof BUDDY_BUILD_WORKLOAD_KIND]
+              ? Path extends "result.spend.tokens"
+                ? [V] extends [number]
+                  ? [number] extends [V]
+                    ? true
+                    : false
+                  : false
+                : false
+              : false
           : false
         : false;
 

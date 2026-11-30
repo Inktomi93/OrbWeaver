@@ -19,6 +19,7 @@ import { ID_PREFIX } from "@orb/kit/ids";
 import type { Clock } from "@orb/kit/time";
 import type { AssetsAssemblyContext, AssetsService } from "#domain/assets";
 import { createAdmitsAvatar, createBackgroundStore, createHeldGalleryHashes, createImportGalleryImage } from "#domain/assets";
+import type { BuddyPortabilityService } from "#domain/buddy";
 import type { CharacterService } from "#domain/character";
 import {
   createCompareAndSetImportedTokenUsage,
@@ -89,6 +90,7 @@ export interface PortabilityRunnerComposeDeps {
   readonly galleryCtx: AssetsAssemblyContext;
   readonly imageryPortability: ImageryPortabilityService;
   readonly spendLedgerPortability: SpendLedgerPortabilityService;
+  readonly buddyPortability: BuddyPortabilityService;
   /** The databank portability bundle (db + clock + id minter + the ingest enqueue a restore re-runs). */
   readonly databankCtx: DatabankPortabilityAssemblyContext;
   /** The databank's write for a Data Bank file a SillyTavern profile carries. */
@@ -190,6 +192,7 @@ export function buildPortabilityRunner(deps: PortabilityRunnerComposeDeps): Port
     assetsCtx: deps.galleryCtx,
     imagery: deps.imageryPortability,
     spend: deps.spendLedgerPortability,
+    buddy: deps.buddyPortability,
     databankCtx: deps.databankCtx,
     persona: deps.persona,
     exportService: deps.exportService,
