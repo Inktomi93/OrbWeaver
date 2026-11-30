@@ -713,110 +713,10 @@ const COZY_PACK: CozyPack = {
   },
 };
 
-/** The Pulsar pack's creatures carry no sheet or atlas here, so their pose tables name animations, not bound rows. */
-interface PulsarCreature extends PetCreature {
-  readonly variants: readonly [string, ...string[]];
-  /** Each pose's animation, by the animation's name in the pack's atlas. */
-  readonly poses: Readonly<Record<BuddyPose, string>>;
-}
-
-/** UNVERIFIED: the creature, variant and animation ids come from the pack's store page, not its atlas JSON, and the
- *  pack's files are not bundled. A pose with no known animation (`sleeping`, `eating`) holds `idle`. */
-const PULSAR_PACK = {
-  license: "CC0-1.0",
-  creatures: {
-    "spirit-fox": {
-      variants: ["spirit", "ember", "shadow", "gold"],
-      poses: {
-        idle: "idle",
-        working: "run",
-        thinking: "walk",
-        cheering: "jump",
-        proud: "foxfire",
-        hurt: "hurt",
-        sulking: "pounce",
-        sleeping: "idle",
-        eating: "idle",
-        running: "run",
-        "walking-left": "run",
-        "walking-right": "run",
-        "running-left": "run",
-        "running-right": "run",
-        "sitting-left": "idle",
-        "sitting-right": "idle",
-      },
-    },
-    "emberwing-dragon": {
-      variants: ["ember", "frost", "venom", "void"],
-      poses: {
-        idle: "idle",
-        working: "fly",
-        thinking: "walk",
-        cheering: "roar",
-        proud: "fire-breath",
-        hurt: "hurt",
-        sulking: "bite",
-        sleeping: "idle",
-        eating: "idle",
-        running: "fly",
-        "walking-left": "fly",
-        "walking-right": "fly",
-        "running-left": "fly",
-        "running-right": "fly",
-        "sitting-left": "idle",
-        "sitting-right": "idle",
-      },
-    },
-    "rune-golem": {
-      variants: ["crystal", "magma", "frost", "void"],
-      poses: {
-        idle: "idle",
-        working: "walk",
-        thinking: "idle",
-        cheering: "ground-slam",
-        proud: "crystal-beam",
-        hurt: "hurt",
-        sulking: "punch",
-        sleeping: "idle",
-        eating: "idle",
-        running: "walk",
-        "walking-left": "walk",
-        "walking-right": "walk",
-        "running-left": "walk",
-        "running-right": "walk",
-        "sitting-left": "idle",
-        "sitting-right": "idle",
-      },
-    },
-    "abyss-jelly": {
-      variants: ["aether", "ember", "toxic", "void"],
-      poses: {
-        idle: "idle",
-        working: "swim",
-        thinking: "idle",
-        cheering: "shockwave",
-        proud: "lightning-sting",
-        hurt: "hurt",
-        sulking: "idle",
-        sleeping: "idle",
-        eating: "idle",
-        running: "swim",
-        "walking-left": "swim",
-        "walking-right": "swim",
-        "running-left": "swim",
-        "running-right": "swim",
-        "sitting-left": "idle",
-        "sitting-right": "idle",
-      },
-    },
-  },
-} as const satisfies PetPack & { readonly creatures: Readonly<Record<string, PulsarCreature>> };
-
 /** The bundled pet packs: every user hatches a pet from one of them (no image model needed). The first pack is the
  *  default; the pet a hatch with no choice takes is `BUDDY_PET_DEFAULT`. */
 export const BUDDY_PET_PACKS = {
   "cozy-pixel-animals": COZY_PACK,
-  "pulsarcp-fantasy-creatures": PULSAR_PACK,
 } as const satisfies Readonly<Record<string, PetPack>>;
 
 type BundledPackId = keyof typeof BUDDY_PET_PACKS;
@@ -862,9 +762,6 @@ export type BuddyPet = z.infer<typeof buddyPetSchema>;
 /** The pet a hatch with no choice takes. */
 export const BUDDY_PET_DEFAULT = { pack: "cozy-pixel-animals", creature: "fox" } as const satisfies BuddyPet;
 
-/** A bundled pack's id: every pet pack but a made-your-own sheet. */
-export type BuddyBundledPackId = BundledPackId;
-
 /** The reaction lines the pet's pack adds; a made-your-own sheet's pack adds none. */
 export function buddyPackLines(pet: BuddyPet): BuddyPackLines {
   if (pet.pack === BUDDY_OWN_PET_PACK) {
@@ -881,22 +778,11 @@ if (DEFAULT_CREATURE === undefined) {
 }
 const DEFAULT_PET_CREATURE: CozyCreature = DEFAULT_CREATURE;
 
-/** The animation a bundled pet shows for `pose`, by its row name in the pack's atlas: the Cozy pack through its bound
- *  sprite, the Pulsar pack through its pose table. A creature the pack no longer holds shows the default pet's. */
-export function creaturePose(pack: BuddyBundledPackId, creature: string, pose: BuddyPose): string {
-  switch (pack) {
-    case "cozy-pixel-animals": {
-      const found = Object.hasOwn(COZY_PACK.creatures, creature) ? COZY_PACK.creatures[creature] : undefined;
-      return (found ?? DEFAULT_PET_CREATURE).sprite.rows[pose].name;
-    }
-    case "pulsarcp-fantasy-creatures": {
-      const creatures: Readonly<Record<string, PulsarCreature>> = PULSAR_PACK.creatures;
-      const found = Object.hasOwn(creatures, creature) ? creatures[creature] : undefined;
-      return found === undefined ? DEFAULT_PET_CREATURE.sprite.rows[pose].name : found.poses[pose];
-    }
-    default:
-      return pack satisfies never;
-  }
+/** The animation a bundled pet shows for `pose`, by its row name in the pack's atlas, through the pack's bound sprite. A
+ *  creature the pack no longer holds shows the default pet's. */
+export function creaturePose(creature: string, pose: BuddyPose): string {
+  const found = Object.hasOwn(COZY_PACK.creatures, creature) ? COZY_PACK.creatures[creature] : undefined;
+  return (found ?? DEFAULT_PET_CREATURE).sprite.rows[pose].name;
 }
 
 const MOOD_HOLD_MINUTES = 2;

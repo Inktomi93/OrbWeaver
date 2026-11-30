@@ -6,7 +6,7 @@
 
 import { spawn } from "node:child_process";
 import type { BuddyPet } from "@orb/contracts/buddy";
-import { BUDDY_DRAWN_PETS_MAX, BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_GRID, BUDDY_OWN_SHEET_ROWS, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
+import { BUDDY_DRAWN_PETS_MAX, BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_GRID, BUDDY_OWN_SHEET_ROWS, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
@@ -29,7 +29,6 @@ import { buddyModel } from "../buddy-model.ts";
 const IMAGE_MODEL = modelIdSchema.parse("buddy-pet-image");
 const imageRequestSchema = z.object({ prompt: z.string() });
 const DESCRIPTION = "a moss-green owl with a lantern";
-const PULSAR_PACK_ID = "pulsarcp-fantasy-creatures";
 const DRAW_GAP_MS = 1000;
 // Two sheets for the caller, one for another user, and two pictures that are no sheet.
 const PICTURES_MADE = 5;
@@ -209,12 +208,11 @@ test("a hatched familiar changes its pet to a bundled creature or to its owner's
   wire.images.push(sheetBytes(root), sheetBytes(root));
   const mine = await caller.buddy.drawPet({ description: DESCRIPTION });
   const theirs = await other.buddy.drawPet({ description: DESCRIPTION });
-  const [creature, held] = Object.entries(BUDDY_PET_PACKS[PULSAR_PACK_ID].creatures)[0] ?? [];
-  if (creature === undefined || held === undefined) {
-    throw new Error("the pack holds no creature");
+  const creature = Object.keys(BUDDY_PET_PACKS["cozy-pixel-animals"].creatures).find((id) => id !== BUDDY_PET_DEFAULT.creature);
+  if (creature === undefined) {
+    throw new Error("the pack holds no creature but the default");
   }
-  const variant = "variants" in held ? held.variants[0] : undefined;
-  const bundled: BuddyPet = { pack: PULSAR_PACK_ID, creature, ...(variant === undefined ? {} : { variant }) };
+  const bundled: BuddyPet = { pack: "cozy-pixel-animals", creature };
 
   // Not hatched: there is no familiar to dress.
   await expect(early.buddy.setPet({ pet: bundled })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });

@@ -1069,7 +1069,7 @@ test("a session name past the limit in a backup file is clipped to the limit", a
 // ── the companion and the owner-wide rows ─────────────────────────────────────────────────────────
 
 const DRAFT_GRANTS = [...GRANTS, "settings"] as const satisfies readonly AgentAction[];
-const HATCH_FORM = { name: "Pip", temperament: "curious", pet: { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "ember" } } as const;
+const HATCH_FORM = { name: "Pip", temperament: "curious", pet: BUDDY_PET_DEFAULT } as const;
 const ENTER_SENDS_OFF = { changes: [{ section: "chat", key: "enterSends", value: false }] };
 const SESSION_LIMIT = { tokens: 5000, usd: null };
 const KEPT_FACT = { kind: "preference", text: "Prefers dark themes for every plugin." } as const;

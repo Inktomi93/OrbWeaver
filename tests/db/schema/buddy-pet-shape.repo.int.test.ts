@@ -13,7 +13,8 @@ import { freshDb } from "@orb/testkit/node/composed";
 import { seedUser } from "@orb/testkit/node/rows";
 import { eq } from "drizzle-orm";
 
-const PULSAR = { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "ember" } as const;
+// The table stores a variant beside any creature; which creatures have variants is the contract's rule.
+const VARIANT_PET = { pack: BUDDY_PET_DEFAULT.pack, creature: BUDDY_PET_DEFAULT.creature, variant: "ember" } as const;
 const HATCHED_AT = 1000;
 
 function buddyRow(agentUserId: UserId): typeof buddies.$inferInsert {
@@ -39,7 +40,7 @@ test("a pet with no variant is stored for a creature that has none, and the tabl
   using opened = await freshDb();
   const ids = createIdSource(createSeededIds().next);
   const cozy = (await seedUser(opened.db, {}, ids)).id;
-  const pulsar = (await seedUser(opened.db, {}, ids)).id;
+  const variant = (await seedUser(opened.db, {}, ids)).id;
   const ownSheet = (await seedUser(opened.db, {}, ids)).id;
   const creatureless = (await seedUser(opened.db, {}, ids)).id;
   const variantOnOwn = (await seedUser(opened.db, {}, ids)).id;
@@ -47,7 +48,9 @@ test("a pet with no variant is stored for a creature that has none, and the tabl
 
   // Accepted: the default Cozy pet with no variant reads back with a null variant, and the others keep their own shape.
   await opened.db.insert(buddies).values({ ...buddyRow(cozy), petPack: BUDDY_PET_DEFAULT.pack, petCreature: BUDDY_PET_DEFAULT.creature });
-  await opened.db.insert(buddies).values({ ...buddyRow(pulsar), petPack: PULSAR.pack, petCreature: PULSAR.creature, petVariant: PULSAR.variant });
+  await opened.db
+    .insert(buddies)
+    .values({ ...buddyRow(variant), petPack: VARIANT_PET.pack, petCreature: VARIANT_PET.creature, petVariant: VARIANT_PET.variant });
   await opened.db.insert(buddies).values(buddyRow(ownSheet));
   expect(
     await opened.db
@@ -55,12 +58,14 @@ test("a pet with no variant is stored for a creature that has none, and the tabl
       .from(buddies)
       .where(eq(buddies.agentUserId, cozy)),
   ).toEqual([{ pack: BUDDY_PET_DEFAULT.pack, creature: BUDDY_PET_DEFAULT.creature, variant: null }]);
-  expect(await opened.db.select({ variant: buddies.petVariant }).from(buddies).where(eq(buddies.agentUserId, pulsar))).toEqual([{ variant: PULSAR.variant }]);
+  expect(await opened.db.select({ variant: buddies.petVariant }).from(buddies).where(eq(buddies.agentUserId, variant))).toEqual([
+    { variant: VARIANT_PET.variant },
+  ]);
 
   // Refused: each is deliberate invalid input to the table's own check.
   const refusedByCheck = (insert: Promise<unknown>): Promise<void> =>
     expect(insert).rejects.toSatisfy((error) => isConstraintViolation(error)?.kind === "check");
   await refusedByCheck(opened.db.insert(buddies).values({ ...buddyRow(creatureless), petPack: BUDDY_PET_DEFAULT.pack }));
-  await refusedByCheck(opened.db.insert(buddies).values({ ...buddyRow(variantOnOwn), petVariant: PULSAR.variant }));
-  await refusedByCheck(opened.db.insert(buddies).values({ ...buddyRow(creatureOnOwn), petCreature: PULSAR.creature }));
+  await refusedByCheck(opened.db.insert(buddies).values({ ...buddyRow(variantOnOwn), petVariant: VARIANT_PET.variant }));
+  await refusedByCheck(opened.db.insert(buddies).values({ ...buddyRow(creatureOnOwn), petCreature: VARIANT_PET.creature }));
 });
