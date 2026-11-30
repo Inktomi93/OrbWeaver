@@ -29,6 +29,7 @@ const IMAGE_MODEL = modelIdSchema.parse("buddy-pet-image");
 const imageRequestSchema = z.object({ prompt: z.string() });
 const DESCRIPTION = "a moss-green owl with a lantern";
 const PULSAR_PACK_ID = "pulsarcp-fantasy-creatures";
+const DRAW_GAP_MS = 1000;
 
 function imageWire(): { readonly execute: typeof fetch; readonly images: Uint8Array[]; readonly prompts: string[] } {
   const images: Uint8Array[] = [];
@@ -50,7 +51,10 @@ function imageWire(): { readonly execute: typeof fetch; readonly images: Uint8Ar
   return { execute, images, prompts };
 }
 
-async function drawer(root: ServerTestHarness): Promise<{ readonly caller: Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>> }> {
+async function drawer(root: ServerTestHarness): Promise<{
+  readonly caller: Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
+  readonly principal: Awaited<ReturnType<ServerTestHarness["principalFor"]>>;
+}> {
   const member = await root.actor();
   const principal = await root.principalFor(member.id);
   const image = await root.services.connection.create({
@@ -67,7 +71,7 @@ async function drawer(root: ServerTestHarness): Promise<{ readonly caller: Await
     },
   });
   await root.services.connection.setBinding({ principal, task: "generateImage", connectionId: image.id });
-  return { caller: await root.internalCallerFor(member.id) };
+  return { caller: await root.internalCallerFor(member.id), principal };
 }
 
 test("a drawn sheet is the caller's own: the hatch form takes it, another user's hatch does not, and a hatched buddy wears a new one", {
@@ -100,6 +104,41 @@ test("a drawn sheet is the caller's own: the hatch form takes it, another user's
   await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: redrawn });
 });
 
+test("the drawings list is the caller's own, newest first, and an earlier one can be worn again", { tags: ["slow"], timeout: 120_000 }, async () => {
+  const wire = imageWire();
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const { caller, principal } = await drawer(root);
+  const { caller: other } = await drawer(root);
+  for (let draws = 0; draws < 4; draws += 1) {
+    wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  }
+  await expect(caller.buddy.drawnPets()).resolves.toStrictEqual([]);
+
+  // Before the hatch the sheets wait; the list reads them all the same, the latest first.
+  const first = await caller.buddy.drawPet({ description: DESCRIPTION });
+  root.clock.advance(DRAW_GAP_MS);
+  const second = await caller.buddy.drawPet({ description: "the same owl, wings spread" });
+  const foreign = await other.buddy.drawPet({ description: DESCRIPTION });
+  // The caller's own picture that is no pet sheet is theirs too, and never lists.
+  await root.services.imagery.generatePicture({
+    caller: principal,
+    mode: "free",
+    prompt: "a plain landscape",
+    n: 1,
+    automationDepth: 0,
+    signal: new AbortController().signal,
+  });
+  await expect(caller.buddy.drawnPets()).resolves.toStrictEqual([second, first]);
+  await expect(other.buddy.drawnPets()).resolves.toStrictEqual([foreign]);
+
+  // The earlier drawing is picked again through the pet door, and the list still holds both.
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), pet: second });
+  await caller.buddy.setPet({ pet: first });
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: first });
+  await expect(caller.buddy.drawnPets()).resolves.toStrictEqual([second, first]);
+});
+
 test("a switched-off instance draws no pet and calls no image model", { tags: ["slow"], timeout: 120_000 }, async () => {
   const wire = imageWire();
   await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false });
@@ -107,10 +146,12 @@ test("a switched-off instance draws no pet and calls no image model", { tags: ["
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: false } });
   wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
   await expect(caller.buddy.drawPet({ description: DESCRIPTION })).toThrowTRPCError("BAD_REQUEST");
+  await expect(caller.buddy.drawnPets()).toThrowTRPCError("BAD_REQUEST");
   expect(wire.prompts).toStrictEqual([]);
   // Positive control: the same caller draws once the instance switch is on.
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   await expect(caller.buddy.drawPet({ description: DESCRIPTION })).resolves.toMatchObject({ pack: BUDDY_OWN_PET_PACK });
+  await expect(caller.buddy.drawnPets()).resolves.toHaveLength(1);
   expect(wire.prompts).toHaveLength(1);
 });
 

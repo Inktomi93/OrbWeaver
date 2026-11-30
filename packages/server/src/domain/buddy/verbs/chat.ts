@@ -20,9 +20,9 @@ import { estimateTokens } from "@orb/kit/tokens";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BUDDY_CARRY, BUDDY_ROLE_GATED_CHAT_TOOLS, REPLY_RESERVE_SHARE } from "../contract/loop.ts";
 import type { BuddyChatParams, ListBuddySessionsParams } from "../contract/params.ts";
-import type { BuddyChatReply, BuddyContext, BuddyService, BuddyToolOffer } from "../contract/service.ts";
+import type { BuddyChatReply, BuddyContext, BuddyService, BuddyToolOffer, RecordHostEvent } from "../contract/service.ts";
 import { appendChatEntries, selectChatEntries } from "../persistence/chat.ts";
-import { recordCompanionEvent, selectCompanion, stampSeen } from "../persistence/companion.ts";
+import { selectCompanion, stampSeen } from "../persistence/companion.ts";
 import { contextViewOf } from "../persistence/settings.ts";
 import { chargeSpend } from "../persistence/spend.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
@@ -153,7 +153,7 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
   return { reply: result.reply, called: calls.length > 0 };
 }
 
-export function createChatVerbs(ctx: BuddyContext): Pick<BuddyService, "chat" | "chatTranscript"> {
+export function createChatVerbs(ctx: BuddyContext, react: RecordHostEvent): Pick<BuddyService, "chat" | "chatTranscript"> {
   return {
     chat: async ({ principal, text }: BuddyChatParams): Promise<BuddyChatReply> => {
       const agentUserId = await requireCallerAgent(ctx, principal.userId);
@@ -165,12 +165,13 @@ export function createChatVerbs(ctx: BuddyContext): Pick<BuddyService, "chat" | 
       const companion = await selectCompanion(ctx.db, agentUserId);
       const voice = companion === undefined ? "" : voiceText(companionVoice(companion, ctx.now()));
       const round: ChatRound = { ctx, owner, principal, resolved, offer: ctx.chatTools(withheld), size, signal, voice };
-      await stampSeen(ctx.db, agentUserId, ctx.now());
-      await appendChatEntries(ctx.buddyDb, owner, [{ kind: "user", text }], ctx.now());
+      const sentAt = ctx.now();
+      await stampSeen(ctx.db, agentUserId, sentAt);
+      await appendChatEntries(ctx.buddyDb, owner, [{ kind: "user", text }], sentAt);
       for (let index = 1; ; index += 1) {
         const { reply, called } = await runRound(round, index < CHAT_ROUNDS_MAX);
         if (!called) {
-          await recordCompanionEvent(ctx.db, agentUserId, "talk", ctx.now());
+          await react(owner, { event: "talk", record: String(sentAt) });
           return { reply };
         }
       }

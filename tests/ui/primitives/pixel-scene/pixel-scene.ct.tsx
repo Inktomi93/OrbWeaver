@@ -1,21 +1,27 @@
 // @subject packages/ui/src/primitives/pixel-scene/pixel-scene.tsx
-// A pixel scene is a sky over a ground band in the theme's colors: the day sky in a light scheme and the night sky in a
-// dark one, clouds by day and stars by night. Its ground slots stand their art in the ground band, its sky corner slots
-// hang from the top, and its decor is hidden from assistive tech while a labelled actor stays named.
+// A pixel scene is a stage of whole art pixels drawn in depth layers of boxed slots. Its sky window follows the scheme
+// (day with clouds in a light scheme, night with stars in a dark one), its surfaces take the active theme's colors, a
+// faint pattern inks harder under increased contrast, its layers stack in depth order, a slot clips art wider than its box, a view crops the stage at the same unit, and only a
+// labelled actor is named to assistive tech.
 
+import type { OsPreferenceMode } from "@orb/contracts/settings/appearance";
+import { appearanceChannelName } from "@orb/kit/appearance-manifest";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { DARK_CUSTOM_THEME } from "@orb/testkit/iso";
+import { PIXEL_SCENE_DEPTHS } from "@orb/ui/pixel-scene";
 import type { Locator, Page } from "@playwright/test";
 import type { PixelSceneStory } from "./_pixel-scene-stories.tsx";
+import { ACTOR_BOX, STAGE } from "./pixel-scene-stage.ts";
 
 const STORY = "tests/ui/primitives/pixel-scene/_pixel-scene-stories/PixelSceneStory";
 const MEDIA = { colorScheme: "dark", contrast: "no-preference", forcedColors: "none", reducedMotion: "reduce" } as const;
+const VIEW = { x: 30, y: 10, w: 60, h: 80 } as const;
 
 test.use({ viewport: { width: 480, height: 1100 } });
 
 // The sky's gradient, and whether its clouds and its stars paint: each layer's color drawn to a canvas, read as alpha.
 function sky(scene: Locator): Promise<{ gradient: string; clouds: boolean; stars: boolean }> {
-  return scene.locator('[data-slot="pixel-scene-window"]').evaluate((window) => {
+  return scene.locator('[data-shape="sky"]').evaluate((window) => {
     const context = document.createElement("canvas").getContext("2d");
     if (context === null) {
       throw new Error("no 2d context");
@@ -34,6 +40,29 @@ function sky(scene: Locator): Promise<{ gradient: string; clouds: boolean; stars
   });
 }
 
+const wallColor = (scene: Locator): Promise<string> => scene.locator('[data-shape="gingham"]').evaluate((node) => getComputedStyle(node).backgroundColor);
+
+// The faint wall pattern's ink, which its ::after mask paints.
+const patternInk = (scene: Locator): Promise<string> =>
+  scene.locator('[data-shape="gingham"]').evaluate((node) => getComputedStyle(node, "::after").backgroundColor);
+
+const CONTRAST_ATTRIBUTE = appearanceChannelName("increasedContrast");
+const ON: OsPreferenceMode = "on";
+const OFF: OsPreferenceMode = "off";
+
+async function setIncreasedContrast(page: Page, mode: OsPreferenceMode | null): Promise<void> {
+  await page.evaluate(
+    ({ attribute, value }) => {
+      if (value === null) {
+        document.documentElement.removeAttribute(attribute);
+      } else {
+        document.documentElement.setAttribute(attribute, value);
+      }
+    },
+    { attribute: CONTRAST_ATTRIBUTE, value: mode },
+  );
+}
+
 async function setTheme(page: Page, theme: string | null): Promise<void> {
   await page.evaluate((name) => {
     if (name === null) {
@@ -44,49 +73,121 @@ async function setTheme(page: Page, theme: string | null): Promise<void> {
   }, theme);
 }
 
-test("the scene's sky follows the scheme: night with stars in a dark theme, day with clouds in a light one", async ({ mount, page }, testInfo) => {
+test("the scene's sky follows the scheme and its wall follows the palette", async ({ mount, page }, testInfo) => {
   await page.emulateMedia(MEDIA);
   const story = await mount<typeof PixelSceneStory>(STORY, {});
   const scene = story.locator('[data-slot="pixel-scene"]');
   const night = await sky(scene);
+  const hearthWall = await wallColor(scene);
   expect(night).toMatchObject({ clouds: false, stars: true });
   await testInfo.attach("pixel-scene-hearth", { body: await story.screenshot(), contentType: "image/png" });
 
   await setTheme(page, "light");
   await expect.poll(async () => (await sky(scene)).gradient).not.toBe(night.gradient);
-  const day = await sky(scene);
-  expect(day).toMatchObject({ clouds: true, stars: false });
+  expect(await sky(scene)).toMatchObject({ clouds: true, stars: false });
+  expect(await wallColor(scene)).not.toBe(hearthWall);
   await testInfo.attach("pixel-scene-light", { body: await story.screenshot(), contentType: "image/png" });
   await setTheme(page, null);
 });
 
-test("a custom theme carries its ground into the sky", async ({ mount, page }, testInfo) => {
+test("a custom theme carries its ground into the sky and the wall", async ({ mount, page }, testInfo) => {
   await page.emulateMedia(MEDIA);
   const hearth = await mount<typeof PixelSceneStory>(STORY, {});
-  const hearthSky = await sky(hearth.locator('[data-slot="pixel-scene"]'));
+  const hearthScene = hearth.locator('[data-slot="pixel-scene"]');
+  const hearthSky = await sky(hearthScene);
+  const hearthWall = await wallColor(hearthScene);
   await hearth.unmount();
   const custom = await mount<typeof PixelSceneStory>(STORY, { tokens: DARK_CUSTOM_THEME });
-  const customSky = await sky(custom.locator('[data-slot="pixel-scene"]'));
-  expect(customSky.gradient).not.toBe(hearthSky.gradient);
+  const customScene = custom.locator('[data-slot="pixel-scene"]');
+  expect((await sky(customScene)).gradient).not.toBe(hearthSky.gradient);
+  expect(await wallColor(customScene)).not.toBe(hearthWall);
   await testInfo.attach("pixel-scene-custom", { body: await custom.screenshot(), contentType: "image/png" });
 });
 
-test("ground art stands in the ground band, sky art hangs from the top, and only the actor is named", async ({ mount, page }) => {
+test("increased contrast, set in the app or asked by the system, inks a faint pattern harder, and off holds it faint", async ({ mount, page }) => {
   await page.emulateMedia(MEDIA);
   const story = await mount<typeof PixelSceneStory>(STORY, {});
-  const ground = await story.locator('[data-slot="pixel-scene-ground"]').boundingBox();
-  const window = await story.locator('[data-slot="pixel-scene-window"]').boundingBox();
-  const plant = await story.locator('[data-anchor="ground-start"] [data-slot="sprite"]').boundingBox();
-  const bird = await story.locator('[data-anchor="sky-end"] [data-slot="sprite"]').boundingBox();
-  if (ground === null || window === null || plant === null || bird === null) {
-    throw new Error("the scene did not lay out");
-  }
-  const plantFoot = plant.y + plant.height;
-  expect(plantFoot).toBeGreaterThan(ground.y);
-  expect(plantFoot).toBeLessThanOrEqual(ground.y + ground.height);
-  expect(bird.y).toBeLessThan(ground.y);
-  expect(bird.x + bird.width).toBeGreaterThan(window.x + window.width / 2);
-  // Decor is aria-hidden; the labelled actor is the scene's one image (the positive control).
-  await expect(story.locator('[data-slot="pixel-scene"]').getByRole("img")).toHaveCount(1);
+  const scene = story.locator('[data-slot="pixel-scene"]');
+  const base = await patternInk(scene);
+  await setIncreasedContrast(page, ON);
+  const raised = await patternInk(scene);
+  expect(raised).not.toBe(base);
+
+  await setIncreasedContrast(page, null);
+  await page.emulateMedia({ ...MEDIA, contrast: "more" });
+  expect(await patternInk(scene)).toBe(raised);
+  await setIncreasedContrast(page, OFF);
+  expect(await patternInk(scene)).toBe(base);
+  await setIncreasedContrast(page, null);
+});
+
+test("layers stack in depth order, art pixels are whole, and a slot clips art wider than its box", async ({ mount, page }) => {
+  await page.emulateMedia(MEDIA);
+  const story = await mount<typeof PixelSceneStory>(STORY, {});
+  const scene = story.locator('[data-slot="pixel-scene"]');
+  const layers = await scene
+    .locator('[data-slot="pixel-scene-layer"]')
+    .evaluateAll((nodes) => nodes.map((node) => ({ depth: node.getAttribute("data-depth"), isolated: getComputedStyle(node).isolation === "isolate" })));
+  expect(layers).toEqual(PIXEL_SCENE_DEPTHS.map((depth) => ({ depth, isolated: true })));
+  // The fore mug paints over the floor's rug where they meet.
+  const mug = await scene.locator('[data-scene-slot="mug"] [data-slot="sprite"]').evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height - 2);
+    return top === node || node.contains(top);
+  });
+  expect(mug).toBe(true);
+
+  const geometry = await scene.evaluate((root, stage) => {
+    const window = root.querySelector('[data-slot="pixel-scene-window"]');
+    const clip = root.querySelector('[data-scene-slot="clipped"]');
+    const art = clip?.querySelector('[data-slot="sprite"]');
+    if (window === null || clip === null || art === null || art === undefined) {
+      throw new Error("the scene did not lay out");
+    }
+    const unit = Number.parseFloat(getComputedStyle(window).getPropertyValue("--pixel-unit"));
+    const slot = clip.getBoundingClientRect();
+    const drawn = art.getBoundingClientRect();
+    const past = document.elementFromPoint(slot.right + 1, slot.bottom - 2);
+    return {
+      unit,
+      width: window.getBoundingClientRect().width,
+      stageWidth: stage.w * unit,
+      artWider: drawn.width > slot.width,
+      shownPastEdge: past === art || art.contains(past),
+    };
+  }, STAGE);
+  expect(Number.isInteger(geometry.unit)).toBe(true);
+  expect(geometry.width).toBe(geometry.stageWidth);
+  // The positive control: the art is wider than its box, so the box is what stops it.
+  expect(geometry.artWider).toBe(true);
+  expect(geometry.shownPastEdge).toBe(false);
+  // Decor is aria-hidden; the labelled actor is the scene's one image.
+  await expect(scene.getByRole("img")).toHaveCount(1);
   await expect(story.getByRole("img", { name: "Scene actor", exact: true })).toBeVisible();
+});
+
+test("a view crops the stage to its box and fits the unit to the box", async ({ mount, page }) => {
+  await page.emulateMedia(MEDIA);
+  const whole = await mount<typeof PixelSceneStory>(STORY, {});
+  const wholeUnit = await whole
+    .locator('[data-slot="pixel-scene-window"]')
+    .evaluate((node) => Number.parseFloat(getComputedStyle(node).getPropertyValue("--pixel-unit")));
+  await whole.unmount();
+  const story = await mount<typeof PixelSceneStory>(STORY, { view: VIEW });
+  const cropped = await story.locator('[data-slot="pixel-scene"]').evaluate((root, view) => {
+    const window = root.querySelector('[data-slot="pixel-scene-window"]');
+    const actor = root.querySelector('[data-scene-slot="actor"]');
+    if (window === null || actor === null) {
+      throw new Error("the scene did not lay out");
+    }
+    const unit = Number.parseFloat(getComputedStyle(window).getPropertyValue("--pixel-unit"));
+    const frame = window.getBoundingClientRect();
+    return { unit, width: frame.width / unit, height: frame.height / unit, actorX: (actor.getBoundingClientRect().x - frame.x) / unit, viewX: view.x };
+  }, VIEW);
+  expect(cropped).toMatchObject({ width: VIEW.w, height: VIEW.h });
+  expect(Number.isInteger(cropped.unit)).toBe(true);
+  // A narrower box takes a larger whole unit in the same room.
+  expect(cropped.unit).toBeGreaterThan(wholeUnit);
+  // The actor stands as far into the view as its box sits past the view's edge on the stage.
+  expect(cropped.actorX).toBe(ACTOR_BOX.x - VIEW.x);
 });

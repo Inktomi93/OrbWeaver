@@ -37,7 +37,7 @@ const PROPOSAL_BUILD = [
 ];
 
 // A user whose familiar built a session that proposes a setting and a rule.
-async function userWithProposals(root: Parameters<typeof hatchedUser>[0]): Promise<Awaited<ReturnType<typeof hatchedUser>>> {
+async function userWithProposals(root: Parameters<typeof hatchedUser>[0] & Parameters<typeof runBuild>[0]): Promise<Awaited<ReturnType<typeof hatchedUser>>> {
   const caller = await hatchedUser(root, "member");
   const session = await caller.buddy.startSession({ name: SESSION });
   await runBuild(root, (await caller.buddy.send({ sessionId: session.id, text: "Tweak my chat and count edits." })).id);

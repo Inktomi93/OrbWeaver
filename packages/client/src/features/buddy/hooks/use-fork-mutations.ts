@@ -37,6 +37,6 @@ export const useSetBuddyPet = createEntityMutation<inferInput<Trpc["buddy"]["set
 /** Draw a pet on the caller's image model. A hatched buddy wears it at once. */
 export const useDrawBuddyPet = createEntityMutation<inferInput<Trpc["buddy"]["drawPet"]>, inferOutput<Trpc["buddy"]["drawPet"]>>({
   options: (trpc) => trpc.buddy.drawPet.mutationOptions(),
-  invalidates: (trpc) => [trpc.buddy.companion.queryFilter()],
+  invalidates: (trpc) => [trpc.buddy.companion.queryFilter(), trpc.buddy.drawnPets.queryFilter()],
   errorToast: serverReason(DRAW_PET_FAILED),
 });

@@ -2,6 +2,7 @@
 
 import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
+import type { BuddyDenRoom } from "@orb/contracts/settings";
 
 export const DEN_SECTION_LABEL = "Den";
 /** The Den rail entry's name for each thing the buddy can be doing. Each starts with the label, which is the visible text on a phone. */
@@ -144,6 +145,11 @@ export function denInboxSummary(waiting: number): string {
 /** The inbox chip's accessible description: the count it carries. */
 export function denInboxCountName(waiting: number): string {
   return `${denInboxSummary(waiting)} for your approval`;
+}
+
+/** The Den rail entry's name while changes wait for the user: the label, then the inbox chip's count. */
+export function denRailWaitingName(waiting: number): string {
+  return `${DEN_SECTION_LABEL}: ${denInboxCountName(waiting)}`;
 }
 
 /** A session's rule and settings proposals, counted from the files the build left. */
@@ -381,6 +387,8 @@ export const HATCH_TEMPERAMENT_LABEL = "Temperament";
 export const HATCH_PET_LABEL = "Pet";
 export const HATCH_PET_TABS_NAME = "Kinds of pet";
 export const HATCH_PREVIEW_LABEL = "Your pick";
+/** The sealed cocoon's tap target: a nudge makes it wiggle. */
+export const DEN_COCOON_NUDGE_NAME = "Nudge the cocoon";
 export const HATCH_TEMPERAMENT_WORDS = {
   steady: { label: "Steady", description: "Keeps its focus and finishes what it starts." },
   curious: { label: "Curious", description: "Knows a lot and asks a lot." },
@@ -403,6 +411,16 @@ export const DEN_MOOD_LINE = {
   anxious: "We're close to the workspace limit.",
   asleep: "Zzz. Send me a message to wake me up.",
 } as const;
+// The reaction history: what the familiar said about what happened, newest first.
+export const REACTIONS_ON_DESCRIPTION = "A short line when a build ends, a treat lands or you keep a memory. Its mood still moves when this is off.";
+export const REACTIONS_LIST_NAME = "What your familiar said";
+export const REACTIONS_EMPTY_TITLE = "Nothing said yet";
+export const REACTIONS_EMPTY_DESCRIPTION = "Your familiar says a line when something happens, and its last lines stay here.";
+
+/** The history's toggle, with the count of kept lines. */
+export function reactionsHistoryLabel(count: number): string {
+  return `Earlier lines (${String(count)})`;
+}
 export const DEN_BOND_LABEL = "Bond";
 export const DEN_BOND_TIER_WORDS = { stranger: "Stranger", acquaintance: "Acquaintance", friend: "Friend", bestie: "Bestie" } as const;
 export const DEN_STATS_NAME = "Stats";
@@ -423,3 +441,15 @@ export function denGreetingLine(ended: number, waiting: number): string {
   ];
   return parts.length === 0 ? "" : `Welcome back. ${parts.join(", and ")}.`;
 }
+
+/** Each Den room's name, shown in the familiar's settings. */
+export const DEN_ROOM_LABEL = {
+  hearth: "Hearth",
+  library: "Library",
+  stage: "Stage",
+  garden: "Garden",
+  playroom: "Playroom",
+  studio: "Studio",
+} as const satisfies Record<BuddyDenRoom, string>;
+/** The room picker's own choice that follows the familiar, naming the room it lands on today. */
+export const denRoomAutoLabel = (room: BuddyDenRoom): string => `Follow my familiar (${DEN_ROOM_LABEL[room]})`;

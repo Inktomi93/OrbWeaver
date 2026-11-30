@@ -55,10 +55,9 @@ import type {
   InstallBuddySessionParams,
   ListBuddySessionsParams,
 } from "../contract/params.ts";
-import type { BuddyContext, BuddyService } from "../contract/service.ts";
+import type { BuddyContext, BuddyService, RecordHostEvent } from "../contract/service.ts";
 import type { BuddySession } from "../contract/workspace.ts";
 import { BUDDY_PROPOSAL_ANSWER_MESSAGES } from "../contract/workspace.ts";
-import { recordCompanionEvent } from "../persistence/companion.ts";
 import { selectAgentGrants } from "../persistence/grants.ts";
 import { selectLoopEntries } from "../persistence/loop.ts";
 import { holdsProposal } from "../persistence/proposal.ts";
@@ -310,6 +309,7 @@ async function enabledAsApproved(ctx: BuddyContext, principal: Principal, instal
 
 export function createApprovalVerbs(
   ctx: BuddyContext,
+  react: RecordHostEvent,
 ): Pick<BuddyService, "reviewSession" | "listProposals" | "installSession" | "applyProposals" | "discardProposals"> {
   return {
     reviewSession: async (params: BuddySessionParams): Promise<BuddyApproval> => {
@@ -369,7 +369,7 @@ export function createApprovalVerbs(
       const view = await ctx.installPluginBundle(principal, zipBundle(entries));
       const agentUserId = await ctx.findAgentPrincipal(principal.userId);
       if (agentUserId !== null) {
-        await recordCompanionEvent(ctx.db, agentUserId, "plugin-approved", ctx.now());
+        await react({ ownerUserId: principal.userId, agentUserId }, { event: "plugin-approved", record: pin.snapshotId });
       }
       await markInstalled(ctx.buddyDb, principal.userId, { branchId: session.id, snapshotId: pin.snapshotId, at: ctx.now() });
       return enable ? await enabledAsApproved(ctx, principal, view) : view;

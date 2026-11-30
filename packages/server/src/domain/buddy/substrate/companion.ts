@@ -167,8 +167,9 @@ const ARCHETYPE: Readonly<Record<BuddyStat, { readonly title: string; readonly b
   focus: { title: "Sage", blurb: "you think before you speak and say only what matters" },
 };
 
-// The strongest stat; a tie goes to the stat listed first in `BUDDY_STATS`, so the form never flips between equals.
-function dominantStat(stats: BuddyStats): BuddyStat {
+/** The strongest stat; a tie goes to the stat listed first in `BUDDY_STATS`, so the form never flips between equals. It
+ *  picks the voice's form and the reaction pool's flavour. */
+export function dominantStat(stats: BuddyStats): BuddyStat {
   return BUDDY_STATS.reduce((best, stat) => (stats[stat] > stats[best] ? stat : best));
 }
 

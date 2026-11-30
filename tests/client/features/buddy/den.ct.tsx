@@ -19,7 +19,7 @@ import type { UserConnectionId } from "@orb/kit/ids";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { DARK_CUSTOM_THEME, finiteReplies, LIGHT_TONE_THEME, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { DARK_CUSTOM_THEME, finiteReplies, LIGHT_TONE_THEME, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -165,9 +165,9 @@ const MANIFEST = JSON.stringify(
   }),
 );
 
-/** A soul the hatch asks the buddy's model for, answered on the tool the request forces. */
-interface SoulReply {
-  readonly soul: { readonly name: string; readonly personality: string };
+/** A structured answer the buddy's model gives, a hatch's soul or a reaction's line, on the tool the request forces. */
+interface StructuredReply {
+  readonly structured: { readonly name: string; readonly personality: string } | { readonly line: string };
 }
 
 const choiceSchema = z.object({ ["tool_choice"]: z.union([z.string(), z.object({ function: z.object({ name: z.string() }) })]).optional() });
@@ -180,14 +180,14 @@ function forcedToolOf(body: string | undefined): string | null {
 
 /** A reply that has the provider refuse the connection's credentials, from that call on. */
 const MODEL_REFUSES = { refuses: true } as const;
-type ScriptedReply = CorpusProviderCompletion | SoulReply | typeof MODEL_REFUSES;
+type ScriptedReply = CorpusProviderCompletion | StructuredReply | typeof MODEL_REFUSES;
 
-/** A completion `take` scripts: a soul reply rides the tool the soul request forces, or its JSON text. */
-function answered(next: CorpusProviderCompletion | SoulReply, body: string | undefined): CorpusProviderCompletion {
-  if (!("soul" in next)) {
+/** A completion `take` scripts: a structured reply rides the tool the request forces, or its JSON text. */
+function answered(next: CorpusProviderCompletion | StructuredReply, body: string | undefined): CorpusProviderCompletion {
+  if (!("structured" in next)) {
     return next;
   }
-  const payload = JSON.stringify(next.soul);
+  const payload = JSON.stringify(next.structured);
   const forced = forcedToolOf(body);
   return forced === null ? { text: payload, toolCalls: [], usage: USAGE } : { text: "", toolCalls: [{ name: forced, argumentsJson: payload }], usage: USAGE };
 }
@@ -195,7 +195,7 @@ function answered(next: CorpusProviderCompletion | SoulReply, body: string | und
 /** A root with the buddy switched on, its model scripted at the HTTP edge by `take`. Each model call takes one reply;
  *  once a reply has the provider refuse, every later call is refused too, as a revoked key is, and takes none. */
 async function buddyHarness(take: () => ScriptedReply): Promise<Harness> {
-  let current: CorpusProviderCompletion | SoulReply | undefined;
+  let current: CorpusProviderCompletion | StructuredReply | undefined;
   let refusing = false;
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
@@ -358,7 +358,7 @@ test("the hatch offers only models that make tool calls, a model that refuses ba
 
 test("a picked model hatches the buddy with the picked name, temperament and pet, and binds the buddy role to it", async ({ mount, page }) => {
   // The soul switch is on by default, so the hatch asks the picked model for a soul; the user's own name wins over its.
-  using replies = finiteReplies<ScriptedReply>("den-hatch-picked", [{ soul: { name: "Moss", personality: "Quiet and kind." } }]);
+  using replies = finiteReplies<ScriptedReply>("den-hatch-picked", [{ structured: { name: "Moss", personality: "Quiet and kind." } }]);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, false);
   const model = await generationModel(caller, { label: "Builder", tools: true, allowBackground: true });
@@ -385,7 +385,7 @@ test("a picked model hatches the buddy with the picked name, temperament and pet
 });
 
 test("the soul switch is on by default, so an unnamed buddy takes the name its model writes", async ({ mount, page }) => {
-  using replies = finiteReplies<ScriptedReply>("den-hatch-soul", [{ soul: { name: "Moss", personality: "Quiet and kind." } }]);
+  using replies = finiteReplies<ScriptedReply>("den-hatch-soul", [{ structured: { name: "Moss", personality: "Quiet and kind." } }]);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, false);
   const model = await generationModel(caller, { label: "Builder", tools: true, allowBackground: true });
@@ -440,7 +440,7 @@ test("a pick the server refuses at the hatch is said beside Hatch, and nothing h
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
 });
 
-test("the habitat shows the companion, and a treat moves its mood line and its warmth", async ({ mount, page }) => {
+test("the habitat shows the companion, and a treat moves its line and its warmth", async ({ mount, page }) => {
   using replies = finiteReplies("den-habitat", []);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, true);
@@ -455,9 +455,11 @@ test("the habitat shows the companion, and a treat moves its mood line and its w
   await expect(warmth).toHaveAttribute("aria-valuenow", String(before.stats.warmth));
 
   await page.getByRole("button", { name: DEN_FEED_ACTION, exact: true }).click();
-  await expect(page.getByText(DEN_MOOD_LINE.playful, { exact: true })).toBeVisible();
   await expect(warmth).toHaveAttribute("aria-valuenow", String(before.stats.warmth + 1));
-  expect(await caller.buddy.companion()).toMatchObject({ mood: "playful" });
+  // The treat is a host event the familiar reacts to, so the bubble says its line in place of the mood's own.
+  const fed = await caller.buddy.companion();
+  expect(fed).toMatchObject({ mood: "playful", reaction: { event: "fed" } });
+  await expect(page.getByText(present(fed.reaction).line, { exact: true })).toBeVisible();
 });
 
 test("the sleep row writes the idle timer, turns it to never, and brings the count back", async ({ mount, page }) => {
@@ -568,11 +570,13 @@ test("the console prints each check run, and a build stopped on failing checks c
   // or later.
   const failingRun = 3;
   const bashCheck = step([{ name: "bash", args: { script: "check" } }]);
-  using replies = finiteReplies("den-failed-checks", [
+  using replies = finiteReplies<ScriptedReply>("den-failed-checks", [
     step([{ name: "write", args: { path: "main.ts", content: "const count: number = 3;\nvoid count;\n" } }]),
     bashCheck,
     step([{ name: "write", args: { path: "main.ts", content: 'const count: number = "three";\nvoid count;\n' } }]),
     ...Array.from({ length: failingRun }, () => bashCheck),
+    // A failed build asks the buddy's own model for its line, past the cooldown.
+    { structured: { line: "Oh no." } },
   ]);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, true);

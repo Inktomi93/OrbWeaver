@@ -5,10 +5,12 @@
 import type { CheckRuleCondition } from "@orb/contracts/automation";
 import type {
   BuddyCompanionView,
+  BuddyEvent,
   BuddyExample,
   BuddyGreeting,
   BuddyIdleMinutes,
   BuddyMemoryView,
+  BuddyOwnPet,
   BuddyPet,
   BuddyProposalKind,
   BuddyProposalValues,
@@ -16,7 +18,7 @@ import type {
 } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { AgentAction, CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
-import type { GeneratePicture } from "@orb/contracts/imagery";
+import type { GeneratePicture, ListGeneratedByPrompt } from "@orb/contracts/imagery";
 import type {
   AgentConnectionCatalog,
   BindBuddyRoleOp,
@@ -108,6 +110,8 @@ export interface BuddyContext {
   readonly ownsImageAsset: (ownerId: UserId, assetId: AssetId) => Promise<boolean>;
   /** Imagery's picture op, on its non-room arm: the caller funds, styles and owns the picture (D204). */
   readonly generatePicture: GeneratePicture<AbortSignal>;
+  /** Imagery's read of the owner's own generated images by the prompt they opened with, newest first. */
+  readonly listGeneratedByPrompt: ListGeneratedByPrompt;
   /** Arm a one-shot timer on the injected scheduler; the answer disarms it. */
   readonly scheduleTimeout: ScheduleOp;
   /** Run work the caller does not wait for under the root's background supervision, which logs its failure and holds
@@ -115,6 +119,8 @@ export interface BuddyContext {
   readonly superviseDetached: (name: string, attrs: SpanAttrs, operation: () => Promise<void>) => void;
   /** The user's idle timer, `buddy.idleMinutes`. */
   readonly readIdleMinutes: (userId: UserId) => Promise<BuddyIdleMinutes>;
+  /** Whether the user lets the familiar say reaction lines, `buddy.reactions`. */
+  readonly readReactionsOn: (userId: UserId) => Promise<boolean>;
   /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
   readonly releaseBuddyRole: ReleaseBuddyRoleOp;
   /** The workloads domain's purge of one owner's rows of one kind: a deleted buddy's builds go with it (D362). */
@@ -251,6 +257,28 @@ export interface BuddyChatReply {
 
 /** What a build asks of the buddy's memory, wired at the composition root: the facts its companion block recalls, and
  *  the extraction timer its end arms. */
+/** One host event and the host record it came from. The same event and record are the same event, which reacts once. */
+export interface HostEvent {
+  readonly event: BuddyEvent;
+  /** The host record's key: a workload, memory or snapshot id, or a send's instant. */
+  readonly record: string;
+  /** Host facts that tell this event apart for the familiar's model, such as the session's name. Never model text. */
+  readonly detail?: string;
+}
+
+/** The familiar's own connection, for the events whose line its model writes. Without it the pool line stays. */
+export interface ReactionModel {
+  readonly resolved: Resolved<typeof BUDDY_TASK>;
+  readonly signal: AbortSignal;
+}
+
+/** Apply a host event to a familiar and say its reaction line when one is due; the verbs that raise events receive it. */
+export type RecordHostEvent = (
+  owner: { readonly ownerUserId: UserId; readonly agentUserId: UserId },
+  hostEvent: HostEvent,
+  model?: ReactionModel,
+) => Promise<void>;
+
 export interface BuddyBuildMemory {
   readonly recall: (ownerUserId: UserId, size: number) => Promise<readonly { readonly text: string }[]>;
   readonly scheduleExtraction: (owner: { readonly ownerUserId: UserId; readonly agentUserId: UserId }, sessionId: BuddyBranchId) => void;
@@ -313,6 +341,9 @@ export interface BuddyService {
    *  @throws a `DomainNotFoundError` for a sheet that is not the caller's asset, and a `DomainOperationError` with
    *  `BUDDY_OP_CODES.notHatched` before the hatch. */
   readonly setPet: (params: SetBuddyPetParams) => Promise<void>;
+  /** The sheets the caller has drawn, newest first, at most `BUDDY_DRAWN_PETS_MAX`: the user's own, never another's.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the instance switch is off. */
+  readonly drawnPets: (params: ListBuddySessionsParams) => Promise<readonly BuddyOwnPet[]>;
   /** Let the buddy draw facts from the user's finished sessions, or stop it. Off makes no memory call and charges nothing. */
   readonly setMemoryOn: (params: SetBuddyMemoryOnParams) => Promise<void>;
   /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).
