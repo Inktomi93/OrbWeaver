@@ -288,6 +288,12 @@ async function agentIdOf(root: ServerTestHarness, ownerUserId: UserId): Promise<
   return (await root.db.select({ id: users.id }).from(users).where(eq(users.ownerUserId, ownerUserId))).at(0)?.id;
 }
 
+/** Whether `userId` holds a buddy: its status, its agent row, and how many rows the users table holds in all. */
+async function buddyHeld(root: ServerTestHarness, userId: UserId): Promise<unknown> {
+  const caller = await root.internalCallerFor(userId);
+  return { status: await caller.buddy.status(), agent: await agentIdOf(root, userId), users: (await root.db.select({ id: users.id }).from(users)).length };
+}
+
 async function grantsOf(root: ServerTestHarness, agentUserId: UserId): Promise<readonly string[]> {
   return (await root.db.select({ action: agentGrants.action }).from(agentGrants).where(eq(agentGrants.agentUserId, agentUserId)))
     .map((row) => row.action)
@@ -305,7 +311,7 @@ async function seen(caller: Caller, sessionId: BuddyBranchId): Promise<unknown> 
 }
 
 test(
-  "a backup carries the buddy, and a restore into the same account brings back its sessions, history, build record, grants and installed pointer",
+  "a backup carries the buddy, and a restore into the same account brings back its sessions, history, build record, context size and installed pointer, and no grant",
   SLOW,
   async () => {
     using replies = finiteReplies("backup", [
@@ -357,7 +363,8 @@ test(
     const agentAfter = await agentIdOf(root, root.ownerId);
     expect(agentAfter).toBeDefined();
     expect(agentAfter).not.toBe(agentBefore);
-    expect(await grantsOf(root, agentAfter ?? root.ownerId)).toEqual([...GRANTS].toSorted());
+    // The new buddy holds no grants: the user approves them as at hatch, never through a file.
+    expect(await grantsOf(root, agentAfter ?? root.ownerId)).toEqual([]);
     expect(
       await root.db
         .select({ tokens: buddySettings.contextTokens })
@@ -431,7 +438,7 @@ test("the same person's backup restores into their account on a rebuilt box, whe
   // Nothing lands under the id the file names, and the rows the account now holds survive the orphan sweep.
   expect(await countsOf(targetHeld.db, source.root.ownerId)).toEqual(NOTHING);
   expect(await target.root.services.buddy.sweepOrphans()).toBe(0);
-  expect(await grantsOf(target.root, (await agentIdOf(target.root, target.root.ownerId)) ?? target.root.ownerId)).toEqual([...GRANTS].toSorted());
+  expect(await grantsOf(target.root, (await agentIdOf(target.root, target.root.ownerId)) ?? target.root.ownerId)).toEqual([]);
 });
 
 test("a restore into an account that signs in as someone else is refused by name and writes nothing, not even a hatched buddy", SLOW, async () => {
@@ -572,7 +579,7 @@ function restoredView(backup: ActorBackup): RestoreView {
     outcomes: [{ created: true }, { created: true }],
     status: { hatched: true, on: true },
     sessions: [backup.sessionId],
-    grants: [...GRANTS].toSorted(),
+    grants: [],
     counts: { ...NOTHING, branches: 1, snapshots: 1 },
   };
 }
@@ -807,6 +814,8 @@ test("a part that is damaged, newer than this build or names another account's r
   const session = await caller.buddy.startSession({ name: "base" });
   const original = sessionFile(await exportedFiles(root, root.ownerId), session.id);
   await caller.buddy.delete();
+  const unhatched = await buddyHeld(root, root.ownerId);
+  expect(unhatched).toMatchObject({ status: { hatched: false, on: false }, agent: undefined });
   const part = wireOf(original);
   const rootSnapshot = firstOf(part.snapshots, "snapshot");
   const orphan = root.idSource.typeId(ID_PREFIX.buddySnapshot);
@@ -841,6 +850,8 @@ test("a part that is damaged, newer than this build or names another account's r
     expect({ label, outcome }).toMatchObject({ outcome: { ok: false, error: expect.stringContaining(`${BUDDY_OP_CODES.backupRefused}: `) } });
     expect({ label, outcome }).toMatchObject({ outcome: { error: expect.stringContaining(reason) } });
     expect({ label, counts: await countsOf(held.db, root.ownerId) }).toEqual({ label, counts: NOTHING });
+    // A refused part hatches nothing: no agent row, no companion, and the account still reads as never hatched.
+    expect({ label, held: await buddyHeld(root, root.ownerId) }).toEqual({ label, held: unhatched });
   }
 
   const newer = new TextDecoder().decode(original).replace(/"schemaVersion": \d+/u, '"schemaVersion": 999');
@@ -856,6 +867,7 @@ test("a part that is damaged, newer than this build or names another account's r
     created: true,
   });
   expect(await countsOf(held.db, root.ownerId)).toMatchObject({ branches: 1, snapshots: 1, files: 1, blobs: 1 });
+  expect(await buddyHeld(root, root.ownerId)).toMatchObject({ status: { hatched: true, on: true } });
   expect(
     (await held.db.select({ bytes: buddyBlobs.bytes }).from(buddyBlobs).where(eq(buddyBlobs.hash, HASH_OF_A))).map((row) =>
       new TextDecoder().decode(row.bytes),
@@ -873,6 +885,8 @@ test("a part naming a snapshot, branch, log or build another account holds is re
   builtResult(await runBuild(root, await root.principalFor(root.ownerId), { sessionId: session.id, text: "Echo." }));
   const member = await root.actor();
   const ownerRows = await countsOf(held.db, root.ownerId);
+  const memberBefore = await buddyHeld(root, member.id);
+  expect(memberBefore).toMatchObject({ status: { hatched: false, on: false }, agent: undefined });
   const part = wireOf(sessionFile(await exportedFiles(root, root.ownerId), session.id));
   const rootSnapshot = firstOf(part.snapshots, "snapshot");
   const build = firstOf(part.builds, "build");
@@ -899,6 +913,7 @@ test("a part naming a snapshot, branch, log or build another account holds is re
     const outcome = await buddyPort(root).importFile(member.id, { filename: "reuse.json", bytes: bytesOfWire(forged) });
     expect({ label, outcome }).toMatchObject({ outcome: { ok: false, error: expect.stringContaining("another account") } });
     expect({ label, counts: await countsOf(held.db, member.id) }).toEqual({ label, counts: NOTHING });
+    expect({ label, held: await buddyHeld(root, member.id) }).toEqual({ label, held: memberBefore });
   }
   expect(await countsOf(held.db, root.ownerId)).toEqual(ownerRows);
 
@@ -913,6 +928,8 @@ test("the parts restore in either order and each alone leaves a hatched buddy wh
   await using source = await box(held.db);
   const { root, caller } = source;
   await hatched(root, caller);
+  // A set context size gives the agent part a row of its own to restore whichever part comes first.
+  await caller.buddy.setContextSize({ tokens: CONTEXT_TOKENS });
   const session = await caller.buddy.startSession({ name: "alone" });
   const files = await exportedFiles(root, root.ownerId);
   const agentFile = files.get("agent.json") ?? new Uint8Array();
@@ -935,7 +952,7 @@ test("the parts restore in either order and each alone leaves a hatched buddy wh
     expect(second).toMatchObject({ ok: true, created: true });
     expect((await caller.buddy.listSessions()).map((restored) => restored.id)).toEqual([session.id]);
     const agent = await agentIdOf(root, root.ownerId);
-    expect(await grantsOf(root, agent ?? root.ownerId)).toEqual([...GRANTS].toSorted());
+    expect(await grantsOf(root, agent ?? root.ownerId)).toEqual([]);
     expect(await root.services.buddy.sweepOrphans()).toBe(0);
     expect(await countsOf(held.db, root.ownerId)).toMatchObject({ branches: 1, snapshots: 1 });
   }
