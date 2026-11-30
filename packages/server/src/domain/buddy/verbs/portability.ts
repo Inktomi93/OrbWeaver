@@ -23,7 +23,7 @@
 // holds is never touched. A session's memory calls restore only with the session they belong to.
 
 import type { BuddyPet } from "@orb/contracts/buddy";
-import { BUDDY_OWN_PET_PACK, BUDDY_PERSONALITY_MAX, BUDDY_PET_DEFAULT, BUDDY_PROPOSAL_DEFS, BUDDY_SESSION_NAME_MAX } from "@orb/contracts/buddy";
+import { BUDDY_PERSONALITY_MAX, BUDDY_PET_DEFAULT, BUDDY_PROPOSAL_DEFS, BUDDY_SESSION_NAME_MAX } from "@orb/contracts/buddy";
 import type { PortableFile, PortableImportOutcome } from "@orb/contracts/portability";
 import { BUDDY_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { RecordedAccountRefusal } from "@orb/contracts/session";
@@ -56,6 +56,7 @@ import {
 import { selectSnapshotGraph } from "../persistence/workspace.ts";
 import { hatchedCompanion } from "../substrate/companion.ts";
 import { redactedFact } from "../substrate/memory.ts";
+import { petSheetRefusal } from "../substrate/pet-sheet.ts";
 import { agentPartRefusal, sessionPartRefusal, snapshotClosure } from "../substrate/portability.ts";
 import { humanReach } from "../substrate/proposals.ts";
 import { soulLine } from "../substrate/soul.ts";
@@ -184,10 +185,11 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
     return line === "" ? null : line;
   }
 
-  // The pet a restored companion wears: a made-your-own sheet only when the restoring account owns that asset, so a file
-  // can never dress a buddy in another user's image; any other sheet falls back to the default pet.
+  // The pet a restored companion wears: a made-your-own sheet only when the restoring account owns that asset and it is the
+  // pose grid's size, so a file can never dress a buddy in another user's image or in a sheet that plays broken frames; any
+  // other sheet falls back to the default pet.
   async function restoredPet(ownerId: UserId, pet: BuddyPet | null): Promise<BuddyPet> {
-    if (pet === null || (pet.pack === BUDDY_OWN_PET_PACK && !(await input.ownsImageAsset(ownerId, pet.sheetAssetId)))) {
+    if (pet === null || (await petSheetRefusal(input, await input.resolvePrincipal(ownerId), pet)) !== null) {
       return BUDDY_PET_DEFAULT;
     }
     return pet;

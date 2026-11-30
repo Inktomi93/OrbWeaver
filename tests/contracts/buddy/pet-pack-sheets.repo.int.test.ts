@@ -1,6 +1,6 @@
 // Every bundled pet plays rows its sheet really has: for each creature of the Cozy Pixel Animals pack, each pose's row and
 // frame count fit the sheet file's real pixel size and match the animation the pack's own `animals.json` names for that
-// row. The Pulsar pack ships no files here, so its ids stay unchecked until its sheets are bundled.
+// row.
 // @subject packages/contracts/src/buddy/index.ts
 
 import { readFileSync } from "node:fs";

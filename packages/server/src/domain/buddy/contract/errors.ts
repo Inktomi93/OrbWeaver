@@ -41,6 +41,8 @@ export const BUDDY_OP_CODES = {
   compactionRefused: "buddy_compaction_refused",
   /** The user was away past the admin's inactivity ceiling, so the running build was cancelled and the buddy slept. */
   asleep: "buddy_asleep",
+  /** A drawn pet sheet is not the size of the own-sheet pose grid, so some pose would play frames the sheet does not hold. */
+  petSheetMismatch: "buddy_pet_sheet_mismatch",
   /** A backup file was made by another account: a buddy restores only into the account that made it (D362). */
   backupForeignOwner: "buddy_backup_foreign_owner",
   /** A backup file breaks the workspace rules or its own structure, or names a row another account holds. */
