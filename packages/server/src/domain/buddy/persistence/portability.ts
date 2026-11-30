@@ -1,17 +1,32 @@
 // domain/buddy/persistence/portability — the reads a buddy backup writes from and the writes a restore makes (D362).
 // Every read names the owner. A restore writes only under the (owner, agent) pair its verb resolved from the restoring
 // account, never under a pair the file names, and it adds rows without ever updating or deleting one. The verb checks
-// the file's ids against what the box holds first (`selectHeldIds`), so no statement here attaches a restored row to
-// another account's snapshot, branch, log or build.
+// the file's ids against what the box holds first (`selectHeldIds`, `selectHeldDraftIds`), so no statement here attaches a restored row to
+// another account's snapshot, branch, log, build or draft.
 
 import type { BuddyDb, Db } from "@orb/db";
 import { buddySettings } from "@orb/db";
-import { buddyBlobs, buddyBranches, buddyBuildLogs, buddyBuilds, buddyLoopEntries, buddySnapshotFiles, buddySnapshots } from "@orb/db/buddy-schema";
+import {
+  buddyBlobs,
+  buddyBranches,
+  buddyBuildLogs,
+  buddyBuilds,
+  buddyChatEntries,
+  buddyDrafts,
+  buddyLoopEntries,
+  buddyMemories,
+  buddyMemoryCalls,
+  buddySessionLimits,
+  buddySnapshotFiles,
+  buddySnapshots,
+} from "@orb/db/buddy-schema";
 import { batchMany, chunkRows } from "@orb/db/query";
-import type { BuddyBranchId, BuddyBuildLogId, BuddySnapshotId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddyMemoryId, BuddySnapshotId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { JsonValue } from "@orb/kit/json";
 import { UnreadableJsonText } from "@orb/kit/json";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { PortableBuddyAgent, PortableBuddySession } from "#primitives/serde/buddy";
+import { selectMemories } from "./memories.ts";
 import type { WorkspaceOwner } from "./workspace.ts";
 
 type Branch = PortableBuddySession["branch"];
@@ -24,6 +39,10 @@ const FILE_COLUMNS = 5;
 const BUILD_COLUMNS = 10;
 const LOG_COLUMNS = 10;
 const ENTRY_COLUMNS = 6;
+const DRAFT_COLUMNS = 6;
+const CHAT_COLUMNS = 5;
+const MEMORY_COLUMNS = 9;
+const MEMORY_CALL_COLUMNS = 7;
 
 // ── the main database: settings ────────────────────────────────────────────────────────────────
 
@@ -138,7 +157,7 @@ export async function selectSessionRecord(
   db: BuddyDb,
   ownerUserId: UserId,
   branchId: BuddyBranchId,
-): Promise<Pick<PortableBuddySession, "builds" | "logs" | "entries">> {
+): Promise<Pick<PortableBuddySession, "builds" | "logs" | "entries" | "limit" | "memoryCalls">> {
   const builds = await db
     .select({
       workloadId: buddyBuilds.workloadId,
@@ -169,14 +188,56 @@ export async function selectSessionRecord(
     .from(buddyLoopEntries)
     .where(and(eq(buddyLoopEntries.ownerUserId, ownerUserId), eq(buddyLoopEntries.branchId, branchId)))
     .orderBy(asc(buddyLoopEntries.seq));
-  const entries = stored.map(({ body, ...entry }) => {
-    // A row this build cannot read is a defect in the writer, never data to guess at (`selectLoopEntries` fails the same way).
-    if (body instanceof UnreadableJsonText) {
-      throw new TypeError(`loop entry ${String(entry.seq)} of ${branchId} holds text that is not JSON`);
-    }
-    return { ...entry, body };
-  });
-  return { builds, logs, entries };
+  const entries = stored.map(({ body, ...entry }) => ({ ...entry, body: readable(body, `loop entry ${String(entry.seq)} of ${branchId}`) }));
+  const limits = await db
+    .select({ tokens: buddySessionLimits.tokenLimit, usd: buddySessionLimits.usdLimit, updatedAt: buddySessionLimits.updatedAt })
+    .from(buddySessionLimits)
+    .where(and(eq(buddySessionLimits.ownerUserId, ownerUserId), eq(buddySessionLimits.branchId, branchId)));
+  const limit = limits.at(0);
+  const memoryCalls = await db
+    .select({
+      throughSeq: buddyMemoryCalls.throughSeq,
+      tokens: buddyMemoryCalls.tokens,
+      costUsd: buddyMemoryCalls.costUsd,
+      createdAt: buddyMemoryCalls.createdAt,
+    })
+    .from(buddyMemoryCalls)
+    .where(and(eq(buddyMemoryCalls.ownerUserId, ownerUserId), eq(buddyMemoryCalls.branchId, branchId)))
+    .orderBy(asc(buddyMemoryCalls.throughSeq));
+  return {
+    builds,
+    logs,
+    entries,
+    limit: limit === undefined ? null : { value: { tokens: limit.tokens, usd: limit.usd }, updatedAt: limit.updatedAt },
+    memoryCalls,
+  };
+}
+
+// A row this build cannot read is a defect in the writer, never data to guess at (`selectLoopEntries` fails the same way).
+function readable(value: JsonValue | UnreadableJsonText, what: string): JsonValue {
+  if (value instanceof UnreadableJsonText) {
+    throw new TypeError(`${what} holds text that is not JSON`);
+  }
+  return value;
+}
+
+/** The owner's drafts, chat-area record and facts, kept or waiting, as the agent part carries them. */
+export async function selectOwnerRows(db: BuddyDb, ownerUserId: UserId): Promise<Pick<PortableBuddyAgent, "drafts" | "chatEntries" | "memories">> {
+  const drafts = await db
+    .select({ id: buddyDrafts.id, kind: buddyDrafts.kind, value: buddyDrafts.value, createdAt: buddyDrafts.createdAt })
+    .from(buddyDrafts)
+    .where(eq(buddyDrafts.ownerUserId, ownerUserId))
+    .orderBy(asc(buddyDrafts.createdAt), asc(buddyDrafts.id));
+  const chat = await db
+    .select({ seq: buddyChatEntries.seq, body: buddyChatEntries.body, createdAt: buddyChatEntries.createdAt })
+    .from(buddyChatEntries)
+    .where(eq(buddyChatEntries.ownerUserId, ownerUserId))
+    .orderBy(asc(buddyChatEntries.seq));
+  return {
+    drafts: drafts.map(({ value, ...draft }) => ({ ...draft, value: readable(value, `draft ${draft.id}`) })),
+    chatEntries: chat.map(({ body, ...entry }) => ({ ...entry, body: readable(body, `chat entry ${String(entry.seq)}`) })),
+    memories: await selectMemories(db, ownerUserId),
+  };
 }
 
 // ── the buddy database: what a restore checks and writes ───────────────────────────────────────
@@ -292,6 +353,78 @@ export async function insertSessionPart(
     ...chunkRows(part.entries, ENTRY_COLUMNS).map((rows) =>
       db.insert(buddyLoopEntries).values(rows.map((entry) => ({ ...entry, branchId: part.branch.id, ...owner }))),
     ),
+    ...(part.limit === null
+      ? []
+      : [
+          db.insert(buddySessionLimits).values({
+            branchId: part.branch.id,
+            ...owner,
+            tokenLimit: part.limit.value.tokens,
+            usdLimit: part.limit.value.usd,
+            updatedAt: part.limit.updatedAt,
+          }),
+        ]),
+    ...chunkRows(part.memoryCalls, MEMORY_CALL_COLUMNS).map((rows) =>
+      db.insert(buddyMemoryCalls).values(rows.map((call) => ({ ...call, branchId: part.branch.id, ...owner }))),
+    ),
   ];
   await db.batch(batchMany(stmts));
+}
+
+/** The draft ids in `ids` the buddy database holds: another account's, which refuse a part, and the owner's own. */
+export async function selectHeldDraftIds(
+  db: BuddyDb,
+  ownerUserId: UserId,
+  ids: readonly BuddyDraftId[],
+): Promise<{ readonly foreign: readonly BuddyDraftId[]; readonly mine: ReadonlySet<BuddyDraftId> }> {
+  const rows =
+    ids.length === 0 ? [] : await db.select({ id: buddyDrafts.id, ownerUserId: buddyDrafts.ownerUserId }).from(buddyDrafts).where(inArray(buddyDrafts.id, ids));
+  return {
+    foreign: rows.filter((row) => row.ownerUserId !== ownerUserId).map((row) => row.id),
+    mine: new Set(rows.filter((row) => row.ownerUserId === ownerUserId).map((row) => row.id)),
+  };
+}
+
+/** The fact ids in `ids` the buddy database holds: another account's, which refuse a part, and the owner's own. */
+export async function selectHeldMemoryIds(
+  db: BuddyDb,
+  ownerUserId: UserId,
+  ids: readonly BuddyMemoryId[],
+): Promise<{ readonly foreign: readonly BuddyMemoryId[]; readonly mine: ReadonlySet<BuddyMemoryId> }> {
+  const rows =
+    ids.length === 0
+      ? []
+      : await db.select({ id: buddyMemories.id, ownerUserId: buddyMemories.ownerUserId }).from(buddyMemories).where(inArray(buddyMemories.id, ids));
+  return {
+    foreign: rows.filter((row) => row.ownerUserId !== ownerUserId).map((row) => row.id),
+    mine: new Set(rows.filter((row) => row.ownerUserId === ownerUserId).map((row) => row.id)),
+  };
+}
+
+/** Whether the owner's chat area holds any entry. */
+export async function holdsChatEntries(db: BuddyDb, ownerUserId: UserId): Promise<boolean> {
+  return (await db.select({ seq: buddyChatEntries.seq }).from(buddyChatEntries).where(eq(buddyChatEntries.ownerUserId, ownerUserId)).limit(1)).length > 0;
+}
+
+/** Write the agent part's owner-wide rows in one batch under `owner`: the drafts it carries, the chat record, and the facts.
+ *  A fact the owner already holds, under its id or as the same kind and text, is left as it is: a restore never counts a
+ *  use or changes a fact's consent. */
+export async function insertOwnerRows(
+  db: BuddyDb,
+  owner: WorkspaceOwner,
+  rows: Pick<PortableBuddyAgent, "drafts" | "chatEntries" | "memories">,
+): Promise<void> {
+  const stmts = [
+    ...chunkRows(rows.memories, MEMORY_COLUMNS).map((chunk) =>
+      db
+        .insert(buddyMemories)
+        .values(chunk.map((memory) => ({ ...memory, ...owner })))
+        .onConflictDoNothing(),
+    ),
+    ...chunkRows(rows.drafts, DRAFT_COLUMNS).map((chunk) => db.insert(buddyDrafts).values(chunk.map((draft) => ({ ...draft, ...owner })))),
+    ...chunkRows(rows.chatEntries, CHAT_COLUMNS).map((chunk) => db.insert(buddyChatEntries).values(chunk.map((entry) => ({ ...entry, ...owner })))),
+  ];
+  if (stmts.length > 0) {
+    await db.batch(batchMany(stmts));
+  }
 }
