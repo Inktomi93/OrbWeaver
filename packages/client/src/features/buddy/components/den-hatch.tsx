@@ -16,16 +16,17 @@ import { RadioGroupPicker, RadioGroupPickerItem } from "@orb/ui/radio-group";
 import { Sprite } from "@orb/ui/sprite";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@orb/ui/tabs";
 import { Heading, Text } from "@orb/ui/text";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useId, useState } from "react";
 import { useInvalidation, useTRPC } from "#data";
-import { rethrowUnlessTrpcFailure } from "#lib";
+import { connectionBindingRefusalOf, rethrowUnlessTrpcFailure } from "#lib";
 import { useHatchBuddy } from "../hooks/use-buddy-mutations.ts";
 import {
   DEN_HATCH_ACTION,
   DEN_HATCH_DESCRIPTION,
   DEN_HATCH_NEEDS_MODEL,
   DEN_HATCH_TITLE,
+  HATCH_MODEL_SUBJECT,
   HATCH_NAME_LABEL,
   HATCH_NAME_PLACEHOLDER,
   HATCH_PET_LABEL,
@@ -46,8 +47,9 @@ function isCreature(value: unknown): value is string {
   return typeof value === "string" && Object.hasOwn(PACK.creatures, value);
 }
 
-/** `connectionId` is the model the buddy is born with; Hatch waits, and says why, until there is one. */
-export function DenHatch({ connectionId }: { readonly connectionId: UserConnectionId | null }): ReactElement {
+/** `connectionId` is the model the buddy is born with; Hatch waits, and says why, until there is one. `model` is the step
+ *  that picks it, drawn above Hatch. */
+export function DenHatch({ connectionId, model }: { readonly connectionId: UserConnectionId | null; readonly model: ReactNode }): ReactElement {
   const trpc = useTRPC();
   const hatch = useHatchBuddy({ trpc, invalidation: useInvalidation() });
   const [name, setName] = useState("");
@@ -59,6 +61,8 @@ export function DenHatch({ connectionId }: { readonly connectionId: UserConnecti
   const temperamentHeading = `${ids}-temperament`;
   const petHeading = `${ids}-pet`;
   const needsModel = `${ids}-needs-model`;
+  // A refused pick (the connection is gone, cannot make tool calls, or refuses background work) is said beside Hatch.
+  const refusal = hatch.error === null ? null : connectionBindingRefusalOf(hatch.error, HATCH_MODEL_SUBJECT);
   const form: Omit<BuddyHatchForm, "connectionId"> = {
     ...(name.trim() === "" ? {} : { name: name.trim() }),
     ...(temperament === null ? {} : { temperament }),
@@ -153,11 +157,17 @@ export function DenHatch({ connectionId }: { readonly connectionId: UserConnecti
           </Tabs>
         </Stack>
 
+        {model}
         {connectionId === null ? (
           <Text voice="quiet" id={needsModel}>
             {DEN_HATCH_NEEDS_MODEL}
           </Text>
         ) : null}
+        {refusal === null ? null : (
+          <Text voice="gloss" role="alert" cap="prose" tone="warning">
+            {refusal}
+          </Text>
+        )}
         <Button
           loading={hatch.isPending}
           disabled={connectionId === null}
@@ -166,7 +176,7 @@ export function DenHatch({ connectionId }: { readonly connectionId: UserConnecti
             if (connectionId === null) {
               return;
             }
-            // useHatchBuddy carries its errorToast: a server with the buddy switched off says so there.
+            // A refused pick is said beside Hatch; useHatchBuddy toasts any other refusal, such as the switch turned off.
             hatch.mutateAsync({ ...form, connectionId }).catch(rethrowUnlessTrpcFailure);
           }}
         >

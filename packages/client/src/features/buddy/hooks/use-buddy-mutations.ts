@@ -4,7 +4,7 @@
 import type { inferInput, inferOutput } from "@trpc/tanstack-react-query";
 import type { SectionPatchVars, Trpc } from "#data";
 import { createEntityMutation } from "#data";
-import { trpcErrorMessage } from "#lib";
+import { connectionBindingRefusalOf, trpcErrorMessage } from "#lib";
 import {
   BUDDY_SETTINGS_SAVE_FAILED,
   DEN_COMPACT_FAILED,
@@ -12,6 +12,7 @@ import {
   DEN_HATCH_FAILED,
   DEN_NEW_SESSION_FAILED,
   DEN_SEND_FAILED,
+  HATCH_MODEL_SUBJECT,
   WORKSHOP_LIMIT_FAILED,
   WORKSHOP_STOP_FAILED,
 } from "../lib/buddy-copy.ts";
@@ -26,7 +27,8 @@ function serverReason(fallback: string): (error: unknown) => string {
 export const useHatchBuddy = createEntityMutation<inferInput<Trpc["buddy"]["hatch"]>, inferOutput<Trpc["buddy"]["hatch"]>>({
   options: (trpc) => trpc.buddy.hatch.mutationOptions(),
   invalidates: (trpc) => [trpc.buddy.pathFilter()],
-  errorToast: serverReason(DEN_HATCH_FAILED),
+  // A refused pick is the hatch form's own line, so it raises no toast.
+  errorToast: (error) => (connectionBindingRefusalOf(error, HATCH_MODEL_SUBJECT) === null ? serverReason(DEN_HATCH_FAILED)(error) : null),
 });
 
 /** Stamp the user's visit and read what happened while they were away. Opening the Den does it, not the user. */

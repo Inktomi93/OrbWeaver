@@ -5,7 +5,8 @@ export const BUDDY_CATALOG = {
     label: "Meet your buddy",
     keywords: ["buddy", "hatch", "optional", "helper", "plugins"],
     teach: {
-      summary: "Your buddy is an optional helper that lives in the Den. Nothing about it runs until you hatch it, and you can turn it off at any time.",
+      summary:
+        "Your buddy is an optional helper that lives in the Den. It needs a connection whose model can call tools. Nothing about it runs until you hatch it, and you can turn it off at any time.",
       affects: [
         "builds plugins, and installs only the ones you approve",
         "explains your settings and drafts changes that apply only when you confirm them",

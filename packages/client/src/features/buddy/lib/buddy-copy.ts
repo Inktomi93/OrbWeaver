@@ -16,6 +16,12 @@ export const DEN_PLACEHOLDER_DESCRIPTION = "Your buddy's corner: its console, wh
 export const DEN_HATCH_TITLE = "A buddy that builds plugins for you";
 /** Why Hatch waits: a buddy is born with a model that makes tool calls. */
 export const DEN_HATCH_NEEDS_MODEL = "Your buddy needs a model that makes tool calls before it can hatch.";
+export const HATCH_MODEL_LABEL = "Model";
+export const HATCH_MODEL_UNSET = "Pick a connection";
+/** What a refused pick names as the work the connection cannot take on. */
+export const HATCH_MODEL_SUBJECT = "your buddy's work";
+export const HATCH_MODEL_NONE = "None of your connections has a model that makes tool calls. Add one, then pick it here.";
+export const HATCH_ADD_CONNECTION = "Add a connection";
 export const DEN_HATCH_DESCRIPTION =
   "Your buddy is a small companion that writes sandboxed plugins on the model you assign it. It proposes every change and installs nothing until you approve it. Nothing of it exists until you hatch it, and only you can see it.";
 export const DEN_HATCH_ACTION = "Hatch your buddy";

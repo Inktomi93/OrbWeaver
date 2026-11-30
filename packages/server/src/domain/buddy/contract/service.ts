@@ -22,6 +22,7 @@ import type {
   BUDDY_TASK,
   ConnectionDraftCheck,
   JudgeBuddyModelOp,
+  ListOwnConnectionIdsOp,
   ReleaseBuddyRoleOp,
 } from "@orb/contracts/inference";
 import type { EmitNotification } from "@orb/contracts/notifications";
@@ -41,7 +42,7 @@ import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
 import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
-import type { AssetId, BuddyBranchId, IdSource, PluginId, UserId } from "@orb/kit/ids";
+import type { AssetId, BuddyBranchId, IdSource, PluginId, UserConnectionId, UserId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import type { Clock, IanaTimeZone, ScheduleOp } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
@@ -105,6 +106,8 @@ export interface BuddyContext {
   readonly releaseBuddyRole: ReleaseBuddyRoleOp;
   /** The binding write's judge of the hatch form's model, asked before the hatch provisions anything. */
   readonly judgeBuddyModel: JudgeBuddyModelOp;
+  /** The caller's own connections, for the hatch picker to judge one by one. */
+  readonly listOwnConnectionIds: ListOwnConnectionIdsOp;
   /** The binding write for the buddy role, once the hatch has made the buddy it needs. */
   readonly bindBuddyRole: BindBuddyRoleOp;
   /** The orphan sweep's existence read: `null` for a user row that is gone. */
@@ -260,6 +263,10 @@ export interface BuddyService {
    *  target, so no user reaches another user's buddy through this verb.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the instance switch is off; nothing is written. */
   readonly hatch: (params: HatchBuddyParams) => Promise<void>;
+  /** The caller's own connections whose model can serve the buddy role, judged one by one by the hatch's own judge. A
+   *  row that serves it but refuses background work is listed, so the picker can say why it cannot be picked yet.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the instance switch is off. */
+  readonly hatchModels: (params: ListBuddySessionsParams) => Promise<readonly UserConnectionId[]>;
   /** Turn the caller's buddy on or off through its agent principal's own `users.enabled` (D60). Off, every buddy door
    *  but this one, `status` and `delete` refuses with `BUDDY_OP_CODES.off`, and a running build stops at its next step.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */

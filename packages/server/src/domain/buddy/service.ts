@@ -12,7 +12,7 @@ import { createDeleteVerbs } from "./verbs/delete.ts";
 import { createDraftVerbs } from "./verbs/drafts.ts";
 import { createRegisterChatTools } from "./verbs/expert-tools.ts";
 import { createForkVerbs } from "./verbs/fork.ts";
-import { createHatch, createSetOn, createStatus } from "./verbs/hatch.ts";
+import { createHatch, createHatchModels, createSetOn, createStatus } from "./verbs/hatch.ts";
 import { createAdmitBuild, createLoopVerbs, createRunBuild } from "./verbs/loop.ts";
 import { createMemoryVerbs, createScheduleExtraction, recallFacts } from "./verbs/memory.ts";
 import { createPaneReadVerbs } from "./verbs/pane-reads.ts";
@@ -34,6 +34,7 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
   const drafts = createDraftVerbs(ctx);
   return {
     hatch: createHatch(ctx),
+    hatchModels: createHatchModels(ctx),
     status: createStatus(ctx, runs),
     setOn: createSetOn(ctx),
     ...createCompanionVerbs(ctx, runs),

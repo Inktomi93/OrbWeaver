@@ -20,7 +20,7 @@ import { rethrowUnlessTrpcFailure, useFocusOnMount } from "#lib";
 import type { DenView } from "#state";
 import { DEN_VIEWS, selectBuddySession, showDenView, useBuddySessionId, useDenView } from "#state";
 import { DenConsole } from "../components/den-console.tsx";
-import { DenHatch } from "../components/den-hatch.tsx";
+import { DenHatchWithModel } from "../components/den-hatch-model.tsx";
 import { DenInbox } from "../components/den-inbox.tsx";
 import { DenPerch } from "../components/den-perch.tsx";
 import { WorkshopPanel } from "../components/workshop-panel.tsx";
@@ -220,7 +220,7 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
 function DenGate({ approval }: { readonly approval: DenApprovalSlot }): ReactElement {
   const trpc = useTRPC();
   const { data: status } = useSuspenseQuery(trpc.buddy.status.queryOptions());
-  return status.hatched ? <HatchedDen approval={approval} /> : <DenHatch connectionId={null} />;
+  return status.hatched ? <HatchedDen approval={approval} /> : <DenHatchWithModel />;
 }
 
 // The Den's console and perch sit side by side on a wide pane, so the body spans it rather than holding the editor column.

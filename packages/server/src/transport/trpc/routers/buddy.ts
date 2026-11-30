@@ -225,6 +225,9 @@ export const buddyRouter = t.router({
     .input(buddyHatchFormSchema)
     .output(z.void())
     .mutation(({ ctx, input }) => ctx.services.buddy.hatch({ principal: ctx.auth, form: input })),
+  hatchModels: authedProcedure
+    .output(z.array(typeIdSchema(ID_PREFIX.userConnection)).readonly())
+    .query(({ ctx }) => ctx.services.buddy.hatchModels({ principal: ctx.auth })),
   companion: authedProcedure.output(buddyCompanionViewSchema).query(({ ctx }) => ctx.services.buddy.companion({ principal: ctx.auth })),
   greet: authedProcedure.output(buddyGreetingSchema).mutation(({ ctx }) => ctx.services.buddy.greet({ principal: ctx.auth })),
   feed: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.feed({ principal: ctx.auth })),

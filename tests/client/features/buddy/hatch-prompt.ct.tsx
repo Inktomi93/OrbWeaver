@@ -6,6 +6,7 @@
 // whose hatch lands anywhere but the Den's hatch.
 // @subject packages/client/src/features/buddy/anchors/hatch-prompt-dialog.tsx
 
+import { connectionSummary } from "@orb/client/lib";
 import { BUDDY_HATCH_PROMPT_ASKS_MAX, BUDDY_HATCH_PROMPT_NEVER } from "@orb/contracts/settings";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { TrpcRoutes } from "@orb/testkit/ct";
@@ -20,6 +21,7 @@ import {
   DEN_HATCH_NEEDS_MODEL,
   DEN_HATCH_TITLE,
   DEN_SECTION_LABEL,
+  HATCH_MODEL_LABEL,
   HATCH_PROMPT_HATCH,
   HATCH_PROMPT_NEVER,
   HATCH_PROMPT_NOT_NOW,
@@ -34,6 +36,7 @@ const MEET = CONFIG_CATALOG.buddy.meet;
 const BUDDY_PROCEDURES = [
   "settings.updateUserSettingsSection",
   "buddy.hatch",
+  "buddy.hatchModels",
   "buddy.companion",
   "buddy.greet",
   "buddy.listSessions",
@@ -158,19 +161,13 @@ test("an instance with the buddy switched off never asks; switched back on, it d
   await expect(prompt(page)).toBeVisible();
 });
 
-test("Hatch my buddy opens the Den's hatch, which waits for a model, and a hatched buddy is never asked about again", async ({ corpus, mount, page }) => {
+test("Hatch my buddy opens the Den's hatch, which hatches on the model picked there, and a hatched buddy is never asked about again", async ({
+  corpus,
+  mount,
+  page,
+}) => {
   await using root = await createCorpusHarness();
   const caller = await unanswered(root);
-  await serveShell(page, corpus, caller);
-  await visit(page, () => mount<typeof BuddyShellStory>(STORY, {}));
-  await prompt(page).getByRole("button", { name: HATCH_PROMPT_HATCH, exact: true }).click();
-  await expect(prompt(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: DEN_SECTION_LABEL, exact: true })).toHaveAttribute("aria-current", "page");
-
-  // The Den has no model pick yet, so its Hatch waits and says why; the hatch itself runs on a model the user made.
-  const hatch = page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true });
-  await expect(hatch).toBeDisabled();
-  await expect(hatch).toHaveAccessibleDescription(DEN_HATCH_NEEDS_MODEL);
   const tooled = await caller.connection.create({
     providerId: TEST_PROVIDER_ID,
     credentialId: null,
@@ -179,8 +176,20 @@ test("Hatch my buddy opens the Den's hatch, which waits for a model, and a hatch
     allowBackground: true,
     declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false } } },
   });
-  await caller.buddy.hatch({ connectionId: tooled.id });
-  expect((await caller.buddy.status()).hatched).toBe(true);
+  await serveShell(page, corpus, caller);
+  await visit(page, () => mount<typeof BuddyShellStory>(STORY, {}));
+  await prompt(page).getByRole("button", { name: HATCH_PROMPT_HATCH, exact: true }).click();
+  await expect(prompt(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: DEN_SECTION_LABEL, exact: true })).toHaveAttribute("aria-current", "page");
+
+  // Hatch waits and says why until a model is picked in the hatch form.
+  const hatch = page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true });
+  await expect(hatch).toBeDisabled();
+  await expect(hatch).toHaveAccessibleDescription(DEN_HATCH_NEEDS_MODEL);
+  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await page.getByRole("option", { name: connectionSummary(tooled) }).click();
+  await hatch.click();
+  await expect.poll(async () => (await caller.buddy.status()).hatched).toBe(true);
   // Hatching is its own answer; the stored count stays as it was.
   expect(await storedAnswer(caller)).toBe(0);
 
