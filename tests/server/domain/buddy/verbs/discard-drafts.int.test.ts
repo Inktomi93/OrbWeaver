@@ -21,6 +21,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
 } from "@orb/testkit/node/composed";
+import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
 
@@ -100,7 +101,9 @@ test("a discarded draft is gone on the next review and applies nothing, while th
   expect((await caller.buddy.reviewDrafts()).drafts).toEqual([kept]);
   expect((await caller.settings.getUserSettings()).config.chat).toEqual(before);
   // A discarded draft is not waiting any more, so it cannot be applied by an old card.
-  await expect(caller.buddy.applyDrafts({ draftIds: [draftId(turnedDown.path)], timeZone: UTC_TIME_ZONE })).rejects.toBeDefined();
+  await expect(caller.buddy.applyDrafts({ draftIds: [draftId(turnedDown.path)], timeZone: UTC_TIME_ZONE })).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.approvalStale },
+  });
   // Positive control: discarding one draft left the other applying through the same door.
   await caller.buddy.applyDrafts({ draftIds: [draftId(kept.path)], timeZone: UTC_TIME_ZONE });
   expect((await caller.settings.getUserSettings()).config.chat).toEqual({ ...before, reasoningAutoCollapse: false });

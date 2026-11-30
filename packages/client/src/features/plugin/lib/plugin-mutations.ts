@@ -75,7 +75,7 @@ export const useInstallPlugin = createEntityMutation<inferInput<Trpc["plugin"]["
 export const useApproveBuddySession = createEntityMutation<inferInput<Trpc["buddy"]["installSession"]>, inferOutput<Trpc["buddy"]["installSession"]>>({
   options: (trpc) => trpc.buddy.installSession.mutationOptions(),
   invalidates: (trpc) => [trpc.plugin.list.queryFilter(), trpc.buddy.listProposals.queryFilter(), trpc.buddy.reviewSession.queryFilter()],
-  errorToast: serverReason("Couldn't install your buddy's plugin."),
+  errorToast: serverReason("Couldn't install your familiar's plugin."),
 });
 
 /** The user's apply of one proposal item of a buddy session: its kind's own door runs, and the pin names what the card showed, so

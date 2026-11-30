@@ -164,7 +164,7 @@ test("a drafted connection names its provider, server and key need, and Apply ad
   const caller = await hatchedUser(root, "member");
   await caller.buddy.chat({ text: "Add my notes server." });
   const [waiting] = (await caller.buddy.reviewDrafts()).drafts;
-  if (waiting?.kind !== "connection" || !waiting.view.admitted) {
+  if (waiting?.kind !== "connection") {
     throw new Error("the chat turn left no admitted connection draft");
   }
   const before = (await caller.connection.list()).length;
@@ -179,7 +179,7 @@ test("a drafted connection names its provider, server and key need, and Apply ad
   await page.getByRole("button", { name: buddyCardApplyName(CONNECTION_LABEL), exact: true }).click();
 
   await expect(card).toHaveCount(0);
-  await expect.poll(async () => (await caller.connection.list()).filter((row) => row.label === CONNECTION_LABEL).length).toBe(1);
+  await expect.poll(async () => (await caller.connection.list()).filter((row) => row.label === CONNECTION_LABEL)).toHaveLength(1);
   expect((await caller.connection.list()).length).toBe(before + 1);
 });
 

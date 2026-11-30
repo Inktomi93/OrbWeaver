@@ -168,7 +168,7 @@ function BuiltAgainstLine({ manifest }: { readonly manifest: PluginManifest }): 
 }
 
 /** The roll-up line at the decision point (#1855: always the full declared set). */
-function GrantSummary({ capabilities }: { readonly capabilities: readonly PluginCapability[] }): ReactElement | null {
+export function GrantSummary({ capabilities }: { readonly capabilities: readonly PluginCapability[] }): ReactElement | null {
   const summary = grantSummaryLine(capabilities);
   return summary === null ? null : <Text voice="label">{summary}</Text>;
 }

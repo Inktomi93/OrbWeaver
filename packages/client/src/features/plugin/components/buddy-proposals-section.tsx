@@ -23,11 +23,11 @@ import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { BUDDY_FILE_CHANGE_LABEL, rethrowUnlessTrpcFailure, viewerTimeZone } from "#lib";
 import {
-  BUDDY_APPROVE_NAME,
   BUDDY_ASKS_HEADING,
   BUDDY_BINARY_FILE_LINE,
   BUDDY_DIFF_BASE_LINE,
   BUDDY_FILES_HEADING,
+  BUDDY_INSTALL_ENABLE_NAME,
   BUDDY_ISSUES_HEADING,
   BUDDY_ITEMS_HEADING,
   BUDDY_PROPOSALS_EMPTY,
@@ -35,9 +35,11 @@ import {
   buddyApproveLine,
   buddyProposalTitle,
 } from "../lib/buddy-approval-copy.ts";
+import { PLUGIN_INSTALL_NAME } from "../lib/plugin-copy.ts";
 import { useApplyBuddyProposals, useApproveBuddySession } from "../lib/plugin-mutations.ts";
 import { PLUGINS_BUDDY_SUBCATEGORY } from "../lib/plugins-nav.ts";
 import { PluginGrantList } from "./plugin-grant-list.tsx";
+import { GrantSummary } from "./plugin-install-card.tsx";
 
 type Approval = inferOutput<Trpc["buddy"]["reviewSession"]>;
 
@@ -119,6 +121,11 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
     );
   }
   const { manifest, installed, widening } = plugin.review;
+  const install = (enable: boolean): void => {
+    // useApproveBuddySession carries its errorToast; a stale pin's reason, or why an enabled plugin did not start, reaches
+    // the user there. A plugin that did not start stays installed and off, and the list shows it so.
+    approve.mutateAsync({ sessionId, pin: plugin.pin, enable }).catch(rethrowUnlessTrpcFailure);
+  };
   const installedVersion = installed?.version ?? null;
   const title = buddyProposalTitle(manifest.name, manifest.version, installedVersion);
   return (
@@ -158,15 +165,13 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
       <Text cap="prose" prose={true} voice="gloss">
         {buddyApproveLine(installedVersion)}
       </Text>
+      <GrantSummary capabilities={manifest.capabilities} />
       <Row gap="field" justify="start">
-        <Button
-          loading={approve.isPending}
-          onClick={(): void => {
-            // useApproveBuddySession carries its errorToast; a stale pin's reason reaches the user there.
-            approve.mutateAsync({ sessionId, pin: plugin.pin, enable: false }).catch(rethrowUnlessTrpcFailure);
-          }}
-        >
-          {BUDDY_APPROVE_NAME}
+        <Button variant="outline" loading={approve.pendingVariables?.enable === false} disabled={approve.isPending} onClick={(): void => install(false)}>
+          {PLUGIN_INSTALL_NAME}
+        </Button>
+        <Button loading={approve.pendingVariables?.enable === true} disabled={approve.isPending} onClick={(): void => install(true)}>
+          {BUDDY_INSTALL_ENABLE_NAME}
         </Button>
       </Row>
     </Stack>
