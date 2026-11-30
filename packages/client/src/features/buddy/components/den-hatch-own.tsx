@@ -4,9 +4,11 @@
 import type { BuddyPose } from "@orb/contracts/buddy";
 import type { SpritePack } from "@orb/kit/sprite-atlas";
 import { Stack } from "@orb/ui/layout";
+import { scrollBehavior } from "@orb/ui/lib";
 import { RadioGroupPicker, RadioGroupPickerItem } from "@orb/ui/radio-group";
 import { Sprite } from "@orb/ui/sprite";
 import type { ReactElement } from "react";
+import { useEffect, useRef } from "react";
 import { QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
 import type { DrawnPet, OwnPetPick } from "../hooks/use-own-pet-pick.ts";
@@ -33,34 +35,31 @@ interface PreviewCreature {
   readonly sprite: SpritePack<BuddyPose>;
 }
 
-/** The pick's picture in the small habitat: the drawing when it is the pick, else the creature. */
+/** The pick's picture in the small habitat: the drawing when it is the pick, else the creature. When the hatch starts,
+ *  the habitat comes into view, since Hatch sits at the foot of a form taller than the screen. */
 export function HatchPreview({ own, creature }: { readonly own: OwnPetPick; readonly creature: PreviewCreature | undefined }): ReactElement | null {
   const pack = useOwnSheetPack(own.pick === null ? null : own.pick.sheetAssetId);
   const reveal = useHatchReveal();
+  const habitat = useRef<HTMLDivElement>(null);
+  const hatching = reveal.phase === "hatching";
+  useEffect(() => {
+    if (hatching) {
+      habitat.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+    }
+  }, [hatching]);
   const cocoonPiece = <DenCocoon stage={REVEAL_STAGE[reveal.phase]} onPlayed={reveal.played} />;
+  let familiar: ReactElement;
   if (own.pick !== null) {
-    return (
-      <DenRoom
-        room={HATCH_PREVIEW_ROOM}
-        asleep={false}
-        view="room"
-        fixed={{
-          cocoon: cocoonPiece,
-          familiar: <Sprite pack={denPetLook(own.pick, pack).pack} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${DRAW_PET_RESULT_LABEL}`} size="lg" />,
-        }}
-      />
-    );
+    familiar = <Sprite pack={denPetLook(own.pick, pack).pack} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${DRAW_PET_RESULT_LABEL}`} size="lg" />;
+  } else if (creature !== undefined) {
+    familiar = <Sprite pack={creature.sprite} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${creature.name}`} size="pixel" zoom={2} />;
+  } else {
+    return null;
   }
-  return creature === undefined ? null : (
-    <DenRoom
-      room={HATCH_PREVIEW_ROOM}
-      asleep={false}
-      view="room"
-      fixed={{
-        cocoon: cocoonPiece,
-        familiar: <Sprite pack={creature.sprite} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${creature.name}`} size="pixel" zoom={2} />,
-      }}
-    />
+  return (
+    <Stack ref={habitat} data-slot="hatch-habitat">
+      <DenRoom room={HATCH_PREVIEW_ROOM} asleep={false} view="room" fixed={{ cocoon: cocoonPiece, familiar }} />
+    </Stack>
   );
 }
 

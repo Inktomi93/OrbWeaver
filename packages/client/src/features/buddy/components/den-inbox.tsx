@@ -1,6 +1,6 @@
 // The Den's inbox: every buddy change that waits for the user, each with its evidence read from the bundle, the diff and
-// the proposal files, never from the buddy's words. Review opens the Workshop on that session, where the approval screen
-// answers it. On a phone the inbox folds under its count and each card stacks its Review under the evidence.
+// the proposal files, never from the buddy's words. Review opens the Workshop on that session with its approval screen
+// in view and focused. On a phone the inbox folds under its count and each card stacks its Review under the evidence.
 
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Badge } from "@orb/ui/badge";
@@ -12,7 +12,7 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement, Ref } from "react";
 import { MutedLine, QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
-import { selectBuddySession, useMobileViewport } from "#state";
+import { useMobileViewport } from "#state";
 import {
   DEN_INBOX_EMPTY,
   DEN_INBOX_HEADING,
@@ -67,7 +67,13 @@ function ProposalTitle({ session }: { readonly session: { readonly id: BuddyBran
   );
 }
 
-export function DenInbox({ ref }: { readonly ref: Ref<HTMLElement> }): ReactElement {
+export interface DenInboxProps {
+  readonly ref: Ref<HTMLElement>;
+  /** Review on a session's card: the Den opens that session's Workshop on its approval screen. */
+  readonly onReview: (sessionId: BuddyBranchId) => void;
+}
+
+export function DenInbox({ ref, onReview }: DenInboxProps): ReactElement {
   const trpc = useTRPC();
   const { data: proposals } = useSuspenseQuery(trpc.buddy.listProposals.queryOptions());
   const { data: drafts } = useSuspenseQuery(trpc.buddy.reviewDrafts.queryOptions());
@@ -81,7 +87,7 @@ export function DenInbox({ ref }: { readonly ref: Ref<HTMLElement> }): ReactElem
       <Stack role="list" gap="block">
         {proposals.map((session) => {
           const review = (
-            <Button size="sm" aria-label={denReviewProposalName(session.name)} onClick={(): void => selectBuddySession(session.id, "workshop")}>
+            <Button size="sm" aria-label={denReviewProposalName(session.name)} onClick={(): void => onReview(session.id)}>
               {DEN_INBOX_REVIEW}
             </Button>
           );
