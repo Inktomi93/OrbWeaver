@@ -1,6 +1,7 @@
 // The Den's console: the session's spoken record, the command chips, and the prompt. A typed line that is exactly a
 // command runs that command; anything else is a message to the buddy. A command the Den does not know prints its
-// refusal under the prompt and sends nothing.
+// refusal under the prompt and sends nothing. The log keeps its newest line in view; an open question's choices sit
+// under it, or on a phone pinned with the prompt.
 
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Badge } from "@orb/ui/badge";
@@ -162,26 +163,35 @@ export function DenConsole({
     </form>
   );
 
+  const answers =
+    choices.length === 0 ? null : (
+      <Row role="group" aria-label={DEN_CHOICES_NAME} gap="field" wrap={true}>
+        {choices.map((choice) => (
+          <Button
+            key={choice.label}
+            size="sm"
+            variant={choice.recommended ? "solid" : "outline"}
+            aria-label={denChoiceName(choice.label, choice.recommended)}
+            disabled={send.isPending}
+            onClick={(): void => answer(choice.label)}
+          >
+            {choice.label}
+          </Button>
+        ))}
+      </Row>
+    );
+
   return (
     <Card frame="panel" data-slot="den-console">
       <Stack gap="row">
-        {lines.length === 0 ? <MutedLine>{DEN_LOG_EMPTY}</MutedLine> : <LogViewer lines={lines} what={DEN_LOG_NAME} />}
-        {choices.length === 0 ? null : (
-          <Row role="group" aria-label={DEN_CHOICES_NAME} gap="field" wrap={true}>
-            {choices.map((choice) => (
-              <Button
-                key={choice.label}
-                size="sm"
-                variant={choice.recommended ? "solid" : "outline"}
-                aria-label={denChoiceName(choice.label, choice.recommended)}
-                disabled={send.isPending}
-                onClick={(): void => answer(choice.label)}
-              >
-                {choice.label}
-              </Button>
-            ))}
-          </Row>
+        {/* The log holds to a scroll height and keeps its newest line in view, so the question it ends on, and its
+            choices right under it, sit near the top of the Den rather than under the whole session. */}
+        {lines.length === 0 ? (
+          <MutedLine>{DEN_LOG_EMPTY}</MutedLine>
+        ) : (
+          <LogViewer lines={lines} what={DEN_LOG_NAME} maxHeight={phone ? "scrollSm" : "scrollMd"} />
         )}
+        {promptDock === null ? answers : null}
         {ending.state === "capped" ? (
           <Row>
             <Button size="sm" variant="outline" onClick={onOpenWorkshop}>
@@ -218,7 +228,16 @@ export function DenConsole({
             </Button>
           ))}
         </Row>
-        {promptDock === null ? prompt : createPortal(prompt, promptDock)}
+        {/* Docked on a phone, an open question's choices ride with the prompt, on screen however far the Den scrolls. */}
+        {promptDock === null
+          ? prompt
+          : createPortal(
+              <Stack gap="row">
+                {answers}
+                {prompt}
+              </Stack>,
+              promptDock,
+            )}
         {busy ? (
           <Text id={busyId} voice="gloss" ink="muted">
             {DEN_BUSY_NOTE}
