@@ -103,7 +103,7 @@ function DrawnPetItem({ pet, label, idPrefix }: { readonly pet: DrawnPet; readon
       idPrefix={`${idPrefix}-pet-own-${pet.sheetAssetId}`}
       label={label}
       shape="square"
-      art={<Sprite pack={denPetLook(pet, pack).pack} pose="idle" label={null} size="lg" />}
+      art={<Sprite pack={denPetLook(pet, pack).pack} pose="idle" label={null} size="fill" />}
     />
   );
 }

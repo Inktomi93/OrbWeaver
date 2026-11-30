@@ -65,7 +65,7 @@ export function DenPetPicker({ creature, onCreature, own, labelledBy, idPrefix, 
                 idPrefix={`${idPrefix}-pet-${creatureId}`}
                 label={entry.name}
                 shape="square"
-                art={<Sprite pack={entry.sprite} pose="idle" label={null} size="pixel" frame={0} />}
+                art={<Sprite pack={entry.sprite} pose="idle" label={null} size="fill" frame={0} />}
               />
             ))}
           </RadioGroupPicker>

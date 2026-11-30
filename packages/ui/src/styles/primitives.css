@@ -1080,9 +1080,13 @@
   [data-slot="meter-track"] > [data-pixel-shape="bar-fill"][data-pixel-danger] {
     --pixel-ground: var(--color-destructive);
   }
-  /* A pixel tab rests on the muted surface and takes the card when it holds the current view. */
+  /* A pixel tab rests on the muted surface and takes its tone's tint when it holds the current view: the card was too near the
+   * muted surface to tell the two apart. */
   [data-slot="tabs-tab"][data-pixel-shape="tab"]:not([data-active]) {
     --pixel-ground: var(--color-muted);
+  }
+  [data-slot="tabs-tab"][data-pixel-shape="tab"][data-active] {
+    --pixel-ground: var(--color-tone-tint);
   }
 
   /* The round pixel portrait: the box is the frame's 44 art pixels, the picture sits in its 34-pixel ring, and the frame

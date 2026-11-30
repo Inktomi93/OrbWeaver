@@ -17,6 +17,7 @@ import { BUDDY_IDLE_MINUTES_DEFAULT } from "@orb/contracts/settings";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { MS_PER_MINUTE } from "@orb/kit/time";
+import { LAYOUT_SUBPIXEL_PX } from "@orb/testkit/browser/spec";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { DARK_CUSTOM_THEME, finiteReplies, LIGHT_TONE_THEME, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
@@ -31,7 +32,7 @@ import {
   SECRET_BOX_TEST_KEY,
   WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { z } from "zod";
 import {
   BUDDY_AVATAR_LABEL,
@@ -333,6 +334,36 @@ test("before the hatch the Den is only its offer, and with no model that makes t
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
 });
 
+test("every pet tile shows its whole picture inside its art box, in every category", async ({ mount, page }) => {
+  using replies = finiteReplies("den-pet-tiles", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, false);
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  const tabs = page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true });
+  let tiles = 0;
+  for (const category of PACK.categories) {
+    await tabs.getByRole("tab", { name: category, exact: true }).click();
+    const panel = page.getByRole("tabpanel", { name: category, exact: true });
+    const art = panel.locator('[data-slot="picker-cell-art"]');
+    await expect(art.first()).toBeVisible();
+    const overshoot = await art.evaluateAll((boxes) =>
+      boxes.map((box) => {
+        const outer = box.getBoundingClientRect();
+        const inner = (box.querySelector('[data-slot="sprite"]') ?? box).getBoundingClientRect();
+        return Math.max(outer.left - inner.left, inner.right - outer.right, outer.top - inner.top, inner.bottom - outer.bottom);
+      }),
+    );
+    tiles += overshoot.length;
+    for (const reach of overshoot) {
+      expect(reach).toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
+    }
+  }
+  // The control: the sweep reached every creature the pack offers.
+  expect(tiles).toBe(Object.keys(PACK.creatures).length);
+});
+
 test("the hatch offers only models that make tool calls, a model that refuses background work disabled with its reason", async ({ mount, page }) => {
   using replies = finiteReplies("den-hatch-models", []);
   await using root = await buddyHarness(() => replies.take());
@@ -344,6 +375,16 @@ test("the hatch offers only models that make tool calls, a model that refuses ba
 
   const picker = page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true });
   await expect(picker).toBeVisible();
+  // The one required step comes before the optional ones, so it is never scrolled past.
+  const top = async (locator: Locator): Promise<number> => (await locator.boundingBox())?.y ?? Number.POSITIVE_INFINITY;
+  const optional = [
+    page.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }),
+    page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }),
+    page.getByRole("radio", { name: HATCH_TEMPERAMENT_WORDS.curious.label, exact: true }),
+  ];
+  for (const later of optional) {
+    expect(await top(picker)).toBeLessThan(await top(later));
+  }
   await expect(page.getByText(HATCH_MODEL_NONE, { exact: true })).toHaveCount(0);
   await picker.click();
   const refused = page.getByRole("option", { name: foreground.summary });

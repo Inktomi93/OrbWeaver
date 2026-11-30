@@ -12,7 +12,7 @@ import type { ImageryPurpose, PromptTemplateMode } from "./modes.ts";
 import { promptTemplateModeSchema } from "./modes.ts";
 
 export type { ImageryPurpose, PromptTemplateMode } from "./modes.ts";
-export { IMAGERY_PURPOSES, PROMPT_TEMPLATE_MODES, promptTemplateModeSchema } from "./modes.ts";
+export { BUDDY_PET_SHEET_PURPOSE, IMAGERY_PURPOSES, PROMPT_TEMPLATE_MODES, promptTemplateModeSchema } from "./modes.ts";
 
 // @orb/contracts/imagery — the image-generation wire vocabulary (D49 item 1). The ONE home for the prompt
 // template MODES (the db `imagery_generations` CHECK and the imagery leaf's templates both DERIVE this tuple —
