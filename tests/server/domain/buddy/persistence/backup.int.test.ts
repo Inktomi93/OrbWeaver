@@ -18,6 +18,7 @@ import {
   BUDDY_FOODS,
   BUDDY_MEMORY_TEXT_MAX,
   BUDDY_OWN_PET_PACK,
+  BUDDY_OWN_SHEET_GRID,
   BUDDY_PET_DEFAULT,
   BUDDY_REFUSAL_SUBJECT,
   BUDDY_SESSION_NAME_MAX,
@@ -76,6 +77,7 @@ import {
   extractZip,
   freshBuddyDb,
   makeAssetBytes,
+  makeSizedImageBytes,
   readLibraryExport,
   restoreBundle,
   SECRET_BOX_TEST_KEY,
@@ -1170,7 +1172,12 @@ test("on a rebuilt box the same login's restore brings back the companion with i
   const { stored } = await seedAsset(source.root, {
     automationDepth: 0,
     principal: await source.root.principalFor(source.root.ownerId),
-    bytes: makeAssetBytes(source.root.idSource.typeId(ID_PREFIX.asset)),
+    // The sheet the hatch wears is the size of the pose grid, the one size a pet sheet may be.
+    bytes: makeSizedImageBytes(
+      source.root.idSource.typeId(ID_PREFIX.asset),
+      BUDDY_OWN_SHEET_GRID.columns * BUDDY_OWN_SHEET_GRID.cellWidth,
+      BUDDY_OWN_SHEET_GRID.rows * BUDDY_OWN_SHEET_GRID.cellHeight,
+    ),
     kind: "gallery",
     mime: "image/png",
   });

@@ -1504,6 +1504,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     generatePicture: imagery.generatePicture,
     listGeneratedByPurpose: imagery.listGeneratedByPurpose,
     ownsImageAsset,
+    readOwnedAssetBytes: assets.readOwnedAssetBytes,
     readIdleMinutes: async (userId) => (await settings.loadUserSettings(userId)).buddy.idleMinutes,
     readReactionsOn: async (userId) => (await settings.loadUserSettings(userId)).buddy.reactions,
     releaseBuddyRole: (ownerUserId) => connection.releaseBuddyRole(ownerUserId),

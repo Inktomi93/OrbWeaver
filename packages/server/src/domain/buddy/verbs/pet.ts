@@ -8,12 +8,13 @@
 import type { BuddyDrawnPet, BuddyPet } from "@orb/contracts/buddy";
 import { BUDDY_DRAWN_PETS_MAX, BUDDY_OWN_PET_PACK } from "@orb/contracts/buddy";
 import { BUDDY_PET_SHEET_PURPOSE } from "@orb/contracts/imagery";
-import { DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
+import { DomainOperationError } from "@orb/kit/errors";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { DrawBuddyPetParams, ListBuddySessionsParams, SetBuddyPetParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import { writePet } from "../persistence/companion.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
+import { requirePetSheet } from "../substrate/pet-sheet.ts";
 import { petSheetPrompt } from "../substrate/prompt.ts";
 
 export function createPetVerbs(ctx: BuddyContext): Pick<BuddyService, "drawPet" | "setPet" | "drawnPets"> {
@@ -38,6 +39,8 @@ export function createPetVerbs(ctx: BuddyContext): Pick<BuddyService, "drawPet" 
         throw new Error("imagery answered no picture");
       }
       const pet: BuddyPet = { pack: BUDDY_OWN_PET_PACK, sheetAssetId: sheet.assetId };
+      // A picture of another size would play broken frames, so it never becomes the pet.
+      await requirePetSheet(ctx, principal, pet);
       const agentUserId = await ctx.findAgentPrincipal(principal.userId);
       if (agentUserId !== null) {
         await writePet(ctx.db, agentUserId, pet);
@@ -47,9 +50,7 @@ export function createPetVerbs(ctx: BuddyContext): Pick<BuddyService, "drawPet" 
 
     setPet: async ({ principal, pet }: SetBuddyPetParams): Promise<void> => {
       const agentUserId = await requireCallerAgent(ctx, principal.userId);
-      if (pet.pack === BUDDY_OWN_PET_PACK && !(await ctx.ownsImageAsset(principal.userId, pet.sheetAssetId))) {
-        throw new DomainNotFoundError(notFoundIdRef("asset", pet.sheetAssetId));
-      }
+      await requirePetSheet(ctx, principal, pet);
       await writePet(ctx.db, agentUserId, pet);
     },
 

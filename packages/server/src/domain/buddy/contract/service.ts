@@ -2,6 +2,7 @@
 // a D60 agent `users` row owned by that user. Sessions owns the `users` table, so the mint, the find and the enabled
 // read arrive as injected ops; the agent gate is admin's `canAgent`, injected like `can`.
 
+import type { ReadOwnedAssetBytes } from "@orb/contracts/assets";
 import type { CheckRuleCondition } from "@orb/contracts/automation";
 import type {
   BuddyCompanionView,
@@ -109,6 +110,8 @@ export interface BuddyContext {
   readonly setAgentPrincipalEnabled: SetAgentPrincipalEnabledOp;
   /** Whether `ownerId` owns the image asset `assetId`, through the assets domain's owner-scoped read. */
   readonly ownsImageAsset: (ownerId: UserId, assetId: AssetId) => Promise<boolean>;
+  /** The assets domain's owner-gated byte read: a drawn pet sheet is read back to check it against the pose grid. */
+  readonly readOwnedAssetBytes: ReadOwnedAssetBytes;
   /** Imagery's picture op, on its non-room arm: the caller funds, styles and owns the picture (D204). */
   readonly generatePicture: GeneratePicture<AbortSignal>;
   /** Imagery's read of the owner's own generated images by the prompt they opened with, newest first. */
