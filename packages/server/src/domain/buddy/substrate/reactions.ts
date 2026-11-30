@@ -8,7 +8,7 @@
 // one capped line with secret shapes removed. The request carries host text alone: the event's description and the
 // voice. No line the familiar said before is ever sent to a model.
 
-import type { BuddyEvent, BuddyMood, BuddyPet, BuddyStats } from "@orb/contracts/buddy";
+import type { BuddyEvent, BuddyMood, BuddyPet, BuddyReactionSource, BuddyStats } from "@orb/contracts/buddy";
 import { BUDDY_EVENT_DEFS, BUDDY_REACTION_FORMAT_NAME, BUDDY_REACTION_LINE_MAX, buddyPackLines } from "@orb/contracts/buddy";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { ProviderError, runStructuredTurn, StructuredOutputError } from "@orb/inference";
@@ -105,6 +105,13 @@ const REACTION_PROMPT =
   "You are a small familiar that lives beside your user in a roleplay and worldbuilding app and builds plugins with them. " +
   "Something just happened. React to it in one short spoken line, in your own voice. No quotes, no markdown, no stage directions.";
 
+/** One reaction line as the bubble may carry it, for a line a model wrote and for one a backup file holds. A model marks
+ *  an action in asterisks, as a roleplay reply does; the bubble shows plain text, so the marks go. A pool line keeps its
+ *  own, which the pool wrote on purpose. The rest is the soul's own cleaning, which can leave nothing. */
+export function reactionLine(text: string, source: BuddyReactionSource): string {
+  return soulLine(source === "model" ? text.replaceAll("*", "") : text, BUDDY_REACTION_LINE_MAX);
+}
+
 /** What a reaction request spent across its attempts, and the cleaned line, or `undefined` when the pool line stays. */
 export interface ReactionAnswer {
   readonly usage: BuddyStepUsage;
@@ -135,8 +142,7 @@ export async function askReactionLine(
         return result.reply;
       },
     });
-    // A model marks an action in asterisks, as a roleplay reply does; the bubble shows plain text, so the marks go.
-    const line = soulLine(payload.line.replaceAll("*", ""), BUDDY_REACTION_LINE_MAX);
+    const line = reactionLine(payload.line, "model");
     return { usage, line: line === "" ? undefined : line };
   } catch (error) {
     if (error instanceof StructuredOutputError || error instanceof ProviderError) {

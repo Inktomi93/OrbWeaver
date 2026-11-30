@@ -18,27 +18,27 @@ import { buddyModel } from "../buddy-model.ts";
 const GRID_WIDTH = BUDDY_OWN_SHEET_GRID.columns * BUDDY_OWN_SHEET_GRID.cellWidth;
 const GRID_HEIGHT = BUDDY_OWN_SHEET_GRID.rows * BUDDY_OWN_SHEET_GRID.cellHeight;
 const SMALL = 8;
+// A PNG's signature and its IHDR chunk: what a header read sees, with none of the pixels after it.
+const PNG_HEADER_BYTES = 33;
 
 async function member(root: ServerTestHarness): Promise<{
   readonly caller: Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
   readonly image: (width: number, height: number) => Promise<BuddyOwnPet>;
+  /** The same picture with its body cut off after the header, so the header still names the size. */
+  readonly truncated: (width: number, height: number) => Promise<BuddyOwnPet>;
 }> {
   const account = await root.actor();
   const principal = await root.principalFor(account.id);
+  // A picture the member owns, stored the way a packed hatch run stores its sheet.
+  const owned = async (bytes: Uint8Array): Promise<BuddyOwnPet> => {
+    const { stored } = await seedAsset(root, { automationDepth: 0, principal, bytes, kind: "generated", mime: "image/png" });
+    const sheetAssetId: AssetId = stored.assetId;
+    return { pack: BUDDY_OWN_PET_PACK, sheetAssetId };
+  };
   return {
     caller: await root.internalCallerFor(account.id),
-    // A picture the member owns, stored the way a packed hatch run stores its sheet.
-    image: async (width, height): Promise<BuddyOwnPet> => {
-      const { stored } = await seedAsset(root, {
-        automationDepth: 0,
-        principal,
-        bytes: makeSizedImageBytes(root.idSource.typeId(ID_PREFIX.asset), width, height),
-        kind: "generated",
-        mime: "image/png",
-      });
-      const sheetAssetId: AssetId = stored.assetId;
-      return { pack: BUDDY_OWN_PET_PACK, sheetAssetId };
-    },
+    image: async (width, height) => await owned(makeSizedImageBytes(root.idSource.typeId(ID_PREFIX.asset), width, height)),
+    truncated: async (width, height) => await owned(makeSizedImageBytes(root.idSource.typeId(ID_PREFIX.asset), width, height).slice(0, PNG_HEADER_BYTES)),
   };
 }
 
@@ -94,5 +94,25 @@ test("a sheet is worn only when it is the caller's own and the pose grid's size,
   await expect(caller.buddy.setPet({ pet: theirs })).toThrowTRPCError("NOT_FOUND");
   await expect(caller.buddy.setPet({ pet: small })).rejects.toMatchObject(tooSmall);
   await expect(caller.buddy.setPet({ pet: tall })).rejects.toMatchObject(tooTall);
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: mine });
+});
+
+test("a sheet whose header names the pose grid's size but whose body does not decode is refused by name, through the hatch form and the pet door", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  await using root = await createServerHarness({ startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const { caller, image, truncated } = await member(root);
+  const mine = await image(GRID_WIDTH, GRID_HEIGHT);
+  const broken = await truncated(GRID_WIDTH, GRID_HEIGHT);
+  const undecodable = { cause: { code: BUDDY_OP_CODES.petSheetMismatch, message: expect.stringContaining("could not be decoded") } };
+
+  await expect(caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), pet: broken })).rejects.toMatchObject(undecodable);
+  await expect(caller.buddy.status()).resolves.toMatchObject({ hatched: false });
+
+  // Positive control: the same size with a whole body hatches and is worn, and the pet door refuses the broken one over it.
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), pet: mine });
+  await expect(caller.buddy.setPet({ pet: broken })).rejects.toMatchObject(undecodable);
   await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: mine });
 });
