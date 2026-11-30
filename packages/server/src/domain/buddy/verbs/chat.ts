@@ -8,7 +8,8 @@
 //
 // A chat turn is never metered by a workspace limit (D364): it charges the spend ledger like any model call, and its
 // usage is on its own record. It runs inside the request, one tool round after another, up to a fixed number of rounds;
-// the last round is offered no tools, so the turn always ends on a reply.
+// the last round is offered no tools, so the turn always ends on a reply. The buddy's voice is written per turn: the chat
+// area is one running thread with no chat to hang a stored block on, and its mood moves with every turn it talks.
 //
 // NEVER READS MODEL PROSE. The turn acts only on tool calls and the finish of a turn.
 
@@ -20,11 +21,12 @@ import { BUDDY_CARRY, BUDDY_ROLE_GATED_CHAT_TOOLS, REPLY_RESERVE_SHARE } from ".
 import type { BuddyChatParams, ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyChatReply, BuddyContext, BuddyService, BuddyToolOffer } from "../contract/service.ts";
 import { appendChatEntries, selectChatEntries } from "../persistence/chat.ts";
-import { recordCompanionEvent, stampSeen } from "../persistence/companion.ts";
+import { recordCompanionEvent, selectCompanion, stampSeen } from "../persistence/companion.ts";
 import { contextViewOf } from "../persistence/settings.ts";
 import { chargeSpend } from "../persistence/spend.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
+import { companionVoice, voiceText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
 import { loopConnection, usageOf } from "../substrate/connection.ts";
 import { contextFill, sendCopy, transcriptOf } from "../substrate/context.ts";
@@ -80,6 +82,8 @@ interface ChatRound {
   readonly offer: BuddyToolOffer<"chat">;
   readonly size: number;
   readonly signal: AbortSignal;
+  /** The buddy's voice, written once when the turn begins so every round of the turn sends the same bytes. */
+  readonly voice: string;
 }
 
 // One model round: send the window, store the reply and every call's result. Answers whether the model called a tool.
@@ -105,7 +109,7 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
   const result = await ctx.runChatTurn({
     connection: round.resolved,
     params: CHAT_INTENT,
-    systemPrompt: { static: BUDDY_CHAT_PROMPT, dynamic: "" },
+    systemPrompt: { static: BUDDY_CHAT_PROMPT, dynamic: round.voice },
     signal,
     history: copy.history,
     ...(tools === undefined ? {} : { tools }),
@@ -153,7 +157,9 @@ export function createChatVerbs(ctx: BuddyContext): Pick<BuddyService, "chat" | 
       const resolved = await loopConnection(ctx, principal, signal);
       const { size } = await contextViewOf(ctx.db, agentUserId, resolved);
       const withheld = Object.entries(BUDDY_ROLE_GATED_CHAT_TOOLS).flatMap(([name, action]) => (ctx.allowsGlobal(principal, action) ? [] : [name]));
-      const round: ChatRound = { ctx, owner, principal, resolved, offer: ctx.chatTools(withheld), size, signal };
+      const companion = await selectCompanion(ctx.db, agentUserId);
+      const voice = companion === undefined ? "" : voiceText(companionVoice(companion, ctx.now()));
+      const round: ChatRound = { ctx, owner, principal, resolved, offer: ctx.chatTools(withheld), size, signal, voice };
       await stampSeen(ctx.db, agentUserId, ctx.now());
       await appendChatEntries(ctx.buddyDb, owner, [{ kind: "user", text }], ctx.now());
       for (let index = 1; ; index += 1) {

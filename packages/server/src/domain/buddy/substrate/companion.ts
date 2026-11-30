@@ -1,6 +1,6 @@
 // domain/buddy/substrate/companion — the companion as it reads at one moment (D366), worked out from its stored row.
-// The mood decays and the buddy sleeps by time alone, so neither is stored. Every input is a host record; nothing here
-// reads model text.
+// The mood decays and the buddy sleeps by time alone, so neither is stored. Every input is a host record, save the name
+// and the personality line a soul at hatch may write, which arrive here already cut to one capped line.
 
 import type {
   BuddyBondTier,
@@ -10,6 +10,7 @@ import type {
   BuddyMood,
   BuddyPet,
   BuddyPose,
+  BuddyStat,
   BuddyStats,
   BuddyTemperament,
 } from "@orb/contracts/buddy";
@@ -23,22 +24,41 @@ import {
   BUDDY_OWN_PET_PACK,
   BUDDY_OWN_SHEET_POSES,
   BUDDY_PET_DEFAULT,
+  BUDDY_STATS,
   BUDDY_TEMPERAMENT_DEFAULT,
   BUDDY_TEMPERAMENT_STATS,
   creaturePose,
 } from "@orb/contracts/buddy";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 
-/** The companion a first hatch writes from its form, each absent choice at its default. Every mint of a buddy principal
- *  writes one, the restore's included, because the companion verbs treat a buddy without its row as a broken store. */
-export function hatchedCompanion(form: Omit<BuddyHatchForm, "connectionId">): {
+// The canned soul: the personality a buddy holds when no model wrote one. It is stored like a model's, so the voice reads
+// both the same way.
+const CANNED_PERSONALITY: Readonly<Record<BuddyTemperament, string>> = {
+  steady: "Unhurried and dependable, it likes a plan it can follow to the end.",
+  curious: "Endlessly nosy, it would rather ask one more question than guess.",
+  warm: "Gentle and glad of company, it cheers on every small win.",
+  playful: "Light on its feet, it turns a chore into a game when it can.",
+  studious: "Patient and exact, it reads the whole page before it answers.",
+};
+
+/** The companion a first hatch writes from its form, each absent choice at its default and the canned soul for its
+ *  temperament. Every mint of a buddy principal writes one, the restore's included, because the companion verbs treat
+ *  a buddy without its row as a broken store. */
+export function hatchedCompanion(form: Pick<BuddyHatchForm, "name" | "temperament" | "pet">): {
   readonly name: string | null;
+  readonly personality: string;
   readonly temperament: BuddyTemperament;
   readonly pet: BuddyPet;
   readonly stats: BuddyStats;
 } {
   const temperament = form.temperament ?? BUDDY_TEMPERAMENT_DEFAULT;
-  return { name: form.name ?? null, temperament, pet: form.pet ?? BUDDY_PET_DEFAULT, stats: BUDDY_TEMPERAMENT_STATS[temperament] };
+  return {
+    name: form.name ?? null,
+    personality: CANNED_PERSONALITY[temperament],
+    temperament,
+    pet: form.pet ?? BUDDY_PET_DEFAULT,
+    stats: BUDDY_TEMPERAMENT_STATS[temperament],
+  };
 }
 
 /** The mood that shows at `now`: the stored one until it decays to `content`. */
@@ -88,17 +108,133 @@ export function ceilingDueIn(args: { readonly lastActiveAt: number; readonly cei
   return args.lastActiveAt + args.ceilingMinutes * MS_PER_MINUTE - args.now;
 }
 
-/** The companion block every step of a build sends after the stable system prompt: who the buddy is, and the kept
- *  facts about its user as recall shows them. Written once when the build begins, so a resume sends the same
- *  bytes. */
-export function preambleText(
-  companion: { readonly name: string | null; readonly temperament: string } | undefined,
-  facts: readonly { readonly text: string }[],
-): string {
-  if (companion === undefined) {
+// THE VOICE (owner ruling): temperament, bond, mood and stats change only how the buddy talks, never what it may do. The
+// block is host-written from typed companion fields plus the two capped strings the buddy authored at hatch, its name and
+// its personality line.
+
+const TEMPERAMENT_VOICE: Readonly<Record<BuddyTemperament, string>> = {
+  steady: "You speak calmly and plainly, in an even tone.",
+  curious: "You speak with curiosity: you ask what the user is after and wonder aloud how things work.",
+  warm: "You speak kindly and encouragingly.",
+  playful: "You speak lightly, with a playful edge.",
+  studious: "You speak carefully and precisely, and you explain your reasoning.",
+};
+
+const BOND_VOICE: Readonly<Record<BuddyBondTier, string>> = {
+  stranger: "You have only just met your user, so you are polite and a little formal.",
+  acquaintance: "You know your user a little, so you are friendly but not yet familiar.",
+  friend: "Your user is a friend, so you are relaxed and familiar.",
+  bestie: "Your user is your closest friend, so you are at ease and in-jokes are welcome.",
+};
+
+const MOOD_VOICE: Readonly<Record<BuddyMood, string>> = {
+  content: "Right now you feel content.",
+  working: "Right now you feel focused on the work.",
+  curious: "Right now you feel curious.",
+  excited: "Right now you feel excited.",
+  playful: "Right now you feel playful.",
+  proud: "Right now you feel proud of recent work.",
+  queasy: "Right now you feel a little queasy after something went wrong.",
+  grumpy: "Right now you feel a little grumpy.",
+  anxious: "Right now you feel anxious.",
+};
+
+// How strongly one stat colours the voice.
+const VOICE_BANDS = ["faint", "clear", "strong"] as const;
+type VoiceBand = (typeof VOICE_BANDS)[number];
+// The least value of each band above `faint`. A hatch's leading stats start at `strong`.
+const VOICE_BAND_FLOOR = { clear: 3, strong: 5 } as const;
+
+const STAT_VOICE: Readonly<Record<BuddyStat, Readonly<Record<VoiceBand, string>>>> = {
+  lore: {
+    faint: "You seldom reference stories or lore.",
+    clear: "You sometimes reference stories and lore.",
+    strong: "You love to reference stories and lore.",
+  },
+  wit: { faint: "You rarely joke.", clear: "You joke now and then.", strong: "You joke often." },
+  warmth: { faint: "You keep your warmth reserved.", clear: "You are warm when it fits.", strong: "You are openly warm." },
+  mischief: { faint: "You rarely tease.", clear: "You tease a little now and then.", strong: "You like to tease." },
+  focus: { faint: "You let yourself ramble a little.", clear: "You stay mostly on point.", strong: "You keep your replies terse and on point." },
+};
+
+// The form the strongest stat gives the buddy. It shapes the voice only: no form is an evolution, and none gates anything.
+const ARCHETYPE: Readonly<Record<BuddyStat, { readonly title: string; readonly blurb: string }>> = {
+  lore: { title: "Scholar", blurb: "you collect stories and like to know where things come from" },
+  wit: { title: "Wit", blurb: "you look for the joke and the clever turn of phrase" },
+  warmth: { title: "Warden", blurb: "you look after your user and the things you build together" },
+  mischief: { title: "Trickster", blurb: "you poke at rules to see what gives" },
+  focus: { title: "Sage", blurb: "you think before you speak and say only what matters" },
+};
+
+// The strongest stat; a tie goes to the stat listed first in `BUDDY_STATS`, so the form never flips between equals.
+function dominantStat(stats: BuddyStats): BuddyStat {
+  return BUDDY_STATS.reduce((best, stat) => (stats[stat] > stats[best] ? stat : best));
+}
+
+/** The companion fields the voice reads. */
+export interface CompanionVoice {
+  readonly name: string | null;
+  /** The soul's personality line; `null` only on a row written before souls, which reads its temperament's canned one. */
+  readonly personality: string | null;
+  readonly temperament: BuddyTemperament;
+  readonly bond: BuddyBondTier;
+  readonly mood: BuddyMood;
+  readonly stats: BuddyStats;
+}
+
+/** The voice of a stored companion at `now`: its mood as it shows then, and the tier its experience reaches. */
+export function companionVoice(
+  row: {
+    readonly name: string | null;
+    readonly personality: string | null;
+    readonly temperament: BuddyTemperament;
+    readonly stats: BuddyStats;
+    readonly bondXp: number;
+    readonly mood: BuddyMood;
+    readonly moodAt: number | null;
+  },
+  now: number,
+): CompanionVoice {
+  return {
+    name: row.name,
+    personality: row.personality,
+    temperament: row.temperament,
+    bond: bondOf(row.bondXp).tier,
+    mood: moodAt(row, now),
+    stats: row.stats,
+  };
+}
+
+function bandOf(value: number): VoiceBand {
+  if (value >= VOICE_BAND_FLOOR.strong) {
+    return "strong";
+  }
+  return value >= VOICE_BAND_FLOOR.clear ? "clear" : "faint";
+}
+
+/** The voice block: one line per field, so a change to one field changes only its line. A stat also moves the form
+ *  line when it changes which stat is strongest. */
+export function voiceText(voice: CompanionVoice): string {
+  const form = ARCHETYPE[dominantStat(voice.stats)];
+  return [
+    voice.name === null ? "You have no name yet." : `Your name is ${voice.name}.`,
+    `Your personality: ${voice.personality ?? CANNED_PERSONALITY[voice.temperament]}`,
+    TEMPERAMENT_VOICE[voice.temperament],
+    `Your form is the ${form.title}: ${form.blurb}.`,
+    BOND_VOICE[voice.bond],
+    MOOD_VOICE[voice.mood],
+    ...BUDDY_STATS.map((stat) => STAT_VOICE[stat][bandOf(voice.stats[stat])]),
+    "Your voice shapes only how you talk, never what you may do.",
+  ].join("\n");
+}
+
+/** The companion block every step of a build sends after the stable system prompt: the buddy's voice, and the kept
+ *  facts about its user as recall shows them. Written once when the build begins, so a resume sends the same bytes. */
+export function preambleText(voice: CompanionVoice | undefined, facts: readonly { readonly text: string }[]): string {
+  if (voice === undefined) {
     return "";
   }
-  const lines = [companion.name === null ? "You have no name yet." : `Your name is ${companion.name}.`, `Your temperament is ${companion.temperament}.`];
+  const lines = [voiceText(voice)];
   if (facts.length > 0) {
     lines.push("What you remember about your user and their work:", ...facts.map((fact) => `- ${fact.text}`));
   }

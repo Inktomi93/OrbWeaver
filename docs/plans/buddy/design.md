@@ -83,6 +83,10 @@ Stages, in order, each shippable alone.
    - The hatch picker is not yet built. It reads `BUDDY_PET_PACKS["cozy-pixel-animals"]`: the tabs are `categories`, and the icon grid under a tab is each creature whose `category` matches, showing `icon` and labelled with `name`. A pick sets the form's `pet` to `{ pack, creature }`, and the preview plays the creature's `sprite` through `Sprite` in the `idle` pose. The grid composes existing `@orb/ui` parts and mints no primitive. The Pulsar pack lists after it, and its creatures carry variants.
    - "Make your own" is an option at hatch for a user with an image model: the hatch skill generates a sheet to the same atlas contract on that user's own image connection.
    - There are no evolutions.
+   - The voice shapes only how the buddy talks, never what it may do. The host writes it from typed companion fields plus the two capped strings the buddy authored at hatch: one line each for name, personality, temperament, form, bond tier, mood and every stat's strength. The tables are `Record`s over each union in `packages/server/src/domain/buddy/substrate/companion.ts`, so a new member fails `tsc`.
+   - The form is the strongest stat's archetype: Scholar, Wit, Warden, Trickster or Sage. A tie goes to the stat listed first. It comes from stats, never from the pet, so a drawn pet gets the same voice.
+   - A build writes its voice once into the preamble it stores, so a resume sends the same bytes. The chat area writes it per turn, because it is one running thread whose mood moves with every turn.
+   - A soul is opt-in at hatch (`soul: true`). The buddy's bound model answers a name and a personality line as structured output, charged to the spend ledger. Each string is cut to one line, scrubbed of secret shapes and capped (`BUDDY_PERSONALITY_MAX`). The user's own name wins. A failed or invalid reply keeps the canned soul for the temperament, and a hatch without `soul` makes no model call. Both souls reach the voice through the same column.
 4. Sharing. Buddy-made plugins publish through the existing plugin distribution, which is the contribution path.
 
 How a build runs:
