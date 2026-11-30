@@ -26,6 +26,7 @@ import {
   CORPUS_BUDDY_LANDED_CUE,
   CORPUS_BUDDY_MODEL,
   CORPUS_BUDDY_PROPOSAL_CUE,
+  CORPUS_BUDDY_UNREACHABLE_CUE,
 } from "./corpus-buddy-wire.ts";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "./corpus-provider.ts";
 import { settleActiveWorkloads, settleCorpusWorkloads } from "./corpus-workloads.ts";
@@ -133,6 +134,7 @@ interface BuddyCapture {
   readonly sessions: readonly [BuddySession, BuddySession, BuddySession];
   readonly landed: InboxView;
   readonly failed: InboxView;
+  readonly unreachable: InboxView;
   readonly capped: InboxView;
   readonly proposal: InboxView;
   readonly needsInput: InboxView;
@@ -618,6 +620,8 @@ async function buddyFor(root: ServerTestHarness, actors: NotificationActors, str
   const landed = await notice("buddy-build-landed");
   await send(build.id, CORPUS_BUDDY_FAILED_CUE);
   const failed = await notice("buddy-build-failed");
+  await send(build.id, CORPUS_BUDDY_UNREACHABLE_CUE);
+  const unreachable = await notice("buddy-model-unreachable");
   // One token of room past what the session's builds spent: the next build's first step reaches it.
   const spent = (await caller.buddy.budget({ sessionId: build.id })).workspace?.spent.tokens;
   if (spent === undefined) {
@@ -630,7 +634,7 @@ async function buddyFor(root: ServerTestHarness, actors: NotificationActors, str
   await send(proposing.id, CORPUS_BUDDY_PROPOSAL_CUE);
   const proposal = await notice("buddy-proposal-waiting");
   await send(asking.id, CORPUS_BUDDY_ASK_CUE);
-  return { sessions: [build, proposing, asking], landed, failed, capped, proposal, needsInput: await notice("buddy-needs-input") };
+  return { sessions: [build, proposing, asking], landed, failed, unreachable, capped, proposal, needsInput: await notice("buddy-needs-input") };
 }
 
 /** Produce only the selected real notification variants and retain private native lifecycle observations. */

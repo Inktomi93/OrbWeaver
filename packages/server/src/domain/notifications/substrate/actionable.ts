@@ -49,6 +49,7 @@ const CARRIES_DECISION: Readonly<Record<NotificationType, boolean>> = {
   "buddy-build-failed": false,
   "buddy-cap-reached": false,
   "buddy-needs-input": false,
+  "buddy-model-unreachable": false,
 };
 
 /** The ids on this page that need the chat domain's answer, deduped. Rows whose decision is self-evident
