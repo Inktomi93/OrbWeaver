@@ -15,7 +15,7 @@ export const DEN_PLACEHOLDER_DESCRIPTION = "Your buddy's corner: its console, wh
 // Before the hatch: the Den shows only this offer, and nothing of the buddy exists yet.
 export const DEN_HATCH_TITLE = "A buddy that builds plugins for you";
 /** Why Hatch waits: a buddy is born with a model that makes tool calls. */
-export const DEN_HATCH_NEEDS_MODEL = "Your buddy needs a model that makes tool calls before it can hatch.";
+export const DEN_HATCH_NEEDS_MODEL = "Your cocoon needs a model that makes tool calls before it can hatch.";
 export const HATCH_MODEL_LABEL = "Model";
 export const HATCH_MODEL_UNSET = "Pick a connection";
 /** What a refused pick names as the work the connection cannot take on. */
@@ -40,7 +40,7 @@ export const BUDDY_SETTINGS_SAVE_FAILED = "Couldn't save your buddy settings.";
 export const DEN_LOG_NAME = "Den log";
 export const WORKSHOP_LOG_NAME = "Build log";
 export const DEN_VIEW_TABS_NAME = "Den views";
-export const DEN_VIEW_LABEL = { den: "Den", workshop: "Workshop" } as const;
+export const DEN_VIEW_LABEL = { den: "Den", workshop: "Workshop", chat: "Chat" } as const;
 
 export const BUDDY_NAME = "buddy";
 export const BUDDY_YOU = "you";
@@ -65,10 +65,28 @@ export const DEN_SEND_NAME = "Send to your buddy";
 export const DEN_SEND_FAILED = "Couldn't send that to your buddy.";
 export const DEN_BUSY_NOTE = "Your buddy is working. You can send once this build ends.";
 
+/** The answer choices under the buddy's open question: the group's name, and each button's name, which says which one the buddy recommends. */
+export const DEN_CHOICES_NAME = "Answer choices";
+export const denChoiceName = (label: string, recommended: boolean): string => (recommended ? `${label}, recommended` : label);
+
+/** The chat area, where the user talks with the buddy outside any workspace (D364). */
+export const DEN_CHAT_LOG_NAME = "Chat with your familiar";
+export const DEN_CHAT_LOG_EMPTY = "Ask your familiar about the app. It can explain a setting, or draft a change for you to apply.";
+export const DEN_CHAT_PROMPT_NAME = "Message your familiar in chat";
+export const DEN_CHAT_PROMPT_PLACEHOLDER = "Ask about a setting, or ask for a change";
+export const DEN_CHAT_SEND_NAME = "Send to your familiar in chat";
+export const DEN_CHAT_NOTE = "Chat has no workspace: your familiar builds nothing here, and nothing it drafts changes anything until you apply it.";
+export const DEN_CHAT_DRAFTS_HEADING = "Drafts waiting for you";
+export const DEN_CHAT_DRAFTS_ISSUES_HEADING = "What it could not include";
+export const DEN_CHAT_FAILED = "Your familiar couldn't answer that.";
+export const DEN_APPLY_FAILED = "Couldn't apply that change.";
+export const DEN_DISCARD_FAILED = "Couldn't turn that draft down.";
+
 export const DEN_COMMANDS_NAME = "Commands";
 /** The command chips: what is typed, and what pressing it does. The name leads with the command a reader sees. */
 export const DEN_COMMANDS = {
   build: { command: "/build", does: "open the Workshop" },
+  talk: { command: "/talk", does: "chat with your familiar outside a workspace" },
   inbox: { command: "/inbox", does: "show the inbox" },
   compact: { command: "/compact", does: "compact this session" },
   new: { command: "/new", does: "start a new session" },
@@ -80,7 +98,8 @@ export function denCommandName(command: DenCommand): string {
   return `${DEN_COMMANDS[command].command}: ${DEN_COMMANDS[command].does}`;
 }
 
-export const DEN_HELP_LINE = "/build opens the Workshop · /inbox shows what waits for you · /compact shortens this session · /new starts a session";
+export const DEN_HELP_LINE =
+  "/build opens the Workshop · /talk opens the chat · /inbox shows what waits for you · /compact shortens this session · /new starts a session";
 
 /** What the Den prints for a command it does not know. */
 export function denUnknownCommandLine(text: string): string {
@@ -161,7 +180,7 @@ export const WORKSHOP_BUDGET_TOKENS_LABEL = "Tokens spent in this workspace";
 export const WORKSHOP_BUDGET_NOTE =
   "Every model call in this workspace counts: builds, messages and compaction. At the limit your buddy stops and waits until you raise it.";
 export const WORKSHOP_CAPPED_LINE = "This build stopped at the workspace limit. Raise the limit to continue it.";
-export const WORKSHOP_UNREACHABLE_LINE = "Your buddy couldn't reach its model. Check the connection, then continue.";
+export const WORKSHOP_UNREACHABLE_LINE = "Your familiar couldn't reach its model. Check the connection, then continue.";
 export const WORKSHOP_LIMIT_TOKENS_NAME = "Token limit";
 export const WORKSHOP_LIMIT_USD_NAME = "Money limit in US dollars";
 export const WORKSHOP_LIMIT_NONE = "No limit";

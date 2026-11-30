@@ -116,6 +116,8 @@ export interface ForkBuddyPluginParams {
 export interface InstallBuddySessionParams extends BuddySessionParams {
   /** The head and bundle the caller approved on the session's approval screen. */
   readonly pin: BuddyApprovalPin;
+  /** The caller chose Install and enable: the plugin also starts, on the reach the screen showed. */
+  readonly enable: boolean;
 }
 
 export interface ApplyBuddyProposalsParams extends BuddySessionParams {
@@ -140,6 +142,12 @@ export interface ApplyBuddyDraftsParams {
   /** The drafts to apply: every waiting one for approve-all, one for a card tap. */
   readonly draftIds: readonly BuddyDraftId[];
   readonly timeZone: IanaTimeZone;
+}
+
+export interface DiscardBuddyDraftsParams {
+  readonly principal: Principal;
+  /** The drafts the user turns down: each is the caller's own and waiting. */
+  readonly draftIds: readonly BuddyDraftId[];
 }
 
 export interface MergeBuddyUpstreamParams extends BuddySessionParams {

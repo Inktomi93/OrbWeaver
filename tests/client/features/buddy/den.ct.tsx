@@ -75,7 +75,7 @@ import {
   WORKSHOP_UNREACHABLE_LINE,
   workshopSpend,
 } from "#client/features/buddy/lib/buddy-copy.ts";
-import { BUDDY_APPROVE_NAME } from "#client/features/plugin/lib/buddy-approval-copy.ts";
+import { PLUGIN_INSTALL_NAME } from "#client/features/plugin/lib/plugin-copy.ts";
 import type { DenStory } from "./_den-stories.tsx";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -128,6 +128,8 @@ const PROCEDURES = [
   "buddy.testRunBudgets",
   "buddy.send",
   "buddy.compact",
+  "buddy.chatTranscript",
+  "buddy.reviewDrafts",
   "workloads.list",
   "workloads.cancel",
   "plugin.list",
@@ -622,7 +624,7 @@ test("a proposal's Review hands off to the Workshop's approval screen, and appro
   await page.getByRole("button", { name: denReviewProposalName(SESSION), exact: true }).click();
   await expect(page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("table", { name: WORKSHOP_FILES_NAME, exact: true }).getByText(PLUGIN_MANIFEST_ENTRY, { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: BUDDY_APPROVE_NAME, exact: true }).click();
+  await page.getByRole("button", { name: PLUGIN_INSTALL_NAME, exact: true }).click();
 
   await expect(page.getByText(BUILD_STATE_WORDS.finished, { exact: true })).toBeVisible();
   expect(await caller.plugin.list()).toMatchObject([{ slug: "dice-roller", status: "disabled" }]);
@@ -698,7 +700,7 @@ for (const look of LOOKS) {
       await setSeed(page, seed);
       await testInfo.attach(`den-${look.name}-${regime.name}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
       await page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true }).click();
-      await expect(page.getByRole("button", { name: BUDDY_APPROVE_NAME, exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: PLUGIN_INSTALL_NAME, exact: true })).toBeVisible();
       await testInfo.attach(`workshop-${look.name}-${regime.name}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
     });
   }
@@ -723,7 +725,7 @@ for (const regime of REGIMES) {
       await expect(page.getByText(BUILD_STATE_WORDS.proposal, { exact: true })).toBeVisible();
       await testInfo.attach(`den-${regime.name}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
       await page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true }).click();
-      await expect(page.getByRole("button", { name: BUDDY_APPROVE_NAME, exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: PLUGIN_INSTALL_NAME, exact: true })).toBeVisible();
       await testInfo.attach(`workshop-${regime.name}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
     });
   });

@@ -143,6 +143,7 @@ test("a showcase fork checks against /sdk and installs nothing until it builds, 
     await user.caller.buddy.installSession({
       sessionId: user.sessionId,
       pin: pluginOf(await user.caller.buddy.reviewSession({ sessionId: user.sessionId })).pin,
+      enable: false,
     });
 
   expect(await user.run("build")).toMatchObject({ exitCode: 0 });

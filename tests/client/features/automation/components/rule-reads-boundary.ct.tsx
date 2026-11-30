@@ -2,6 +2,7 @@
 // The rule editor's catalog reads go through the shared boundary: a held read shows the loading skeleton, a failed one the
 // shared error block, and Retry refetches. The rest of the editor stands while one field's read is out.
 
+import { armLabel } from "@orb/client/lib";
 import type { AutomationActionInput } from "@orb/contracts/automation";
 import { automationRuleEditableSchema } from "@orb/contracts/automation";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
@@ -30,7 +31,6 @@ import {
   RULE_WORLD_BOOKS_READ_LABEL,
   ruleCharacterReadout,
 } from "#client/features/automation/lib/automation-names.ts";
-import { armLabel } from "#client/features/automation/lib/rule-copy.ts";
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import type { ChatRulesStory, RuleActionGroupsStory } from "./_rule-action-groups-stories.tsx";
 

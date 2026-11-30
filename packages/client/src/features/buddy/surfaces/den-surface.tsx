@@ -19,6 +19,7 @@ import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTR
 import { rethrowUnlessTrpcFailure, useFocusOnMount } from "#lib";
 import type { DenView } from "#state";
 import { DEN_VIEWS, selectBuddySession, showDenView, useBuddySessionId, useDenView } from "#state";
+import { DenChat } from "../components/den-chat.tsx";
 import { DenConsole } from "../components/den-console.tsx";
 import { DenHatchWithModel } from "../components/den-hatch-model.tsx";
 import { DenInbox } from "../components/den-inbox.tsx";
@@ -126,6 +127,7 @@ function SessionView({ session, sessions, proposalWaiting, waiting, approval, on
                   waiting={waiting}
                   ending={{ state, failedCheck: build?.result?.failedCheck ?? null }}
                   onOpenWorkshop={(): void => showDenView("workshop")}
+                  onOpenChat={(): void => showDenView("chat")}
                   onShowInbox={(): void => {
                     showDenView("den");
                     inboxRef.current?.focus();
@@ -134,6 +136,9 @@ function SessionView({ session, sessions, proposalWaiting, waiting, approval, on
                 />
                 <DenInbox ref={inboxRef} />
               </Stack>
+            </TabsPanel>
+            <TabsPanel value="chat">
+              <DenChat />
             </TabsPanel>
             <TabsPanel value="workshop">
               <WorkshopPanel sessionId={session.id} build={build} state={state} progress={progress} approval={proposalWaiting ? approval(session) : null} />
@@ -191,16 +196,19 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
   const session = sessions.find((entry) => entry.id === selectedId) ?? sessions[0];
   if (session === undefined) {
     return (
-      <EmptyState
-        title={DEN_NO_SESSION_TITLE}
-        titleAs="h2"
-        description={DEN_NO_SESSION_DESCRIPTION}
-        action={
-          <Button loading={start.isPending} onClick={startSession}>
-            {DEN_NEW_SESSION_ACTION}
-          </Button>
-        }
-      />
+      <Stack gap="section">
+        <EmptyState
+          title={DEN_NO_SESSION_TITLE}
+          titleAs="h2"
+          description={DEN_NO_SESSION_DESCRIPTION}
+          action={
+            <Button loading={start.isPending} onClick={startSession}>
+              {DEN_NEW_SESSION_ACTION}
+            </Button>
+          }
+        />
+        <DenChat />
+      </Stack>
     );
   }
   return (

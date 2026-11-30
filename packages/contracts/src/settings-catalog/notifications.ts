@@ -18,8 +18,8 @@ export const NOTIFICATION_KIND_COPY: Readonly<Record<NotificationType, { readonl
   "buddy-cap-reached": { label: "Buddy builds that reached their limit", summary: "A build your buddy ran stopped at its workspace limit and waits for you." },
   "buddy-needs-input": { label: "Buddy questions", summary: "Your buddy stopped a build to ask you something, and your reply starts it again." },
   "buddy-model-unreachable": {
-    label: "Buddy builds that could not reach their model",
-    summary: "A build your buddy ran stopped because its model could not be reached. Check the connection, then continue.",
+    label: "Familiar builds that could not reach their model",
+    summary: "A build your familiar ran stopped because its model could not be reached. Check the connection, then continue.",
   },
 };
 

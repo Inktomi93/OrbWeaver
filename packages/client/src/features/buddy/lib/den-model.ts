@@ -9,6 +9,8 @@
 import type { BuddyBondTier, BuddyCompanionView, BuddyMood, BuddyPose, BuddyStat, BuddyStats, BuddyTemperament } from "@orb/contracts/buddy";
 import { BUDDY_ASK_TOOL, BUDDY_BOND_TIER_XP, BUDDY_STATS, buddyAskArgumentsSchema } from "@orb/contracts/buddy";
 import type { BuddyFailedCheck, WorkloadStatus } from "@orb/contracts/workloads";
+import type { BuddyDraftId } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { jsonObjectOf, parseJsonText } from "@orb/kit/json";
 import type { CozyPixelIllustration } from "@orb/ui/cozy-pixel";
 import type { LogLine } from "@orb/ui/log-viewer";
@@ -43,13 +45,31 @@ const YOU = { label: BUDDY_YOU, tone: "primary" } as const;
 const BUDDY = { label: BUDDY_NAME, tone: "neutral" } as const;
 const HOST = { label: BUDDY_HOST, tone: "info" } as const;
 
-// The question an ask that ran carries, read from the call's structured arguments; `undefined` for any other call.
-function askedQuestion(entry: Extract<BuddyTranscriptEntry, { readonly kind: "tool" }>): string | undefined {
+type ToolEntry = Extract<BuddyTranscriptEntry, { readonly kind: "tool" }>;
+
+// An ask that ran, read from the call's structured arguments; `undefined` for any other call.
+function askOf(entry: ToolEntry): ReturnType<typeof buddyAskArgumentsSchema.parse> | undefined {
   if (entry.name !== BUDDY_ASK_TOOL || entry.isError) {
     return undefined;
   }
   const args = buddyAskArgumentsSchema.safeParse(parseJsonText(entry.arguments));
-  return args.success ? args.data.question : undefined;
+  return args.success ? args.data : undefined;
+}
+
+const askedQuestion = (entry: ToolEntry): string | undefined => askOf(entry)?.question;
+
+/** One answer the buddy offered with its question. */
+export interface DenChoice {
+  readonly label: string;
+  readonly recommended: boolean;
+}
+
+/** The choices of the session's open ask: its last entry is the ask, so nothing the user said answers it yet. An ask that
+ *  offered none, a refused ask and a session past its ask have none. */
+export function openChoices(entries: readonly BuddyTranscriptEntry[]): readonly DenChoice[] {
+  const last = entries.at(-1);
+  const ask = last?.kind === "tool" ? askOf(last) : undefined;
+  return (ask?.choices ?? []).map((choice) => ({ label: choice.label, recommended: choice.recommended === true }));
 }
 
 // One host line per check a tool call ran: passed, or failed with the checker's exit code. The output stays in the
@@ -333,3 +353,6 @@ export function sessionBuild(rows: readonly WorkloadRow[], sessionId: string): B
   const builds = rows.filter((row): row is BuddyBuildRow => row.kind === "buddy-build" && !row.poison && row.params.sessionId === sessionId);
   return builds.toSorted((a, b) => b.createdAt - a.createdAt)[0] ?? null;
 }
+
+/** The id a draft card's path names its stored draft by. */
+export const draftIdOf = (path: string): BuddyDraftId => typeIdSchema(ID_PREFIX.buddyDraft).parse(path);
