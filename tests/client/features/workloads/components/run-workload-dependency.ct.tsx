@@ -1,7 +1,7 @@
 import { testId } from "@orb/client/lib";
 import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
 import { CADENCE_INTERVAL_MS } from "@orb/contracts/workloads";
-import { routeOrbSocket, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { WORKLOAD_RUN_AFTER_NAME } from "#client/features/workloads/lib/workloads-names.ts";
@@ -25,7 +25,7 @@ test("a dependency that ends while the dialog is open still gates the run", asyn
   await routeTrpc(
     page,
     serveCorpusProcedures(caller, [
-      "sessions.me",
+      ...SETTINGS_VIEWER_PROCEDURES,
       "workloads.list",
       "workloads.start",
       "workloads.estimateModelCalls",

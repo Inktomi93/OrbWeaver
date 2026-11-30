@@ -121,6 +121,8 @@ export interface SettingsViewerView {
   readonly isOwner: boolean;
   /** The deployment can seat a second human: the gate for the sections about shared rooms (chat invitations, hosting). */
   readonly multiHumanCapable: boolean;
+  /** The viewer hatched a buddy and the instance switch is on: the gate for every buddy section (D362). */
+  readonly buddyHatched: boolean;
 }
 
 /** One dynamic search row a group contributes at runtime (a collection's members, the persona names).

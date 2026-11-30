@@ -1,7 +1,6 @@
-// Consumer: the refinery review surfaces (`DiffView` in accept-review.tsx and context-tabs.tsx) — the
-// PREBUILT marker was deleted when the section it was sealed for (refinery/compare, D62 §4.1) landed,
-// per the W6 contract, the same self-cleaning shape
-// SegmentedClock and Meter took.
+// Consumers: the refinery review surfaces (accept-review.tsx and context-tabs.tsx) and the buddy's approval screen.
+// A line wraps anywhere it must: a manifest written on one line has no space to break at, and a phone-width pane would
+// otherwise clip it.
 import type { Change } from "diff";
 import { diffChars, diffLines, diffWords } from "diff";
 import type { ReactElement } from "react";
@@ -50,5 +49,5 @@ export function DiffView({ before, after, mode = "chars" }: DiffViewProps): Reac
     );
     offset += change.value.length;
   }
-  return <pre className="font-mono text-code leading-label-relaxed whitespace-pre-wrap">{segments}</pre>;
+  return <pre className="font-mono text-code leading-label-relaxed wrap-anywhere whitespace-pre-wrap">{segments}</pre>;
 }

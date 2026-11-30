@@ -30,6 +30,41 @@ export const userRoleSchema = z.enum(USER_ROLES) satisfies z.ZodType<UserRole>;
 export const USER_KINDS = ["human", "agent"] as const;
 export type UserKind = (typeof USER_KINDS)[number];
 
+/** The closed set of actions an agent principal can take (D60). An action outside it cannot be spelled. */
+export const AGENT_ACTIONS = ["speak", "tool-propose", "workspace-write", "build", "test-run", "propose", "settings"] as const;
+export type AgentAction = (typeof AGENT_ACTIONS)[number];
+export const agentActionSchema = z.enum(AGENT_ACTIONS) satisfies z.ZodType<AgentAction>;
+
+/** Why `canAgent` refused: each of D60's three switches, then the missing grant. */
+const AGENT_REFUSALS = {
+  "instance-off": "the buddy is turned off on this server",
+  "owner-disabled": "the buddy's user is turned off",
+  "agent-disabled": "the buddy is turned off",
+  "not-granted": "the buddy holds no grant for",
+} as const;
+export type AgentRefusal = keyof typeof AGENT_REFUSALS;
+
+/** The words a refusal shows its user, such as the stderr of a refused workbench command. */
+export function agentRefusalLabel(refusal: AgentRefusal, action: AgentAction): string {
+  return refusal === "not-granted" ? `${AGENT_REFUSALS[refusal]} ${action}` : AGENT_REFUSALS[refusal];
+}
+
+/** What `canAgent` decides over, read fresh per decision: the three switches and the grants the user approved. */
+export interface AgentStanding {
+  /** `users.enabled` on the agent row. */
+  readonly agentEnabled: boolean;
+  /** `users.enabled` on the row its `ownerUserId` names. */
+  readonly ownerEnabled: boolean;
+  /** `EffectiveAppConfig.buddyEnabled`. */
+  readonly instanceEnabled: boolean;
+  readonly grants: ReadonlySet<AgentAction>;
+}
+
+export type AgentVerdict = { readonly allowed: true } | { readonly allowed: false; readonly refusal: AgentRefusal };
+
+/** The one agent gate (D60): every agent action is decided here. Pure; the caller reads the standing. */
+export type CanAgent = (standing: AgentStanding, action: AgentAction) => AgentVerdict;
+
 /** The brand parsers for identity strings that arrive raw: a form field, a forwarded header, a token claim, a config value. */
 export const handleSchema = brandedId("Handle");
 export const externalIdSchema = brandedId("ExternalId");
@@ -389,6 +424,9 @@ export type AuthConfigShare = z.infer<typeof authConfigShareSchema>;
  *  never wipes a stored email (keep-on-null). */
 export interface ResolvedIdentity {
   externalId: ExternalId | null;
+  /** The identity provider whose verified token carried `externalId`: the OIDC issuer or the signed forward-header
+   *  issuer. `null` when no provider verified it (a proxy-asserted uid) or there is no subject. */
+  externalIssuer: string | null;
   handle: Handle;
   groups: string[];
   email: string | null;
@@ -450,7 +488,7 @@ export type AuthLogoutResult = z.infer<typeof authLogoutResultSchema>;
 
 // Global-scope authority actions. `admin` = requires an administrator (owner passes too); `owner` =
 //  requires the box owner.
-const GLOBAL_ACTIONS = ["admin", "owner"] as const;
+export const GLOBAL_ACTIONS = ["admin", "owner"] as const;
 export type GlobalAction = (typeof GLOBAL_ACTIONS)[number];
 
 // Chat-resource authority actions. `read` = the present-member floor; `host` = room authority.

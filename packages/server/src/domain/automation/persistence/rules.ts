@@ -8,7 +8,7 @@
 // rule's scope, and `applyReorder` admits the exact set and rewrites it in one UPDATE. There is no exported way to hand a
 // position in: a caller that could would be a caller that can duplicate one.
 
-import type { AutomationTrigger, RuleView } from "@orb/contracts/automation";
+import type { AutomationTrigger, RuleOrigin, RuleView } from "@orb/contracts/automation";
 import { AUTOMATION_CONSECUTIVE_ERROR_CEILING, automationActionsSchema } from "@orb/contracts/automation";
 import type { Db } from "@orb/db";
 import { automationRules } from "@orb/db";
@@ -55,6 +55,7 @@ export function toRuleView(row: RuleRow): RuleView {
     name: row.name,
     description: row.description,
     enabled: row.enabled,
+    origin: row.origin,
     position: row.position,
     trigger: toTrigger(row),
     predicateCel: row.predicateCel,
@@ -240,6 +241,17 @@ export async function setRuleEnabledRow(db: Db, ruleId: AutomationRuleId, enable
     .update(automationRules)
     .set({ enabled, updatedAt: now, ...budget })
     .where(eq(automationRules.id, ruleId));
+}
+
+/** The buddy kill switch's write: turn off every enabled rule `ownerId` holds with origin `buddy`, and name the ones it
+ *  turned off so the caller can void their asks and announce each scope. */
+export async function disableBuddyRuleRows(db: Db, ownerId: UserId, now: number): Promise<readonly Pick<RuleRow, "id" | "chatId">[]> {
+  const origin: RuleOrigin = "buddy";
+  return await db
+    .update(automationRules)
+    .set({ enabled: false, updatedAt: now })
+    .where(and(eq(automationRules.ownerId, ownerId), eq(automationRules.origin, origin), eq(automationRules.enabled, true)))
+    .returning({ id: automationRules.id, chatId: automationRules.chatId });
 }
 
 /** RULED F4's per-rule opt-out (spec row B4) — flip whether a rate refusal of this rule still offers the

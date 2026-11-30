@@ -16,6 +16,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
+import { buddyModel } from "../../buddy/buddy-model.ts";
 
 type AdminServices = ServerTestHarness["services"]["admin"];
 
@@ -34,7 +35,7 @@ test("neither the owner nor an admin lists or changes another user's agent princ
   const member = await root.actor();
   const delegate = await root.actor({ role: "admin" });
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
-  await (await root.internalCallerFor(member.id)).buddy.hatch();
+  await (await root.internalCallerFor(member.id)).buddy.hatch({ connectionId: await buddyModel(await root.internalCallerFor(member.id)) });
   const agent = await root.db.select().from(users).where(eq(users.ownerUserId, member.id)).get();
   if (agent === undefined) {
     throw new Error("the hatch minted no agent row");

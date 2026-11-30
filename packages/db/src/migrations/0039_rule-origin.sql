@@ -1,0 +1,1 @@
+ALTER TABLE `automation_rules` ADD `origin` text DEFAULT 'user' NOT NULL;
