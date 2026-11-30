@@ -76,6 +76,7 @@ import {
   WORKSHOP_UNREACHABLE_LINE,
   workshopSpend,
 } from "#client/features/buddy/lib/buddy-copy.ts";
+import { buddyProposalTitle } from "#client/features/plugin/lib/buddy-approval-copy.ts";
 import { PLUGIN_INSTALL_NAME } from "#client/features/plugin/lib/plugin-copy.ts";
 import { USAGE } from "./_buddy-world.ts";
 import type { DenStory } from "./_den-stories.tsx";
@@ -155,17 +156,16 @@ const step = (calls: readonly { readonly name: string; readonly args: Record<str
   usage: USAGE,
 });
 
-const MANIFEST = JSON.stringify(
-  pluginManifestSchema.parse({
-    id: "dice-roller",
-    name: "Dice roller",
-    version: "1.0.0",
-    hostVersion: PLUGIN_HOST_VERSIONS[0],
-    entry: PLUGIN_MAIN_ENTRY,
-    description: "Rolls dice.",
-    capabilities: [],
-  }),
-);
+const MANIFEST_VALUE = pluginManifestSchema.parse({
+  id: "dice-roller",
+  name: "Dice roller",
+  version: "1.0.0",
+  hostVersion: PLUGIN_HOST_VERSIONS[0],
+  entry: PLUGIN_MAIN_ENTRY,
+  description: "Rolls dice.",
+  capabilities: [],
+});
+const MANIFEST = JSON.stringify(MANIFEST_VALUE);
 
 /** A structured answer the buddy's model gives, a hatch's soul or a reaction's line, on the tool the request forces. */
 interface StructuredReply {
@@ -657,6 +657,10 @@ test("a proposal's Review hands off to the Workshop's approval screen, and appro
   await mount<typeof DenStory>(STORY, { width: WIDTH });
 
   await expect(page.getByText(BUILD_STATE_WORDS.proposal, { exact: true })).toBeVisible();
+  // The inbox card is titled by the plugin it holds, the way the approval screen titles it, not by the session's name.
+  const card = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: denReviewProposalName(SESSION), exact: true }) });
+  await expect(card.getByText(buddyProposalTitle(MANIFEST_VALUE.name, MANIFEST_VALUE.version, null), { exact: true })).toBeVisible();
+  await expect(card.getByText(SESSION, { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: denReviewProposalName(SESSION), exact: true }).click();
   await expect(page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("table", { name: WORKSHOP_FILES_NAME, exact: true }).getByText(PLUGIN_MANIFEST_ENTRY, { exact: true })).toBeVisible();

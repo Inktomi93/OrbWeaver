@@ -143,6 +143,10 @@ export const DEN_INBOX_EMPTY = "Nothing is waiting. When your buddy builds a plu
 export const DEN_INBOX_KIND_PLUGIN = "Plugin";
 export const DEN_INBOX_KIND_ITEMS = "Rules and settings";
 export const DEN_INBOX_ROUTE = "Review opens the approval screen. Only you can approve it, and it installs switched off.";
+/** The inbox card's title: the plugin and version the bundle names, and what approving does to the user's plugins. */
+export function denProposalTitle(name: string, version: string, installedVersion: string | null): string {
+  return installedVersion === null ? `${name} ${version}, a new plugin` : `${name} ${version}, an update from ${installedVersion}`;
+}
 export const DEN_INBOX_REVIEW = "Review";
 
 /** The inbox summary: how many proposals wait. */

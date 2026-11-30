@@ -27,6 +27,7 @@ import {
   HATCH_SOUL_LABEL,
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import { COCOON_HUSK_FRAME, cocoonPlayMs } from "#client/features/buddy/lib/den-cocoon.ts";
+import { buddyProposalTitle } from "#client/features/plugin/lib/buddy-approval-copy.ts";
 import { YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
 import type { Caller } from "./_buddy-world.ts";
 import { buddyCorpusHarness, buddyHarness, DEN_PROCEDURES, hatchedUser, runBuild, step, toolModelFor } from "./_buddy-world.ts";
@@ -37,17 +38,16 @@ type CorpusPlayback = Parameters<typeof createShellAmbientReads>[0];
 
 const SHELL_STORY = "tests/client/features/buddy/_shell-stories/BuddyShellStory";
 const SESSION = "dice";
-const MANIFEST = JSON.stringify(
-  pluginManifestSchema.parse({
-    id: "dice-roller",
-    name: "Dice roller",
-    version: "1.0.0",
-    hostVersion: PLUGIN_HOST_VERSIONS[0],
-    entry: PLUGIN_MAIN_ENTRY,
-    description: "Rolls dice.",
-    capabilities: [],
-  }),
-);
+const MANIFEST_VALUE = pluginManifestSchema.parse({
+  id: "dice-roller",
+  name: "Dice roller",
+  version: "1.0.0",
+  hostVersion: PLUGIN_HOST_VERSIONS[0],
+  entry: PLUGIN_MAIN_ENTRY,
+  description: "Rolls dice.",
+  capabilities: [],
+});
+const MANIFEST = JSON.stringify(MANIFEST_VALUE);
 const DEN_STORY = "tests/client/features/buddy/_den-stories/DenStory";
 // The two widths the phone layout is held to, and the large phone it is shot at.
 const PHONES = [360, 390, 430] as const;
@@ -120,10 +120,12 @@ for (const width of PHONES) {
       await mount<typeof BuddyShellStory>(SHELL_STORY, {});
       await openDenOnPhone(page);
       await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toBeVisible();
-      // The card stacks its Review under the proposal, not beside its name.
+      // The card stacks its Review under the proposal, not beside its title, which is the plugin it holds.
       const review = page.getByRole("button", { name: denReviewProposalName(SESSION), exact: true });
       await expect(review).toBeVisible();
-      const name = page.locator('[data-slot="den-inbox"] [role="listitem"]').getByText(SESSION, { exact: true });
+      const name = page
+        .locator('[data-slot="den-inbox"] [role="listitem"]')
+        .getByText(buddyProposalTitle(MANIFEST_VALUE.name, MANIFEST_VALUE.version, null), { exact: true });
       const [nameBox, reviewBox] = [await name.boundingBox(), await review.boundingBox()];
       expect(reviewBox?.y).toBeGreaterThanOrEqual((nameBox?.y ?? Number.POSITIVE_INFINITY) + (nameBox?.height ?? 0));
 
