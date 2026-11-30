@@ -497,7 +497,7 @@ async function resolvePreviewInputs(
     hostUserId,
     funderUserId: hostUserId,
     model: connection.model,
-    passageCounter: ctx.passageCounter(connection),
+    passageCounter: ctx.passageCounter(connection, "preview"),
     // The window the next turn sends and fits: the preset's, on a route whose request sets it.
     capability: windowForPreset(generationOf(connection), room.foreign.promptConfig.params.maxContextTokens),
     explicitCacheMarkers: preservesCacheBlockEnds(connection, generationOf(connection), room.foreign.promptConfig.params),

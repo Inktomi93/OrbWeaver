@@ -320,3 +320,63 @@ test("after a restart, Inspect drops the model's cached upstream answer, so the 
   expect(resolved.features.modelInfoApi).toBeUndefined();
   expect(resolved.features.strictJson).toBe(BUILTIN_PROVIDERS.find((row) => row.id === VLLM_PROVIDER_ID)?.features?.strictJson);
 });
+
+/** One process resolves the row while the model is loaded and its upstream answers `upstreamList`; a restarted
+ *  process resolves it again after the proxy stopped the model. What the restarted process asked, and its window. */
+async function resolveAfterStop(upstreamList: Route): Promise<Pick<Resolution, "asked" | "window">> {
+  using held = await freshDb();
+  let state = "ready";
+  const scripted = edge({ ...LLAMA_SWAP_ROOT, "/running": () => Response.json(running(state)), [`${UPSTREAM}/v1/models`]: upstreamList });
+  let lineage: Pick<ServerTestHarness, "ownerId" | "clock" | "ids">;
+  let rowId: Awaited<ReturnType<ServerTestHarness["services"]["connection"]["create"]>>["id"];
+  {
+    await using first = await createServerHarness({ db: held.db, providerFetch: scripted.fetch });
+    lineage = { ownerId: first.ownerId, clock: first.clock, ids: first.ids };
+    const principal = await first.principalFor(first.ownerId);
+    const row = await first.services.connection.create({
+      principal,
+      providerId: "custom-openai",
+      credentialId: null,
+      baseUrl: BASE_URL,
+      model: MODEL,
+      declared: { kind: "generation" },
+    });
+    rowId = row.id;
+    await first.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
+  }
+  state = "stopped";
+  await using second = await createServerHarness({ db: held.db, providerFetch: scripted.fetch, ...lineage });
+  const before = scripted.asked.length;
+  const { resolved } = await second.services.connection.resolve({
+    signal: new AbortController().signal,
+    principal: await second.principalFor(second.ownerId),
+    task: "chat",
+    connectionId: rowId,
+  });
+  const capability = resolved.capability;
+  return {
+    asked: scripted.asked.slice(before),
+    window:
+      capability.kind === "generation"
+        ? { size: capability.generation.context.window, estimated: capability.generation.context.windowEstimated === true }
+        : undefined,
+  };
+}
+
+test("after a restart, a model the proxy has stopped keeps the window its server stated, read from the stored list with no dial", async () => {
+  const { asked, window } = await resolveAfterStop(() => Response.json(VLLM_MODELS));
+
+  expect(window).toStrictEqual({ size: VLLM_MODELS.data[0]?.["max_model_len"], estimated: false });
+  expect(asked.filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
+});
+
+test("after a restart, a model named while loaded whose list was never stored is not asked for it once the proxy stopped it", async () => {
+  // The upstream answers detection, then fails the list read, so the server is stored and its list is not.
+  const answers = [Response.json(VLLM_MODELS)];
+  const { asked, window } = await resolveAfterStop(() => answers.shift() ?? new Response(null, { status: 503 }));
+
+  expect(window?.estimated).toBe(true);
+  // Positive control beside the absence: the restarted process asked the proxy whether the model is loaded.
+  expect(asked).toContain("/running");
+  expect(asked.filter((path) => path.startsWith("/upstream/"))).toStrictEqual([]);
+});

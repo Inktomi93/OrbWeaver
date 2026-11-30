@@ -1,8 +1,8 @@
 // @subject packages/inference/src/backends/openai-compat/tokens.ts
 // A vLLM model behind llama-swap tokenizes at its own server through the proxy's pass-through, since llama-swap serves
-// no tokenize route. Each tokenize consumer is here: a turn's word bias and phrase ban and the history fit's passage
-// counter tokenize there with no check, because the turn is about to start the model anyway; the logit-bias editor
-// has no turn behind it, so it asks the proxy first and never starts a stopped model.
+// no tokenize route. Each tokenize consumer is here: a turn's word bias, phrase ban and passage counter tokenize there
+// with no check, because the turn is about to start the model anyway; the logit-bias editor and a preview's passage
+// counter have no turn behind them, so they ask the proxy first and never start a stopped model.
 
 import type { TokenizeResult } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
@@ -141,15 +141,31 @@ test("a turn's banned phrase is checked at the model's own server and rides as t
   expect(asked).not.toContain(TOKENIZE_PATH);
 });
 
-test("the history fit counts a passage at the model's own server", async () => {
+test("a turn's passage counter counts at the model's own server, even after the proxy stopped it", async () => {
   await using stack = new AsyncDisposableStack();
   const subject = await proxied(stack, 0);
   subject.stop();
-  const count = subject.root.app.runtime.catalogs.passageCounter(subject.connection);
+  const count = subject.root.app.runtime.catalogs.passageCounter(subject.connection, "turn");
 
   expect(await count?.(PHRASE, new AbortController().signal)).toBe(toyIds(PHRASE).length);
   expect(subject.asked).toContain(`${UPSTREAM}${TOKENIZE_PATH}`);
   expect(subject.asked).not.toContain(TOKENIZE_PATH);
+});
+
+test("a preview's passage counter counts at a loaded model's own server, and for a stopped model fails with no dial", async () => {
+  await using stack = new AsyncDisposableStack();
+  const subject = await proxied(stack, 0);
+  const count = subject.root.app.runtime.catalogs.passageCounter(subject.connection, "preview");
+
+  // Positive control: while the proxy reports the model loaded, the preview counts at its server.
+  expect(await count?.(PHRASE, new AbortController().signal)).toBe(toyIds(PHRASE).length);
+  subject.stop();
+  const before = subject.asked.length;
+  // The refusal carries the proxy's answer: this model is not one it has loaded.
+  await expect(count?.(PHRASE, new AbortController().signal)).rejects.toMatchObject({ cause: { message: expect.stringContaining(MODEL) } });
+  const asked = subject.asked.slice(before);
+  expect(asked).toContain("/running");
+  expect(asked.filter((path) => path.startsWith("/upstream/") || path === TOKENIZE_PATH)).toStrictEqual([]);
 });
 
 test("the logit-bias editor behind llama-swap tokenizes a loaded model's words at its own server", async () => {

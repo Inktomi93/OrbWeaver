@@ -926,7 +926,7 @@ export async function runTurnPipeline(input: RunTurnPipelineArgs): Promise<TurnP
     notice,
     exceedsHardWindow,
   } = await shapeConvertFit({
-    passage: { count: args.passageCounter(args.connection), system: [assembled.static, assembled.dynamic], signal: args.signal },
+    passage: { count: args.passageCounter(args.connection, "turn"), system: [assembled.static, assembled.dynamic], signal: args.signal },
     canon: assembled.sendHistory ? toShapeCanon(args.canon, ctx, args.historyMacroNames ?? EMPTY_HISTORY_MACRO_NAMES, promptHistoryEnv(ctx, args)) : [],
     shape: (canon) =>
       shapeTurn({

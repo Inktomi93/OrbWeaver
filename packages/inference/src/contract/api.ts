@@ -95,8 +95,11 @@ export interface InferenceRuntime {
     /** What each word tokenizes to on a resolved connection's server, through the same cache a turn reads (the
      *  logit-bias editor's live display). A row with no tokenize endpoint answers `available: false`, no words. */
     readonly tokenize: (resolved: ResolveOutcome["resolved"], words: readonly string[], signal: AbortSignal) => Promise<TokenizeResult>;
-    /** An uncached passage counter for the resolved model, or null when its server exposes no tokenizer. */
-    readonly passageCounter: (resolved: ResolveOutcome["resolved"]) => ((text: string, signal: AbortSignal) => Promise<number>) | null;
+    /** An uncached passage counter for the resolved model, or null when its server exposes no tokenizer.
+     *  @param use - `turn` only for a call that is itself about to send this model a generation request: it counts at
+     *  the model's server even when a proxy has stopped it, since the turn starts it anyway. `preview` (a read with no
+     *  turn behind it) counts only while the proxy says the model is loaded, so a stopped one fails the count. */
+    readonly passageCounter: (resolved: ResolveOutcome["resolved"], use: "turn" | "preview") => ((text: string, signal: AbortSignal) => Promise<number>) | null;
   };
   readonly diagnostics: ProviderDiagnostics;
   readonly providers: {

@@ -322,8 +322,9 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     };
     const mirror = endpointModels(listUrl, modelInfoApi, tenant);
     // Behind a proxy every dial that can reach the model's server (the list, its probe) waits on the proxy saying
-    // the model is loaded, because its pass-through starts a stopped one; until then the list stays unstated.
-    const held = mirror.get()?.find((row) => sameModelId(modelInfoApi, row.id, connection.model));
+    // the model is loaded, because its pass-through starts a stopped one; until then only the stored list is read, so a
+    // restarted process keeps the window a loaded model stated.
+    const held = (await mirror.hydrate())?.find((row) => sameModelId(modelInfoApi, row.id, connection.model));
     if (
       listUrl !== baseUrl &&
       held?.probed !== true &&
@@ -500,7 +501,25 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
         return { models: null };
       },
       invalidateEndpoint,
-      passageCounter: (resolved) => passageCounterFor(fetchImpl, resolved),
+      // A preview has no turn behind it, so behind a proxy each count first asks whether the model is loaded; a stopped
+      // one fails the count and the fit falls back to its estimate.
+      passageCounter: (resolved, use) =>
+        passageCounterFor(
+          use === "turn" || resolved.modelServerUrl === undefined || resolved.baseUrl === null
+            ? fetchImpl
+            : whileLoaded(
+                {
+                  fetch: fetchImpl,
+                  baseUrl: resolved.baseUrl,
+                  secret: resolved.credential.secret,
+                  headers: resolved.transport?.headers,
+                  scheduleTimeout: deps.scheduleTimeout,
+                  signal: sharedWarmSignal(),
+                },
+                resolved.model,
+              ),
+          resolved,
+        ),
       tokenize: async (resolved, words, signal): Promise<TokenizeResult> => {
         const target = tokenTargetOf(resolved);
         if (target === null) {
