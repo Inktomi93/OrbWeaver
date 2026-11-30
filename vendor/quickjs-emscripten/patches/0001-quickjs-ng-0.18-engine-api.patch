@@ -5,13 +5,13 @@
  
  void qts_free_buffer(JSRuntime *unused_rt, void *unused_opaque, void *ptr) { free(ptr); }
 +#ifdef QTS_USE_QUICKJS_NG
-+// The host allocates the buffer with the module's malloc, so libc realloc and free own it.
++// The host allocates the buffer with the module's malloc, so libc free owns it. libc realloc sits outside the runtime's
++// memory accounting, so any other size is refused: a host-made buffer cannot be grown past the guest's memory limit.
 +static void *qts_realloc_buffer(JSRuntime *unused_rt, void *unused_opaque, void *ptr, size_t size) {
 +  if (size == 0) {
 +    free(ptr);
-+    return NULL;
 +  }
-+  return realloc(ptr, size);
++  return NULL;
 +}
 +#endif
  
