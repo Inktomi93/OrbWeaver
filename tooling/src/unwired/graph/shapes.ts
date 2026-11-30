@@ -11,6 +11,7 @@
 import type { ExportSpecifier, Identifier, InterfaceDeclaration, Node, TypeAliasDeclaration, TypeReferenceNode } from "@typescript/native/ast";
 import {
   isExportSpecifier,
+  isFunctionTypeNode,
   isIdentifier,
   isIndexedAccessTypeNode,
   isInterfaceDeclaration,
@@ -27,12 +28,8 @@ import {
 import type { APIRequestGenerator, Symbol as NativeSymbol, NodeHandle, Type } from "@typescript/native/sync";
 import { all, SignatureKind, SymbolFlags, TypeFlags } from "@typescript/native/sync";
 import type { Site } from "../classify.ts";
-import type { DeliberateEntry, DeliberateMark, DeliberateSide } from "../deliberate.ts";
-import { sortDeliberate } from "../deliberate.ts";
-import type { DistinctRegistry } from "../distinct-lookalikes.ts";
-import { DISTINCT_LOOKALIKES, isDistinctPair } from "../distinct-lookalikes.ts";
-import type { JudgedEntry, JudgedSplit } from "../judged.ts";
-import { sortJudged } from "../judged.ts";
+import type { DeliberateMark, Ledger, LedgerSplit, RowSide } from "../ledger.ts";
+import { distinctPairs, splitRows } from "../ledger.ts";
 import type { NativeWorld } from "../native.ts";
 import { aliasTarget, declarationKeys, eachDescendant, hasFlag, lineOf, resolvedSymbol } from "../native.ts";
 import { isProduction } from "../worlds.ts";
@@ -58,17 +55,21 @@ interface UnwiredShape {
   /** A verb's `…Params` in a domain's `contract/params.ts` or `…Result` in its `contract/results.ts` (both sides of a
    *  restated pair), the per-verb names Core-0 §4 keeps. */
   readonly perVerb: boolean;
+  /** Both sides are the params of an injected op two server domains read, or a base of such params: D367 keeps each in
+   *  contracts as the one home of its own op's shape, so two ops whose params coincide are no second home. */
+  readonly opParams: boolean;
 }
 
 export interface ShapesReport {
   readonly scanned: number;
   readonly unwired: readonly UnwiredShape[];
   readonly deliberate: readonly (UnwiredShape & DeliberateMark)[];
-  /** Rows a board item owns, with the item. */
-  readonly judged: JudgedSplit<UnwiredShape>["judged"];
-  /** Judged entries whose row no longer reports or whose item is no longer open. */
-  readonly staleJudged: JudgedSplit<UnwiredShape>["staleJudged"];
-  /** Restated pairs `tooling/src/unwired/distinct-lookalikes.ts` judges two concepts: no review work. */
+  /** Rows the review ledger gives a verdict, with it. */
+  readonly judged: LedgerSplit<UnwiredShape>["judged"];
+  /** Verdicts whose item closed while their row still reports. */
+  readonly rejudge: LedgerSplit<UnwiredShape>["rejudge"];
+  /** Restated pairs the ledger's `ports` family judges two concepts (a `distinct` entry under the pair's key): no review
+   *  work. */
   readonly distinct: readonly UnwiredShape[];
   readonly limits: readonly string[];
 }
@@ -92,9 +93,11 @@ const PER_VERB_HOMES = [
   { name: /.Result$/u, file: /^packages\/server\/src\/domain\/[^/]+\/contract\/results\.ts$/u },
 ] as const;
 const isPerVerb = (name: string, file: string): boolean => PER_VERB_HOMES.some((home) => home.name.test(name) && home.file.test(file));
-// The label the per-verb ruling excuses its rows under, beside the deliberate list's entries.
+// The label the per-verb ruling excuses its rows under, beside the ledger's covers.
 const PER_VERB_ENTRY = "per-verb restatement";
 const PER_VERB_REASON = "docs/law/Core-0-Architecture-and-Structure.md §4: every verb keeps its own *Params and *Result";
+const OP_PARAMS_ENTRY = "injected-op params";
+const OP_PARAMS_REASON = "D367: each side is the one contracts home of its injected op's params";
 // Type operators whose result is computed from a schema or a value, so the type is the schema's own shape, by the
 // package that declares them (`null` for the platform's): a local `ReturnType` or a `z` namespace of our own computes
 // nothing.
@@ -261,6 +264,8 @@ interface Side {
   readonly line: number;
   readonly name: string;
   readonly perVerb: boolean;
+  /** `file:name`, the key the op-params credit names a declaration by. */
+  readonly key: string;
 }
 
 const sideOf = (type: Declared): Side => ({
@@ -268,6 +273,7 @@ const sideOf = (type: Declared): Side => ({
   line: type.line,
   name: nameOf(type.node),
   perVerb: isPerVerb(nameOf(type.node), type.site.file),
+  key: `${type.site.file}:${type.node.name.text}`,
 });
 
 interface Pair {
@@ -376,6 +382,7 @@ function synonyms(world: NativeWorld, types: readonly Declared[]): readonly Unwi
       kind: "synonym",
       at: [world.fileOf(handle) ?? "external"],
       perVerb: isPerVerb(nameOf(node), site.file),
+      opParams: false,
     };
     return [finding];
   });
@@ -427,6 +434,7 @@ function reexports(world: NativeWorld): readonly UnwiredShape[] {
       member: walk.target,
       at: files,
       perVerb: false,
+      opParams: false,
     };
     if (files.length >= 2) {
       return [{ ...base, kind: "reexport-chain" }];
@@ -436,16 +444,89 @@ function reexports(world: NativeWorld): readonly UnwiredShape[] {
   });
 }
 
-/** The repository, the deliberate and judged lists, and the registry of look-alikes judged two concepts (the tree's own
- *  by default; a test passes its own). */
-export interface ShapesOptions {
-  readonly root: string;
-  readonly deliberate: readonly DeliberateEntry[];
-  readonly judged?: readonly JudgedEntry[] | undefined;
-  readonly distinct?: DistinctRegistry;
+// D367: a contracts op, a function type alias, that two server domains read keeps its params in contracts. The credit
+// covers each params type the op's parameters name and every base those extend, as `file:name` keys of the types.
+const CONTRACTS_FILE = /^packages\/contracts\/src\//u;
+const DOMAIN_FILE = /^packages\/server\/src\/domain\/([^/]+)\//u;
+const OP_READERS = 2;
+
+function keyOfSymbol(world: NativeWorld, symbol: NativeSymbol | undefined): string | null {
+  const handle = symbol?.declarations[0];
+  const file = handle === undefined ? null : world.fileOf(handle);
+  return symbol === undefined || file === null ? null : `${file}:${symbol.name}`;
 }
 
-const restatement = ({ key, first, second }: Pair): UnwiredShape => ({
+// The identifier a heritage clause entry names: its first identifier child, since the native tree reads an entry as a
+// type reference with no `expression`.
+function baseIdentifier(entry: Node): readonly Identifier[] {
+  let name: Identifier | undefined;
+  entry.forEachChild((child) => {
+    name ??= isIdentifier(child) ? child : undefined;
+  });
+  return name === undefined ? [] : [name];
+}
+
+function opParams(world: NativeWorld, types: readonly Declared[]): ReadonlySet<string> {
+  const sources = productionSources(world);
+  const ops = new Map<string, readonly Identifier[]>();
+  eachDescendant(sources, (node) => {
+    if (!(isTypeAliasDeclaration(node) && isFunctionTypeNode(node.type))) {
+      return;
+    }
+    const file = world.siteOf(node.name).file;
+    if (CONTRACTS_FILE.test(file)) {
+      const named = node.type.parameters.flatMap(({ type }) =>
+        type !== undefined && isTypeReferenceNode(type) && isIdentifier(type.typeName) ? [type.typeName] : [],
+      );
+      ops.set(`${file}:${node.name.text}`, named);
+    }
+  });
+  const opNames = new Set([...ops.keys()].map((key) => key.slice(key.lastIndexOf(":") + 1)));
+  const readers: { readonly name: Identifier; readonly domain: string }[] = [];
+  eachDescendant(
+    sources.filter((source) => DOMAIN_FILE.test(world.siteOf(source).file)),
+    (node) => {
+      if (isTypeReferenceNode(node) && isIdentifier(node.typeName) && opNames.has(node.typeName.text)) {
+        const domain = DOMAIN_FILE.exec(world.siteOf(node).file)?.[1];
+        if (domain !== undefined) {
+          readers.push({ name: node.typeName, domain });
+        }
+      }
+    },
+  );
+  const symbols = world.symbolsAt(readers.map(({ name }) => name));
+  const domainsOf = new Map<string, Set<string>>();
+  for (const [at, reader] of readers.entries()) {
+    const key = keyOfSymbol(world, symbols[at]);
+    if (key !== null && ops.has(key)) {
+      domainsOf.set(key, (domainsOf.get(key) ?? new Set()).add(reader.domain));
+    }
+  }
+  const named = [...domainsOf].filter(([, domains]) => domains.size >= OP_READERS).flatMap(([key]) => ops.get(key) ?? []);
+  const credited = new Set(world.symbolsAt(named).flatMap((symbol) => keyOfSymbol(world, symbol) ?? []));
+  const declarations = new Map<string, Named>(types.map(({ node, site }) => [`${site.file}:${node.name.text}`, node]));
+  for (let pending = [...credited]; pending.length > 0; ) {
+    const bases = pending.flatMap((key) => {
+      const node = declarations.get(key);
+      return node !== undefined && isInterfaceDeclaration(node)
+        ? (node.heritageClauses ?? []).flatMap((clause) => [...clause.types].flatMap(baseIdentifier))
+        : [];
+    });
+    pending = [...new Set(world.symbolsAt(bases).flatMap((symbol) => keyOfSymbol(world, symbol) ?? []))].filter((key) => !credited.has(key));
+    for (const key of pending) {
+      credited.add(key);
+    }
+  }
+  return credited;
+}
+
+/** The repository and the review ledger, whose `ports` family holds the look-alikes judged two concepts. */
+export interface ShapesOptions {
+  readonly root: string;
+  readonly ledger: Ledger;
+}
+
+const restatement = ({ key, first, second }: Pair, credited: ReadonlySet<string>): UnwiredShape => ({
   key,
   file: first.site.file,
   line: first.line,
@@ -454,44 +535,47 @@ const restatement = ({ key, first, second }: Pair): UnwiredShape => ({
   kind: "restated",
   at: [`${second.site.file}:${second.line}`],
   perVerb: first.perVerb && second.perVerb,
+  opParams: [first.key, second.key].every((side) => credited.has(side)),
 });
 
-// The file and name of each side of a restated pair, so a deliberate entry or the distinct registry naming either
-// side covers the pair.
-const sidesOf = ({ first, second }: Pair): readonly [DeliberateSide, DeliberateSide] => [
+// The file and name of each side of a restated pair, so a deliberate cover naming either side covers the pair.
+const sidesOf = ({ first, second }: Pair): readonly [RowSide, RowSide] => [
   { file: first.site.file, home: first.name, member: second.name },
   { file: second.site.file, home: second.name, member: first.name },
 ];
 
-// The deliberate list first, then Core-0 §4's per-verb names, then the judged look-alikes; the rest is unwired.
+// The ledger first, then Core-0 §4's per-verb names, D367's op params and the distinct look-alikes; the rest is review
+// work.
 function bucket(
   findings: readonly UnwiredShape[],
   options: ShapesOptions,
-  sides: ReadonlyMap<string, readonly [DeliberateSide, DeliberateSide]>,
-  registry: DistinctRegistry,
-): Pick<ShapesReport, "unwired" | "judged" | "staleJudged" | "deliberate" | "distinct"> {
-  const sorted = sortDeliberate(findings, options.deliberate, (finding) => sides.get(finding.key) ?? [finding]);
-  const deliberate = [...sorted.deliberate];
+  sides: ReadonlyMap<string, readonly [RowSide, RowSide]>,
+): Pick<ShapesReport, "unwired" | "judged" | "rejudge" | "deliberate" | "distinct"> {
+  const split = splitRows(findings, { ledger: options.ledger, scan: "shapes", root: options.root, sides: (finding) => sides.get(finding.key) ?? [finding] });
+  const pairs = distinctPairs(options.ledger);
+  const deliberate = [...split.deliberate];
   const unwired: UnwiredShape[] = [];
   const distinct: UnwiredShape[] = [];
-  for (const finding of sorted.unwired) {
-    const pair = sides.get(finding.key);
+  for (const finding of split.unwired) {
     if (finding.perVerb) {
-      deliberate.push({ ...finding, reason: PER_VERB_REASON, entry: PER_VERB_ENTRY });
-    } else if (pair !== undefined && isDistinctPair(registry, `${pair[0].file}#${pair[0].home}`, `${pair[1].file}#${pair[1].home}`)) {
+      deliberate.push({ ...finding, reason: PER_VERB_REASON, entry: PER_VERB_ENTRY, rule: true });
+    } else if (finding.opParams) {
+      deliberate.push({ ...finding, reason: OP_PARAMS_REASON, entry: OP_PARAMS_ENTRY, rule: true });
+    } else if (sides.has(finding.key) && pairs.has(finding.key)) {
       distinct.push(finding);
     } else {
       unwired.push(finding);
     }
   }
-  return { ...sortJudged(unwired, options), deliberate, distinct };
+  return { ...split, unwired, deliberate, distinct };
 }
 
 /** Second homes, synonyms and re-export chains over the session's merged program. */
 export function shapesPass(world: NativeWorld, options: ShapesOptions): ShapesReport {
   const types = declared(world);
   const pairs = restated(world, types);
-  const findings = [...pairs.map(restatement), ...synonyms(world, types), ...reexports(world)];
+  const credited = opParams(world, types);
+  const findings = [...pairs.map((pair) => restatement(pair, credited)), ...synonyms(world, types), ...reexports(world)];
   const sides = new Map(pairs.map((pair) => [pair.key, sidesOf(pair)] as const));
-  return { scanned: types.length, ...bucket(findings, options, sides, options.distinct ?? DISTINCT_LOOKALIKES), limits: SHAPE_LIMITS };
+  return { scanned: types.length, ...bucket(findings, options, sides), limits: SHAPE_LIMITS };
 }

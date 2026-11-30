@@ -13,14 +13,14 @@
 // - A whole-row dump into a log reads nothing; a row serialized into a file, as an export writes it, reads every column
 //   it carries.
 // - A primary-key column production never reads is listed apart: the key is the row's identity.
+// - A drizzle `sql` template writes the columns its INSERT column list and SET lists name (raw-sql.ts).
 // - A product reader is a product file or snap (state.ts `productReader`, D357).
 
 import { editorLineOf } from "../../floor/typescript/editor-lines.ts";
 import type { SendDestination } from "../boundaries.ts";
-import type { DeliberateEntry, DeliberateMark } from "../deliberate.ts";
-import { sortRows } from "../deliberate.ts";
 import { DB_SCHEMA, schemaTables } from "../drizzle-rows.ts";
-import type { JudgedEntry, JudgedSplit } from "../judged.ts";
+import type { DeliberateMark, LedgerSplit, ScanLedger } from "../ledger.ts";
+import { splitScan } from "../ledger.ts";
 import type { NativeWorld, PropertyName } from "../native.ts";
 import { isProduction } from "../worlds.ts";
 import { settleRoles } from "./analyse.ts";
@@ -68,10 +68,10 @@ export interface ColumnsReport {
    *  selects. Reported apart, never judged dead. */
   readonly primaryKeys: readonly UnwiredColumn[];
   readonly deliberate: readonly (UnwiredColumn & DeliberateMark)[];
-  /** Rows a board item owns, with the item. */
-  readonly judged: JudgedSplit<UnwiredColumn>["judged"];
-  /** Judged entries whose row no longer reports or whose item is no longer open. */
-  readonly staleJudged: JudgedSplit<UnwiredColumn>["staleJudged"];
+  /** Rows the review ledger gives a verdict, with it. */
+  readonly judged: LedgerSplit<UnwiredColumn>["judged"];
+  /** Verdicts whose item closed while their row still reports. */
+  readonly rejudge: LedgerSplit<UnwiredColumn>["rejudge"];
   /** Every column with its counts, reported or not. */
   readonly columns: readonly ColumnCount[];
   /** Production reads the graph placed on no declaration whose name is a column's, `file:line name`. The name only picks
@@ -80,16 +80,12 @@ export interface ColumnsReport {
   readonly limits: readonly string[];
 }
 
-/** The repository and the deliberate and judged lists. */
-export interface ColumnsOptions {
-  readonly root: string;
-  readonly deliberate: readonly DeliberateEntry[];
-  readonly judged?: readonly JudgedEntry[] | undefined;
-}
+/** The repository and the review ledger. */
+export type ColumnsOptions = ScanLedger;
 
 const COLUMN_LIMITS: readonly string[] = [
   "A row whose members are a subset of its table's columns, outside a mapped type over the row, matches no table by its column names; a read of a member of it named as a column is listed as unresolved.",
-  "A column named only inside raw SQL text, not through a table expression, is no site; a column only raw SQL writes is listed as deliberate with its reason.",
+  "Raw SQL text writes a column only where a drizzle `sql` template spells it in an INSERT column list or a SET list under its table's SQL name (raw-sql.ts); a raw read, and a table or column interpolated into the text, is no site.",
   "A value a library reads by reflection outside the tree is followed only as far as the graph's sends follow it.",
 ];
 
@@ -187,7 +183,7 @@ export function columnsPass(graph: Graph, world: NativeWorld, options: ColumnsOp
   });
   return {
     scanned: columns.length,
-    ...sortRows(findings, options),
+    ...splitScan(findings, "columns", options),
     primaryKeys,
     columns: counts,
     unresolved: [...new Set(unresolved)],

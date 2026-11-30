@@ -6,7 +6,7 @@
 // network stay findings.
 import { expect, test } from "@orb/testkit/tooling";
 import type { FieldsReport } from "../../../tooling/src/unwired/index.ts";
-import { fieldsScan, JUDGED_WORK, judgedExpected, judgedOutcome, libraryModule, NODE_TYPES, plantJudged } from "./_planted.ts";
+import { fieldsScan, JUDGED_WORK, libraryModule, NODE_TYPES, plantJudged } from "./_planted.ts";
 
 const HOME = "packages/server/src/foundation/observability";
 
@@ -103,14 +103,52 @@ test("a member sent only to a resolved observability sink is observed, and a loo
   expect([...report.observed, ...report.unwired].filter(({ home }) => home === "BusRecord")).toEqual([]);
 });
 
-// The judged list outranks the observed split as the deliberate list does: an observed row an open item owns reports
-// as judged with its item, never as a row gone, and the row of a done item's entry is observed again.
-test("a judged entry on an observed row reports as judged, and a done item's observed row is observed again", { timeout: 120_000 }, async ({ plantedTree }) => {
+// A value of ours that fills a log field takes that field's sends through the carry, as the agent-sdk wire's
+// `UnliftableTool` fills its log port's `unliftable` field: it is observed where the field is. A value that fills a
+// field another send takes beside the log stays a finding with both sends listed.
+const CARRIED = [
+  '/// <reference types="node" />',
+  'import { writeFileSync } from "node:fs";',
+  'import { providerLogger } from "./ports.ts";',
+  'import type { Deps } from "./ports.ts";',
+  "interface Lifted { readonly zqLiftTool: string }",
+  "interface Spilt { readonly zqSpiltTool: string }",
+  "export interface ToolLog {",
+  "  readonly tools: (entry: { readonly zqUnlift?: { readonly zqLiftTool: string } }) => void;",
+  "  readonly spill: (entry: { readonly zqSpill?: { readonly zqSpiltTool: string } }) => void;",
+  "}",
+  'const lifted = (): Lifted => ({ zqLiftTool: "t" });',
+  'const spilt = (): Spilt => ({ zqSpiltTool: "s" });',
+  "export const runTools = (log: ToolLog): void => { log.tools({ zqUnlift: lifted() }); log.spill({ zqSpill: spilt() }); };",
+  "export const composeTools = (deps: Deps): void =>",
+  "  runTools({",
+  '    tools: (entry) => providerLogger(deps.log).emit("info", "tools", { ...entry }),',
+  '    spill: (entry) => { providerLogger(deps.log).emit("info", "spill", { ...entry }); writeFileSync("spill", JSON.stringify(entry)); },',
+  "  });",
+].join("\n");
+
+test("a value that fills an observed log field is observed through the carry, and one whose field also leaves stays a finding", { timeout: 120_000 }, async ({
+  plantedTree,
+}) => {
+  const report = await fieldsScan(plantedTree, { ...LIBRARIES, "packages/inference/src/ports.ts": PORTS, "packages/inference/src/tools.ts": CARRIED });
+  const observed = report.observed.map(line);
+  expect(observed).toContain("Lifted.zqLiftTool log pino");
+  expect(observed).toContain("ToolLog.tools.zqUnlift.zqLiftTool log pino");
+  const spilt = report.unwired.filter(({ home }) => home === "Spilt").map(line);
+  expect(spilt).toEqual([expect.stringContaining("Spilt.zqSpiltTool")]);
+  expect(spilt[0]).toContain("file");
+  expect(spilt[0]).toContain("log pino");
+});
+
+// An observed row is read by its observer, so it takes no verdict: an entry naming one judges nothing, and the row stays
+// observed and never asks to be judged again, even when the entry's item closed.
+test("an entry on an observed row judges nothing, and the row stays observed", { timeout: 120_000 }, async ({ plantedTree }) => {
   const files = { ...LIBRARIES, ...JUDGED_WORK, "packages/inference/src/ports.ts": PORTS };
   const first = await fieldsScan(plantedTree, files);
-  const judged = plantJudged({ unwired: first.observed }, "TurnLog.zqTurnId", "TurnLog.zqTokens");
-  const report = await fieldsScan(plantedTree, files, {}, { deliberate: [], judged });
-  expect(judgedOutcome({ ...report, unwired: report.observed }, "TurnLog.zqTurnId", "TurnLog.zqTokens")).toEqual(
-    judgedExpected("TurnLog.zqTurnId", "TurnLog.zqTokens"),
-  );
+  const observed = first.observed.map(line).toSorted();
+  expect(observed).toEqual(expect.arrayContaining([expect.stringContaining("TurnLog.zqTurnId"), expect.stringContaining("TurnLog.zqTokens")]));
+  const judged = plantJudged({ unwired: first.observed }, "TurnLog.zqTurnId", "TurnLog.zqTokens", "members");
+  const report = await fieldsScan(plantedTree, files, {}, { ledger: judged });
+  expect([report.judged, report.rejudge]).toEqual([[], []]);
+  expect(report.observed.map(line).toSorted()).toEqual(observed);
 });

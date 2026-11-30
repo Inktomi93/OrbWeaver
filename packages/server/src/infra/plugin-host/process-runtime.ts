@@ -95,8 +95,9 @@ import type {
   PluginHostSeamDeps,
   PluginInvokePhase,
   ProcessPluginHost,
+  SnippetChat,
 } from "./contract/port.ts";
-import type { BrokerParentMessage, ParentBrokerMessage, PluginBridgeOperation, RpcError, RpcResult } from "./contract/process-protocol.ts";
+import type { BrokerParentMessage, ParentBrokerMessage, PluginBridgeOperation, PluginCommandValues, RpcError, RpcResult } from "./contract/process-protocol.ts";
 import { createPluginNetEgress } from "./net-egress.ts";
 import { PluginIpcSender, PluginIpcShares, parsePluginIpcMessage } from "./process-channel.ts";
 import { pluginWatchdogExecArgv } from "./process-permission.ts";
@@ -242,7 +243,7 @@ type SnippetRun = Parameters<ProcessPluginHost["runSnippet"]>[0];
 /** One transient guest run: a snippet's grants, bridge and chat, or a script's none. */
 type TransientRun = Pick<SnippetRun, "code" | "owner" | "grants"> & {
   readonly bridge: SnippetRun["bridge"] | null;
-  readonly chat: SnippetRun["chat"] | null;
+  readonly chat: SnippetChat;
 };
 
 type NewBindingInput = BindingLifetime & {
@@ -1696,7 +1697,16 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
     try {
       return parseCreateOutcome(
         await commandWithAuthority(
-          { binding, operation: "create", phase, chat: serializable.chat, cascadeDepth: 0, automationDepth: 0, value: serializable, cancel: LIFECYCLE_CANCEL },
+          {
+            binding,
+            operation: "create",
+            phase,
+            chat: serializable.chat,
+            cascadeDepth: 0,
+            automationDepth: 0,
+            value: serializable satisfies PluginCommandValues["create"],
+            cancel: LIFECYCLE_CANCEL,
+          },
           seen,
         ),
         binding.grants,
@@ -1839,7 +1849,13 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
         chat: scope.chat,
         cascadeDepth,
         automationDepth: scope.automationDepth,
-        value: { handler, argsJson: boundArgs.wireArgs, chat: scope.chat, cascadeDepth, automationDepth: scope.automationDepth },
+        value: {
+          handler,
+          argsJson: boundArgs.wireArgs,
+          chat: scope.chat,
+          cascadeDepth,
+          automationDepth: scope.automationDepth,
+        } satisfies PluginCommandValues["invoke"],
         cancel,
       });
       if (typeof result !== "string") {
@@ -1916,7 +1932,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
             cascadeDepth: 0,
             // A snippet is a human-run one-shot, a cascade root.
             automationDepth: 0,
-            value: { code: input.code, grants: input.grants, chat: input.chat },
+            value: { code: input.code, grants: input.grants, chat: input.chat } satisfies PluginCommandValues["snippet"],
             cancel: LIFECYCLE_CANCEL,
           }),
         );

@@ -32,8 +32,7 @@ import {
   SECTION_SIGN,
   URL_RE,
 } from "../../../tooling/src/eslint/cites.ts";
-import type { DeliberateEntry } from "../../../tooling/src/unwired/deliberate.ts";
-import { DELIBERATE } from "../../../tooling/src/unwired/deliberate.ts";
+import { LEDGER_FILE, readLedger } from "../../../tooling/src/unwired/ledger.ts";
 import type { Source, Span, Tracked } from "./_sources.ts";
 import { LAW_DOC, MARKDOWN, REPO_ROOT, ROOT_CONFIG, readFromRepo, SCRIPT_KINDS, scriptComments, trackedFiles, VENDORED } from "./_sources.ts";
 
@@ -466,13 +465,17 @@ function unbackedClaims(sources: readonly CitingFile[], universe: Universe): str
 /** A script's comments as the claim rule reads them: a run of `//` lines is one span. */
 const commentSpans = (source: Source): Span[] => foldLineComments(scriptComments(source, SCRIPT_KINDS[extname(source.path)] ?? ts.ScriptKind.TS));
 
-// The deliberate list's home, whose reasons are strings a reader takes as cited rulings.
-const DELIBERATE_HOME = "tooling/src/unwired/deliberate.ts";
+// The review ledger's deliberate cites are strings a reader takes as cited rulings. They are read as comments of the
+// ledger's TypeScript reader beside it, since a comment reader parses by extension and the ledger is JSON lines; a
+// relative cite resolves from the same directory either way.
+const DELIBERATE_HOME = LEDGER_FILE.replace(/\.jsonl$/u, ".ts");
+// The cite of every deliberate entry of the review ledger, in the ledger's own order.
+const LEDGER_CITES = readLedger(REPO_ROOT).flatMap((entry) => (entry.verdict === "deliberate" ? [entry.cite] : []));
 
 /** Each deliberate entry's reason as a comment of the list's home, one line per entry, so its decisions, sections and
  *  paths resolve as a comment's do. */
-const reasonSource = (entries: readonly DeliberateEntry[]): Source => ({ path: DELIBERATE_HOME, text: entries.map(({ reason }) => `// ${reason}`).join("\n") });
-const reasonSpans = (entries: readonly DeliberateEntry[]): CitingFile => ({ path: DELIBERATE_HOME, spans: commentSpans(reasonSource(entries)) });
+const reasonSource = (cites: readonly string[]): Source => ({ path: DELIBERATE_HOME, text: cites.map((cite) => `// ${cite}`).join("\n") });
+const reasonSpans = (cites: readonly string[]): CitingFile => ({ path: DELIBERATE_HOME, spans: commentSpans(reasonSource(cites)) });
 
 /** The comments of every tracked script under the cite roots, and every line of the law documents. */
 function citingSpans(tracked: Tracked): { readonly scripts: Source[]; readonly spans: CitingFile[] } {
@@ -542,9 +545,9 @@ describe("the real tree", () => {
     ]).toStrictEqual([true, true, true, true]);
     // Claims are read where `orb/enforcement-claim-cites-checker` runs: TypeScript source.
     const typescript = spans.filter(({ path }) => TYPESCRIPT.test(path));
-    // the deliberate list cites decisions and law sections in strings, which no comment reader sees
-    expect(DELIBERATE.flatMap(({ reason }) => citesIn(reason)).some(({ kind }) => kind === "decision")).toBe(true);
-    expect({ dead: deadCites([...spans, reasonSpans(DELIBERATE)], universe), claims: unbackedClaims(typescript, universe) }).toStrictEqual({
+    // the ledger's deliberate entries cite decisions and law sections in data, which no comment reader sees
+    expect(LEDGER_CITES.flatMap((cite) => citesIn(cite)).some(({ kind }) => kind === "decision")).toBe(true);
+    expect({ dead: deadCites([...spans, reasonSpans(LEDGER_CITES)], universe), claims: unbackedClaims(typescript, universe) }).toStrictEqual({
       dead: [],
       claims: [],
     });
@@ -559,7 +562,7 @@ describe("the real tree", () => {
       expect.arrayContaining([".ts", ".yaml", JSONC_EXT]),
     );
     expect([".ts", ".tsx", CSS_EXT, MARKDOWN].filter((ext) => !sources.some((source) => source.path.endsWith(ext)))).toStrictEqual([]);
-    expect(await staleCitations([...sources, reasonSource(DELIBERATE)], tracked)).toStrictEqual([]);
+    expect(await staleCitations([...sources, reasonSource(LEDGER_CITES)], tracked)).toStrictEqual([]);
   });
 });
 
@@ -686,12 +689,11 @@ describe("the cite resolver", () => {
   });
 
   test("refuses a deliberate reason whose decision, section or path names nothing, and passes one whose cites resolve", async () => {
-    const entry = (reason: string): DeliberateEntry => ({ file: "packages/x/src/real.ts", home: "Real", member: null, reason });
     const entries = [
-      entry("D9: a ruling nobody minted"),
-      entry(`${basename(lawPath, MARKDOWN)} §4: a section the law lacks`),
-      entry("packages/x/src/gone.ts writes it"),
-      entry("D141 and packages/x/src/real.ts hold it"),
+      "D9: a ruling nobody minted",
+      `${basename(lawPath, MARKDOWN)} §4: a section the law lacks`,
+      "packages/x/src/gone.ts writes it",
+      "D141 and packages/x/src/real.ts hold it",
     ];
     expect({ dead: deadCites([reasonSpans(entries)], universe), stale: await staleCitations([reasonSource(entries)], universe.tracked) }).toStrictEqual({
       dead: [`${DELIBERATE_HOME}:1 D9`, `${DELIBERATE_HOME}:2 ${basename(lawPath, MARKDOWN)}§4`],

@@ -25,7 +25,7 @@ Homes:
 - `packages/contracts/src/chat/seat-ops.ts`: `AddCharacterToChatParams`, `AddCharacterToChatOp`, and the other host roster ops.
 - `packages/contracts/src/chat/owner-ops.ts`: `ChatScopedParams`, the base of every chat-scoped params type in contracts and in `packages/server/src/domain/chat/contract/params.ts`.
 
-The unwired shapes scan in `tooling/src/unwired/` does not yet credit an op's params to the op's second reader. Not yet built: that credit.
+The unwired shapes scan credits an op's params to the op's second reader: a restated pair is deliberate under this decision only when both sides are a type a contracts op's parameter names, or that such a type extends, and two server domains read each op. A domain's own type that restates one of them stays reported, since the Decision forbids that second copy (`tooling/src/unwired/graph/shapes.ts`, proved by `tests/tooling/unwired/shapes-op-params.int.test.ts`).
 
 ## Consequences
 

@@ -158,7 +158,7 @@ const GROUP_REASONS: Partial<Readonly<Record<TargetKind, string>>> = {
   "db-handle-review": "the ledger rules each cross-domain db handle case on its own board item",
   review: "a shape-only match: a leg confirms one concept before any move",
   ruled: "a ruled crossing: a ledger-ruled joint batch or a consumer's split signature, no work",
-  distinct: "a judged-distinct look-alike in distinct-lookalikes.ts, no work",
+  distinct: "a look-alike the review ledger judges distinct (its `ports` family), no work",
 };
 
 /** Place a target in its cluster by the area that owns its concept. */

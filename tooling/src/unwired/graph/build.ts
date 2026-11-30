@@ -12,7 +12,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import process from "node:process";
-import type { CallExpression, InterfaceDeclaration, Node } from "@typescript/native/ast";
+import type { CallExpression, InterfaceDeclaration, Node, VariableDeclaration } from "@typescript/native/ast";
 import {
   isAwaitExpression,
   isCallExpression,
@@ -33,6 +33,8 @@ import {
   isSpreadElement,
   isTypeReferenceNode,
   isVariableDeclaration,
+  isVariableDeclarationList,
+  NodeFlags,
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Checker, JSDocTagInfo, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
@@ -43,22 +45,46 @@ import { tableCalls } from "../drizzle-rows.ts";
 import { inScope } from "../files-scope.ts";
 import { parsedColumns, schemaParses } from "../handoffs.ts";
 import type { PropertyName } from "../native.ts";
-import { aliasTarget, constituents, hasFlag, isPropertyName, NativeWorld, propertyNamed, resolvedSymbol, sameNode, slotProperties } from "../native.ts";
+import {
+  aliasTarget,
+  constituents,
+  declarationKeys,
+  hasFlag,
+  isPropertyName,
+  NativeWorld,
+  propertyNamed,
+  resolvedSymbol,
+  sameNode,
+  sameTextIn,
+  slotProperties,
+} from "../native.ts";
 import type { SdkSurface } from "../plugin-surface.ts";
 import { PUBLISHED_SDK, sdkSurface } from "../plugin-surface.ts";
 import { programsApart } from "../worlds.ts";
 import { Constraints } from "./constraints.ts";
 import type { DeclKey } from "./decl-key.ts";
 import { declKeyParts } from "./decl-key.ts";
-import { declaredNameOf } from "./declared.ts";
-import { Flows, insideGlobalScope } from "./flows.ts";
+import { declaredNameOf, nodeAt } from "./declared.ts";
+import { Flows, insideGlobalScope, parseUses } from "./flows.ts";
 import { Keys } from "./keys.ts";
 import type { LibraryNames } from "./library-names.ts";
-import { DRIZZLE_PACKAGE, GLOBAL_OBJECTS, libraryNames, PLATFORM, REACT_TYPES, ZOD_PACKAGE } from "./library-names.ts";
+import {
+  DRIZZLE_PACKAGE,
+  GLOBAL_OBJECTS,
+  libraryNames,
+  PLATFORM,
+  REACT_TYPES,
+  TRPC_INPUT,
+  TRPC_SERVER,
+  ZOD_LITERAL,
+  ZOD_PACKAGE,
+  ZOD_SAFE_PARSES,
+} from "./library-names.ts";
 import { keySources, libraryKeySet, lostSlot, NO_KEY, packagesOf } from "./lost.ts";
 import { MemberLinks } from "./member-links.ts";
 import { MessageDoors } from "./message-doors.ts";
-import { addAll, allOf, answer, keyText } from "./resolve.ts";
+import { rawSqlWrites } from "./raw-sql.ts";
+import { addAll, allOf, answer, keyText, unwrap } from "./resolve.ts";
 import { READS } from "./roles.ts";
 import type { RootKind, Roots } from "./roots.ts";
 import { RouteParams } from "./routes.ts";
@@ -66,7 +92,7 @@ import type { ValueSelector } from "./selectors.ts";
 import { DATA, valueSelectors } from "./selectors.ts";
 import type { ClassFacts, FileSites, GraphKey, ModuleKey, NameSite, PatternRoute, WalkSink } from "./sites.ts";
 import { collectSites, moduleKey } from "./sites.ts";
-import { fileSlotWrites, settleOpaqueWrites } from "./slots.ts";
+import { fileSlotWrites, schemaInput, settleOpaqueWrites } from "./slots.ts";
 import { fileSpellings } from "./spellings.ts";
 import type { BuildSession, ComputedLoad, GraphFacts, LostCause, LostSlot } from "./state.ts";
 import { computedKeyNames, GraphState, isPrimitive } from "./state.ts";
@@ -287,10 +313,15 @@ function computedLoad(call: CallExpression, file: string): ComputedLoad {
   return { file, line, argument: source.text.slice(argument.getStart(source), argument.end) };
 }
 
+// Whether a parse takes a value whose type names nothing: data from outside, which the parse validates as input.
+const opaqueValue = (type: Type | undefined): boolean => type !== undefined && (hasFlag(type.flags, TypeFlags.Unknown) || hasFlag(type.flags, TypeFlags.Any));
+
 class Builder {
   readonly #state: GraphState;
   readonly #variants: Variants;
   readonly #flows: Flows;
+  // Whether each asked member is a `z.literal` schema key (`#literalKey`).
+  readonly #literalKeys = new Map<DeclKey, boolean>();
   readonly #keys: Keys;
   readonly #classes = new Map<DeclKey, ClassFacts>();
   readonly #doors: MessageDoors;
@@ -387,7 +418,9 @@ class Builder {
     const state = this.#state;
     this.#names(sites);
     this.#stores(sites);
+    rawSqlWrites(state, sites.file);
     fileSlotWrites(state, this.#variants, sites);
+    this.#narrowingAssertions(sites);
     this.#flows.file(sites, this.#doors.held(sites.file));
     this.#variants.readTables(state, sites.tvCalls, sites.file);
     this.#keys.file(sites, this.#flows);
@@ -395,6 +428,7 @@ class Builder {
     this.#overrides(sites);
     this.#links.file(sites.file);
     this.#parses(sites);
+    this.#literalInputKeys(sites);
     this.#parameterHomes(sites);
     this.#memberKeyNames(sites);
     this.#hookTuples(sites);
@@ -926,6 +960,148 @@ class Builder {
     }
   }
 
+  // A `z.literal` key of a schema that validates input is read where the validation runs: the parse compares the value
+  // with the literal. Input validation is a tRPC procedure's `.input(schema)` or a zod parse of an opaque value; a
+  // literal key of a schema that only describes output keeps the receiver-read rule.
+  #literalInputKeys(sites: FileSites): void {
+    const state = this.#state;
+    const names = libraryNames(state.world);
+    const parses = schemaParses(state.world, sites.parses).filter((call) => call.arguments[0] !== undefined);
+    const handed = state.world.typesAt(parses.map((call) => call.arguments[0] ?? call));
+    // a parse whose answer the site never takes compares nothing anyone acts on, as the validator rule holds
+    const uses = parseUses(
+      state,
+      parses.map((call) => ({ call, safe: isPropertyAccessExpression(call.expression) && ZOD_SAFE_PARSES.has(call.expression.name.text) })),
+    );
+    const inputs = sites.inferredCalls.filter(
+      (call) => isPropertyAccessExpression(call.expression) && call.expression.name.text === TRPC_INPUT && names.declaredBy(call.expression.name, TRPC_SERVER),
+    );
+    const asks = [
+      ...parses.flatMap((call, at) =>
+        opaqueValue(handed[at]) && uses[at] !== "none" && isPropertyAccessExpression(call.expression)
+          ? [{ schema: call.expression.expression, at: call.expression.end }]
+          : [],
+      ),
+      ...inputs.flatMap((call) => (call.arguments[0] === undefined ? [] : [{ schema: call.arguments[0], at: call.expression.end }])),
+    ];
+    const schemas = state.world.typesAt(asks.map(({ schema }) => schema));
+    const validated = state.batch(schemas.map((schema) => schemaInput(state, schema)));
+    for (const [y, { at }] of asks.entries()) {
+      const input = validated[y];
+      const literals = input === undefined ? [] : this.#flows.deepMembers(input, false).filter((key) => this.#literalKey(key, names));
+      state.roleAll(literals, "read", sites.file, at);
+    }
+  }
+
+  // An assertion that narrows a value of ours, `node as { items?: Schema }`, holds the operand as the asserted type, as a
+  // type predicate does: a read through the assertion's own value, `(x as T).a.b`, or through a `const` bound to it or
+  // destructured from it, reads the operand's members of the same names, at each depth. A read of the asserted type
+  // anywhere else reads another value, so it credits nothing here. Only a narrowing pairs: the asserted type must be
+  // assignable to the operand's, so a widening or sideways cast pairs nothing. The operand is the assertion's own, so
+  // `x as unknown as T` pairs `T` with `unknown`, which has no members. A `satisfies` checks a value and pairs through
+  // `#checkedPairs` instead.
+  #narrowingAssertions(sites: FileSites): void {
+    const state = this.#state;
+    const { checker } = state.world;
+    const { assertions } = sites;
+    if (assertions.length === 0) {
+      return;
+    }
+    const asserted = state.world.typesAt(assertions);
+    const operands = state.world.typesAt(assertions.map(({ expression }) => expression));
+    const candidates = assertions.flatMap((assertion, at) => {
+      const target = asserted[at];
+      const operand = operands[at];
+      // `any` is assignable to every type but names no member, so a cast to it reads through to nothing
+      return target === undefined || operand === undefined || hasFlag(target.flags, TypeFlags.Any) || target.id === operand.id
+        ? []
+        : [{ assertion, target, operand }];
+    });
+    const narrowing = state.batch(candidates.map(({ target, operand }) => checker.isTypeAssignableTo.gen(target, operand)));
+    const narrowed = candidates.filter((_, at) => narrowing[at] === true);
+    const chains = this.#castChains(narrowed.map(({ assertion }) => assertion));
+    const reads = narrowed.flatMap(({ operand }, at) => (chains[at] ?? []).map((chain) => ({ operand, chain })));
+    const found = state.batch(reads.map(({ operand, chain }) => this.#chainMembers(operand, chain.names)));
+    for (const [at, { chain }] of reads.entries()) {
+      state.roleAll(state.declarations(found[at] ?? []).flat(), "read", sites.file, chain.at);
+    }
+  }
+
+  // The member-name chains read off each assertion's own value: off the assertion, off each use of a `const` bound to
+  // it, and the keys a `const` pattern destructures from it.
+  #castChains(assertions: readonly Node[]): readonly (readonly { readonly names: readonly string[]; readonly at: number }[])[] {
+    const state = this.#state;
+    const outers = assertions.map((assertion) => {
+      let outer = assertion;
+      while (isParenthesizedExpression(outer.parent) || isNonNullExpression(outer.parent)) {
+        outer = outer.parent;
+      }
+      return outer;
+    });
+    const bindings = outers.map((outer) => constBindingOf(outer));
+    const named = bindings.flatMap((binding, at) => (binding !== undefined && isIdentifier(binding.name) ? [{ at, name: binding.name }] : []));
+    const keyOf = (symbol: NativeSymbol | undefined): string => (symbol === undefined ? "" : declarationKeys(symbol).join(","));
+    // a use is the binding's only where its symbol is the binding's: a nested scope may reuse the name
+    const usesOf = new Map(
+      named.map(({ at, name }) => {
+        const uses = sameTextIn(name);
+        const [own, ...others] = state.world.symbolsAt([name, ...uses]).map(keyOf);
+        return [at, uses.filter((_, z) => own !== undefined && own !== "" && others[z] === own)] as const;
+      }),
+    );
+    return outers.map((outer, at) => {
+      const binding = bindings[at];
+      const picked =
+        binding !== undefined && isObjectBindingPattern(binding.name)
+          ? binding.name.elements.flatMap((element) => {
+              const name = element.dotDotDotToken === undefined ? keyText(element.propertyName ?? element.name) : undefined;
+              return name === undefined ? [] : [{ names: [name], at: element.pos }];
+            })
+          : [];
+      return [...[outer, ...(usesOf.get(at) ?? [])].flatMap((start) => readChain(start)), ...picked];
+    });
+  }
+
+  // The operand's members along a chain of names, every segment's, through each union option that declares it.
+  *#chainMembers(operand: Type, names: readonly string[]): APIRequestGenerator<readonly NativeSymbol[]> {
+    const state = this.#state;
+    const out: NativeSymbol[] = [];
+    let level: readonly Type[] = [operand];
+    for (const name of names) {
+      const members: NativeSymbol[] = [];
+      for (const type of level) {
+        members.push(...(yield* state.membersOf(yield* state.world.checker.getNonNullableType.gen(type))).filter((member) => member.name === name));
+      }
+      out.push(...members);
+      const types: Type[] = [];
+      for (const member of members) {
+        types.push(yield* state.world.checker.getTypeOfSymbol.gen(member));
+      }
+      level = types;
+    }
+    return out;
+  }
+
+  // Whether a member is a schema key a `z.literal` builds, by its declaration's syntax.
+  #literalKey(key: DeclKey, names: LibraryNames): boolean {
+    const known = this.#literalKeys.get(key);
+    if (known !== undefined) {
+      return known;
+    }
+    const parts = declKeyParts(key);
+    const source = this.#state.world.source(parts.file);
+    const node = source === undefined ? undefined : nodeAt(source, parts);
+    const value = node !== undefined && isPropertyAssignment(node) ? unwrap(node.initializer) : undefined;
+    const literal =
+      value !== undefined &&
+      isCallExpression(value) &&
+      isPropertyAccessExpression(value.expression) &&
+      value.expression.name.text === ZOD_LITERAL &&
+      names.declaredBy(value.expression.name, ZOD_PACKAGE);
+    this.#literalKeys.set(key, literal);
+    return literal;
+  }
+
   // The types a production parameter is annotated with: a caller may leave their optional members unset.
   #parameterHomes(sites: FileSites): void {
     const state = this.#state;
@@ -1356,4 +1532,32 @@ function* storedMembers(
     }
   }
   return out;
+}
+
+// The `const` declaration a value initializes, through `satisfies` but no other hop.
+function constBindingOf(value: Node): VariableDeclaration | undefined {
+  const { parent } = value;
+  if (!(isVariableDeclaration(parent) && parent.initializer !== undefined && sameNode(parent.initializer, value))) {
+    return undefined;
+  }
+  const list = parent.parent;
+  return isVariableDeclarationList(list) && hasFlag(list.flags, NodeFlags.Const) ? parent : undefined;
+}
+
+// The member names read off a value, `start.a?.b`, as one chain at the start's position; none for a value not read.
+function readChain(start: Node): readonly { readonly names: readonly string[]; readonly at: number }[] {
+  const names: string[] = [];
+  let at = start;
+  for (;;) {
+    const { parent } = at;
+    if (isPropertyAccessExpression(parent) && sameNode(parent.expression, at)) {
+      names.push(parent.name.text);
+      at = parent;
+    } else if (isParenthesizedExpression(parent) || isNonNullExpression(parent)) {
+      at = parent;
+    } else {
+      break;
+    }
+  }
+  return names.length === 0 ? [] : [{ names, at: start.pos }];
 }

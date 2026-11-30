@@ -1,12 +1,14 @@
-// The graph's member rows judged the way the fields scan judges its rows: split by the deliberate and judged lists, a
+// The graph's member rows judged the way the fields scan judges its rows: split by the review ledger, a
 // read-only member reported only when every read sees a default, a validate-only schema key apart, each row sorted with
 // its sends named, and a dead row's name searched over the tree with the row's own sites left out.
 import { expect, test } from "@orb/testkit/tooling";
 import { execFixtureGit } from "@orb/tooling/floor/git/git-fixture";
 import { MEMBER_BUCKETS, scanGraph } from "../../../tooling/src/unwired/index.ts";
 import {
+  cover,
   GRAPH_SOURCE,
   graphTree,
+  itemRow,
   JUDGED_WORK,
   judgedExpected,
   judgedOutcome,
@@ -16,6 +18,9 @@ import {
   plantJudged,
   ZOD_MODULE,
 } from "./_planted.ts";
+
+// An item no planted docs/work holds, so it reads as closed.
+const CLOSED_ITEM = 4199;
 
 const FILE = `${GRAPH_SOURCE}/row.ts`;
 const quiet = (): undefined => undefined;
@@ -34,10 +39,10 @@ const TREE = {
   ...JUDGED_WORK,
 };
 
-test("a member the deliberate list names reports apart with its reason, keyed as the fields scan keys it", { timeout: 120_000 }, async ({ plantedTree }) => {
+test("a member a ledger cover names reports apart with its reason, keyed as the fields scan keys it", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(graphTree(TREE));
   const reason = "a planted outside reader";
-  const scan = await scanGraph(root, quiet, undefined, { deliberate: [{ file: FILE, home: "Row", member: "kept", reason }], judged: [] });
+  const scan = await scanGraph(root, quiet, undefined, { ledger: [cover(`${FILE}:Row.kept`, reason)] });
   expect(scan.members.deliberate.map(({ key, bucket, reason: why }) => [key, bucket, why])).toEqual([[`${FILE}:Row.kept`, "member-write-only", reason]]);
   expect(scan.members.unwired.map(({ member }) => member)).toEqual(["owned", "lapsed"]);
   // the analysis keeps every row: the split is a view over it
@@ -46,13 +51,13 @@ test("a member the deliberate list names reports apart with its reason, keyed as
 
 // A row an open item owns reports apart with its item; an entry whose item is done or whose row no longer reports is
 // stale, and the done item's row reports as unwired again.
-test("a judged member row reports apart with its open item, and an entry for a done item or a gone row is stale", { timeout: 120_000 }, async ({
+test("a judged member row reports apart with its open item, and a verdict whose item is done is to judge again", { timeout: 120_000 }, async ({
   plantedTree,
 }) => {
   const root = await plantedTree(graphTree(TREE));
   const first = await scanGraph(root, quiet);
-  const judged = plantJudged(first.members, "Row.owned", "Row.lapsed");
-  const scan = await scanGraph(root, quiet, undefined, { deliberate: [], judged });
+  const judged = plantJudged(first.members, "Row.owned", "Row.lapsed", "members");
+  const scan = await scanGraph(root, quiet, undefined, { ledger: judged });
   expect(judgedOutcome(scan.members, "Row.owned", "Row.lapsed")).toEqual(judgedExpected("Row.owned", "Row.lapsed"));
 });
 
@@ -128,7 +133,7 @@ test("a key that overrides a spread copy writes its member but builds no home", 
 });
 
 // A schema key nothing reads or writes only validates input from outside the tree (owner ruling: a sent field needs a
-// receiver read), so it reports apart from the dead and no judged list takes it. A key with a `satisfies` twin is its
+// receiver read), so it reports apart from the dead and needs no verdict. A key with a `satisfies` twin is its
 // type's member and is judged there.
 test("an untwinned schema key nothing reads reports as validated, apart from the judged rows", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(
@@ -149,10 +154,11 @@ test("an untwinned schema key nothing reads reports as validated, apart from the
   expect(labelsIn(first, "member-validated", RULES)).toEqual(["cardSchema.spare", "cardSchema.inner", "cardSchema.inner.deep"]);
   expect(labelsIn(first, "member-untouched", RULES)).toEqual(["User.age"]);
   expect(first.members.validated.map(({ key }) => key.slice(RULES.length + 1))).toEqual(["cardSchema.spare", "cardSchema.inner", "cardSchema.inner.deep"]);
-  const judged = [{ key: `${RULES}:cardSchema.spare`, item: 4101, tie: "member" as const }];
-  const again = await scanGraph(root, quiet, undefined, { deliberate: [], judged });
-  expect(again.members.judged).toEqual([]);
-  expect(again.members.staleJudged.map(({ key, stale }) => [key, stale])).toEqual([[`${RULES}:cardSchema.spare`, "row-gone"]]);
+  // A validated row takes no verdict: an entry naming it judges nothing, and the row stays validated and never asks for
+  // a new judgement.
+  const again = await scanGraph(root, quiet, undefined, { ledger: [itemRow("members", `${RULES}:cardSchema.spare`, CLOSED_ITEM)] });
+  expect([again.members.judged, again.members.rejudge]).toEqual([[], []]);
+  expect(again.members.validated.map(({ key }) => key.slice(RULES.length + 1))).toEqual(["cardSchema.spare", "cardSchema.inner", "cardSchema.inner.deep"]);
 });
 
 // A value serialized into a file sends every member it holds, nested ones too, to a file: an outside receiver, so the
@@ -307,9 +313,9 @@ test("a schema key under object keys that declare nothing is homed through them,
   expect(labelsIn(scan, "member-validated", RULES)).toEqual(["router.copy.name", "router.update.patch", "router.update.patch.name"]);
 });
 
-// Two options of a union name one member under one home; each is its own row, numbered in source order as the fields
-// scan numbers its keys, so a judged entry names the option it means. A literal written into the union writes both.
-test("union options that name one member under one home are keyed apart in source order", { timeout: 120_000 }, async ({ plantedTree }) => {
+// Two options of a union name one member under one home; each is its own row, keyed by its discriminant as the fields
+// scan keys it, so a verdict names the option it means. A literal written into the union writes both.
+test("union options that name one member under one home are keyed apart by their discriminant", { timeout: 120_000 }, async ({ plantedTree }) => {
   const root = await plantedTree(
     graphTree({
       [RULES]: [
@@ -321,8 +327,8 @@ test("union options that name one member under one home are keyed apart in sourc
   );
   const scan = await scanGraph(root, quiet);
   expect(scan.members.unwired.map(({ key, bucket }) => [key.slice(RULES.length + 1), bucket])).toEqual([
-    ["Outcome.at", "member-write-only"],
-    ["Outcome.at#2", "member-write-only"],
+    ["Outcome[kind=a].at", "member-write-only"],
+    ["Outcome[kind=b].at", "member-write-only"],
   ]);
 });
 

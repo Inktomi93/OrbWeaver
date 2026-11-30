@@ -61,17 +61,18 @@ import {
   SyntaxKind,
 } from "@typescript/native/ast";
 import type { APIRequestGenerator, Symbol as NativeSymbol, Type } from "@typescript/native/sync";
-import { SymbolFlags, TypeFlags } from "@typescript/native/sync";
+import { IndexKind, SymbolFlags, TypeFlags } from "@typescript/native/sync";
 import { constituents, hasFlag, isFunctionLike, propertyNamed, returnsOf, sameNode, symbolMemberName } from "../native.ts";
 import type { Flows } from "./flows.ts";
 import { FORM_CORE, FORM_NAME, FORM_RESULT_KEYS, FORM_VALIDATORS, libraryNames, MINISEARCH_FIELDS, MINISEARCH_PACKAGE } from "./library-names.ts";
 import { tracing } from "./options.ts";
 import { answer, unwrap } from "./resolve.ts";
 import type { Role } from "./roles.ts";
-import type { FileSites, ScriptGlobalRead } from "./sites.ts";
+import type { FileSites, KeyedAccess, ScriptGlobalRead } from "./sites.ts";
 import { keyLiterals } from "./sites.ts";
 import type { GraphState } from "./state.ts";
 import { isPrimitive, literalValues } from "./state.ts";
+import type { TraceRequest } from "./values.ts";
 
 /** One end of a key's hand-off: the literals its value spells, or null where the walk cannot narrow it (a wide value, a
  *  reference that is not a call, a cycle of callers); the call argument that ends the hand-off, and the member path from
@@ -126,6 +127,7 @@ export class Keys {
   readonly #parameterKeyed: ParameterKeyed[] = [];
   readonly #scriptReads: (ScriptGlobalRead & { readonly file: string })[] = [];
   readonly #memo = new Map<string, CallerKeys>();
+  readonly #traced: { readonly request: TraceRequest; readonly roles: readonly Role[] }[] = [];
 
   constructor(state: GraphState) {
     this.#state = state;
@@ -260,6 +262,49 @@ export class Keys {
     for (const [y, { at, roles }] of asks.entries()) {
       for (const role of roles) {
         state.roleAll(state.declarations(found[y] ?? []).flat(), role, sites.file, at);
+      }
+    }
+    this.#indexedTraces(receivers, sites.file);
+  }
+
+  // A literal key through a string-indexed type that declares no member of the key's name is kept for a value trace back
+  // from the receiver (values.ts), asked once every call's arguments are known: the key reads the member only on the
+  // origins of that value's own trace, so a same-named key on another value widened into the same type stays apart.
+  #indexedTraces(receivers: readonly { readonly item: KeyedAccess; readonly type: Type }[], file: string): void {
+    const state = this.#state;
+    const { checker } = state.world;
+    const asks = receivers.flatMap(({ item, type }) =>
+      isExpression(item.receiver) ? (item.keys ?? []).map((name) => ({ item, type, name, node: item.receiver })) : [],
+    );
+    const open = state.batch(
+      asks.map(function* ({ type, name }): APIRequestGenerator<boolean> {
+        const bare = yield* checker.getNonNullableType.gen(type);
+        return (yield* checker.getIndexTypeOfType.gen(bare, IndexKind.String)) !== undefined && (yield* propertyNamed(checker, bare, name)) === undefined;
+      }),
+    );
+    for (const [y, { item, type, name, node }] of asks.entries()) {
+      if (open[y] === true && isExpression(node)) {
+        this.#traced.push({ request: { node, slot: type, missing: [name], file, site: item.receiver.pos, elements: 0 }, roles: item.roles });
+      }
+    }
+  }
+
+  // Each traced key read reads, with its position's roles, the member of its key's name on each origin its trace found.
+  #settleTraces(flows: Flows): void {
+    const state = this.#state;
+    const traced = this.#traced.splice(0);
+    const origins = flows.traceOrigins(traced.map(({ request }) => request));
+    const asks = traced.flatMap(({ request, roles }, y) => (origins[y] ?? []).map((origin) => ({ origin, request, roles })));
+    const { checker } = state.world;
+    const members = state.batch(
+      asks.map(function* ({ origin, request }): APIRequestGenerator<NativeSymbol | undefined> {
+        return yield* propertyNamed(checker, yield* checker.getNonNullableType.gen(origin), request.missing[0] ?? "");
+      }),
+    );
+    const keys = state.declarations(members);
+    for (const [y, { request, roles }] of asks.entries()) {
+      for (const role of roles) {
+        state.roleAll(keys[y] ?? [], role, request.file, request.site);
       }
     }
   }
@@ -654,6 +699,7 @@ export class Keys {
       }
     }
     this.#scriptGlobals(flows);
+    this.#settleTraces(flows);
   }
 
   // `--trace=param-key`: a lookup its callers could not narrow, at the function that keys it, with what it reads instead.
