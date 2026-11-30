@@ -1,5 +1,7 @@
 // The hatch, the one thing the Den shows before the buddy exists: a name, a temperament and a pet, each optional, and a
-// live preview of the pick in a small habitat. The pets are the Cozy Pixel Animals pack's (`BUDDY_PET_PACKS`), one tab
+// live preview of the pick in a small habitat. Its soul switch is on by default, so a hatch asks the picked model for the
+// buddy's name and personality (one model call) unless the user turns it off, which keeps the canned soul and calls
+// nothing. The pets are the Cozy Pixel Animals pack's (`BUDDY_PET_PACKS`), one tab
 // per category in the pack's own order; a pick is one pet across every tab. Nothing is sent until Hatch.
 
 import type { BuddyHatchForm, BuddyTemperament } from "@orb/contracts/buddy";
@@ -18,6 +20,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@orb/ui/tabs";
 import { Heading, Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode } from "react";
 import { useId, useState } from "react";
+import { SettingSwitchRow } from "#components";
 import { useInvalidation, useTRPC } from "#data";
 import { connectionBindingRefusalOf, rethrowUnlessTrpcFailure } from "#lib";
 import { useHatchBuddy } from "../hooks/use-buddy-mutations.ts";
@@ -32,6 +35,8 @@ import {
   HATCH_PET_LABEL,
   HATCH_PET_TABS_NAME,
   HATCH_PREVIEW_LABEL,
+  HATCH_SOUL_DESCRIPTION,
+  HATCH_SOUL_LABEL,
   HATCH_TEMPERAMENT_LABEL,
 } from "../lib/buddy-copy.ts";
 import { HATCH_TEMPERAMENT_EMOTE, HATCH_TEMPERAMENTS } from "../lib/den-model.ts";
@@ -55,6 +60,7 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
   const [name, setName] = useState("");
   const [temperament, setTemperament] = useState<BuddyTemperament | null>(null);
   const [creature, setCreature] = useState<string>(BUDDY_PET_DEFAULT.creature);
+  const [soul, setSoul] = useState(true);
   const picked = PACK.creatures[creature];
   const [category, setCategory] = useState(picked?.category ?? PACK.categories[0]);
   const ids = useId();
@@ -67,6 +73,7 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
     ...(name.trim() === "" ? {} : { name: name.trim() }),
     ...(temperament === null ? {} : { temperament }),
     pet: { pack: BUDDY_PET_DEFAULT.pack, creature },
+    ...(soul ? { soul: true } : {}),
   };
   return (
     <Card frame="panel" data-slot="den-hatch">
@@ -158,6 +165,7 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
         </Stack>
 
         {model}
+        <SettingSwitchRow label={HATCH_SOUL_LABEL} description={HATCH_SOUL_DESCRIPTION} checked={soul} onChange={setSoul} />
         {connectionId === null ? (
           <Text voice="quiet" id={needsModel}>
             {DEN_HATCH_NEEDS_MODEL}
