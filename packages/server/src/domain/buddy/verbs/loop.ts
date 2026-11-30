@@ -63,6 +63,7 @@ import { recordCompanionEvent, selectCompanion, stampSeen } from "../persistence
 import { stoppedBuildOf, workspaceBudget, writeLimit } from "../persistence/limits.ts";
 import { appendLoopEntries, selectLoopEntries } from "../persistence/loop.ts";
 import { insertMemory, selectKeptMemories } from "../persistence/memories.ts";
+import { recordMemoryCall } from "../persistence/memory-calls.ts";
 import { holdsProposal } from "../persistence/proposal.ts";
 import { contextViewOf, writeContextTokens } from "../persistence/settings.ts";
 import { chargeSpend } from "../persistence/spend.ts";
@@ -375,7 +376,8 @@ const END_EVENT = {
 // The share of the context size the recalled memories may take in a build's companion block.
 const RECALL_SHARE = 0.1;
 
-// The build's digest, written at its end while the user has memory on. It waits until the user keeps it.
+// The build's digest, written at its end while the user has memory on. It waits until the user keeps it. It is a model
+// call in the workspace, so it draws on the limit and is not run once the limit is spent (D364).
 async function digestBuild(
   ctx: BuddyContext,
   input: {
@@ -393,13 +395,16 @@ async function digestBuild(
   }
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const source = digestSourceOf((await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq));
-  if (source === "") {
+  const { metered } = input.resolved.provider;
+  if (source === "" || limitStopOf(await workspaceBudget(ctx.buddyDb, scope.ownerUserId, scope.branchId, metered), 0) === "reached") {
     return;
   }
+  const key = { branchId: owned.session.id, tier: 0, blockIdx: build.ordinal };
   const { text, usage } = await writeMemoryText(ctx, { resolved: input.resolved, kind: "digest", source, signal: input.signal });
-  await chargeSpend(ctx, owned.owner.ownerUserId, usage, input.resolved.provider.metered);
+  await chargeSpend(ctx, owned.owner.ownerUserId, usage, metered);
+  await recordMemoryCall(ctx.buddyDb, owned.owner, { key, usage, at: ctx.now() });
   if (text !== "") {
-    await insertMemory(ctx.buddyDb, owned.owner, { branchId: owned.session.id, tier: 0, blockIdx: build.ordinal, text, keptAt: null, at: ctx.now() });
+    await insertMemory(ctx.buddyDb, owned.owner, { ...key, text, keptAt: null, at: ctx.now() });
   }
 }
 
@@ -520,15 +525,14 @@ async function notifyEnd(ctx: BuddyContext, principal: Principal, sessionId: Bud
 }
 
 // A thrown build the user learns of. A cancel and the user's own off toggle are the user's acts; a switched-off
-// instance, a deleted buddy and a deleted session leave nobody to tell.
+// instance, a disabled account, a deleted buddy and a deleted session leave nobody to tell.
+const UNREPORTED_CODES: ReadonlySet<string> = new Set([BUDDY_OP_CODES.disabled, BUDDY_OP_CODES.accountDisabled, BUDDY_OP_CODES.notHatched, BUDDY_OP_CODES.off]);
+
 function reportsFailure(err: unknown, signal: AbortSignal): boolean {
   if (signal.aborted || err instanceof DomainNotFoundError) {
     return false;
   }
-  return !(
-    err instanceof DomainOperationError &&
-    (err.code === BUDDY_OP_CODES.disabled || err.code === BUDDY_OP_CODES.notHatched || err.code === BUDDY_OP_CODES.off)
-  );
+  return !(err instanceof DomainOperationError && UNREPORTED_CODES.has(err.code));
 }
 
 interface LoopRun {

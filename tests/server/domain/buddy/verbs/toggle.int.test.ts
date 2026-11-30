@@ -91,3 +91,21 @@ test("a buddy turned off refuses its doors by name and its role takes no model; 
   expect((await caller.buddy.listSessions()).map((listedSession) => listedSession.id)).toStrictEqual([session.id]);
   await expect(caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id })).resolves.not.toThrow();
 });
+
+test("a buddy whose user an admin disabled refuses with that reason, never as unhatched", async () => {
+  await using root = await createServerHarness();
+  const admin = await root.internalCallerFor(root.ownerId);
+  await admin.settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  await (await root.internalCallerFor(member.id)).buddy.hatch();
+  // The principal a running build holds from before the disable.
+  const principal = await root.principalFor(member.id);
+  await expect(root.services.buddy.listMemories({ principal })).resolves.toStrictEqual([]);
+
+  await admin.admin.setEnabled({ userId: member.id, enabled: false });
+  await expect(root.services.buddy.listMemories({ principal })).rejects.toMatchObject({ code: BUDDY_OP_CODES.accountDisabled });
+
+  // A user who never hatched still reads as unhatched.
+  const other = await root.actor();
+  await expect(root.services.buddy.listMemories({ principal: await root.principalFor(other.id) })).rejects.toMatchObject({ code: BUDDY_OP_CODES.notHatched });
+});
