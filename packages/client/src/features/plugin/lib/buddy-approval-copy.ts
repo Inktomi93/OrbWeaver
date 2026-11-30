@@ -1,11 +1,17 @@
 // The words of the buddy's approval screen (D364), in a zero-import module so a spec reads the same names it renders.
 
-export const BUDDY_PROPOSALS_EMPTY = "Nothing is waiting. When your buddy builds a plugin change, it waits here until you review it.";
+export const BUDDY_PROPOSALS_EMPTY = "Nothing is waiting. When your familiar builds a plugin change, it waits in its Den until you review it.";
+/** Settings lists the sessions whose changes wait and points at the Den, where the approval screen lives. */
+export const BUDDY_PROPOSALS_POINTER = "Your familiar's changes wait for your review in its Den, beside the files and test runs they come from.";
+export const BUDDY_REVIEW_IN_DEN = "Review in the Den";
+export function buddyReviewInDenName(session: string): string {
+  return `Review "${session}" in the Den`;
+}
 export const BUDDY_ASKS_HEADING = "What it's asking for";
 export const BUDDY_FILES_HEADING = "What changed";
 /** The heading over the rule, setting and connection changes a session proposes beside, or instead of, a plugin. */
 export const BUDDY_ITEMS_HEADING = "Changes it proposes";
-export const BUDDY_SAYS_HEADING = "Your buddy says";
+export const BUDDY_SAYS_HEADING = "Your familiar says";
 /** The heading over what the review could not take: items it refused and grants the buddy no longer holds. */
 export const BUDDY_ISSUES_HEADING = "What it could not include";
 /** The second answer on the screen; the first is the plugin install card's own `PLUGIN_INSTALL_NAME`. */
@@ -20,7 +26,7 @@ export function buddyProposalTitle(name: string, version: string, installedVersi
 export const BUDDY_DIFF_BASE_LINE = {
   installed: "Changes since the version you installed from this session.",
   import: "Changes since the plugin this session started from.",
-  outside: "This plugin changed outside your buddy. Changes since the version installed now, which approving replaces.",
+  outside: "This plugin changed outside your familiar. Changes since the version installed now, which approving replaces.",
   empty: "Every file of the plugin, as it would be installed.",
 } as const;
 

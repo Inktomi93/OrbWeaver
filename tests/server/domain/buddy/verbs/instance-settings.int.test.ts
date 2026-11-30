@@ -13,7 +13,7 @@
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH, BUDDY_INSTANCE_SETTINGS_TOOL } from "@orb/contracts/buddy";
+import { BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH, BUDDY_INSTANCE_SETTINGS_TOOL, BUDDY_REFUSAL_SUBJECT } from "@orb/contracts/buddy";
 import type { AgentAction, Principal, UserRole } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
@@ -134,10 +134,10 @@ test("a user's buddy is refused the kind by name at check, on the screen and at 
 });
 
 test.for([
-  { field: "defaultHtmlStep", value: "interactive", why: "the buddy never proposes defaultHtmlStep: character trust" },
-  { field: "discreetLogin", value: true, why: "the buddy never proposes discreetLogin: sign-in and SSO" },
-  { field: "buddyEnabled", value: false, why: "the buddy never proposes buddyEnabled: the buddy" },
-  { field: "logLevel", value: "debug", why: "the buddy never proposes logLevel: observability" },
+  { field: "defaultHtmlStep", value: "interactive", why: `${BUDDY_REFUSAL_SUBJECT} never proposes defaultHtmlStep: character trust` },
+  { field: "discreetLogin", value: true, why: `${BUDDY_REFUSAL_SUBJECT} never proposes discreetLogin: sign-in and SSO` },
+  { field: "buddyEnabled", value: false, why: `${BUDDY_REFUSAL_SUBJECT} never proposes buddyEnabled: ${BUDDY_REFUSAL_SUBJECT}` },
+  { field: "logLevel", value: "debug", why: `${BUDDY_REFUSAL_SUBJECT} never proposes logLevel: observability` },
 ] as const)("an admin's $field change is refused by name, never reaches a card, and a forged pin naming it applies nothing", async ({ field, value, why }) => {
   await using root = await createServerHarness();
   const admin = await buddyOf(root, "admin");
@@ -166,7 +166,7 @@ test("an owner-gated field is the owner's to an admin, and still a security clas
   });
   expect(await root.services.buddy.writeDraft({ principal: owner.principal, kind: "instanceSettings", value: file })).toEqual({
     kind: "refused",
-    issues: ["draft: the buddy never proposes localMultiUser: accounts and roles"],
+    issues: [`draft: ${BUDDY_REFUSAL_SUBJECT} never proposes localMultiUser: accounts and roles`],
   });
   // The owner's buddy drafts an allowed setting, so the refusal above is the class's.
   expect(

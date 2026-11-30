@@ -1,8 +1,10 @@
 // The buddy's approval screen (D364) over a real build: the composed root runs the buddy with its model scripted at the
-// HTTP edge, and the screen renders from the bytes the build left. A reply carrying markup renders as inert text, the
-// host the manifest reaches shows though the reply leaves it out, and the approval installs into the list with no reload.
-// A plugin changed outside the buddy diffs from what is installed now and says so; a review that refused an item lists
-// what it could not include; and an installed plugin's row offers its owner the bundle download.
+// HTTP edge, and the screen renders from the bytes the build left. The screen lives in one place, the Den's Workshop;
+// Settings → Plugins lists the waiting sessions and its Review opens that session's approval there. A reply carrying
+// markup renders as inert text, the host the manifest reaches shows though the reply leaves it out, and the approval
+// installs into the list with no reload. A plugin changed outside the buddy diffs from what is installed now and says so;
+// a review that refused an item lists what it could not include; and an installed plugin's row offers its owner the
+// bundle download.
 import { spawn } from "node:child_process";
 import { BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { PluginManifest } from "@orb/contracts/plugin";
@@ -24,14 +26,15 @@ import {
 } from "@orb/testkit/node/composed";
 import { moreActionsName } from "@orb/ui/lib";
 import type { Page } from "@playwright/test";
+import { DEN_VIEW_LABEL, WORKSHOP_APPROVAL_EMPTY } from "#client/features/buddy/lib/buddy-copy.ts";
 import {
   BUDDY_ASKS_HEADING,
   BUDDY_DIFF_BASE_LINE,
   BUDDY_INSTALL_ENABLE_NAME,
   BUDDY_ISSUES_HEADING,
-  BUDDY_PROPOSALS_EMPTY,
   BUDDY_SAYS_HEADING,
   buddyProposalTitle,
+  buddyReviewInDenName,
 } from "#client/features/plugin/lib/buddy-approval-copy.ts";
 import { capabilityCopy, DOWNLOAD_PLUGIN_BUNDLE_LABEL, PLUGIN_INSTALL_NAME } from "#client/features/plugin/lib/plugin-copy.ts";
 import type { BuddyApprovalStory } from "./_buddy-approval-stories.tsx";
@@ -46,24 +49,50 @@ const HOST = "api.weather.example";
 const NAME = "Weather note";
 const VERSION = "1.0.0";
 const USAGE = { promptTokens: 100, completionTokens: 10 };
-const MARKUP_REPLY = 'All offline. <b>No server</b>, [see the notes](https://notes.example) <img src="x" alt="pixel">';
+const MARKUP_REPLY = "All offline. **No server**, and ![pixel](https://pixel.example/p.png) stays out.";
 const REPLY = "Here it is.";
 const MAIN = "// weather\n";
 const OUTSIDE_EDIT = "// edited by hand\n";
 const BROKEN_RULE = `${BUDDY_RULE_PROPOSALS_DIR}broken.json`;
+const SESSION = "weather";
+// The Den's own doors and the Installed list's, which the story mounts beside it.
 const PROCEDURES = [
   "sessions.me",
   "settings.getUserSettings",
+  "settings.updateUserSettingsSection",
+  "settings.listThemes",
+  "buddy.status",
+  "buddy.companion",
+  "buddy.greet",
+  "buddy.listSessions",
+  "buddy.startSession",
+  "buddy.listProposals",
+  "buddy.reviewSession",
+  "buddy.installSession",
+  "buddy.applyProposals",
+  "buddy.discardProposals",
+  "buddy.transcript",
+  "buddy.grants",
+  "buddy.listMemories",
+  "buddy.context",
+  "buddy.budget",
+  "buddy.setLimit",
+  "buddy.sessionFiles",
+  "buddy.testRunBudgets",
+  "buddy.send",
+  "buddy.compact",
+  "buddy.chatTranscript",
+  "buddy.reviewDrafts",
+  "workloads.list",
+  "workloads.cancel",
   "plugin.list",
   "plugin.listSurfaces",
   "plugin.getLog",
   "plugin.listCommands",
   "plugin.listMacros",
   "plugin.listBundleAssets",
+  "connection.list",
   "connection.listBindings",
-  "buddy.listProposals",
-  "buddy.reviewSession",
-  "buddy.installSession",
 ] as const;
 const WIDTHS = [
   { name: "desktop", width: 720, viewport: { width: 1280, height: 900 } },
@@ -142,7 +171,7 @@ async function buddyWorld(take: () => CorpusProviderCompletion): Promise<BuddyWo
   });
   // The hatch judges the model and binds it to the buddy role.
   await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: connection.id });
-  const session = await caller.buddy.startSession({ name: "weather" });
+  const session = await caller.buddy.startSession({ name: SESSION });
   const build = async (text: string): Promise<void> => {
     const queued = await caller.buddy.send({ sessionId: session.id, text });
     if (root.runAdmittedWorkload === undefined) {
@@ -156,6 +185,11 @@ async function buddyWorld(take: () => CorpusProviderCompletion): Promise<BuddyWo
 
 function serve(page: Page, caller: Caller): ReturnType<typeof routeTrpc> {
   return routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+}
+
+/** The Den's Workshop, where the approval screen lives. */
+async function openWorkshop(page: Page): Promise<void> {
+  await page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true }).click();
 }
 
 /** Installs the session's reviewed plugin as the user would approve it, and returns the installed row's id. */
@@ -176,6 +210,7 @@ for (const regime of WIDTHS) {
       await world.build("Make me a weather note.");
       const calls = await routeTrpc(page, serveCorpusProcedures(world.caller, PROCEDURES));
       await mount<typeof BuddyApprovalStory>(STORY, { width: regime.width });
+      await openWorkshop(page);
 
       const proposal = page.getByRole("group", { name: buddyProposalTitle(NAME, VERSION, null), exact: true });
       await expect(proposal).toBeVisible();
@@ -186,14 +221,18 @@ for (const regime of WIDTHS) {
       await expect(asks).toContainText(present(capabilityCopy("net.fetch")).label);
       const says = proposal.locator('[data-slot="buddy-says"]');
       await expect(proposal.getByText(BUDDY_SAYS_HEADING, { exact: true })).toBeVisible();
-      await expect(says).toHaveText(MARKUP_REPLY);
-      await expect(says.locator("b, a, img")).toHaveCount(0);
+      // The reply goes through the house markdown on its untrusted tier: the emphasis markers do not print, and the
+      // image is dropped with its address.
+      await expect(says).toContainText("No server");
+      await expect(says).not.toContainText("**");
+      await expect(says.locator("img")).toHaveCount(0);
+      await expect(says).not.toContainText("pixel.example");
       await expect(proposal.getByText(BUDDY_DIFF_BASE_LINE.empty, { exact: true })).toBeVisible();
       await testInfo.attach(`buddy-approval-${regime.name}`, { body: await page.screenshot(), contentType: "image/png" });
 
       await proposal.getByRole("button", { name: PLUGIN_INSTALL_NAME, exact: true }).click();
       await expect.poll(() => calls.count("buddy.installSession")).toBe(1);
-      await expect(page.getByText(BUDDY_PROPOSALS_EMPTY, { exact: true })).toBeVisible();
+      await expect(page.getByText(WORKSHOP_APPROVAL_EMPTY, { exact: true })).toBeVisible();
       await expect(page.locator('[data-slot="buddy-approval-subject"]')).toContainText(NAME);
       expect(await world.caller.plugin.list()).toMatchObject([
         { slug: "weather-note", status: "disabled", netHosts: [HOST], grantedCapabilities: ["net.fetch"] },
@@ -221,6 +260,7 @@ for (const regime of WIDTHS) {
       expect(await world.caller.buddy.reviewSession({ sessionId: world.sessionId })).toMatchObject({ plugin: { diffBase: "outside" } });
       await serve(page, world.caller);
       await mount<typeof BuddyApprovalStory>(STORY, { width: regime.width });
+      await openWorkshop(page);
 
       const proposal = page.getByRole("group", { name: buddyProposalTitle(NAME, VERSION, VERSION), exact: true });
       await expect(proposal.getByText(BUDDY_DIFF_BASE_LINE.outside, { exact: true })).toBeVisible();
@@ -238,11 +278,12 @@ test("Install and enable starts the plugin on what its bundle declares, live in 
   await world.build("Make me a weather note.");
   await serve(page, world.caller);
   await mount<typeof BuddyApprovalStory>(STORY, { width: 720 });
+  await openWorkshop(page);
 
   const proposal = page.getByRole("group", { name: buddyProposalTitle(NAME, VERSION, null), exact: true });
   await proposal.getByRole("button", { name: BUDDY_INSTALL_ENABLE_NAME, exact: true }).click();
 
-  await expect(page.getByText(BUDDY_PROPOSALS_EMPTY, { exact: true })).toBeVisible();
+  await expect(page.getByText(WORKSHOP_APPROVAL_EMPTY, { exact: true })).toBeVisible();
   await expect(page.locator('[data-slot="buddy-approval-subject"]')).toContainText(NAME);
   const [listed] = nonEmpty(await world.caller.plugin.list());
   expect(listed).toMatchObject({ slug: "weather-note", status: "enabled", netHosts: [HOST], grantedCapabilities: ["net.fetch"] });
@@ -257,6 +298,7 @@ test("Install and enable of a plugin that does not start leaves it installed and
   await world.build("Make me a weather note.");
   await serve(page, world.caller);
   await mount<typeof BuddyApprovalStory>(STORY, { width: 720 });
+  await openWorkshop(page);
 
   const proposal = page.getByRole("group", { name: buddyProposalTitle(NAME, VERSION, null), exact: true });
   await proposal.getByRole("button", { name: BUDDY_INSTALL_ENABLE_NAME, exact: true }).click();
@@ -278,6 +320,7 @@ test("a review that refused an item lists what it could not include, as a plain 
   expect(review.issues.length).toBeGreaterThan(0);
   await serve(page, world.caller);
   await mount<typeof BuddyApprovalStory>(STORY, { width: 720 });
+  await openWorkshop(page);
 
   const issues = page.getByRole("list", { name: BUDDY_ISSUES_HEADING, exact: true });
   await expect(issues.getByRole("listitem")).toHaveCount(review.issues.length);
@@ -294,6 +337,7 @@ test("an installed plugin's row offers its owner the bundle download from the sh
   const href = `${PLUGIN_BUNDLE_ROUTE}/${pluginId}`;
   await serve(page, world.caller);
   await mount<typeof BuddyApprovalStory>(STORY, { width: 720 });
+  await openWorkshop(page);
 
   await page.getByRole("button", { name: moreActionsName(NAME), exact: true }).click();
   const item = page.getByRole("menuitem", { name: DOWNLOAD_PLUGIN_BUNDLE_LABEL, exact: true });
@@ -303,4 +347,31 @@ test("an installed plugin's row offers its owner the bundle download from the sh
   await item.click();
   // The press downloads from the owner-gated share route; what that route serves is its own suite's to prove.
   expect(new URL((await download).url()).pathname).toBe(href);
+});
+
+test("Settings lists the waiting session and its Review opens that session's approval in the Den, which is the one place to approve", async ({
+  mount,
+  page,
+}) => {
+  using replies = finiteReplies("approval-pointer", [...writePlugin(MAIN), step([], REPLY)]);
+  await using world = await buddyWorld(() => replies.take());
+  await world.build("Make me a weather note.");
+  await serve(page, world.caller);
+  await mount<typeof BuddyApprovalStory>(STORY, { width: 720 });
+
+  const proposal = page.getByRole("group", { name: buddyProposalTitle(NAME, VERSION, null), exact: true });
+  const workshop = page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true });
+  const review = page.getByRole("button", { name: buddyReviewInDenName(SESSION), exact: true });
+  // Settings only points: the Den is on its console and no approval is drawn anywhere yet.
+  await expect(review).toBeVisible();
+  await expect(workshop).toHaveAttribute("aria-selected", "false");
+  await expect(proposal).toHaveCount(0);
+
+  await review.click();
+
+  await expect(workshop).toHaveAttribute("aria-selected", "true");
+  await expect(proposal).toBeVisible();
+  // One home: of every Install on the page, only the Den's approval screen holds it.
+  await expect(page.getByRole("button", { name: PLUGIN_INSTALL_NAME, exact: true })).toHaveCount(1);
+  await expect(proposal.getByRole("button", { name: PLUGIN_INSTALL_NAME, exact: true })).toHaveCount(1);
 });

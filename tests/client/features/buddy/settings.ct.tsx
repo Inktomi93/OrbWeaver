@@ -11,9 +11,10 @@ import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { MS_PER_DAY } from "@orb/kit/time";
+import type { TrpcRecorder } from "@orb/testkit/ct";
 import { routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -31,11 +32,15 @@ import {
   BUDDY_DELETE_ACTION,
   BUDDY_DELETE_CONFIRM_LABEL,
   BUDDY_DELETE_CONFIRM_TITLE,
+  BUDDY_DELETE_DESCRIPTION,
   BUDDY_GRANT_WORDS,
   BUDDY_OFF_TITLE,
+  BUDDY_ON_DESCRIPTION,
   BUDDY_ON_LABEL,
+  BUDDY_TURN_ON_LABEL,
   CONTEXT_SIZE_DEFAULT,
   CONTEXT_SIZE_NAME,
+  CONTEXT_SIZE_NOTE,
   CONTEXT_SIZE_SAVE,
   DEN_HATCH_ACTION,
   DEN_HATCH_TITLE,
@@ -43,6 +48,7 @@ import {
   DEN_NO_SESSION_TITLE,
   DEN_SESSION_FIELD_NAME,
   DEN_VIEW_LABEL,
+  GRANTS_NOTE,
   GRANTS_SAVE,
   HATCH_MODEL_LABEL,
   HATCH_SOUL_LABEL,
@@ -57,6 +63,7 @@ import {
   SESSION_DELETE_CONFIRM_LABEL,
   sessionDeleteTitle,
 } from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_FORK_ACTION } from "#client/features/buddy/lib/fork-copy.ts";
 import { DEN_PROCEDURES, USAGE } from "./_buddy-world.ts";
 import type { DenStory } from "./_den-stories.tsx";
 
@@ -190,8 +197,8 @@ async function drawFacts(root: Harness, caller: Caller): Promise<void> {
   await root.settleBackground();
 }
 
-async function serveDen(page: Page, caller: Caller): Promise<void> {
-  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+async function serveDen(page: Page, caller: Caller): Promise<TrpcRecorder> {
+  return await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
 }
 
 const settingsTab = (page: Page): ReturnType<Page["getByRole"]> => page.getByRole("tab", { name: DEN_VIEW_LABEL.settings, exact: true });
@@ -280,21 +287,30 @@ test("the familiar's switch turns it off, leaves the off state, and turns it bac
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, true);
   await caller.buddy.startSession({ name: SESSION });
-  await serveDen(page, caller);
+  const calls = await serveDen(page, caller);
   await mount<typeof DenStory>(STORY, { width: WIDTH });
   await settingsTab(page).click();
 
   const power = page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true });
   await expect(power).toBeChecked();
+  const sessionReads = calls.count("buddy.listSessions");
+  const statusReads = calls.count("buddy.status");
   await power.click();
   // Turned off, every familiar door but its switch refuses, so the Den offers that switch and the delete, and no session.
   await expect(page.getByRole("heading", { name: BUDDY_OFF_TITLE, exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: DEN_SESSION_FIELD_NAME, exact: true })).toHaveCount(0);
   expect(await caller.buddy.status()).toMatchObject({ hatched: true, on: false });
-  await expect(page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true })).not.toBeChecked();
+  // Turning it off asks the one door that still answers and no other: the sessions read is refused while it is off, so
+  // nothing asked it. The status read did run, so the switch's own refresh happened.
+  expect(calls.count("buddy.status")).toBeGreaterThan(statusReads);
+  expect(calls.count("buddy.listSessions")).toBe(sessionReads);
+  // The off state's switch is named for what it does, so no switch there says the familiar is on beside a title that says off.
+  await expect(page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true })).toHaveCount(0);
+  const turnOn = page.getByRole("switch", { name: BUDDY_TURN_ON_LABEL, exact: true });
+  await expect(turnOn).not.toBeChecked();
   await expect(page.getByRole("button", { name: BUDDY_DELETE_ACTION, exact: true })).toBeVisible();
 
-  await page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true }).click();
+  await turnOn.click();
   await expect(page.getByRole("combobox", { name: DEN_SESSION_FIELD_NAME, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: BUDDY_OFF_TITLE, exact: true })).toHaveCount(0);
   expect(await caller.buddy.status()).toMatchObject({ hatched: true, on: true });
@@ -415,6 +431,48 @@ test("deleting the familiar asks first and says what goes, and the Den becomes t
     .click();
   await expect(page.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible();
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+});
+
+test("the settings notes are no larger than the descriptions they sit under", async ({ mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-notes", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await caller.buddy.startSession({ name: SESSION });
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await settingsTab(page).click();
+
+  const sizeOf = (text: string): Promise<number> =>
+    page
+      .getByText(text, { exact: true })
+      .first()
+      .evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
+  // The switch's description is the size a note sits under.
+  const description = await sizeOf(BUDDY_ON_DESCRIPTION);
+  expect(description).toBeGreaterThan(0);
+  for (const note of [CONTEXT_SIZE_NOTE, GRANTS_NOTE, BUDDY_DELETE_DESCRIPTION]) {
+    expect(await sizeOf(note), note).toBeLessThanOrEqual(description);
+  }
+});
+
+test("Delete session is the last of the session actions, not the first", async ({ mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-session-actions", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await caller.buddy.startSession({ name: SESSION });
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  await expect(page.getByRole("button", { name: SESSION_DELETE_ACTION, exact: true })).toBeVisible();
+  // Each action's place among the page's buttons, in document order.
+  const names = [DEN_NEW_SESSION_ACTION, DEN_FORK_ACTION, SESSION_DELETE_ACTION];
+  const places = await page
+    .locator("button")
+    .evaluateAll((buttons, wanted) => wanted.map((name) => buttons.findIndex((node) => node.textContent.trim() === name)), names);
+  // Positive control: every action is on the page, so a missing one cannot read as "after".
+  expect(nonEmpty(places).every((place) => place >= 0)).toBe(true);
+  const [start, fork, remove] = places;
+  expect(remove).toBeGreaterThan(Math.max(start ?? 0, fork ?? 0));
 });
 
 const PLATE = '[data-slot="den-personality"]';

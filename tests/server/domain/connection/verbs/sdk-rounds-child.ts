@@ -1,6 +1,8 @@
 // Raw external process bytes only: a stand-in for the SDK's runtime that runs scripted tool rounds itself, as the
-// runtime does, calling each tool through the in-process MCP server and asking the host's PostToolBatch hooks after
-// every round. A hook that answers `continue: false` ends the turn there, and the reply names its stop reason.
+// runtime does, calling each of a round's calls through the in-process MCP server one after another and asking the
+// host's PostToolBatch hooks once after the whole round. A hook that answers `continue: false` ends the turn there with
+// the frames the real runtime sends: `terminal_reason: hook_stopped`, an empty result, and never the hook's stop reason,
+// which the runtime shows to no output.
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
@@ -9,17 +11,18 @@ import { readSdkProcessInput } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { parseSdkStdinMessage, writeSdkControlReply } from "../../../../support/node/sdk-process-control.ts";
 
-/** The scripted rounds: each round's calls by tool name, and an optional pause after one round until the case says go. */
+/** The scripted rounds: each round's calls by tool name, and an optional pause after the script's nth call (counted
+ *  across rounds from 1) until the case says go. */
 export const sdkRoundsScriptSchema = z.object({
   rounds: z.array(z.array(z.object({ name: z.string(), args: z.record(z.string(), z.unknown()) }))),
-  hold: z.object({ afterRound: z.int(), dir: z.string() }).optional(),
+  hold: z.object({ afterCall: z.int(), dir: z.string() }).optional(),
   usage: z.object({ input: z.int(), output: z.int() }),
 });
 export type SdkRoundsScript = z.infer<typeof sdkRoundsScriptSchema>;
 
 /** The file the child writes when it pauses, and the one it waits for. */
 export const SDK_ROUNDS_HOLD_FILES = { ready: "ready", go: "go" } as const;
-/** The reply's opening when a hook stopped the turn; the stop reason follows it. */
+/** The model's text on a turn a hook stopped, then the round it stopped after: the runtime adds no stop reason. */
 export const SDK_ROUNDS_STOPPED = "stopped after round ";
 const HOLD_POLL_MS = 10;
 
@@ -47,7 +50,9 @@ interface Wire {
   readonly request: (body: object) => Promise<unknown>;
 }
 
-function finish(wire: Wire, reply: string): void {
+// A turn's closing frames. A hook stop ends as the real runtime's does: the result frame says `hook_stopped` after a
+// round of tool use, and its result text is empty.
+function finish(wire: Wire, reply: string, hookStopped: boolean): void {
   const { script, model } = wire;
   const common = { ["session_id"]: wire.sessionId };
   write({ ...common, uuid: wire.frameId("init"), type: "system", subtype: "init", apiKeySource: "none", model });
@@ -66,9 +71,12 @@ function finish(wire: Wire, reply: string): void {
     ["duration_ms"]: 1,
     ["duration_api_ms"]: 1,
     ["is_error"]: false,
+    // The real runtime sends a null status on a turn that met no API error.
+    ["api_error_status"]: null,
     ["num_turns"]: 1,
-    result: reply,
-    ["stop_reason"]: "end_turn",
+    result: hookStopped ? "" : reply,
+    ["stop_reason"]: hookStopped ? "tool_use" : "end_turn",
+    ...(hookStopped ? { ["terminal_reason"]: "hook_stopped" } : {}),
     ["total_cost_usd"]: 0,
     usage: { ["input_tokens"]: script.usage.input, ["output_tokens"]: script.usage.output, ["cache_read_input_tokens"]: 0, ["cache_creation_input_tokens"]: 0 },
     modelUsage: { [model]: { ...tokens, costUSD: 0, webSearchRequests: 0, contextWindow: 200_000, maxOutputTokens: 8192 } },
@@ -79,9 +87,10 @@ function finish(wire: Wire, reply: string): void {
 const mcp = (wire: Wire, method: string, params: object): Promise<unknown> =>
   wire.request({ subtype: "mcp_message", ["server_name"]: wire.servers[0], message: { jsonrpc: "2.0", id: method, method, params } });
 
-// Pause after the scripted round until the case writes its go file, so the case can change the host between rounds.
-async function holdAfter(script: SdkRoundsScript, round: number): Promise<void> {
-  if (script.hold?.afterRound !== round) {
+// Pause after the scripted call until the case writes its go file, so the case can change the host between two calls,
+// in one round or across two.
+async function holdAfter(script: SdkRoundsScript, call: number): Promise<void> {
+  if (script.hold?.afterCall !== call) {
     return;
   }
   writeFileSync(join(script.hold.dir, SDK_ROUNDS_HOLD_FILES.ready), "");
@@ -90,8 +99,9 @@ async function holdAfter(script: SdkRoundsScript, round: number): Promise<void> 
   }
 }
 
-// Every PostToolBatch hook the host registered, asked in turn: the first stop reason, or null to run another round.
-async function askHooks(wire: Wire, round: number, calls: SdkRoundsScript["rounds"][number]): Promise<string | null> {
+// Every PostToolBatch hook the host registered, asked in turn: whether one stopped the turn. Its stop reason goes
+// nowhere, as in the real runtime.
+async function askHooks(wire: Wire, round: number, calls: SdkRoundsScript["rounds"][number]): Promise<boolean> {
   const toolCalls = calls.map((call, at) => ({ ["tool_name"]: call.name, ["tool_input"]: call.args, ["tool_use_id"]: `round-${String(round)}-${String(at)}` }));
   for (const callbackId of wire.hookIds) {
     const output = hookOutputSchema.parse(
@@ -102,27 +112,28 @@ async function askHooks(wire: Wire, round: number, calls: SdkRoundsScript["round
       }),
     );
     if (output.continue === false) {
-      return output.stopReason ?? "";
+      return true;
     }
   }
-  return null;
+  return false;
 }
 
 async function turn(wire: Wire): Promise<void> {
   await mcp(wire, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "sdk-rounds-child", version: "0" } });
   await mcp(wire, "tools/list", {});
+  let made = 0;
   for (const [index, calls] of wire.script.rounds.entries()) {
     for (const call of calls) {
       await mcp(wire, "tools/call", { name: call.name, arguments: call.args });
+      made += 1;
+      await holdAfter(wire.script, made);
     }
-    await holdAfter(wire.script, index + 1);
-    const stopped = await askHooks(wire, index + 1, calls);
-    if (stopped !== null) {
-      finish(wire, `${SDK_ROUNDS_STOPPED}${String(index + 1)}: ${stopped}`);
+    if (await askHooks(wire, index + 1, calls)) {
+      finish(wire, `${SDK_ROUNDS_STOPPED}${String(index + 1)}`, true);
       return;
     }
   }
-  finish(wire, `ran ${String(wire.script.rounds.length)} rounds`);
+  finish(wire, `ran ${String(wire.script.rounds.length)} rounds`, false);
 }
 
 // The initialize request names the tool servers and the hook callbacks the host registered.

@@ -1,6 +1,6 @@
 // The Den's inbox: every buddy change that waits for the user, each with its evidence read from the bundle, the diff and
-// the proposal files, never from the buddy's words. Review opens the Workshop on that session, where the approval screen
-// answers it. On a phone the inbox folds under its count and each card stacks its Review under the evidence.
+// the proposal files, never from the buddy's words. Review opens the Workshop on that session with its approval screen
+// in view and focused. On a phone the inbox folds under its count and each card stacks its Review under the evidence.
 
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Badge } from "@orb/ui/badge";
@@ -11,8 +11,8 @@ import { Row, Section, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, Ref } from "react";
 import { MutedLine, QueryBoundary } from "#components";
-import { QueryErrorState, useSuspenseQuery, useTRPC } from "#data";
-import { selectBuddySession, useMobileViewport } from "#state";
+import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
+import { useMobileViewport } from "#state";
 import {
   DEN_INBOX_EMPTY,
   DEN_INBOX_HEADING,
@@ -23,6 +23,7 @@ import {
   denInboxSummary,
   denItemsEvidence,
   denProposalEvidence,
+  denProposalTitle,
   denReviewProposalName,
 } from "../lib/buddy-copy.ts";
 import { DenDrafts } from "./den-drafts.tsx";
@@ -52,7 +53,27 @@ function ProposalEvidence({ sessionId }: { readonly sessionId: BuddyBranchId }):
   );
 }
 
-export function DenInbox({ ref }: { readonly ref: Ref<HTMLElement> }): ReactElement {
+// The card's title is the plugin the session holds, read from the same review as its evidence; a session that holds no
+// plugin change, only rule or settings items, keeps its own name.
+function ProposalTitle({ session }: { readonly session: { readonly id: BuddyBranchId; readonly name: string } }): ReactElement {
+  const trpc = useTRPC();
+  const { data: approval } = useSuspenseQuery(trpc.buddy.reviewSession.queryOptions({ sessionId: session.id }));
+  const manifest = approval.plugin?.review.manifest;
+  const installed = approval.plugin?.review.installed;
+  return (
+    <Text voice="label" truncate={true}>
+      {manifest === undefined ? session.name : denProposalTitle(manifest.name, manifest.version, installed?.version ?? null)}
+    </Text>
+  );
+}
+
+export interface DenInboxProps {
+  readonly ref: Ref<HTMLElement>;
+  /** Review on a session's card: the Den opens that session's Workshop on its approval screen. */
+  readonly onReview: (sessionId: BuddyBranchId) => void;
+}
+
+export function DenInbox({ ref, onReview }: DenInboxProps): ReactElement {
   const trpc = useTRPC();
   const { data: proposals } = useSuspenseQuery(trpc.buddy.listProposals.queryOptions());
   const { data: drafts } = useSuspenseQuery(trpc.buddy.reviewDrafts.queryOptions());
@@ -66,14 +87,22 @@ export function DenInbox({ ref }: { readonly ref: Ref<HTMLElement> }): ReactElem
       <Stack role="list" gap="block">
         {proposals.map((session) => {
           const review = (
-            <Button size="sm" aria-label={denReviewProposalName(session.name)} onClick={(): void => selectBuddySession(session.id, "workshop")}>
+            <Button size="sm" aria-label={denReviewProposalName(session.name)} onClick={(): void => onReview(session.id)}>
               {DEN_INBOX_REVIEW}
             </Button>
           );
           const name = (
-            <Text voice="label" truncate={true}>
-              {session.name}
-            </Text>
+            <QueryBoundary
+              resetKeys={[session.headSnapshotId]}
+              fallback={<SkeletonRows count={1} shape="line" />}
+              renderError={(): ReactElement => (
+                <Text voice="label" truncate={true}>
+                  {session.name}
+                </Text>
+              )}
+            >
+              <ProposalTitle session={session} />
+            </QueryBoundary>
           );
           return (
             <Card role="listitem" key={session.id} frame="soft" variant="soft" tone="primary">
@@ -102,7 +131,7 @@ export function DenInbox({ ref }: { readonly ref: Ref<HTMLElement> }): ReactElem
       </Stack>
     );
   const route = (
-    <Text voice="gloss" ink="muted">
+    <Text voice="gloss" ink="muted" cap="prose">
       {DEN_INBOX_ROUTE}
     </Text>
   );

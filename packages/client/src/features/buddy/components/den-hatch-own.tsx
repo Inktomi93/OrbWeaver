@@ -4,9 +4,11 @@
 import type { BuddyPose } from "@orb/contracts/buddy";
 import type { SpritePack } from "@orb/kit/sprite-atlas";
 import { Stack } from "@orb/ui/layout";
+import { scrollBehavior } from "@orb/ui/lib";
 import { RadioGroupPicker, RadioGroupPickerItem } from "@orb/ui/radio-group";
 import { Sprite } from "@orb/ui/sprite";
 import type { ReactElement } from "react";
+import { useEffect, useRef } from "react";
 import { QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
 import type { DrawnPet, OwnPetPick } from "../hooks/use-own-pet-pick.ts";
@@ -16,13 +18,12 @@ import type { DenCocoonStage } from "../lib/den-cocoon.ts";
 import type { HatchRevealPhase } from "../lib/den-hatch-reveal.ts";
 import { useHatchReveal } from "../lib/den-hatch-reveal.ts";
 import { denPetLook } from "../lib/den-pet.ts";
+import { DEN_HATCH_ROOM } from "../lib/den-rooms.ts";
 import { DRAW_PET_LIST_LABEL, DRAW_PET_RESULT_LABEL, drawnPetLabel } from "../lib/fork-copy.ts";
 import { DenCocoon } from "./den-cocoon.tsx";
 import { DenDrawPet } from "./den-draw-pet.tsx";
 import { DenRoom } from "./den-room.tsx";
 
-// A familiar not yet hatched has no stats, so its preview stands in the room a tie of stats gives.
-const HATCH_PREVIEW_ROOM = "hearth";
 const REVEAL_STAGE = { sealed: "sealed", hatching: "hatching", hatched: "husk" } as const satisfies Record<HatchRevealPhase, DenCocoonStage>;
 
 /** The tab of the user's own drawing, beside the pack's category tabs. */
@@ -33,34 +34,31 @@ interface PreviewCreature {
   readonly sprite: SpritePack<BuddyPose>;
 }
 
-/** The pick's picture in the small habitat: the drawing when it is the pick, else the creature. */
+/** The pick's picture in the small habitat: the drawing when it is the pick, else the creature. When the hatch starts,
+ *  the habitat comes into view, since Hatch sits at the foot of a form taller than the screen. */
 export function HatchPreview({ own, creature }: { readonly own: OwnPetPick; readonly creature: PreviewCreature | undefined }): ReactElement | null {
   const pack = useOwnSheetPack(own.pick === null ? null : own.pick.sheetAssetId);
   const reveal = useHatchReveal();
+  const habitat = useRef<HTMLDivElement>(null);
+  const hatching = reveal.phase === "hatching";
+  useEffect(() => {
+    if (hatching) {
+      habitat.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+    }
+  }, [hatching]);
   const cocoonPiece = <DenCocoon stage={REVEAL_STAGE[reveal.phase]} onPlayed={reveal.played} />;
+  let familiar: ReactElement;
   if (own.pick !== null) {
-    return (
-      <DenRoom
-        room={HATCH_PREVIEW_ROOM}
-        asleep={false}
-        view="room"
-        fixed={{
-          cocoon: cocoonPiece,
-          familiar: <Sprite pack={denPetLook(own.pick, pack).pack} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${DRAW_PET_RESULT_LABEL}`} size="lg" />,
-        }}
-      />
-    );
+    familiar = <Sprite pack={denPetLook(own.pick, pack).pack} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${DRAW_PET_RESULT_LABEL}`} size="lg" />;
+  } else if (creature !== undefined) {
+    familiar = <Sprite pack={creature.sprite} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${creature.name}`} size="pixel" zoom={2} />;
+  } else {
+    return null;
   }
-  return creature === undefined ? null : (
-    <DenRoom
-      room={HATCH_PREVIEW_ROOM}
-      asleep={false}
-      view="room"
-      fixed={{
-        cocoon: cocoonPiece,
-        familiar: <Sprite pack={creature.sprite} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${creature.name}`} size="pixel" zoom={2} />,
-      }}
-    />
+  return (
+    <Stack ref={habitat} data-slot="hatch-habitat">
+      <DenRoom room={DEN_HATCH_ROOM} asleep={false} view="room" fixed={{ cocoon: cocoonPiece, familiar }} />
+    </Stack>
   );
 }
 
@@ -105,7 +103,7 @@ function DrawnPetItem({ pet, label, idPrefix }: { readonly pet: DrawnPet; readon
       idPrefix={`${idPrefix}-pet-own-${pet.sheetAssetId}`}
       label={label}
       shape="square"
-      art={<Sprite pack={denPetLook(pet, pack).pack} pose="idle" label={null} size="lg" />}
+      art={<Sprite pack={denPetLook(pet, pack).pack} pose="idle" label={null} size="fill" />}
     />
   );
 }

@@ -110,7 +110,7 @@ export function createDraftVerbs(ctx: BuddyContext): Pick<BuddyService, "writeDr
       for (const draft of stored) {
         const read = draftItem(draft, reach);
         if ("issues" in read) {
-          throw approvalRefused(`your buddy's draft no longer passes its check:\n${read.issues.join("\n")}`);
+          throw approvalRefused(`your familiar's draft no longer passes its check:\n${read.issues.join("\n")}`);
         }
         items.push(read.item);
       }

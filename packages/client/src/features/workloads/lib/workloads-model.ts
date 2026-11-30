@@ -69,7 +69,7 @@ export const WORKLOAD_KIND_LABELS: Record<WorkloadKind, string> = {
   "databank-ingest": "Databank ingest",
   "databank-reindex": "Databank reindex",
   "refine-score-sweep": "Score the library (Refinery)",
-  "buddy-build": "Buddy build",
+  "buddy-build": "Familiar build",
 };
 
 const RUNNABLE_KIND_OPTIONS: SelectItems = WORKLOAD_KINDS.filter((kind) => RUNNABLE_WORKLOAD_KINDS.includes(kind)).map((kind) => ({
@@ -147,7 +147,7 @@ export const WORKLOAD_STATUS_VOCABULARY: StatusVocabulary<WorkloadChipStatus> = 
 export const WORKLOAD_LANE_LABELS: Record<WorkloadLane, { readonly name: string; readonly purpose: string }> = {
   interactive: { name: "Interactive", purpose: "Jobs you're waiting on" },
   sweep: { name: "Sweeps", purpose: "Bulk maintenance" },
-  agent: { name: "Buddy", purpose: "Your buddy's builds" },
+  agent: { name: "Familiar", purpose: "Your familiar's builds" },
 };
 
 /** Split rows into their execution lanes, in tuple order, dropping lanes with no rows. A SINGLE non-empty

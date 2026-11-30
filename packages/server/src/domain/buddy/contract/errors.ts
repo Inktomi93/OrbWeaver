@@ -58,6 +58,13 @@ export const BUDDY_OP_CODES = {
   hatchNoDraft: "buddy_hatch_no_draft",
 } as const;
 
+/** What a refused door tells its user. Tests import these rather than spelling them. */
+export const BUDDY_MESSAGES = {
+  instanceOff: "the familiar is turned off on this server",
+  off: "your familiar is turned off; turn it on to use it",
+  building: "your familiar is already building; wait for that build to end or stop it first",
+} as const;
+
 /** The codes that mean no buddy acts for the user any more: the instance switch, a disabled account, no hatch, or the
  *  user's own off toggle. Work that runs without the user present stops quietly on these, because nobody is there to
  *  tell. */

@@ -23,7 +23,6 @@ import {
   DEN_FORK_ACTION,
   FORK_DIALOG_DESCRIPTION,
   FORK_DIALOG_TITLE,
-  FORK_EXAMPLE_NOTE,
   FORK_EXAMPLES_TAB,
   FORK_INSTALL_NOTE,
   FORK_INSTALLS_EMPTY,
@@ -40,7 +39,8 @@ interface ForkChoice {
   /** The picker's value: the kind and the identity the fork door takes, in one string. */
   readonly key: string;
   readonly name: string;
-  readonly note: string;
+  /** What tells this row from the others of its list; absent when every row is the same kind of thing. */
+  readonly note?: string;
   readonly source: ForkSource;
 }
 
@@ -103,7 +103,6 @@ function ForkSources({ picked, onPick }: { readonly picked: ForkChoice | null; r
   const exampleChoices: readonly ForkChoice[] = examples.map((example) => ({
     key: `showcase:${example.slug}`,
     name: example.name,
-    note: FORK_EXAMPLE_NOTE,
     source: { kind: "showcase", slug: example.slug },
   }));
   const installChoices: readonly ForkChoice[] = installs

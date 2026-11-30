@@ -34,7 +34,7 @@ import {
 } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import {
-  BUDDY_AVATAR_LABEL,
+  DEN_DEFAULT_PET_NAME,
   DEN_HATCH_ACTION,
   DEN_NO_SESSION_TITLE,
   DEN_SESSION_FIELD_NAME,
@@ -264,7 +264,10 @@ test("Fork a plugin from a shipped example forks the example's source, and a ses
 
   await page.getByRole("button", { name: DEN_FORK_ACTION, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: FORK_DIALOG_TITLE, exact: true });
-  await dialog.getByRole("radio", { name: example.name, exact: true }).click();
+  const shipped = dialog.getByRole("radio", { name: example.name, exact: true });
+  // Every example is source code, so no row says it again: a row's note is for what tells it from the others.
+  await expect(shipped).toHaveAccessibleDescription("");
+  await shipped.click();
   await dialog.getByRole("button", { name: FORK_SUBMIT, exact: true }).click();
 
   await expect(sessionPicker(page)).toHaveText(example.name);
@@ -412,7 +415,7 @@ test("a hatched familiar wears the familiar its owner draws, and the Den plays t
     throw new Error("the familiar does not wear the drawing");
   }
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toHaveCSS(
+  await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toHaveCSS(
     "background-image",
     new RegExp(blobUrl(await sheetHash(buddy.caller, pet.sheetAssetId)).replaceAll("/", "\\/")),
   );
@@ -487,11 +490,15 @@ test("Change your familiar saves a creature pick, and a drawing worn before it i
 
   await page.getByRole("button", { name: CHANGE_PET_ACTION, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: CHANGE_PET_ACTION, exact: true });
+  const save = dialog.getByRole("button", { name: CHANGE_PET_SUBMIT, exact: true });
+  // Nothing is picked that the familiar does not already wear, so there is nothing to save.
+  await expect(save).toBeDisabled();
   await dialog.getByRole("tab", { name: picked.category, exact: true }).click();
   await dialog.getByRole("radio", { name: picked.name, exact: true }).click();
   // Nothing changes until Save: the drawing is still what the familiar wears.
   expect((await buddy.caller.buddy.companion()).pet.pack).toBe(BUDDY_OWN_PET_PACK);
-  await dialog.getByRole("button", { name: CHANGE_PET_SUBMIT, exact: true }).click();
+  await expect(save).toBeEnabled();
+  await save.click();
 
   await expect(dialog).toHaveCount(0);
   expect((await buddy.caller.buddy.companion()).pet).toMatchObject({ pack: BUDDY_PET_DEFAULT.pack, creature: pickedId });
@@ -560,10 +567,14 @@ test("with no Image generation model the draw waits, says why, and opens Model r
   await mount<typeof DenStory>(STORY, { width: WIDTH });
 
   const dialog = await openDrawTab(page);
-  await dialog.getByRole("textbox", { name: DRAW_PET_FIELD, exact: true }).fill(DESCRIPTION);
+  const field = dialog.getByRole("textbox", { name: DRAW_PET_FIELD, exact: true });
+  await field.fill(DESCRIPTION);
   const draw = dialog.getByRole("button", { name: DRAW_PET_ACTION, exact: true });
   await expect(draw).toBeDisabled();
   await expect(draw).toHaveAccessibleDescription(DRAW_PET_NO_ROLE);
+  // The reason leads the form, so the user learns the draw cannot run before typing a description for it.
+  const [reasonBox, fieldBox] = await Promise.all([dialog.getByText(DRAW_PET_NO_ROLE, { exact: true }).boundingBox(), field.boundingBox()]);
+  expect(reasonBox?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(fieldBox?.y ?? Number.NEGATIVE_INFINITY);
   await dialog.getByRole("button", { name: DRAW_PET_OPEN_ROLES, exact: true }).click();
   await expect(page.locator('[data-slot="config-target-readout"]')).toHaveAttribute(
     "data-config-target",

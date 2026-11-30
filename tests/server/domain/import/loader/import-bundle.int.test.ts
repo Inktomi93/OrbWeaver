@@ -16,7 +16,7 @@ import { ASSET_LIST_LIMIT_MAX } from "@orb/contracts/assets";
 import { CHARACTER_HANDLE_WIRE_KEY, characterCardV3Schema, characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
 import { parseVariantMetadata } from "@orb/contracts/chat";
 import type { ImageryPurpose } from "@orb/contracts/imagery";
-import { IMAGERY_PURPOSES, portableImageryCallSchema } from "@orb/contracts/imagery";
+import { BUDDY_PET_SHEET_PURPOSE, portableImageryCallSchema } from "@orb/contracts/imagery";
 import { modelIdSchema } from "@orb/contracts/inference";
 import type { PortableImportOutcome, PortableKind } from "@orb/contracts/portability";
 import { exportCharacterPath, PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
@@ -746,7 +746,7 @@ test("a picture's purpose travels in the imagery export, so a restored drawing i
   const pictures: Uint8Array[] = [];
   await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR), providerFetch: imageProvider(IMAGE_MODEL, pictures) });
   pictures.push(makeAssetBytes(source.idSource.typeId(ID_PREFIX.asset)));
-  const purpose = IMAGERY_PURPOSES[0];
+  const purpose = BUDDY_PET_SHEET_PURPOSE;
   const generated = await generateOnePicture(source, purpose);
   const listed = async (root: ServerTestHarness): Promise<readonly AssetId[]> =>
     (await root.services.imagery.listGeneratedByPurpose({ ownerId: root.ownerId, purpose })).map((picture) => picture.assetId);

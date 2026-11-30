@@ -4,7 +4,7 @@
 // is the wire's coded refusal and never the table's raw CHECK error. The census reads every length CHECK from the real
 // drizzle schema; the writers of each are named here, because a production export only a test reads fails `pnpm knip:prod`.
 import { automationRuleEditableSchema, globalVariableKeySchema } from "@orb/contracts/automation";
-import { buddyHatchFormSchema, buddyHatchLockSchema } from "@orb/contracts/buddy";
+import { BUDDY_REACTION_LINE_MAX, buddyHatchFormSchema, buddyHatchLockSchema } from "@orb/contracts/buddy";
 import { pluginKvKeySchema, pluginKvValueSchema, pluginUiHostArgsSchemas } from "@orb/contracts/plugin";
 // biome-ignore lint/performance/noNamespaceImport: the census denominator is every schema export, including tables a named import would omit.
 import * as schema from "@orb/db/schema";
@@ -146,6 +146,10 @@ const WIRE_WRITERS: Writers = new Map([
 const REVIEWED_CHECKS: Reviewed = new Map([
   ["automation_rule_state_guidance_check", "no wire schema writes it: the rule-state persistence write slices guidance to ANALYSIS_GUIDANCE_MAX"],
   ["plugins_source_commit_check", "an exact commit-hash length inside a per-origin shape rule, not an upper bound"],
+  [
+    "buddy_reactions_line_check",
+    `a 1 to ${String(BUDDY_REACTION_LINE_MAX)} range, not one upper bound, and no wire schema writes it: a model line is cut to that length, a pool line is shorter, and a restored line passes the backup serde`,
+  ],
 ]);
 
 test("every length CHECK in the real schema is written through a contracts schema at least as strict", () => {

@@ -3,7 +3,7 @@
 // @subject packages/workbench/src/run.ts
 
 import { automationTriggerFor } from "@orb/contracts/automation";
-import { BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
+import { BUDDY_REFUSAL_SUBJECT, BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -68,5 +68,5 @@ test.for([
   const run = await buddyOf(root, [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "settings"]);
   const result = await run(`${writeFile(BUDDY_SETTINGS_PROPOSAL_PATH, settings(section, key, value))} && check`);
   expect(result.exitCode).not.toBe(0);
-  expect(result.stderr).toBe(`${BUDDY_SETTINGS_PROPOSAL_PATH}: the buddy may not propose ${section}.${key}\n`);
+  expect(result.stderr).toBe(`${BUDDY_SETTINGS_PROPOSAL_PATH}: ${BUDDY_REFUSAL_SUBJECT} may not propose ${section}.${key}\n`);
 });

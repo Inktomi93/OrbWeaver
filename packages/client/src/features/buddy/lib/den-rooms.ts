@@ -2,7 +2,8 @@
 // is never a component of its own.
 // - Surfaces paint theme roles through the scene's masks; props are kit illustrations, drawn as the kit drew them.
 // - The fixed slots (the familiar, its toy and food, the cocoon) stand at the same box in every room, and no prop in any
-//   room may share an art pixel with the familiar's box (`tests/client/features/buddy/lib/den-rooms.dom.test.ts`).
+//   room may share an art pixel with the familiar's box or the hatched Den's husk, nor in the hatch room with the cocoon's
+//   whole box, where the wrap falls (`tests/client/features/buddy/lib/den-rooms.dom.test.ts`).
 // - The room a familiar lives in is its user's pick, or its strongest stat's (`buddyDenRoomOf`), a host record.
 
 import type { BuddyStats } from "@orb/contracts/buddy";
@@ -11,7 +12,6 @@ import type { BuddyDenRoom, UserSettings } from "@orb/contracts/settings";
 import { BUDDY_DEN_ROOM_AUTO } from "@orb/contracts/settings";
 import type { CozyPixelIllustration } from "@orb/ui/cozy-pixel";
 import type { PixelSceneBox, PixelSceneDepth, PixelScenePaint, PixelSceneShape } from "@orb/ui/pixel-scene";
-import { pixelBoxesOverlap } from "@orb/ui/pixel-scene";
 
 /** The Den's stage, in art pixels. */
 export const DEN_STAGE = { w: 144, h: 112 } as const;
@@ -32,6 +32,9 @@ export interface DenFixedSlotPlace {
   readonly align: "start" | "center" | "end";
   readonly shiftX: number;
 }
+/** The room the sealed cocoon hangs in and hatches in. A familiar not yet hatched has no stats, so it is the room a tie
+ *  of stats gives; only this room draws the falling wrap, so only its furnishings keep clear of the cocoon's whole box. */
+export const DEN_HATCH_ROOM: BuddyDenRoom = "hearth";
 const STANDING = { rest: "bottom", align: "center", shiftX: 0 } as const;
 export const DEN_FIXED_SLOTS = {
   familiar: { depth: "floor", box: { x: 44, y: 28, w: 64, h: 82 }, ...STANDING },
@@ -54,9 +57,12 @@ export type DenRoomSlot =
       readonly shows?: "awake" | "asleep";
     };
 
+// A two-tone grid across a whole wall reads as an image editor's transparency checkerboard; those figures are for rugs.
+type DenWallShape = Exclude<PixelSceneShape, "check" | "gingham">;
+
 interface DenRoomPlan {
   /** The wallpaper's figure. */
-  readonly wall: PixelSceneShape;
+  readonly wall: DenWallShape;
   /** The rug's figure under the familiar. */
   readonly rug: PixelSceneShape;
   readonly slots: readonly DenRoomSlot[];
@@ -100,25 +106,25 @@ function shelfAt(plank: Omit<PixelSceneBox, "h">, art: readonly CozyPixelIllustr
 
 const ROOMS = {
   hearth: {
-    wall: "gingham",
-    rug: "quilt",
+    wall: "quilt",
+    rug: "gingham",
     slots: [
-      ...windowAt({ x: 4, y: 24, w: 32, h: 28 }),
-      prop("mid", { x: 18, y: 27, w: 16, h: 14 }, ["bird"], { shows: "awake" }),
-      prop("mid", { x: 4, y: 0, w: 104, h: 14 }, ["stringLights", "bunting"]),
+      ...windowAt({ x: 110, y: 16, w: 30, h: 22 }),
+      prop("mid", { x: 116, y: 20, w: 16, h: 14 }, ["bird"], { shows: "awake" }),
+      prop("mid", { x: 46, y: 0, w: 98, h: 14 }, ["stringLights", "bunting"]),
       ...shelfAt({ x: 108, y: 58, w: 36 }, ["teapot", "candle"]),
       prop("floor", { x: 1, y: 76, w: 18, h: 20 }, ["armchair"]),
-      prop("floor", { x: 124, y: 72, w: 20, h: 24 }, ["mugSteaming"]),
-      prop("fore", { x: 2, y: 52, w: 14, h: 26 }, ["fxFloatHeart"], { shows: "awake" }),
+      prop("floor", { x: 124, y: 68, w: 20, h: 24 }, ["mugSteaming"]),
+      prop("fore", { x: 26, y: 64, w: 14, h: 26 }, ["fxFloatHeart"], { shows: "awake" }),
     ],
   },
   library: {
     wall: "stripes",
     rug: "check",
     slots: [
-      ...shelfAt({ x: 1, y: 44, w: 38 }, ["bookStack", "candle"]),
-      ...shelfAt({ x: 1, y: 66, w: 38 }, ["booksRow"]),
-      ...windowAt({ x: 108, y: 34, w: 32, h: 28 }),
+      ...shelfAt({ x: 1, y: 70, w: 38 }, ["bookStack", "candle"]),
+      ...shelfAt({ x: 108, y: 62, w: 36 }, ["booksRow"]),
+      ...windowAt({ x: 108, y: 8, w: 32, h: 28 }),
       prop("mid", { x: 52, y: 0, w: 40, h: 18 }, ["lantern", "lantern"]),
       prop("floor", { x: 1, y: 76, w: 18, h: 20 }, ["tableLamp"]),
       prop("floor", { x: 126, y: 76, w: 18, h: 20 }, ["armchair"]),
@@ -128,8 +134,8 @@ const ROOMS = {
     wall: "stars",
     rug: "waves",
     slots: [
-      prop("mid", { x: 4, y: 0, w: 104, h: 14 }, ["buntingWarm", "buntingForest"]),
-      ...shelfAt({ x: 1, y: 50, w: 38 }, ["radio", "musicNote"]),
+      prop("mid", { x: 46, y: 0, w: 98, h: 14 }, ["buntingWarm", "buntingForest"]),
+      ...shelfAt({ x: 1, y: 70, w: 38 }, ["radio", "musicNote"]),
       ...shelfAt({ x: 108, y: 56, w: 36 }, ["trophy", "crown"]),
       prop("floor", { x: 1, y: 76, w: 18, h: 20 }, ["guitar"]),
       prop("fore", { x: 128, y: 62, w: 14, h: 26 }, ["fxFloatNote"], { shows: "awake" }),
@@ -139,10 +145,10 @@ const ROOMS = {
     wall: "leaves",
     rug: "flowers",
     slots: [
-      prop("mid", { x: 18, y: 0, w: 18, h: 22 }, ["vineHanging"]),
+      prop("mid", { x: 48, y: 0, w: 18, h: 22 }, ["vineHanging"]),
       prop("mid", { x: 86, y: 0, w: 18, h: 22 }, ["vineHanging"]),
-      ...windowAt({ x: 4, y: 26, w: 32, h: 28 }),
-      prop("mid", { x: 6, y: 29, w: 16, h: 12 }, ["butterfly"], { shows: "awake" }),
+      ...windowAt({ x: 110, y: 8, w: 30, h: 26 }),
+      prop("mid", { x: 116, y: 14, w: 14, h: 12 }, ["butterfly"], { shows: "awake" }),
       ...shelfAt({ x: 108, y: 56, w: 36 }, ["sprout", "cactus"]),
       prop("floor", { x: 1, y: 76, w: 18, h: 20 }, ["pottedPlant"]),
       prop("floor", { x: 126, y: 76, w: 18, h: 20 }, ["sunflower"]),
@@ -154,9 +160,9 @@ const ROOMS = {
     wall: "polka",
     rug: "paws",
     slots: [
-      prop("mid", { x: 4, y: 0, w: 104, h: 14 }, ["buntingWarm", "bunting"]),
-      prop("mid", { x: 8, y: 30, w: 24, h: 18 }, ["rainbow"]),
-      prop("mid", { x: 8, y: 52, w: 24, h: 20 }, ["teddy"]),
+      prop("mid", { x: 46, y: 0, w: 98, h: 14 }, ["buntingWarm", "bunting"]),
+      prop("mid", { x: 112, y: 16, w: 24, h: 18 }, ["rainbow"]),
+      prop("mid", { x: 20, y: 64, w: 24, h: 20 }, ["teddy"]),
       prop("mid", { x: 112, y: 38, w: 24, h: 20 }, ["frogFriend"]),
       prop("floor", { x: 1, y: 76, w: 18, h: 20 }, ["giftBox"]),
       prop("floor", { x: 126, y: 76, w: 18, h: 20 }, ["cupcake"]),
@@ -164,29 +170,29 @@ const ROOMS = {
     ],
   },
   studio: {
-    wall: "check",
+    wall: "waves",
     rug: "stripes",
     slots: [
       prop("mid", { x: 63, y: 4, w: 18, h: 18 }, ["wallClock"]),
-      ...shelfAt({ x: 1, y: 44, w: 38 }, ["palette", "paintBrush"]),
-      ...shelfAt({ x: 1, y: 66, w: 38 }, ["scissors", "threadSpool"]),
-      ...shelfAt({ x: 108, y: 56, w: 36 }, ["hourglass", "compass"]),
+      ...shelfAt({ x: 1, y: 70, w: 38 }, ["palette", "paintBrush"]),
+      ...shelfAt({ x: 108, y: 40, w: 36 }, ["scissors", "threadSpool"]),
+      ...shelfAt({ x: 108, y: 62, w: 36 }, ["hourglass", "compass"]),
       prop("floor", { x: 1, y: 76, w: 18, h: 20 }, ["knitting"]),
       prop("floor", { x: 126, y: 76, w: 18, h: 20 }, ["chest"]),
     ],
   },
 } as const satisfies Record<BuddyDenRoom, DenRoomPlan>;
 
-/** A room's slots back to front: its wall, floor and rug first, then its own furnishings. A furnishing that would share an
- *  art pixel with a `clear` box (a filled fixed slot, such as the cocoon's corner) steps aside. */
-export function denRoomSlots(room: BuddyDenRoom, clear: readonly PixelSceneBox[] = []): readonly DenRoomSlot[] {
+/** A room's slots back to front: its wall, floor and rug first, then its own furnishings, which each room authors clear of
+ *  the husk and of the fixed slots (`tests/client/features/buddy/lib/den-rooms.dom.test.ts`). */
+export function denRoomSlots(room: BuddyDenRoom): readonly DenRoomSlot[] {
   const plan: DenRoomPlan = ROOMS[room];
   return [
     surface("back", { x: 0, y: 0, w: DEN_STAGE.w, h: FLOOR_LINE }, { shape: plan.wall, ground: "muted", ink: "tone" }),
     surface("back", { x: 0, y: FLOOR_LINE, w: DEN_STAGE.w, h: PLANK }, { shape: "solid", ground: "accent" }),
     surface("back", { x: 0, y: FLOOR_LINE + PLANK, w: DEN_STAGE.w, h: DEN_STAGE.h - FLOOR_LINE - PLANK }, { shape: "solid", ground: "secondary" }),
-    surface("floor", { x: 32, y: 98, w: 88, h: 12 }, { shape: plan.rug, ground: "tone-tint", ink: "tone", weight: "strong" }),
-    ...plan.slots.filter((slot) => !clear.some((box) => pixelBoxesOverlap(slot.box, box))),
+    surface("floor", { x: 32, y: 98, w: 88, h: 12 }, { shape: plan.rug, ground: "accent", ink: "primary", weight: "strong" }),
+    ...plan.slots,
   ];
 }
 

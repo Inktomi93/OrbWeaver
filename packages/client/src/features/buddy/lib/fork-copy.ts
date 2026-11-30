@@ -13,7 +13,6 @@ export const FORK_SUBMIT = "Fork";
 export const DEN_FORK_FAILED = "Couldn't fork that plugin.";
 export const FORK_EXAMPLES_TAB = "Examples";
 export const FORK_INSTALLS_TAB = "Your plugins";
-export const FORK_EXAMPLE_NOTE = "Its source code";
 export const FORK_INSTALL_NOTE = "Its built files";
 export const FORK_NEEDS_SOURCE = "Pick a plugin to fork.";
 export const FORK_INSTALLS_EMPTY = "You have no plugins installed apart from the examples.";

@@ -26,18 +26,25 @@ const packDocument = z
   .parse(JSON.parse(readFileSync(new URL("pets/cozy-pixel-animals/animals.json", PUBLIC_DIR), "utf8")));
 const ROW_TABLE = packDocument.sheet_rows;
 
-// The owner's pose table: each pose plays one animation, facing down. Death and Attack are never shown.
+// The owner's pose table: each pose plays one animation and facing. Death and Attack are never shown.
 const POSE_ANIMATION = {
-  idle: "Idle",
-  working: "Walk",
-  thinking: "Sit",
-  cheering: "Happy",
-  proud: "Happy",
-  hurt: "Hurt",
-  sulking: "Angry",
-  sleeping: "Sleep",
-} as const satisfies Record<BuddyPose, string>;
-const FACING = "Down";
+  idle: ["Idle", "Down"],
+  working: ["Walk", "Down"],
+  thinking: ["Sit", "Down"],
+  cheering: ["Happy", "Down"],
+  proud: ["Happy", "Down"],
+  hurt: ["Hurt", "Down"],
+  sulking: ["Angry", "Down"],
+  sleeping: ["Sleep", "Down"],
+  eating: ["Eat", "Down"],
+  running: ["Run", "Down"],
+  "walking-left": ["Walk", "Left"],
+  "walking-right": ["Walk", "Right"],
+  "running-left": ["Run", "Left"],
+  "running-right": ["Run", "Right"],
+  "sitting-left": ["Sit", "Left"],
+  "sitting-right": ["Sit", "Right"],
+} as const satisfies Record<BuddyPose, readonly [string, string]>;
 
 const IHDR_WIDTH_OFFSET = 16;
 const IHDR_HEIGHT_OFFSET = 20;
@@ -63,7 +70,7 @@ function poseProblems(sprite: SpritePack<BuddyPose>, sheet: Size, frame: number)
     const entry = ROW_TABLE[row];
     if (entry === undefined) {
       problems.push(`${pose}: row ${String(row)} is not in the pack's row table`);
-    } else if (entry.animation !== POSE_ANIMATION[pose] || entry.direction !== FACING) {
+    } else if (entry.animation !== POSE_ANIMATION[pose][0] || entry.direction !== POSE_ANIMATION[pose][1]) {
       problems.push(`${pose}: row ${String(row)} is ${entry.animation} facing ${entry.direction}`);
     } else if (entry.frames !== frames) {
       problems.push(`${pose}: plays ${String(frames)} frames, the pack's row has ${String(entry.frames)}`);

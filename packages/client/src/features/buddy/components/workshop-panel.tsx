@@ -1,5 +1,6 @@
-// The Workshop: one session's workspace limit against what its model calls spent, the latest build's spend and each
-// step's share in the build log, the workspace's files, and the approval screen as the last step. A build that stopped at
+// The Workshop: the approval screen first while a change waits on it, then one session's workspace limit against what
+// its model calls spent, the latest build's spend and each step's share in a build log held to a scroll height, and the
+// workspace's files; with nothing waiting, the approval says so last. A build that stopped at
 // the limit continues when the user raises it (`buddy.setLimit` resumes it); one that stopped at the step limit offers
 // Continue. Money shows only where the connection has a cost: the server sends `null` for it on a connection with none.
 
@@ -21,7 +22,7 @@ import { Table } from "@orb/ui/table";
 import { Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement, ReactNode, SubmitEvent } from "react";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { DestructiveAction, MutedLine, QueryBoundary } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
@@ -30,6 +31,7 @@ import { useMobileViewport } from "#state";
 import type { BuildProgress } from "../hooks/use-buddy-build-stream.ts";
 import { useSendToBuddy, useSetBuddyLimit, useStopBuddyBuild } from "../hooks/use-buddy-mutations.ts";
 import {
+  DEN_BUILD_FAILED_LINE,
   WORKSHOP_APPROVAL_EMPTY,
   WORKSHOP_APPROVAL_HEADING,
   WORKSHOP_BUDGET_HEADING,
@@ -61,6 +63,7 @@ import {
   WORKSHOP_TEST_WORKERS_LABEL,
   WORKSHOP_UNREACHABLE_LINE,
   workshopBuildSpendLine,
+  workshopLimitEstimateLine,
   workshopMoneyLine,
   workshopRunLimitsLine,
   workshopTokensReadout,
@@ -86,7 +89,7 @@ function BuildLog({ sessionId, turns }: { readonly sessionId: BuddyBranchId; rea
   const trpc = useTRPC();
   const { data: transcript } = useSuspenseQuery(trpc.buddy.transcript.queryOptions({ sessionId }));
   const lines = workshopLines(transcript, turns);
-  return lines.length === 0 ? <MutedLine>{WORKSHOP_LOG_EMPTY}</MutedLine> : <LogViewer lines={lines} what={WORKSHOP_LOG_NAME} />;
+  return lines.length === 0 ? <MutedLine>{WORKSHOP_LOG_EMPTY}</MutedLine> : <LogViewer lines={lines} what={WORKSHOP_LOG_NAME} maxHeight="scrollMd" />;
 }
 
 const FILE_COLUMNS: readonly TableColumn<WorkspaceFile>[] = [
@@ -316,25 +319,54 @@ export interface WorkshopPanelProps {
   readonly progress: BuildProgress | null;
   /** The session's approval screen, when a proposal waits on it; the plugin feature owns it (`makeDenSection`). */
   readonly approval: ReactNode | null;
+  /** Review opened the Workshop on this approval: it comes into view and takes focus once, then says so through `onReviewed`. */
+  readonly reviewing: boolean;
+  readonly onReviewed: () => void;
 }
 
-// The workspace's spend and its limit, with the build's stop at it said when it happens.
+// The approval screen's section. Review lands on it scrolled to the top of the view and focused, so the decision is
+// what the user sees and what a screen reader reads first.
+function WorkshopApproval({ approval, reviewing, onReviewed }: Pick<WorkshopPanelProps, "approval" | "reviewing" | "onReviewed">): ReactElement {
+  const ref = useRef<HTMLElement>(null);
+  const reviewed = useEffectEvent(onReviewed);
+  useEffect(() => {
+    const section = ref.current;
+    if (!reviewing || section === null) {
+      return;
+    }
+    // A jump, not a glide: the view under it is still swapping in, and a smooth scroll in flight loses its target.
+    section.scrollIntoView({ block: "start" });
+    section.focus({ preventScroll: true });
+    reviewed();
+  }, [reviewing]);
+  return (
+    <Section ref={ref} tabIndex={-1} level={2} kicker={WORKSHOP_APPROVAL_HEADING} data-slot="workshop-approval">
+      {approval ?? <MutedLine>{WORKSHOP_APPROVAL_EMPTY}</MutedLine>}
+    </Section>
+  );
+}
+
+// The workspace's spend and its limit, with the build's stop at it said when it happens, and the estimate it stopped on
+// when it stopped inside a step: the spend beside it is reported usage, which may still sit under the limit.
 function WorkshopBudget({
   sessionId,
   workspace,
   state,
+  build,
 }: {
   readonly sessionId: BuddyBranchId;
   readonly workspace: WorkspaceBudget;
   readonly state: BuildState;
+  readonly build: BuddyBuildRow | null;
 }): ReactElement {
+  const limitEstimate = build?.result?.limitEstimate ?? null;
   return (
     <Section level={2} kicker={WORKSHOP_BUDGET_HEADING}>
       <Stack gap="field">
         <WorkspaceSpend workspace={workspace} />
         {state === "capped" ? (
           <Text voice="gloss" tone="warning" role="status">
-            {WORKSHOP_CAPPED_LINE}
+            {limitEstimate === null ? WORKSHOP_CAPPED_LINE : `${WORKSHOP_CAPPED_LINE} ${workshopLimitEstimateLine(limitEstimate)}`}
           </Text>
         ) : null}
         <LimitEditor
@@ -349,30 +381,44 @@ function WorkshopBudget({
   );
 }
 
-export function WorkshopPanel({ sessionId, build, state, progress, approval }: WorkshopPanelProps): ReactElement {
+export function WorkshopPanel({ sessionId, build, state, progress, approval, reviewing, onReviewed }: WorkshopPanelProps): ReactElement {
   const trpc = useTRPC();
   const { data: budget } = useSuspenseQuery(trpc.buddy.budget.queryOptions({ sessionId }));
   const buildSpend = budget.build?.spend ?? null;
   const loader = BUILD_LOADER[state];
   // A phone reads the build first: its log and files, then the budget below them.
   const phone = useMobileViewport();
+  // A waiting change is the one decision the Workshop asks for, so it leads; with none, the empty line closes the view.
+  const waiting = approval !== null;
   return (
     <Card frame="panel" data-slot="workshop">
       <Stack gap="section">
+        {waiting ? <WorkshopApproval approval={approval} reviewing={reviewing} onReviewed={onReviewed} /> : null}
         {loader === null ? null : <WebSpinner skin={loader.skin} label={loader.label} />}
-        {phone || budget.workspace === null ? null : <WorkshopBudget sessionId={sessionId} workspace={budget.workspace} state={state} />}
-        {buildSpend === null ? null : (
-          <Text voice="gloss" ink="muted">
-            {workshopBuildSpendLine(progress?.spent ?? buildSpend.tokens, buildSpend.costUsd)}
-          </Text>
-        )}
-        {state === "provider-failed" ? (
-          <Text voice="gloss" tone="warning" role="status">
-            {WORKSHOP_UNREACHABLE_LINE}
-          </Text>
-        ) : null}
-        {build === null ? null : <BuildControls build={build} state={state} />}
-        <BuildLog sessionId={sessionId} turns={budget.build?.turns ?? []} />
+        {phone || budget.workspace === null ? null : <WorkshopBudget sessionId={sessionId} workspace={budget.workspace} state={state} build={build} />}
+        {/* The build's own section, so its spend, its controls and the log (or the line saying none has run) sit
+            under their heading rather than trailing the limit above. */}
+        <Section level={2} kicker={WORKSHOP_LOG_NAME} data-slot="workshop-build">
+          <Stack gap="field">
+            {buildSpend === null ? null : (
+              <Text voice="gloss" ink="muted">
+                {workshopBuildSpendLine(progress?.spent ?? buildSpend.tokens, buildSpend.costUsd)}
+              </Text>
+            )}
+            {state === "provider-failed" ? (
+              <Text voice="gloss" tone="warning" role="status">
+                {WORKSHOP_UNREACHABLE_LINE}
+              </Text>
+            ) : null}
+            {state === "failed" ? (
+              <Text voice="gloss" tone="destructive" role="status">
+                {build?.error ?? DEN_BUILD_FAILED_LINE}
+              </Text>
+            ) : null}
+            {build === null ? null : <BuildControls build={build} state={state} />}
+            <BuildLog sessionId={sessionId} turns={budget.build?.turns ?? []} />
+          </Stack>
+        </Section>
         <Section level={2} kicker={WORKSHOP_FILES_HEADING}>
           <QueryBoundary
             resetKeys={[sessionId]}
@@ -382,7 +428,7 @@ export function WorkshopPanel({ sessionId, build, state, progress, approval }: W
             <WorkspaceFiles sessionId={sessionId} />
           </QueryBoundary>
         </Section>
-        {phone && budget.workspace !== null ? <WorkshopBudget sessionId={sessionId} workspace={budget.workspace} state={state} /> : null}
+        {phone && budget.workspace !== null ? <WorkshopBudget sessionId={sessionId} workspace={budget.workspace} state={state} build={build} /> : null}
         <Section level={2} kicker={WORKSHOP_TEST_RUNS_HEADING}>
           <QueryBoundary
             resetKeys={[]}
@@ -392,9 +438,7 @@ export function WorkshopPanel({ sessionId, build, state, progress, approval }: W
             <TestRunBudgets />
           </QueryBoundary>
         </Section>
-        <Section level={2} kicker={WORKSHOP_APPROVAL_HEADING}>
-          {approval ?? <MutedLine>{WORKSHOP_APPROVAL_EMPTY}</MutedLine>}
-        </Section>
+        {waiting ? null : <WorkshopApproval approval={null} reviewing={false} onReviewed={onReviewed} />}
         <DenDrafts />
       </Stack>
     </Card>

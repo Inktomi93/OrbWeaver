@@ -11,7 +11,7 @@
 
 import { createHash } from "node:crypto";
 import { automationTriggerFor } from "@orb/contracts/automation";
-import { BUDDY_PLUGIN_ITEM, BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
+import { BUDDY_PLUGIN_ITEM, BUDDY_REFUSAL_SUBJECT, BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
@@ -155,7 +155,11 @@ test.for([
   const before = (await buddy.caller.settings.getUserSettings()).config;
 
   const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
-  expect(screen).toMatchObject({ proposals: [], pin: { items: [] }, issues: [`${BUDDY_SETTINGS_PROPOSAL_PATH}: the buddy may not propose ${section}.${key}`] });
+  expect(screen).toMatchObject({
+    proposals: [],
+    pin: { items: [] },
+    issues: [`${BUDDY_SETTINGS_PROPOSAL_PATH}: ${BUDDY_REFUSAL_SUBJECT} may not propose ${section}.${key}`],
+  });
 
   const forged = { ...screen.pin, items: [{ path: BUDDY_SETTINGS_PROPOSAL_PATH, digest: digestOf(file) }] };
   await expect(
@@ -197,7 +201,7 @@ test("a chat-area draft the schema refuses is never stored; an admitted one is a
 
   expect(await draftOf(settings("chat", "runCardScripts", true))).toEqual({
     kind: "refused",
-    issues: ["draft: the buddy may not propose chat.runCardScripts"],
+    issues: [`draft: ${BUDDY_REFUSAL_SUBJECT} may not propose chat.runCardScripts`],
   });
   expect(await buddy.caller.buddy.reviewDrafts()).toEqual({ drafts: [], issues: [] });
 

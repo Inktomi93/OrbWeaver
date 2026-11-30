@@ -1,6 +1,6 @@
 // The words of the Den and the Workshop (D362, D364), in a module with only type imports so a spec reads the same names it renders.
 
-import type { BuddyMemoryKind } from "@orb/contracts/buddy";
+import type { BuddyFood, BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import type { BuddyDenRoom } from "@orb/contracts/settings";
 
@@ -8,66 +8,65 @@ export const DEN_SECTION_LABEL = "Den";
 /** The Den rail entry's name for each thing the buddy can be doing. Each starts with the label, which is the visible text on a phone. */
 export const DEN_RAIL_NAMES = {
   idle: DEN_SECTION_LABEL,
-  working: `${DEN_SECTION_LABEL}: buddy working`,
-  asking: `${DEN_SECTION_LABEL}: buddy has a question`,
-  asleep: `${DEN_SECTION_LABEL}: buddy asleep`,
+  working: `${DEN_SECTION_LABEL}: familiar working`,
+  asking: `${DEN_SECTION_LABEL}: familiar has a question`,
+  asleep: `${DEN_SECTION_LABEL}: familiar asleep`,
 } as const;
 
 export const DEN_PLACEHOLDER_TITLE = "Den";
-export const DEN_PLACEHOLDER_DESCRIPTION = "Your buddy's corner: its console, what it is building, and what waits for your approval.";
+export const DEN_PLACEHOLDER_DESCRIPTION = "Your familiar's corner: its console, what it is building, and what waits for your approval.";
 
 // Before the hatch: the Den shows only this offer, and nothing of the buddy exists yet.
-export const DEN_HATCH_TITLE = "A buddy that builds plugins for you";
+export const DEN_HATCH_TITLE = "A familiar that builds plugins for you";
 /** Why Hatch waits: a buddy is born with a model that makes tool calls. */
 export const DEN_HATCH_NEEDS_MODEL = "Your cocoon needs a model that makes tool calls before it can hatch.";
 export const HATCH_MODEL_LABEL = "Model";
 export const HATCH_MODEL_UNSET = "Pick a connection";
 /** What a refused pick names as the work the connection cannot take on. */
-export const HATCH_MODEL_SUBJECT = "your buddy's work";
+export const HATCH_MODEL_SUBJECT = "your familiar's work";
 export const HATCH_MODEL_NONE = "None of your connections has a model that makes tool calls. Add one, then pick it here.";
 export const HATCH_ADD_CONNECTION = "Add a connection";
-export const HATCH_SOUL_LABEL = "Let your buddy write its own personality";
+export const HATCH_SOUL_LABEL = "Let your familiar write its own personality";
 export const HATCH_SOUL_DESCRIPTION =
-  "One model call on the model you pick, at the hatch only. Turned off, your buddy gets a personality from its temperament and no model is called.";
+  "One model call on the model you pick, at the hatch only. Turned off, your familiar gets a personality from its temperament and no model is called.";
 export const DEN_HATCH_DESCRIPTION =
-  "Your buddy is a small companion that writes sandboxed plugins on the model you assign it. It proposes every change and installs nothing until you approve it. Nothing of it exists until you hatch it, and only you can see it.";
-export const DEN_HATCH_ACTION = "Hatch your buddy";
-export const DEN_HATCH_FAILED = "Couldn't hatch your buddy.";
+  "Your familiar is a small companion that writes sandboxed plugins on the model you assign it. It proposes every change and installs nothing until you approve it. Nothing of it exists until you hatch it, and only you can see it.";
+export const DEN_HATCH_ACTION = "Hatch your familiar";
+export const DEN_HATCH_FAILED = "Couldn't hatch your familiar.";
 
 // The hatch prompt: the one thing of the buddy a user sees unasked (D362). Its title and body are the catalog's `buddy.meet` row.
-export const HATCH_PROMPT_LEAD = "Once hatched, your buddy";
-export const HATCH_PROMPT_HATCH = "Hatch my buddy";
+export const HATCH_PROMPT_LEAD = "Once hatched, your familiar";
+export const HATCH_PROMPT_HATCH = "Hatch my familiar";
 export const HATCH_PROMPT_NOT_NOW = "Not now";
 export const HATCH_PROMPT_NEVER = "Don't ask again";
-export const BUDDY_SETTINGS_SAVE_FAILED = "Couldn't save your buddy settings.";
+export const BUDDY_SETTINGS_SAVE_FAILED = "Couldn't save your familiar settings.";
 
 export const DEN_LOG_NAME = "Den log";
 export const WORKSHOP_LOG_NAME = "Build log";
 export const DEN_VIEW_TABS_NAME = "Den views";
 export const DEN_VIEW_LABEL = { den: "Den", workshop: "Workshop", settings: "Settings", chat: "Chat" } as const;
 
-export const BUDDY_NAME = "buddy";
+export const BUDDY_NAME = "familiar";
 export const BUDDY_YOU = "you";
 export const BUDDY_HOST = "orbweaver";
-export const BUDDY_AVATAR_LABEL = "Your buddy";
 
 export const DEN_SESSION_FIELD_NAME = "Session";
 export const DEN_NO_SESSION_TITLE = "No session yet";
-export const DEN_NO_SESSION_DESCRIPTION = "A session is one workspace your buddy builds in. Start one, then tell your buddy what you want.";
+export const DEN_NO_SESSION_DESCRIPTION = "A session is one workspace your familiar builds in. Start one, then tell your familiar what you want.";
 export const DEN_NEW_SESSION_ACTION = "Start a session";
 export const DEN_NEW_SESSION_FAILED = "Couldn't start a session.";
-export const DEN_LOG_EMPTY = "Nothing yet. Tell your buddy what to build.";
+export const DEN_LOG_EMPTY = "Nothing yet. Tell your familiar what to build.";
 
 /** The name of a session the Den starts, numbered after the ones that exist. */
 export function newSessionName(existing: number): string {
   return `Session ${String(existing + 1)}`;
 }
 
-export const DEN_PROMPT_NAME = "Message your buddy";
+export const DEN_PROMPT_NAME = "Message your familiar";
 export const DEN_PROMPT_PLACEHOLDER = "Ask for a plugin, or type /help";
-export const DEN_SEND_NAME = "Send to your buddy";
-export const DEN_SEND_FAILED = "Couldn't send that to your buddy.";
-export const DEN_BUSY_NOTE = "Your buddy is working. You can send once this build ends.";
+export const DEN_SEND_NAME = "Send to your familiar";
+export const DEN_SEND_FAILED = "Couldn't send that to your familiar.";
+export const DEN_BUSY_NOTE = "Your familiar is working. You can send once this build ends.";
 
 /** The answer choices under the buddy's open question: the group's name, and each button's name, which says which one the buddy recommends. */
 export const DEN_CHOICES_NAME = "Answer choices";
@@ -81,6 +80,12 @@ export const DEN_CHAT_PROMPT_PLACEHOLDER = "Ask about a setting, or ask for a ch
 export const DEN_CHAT_SEND_NAME = "Send to your familiar in chat";
 export const DEN_CHAT_NOTE = "Chat has no workspace: your familiar builds nothing here, and nothing it drafts changes anything until you apply it.";
 export const DEN_CHAT_DRAFTS_HEADING = "Drafts waiting for you";
+/** The cards for the places in Settings your familiar pointed you at. */
+export const DEN_CHAT_LINKS_HEADING = "Where to find it";
+export const DEN_CHAT_LINK_OPEN = "Open";
+export function denOpenSettingName(label: string): string {
+  return `Open ${label}`;
+}
 export const DEN_CHAT_DRAFTS_ISSUES_HEADING = "What it could not include";
 /** What the drafts read names when they cannot load. */
 export const DEN_DRAFTS_NAME = "the changes your familiar drafted";
@@ -116,11 +121,19 @@ export const DEN_COMPACT_FAILED = "Couldn't compact this session.";
 export const DEN_COMPACTION_SOURCE = "compaction";
 /** The source a check run's console line names. */
 export const DEN_CHECK_SOURCE = "check";
+/** The build log's lines for what a bash call printed, named by the stream. */
+export const DEN_STDOUT_SOURCE = "stdout";
+export const DEN_STDERR_SOURCE = "stderr";
+export function denBashExitLine(exitCode: number): string {
+  return `Exit ${String(exitCode)}.`;
+}
 export const DEN_CHECK_PASSED_LINE = "Checks passed.";
 export function denCheckFailedLine(exitCode: number): string {
   return `Checks failed (exit ${String(exitCode)}).`;
 }
 export const DEN_FAILED_CHECKS_LINE = "The checks kept failing, so your Familiar stopped. Their last output:";
+/** What a build that broke says before the reason the server gave it. */
+export const DEN_BUILD_FAILED_LINE = "This build failed.";
 /** The console's action on a build stopped at the workspace limit: the Workshop holds the limit. */
 export const DEN_RAISE_LIMIT_ACTION = "Raise the limit";
 
@@ -131,10 +144,14 @@ export function denContextReadout(fill: number | null, size: number): string {
 }
 
 export const DEN_INBOX_HEADING = "Inbox";
-export const DEN_INBOX_EMPTY = "Nothing is waiting. When your buddy builds a plugin change, it shows up here with its evidence.";
+export const DEN_INBOX_EMPTY = "Nothing is waiting. When your familiar builds a plugin change, it shows up here with its evidence.";
 export const DEN_INBOX_KIND_PLUGIN = "Plugin";
 export const DEN_INBOX_KIND_ITEMS = "Rules and settings";
 export const DEN_INBOX_ROUTE = "Review opens the approval screen. Only you can approve it, and it installs switched off.";
+/** The inbox card's title: the plugin and version the bundle names, and what approving does to the user's plugins. */
+export function denProposalTitle(name: string, version: string, installedVersion: string | null): string {
+  return installedVersion === null ? `${name} ${version}, a new plugin` : `${name} ${version}, an update from ${installedVersion}`;
+}
 export const DEN_INBOX_REVIEW = "Review";
 
 /** The inbox summary: how many proposals wait. */
@@ -170,7 +187,7 @@ export function denReviewProposalName(title: string): string {
 }
 
 export const WORKSHOP_FILES_HEADING = "Workspace";
-export const WORKSHOP_FILES_EMPTY = "This session's workspace has no files yet. They show here as your buddy writes them.";
+export const WORKSHOP_FILES_EMPTY = "This session's workspace has no files yet. They show here as your familiar writes them.";
 export const WORKSHOP_FILES_NAME = "Workspace files";
 export const WORKSHOP_FILE_COLUMN = "File";
 export const WORKSHOP_SIZE_COLUMN = "Size";
@@ -182,15 +199,20 @@ export const WORKSHOP_STOP_FAILED = "Couldn't stop the build.";
 export const WORKSHOP_STOP_CONFIRM_TITLE = "Stop this build?";
 export const WORKSHOP_STOP_CONFIRM_LABEL = "Stop build";
 export const WORKSHOP_STOP_CONFIRM_DESCRIPTION =
-  "Your buddy stops after the step it is on. What it already wrote stays in this session, and a new message starts the next build.";
+  "Your familiar stops after the step it is on. What it already wrote stays in this session, and a new message starts the next build.";
 export const WORKSHOP_CONTINUE_NAME = "Continue the build";
 
 // The workspace limit: every model call in the session counts against it (builds, message turns, compaction).
 export const WORKSHOP_BUDGET_HEADING = "Workspace limit";
 export const WORKSHOP_BUDGET_TOKENS_LABEL = "Tokens spent in this workspace";
 export const WORKSHOP_BUDGET_NOTE =
-  "Every model call in this workspace counts: builds, messages and compaction. At the limit your buddy stops and waits until you raise it.";
+  "Every model call in this workspace counts: builds, messages and compaction. At the limit your familiar stops and waits until you raise it.";
 export const WORKSHOP_CAPPED_LINE = "This build stopped at the workspace limit. Raise the limit to continue it.";
+/** A limit stop inside a step weighs the step's estimated sends, because some connections report usage only when a
+ *  step ends; the spend shown beside it is the reported usage, which may still sit under the limit. */
+export function workshopLimitEstimateLine(tokens: number): string {
+  return `It stopped on an estimate: this step would have sent about ${tokens.toLocaleString()} tokens.`;
+}
 export const WORKSHOP_UNREACHABLE_LINE = "Your familiar couldn't reach its model. Check the connection, then continue.";
 export const WORKSHOP_LIMIT_TOKENS_NAME = "Token limit";
 export const WORKSHOP_LIMIT_USD_NAME = "Money limit in US dollars";
@@ -266,7 +288,7 @@ export const BUILD_STATE_WORDS = {
 } as const;
 
 // The Workshop's loader, named for what the wait is; the perch's status chip already says the state's word.
-export const WORKSHOP_BUILDING_LINE = "Your buddy is working on this build";
+export const WORKSHOP_BUILDING_LINE = "Your familiar is working on this build";
 export const WORKSHOP_QUEUED_LINE = "This build waits for a free worker";
 
 /** The sleep row's switch; off is "never", where only the server's inactivity ceiling puts the buddy to sleep. */
@@ -276,6 +298,8 @@ export const DEN_SLEEPS_ON_ITS_OWN = "Sleeps on its own when idle";
 export const BUDDY_ON_LABEL = "Your familiar is on";
 export const BUDDY_ON_DESCRIPTION =
   "Turned off, your familiar does nothing: no builds, no chat and no memory. Its sessions, memories and permissions are kept, and it picks up again when you turn it back on.";
+/** The switch's name in the off state, where it is the one thing to do: named for its action, not the state it is in. */
+export const BUDDY_TURN_ON_LABEL = "Turn your familiar on";
 export const BUDDY_ON_FAILED = "Couldn't change your familiar's switch.";
 export const BUDDY_OFF_TITLE = "Your familiar is turned off";
 export const BUDDY_OFF_DESCRIPTION = "Its sessions, memories and permissions are kept. Turn it on to use it again.";
@@ -398,7 +422,8 @@ export const HATCH_TEMPERAMENT_WORDS = {
 } as const;
 
 // The habitat: the pet's name plate, its line, its mood and its bond.
-export const DEN_DEFAULT_PET_NAME = "Buddy";
+// The name plate and the avatar's alt text for a familiar hatched without a name; a pet name, never the word for what it is.
+export const DEN_DEFAULT_PET_NAME = "Pip";
 export const DEN_MOOD_LINE = {
   content: "All cozy here. What shall we build?",
   working: "Busy building. I'll tell you when it's done.",
@@ -426,20 +451,30 @@ export const DEN_BOND_TIER_WORDS = { stranger: "Stranger", acquaintance: "Acquai
 export const DEN_STATS_NAME = "Stats";
 export const DEN_STAT_WORDS = { lore: "Lore", wit: "Wit", warmth: "Warmth", mischief: "Mischief", focus: "Focus" } as const;
 export const DEN_FEED_ACTION = "Give a treat";
-export const DEN_FEED_FAILED = "Couldn't give your buddy a treat.";
+export const DEN_FEED_FAILED = "Couldn't give your familiar a treat.";
+/** The treat menu's word for each food. */
+export const DEN_FOOD_LABEL = { cupcake: "Cupcake", mushrooms: "Mushrooms", tea: "Tea" } as const satisfies Record<BuddyFood, string>;
+export const DEN_PLAY_ACTION = "Play";
+export const DEN_PLAY_FAILED = "Couldn't play with your familiar.";
+/** The care row's mute: pressed, the familiar says no reaction lines, the same as the Reactions switch off. */
+export const DEN_MUTE_ACTION = "Mute";
+export const DEN_MUTE_FAILED = "Couldn't change whether your familiar speaks.";
 
 /** The bond's tier and its experience toward the next tier, or the whole experience at the last one. */
 export function denBondReadout(tier: string, xp: number, nextTierXp: number | null): string {
   return nextTierXp === null ? `${tier} · ${String(xp)} XP` : `${tier} · ${String(xp)} of ${String(nextTierXp)} XP`;
 }
 
-/** What happened while the user was away, said by the buddy; empty when nothing did. */
-export function denGreetingLine(ended: number, waiting: number): string {
+/** What the familiar says on a visit: after a return past the idle timer the welcome and its `story`, then what happened
+ *  while the user was away; empty when there is neither. */
+export function denGreetingLine(ended: number, waiting: number, story: string | null): string {
   const parts = [
     ...(ended === 0 ? [] : [`${String(ended)} ${ended === 1 ? "build" : "builds"} finished while you were away`]),
     ...(waiting === 0 ? [] : [`${String(waiting)} ${waiting === 1 ? "change waits" : "changes wait"} in your inbox`]),
   ];
-  return parts.length === 0 ? "" : `Welcome back. ${parts.join(", and ")}.`;
+  const news = parts.length === 0 ? [] : [`${parts.join(", and ")}.`];
+  const said = story === null ? news : ["Welcome back.", story, ...news];
+  return said.join(" ");
 }
 
 /** Each Den room's name, shown in the familiar's settings. */

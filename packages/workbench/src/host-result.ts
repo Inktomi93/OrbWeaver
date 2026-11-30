@@ -3,7 +3,6 @@
 // never a value the request carried, so no path or secret the script wrote is echoed back. The line itself and the
 // malformed parts live in `refusal-line.ts`, which the bash child loads too.
 
-import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import type { AgentAction, AgentRefusal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import type { WorkbenchAnswer } from "./contract/index.ts";
@@ -20,9 +19,11 @@ export type HostRefusal =
   | { readonly cause: "host-fault" }
   | { readonly cause: "malformed"; readonly part: MalformedPart };
 
-// What the model does next: only a grant is the user's to give, and a switch that is off is no step of the model's.
+// What the model does next: only a grant is the user's to give, and a switch that is off is no step of the model's. The
+// user gives a grant in the Den's Settings, never by a reply to a question, so the model names the missing grant and
+// stops; asking would leave it refused again after the answer.
 const AGENT_NEXT: Record<AgentRefusal, string> = {
-  "not-granted": `ask your user for it with ${BUDDY_ASK_TOOL}`,
+  "not-granted": "stop and tell your user which grant is missing; they give it in the Den's Settings, and a reply to a question does not give it",
   "instance-off": "stop and tell your user",
   "owner-disabled": "stop and tell your user",
   "agent-disabled": "stop and tell your user",

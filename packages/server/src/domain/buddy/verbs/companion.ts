@@ -1,17 +1,18 @@
-// verbs: companion, greet and feed — the companion its user sees (D366), and the host events it grows by.
+// verbs: companion, greet, feed and play — the companion its user sees (D366), and the host events it grows by.
 //
-// Every event comes from a host record: a chat turn, a feed, a build's start and end, an install, a kept memory. None
-// reads model text. Each event's mood, stat and experience are `BUDDY_EVENT_DEFS`; the hold and decay are worked out
-// when the event lands and when the companion is read.
+// Every event comes from a host record: a chat turn, a feed, a play, a build's start and end, an install, a kept memory.
+// None reads model text. Each event's mood, stat and experience are `BUDDY_EVENT_DEFS`; the hold and decay are worked
+// out when the event lands and when the companion is read. Care is flavour only (owner ruling): it never unlocks a
+// capability, and an absence is never a penalty; a long one tells a warm story and lets the mood settle, nothing more.
 
 import type { BuddyCompanionView, BuddyGreeting, BuddyLimitStop } from "@orb/contracts/buddy";
-import { BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_DEFS, BUDDY_PET_DEFAULT } from "@orb/contracts/buddy";
+import { BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_DEFS, BUDDY_PET_DEFAULT, buddyFavouriteFood } from "@orb/contracts/buddy";
 import type { UserId } from "@orb/kit/ids";
 import type { ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService, RecordHostEvent } from "../contract/service.ts";
 import { holdsOpenBuild, selectBuildsEndedSince } from "../persistence/builds.ts";
 import type { CompanionRow } from "../persistence/companion.ts";
-import { selectCompanion, stampSeen } from "../persistence/companion.ts";
+import { selectCompanion, settleMood, stampSeen } from "../persistence/companion.ts";
 import { stoppedBuildOf, workspaceBudget } from "../persistence/limits.ts";
 import { holdsProposal } from "../persistence/proposal.ts";
 import { selectReactions } from "../persistence/reactions.ts";
@@ -20,6 +21,7 @@ import { requireCallerAgent } from "../substrate/agent.ts";
 import { animationOf, asleepAt, bondOf, moodAt, personalityLine } from "../substrate/companion.ts";
 import { limitStopOf } from "../substrate/limits.ts";
 import { holdsInstallOf } from "../substrate/proposals.ts";
+import { awayStory } from "../substrate/reactions.ts";
 import type { LiveRuns } from "./agent-tools.ts";
 
 // The build that waits at its workspace limit, if any of the user's sessions holds one. With no model bound nothing
@@ -44,7 +46,7 @@ async function requireCompanion(ctx: BuddyContext, ownerUserId: UserId): Promise
   return { agentUserId, row };
 }
 
-export function createCompanionVerbs(ctx: BuddyContext, runs: LiveRuns, react: RecordHostEvent): Pick<BuddyService, "companion" | "greet" | "feed"> {
+export function createCompanionVerbs(ctx: BuddyContext, runs: LiveRuns, react: RecordHostEvent): Pick<BuddyService, "companion" | "greet" | "feed" | "play"> {
   return {
     companion: async ({ principal }: ListBuddySessionsParams): Promise<BuddyCompanionView> => {
       const { agentUserId, row } = await requireCompanion(ctx, principal.userId);
@@ -83,25 +85,46 @@ export function createCompanionVerbs(ctx: BuddyContext, runs: LiveRuns, react: R
       };
     },
     greet: async ({ principal }: ListBuddySessionsParams): Promise<BuddyGreeting> => {
-      const { agentUserId } = await requireCompanion(ctx, principal.userId);
-      const since = (await stampSeen(ctx.db, agentUserId, ctx.now())) ?? null;
+      const { agentUserId, row } = await requireCompanion(ctx, principal.userId);
+      const now = ctx.now();
+      const since = (await stampSeen(ctx.db, agentUserId, now)) ?? null;
+      // A return past the idle timer tells one story and lets the mood settle; no stat, bond or event moves for an absence.
+      const away =
+        since !== null &&
+        asleepAt({
+          running: false,
+          lastActiveAt: since,
+          idleMinutes: await ctx.readIdleMinutes(principal.userId),
+          ceilingMinutes: ctx.getEffectiveConfig().buddyIdleCeilingMinutes,
+          now,
+        });
+      if (away) {
+        await settleMood(ctx.db, agentUserId);
+      }
       const ended = await selectBuildsEndedSince(ctx.buddyDb, principal.userId, since);
       const sessions = await selectSessions(ctx.buddyDb, principal.userId);
       const waiting = await Promise.all(sessions.map((session) => holdsProposal(ctx.buddyDb, principal.userId, session, holdsInstallOf(ctx, principal))));
       return {
-        awayMs: since === null ? null : ctx.now() - since,
+        awayMs: since === null ? null : now - since,
         endedSince: ended.flatMap((build) =>
           build.outcome === null || build.endedAt === null ? [] : [{ sessionId: build.branchId, outcome: build.outcome, endedAt: build.endedAt }],
         ),
         proposalsWaiting: waiting.filter(Boolean).length,
         stopped: await stoppedOf(ctx, principal.userId),
+        story: away ? awayStory(row.stats, `${agentUserId}:${String(since)}`) : null,
       };
     },
-    feed: async ({ principal }: ListBuddySessionsParams): Promise<void> => {
+    feed: async ({ principal, food }): Promise<void> => {
+      const { agentUserId, row } = await requireCompanion(ctx, principal.userId);
+      await stampSeen(ctx.db, agentUserId, ctx.now());
+      const event = food === buddyFavouriteFood(row.pet ?? BUDDY_PET_DEFAULT) ? "fed-favourite" : "fed";
+      // A treat has no record of its own, so its instant names it.
+      await react({ ownerUserId: principal.userId, agentUserId }, { event, record: String(ctx.now()) });
+    },
+    play: async ({ principal }: ListBuddySessionsParams): Promise<void> => {
       const { agentUserId } = await requireCompanion(ctx, principal.userId);
       await stampSeen(ctx.db, agentUserId, ctx.now());
-      // A treat has no record of its own, so its instant names it.
-      await react({ ownerUserId: principal.userId, agentUserId }, { event: "fed", record: String(ctx.now()) });
+      await react({ ownerUserId: principal.userId, agentUserId }, { event: "played", record: String(ctx.now()) });
     },
   };
 }
