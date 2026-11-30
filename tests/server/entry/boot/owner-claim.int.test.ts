@@ -77,7 +77,10 @@ test("a bound owner → no code is issued, nothing is printed, and a stale claim
   await using root = await createServerHarness();
   const subject = brandedId("ExternalId").parse("idp|owner");
   const owner = await root.principalFor(root.ownerId);
-  await root.app.sessions.provisionIdentity({ externalId: subject, handle: owner.handle, groups: [], email: null }, { ownerClaimProven: true });
+  await root.app.sessions.provisionIdentity(
+    { externalId: subject, externalIssuer: null, handle: owner.handle, groups: [], email: null },
+    { ownerClaimProven: true },
+  );
   expect((await root.app.sessions.loadUserById(root.ownerId))?.externalId).toBe(subject);
   await using oidc = await configuredClaim(root);
   await using file = await claimFile();

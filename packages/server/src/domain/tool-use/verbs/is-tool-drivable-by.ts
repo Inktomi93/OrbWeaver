@@ -25,7 +25,7 @@ export function createIsToolDrivableBy(registry: ToolRegistry): (name: string, u
     // partition, and a builtin is never direct-drivable. So the lookup itself already answers "is this one of
     // yours"; `isDirectDrivableBy` stays as the belt that states the policy (and that a future third
     // `ToolSource` landing on a user's shelf must still satisfy).
-    const entry = registry.get(toolRegistryKey(userId, name));
+    const entry = registry.shelves.get(toolRegistryKey(userId, name));
     return entry !== undefined && isDirectDrivableBy(entry, userId);
   };
 }

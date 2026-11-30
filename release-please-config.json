@@ -102,7 +102,8 @@
         "packages/kit",
         "packages/server",
         "packages/showcase-plugins",
-        "packages/ui"
+        "packages/ui",
+        "packages/workbench"
       ],
       "prerelease": true,
       "draft": true,

@@ -244,6 +244,9 @@ export const PLUGIN_UI_ENTRY = "ui.js";
 /** The compressed install unit's byte ceiling. Shared by every producer and consumer of bundle bytes so a
  * folder packer, a git transport, a browser preview and the authoritative server funnel cannot disagree. */
 export const PLUGIN_BUNDLE_MAX_BYTES = 1_048_576;
+/** The owner-only download of an install's bundle zip, the unit every install source and the distribution take (D147,
+ *  D280): `GET /api/plugin-bundle/:pluginId`. */
+export const PLUGIN_BUNDLE_ROUTE = "/api/plugin-bundle";
 /** The exact SHA-256 identity of one fetched plugin bundle. URL consent echoes this value so the server can
  *  refuse when the bytes at the source move between preview/check and install/upgrade. */
 export type PluginBundleHash = Branded<"PluginBundleHash">;

@@ -188,6 +188,19 @@ const ingestSummary: WorkloadResultRenderer<"databank-ingest"> = (result) =>
 const scoreSweepSummary: WorkloadResultRenderer<"refine-score-sweep"> = (result) =>
   summarize([count(result.scanned, "card"), tally(result.scored, "scored"), tallyIfAny(result.skipped, "skipped"), tallyIfAny(result.failed, "failed")]);
 
+/** Why a buddy build stopped, as the Jobs row says it. */
+const BUDDY_BUILD_END_COPY: { readonly [End in WorkloadResultByKind["buddy-build"]["end"]]: string } = {
+  replied: "replied",
+  "step-limit": "stopped at its step limit",
+  capped: "stopped at its cap",
+  "failed-checks": "stopped after failed checks",
+  "provider-failed": "stopped when its model could not be reached",
+};
+
+/** A buddy build: how it ended, its steps and the tokens it spent. Its replies and check output show in the buddy pane. */
+const buddyBuildSummary: WorkloadResultRenderer<"buddy-build"> = (result) =>
+  summarize([BUDDY_BUILD_END_COPY[result.end], count(result.steps, "step"), tally(result.spend.tokens, "tokens")]);
+
 /** The token backfill's counts of variants it left alone because an earlier pass had already settled them. */
 export const TOKEN_BACKFILL_ALREADY_MEASURED_LABEL = "already measured";
 export const TOKEN_BACKFILL_ALREADY_ESTIMATED_LABEL = "already estimated";
@@ -239,6 +252,7 @@ const WORKLOAD_RESULT_RENDERERS: { readonly [K in WorkloadKind]: ((result: Workl
   "databank-ingest": ingestSummary,
   "databank-reindex": ingestSummary,
   "refine-score-sweep": scoreSweepSummary,
+  "buddy-build": buddyBuildSummary,
 };
 
 /**

@@ -14,6 +14,7 @@ import type { Page } from "@playwright/test";
  * request the surface sends, so a preset the surface opens is in its list.
  */
 const SERVED = [
+  "buddy.status",
   "character.list",
   "character.count",
   "chat.listChats",

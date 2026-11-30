@@ -83,6 +83,7 @@ export const PORTABLE_KIND_LABELS: Record<PortableKind, string> = {
   imagery: "Image generation history",
   assets: "Media",
   spend: "Spend history",
+  buddy: "Buddy",
 };
 
 /** Build the `/api/export/library` download href for the picked kinds. All selected ⇒ no `kinds` param; a partial pick appends `assets` so blobs always travel. */

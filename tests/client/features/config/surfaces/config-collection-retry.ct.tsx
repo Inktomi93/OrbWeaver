@@ -33,6 +33,7 @@ for (const factor of SCALES) {
     let failing = true;
     await routeTrpc(page, {
       "sessions.me": createCorpusReadResponder("sessions.me", corpusViewer.userId, corpus.reads["sessions.me"]),
+      ...serveCorpusProcedures(await root.internalCallerFor(root.ownerId), ["buddy.status"]),
       "settings.getUserSettings": createCorpusReadResponder("settings.getUserSettings", corpusViewer.userId, corpus.reads["settings.getUserSettings"]),
       "settings.listThemes": createCorpusReadResponder("settings.listThemes", corpusViewer.userId, corpus.reads["settings.listThemes"]),
       "settings.getAppSettingsWithOverrides": () => trpcHold<"settings.getAppSettingsWithOverrides">(),
@@ -62,6 +63,7 @@ for (const library of LIBRARIES) {
     const failWhileDown = (): ReturnType<typeof trpcError> | undefined => (failing ? trpcError({ code: "INTERNAL_SERVER_ERROR" }) : undefined);
     await routeTrpc(page, {
       "sessions.me": createCorpusReadResponder("sessions.me", corpusViewer.userId, corpus.reads["sessions.me"]),
+      ...serveCorpusProcedures(await root.internalCallerFor(root.ownerId), ["buddy.status"]),
       "settings.getUserSettings": createCorpusReadResponder("settings.getUserSettings", corpusViewer.userId, corpus.reads["settings.getUserSettings"]),
       "settings.listThemes": createCorpusReadResponder("settings.listThemes", corpusViewer.userId, corpus.reads["settings.listThemes"]),
       "settings.getAppSettingsWithOverrides": () => trpcHold<"settings.getAppSettingsWithOverrides">(),
@@ -88,6 +90,7 @@ test("a settings visit asks each library's census and never its rows", async ({ 
   const asked = { census: 0, rows: 0 };
   await routeTrpc(page, {
     "sessions.me": createCorpusReadResponder("sessions.me", corpusViewer.userId, corpus.reads["sessions.me"]),
+    ...serveCorpusProcedures(await root.internalCallerFor(root.ownerId), ["buddy.status"]),
     "settings.getUserSettings": createCorpusReadResponder("settings.getUserSettings", corpusViewer.userId, corpus.reads["settings.getUserSettings"]),
     "settings.listThemes": createCorpusReadResponder("settings.listThemes", corpusViewer.userId, corpus.reads["settings.listThemes"]),
     "settings.getAppSettingsWithOverrides": () => trpcHold<"settings.getAppSettingsWithOverrides">(),

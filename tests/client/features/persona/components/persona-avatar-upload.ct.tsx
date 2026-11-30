@@ -5,7 +5,7 @@
 import { oversizeUploadMessage } from "@orb/client/lib";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { dragFileOver, dropOn, pageCanHover, readRefusalLine, watchToastMounts } from "@orb/testkit/browser/spec";
-import { routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { editActionName } from "@orb/ui/lib";
 import { personaDetailsToggleName } from "#client/features/persona/lib/persona-copy.ts";
@@ -18,7 +18,7 @@ const STORY = "tests/client/features/persona/components/_persona-action-groups-s
 const PERSONA_NAME = "Avatar witness";
 const DESKTOP_WIDTH_PX = 1280;
 const EDITOR_READS = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "persona.list",
   "worldInfo.listBooks",
