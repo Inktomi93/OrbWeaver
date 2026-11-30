@@ -35,6 +35,7 @@ import { generationOf, resolveCarryReasoning } from "@orb/inference";
 import { DomainConflictError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
+import type { WorkbenchCheckRun } from "@orb/workbench";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import {
@@ -65,7 +66,7 @@ import { stoppedBuildOf, workspaceBudget, writeLimit } from "../persistence/limi
 import { appendLoopEntries, selectLoopEntries, sessionAsks } from "../persistence/loop.ts";
 import { insertMemory, selectKeptMemories } from "../persistence/memories.ts";
 import { recordMemoryCall } from "../persistence/memory-calls.ts";
-import { holdsProposal } from "../persistence/proposal.ts";
+import { holdsProposal, pendingApprovals } from "../persistence/proposal.ts";
 import { contextViewOf, writeContextTokens } from "../persistence/settings.ts";
 import { chargeSpend } from "../persistence/spend.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
@@ -100,22 +101,52 @@ async function callerSession(ctx: BuddyContext, principal: Principal, sessionId:
   return { owner: { ownerUserId: principal.userId, agentUserId }, session };
 }
 
-// The open state a compaction records, from the host's own rows: never from the model's summary.
-async function openStateOf(ctx: BuddyContext, owned: OwnedSession, entries: readonly BuddyLoopEntry[], metered: boolean): Promise<string> {
-  const session = (await selectSession(ctx.buddyDb, owned.owner.ownerUserId, owned.session.id)) ?? owned.session;
-  const run = await selectLatestSessionRun(ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: session.id });
-  const spend = spendOf(recordUsages(entries), metered);
+// The lines of a failing check's output the open state carries; `logs` shows the rest.
+const OPEN_STATE_CHECK_LINES = 8;
+
+const usdText = (usd: number | null): string => (usd === null ? "" : `, $${usd.toFixed(USD_DIGITS)}`);
+
+function approvalsLine(pending: { readonly files: readonly string[]; readonly plugin: boolean }): string {
+  const waiting = [...pending.files, ...(pending.plugin ? ["the plugin change in the head snapshot"] : [])];
+  return waiting.length === 0 ? "Pending approvals: none" : `Pending approvals, waiting for the user: ${waiting.join(", ")}`;
+}
+
+function checksLine(entries: readonly BuddyLoopEntry[]): string {
+  const checks = entries.flatMap((entry) => (entry.kind === "tool" ? entry.checks : []));
+  const failing = failingChecks(checks);
+  const last = failing.at(-1);
+  if (last === undefined) {
+    return checks.length === 0 ? "Checks: none run yet" : "Latest check: passed";
+  }
+  const output = last.output.split("\n").slice(0, OPEN_STATE_CHECK_LINES).join("\n");
+  return `Failing checks: ${String(failing.length)} in a row; the latest, exit ${String(last.exitCode)}:\n${output}`;
+}
+
+// The open state a compaction records, from the host's own rows: never from the model's summary. The spend is the
+// workspace budget's, so it is the same count the limit stops on.
+async function openStateOf(ctx: BuddyContext, turn: LoopTurn, owned: OwnedSession, entries: readonly BuddyLoopEntry[]): Promise<string> {
+  const { ownerUserId } = owned.owner;
+  const session = (await selectSession(ctx.buddyDb, ownerUserId, owned.session.id)) ?? owned.session;
+  const run = await selectLatestSessionRun(ctx.buddyDb, { ownerUserId, branchId: session.id });
+  const pending = await pendingApprovals(ctx.buddyDb, ownerUserId, session, holdsInstallOf(ctx, turn.principal));
+  const { limit, spent } = await workspaceBudget(ctx.buddyDb, ownerUserId, session.id, turn.resolved.provider.metered);
   return [
     `Session: ${session.name} (${session.id})`,
     `Head snapshot: ${session.headSnapshotId}`,
     run === undefined ? "Latest bash run: none yet" : `Latest bash run: exit ${String(run.exitCode)}, full output: logs ${run.id}`,
-    "Pending approvals: none",
-    `Spent so far: ${String(spend.tokens)} tokens${spend.costUsd === null ? "" : `, $${spend.costUsd.toFixed(USD_DIGITS)}`}`,
+    checksLine(entries),
+    approvalsLine(pending),
+    `Spent so far: ${String(spent.tokens)} tokens${usdText(spent.usd)}`,
+    limit === null
+      ? "Workspace limit: none set"
+      : `Workspace limit: ${limit.tokens === null ? "no token limit" : `${String(limit.tokens)} tokens`}${usdText(limit.usd)}`,
   ].join("\n");
 }
 
 interface LoopTurn {
   readonly ctx: BuddyContext;
+  /** The buddy's human, whose installs say whether a plugin change still waits. */
+  readonly principal: Principal;
   readonly resolved: BuddyConnection;
   readonly smallWindow: boolean;
   readonly signal: AbortSignal;
@@ -160,7 +191,7 @@ async function compactSession(turn: LoopTurn, owned: OwnedSession, size: number,
   );
   const usage = usageOf(result);
   const { metered } = turn.resolved.provider;
-  const openState = await openStateOf(ctx, owned, entries, metered);
+  const openState = await openStateOf(ctx, turn, owned, entries);
   await appendLoopEntries(
     ctx.buddyDb,
     { owner: owned.owner, branchId: owned.session.id },
@@ -308,9 +339,13 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, offer
 // The last check of a run of failed checks at least BUDDY_FAILED_CHECKS_MAX long, or `undefined`. A passing check ends
 // a run, so only failures in a row count.
 function failedCheckRun(record: readonly BuddyLoopEntry[]): BuddyFailedCheck | undefined {
-  const checks = record.flatMap((entry) => (entry.kind === "tool" ? entry.checks : []));
-  const failing = checks.slice(checks.findLastIndex((check) => check.exitCode === 0) + 1);
+  const failing = failingChecks(record.flatMap((entry) => (entry.kind === "tool" ? entry.checks : [])));
   return failing.length >= BUDDY_FAILED_CHECKS_MAX ? failing.at(-1) : undefined;
+}
+
+// The checks after the last one that passed: the failures in a row.
+function failingChecks(checks: readonly WorkbenchCheckRun[]): readonly WorkbenchCheckRun[] {
+  return checks.slice(checks.findLastIndex((check) => check.exitCode === 0) + 1);
 }
 
 // What the build has done so far, read from its own entries.
@@ -576,7 +611,7 @@ interface BuildStop {
 async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Promise<BuddyBuildResult> {
   const { owned, run, live, resolved, metered, smallWindow } = loop;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
-  const turn: LoopTurn = { ctx, resolved, smallWindow, signal: run.signal, preamble: build.preamble };
+  const turn: LoopTurn = { ctx, principal: live.principal, resolved, smallWindow, signal: run.signal, preamble: build.preamble };
   const offer = ctx.agentTools(BUDDY_TOOL_NAMES);
   const record = async (): Promise<readonly BuddyLoopEntry[]> => (await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq);
   for (;;) {
@@ -665,7 +700,7 @@ export function createLoopVerbs(
       const resolved = await loopConnection(ctx, principal, signal);
       await requireRoom(ctx, owned, resolved.provider.metered);
       const view = await contextViewOf(ctx.db, owned.owner.agentUserId, resolved);
-      await compactSession({ ctx, resolved, smallWindow: view.smallWindow, signal, preamble: "" }, owned, view.size, true);
+      await compactSession({ ctx, principal, resolved, smallWindow: view.smallWindow, signal, preamble: "" }, owned, view.size, true);
     },
     context: async ({ principal, sessionId }: BuddyContextParams): Promise<BuddyContextView> => {
       const agentUserId = await requireCallerAgent(ctx, principal.userId);

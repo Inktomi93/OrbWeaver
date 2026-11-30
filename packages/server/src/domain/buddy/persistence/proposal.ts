@@ -11,18 +11,15 @@ import { forkHistory } from "../substrate/fork.ts";
 import { sameFiles } from "../substrate/workspace.ts";
 import { selectInstalledSnapshot, selectSnapshotFiles, selectSnapshotGraph } from "./workspace.ts";
 
-/** Whether a session's head holds a proposal file, or a plugin change its user has not installed, judged from stored
- *  rows and `holdsInstall`, which answers whether the user still holds an install with that slug. */
-export async function holdsProposal(
-  db: BuddyDb,
-  ownerUserId: UserId,
-  session: BuddySession,
-  holdsInstall: (slug: string) => Promise<boolean>,
-): Promise<boolean> {
-  const files = await selectSnapshotFiles(db, ownerUserId, session.headSnapshotId);
-  if ([...files.keys()].some((path) => isBuddyProposalPath(path))) {
-    return true;
-  }
+type HoldsInstall = (slug: string) => Promise<boolean>;
+
+interface SessionHead {
+  readonly session: BuddySession;
+  readonly files: ReadonlyMap<string, Uint8Array>;
+}
+
+// Whether the head's plugin is a change its user has not installed.
+async function pluginChangeWaits(db: BuddyDb, ownerUserId: UserId, { session, files }: SessionHead, holdsInstall: HoldsInstall): Promise<boolean> {
   const head = storedBundle(files);
   if (head === undefined) {
     return false;
@@ -41,4 +38,25 @@ export async function holdsProposal(
   // The user removed what the session installed: the unchanged head proposes installing it again.
   const identity = installed === last ? manifestIdentityOf(lastFiles.get(PLUGIN_MANIFEST_ENTRY)) : undefined;
   return identity !== undefined && !(await holdsInstall(identity.id));
+}
+
+/** Whether a session's head holds a proposal file, or a plugin change its user has not installed, judged from stored
+ *  rows and `holdsInstall`, which answers whether the user still holds an install with that slug. */
+export async function holdsProposal(db: BuddyDb, ownerUserId: UserId, session: BuddySession, holdsInstall: HoldsInstall): Promise<boolean> {
+  const files = await selectSnapshotFiles(db, ownerUserId, session.headSnapshotId);
+  return [...files.keys()].some((path) => isBuddyProposalPath(path)) || (await pluginChangeWaits(db, ownerUserId, { session, files }, holdsInstall));
+}
+
+/** What in a session's head waits for its user: each proposal file by path, and whether its plugin change does. */
+export async function pendingApprovals(
+  db: BuddyDb,
+  ownerUserId: UserId,
+  session: BuddySession,
+  holdsInstall: HoldsInstall,
+): Promise<{ readonly files: readonly string[]; readonly plugin: boolean }> {
+  const files = await selectSnapshotFiles(db, ownerUserId, session.headSnapshotId);
+  return {
+    files: [...files.keys()].filter((path) => isBuddyProposalPath(path)),
+    plugin: await pluginChangeWaits(db, ownerUserId, { session, files }, holdsInstall),
+  };
 }
