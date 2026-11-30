@@ -1,10 +1,10 @@
 // The hatch form's own drawing: the sheet the user drew and whether it is the pet they pick. Two states, so a user can
 // draw and still hatch with a creature.
 
-import type { BuddyPet } from "@orb/contracts/buddy";
+import type { BuddyOwnPet } from "@orb/contracts/buddy";
 import { useState } from "react";
 
-export type DrawnPet = Extract<BuddyPet, { readonly pack: "own" }>;
+export type DrawnPet = BuddyOwnPet;
 
 export interface OwnPetPick {
   readonly drawn: DrawnPet | null;

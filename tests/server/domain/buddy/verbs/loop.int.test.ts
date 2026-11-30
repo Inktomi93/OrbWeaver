@@ -41,7 +41,7 @@ import {
   TRIM_START_SHARE,
 } from "#server/domain/buddy/contract/loop.ts";
 import { PROPOSAL_ANSWERS_LABEL, proposalAnswerLine } from "#server/domain/buddy/substrate/companion.ts";
-import { BATCH_NUDGE_LINE, buddySystemPrompt, COMPACTION_INSTRUCTION, RESTATE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
+import { BATCH_NUDGE_LINE, BUDDY_PLAIN_TEXT_LINE, buddySystemPrompt, COMPACTION_INSTRUCTION, RESTATE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "./build-run.ts";
@@ -165,6 +165,8 @@ test("the loop offers bash, write and edit from the registry, shows the model th
   const skillLine = skills.split("\n").find((line) => line.length > 60) ?? "";
   expect(skillLine.length).toBeGreaterThan(60);
   expect(systemOf(buddy.sent[0] ?? { messages: [] })).toContain("/skills/README.md");
+  // The console prints the model's words as typed, so the model is told to write plain text.
+  expect(systemOf(buddy.sent[0] ?? { messages: [] })).toContain(BUDDY_PLAIN_TEXT_LINE);
   expect(systemOf(buddy.sent[0] ?? { messages: [] })).not.toContain(skillLine);
   // The model read the workbench's shown copy: six identical lines arrive as one line with a count.
   const bashResult = toolTexts(buddy.sent[2] ?? { messages: [] }).at(-1) ?? "";

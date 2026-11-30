@@ -56,10 +56,12 @@ export const useGreetBuddy = createEntityMutation<inferInput<Trpc["buddy"]["gree
   backgroundFailure: "buddyGreet",
 });
 
-/** The user's own switch: off, every buddy door but this one, the status read and the delete refuses, so every read of the buddy moves. */
+/** The user's own switch. Off, every buddy door but this one, the status read and the delete refuses, so turning it off
+ *  refreshes the status read only: refetching a mounted read the server now refuses would fail it. On, every read of the
+ *  buddy moves. */
 export const useSetBuddyOn = createEntityMutation<inferInput<Trpc["buddy"]["setOn"]>, inferOutput<Trpc["buddy"]["setOn"]>>({
   options: (trpc) => trpc.buddy.setOn.mutationOptions(),
-  invalidates: (trpc) => [trpc.buddy.pathFilter()],
+  invalidates: (trpc, { on }) => (on ? [trpc.buddy.pathFilter()] : [trpc.buddy.status.queryFilter()]),
   errorToast: serverReason(BUDDY_ON_FAILED),
 });
 

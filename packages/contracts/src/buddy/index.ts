@@ -502,11 +502,14 @@ export const BUDDY_INSTANCE_SETTINGS_TOOL = "draft_instance_settings";
 /** The chat tool that points the user at a place in Settings. Its answer is a link the Den draws as a card that opens it. */
 export const BUDDY_LINK_SETTING_TOOL = "link_setting";
 
-/** What `link_setting` answers: the address the card opens and the name it shows. The call's result is this as JSON. */
-export const buddyLinkedSettingSchema = z.object({
-  link: z.object({ group: z.string(), sub: z.string(), setting: z.string().optional() }),
-  label: z.string(),
-});
+/** What `link_setting` answers: the address the card opens and the name it shows. The call's result is this as JSON.
+ *  The Den reads it back from the stored transcript, so an unknown key is dropped, never a reason to lose the card. */
+export const buddyLinkedSettingSchema = z
+  .object({
+    link: z.object({ group: z.string(), sub: z.string(), setting: z.string().optional() }).strip(),
+    label: z.string(),
+  })
+  .strip();
 
 /** What the `bash` tool answers: the exit code and what the run printed. The call's result is this as JSON. */
 export const buddyBashResultSchema = z.strictObject({ exitCode: z.number(), stdout: z.string(), stderr: z.string() });
