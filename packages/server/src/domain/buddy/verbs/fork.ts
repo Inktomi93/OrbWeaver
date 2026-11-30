@@ -186,7 +186,7 @@ async function mergeFromInstall(
   const installId: BuddySnapshotId = ctx.idSource.typeId(ID_PREFIX.buddySnapshot);
   const snapshotId: BuddySnapshotId = ctx.idSource.typeId(ID_PREFIX.buddySnapshot);
   const handed = settledBundle.handedToBuddy.length === 0 ? "" : `; conflicts handed to the familiar: ${settledBundle.handedToBuddy.join(", ")}`;
-  await commitSnapshots(ctx.buddyDb, { ownerUserId, agentUserId: session.agentUserId }, session.id, [
+  await commitSnapshots(ctx.buddyDb, { ownerUserId, agentUserId: session.agentUserId }, { id: session.id, from: session.headSnapshotId }, [
     { ...theirs, id: installId, parentId: base.id, message: label, kind: "import", authorUserId: ownerUserId, at },
     {
       ...admittedFiles(result, "the merge"),
@@ -266,7 +266,10 @@ async function mergeFromSource(
     authorUserId: ownerUserId,
     at,
   };
-  await commitSnapshots(ctx.buddyDb, { ownerUserId, agentUserId: session.agentUserId }, session.id, [importWrite, mergeWrite]);
+  await commitSnapshots(ctx.buddyDb, { ownerUserId, agentUserId: session.agentUserId }, { id: session.id, from: session.headSnapshotId }, [
+    importWrite,
+    mergeWrite,
+  ]);
   return { kind: "merged", fromVersion: base.sourceVersion, toVersion, snapshotId, handedToBuddy };
 }
 

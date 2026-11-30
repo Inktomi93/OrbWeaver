@@ -273,7 +273,7 @@ async function consumeProposals(
   const head = await selectSnapshotFiles(ctx.buddyDb, ownerUserId, session.headSnapshotId);
   const removed = new Set(answered.paths);
   const files = new Map([...head].filter(([path]) => !removed.has(path)).map(([path, bytes]) => [path, blobHash(bytes)]));
-  await commitSnapshots(ctx.buddyDb, { ownerUserId, agentUserId }, session.id, [
+  await commitSnapshots(ctx.buddyDb, { ownerUserId, agentUserId }, { id: session.id, from: session.headSnapshotId }, [
     {
       id: ctx.idSource.typeId(ID_PREFIX.buddySnapshot),
       parentId: session.headSnapshotId,

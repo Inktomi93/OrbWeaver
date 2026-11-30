@@ -106,8 +106,13 @@ export function createHistoryVerbs(ctx: BuddyContext, runs: LiveRuns): Pick<Budd
       throw new DomainOperationError(BUDDY_OP_CODES.nothingToRestore, "this session already holds these files");
     }
     const [restored] = await selectSnapshotEntries(ctx.buddyDb, owner, [snapshotId]);
+    // A build can start while the reads above wait. One that is live now would write over this restore, so it is refused
+    // here, in the same tick the write begins; the head guard catches a build that already moved the head.
+    if (runs.has(session.id)) {
+      throw new DomainConflictError(BUDDY_MESSAGES.building);
+    }
     const id: BuddySnapshotId = ctx.idSource.typeId(ID_PREFIX.buddySnapshot);
-    await commitSnapshots(ctx.buddyDb, owner, session.id, [
+    await commitSnapshots(ctx.buddyDb, owner, { id: session.id, from: session.headSnapshotId }, [
       {
         id,
         parentId: session.headSnapshotId,
