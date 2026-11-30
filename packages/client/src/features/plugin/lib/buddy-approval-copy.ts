@@ -3,6 +3,8 @@
 export const BUDDY_PROPOSALS_EMPTY = "Nothing is waiting. When your buddy builds a plugin change, it waits here until you review it.";
 export const BUDDY_ASKS_HEADING = "What it's asking for";
 export const BUDDY_FILES_HEADING = "What changed";
+/** The heading over the rule, setting and connection changes a session proposes beside, or instead of, a plugin. */
+export const BUDDY_ITEMS_HEADING = "Changes it proposes";
 export const BUDDY_SAYS_HEADING = "Your buddy says";
 /** The heading over what the review could not take: items it refused and grants the buddy no longer holds. */
 export const BUDDY_ISSUES_HEADING = "What it could not include";

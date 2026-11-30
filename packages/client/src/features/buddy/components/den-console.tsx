@@ -20,6 +20,7 @@ import { useCompactBuddySession, useSendToBuddy } from "../hooks/use-buddy-mutat
 import type { DenCommand } from "../lib/buddy-copy.ts";
 import {
   DEN_BUSY_NOTE,
+  DEN_CHOICES_NAME,
   DEN_COMMANDS,
   DEN_COMMANDS_NAME,
   DEN_HELP_LINE,
@@ -28,11 +29,12 @@ import {
   DEN_PROMPT_NAME,
   DEN_PROMPT_PLACEHOLDER,
   DEN_SEND_NAME,
+  denChoiceName,
   denCommandName,
   denInboxCountName,
   denUnknownCommandLine,
 } from "../lib/buddy-copy.ts";
-import { denLines } from "../lib/den-model.ts";
+import { denLines, openChoices } from "../lib/den-model.ts";
 
 const COMMANDS = Object.keys(DEN_COMMANDS) as DenCommand[];
 
@@ -46,11 +48,12 @@ export interface DenConsoleProps {
   readonly busy: boolean;
   readonly waiting: number;
   readonly onOpenWorkshop: () => void;
+  readonly onOpenChat: () => void;
   readonly onShowInbox: () => void;
   readonly onNewSession: () => void;
 }
 
-export function DenConsole({ sessionId, busy, waiting, onOpenWorkshop, onShowInbox, onNewSession }: DenConsoleProps): ReactElement {
+export function DenConsole({ sessionId, busy, waiting, onOpenWorkshop, onOpenChat, onShowInbox, onNewSession }: DenConsoleProps): ReactElement {
   const trpc = useTRPC();
   const invalidation = useInvalidation();
   const { data: transcript } = useSuspenseQuery(trpc.buddy.transcript.queryOptions({ sessionId }));
@@ -60,6 +63,7 @@ export function DenConsole({ sessionId, busy, waiting, onOpenWorkshop, onShowInb
   const [note, setNote] = useState<string | null>(null);
   const busyId = useId();
   const lines = denLines(transcript);
+  const choices = openChoices(transcript);
 
   const run = (command: DenCommand): void => {
     setNote(null);
@@ -69,6 +73,9 @@ export function DenConsole({ sessionId, busy, waiting, onOpenWorkshop, onShowInb
         return;
       case "inbox":
         onShowInbox();
+        return;
+      case "talk":
+        onOpenChat();
         return;
       case "compact":
         // useCompactBuddySession carries its errorToast.
@@ -107,10 +114,33 @@ export function DenConsole({ sessionId, busy, waiting, onOpenWorkshop, onShowInb
       .catch(rethrowUnlessTrpcFailure);
   };
 
+  // A tapped choice is the user's reply, sent through the door the typed one takes; the draft in the prompt is theirs and stays.
+  const answer = (label: string): void => {
+    setNote(null);
+    // useSendToBuddy carries its errorToast.
+    send.mutateAsync({ sessionId, text: label }).catch(rethrowUnlessTrpcFailure);
+  };
+
   return (
     <Card frame="panel" data-slot="den-console">
       <Stack gap="row">
         {lines.length === 0 ? <MutedLine>{DEN_LOG_EMPTY}</MutedLine> : <LogViewer lines={lines} what={DEN_LOG_NAME} />}
+        {choices.length === 0 ? null : (
+          <Row role="group" aria-label={DEN_CHOICES_NAME} gap="field" wrap={true}>
+            {choices.map((choice) => (
+              <Button
+                key={choice.label}
+                size="sm"
+                variant={choice.recommended ? "solid" : "outline"}
+                aria-label={denChoiceName(choice.label, choice.recommended)}
+                disabled={send.isPending}
+                onClick={(): void => answer(choice.label)}
+              >
+                {choice.label}
+              </Button>
+            ))}
+          </Row>
+        )}
         <Row role="group" aria-label={DEN_COMMANDS_NAME} gap="field" wrap={true}>
           {COMMANDS.map((command) => (
             <Button

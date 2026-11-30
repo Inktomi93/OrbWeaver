@@ -142,6 +142,12 @@ export interface ApplyBuddyDraftsParams {
   readonly timeZone: IanaTimeZone;
 }
 
+export interface DiscardBuddyDraftsParams {
+  readonly principal: Principal;
+  /** The drafts the user turns down: each is the caller's own and waiting. */
+  readonly draftIds: readonly BuddyDraftId[];
+}
+
 export interface MergeBuddyUpstreamParams extends BuddySessionParams {
   /** Absent: `source`. */
   readonly from?: BuddyMergeFrom;

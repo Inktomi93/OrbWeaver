@@ -25,9 +25,9 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { MutedLine } from "#components";
 import { useSuspenseQuery, useTRPC } from "#data";
-import { timeLib } from "#lib";
+import { timeLib, triggerLabel } from "#lib";
 import type { RuleFireCaps } from "../lib/rule-copy.ts";
-import { fireDetailLine, fireOutcomeView, triggerLabel } from "../lib/rule-copy.ts";
+import { fireDetailLine, fireOutcomeView } from "../lib/rule-copy.ts";
 
 /** The default page the log requests — the recent tail is what answers "did my last few turns fire?"; the
  *  server caps at `AUTOMATION_FIRES_LIST_MAX_LIMIT` regardless. */

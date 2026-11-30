@@ -1,6 +1,8 @@
 // @subject packages/client/src/features/automation/components/rule-editor-settings.tsx
 // A room rule's editor offers every trigger the engine can fire on, the chat-bus events and the domain-bus ones, so a trigger the
 // contract gains is one a host can pick.
+
+import { triggerLabel } from "@orb/client/lib";
 import { CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES } from "@orb/contracts/automation";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { ChatId } from "@orb/kit/ids";
@@ -9,7 +11,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { editActionName } from "@orb/ui/lib";
 import { RULE_EDITOR_NAME, RULE_TRIGGER_FIELD_NAME } from "#client/features/automation/lib/automation-names.ts";
-import { triggerGroups, triggerLabel } from "#client/features/automation/lib/rule-copy.ts";
+import { triggerGroups } from "#client/features/automation/lib/rule-copy.ts";
 import type { ChatRulesStory } from "./_rule-action-groups-stories.tsx";
 
 const CHAT_STORY = "tests/client/features/automation/components/_rule-action-groups-stories/ChatRulesStory";

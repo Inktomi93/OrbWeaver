@@ -5,6 +5,8 @@ export { useAvatarUpload } from "./avatar-upload.tsx";
 export { BackgroundSourceField } from "./background-source-field.tsx";
 export type { BandProps } from "./band.tsx";
 export { Band } from "./band.tsx";
+export type { BuddyProposalCardData } from "./buddy-proposal-card.tsx";
+export { BuddyProposalCard } from "./buddy-proposal-card.tsx";
 export { CharacterPicker } from "./character-picker.tsx";
 export { CollectionGrid } from "./collection-grid.tsx";
 export { CommitRow } from "./commit-row.tsx";

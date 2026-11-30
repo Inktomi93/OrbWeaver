@@ -17,10 +17,11 @@ import { Row, Section, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
-import { MutedLine, QueryBoundary } from "#components";
+import type { BuddyProposalCardData } from "#components";
+import { BuddyProposalCard, MutedLine, QueryBoundary } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { BUDDY_FILE_CHANGE_LABEL, rethrowUnlessTrpcFailure } from "#lib";
+import { BUDDY_FILE_CHANGE_LABEL, rethrowUnlessTrpcFailure, viewerTimeZone } from "#lib";
 import {
   BUDDY_APPROVE_NAME,
   BUDDY_ASKS_HEADING,
@@ -28,12 +29,13 @@ import {
   BUDDY_DIFF_BASE_LINE,
   BUDDY_FILES_HEADING,
   BUDDY_ISSUES_HEADING,
+  BUDDY_ITEMS_HEADING,
   BUDDY_PROPOSALS_EMPTY,
   BUDDY_SAYS_HEADING,
   buddyApproveLine,
   buddyProposalTitle,
 } from "../lib/buddy-approval-copy.ts";
-import { useApproveBuddySession } from "../lib/plugin-mutations.ts";
+import { useApplyBuddyProposals, useApproveBuddySession } from "../lib/plugin-mutations.ts";
 import { PLUGINS_BUDDY_SUBCATEGORY } from "../lib/plugins-nav.ts";
 import { PluginGrantList } from "./plugin-grant-list.tsx";
 
@@ -79,16 +81,38 @@ function BuddySays({ text }: { readonly text: string }): ReactElement | null {
   );
 }
 
+// The rule, setting and connection changes the session proposes, each on its own card the user applies on its own: the
+// card is the host's view of the file, and applying names the pin the screen was rendered for.
+function ProposalItems({ approval }: { readonly approval: Approval }): ReactElement | null {
+  const trpc = useTRPC();
+  const apply = useApplyBuddyProposals({ trpc, invalidation: useInvalidation() });
+  if (approval.proposals.length === 0) {
+    return null;
+  }
+  const applyCard = (card: BuddyProposalCardData): void => {
+    // useApplyBuddyProposals carries its errorToast; a stale pin's reason reaches the user there.
+    apply.mutateAsync({ sessionId: approval.sessionId, pin: approval.pin, items: [card.path], timeZone: viewerTimeZone() }).catch(rethrowUnlessTrpcFailure);
+  };
+  return (
+    <Stack gap="block">
+      <Text voice="label">{BUDDY_ITEMS_HEADING}</Text>
+      {approval.proposals.map((card) => (
+        <BuddyProposalCard key={card.path} card={card} applying={apply.isPending} onApply={(): void => applyCard(card)} />
+      ))}
+    </Stack>
+  );
+}
+
 function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement | null {
   const trpc = useTRPC();
   const { data: approval } = useSuspenseQuery(trpc.buddy.reviewSession.queryOptions({ sessionId }));
   const approve = useApproveBuddySession({ trpc, invalidation: useInvalidation() });
   const { plugin } = approval;
-  // A review with no plugin change carries only rule and settings items, which their own cards answer; what it could
-  // not take still shows here.
+  // A review with no plugin change carries only proposal items, which their cards answer; what it could not take still shows.
   if (plugin === null) {
-    return approval.issues.length === 0 ? null : (
+    return approval.proposals.length === 0 && approval.issues.length === 0 ? null : (
       <Stack gap="block">
+        <ProposalItems approval={approval} />
         <BuddySays text={approval.buddySays} />
         <ReviewIssues issues={approval.issues} />
       </Stack>
@@ -128,6 +152,7 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
           <FileChange key={file.path} file={file} />
         ))}
       </Stack>
+      <ProposalItems approval={approval} />
       <ReviewIssues issues={approval.issues} />
       <BuddySays text={approval.buddySays} />
       <Text cap="prose" prose={true} voice="gloss">
