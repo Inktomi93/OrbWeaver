@@ -5,8 +5,9 @@
 //
 // Every part names the account that made it, by its id and its login identity (`ownerUserId`, `ownerIdentity`), and
 // the buddy principal it was made under (`agentUserId`). A restore reads the first two to refuse another account's
-// file and ignores the third except to re-key rows onto the principal the restoring account holds, so no wire id
-// decides who owns a restored row. A snapshot's author is `agent` or `owner`, never an id, for the same reason.
+// file. It reads the third only to tell whether the part names the familiar the account holds, and re-keys every row
+// onto the principal the restoring account holds, so no wire id decides who owns a restored row. A snapshot's author
+// is `agent` or `owner`, never an id, for the same reason.
 // Version 1 parts carry no login identity and are read forever; they match the restoring account by id only.
 //
 // From version 3 every part also carries the companion, because any part may be the one whose restore hatches the
@@ -17,6 +18,11 @@
 // A session part is closed: it holds every snapshot its head and installed pointer reach, the file maps and blobs of
 // those snapshots, and the builds, build logs and loop entries of the session. Snapshots no session reaches are
 // history nothing can read and are not carried.
+//
+// SECURITY: a part is untrusted input. A part is read at its restore time, and every stamp it carries must be no later
+// than that, so a file cannot date a reaction line into the future, where the newest-first trim would keep it ahead of
+// every real one. The facts, the chat and loop records, the snapshots and the blobs each have a named cap, so a crafted
+// file cannot make one restore write rows without bound.
 
 import type {
   BuddyBuildOutcome,
@@ -51,6 +57,7 @@ import {
   buddyPetSchema,
 } from "@orb/contracts/buddy";
 import { userIdSchema } from "@orb/contracts/identity";
+import type { PortableParse } from "@orb/contracts/portability";
 import { BUDDY_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { LoginIdentity } from "@orb/contracts/session";
 import { loginIdentitySchema } from "@orb/contracts/session";
@@ -59,6 +66,7 @@ import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { z } from "zod";
+import type { JsonSerde } from "#primitives/serde/lib";
 import { defineJsonObjectSerde } from "#primitives/serde/lib";
 
 const BUDDY_SCHEMA_VERSION = 5;
@@ -76,157 +84,14 @@ const DRAWN_SHEETS_SINCE = 5;
 export const BUDDY_SNAPSHOT_AUTHORS = ["agent", "owner"] as const;
 export type BuddySnapshotAuthor = (typeof BUDDY_SNAPSHOT_AUTHORS)[number];
 
-const stamp = z.int().nonnegative();
-// Bytes ride as base64 text; `fromWire` decodes them, so the schema checks the text and the value holds bytes.
-const base64Bytes = z.base64();
-
-const snapshotSchema = z.strictObject({
-  id: typeIdSchema(ID_PREFIX.buddySnapshot),
-  parentId: typeIdSchema(ID_PREFIX.buddySnapshot).nullable(),
-  mergeParentId: typeIdSchema(ID_PREFIX.buddySnapshot).nullable(),
-  message: z.string(),
-  // A backup made before snapshots carried their kind reads every one as a build's.
-  kind: z.enum(BUDDY_SNAPSHOT_KINDS).default("build"),
-  author: z.enum(BUDDY_SNAPSHOT_AUTHORS),
-  sourcePluginId: typeIdSchema(ID_PREFIX.plugin).nullable(),
-  sourceVersion: z.string().nullable(),
-  createdAt: stamp,
-  /** Path to the hex SHA-256 of the file's bytes. */
-  files: z.record(z.string(), z.string()),
-});
-
-const blobSchema = z.strictObject({ hash: z.string(), createdAt: stamp, bytes: base64Bytes });
-
-const branchSchema = z.strictObject({
-  id: typeIdSchema(ID_PREFIX.buddyBranch),
-  name: z.string(),
-  headSnapshotId: typeIdSchema(ID_PREFIX.buddySnapshot),
-  installedSnapshotId: typeIdSchema(ID_PREFIX.buddySnapshot).nullable(),
-  createdAt: stamp,
-  updatedAt: stamp,
-});
-
-const buildSchema = z.strictObject({
-  workloadId: typeIdSchema(ID_PREFIX.workload),
-  startSeq: z.int().nonnegative(),
-  ordinal: z.int().nonnegative(),
-  preamble: z.string(),
-  outcome: z.enum(BUDDY_BUILD_OUTCOMES).nullable(),
-  endedAt: stamp.nullable(),
-  createdAt: stamp,
-});
-
-const logSchema = z.strictObject({
-  id: typeIdSchema(ID_PREFIX.buddyBuildLog),
-  command: z.string(),
-  stdout: base64Bytes,
-  stderr: base64Bytes,
-  exitCode: z.int(),
-  createdAt: stamp,
-});
-
-const entrySchema = z.strictObject({ seq: z.int().positive(), body: jsonValueSchema, createdAt: stamp });
-
-// The companion row as its user knew it, each field to the bounds the hatch form and the `buddies` checks hold. The pet
-// is `null` for a made-your-own sheet whose asset was gone at export.
-const companionSchema = z.strictObject({
-  name: buddyHatchFormSchema.shape.name.unwrap().nullable(),
-  // Absent on a part an older build wrote. The restore cleans it again before it lands.
-  personality: z.string().max(BUDDY_PERSONALITY_MAX).nullable().optional(),
-  temperament: z.enum(BUDDY_TEMPERAMENTS),
-  pet: buddyPetSchema.nullable(),
-  stats: z.record(z.enum(BUDDY_STATS), z.int().min(0).max(BUDDY_STAT_MAX)),
-  bondXp: z.int().nonnegative(),
-  mood: z.enum(BUDDY_MOODS),
-  moodAt: stamp.nullable(),
-  lastSeenAt: stamp.nullable(),
-  memoryOn: z.boolean(),
-  hatchedAt: stamp,
-});
-
-// A chat-area draft: its value is checked again by its kind's own parse at restore, as the draft door checks it.
-const draftSchema = z.strictObject({
-  id: typeIdSchema(ID_PREFIX.buddyDraft),
-  kind: z.enum(BUDDY_PROPOSAL_KINDS),
-  value: jsonValueSchema,
-  createdAt: stamp,
-});
-
-// The limit the user set on the session, through the limit door's own schema.
-const limitSchema = z.strictObject({ value: buddyLimitSchema, updatedAt: stamp });
-
-// A fact the buddy keeps about its user, to the bounds the extraction holds. `keptAt` is the user's consent: `null` while
-// the fact waits for them. The restore redacts the text again, because the file is outside input.
-const memorySchema = z.strictObject({
-  id: typeIdSchema(ID_PREFIX.buddyMemory),
-  kind: z.enum(BUDDY_MEMORY_KINDS),
-  text: z.string().trim().min(1).max(BUDDY_MEMORY_TEXT_MAX),
-  useCount: z.int().nonnegative(),
-  lastUsedAt: stamp,
-  keptAt: stamp.nullable(),
-  createdAt: stamp,
-});
-
-// One fact extraction a session ran: how far it read and what it spent, which the session's limit counts.
-const memoryCallSchema = z.strictObject({
-  throughSeq: z.int().nonnegative(),
-  tokens: z.int().nonnegative(),
-  costUsd: z.number().nonnegative(),
-  createdAt: stamp,
-});
-
-// One line the familiar said, keyed by the host event it answered.
-const reactionSchema = z.strictObject({
-  eventKey: z.string().min(1),
-  event: z.enum(BUDDY_EVENTS),
-  line: z.string().min(1).max(BUDDY_REACTION_LINE_MAX),
-  source: z.enum(BUDDY_REACTION_SOURCES),
-  at: stamp,
-});
-
-// A sheet a hatch run packed: the asset it is and when it was packed. The restore keeps it only on an asset the
-// restoring account owns.
-const drawnSheetSchema = z.strictObject({ assetId: typeIdSchema(ID_PREFIX.asset), createdAt: stamp });
-
-const envelopeShape = { schemaKind: z.literal(BUDDY_SCHEMA_KIND), schemaVersion: z.int().positive() };
-const headerShape = {
-  ownerUserId: userIdSchema,
-  ownerIdentity: loginIdentitySchema.optional(),
-  agentUserId: userIdSchema,
-  /** `null` for a buddy whose companion row was missing at export. */
-  companion: companionSchema.nullable().optional(),
-};
-
-const agentPartSchema = z.strictObject({
-  ...envelopeShape,
-  ...headerShape,
-  part: z.literal("agent"),
-  /** The context size the user set, or null for the default. */
-  contextTokens: z.strictObject({ value: z.int().positive(), updatedAt: stamp }).nullable(),
-  drafts: z.array(draftSchema).optional(),
-  /** The chat area's record, in `seq` order. */
-  chatEntries: z.array(entrySchema).optional(),
-  memories: z.array(memorySchema).optional(),
-  /** Newest first. */
-  reactions: z.array(reactionSchema).max(BUDDY_REACTION_HISTORY_MAX).optional(),
-  /** The sheets the user's hatch runs packed, by asset. */
-  drawnSheets: z.array(drawnSheetSchema).optional(),
-});
-
-const sessionPartSchema = z.strictObject({
-  ...envelopeShape,
-  ...headerShape,
-  part: z.literal("session"),
-  branch: branchSchema,
-  /** Parents before children. */
-  snapshots: z.array(snapshotSchema),
-  blobs: z.array(blobSchema),
-  builds: z.array(buildSchema),
-  logs: z.array(logSchema),
-  entries: z.array(entrySchema),
-  limit: limitSchema.nullable().optional(),
-  memoryCalls: z.array(memoryCallSchema).optional(),
-});
+/** The most facts an agent part may carry. */
+export const BUDDY_BACKUP_MEMORIES_MAX = 2000;
+/** The most entries the chat record of an agent part, or the loop record of a session part, may carry. */
+export const BUDDY_BACKUP_ENTRIES_MAX = 50_000;
+/** The most snapshots a session part may carry. */
+export const BUDDY_BACKUP_SNAPSHOTS_MAX = 10_000;
+/** The most blobs a session part may carry. */
+export const BUDDY_BACKUP_BLOBS_MAX = 20_000;
 
 /** The companion row a part carries. `pet` is `null` for a made-your-own sheet whose asset was gone at export. */
 export interface PortableBuddyCompanion {
@@ -335,42 +200,205 @@ export interface PortableBuddySession extends PortableBuddyHeader {
 
 export type PortableBuddyPart = PortableBuddyAgent | PortableBuddySession;
 
-const bodySchema = z
-  .discriminatedUnion("part", [agentPartSchema, sessionPartSchema])
-  .superRefine((part, ctx) => {
-    const since = (version: number, key: string, value: unknown): void => {
-      if (part.schemaVersion >= version !== (value !== undefined)) {
-        ctx.addIssue({ code: "custom", path: [key], message: `${key} is required from version ${String(version)} and absent before it` });
-      }
-    };
-    since(OWNER_IDENTITY_SINCE, "ownerIdentity", part.ownerIdentity);
-    const companionEra =
-      part.part === "agent"
-        ? { companion: part.companion, drafts: part.drafts, chatEntries: part.chatEntries, memories: part.memories }
-        : { companion: part.companion, limit: part.limit, memoryCalls: part.memoryCalls };
-    for (const [key, value] of Object.entries(companionEra)) {
-      since(COMPANION_SINCE, key, value);
-    }
-    if (part.part === "agent") {
-      since(REACTIONS_SINCE, "reactions", part.reactions);
-      since(DRAWN_SHEETS_SINCE, "drawnSheets", part.drawnSheets);
-    }
-  })
-  .transform(({ schemaKind: _kind, schemaVersion: _version, ownerIdentity, companion, ...part }) => {
-    const header = { ownerIdentity: ownerIdentity ?? null, companion: companion ?? null };
-    return part.part === "agent"
-      ? {
-          ...part,
-          ...header,
-          drafts: part.drafts ?? [],
-          chatEntries: part.chatEntries ?? [],
-          memories: part.memories ?? [],
-          reactions: part.reactions ?? [],
-          drawnSheets: part.drawnSheets ?? [],
-        }
-      : { ...part, ...header, limit: part.limit ?? null, memoryCalls: part.memoryCalls ?? [] };
+// A session part as its file spells it: blob and log bytes ride as base64 text.
+type WireBlob = Omit<PortableBuddySession["blobs"][number], "bytes"> & { readonly bytes: string };
+type WireLog = Omit<PortableBuddySession["logs"][number], "stdout" | "stderr"> & { readonly stdout: string; readonly stderr: string };
+type WireBody =
+  | PortableBuddyAgent
+  | (Omit<PortableBuddySession, "blobs" | "logs"> & { readonly blobs: readonly WireBlob[]; readonly logs: readonly WireLog[] });
+
+// Bytes ride as base64 text; `fromWire` decodes them, so the schema checks the text and the value holds bytes.
+const base64Bytes = z.base64();
+
+// A part's schema for a restore at `restoredAt`: every stamp the part carries is bounded by it.
+function bodySchemaAt(restoredAt: number): z.ZodType<WireBody> {
+  const stamp = z.int().nonnegative().max(restoredAt);
+
+  const snapshotSchema = z.strictObject({
+    id: typeIdSchema(ID_PREFIX.buddySnapshot),
+    parentId: typeIdSchema(ID_PREFIX.buddySnapshot).nullable(),
+    mergeParentId: typeIdSchema(ID_PREFIX.buddySnapshot).nullable(),
+    message: z.string(),
+    // A backup made before snapshots carried their kind reads every one as a build's.
+    kind: z.enum(BUDDY_SNAPSHOT_KINDS).default("build"),
+    author: z.enum(BUDDY_SNAPSHOT_AUTHORS),
+    sourcePluginId: typeIdSchema(ID_PREFIX.plugin).nullable(),
+    sourceVersion: z.string().nullable(),
+    createdAt: stamp,
+    /** Path to the hex SHA-256 of the file's bytes. */
+    files: z.record(z.string(), z.string()),
   });
-type WireBody = z.output<typeof bodySchema>;
+
+  const blobSchema = z.strictObject({ hash: z.string(), createdAt: stamp, bytes: base64Bytes });
+
+  const branchSchema = z.strictObject({
+    id: typeIdSchema(ID_PREFIX.buddyBranch),
+    name: z.string(),
+    headSnapshotId: typeIdSchema(ID_PREFIX.buddySnapshot),
+    installedSnapshotId: typeIdSchema(ID_PREFIX.buddySnapshot).nullable(),
+    createdAt: stamp,
+    updatedAt: stamp,
+  });
+
+  const buildSchema = z.strictObject({
+    workloadId: typeIdSchema(ID_PREFIX.workload),
+    startSeq: z.int().nonnegative(),
+    ordinal: z.int().nonnegative(),
+    preamble: z.string(),
+    outcome: z.enum(BUDDY_BUILD_OUTCOMES).nullable(),
+    endedAt: stamp.nullable(),
+    createdAt: stamp,
+  });
+
+  const logSchema = z.strictObject({
+    id: typeIdSchema(ID_PREFIX.buddyBuildLog),
+    command: z.string(),
+    stdout: base64Bytes,
+    stderr: base64Bytes,
+    exitCode: z.int(),
+    createdAt: stamp,
+  });
+
+  const entrySchema = z.strictObject({ seq: z.int().positive(), body: jsonValueSchema, createdAt: stamp });
+  const entriesSchema = z.array(entrySchema).max(BUDDY_BACKUP_ENTRIES_MAX);
+
+  // The companion row as its user knew it, each field to the bounds the hatch form and the `buddies` checks hold. The pet
+  // is `null` for a made-your-own sheet whose asset was gone at export.
+  const companionSchema = z.strictObject({
+    name: buddyHatchFormSchema.shape.name.unwrap().nullable(),
+    // Absent on a part an older build wrote. The restore cleans it again before it lands.
+    personality: z.string().max(BUDDY_PERSONALITY_MAX).nullable().optional(),
+    temperament: z.enum(BUDDY_TEMPERAMENTS),
+    pet: buddyPetSchema.nullable(),
+    stats: z.record(z.enum(BUDDY_STATS), z.int().min(0).max(BUDDY_STAT_MAX)),
+    bondXp: z.int().nonnegative(),
+    mood: z.enum(BUDDY_MOODS),
+    moodAt: stamp.nullable(),
+    lastSeenAt: stamp.nullable(),
+    memoryOn: z.boolean(),
+    hatchedAt: stamp,
+  });
+
+  // A chat-area draft: its value is checked again by its kind's own parse at restore, as the draft door checks it.
+  const draftSchema = z.strictObject({
+    id: typeIdSchema(ID_PREFIX.buddyDraft),
+    kind: z.enum(BUDDY_PROPOSAL_KINDS),
+    value: jsonValueSchema,
+    createdAt: stamp,
+  });
+
+  // The limit the user set on the session, through the limit door's own schema.
+  const limitSchema = z.strictObject({ value: buddyLimitSchema, updatedAt: stamp });
+
+  // A fact the buddy keeps about its user, to the bounds the extraction holds. `keptAt` is the user's consent: `null` while
+  // the fact waits for them. The restore redacts the text again, because the file is outside input.
+  const memorySchema = z.strictObject({
+    id: typeIdSchema(ID_PREFIX.buddyMemory),
+    kind: z.enum(BUDDY_MEMORY_KINDS),
+    text: z.string().trim().min(1).max(BUDDY_MEMORY_TEXT_MAX),
+    useCount: z.int().nonnegative(),
+    lastUsedAt: stamp,
+    keptAt: stamp.nullable(),
+    createdAt: stamp,
+  });
+
+  // One fact extraction a session ran: how far it read and what it spent, which the session's limit counts.
+  const memoryCallSchema = z.strictObject({
+    throughSeq: z.int().nonnegative(),
+    tokens: z.int().nonnegative(),
+    costUsd: z.number().nonnegative(),
+    createdAt: stamp,
+  });
+
+  // One line the familiar said, keyed by the host event it answered.
+  const reactionSchema = z.strictObject({
+    eventKey: z.string().min(1),
+    event: z.enum(BUDDY_EVENTS),
+    line: z.string().min(1).max(BUDDY_REACTION_LINE_MAX),
+    source: z.enum(BUDDY_REACTION_SOURCES),
+    at: stamp,
+  });
+
+  // A sheet a hatch run packed: the asset it is and when it was packed. The restore keeps it only on an asset the
+  // restoring account owns.
+  const drawnSheetSchema = z.strictObject({ assetId: typeIdSchema(ID_PREFIX.asset), createdAt: stamp });
+
+  const envelopeShape = { schemaKind: z.literal(BUDDY_SCHEMA_KIND), schemaVersion: z.int().positive() };
+  const headerShape = {
+    ownerUserId: userIdSchema,
+    ownerIdentity: loginIdentitySchema.optional(),
+    agentUserId: userIdSchema,
+    /** `null` for a buddy whose companion row was missing at export. */
+    companion: companionSchema.nullable().optional(),
+  };
+
+  const agentPartSchema = z.strictObject({
+    ...envelopeShape,
+    ...headerShape,
+    part: z.literal("agent"),
+    /** The context size the user set, or null for the default. */
+    contextTokens: z.strictObject({ value: z.int().positive(), updatedAt: stamp }).nullable(),
+    drafts: z.array(draftSchema).optional(),
+    /** The chat area's record, in `seq` order. */
+    chatEntries: entriesSchema.optional(),
+    memories: z.array(memorySchema).max(BUDDY_BACKUP_MEMORIES_MAX).optional(),
+    /** Newest first. */
+    reactions: z.array(reactionSchema).max(BUDDY_REACTION_HISTORY_MAX).optional(),
+    /** The sheets the user's hatch runs packed, by asset. */
+    drawnSheets: z.array(drawnSheetSchema).optional(),
+  });
+
+  const sessionPartSchema = z.strictObject({
+    ...envelopeShape,
+    ...headerShape,
+    part: z.literal("session"),
+    branch: branchSchema,
+    /** Parents before children. */
+    snapshots: z.array(snapshotSchema).max(BUDDY_BACKUP_SNAPSHOTS_MAX),
+    blobs: z.array(blobSchema).max(BUDDY_BACKUP_BLOBS_MAX),
+    builds: z.array(buildSchema),
+    logs: z.array(logSchema),
+    entries: entriesSchema,
+    limit: limitSchema.nullable().optional(),
+    memoryCalls: z.array(memoryCallSchema).optional(),
+  });
+
+  return z
+    .discriminatedUnion("part", [agentPartSchema, sessionPartSchema])
+    .superRefine((part, ctx) => {
+      const since = (version: number, key: string, value: unknown): void => {
+        if (part.schemaVersion >= version !== (value !== undefined)) {
+          ctx.addIssue({ code: "custom", path: [key], message: `${key} is required from version ${String(version)} and absent before it` });
+        }
+      };
+      since(OWNER_IDENTITY_SINCE, "ownerIdentity", part.ownerIdentity);
+      const companionEra =
+        part.part === "agent"
+          ? { companion: part.companion, drafts: part.drafts, chatEntries: part.chatEntries, memories: part.memories }
+          : { companion: part.companion, limit: part.limit, memoryCalls: part.memoryCalls };
+      for (const [key, value] of Object.entries(companionEra)) {
+        since(COMPANION_SINCE, key, value);
+      }
+      if (part.part === "agent") {
+        since(REACTIONS_SINCE, "reactions", part.reactions);
+        since(DRAWN_SHEETS_SINCE, "drawnSheets", part.drawnSheets);
+      }
+    })
+    .transform(({ schemaKind: _kind, schemaVersion: _version, ownerIdentity, companion, ...part }): WireBody => {
+      const header = { ownerIdentity: ownerIdentity ?? null, companion: companion ?? null };
+      return part.part === "agent"
+        ? {
+            ...part,
+            ...header,
+            drafts: part.drafts ?? [],
+            chatEntries: part.chatEntries ?? [],
+            memories: part.memories ?? [],
+            reactions: part.reactions ?? [],
+            drawnSheets: part.drawnSheets ?? [],
+          }
+        : { ...part, ...header, limit: part.limit ?? null, memoryCalls: part.memoryCalls ?? [] };
+    });
+}
 
 const encode = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");
 const decode = (text: string): Uint8Array => new Uint8Array(Buffer.from(text, "base64"));
@@ -380,21 +408,10 @@ type BuiltBuddyPart = PortableBuddyPart & { readonly ownerIdentity: LoginIdentit
 
 function toWire(part: PortableBuddyPart): WireBody {
   if (part.part === "agent") {
-    return {
-      ...part,
-      drafts: [...part.drafts],
-      chatEntries: [...part.chatEntries],
-      memories: [...part.memories],
-      reactions: [...part.reactions],
-      drawnSheets: [...part.drawnSheets],
-    };
+    return part;
   }
   return {
     ...part,
-    snapshots: part.snapshots.map((snapshot) => ({ ...snapshot, files: { ...snapshot.files } })),
-    builds: [...part.builds],
-    entries: [...part.entries],
-    memoryCalls: [...part.memoryCalls],
     blobs: part.blobs.map((blob) => ({ ...blob, bytes: encode(blob.bytes) })),
     logs: part.logs.map((log) => ({ ...log, stdout: encode(log.stdout), stderr: encode(log.stderr) })),
   };
@@ -411,13 +428,22 @@ function fromWire(body: WireBody): PortableBuddyPart {
   };
 }
 
-const serde = defineJsonObjectSerde<PortableBuddyPart, WireBody>({
-  schemaKind: BUDDY_SCHEMA_KIND,
-  schemaVersion: BUDDY_SCHEMA_VERSION,
-  bodySchema,
-  toWire,
-  fromWire,
-});
+// The serde a restore at `restoredAt` reads with. Building a part reads no schema, so any bound serves `build`.
+function serdeAt(restoredAt: number): JsonSerde<PortableBuddyPart> {
+  return defineJsonObjectSerde<PortableBuddyPart, WireBody>({
+    schemaKind: BUDDY_SCHEMA_KIND,
+    schemaVersion: BUDDY_SCHEMA_VERSION,
+    bodySchema: bodySchemaAt(restoredAt),
+    toWire,
+    fromWire,
+  });
+}
 
-export const buildBuddyPart: (part: BuiltBuddyPart) => Uint8Array = serde.build;
-export const parseBuddyPart = serde.parse;
+const builder = serdeAt(Number.MAX_SAFE_INTEGER);
+
+export const buildBuddyPart: (part: BuiltBuddyPart) => Uint8Array = builder.build;
+
+/** Read a part for a restore at `restoredAt` (epoch milliseconds): a stamp past it refuses the part as malformed. */
+export function parseBuddyPart(bytes: Uint8Array, restoredAt: number): PortableParse<PortableBuddyPart> {
+  return serdeAt(restoredAt).parse(bytes);
+}

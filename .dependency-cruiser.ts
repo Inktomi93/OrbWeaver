@@ -537,6 +537,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/primitives/serde/databank/index.ts": "DATABANK_SCHEMA_KIND: the sibling envelope kind a chat bundle refuses as foreign",
   "packages/server/src/primitives/serde/chat/index.ts":
     "CHAT_SLICE_BUDGET: the text one turn of the loop translates, which the translation yield suite floors its turns by",
+  "packages/server/src/primitives/serde/buddy/index.ts":
+    "BUDDY_BACKUP_MEMORIES_MAX, BUDDY_BACKUP_ENTRIES_MAX, BUDDY_BACKUP_SNAPSHOTS_MAX, BUDDY_BACKUP_BLOBS_MAX, buildBuddyPart and parseBuddyPart: the buddy part's caps and stamp bound, which the serde suite drives at a chosen restore time; the restore door reads the clock and writes every row of a part at a cap",
   "packages/server/src/infra/plugin-host/budgets.ts": "PLUGIN_ASSET_MAX_BYTES: the fetched-asset byte cap the image-cap suite sends one byte past",
   "packages/server/src/infra/plugin-host/cpu-guard.ts":
     "installCpuGuard and withinCpuWindow: the CPU guard its unit suite drives on a raw context, to plant the missed site no door can reach",
