@@ -5,7 +5,7 @@
 // notice goes out, the fault reaches the log, and the line falls back to the pool.
 
 import { spawn } from "node:child_process";
-import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_HISTORY_MAX } from "@orb/contracts/buddy";
+import { BUDDY_FOODS, BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_HISTORY_MAX } from "@orb/contracts/buddy";
 import type { LogLevel } from "@orb/contracts/settings";
 import { buddyReactions } from "@orb/db";
 import type { FiniteReplies } from "@orb/testkit/iso";
@@ -190,12 +190,12 @@ test("the table itself keeps no more than the history cap, dropping the oldest l
   const stored = async (): Promise<number> => present((await root.db.select({ rows: count() }).from(buddyReactions))[0]).rows;
   const firstAt = root.clock.now();
   for (let index = 0; index < BUDDY_REACTION_HISTORY_MAX; index += 1) {
-    await caller.buddy.feed();
+    await caller.buddy.feed({ food: BUDDY_FOODS[0] });
     root.clock.advance(BUDDY_REACTION_COOLDOWN_MS);
   }
   // Positive control: at the cap every line is still there.
   expect(await stored()).toBe(BUDDY_REACTION_HISTORY_MAX);
-  await caller.buddy.feed();
+  await caller.buddy.feed({ food: BUDDY_FOODS[0] });
   expect(await stored()).toBe(BUDDY_REACTION_HISTORY_MAX);
   const [oldest] = await root.db.select({ at: buddyReactions.at }).from(buddyReactions).orderBy(buddyReactions.at).limit(1);
   expect(oldest?.at).toBe(firstAt + BUDDY_REACTION_COOLDOWN_MS);
