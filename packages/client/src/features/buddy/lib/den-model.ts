@@ -34,6 +34,7 @@ import {
   HATCH_TEMPERAMENT_WORDS,
   WORKSHOP_CAPPED_LINE,
   WORKSHOP_UNREACHABLE_LINE,
+  workshopLimitEstimateLine,
   workshopSpend,
 } from "./buddy-copy.ts";
 
@@ -105,11 +106,14 @@ function spokenLine(entry: BuddyTranscriptEntry): LogLine[] {
 export interface DenEnding {
   readonly state: BuildState;
   readonly failedCheck: BuddyFailedCheck | null;
+  /** The estimate a limit stop inside a step weighed, as the build's result keeps it. */
+  readonly limitEstimate: number | null;
 }
 
 // The console's closing lines for each build state: a build stopped on failing checks prints the checker's last output
-// verbatim, one stopped at the workspace limit says the limit stopped it, and one whose model was out of reach says so. Every other state closes on its own lines.
-function endingLines({ state, failedCheck }: DenEnding): LogLine[] {
+// verbatim, one stopped at the workspace limit says the limit stopped it and on what estimate when it stopped inside a
+// step, and one whose model was out of reach says so. Every other state closes on its own lines.
+function endingLines({ state, failedCheck, limitEstimate }: DenEnding): LogLine[] {
   switch (state) {
     case "failed-checks":
       return failedCheck === null
@@ -119,7 +123,12 @@ function endingLines({ state, failedCheck }: DenEnding): LogLine[] {
             { text: failedCheck.output, speaker: HOST, source: DEN_CHECK_SOURCE, level: "error" },
           ];
     case "capped":
-      return [{ text: WORKSHOP_CAPPED_LINE, speaker: HOST, level: "warn" }];
+      return limitEstimate === null
+        ? [{ text: WORKSHOP_CAPPED_LINE, speaker: HOST, level: "warn" }]
+        : [
+            { text: WORKSHOP_CAPPED_LINE, speaker: HOST, level: "warn" },
+            { text: workshopLimitEstimateLine(limitEstimate), speaker: HOST, level: "warn" },
+          ];
     case "provider-failed":
       return [{ text: WORKSHOP_UNREACHABLE_LINE, speaker: HOST, level: "warn" }];
     case "idle":

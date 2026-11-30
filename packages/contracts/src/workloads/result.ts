@@ -196,6 +196,10 @@ export interface BuddyBuildResult {
   readonly spend: BuddyBuildSpend;
   /** Set when the build ended `failed-checks`. */
   readonly failedCheck: BuddyFailedCheck | null;
+  /** Set when the workspace limit ended the build inside a step: the estimated tokens the host weighed, because a
+   *  backend that runs the rounds itself reports usage only when the step ends. The host keeps it, since the runtime
+   *  shows a stop's reason to no output. */
+  readonly limitEstimate: number | null;
 }
 
 export const buddyBuildResultSchema = z.strictObject({
@@ -204,4 +208,5 @@ export const buddyBuildResultSchema = z.strictObject({
   steps: z.int().nonnegative(),
   spend: z.strictObject({ tokens: z.number().nonnegative(), costUsd: z.number().nonnegative().nullable() }),
   failedCheck: z.strictObject({ exitCode: z.int(), output: z.string() }).nullable(),
+  limitEstimate: z.int().nonnegative().nullable(),
 }) satisfies z.ZodType<BuddyBuildResult>;

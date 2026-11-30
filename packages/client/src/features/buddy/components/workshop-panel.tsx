@@ -61,6 +61,7 @@ import {
   WORKSHOP_TEST_WORKERS_LABEL,
   WORKSHOP_UNREACHABLE_LINE,
   workshopBuildSpendLine,
+  workshopLimitEstimateLine,
   workshopMoneyLine,
   workshopRunLimitsLine,
   workshopTokensReadout,
@@ -318,15 +319,18 @@ export interface WorkshopPanelProps {
   readonly approval: ReactNode | null;
 }
 
-// The workspace's spend and its limit, with the build's stop at it said when it happens.
+// The workspace's spend and its limit, with the build's stop at it said when it happens, and the estimate it stopped on
+// when it stopped inside a step: the spend beside it is reported usage, which may still sit under the limit.
 function WorkshopBudget({
   sessionId,
   workspace,
   state,
+  limitEstimate,
 }: {
   readonly sessionId: BuddyBranchId;
   readonly workspace: WorkspaceBudget;
   readonly state: BuildState;
+  readonly limitEstimate: number | null;
 }): ReactElement {
   return (
     <Section level={2} kicker={WORKSHOP_BUDGET_HEADING}>
@@ -334,7 +338,7 @@ function WorkshopBudget({
         <WorkspaceSpend workspace={workspace} />
         {state === "capped" ? (
           <Text voice="gloss" tone="warning" role="status">
-            {WORKSHOP_CAPPED_LINE}
+            {limitEstimate === null ? WORKSHOP_CAPPED_LINE : `${WORKSHOP_CAPPED_LINE} ${workshopLimitEstimateLine(limitEstimate)}`}
           </Text>
         ) : null}
         <LimitEditor
@@ -353,6 +357,7 @@ export function WorkshopPanel({ sessionId, build, state, progress, approval }: W
   const trpc = useTRPC();
   const { data: budget } = useSuspenseQuery(trpc.buddy.budget.queryOptions({ sessionId }));
   const buildSpend = budget.build?.spend ?? null;
+  const limitEstimate = build?.result?.limitEstimate ?? null;
   const loader = BUILD_LOADER[state];
   // A phone reads the build first: its log and files, then the budget below them.
   const phone = useMobileViewport();
@@ -360,7 +365,9 @@ export function WorkshopPanel({ sessionId, build, state, progress, approval }: W
     <Card frame="panel" data-slot="workshop">
       <Stack gap="section">
         {loader === null ? null : <WebSpinner skin={loader.skin} label={loader.label} />}
-        {phone || budget.workspace === null ? null : <WorkshopBudget sessionId={sessionId} workspace={budget.workspace} state={state} />}
+        {phone || budget.workspace === null ? null : (
+          <WorkshopBudget sessionId={sessionId} workspace={budget.workspace} state={state} limitEstimate={limitEstimate} />
+        )}
         {buildSpend === null ? null : (
           <Text voice="gloss" ink="muted">
             {workshopBuildSpendLine(progress?.spent ?? buildSpend.tokens, buildSpend.costUsd)}
@@ -382,7 +389,9 @@ export function WorkshopPanel({ sessionId, build, state, progress, approval }: W
             <WorkspaceFiles sessionId={sessionId} />
           </QueryBoundary>
         </Section>
-        {phone && budget.workspace !== null ? <WorkshopBudget sessionId={sessionId} workspace={budget.workspace} state={state} /> : null}
+        {phone && budget.workspace !== null ? (
+          <WorkshopBudget sessionId={sessionId} workspace={budget.workspace} state={state} limitEstimate={limitEstimate} />
+        ) : null}
         <Section level={2} kicker={WORKSHOP_TEST_RUNS_HEADING}>
           <QueryBoundary
             resetKeys={[]}

@@ -28,7 +28,7 @@ import { denLines } from "../lib/den-model.ts";
 import { DenDrafts } from "./den-drafts.tsx";
 
 // A chat has no build, so its log has no ending to close on.
-const NO_BUILD: DenEnding = { state: "idle", failedCheck: null };
+const NO_BUILD: DenEnding = { state: "idle", failedCheck: null, limitEstimate: null };
 
 function ChatLog(): ReactElement {
   const trpc = useTRPC();
