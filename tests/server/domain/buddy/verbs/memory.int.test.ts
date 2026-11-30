@@ -61,6 +61,8 @@ const systemOf = (body: string | undefined): string =>
     .messages.filter((message) => message.role === "system")
     .map((message) => JSON.stringify(message.content))
     .join("\n");
+// How many lines the system text holds: `systemOf` is JSON, so a line break reads as the two characters backslash and n.
+const lineCountOf = (body: string | undefined): number => systemOf(body).split(String.raw`\n`).length;
 // The tool a structured request forces, or `null` for a request that forces none.
 const forcedToolOf = (body: string | undefined): string | null => {
   const choice = parsedBody(body).tool_choice;
@@ -229,6 +231,8 @@ test("a finished, idle session yields typed facts that wait for keep; only kept 
   await builds(root, work, ["Still there?"]);
   expect(systemOf(sent[4])).toContain(PREFERENCE.text);
   expect(systemOf(sent[4])).not.toContain(PROJECT.text);
+  // The recalled fact adds its own line and a line that introduces the list; with none recalled the block has neither.
+  expect(lineCountOf(sent[4])).toBe(lineCountOf(sent[3]) + 2);
   await expect(work.caller.buddy.listMemories()).resolves.toContainEqual(expect.objectContaining({ id: preference.id, kept: true, useCount: 1 }));
 
   // Another account names the fact and finds nothing, whatever it asks.

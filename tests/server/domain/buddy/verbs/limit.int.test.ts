@@ -26,7 +26,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { buddyModel } from "../buddy-model.ts";
-import { builtResult, runBuild } from "./build-run.ts";
+import { builtResult, runBuild, runQueued } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 
@@ -234,4 +234,49 @@ test("a model with a cost spends a money limit, charges the owner's cost, and a 
   expect(builtResult(await runBuild(root, free.principal, { sessionId: freeSession, text: "Free." }))).toMatchObject({ reply: "Free." });
   await expect(free.caller.buddy.budget({ sessionId: freeSession })).resolves.toMatchObject({ workspace: { spent: { tokens: STEP_TOKENS, usd: 0 } } });
   expect((await root.services.stats.overview(free.principal.userId))?.costUsd ?? null).toBeNull();
+});
+
+test("a build stopped at its limit shows on the companion and the greeting by its workspace: short of it a warning, at it reached, and none once it goes on", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("stopped-tokens", [bash("echo one"), bash("echo two"), done("Done.")]);
+  await using root = await limitHarness(replies);
+  const { principal, caller } = await limitUser(root);
+  await caller.buddy.startSession({ name: "quiet" });
+  const sessionId = (await caller.buddy.startSession({ name: "stopped" })).id;
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ stopped: null });
+
+  // Two steps fit and the third would take it past the limit: the build stops before it, short of the limit.
+  await caller.buddy.setLimit({ sessionId, limit: { tokens: 3 * STEP_TOKENS - 1, usd: null } });
+  expect(builtResult(await runBuild(root, principal, { sessionId, text: "Count." }))).toMatchObject({ end: "capped", steps: 2 });
+  const warning = { sessionId, kind: "warning" };
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ stopped: warning });
+  await expect(caller.buddy.greet()).resolves.toMatchObject({ stopped: warning });
+
+  // A limit lowered to what the build has spent leaves it stopped, and now at the limit.
+  expect(await caller.buddy.setLimit({ sessionId, limit: { tokens: 2 * STEP_TOKENS, usd: null } })).toBeNull();
+  const reached = { sessionId, kind: "reached" };
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ stopped: reached });
+  await expect(caller.buddy.greet()).resolves.toMatchObject({ stopped: reached });
+
+  // Raising it carries the same build on, and nothing waits once it ends.
+  const resumed = present(await caller.buddy.setLimit({ sessionId, limit: { tokens: 10 * STEP_TOKENS, usd: null } }));
+  expect(builtResult(await runQueued(root, principal, resumed.id))).toMatchObject({ end: "replied", steps: 3 });
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ stopped: null });
+  await expect(caller.buddy.greet()).resolves.toMatchObject({ stopped: null });
+});
+
+test("a build stopped at a money limit reads as reached, as the connection's cost counts", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("stopped-money", [priced(bash("echo one"), STEP_USD), priced(bash("echo two"), STEP_USD)]);
+  await using root = await limitHarness(replies, "hosted");
+  const { principal, caller } = await limitUser(root, "hosted");
+  const sessionId = (await caller.buddy.startSession({ name: "priced" })).id;
+  // The first step leaves room and the second takes the spend past the limit, so the build stops before a third.
+  await caller.buddy.setLimit({ sessionId, limit: { tokens: null, usd: 2 * STEP_USD - 1 } });
+  expect(builtResult(await runBuild(root, principal, { sessionId, text: "Go." }))).toMatchObject({ end: "capped", steps: 2 });
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ stopped: { sessionId, kind: "reached" } });
 });

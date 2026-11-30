@@ -8,7 +8,17 @@
 
 import { spawn } from "node:child_process";
 import type { BuddyCompanionView, BuddyPose } from "@orb/contracts/buddy";
-import { BUDDY_EVENT_DEFS, BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_HOLD_MS, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS, BUDDY_TEMPERAMENT_STATS } from "@orb/contracts/buddy";
+import {
+  BUDDY_BOND_TIER_XP,
+  BUDDY_EVENT_DEFS,
+  BUDDY_MOOD_DECAY_MS,
+  BUDDY_MOOD_DEFS,
+  BUDDY_MOOD_HOLD_MS,
+  BUDDY_PET_DEFAULT,
+  BUDDY_PET_PACKS,
+  BUDDY_SETTINGS_PROPOSAL_PATH,
+  BUDDY_TEMPERAMENT_STATS,
+} from "@orb/contracts/buddy";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { BUDDY_IDLE_MINUTES_DEFAULT, parseUserSettings, USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -24,6 +34,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
 } from "@orb/testkit/node/composed";
+import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runQueued } from "./build-run.ts";
 
@@ -219,19 +230,20 @@ test("the user's own idle timer puts the buddy to sleep at that time, and never 
   await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
   await caller.buddy.greet();
 
-  // A timer the user set: awake a minute short of it, asleep a minute past it, long before the ceiling.
+  // A timer the user set: asleep a moment past it, long before the ceiling.
   await caller.settings.updateUserSettingsSection({ section: "buddy", patch: { idleMinutes: timerMinutes } });
-  root.clock.advance((timerMinutes - 1) * MS_PER_MINUTE);
+  root.clock.advance(timerMinutes * MS_PER_MINUTE);
+  // Away for exactly the timer is not past it.
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: false });
-  root.clock.advance(2 * MS_PER_MINUTE);
+  root.clock.advance(1);
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true, pose: "sleeping" });
 
   // "never": the user's timer no longer sleeps it, and the ceiling still does.
   await caller.buddy.greet();
   await caller.settings.updateUserSettingsSection({ section: "buddy", patch: { idleMinutes: "never" } });
-  root.clock.advance((ceilingMinutes - 1) * MS_PER_MINUTE);
+  root.clock.advance(ceilingMinutes * MS_PER_MINUTE);
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: false });
-  root.clock.advance(2 * MS_PER_MINUTE);
+  root.clock.advance(1);
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true });
 });
 
@@ -239,4 +251,87 @@ test("a user settings blob from before the buddy section reads back with the def
   // The version before the buddy section: the lift carries it through and the absent section reads as its default.
   const before = parseUserSettings({ schemaVersion: USER_SETTINGS_SCHEMA_VERSION - 1 }, USER_SETTINGS_SCHEMA_VERSION - 1);
   expect(before.buddy).toStrictEqual({ idleMinutes: BUDDY_IDLE_MINUTES_DEFAULT, hatchPrompt: 0 });
+});
+
+test("a lower mood waits out the hold to the millisecond, and a treat as strong as the showing mood renews it", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("hold-edge", [
+    { text: "Hi.", toolCalls: [], usage: USAGE },
+    { text: "Hi again.", toolCalls: [], usage: USAGE },
+  ]);
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: () => replies.take(),
+  });
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const caller = await root.internalCallerFor((await root.actor()).id);
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+  // The treat's mood outranks a talk's, so a talk waits out its hold; the clock is whole milliseconds.
+  expect(BUDDY_MOOD_DEFS[BUDDY_EVENT_DEFS.fed.mood].priority).toBeGreaterThan(BUDDY_MOOD_DEFS[BUDDY_EVENT_DEFS.talk.mood].priority);
+
+  await caller.buddy.feed();
+  root.clock.advance(BUDDY_MOOD_HOLD_MS - 1);
+  await caller.buddy.chat({ text: "One ms short of the hold." });
+  expect((await caller.buddy.companion()).mood).toBe(BUDDY_EVENT_DEFS.fed.mood);
+  root.clock.advance(1);
+  await caller.buddy.chat({ text: "Exactly at the hold." });
+  expect((await caller.buddy.companion()).mood).toBe(BUDDY_EVENT_DEFS.talk.mood);
+});
+
+test("a second treat inside the hold starts the mood's decay over, and the bond reaches a tier at its first experience", async () => {
+  await using root = await createServerHarness({ startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const caller = await root.internalCallerFor((await root.actor()).id);
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+
+  await caller.buddy.feed();
+  root.clock.advance(BUDDY_MOOD_HOLD_MS - 1);
+  await caller.buddy.feed();
+  // The first treat's mood has run its decay by now; the second's, a hold later, has not.
+  root.clock.advance(BUDDY_MOOD_DECAY_MS - BUDDY_MOOD_HOLD_MS + 1);
+  expect((await caller.buddy.companion()).mood).toBe(BUDDY_EVENT_DEFS.fed.mood);
+
+  // Treats until one short of the first tier, then the one that reaches it exactly.
+  const treats = BUDDY_BOND_TIER_XP.acquaintance / BUDDY_EVENT_DEFS.fed.xp;
+  expect(Number.isInteger(treats)).toBe(true);
+  for (let fed = 2; fed < treats - 1; fed += 1) {
+    await caller.buddy.feed();
+  }
+  expect((await caller.buddy.companion()).bond).toStrictEqual({
+    xp: (treats - 1) * BUDDY_EVENT_DEFS.fed.xp,
+    tier: "stranger",
+    nextTierXp: BUDDY_BOND_TIER_XP.acquaintance,
+  });
+  await caller.buddy.feed();
+  expect((await caller.buddy.companion()).bond).toStrictEqual({
+    xp: BUDDY_BOND_TIER_XP.acquaintance,
+    tier: "acquaintance",
+    nextTierXp: BUDDY_BOND_TIER_XP.friend,
+  });
+});
+
+test("the greeting counts the sessions whose head holds a proposal, not the sessions", async () => {
+  await using root = await createServerHarness({ startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+  await caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.check, "propose", "settings"] });
+  await caller.buddy.startSession({ name: "empty" });
+  const proposing = await caller.buddy.startSession({ name: "proposing" });
+  await expect(caller.buddy.greet()).resolves.toMatchObject({ proposalsWaiting: 0 });
+
+  const proposal = { changes: [{ section: "chat", key: "enterSends", value: false }] };
+  const script = `mkdir -p "$(dirname /work/${BUDDY_SETTINGS_PROPOSAL_PATH})" && printf '%s' '${JSON.stringify(proposal)}' > /work/${BUDDY_SETTINGS_PROPOSAL_PATH}`;
+  await expect(root.services.buddy.runWorkbench({ principal, sessionId: proposing.id, script })).resolves.toMatchObject({ kind: "finished", exitCode: 0 });
+  expect((await caller.buddy.listProposals()).map((session) => session.id)).toStrictEqual([proposing.id]);
+  await expect(caller.buddy.greet()).resolves.toMatchObject({ proposalsWaiting: 1 });
 });
