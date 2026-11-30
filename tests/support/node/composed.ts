@@ -56,8 +56,9 @@ export {
 } from "./corpus-provider.ts";
 export { createCorpusRecipe, prepareCorpusSnapFixture, runCorpusSnapConsumer } from "./corpus-recipe.ts";
 export { personasForParticipantsOf, presentHostOf } from "./cross-feature.ts";
-export type { CountedDb, HeldDb, HeldStatement, OwnedDb, OwnedFileDb, SchemaSnapshot } from "./db.ts";
+export type { CountedDb, HeldDb, HeldStatement, OwnedBuddyDb, OwnedDb, OwnedFileDb, SchemaSnapshot } from "./db.ts";
 export {
+  freshBuddyDb,
   freshCountedDb,
   freshDb,
   freshHeldDb,
@@ -65,8 +66,10 @@ export {
   migrationsBefore,
   migrationsBeforeLatest,
   migrationsHolding,
+  ownBuddyDb,
   ownDb,
   ownFileDb,
+  SHIPPED_BUDDY_MIGRATIONS,
   SHIPPED_MIGRATIONS,
   schemaStatementsSince,
 } from "./db.ts";

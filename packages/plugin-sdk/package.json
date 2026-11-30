@@ -8,7 +8,8 @@
     "main.d.ts",
     "ui.d.ts",
     "frame.d.ts",
-    "shared.d.ts"
+    "shared.d.ts",
+    "skills"
   ],
   "exports": {
     "./package.json": "./package.json",

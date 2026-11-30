@@ -14,12 +14,14 @@
 // tables + the client.
 
 // The client + lifecycle (Db, createDb, the migration/integrity/backup/housekeeping helpers, the client wrap seam).
-export type { Db, DbClient, DbClientWrap, DbResultSet, DbStatement, ReadOnlyDb } from "./client/index.ts";
+export type { BuddyDb, DatabaseFile, Db, DbClient, DbClientWrap, DbResultSet, DbStatement, ReadOnlyDb } from "./client/index.ts";
 export {
   assertReferentialIntegrity,
   backupBeforeMigrate,
   checkBaseline,
+  closeBuddyDb,
   closeDb,
+  createBuddyDb,
   createDb,
   detachWal,
   listBackupFiles,
@@ -29,7 +31,7 @@ export {
   pruneDbBackups,
   runMigrations,
 } from "./client/index.ts";
-export { localPath } from "./client/local-path.ts";
+export { buddyDatabaseUrl, localPath } from "./client/local-path.ts";
 export type { RegexTwoAxisChangedScript } from "./client/regex-two-axis-report.ts";
 export { REGEX_TWO_AXIS_MIGRATION, readRegexTwoAxisChanges } from "./client/regex-two-axis-report.ts";
 // Every drizzle table + the relations (the db-row producers).

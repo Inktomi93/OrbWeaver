@@ -2,12 +2,14 @@
 // value, and the Utility preset belongs to the Utility role's group. The rows hold at 200% text, and a picker on a phone at 300% keeps its value the growth.
 
 import { ROLE_ROWS_ORDERED } from "@orb/client/lib";
+import { BUDDY_TASK } from "@orb/contracts/inference";
 import { enlargedTextFindings as findings, resolvedLength, LAYOUT_SUBPIXEL_PX as SUBPIXEL, setRootFontScale } from "@orb/testkit/browser/spec";
 import { channelName, createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { CorpusPlayback } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
+import { TEST_BASE_URL, TEST_PROVIDER_ID } from "@orb/testkit/node/helpers";
 import { TOKENS } from "@orb/ui/tokens";
 import type { Locator, Page } from "@playwright/test";
 import { connectionRolePickerName } from "#client/components/shared-control-names.ts";
@@ -68,7 +70,26 @@ function roleOf(task: "chat" | "summarize"): (typeof ROLE_ROWS_ORDERED)[number] 
   return row;
 }
 
-async function serveRoles(page: Page, corpus: CorpusPlayback, root: ServerTestHarness): Promise<void> {
+/** The owner hatches a buddy on a connection whose model makes tool calls, which the hatch binds to the buddy's role, so
+ *  the pane lists every role row, the buddy's included (D362: none before the hatch). */
+async function hatchOwnersBuddy(root: ServerTestHarness): Promise<void> {
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const tooled = await caller.connection.create({
+    providerId: TEST_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: TEST_BASE_URL,
+    model: "corpus-buddy-tools-v1",
+    allowBackground: true,
+    declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false } } },
+  });
+  await caller.buddy.hatch({ connectionId: tooled.id });
+}
+
+async function serveRoles(page: Page, corpus: CorpusPlayback, root: ServerTestHarness, options: { readonly hatch: boolean } = { hatch: true }): Promise<void> {
+  if (options.hatch) {
+    await hatchOwnersBuddy(root);
+  }
   const caller = await root.internalCallerFor(root.ownerId);
   await routeTrpc(page, {
     ...createShellAmbientReads(corpus, root.ownerId),
@@ -123,11 +144,13 @@ for (const device of [
     test("an unset role states what unset does in view, and the embedder states its re-embed cost beside the picker", async ({ corpus, mount, page }) => {
       await using root = await createCorpusHarness();
       const caller = await root.internalCallerFor(root.ownerId);
+      await hatchOwnersBuddy(root);
       const withEffect = ROLE_ROWS_ORDERED.filter((row) => row.unsetEffect !== undefined);
       for (const row of withEffect) {
         await caller.connection.setBinding({ task: row.task, connectionId: null });
       }
-      await serveRoles(page, corpus, root);
+      // The buddy is hatched above; a second hatch would bind its role again over the cleared binding.
+      await serveRoles(page, corpus, root, { hatch: false });
       await mount<typeof ModelRolesStory>(STORY, {});
       for (const row of withEffect) {
         const group = page.getByRole("group", { name: row.heading, exact: true });
@@ -190,6 +213,26 @@ for (const device of [
 test.describe("desktop width", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
+  test("the buddy's role has no row until its user hatches a buddy, then it shows beside the others", async ({ corpus, mount, page }) => {
+    await using root = await createCorpusHarness();
+    const buddy = ROLE_ROWS_ORDERED.find((row) => row.task === BUDDY_TASK);
+    if (buddy === undefined) {
+      throw new Error("Model roles carries no buddy row");
+    }
+    await serveRoles(page, corpus, root, { hatch: false });
+    const before = await mount<typeof ModelRolesStory>(STORY, {});
+    await expect(page.getByRole("group", { name: roleOf("chat").heading, exact: true })).toBeVisible();
+    await expect(page.getByRole("group", { name: buddy.heading, exact: true })).toHaveCount(0);
+    await before.unmount();
+
+    await hatchOwnersBuddy(root);
+    await mount<typeof ModelRolesStory>(STORY, {});
+    const group = page.getByRole("group", { name: buddy.heading, exact: true });
+    await expect(group.getByRole("combobox", { name: connectionRolePickerName(buddy.label), exact: true })).toBeVisible();
+    // The hatch bound the buddy's model, so the row reads as set.
+    await expect(group.getByText(buddy.unsetEffect ?? "", { exact: true })).toHaveCount(0);
+  });
+
   test("a role's picker sizes to its value and shares the row of its heading", async ({ corpus, mount, page }) => {
     await using root = await createCorpusHarness();
     await serveRoles(page, corpus, root);
@@ -221,6 +264,8 @@ test.describe("phone at 300% layout", () => {
 
   test("every role's picker takes a line of its own at the slot's width, and its chrome is the tokens' width", async ({ corpus, mount, page }) => {
     await using root = await createCorpusHarness();
+    // Every corpus role is bound; the hatch binds the buddy's beside them.
+    await hatchOwnersBuddy(root);
     await serveRoles(page, corpus, root);
     await mount<typeof ModelRolesStory>(STORY, {});
     await setRootFontScale(page, channelName("fontScale"), TEXT_300);

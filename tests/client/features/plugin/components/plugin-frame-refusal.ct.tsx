@@ -19,7 +19,7 @@ import {
   pluginManifestSchema,
 } from "@orb/contracts/plugin";
 import type { TrpcRecorder } from "@orb/testkit/ct";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { captureCookieAuth, createCorpusHarness, makePluginBundle } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
@@ -36,7 +36,7 @@ const STORY_WIDTH = 390;
 const GRANTED_CALL = "granted";
 const REFUSED_CALL = "refused-grant";
 const PLUGIN_READS = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "plugin.list",
   "plugin.listSurfaces",

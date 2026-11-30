@@ -6,6 +6,8 @@ import { CopyButtonFallback, CopyButtonRoot, CopyButtonStatus, CopyButtonSubject
 import { CircleAlert, Icon, Info, TriangleAlert } from "#primitives/icons";
 import type { MessageListHandle } from "#primitives/message-list";
 import { MessageList } from "#primitives/message-list";
+import { Text } from "#primitives/text";
+import type { Tone } from "#tokens";
 import { LENGTH_BASE_PX } from "#tokens";
 import { UNNAMED_LOG_NAME } from "./log-viewer-names.ts";
 import { logViewerBoxVariants, logViewerVariants } from "./variants.ts";
@@ -27,14 +29,35 @@ const LEVEL_LABEL: Record<LogLineLevel, string> = {
   error: "Error",
 };
 
-/**
- * A single log line: a plain string (unleveled, the common case) or `{ text, level }` for the
- * leveled treatment. Arrays may freely mix both forms.
- */
-export type LogLine = string | { readonly text: string; readonly level?: LogLineLevel };
+/** Who wrote a line, and the tone their name takes. */
+export interface LogLineSpeaker {
+  readonly label: string;
+  readonly tone: Tone;
+}
 
+/**
+ * A single log line: a plain string (unleveled, the common case) or the object form. The object form adds a `level`
+ * treatment, and a console's columns: `at` (when, as the caller formats it), `speaker` and `source` (a quiet gloss after
+ * the text, such as where a line came from). Arrays may freely mix both forms.
+ */
+export type LogLine =
+  | string
+  | {
+      readonly text: string;
+      readonly level?: LogLineLevel;
+      readonly at?: string;
+      readonly speaker?: LogLineSpeaker;
+      readonly source?: string;
+    };
+
+// The copied text keeps every column a reader saw, in reading order.
 function textOf(line: LogLine): string {
-  return typeof line === "string" ? line : line.text;
+  if (typeof line === "string") {
+    return line;
+  }
+  const head = [line.at, line.speaker?.label].filter((part) => part !== undefined).join(" ");
+  const body = line.source === undefined ? line.text : `${line.text} · ${line.source}`;
+  return head === "" ? body : `${head} ${body}`;
 }
 
 function levelOf(line: LogLine): LogLineLevel | undefined {
@@ -57,12 +80,37 @@ interface LogLineRowProps {
 /** One rendered line — shared by the plain and virtualized paths so the markup lives once. */
 function LogLineRow({ line, slots }: LogLineRowProps): ReactElement {
   const level = levelOf(line);
+  if (typeof line === "string") {
+    return (
+      <div data-log-line="" data-slot="log-viewer-line" className={slots.line()}>
+        <span className={slots.text()}>{line}</span>
+      </div>
+    );
+  }
+  const spoken = line.speaker !== undefined;
   return (
-    <div data-log-line="" data-level={level} data-slot="log-viewer-line" className={slots.line({ level })}>
+    <div data-log-line="" data-level={level} data-slot="log-viewer-line" className={slots.line({ level, spoken })}>
       {level === undefined ? null : (
         <Icon icon={LEVEL_GLYPH[level]} size="sm" label={LEVEL_LABEL[level]} className={slots.glyph()} data-slot="log-viewer-glyph" />
       )}
-      <span className={slots.text()}>{textOf(line)}</span>
+      {line.at === undefined ? null : (
+        <Text as="span" voice="datumMono" className={slots.at()} data-slot="log-viewer-at">
+          {line.at}
+        </Text>
+      )}
+      {line.speaker === undefined ? null : (
+        <Text as="span" voice="code" tone={line.speaker.tone} className={slots.speaker()} data-slot="log-viewer-speaker">
+          {line.speaker.label}
+        </Text>
+      )}
+      <span className={slots.text({ spoken })}>
+        {line.text}
+        {line.source === undefined ? null : (
+          <Text as="span" voice="datumMono" data-slot="log-viewer-source">
+            {` · ${line.source}`}
+          </Text>
+        )}
+      </span>
     </div>
   );
 }

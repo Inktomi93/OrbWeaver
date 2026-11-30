@@ -27,6 +27,8 @@ export interface BootOwnerInput {
   readonly now: Clock;
   readonly idSource: IdSource;
   readonly rolePolicy: SessionsRolePolicy;
+  /** The identity provider this box's sign-in verifies (`subjectIssuerOf`), the transient service's as compose's. */
+  readonly subjectIssuer: string | null;
   readonly sessionSecret: string | null;
   readonly sessionsCrypto: SessionsCrypto;
   /** `null` in OIDC mode: the IdP's first owner-policy login mints the owner, so boot only reads an existing row. */
@@ -85,6 +87,7 @@ export async function prepareBootOwner(input: BootOwnerInput): Promise<BootOwner
     logger: input.logger,
     audit: input.audit,
     rolePolicy: input.rolePolicy,
+    subjectIssuer: input.subjectIssuer,
     db: input.db,
     now: input.now,
     idSource: input.idSource,
