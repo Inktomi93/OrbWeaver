@@ -17,7 +17,7 @@ The familiar keeps its history in Orbweaver's own snapshot graph, one branch per
 **Sessions and history.**
 
 - Each session is its own workspace. A session is a branch over a snapshot graph in the workspace database (D363), with no new dependency. A snapshot is an immutable map of path to content hash, with parent snapshots, a message and its author. File contents are stored by content hash in the workspace database, so the shared content-addressed store and its garbage collector are not involved.
-- A session starts empty or from a fork's import snapshot. Only the familiar's user lists, reopens and deletes sessions. Deleting a session deletes its branch, and the snapshots and blobs only it reached become unreferenced.
+- A session starts empty or from a fork's import snapshot. Only the familiar's user lists, reopens and deletes sessions. Deleting a session deletes its branch with the snapshots and blobs no other session reaches, so a user at a workspace cap can free space.
 - `git` is a just-bash custom command with the subcommands status, diff, add, commit, log, branch, checkout and restore. The subcommand tuple in `@orb/workbench` is the truth. status, diff, add and restore run in the bash child against `/work` and the head it was seeded with. commit, log, branch and checkout cross to the host, which re-checks the buddy principal and does every graph read and write. A commit is one transaction, and a finished build commits one snapshot. Undo is a checkout of an earlier snapshot.
 - The approval diff is the diff from the snapshot the installed plugin came from, or the empty root, to the proposed snapshot (D364).
 

@@ -28,7 +28,7 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { PortableBuddyAgent, PortableBuddySession } from "#primitives/serde/buddy";
 import { selectMemories } from "./memories.ts";
 import { trimReactions } from "./reactions.ts";
-import type { WorkspaceOwner } from "./workspace.ts";
+import type { WorkspaceAddition, WorkspaceOwner } from "./workspace.ts";
 
 type Branch = PortableBuddySession["branch"];
 type Snapshot = PortableBuddySession["snapshots"][number];
@@ -311,6 +311,20 @@ export async function selectBranchNames(db: BuddyDb, ownerUserId: UserId): Promi
   return new Set((await selectBranchRows(db, ownerUserId)).map((branch) => branch.name));
 }
 
+// The snapshots of `part` the owner does not hold: the ones a restore writes.
+const freshSnapshots = (part: PortableBuddySession, held: HeldIds): readonly Snapshot[] =>
+  part.snapshots.filter((snapshot) => !held.snapshots.has(snapshot.id));
+
+/** What {@link insertSessionPart} adds to the owner's workspace for a session the owner does not hold. Every row counts,
+ *  whoever wrote it: the file is outside input, so a snapshot it says its user wrote is no answer the user gave here. */
+export function sessionPartAddition(part: PortableBuddySession, held: HeldIds): WorkspaceAddition {
+  const fresh = freshSnapshots(part, held);
+  return {
+    counts: { snapshots: fresh.length, "file-entries": fresh.reduce((sum, snapshot) => sum + Object.keys(snapshot.files).length, 0), sessions: 1 },
+    blobs: new Map(part.blobs.map((blob) => [blob.hash, blob.bytes])),
+  };
+}
+
 /**
  * Write one session part in one batch under `owner`: the blobs and snapshots the owner lacks, their file maps, the
  * branch under `name`, and its builds, build logs and loop entries. A row the owner already holds under its id is left
@@ -324,7 +338,7 @@ export async function insertSessionPart(
 ): Promise<void> {
   const { held, name } = plan;
   const authors = { agent: owner.agentUserId, owner: owner.ownerUserId };
-  const fresh = part.snapshots.filter((snapshot) => !held.snapshots.has(snapshot.id));
+  const fresh = freshSnapshots(part, held);
   const stmts = [
     ...chunkRows(part.blobs, BLOB_COLUMNS).map((rows) =>
       db

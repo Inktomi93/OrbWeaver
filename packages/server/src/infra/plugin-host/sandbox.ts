@@ -50,7 +50,7 @@ import type { InFlightCounter, MembraneRuntime } from "./membrane.ts";
 import { getPluginQuickJS } from "./module.ts";
 // An ended invocation's error is surfaced as DATA on the outcome (nothing crosses back into the guest: its realm is
 // torn down). The domain's crash policy sees it as a rejected `invoke`, so a hang counts toward the auto-disable.
-import { PLUGIN_INVOCATION_ENDED } from "./process-protocol.ts";
+import { PLUGIN_INVOCATION_CANCELLED, PLUGIN_INVOCATION_ENDED, PLUGIN_INVOCATION_ENDED_PARKED } from "./process-protocol.ts";
 import type { HostSeams, LogMirror } from "./realm.ts";
 import { installRealm, LogRing } from "./realm.ts";
 import { installRejectionTracker, releaseRejections } from "./rejection-tracker.ts";
@@ -582,7 +582,7 @@ export class Sandbox implements Disposable {
   private cancelInvocation(handle: QuickJSHandle): EvalOutcome {
     return {
       ok: false,
-      error: { name: "Error", message: "plugin host: invocation cancelled by its caller" },
+      error: { name: "Error", message: PLUGIN_INVOCATION_CANCELLED },
       logs: this.abandonInvocation(handle),
       cancelled: true,
     };
@@ -594,7 +594,7 @@ export class Sandbox implements Disposable {
   private endParkedInvocation(handle: QuickJSHandle): EvalOutcome {
     return {
       ok: false,
-      error: { name: PLUGIN_INVOCATION_ENDED, message: "plugin host: invocation ended — it was parked on no host call when its caller stopped waiting" },
+      error: { name: PLUGIN_INVOCATION_ENDED, message: PLUGIN_INVOCATION_ENDED_PARKED },
       logs: this.abandonInvocation(handle),
       ended: true,
     };
@@ -797,10 +797,11 @@ export class Sandbox implements Disposable {
 
   /** Run guest source under the per-invocation budget (activation `main.js` / a snippet). Deadline / OOM / throw
    *  all return `ok:false` with `error` — the host PROCESS is never fatal on guest behavior. */
-  async evalGuest(code: string): Promise<EvalOutcome> {
-    // Activation and a snippet have no caller that can give up mid-run: the lifecycle lane stops an activation by
-    // disposing it, and a snippet's own wall bounds it. Only the settlement wall and the CPU window end either.
-    return await this.runToSettlement(() => this.ctx.evalCode(code, "plugin-guest.js"), new AbortController().signal);
+  async evalGuest(code: string, cancel: AbortSignal): Promise<EvalOutcome> {
+    // Activation and a chat snippet pass a cancel that never fires: the lifecycle lane stops an activation by disposing
+    // it, and a snippet's own wall bounds it. A workbench script passes its run's cancel, so it ends with the run as a
+    // cancelled invocation, which is no strike.
+    return await this.runToSettlement(() => this.ctx.evalCode(code, "plugin-guest.js"), cancel);
   }
 
   /** Invoke a resident guest handler (a collected tool/transform/event callback) with JSON-encoded args, under

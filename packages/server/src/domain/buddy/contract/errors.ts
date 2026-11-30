@@ -39,6 +39,8 @@ export const BUDDY_OP_CODES = {
   nothingToCompact: "buddy_nothing_to_compact",
   /** The model's compaction summary failed its schema after the one retry, so the session stays uncompacted. */
   compactionRefused: "buddy_compaction_refused",
+  /** The write would take the user's workspace past one of `BUDDY_WORKSPACE_CAPS`; the detail's `cap` names which. */
+  workspaceFull: "buddy_workspace_full",
   /** A restore names the snapshot the session already holds, so there is nothing to restore. */
   nothingToRestore: "buddy_nothing_to_restore",
   /** The user was away past the admin's inactivity ceiling, so the running build was cancelled and the buddy slept. */

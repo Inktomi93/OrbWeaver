@@ -252,7 +252,8 @@ export function createLocalPluginHost(seams: LocalPluginHostSeams): {
         // plugin's registration-only `main.js`.
         sandbox.setInvocationChat(input.chat);
         const at = seams.nowEpochMs();
-        const outcome = await sandbox.evalGuest(input.mainJs);
+        // No caller can give up on an activation: the lifecycle lane stops it by disposing the instance.
+        const outcome = await sandbox.evalGuest(input.mainJs, new AbortController().signal);
         if (!outcome.ok) {
           const failedSandbox = sandbox;
           sandbox = undefined;
@@ -362,7 +363,7 @@ export function createLocalPluginHost(seams: LocalPluginHostSeams): {
           ...(seams.spanReport === undefined ? {} : { spanReport: seams.spanReport }),
         });
         sandbox.setInvocationChat(input.chat);
-        const outcome = await sandbox.evalGuest(input.code);
+        const outcome = await sandbox.evalGuest(input.code, input.cancel);
         if (outcome.ok) {
           return { logLines: outcome.logs };
         }

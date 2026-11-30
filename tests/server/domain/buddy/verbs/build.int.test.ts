@@ -1,12 +1,13 @@
 // @subject packages/server/src/domain/buddy/verbs/loop.ts
 // @subject packages/server/src/domain/buddy/workload-contributions.ts
 // @subject packages/server/src/domain/workloads/substrate/authorize.ts
+// @subject packages/server/src/infra/plugin-host/process-runtime.ts
 // A buddy build (D364) through the composed root: `buddy.send` queues a `buddy-build` workload and the harness's
 // one-shot driver runs it, with the model scripted at its HTTP edge. A build stops before the step that would cross its
 // workspace's token limit and at its money limit, and a raised limit continues the same build; it stops after a run of
 // failed checks, on a cancel and at the instance switch; the queue holds one active build per user and runs
-// builds one at a time; a rerun after a restart continues the build it began; and another user's build is invisible
-// to an admin.
+// builds one at a time; a rerun after a restart continues the build it began; a cancel ends a build's open js guest
+// through the plugin broker; and another user's build is invisible to an admin.
 
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -37,12 +38,15 @@ import {
 import { bootGrantFor } from "@orb/testkit/node/helpers";
 import { BUDDY_MESSAGES } from "#server/domain/buddy/contract/errors.ts";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { PLUGIN_INVOCATION_ENDED_PARKED } from "#server/infra/plugin-host/process-protocol.ts";
+import { createPluginProcessEdge, frameField } from "../../../infra/plugin-host/process-runtime.fixtures.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 type HarnessEnv = NonNullable<NonNullable<Parameters<typeof createServerHarness>[0]>["env"]>;
+type PluginSpawn = NonNullable<NonNullable<Parameters<typeof createServerHarness>[0]>["pluginSpawn"]>;
 
 const USAGE = { promptTokens: 100, completionTokens: 10 };
 const STEP_TOKENS = USAGE.promptTokens + USAGE.completionTokens;
@@ -90,11 +94,18 @@ const localModel: Bind = async (root, principal) =>
     },
   });
 
-async function buildRoot(providerFetch: typeof fetch, bind: Bind = localModel, env: HarnessEnv = {}, buddyDb?: OwnedBuddyDb["db"]): Promise<BuildRoot> {
+// What a case may swap in under the root: the buddy database a case reads back, and the plugin process edge.
+interface RootSeams {
+  readonly buddyDb?: OwnedBuddyDb["db"];
+  readonly pluginSpawn?: PluginSpawn;
+}
+
+async function buildRoot(providerFetch: typeof fetch, bind: Bind = localModel, env: HarnessEnv = {}, seams: RootSeams = {}): Promise<BuildRoot> {
+  const { buddyDb, pluginSpawn = spawn } = seams;
   await using construction = new AsyncDisposableStack();
   const root = construction.use(
     await createServerHarness({
-      pluginSpawn: spawn,
+      pluginSpawn,
       providerFetch,
       startJobs: false,
       secretBoxKey: SECRET_BOX_TEST_KEY,
@@ -341,7 +352,7 @@ test("a restore whose write waits behind a build that starts and commits first i
   // The restore's snapshot write is held at the buddy database, after its live-run check passed and before it moves the head.
   const hold = createDbStatementHold();
   using buddyDb = await freshBuddyDb(hold.wrap);
-  await using build = await buildRoot(corpus(replies).execute, localModel, {}, buddyDb.db);
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { buddyDb: buddyDb.db });
   const { root, member } = build;
   await root.services.buddy.runWorkbench({ principal: member.principal, sessionId: member.sessionId, script: "printf 'kept\\n' > a.txt" });
   const before = (await member.caller.buddy.sessionHistory({ sessionId: member.sessionId })).entries;
@@ -396,7 +407,7 @@ test("a restore that finds a build live after its reads is refused, and the buil
   // The restore's last read before its write is held at the buddy database, while a build starts beside it.
   const hold = createDbStatementHold();
   using buddyDb = await freshBuddyDb(hold.wrap);
-  await using build = await buildRoot(edge, localModel, {}, buddyDb.db);
+  await using build = await buildRoot(edge, localModel, {}, { buddyDb: buddyDb.db });
   const { root, member } = build;
   await root.services.buddy.runWorkbench({ principal: member.principal, sessionId: member.sessionId, script: "printf 'kept\\n' > a.txt" });
   const before = (await member.caller.buddy.sessionHistory({ sessionId: member.sessionId })).entries;
@@ -446,6 +457,38 @@ test("a cancel stops a running build in its turn, and the step it cut off leaves
 
   expect(await runQueued(root, member.principal, id)).toMatchObject({ status: "cancelled" });
   expect(await kindsOf(member)).toStrictEqual(["user"]);
+});
+
+// A `js` guest that logs, then waits on a promise that never settles: only its run's cancel or its own wall ends it.
+const HUNG_GUEST = '(async () => { console.log("started"); await new Promise(() => {}); })()';
+
+test("a cancel during a build's js run reaches its guest through the plugin broker, which ends the guest at once", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("js-cancel", [bash(`printf '%s' '${HUNG_GUEST}' | js`)]);
+  const edge = createPluginProcessEdge();
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { pluginSpawn: edge.spawn });
+  const { root, member } = build;
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." });
+  const command = edge.nextSent((message) => frameField(message, "kind") === "command" && frameField(message, "operation") === "snippet");
+  const running = runQueued(root, member.principal, id);
+
+  // The guest's command has gone to the broker, so the cancel finds the run's js command open.
+  const commandId = frameField(await command, "id");
+  using answer = edge.holdNext((message) => frameField(message, "kind") === "response" && frameField(message, "id") === commandId);
+  const withdrawn = edge.nextSent((message) => frameField(message, "kind") === "cancel-command" && frameField(message, "commandId") === commandId);
+  await member.caller.workloads.cancel({ id });
+
+  expect(await running).toMatchObject({ status: "cancelled" });
+  await withdrawn;
+  // The guest ran, and the broker ended it at the cancel rather than at its own wall. A js guest holds no host call open,
+  // so the end is the parked one.
+  expect(frameField(await answer.reached, "value")).toStrictEqual({
+    logLines: ["[info] started"],
+    error: PLUGIN_INVOCATION_ENDED_PARKED,
+    errorKind: "runtime",
+  });
 });
 
 test("a build that dies mid-run is continued by its rerun: no second message, and spend read from its own entries", {

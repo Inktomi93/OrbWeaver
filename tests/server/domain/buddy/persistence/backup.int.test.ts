@@ -1,9 +1,10 @@
 // A user's backup carries their buddy, and a restore brings it back for the same user only (D362): the companion and
-// context size in the main database, and the drafts, the chat record, the facts with their consent and every session's
-// snapshots, files, builds, build logs, loop record, limit and memory calls in the buddy database; never a grant. A part names its maker by id and by login identity, so the same person's backup restores on a rebuilt box
+// context size in the main database, and the drafts, the chat record, the facts and every session's
+// snapshots, files, builds, build logs, loop record, limit and memory calls in the buddy database; never a grant. A fact
+// keeps its consent only from a part made under the familiar the account holds. A part names its maker by id and by login identity, so the same person's backup restores on a rebuilt box
 // where the account id is new. Restore is refused by name for an account that signs in as someone else, follows the
-// instance switch, writes nothing for a part that is damaged or names another account's rows, and leaves rows the
-// orphan sweep keeps. Storage-subject suite:
+// instance switch, writes nothing for a part that is damaged, stamped past the restore time or names another account's
+// rows, leaves no familiar it hatched when a later write fails, and leaves rows the orphan sweep keeps. Storage-subject suite:
 // the backup's subject is the rows it writes, which no production read shows whole (the agent row, the grants, the
 // build logs and the agent id every buddy row carries).
 // @subject packages/server/src/domain/buddy/verbs/portability.ts
@@ -16,11 +17,14 @@
 import { spawn } from "node:child_process";
 import type { BuddyReactionSource } from "@orb/contracts/buddy";
 import {
+  BUDDY_BUILD_OUTCOMES,
+  BUDDY_EVENTS,
   BUDDY_FOODS,
   BUDDY_MEMORY_TEXT_MAX,
   BUDDY_OWN_PET_PACK,
   BUDDY_OWN_SHEET_GRID,
   BUDDY_PET_DEFAULT,
+  BUDDY_REACTION_SOURCES,
   BUDDY_REFUSAL_SUBJECT,
   BUDDY_SESSION_NAME_MAX,
   BUDDY_SETTINGS_PROPOSAL_PATH,
@@ -58,6 +62,7 @@ import {
   buddySnapshotFiles,
   buddySnapshots,
 } from "@orb/db/buddy-schema";
+import { isConstraintViolation } from "@orb/db/query";
 import type { AssetId, BuddyBranchId, ExternalId, Handle, UserConnectionId, UserId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
@@ -88,7 +93,7 @@ import {
   seedAsset,
 } from "@orb/testkit/node/composed";
 import { failOnExportNote } from "@orb/testkit/node/helpers";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { builtResult, runBuild } from "../verbs/build-run.ts";
@@ -1112,9 +1117,22 @@ async function livedIn(
   return session.id;
 }
 
+type BuddyReads = Caller["buddy"];
+type Workspace = NonNullable<Awaited<ReturnType<BuddyReads["budget"]>>["workspace"]>;
+
+/** What the user sees of their buddy outside the workspace files. */
+interface OwnerWide {
+  readonly companion: Awaited<ReturnType<BuddyReads["companion"]>>;
+  readonly drafts: Awaited<ReturnType<BuddyReads["reviewDrafts"]>>;
+  readonly chat: Awaited<ReturnType<BuddyReads["chatTranscript"]>>;
+  readonly memories: Awaited<ReturnType<BuddyReads["listMemories"]>>;
+  readonly limit: Workspace["limit"] | undefined;
+  readonly spentTokens: number | undefined;
+}
+
 /** What the user sees of their buddy outside the workspace files: its companion, drafts, chat record and facts, and the
  *  session's limit and the tokens spent against it. */
-async function ownerWide(caller: Caller, sessionId: BuddyBranchId): Promise<unknown> {
+async function ownerWide(caller: Caller, sessionId: BuddyBranchId): Promise<OwnerWide> {
   const { workspace } = await caller.buddy.budget({ sessionId });
   return {
     companion: await caller.buddy.companion(),
@@ -1126,10 +1144,15 @@ async function ownerWide(caller: Caller, sessionId: BuddyBranchId): Promise<unkn
   };
 }
 
+/** `seen` as a restore into a newly hatched familiar shows it: every fact waits for its user to keep it again (D362). */
+function waitingAgain(view: OwnerWide): OwnerWide {
+  return { ...view, memories: view.memories.map((memory) => ({ ...memory, kept: false })) };
+}
+
 const CHAT_REPLY = "Hello there.";
 
 test(
-  "a same-account restore brings back the companion, drafts, chat record, facts with their consent, session limit and memory calls, and installs no grant",
+  "a same-account restore brings back the companion, drafts, chat record, facts waiting for their user, session limit and memory calls, and installs no grant",
   SLOW,
   async () => {
     using replies = finiteReplies("companion-backup", [done(CHAT_REPLY)]);
@@ -1157,15 +1180,16 @@ test(
     const agent = await agentIdOf(root, root.ownerId);
     expect(await grantsOf(root, agent ?? root.ownerId)).toEqual([]);
     expect(await countsOf(held.db, root.ownerId)).toEqual(countsBefore);
-    // The user approves the grants again, as at hatch; the drafts then show as they did.
+    // The user approves the grants again, as at hatch; the drafts then show as they did. The restore hatched a new
+    // familiar, so the kept fact waits for its user again.
     await caller.buddy.setGrants({ actions: DRAFT_GRANTS });
-    expect(await ownerWide(caller, sessionId)).toEqual(before);
+    expect(await ownerWide(caller, sessionId)).toEqual(waitingAgain(before));
     expect(await root.services.buddy.sweepOrphans()).toBe(0);
 
     // The same files again find every row held: the drafts by their ids, the chat record because the chat area is not empty.
     expect(await restoreBundle(root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
     expect(await countsOf(held.db, root.ownerId)).toEqual(countsBefore);
-    expect(await ownerWide(caller, sessionId)).toEqual(before);
+    expect(await ownerWide(caller, sessionId)).toEqual(waitingAgain(before));
   },
 );
 
@@ -1196,7 +1220,7 @@ test("on a rebuilt box the same login's restore brings back the companion with i
   expect(await restoreBundle(target.root, await exportLibrary(source.root))).toMatchObject({ status: "succeeded", failed: 0 });
 
   await target.caller.buddy.setGrants({ actions: DRAFT_GRANTS });
-  expect(await ownerWide(target.caller, sessionId)).toEqual(before);
+  expect(await ownerWide(target.caller, sessionId)).toEqual(waitingAgain(before));
   expect(await countsOf(targetHeld.db, target.root.ownerId)).toMatchObject({ drafts: 1, chat: 2, limits: 1, memories: 2, memoryCalls: 1 });
   expect(await countsOf(targetHeld.db, source.root.ownerId)).toEqual(NOTHING);
   expect(await target.root.services.buddy.sweepOrphans()).toBe(0);
@@ -1451,13 +1475,12 @@ test("a session part whose limit the limit door refuses, or whose memory calls i
 // A credential canary in the GitHub token shape, built from pieces so no whole token sits in the source.
 const CANARY = ["ghp", "_", "Zx9", "Qw8".repeat(8)].join("");
 
-test("a restored fact passes the extraction's redaction again: a credential never lands, and its consent stays as the file says", async () => {
+test("a restored fact passes the extraction's redaction again: a credential never lands, and a part made under the familiar the account holds keeps its consent", async () => {
   using held = await freshBuddyDb();
   await using source = await box(held.db);
   const { root, caller } = source;
   await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
   const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
-  await caller.buddy.delete();
   const fact = (kind: string, text: string, keptAt: number | null): Record<string, unknown> => ({
     id: root.idSource.typeId(ID_PREFIX.buddyMemory),
     kind,
@@ -1786,4 +1809,148 @@ test("an agent part of the version before reaction lines restores with none; one
   // Positive control: the part as exported brings its line back.
   expect(await restore({ ...older, reactions, drawnSheets: [] })).toMatchObject({ ok: true });
   expect(await keptEvents()).toStrictEqual(["fed"]);
+});
+
+// ── consent, stamps and a restore that fails part-way ─────────────────────────────────────────────
+
+/** A fact of `fact`'s kind and text that its user kept, under a new id. */
+function keptFactOf(root: ServerTestHarness, fact: { readonly kind: string; readonly text: string }): Record<string, unknown> {
+  const at = root.clock.now();
+  return { id: root.idSource.typeId(ID_PREFIX.buddyMemory), ...fact, useCount: 0, lastUsedAt: at, keptAt: at, createdAt: at };
+}
+
+test("a fact keeps its consent only from a part made under the familiar the account holds; another familiar's part, or a restore after a delete, leaves it waiting", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root, caller } = source;
+  await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
+  const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
+  const restore = async (forged: object): Promise<void> => {
+    expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: bytesOfWire(forged) })).toMatchObject({ ok: true, created: true });
+  };
+  const facts = async (): Promise<readonly unknown[]> => (await caller.buddy.listMemories()).map(({ kind, text, kept }) => ({ kind, text, kept }));
+
+  // Positive control: the part names the familiar the account holds, so its kept fact stays kept.
+  await restore({ ...part, memories: [keptFactOf(root, KEPT_FACT)] });
+  expect(await facts()).toStrictEqual([{ ...KEPT_FACT, kept: true }]);
+
+  // A part that names another familiar, as a crafted file would, plants no kept fact.
+  await restore({ ...part, agentUserId: root.idSource.userId(), memories: [keptFactOf(root, WAITING_FACT)] });
+  expect(await facts()).toStrictEqual(
+    expect.arrayContaining([
+      { ...KEPT_FACT, kept: true },
+      { ...WAITING_FACT, kept: false },
+    ]),
+  );
+  expect(await facts()).toHaveLength(2);
+
+  // After a delete the restore hatches a new familiar, so even the account's own part leaves its facts waiting.
+  await caller.buddy.delete();
+  await restore({ ...part, memories: [keptFactOf(root, KEPT_FACT)] });
+  expect(await facts()).toStrictEqual([{ ...KEPT_FACT, kept: false }]);
+});
+
+test("an agent part stamped past the restore time is refused and hatches nothing; stamped at it, its line restores", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root, caller } = source;
+  await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
+  const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
+  await caller.buddy.delete();
+  const unhatched = await buddyHeld(root, root.ownerId);
+  const datedLine = "Back from tomorrow.";
+  const datedAt = (at: number): Uint8Array =>
+    bytesOfWire({ ...part, reactions: [{ eventKey: "dated", event: BUDDY_EVENTS[0], line: datedLine, source: BUDDY_REACTION_SOURCES[0], at }] });
+
+  expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: datedAt(root.clock.now() + 1) })).toMatchObject({
+    ok: false,
+    error: expect.stringContaining("do not match"),
+  });
+  expect(await buddyHeld(root, root.ownerId)).toEqual(unhatched);
+
+  // Positive control: the same line stamped at the restore time lands.
+  expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: datedAt(root.clock.now()) })).toMatchObject({ ok: true, created: true });
+  expect((await caller.buddy.companion()).reactions.map((reaction) => reaction.line)).toStrictEqual([datedLine]);
+});
+
+// The database's own refusal of a row its table's checks forbid, which the restore passes on after it takes the familiar back.
+const refusedByCheck = (error: unknown): boolean => isConstraintViolation(error)?.kind === "check";
+// A restored line is cleaned before it is written, so no line in a file fails the reaction table's checks. A trigger the
+// case plants refuses this one line instead: the write after the hatch fails as a database fault would.
+const TRIGGER_REFUSED_LINE = "Refused at the table.";
+const TRIGGER_REFUSAL = "restored line refused";
+const refusedByTrigger = (error: unknown): boolean => error instanceof Error && error.cause instanceof Error && error.cause.message === TRIGGER_REFUSAL;
+
+test("an agent part whose write fails after the hatch leaves no familiar and none of the rows it wrote; with a whole line it restores", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root, caller } = source;
+  await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
+  const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
+  await caller.buddy.delete();
+  const unhatched = await buddyHeld(root, root.ownerId);
+  expect(unhatched).toMatchObject({ status: { hatched: false }, agent: undefined });
+  const saying = (line: string): Uint8Array =>
+    bytesOfWire({
+      ...part,
+      // The fact lands in the buddy database before the line fails, so the restore has rows in both databases to take back.
+      memories: [keptFactOf(root, KEPT_FACT)],
+      reactions: [{ eventKey: "restored", event: BUDDY_EVENTS[0], line, source: BUDDY_REACTION_SOURCES[0], at: root.clock.now() }],
+    });
+
+  await root.db.run(
+    sql`CREATE TRIGGER refuse_restored_line BEFORE INSERT ON buddy_reactions WHEN new.line = ${sql.raw(`'${TRIGGER_REFUSED_LINE}'`)} BEGIN SELECT RAISE(ABORT, ${sql.raw(`'${TRIGGER_REFUSAL}'`)}); END`,
+  );
+  await expect(buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: saying(TRIGGER_REFUSED_LINE) })).rejects.toSatisfy(refusedByTrigger);
+  expect(await buddyHeld(root, root.ownerId)).toEqual(unhatched);
+  expect(await countsOf(held.db, root.ownerId)).toEqual(NOTHING);
+
+  // Positive control: the same part with a line the table holds restores whole.
+  expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: saying("Back again.") })).toMatchObject({ ok: true, created: true });
+  expect(await countsOf(held.db, root.ownerId)).toMatchObject({ memories: 1 });
+  expect((await caller.buddy.companion()).reactions.map((reaction) => reaction.line)).toStrictEqual(["Back again."]);
+});
+
+test("a session part whose write fails takes back a familiar it hatched, and leaves a familiar the account held as it was", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root, caller } = source;
+  await hatched(root, caller);
+  const session = await caller.buddy.startSession({ name: "ended" });
+  const part = wireOf(sessionFile(await exportedFiles(root, root.ownerId), session.id));
+  await caller.buddy.deleteSession({ sessionId: session.id });
+  const at = root.clock.now();
+  // A build with an outcome and no end passes the file's schema and fails the builds table's own check.
+  const withBuild = (endedAt: number | null): Uint8Array =>
+    bytesOfWire({
+      ...part,
+      builds: [
+        {
+          workloadId: root.idSource.typeId(ID_PREFIX.workload),
+          startSeq: 0,
+          ordinal: 0,
+          preamble: "",
+          outcome: BUDDY_BUILD_OUTCOMES[0],
+          endedAt,
+          createdAt: at,
+        },
+      ],
+    });
+  const filename = `session-${session.id}.json`;
+
+  const kept = await buddyHeld(root, root.ownerId);
+  expect(kept).toMatchObject({ status: { hatched: true } });
+  await expect(buddyPort(root).importFile(root.ownerId, { filename, bytes: withBuild(null) })).rejects.toSatisfy(refusedByCheck);
+  expect(await buddyHeld(root, root.ownerId)).toEqual(kept);
+
+  await caller.buddy.delete();
+  const unhatched = await buddyHeld(root, root.ownerId);
+  await expect(buddyPort(root).importFile(root.ownerId, { filename, bytes: withBuild(null) })).rejects.toSatisfy(refusedByCheck);
+  expect(await buddyHeld(root, root.ownerId)).toEqual(unhatched);
+  expect(await countsOf(held.db, root.ownerId)).toEqual(NOTHING);
+
+  // Positive control: the build with its end restores, and hatches the familiar.
+  expect(await buddyPort(root).importFile(root.ownerId, { filename, bytes: withBuild(at) })).toMatchObject({ ok: true, created: true });
+  expect(await countsOf(held.db, root.ownerId)).toMatchObject({ branches: 1, builds: 1 });
+  expect(await buddyHeld(root, root.ownerId)).toMatchObject({ status: { hatched: true } });
 });

@@ -6,7 +6,8 @@
 //
 // SECURITY: the child gets no Node IPC channel, whose internal messages reach Node's own handler in this process
 // before any parse. Every stream of the child carries an error listener, because an unhandled stream error, such as a
-// write to a child that has gone, would end the app.
+// write to a child that has gone, would end the app. A child that stops reading its stdin backs up the host's writes,
+// so `send` settles only once the child has taken the frame, and the caller answers nothing more until then.
 import { spawn } from "node:child_process";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -45,8 +46,9 @@ const STDERR_TAIL_CHARS = 4096;
 
 /** A running child, seen only through its frames. */
 export interface Sandbox {
-  /** Send one frame to the child; a no-op once it has gone. */
-  readonly send: (value: unknown) => void;
+  /** Send one frame to the child; a no-op once it has gone. Settles when the stdin stream holds no more than its
+   *  buffer, at once or at its next `drain`, or when the child has gone. */
+  readonly send: (value: unknown) => Promise<void>;
   /** Hand each frame to `onValue`; the first frame that breaks the framing goes to `onRefused`, and reading stops. */
   readonly listen: (onValue: (value: unknown) => void, onRefused: (reason: string) => void) => void;
   /** End the child at once; a forced kill works the same on every platform. */
@@ -83,10 +85,12 @@ export function spawnSandbox(launch: SandboxLaunch): Sandbox {
     tail = `${tail}${chunk}`.slice(-STDERR_TAIL_CHARS);
   });
   return {
-    send: (value): void => {
-      if (!(gone || child.stdin.destroyed)) {
-        child.stdin.write(encodeFrame(value));
+    send: async (value): Promise<void> => {
+      if (gone || child.stdin.destroyed || child.stdin.write(encodeFrame(value))) {
+        return;
       }
+      // The child's death destroys its stdin, so `closed` ends a wait no `drain` will.
+      await Promise.race([new Promise((resolve) => child.stdin.once("drain", resolve)), closed]);
     },
     listen: (onValue, onRefused): void => {
       const reader = new FrameReader(CHILD_FRAME_BYTES_MAX);

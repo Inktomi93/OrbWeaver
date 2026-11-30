@@ -234,16 +234,18 @@ interface AuthorityCommand {
   readonly cancel: AbortSignal;
 }
 
-// Activation, a snippet and a dispose have no caller that can give up mid-command: the lifecycle lane stops an
+// Activation, a chat snippet and a dispose have no caller that can give up mid-command: the lifecycle lane stops an
 // activation by disposing it, a snippet's own wall bounds it, and a dispose must finish. Their cancel never fires.
 const LIFECYCLE_CANCEL = new AbortController().signal;
 
 type SnippetRun = Parameters<ProcessPluginHost["runSnippet"]>[0];
 
-/** One transient guest run: a snippet's grants, bridge and chat, or a script's none. */
+/** One transient guest run: a snippet's grants, bridge and chat, or a script's none. Only a script has a caller that
+ *  can give up, its workbench run; a chat snippet passes {@link LIFECYCLE_CANCEL}, because its own wall bounds it. */
 type TransientRun = Pick<SnippetRun, "code" | "owner" | "grants"> & {
   readonly bridge: SnippetRun["bridge"] | null;
   readonly chat: SnippetChat;
+  readonly cancel: AbortSignal;
 };
 
 type NewBindingInput = BindingLifetime & {
@@ -1911,8 +1913,9 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
       throw new DomainConflictError(`the plugin host is running its maximum of ${PLUGIN_SNIPPET_RUNTIME_MAX} snippets — wait a moment and run it again`);
     }
     const binding = newBinding({ owner: input.owner, bridge: input.bridge, grants: input.grants, releaseAdmission });
-    // A snippet has no caller cancel; its own wall clock bounds the run.
-    const lease = await pool.acquire(binding, { signal: new AbortController().signal }).catch((error: unknown) => {
+    // A cancel withdraws the request while it still waits for a Worker, and ends the guest once it runs.
+    const { cancel } = input;
+    const lease = await pool.acquire(binding, { signal: cancel }).catch((error: unknown) => {
       releaseBinding(binding);
       releaseOwnedBinding(binding);
       throw error;
@@ -1933,7 +1936,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
             // A snippet is a human-run one-shot, a cascade root.
             automationDepth: 0,
             value: { code: input.code, grants: input.grants, chat: input.chat } satisfies PluginCommandValues["snippet"],
-            cancel: LIFECYCLE_CANCEL,
+            cancel,
           }),
         );
       } catch (error) {
@@ -2017,8 +2020,8 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
       const lease = await pool.acquire(binding, { signal });
       return await invokeWithLease({ binding, lease, handler, argsJson, scope, phase, cascadeDepth, cancel: signal }, generation);
     },
-    runSnippet: (input): Promise<SnippetResult> => runTransient(input),
-    runScript: ({ code, owner }): Promise<SnippetResult> => runTransient({ code, owner, grants: [], bridge: null, chat: null }),
+    runSnippet: (input): Promise<SnippetResult> => runTransient({ ...input, cancel: LIFECYCLE_CANCEL }),
+    runScript: ({ code, owner, cancel }): Promise<SnippetResult> => runTransient({ code, owner, grants: [], bridge: null, chat: null, cancel }),
     readLog: (instance): readonly PluginLogView[] => {
       const binding = instances.get(instance);
       return binding === undefined ? [] : [...binding.log];

@@ -29,7 +29,7 @@ function output(result: SnippetResult): HostResult {
   return { stdout, stderr, exitCode: result.error === undefined ? 0 : 1 };
 }
 
-/** Run `source` in a fresh plugin guest and answer as the `js` command. */
-export async function runJsCommand(runGuestScript: RunGuestScript, source: string): Promise<HostResult> {
-  return output(await runGuestScript(`${CONSOLE_PRELUDE}${source}`));
+/** Run `source` in a fresh plugin guest and answer as the `js` command; the guest ends when `signal` aborts. */
+export async function runJsCommand(runGuestScript: RunGuestScript, source: string, signal: AbortSignal): Promise<HostResult> {
+  return output(await runGuestScript(`${CONSOLE_PRELUDE}${source}`, signal));
 }

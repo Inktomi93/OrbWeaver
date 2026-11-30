@@ -3,20 +3,24 @@
 // and the user's other kinds of work stay. It holds both for the delete verb and for the boot sweep after a delete that
 // stopped once the principal was gone. The tables are read off the schema module itself, so a table added later is
 // checked here without an edit. Storage-subject suite: a deleted buddy has no production read left to show its rows are
-// gone. Red: a purge that skips a table leaves that table's rows.
+// gone. Red: a purge that skips a table leaves that table's rows. The delete also unlists the drawings the user's hatch
+// runs packed, which key on the user, and the sweep finds a buddy whose only rows are its facts.
 // @subject packages/server/src/domain/buddy/persistence/workspace.ts
+// @subject packages/server/src/domain/buddy/persistence/hatch.ts
 // @subject packages/server/src/domain/buddy/verbs/delete.ts
 // @subject packages/server/src/domain/workloads/verbs/purge-owner.ts
 // @subject packages/db/src/buddy/schema.ts
 
+import { BUDDY_MEMORY_KINDS } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { WorkloadKind } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
-import { workloads } from "@orb/db";
+import { buddyDrawnSheets, workloads } from "@orb/db";
 // biome-ignore lint/performance/noNamespaceImport: the denominator is every buddy-database table, including future tables that named imports would omit.
 import * as buddySchema from "@orb/db/buddy-schema";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -29,6 +33,8 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
   freshBuddyDb,
+  makeAssetBytes,
+  seedAsset,
 } from "@orb/testkit/node/composed";
 import { and, eq, getTableName, is } from "drizzle-orm";
 import { getTableConfig, SQLiteTable } from "drizzle-orm/sqlite-core";
@@ -155,3 +161,81 @@ test.for(Object.entries(REMOVALS))(
     expect(await workOf(theirs.userId)).toStrictEqual(work);
   },
 );
+
+/** A root with the buddy switched on and one member per name, each hatched on the corpus model. */
+async function hatchedMembers(root: ServerTestHarness, count: number): Promise<readonly Principal[]> {
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const members: Principal[] = [];
+  for (let made = 0; made < count; made += 1) {
+    const member = await root.actor();
+    const caller = await root.internalCallerFor(member.id);
+    await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+    members.push(await root.principalFor(member.id));
+  }
+  return members;
+}
+
+test("deleting a buddy unlists the drawings its user's hatch runs packed, and another user's drawings stay", async () => {
+  await using root = await createServerHarness({ startJobs: false });
+  const [mine, theirs] = await hatchedMembers(root, 2);
+  if (mine === undefined || theirs === undefined) {
+    throw new Error("the case hatched fewer than two buddies");
+  }
+  // The drawings key on the user, so they are planted here as a packed hatch run lists them.
+  for (const principal of [mine, theirs]) {
+    const { stored } = await seedAsset(root, {
+      automationDepth: 0,
+      principal,
+      bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+      kind: "generated",
+      mime: "image/png",
+    });
+    await root.db.insert(buddyDrawnSheets).values({ ownerUserId: principal.userId, sheetAssetId: stored.assetId, createdAt: root.clock.now() });
+  }
+  const mineCaller = await root.internalCallerFor(mine.userId);
+  const theirsCaller = await root.internalCallerFor(theirs.userId);
+  const theirDrawings = await theirsCaller.buddy.drawnPets();
+  // Positive control: both users list their drawing before the delete.
+  expect(await mineCaller.buddy.drawnPets()).toHaveLength(1);
+  expect(theirDrawings).toHaveLength(1);
+
+  await mineCaller.buddy.delete();
+
+  expect(await mineCaller.buddy.drawnPets()).toStrictEqual([]);
+  expect(await theirsCaller.buddy.drawnPets()).toStrictEqual(theirDrawings);
+});
+
+test("the orphan sweep finds a buddy whose only rows are the facts it keeps, and removes them once its principal is gone", async () => {
+  using held = await freshBuddyDb();
+  await using root = await createServerHarness({ buddyDb: held.db, startJobs: false });
+  const [owner] = await hatchedMembers(root, 1);
+  if (owner === undefined) {
+    throw new Error("the case hatched no buddy");
+  }
+  const agentUserId = await root.app.sessions.findAgentPrincipal(owner.userId);
+  if (agentUserId === null) {
+    throw new Error("the hatch minted no principal");
+  }
+  const at = root.clock.now();
+  await held.db.insert(buddySchema.buddyMemories).values({
+    id: root.idSource.typeId(ID_PREFIX.buddyMemory),
+    ownerUserId: owner.userId,
+    agentUserId,
+    kind: BUDDY_MEMORY_KINDS[0],
+    text: "Prefers dark themes.",
+    useCount: 0,
+    lastUsedAt: at,
+    keptAt: at,
+    createdAt: at,
+  });
+  const factsOf = async (): Promise<number> =>
+    (await held.db.select().from(buddySchema.buddyMemories).where(eq(buddySchema.buddyMemories.ownerUserId, owner.userId))).length;
+
+  // Positive control: a buddy whose principal stands keeps its facts through the sweep.
+  expect(await root.services.buddy.sweepOrphans()).toBe(0);
+  expect(await factsOf()).toBe(1);
+
+  expect(await root.app.sessions.deleteAgentPrincipal(owner.userId)).toBe(agentUserId);
+  expect(await root.services.buddy.sweepOrphans()).toBe(1);
+  expect(await factsOf()).toBe(0);
+});

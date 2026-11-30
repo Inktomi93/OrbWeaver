@@ -3,12 +3,17 @@
 // into the account that made it and into no other.
 //
 // SECURITY: every check that decides whether and whose rows these are runs before any write, the principal's mint
-// included, so a refused part leaves no hatched buddy behind. A part names its maker by id and by login identity, and
+// included, so a refused part leaves no hatched buddy behind. So does every read a write needs. A restore writes across
+// both databases, which share no transaction, so a write that fails after the mint takes a buddy this restore hatched
+// back with it, the delete verb's way: the principal first, then its workspace rows. A buddy the account already held
+// stays, with whatever rows landed before the failure, since a restore only adds rows. A part is read at the restore
+// time, so a stamp past it refuses the part. A part names its maker by id and by login identity, and
 // sessions decides whether that is the restoring account (`matchRecordedAccount`: the id first, then the identity, so
 // the same person's backup restores on a rebuilt box where account ids are new). A part made by another account is
 // refused by name, before the instance switch or the principal is touched. While the instance switch is off nothing is
 // written, as a hatch writes nothing. A session part's structure and the ids it names are checked next; a file naming a
-// row another account holds is refused whole. Only then is the principal minted with its companion, the way a hatch
+// row another account holds is refused whole, and a session the restore would take past one of the account's
+// `BUDDY_WORKSPACE_CAPS` is refused by name. Only then is the principal minted with its companion, the way a hatch
 // mints it, and rows are written under it, never under an id the file names, so the orphan sweep keeps them and no
 // restored row can name an owner or an agent other than the restoring account's. A file never carries or installs a
 // grant: the file is unsigned, and grants are the user's approval on this box (D60, D362).
@@ -19,8 +24,9 @@
 // same rule: only a sheet on the restoring account's own asset joins its drawings. A draft passes its kind's own parse under the
 // restoring account's role, as the draft door parses it, before anything is written; review and approval parse it and
 // read its grant again. The chat record restores only into an empty chat area, whole. A fact passes the extraction's
-// secret redaction again, because the file is outside input, and keeps the consent the file records; a fact the owner
-// holds is never touched. A session's memory calls restore only with the session they belong to.
+// secret redaction again, because the file is outside input, and keeps the consent the file records only when the part
+// names the buddy the account holds by its id; a fact the owner holds is never touched. A session's memory calls
+// restore only with the session they belong to.
 
 import type { BuddyPet } from "@orb/contracts/buddy";
 import { BUDDY_PERSONALITY_MAX, BUDDY_PET_DEFAULT, BUDDY_PROPOSAL_DEFS, BUDDY_SESSION_NAME_MAX } from "@orb/contracts/buddy";
@@ -52,8 +58,9 @@ import {
   selectOwnerRows,
   selectSessionRecord,
   selectSnapshotRows,
+  sessionPartAddition,
 } from "../persistence/portability.ts";
-import { selectSnapshotGraph } from "../persistence/workspace.ts";
+import { purgeWorkspaceRows, selectSnapshotGraph, workspaceCapPassed } from "../persistence/workspace.ts";
 import { hatchedCompanion } from "../substrate/companion.ts";
 import { redactedFact } from "../substrate/memory.ts";
 import { petSheetRefusal } from "../substrate/pet-sheet.ts";
@@ -80,6 +87,15 @@ const FOREIGN_OWNER_TEXT: Record<RecordedAccountRefusal, string> = {
   "other-identity": `this familiar was backed up by an account that signs in as someone else, ${ONLY_ITS_MAKER}`,
 };
 
+// A part's companion after the restore cleaned it: its pet is one the restoring account may wear.
+type RestoredCompanion = PortableBuddyCompanion & { readonly personality: string | null; readonly pet: BuddyPet };
+
+// The principal a restore writes under, and whether the restore minted it.
+interface RestoreTarget {
+  readonly agentUserId: UserId;
+  readonly hatched: boolean;
+}
+
 function refused(code: string, text: string, filename: string): PortableImportOutcome {
   return { ok: false, error: `${code}: ${text} (${filename})` };
 }
@@ -101,12 +117,14 @@ function freeSessionName(carried: string, taken: ReadonlySet<string>): string {
 }
 
 // SECURITY: a backup file is outside input, so each fact passes the same redaction an extraction's fact does before it
-// is written, and one left with nothing but the marker is dropped. Its consent rides as it was: a waiting fact stays
-// waiting, so recall never reads a fact its user did not keep.
-function restoredFacts(memories: PortableBuddyAgent["memories"]): PortableBuddyAgent["memories"] {
+// is written, and one left with nothing but the marker is dropped. A kept fact is read into every build prompt, and the
+// file is unsigned, so a fact keeps the consent the file records only when `keepConsent` says the part names the buddy
+// the account holds by its id; every other fact arrives waiting for its user, and recall never reads it until they
+// keep it (D362).
+function restoredFacts(memories: PortableBuddyAgent["memories"], keepConsent: boolean): PortableBuddyAgent["memories"] {
   return memories.flatMap((memory) => {
     const redacted = redactedFact(memory);
-    return redacted === null ? [] : [{ ...memory, text: redacted.text }];
+    return redacted === null ? [] : [{ ...memory, text: redacted.text, keptAt: keepConsent ? memory.keptAt : null }];
   });
 }
 
@@ -164,7 +182,7 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
   }
 
   async function importFile(ownerId: UserId, file: PortableFile): Promise<PortableImportOutcome> {
-    const parsed = parseBuddyPart(file.bytes);
+    const parsed = parseBuddyPart(file.bytes, input.now());
     if (!parsed.ok) {
       return { ok: false, error: `${portableParseError(BUDDY_SCHEMA_KIND, parsed.reason)} (${file.filename})` };
     }
@@ -203,26 +221,46 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
     return sheets.filter((_sheet, index) => owned[index] === true);
   }
 
-  // The principal and its companion: the one the part carries, else the default an empty hatch form writes. A held
-  // buddy stays as it is, and `hatched` says whether this call made it. `null` for an account that cannot hold a buddy.
-  // Runs only after every refusal a part can draw.
-  async function hatchFor(
-    ownerId: UserId,
-    companion: PortableBuddyCompanion | null,
-  ): Promise<{ readonly agentUserId: UserId; readonly hatched: boolean } | null> {
-    const restored =
-      companion === null ? null : { ...companion, personality: restoredPersonality(companion.personality), pet: await restoredPet(ownerId, companion.pet) };
+  // The companion a part's restore writes, cleaned: `null` for a part that carries none, which takes the default an
+  // empty hatch form writes.
+  async function restoredCompanion(ownerId: UserId, companion: PortableBuddyCompanion | null): Promise<RestoredCompanion | null> {
+    return companion === null
+      ? null
+      : { ...companion, personality: restoredPersonality(companion.personality), pet: await restoredPet(ownerId, companion.pet) };
+  }
+
+  // The principal: the one the account holds, else one minted now, and whether this call minted it. `null` for an
+  // account that cannot hold a buddy. Runs only after every refusal a part can draw and every read its writes need.
+  async function principalFor(ownerId: UserId): Promise<RestoreTarget | null> {
     const held = await input.findAgentPrincipal(ownerId);
     const agentUserId = await input.provisionAgentPrincipal(ownerId);
-    if (agentUserId === null) {
-      return null;
+    return agentUserId === null ? null : { agentUserId, hatched: held === null };
+  }
+
+  // Run a restore's writes under `target`. A write that fails takes a buddy this restore hatched back with it, so a
+  // failed restore leaves no buddy behind: the principal goes first, with its companion, reactions and settings by the
+  // cascade, then the workspace rows written under it, as the delete verb orders them.
+  async function writingUnder(
+    ownerId: UserId,
+    target: RestoreTarget,
+    companion: RestoredCompanion | null,
+    write: () => Promise<PortableImportOutcome>,
+  ): Promise<PortableImportOutcome> {
+    try {
+      // A held buddy keeps the companion it has: both writes leave an existing row as it is.
+      if (companion === null) {
+        await insertCompanion(db, { agentUserId: target.agentUserId, ...hatchedCompanion({}), at: input.now() });
+      } else {
+        await insertRestoredCompanion(db, target.agentUserId, companion);
+      }
+      return await write();
+    } catch (err) {
+      if (target.hatched) {
+        await input.deleteAgentPrincipal(ownerId);
+        await purgeWorkspaceRows(buddyDb, { ownerUserId: ownerId, agentUserId: target.agentUserId });
+      }
+      throw err;
     }
-    if (restored === null) {
-      await insertCompanion(db, { agentUserId, ...hatchedCompanion({}), at: input.now() });
-    } else {
-      await insertRestoredCompanion(db, agentUserId, restored);
-    }
-    return { agentUserId, hatched: held === null };
   }
 
   // Why a draft the part carries would not pass its kind's parse for the restoring account, as the draft door parses it.
@@ -258,28 +296,39 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
     if (heldDrafts.foreign.length > 0 || heldMemories.foreign.length > 0) {
       return refused(BUDDY_OP_CODES.backupRefused, FOREIGN_ROWS, filename);
     }
-    const buddy = await hatchFor(ownerId, part.companion);
-    if (buddy === null) {
+    const companion = await restoredCompanion(ownerId, part.companion);
+    const sheets = await ownedSheets(ownerId, part.drawnSheets);
+    // The chat record restores whole or not at all: entries interleaved by `seq` with a held record would be neither.
+    const chatEntries = (await holdsChatEntries(buddyDb, ownerId)) ? [] : part.chatEntries;
+    const target = await principalFor(ownerId);
+    if (target === null) {
       return refused(BUDDY_OP_CODES.backupRefused, NOT_ENABLED, filename);
     }
+    // A buddy minted by this restore has a new id, so only a part made under the buddy the account still holds matches.
+    const keepConsent = !target.hatched && target.agentUserId === part.agentUserId;
     // A backup file is not trusted: its reaction lines pass the cleaning a fresh line gets, and one that cleans to nothing is dropped.
     const reactions = part.reactions.flatMap((reaction) => {
       const line = reactionLine(reaction.line, reaction.source);
       return line === "" ? [] : [{ ...reaction, line }];
     });
-    const sized = await restoreAgentBackup(db, buddy.agentUserId, { contextTokens: part.contextTokens, reactions });
-    const sheets = await insertDrawnSheets(db, ownerId, await ownedSheets(ownerId, part.drawnSheets));
-    // The chat record restores whole or not at all: entries interleaved by `seq` with a held record would be neither.
     const rows = {
       drafts: part.drafts.filter((draft) => !heldDrafts.mine.has(draft.id)),
-      chatEntries: (await holdsChatEntries(buddyDb, ownerId)) ? [] : part.chatEntries,
-      memories: restoredFacts(part.memories.filter((memory) => !heldMemories.mine.has(memory.id))),
+      chatEntries,
+      memories: restoredFacts(
+        part.memories.filter((memory) => !heldMemories.mine.has(memory.id)),
+        keepConsent,
+      ),
     };
-    await insertOwnerRows(buddyDb, { ownerUserId: ownerId, agentUserId: buddy.agentUserId }, rows);
-    return {
-      ok: true,
-      created: buddy.hatched || sized || sheets > 0 || rows.drafts.length > 0 || rows.chatEntries.length > 0 || rows.memories.length > 0,
-    };
+    return await writingUnder(ownerId, target, companion, async () => {
+      await insertOwnerRows(buddyDb, { ownerUserId: ownerId, agentUserId: target.agentUserId }, rows);
+      const sized = await restoreAgentBackup(db, target.agentUserId, { contextTokens: part.contextTokens, reactions });
+      // Last: the sheets key on the user, so no undo could tell a listing this restore added from one the user drew.
+      const listed = await insertDrawnSheets(db, ownerId, sheets);
+      return {
+        ok: true,
+        created: target.hatched || sized || listed > 0 || rows.drafts.length > 0 || rows.chatEntries.length > 0 || rows.memories.length > 0,
+      };
+    });
   }
 
   async function restoreSession(ownerId: UserId, part: PortableBuddySession, filename: string): Promise<PortableImportOutcome> {
@@ -291,16 +340,23 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
     if (held.foreign.length > 0) {
       return refused(BUDDY_OP_CODES.backupRefused, FOREIGN_ROWS, filename);
     }
-    const buddy = await hatchFor(ownerId, part.companion);
-    if (buddy === null) {
+    const companion = await restoredCompanion(ownerId, part.companion);
+    const name = held.branch ? null : freeSessionName(part.branch.name, await selectBranchNames(buddyDb, ownerId));
+    const full = name === null ? undefined : await workspaceCapPassed(buddyDb, ownerId, sessionPartAddition(part, held));
+    if (full !== undefined) {
+      return refused(BUDDY_OP_CODES.workspaceFull, full.message, filename);
+    }
+    const target = await principalFor(ownerId);
+    if (target === null) {
       return refused(BUDDY_OP_CODES.backupRefused, NOT_ENABLED, filename);
     }
-    if (held.branch) {
-      return { ok: true, created: false };
-    }
-    const name = freeSessionName(part.branch.name, await selectBranchNames(buddyDb, ownerId));
-    await insertSessionPart(buddyDb, { ownerUserId: ownerId, agentUserId: buddy.agentUserId }, part, { held, name });
-    return { ok: true, created: true };
+    return await writingUnder(ownerId, target, companion, async () => {
+      if (name === null) {
+        return { ok: true, created: false };
+      }
+      await insertSessionPart(buddyDb, { ownerUserId: ownerId, agentUserId: target.agentUserId }, part, { held, name });
+      return { ok: true, created: true };
+    });
   }
 
   return { exportAll, importFile };

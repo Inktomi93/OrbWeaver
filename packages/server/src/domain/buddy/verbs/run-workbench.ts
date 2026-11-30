@@ -2,6 +2,8 @@
 // `/work` is seeded from the session's head snapshot. The script's `git commit` records snapshots on the session's
 // branch as it runs, and a finished run whose /work still differs from the head commits once more, so a run ends in
 // one snapshot past its last commit at most. A stopped run (deadline, heap, crash) commits nothing at its end, and the host log records its stop code.
+// A closing commit past one of `BUDDY_WORKSPACE_CAPS` is refused: the run keeps no change and ends with the host's
+// refusal exit, its stderr naming the cap.
 //
 // SECURITY: every host command the script reaches asks `canAgent` over a standing read at that moment (D60, D363).
 // The `js` command runs in a plugin guest with no grants, chat or host bridge, as its own pool owner, the agent
@@ -23,7 +25,7 @@ import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { CommandOutput } from "@orb/kit/output-compression";
 import type { HostCommand, WorkbenchAnswer, WorkbenchOutputLog, WorkbenchPlugin, WorkbenchRunResult } from "@orb/workbench";
-import { runWorkbench } from "@orb/workbench";
+import { HOST_REFUSED_EXIT, runWorkbench } from "@orb/workbench";
 import { getLog } from "#foundation/observability";
 import type { RunBuddyWorkbenchParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
@@ -37,7 +39,7 @@ import { manifestIdentityOf, zipBundle } from "../substrate/bundle.ts";
 import { createSessionHistory } from "../substrate/history.ts";
 import { pluginLogLines, trialAnswer } from "../substrate/plugin-run.ts";
 import { humanReach } from "../substrate/proposals.ts";
-import { applyChanges } from "../substrate/workspace.ts";
+import { applyChanges, workspaceFullRefusal } from "../substrate/workspace.ts";
 
 // The commit message a run's closing snapshot carries until the loop writes its own.
 const RUN_COMMIT_MESSAGE = "workbench run";
@@ -108,7 +110,7 @@ export async function runSessionScript(
     principal: agentUserId,
     grants: async (agent, action) => ctx.canAgent(await readAgentStanding(ctx, agent, ownerUserId, selectAgentGrants(ctx.db, agent)), action),
     reach: async () => humanReach(ctx, await ctx.resolvePrincipal(ownerUserId)),
-    runGuestScript: (code) => ctx.runScript({ code, owner: agentUserId }),
+    runGuestScript: (code, cancel) => ctx.runScript({ code, owner: agentUserId, cancel }),
     git: history.git,
     output: sessionOutputLog(ctx, { ownerUserId, agentUserId }, session.id),
     plugin: sessionPlugin(ctx, run.principal, agentUserId),
@@ -119,10 +121,26 @@ export async function runSessionScript(
     script,
     ...(loaded === undefined ? {} : { loaded }),
   });
-  if (result.kind === "finished") {
-    await history.commitIfChanged(applyChanges(seed, result.changes.written, result.changes.removed), { message: RUN_COMMIT_MESSAGE, kind: "run" });
-  } else {
+  if (result.kind !== "finished") {
     logStop(ctx, session.id, result);
+    return result;
+  }
+  try {
+    await history.commitIfChanged(applyChanges(seed, result.changes.written, result.changes.removed), { message: RUN_COMMIT_MESSAGE, kind: "run" });
+  } catch (error) {
+    const refusal = workspaceFullRefusal(error);
+    if (refusal === undefined) {
+      throw error;
+    }
+    // Past a workspace cap the run keeps no change and says why, as a run without the write grant does.
+    const line = `${refusal}\n`;
+    return {
+      ...result,
+      stderr: `${result.stderr}${line}`,
+      shown: { ...result.shown, stderr: `${result.shown.stderr}${line}` },
+      exitCode: HOST_REFUSED_EXIT,
+      changes: { written: new Map(), removed: [] },
+    };
   }
   return result;
 }

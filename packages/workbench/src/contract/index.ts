@@ -59,10 +59,11 @@ export interface GitAnswer {
 /**
  * The session's history, which the host keeps (D365). The workbench validates every request before it calls a member.
  * @remarks `commit` records the child's staged files on the session's branch; `checkout` returns a snapshot's files
- * without moving the branch, so undo is a checkout of an earlier snapshot.
+ * without moving the branch, so undo is a checkout of an earlier snapshot. `commit`'s signal aborts when its run ends,
+ * and a commit it reaches before the write writes nothing.
  */
 export interface WorkbenchGit {
-  readonly commit: (files: WorkspaceFiles, message: string) => Promise<GitAnswer>;
+  readonly commit: (files: WorkspaceFiles, message: string, signal: AbortSignal) => Promise<GitAnswer>;
   readonly log: () => Promise<GitAnswer>;
   /** List the sessions with no name; start a session at the current head with one. */
   readonly branch: (name: string | undefined) => Promise<GitAnswer>;
@@ -76,8 +77,9 @@ export interface WorkbenchGit {
  */
 type GrantCheck = (principal: UserId, action: AgentAction) => Promise<AgentVerdict>;
 
-/** Run one guest script in the plugin runtime with no grants, no chat and no host bridge. */
-export type RunGuestScript = (code: string) => Promise<SnippetResult>;
+/** Run one guest script in the plugin runtime with no grants, no chat and no host bridge; `signal` aborts when the run
+ *  ends, and the guest ends with it. */
+export type RunGuestScript = (code: string, signal: AbortSignal) => Promise<SnippetResult>;
 
 /**
  * The session's store of full run output, which the host keeps (D366). The model's copy of a run is compressed; the
@@ -125,12 +127,14 @@ type WorkbenchStop = (typeof WORKBENCH_STOPS)[number];
 
 /** Why a run stopped as `crashed`. Every code but `exited` and `host-fault` is a protocol break an honest child never
  *  makes, so it marks a script that escaped the interpreter: a message the schema refuses, bytes that are not a frame,
- *  a second host command while one is open, a message after `finished`, or returned files that break the workspace
- *  rules. `exited` is a child that ended without finishing; `host-fault` is the host failing to answer it. */
+ *  a second host command while one is open, `finished` while a host command is open, a message after `finished`, or
+ *  returned files that break the workspace rules. A command stays open until its reply has drained into the child's
+ *  stdin. `exited` is a child that ended without finishing; `host-fault` is the host failing to answer it. */
 const WORKBENCH_CRASHES = [
   "malformed-message",
   "broken-framing",
   "overlapping-command",
+  "finished-while-open",
   "message-after-finish",
   "workspace-rules",
   "exited",

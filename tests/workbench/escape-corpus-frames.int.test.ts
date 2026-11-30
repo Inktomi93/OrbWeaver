@@ -15,7 +15,7 @@ import type { UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import type { WorkbenchRunResult } from "@orb/workbench";
+import type { GitAnswer, WorkbenchRunResult } from "@orb/workbench";
 import { runWorkbench } from "@orb/workbench";
 import { WORK_BYTES_MAX, WORK_FILES_MAX, WORK_PATH_CHARS_MAX } from "#workbench/limits.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
@@ -254,5 +254,113 @@ test.for(FORGED_REQUESTS)("%s is refused and runs nothing behind its refusal", {
   // The grant is asked before the request is read, as for every host command; no port runs.
   expect(reached.asked).toHaveLength(1);
   expect(reached.ran).toEqual([]);
+  await hostStillServes();
+});
+
+// A host command still open when its run ends. Each port below holds its answer until the run's abort reaches it, and
+// writes to `events` then; the case writes when the run returns. A run that returns before its abort has left the
+// command running past it, and a `finished` taken over an open `git commit` would let that commit race the caller's
+// closing commit.
+const COMMIT_REQUEST = `{ kind: "host-command", id: 0, command: "git", args: ["commit", "m"], files: [["a.txt", new Uint8Array([1])]] }`;
+const JS_REQUEST = `{ kind: "host-command", id: 0, command: "js", args: [], source: "1" }`;
+const EXIT = "process.stdout.end(() => process.exit(0));";
+// An observer that holds the entry keeps its process alive only while something waits on the event loop.
+const STAY = "setInterval(() => undefined, 1000);";
+
+// A port that answers only once `signal` aborts, and names that in `events`.
+function heldUntilAborted<T>(events: string[], name: string, signal: AbortSignal, answer: T): Promise<T> {
+  const { promise, resolve } = Promise.withResolvers<T>();
+  signal.addEventListener("abort", () => {
+    events.push(`${name} aborted`);
+    resolve(answer);
+  });
+  return promise;
+}
+
+function holdingHost(events: string[]): Host {
+  const reached: Reached = { asked: [], ran: [] };
+  const host = recordingHost(reached);
+  return {
+    ...host,
+    git: {
+      ...host.git,
+      commit: (_files, _message, signal) => heldUntilAborted(events, "commit", signal, { stdout: "", stderr: "", exitCode: 0 }),
+    },
+    runGuestScript: (_code, signal) => heldUntilAborted(events, "js", signal, { logLines: [] }),
+  };
+}
+
+const OPEN_AT_END = [
+  [
+    "a finished frame while a git commit is open",
+    `send(${COMMIT_REQUEST}); send(fin()); ${EXIT}`,
+    20_000,
+    "commit",
+    { limit: "crashed", cause: "finished-while-open" },
+  ],
+  ["an exit while a git commit is open", `send(${COMMIT_REQUEST}); ${EXIT}`, 20_000, "commit", { limit: "crashed", cause: "exited" }],
+  ["the deadline while a js command is open", `send(${JS_REQUEST}); ${STAY}`, 1500, "js", { limit: "deadline" }],
+] as const;
+
+test.for(OPEN_AT_END)("%s stops the run and aborts the command before the run returns", { tags: ["slow"] }, async ([, body, deadlineMs, port, stop]) => {
+  const events: string[] = [];
+  const result = await superviseBashChild(hostile(body), seed, holdingHost(events), deadlineMs);
+  events.push("run returned");
+  expect(result).toMatchObject({ kind: "stopped", ...stop });
+  expect(events).toEqual([`${port} aborted`, "run returned"]);
+  await hostStillServes();
+});
+
+// A reply past what the pipe and the stream's buffer hold, so its write backs up until the child reads.
+const LARGE_REPLY_CHARS = 4 * 1024 * 1024;
+const LOG_REQUEST = (id: number): string => `{ kind: "host-command", id: ${String(id)}, command: "git", args: ["log"] }`;
+
+function loggingHost(served: number[]): Host {
+  const reached: Reached = { asked: [], ran: [] };
+  const host = recordingHost(reached);
+  return {
+    ...host,
+    git: {
+      ...host.git,
+      log: (): Promise<GitAnswer> => {
+        served.push(served.length);
+        return Promise.resolve({ stdout: "x".repeat(LARGE_REPLY_CHARS), stderr: "", exitCode: 0 });
+      },
+    },
+  };
+}
+
+test("a child that leaves a reply unread and asks again is stopped, and the host holds no second reply", { tags: ["slow"] }, async () => {
+  const served: number[] = [];
+  // The reply's first chunk shows the host answered; the child stops reading there and asks again.
+  const body = `process.stdin.once("data", () => { process.stdin.pause(); send(${LOG_REQUEST(1)}); }); send(${LOG_REQUEST(0)}); ${STAY}`;
+  const result = await superviseBashChild(hostile(body), seed, loggingHost(served), 5000);
+  expect(result).toMatchObject({ kind: "stopped", limit: "crashed", cause: "overlapping-command" });
+  expect(served).toEqual([0]);
+  await hostStillServes();
+});
+
+test("the positive control: a child that reads each reply before it asks again is answered every time", { tags: ["slow"] }, async () => {
+  const served: number[] = [];
+  const body = `const reader = new FrameReader(2 ** 32 - 1);
+let answered = 0;
+process.stdin.on("data", (chunk) => {
+  for (const frame of reader.push(chunk)) {
+    if (frame.kind !== "host-result") continue;
+    answered += 1;
+    if (answered < 3) { send(${LOG_REQUEST(1)}); } else { send(fin({ stdout: String(answered) })); ${EXIT} }
+  }
+});
+send(${LOG_REQUEST(0)});`;
+  const result = await superviseBashChild(hostile(body), seed, loggingHost(served), DEADLINE_MS);
+  expect(result).toMatchObject({ kind: "finished", stdout: "3" });
+  expect(served).toEqual([0, 1, 2]);
+});
+
+test("a child that never reads a reply holds the host only until the deadline", { tags: ["slow"] }, async () => {
+  const served: number[] = [];
+  const result = await superviseBashChild(hostile(`send(${LOG_REQUEST(0)}); ${STAY}`), seed, loggingHost(served), 1500);
+  expect(result).toMatchObject({ kind: "stopped", limit: "deadline" });
+  expect(served).toEqual([0]);
   await hostStillServes();
 });

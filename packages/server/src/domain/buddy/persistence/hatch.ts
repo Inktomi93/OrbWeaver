@@ -137,6 +137,11 @@ export async function insertDrawnSheets(
   return written.length;
 }
 
+/** Unlist every packed sheet in the user's drawings. The images themselves stay the user's assets. */
+export async function deleteDrawnSheets(db: Db, ownerUserId: UserId): Promise<void> {
+  await db.delete(buddyDrawnSheets).where(eq(buddyDrawnSheets.ownerUserId, ownerUserId));
+}
+
 /** The user's packed sheets, newest first. */
 export async function selectDrawnSheets(db: Db, ownerUserId: UserId): Promise<readonly { readonly assetId: AssetId; readonly createdAt: number }[]> {
   const rows = await db
