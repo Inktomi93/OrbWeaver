@@ -34,12 +34,12 @@ import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
 import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
-import type { AssetId, IdSource, PluginId, UserId } from "@orb/kit/ids";
+import type { AssetId, BuddyBranchId, IdSource, PluginId, UserId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import type { Clock, IanaTimeZone, ScheduleOp } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
 import type { WorkloadContribution } from "#domain/workloads";
-import type { Logger } from "#foundation/observability";
+import type { Logger, SpanAttrs } from "#foundation/observability";
 import type { ProcessPluginHost } from "#infra/plugin-host";
 import type { BuddyApplied, BuddyApproval, BuddyDraftsReview, BuddyProposalViews, BuddyUpstreamMerge, BuddyViewRefusal, WrittenBuddyDraft } from "./fork.ts";
 import type { BuddyContextView, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
@@ -89,6 +89,9 @@ export interface BuddyContext {
   readonly generatePicture: GeneratePicture<AbortSignal>;
   /** Arm a one-shot timer on the injected scheduler; the answer disarms it. */
   readonly scheduleTimeout: ScheduleOp;
+  /** Run work the caller does not wait for under the root's background supervision, which logs its failure and holds
+   *  shutdown until it settles: a session's fact extraction. */
+  readonly superviseDetached: (name: string, attrs: SpanAttrs, operation: () => Promise<void>) => void;
   /** The user's idle timer, `buddy.idleMinutes`. */
   readonly readIdleMinutes: (userId: UserId) => Promise<BuddyIdleMinutes>;
   /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
@@ -211,6 +214,13 @@ export interface BuddyChatReply {
   readonly reply: string;
 }
 
+/** What a build asks of the buddy's memory, wired at the composition root: the facts its companion block recalls, and
+ *  the extraction timer its end arms. */
+export interface BuddyBuildMemory {
+  readonly recall: (ownerUserId: UserId, size: number) => Promise<readonly { readonly text: string }[]>;
+  readonly scheduleExtraction: (owner: { readonly ownerUserId: UserId; readonly agentUserId: UserId }, sessionId: BuddyBranchId) => void;
+}
+
 /** The composition root's input: both databases arrive as wiring handles. */
 export type BuddyAssemblyInput = Omit<DbAssemblyInput<BuddyContext>, "buddyDb" | "recordLedgerSpend"> & {
   readonly buddyDb: BuddyDatabaseHandle;
@@ -222,8 +232,10 @@ export type BuddyAssemblyInput = Omit<DbAssemblyInput<BuddyContext>, "buddyDb" |
 export const BUDDY_ACTIVITIES = ["idle", "working", "asking", "asleep"] as const;
 export type BuddyActivity = (typeof BUDDY_ACTIVITIES)[number];
 
-/** Whether the caller holds a buddy, whether they have it turned on, and what it is doing. */
+/** Whether the instance offers a buddy, whether the caller holds one, whether they have it turned on, and what it is doing. */
 export interface BuddyStatus {
+  /** The instance switch, so a client can tell an instance that offers no buddy from a user who has not hatched. */
+  readonly enabled: boolean;
   /** Hatched while the instance switch is on. */
   readonly hatched: boolean;
   /** The user's own toggle; `false` for a buddy not hatched. */
@@ -247,18 +259,18 @@ export interface BuddyService {
   readonly greet: (params: ListBuddySessionsParams) => Promise<BuddyGreeting>;
   /** Feed the buddy: a host event of its own. */
   readonly feed: (params: ListBuddySessionsParams) => Promise<void>;
-  /** Every memory, kept or waiting for the user: the one door that shows a waiting memory. */
+  /** Every fact, kept or waiting for the user: the one door that shows a waiting fact. */
   readonly listMemories: (params: ListBuddySessionsParams) => Promise<readonly BuddyMemoryView[]>;
-  /** Keep a waiting memory; a block whose children are all kept then gets its consolidation, charged to the ledger.
-   *  @throws a `DomainNotFoundError` when nothing waits there. */
+  /** Keep a waiting fact, so recall may show it.
+   *  @throws a `DomainNotFoundError` when the caller has no fact waiting under that id. */
   readonly keepMemory: (params: BuddyMemoryParams) => Promise<void>;
-  /** Forget a memory and every memory that overlaps it, up and down the tiers.
-   *  @throws a `DomainNotFoundError` when there is none there. */
+  /** Forget a fact, kept or waiting: its row is deleted.
+   *  @throws a `DomainNotFoundError` when the caller has no fact under that id. */
   readonly forgetMemory: (params: BuddyMemoryParams) => Promise<void>;
   /** Draw the user's own pet sheet on their image connection, owned by them. A hatched buddy wears it at once; before the
    *  hatch, the hatch form names it. */
   readonly drawPet: (params: DrawBuddyPetParams) => Promise<BuddyPet>;
-  /** Let the buddy remember the user's builds, or stop it. Off writes no digest and charges nothing. */
+  /** Let the buddy draw facts from the user's finished sessions, or stop it. Off makes no memory call and charges nothing. */
   readonly setMemoryOn: (params: SetBuddyMemoryOnParams) => Promise<void>;
   /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */

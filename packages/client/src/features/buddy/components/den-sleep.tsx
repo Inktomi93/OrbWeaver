@@ -32,7 +32,7 @@ function projectSleepForm(settings: BuddySettings): SleepForm {
   return settings.idleMinutes === "never" ? { sleeps: false, minutes: BUDDY_IDLE_MINUTES_DEFAULT } : { sleeps: true, minutes: settings.idleMinutes };
 }
 
-function toSleepPatch(values: SleepForm): BuddySettings {
+function toSleepPatch(values: SleepForm): Pick<BuddySettings, "idleMinutes"> {
   return { idleMinutes: values.sleeps ? values.minutes : "never" };
 }
 

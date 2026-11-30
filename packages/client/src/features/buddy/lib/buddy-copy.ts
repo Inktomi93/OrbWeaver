@@ -1,6 +1,13 @@
 // The words of the Den and the Workshop (D362, D364), in a zero-import module so a spec reads the same names it renders.
 
 export const DEN_SECTION_LABEL = "Den";
+/** The Den rail entry's name for each thing the buddy can be doing. Each starts with the label, which is the visible text on a phone. */
+export const DEN_RAIL_NAMES = {
+  idle: DEN_SECTION_LABEL,
+  working: `${DEN_SECTION_LABEL}: buddy working`,
+  asking: `${DEN_SECTION_LABEL}: buddy has a question`,
+  asleep: `${DEN_SECTION_LABEL}: buddy asleep`,
+} as const;
 
 export const DEN_PLACEHOLDER_TITLE = "Den";
 export const DEN_PLACEHOLDER_DESCRIPTION = "Your buddy's corner: its console, what it is building, and what waits for your approval.";
@@ -11,6 +18,13 @@ export const DEN_HATCH_DESCRIPTION =
   "Your buddy is a small companion that writes sandboxed plugins on the model you assign it. It proposes every change and installs nothing until you approve it. Nothing of it exists until you hatch it, and only you can see it.";
 export const DEN_HATCH_ACTION = "Hatch your buddy";
 export const DEN_HATCH_FAILED = "Couldn't hatch your buddy.";
+
+// The hatch prompt: the one thing of the buddy a user sees unasked (D362). Its title and body are the catalog's `buddy.meet` row.
+export const HATCH_PROMPT_LEAD = "Once hatched, your buddy";
+export const HATCH_PROMPT_HATCH = "Hatch my buddy";
+export const HATCH_PROMPT_NOT_NOW = "Not now";
+export const HATCH_PROMPT_NEVER = "Don't ask again";
+export const BUDDY_SETTINGS_SAVE_FAILED = "Couldn't save your buddy settings.";
 
 export const DEN_LOG_NAME = "Den log";
 export const WORKSHOP_LOG_NAME = "Build log";

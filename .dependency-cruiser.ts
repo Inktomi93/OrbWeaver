@@ -440,7 +440,9 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/admin/contract/errors.ts": "ADMIN_OP_CODES: the refusal codes admin and sessions suites assert",
   "packages/server/src/domain/buddy/contract/errors.ts": "BUDDY_OP_CODES: the switch-off refusal the buddy hatch suite asserts",
   "packages/server/src/domain/buddy/contract/loop.ts":
-    "BUDDY_TOOL_NAMES and SMALL_WINDOW_TOKENS: the buddy's tools no rule can name, and the size small-window starts below",
+    "BUDDY_TOOL_NAMES, BUDDY_ASK_TOOL, BUDDY_FAILED_CHECKS_MAX and SMALL_WINDOW_TOKENS: the buddy's tools no rule can name, the run of failed checks that ends a build, and the size small-window starts below",
+  "packages/server/src/domain/buddy/substrate/memory.ts":
+    "BUDDY_MEMORY_IDLE_MS and BUDDY_MEMORY_UNUSED_WINDOW_MS: the idle wait and the unused window the buddy memory suite drives the clock across",
   "packages/server/src/domain/buddy/substrate/prompt.ts":
     "BATCH_NUDGE_LINE, COMPACTION_INSTRUCTION and RESTATE_LINE: the rows the buddy loop suite finds at the end of a sent copy",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
@@ -1247,6 +1249,13 @@ const PACKAGE_TEST_REACHES = {
   },
   "tests/client/features/chat/lib/move-neighbours.test.ts": {
     "packages/client/src/features/chat/lib/move-neighbours.ts": "moveNeighboursAt and moveReasons: the pure edge and generating gates the move arrows read",
+  },
+  "tests/client/features/buddy/_shell-stories.tsx": {
+    "packages/client/src/routes/app-root.tsx": "AppRoot: the hatch prompt and the Den's rail state mount at the app root, and no door forwards a route",
+  },
+  "tests/client/features/buddy/den-rail-status.ct.tsx": {
+    "packages/server/src/domain/buddy/contract/loop.ts":
+      "BUDDY_ASK_TOOL: the ask tool the scripted model calls to put the buddy in its asking state, which no door forwards",
   },
   "tests/client/features/buddy/lib/den-model.dom.test.ts": {
     "packages/client/src/features/buddy/lib/den-model.ts":

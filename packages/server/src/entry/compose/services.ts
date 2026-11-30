@@ -58,7 +58,7 @@ import { SEED_MANIFEST } from "@orb/default-content";
 import type { InferenceDeps, InferenceRuntime, Resolved, RoleClientsWithSignal } from "@orb/inference";
 import { availableClaudeExecutable, createInferenceRuntime, toChatRequest } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
-import type { IdSource, UserId } from "@orb/kit/ids";
+import type { AssetId, IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, TimerScheduler } from "@orb/kit/time";
@@ -553,7 +553,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     importReportsDir = deps.env.DATA_LAYOUT.reports,
   } = deps;
   const authMode = authConfig.mode;
-  // The one identity provider whose subjects this box's sign-in verifies; `users` stores no issuer per account.
+  // The one identity provider whose subjects this box's sign-in verifies. A login records its own token's issuer; this
+  // one is recorded only by a bind that carries no token, the admin link and the pending-join confirm.
   const subjectIssuer = subjectIssuerOf(authMode, deps.env);
   const presence = createPresenceRegistry(now);
   const sockets = createSocketRegistry(now, newOpaqueId);
@@ -594,6 +595,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     sessionSecret: deps.sessionSecret,
     seedUserConnections,
     rolePolicy,
+    subjectIssuer,
   });
   // A connection write awaits the owner's target sync, and the pane's change preview asks the same move rule; both are
   // the embeddings domain's, which composes after the connection domain.
@@ -1084,6 +1086,10 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   // The host's REAL principal by userId — shared by chat compose and rpg's lite capability resolve (a game turn
   // runs as the host, D19).
   const resolveHostPrincipal = resolveFunderPrincipal;
+  // The buddy's hatch and its restore ask the same two questions: whether a pet sheet is the account's own image, and
+  // what the account's role reaches.
+  const ownsImageAsset = async (ownerId: UserId, assetId: AssetId): Promise<boolean> => (await assets.resolveOwnedAssetRefs(ownerId, [assetId])).length === 1;
+  const allowsGlobal = (principal: Principal, action: GlobalAction): boolean => GLOBAL_ACTION_VERDICTS[action](principal);
   // FORWARD-REF (D58): chat's turn hooks call rpg's `ChatRpgOps`, but rpg builds AFTER chat
   // (chat's `rpgChatOps` is rpg's dep). The delegate below forwards to a late-bound holder bound SYNCHRONOUSLY
   // once rpg composes, a few lines down (the agents-delegate precedent) — no request can run before then, so the
@@ -1436,8 +1442,11 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       getEffectiveConfig: () => settings.getEffectiveConfig(),
       provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
       findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
-      loadLoginIdentity: (userId) => sessions.loadLoginIdentity(userId, subjectIssuer),
-      matchRecordedAccount: (userId, recorded) => sessions.matchRecordedAccount(userId, recorded, subjectIssuer),
+      loadLoginIdentity: (userId) => sessions.loadLoginIdentity(userId),
+      matchRecordedAccount: (userId, recorded) => sessions.matchRecordedAccount(userId, recorded),
+      ownsImageAsset,
+      resolvePrincipal: resolveHostPrincipal,
+      allowsGlobal,
     }),
     imageryPortability: createImageryPortability({
       db,
@@ -1491,14 +1500,15 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     deleteAgentPrincipal: (ownerUserId) => sessions.deleteAgentPrincipal(ownerUserId),
     setAgentPrincipalEnabled: (ownerUserId, enabled) => sessions.setAgentPrincipalEnabled(ownerUserId, enabled),
     scheduleTimeout: timers.timeout,
+    superviseDetached: (name, attrs, operation) => background.supervise(`buddy:${newOpaqueId()}`, name, attrs, operation),
     generatePicture: imagery.generatePicture,
-    ownsImageAsset: async (ownerId, assetId) => (await assets.resolveOwnedAssetRefs(ownerId, [assetId])).length === 1,
+    ownsImageAsset,
     readIdleMinutes: async (userId) => (await settings.loadUserSettings(userId)).buddy.idleMinutes,
     releaseBuddyRole: (ownerUserId) => connection.releaseBuddyRole(ownerUserId),
     loadUserById: (userId) => sessions.loadUserById(userId),
     resolveUserEnabled: createResolveUserEnabled(sessions),
     canAgent,
-    allowsGlobal: (principal, action) => GLOBAL_ACTION_VERDICTS[action](principal),
+    allowsGlobal,
     runScript: automationPlugin.runScript,
     logger: deps.logger,
     ownerBudgets: automationPlugin.ownerBudgets,

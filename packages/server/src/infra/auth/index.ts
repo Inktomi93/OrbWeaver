@@ -60,6 +60,7 @@ export async function resolve(headers: Headers, deps: ResolveDeps): Promise<Iden
       return {
         identity: {
           externalId: null,
+          externalIssuer: null,
           handle: handleSchema.parse(config.defaultHandle),
           groups: [],
           email: null,

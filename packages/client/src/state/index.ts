@@ -401,10 +401,12 @@ export {
 } from "./section-list-projection.ts";
 export type {
   MobileCuration,
+  RailMark,
+  RailStatus,
   SectionDefinition,
   SectionSelection,
 } from "./section-registry.ts";
-export { NO_SELECTION_TITLE, SECTION_GROUPS } from "./section-registry.ts";
+export { NO_SELECTION_TITLE, RAIL_MARKS, SECTION_GROUPS } from "./section-registry.ts";
 export { useSectionRegistry } from "./section-registry-context.ts";
 export { SectionRegistryProvider } from "./section-registry-provider.tsx";
 export type { SaveLifecycleState } from "./settings-save-status-store.ts";

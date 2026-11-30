@@ -5,7 +5,7 @@ import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
-import { seedUser } from "@orb/testkit/node/rows";
+import { seedPriorUser } from "@orb/testkit/node/rows";
 import { eq, sql } from "drizzle-orm";
 
 const ORIGIN_MIGRATION = "0039_rule-origin";
@@ -17,7 +17,7 @@ test("a rule stored before origin existed reads back as its user's own, and only
   const db = opened.db;
   await runMigrations(db, previousChain.path);
   const ids = createIdSource(createSeededIds().next);
-  const owner = await seedUser(db, {}, ids);
+  const owner = await seedPriorUser(db, ids);
   const ruleId = ids.typeId(ID_PREFIX.automationRule);
   // Database-subject input spelled in the preceding schema's own columns, which carry no origin.
   await db.run(sql`insert into automation_rules (id, owner_id, name, position, trigger_bus, trigger_type, actions, created_at, updated_at)

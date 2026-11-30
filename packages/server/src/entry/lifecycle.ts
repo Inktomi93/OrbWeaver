@@ -36,7 +36,7 @@ import { bindPostureWarnings, loopbackCompanion, ownerFallbackPeerWarnings, reso
 import type { Logger } from "#foundation/observability";
 import { createAuditWiring, createDetachedSupervision, initTracing, wrapDbClient } from "#foundation/observability";
 import { versionIdentity } from "#foundation/version";
-import { createOwnerClaimCode, createPasswordHasher, oidcRedirectAllowlist } from "#infra/auth";
+import { createOwnerClaimCode, createPasswordHasher, oidcRedirectAllowlist, subjectIssuerOf } from "#infra/auth";
 import { bootSecretProvenance, keyfileReport, resolveCredentialsKey, resolveSessionSecret } from "#infra/crypto";
 import { drainHttpServer, egressAllowlistWarnings, installEgressFirewall, SHUTDOWN_DRAIN_MS, SHUTDOWN_MESSAGES, serveHttpServer } from "#infra/network";
 import type { CloudflaredPin, RelayAssetFetch, SpawnRelay } from "#infra/relay";
@@ -46,6 +46,7 @@ import type { BootOwnerSeed } from "./boot/index.ts";
 import {
   announceOwnerClaim,
   backfillPluginProvenanceOnBoot,
+  backfillSubjectIssuersOnBoot,
   composeBootDisclaimer,
   handOffBootOwnerSweeps,
   healLegacyBackgroundPinsOnBoot,
@@ -288,6 +289,11 @@ export function createLifecycle(options: LifecycleOptions = {}): Lifecycle {
     buddyDb = await createBuddyDb(buddyUrl, wrapDbClient);
     await runBuddyBootMigrations({ logger: seams.logger, db: buddyDb, databaseUrl: buddyUrl, backupDir: env.DATA_LAYOUT.backups });
 
+    // The subject-issuer DATA backfill, before anything signs in: a subject bound before `users.external_issuer` existed
+    // matches no login until it records its issuer, the provider this boot's sign-in verifies. A no-op after the first.
+    const subjectIssuer = subjectIssuerOf(env.AUTH_MODE, env);
+    await backfillSubjectIssuersOnBoot({ logger: seams.logger, db: bootDb, issuer: subjectIssuer });
+
     // The handoff-offer DATA migration, immediately after the schema migrations and before anything reads a chat: the
     // host-handoff offer's `$.copyCast` key became `$.copyCharacters`, and the offer's read seam degrades an
     // unrecognised blob to NO_HANDOFF_OFFER rather than failing, so an un-migrated row silently drops a
@@ -354,6 +360,7 @@ export function createLifecycle(options: LifecycleOptions = {}): Lifecycle {
       now,
       idSource: seams.idSource,
       rolePolicy,
+      subjectIssuer,
       sessionSecret,
       sessionsCrypto,
       ownerSeed: bootOwnerSeed(sessionSecret),

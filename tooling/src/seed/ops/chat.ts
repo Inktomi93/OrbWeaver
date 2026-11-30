@@ -25,7 +25,7 @@ import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
 import type { CharacterHandle, CharacterId, ChatId, UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createSessionsRolePolicy, createSessionsService } from "@orb/server/domain/sessions";
-import { createHostPrincipalResolver } from "@orb/server/entry/auth";
+import { createHostPrincipalResolver, subjectIssuerOf } from "@orb/server/entry/auth";
 import {
   createLocalLightUserSeed,
   migrateDataLayout,
@@ -120,6 +120,7 @@ export async function runChatSeed(argv: readonly string[]): Promise<ExitCode> {
   const bootSessions = createSessionsService({
     audit: audit.log,
     rolePolicy,
+    subjectIssuer: subjectIssuerOf(env.AUTH_MODE, env),
     db: wiringDb,
     now,
     sessionSecret,

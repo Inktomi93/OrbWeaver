@@ -224,8 +224,8 @@ test("the user's own idle timer puts the buddy to sleep at that time, and never 
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true });
 });
 
-test("a user settings blob from before the buddy section reads back with the default idle timer", () => {
+test("a user settings blob from before the buddy section reads back with the default idle timer and an unanswered hatch prompt", () => {
   // The version before the buddy section: the lift carries it through and the absent section reads as its default.
   const before = parseUserSettings({ schemaVersion: USER_SETTINGS_SCHEMA_VERSION - 1 }, USER_SETTINGS_SCHEMA_VERSION - 1);
-  expect(before.buddy).toStrictEqual({ idleMinutes: BUDDY_IDLE_MINUTES_DEFAULT });
+  expect(before.buddy).toStrictEqual({ idleMinutes: BUDDY_IDLE_MINUTES_DEFAULT, hatchPrompt: 0 });
 });

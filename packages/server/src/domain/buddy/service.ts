@@ -14,7 +14,7 @@ import { createRegisterChatTools } from "./verbs/expert-tools.ts";
 import { createForkVerbs } from "./verbs/fork.ts";
 import { createHatch, createSetOn, createStatus } from "./verbs/hatch.ts";
 import { createAdmitBuild, createLoopVerbs, createRunBuild } from "./verbs/loop.ts";
-import { createMemoryVerbs } from "./verbs/memory.ts";
+import { createMemoryVerbs, createScheduleExtraction, recallFacts } from "./verbs/memory.ts";
 import { createPaneReadVerbs } from "./verbs/pane-reads.ts";
 import { createPetVerbs } from "./verbs/pet.ts";
 import { createRunWorkbench, runSessionScript } from "./verbs/run-workbench.ts";
@@ -54,6 +54,12 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
       createRegisterChatTools(ctx, drafts.writeDraft)(register);
       createRegisterConnectionTools(ctx, drafts.writeDraft)(register);
     },
-    workloadContribution: createBuddyWorkloadContribution({ runBuild: createRunBuild(ctx, runs), admitBuild: createAdmitBuild(ctx) }),
+    workloadContribution: createBuddyWorkloadContribution({
+      runBuild: createRunBuild(ctx, runs, {
+        recall: (ownerUserId, size) => recallFacts(ctx, ownerUserId, size),
+        scheduleExtraction: createScheduleExtraction(ctx, runs),
+      }),
+      admitBuild: createAdmitBuild(ctx),
+    }),
   };
 }
