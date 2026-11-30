@@ -28,6 +28,7 @@ const READS = [
   "automation.listFires",
   "automation.updateRule",
   "automation.listRules",
+  "connection.listBindings",
   "worldInfo.listForChat",
 ] as const;
 // The chat's own variables: the two macros whose scope the rule's chat decides.
