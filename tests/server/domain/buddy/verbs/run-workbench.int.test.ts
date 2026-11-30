@@ -16,7 +16,7 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 import type { HostCommand, WorkbenchRunResult } from "@orb/workbench";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
 import { hostRefusalText } from "#workbench/host-result.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { buddyModel } from "../buddy-model.ts";
@@ -107,6 +107,23 @@ test("a buddy without the grant runs no host command and names why, while its us
   );
 });
 
+test("a buddy without workspace-write keeps no file its script wrote and names why, while the grant keeps them", async () => {
+  await using root = await createServerHarness();
+  await turnBuddyOn(root, true);
+  const granted = await buddyOf(root, [RUN_CHANGES.action]);
+  const ungranted = await buddyOf(root, []);
+  const write = "printf kept > /work/kept.txt && echo wrote";
+  const refusal = hostRefusalText(RUN_CHANGES.name, { cause: "agent", refusal: "not-granted", action: RUN_CHANGES.action });
+
+  // The control: with the grant the run's write is committed, and the next run reads it back.
+  expect(await granted(write)).toMatchObject({ exitCode: 0, stdout: "wrote\n", stderr: "" });
+  expect(await granted("cat /work/kept.txt")).toMatchObject({ exitCode: 0, stdout: "kept" });
+
+  const refused = await ungranted(write);
+  expect(refused).toMatchObject({ exitCode: HOST_REFUSED_EXIT, stdout: "wrote\n", stderr: refusal, changes: { written: new Map(), removed: [] } });
+  expect(await ungranted("test ! -e /work/kept.txt && echo absent")).toMatchObject({ exitCode: 0, stdout: "absent\n", stderr: "" });
+});
+
 const SDK = new URL("../../../../../packages/plugin-sdk/", import.meta.url);
 const shipped = (path: string): Promise<string> => readFile(new URL(path, SDK), "utf8");
 
@@ -116,7 +133,7 @@ test("a run reads the SDK, loads a skill by name from /skills and reads /example
 }, async () => {
   await using root = await createServerHarness();
   await turnBuddyOn(root, true);
-  const run = await buddyOf(root, []);
+  const run = await buddyOf(root, [RUN_CHANGES.action]);
 
   expect((await run("ls /sdk")).stdout).toBe("README.md\nframe.d.ts\nmain.d.ts\nshared.d.ts\nui.d.ts\n");
   expect((await run("cat /skills/README.md")).stdout).toBe(await shipped("skills/README.md"));

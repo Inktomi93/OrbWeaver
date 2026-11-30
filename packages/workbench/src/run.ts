@@ -2,9 +2,9 @@
 //
 // SECURITY: the host trusts nothing the child sends. Each message is parsed, each returned path passes the one
 // workspace path check, and the returned bytes stay under the /work cap. Each host command re-checks the agent
-// principal's grant for its action before it does anything, and a refusal runs nothing. The deadline kills the child,
-// which ends anything still running in it; a run stopped that way returns no files, so nothing it half-wrote can be
-// committed.
+// principal's grant for its action before it does anything, and a refusal runs nothing. A finished run keeps its /work
+// changes only under the `workspace-write` grant. The deadline kills the child, which ends anything still running in
+// it; a run stopped that way returns no files, so nothing it half-wrote can be committed.
 //
 // The model's copy of a finished run's output is compressed here, once, on the run's final stdout and stderr; a host
 // command's answer reaches the script raw, so a pipe such as `check | grep` sees the checker's own text (D366). The
@@ -18,7 +18,7 @@ import { PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
 import type { CommandOutput } from "@orb/kit/output-compression";
 import { compressCommandOutput } from "@orb/kit/output-compression";
 import { checkAnswer, compileWork } from "./check-command.ts";
-import { HOST_COMMAND_ACTION, LOGS_PLUGIN_ARG } from "./commands.ts";
+import { HOST_COMMAND_ACTION, LOGS_PLUGIN_ARG, RUN_CHANGES } from "./commands.ts";
 import type {
   GitAnswer,
   HostCommand,
@@ -228,8 +228,33 @@ export async function superviseBashChild(
   if (settled.kind === "stopped") {
     return settled;
   }
-  const { readWork, ...run } = settled;
+  const { readWork, ...finished } = settled;
+  const run = await keptChanges(input, finished);
   return { ...run, asked: [...seen.asked], checks: seen.checks, ...(await shownOutput(input.output, seed.script, run, readWork || seen.ranLogs)) };
+}
+
+type FinishedRun = Omit<Extract<RunEnd, { readonly kind: "finished" }>, "readWork">;
+
+// SECURITY: a finished run's /work changes are a write, so they need the agent principal's `workspace-write` grant read
+// at the end of the run, as the `git` host command and the loop's `write` and `edit` tools need it. The host decides
+// here, not the child: the changes arrive in the finished frame, which an escaped script can forge, so a refusal in
+// the child would hold only for an honest one. Without the grant the run keeps no change, ends with the host's refusal
+// exit, and its stderr ends with the standard refusal line, so the model reads why. A run that changed nothing asks
+// nothing.
+async function keptChanges(input: Pick<HostCommandInput, "principal" | "grants">, run: FinishedRun): Promise<FinishedRun> {
+  if (run.changes.written.size === 0 && run.changes.removed.length === 0) {
+    return run;
+  }
+  const verdict = await input.grants(input.principal, RUN_CHANGES.action);
+  if (verdict.allowed) {
+    return run;
+  }
+  return {
+    ...run,
+    stderr: `${run.stderr}${hostRefusalText(RUN_CHANGES.name, { cause: "agent", refusal: verdict.refusal, action: RUN_CHANGES.action })}`,
+    exitCode: HOST_REFUSED_EXIT,
+    changes: { written: new Map(), removed: [] },
+  };
 }
 
 // What a run's host commands did that changes how its result is shown.
