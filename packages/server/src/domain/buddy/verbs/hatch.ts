@@ -43,8 +43,10 @@ export function createSetOn(ctx: BuddyContext): BuddyService["setOn"] {
 export function createStatus(ctx: BuddyContext): BuddyService["status"] {
   return async ({ principal }: ListBuddySessionsParams) => {
     const agentUserId = await ctx.findAgentPrincipal(principal.userId);
+    const enabled = ctx.getEffectiveConfig().buddyEnabled;
     return {
-      hatched: ctx.getEffectiveConfig().buddyEnabled && agentUserId !== null,
+      enabled,
+      hatched: enabled && agentUserId !== null,
       on: agentUserId !== null && (await ctx.resolveUserEnabled(agentUserId)),
     };
   };

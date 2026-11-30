@@ -1,6 +1,19 @@
 import type { CatalogGroup } from "./types.ts";
 
 export const BUDDY_CATALOG = {
+  meet: {
+    label: "Meet your buddy",
+    keywords: ["buddy", "hatch", "optional", "helper", "plugins"],
+    teach: {
+      summary: "Your buddy is an optional helper that lives in the Den. Nothing about it runs until you hatch it, and you can turn it off at any time.",
+      affects: [
+        "builds plugins, and installs only the ones you approve",
+        "explains your settings and drafts changes that apply only when you confirm them",
+        "remembers a fact about you only when you agree to it",
+        "spends only inside the workspace limit you set",
+      ],
+    },
+  },
   sleep: {
     label: "Sleep",
     keywords: ["buddy", "sleep", "idle", "inactive", "wake"],

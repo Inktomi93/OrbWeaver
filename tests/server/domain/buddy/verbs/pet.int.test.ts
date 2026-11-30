@@ -99,6 +99,7 @@ test("a switched-off instance draws no pet and calls no image model", { tags: ["
   const wire = imageWire();
   await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false });
   const { caller } = await drawer(root);
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: false } });
   wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
   await expect(caller.buddy.drawPet({ description: DESCRIPTION })).toThrowTRPCError("BAD_REQUEST");
   expect(wire.prompts).toStrictEqual([]);

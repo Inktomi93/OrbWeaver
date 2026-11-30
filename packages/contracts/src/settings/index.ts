@@ -204,8 +204,8 @@ const durationMs = (): z.ZodOptional<z.ZodNumber> => z.int().positive().optional
 // Runtime-flippable, so AppSettings rather than ENV.
 export const DEFAULT_LOCAL_MULTI_USER = false;
 export const DEFAULT_DISCREET_LOGIN = false;
-/** The buddy is opt-in per instance (D60): off until an admin turns it on. */
-export const DEFAULT_BUDDY_ENABLED = false;
+/** The instance switch is on until an admin turns it off; each user still opts in by hatching (D362). */
+export const DEFAULT_BUDDY_ENABLED = true;
 /** The longest a buddy may go without its user before the host puts it to sleep, whatever the user's own idle timer
  *  says: a forgotten buddy never holds a Worker past it (D364). */
 export const DEFAULT_BUDDY_IDLE_CEILING_MINUTES = 1440;
@@ -371,7 +371,7 @@ const APP_SETTINGS_LIFTS: Record<number, (config: Record<string, unknown>) => Re
     const step = defaultHtmlStepFromLegacy(allowInteractiveCards, trustHtml);
     return { ...rest, ...(step === undefined ? {} : { defaultHtmlStep: step }), schemaVersion: 12 };
   },
-  // v12→v13: `buddyEnabled` is purely additive/optional; an absent field reads back as off.
+  // v12→v13: `buddyEnabled` is purely additive/optional; an absent field reads back as the default.
   12: (config) => ({ ...config, schemaVersion: 13 }),
   // v13→v14: `buddyIdleCeilingMinutes` is purely additive/optional; an absent field reads back as the default.
   13: (config) => ({ ...config, schemaVersion: 14 }),
@@ -639,13 +639,23 @@ export const BUDDY_IDLE_MINUTES_MIN = 1;
 /** The longest idle timer a user may set; past a day only "never" is longer. */
 export const BUDDY_IDLE_MINUTES_MAX = 1440;
 
+/** How many times the hatch prompt asks a user who answers "Not now" before it stops asking on its own. */
+export const BUDDY_HATCH_PROMPT_ASKS_MAX = 3;
+/** The hatch prompt's answer for a user who chose "Don't ask again". */
+export const BUDDY_HATCH_PROMPT_NEVER = "never";
+
 // The buddy's per-user settings. `idleMinutes` is the user's sleep timer, or "never" to leave only the admin's ceiling.
+// `hatchPrompt` counts the user's "Not now" answers to the hatch prompt, or is "never" once they silence it (D362).
 const buddySettingsSchema = z
   .object({
     idleMinutes: z
       .union([z.int().min(BUDDY_IDLE_MINUTES_MIN).max(BUDDY_IDLE_MINUTES_MAX), z.literal("never")])
       .catch(BUDDY_IDLE_MINUTES_DEFAULT)
       .default(BUDDY_IDLE_MINUTES_DEFAULT),
+    hatchPrompt: z
+      .union([z.int().min(0).max(BUDDY_HATCH_PROMPT_ASKS_MAX), z.literal(BUDDY_HATCH_PROMPT_NEVER)])
+      .catch(0)
+      .default(0),
   })
   .strip()
   .prefault({});
@@ -775,7 +785,7 @@ export const USER_SETTINGS_SECTIONS = [
   "notifications",
   "onboarding",
   "workloads",
-  // The buddy's sleep timer; the writer is the buddy pane's sleep row (settings catalog `buddy.idleMinutes`).
+  // The buddy's settings; the writers are the Den's sleep row (settings catalog `buddy.idleMinutes`) and the hatch prompt.
   "buddy",
   "profile",
   "appearance",
@@ -1172,6 +1182,7 @@ const userSettingsOutputSchema = userSettingsSchema.strict().extend({
   notifications: notificationsSchema.unwrap().strict(),
   onboarding: onboardingSchema.unwrap().strict(),
   workloads: workloadsSchema.unwrap().strict(),
+  buddy: buddySettingsSchema.unwrap().strict(),
   profile: profileSchema.unwrap().strict(),
   appearance: appearanceSettingsSchema.unwrap().strict(),
   theme: themeSettingsSchema.unwrap().strict(),

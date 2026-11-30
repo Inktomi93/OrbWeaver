@@ -12,6 +12,13 @@ export const DEN_HATCH_DESCRIPTION =
 export const DEN_HATCH_ACTION = "Hatch your buddy";
 export const DEN_HATCH_FAILED = "Couldn't hatch your buddy.";
 
+// The hatch prompt: the one thing of the buddy a user sees unasked (D362). Its title and body are the catalog's `buddy.meet` row.
+export const HATCH_PROMPT_LEAD = "Once hatched, your buddy";
+export const HATCH_PROMPT_HATCH = "Hatch my buddy";
+export const HATCH_PROMPT_NOT_NOW = "Not now";
+export const HATCH_PROMPT_NEVER = "Don't ask again";
+export const BUDDY_SETTINGS_SAVE_FAILED = "Couldn't save your buddy settings.";
+
 export const DEN_LOG_NAME = "Den log";
 export const WORKSHOP_LOG_NAME = "Build log";
 export const DEN_VIEW_TABS_NAME = "Den views";

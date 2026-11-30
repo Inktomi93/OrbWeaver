@@ -214,8 +214,10 @@ export type BuddyAssemblyInput = Omit<DbAssemblyInput<BuddyContext>, "buddyDb" |
   readonly recordLedgerSpend: RecordLedgerSpend<BatchHandle, DatabaseHandle>;
 };
 
-/** Whether the caller holds a buddy, and whether they have it turned on. */
+/** Whether the instance offers a buddy, whether the caller holds one, and whether they have it turned on. */
 export interface BuddyStatus {
+  /** The instance switch, so a client can tell an instance that offers no buddy from a user who has not hatched. */
+  readonly enabled: boolean;
   /** Hatched while the instance switch is on. */
   readonly hatched: boolean;
   /** The user's own toggle; `false` for a buddy not hatched. */
