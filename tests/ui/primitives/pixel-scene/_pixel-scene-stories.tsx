@@ -114,37 +114,52 @@ export function PixelSceneStory({
 
 /** One slot per surface member, in three rows: every shape on a muted ground inked in tone, every ground role as a solid, and
  *  every ink role over a gingham on the page ground. The rows' paints differ in a way the CT's selectors read. */
-export function PixelSceneSurfacesStory(): ReactElement {
+export function PixelSceneSurfacesStory({
+  toned = true,
+  tokens,
+}: {
+  /** Whether the scene sits in a primary tone scope, as the Den's cards do; off leaves it in none. */
+  readonly toned?: boolean;
+  readonly tokens?: ThemeScopeProps["tokens"];
+}): ReactElement {
   const place = (index: number, row: number): { readonly x: number; readonly y: number; readonly w: number; readonly h: number } => ({
     x: index * SURFACE_CELL.step,
     y: row * SURFACE_CELL.step,
     w: SURFACE_CELL.size,
     h: SURFACE_CELL.size,
   });
+  const scene = (
+    <PixelScene
+      width={PIXEL_SCENE_SHAPES.length * SURFACE_CELL.step}
+      height={SURFACE_ROWS * SURFACE_CELL.step}
+      layers={{
+        back: (
+          <>
+            {PIXEL_SCENE_SHAPES.map((shape, index) => (
+              <PixelSceneSlot key={`shape-${shape}`} box={place(index, 0)} paint={{ shape, ground: "muted", ink: "tone", weight: "strong" }} />
+            ))}
+            {PIXEL_SCENE_ROLES.map((role, index) => (
+              <PixelSceneSlot key={`ground-${role}`} box={place(index, 1)} paint={{ shape: "solid", ground: role, ink: role }} />
+            ))}
+            {PIXEL_SCENE_ROLES.map((role, index) => (
+              <PixelSceneSlot key={`ink-${role}`} box={place(index, 2)} paint={{ shape: "gingham", ground: "page", ink: role, weight: "strong" }} />
+            ))}
+          </>
+        ),
+      }}
+    />
+  );
+  const framed = toned ? (
+    <Card frame="soft" variant="soft" tone="primary">
+      {scene}
+    </Card>
+  ) : (
+    scene
+  );
   return (
     <CtIsolation subject="Pixel scene surfaces" isolates="Every shape, ground role and ink role the scene paints with, without application state">
       {/* The tone and tone-tint roles read the surrounding tone scope, as the Den's own card does. */}
-      <Card frame="soft" variant="soft" tone="primary">
-        <PixelScene
-          width={PIXEL_SCENE_SHAPES.length * SURFACE_CELL.step}
-          height={SURFACE_ROWS * SURFACE_CELL.step}
-          layers={{
-            back: (
-              <>
-                {PIXEL_SCENE_SHAPES.map((shape, index) => (
-                  <PixelSceneSlot key={`shape-${shape}`} box={place(index, 0)} paint={{ shape, ground: "muted", ink: "tone", weight: "strong" }} />
-                ))}
-                {PIXEL_SCENE_ROLES.map((role, index) => (
-                  <PixelSceneSlot key={`ground-${role}`} box={place(index, 1)} paint={{ shape: "solid", ground: role, ink: role }} />
-                ))}
-                {PIXEL_SCENE_ROLES.map((role, index) => (
-                  <PixelSceneSlot key={`ink-${role}`} box={place(index, 2)} paint={{ shape: "gingham", ground: "page", ink: role, weight: "strong" }} />
-                ))}
-              </>
-            ),
-          }}
-        />
-      </Card>
+      {tokens === undefined ? framed : <ThemeScope tokens={tokens}>{framed}</ThemeScope>}
     </CtIsolation>
   );
 }

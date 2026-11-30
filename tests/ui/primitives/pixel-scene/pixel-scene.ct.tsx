@@ -7,7 +7,7 @@
 import type { OsPreferenceMode } from "@orb/contracts/settings/appearance";
 import { appearanceChannelName } from "@orb/kit/appearance-manifest";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { DARK_CUSTOM_THEME } from "@orb/testkit/iso";
+import { DARK_CUSTOM_THEME, LIGHT_TONE_THEME } from "@orb/testkit/iso";
 import { PIXEL_SCENE_DEPTHS, PIXEL_SCENE_ROLES, PIXEL_SCENE_SHAPES } from "@orb/ui/pixel-scene";
 import type { Locator, Page } from "@playwright/test";
 import type { PixelSceneStory, PixelSceneSurfacesStory } from "./_pixel-scene-stories.tsx";
@@ -261,3 +261,38 @@ test("every shape, every ground role and every ink role of the pixel scene paint
   expect(checked).toBe(PIXEL_SCENE_SHAPES.length + PIXEL_SCENE_ROLES.length * 2);
   expect(unpainted).toEqual([]);
 });
+
+// The tone-tint role reads the surrounding tone scope; outside one it takes the neutral tone's tint. Its ground and its ink
+// each differ from what they sit on, so the surface shows against the wall.
+const UNSCOPED_LIGHT_CASES = [
+  { name: "the light seed", theme: "light", tokens: undefined },
+  { name: "a custom light theme", theme: null, tokens: LIGHT_TONE_THEME },
+] as const;
+
+function tintAgainstWall(slot: Locator): Promise<{ ground: string; ink: string; wall: string }> {
+  return slot.evaluate((node) => ({
+    ground: getComputedStyle(node).backgroundColor,
+    ink: getComputedStyle(node, "::after").backgroundColor,
+    wall: getComputedStyle(node.closest('[data-slot="pixel-scene-window"]') ?? node).backgroundColor,
+  }));
+}
+
+for (const { name, theme, tokens } of UNSCOPED_LIGHT_CASES) {
+  test(`outside any tone scope the tone-tint role still paints and shows against the wall, under ${name}`, async ({ mount, page }) => {
+    await page.emulateMedia({ ...MEDIA, colorScheme: "light" });
+    const story = await mount<typeof PixelSceneSurfacesStory>(SURFACES_STORY, { toned: false, ...(tokens === undefined ? {} : { tokens }) });
+    await setTheme(page, theme);
+    const slot = (shape: string, ground: string, ink: string): Locator =>
+      story.locator(`[data-slot="pixel-scene-slot"][data-shape="${shape}"][data-ground="${ground}"][data-ink="${ink}"]`);
+    const groundSlot = slot("solid", "tone-tint", "tone-tint");
+    const inkSlot = slot("gingham", "page", "tone-tint");
+
+    expect((await paintOf(groundSlot)).background).toBe(true);
+    expect((await paintOf(inkSlot)).ink).toBe(true);
+    const groundSeen = await tintAgainstWall(groundSlot);
+    expect(groundSeen.ground).not.toBe(groundSeen.wall);
+    const inkSeen = await tintAgainstWall(inkSlot);
+    expect(inkSeen.ink).not.toBe(inkSeen.ground);
+    await setTheme(page, null);
+  });
+}
