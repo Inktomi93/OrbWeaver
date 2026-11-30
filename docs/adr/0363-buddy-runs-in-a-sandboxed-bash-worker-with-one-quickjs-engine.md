@@ -12,7 +12,7 @@ The buddy runs scripts a model wrote and reads untrusted text, so it is a prompt
 
 ## Decision
 
-The buddy runtime is one bash child process over one QuickJS engine, with a fixed tool set and a workspace in its own SQLite file. `@orb/workbench` holds the process boundary and the host commands; the rest is not yet built.
+The buddy runtime is one bash child process over one QuickJS engine, with a fixed tool set and a workspace in its own SQLite file. `@orb/workbench` holds the process boundary and the host commands.
 
 - Process boundary. just-bash runs in a child process under Node's permission model. The child holds no file write, network, child process or worker right. It reads only the code it loads, through grants built from module resolution, and a grant set that cannot be built refuses the run instead of widening. `node:sqlite`, which the model does not gate, and string code generation are off. A preload deletes, before any module loads, the calls that reach other same-user processes: `process.kill` and its binding, `process._debugProcess`, `os.setPriority` and `v8.setFlagsFromString`. It gets an empty environment, a heap limit and a deadline. It talks to the host only in length-prefixed frames on stdin and stdout: Node's IPC channel routes internal messages past any parse, and a forged one ends the parent. Homes: `packages/workbench/src/sandbox-grants.ts`, `packages/workbench/src/sandbox-preload.ts`.
 - Interpreter limits. The child runs the `hardened` profile, caps output at the host's message limit, and refuses a `/work` write the host would refuse. just-bash's defense-in-depth runs in its process-lifetime mode, and the child refuses the script without full protection. It passes no `network` and no `fetch`.
