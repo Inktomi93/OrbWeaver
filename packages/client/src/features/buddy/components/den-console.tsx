@@ -11,10 +11,10 @@ import { Send } from "@orb/ui/icons";
 import { Input } from "@orb/ui/input";
 import { Row, Stack } from "@orb/ui/layout";
 import { LogViewer } from "@orb/ui/log-viewer";
-import { useScrollFadeX } from "@orb/ui/scroll-area";
+import { ScrollArea } from "@orb/ui/scroll-area";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, SubmitEvent } from "react";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { MutedLine } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
@@ -75,8 +75,6 @@ export function DenConsole({
   promptDock,
 }: DenConsoleProps): ReactElement {
   const phone = useMobileViewport();
-  const chipsRef = useRef<HTMLDivElement>(null);
-  useScrollFadeX(chipsRef);
   const trpc = useTRPC();
   const invalidation = useInvalidation();
   const { data: transcript } = useSuspenseQuery(trpc.buddy.transcript.queryOptions({ sessionId }));
@@ -145,6 +143,31 @@ export function DenConsole({
     send.mutateAsync({ sessionId, text: label }).catch(rethrowUnlessTrpcFailure);
   };
 
+  // A phone keeps the chips on one line that scrolls sideways, its edges fading while they hide a chip.
+  const chips = (
+    <Row role="group" aria-label={DEN_COMMANDS_NAME} gap="field" wrap={!phone} {...(phone ? { paddingBlock: "tight" } : {})}>
+      {COMMANDS.map((command) => (
+        <Button
+          key={command}
+          size="chip"
+          shape="pill"
+          variant="outline"
+          tone="neutral"
+          aria-label={command === "inbox" ? `${denCommandName(command)}, ${denInboxCountName(waiting)}` : denCommandName(command)}
+          disabled={command === "compact" && busy}
+          onClick={(): void => run(command)}
+        >
+          <Text voice="code">{DEN_COMMANDS[command].command}</Text>
+          {command === "inbox" && waiting > 0 ? (
+            <Badge size="sm" tone="primary" variant="solid">
+              {waiting}
+            </Badge>
+          ) : null}
+        </Button>
+      ))}
+    </Row>
+  );
+  const chipRail = phone ? <ScrollArea scrollFade="x">{chips}</ScrollArea> : chips;
   const prompt = (
     <form aria-label={DEN_PROMPT_NAME} onSubmit={submit}>
       <Row gap="field" align="center">
@@ -189,7 +212,7 @@ export function DenConsole({
         {lines.length === 0 ? (
           <MutedLine>{DEN_LOG_EMPTY}</MutedLine>
         ) : (
-          <LogViewer lines={lines} what={DEN_LOG_NAME} maxHeight={phone ? "scrollSm" : "scrollMd"} />
+          <LogViewer lines={lines} what={DEN_LOG_NAME} maxHeight={phone ? "scrollSm" : "scrollMd"} frame="none" />
         )}
         {promptDock === null ? answers : null}
         {ending.state === "capped" ? (
@@ -199,35 +222,7 @@ export function DenConsole({
             </Button>
           </Row>
         ) : null}
-        {/* A phone keeps the chips on one line that scrolls sideways, its edges fading while they hide a chip. */}
-        <Row
-          role="group"
-          aria-label={DEN_COMMANDS_NAME}
-          gap="field"
-          {...(phone
-            ? ({ className: "overflow-x-auto", minWidth: "shrinks", paddingBlock: "tight", ref: chipsRef, scrollFade: "x" } as const)
-            : { wrap: true })}
-        >
-          {COMMANDS.map((command) => (
-            <Button
-              key={command}
-              size="chip"
-              shape="pill"
-              variant="outline"
-              tone="neutral"
-              aria-label={command === "inbox" ? `${denCommandName(command)}, ${denInboxCountName(waiting)}` : denCommandName(command)}
-              disabled={command === "compact" && busy}
-              onClick={(): void => run(command)}
-            >
-              <Text voice="code">{DEN_COMMANDS[command].command}</Text>
-              {command === "inbox" && waiting > 0 ? (
-                <Badge size="sm" tone="primary" variant="solid">
-                  {waiting}
-                </Badge>
-              ) : null}
-            </Button>
-          ))}
-        </Row>
+        {chipRail}
         {/* Docked on a phone, an open question's choices ride with the prompt, on screen however far the Den scrolls. */}
         {promptDock === null
           ? prompt

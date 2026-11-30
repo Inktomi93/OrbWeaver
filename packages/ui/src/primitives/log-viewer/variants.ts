@@ -12,9 +12,7 @@ import { FOCUS_RING_INSET, MAX_HEIGHT, tv } from "#lib";
 // reads. A line with no speaker keeps the plain row, so every log without speakers renders as it always did.
 export const logViewerVariants = tv({
   slots: {
-    root: `
-      @container/log-viewer flex flex-col overflow-hidden rounded-control border border-border bg-card font-mono text-code leading-label-relaxed tone-host-card
-    `,
+    root: "@container/log-viewer flex flex-col overflow-hidden font-mono text-code leading-label-relaxed tone-host-card",
     toolbar: "flex shrink-0 items-center justify-end gap-field border-be border-border p-field",
     // The manual-copy field fills the body's place and never outgrows the root's own height.
     // `w-auto` over the field box's `w-full`, so the margin stays inside the root instead of adding to it.
@@ -47,5 +45,8 @@ export const logViewerVariants = tv({
 export const logViewerBoxVariants = tv({
   variants: {
     maxHeight: MAX_HEIGHT,
+    // `none` is a log that sits inside a framed panel: the panel is its one frame, and a second box would nest one.
+    frame: { box: "rounded-control border border-border bg-card", none: "" },
   },
+  defaultVariants: { frame: "box" },
 });

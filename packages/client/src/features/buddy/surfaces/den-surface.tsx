@@ -272,6 +272,7 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
   const greeting = useVisitGreeting();
   const { data: listed } = useSuspenseQuery(trpc.buddy.listSessions.queryOptions());
   const { data: proposals } = useSuspenseQuery(trpc.buddy.listProposals.queryOptions());
+  const { data: drafts } = useSuspenseQuery(trpc.buddy.reviewDrafts.queryOptions());
   const selectedId: BuddyBranchId | null = useBuddySessionId();
   const start = useStartBuddySession({ trpc, invalidation });
   const sessions = newestFirst(listed);
@@ -333,7 +334,7 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
       session={session}
       sessions={sessions}
       proposalWaiting={proposals.some((entry) => entry.id === session.id)}
-      waiting={proposals.length}
+      waiting={proposals.length + drafts.drafts.length}
       approval={approval}
       onNewSession={startSession}
       starting={start.isPending}

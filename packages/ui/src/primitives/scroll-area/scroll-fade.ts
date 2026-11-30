@@ -10,6 +10,9 @@ export interface ScrollFadeOptions {
   readonly sizedByCaller?: boolean;
 }
 
+/** The axis an edge fade follows. */
+export type ScrollFadeAxis = "x" | "y";
+
 const SYNCS = new WeakMap<HTMLElement, () => void>();
 
 /** Recompute an element's edge fades now; for a caller that has just resized an element that took `sizedByCaller`. */
@@ -17,12 +20,13 @@ export function syncScrollFade(el: HTMLElement): void {
   SYNCS.get(el)?.();
 }
 
-function useScrollFade(ref: RefObject<HTMLElement | null>, horizontal: boolean, { sizedByCaller = false }: ScrollFadeOptions): void {
+function useScrollFade(ref: RefObject<HTMLElement | null>, axis: ScrollFadeAxis | undefined, { sizedByCaller = false }: ScrollFadeOptions): void {
   useEffect(() => {
     const el = ref.current;
-    if (el === null) {
+    if (el === null || axis === undefined) {
       return;
     }
+    const horizontal = axis === "x";
     const sync = (): void => {
       const offset = horizontal ? Math.abs(el.scrollLeft) : el.scrollTop;
       const remaining = horizontal ? el.scrollWidth - el.clientWidth - offset : el.scrollHeight - el.clientHeight - offset;
@@ -52,15 +56,20 @@ function useScrollFade(ref: RefObject<HTMLElement | null>, horizontal: boolean, 
       resize.disconnect();
       content.disconnect();
     };
-  }, [ref, horizontal, sizedByCaller]);
+  }, [ref, axis, sizedByCaller]);
 }
 
 /** Track logical horizontal overflow, including asynchronous content growth and RTL scrolling. */
 export function useScrollFadeX(ref: RefObject<HTMLElement | null>, options: ScrollFadeOptions = {}): void {
-  useScrollFade(ref, true, options);
+  useScrollFade(ref, "x", options);
 }
 
 /** Track vertical overflow when the viewport or its content changes. */
 export function useScrollFadeY(ref: RefObject<HTMLElement | null>, options: ScrollFadeOptions = {}): void {
-  useScrollFade(ref, false, options);
+  useScrollFade(ref, "y", options);
+}
+
+/** Track overflow on the axis given, or nothing without one: for a primitive whose edge fade is a prop. */
+export function useScrollFadeOn(ref: RefObject<HTMLElement | null>, axis: ScrollFadeAxis | undefined): void {
+  useScrollFade(ref, axis, {});
 }

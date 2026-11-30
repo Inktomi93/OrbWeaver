@@ -451,7 +451,7 @@ export const REACTIONS_EMPTY_DESCRIPTION = "Your familiar says a line when somet
 
 /** The history's toggle, with the count of kept lines. */
 export function reactionsHistoryLabel(count: number): string {
-  return `Earlier lines (${String(count)})`;
+  return `Lines said (${String(count)})`;
 }
 export const DEN_BOND_LABEL = "Bond";
 export const DEN_BOND_TIER_WORDS = { stranger: "Stranger", acquaintance: "Acquaintance", friend: "Friend", bestie: "Bestie" } as const;

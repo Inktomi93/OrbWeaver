@@ -18,6 +18,7 @@ import { finiteReplies } from "@orb/testkit/iso";
 import type { Locator, Page } from "@playwright/test";
 import {
   DEN_CHOICES_NAME,
+  DEN_COMMANDS_NAME,
   DEN_DEFAULT_PET_NAME,
   DEN_HATCH_ACTION,
   DEN_LOG_NAME,
@@ -121,8 +122,40 @@ async function scrollsItsLines(log: Locator): Promise<boolean> {
   return await log.evaluate((node) => node.scrollHeight > node.clientHeight);
 }
 
+// The frames drawn around a node, itself included: a pixel frame, or a box border.
+async function framesAround(target: Locator): Promise<number> {
+  return await target.evaluate((node) => {
+    let frames = 0;
+    for (let at: Element | null = node; at !== null; at = at.parentElement) {
+      if (at.hasAttribute("data-pixel-shape") || Number.parseFloat(getComputedStyle(at).borderTopWidth) > 0) {
+        frames += 1;
+      }
+    }
+    return frames;
+  });
+}
+
 test.describe("on a desktop", () => {
   test.use({ viewport: DESKTOP });
+
+  test("the console's log and the familiar's name each sit inside one frame", async ({ mount, page }) => {
+    await page.emulateMedia(MEDIA);
+    using replies = finiteReplies("den-frames-desktop", QUESTION_STEPS);
+    await using root = await buddyHarness(() => replies.take());
+    const caller = await hatchedUser(root, "member");
+    const session = await caller.buddy.startSession({ name: SESSION });
+    await runBuild(root, (await caller.buddy.send({ sessionId: session.id, text: ASK })).id);
+    await serveDenDoors(page, caller, DEN_PROCEDURES);
+    await mount<typeof DenStory>(DEN_STORY, { width: DESKTOP.width });
+    const log = page.getByRole("log", { name: DEN_LOG_NAME, exact: true });
+    const { name: given } = await caller.buddy.companion();
+    const name = page.locator('[data-slot="den-perch"]').getByRole("heading", { name: given ?? DEN_DEFAULT_PET_NAME, exact: true });
+    await expect(log).toBeVisible();
+    await expect(name).toBeVisible();
+    // Exactly one, not at most one: the console panel and the dialogue box are each a frame the walk must find.
+    expect(await framesAround(log)).toBe(1);
+    expect(await framesAround(name)).toBe(1);
+  });
 
   test("Review lands on the approval screen in view and focused, above a build log held to its scroll height", async ({ mount, page }) => {
     await page.emulateMedia(MEDIA);
@@ -319,3 +352,31 @@ for (const width of PHONES) {
     });
   });
 }
+
+test.describe("on the narrowest phone", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: PHONES[0], height: PHONE_HEIGHT } });
+
+  test("the console's command chips keep one line that scrolls sideways, its far edge faded while chips hide past it", async ({ corpus, mount, page }) => {
+    await page.emulateMedia(MEDIA);
+    await using root = await buddyCorpusHarness(() => {
+      throw new Error("no build runs here");
+    });
+    const caller = await hatchedUser(root, "instanceOwner");
+    await caller.buddy.startSession({ name: SESSION });
+    await serveShell(page, corpus, caller);
+    await mount<typeof BuddyShellStory>(SHELL_STORY, {});
+    await openDenOnPhone(page);
+    const chips = page.getByRole("group", { name: DEN_COMMANDS_NAME, exact: true }).getByRole("button");
+    await expect(chips.first()).toBeVisible();
+    // The positive control: more than one chip, so one shared line is a claim about several.
+    expect(await chips.count()).toBeGreaterThan(1);
+    const tops = await chips.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top));
+    expect(new Set(tops).size).toBe(1);
+    const last = chips.last();
+    await expect(last).not.toBeInViewport({ ratio: 1 });
+    // The fade is the scroller's own mark that a chip hides past its far edge.
+    expect(await last.evaluate((node) => node.closest("[data-fade-end]") !== null)).toBe(true);
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+  });
+});

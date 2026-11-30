@@ -54,3 +54,13 @@ test("a pixel tab's fill marks the current view and follows the choice", async (
   expect(await fill(second)).toBe(active);
   expect(await fill(first)).toBe(resting);
 });
+
+test("a pixel tab declares no color transition, so a switch or a hover stays on the compositor", async ({ mount, page }) => {
+  await page.emulateMedia({ ...MEDIA, reducedMotion: "no-preference" });
+  const story = await mount<typeof PixelSceneStory>(STORY, {});
+  const tabs = story.getByRole("tab");
+  // The positive control: the strip has the two tabs this case judges, the current one and one at rest.
+  await expect(tabs).toHaveCount(2);
+  const declared = await tabs.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).transitionProperty));
+  expect(declared.filter((property) => property.includes("color"))).toEqual([]);
+});

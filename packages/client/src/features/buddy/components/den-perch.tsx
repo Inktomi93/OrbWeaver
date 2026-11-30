@@ -1,5 +1,5 @@
 // The buddy's corner of the Den, drawn as a cozy pixel game screen: the pet in its room with the husk of its cocoon, its
-// toy, the food last served and a mood emote, a dialogue box with its portrait, name plate and line (its newest reaction,
+// toy, the food last served and a mood emote, a dialogue box with its portrait, name and line (its newest reaction,
 // else its mood's line; never a reaction while the session's model is at work), its line history, its care (treat, play,
 // mute), and a stat panel with its build state, bond, stats and the session's context. It shows with or without a
 // session; the session parts wait for one. On a phone it is one strip, the name, bond and personality beside the narrow
@@ -60,7 +60,9 @@ interface PetProps {
 }
 
 function Pet({ look, pose, label, frame }: PetProps): ReactElement {
-  const held = frame === undefined ? {} : { frame };
+  // The kit's hurt rows open on a white or a red flash frame, by animal, so the pose holds its last frame: the recoil itself.
+  const still = frame ?? (pose === "hurt" ? look.pack.rows.hurt.frames - 1 : undefined);
+  const held = still === undefined ? {} : { frame: still };
   return look.kind === "pixel" ? (
     <Sprite pack={look.pack} pose={pose} label={label} size="pixel" zoom={look.zoom} {...held} />
   ) : (
@@ -157,6 +159,7 @@ function SessionContext({ sessionId }: { readonly sessionId: BuddyBranchId }): R
         showValue={true}
         value={context.fill ?? 0}
         formatValue={(): string => denContextReadout(context.fill, context.size)}
+        getAriaValueText={(): string => denContextReadout(context.fill, context.size)}
       />
     </Row>
   );
@@ -173,6 +176,7 @@ export function DenPerch({ session, greeting }: DenPerchProps): ReactElement {
   const look = denPetLook(companion.pet, useOwnSheetPack(ownSheetAssetId(companion.pet)));
   const name = companion.name ?? DEN_DEFAULT_PET_NAME;
   const bond = denBondProgress(companion.bond);
+  const bondReadout = denBondReadout(DEN_BOND_TIER_LABELS[companion.bond.tier], companion.bond.xp, companion.bond.nextTierXp);
   // The welcome back speaks first, then the familiar's newest reaction while it is awake and its session's model is not at
   // work, then its mood's own line.
   const streaming = session !== null && DEN_STREAMING_STATES.has(session.state);
@@ -205,7 +209,8 @@ export function DenPerch({ session, greeting }: DenPerchProps): ReactElement {
       showValue={true}
       value={bond.value}
       max={bond.max}
-      formatValue={(): string => denBondReadout(DEN_BOND_TIER_LABELS[companion.bond.tier], companion.bond.xp, companion.bond.nextTierXp)}
+      formatValue={(): string => bondReadout}
+      getAriaValueText={(): string => bondReadout}
     />
   );
   const care = (
@@ -253,11 +258,9 @@ export function DenPerch({ session, greeting }: DenPerchProps): ReactElement {
             <Pet look={look} pose="idle" label={null} frame={0} />
           </Avatar>
           <Stack gap="tight">
-            <Card frame="plate">
-              <Heading level={2} face="display">
-                {name}
-              </Heading>
-            </Card>
+            <Heading level={2} face="display">
+              {name}
+            </Heading>
             <Text voice="gloss" ink="muted" data-slot="den-personality">
               {companion.personality}
             </Text>

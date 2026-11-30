@@ -36,9 +36,12 @@ import type { Locator, Page } from "@playwright/test";
 import { z } from "zod";
 import {
   BUILD_STATE_WORDS,
+  DEN_BOND_LABEL,
+  DEN_BOND_TIER_WORDS,
   DEN_BUILD_FAILED_LINE,
   DEN_BUSY_NOTE,
   DEN_CHECK_PASSED_LINE,
+  DEN_CONTEXT_LABEL,
   DEN_DEFAULT_PET_NAME,
   DEN_FAILED_CHECKS_LINE,
   DEN_HATCH_ACTION,
@@ -55,7 +58,9 @@ import {
   DEN_STAT_WORDS,
   DEN_VIEW_LABEL,
   denBashExitLine,
+  denBondReadout,
   denCheckFailedLine,
+  denContextReadout,
   denReviewProposalName,
   HATCH_ADD_CONNECTION,
   HATCH_MODEL_LABEL,
@@ -484,11 +489,14 @@ test("a pick the server refuses at the hatch is said beside Hatch, and nothing h
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
 });
 
-test("the habitat shows the companion, and a treat moves its line and its warmth", async ({ mount, page }) => {
+test("the habitat shows the companion, its bond and context meters announce what they show, and a treat moves its line and its warmth", async ({
+  mount,
+  page,
+}) => {
   using replies = finiteReplies("den-habitat", []);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, true);
-  await caller.buddy.startSession({ name: SESSION });
+  const session = await caller.buddy.startSession({ name: SESSION });
   const before = await caller.buddy.companion();
   await serveDen(page, caller);
   await mount<typeof DenStory>(STORY, { width: WIDTH });
@@ -497,6 +505,16 @@ test("the habitat shows the companion, and a treat moves its line and its warmth
   await expect(page.getByText(DEN_MOOD_LINE[before.mood], { exact: true })).toBeVisible();
   const warmth = page.getByRole("meter", { name: DEN_STAT_WORDS.warmth, exact: true });
   await expect(warmth).toHaveAttribute("aria-valuenow", String(before.stats.warmth));
+  // A screen reader hears the bond's tier and its unit, and the context's unit, as the readout beside each bar says them.
+  const context = await caller.buddy.context({ sessionId: session.id });
+  await expect(page.getByRole("meter", { name: DEN_BOND_LABEL, exact: true })).toHaveAttribute(
+    "aria-valuetext",
+    denBondReadout(DEN_BOND_TIER_WORDS[before.bond.tier], before.bond.xp, before.bond.nextTierXp),
+  );
+  await expect(page.getByRole("meter", { name: DEN_CONTEXT_LABEL, exact: true })).toHaveAttribute(
+    "aria-valuetext",
+    denContextReadout(context.fill, context.size),
+  );
 
   await giveTreat(page);
   await expect(warmth).toHaveAttribute("aria-valuenow", String(before.stats.warmth + 1));
@@ -681,7 +699,7 @@ test("the Workshop's build log prints a bash call's exit and output as fields, n
   await expect(log).not.toContainText(`"exitCode"`);
 });
 
-test("a build that broke closes the console and the Workshop on the reason the server gave it", async ({ mount, page }) => {
+test("a build that broke closes the console and the Workshop on the reason the server gave it, and the pet holds its hurt recoil", async ({ mount, page }) => {
   // A context size the second step cannot fit even after compaction: the loop fails the build and names why.
   const smallSize = 20_000;
   const overflow = { promptTokens: smallSize - 1000, completionTokens: 10 };
@@ -698,10 +716,16 @@ test("a build that broke closes the console and the Workshop on the reason the s
   // The reason is the server's own, read back through the door: a failed build, with a named failure.
   expect(build).toMatchObject({ status: "failed", error: expect.stringMatching(/\S/u) });
   const reason = build?.error ?? "";
+  // Reduced motion holds a playing pose on its first frame, so the held frame below is the one the pose itself asks for.
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark", contrast: "no-preference", forcedColors: "none" });
   await serveDen(page, caller);
   await mount<typeof DenStory>(STORY, { width: WIDTH });
 
   await expect(page.getByText(BUILD_STATE_WORDS.failed, { exact: true })).toBeVisible();
+  // The kit's hurt rows open on a white or red flash frame, so the pose holds the row's last frame, the recoil itself.
+  const pet = page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true });
+  await expect(pet).toHaveAttribute("data-pose", "hurt");
+  await expect(pet).toHaveAttribute("data-frame", String(present(PACK.creatures[BUDDY_PET_DEFAULT.creature]).sprite.rows.hurt.frames - 1));
   const log = page.getByRole("log", { name: DEN_LOG_NAME, exact: true });
   await expect(log).toContainText(DEN_BUILD_FAILED_LINE);
   await expect(log).toContainText(reason);

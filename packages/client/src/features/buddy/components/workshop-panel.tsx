@@ -207,6 +207,7 @@ function WorkspaceSpend({ workspace }: { readonly workspace: WorkspaceBudget }):
             showValue={true}
             value={Math.min(spent.tokens, tokenLimit)}
             formatValue={(): string => workshopTokensReadout(spent.tokens, tokenLimit)}
+            getAriaValueText={(): string => workshopTokensReadout(spent.tokens, tokenLimit)}
           />
         </Row>
       )}
@@ -271,6 +272,7 @@ function TestRunBudgets(): ReactElement {
         showValue={true}
         value={Math.min(workers.used, workers.limit)}
         formatValue={(): string => workshopUseReadout(workers.used, workers.limit)}
+        getAriaValueText={(): string => workshopUseReadout(workers.used, workers.limit)}
       />
       <Meter
         kind="linear"
@@ -280,6 +282,7 @@ function TestRunBudgets(): ReactElement {
         showValue={true}
         value={Math.min(queue.used, queue.limit)}
         formatValue={(): string => workshopUseReadout(queue.used, queue.limit)}
+        getAriaValueText={(): string => workshopUseReadout(queue.used, queue.limit)}
       />
       <Text voice="gloss" ink="muted">
         {workshopRunLimitsLine({

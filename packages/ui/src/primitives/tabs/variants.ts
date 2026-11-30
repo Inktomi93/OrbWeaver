@@ -117,10 +117,13 @@ export const tabsVariants = tv({
     quiet: { true: { tab: "not-hover:not-focus-visible:not-data-active:opacity-quiet" }, false: {} },
     // A pixel tab's frame (styles/primitives.css, `[data-pixel-shape="tab"]`) is its border and fill, so the strip's
     // own underline, tint and height give way; the frame's slice is its inset. The current tab's frame is its tone's tint, so
-    // its label is the ink the tone sets for that tint.
+    // its label is the ink the tone sets for that tint. The frame steps between its fills, so the ink steps with it: no
+    // color transition, which is also off the compositor.
     skin: {
       plain: {},
-      pixel: { tab: "rounded-none border-0 bg-transparent p-0 block-auto data-active:border-0 data-active:bg-transparent data-active:text-tone-text-on-tint" },
+      pixel: {
+        tab: "rounded-none border-0 bg-transparent p-0 transition-none block-auto data-active:border-0 data-active:bg-transparent data-active:text-tone-text-on-tint",
+      },
     },
     // The column takes its parent's whole block extent, and the list its whole box: a rail that fills the pane it is docked in.
     fill: { true: { root: "block-full", list: "block-full inline-full" }, false: {} },

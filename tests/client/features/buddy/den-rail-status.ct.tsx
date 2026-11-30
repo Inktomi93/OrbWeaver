@@ -26,7 +26,7 @@ import {
   WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
-import { DEN_RAIL_NAMES, DEN_SECTION_LABEL, denRailWaitingName } from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_RAIL_NAMES, DEN_SECTION_LABEL, denCommandName, denInboxCountName, denRailWaitingName } from "#client/features/buddy/lib/buddy-copy.ts";
 import { ANSWER_BUDDY_QUESTION_NAME, NOTIFICATIONS_BELL_NAME } from "#client/features/notifications/lib/notifications-copy.ts";
 import { YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
 import { USAGE } from "./_buddy-world.ts";
@@ -245,6 +245,23 @@ test("a draft waiting for the user wears the attention mark on the rail with its
   await expect(entry).toBeVisible();
   // The attention mark is still: only work in progress breathes.
   expect(await markOf(entry)).toEqual({ iterations: "1", name: "none" });
+});
+
+test("the console's /inbox chip counts a waiting draft, as the rail and the inbox do", async ({ corpus, mount, page }) => {
+  await using root = await hatchedOwner(noModelCall);
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.buddy.setGrants({ actions: [...AGENT_ACTIONS] });
+  await caller.buddy.startSession({ name: "Drafts" });
+  const changes = [{ section: "chat", key: "enterSends", value: false }];
+  const stored = await root.services.buddy.writeDraft({ principal: await root.principalFor(root.ownerId), kind: "settings", value: { changes } });
+  expect(stored.kind).toBe("stored");
+  await serveShell(page, corpus, caller);
+  await mount<typeof BuddyShellStory>(STORY, {});
+
+  await denEntry(page, denRailWaitingName(1)).click();
+  // The draft is the only thing waiting: no session holds a proposal, so a count of one is the draft's.
+  expect(await caller.buddy.listProposals()).toEqual([]);
+  await expect(page.getByRole("button", { name: `${denCommandName("inbox")}, ${denInboxCountName(1)}`, exact: true })).toBeVisible();
 });
 
 test("a switched-off buddy's rail entry never asks for its waiting items", async ({ corpus, mount, page }) => {

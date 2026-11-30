@@ -142,7 +142,7 @@ export interface LogViewerProps extends VariantProps<typeof logViewerBoxVariants
  * glyph+intent-token pair per line (never color alone). Virtualizes above `VIRTUALIZE_THRESHOLD`
  * lines via `message-list`, which then requires a bounded height on `className` (e.g. `h-(--height-scroll-md)`).
  */
-export function LogViewer({ lines, maxLines, maxHeight, what, className }: LogViewerProps): ReactElement {
+export function LogViewer({ lines, maxLines, maxHeight, frame, what, className }: LogViewerProps): ReactElement {
   const logName = what ?? UNNAMED_LOG_NAME;
   const scrollRef = useRef<HTMLDivElement | null>(null);
   // Updated only from a real scroll event, never from the autoscroll effect — reflects "was the
@@ -215,7 +215,7 @@ export function LogViewer({ lines, maxLines, maxHeight, what, className }: LogVi
     // A failed copy's field takes the BODY's place, not a line in the toolbar: the root clips to its own
     // height, so a field added to the fixed toolbar would push the body out of view and be cut off itself.
     <CopyButtonRoot
-      className={cn(slots.root(), logViewerBoxVariants({ maxHeight, className }))}
+      className={cn(slots.root(), logViewerBoxVariants({ maxHeight, frame, className }))}
       data-slot="log-viewer-root"
       text={visible.map(textOf).join("\n")}
       what={what ?? UNNAMED_LOG_SUBJECT}
