@@ -7,6 +7,7 @@
 //   pnpm start --port <n>     bind <n> for this launch only; `.env` is not written
 //   pnpm start --share        (alias `pnpm share`) this launch with a public relay, a single-user box in `local` mode;
 //                             an oidc or forward-header box refuses; `.env` is not written
+//   pnpm start --reset-owner-password   no server: set a new local owner password and write it under the data folder
 //
 // A start in a terminal opens the app in the default browser once the server first answers `/healthz`, once per
 // invocation; `OPEN_BROWSER=off` in `.env` turns that off, and a start with no terminal never opens one.
@@ -52,7 +53,16 @@ import type { PrebuiltBundleFacts, SetupMachine, SetupResult, StartInvocation, S
 import { CLIENT_BUILD_TOOL_REL, CLIENT_BUNDLE_STAMP_REL } from "../lib/client-bundle.ts";
 import { CLIENT_DIST_INDEX_REL } from "../lib/spawn-plan.ts";
 import { healthzUrl } from "../lib/stack-plan.ts";
-import { decideStartBuild, decideStartBundle, parseStartArgv, START_USAGE, startBannerLines, startBrowser, startLaunch } from "../lib/start-plan.ts";
+import {
+  decideStartBuild,
+  decideStartBundle,
+  ownerPasswordResetPlan,
+  parseStartArgv,
+  START_USAGE,
+  startBannerLines,
+  startBrowser,
+  startLaunch,
+} from "../lib/start-plan.ts";
 import { superviseStart } from "../lib/supervisor.ts";
 import { AMBIENT, ENV_FILE_PATH, LOG_PATH, MS_PER_SECOND, readEnvFile, resolvePort } from "./prod-state.ts";
 import { distVerdict } from "./prod-support.ts";
@@ -242,6 +252,12 @@ export async function runStart(argv: readonly string[]): Promise<number> {
   if (!parsed.ok) {
     warn(`start: ${parsed.error}\n${START_USAGE}`);
     return EXIT.misuse;
+  }
+  if ("resetOwnerPassword" in parsed) {
+    // No setup, build or supervisor: the reset is one process that runs to its exit, beside a running server or none.
+    const plan = ownerPasswordResetPlan({ repoRoot: REPO_ROOT, nodePath: process.execPath, baseEnv: AMBIENT });
+    const { code } = await spawnFullPriorityChild(plan.command, [...plan.args], { cwd: plan.cwd, env: { ...plan.env }, stdio: "inherit" }).wait();
+    return code ?? EXIT.toolError;
   }
   const { invocation } = parsed;
   return await superviseStart({

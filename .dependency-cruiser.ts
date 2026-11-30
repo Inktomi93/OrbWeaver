@@ -49,6 +49,7 @@ const ENTRY_DRIVERS = {
   "boot/migrate.ts": "runs the migrations, backups and integrity check, and resolves the migrations folder through node:module",
   "boot/migrate-data-layout.ts": "opens, snapshots and detaches the legacy database while the data layout moves",
   "boot/report-regex-two-axis.ts": "reads the scripts migration 0020 rewrites, before and after boot/migrate.ts runs it",
+  "reset-owner-password.ts": "the operator's owner-password reset opens the database itself, as its own process",
 } as const satisfies Readonly<Record<string, string>>;
 const ENTRY_DRIVER_PATTERN = `${ENTRY_SOURCE}(?:${Object.keys(ENTRY_DRIVERS)
   .map((path) => RegExp.escape(path))
@@ -996,6 +997,11 @@ const SERVER_TEST_REACHES = {
     "foundation/data-layout":
       "DATA_LAYOUT_DIRS, SECRET_FILE_NAMES and DATABASE_URL_KEY: the suite plants the session keyfile and the database key by their production names",
     "foundation/env": "APP_SECRET_ENV_KEYS: the boot scrub's own list, which the suite plants and then looks for in a child's env",
+  },
+  "tests/server/entry/reset-owner-password.int.test.ts": {
+    "foundation/data-layout":
+      "DATA_LAYOUT_DIRS, DB_FILE_NAME, SECRET_FILE_NAMES and INITIAL_PASSWORD_FILE_NAME: the suite finds the database, the session keyfile and the reset's password file by their production names",
+    "foundation/env": "LOCAL_INITIAL_PASSWORD_ENV: the suite boots the server with the password its owner later forgets",
   },
   "tests/server/foundation/env/host-env-allowlist.int.test.ts": {
     "foundation/data-layout": "SESSION_SECRET_ENV: the suite plants the session secret in the host env by its production name",

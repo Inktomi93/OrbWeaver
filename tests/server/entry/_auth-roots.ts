@@ -29,9 +29,9 @@ export function policy(overrides: Partial<SessionsRolePolicyConfig>): SessionsRo
   return { ...createTestEnv(), ...overrides };
 }
 
-/** `sessions.me` over the mounted tRPC wire, encoded by the native client. */
-export async function wireViewer(root: Root, headers: Record<string, string> = {}): Promise<ViewerView> {
-  const client = createTRPCClient<AppRouter>({
+/** The native tRPC client over the mounted wire, sending `headers` with every request. */
+export function wireClient(root: Root, headers: Record<string, string> = {}): ReturnType<typeof createTRPCClient<AppRouter>> {
+  return createTRPCClient<AppRouter>({
     links: [
       httpBatchLink({
         url: "http://localhost/api/trpc",
@@ -40,7 +40,11 @@ export async function wireViewer(root: Root, headers: Record<string, string> = {
       }),
     ],
   });
-  return viewerViewSchema.parse(await client.sessions.me.query());
+}
+
+/** `sessions.me` over the mounted tRPC wire, encoded by the native client. */
+export async function wireViewer(root: Root, headers: Record<string, string> = {}): Promise<ViewerView> {
+  return viewerViewSchema.parse(await wireClient(root, headers).sessions.me.query());
 }
 
 /** The status the debug gate answers on its info route for these credentials. */

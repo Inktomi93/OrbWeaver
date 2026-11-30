@@ -325,7 +325,14 @@ export interface StartInvocation {
   readonly share: boolean;
 }
 
-export type StartParse = { readonly ok: true; readonly invocation: StartInvocation } | { readonly ok: false; readonly error: string };
+/** A launch, or `--reset-owner-password`, which runs the operator's owner-password reset instead of the server. */
+export type StartParse =
+  | { readonly ok: true; readonly invocation: StartInvocation }
+  | { readonly ok: true; readonly resetOwnerPassword: true }
+  | { readonly ok: false; readonly error: string };
+
+/** The owner-password reset's one spawn (lib/start-plan.ts `ownerPasswordResetPlan`): it runs to its exit in this terminal. */
+export type OwnerPasswordResetPlan = Omit<ProdSpawnPlan, "logPath">;
 
 /** One launch of the server, rebuilt from `.env` on every supervised respawn (lib/start-plan.ts `startLaunch`), or the
  *  refusal of a `--share` this box cannot serve, with the sentence to print. Only `launch` carries a plan, so a caller

@@ -336,10 +336,14 @@ the composed posture at boot and warns per open exposure.
 - **`/app/data is not a writable directory`** — you started the container as a non-root user (`user:`,
   rootless podman) on a data dir that user cannot write. Either let the entrypoint start as root with
   `PUID`/`PGID` (the default), or make the directory writable by that user.
-- **Forgot the generated password** (`local` mode) — it is kept at `/app/data/secrets/initial_password` until you delete it:
-  `docker compose exec orbweaver cat /app/data/secrets/initial_password`. If you already changed it in
-  Settings, that file is stale; `docker compose exec orbweaver rm /app/data/secrets/initial_password` then
-  set `LOCAL_INITIAL_PASSWORD` for the next boot only if the owner row still has no password.
+- **Forgot the owner password** (`local` mode) — the generated one is kept at `/app/data/secrets/initial_password` until
+  you delete it: `docker compose exec orbweaver cat /app/data/secrets/initial_password`. If you changed it in
+  Settings, set a new one from inside the running container:
+  `docker compose exec orbweaver node packages/server/src/entry/reset-owner-password.ts`. It sets a generated
+  password for the owner, signs the owner out on every device, writes the password to that same file and prints the
+  `cat` command above. Sign in, change the password in Settings, then
+  `docker compose exec orbweaver rm /app/data/secrets/initial_password`. No request to the app can do this: it needs
+  a shell in the container, which is Docker access.
 - **"entry: refusing to boot without the Node flags --disable-sigusr1"** — a compose `command:` override replaced the
   image's `CMD` without the flag. Keep `--disable-sigusr1` before the entry file, as in
   `command: ["node", "--disable-sigusr1", "packages/server/src/entry/index.ts"]`, or put it in `NODE_OPTIONS`. Without it

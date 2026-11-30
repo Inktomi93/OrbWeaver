@@ -15,6 +15,13 @@ if errorlevel 1 (
   exit /b 1
 )
 
+rem The owner-password reset runs beside a running server, so it skips the already-running check. A bare exit /b keeps
+rem the errorlevel pnpm start left.
+if /i "%~1"=="--reset-owner-password" (
+  call pnpm start %*
+  exit /b
+)
+
 call "%UI%" :port
 call "%UI%" :probe "%ORB_PORT%"
 if "%ORB_UP%"=="1" (
