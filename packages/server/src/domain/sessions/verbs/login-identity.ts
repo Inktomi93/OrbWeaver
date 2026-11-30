@@ -1,7 +1,7 @@
 // verbs: loadLoginIdentity and matchRecordedAccount — the login identity a backup file records for its maker, and
 // whether a file's recorded account is the caller's. Sessions owns the `users` read, so a domain that restores a
-// backup reaches this through an injected op. The composition root passes the identity provider this box's sign-in
-// verifies (`subjectIssuer`), because no `users` row stores one.
+// backup reaches this through an injected op. An account's subject carries the issuer the account recorded when it
+// was bound, never the box's current sign-in configuration.
 //
 // SECURITY: account ids are random per install, so the same person holds a new id on a rebuilt box. A recorded
 // account matches the caller by id first, then by login identity, and the order is the guard:
@@ -22,13 +22,13 @@ import { loginIdentityOf, recordedLoginRefusal } from "../substrate/login-identi
 const MATCH: RecordedAccountMatch = { match: true };
 
 export function createLoginIdentity(ctx: Pick<SessionsContext, "db">): Pick<SessionsService, "loadLoginIdentity" | "matchRecordedAccount"> {
-  async function loadLoginIdentity(userId: UserId, subjectIssuer: string | null): Promise<LoginIdentity | null> {
+  async function loadLoginIdentity(userId: UserId): Promise<LoginIdentity | null> {
     const row = await selectForProvisionById(ctx.db, userId);
     // An agent row (D60) never signs in, so it has no login identity to record or match.
-    return row === undefined || row.kind !== "human" ? null : loginIdentityOf(row, subjectIssuer);
+    return row === undefined || row.kind !== "human" ? null : loginIdentityOf(row);
   }
 
-  async function matchRecordedAccount(userId: UserId, recorded: RecordedAccount, subjectIssuer: string | null): Promise<RecordedAccountMatch> {
+  async function matchRecordedAccount(userId: UserId, recorded: RecordedAccount): Promise<RecordedAccountMatch> {
     if (recorded.userId === userId) {
       return MATCH;
     }
@@ -38,7 +38,7 @@ export function createLoginIdentity(ctx: Pick<SessionsContext, "db">): Pick<Sess
     if ((await selectForProvisionById(ctx.db, recorded.userId)) !== undefined) {
       return { match: false, refusal: "id-held" };
     }
-    const caller = await loadLoginIdentity(userId, subjectIssuer);
+    const caller = await loadLoginIdentity(userId);
     const refusal = caller === null ? "other-identity" : recordedLoginRefusal(caller, recorded.identity);
     return refusal === undefined ? MATCH : { match: false, refusal };
   }

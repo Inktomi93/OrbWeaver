@@ -32,7 +32,7 @@ import { createValidate } from "./verbs/validate.ts";
  *  (read DOWN from `foundation/env` at `entry/`; bound into the token hasher here). The per-user local-light
  *  seed is required on purpose: a composition root that forgets it mints accounts with no vector floor,
  *  silently. Build it with `createLocalLightUserSeed` at `entry/boot/seed-local-light.ts`. */
-interface SessionsServiceDeps extends Pick<SessionsContext, "rolePolicy" | "logger" | "audit" | "idSource" | "seedUserConnections"> {
+interface SessionsServiceDeps extends Pick<SessionsContext, "rolePolicy" | "subjectIssuer" | "logger" | "audit" | "idSource" | "seedUserConnections"> {
   db: DatabaseHandle;
   now: Clock;
   sessionSecret: string | null;

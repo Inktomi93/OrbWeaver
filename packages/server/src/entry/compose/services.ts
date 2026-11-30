@@ -553,7 +553,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     importReportsDir = deps.env.DATA_LAYOUT.reports,
   } = deps;
   const authMode = authConfig.mode;
-  // The one identity provider whose subjects this box's sign-in verifies; `users` stores no issuer per account.
+  // The one identity provider whose subjects this box's sign-in verifies. A login records its own token's issuer; this
+  // one is recorded only by a bind that carries no token, the admin link and the pending-join confirm.
   const subjectIssuer = subjectIssuerOf(authMode, deps.env);
   const presence = createPresenceRegistry(now);
   const sockets = createSocketRegistry(now, newOpaqueId);
@@ -594,6 +595,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     sessionSecret: deps.sessionSecret,
     seedUserConnections,
     rolePolicy,
+    subjectIssuer,
   });
   // A connection write awaits the owner's target sync, and the pane's change preview asks the same move rule; both are
   // the embeddings domain's, which composes after the connection domain.
@@ -1436,8 +1438,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       getEffectiveConfig: () => settings.getEffectiveConfig(),
       provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
       findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
-      loadLoginIdentity: (userId) => sessions.loadLoginIdentity(userId, subjectIssuer),
-      matchRecordedAccount: (userId, recorded) => sessions.matchRecordedAccount(userId, recorded, subjectIssuer),
+      loadLoginIdentity: (userId) => sessions.loadLoginIdentity(userId),
+      matchRecordedAccount: (userId, recorded) => sessions.matchRecordedAccount(userId, recorded),
     }),
     imageryPortability: createImageryPortability({
       db,

@@ -2,23 +2,30 @@
 //
 // SECURITY: a login identity is the key the account signs in by. An account bound to an SSO subject is that subject
 // as its identity provider issued it. Its handle mirrors a mutable IdP username claim that another person can hold
-// later, so the handle never stands in for the subject. `users.external_id` stores no issuer, so the issuer of a stored
-// subject is the one provider this box's sign-in verifies (`subjectIssuer`); a box that verifies none cannot tell
-// whose subject it holds and matches no SSO identity. A recorded identity with no issuer matches the subject alone,
-// and only on a box with one provider. Every other account is its handle, compared by its D257 key: a case variant
-// or a look-alike of a handle is that handle, as every handle writer already treats it. A subject never equals a
-// handle, whatever its text.
+// later, so the handle never stands in for the subject. The issuer is the one the account recorded when its subject
+// was bound (`users.external_issuer`), so a box that moves to another provider never relabels an old subject. A
+// subject matches only the same subject from the same issuer. An account whose subject no provider verified cannot
+// tell whose subject it holds and matches no SSO identity. A recorded identity with no issuer matches the subject
+// alone, and only an account that recorded its issuer (D362). Every other account is its handle, compared by its D257
+// key: a case variant or a look-alike of a handle is that handle, as every handle writer already treats it. A subject
+// never equals a handle, whatever its text.
 
 import type { LoginIdentity, RecordedAccountRefusal } from "@orb/contracts/session";
 import { handleKey } from "@orb/kit/handle-key";
 import type { ExternalId, Handle } from "@orb/kit/ids";
 
-/** The login identity of an account row on a box whose sign-in verifies subjects from `subjectIssuer`. */
-export function loginIdentityOf(account: { readonly externalId: ExternalId | null; readonly handle: Handle }, subjectIssuer: string | null): LoginIdentity {
+/** The login identity of an account row; `externalIssuer` is the issuer the row recorded, null when unverified. */
+export function loginIdentityOf(account: {
+  readonly externalId: ExternalId | null;
+  readonly externalIssuer: string | null;
+  readonly handle: Handle;
+}): LoginIdentity {
   if (account.externalId === null) {
     return { provider: "local", handle: account.handle };
   }
-  return subjectIssuer === null ? { provider: "sso", subject: account.externalId } : { provider: "sso", issuer: subjectIssuer, subject: account.externalId };
+  return account.externalIssuer === null
+    ? { provider: "sso", subject: account.externalId }
+    : { provider: "sso", issuer: account.externalIssuer, subject: account.externalId };
 }
 
 /** Why `recorded` is not the login of `account`, or `undefined` when it is. */
