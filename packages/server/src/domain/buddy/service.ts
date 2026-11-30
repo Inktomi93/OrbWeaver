@@ -34,7 +34,7 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
   const drafts = createDraftVerbs(ctx);
   return {
     hatch: createHatch(ctx),
-    status: createStatus(ctx),
+    status: createStatus(ctx, runs),
     setOn: createSetOn(ctx),
     ...createCompanionVerbs(ctx, runs),
     ...createMemoryVerbs(ctx),

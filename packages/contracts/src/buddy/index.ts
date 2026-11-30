@@ -58,8 +58,8 @@ export const BUDDY_CONNECTION_PROPOSALS_DIR = "proposals/connections/";
  *  handful of dials. */
 const BUDDY_CONNECTION_PROPOSALS_MAX = 4;
 
-/** Whether `path` is a JSON file directly inside `dir`, the shape of a kind that holds one file per item. */
-export const isProposalFileIn = (dir: string, path: string): boolean =>
+// Whether `path` is a JSON file directly inside `dir`, the shape of a kind that holds one file per item.
+const isProposalFileIn = (dir: string, path: string): boolean =>
   path.startsWith(dir) && path.endsWith(PROPOSAL_FILE_SUFFIX) && !path.slice(dir.length).includes("/");
 
 type TriggerType = ChatTriggerType | DomainTriggerType;

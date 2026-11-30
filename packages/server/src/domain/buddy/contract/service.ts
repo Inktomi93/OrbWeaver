@@ -217,12 +217,19 @@ export type BuddyAssemblyInput = Omit<DbAssemblyInput<BuddyContext>, "buddyDb" |
   readonly recordLedgerSpend: RecordLedgerSpend<BatchHandle, DatabaseHandle>;
 };
 
-/** Whether the caller holds a buddy, and whether they have it turned on. */
+/** What the buddy is doing now, as the rail shows it. `working`: a build runs or is open. `asking`: a session's last
+ *  entry is the buddy's structured ask, with no reply after it. `asleep`: the companion's sleep rule. Else `idle`. */
+export const BUDDY_ACTIVITIES = ["idle", "working", "asking", "asleep"] as const;
+export type BuddyActivity = (typeof BUDDY_ACTIVITIES)[number];
+
+/** Whether the caller holds a buddy, whether they have it turned on, and what it is doing. */
 export interface BuddyStatus {
   /** Hatched while the instance switch is on. */
   readonly hatched: boolean;
   /** The user's own toggle; `false` for a buddy not hatched. */
   readonly on: boolean;
+  /** `idle` for a buddy not hatched. */
+  readonly activity: BuddyActivity;
 }
 
 export interface BuddyService {
