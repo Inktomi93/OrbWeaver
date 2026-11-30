@@ -6,7 +6,7 @@ import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/tooling";
 import type { TextStyleInput } from "../../../../tooling/src/ui-audit/contract/samples.ts";
 import { checkTextStyle } from "../../../../tooling/src/ui-audit/lib/checks-typography.ts";
-import { INTERACTIVE_TEXT_FLOOR_PX, LEADING_FLOOR, RAMP_FONT_FACES, TEXT_MICRO_PX } from "../../../../tooling/src/ui-audit/lib/ramp.ts";
+import { FONT_STACK_TOKENS, INTERACTIVE_TEXT_FLOOR_PX, LEADING_FLOOR, RAMP_FONT_FACES, TEXT_MICRO_PX } from "../../../../tooling/src/ui-audit/lib/ramp.ts";
 
 // ── THE COUPLING THIS EXISTS FOR (docs/law/integer-line-boxes.md §3b/§6) ──────────────────────────
 // `leading.*` becomes a px-resolving DIMENSION emitted as `round(up, 1rem, 1px)`, so `TOKENS[path].value`
@@ -42,6 +42,18 @@ test("every ramp binding derived from a token is a finite number — a serializa
   // The face set is derived from the SAME token file by a different path (a list, not a number), so a
   // vocabulary change empties it rather than NaN-ing it. Empty = every face reads off-ramp.
   expect(RAMP_FONT_FACES.size).toBeGreaterThan(0);
+});
+
+test("every font token's own face is on the ramp, the display title face included", () => {
+  // The display stack leads with the pixel title face; a census that read only the body and code stacks called it stray.
+  const display = FONT_STACK_TOKENS.find((token) => token.key === "font.display");
+  const lead = display?.value
+    .split(",")[0]
+    ?.trim()
+    .replaceAll(/^['"]|['"]$/gu, "")
+    .toLowerCase();
+  expect(lead).toBeDefined();
+  expect(RAMP_FONT_FACES.has(lead ?? "")).toBe(true);
 });
 
 test("the leading floor still JUDGES — ratified leading passes and genuinely tight leading fires", () => {
