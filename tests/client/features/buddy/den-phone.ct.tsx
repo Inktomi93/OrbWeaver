@@ -257,11 +257,26 @@ test.describe("the cocoon", () => {
     await expect(cocoon(page)).toHaveAttribute("data-pose", "wiggle");
     await expect(cocoon(page)).toHaveAttribute("data-pose", "idle");
 
+    // The husk also wears the hatch pose, so the pose alone cannot tell a played hatch from a skipped one. Every frame the
+    // cocoon's slot shows in that pose is recorded across the Den's change of tree, and a played hatch shows frames
+    // before the husk.
+    await page.evaluate(
+      ([hatchSprite, seen]) => {
+        document.documentElement.setAttribute(seen, "");
+        new MutationObserver((records) => {
+          const frames = records.flatMap(({ target }) => (target instanceof Element && target.matches(hatchSprite) ? [target.getAttribute("data-frame")] : []));
+          document.documentElement.setAttribute(seen, `${document.documentElement.getAttribute(seen) ?? ""} ${frames.join(" ")}`.trim());
+        }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["data-frame"] });
+      },
+      ['[data-scene-slot="cocoon"] [data-slot="sprite"][data-pose="hatch"]', FRAMES_SEEN] as const,
+    );
     await hatch(page, form.model);
     await expect(cocoon(page)).toHaveAttribute("data-pose", "hatch");
     // The Den opens only once the hatch has played, on the husk, and the familiar is there.
     await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
     await expect(cocoon(page)).toHaveAttribute("data-frame", String(COCOON_HUSK_FRAME));
+    const played = ((await page.locator("html").getAttribute(FRAMES_SEEN)) ?? "").split(" ").map(Number);
+    expect(played.filter((frame) => frame > 0 && frame < COCOON_HUSK_FRAME)).not.toEqual([]);
     await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toBeVisible();
     // A husk is held, not looped: across a whole hatch's length the cocoon shows no other frame.
     await watchFrames(cocoon(page));
