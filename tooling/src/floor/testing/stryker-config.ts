@@ -71,7 +71,10 @@ export function createStrykerConfig(): PartialStrykerOptions {
     ignoreStatic: false,
     // Stryker gives half of this to checkers, each holding a whole world's program in its own TypeScript process.
     concurrency: Math.ceil(readConcurrencyProfile().vitestMaxWorkers / CHECKER_SHARE),
-    timeoutMS: 10_000,
+    // A mutant run costs its covering files' real time plus a module-graph reload per file (`isolate`), so a mutant
+    // that several server files cover takes tens of seconds with no loop in it. A shorter wait reports those as Timeout,
+    // which counts as detected, so a benign mutant reads as killed. Only a mutant that truly never ends waits it out.
+    timeoutMS: 120_000,
     thresholds: { high: 80, low: 60, break: null },
   };
 }
