@@ -148,6 +148,8 @@ test("a build that ends on the buddy's ask raises buddy-needs-input with ids onl
   // The question stays in the session, where the transcript shows it as the call the buddy made.
   const last = (await caller.buddy.transcript({ sessionId })).at(-1);
   expect(last).toMatchObject({ kind: "tool", name: BUDDY_ASK_TOOL, isError: false, arguments: JSON.stringify({ question: QUESTION }) });
+  // The model reads the ask as having run.
+  expect(JSON.parse(last?.kind === "tool" ? last.result : "null")).toStrictEqual({ asked: true });
 
   // The user's reply starts the next build, which ends without an ask: the wait is over.
   builtResult(await runBuild(root, principal, { sessionId, text: "Lisbon." }));

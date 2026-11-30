@@ -17,7 +17,7 @@ import type { BuddyBranchId } from "@orb/kit/ids";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import { MS_PER_DAY, MS_PER_MINUTE } from "@orb/kit/time";
 import type { FiniteReplies } from "@orb/testkit/iso";
-import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -32,7 +32,7 @@ import {
 import { z } from "zod";
 import { BUDDY_MEMORY_IDLE_MS, BUDDY_MEMORY_SPEAKER, BUDDY_MEMORY_UNUSED_WINDOW_MS } from "#server/domain/buddy/substrate/memory.ts";
 import { buddyModel } from "../buddy-model.ts";
-import { builtResult, runBuild } from "./build-run.ts";
+import { builtResult, runBuild, runQueued } from "./build-run.ts";
 
 const PRICED = { promptTokens: 40, completionTokens: 8, costUsd: 0.01 };
 const CALL_TOKENS = PRICED.promptTokens + PRICED.completionTokens;
@@ -40,7 +40,7 @@ const SLOW = { tags: ["slow" as const], timeout: 240_000 };
 
 interface Reply {
   readonly text: string;
-  readonly toolCalls: never[];
+  readonly toolCalls: readonly { readonly name: string; readonly argumentsJson: string }[];
   readonly usage: typeof PRICED;
 }
 /** A structured-output answer: the payload rides the vehicle the request planned, a forced tool call or the JSON text. */
@@ -63,6 +63,8 @@ const systemOf = (body: string | undefined): string =>
     .messages.filter((message) => message.role === "system")
     .map((message) => JSON.stringify(message.content))
     .join("\n");
+// How many lines the system text holds: `systemOf` is JSON, so a line break reads as the two characters backslash and n.
+const lineCountOf = (body: string | undefined): number => systemOf(body).split(String.raw`\n`).length;
 // The tool a structured request forces, or `null` for a request that forces none.
 const forcedToolOf = (body: string | undefined): string | null => {
   const choice = parsedBody(body).tool_choice;
@@ -74,6 +76,20 @@ const userOf = (body: string | undefined): string =>
   parsedBody(body)
     .messages.filter((message) => message.role === "user")
     .map((message) => JSON.stringify(message.content))
+    .join("\n");
+function textOf(content: unknown): string {
+  if (typeof content === "string") {
+    return content;
+  }
+  return Array.isArray(content)
+    ? content.map((part: unknown) => (typeof part === "object" && part !== null && "text" in part ? String(part.text) : "")).join("")
+    : "";
+}
+// The user messages a request carried as the model reads them, without the JSON escapes `userOf` keeps.
+const userTextOf = (body: string | undefined): string =>
+  parsedBody(body)
+    .messages.filter((message) => message.role === "user")
+    .map((message) => textOf(message.content))
     .join("\n");
 const isStructured = (body: string | undefined): boolean => parsedBody(body).response_format?.json_schema !== undefined || forcedToolOf(body) !== null;
 
@@ -89,8 +105,11 @@ interface MemoryWorkspace {
 function memoryEdge(replies: FiniteReplies<Reply | Payload>): {
   readonly options: Parameters<typeof createServerHarness>[0];
   readonly sent: readonly string[];
+  /** `refuseStructured` answers every structured-output request with a refusal the provider does not retry. */
+  readonly control: { refuseStructured: boolean };
 } {
   const sent: string[] = [];
+  const control = { refuseStructured: false };
   const provider = createCorpusProviderExecution({
     baseUrl: builtinProvider("openrouter")?.baseUrl ?? "",
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
@@ -110,7 +129,11 @@ function memoryEdge(replies: FiniteReplies<Reply | Payload>): {
   const edge: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
     if (request.method === "POST" && request.url.endsWith("/chat/completions")) {
-      sent.push(await request.clone().text());
+      const body = await request.clone().text();
+      sent.push(body);
+      if (control.refuseStructured && isStructured(body)) {
+        return Response.json({ error: { message: "refused", type: "invalid_request_error" } }, { status: 400 });
+      }
     }
     return await provider.execute(request);
   };
@@ -121,7 +144,7 @@ function memoryEdge(replies: FiniteReplies<Reply | Payload>): {
     secretBoxKey: SECRET_BOX_TEST_KEY,
     networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
   };
-  return { options, sent };
+  return { options, sent, control };
 }
 
 // A member with a hatched buddy named Pip, memory on, a priced hosted connection bound to the buddy task, and a session.
@@ -211,6 +234,8 @@ test("a finished, idle session yields typed facts that wait for keep; only kept 
   await builds(root, work, ["Still there?"]);
   expect(systemOf(sent[4])).toContain(PREFERENCE.text);
   expect(systemOf(sent[4])).not.toContain(PROJECT.text);
+  // The recalled fact adds its own line and a line that introduces the list; with none recalled the block has neither.
+  expect(lineCountOf(sent[4])).toBe(lineCountOf(sent[3]) + 2);
   await expect(work.caller.buddy.listMemories()).resolves.toContainEqual(expect.objectContaining({ id: preference.id, kept: true, useCount: 1 }));
 
   // Another account names the fact and finds nothing, whatever it asks.
@@ -418,4 +443,199 @@ test("an unused fact drops after the window, and a recalled one stays however lo
   expect(sent).toHaveLength(5);
   expect(systemOf(sent[4])).toContain(PREFERENCE.text);
   await expect(work.caller.buddy.listMemories()).resolves.toMatchObject([{ id: preference.id, kept: true, useCount: 2 }]);
+});
+
+// ── what an extraction reads, when it is held back, and how many facts a recall shows ─────────────
+
+const bashStep: Reply = { text: "", toolCalls: [{ name: "bash", argumentsJson: JSON.stringify({ script: "echo hi" }) }], usage: PRICED };
+
+test(
+  "an extraction reads the user's asks and the buddy's replies in order, never a step with no words, and carries none of the buddy's companion block",
+  SLOW,
+  async () => {
+    using replies = finiteReplies("source", [bashStep, reply("Made it."), reply("Second."), facts([PREFERENCE])]);
+    const { options, sent } = memoryEdge(replies);
+    await using root = await createServerHarness(options);
+    const work = await memoryWorkspace(root);
+    await builds(root, work, ["First ask.", "Second ask."]);
+
+    await idle(root);
+
+    expect(sent).toHaveLength(4);
+    expect(isStructured(sent[3])).toBe(true);
+    expect(userTextOf(sent[3])).toBe(
+      ["User: First ask.", `${BUDDY_MEMORY_SPEAKER}: Made it.`, "User: Second ask.", `${BUDDY_MEMORY_SPEAKER}: Second.`].join("\n"),
+    );
+    expect(systemOf(sent[3])).not.toContain("Pip");
+    expect(systemOf(sent[2])).toContain("Pip");
+  },
+);
+
+test("the one retry of an invalid reply sends the same source with a correction after it", SLOW, async () => {
+  using replies = finiteReplies("retry", [reply("Made it."), reply("Again."), reply("Sure! Dark themes."), facts([PREFERENCE])]);
+  const { options, sent } = memoryEdge(replies);
+  await using root = await createServerHarness(options);
+  const work = await memoryWorkspace(root);
+  await builds(root, work, ["Make it.", "Again."]);
+
+  await idle(root);
+
+  expect(sent).toHaveLength(4);
+  const first = userTextOf(sent[2]);
+  const retry = userTextOf(sent[3]);
+  expect(first).toContain("User: Make it.");
+  expect(retry.startsWith(first)).toBe(true);
+  expect(retry.length).toBeGreaterThan(first.length);
+  await expect(work.caller.buddy.listMemories()).resolves.toMatchObject([PREFERENCE]);
+});
+
+test("one ask with many steps is still a short session: only the user's own messages count", SLOW, async () => {
+  using replies = finiteReplies("one-ask", [bashStep, reply("Done.")]);
+  const { options, sent } = memoryEdge(replies);
+  await using root = await createServerHarness(options);
+  const work = await memoryWorkspace(root);
+  await builds(root, work, ["One ask."]);
+  expect((await work.caller.buddy.transcript({ sessionId: work.sessionId })).filter((entry) => entry.kind !== "user").length).toBeGreaterThanOrEqual(3);
+
+  await idle(root);
+
+  expect(sent).toHaveLength(2);
+});
+
+test("a fact with no letter in it is dropped, and a fact with one is kept", SLOW, async () => {
+  using replies = finiteReplies("letters", [reply("One."), reply("Two."), facts([{ kind: "user", text: "12345 67890" }, PREFERENCE])]);
+  const { options } = memoryEdge(replies);
+  await using root = await createServerHarness(options);
+  const work = await memoryWorkspace(root);
+  await builds(root, work, ["One.", "Two."]);
+
+  await idle(root);
+
+  await expect(work.caller.buddy.listMemories()).resolves.toMatchObject([PREFERENCE]);
+});
+
+test("a session stopped at its limit is not drawn, even once its limit is raised, until the build is resumed to its end", SLOW, async () => {
+  // The resumed build's landing speaks a line from the model once the idle wait has passed the reaction cooldown, so it
+  // takes a reply of its own before the extraction's.
+  using replies = finiteReplies("capped", [reply("One."), bashStep, reply("Done."), { payload: JSON.stringify({ line: "Done well." }) }, facts([PREFERENCE])]);
+  const { options, sent } = memoryEdge(replies);
+  await using root = await createServerHarness(options);
+  const work = await memoryWorkspace(root);
+  await builds(root, work, ["One."]);
+  await work.caller.buddy.setLimit({ sessionId: work.sessionId, limit: { tokens: 3 * CALL_TOKENS - 1, usd: null } });
+  const { id } = await work.caller.buddy.send({ sessionId: work.sessionId, text: "Two." });
+  expect(builtResult(await runQueued(root, work.principal, id))).toMatchObject({ end: "capped", steps: 1 });
+  const raised = await work.caller.buddy.setLimit({ sessionId: work.sessionId, limit: { tokens: 100 * CALL_TOKENS, usd: null } });
+
+  // Two user messages and room under the limit, but the build has not ended for good.
+  await idle(root);
+  expect(sent).toHaveLength(2);
+  await expect(work.caller.buddy.listMemories()).resolves.toStrictEqual([]);
+
+  // The control: resumed to its end, the build arms the timer and the extraction runs.
+  expect(builtResult(await runQueued(root, work.principal, present(raised).id))).toMatchObject({ end: "replied" });
+  await idle(root);
+  expect(sent).toHaveLength(5);
+  await expect(work.caller.buddy.listMemories()).resolves.toMatchObject([PREFERENCE]);
+});
+
+test.for([
+  ["the user turns the buddy off", false],
+  ["the instance switch goes off", true],
+] as const)("%s before the timer fires: no extraction runs, and turned back on the next build's end draws what was said", SLOW, async ([, instance]) => {
+  using replies = finiteReplies("off-switch", [reply("One."), reply("Two."), reply("Three."), facts([PREFERENCE])]);
+  const { options, sent } = memoryEdge(replies);
+  await using root = await createServerHarness(options);
+  const work = await memoryWorkspace(root);
+  const admin = await root.internalCallerFor(root.ownerId);
+  const turn = async (on: boolean): Promise<void> => {
+    if (instance) {
+      await admin.settings.updateAppSettings({ partial: { buddyEnabled: on } });
+    } else {
+      await work.caller.buddy.setOn({ on });
+    }
+  };
+  await builds(root, work, ["One.", "Two."]);
+
+  await turn(false);
+  await idle(root);
+  expect(sent).toHaveLength(2);
+
+  await turn(true);
+  await builds(root, work, ["Three."]);
+  await idle(root);
+  expect(sent).toHaveLength(4);
+  expect(userTextOf(sent[3])).toContain("User: One.");
+  await expect(work.caller.buddy.listMemories()).resolves.toMatchObject([PREFERENCE]);
+});
+
+test("an extraction the provider refuses counts nothing and reads its entries again at the next one", SLOW, async () => {
+  using replies = finiteReplies("refused", [reply("One."), reply("Two."), reply("Three."), facts([PREFERENCE])]);
+  const { options, sent, control } = memoryEdge(replies);
+  await using root = await createServerHarness(options);
+  const work = await memoryWorkspace(root);
+  await builds(root, work, ["One.", "Two."]);
+
+  control.refuseStructured = true;
+  await idle(root);
+  expect(sent).toHaveLength(3);
+  expect(isStructured(sent[2])).toBe(true);
+  expect(await spentTokens(work)).toBe(2 * CALL_TOKENS);
+  await expect(work.caller.buddy.listMemories()).resolves.toStrictEqual([]);
+
+  // Nothing was recorded, so the next extraction starts from the first message again.
+  control.refuseStructured = false;
+  await builds(root, work, ["Three."]);
+  await idle(root);
+  expect(sent).toHaveLength(5);
+  expect(userTextOf(sent[4])).toContain("User: One.");
+  await expect(work.caller.buddy.listMemories()).resolves.toMatchObject([PREFERENCE]);
+});
+
+// Every line is 50 tokens, so the share of the context an extraction may read is a whole number of lines.
+const LINE_CHARS = 200;
+const askOf = (name: string): string => name.padEnd(LINE_CHARS - "User: ".length, "-");
+const answerOf = (name: string): string => name.padEnd(LINE_CHARS - `${BUDDY_MEMORY_SPEAKER}: `.length, "-");
+
+test.for([
+  ["three newest lines fit the share, so the oldest is left out", 300, 3],
+  ["not even the newest line fits the share, so nothing is asked", 80, 0],
+] as const)("an extraction reads only the newest lines that fit half the context: %s", SLOW, async ([, size, lines]) => {
+  const asks = [askOf("U1"), askOf("U2")];
+  const answers = [answerOf("B1"), answerOf("B2")];
+  const built = [reply(answers[0] ?? ""), reply(answers[1] ?? "")];
+  using replies = finiteReplies("share", lines === 0 ? built : [...built, facts([PREFERENCE])]);
+  const { options, sent } = memoryEdge(replies);
+  await using root = await createServerHarness(options);
+  const work = await memoryWorkspace(root);
+  await builds(root, work, asks);
+  await work.caller.buddy.setContextSize({ tokens: size });
+
+  await idle(root);
+
+  const all = [`User: ${asks[0]}`, `${BUDDY_MEMORY_SPEAKER}: ${answers[0]}`, `User: ${asks[1]}`, `${BUDDY_MEMORY_SPEAKER}: ${answers[1]}`];
+  // The extraction's request, if one was made, follows the two builds' own.
+  const expected = lines === 0 ? [] : [all.slice(all.length - lines).join("\n")];
+  expect(sent.slice(2).map(userTextOf)).toStrictEqual(expected);
+});
+
+test("recall shows the best kept facts that fit a tenth of the context, and no more", SLOW, async () => {
+  // Fifty tokens each, so a context of 3000 recalls exactly six of the eight.
+  const texts = Array.from({ length: 8 }, (_, index) => `Fact ${String(index)} `.padEnd(200, "x"));
+  using replies = finiteReplies("recall", [reply("One."), reply("Two."), facts(texts.map((text) => ({ kind: "preference", text }))), reply("Three.")]);
+  const { options, sent } = memoryEdge(replies);
+  await using root = await createServerHarness(options);
+  const work = await memoryWorkspace(root);
+  await builds(root, work, ["One.", "Two."]);
+  await idle(root);
+  const listed = await work.caller.buddy.listMemories();
+  expect(listed).toHaveLength(8);
+  for (const memory of listed) {
+    await work.caller.buddy.keepMemory({ memoryId: memory.id });
+  }
+  await work.caller.buddy.setContextSize({ tokens: 3000 });
+
+  await builds(root, work, ["Three."]);
+
+  expect(texts.filter((text) => systemOf(sent[3]).includes(text))).toHaveLength(6);
 });

@@ -285,6 +285,25 @@ test("an admin's buddy reaches no connection verb but the two agent views", asyn
   expect(edge.drafted).toEqual([]);
 });
 
+test("a drafted connection naming no registered provider is refused at write, and only the admitted draft reaches review", async () => {
+  const edge: Edge = { modelCalls: [], drafted: [], looked: [] };
+  await using root = await draftRoot(edge);
+  const user = await draftUser(root, edge, "member", ALL_GRANTS);
+  const write = (value: object): ReturnType<typeof root.services.buddy.writeDraft> =>
+    root.services.buddy.writeDraft({ principal: user.principal, kind: "connection", value });
+
+  const refused = await write({ ...HOME_DRAFT, providerId: "no-such-provider" });
+  expect(refused.kind).toBe("refused");
+  expect(refused.kind === "refused" ? refused.issues.join("; ") : "").toContain("no-such-provider");
+  const admitted = await write(HOME_DRAFT);
+  expect(admitted.kind).toBe("stored");
+
+  const review = await user.caller.buddy.reviewDrafts();
+  expect(review.drafts).toMatchObject([{ kind: "connection", path: admitted.kind === "stored" ? admitted.draftId : "" }]);
+  expect(review.issues).toEqual([]);
+  expect(edge.drafted).toEqual([]);
+});
+
 const writeFile = (path: string, value: object): string => `mkdir -p "$(dirname /work/${path})" && printf '%s' '${JSON.stringify(value)}' > /work/${path}`;
 
 test("a connection proposal reaches only its owner's card, shows its server verbatim, and applies keyless through the create door", async () => {

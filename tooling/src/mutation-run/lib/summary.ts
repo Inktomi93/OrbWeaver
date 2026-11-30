@@ -1,7 +1,7 @@
 // What a finished report says. Zero killed gets its own exit: a sandbox that escaped to unmutated code and a
 // file whose every mutant survives look identical from here, and neither may read as a clean run.
 import { EXIT } from "../../floor/cli/exit-contract.ts";
-import type { MutantStatus, ReportMutant } from "../../mutation-arid/index.ts";
+import type { MutantStatus, ReportMutant, ReportSurvivor } from "../../mutation-arid/index.ts";
 import { MUTANT_STATUSES } from "../../mutation-arid/index.ts";
 
 const NOT_MEASURED = "NotMeasured";
@@ -22,8 +22,26 @@ export function testedCount(counts: StatusCounts): number {
   return counts.Killed + counts.Timeout + counts.Survived + counts.NoCoverage + counts.RuntimeError;
 }
 
+const TEXT_WIDTH = 80;
+const STATUS_WIDTH = 10;
+
+function oneLine(text: string): string {
+  const flat = text.replaceAll(/\s+/gu, " ").trim();
+  return flat.length > TEXT_WIDTH ? `${flat.slice(0, TEXT_WIDTH - 1)}…` : flat;
+}
+
+/** One line per mutant no test killed, in file and line order: where it is, what it became, and the line it came from. */
+export function survivorLines(survivors: readonly ReportSurvivor[], sourceLine: (file: string, line: number) => string): readonly string[] {
+  return survivors
+    .toSorted((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column)
+    .map(
+      (survivor) =>
+        `${survivor.status.padEnd(STATUS_WIDTH)} ${survivor.file}:${String(survivor.line)}:${String(survivor.column)} ${survivor.mutator} -> ${oneLine(survivor.replacement)} | ${oneLine(sourceLine(survivor.file, survivor.line))}`,
+    );
+}
+
 export const SURVIVOR_NOTE =
-  "Only the mirrored tests ran. A survivor, or a NoCoverage mutant whose test lives outside the mirror, may die to another test: rerun with --tests <file-or-glob...>, which replaces the mirror.";
+  "Only the mirrored tests ran. A survivor, or a NoCoverage mutant whose test lives outside the mirror, may die to another test: rerun with --with <file-or-glob...> to add suites to the mirror, or --tests to replace it, and file.ts:line-line to rerun only those lines.";
 
 export const NOT_MEASURED_NOTE = "NOT MEASURED. Stryker scored these Survived, but their runs completed no test, so they say nothing about the tests. Rerun.";
 

@@ -158,6 +158,10 @@ test("a showcase fork checks against /sdk and installs nothing until it builds, 
   const rebuilt = await approve();
   const restored = await root.services.plugin.getBundle({ caller: user.principal, pluginId: rebuilt.id });
   expect(new TextDecoder().decode(restored.files.get(PLUGIN_MAIN_ENTRY))).toContain("edited");
+
+  // Source that no longer compiles has no build to install, whatever the last build held.
+  await user.run(`printf '\\nconst broken: number = (;\\n' >> main.ts`);
+  await expect(user.caller.buddy.reviewSession({ sessionId: user.sessionId })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notBundle } });
 });
 
 test("a dev run activates the build for the buddy alone: reads answer, writes and fetches are refused, and no id leaks", SLOW, async () => {

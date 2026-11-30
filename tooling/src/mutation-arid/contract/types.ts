@@ -51,6 +51,16 @@ export interface ReportMutant {
   readonly testsCompleted?: number | undefined;
 }
 
+/** A mutant no test killed, with where it sits and what it became: what a lane reads to write the next case. */
+export interface ReportSurvivor {
+  readonly file: string;
+  readonly status: MutantStatus;
+  readonly line: number;
+  readonly column: number;
+  readonly mutator: string;
+  readonly replacement: string;
+}
+
 /** One reason the ignorer fired, and how often, in a Stryker report. */
 export interface AridReason {
   readonly reason: string;
