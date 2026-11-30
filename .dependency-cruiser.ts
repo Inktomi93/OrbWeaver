@@ -1481,6 +1481,10 @@ const PACKAGE_TEST_REACHES = {
     "packages/workbench/src/sandbox-grants.ts":
       "buildLaunch and HOST_LAYOUT: the production flags the escaped-script observer preloaded into the real bash child runs under, which no door hands out",
   },
+  "tests/workbench/inspector-signal.int.test.ts": {
+    "packages/workbench/src/sandbox-grants.ts":
+      "buildLaunch and HOST_LAYOUT: the production flags each child's stand-in starts under for the debug-signal sends, which no door hands out",
+  },
   "tests/workbench/sandbox-grants.test.ts": {
     "packages/workbench/src/sandbox-grants.ts":
       "buildLaunch: the read grants a child process starts with, built over a Windows and a release-image layout no test host has; the door forwards only runWorkbench",
