@@ -250,6 +250,24 @@ test.for(["s.size() > 0", "size(s) > 0", 's.lowerAscii() != ""', 's.upperAscii()
   },
 );
 
+// 2^partsDoublings one-character strings joined by a separator of 2^separatorDoublings characters.
+function joined(partsDoublings: number, separatorDoublings: number): string {
+  return doubled("l", "x", partsDoublings, doubled("p", "-", separatorDoublings, 'l.split("").join(p).startsWith("x")'));
+}
+
+test("a join is refused for its output before it allocates, and one that fits answers", () => {
+  // 2^14 parts and a 2^11-character separator: 2^25 characters out, about half the budget, and it answers.
+  const fits = frozenMeter();
+  expect(evalCel(compiled(joined(14, 11)), {}, fits)).toBe(true);
+  expect(fits.spent).toBeLessThan(fits.limit);
+  // 2^27 characters out: past the budget.
+  expect(refusal(() => evalCel(compiled(joined(14, 13)), {}, frozenMeter()))).toMatchObject({ code: COST_EXCEEDED });
+  // 2^30 characters out is past what the host can build: the join itself would throw its own error, so the refusal
+  // proves the call never ran.
+  expect(refusal(() => evalCel(compiled(joined(14, 16)), {}, frozenMeter()))).toMatchObject({ code: COST_EXCEEDED });
+  expect(evalCel(compiled('["a", "b", "c"].join() + ["a", "b"].join("-")'), {}, frozenMeter())).toBe("abca-b");
+});
+
 // A clock that moves `step` milliseconds each time it is read.
 function steppingClock(step: number): () => number {
   let now = 0;

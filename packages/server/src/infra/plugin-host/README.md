@@ -21,7 +21,7 @@ described below.
   `pnpm-workspace.yaml`: the wrapper at its 0.32.0 tag over the quickjs-ng v0.18.0 amalgam, which upstream does
   not ship. `scripts/build-quickjs-wasm.sh` rebuilds it from pinned sources inside the wrapper's emsdk image, in
   about two minutes. Each file in `vendor/quickjs-emscripten/patches/` is one change, applied in name order: the
-  quickjs-ng 0.18 engine API, the `getOwnPropertyNames` array allocated by the runtime that frees it, the
+  quickjs-ng 0.18 engine API (a host-made ArrayBuffer stays fixed-length, so a guest cannot grow it past its memory limit), the `getOwnPropertyNames` array allocated by the runtime that frees it, the
   promise rejection tracker that `rejection-tracker.ts` reads, the guest limit counting blocks past the arena sizes,
   a heap slot that fails to allocate holding no reference and never read as a value, and a host allocation that fails throwing
   `QuickJSHostAllocationFailed` instead of handing out address 0. A patch whose change upstream has released is

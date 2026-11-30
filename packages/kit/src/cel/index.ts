@@ -546,6 +546,34 @@ function runScan(engine: Lib, scan: Scan, ctx: unknown, meter: CelMeter): unknow
   return runSettled(engine, scan.call, ctx, [[scan.receiver, receiver]]);
 }
 
+// `list.join()` and `list.join(separator)`: the lib joins natively, so the output's size is known only from the parts. A
+// list of many empty strings and a long separator is a small value in and a huge string out. The call is refused here when
+// its output would pass the budget, before the join allocates; the output's own charge, which the node pays as it
+// returns, is not paid twice.
+function isJoinCall(ast: ASTNode): ast is RcallNode {
+  return ast.op === "rcall" && ast.args[0] === "join" && ast.args[2].length <= 1;
+}
+
+function runJoin(engine: Lib, ast: RcallNode, ctx: unknown, meter: CelMeter): unknown {
+  const [, receiverAst, [separatorAst]] = ast.args;
+  const list = engine.evaluator.run(receiverAst, ctx);
+  const separator = separatorAst === undefined ? "" : engine.evaluator.run(separatorAst, ctx);
+  if (Array.isArray(list) && typeof separator === "string") {
+    let length = separator.length * Math.max(list.length - 1, 0);
+    for (const part of list as readonly unknown[]) {
+      length += typeof part === "string" ? part.length : 0;
+    }
+    if (meter.spent + length / CODE_UNITS_PER_UNIT > meter.limit) {
+      throw costExceeded(meter);
+    }
+  }
+  const operands: [ASTNode, unknown][] = [[receiverAst, list]];
+  if (separatorAst !== undefined) {
+    operands.push([separatorAst, separator]);
+  }
+  return runSettled(engine, ast, ctx, operands);
+}
+
 // The value of a node: an interception's for the calls this module guards, the lib's own for every other node.
 function runNode(engine: Lib, ast: ASTNode, ctx: unknown, meter: CelMeter): unknown {
   if (ast.op === "rcall" && ast.args[0] === "matches") {
@@ -556,6 +584,9 @@ function runNode(engine: Lib, ast: ASTNode, ctx: unknown, meter: CelMeter): unkn
   }
   if (isSearchCall(ast)) {
     return runSearch(engine, ast, ctx, meter);
+  }
+  if (isJoinCall(ast)) {
+    return runJoin(engine, ast, ctx, meter);
   }
   const scan = scanOf(ast);
   return scan === null ? engine.own.call(engine.evaluator, ast, ctx) : runScan(engine, scan, ctx, meter);
@@ -573,8 +604,8 @@ function chargeError(meter: CelMeter, err: unknown): void {
 }
 
 // Shadows `run` and `tryEval` on the lib's evaluator, once: every node it evaluates is charged, every error it throws
-// is charged once, a refusal is never absorbed, and `matches`, `duration`, the time-zone methods, the string searches
-// and the string scans are intercepted.
+// is charged once, a refusal is never absorbed, and `matches`, `duration`, the time-zone methods, the string searches,
+// the string scans and `list.join` are intercepted.
 function installMeter(evaluator: LibEvaluator): void {
   if (lib !== undefined) {
     return;
