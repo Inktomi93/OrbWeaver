@@ -2,7 +2,7 @@
 kind: bug
 status: open
 updated: 2026-11-30
-priority: P3
+priority: P2
 challenge: C
 area: connections
 ---
