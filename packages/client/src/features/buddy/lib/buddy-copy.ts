@@ -122,6 +122,12 @@ export const DEN_COMPACT_FAILED = "Couldn't compact this session.";
 export const DEN_COMPACTION_SOURCE = "compaction";
 /** The source a check run's console line names. */
 export const DEN_CHECK_SOURCE = "check";
+/** The build log's lines for what a bash call printed, named by the stream. */
+export const DEN_STDOUT_SOURCE = "stdout";
+export const DEN_STDERR_SOURCE = "stderr";
+export function denBashExitLine(exitCode: number): string {
+  return `Exit ${String(exitCode)}.`;
+}
 export const DEN_CHECK_PASSED_LINE = "Checks passed.";
 export function denCheckFailedLine(exitCode: number): string {
   return `Checks failed (exit ${String(exitCode)}).`;

@@ -13,6 +13,7 @@ import {
   BUDDY_LINK_SETTING_TOOL,
   BUDDY_STATS,
   buddyAskArgumentsSchema,
+  buddyBashResultSchema,
   buddyLinkedSettingSchema,
 } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
@@ -40,6 +41,9 @@ import {
   DEN_FAILED_CHECKS_LINE,
   DEN_MOOD_LINE,
   DEN_STAT_WORDS,
+  DEN_STDERR_SOURCE,
+  DEN_STDOUT_SOURCE,
+  denBashExitLine,
   denCheckFailedLine,
   HATCH_TEMPERAMENT_WORDS,
   WORKSHOP_CAPPED_LINE,
@@ -202,6 +206,22 @@ function callSummary(name: string, argumentsJson: string): string {
   return name;
 }
 
+// A tool call's result as the build log prints it. A bash call answers JSON with the output inside an escaped string, so
+// its exit code and each stream print as their own lines, with the output's real line breaks; any other result prints as it is.
+function resultLines(entry: ToolEntry): LogLine[] {
+  const level = entry.isError ? "error" : "info";
+  const bash = buddyBashResultSchema.safeParse(parseJsonText(entry.result));
+  if (!bash.success) {
+    return [{ text: entry.result, level }];
+  }
+  const { exitCode, stdout, stderr } = bash.data;
+  return [
+    { text: denBashExitLine(exitCode), level: exitCode === 0 && !entry.isError ? "info" : "warn" },
+    ...(stdout.trim() === "" ? [] : [{ text: stdout.trimEnd(), source: DEN_STDOUT_SOURCE }]),
+    ...(stderr.trim() === "" ? [] : [{ text: stderr.trimEnd(), source: DEN_STDERR_SOURCE, level: "warn" as const }]),
+  ];
+}
+
 // One transcript entry in the build log: a tool call, its result, and each failed check's output verbatim.
 function buildLine(entry: BuddyTranscriptEntry): LogLine[] {
   if (entry.kind !== "tool") {
@@ -209,7 +229,7 @@ function buildLine(entry: BuddyTranscriptEntry): LogLine[] {
   }
   const tool = { label: entry.name, tone: "info" } as const;
   const failedChecks = entry.checks.filter((check) => check.exitCode !== 0).map((check): LogLine => ({ text: check.output, speaker: tool, level: "error" }));
-  return [{ text: callSummary(entry.name, entry.arguments), speaker: tool }, { text: entry.result, level: entry.isError ? "error" : "info" }, ...failedChecks];
+  return [{ text: callSummary(entry.name, entry.arguments), speaker: tool }, ...resultLines(entry), ...failedChecks];
 }
 
 /** The Workshop's build log: the buddy's replies, each tool call and its result, and every failed check verbatim. A model

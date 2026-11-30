@@ -508,6 +508,9 @@ export const buddyLinkedSettingSchema = z.object({
   label: z.string(),
 });
 
+/** What the `bash` tool answers: the exit code and what the run printed. The call's result is this as JSON. */
+export const buddyBashResultSchema = z.strictObject({ exitCode: z.number(), stdout: z.string(), stderr: z.string() });
+
 /** How many answer choices an ask may offer, when it offers any. */
 export const BUDDY_ASK_CHOICES = { min: 2, max: 4 } as const;
 /** The longest label one answer choice carries: a tap sends it as the user's reply. */
