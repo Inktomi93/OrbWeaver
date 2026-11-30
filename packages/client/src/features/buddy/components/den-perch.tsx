@@ -29,7 +29,6 @@ import { useMobileViewport } from "#state";
 import { useFeedBuddy } from "../hooks/use-buddy-mutations.ts";
 import { ownSheetAssetId, useOwnSheetPack } from "../hooks/use-own-sheet-pack.ts";
 import {
-  BUDDY_AVATAR_LABEL,
   DEN_BOND_LABEL,
   DEN_CONTEXT_LABEL,
   DEN_DEFAULT_PET_NAME,
@@ -194,7 +193,7 @@ export function DenPerch({ session, greeting }: DenPerchProps): ReactElement {
         familiar: (
           <Stack gap="tight" align="center" {...(arrival === undefined ? {} : { arrival })}>
             <Sprite pack={COZY_PIXEL_ART[DEN_MOOD_EMOTE[mood]]} pose="play" label={null} size="pixel" />
-            <Pet look={look} pose={denPose(session?.state ?? "idle", companion)} label={BUDDY_AVATAR_LABEL} />
+            <Pet look={look} pose={denPose(session?.state ?? "idle", companion)} label={name} />
           </Stack>
         ),
       }}

@@ -79,13 +79,16 @@ export interface ExtractedFact {
   readonly text: string;
 }
 
+/** What an extraction's source lines call the familiar. */
+export const BUDDY_MEMORY_SPEAKER = "Familiar";
+
 /** The lines an extraction reads: what the user asked and what the buddy answered, in order. */
 function sourceLinesOf(record: readonly BuddyLoopEntry[]): readonly string[] {
   return record.flatMap((entry) => {
     if (entry.kind === "user") {
       return [`User: ${entry.text}`];
     }
-    return entry.kind === "assistant" && entry.text !== "" ? [`Buddy: ${entry.text}`] : [];
+    return entry.kind === "assistant" && entry.text !== "" ? [`${BUDDY_MEMORY_SPEAKER}: ${entry.text}`] : [];
   });
 }
 

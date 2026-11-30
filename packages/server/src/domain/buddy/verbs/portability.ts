@@ -31,7 +31,7 @@ import type { UserId } from "@orb/kit/ids";
 import type { PortableBuddyAgent, PortableBuddyCompanion, PortableBuddySession } from "#primitives/serde/buddy";
 import { buildBuddyPart, parseBuddyPart } from "#primitives/serde/buddy";
 import { portableParseError } from "#primitives/serde/lib";
-import { BUDDY_OP_CODES } from "../contract/errors.ts";
+import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyPortabilityInput, BuddyPortabilityService } from "../contract/portability.ts";
 import { insertCompanion, insertRestoredCompanion, selectCompanion } from "../persistence/companion.ts";
 import { isReadableLoopEntryBody } from "../persistence/loop.ts";
@@ -62,18 +62,18 @@ const AGENT_FILE = "agent.json";
 const SESSION_FILE_PREFIX = "session-";
 const SESSION_FILE_SUFFIX = ".json";
 const RESTORED_SUFFIX = " (restored";
-const NOT_ENABLED = "only an enabled account can hold a buddy";
-const ONLY_ITS_MAKER = "and a buddy restores only into the account that made it";
+const NOT_ENABLED = "only an enabled account can hold a familiar";
+const ONLY_ITS_MAKER = "and a familiar restores only into the account that made it";
 const FOREIGN_ROWS = "it names rows that belong to another account";
 
 const FOREIGN_OWNER_TEXT: Record<RecordedAccountRefusal, string> = {
-  "id-held": `this buddy was backed up by another account on this server, ${ONLY_ITS_MAKER}`,
-  "no-identity": `this buddy was backed up by another account, and its file is too old to name the account's sign-in, ${ONLY_ITS_MAKER}`,
-  "made-by-sso-account": `this buddy was backed up by an account that signs in through single sign-on, and this account signs in with a username, ${ONLY_ITS_MAKER}`,
-  "made-by-local-account": `this buddy was backed up by an account that signs in with a username, and this account signs in through single sign-on, ${ONLY_ITS_MAKER}`,
-  "other-issuer": `this buddy was backed up by an account from another identity provider, ${ONLY_ITS_MAKER}`,
-  "issuer-unknown": `no identity provider verified this account's single sign-on identity, so this server cannot tell whether this buddy's single sign-on account is yours, ${ONLY_ITS_MAKER}`,
-  "other-identity": `this buddy was backed up by an account that signs in as someone else, ${ONLY_ITS_MAKER}`,
+  "id-held": `this familiar was backed up by another account on this server, ${ONLY_ITS_MAKER}`,
+  "no-identity": `this familiar was backed up by another account, and its file is too old to name the account's sign-in, ${ONLY_ITS_MAKER}`,
+  "made-by-sso-account": `this familiar was backed up by an account that signs in through single sign-on, and this account signs in with a username, ${ONLY_ITS_MAKER}`,
+  "made-by-local-account": `this familiar was backed up by an account that signs in with a username, and this account signs in through single sign-on, ${ONLY_ITS_MAKER}`,
+  "other-issuer": `this familiar was backed up by an account from another identity provider, ${ONLY_ITS_MAKER}`,
+  "issuer-unknown": `no identity provider verified this account's single sign-on identity, so this server cannot tell whether this familiar's single sign-on account is yours, ${ONLY_ITS_MAKER}`,
+  "other-identity": `this familiar was backed up by an account that signs in as someone else, ${ONLY_ITS_MAKER}`,
 };
 
 function refused(code: string, text: string, filename: string): PortableImportOutcome {
@@ -169,7 +169,7 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
       return refused(BUDDY_OP_CODES.backupForeignOwner, FOREIGN_OWNER_TEXT[maker.refusal], file.filename);
     }
     if (!input.getEffectiveConfig().buddyEnabled) {
-      return refused(BUDDY_OP_CODES.disabled, "the buddy is turned off on this server, so nothing of it was restored", file.filename);
+      return refused(BUDDY_OP_CODES.disabled, `${BUDDY_MESSAGES.instanceOff}, so nothing of it was restored`, file.filename);
     }
     return part.part === "agent" ? await restoreAgent(ownerId, part, file.filename) : await restoreSession(ownerId, part, file.filename);
   }

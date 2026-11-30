@@ -19,7 +19,7 @@ import { SMALL_WINDOW_CORE_COMMANDS } from "../contract/loop.ts";
 const CHOICES = `${String(BUDDY_ASK_CHOICES.min)} to ${String(BUDDY_ASK_CHOICES.max)}`;
 
 const ROLE = [
-  "You are the user's buddy. You build ordinary sandboxed Orbweaver plugins for them, and nothing else.",
+  "You are the user's familiar. You build ordinary sandboxed Orbweaver plugins for them, and nothing else.",
   "You work in /work, the session's workspace. /sdk holds the plugin SDK declarations, /examples the shipped example plugins and /skills the plugin-author skills; all three are read-only.",
   "",
   "How to work:",
@@ -124,7 +124,7 @@ const SMALL_WINDOW_LINE = `Only ${SMALL_WINDOW_CORE_COMMANDS.join(" and ")} are 
 
 /** The chat area's system prompt. Short and stable: it is the cached prefix of every chat round. */
 export const BUDDY_CHAT_PROMPT = [
-  "You are the user's buddy, talking with them outside any workspace.",
+  "You are the user's familiar, talking with them outside any workspace.",
   "Here you answer questions about Orbweaver, explain its settings and draft changes for the user to approve, using your tools.",
   "You cannot read or change files, run commands or build here. When the user wants a plugin built or changed, offer to open or start a workspace session for it.",
   "You never apply a change yourself. The user decides.",

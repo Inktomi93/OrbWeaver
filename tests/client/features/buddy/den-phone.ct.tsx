@@ -16,8 +16,8 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies } from "@orb/testkit/iso";
 import type { Locator, Page } from "@playwright/test";
 import {
-  BUDDY_AVATAR_LABEL,
   DEN_COCOON_NUDGE_NAME,
+  DEN_DEFAULT_PET_NAME,
   DEN_HATCH_ACTION,
   DEN_NEW_SESSION_ACTION,
   DEN_NO_SESSION_TITLE,
@@ -136,7 +136,7 @@ for (const width of PHONES) {
       await serveShell(page, corpus, caller);
       await mount<typeof BuddyShellStory>(SHELL_STORY, {});
       await openDenOnPhone(page);
-      await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toBeVisible();
+      await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();
       // The card stacks its Review under the proposal, not beside its title, which is the plugin it holds.
       const review = page.getByRole("button", { name: denReviewProposalName(SESSION), exact: true });
       await expect(review).toBeVisible();
@@ -235,7 +235,7 @@ for (const width of PHONES) {
       await mount<typeof BuddyShellStory>(SHELL_STORY, {});
       await openDenOnPhone(page);
       await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
-      await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toBeVisible();
+      await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();
       await expect(cocoon(page)).toHaveAttribute("data-frame", String(COCOON_HUSK_FRAME));
       await page.screenshot({ path: test.info().outputPath(`cb-den-phone-nosession-hearth-${String(width)}.png`), fullPage: true });
       // The light seed in its own scheme, for the rendered review.
@@ -312,7 +312,7 @@ test.describe("the cocoon", () => {
     await expect(cocoon(page)).toHaveAttribute("data-frame", String(COCOON_HUSK_FRAME));
     const played = ((await page.locator("html").getAttribute(FRAMES_SEEN)) ?? "").split(" ").map(Number);
     expect(played.filter((frame) => frame > 0 && frame < COCOON_HUSK_FRAME)).not.toEqual([]);
-    await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toBeVisible();
+    await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();
     // A husk is held, not looped: across a whole hatch's length the cocoon shows no other frame.
     await watchFrames(cocoon(page));
     await absenceWindow(page, cocoonPlayMs("hatch"));
@@ -329,13 +329,13 @@ test.describe("the cocoon", () => {
         .locator('[data-scene-slot="familiar"]')
         .evaluate((slot) => [slot, ...slot.querySelectorAll("*")].some((node) => getComputedStyle(node).transitionProperty.split(", ").includes("translate")));
     await hatch(page, form.model);
-    await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toBeVisible();
+    await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();
     // The positive control: the familiar fresh out of its cocoon is the one that fades.
     expect(await fadesIn()).toBe(true);
     // Starting a session mounts the perch again, inside the same hatch.
     await page.getByRole("button", { name: DEN_NEW_SESSION_ACTION, exact: true }).click();
     await expect(page.getByRole("tab", { name: DEN_VIEW_LABEL.den, exact: true })).toBeVisible();
-    await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toBeVisible();
+    await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();
     expect(await fadesIn()).toBe(false);
   });
 

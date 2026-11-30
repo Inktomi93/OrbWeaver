@@ -329,7 +329,7 @@ export function DenSurface({ approval }: { readonly approval: DenApprovalSlot })
       <QueryBoundary
         resetKeys={[]}
         fallback={<SkeletonRows count={6} shape="line" />}
-        renderError={(_error, retry): ReactElement => <QueryErrorState label="your buddy" onRetry={retry} />}
+        renderError={(_error, retry): ReactElement => <QueryErrorState label="your familiar" onRetry={retry} />}
         reserveKey="den.surface"
       >
         <DenGate approval={approval} />

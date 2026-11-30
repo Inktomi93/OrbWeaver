@@ -11,7 +11,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { DARK_CUSTOM_THEME, LIGHT_TONE_THEME } from "@orb/testkit/iso";
 import { PIXEL_SCENE_DEPTHS } from "@orb/ui/pixel-scene";
 import type { Locator, Page, TestInfo } from "@playwright/test";
-import { BUDDY_AVATAR_LABEL, DEN_FEED_ACTION, DEN_ROOM_LABEL, DEN_VIEW_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_DEFAULT_PET_NAME, DEN_FEED_ACTION, DEN_ROOM_LABEL, DEN_VIEW_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
 import { DEN_STAGE, denRoomSlots } from "#client/features/buddy/lib/den-rooms.ts";
 import type { Caller } from "./_buddy-world.ts";
 import { buddyHarness, DEN_PROCEDURES, hatchedUser, serveDenDoors } from "./_buddy-world.ts";
@@ -75,7 +75,7 @@ test("the layers stack in depth order and the familiar paints over the rug it st
       const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height - 2);
       return top === node || node.contains(top);
     });
-  expect(await onTop(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true }).first())).toBe(true);
+  expect(await onTop(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true }).first())).toBe(true);
   expect(await onTop(scene(page).locator('[data-depth="mid"] [data-scene-slot="prop"] [data-slot="sprite"]').first())).toBe(true);
 });
 
