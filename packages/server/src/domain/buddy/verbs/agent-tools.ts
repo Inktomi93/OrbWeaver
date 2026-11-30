@@ -12,6 +12,8 @@
 // shown verbatim is refused and answers the file's current text (D366); "shown" is read from the stored session record
 // plus this step's calls so far, never from the copy a step sent, so a trimmed result still counts as seen.
 
+import { isUtf8 } from "node:buffer";
+
 import { BUDDY_ASK_TOOL, buddyAskArgumentsSchema } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
@@ -49,7 +51,7 @@ export interface LiveRun {
 /** The live runs by run key: a session's id, since one loop runs per session at a time. */
 export type LiveRuns = Map<string, LiveRun>;
 
-const decoder = new TextDecoder("utf-8", { fatal: true });
+const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
 const NO_RUN: ToolHandlerResult = { ok: false, error: "no buddy loop is running for this call" };
@@ -141,16 +143,9 @@ async function runWrite(ctx: BuddyContext, head: Head, args: z.infer<typeof writ
   return { ok: true, value: { path, characters: args.content.length } };
 }
 
+// Bytes that are not UTF-8 are a binary file, which edit cannot address.
 function fileText(bytes: Uint8Array): string | undefined {
-  try {
-    return decoder.decode(bytes);
-  } catch (error) {
-    // A fatal decoder throws a TypeError on bytes that are not UTF-8: a binary file, which edit cannot address.
-    if (error instanceof TypeError) {
-      return undefined;
-    }
-    throw error;
-  }
+  return isUtf8(bytes) ? decoder.decode(bytes) : undefined;
 }
 
 async function runEdit(ctx: BuddyContext, head: Head, args: z.infer<typeof editArgs>): Promise<ToolHandlerResult> {
