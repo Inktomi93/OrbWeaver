@@ -40,6 +40,7 @@ import { DomainConflictError, DomainNotFoundError, DomainOperationError, notFoun
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { WorkbenchCheckRun } from "@orb/workbench";
+import { getLog } from "#foundation/observability";
 import { BUDDY_OP_CODES, BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
 import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import {
@@ -529,13 +530,26 @@ function watchCeiling(ctx: BuddyContext, agentUserId: UserId, workload: AbortSig
   };
 }
 
+// A reaction never fails the build it is about: whatever one throws is logged, and the build's end, its memory and
+// its notice go on. Without this a fault after the build landed would end it as failed and skip its notice.
+function sparedReactions(ctx: BuddyContext, react: RecordHostEvent): RecordHostEvent {
+  return async (owner, hostEvent, model) => {
+    try {
+      await react(owner, hostEvent, model);
+    } catch (err) {
+      getLog(ctx.logger).error({ err, event: hostEvent.event, record: hostEvent.record }, "buddy: a reaction failed; the build goes on");
+    }
+  };
+}
+
 /** One build, run by the `buddy-build` workload. */
 export function createRunBuild(
   ctx: BuddyContext,
   runs: LiveRuns,
   memory: BuddyBuildMemory,
-  react: RecordHostEvent,
+  recordEvent: RecordHostEvent,
 ): (run: BuddyBuildRunParams) => Promise<BuddyBuildResult> {
+  const react = sparedReactions(ctx, recordEvent);
   return async (queued) => {
     const principal = await ctx.resolvePrincipal(queued.ownerUserId);
     const owned = await callerSession(ctx, principal, queued.params.sessionId);
