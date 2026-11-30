@@ -10,7 +10,7 @@ import type { BuddyHatchLock, BuddyOwnSheetRow } from "@orb/contracts/buddy";
 import { BUDDY_HATCH_MIRRORS, BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ATLAS, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
 import { SIZE_PRESET_DIMENSIONS } from "@orb/contracts/imagery";
 import { modelIdSchema } from "@orb/contracts/inference";
-import { finiteReplies } from "@orb/testkit/iso";
+import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -180,7 +180,7 @@ test("no row is drawn before the canonical image is approved, and a redrawn cano
 
   // A new canonical image is a new pet: the old approval and the row drawn from it go, and the old one is stale.
   const redrawn = await caller.buddy.drawHatchCanonical();
-  expect(redrawn.canonical?.assetId).not.toBe(first);
+  expect(present(redrawn.canonical).assetId).not.toBe(first);
   expect(redrawn).toMatchObject({ canonical: { approved: false }, rows: { idle: { kind: "missing" } }, callsOwed: 1 + DRAWN_ROWS.length });
   await expect(caller.buddy.approveHatchCanonical({ canonicalAssetId: first })).rejects.toMatchObject(refused(BUDDY_OP_CODES.hatchStale));
   await expect(caller.buddy.drawHatchRow({ row: "idle" })).rejects.toMatchObject(refused(BUDDY_OP_CODES.hatchNotApproved));
@@ -211,7 +211,7 @@ test("a run packs to one sheet the familiar wears, and a failed row is redrawn a
   }
   // The painted sheet is named at its own draw; a clean one names no error.
   expect(draws.get("waving")?.problems).toContain("background-kept");
-  expect(draws.get("idle")?.problems).not.toContain("background-kept");
+  expect(present(draws.get("idle")).problems).not.toContain("background-kept");
   await expect(caller.buddy.packHatch()).rejects.toMatchObject(refused(BUDDY_OP_CODES.hatchIncomplete));
   const mirrored = await caller.buddy.mirrorHatchRow({ row: MIRRORED_ROW });
   expect(mirrored).toMatchObject({ rows: { [MIRRORED_ROW]: { kind: "mirrored", from: BUDDY_HATCH_MIRRORS[MIRRORED_ROW] } }, callsOwed: 0 });

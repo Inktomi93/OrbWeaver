@@ -12,6 +12,7 @@
 // own suite, each one a defect a real run had.
 import type { BuddyHatchMirrorRow, BuddyOwnSheetRow } from "@orb/contracts/buddy";
 import { BUDDY_OWN_SHEET_ATLAS, BUDDY_OWN_SHEET_ROWS, BUDDY_OWN_SHEET_STATES } from "@orb/contracts/buddy";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { packAtlas, validateAtlas } from "#server/domain/buddy/substrate/hatch/atlas.ts";
 import { chooseLayout, sheetLayout } from "#server/domain/buddy/substrate/hatch/layout.ts";
@@ -189,7 +190,7 @@ test("copied floor lines and cell borders are erased before measuring, and the c
   expect(lost).toBeLessThan(0.01 * before.bits.reduce((sum, bit) => sum + bit, 0));
   const floors = [SLOT - 40, 2 * SLOT - 40];
   expect(
-    [...lostRows].every((y) => floors.some((floor) => Math.abs(y - floor) <= 6)),
+    nonEmpty([...lostRows]).every((y) => floors.some((floor) => Math.abs(y - floor) <= 6)),
     "what it loses is the sliver of a foot on the floor",
   ).toBe(true);
   expect(after.bits[(SLOT - 149) * clean.width + SLOT / 2 - 110], "a short thin stroke of the character is not a line").toBe(1);
