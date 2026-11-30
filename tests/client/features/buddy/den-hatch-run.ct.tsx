@@ -6,12 +6,12 @@
 
 import { spawn } from "node:child_process";
 import type { BUDDY_HATCH_MIRRORS } from "@orb/contracts/buddy";
-import { BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
+import { BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { finiteReplies, present } from "@orb/testkit/iso";
+import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
-import { HATCH_PET_TABS_NAME } from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_HATCH_ACTION, DEN_NO_SESSION_TITLE, HATCH_MODEL_LABEL, HATCH_PET_TABS_NAME } from "#client/features/buddy/lib/buddy-copy.ts";
 import { DRAW_PET_OWN_TAB, drawnPetLabel } from "#client/features/buddy/lib/fork-copy.ts";
 import {
   HATCH_BRIEF_FIELD,
@@ -44,6 +44,7 @@ const WIDTH = 960;
 const PROCEDURES = [
   ...DEN_PROCEDURES,
   "buddy.hatchModels",
+  "buddy.hatch",
   "buddy.drawnPets",
   "buddy.hatchRun",
   "buddy.draftHatchLock",
@@ -58,6 +59,7 @@ const PROCEDURES = [
 const MIRRORED_ROW = "running-left" satisfies keyof typeof BUDDY_HATCH_MIRRORS;
 const DRAWN_ROWS = BUDDY_OWN_SHEET_ROWS.filter((row) => row !== MIRRORED_ROW);
 const MOOD_WORD = "grumpy";
+const BUILDER_LABEL = "Builder";
 // A full run draws every row and packs the sheet on the scripted wire; the pack alone matters and loads the server.
 const FULL_RUN_TIMEOUT_MS = 300_000;
 const PACK_TIMEOUT_MS = 120_000;
@@ -69,7 +71,15 @@ type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
  *  as) has an image role on the scripted wire. */
 async function hatchRoot(wire: ReturnType<typeof hatchWire>): Promise<{ readonly root: Harness; readonly caller: Caller }> {
   await using construction = new AsyncDisposableStack();
-  const root = construction.use(await createCorpusHarness(undefined, { pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false }));
+  const root = construction.use(
+    await createCorpusHarness(undefined, {
+      pluginSpawn: spawn,
+      providerFetch: wire.execute,
+      startJobs: false,
+      // The scripted endpoint resolves to a public peer, so the hatch's model judge reaches it as it would a real one.
+      networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+    }),
+  );
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const image = await caller.connection.create({
@@ -161,7 +171,7 @@ test("the picture is approved as shown, and only then do the animations open", a
   expect(wire.generations).toHaveLength(1);
 });
 
-test("a failed animation is named and drawn again alone, running left is mirrored, and the sheet hatches into the drawings", async ({
+test("a failed animation is named and drawn again alone, running left is mirrored, and the packed sheet joins the drawings and hatches the familiar it is picked for", async ({
   corpus,
   mount,
   page,
@@ -180,6 +190,20 @@ test("a failed animation is named and drawn again alone, running left is mirrore
   for (const row of DRAWN_ROWS) {
     await caller.buddy.drawHatchRow({ row });
   }
+  // The model the familiar hatches on once the sheet is packed: one that makes tool calls.
+  await caller.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    label: BUILDER_LABEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
+      features: { detectServer: false },
+    },
+  });
   await serveHatch(page, corpus, caller);
   await mount<typeof DenStory>(STORY, {});
   await openOwnTab(page);
@@ -191,7 +215,7 @@ test("a failed animation is named and drawn again alone, running left is mirrore
   await expect(page.getByRole("button", { name: HATCH_PACK_ACTION, exact: true })).toBeEnabled();
 
   await page.getByRole("button", { name: HATCH_PACK_ACTION, exact: true }).click();
-  await expect(page.getByText(HATCH_PACK_REFUSED, { exact: true })).toBeVisible();
+  await expect(page.getByText(HATCH_PACK_REFUSED, { exact: true })).toBeVisible({ timeout: PACK_TIMEOUT_MS });
   await expect(rowOf(page, "waving").getByText(HATCH_ROW_PROBLEMS["background-kept"], { exact: true })).toBeVisible();
 
   await rowOf(page, "waving").getByRole("button", { name: HATCH_ROW_REDRAW, exact: true }).click();
@@ -199,5 +223,16 @@ test("a failed animation is named and drawn again alone, running left is mirrore
   expect(wire.edits).toStrictEqual([...DRAWN_ROWS, "waving"]);
   await page.getByRole("button", { name: HATCH_PACK_ACTION, exact: true }).click();
   await expect(page.getByText(HATCH_PACKED, { exact: true })).toBeVisible({ timeout: PACK_TIMEOUT_MS });
-  await expect(page.getByRole("radio", { name: drawnPetLabel(1), exact: true })).toBeVisible();
+  const drawing = page.getByRole("radio", { name: drawnPetLabel(1), exact: true });
+  await expect(drawing).toBeVisible();
+
+  // The packed sheet is one more pick: picked, the familiar hatches wearing it.
+  await drawing.click();
+  await expect(drawing).toBeChecked();
+  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await page.getByRole("option", { name: BUILDER_LABEL }).click();
+  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
+  const [packed] = await caller.buddy.drawnPets();
+  expect((await caller.buddy.companion()).pet).toStrictEqual({ pack: BUDDY_OWN_PET_PACK, sheetAssetId: present(packed).sheetAssetId });
 });
