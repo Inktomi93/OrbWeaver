@@ -21,7 +21,7 @@ import { traceStructuredRetry } from "#foundation/observability";
 import type { BuddyLoopEntry, BuddyStepUsage } from "../contract/loop.ts";
 import type { BuddyContext } from "../contract/service.ts";
 import type { BuddyConnection } from "./connection.ts";
-import { usageOf } from "./connection.ts";
+import { addUsage, NO_USAGE, usageOf } from "./connection.ts";
 
 /** How long a session waits after its last build ends before its facts are drawn: past an ordinary pause between a
  *  reply and the user's next message, so the extraction reads a finished piece of work, not one still going. */
@@ -113,13 +113,6 @@ export function redactedFact(fact: ExtractedFact): ExtractedFact | null {
   const text = redactSecretShapes(fact.text).trim();
   return LETTER.test(text.replaceAll(SECRET_SHAPE_MARKER, "")) ? { kind: fact.kind, text } : null;
 }
-
-function addUsage(total: BuddyStepUsage, next: BuddyStepUsage): BuddyStepUsage {
-  const sum = (a: number | null, b: number | null): number | null => (a === null && b === null ? null : (a ?? 0) + (b ?? 0));
-  return { tokensIn: sum(total.tokensIn, next.tokensIn), tokensOut: sum(total.tokensOut, next.tokensOut), costUsd: sum(total.costUsd, next.costUsd) };
-}
-
-const NO_USAGE: BuddyStepUsage = { tokensIn: null, tokensOut: null, costUsd: null };
 
 /** What one extraction ran: the usage of every attempt that answered, and its facts, or the error that ended it. A
  *  reply no attempt could validate is a {@link StructuredOutputError}. */

@@ -22,7 +22,7 @@
 // holds is never touched. A session's memory calls restore only with the session they belong to.
 
 import type { BuddyPet } from "@orb/contracts/buddy";
-import { BUDDY_OWN_PET_PACK, BUDDY_PET_DEFAULT, BUDDY_PROPOSAL_DEFS } from "@orb/contracts/buddy";
+import { BUDDY_OWN_PET_PACK, BUDDY_PERSONALITY_MAX, BUDDY_PET_DEFAULT, BUDDY_PROPOSAL_DEFS } from "@orb/contracts/buddy";
 import type { PortableFile, PortableImportOutcome } from "@orb/contracts/portability";
 import { BUDDY_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { RecordedAccountRefusal } from "@orb/contracts/session";
@@ -57,6 +57,7 @@ import { hatchedCompanion } from "../substrate/companion.ts";
 import { redactedFact } from "../substrate/memory.ts";
 import { agentPartRefusal, sessionPartRefusal, snapshotClosure } from "../substrate/portability.ts";
 import { humanReach } from "../substrate/proposals.ts";
+import { soulLine } from "../substrate/soul.ts";
 
 const AGENT_FILE = "agent.json";
 const SESSION_FILE_PREFIX = "session-";
@@ -174,6 +175,13 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
     return part.part === "agent" ? await restoreAgent(ownerId, part, file.filename) : await restoreSession(ownerId, part, file.filename);
   }
 
+  // The personality line a restored companion keeps: model text from a file, so it passes the soul's own cleaning again.
+  // A part from before souls carries none, and the voice reads the canned line for its temperament.
+  function restoredPersonality(personality: string | null | undefined): string | null {
+    const line = personality === undefined || personality === null ? "" : soulLine(personality, BUDDY_PERSONALITY_MAX);
+    return line === "" ? null : line;
+  }
+
   // The pet a restored companion wears: a made-your-own sheet only when the restoring account owns that asset, so a file
   // can never dress a buddy in another user's image; any other sheet falls back to the default pet.
   async function restoredPet(ownerId: UserId, pet: BuddyPet | null): Promise<BuddyPet> {
@@ -190,7 +198,8 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
     ownerId: UserId,
     companion: PortableBuddyCompanion | null,
   ): Promise<{ readonly agentUserId: UserId; readonly hatched: boolean } | null> {
-    const restored = companion === null ? null : { ...companion, pet: await restoredPet(ownerId, companion.pet) };
+    const restored =
+      companion === null ? null : { ...companion, personality: restoredPersonality(companion.personality), pet: await restoredPet(ownerId, companion.pet) };
     const held = await input.findAgentPrincipal(ownerId);
     const agentUserId = await input.provisionAgentPrincipal(ownerId);
     if (agentUserId === null) {

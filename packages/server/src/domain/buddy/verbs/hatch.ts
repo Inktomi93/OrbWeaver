@@ -3,6 +3,7 @@
 // judged first, so a hatch that either refuses writes nothing.
 
 import { BUDDY_OWN_PET_PACK } from "@orb/contracts/buddy";
+import type { Principal } from "@orb/contracts/identity";
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { DomainForbiddenError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
@@ -10,10 +11,14 @@ import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { HatchBuddyParams, ListBuddySessionsParams, SetBuddyOnParams } from "../contract/params.ts";
 import type { BuddyActivity, BuddyContext, BuddyService } from "../contract/service.ts";
 import { holdsOpenBuild } from "../persistence/builds.ts";
-import { insertCompanion, selectCompanion } from "../persistence/companion.ts";
+import type { CompanionRow } from "../persistence/companion.ts";
+import { insertCompanion, selectCompanion, writeSoul } from "../persistence/companion.ts";
 import { sessionAsks } from "../persistence/loop.ts";
+import { chargeSpend } from "../persistence/spend.ts";
 import { selectSessions } from "../persistence/workspace.ts";
 import { asleepAt, hatchedCompanion } from "../substrate/companion.ts";
+import { loopConnection } from "../substrate/connection.ts";
+import { askSoul } from "../substrate/soul.ts";
 import type { LiveRuns } from "./agent-tools.ts";
 
 export function createHatch(ctx: BuddyContext): BuddyService["hatch"] {
@@ -48,6 +53,10 @@ export function createHatch(ctx: BuddyContext): BuddyService["hatch"] {
       }
       throw err;
     }
+    // A soul is the first hatch's alone: a later hatch keeps the companion, its soul included.
+    if (form.soul === true && held === null) {
+      await hatchSoul(ctx, principal, agentUserId, companion);
+    }
   };
 }
 
@@ -79,6 +88,18 @@ export function createHatchModels(ctx: BuddyContext): BuddyService["hatchModels"
     );
     return judged.filter((connectionId) => connectionId !== null);
   };
+}
+
+// The buddy's model writes its soul over the canned one the hatch stored, on the connection the hatch just bound. What
+// the request spent is charged whether or not a soul came back; no soul leaves the canned one.
+async function hatchSoul(ctx: BuddyContext, principal: Principal, agentUserId: UserId, companion: Pick<CompanionRow, "temperament" | "stats">): Promise<void> {
+  const signal = new AbortController().signal;
+  const resolved = await loopConnection(ctx, principal, signal);
+  const answer = await askSoul(ctx, { resolved, companion, signal });
+  await chargeSpend(ctx, principal.userId, answer.usage, resolved.provider.metered);
+  if (answer.soul !== undefined) {
+    await writeSoul(ctx.db, agentUserId, answer.soul);
+  }
 }
 
 export function createSetOn(ctx: BuddyContext): BuddyService["setOn"] {

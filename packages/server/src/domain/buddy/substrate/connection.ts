@@ -34,3 +34,12 @@ export async function loopConnection(ctx: Pick<BuddyContext, "resolveBuddyConnec
 export function usageOf(result: ChatResult): BuddyStepUsage {
   return { tokensIn: result.usage.tokensIn, tokensOut: result.usage.tokensOut, costUsd: result.usage.costUsd };
 }
+
+/** Nothing spent yet: what a call reports before any attempt answered. */
+export const NO_USAGE: BuddyStepUsage = { tokensIn: null, tokensOut: null, costUsd: null };
+
+/** Two reports summed. A count neither reports stays unknown, rather than reading as zero. */
+export function addUsage(total: BuddyStepUsage, next: BuddyStepUsage): BuddyStepUsage {
+  const sum = (a: number | null, b: number | null): number | null => (a === null && b === null ? null : (a ?? 0) + (b ?? 0));
+  return { tokensIn: sum(total.tokensIn, next.tokensIn), tokensOut: sum(total.tokensOut, next.tokensOut), costUsd: sum(total.costUsd, next.costUsd) };
+}
