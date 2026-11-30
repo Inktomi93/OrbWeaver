@@ -1,7 +1,7 @@
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";
 import type { MutantStatus } from "@orb/tooling/mutation-arid";
-import { countStatuses, exitForCounts, testedCount } from "@orb/tooling/mutation-run";
+import { countStatuses, exitForCounts, survivorLines, testedCount } from "@orb/tooling/mutation-run";
 
 function mutants(...statuses: readonly MutantStatus[]): readonly { readonly status: MutantStatus }[] {
   return statuses.map((status) => ({ status }));
@@ -31,4 +31,24 @@ test("a survivor whose run completed no test is no evidence: counted apart, unte
 test("a NoCoverage mutant with no completed test stays NoCoverage", () => {
   const counts = countStatuses([{ status: "NoCoverage", testsCompleted: 0 }]);
   expect([counts.NoCoverage, counts.NotMeasured]).toEqual([1, 0]);
+});
+
+test("survivors list by file and place with what they became and the line they came from", () => {
+  const source = new Map([
+    ["a.ts:9", "  if (limit === 0) {"],
+    ["b.ts:3", "throw new Error(message);"],
+  ]);
+  const lines = survivorLines(
+    [
+      { file: "b.ts", status: "Timeout", line: 3, column: 1, mutator: "StringLiteral", replacement: "``" },
+      { file: "a.ts", status: "Survived", line: 9, column: 14, mutator: "ConditionalExpression", replacement: "false" },
+      { file: "a.ts", status: "NoCoverage", line: 2, column: 5, mutator: "BlockStatement", replacement: "{}" },
+    ],
+    (file, line) => source.get(`${file}:${String(line)}`) ?? "",
+  );
+  expect(lines).toEqual([
+    "NoCoverage a.ts:2:5 BlockStatement -> {} | ",
+    "Survived   a.ts:9:14 ConditionalExpression -> false | if (limit === 0) {",
+    "Timeout    b.ts:3:1 StringLiteral -> `` | throw new Error(message);",
+  ]);
 });

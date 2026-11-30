@@ -1,6 +1,7 @@
 // The ARID ignorer: drops mutants no honest test should kill, by where the code sits, never by a per-site comment.
 // Three families: a string whose only destination is a trace or log sink, an arm tsc proved unreachable (a `never`-typed
-// binding), and error prose. A string reaching a sink through a local stays scored; recognizing it needs data flow.
+// binding), and prose a person or a model reads: error text, a failed result's `error`, a schema `.describe` and a
+// `description`. A string reaching a sink through a local stays scored; recognizing it needs data flow.
 
 import { declareValuePlugin, PluginKind } from "@stryker-mutator/api/plugin";
 
@@ -32,6 +33,11 @@ const WHITESPACE_RE = /\s/u;
 const ERROR_CLASS_RE = /(?:Error|Refusal)$/u;
 const NEW_NODE = "NewExpression";
 const MESSAGE_KEY = "message";
+const ERROR_KEY = "error";
+const OK_KEY = "ok";
+const DESCRIBE_METHOD = "describe";
+const DESCRIPTION_KEY = "description";
+const BOOLEAN_NODE = "BooleanLiteral";
 const STRING_COERCION = "String";
 
 const MESSAGE_LOGGER = "Observability: a logger-call string is diagnostic text, never behavior.";
@@ -40,6 +46,8 @@ const MESSAGE_TRACE_APPEND = "Observability: a string appended to a trace collec
 const MESSAGE_TRACE_ASSIGN = "Observability: a string assigned into the trace is a trace label.";
 const MESSAGE_TRACE_PAYLOAD = "Observability: a string in a trace-carrying payload object is a trace label.";
 const MESSAGE_ERROR_PROSE = "Copy: error prose is read, never branched on, and no test may pin copy.";
+const MESSAGE_RESULT_PROSE = "Copy: the error text of a failed result is read, never branched on, and no test may pin copy.";
+const MESSAGE_DESCRIPTION_PROSE = "Copy: a description is read by a person or a model, never branched on, and no test may pin copy.";
 
 function nameOf(node: AridNode | undefined): string {
   return (node?.type === IDENTIFIER_NODE ? node.name : undefined) ?? "";
@@ -193,6 +201,45 @@ function aridErrorProse(parentPath: AridPath, node: AridNode): string {
   return isMessageValue && object?.node.type === OBJECT_NODE && isErrorConstruction(object.parentPath?.node) ? MESSAGE_ERROR_PROSE : "";
 }
 
+/** The object literal `property` sits in, when it is a plain non-computed property whose value is `node`. */
+function ownerOf(parentPath: AridPath, node: AridNode): { readonly key: string; readonly object: AridNode } | undefined {
+  const property = parentPath.node;
+  const object = parentPath.parentPath?.node;
+  if (property.type !== OBJECT_PROPERTY_NODE || property.value !== node || property.computed === true || object?.type !== OBJECT_NODE) {
+    return undefined;
+  }
+  return { key: nameOf(property.key), object };
+}
+
+/** A failed result literal: `{ ok: false, … }`, the house shape of a refusal a tool or an import hands back. */
+function isFailedResult(object: AridNode): boolean {
+  return (
+    object.properties?.some(
+      (property) => property.type === OBJECT_PROPERTY_NODE && property.computed !== true && nameOf(property.key) === OK_KEY && isFalseLiteral(property.value),
+    ) === true
+  );
+}
+
+function isFalseLiteral(value: AridNode | string | number | boolean | undefined): boolean {
+  return typeof value === "object" && value.type === BOOLEAN_NODE && value.value === false;
+}
+
+/** R8, R9: prose in the error of a failed result, in a schema's `.describe(…)` and in a `description` property. */
+function aridReadText(parentPath: AridPath, node: AridNode): string {
+  if (!(WHITESPACE_RE.test(staticText(node)) && (node.expressions ?? []).every(isPlainValue))) {
+    return "";
+  }
+  const parent = parentPath.node;
+  if (parent.type === CALL_NODE && isArgumentOf(parent, node)) {
+    return parent.callee?.type === MEMBER_NODE && calleeName(parent.callee) === DESCRIBE_METHOD ? MESSAGE_DESCRIPTION_PROSE : "";
+  }
+  const owner = ownerOf(parentPath, node);
+  if (owner?.key === ERROR_KEY && isFailedResult(owner.object)) {
+    return MESSAGE_RESULT_PROSE;
+  }
+  return owner?.key === DESCRIPTION_KEY ? MESSAGE_DESCRIPTION_PROSE : "";
+}
+
 class AridIgnorer {
   shouldIgnore(path: AridPath): string | undefined {
     const node = path.node;
@@ -217,7 +264,8 @@ class AridIgnorer {
       (parent.type === CALL_NODE ? aridCallArgument(parent, node) : "") ||
       (assigned ? MESSAGE_TRACE_ASSIGN : "") ||
       aridTracePayload(parentPath, node) ||
-      aridErrorProse(parentPath, node);
+      aridErrorProse(parentPath, node) ||
+      aridReadText(parentPath, node);
 
     return message === "" ? undefined : message;
   }

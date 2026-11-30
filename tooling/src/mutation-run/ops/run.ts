@@ -1,5 +1,5 @@
 // `pnpm test:mutation <file...>`: argument checks, the slot, the Stryker run and the summary. Nothing else.
-import { copyFileSync, mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -15,12 +15,12 @@ import { inheritedProcessEnv } from "../../floor/process/process-env.ts";
 import { escalateStop } from "../../floor/process/stop-escalation.ts";
 import { MUTATION_REPORT_HTML, MUTATION_REPORT_JSON, MUTATION_WORLD_ENV, STRYKER_TEMP_DIR } from "../../floor/testing/stryker-config.ts";
 import { instrumentError, printVerdict } from "../../floor/verdict/evidence.ts";
-import { aridCensus, readStrykerMutants } from "../../mutation-arid/index.ts";
+import { aridCensus, readStrykerMutants, readStrykerSurvivors } from "../../mutation-arid/index.ts";
 import { homeFiles, NativeWorld, packageWorlds } from "../../unwired/index.ts";
 import type { MutationPlan } from "../lib/named-files.ts";
 import { planMutationRun } from "../lib/named-files.ts";
 import type { StatusCounts } from "../lib/summary.ts";
-import { countStatuses, exitForCounts, NOT_MEASURED_NOTE, SURVIVOR_NOTE, testedCount, ZERO_KILLED_READINGS } from "../lib/summary.ts";
+import { countStatuses, exitForCounts, NOT_MEASURED_NOTE, SURVIVOR_NOTE, survivorLines, testedCount, ZERO_KILLED_READINGS } from "../lib/summary.ts";
 import { worldOf } from "../lib/world.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm test:mutation <file...>");
@@ -63,8 +63,8 @@ async function stopOnSignal(child: FullPriorityChild, pid: number): Promise<Chil
 }
 
 // The package script's launcher lowered this process's priority, and this child inherits it.
-async function runStryker({ files, tests }: MutationPlan, world: string): Promise<number | null> {
-  const args = ["run", "stryker.config.ts", "--mutate", files.join(","), "--testFiles", tests.join(",")];
+async function runStryker({ files, tests, mutate }: MutationPlan, world: string): Promise<number | null> {
+  const args = ["run", "stryker.config.ts", "--mutate", (mutate ?? files).join(","), "--testFiles", tests.join(",")];
   const env = inheritedProcessEnv({ [MUTATION_WORLD_ENV]: world });
   const child = spawnFullPriorityChild("stryker", args, { stdio: "inherit", env, detached: true });
   const exit = child.pid === undefined ? await child.wait() : await stopOnSignal(child, child.pid);
@@ -72,6 +72,16 @@ async function runStryker({ files, tests }: MutationPlan, world: string): Promis
     throw exit.error;
   }
   return exit.code;
+}
+
+// The source line a survivor came from, read once per file from the checkout the run mutated a copy of.
+function sourceLineReader(root: string): (file: string, line: number) => string {
+  const cache = new Map<string, readonly string[]>();
+  return (file, line) => {
+    const lines = cache.get(file) ?? readFileSync(join(root, file), "utf8").split("\n");
+    cache.set(file, lines);
+    return lines[line - 1] ?? "";
+  };
 }
 
 function summarize(root: string, files: readonly string[]): MutationOutcome {
@@ -82,6 +92,9 @@ function summarize(root: string, files: readonly string[]): MutationOutcome {
     for (const { reason, count } of aridCensus(reportPath).byReason) {
       print(`ignored ${String(count)}: ${reason}`);
     }
+  }
+  if (counts.Survived + counts.NoCoverage + counts.Timeout > 0) {
+    print(survivorLines(readStrykerSurvivors(reportPath), sourceLineReader(root)).join("\n"));
   }
   if (counts.Survived + counts.NoCoverage > 0) {
     print(SURVIVOR_NOTE);

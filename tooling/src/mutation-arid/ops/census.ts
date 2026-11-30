@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
-import type { AridCensus, AridReason, MutantStatus, ReportMutant } from "../contract/types.ts";
+import type { AridCensus, AridReason, MutantStatus, ReportMutant, ReportSurvivor } from "../contract/types.ts";
 import { MUTANT_STATUSES } from "../contract/types.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm test:mutation <file...>");
@@ -17,6 +17,41 @@ const StrykerReportSchema = z.object({
     z.object({ mutants: z.array(z.object({ status: z.enum(MUTANT_STATUSES), statusReason: z.string().optional(), testsCompleted: z.number().optional() })) }),
   ),
 });
+
+const SURVIVED_STATUSES: readonly MutantStatus[] = ["Survived", "NoCoverage", "Timeout"];
+
+const SurvivorReportSchema = z.object({
+  files: z.record(
+    z.string(),
+    z.object({
+      mutants: z.array(
+        z.object({
+          status: z.enum(MUTANT_STATUSES),
+          mutatorName: z.string(),
+          replacement: z.string().optional(),
+          location: z.object({ start: z.object({ line: z.number(), column: z.number() }) }),
+        }),
+      ),
+    }),
+  ),
+});
+
+/** The mutants no test killed, by file and place. Throws on a payload that is not a Stryker report. */
+export function readStrykerSurvivors(reportPath: string): readonly ReportSurvivor[] {
+  const { files } = SurvivorReportSchema.parse(JSON.parse(readFileSync(reportPath, "utf8")));
+  return Object.entries(files).flatMap(([file, { mutants }]) =>
+    mutants
+      .filter(({ status }) => SURVIVED_STATUSES.includes(status))
+      .map(({ status, mutatorName, replacement, location }) => ({
+        file,
+        status,
+        line: location.start.line,
+        column: location.start.column,
+        mutator: mutatorName,
+        replacement: replacement ?? "",
+      })),
+  );
+}
 
 /** Every mutant in a report. Throws on anything else, so a bad payload is a tool error and never an empty result. */
 export function readStrykerMutants(reportPath: string): readonly ReportMutant[] {
