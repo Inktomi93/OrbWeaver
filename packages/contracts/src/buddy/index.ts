@@ -627,23 +627,18 @@ export const BUDDY_OWN_SHEET_POSES = {
   "sitting-right": "waiting",
 } as const satisfies Record<BuddyPose, BuddyOwnSheetRow>;
 
-interface PetCreature {
-  /** The colour variants a hatch picks between. A creature that is its own animal has none, and a pet of it names none. */
-  readonly variants?: readonly [string, ...string[]];
-}
-
 /** Reaction lines a pet pack adds to the host pools for the events it names, said in its creatures' manner. */
 export type BuddyPackLines = Readonly<Partial<Record<BuddyEvent, readonly string[]>>>;
 
 interface PetPack {
   /** The SPDX id of the license the pack ships under; only a license that allows redistribution is bundled. */
   readonly license: "CC0-1.0";
-  readonly creatures: Readonly<Record<string, PetCreature>>;
+  readonly creatures: Readonly<Record<string, unknown>>;
   readonly lines?: BuddyPackLines;
 }
 
 /** One animal of the Cozy Pixel Animals pack: its sheet, bound to the pose table, plus what a picker shows. */
-interface CozyCreature extends PetCreature {
+interface CozyCreature {
   readonly name: string;
   /** One of the pack's `categories`. */
   readonly category: string;
@@ -730,17 +725,9 @@ export const BUDDY_PET_DESCRIPTION_MAX = 500;
 /** Every pet pack a buddy row may name: the bundled packs and a made-your-own sheet. */
 export const BUDDY_PET_PACK_IDS = [...BUNDLED_PACK_IDS, BUDDY_OWN_PET_PACK] as const;
 
-const bundledPetSchema = z.strictObject({ pack: z.enum(BUNDLED_PACK_IDS), creature: z.string(), variant: z.string().optional() }).refine(
-  (pet) => {
-    const creatures: Readonly<Record<string, PetCreature>> = BUDDY_PET_PACKS[pet.pack].creatures;
-    const creature = Object.hasOwn(creatures, pet.creature) ? creatures[pet.creature] : undefined;
-    if (creature === undefined) {
-      return false;
-    }
-    return creature.variants === undefined ? pet.variant === undefined : pet.variant !== undefined && creature.variants.includes(pet.variant);
-  },
-  { error: "the pack holds no such creature and variant" },
-);
+const bundledPetSchema = z
+  .strictObject({ pack: z.enum(BUNDLED_PACK_IDS), creature: z.string() })
+  .refine((pet) => Object.hasOwn(BUDDY_PET_PACKS[pet.pack].creatures, pet.creature), { error: "the pack holds no such creature" });
 
 /** A pet drawn on the user's own image model: the sheet is an asset the user owns. */
 const buddyOwnPetSchema = z.strictObject({ pack: z.literal(BUDDY_OWN_PET_PACK), sheetAssetId: typeIdSchema(ID_PREFIX.asset) });
@@ -754,8 +741,7 @@ export const BUDDY_DRAWN_PETS_MAX = 24;
 export const buddyDrawnPetSchema = buddyOwnPetSchema.extend({ number: z.int().positive() });
 export type BuddyDrawnPet = z.infer<typeof buddyDrawnPetSchema>;
 
-/** The pet a hatch picks: a bundled pack's creature (and its variant, where the creature has them), or a made-your-own
- *  sheet the caller owns. */
+/** The pet a hatch picks: a bundled pack's creature, or a made-your-own sheet the caller owns. */
 export const buddyPetSchema = z.union([bundledPetSchema, buddyOwnPetSchema]);
 export type BuddyPet = z.infer<typeof buddyPetSchema>;
 

@@ -71,12 +71,10 @@ export const buddies = sqliteTable(
      *  for the canned soul. It shapes only how the buddy talks. */
     personality: nulFreeText("personality"),
     temperament: text("temperament", { enum: BUDDY_TEMPERAMENTS }).notNull(),
-    /** The hatch's pet: a bundled pack's creature and variant (checked against the pack registry at the hatch), or
+    /** The hatch's pet: a bundled pack's creature (checked against the pack registry at the hatch), or
      *  `own` with the caller's own sheet. */
     petPack: text("pet_pack", { enum: BUDDY_PET_PACK_IDS }).notNull(),
     petCreature: nulFreeText("pet_creature"),
-    /** The creature's colour variant, or `null` for a creature that has none and for a made-your-own sheet. */
-    petVariant: nulFreeText("pet_variant"),
     /** A made-your-own sheet. An asset delete nulls it, and the pet then shows the default. */
     petSheetAssetId: nulFreeText("pet_sheet_asset_id")
       .$type<AssetId>()
@@ -100,11 +98,8 @@ export const buddies = sqliteTable(
     check("buddies_temperament_check", sql.raw(`temperament in (${TEMPERAMENT_CHECK_LIST})`)),
     check("buddies_mood_check", sql.raw(`mood in (${MOOD_CHECK_LIST})`)),
     check("buddies_pet_pack_check", sql.raw(`pet_pack in (${PET_PACK_CHECK_LIST})`)),
-    // A bundled pet names its creature, and a variant only when the creature has one; a made-your-own one names neither.
-    check(
-      "buddies_pet_shape_check",
-      sql`(${t.petPack} = ${sql.raw(`'${BUDDY_OWN_PET_PACK}'`)}) = (${t.petCreature} is null) and (${t.petCreature} is not null or ${t.petVariant} is null)`,
-    ),
+    // A bundled pet names its creature; a made-your-own one names none.
+    check("buddies_pet_shape_check", sql`(${t.petPack} = ${sql.raw(`'${BUDDY_OWN_PET_PACK}'`)}) = (${t.petCreature} is null)`),
     index("buddies_pet_sheet_asset_idx").on(t.petSheetAssetId),
     check("buddies_name_check", sql.raw(`length(name) <= ${String(BUDDY_NAME_MAX)}`)),
     check("buddies_stats_check", sql.raw(STATS_CHECK)),

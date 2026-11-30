@@ -1,5 +1,5 @@
-// The hatch form admits a pet only when its pack holds the creature, and a variant only where the creature has variants:
-// every Cozy Pixel Animals animal hatches with no variant, and the default pet is a real animal of the default pack.
+// The hatch form admits a pet only when its pack holds the creature: every Cozy Pixel Animals animal hatches, and the
+// default pet is a real animal of the default pack.
 // @subject packages/contracts/src/buddy/index.ts
 
 import { BUDDY_PET_DEFAULT, BUDDY_PET_PACK_IDS, BUDDY_PET_PACKS, buddyHatchFormSchema } from "@orb/contracts/buddy";
@@ -13,11 +13,10 @@ const COZY = "cozy-pixel-animals";
 const connectionId = createSeededIds().typeId(ID_PREFIX.userConnection);
 const hatches = (pet: unknown): boolean => buddyHatchFormSchema.safeParse({ connectionId, grants: [], pet }).success;
 
-test("every animal of the default pack hatches with no variant, and a variant on one is refused", () => {
+test("every animal of the default pack hatches", () => {
   const ids = Object.keys(BUDDY_PET_PACKS[COZY].creatures);
   expect(ids).toHaveLength(200);
   expect(ids.filter((creature) => !hatches({ pack: COZY, creature }))).toEqual([]);
-  expect(hatches({ pack: COZY, creature: "fox", variant: "ember" })).toBe(false);
 });
 
 test("a creature the pack lacks is refused, including a name the creature table inherits", () => {

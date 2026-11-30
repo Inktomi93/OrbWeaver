@@ -54,19 +54,16 @@ function petOf(row: typeof buddies.$inferSelect): BuddyPet | null {
   if (row.petPack === BUDDY_OWN_PET_PACK) {
     return row.petSheetAssetId === null ? null : { pack: BUDDY_OWN_PET_PACK, sheetAssetId: row.petSheetAssetId };
   }
-  // A bundled pet always names its creature; only a creature with colour variants names one (every Cozy animal has none).
-  if (row.petCreature === null) {
-    return null;
-  }
-  return row.petVariant === null ? { pack: row.petPack, creature: row.petCreature } : { pack: row.petPack, creature: row.petCreature, variant: row.petVariant };
+  // A bundled pet always names its creature.
+  return row.petCreature === null ? null : { pack: row.petPack, creature: row.petCreature };
 }
 
-// The pet's columns: a pack creature and its variant, or the user's own sheet. Every column is stated, so a re-dress
-// clears what the last pet set (an absent variant writes null, never skips the column).
-function petColumnsOf(pet: BuddyPet): Pick<typeof buddies.$inferInsert, "petPack" | "petCreature" | "petVariant" | "petSheetAssetId"> {
+// The pet's columns: a pack creature, or the user's own sheet. Every column is stated, so a re-dress clears what the last
+// pet set.
+function petColumnsOf(pet: BuddyPet): Pick<typeof buddies.$inferInsert, "petPack" | "petCreature" | "petSheetAssetId"> {
   return pet.pack === BUDDY_OWN_PET_PACK
-    ? { petPack: pet.pack, petCreature: null, petVariant: null, petSheetAssetId: pet.sheetAssetId satisfies AssetId }
-    : { petPack: pet.pack, petCreature: pet.creature, petVariant: pet.variant ?? null, petSheetAssetId: null };
+    ? { petPack: pet.pack, petCreature: null, petSheetAssetId: pet.sheetAssetId satisfies AssetId }
+    : { petPack: pet.pack, petCreature: pet.creature, petSheetAssetId: null };
 }
 
 /** Write the companion the first hatch chose; a later hatch keeps the one it finds. */
