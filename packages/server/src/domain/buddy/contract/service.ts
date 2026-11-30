@@ -5,6 +5,7 @@
 import type { CheckRuleCondition } from "@orb/contracts/automation";
 import type {
   BuddyCompanionView,
+  BuddyEvent,
   BuddyExample,
   BuddyGreeting,
   BuddyIdleMinutes,
@@ -118,6 +119,8 @@ export interface BuddyContext {
   readonly superviseDetached: (name: string, attrs: SpanAttrs, operation: () => Promise<void>) => void;
   /** The user's idle timer, `buddy.idleMinutes`. */
   readonly readIdleMinutes: (userId: UserId) => Promise<BuddyIdleMinutes>;
+  /** Whether the user lets the familiar say reaction lines, `buddy.reactions`. */
+  readonly readReactionsOn: (userId: UserId) => Promise<boolean>;
   /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
   readonly releaseBuddyRole: ReleaseBuddyRoleOp;
   /** The workloads domain's purge of one owner's rows of one kind: a deleted buddy's builds go with it (D362). */
@@ -254,6 +257,28 @@ export interface BuddyChatReply {
 
 /** What a build asks of the buddy's memory, wired at the composition root: the facts its companion block recalls, and
  *  the extraction timer its end arms. */
+/** One host event and the host record it came from. The same event and record are the same event, which reacts once. */
+export interface HostEvent {
+  readonly event: BuddyEvent;
+  /** The host record's key: a workload, memory or snapshot id, or a send's instant. */
+  readonly record: string;
+  /** Host facts that tell this event apart for the familiar's model, such as the session's name. Never model text. */
+  readonly detail?: string;
+}
+
+/** The familiar's own connection, for the events whose line its model writes. Without it the pool line stays. */
+export interface ReactionModel {
+  readonly resolved: Resolved<typeof BUDDY_TASK>;
+  readonly signal: AbortSignal;
+}
+
+/** Apply a host event to a familiar and say its reaction line when one is due; the verbs that raise events receive it. */
+export type RecordHostEvent = (
+  owner: { readonly ownerUserId: UserId; readonly agentUserId: UserId },
+  hostEvent: HostEvent,
+  model?: ReactionModel,
+) => Promise<void>;
+
 export interface BuddyBuildMemory {
   readonly recall: (ownerUserId: UserId, size: number) => Promise<readonly { readonly text: string }[]>;
   readonly scheduleExtraction: (owner: { readonly ownerUserId: UserId; readonly agentUserId: UserId }, sessionId: BuddyBranchId) => void;

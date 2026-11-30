@@ -34,6 +34,25 @@ export const BUDDY_CATALOG = {
       },
     },
   },
+  reactions: {
+    label: "Reactions",
+    keywords: ["buddy", "familiar", "reactions", "lines", "bubble", "quiet", "mute"],
+    teach: {
+      summary: "What your familiar says when something happens, like a build finishing or a treat. Its last lines stay in the Den.",
+      affects: ["the line in your familiar's speech bubble and its line history"],
+    },
+    settings: {
+      "reactions-on": {
+        label: "Say something when things happen",
+        key: "buddy.reactions",
+        keywords: ["familiar", "reactions", "lines", "bubble", "quiet", "mute"],
+        teach: {
+          summary: "Whether your familiar says a short line when something happens. Off keeps it quiet; its mood and growth still follow what you do together.",
+          affects: ["only what your familiar says, never what it can do", "a line its own model writes when a build ends, which its connection charges"],
+        },
+      },
+    },
+  },
   sleep: {
     label: "Sleep",
     keywords: ["buddy", "sleep", "idle", "inactive", "wake"],

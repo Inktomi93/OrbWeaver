@@ -1,9 +1,10 @@
 // The buddy's corner of the Den, drawn as a cozy pixel game screen: the pet in its room with the husk of its cocoon and a
-// mood emote, a dialogue box with its portrait, name plate and line, and a stat panel with its build state, bond, stats
-// and the session's context. It shows with or without a session; the session parts wait for one. On a phone it is one
-// strip, the name, bond and personality beside the narrow perch, and the stats move to the settings view. All of it is
-// the companion as the server works it out (`buddy.companion`); the room reads no prose. Every picture is decoration
-// beside text that says the same thing, except the pet itself, which is named.
+// mood emote, a dialogue box with its portrait, name plate and line (its newest reaction, else its mood's line), its line
+// history, and a stat panel with its build state, bond, stats and the session's context. It shows with or without a
+// session; the session parts wait for one. On a phone it is one strip, the name, bond and personality beside the narrow
+// perch, and the stats move to the settings view. All of it is the companion as the server works it out
+// (`buddy.companion`); the room reads no prose. Every picture is decoration beside text that says the same thing, except
+// the pet itself, which is named.
 
 import type { BuddyPose } from "@orb/contracts/buddy";
 import { BUDDY_STATS } from "@orb/contracts/buddy";
@@ -55,6 +56,7 @@ import { denPetLook } from "../lib/den-pet.ts";
 import { denRoomFor } from "../lib/den-rooms.ts";
 import { DenChangePet } from "./den-change-pet.tsx";
 import { DenCocoon } from "./den-cocoon.tsx";
+import { DenReactions } from "./den-reactions.tsx";
 import { DenRoom } from "./den-room.tsx";
 import { DenSleep } from "./den-sleep.tsx";
 
@@ -172,7 +174,9 @@ export function DenPerch({ session, greeting }: DenPerchProps): ReactElement {
   const look = denPetLook(companion.pet, useOwnSheetPack(ownSheetAssetId(companion.pet)));
   const name = companion.name ?? DEN_DEFAULT_PET_NAME;
   const bond = denBondProgress(companion.bond);
-  const line = greeting === "" ? DEN_MOOD_LINES[mood] : greeting;
+  // The welcome back speaks first, then the familiar's newest reaction while it is awake, then its mood's own line.
+  const reaction = companion.asleep ? null : companion.reaction;
+  const line = greeting === "" ? (reaction?.line ?? DEN_MOOD_LINES[mood]) : greeting;
   const room = (
     <DenRoom
       room={denRoomFor(settings.config.buddy.denRoom, companion.stats)}
@@ -240,6 +244,7 @@ export function DenPerch({ session, greeting }: DenPerchProps): ReactElement {
         <Text>{line}</Text>
         {care}
         {session === null ? null : <SessionContext sessionId={session.sessionId} />}
+        <DenReactions />
         <DenChangePet pet={companion.pet} />
         <DenSleep />
       </Stack>
@@ -277,6 +282,7 @@ export function DenPerch({ session, greeting }: DenPerchProps): ReactElement {
         </Stack>
       </Card>
 
+      <DenReactions />
       <DenChangePet pet={companion.pet} />
       <DenSleep />
     </Stack>

@@ -411,6 +411,16 @@ export const DEN_MOOD_LINE = {
   anxious: "We're close to the workspace limit.",
   asleep: "Zzz. Send me a message to wake me up.",
 } as const;
+// The reaction history: what the familiar said about what happened, newest first.
+export const REACTIONS_ON_DESCRIPTION = "A short line when a build ends, a treat lands or you keep a memory. Its mood still moves when this is off.";
+export const REACTIONS_LIST_NAME = "What your familiar said";
+export const REACTIONS_EMPTY_TITLE = "Nothing said yet";
+export const REACTIONS_EMPTY_DESCRIPTION = "Your familiar says a line when something happens, and its last lines stay here.";
+
+/** The history's toggle, with the count of kept lines. */
+export function reactionsHistoryLabel(count: number): string {
+  return `Earlier lines (${String(count)})`;
+}
 export const DEN_BOND_LABEL = "Bond";
 export const DEN_BOND_TIER_WORDS = { stranger: "Stranger", acquaintance: "Acquaintance", friend: "Friend", bestie: "Bestie" } as const;
 export const DEN_STATS_NAME = "Stats";

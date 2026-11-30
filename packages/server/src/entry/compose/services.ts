@@ -1505,6 +1505,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     listGeneratedByPrompt: imagery.listGeneratedByPrompt,
     ownsImageAsset,
     readIdleMinutes: async (userId) => (await settings.loadUserSettings(userId)).buddy.idleMinutes,
+    readReactionsOn: async (userId) => (await settings.loadUserSettings(userId)).buddy.reactions,
     releaseBuddyRole: (ownerUserId) => connection.releaseBuddyRole(ownerUserId),
     judgeBuddyModel: (principal, connectionId) => connection.judgeBuddyModel(principal, connectionId),
     listOwnConnectionIds: async (principal) => (await connection.list({ principal })).map((row) => row.id),

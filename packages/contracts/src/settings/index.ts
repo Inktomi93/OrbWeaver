@@ -652,7 +652,8 @@ export const BUDDY_DEN_ROOM_AUTO = "auto";
 
 // The buddy's per-user settings. `idleMinutes` is the user's sleep timer, or "never" to leave only the admin's ceiling.
 // `hatchPrompt` counts the user's "Not now" answers to the hatch prompt, or is "never" once they silence it (D362).
-// `denRoom` is the room the user picked for the Den, or "auto" to follow the familiar's strongest stat.
+// `denRoom` is the room the user picked for the Den, or "auto" to follow the familiar's strongest stat. `reactions` off
+// stops the familiar's reaction lines; mood and growth still move.
 const buddySettingsSchema = z
   .object({
     denRoom: z
@@ -667,6 +668,7 @@ const buddySettingsSchema = z
       .union([z.int().min(0).max(BUDDY_HATCH_PROMPT_ASKS_MAX), z.literal(BUDDY_HATCH_PROMPT_NEVER)])
       .catch(0)
       .default(0),
+    reactions: z.boolean().catch(true).default(true),
   })
   .strip()
   .prefault({});

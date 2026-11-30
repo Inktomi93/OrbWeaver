@@ -141,6 +141,7 @@ export const DEN_PROCEDURES = [
   "buddy.discardProposals",
   "buddy.transcript",
   "buddy.grants",
+  "buddy.setGrants",
   "buddy.listMemories",
   "buddy.context",
   "buddy.budget",

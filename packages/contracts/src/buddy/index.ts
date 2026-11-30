@@ -29,7 +29,7 @@ import type { BuddyBranchId, BuddyMemoryId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { SpritePack } from "@orb/kit/sprite-atlas";
 import { defineSpritePack, parseSpriteAtlas } from "@orb/kit/sprite-atlas";
-import { MS_PER_MINUTE } from "@orb/kit/time";
+import { MS_PER_MINUTE, MS_PER_SECOND } from "@orb/kit/time";
 import { z } from "zod";
 import type { ChatTriggerType, DomainTriggerType } from "../automation/index.ts";
 import { automationRuleEditableSchema, CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES } from "../automation/index.ts";
@@ -587,10 +587,14 @@ interface PetCreature {
   readonly variants?: readonly [string, ...string[]];
 }
 
+/** Reaction lines a pet pack adds to the host pools for the events it names, said in its creatures' manner. */
+export type BuddyPackLines = Readonly<Partial<Record<BuddyEvent, readonly string[]>>>;
+
 interface PetPack {
   /** The SPDX id of the license the pack ships under; only a license that allows redistribution is bundled. */
   readonly license: "CC0-1.0";
   readonly creatures: Readonly<Record<string, PetCreature>>;
+  readonly lines?: BuddyPackLines;
 }
 
 /** One animal of the Cozy Pixel Animals pack: its sheet, bound to the pose table, plus what a picker shows. */
@@ -647,6 +651,13 @@ const COZY_PACK: CozyPack = {
   license: "CC0-1.0",
   categories: cozyPackData.categories,
   creatures: Object.fromEntries(cozyPackData.animals.map((animal) => [animal.id, cozyCreature(animal)])),
+  lines: {
+    talk: ["*perks up its ears* I'm listening.", "*settles in closer* Go on.", "*tilts its head* Tell me more."],
+    fed: ["*munches happily* Mmf. Thank you.", "*licks its paws clean* That hit the spot.", "*does a happy little hop* More of that, please."],
+    landed: ["*does a proud little lap of the Den*", "*wiggles all over* We did it!"],
+    failed: ["*flattens its ears* Ugh, that one bit back.", "*paws at the broken bit* Let's sniff out what went wrong."],
+    "plugin-approved": ["*spins in a happy circle* It's in!", "*bounces on the spot* It's really installed!"],
+  },
 };
 
 /** The Pulsar pack's creatures carry no sheet or atlas here, so their pose tables name animations, not bound rows. */
@@ -746,6 +757,15 @@ export const BUDDY_PET_DEFAULT = { pack: "cozy-pixel-animals", creature: "fox" }
 /** A bundled pack's id: every pet pack but a made-your-own sheet. */
 export type BuddyBundledPackId = BundledPackId;
 
+/** The reaction lines the pet's pack adds; a made-your-own sheet's pack adds none. */
+export function buddyPackLines(pet: BuddyPet): BuddyPackLines {
+  if (pet.pack === BUDDY_OWN_PET_PACK) {
+    return {};
+  }
+  const pack: PetPack = BUDDY_PET_PACKS[pet.pack];
+  return pack.lines ?? {};
+}
+
 // The default pet's creature, resolved once: the generated pack data must hold it, as it must hold every atlas.
 const DEFAULT_CREATURE = Object.hasOwn(COZY_PACK.creatures, BUDDY_PET_DEFAULT.creature) ? COZY_PACK.creatures[BUDDY_PET_DEFAULT.creature] : undefined;
 if (DEFAULT_CREATURE === undefined) {
@@ -804,7 +824,7 @@ export const BUDDY_TEMPERAMENT_STATS = {
 
 // The host events the companion grows by. Each comes from the host's own records (a send, a build's end, an install),
 // never from model text.
-const BUDDY_EVENTS = ["talk", "fed", "build-started", "landed", "failed", "limit-warning", "capped", "plugin-approved", "memory-kept"] as const;
+export const BUDDY_EVENTS = ["talk", "fed", "build-started", "landed", "failed", "limit-warning", "capped", "plugin-approved", "memory-kept"] as const;
 export type BuddyEvent = (typeof BUDDY_EVENTS)[number];
 
 /** What each host event does: the mood it sets, the stat it grows by one (or none) and the bond experience it adds. */
@@ -819,6 +839,37 @@ export const BUDDY_EVENT_DEFS = {
   "plugin-approved": { mood: "excited", stat: "lore", xp: 10 },
   "memory-kept": { mood: "content", stat: "warmth", xp: 3 },
 } as const satisfies Record<BuddyEvent, { readonly mood: BuddyMood; readonly stat: BuddyStat | null; readonly xp: number }>;
+
+/** Where a reaction line came from: a host pool, or the buddy's own model writing in its voice. */
+export const BUDDY_REACTION_SOURCES = ["pool", "model"] as const;
+export type BuddyReactionSource = (typeof BUDDY_REACTION_SOURCES)[number];
+
+/** The longest reaction line the Den shows: one short sentence for the bubble. */
+export const BUDDY_REACTION_LINE_MAX = 160;
+
+/** How many reactions the buddy keeps; the oldest beyond this go. */
+export const BUDDY_REACTION_HISTORY_MAX = 30;
+/** The structured format a familiar's own model answers a reaction on: the forced tool's name, where the wire forces one. */
+export const BUDDY_REACTION_FORMAT_NAME = "buddy_reaction";
+
+const REACTION_COOLDOWN_SECONDS = 90;
+/** One reaction per user per this long, so a burst of events does not chatter. A failure skips it. */
+export const BUDDY_REACTION_COOLDOWN_MS = REACTION_COOLDOWN_SECONDS * MS_PER_SECOND;
+
+/** One line the buddy said about a host event. The line is host data or cleaned model output, never an instruction. */
+export interface BuddyReactionView {
+  readonly event: BuddyEvent;
+  readonly line: string;
+  readonly source: BuddyReactionSource;
+  readonly at: number;
+}
+
+const reactionViewSchema = z.strictObject({
+  event: z.enum(BUDDY_EVENTS),
+  line: z.string(),
+  source: z.enum(BUDDY_REACTION_SOURCES),
+  at: z.int(),
+}) satisfies z.ZodType<BuddyReactionView>;
 
 /** How a build ended, as the companion remembers it: the loop's own ends, a thrown build and a cancel.
  *  `provider-failed` is the model provider failing the build (unreachable, overloaded, refusing the connection's
@@ -872,6 +923,10 @@ export interface BuddyCompanionView {
   readonly memoryOn: boolean;
   /** The build waiting at its limit, or `null`. */
   readonly stopped: BuddyLimitStop | null;
+  /** The newest reaction while the mood it came with still shows, else `null`: the line the Den's bubble says. */
+  readonly reaction: BuddyReactionView | null;
+  /** The kept reactions, newest first. */
+  readonly reactions: readonly BuddyReactionView[];
 }
 
 const statsSchema = z.strictObject({
@@ -895,6 +950,8 @@ export const buddyCompanionViewSchema = z.strictObject({
   bond: z.strictObject({ xp: z.int(), tier: z.enum(BUDDY_BOND_TIERS), nextTierXp: z.int().nullable() }),
   memoryOn: z.boolean(),
   stopped: limitStopSchema.nullable(),
+  reaction: reactionViewSchema.nullable(),
+  reactions: z.array(reactionViewSchema).readonly(),
 }) satisfies z.ZodType<BuddyCompanionView>;
 
 /** What happened while the user was away: the builds that ended since their last visit and the proposals waiting. */
