@@ -3,7 +3,7 @@
 // image's provenance row.
 
 import type { Principal } from "@orb/contracts/identity";
-import type { GeneratedPictureImage, ImageryWarning, PromptTemplateMode } from "@orb/contracts/imagery";
+import type { GeneratedPictureImage, ImageryPurpose, ImageryWarning, PromptTemplateMode } from "@orb/contracts/imagery";
 import type { AssetId, CharacterId, ChatId } from "@orb/kit/ids";
 
 /** One reuse-candidate row the B2 hit path rebuilds a picture from (doc 03 §4.4) — the persistence lookup's
@@ -25,6 +25,7 @@ export interface GenerationProvenanceInput {
   readonly prompt: string;
   readonly negativePrompt: string | null;
   readonly edited: boolean;
+  readonly purpose: ImageryPurpose | null;
   /** The cascade depth of the caller's write, carried on the `asset.created` of every stored image. */
   readonly automationDepth: number;
 }

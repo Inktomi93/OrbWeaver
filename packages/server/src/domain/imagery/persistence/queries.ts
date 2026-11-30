@@ -4,7 +4,7 @@
 // Ownership is NOT a column on this table (D20) — it DERIVES via `asset_id → assets.ownerId`; the reuse
 // lookup + the provenance read both JOIN `assets` and gate on `ownerId` (no cross-owner leak, no ownerId dup).
 
-import type { PromptTemplateMode } from "@orb/contracts/imagery";
+import type { ImageryPurpose, PromptTemplateMode } from "@orb/contracts/imagery";
 import type { GenerationUsage, ProviderId } from "@orb/contracts/inference";
 import { costDetailsSchema, responseCacheSchema, tokenDetailsSchema } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
@@ -30,6 +30,7 @@ interface InsertGenerationInput {
   readonly costUsd: number | null;
   readonly usage: GenerationUsage;
   readonly edited: boolean;
+  readonly purpose: ImageryPurpose | null;
   readonly createdAt: number;
   readonly genTimeMs: number;
 }
@@ -66,6 +67,7 @@ export function insertGenerationStatement(db: Db, input: InsertGenerationInput):
     importHash: null,
     importSource: null,
     genTimeMs: input.genTimeMs,
+    purpose: input.purpose,
   });
 }
 
@@ -112,6 +114,17 @@ export async function findReusableGeneration(db: Db, input: ReuseLookupInput): P
   return rows
     .filter((row) => (newest.callId === null ? row.callId === null && row.createdAt === newest.createdAt : row.callId === newest.callId))
     .map((row) => ({ assetId: row.assetId }));
+}
+
+/** The owner's generated images made for `purpose`, newest first. Owner-scoped through the `assets` join. */
+export async function listGeneratedByPurpose(db: Db, ownerId: UserId, purpose: ImageryPurpose): Promise<readonly AssetId[]> {
+  const rows = await db
+    .select({ assetId: imageryGenerations.assetId })
+    .from(imageryGenerations)
+    .innerJoin(assets, eq(assets.id, imageryGenerations.assetId))
+    .where(and(eq(assets.ownerId, ownerId), eq(imageryGenerations.purpose, purpose)))
+    .orderBy(desc(imageryGenerations.createdAt), desc(imageryGenerations.id));
+  return rows.map((row) => row.assetId);
 }
 
 /** Read one generated image's provenance by asset, owner-scoped through the `assets` join (doc 04 §3).

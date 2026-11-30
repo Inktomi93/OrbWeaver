@@ -1,7 +1,7 @@
 // @subject packages/client/src/features/plugin/components/plugin-row.tsx
 // The "Show in chat" switch sits on the settings track beside its label, not at the card's trailing edge.
 
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { makePluginRow } from "@orb/testkit/node/helpers";
@@ -17,7 +17,7 @@ test("the panel switch sits within one track gutter of its label's text", async 
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
   await routeTrpc(page, {
-    ...serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings"]),
+    ...serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings"]),
     "plugin.list": () => [plugin],
     "plugin.listSurfaces": () => [{ pluginId: plugin.id, id: "arcade_flank", anchor: "chat-flank", title: "Arcade", tier: "static" }],
   });
@@ -43,7 +43,7 @@ test("each card's enable and panel switches share one track and are named for th
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
   await routeTrpc(page, {
-    ...serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings"]),
+    ...serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings"]),
     "plugin.list": () => plugins,
     "plugin.listSurfaces": () =>
       plugins.map((plugin) => ({ pluginId: plugin.id, id: `${plugin.slug}_flank`, anchor: "chat-flank" as const, title: "Panel", tier: "static" as const })),
@@ -65,7 +65,7 @@ test("two plugins' panel switches are found by their stable names, and a flip mo
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
   await routeTrpc(page, {
-    ...serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings", "settings.updateUserSettingsSection"]),
+    ...serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings", "settings.updateUserSettingsSection"]),
     "plugin.list": () => [stays, hides],
     "plugin.listSurfaces": () =>
       [stays, hides].map((plugin) => ({
@@ -91,7 +91,7 @@ test("a phone-width plugin card keeps its overflow menu on the name's line", asy
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
   await routeTrpc(page, {
-    ...serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings"]),
+    ...serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings"]),
     "plugin.list": () => [plugin],
     "plugin.listSurfaces": () => [],
   });

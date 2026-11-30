@@ -21,7 +21,7 @@ test("leaving a new room while its picture is generating does not reap it, and l
   }
   const generate = holdServed();
   const rpc = await routeTrpc(page, {
-    ...serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings", "chat.getChat", "chat.reapHusk"]),
+    ...serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings", "chat.getChat", "connection.listBindings", "chat.reapHusk"]),
     ...serveCorpusProcedures(caller, ["chat.generateImage"], () => generate),
   });
   await mount<typeof ImagineReapStory>(STORY, { chatId: room.id, otherChatId: other.id, prompt: PROMPT });

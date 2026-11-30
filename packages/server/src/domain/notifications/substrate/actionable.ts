@@ -42,6 +42,14 @@ const CARRIES_DECISION: Readonly<Record<NotificationType, boolean>> = {
   "deferred-turn-dropped": false,
   "automation-notice": false,
   "plugin-disabled": false,
+  // A buddy proposal, a cap stop and a question do wait on the user, but nothing retracts their rows when the user answers on the
+  // session page, so a standing dot would outlive the answer. They are news that links to the decision.
+  "buddy-proposal-waiting": false,
+  "buddy-build-landed": false,
+  "buddy-build-failed": false,
+  "buddy-cap-reached": false,
+  "buddy-needs-input": false,
+  "buddy-model-unreachable": false,
 };
 
 /** The ids on this page that need the chat domain's answer, deduped. Rows whose decision is self-evident

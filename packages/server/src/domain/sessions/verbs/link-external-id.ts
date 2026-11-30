@@ -6,6 +6,10 @@
 // rule ("external identity → ONE linking site, stable-id only") forbids a second bind-once policy. So the
 // bind-once guard is reused verbatim (`isSubjectMismatch`) and no `externalId` write escapes this domain.
 //
+// THE LINKED SUBJECT IS THE BOX'S PROVIDER'S. The admin names a subject and no token, so the subject is recorded
+// under the provider this box's sign-in verifies (`ctx.subjectIssuer`), the one whose login will present it, and
+// as unverified on a box that verifies none.
+//
 // THE CAPABILITY IS A PAIR, NOT A CALL. The bind is the durable half of a PRIVILEGED admin action,
 // and a privileged write and its audit row commit in ONE `db.batch` or neither does — so
 // this domain hands the caller the UNEXECUTED claim (`linkExternalIdStatement`, the
@@ -26,34 +30,39 @@ import type { UnclaimedLinkOutcome } from "@orb/contracts/session";
 import type { AwaitableStatementToken } from "@orb/db/wiring";
 import { awaitableStatementToken } from "@orb/db/wiring-owner";
 import type { ExternalId, UserId } from "@orb/kit/ids";
+import type { SsoSubject } from "../contract/results.ts";
 import type { SessionsContext, SessionsService } from "../contract/service.ts";
-import { claimExternalIdIfUnbound, selectForProvisionByExternalId, selectForProvisionById } from "../persistence/users.ts";
+import { claimExternalIdIfUnbound, selectForProvisionById, selectIdByExternalId } from "../persistence/users.ts";
 import { isSubjectMismatch } from "../substrate/role-policy.ts";
 
 export function createLinkExternalId(ctx: SessionsContext): Pick<SessionsService, "linkExternalIdStatement" | "settleUnclaimedLink"> {
+  const linkedSubject = (externalId: ExternalId): SsoSubject => ({ externalId, externalIssuer: ctx.subjectIssuer });
+
   const linkExternalIdStatement = (userId: UserId, externalId: ExternalId): AwaitableStatementToken<{ id: UserId }[]> =>
-    awaitableStatementToken(claimExternalIdIfUnbound(ctx.db, userId, externalId));
+    awaitableStatementToken(claimExternalIdIfUnbound(ctx.db, userId, linkedSubject(externalId)));
 
   async function settleUnclaimedLink(userId: UserId, externalId: ExternalId, failure?: unknown): Promise<UnclaimedLinkOutcome> {
+    const subject = linkedSubject(externalId);
     const target = await selectForProvisionById(ctx.db, userId);
     if (target === undefined) {
       return { outcome: "not-found" };
     }
     // Idempotent: the row already carries exactly this subject — a re-link bound nothing and is a no-op
     // success (which is also why it writes no audit row: the audit is a biconditional with the WRITE).
-    if (target.externalId === externalId) {
+    if (target.externalId === subject.externalId && target.externalIssuer === subject.externalIssuer) {
       return { outcome: "already-linked" };
     }
     // BIND-ONCE on the TARGET (the shared `isSubjectMismatch` predicate): a row already bound to a DIFFERENT
     // stable subject is never rebound — that would move `external_id` off the real identity, exactly the
     // takeover the SSO seam refuses.
-    if (isSubjectMismatch(target.externalId, externalId)) {
+    if (isSubjectMismatch(target, subject)) {
       return { outcome: "target-bound" };
     }
-    // The subject lives on ANOTHER row — a duplicate binding, refused by `users_external_id_unique` at the
-    // database (which is what rejected the claim) and reported here with a clean reason.
-    const holder = await selectForProvisionByExternalId(ctx.db, externalId);
-    if (holder !== undefined && holder.id !== userId) {
+    // The subject id lives on ANOTHER row — a duplicate binding, refused by `users_external_id_unique` at the
+    // database (which is what rejected the claim) and reported here with a clean reason. The index keys the id
+    // alone, so the holder is read the same way, whatever issuer it recorded.
+    const holder = await selectIdByExternalId(ctx.db, externalId);
+    if (holder !== undefined && holder !== userId) {
       return { outcome: "subject-taken" };
     }
     if (failure !== undefined) {

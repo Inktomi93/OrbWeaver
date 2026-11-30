@@ -22,7 +22,7 @@
 import type { TokenProvenance } from "@orb/contracts/chat";
 import { TOKEN_PROVENANCES } from "@orb/contracts/chat";
 import type { ImageryImportSource } from "@orb/contracts/imagery";
-import { PROMPT_TEMPLATE_MODES } from "@orb/contracts/imagery";
+import { IMAGERY_PURPOSES, PROMPT_TEMPLATE_MODES } from "@orb/contracts/imagery";
 import type { CostDetails, ProviderId, ResponseCache, TokenDetails } from "@orb/contracts/inference";
 import type { AssetId, CharacterId, ChatId, ImageryCallId, ImageryGenerationId, ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { sql } from "drizzle-orm";
@@ -100,6 +100,9 @@ export const imageryGenerations = sqliteTable(
     // The provider call's measured wall time, shared by every picture of the call like its cost: the stats rebuild
     // counts one timed sample per call id. NULL on rows written before the time was kept.
     genTimeMs: integer("gen_time_ms"),
+    // What the caller made the picture for (`IMAGERY_PURPOSES`), so it finds its own pictures by that tag and not by
+    // the prompt's wording. NULL for a picture made for no named purpose, and for rows written before the column.
+    purpose: text("purpose", { enum: IMAGERY_PURPOSES }),
   },
   (t) => [
     // The Phase-7 reuse lookup key (subject + mode + identity); harmless as a plain index in v1.

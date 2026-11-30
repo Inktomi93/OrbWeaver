@@ -45,6 +45,7 @@ test("a book whose file spelled entry fields wrong names each one in a notice th
   await using root = await createCorpusHarness();
   await routeTrpc(page, {
     "sessions.me": createCorpusReadResponder("sessions.me", corpusViewer.userId, corpus.reads["sessions.me"]),
+    ...serveCorpusProcedures(await root.internalCallerFor(root.ownerId), ["buddy.status"]),
     "settings.getUserSettings": createCorpusReadResponder("settings.getUserSettings", corpusViewer.userId, corpus.reads["settings.getUserSettings"]),
     "settings.listThemes": createCorpusReadResponder("settings.listThemes", corpusViewer.userId, corpus.reads["settings.listThemes"]),
     "settings.getAppSettingsWithOverrides": () => trpcHold<"settings.getAppSettingsWithOverrides">(),

@@ -1,8 +1,8 @@
 // Configuration is bound once per graph; verified identity groups remain per-login inputs.
 import type { UserRole } from "@orb/contracts/identity";
 import { handleKey } from "@orb/kit/handle-key";
-import type { ExternalId, Handle } from "@orb/kit/ids";
-import type { IdentityAccess } from "../contract/results.ts";
+import type { Handle } from "@orb/kit/ids";
+import type { IdentityAccess, ProvisionCandidate } from "../contract/results.ts";
 import type { SessionsRolePolicy, SessionsRolePolicyConfig } from "../contract/role-policy.ts";
 
 const CSV_SEPARATOR = ",";
@@ -74,7 +74,14 @@ export function createSessionsRolePolicy(config: SessionsRolePolicyConfig): Sess
 }
 
 /** Bind-once subject comparison shared by SSO provisioning and the admin link capability. A null subject
- *  claims nothing; forward-header identities may legitimately have none (D258). */
-export function isSubjectMismatch(existingExternalId: ExternalId | null, incomingExternalId: ExternalId | null): boolean {
-  return incomingExternalId !== null && existingExternalId !== null && existingExternalId !== incomingExternalId;
+ *  claims nothing; forward-header identities may legitimately have none (D258). A subject is its id and its issuer,
+ *  so the same id from another provider, or unverified against verified, is a different subject. */
+export function isSubjectMismatch(existing: SubjectFields, incoming: SubjectFields): boolean {
+  return (
+    incoming.externalId !== null &&
+    existing.externalId !== null &&
+    (existing.externalId !== incoming.externalId || existing.externalIssuer !== incoming.externalIssuer)
+  );
 }
+
+type SubjectFields = Pick<ProvisionCandidate, "externalId" | "externalIssuer">;

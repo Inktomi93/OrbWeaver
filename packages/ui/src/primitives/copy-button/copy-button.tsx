@@ -132,7 +132,23 @@ export function CopyButtonRoot({ text, what, copiedHint, autoCopy = false, child
 }
 
 export interface CopyButtonTriggerProps
-  extends Omit<ButtonBaseProps, "aria-label" | "aria-labelledby" | "children" | "loading" | "onClick" | "variant" | "tone" | "ink" | "focal" | "stretch"> {
+  extends Omit<
+    ButtonBaseProps,
+    | "aria-label"
+    | "aria-labelledby"
+    | "children"
+    | "loading"
+    | "onClick"
+    | "variant"
+    | "tone"
+    | "ink"
+    | "focal"
+    | "stretch"
+    | "width"
+    | "grow"
+    | "wrap"
+    | "stacked"
+  > {
   /** Render the glyph alone, for a dense toolbar. The accessible name is the same either way. */
   readonly iconOnly?: boolean;
   /** A copy is a secondary action: the edge, or no edge in a dense toolbar. @defaultValue "outline" */
@@ -143,7 +159,8 @@ export interface CopyButtonTriggerProps
 export function CopyButtonTrigger({ iconOnly = false, variant = "outline", size = "sm", ...rest }: CopyButtonTriggerProps): ReactElement {
   const { what, settled, copy } = useCopyContext("CopyButtonTrigger");
   return (
-    <Button aria-label={copyActionName(what)} {...rest} variant={variant} onClick={copy} size={size} type="button">
+    // A glyph alone is a square at its step, so a coarse pointer's step meets the touch floor on both axes.
+    <Button aria-label={copyActionName(what)} {...rest} variant={variant} onClick={copy} size={size} square={iconOnly} type="button">
       <Icon icon={settled?.outcome === "copied" ? Check : Copy} size="sm" />
       {iconOnly ? null : "Copy"}
     </Button>

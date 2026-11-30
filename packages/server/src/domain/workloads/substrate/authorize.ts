@@ -15,9 +15,10 @@
 import type { IsAdmin, RequireOwner } from "@orb/contracts/admin";
 import type { Principal } from "@orb/contracts/identity";
 import type { StartWorkloadParams, WorkloadKind, WorkloadMode } from "@orb/contracts/workloads";
-import { WORKLOAD_KIND_MODES } from "@orb/contracts/workloads";
+import { WORKLOAD_KIND_MODES, WORKLOAD_KINDS } from "@orb/contracts/workloads";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
+import type { WorkloadContributions } from "../contract/contribution.ts";
 import type { WorkloadServiceContext } from "../contract/service.ts";
 import type { WorkloadReadAccess } from "../contract/workload-row.ts";
 
@@ -78,6 +79,26 @@ export function isVisibleToCaller(isAdmin: IsAdmin, caller: Principal | null, ow
   return ownerId !== null && ownerId === caller.userId;
 }
 
+/** The kinds whose rows only their owner reaches (`WorkloadContribution.ownerPrivate`). */
+export function ownerPrivateKinds(contributions: WorkloadContributions): readonly WorkloadKind[] {
+  return WORKLOAD_KINDS.filter((kind) => contributions[kind].ownerPrivate === true);
+}
+
+/**
+ * {@link isVisibleToCaller} for a workload row, which also keeps every caller but its owner out of an owner-private
+ * kind's row, an admin included. A `null` caller is a trusted system trigger and sees it.
+ */
+export function isRowVisibleToCaller(
+  seams: Pick<WorkloadServiceContext, "isAdmin" | "getContributions">,
+  caller: Principal | null,
+  row: Pick<WorkloadReadAccess, "kind" | "ownerId">,
+): boolean {
+  if (caller !== null && seams.getContributions()[row.kind].ownerPrivate === true) {
+    return row.ownerId === caller.userId;
+  }
+  return isVisibleToCaller(seams.isAdmin, caller, row.ownerId);
+}
+
 /**
  * May `caller` act on a row {@link isVisibleToCaller} already admitted: cancel, retry or estimate a retry of a run, or
  * retune, pause or delete a schedule? A row the box owner owns or funds is the box owner's work, and a delegated admin
@@ -103,10 +124,14 @@ export async function mayActOnRow(
  * who cannot see the row, so the refusal is no oracle for whether a bulk row exists.
  * A deleted owner leaves an audit-only row; cloning must never turn it into system work.
  */
-export function canCloneRow(seams: Pick<WorkloadServiceContext, "isAdmin" | "isOwner">, caller: Principal | null, row: WorkloadReadAccess): boolean {
+export function canCloneRow(
+  seams: Pick<WorkloadServiceContext, "isAdmin" | "isOwner" | "getContributions">,
+  caller: Principal | null,
+  row: WorkloadReadAccess,
+): boolean {
   return (
     !(row.ownerId === null && !row.admissionSystem) &&
-    isVisibleToCaller(seams.isAdmin, caller, row.ownerId) &&
+    isRowVisibleToCaller(seams, caller, row) &&
     (caller === null || row.mode !== "bulk" || seams.isOwner(caller))
   );
 }

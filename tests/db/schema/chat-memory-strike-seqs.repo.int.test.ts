@@ -11,7 +11,7 @@ import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
-import { seedCharacterRow, seedChatRow, seedMessageRow, seedUser } from "@orb/testkit/node/rows";
+import { seedCharacterRow, seedChatRow, seedMessageRow, seedPriorUser } from "@orb/testkit/node/rows";
 import type { SQL } from "drizzle-orm";
 import { eq, sql } from "drizzle-orm";
 
@@ -64,7 +64,7 @@ test("the migration gives each strike its endpoint seqs from what survives, and 
   const db = opened.db;
   await runMigrations(db, previous.path);
   const ids = createIdSource(createSeededIds().next);
-  const owner = await seedUser(db, {}, ids);
+  const owner = await seedPriorUser(db, ids);
   const keeper = await seedCharacterRow(db, { ownerId: owner.id }, ids);
   const room = await seedChatRow(db, {}, ids);
   const line = async (seq: number): Promise<MessageId> => (await seedMessageRow(db, { chatId: room.id, seq }, ids)).id;

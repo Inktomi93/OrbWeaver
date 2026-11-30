@@ -20,7 +20,7 @@ import type { ImageGenerateRequest, ImageryContext, ImageryService, ResolvedGene
 import { runGeneration } from "../persistence/generate-core.ts";
 import { findReusableGeneration } from "../persistence/queries.ts";
 import { identityHashFor } from "../substrate/identity-hash.ts";
-import { defaultSizeFor, SIZE_PRESETS } from "../substrate/size.ts";
+import { assertSizeOffered, defaultSizeFor, SIZE_PRESETS } from "../substrate/size.ts";
 import { composeNegative, ensurePrefix } from "../substrate/templates.ts";
 
 /** Default fan-out when the caller omits `n` (the wire clamps to 1..4). */
@@ -244,6 +244,7 @@ function createGenerate(ctx: ImageryContext, deps: { readonly resolvePrompt: Res
     // Step 3: resolve role + capability (one resolution — the B3 gate + the request build read the same model).
     // It precedes the prompt extraction, so a host with no image connection is refused before any paid call.
     const resolution = await resolveGenerateImageOrThrow(ctx, p, runAs, p.signal);
+    assertSizeOffered(p.size, { model: resolution.connection.model, capability: resolution.capability });
 
     // Step 4: resolve the prompt (user | captioned | extracted).
     const resolved = await orchestratorPrompt(deps.resolvePrompt, p, runAs, p.signal);
@@ -284,6 +285,7 @@ function createGenerate(ctx: ImageryContext, deps: { readonly resolvePrompt: Res
         prompt,
         negativePrompt,
         edited: reference.edit !== undefined,
+        purpose: p.purpose ?? null,
         automationDepth: p.automationDepth,
       },
     );

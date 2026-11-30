@@ -14,7 +14,7 @@ import type { EditImageParams, EditImageSource } from "../contract/params.ts";
 import type { GeneratedPicture } from "../contract/results.ts";
 import type { ImageryContext, ImageryService, ResolvedGenerateImage } from "../contract/service.ts";
 import { runGeneration } from "../persistence/generate-core.ts";
-import { SIZE_PRESETS } from "../substrate/size.ts";
+import { assertSizeOffered, SIZE_PRESETS } from "../substrate/size.ts";
 
 /** Default fan-out when the caller omits `n` (the wire clamps to 1..4). */
 const DEFAULT_IMAGE_COUNT = 1;
@@ -55,6 +55,7 @@ export function createEditImage(ctx: ImageryContext): ImageryService["editImage"
     if (!acceptsImageEdit(resolution.capability)) {
       throw new ImageEditUnsupportedError(`imagery: model "${resolution.connection.model}" cannot edit images (input.imageEdit is not set)`);
     }
+    assertSizeOffered(p.size, { model: resolution.connection.model, capability: resolution.capability });
 
     const outcome = await runGeneration(
       ctx,
@@ -76,6 +77,7 @@ export function createEditImage(ctx: ImageryContext): ImageryService["editImage"
         prompt: p.instruction,
         negativePrompt: null,
         edited: true,
+        purpose: null,
         automationDepth: 0,
       },
     );

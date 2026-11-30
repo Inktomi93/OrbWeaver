@@ -70,6 +70,36 @@ export const useInstallPlugin = createEntityMutation<inferInput<Trpc["plugin"]["
   errorToast: serverReason("Couldn't install that plugin."),
 });
 
+/** The user's approval of a buddy session (D364): installs the reviewed head through the plugin domain's consent verbs.
+ *  A stale pin is the server's own sentence ("review it again"), so the toast forwards it. */
+export const useApproveBuddySession = createEntityMutation<inferInput<Trpc["buddy"]["installSession"]>, inferOutput<Trpc["buddy"]["installSession"]>>({
+  options: (trpc) => trpc.buddy.installSession.mutationOptions(),
+  invalidates: (trpc) => [trpc.plugin.list.queryFilter(), trpc.buddy.listProposals.queryFilter(), trpc.buddy.reviewSession.queryFilter()],
+  errorToast: serverReason("Couldn't install your familiar's plugin."),
+});
+
+/** The user's apply of one proposal item of a buddy session: its kind's own door runs, and the pin names what the card showed, so
+ *  a session the buddy changed since is refused with the server's own sentence. */
+export const useApplyBuddyProposals = createEntityMutation<inferInput<Trpc["buddy"]["applyProposals"]>, inferOutput<Trpc["buddy"]["applyProposals"]>>({
+  options: (trpc) => trpc.buddy.applyProposals.mutationOptions(),
+  invalidates: (trpc) => [
+    trpc.buddy.listProposals.queryFilter(),
+    trpc.buddy.reviewSession.queryFilter(),
+    trpc.settings.pathFilter(),
+    trpc.automation.pathFilter(),
+    trpc.connection.pathFilter(),
+  ],
+  errorToast: serverReason("Couldn't apply your familiar's change."),
+});
+
+/** The user's turning down of one proposal item of a buddy session: the file leaves the session and nothing applies. The pin
+ *  names what the card showed, so a file the buddy changed since is refused with the server's own sentence. */
+export const useDiscardBuddyProposals = createEntityMutation<inferInput<Trpc["buddy"]["discardProposals"]>, inferOutput<Trpc["buddy"]["discardProposals"]>>({
+  options: (trpc) => trpc.buddy.discardProposals.mutationOptions(),
+  invalidates: (trpc) => [trpc.buddy.listProposals.queryFilter(), trpc.buddy.reviewSession.queryFilter()],
+  errorToast: serverReason("Couldn't turn down your familiar's change."),
+});
+
 /** PREVIEW a plugin bundle at a caller-supplied URL (U8, seam 15) — the server fetches it THROUGH the egress
  *  guard and returns its manifest plus exact-byte identity, so the SAME consent/grant screen a file install
  *  shows can be built from a URL the client never fetched itself and bound to the later install. Reconciles

@@ -10,7 +10,7 @@ export type { SessionsContext, SessionsCryptoOps, SessionsService } from "./cont
 export type { DomainOidcStore } from "./persistence/oidc-store.ts";
 export { createOidcStore } from "./persistence/oidc-store.ts";
 // `createListSeedAccountIds` enumerates every account, so it takes `BootDatabaseHandle`, which only boot mints (D335).
-export { createListSeedAccountIds, selectHandleById, selectHandlesByIds } from "./persistence/users.ts";
+export { backfillSubjectIssuers, createListSeedAccountIds, selectHandleById, selectHandlesByIds } from "./persistence/users.ts";
 export { createSessionsService } from "./service.ts";
 export { createSessionsRolePolicy } from "./substrate/role-policy.ts";
 export { createTokenHasher } from "./tokens/tokens.ts";

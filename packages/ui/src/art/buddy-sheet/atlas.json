@@ -1,0 +1,85 @@
+{
+  "contract": "codex-pet-v1",
+  "cell": {
+    "width": 192,
+    "height": 208
+  },
+  "columns": 8,
+  "rows": 9,
+  "width": 1536,
+  "height": 1872,
+  "states": [
+    {
+      "name": "idle",
+      "row": 0,
+      "frames": 6,
+      "durations_ms": [260, 120, 120, 140, 140, 300],
+      "kind": "standard",
+      "vertical_anchor": "baseline"
+    },
+    {
+      "name": "running-right",
+      "row": 1,
+      "frames": 8,
+      "durations_ms": [120, 120, 120, 120, 120, 120, 120, 200],
+      "kind": "standard",
+      "vertical_anchor": "baseline"
+    },
+    {
+      "name": "running-left",
+      "row": 2,
+      "frames": 8,
+      "durations_ms": [120, 120, 120, 120, 120, 120, 120, 200],
+      "kind": "standard",
+      "vertical_anchor": "baseline"
+    },
+    {
+      "name": "waving",
+      "row": 3,
+      "frames": 4,
+      "durations_ms": [150, 150, 150, 260],
+      "kind": "standard",
+      "vertical_anchor": "baseline"
+    },
+    {
+      "name": "jumping",
+      "row": 4,
+      "frames": 5,
+      "durations_ms": [140, 140, 140, 140, 260],
+      "kind": "standard",
+      "vertical_anchor": "source"
+    },
+    {
+      "name": "failed",
+      "row": 5,
+      "frames": 8,
+      "durations_ms": [150, 150, 150, 150, 150, 150, 150, 260],
+      "kind": "standard",
+      "vertical_anchor": "baseline"
+    },
+    {
+      "name": "waiting",
+      "row": 6,
+      "frames": 6,
+      "durations_ms": [160, 160, 160, 160, 160, 280],
+      "kind": "standard",
+      "vertical_anchor": "baseline"
+    },
+    {
+      "name": "running",
+      "row": 7,
+      "frames": 6,
+      "durations_ms": [110, 110, 110, 110, 110, 200],
+      "kind": "standard",
+      "vertical_anchor": "baseline"
+    },
+    {
+      "name": "review",
+      "row": 8,
+      "frames": 6,
+      "durations_ms": [160, 160, 160, 160, 160, 280],
+      "kind": "standard",
+      "vertical_anchor": "baseline"
+    }
+  ]
+}

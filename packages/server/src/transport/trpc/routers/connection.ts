@@ -16,19 +16,13 @@ import {
   bindingActorSchema,
   bindingViewSchema,
   capabilityTargetSchema,
-  connectionApiSchema,
   connectionBindingSchema,
-  connectionExtrasSchema,
+  connectionFieldsSchema,
   connectionRefSchema,
-  connectionTransportSchema,
   connectionViewSchema,
-  declaredCapabilitySchema,
   embedSpaceChangePreviewSchema,
   listBindingsInputSchema,
-  modelCheckSchema,
-  modelIdSchema,
   modelListingSchema,
-  promptCacheSettingsSchema,
   providerAvailabilitySchema,
   providerGenerationIdSchema,
   providerIdSchema,
@@ -46,25 +40,6 @@ import { catalogRefreshOutcomeSchema, connectionCapabilityViewSchema } from "#do
 import { adminProcedure, authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const connectionId = connectionRefSchema.shape.connectionId;
-/** A label is a short user-facing name (the pane auto-mints `<provider> · <model>`). */
-const LABEL_MAX_CHARS = 120;
-
-/** The writable fields of a row (`ConnectionFields` at the domain) — `create` takes them whole, `update` a
- *  FIELD-WISE patch (ground5 M6: never a GET→whole-blob PUT). */
-const connectionFields = z.strictObject({
-  label: z.string().min(1).max(LABEL_MAX_CHARS).optional(),
-  providerId: providerIdSchema,
-  credentialId: typeIdSchema(ID_PREFIX.userCredential).nullable(),
-  baseUrl: z.string().min(1).nullable(),
-  model: modelIdSchema,
-  api: connectionApiSchema.optional(),
-  declared: declaredCapabilitySchema.nullable().optional(),
-  extras: connectionExtrasSchema.nullable().optional(),
-  transport: connectionTransportSchema.nullable().optional(),
-  modelCheck: modelCheckSchema.optional(),
-  allowBackground: z.boolean().optional(),
-  promptCache: promptCacheSettingsSchema.nullable().optional(),
-});
 
 export const connectionRouter = t.router({
   // ── the user's rows
@@ -76,12 +51,12 @@ export const connectionRouter = t.router({
     .query(({ ctx, input }) => ctx.services.connection.get({ principal: ctx.auth, connectionId: input.connectionId })),
 
   create: authedProcedure
-    .input(strictTwin(connectionFields))
+    .input(strictTwin(connectionFieldsSchema))
     .output(strictTwin(connectionViewSchema))
     .mutation(({ ctx, input }) => ctx.services.connection.create({ principal: ctx.auth, ...input })),
 
   update: authedProcedure
-    .input(strictTwin(z.strictObject({ connectionId, patch: connectionFields.partial() })))
+    .input(strictTwin(z.strictObject({ connectionId, patch: connectionFieldsSchema.partial() })))
     .output(strictTwin(connectionViewSchema))
     .mutation(({ ctx, input }) => ctx.services.connection.update({ principal: ctx.auth, connectionId: input.connectionId, patch: input.patch })),
 
@@ -165,7 +140,7 @@ export const connectionRouter = t.router({
         z.strictObject({
           change: z.discriminatedUnion("kind", [
             z.strictObject({ kind: z.literal("bind"), task: routableTaskSchema, connectionId: connectionId.nullable() }),
-            z.strictObject({ kind: z.literal("update"), connectionId, patch: connectionFields.partial() }),
+            z.strictObject({ kind: z.literal("update"), connectionId, patch: connectionFieldsSchema.partial() }),
             z.strictObject({ kind: z.literal("everywhere"), connectionId }),
           ]),
         }),

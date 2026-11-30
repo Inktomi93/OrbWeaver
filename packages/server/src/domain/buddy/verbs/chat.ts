@@ -1,0 +1,184 @@
+// verbs: chat and chatTranscript — the buddy's chat area (D363, D364): talk with the buddy outside any workspace. A
+// chat turn asks about the app, gets a setting explained or drafts one, on the buddy role's connection.
+//
+// SECURITY: a chat turn's tools resolve only through the chat area of the tool-use registry's agent partition, so no
+// chat message reaches `bash`, `write`, `edit`, check or build: a call the model names outside the area answers
+// "unknown tool" from the registry and runs nothing. Building happens only in a workspace session, through `send`. A
+// role-gated chat tool is withheld from a turn whose human lacks its role, so it is neither offered nor resolvable.
+//
+// A chat turn is never metered by a workspace limit (D364): it charges the spend ledger like any model call, and its
+// usage is on its own record. It runs inside the request, one tool round after another, up to a fixed number of rounds;
+// the last round is offered no tools, so the turn always ends on a reply. The buddy's voice is written per turn: the chat
+// area is one running thread with no chat to hang a stored block on, and its mood moves with every turn it talks.
+//
+// NEVER READS MODEL PROSE. The turn acts only on tool calls and the finish of a turn.
+
+import type { UserIntent } from "@orb/contracts/preset";
+import type { ChatTurnInput, ToolCallInput } from "@orb/inference";
+import { generationOf, resolveCarryReasoning } from "@orb/inference";
+import { estimateTokens } from "@orb/kit/tokens";
+import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
+import { BUDDY_CARRY, BUDDY_ROLE_GATED_CHAT_TOOLS, REPLY_RESERVE_SHARE } from "../contract/loop.ts";
+import type { BuddyChatParams, ListBuddySessionsParams } from "../contract/params.ts";
+import type { BuddyChatReply, BuddyContext, BuddyService, BuddyToolOffer, RecordHostEvent } from "../contract/service.ts";
+import { appendChatEntries, selectChatEntries } from "../persistence/chat.ts";
+import { selectCompanion, stampSeen } from "../persistence/companion.ts";
+import { contextViewOf } from "../persistence/settings.ts";
+import { chargeSpend } from "../persistence/spend.ts";
+import type { WorkspaceOwner } from "../persistence/workspace.ts";
+import { requireCallerAgent } from "../substrate/agent.ts";
+import { companionVoice, voiceText } from "../substrate/companion.ts";
+import type { BuddyConnection } from "../substrate/connection.ts";
+import { loopConnection, usageOf } from "../substrate/connection.ts";
+import { sendCopy, sendingTokens, transcriptOf } from "../substrate/context.ts";
+import { BUDDY_CHAT_PROMPT } from "../substrate/prompt.ts";
+
+// The most model rounds one chat turn runs; the last is offered no tools.
+const CHAT_ROUNDS_MAX = 8;
+
+const CHAT_INTENT: UserIntent = { carryReasoning: BUDDY_CARRY };
+
+type ToolEntry = Extract<BuddyLoopEntryWrite, { kind: "tool" }>;
+
+// The newest part of the record that fits the context size beside the round's fixed prefix (its prompt, the voice and
+// any tool definitions), cut at a user message so no tool result loses its call. The newest message always goes.
+function windowOf(entries: readonly BuddyLoopEntry[], size: number, prefix: number): readonly BuddyLoopEntry[] {
+  const budget = size * (1 - REPLY_RESERVE_SHARE);
+  let start = entries.length;
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    if (entries[index]?.kind === "user") {
+      if (sendingTokens(entries.slice(index), prefix) > budget && start < entries.length) {
+        break;
+      }
+      start = index;
+    }
+  }
+  return entries.slice(start);
+}
+
+async function executeChatCall(
+  offer: BuddyToolOffer<"chat">,
+  principal: BuddyChatParams["principal"],
+  call: Pick<ToolCallInput, "toolCallId" | "name" | "arguments">,
+  signal: AbortSignal,
+): Promise<ToolEntry> {
+  const record = await offer.execute(call, { area: "chat", principal, chatId: null, turnId: null, membership: null, automationDepth: 0, signal });
+  return {
+    kind: "tool",
+    toolCallId: call.toolCallId,
+    name: call.name,
+    arguments: call.arguments,
+    result: record.result ?? "",
+    isError: record.isError,
+    seen: [],
+    asked: [],
+    checks: [],
+  };
+}
+
+interface ChatRound {
+  readonly ctx: BuddyContext;
+  readonly owner: WorkspaceOwner;
+  readonly principal: BuddyChatParams["principal"];
+  readonly resolved: BuddyConnection;
+  readonly offer: BuddyToolOffer<"chat">;
+  readonly size: number;
+  readonly signal: AbortSignal;
+  /** The buddy's voice, written once when the turn begins so every round of the turn sends the same bytes. */
+  readonly voice: string;
+}
+
+// One model round: send the window, store the reply and every call's result. Answers whether the model called a tool.
+async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readonly reply: string; readonly called: boolean }> {
+  const { ctx, owner, principal, offer, signal } = round;
+  const definitions = offerTools && offer.definitions.length > 0 ? offer.definitions : undefined;
+  const prefix =
+    estimateTokens(BUDDY_CHAT_PROMPT) + estimateTokens(round.voice) + (definitions === undefined ? 0 : estimateTokens(JSON.stringify(definitions)));
+  const entries = windowOf(await selectChatEntries(ctx.buddyDb, owner.ownerUserId), round.size, prefix);
+  const copy = sendCopy(entries, round.size, resolveCarryReasoning(CHAT_INTENT, generationOf(round.resolved), []));
+  const backendCalls: ToolEntry[] = [];
+  const tools: ChatTurnInput["tools"] =
+    definitions !== undefined
+      ? {
+          offer: {
+            definitions,
+            turnLimit: CHAT_ROUNDS_MAX,
+            execute: async (call) => {
+              const entry = await executeChatCall(offer, principal, call, signal);
+              backendCalls.push(entry);
+              return { text: entry.result, isError: entry.isError };
+            },
+          },
+        }
+      : undefined;
+  const result = await ctx.runChatTurn({
+    connection: round.resolved,
+    params: CHAT_INTENT,
+    systemPrompt: { static: BUDDY_CHAT_PROMPT, dynamic: round.voice },
+    signal,
+    history: copy.history,
+    ...(tools === undefined ? {} : { tools }),
+  });
+  const calls = result.toolCalls ?? [];
+  const usage = usageOf(result);
+  await appendChatEntries(
+    ctx.buddyDb,
+    owner,
+    [
+      {
+        kind: "assistant",
+        text: result.reply,
+        reasoning: result.reasoningParts ?? [],
+        calls: [
+          ...backendCalls.map(({ toolCallId, name, arguments: args }) => ({ toolCallId, name, arguments: args })),
+          ...calls.map((call) => ({
+            toolCallId: call.toolCallId,
+            name: call.name,
+            arguments: call.arguments,
+            ...(call.thoughtSignature === undefined ? {} : { thoughtSignature: call.thoughtSignature }),
+            ...(call.openrouter === undefined ? {} : { openrouter: call.openrouter }),
+          })),
+        ],
+        usage,
+        restatement: false,
+      },
+      ...backendCalls,
+    ],
+    ctx.now(),
+  );
+  await chargeSpend(ctx, owner.ownerUserId, usage, round.resolved.provider.metered);
+  for (const call of calls) {
+    await appendChatEntries(ctx.buddyDb, owner, [await executeChatCall(offer, principal, call, signal)], ctx.now());
+  }
+  return { reply: result.reply, called: calls.length > 0 };
+}
+
+export function createChatVerbs(ctx: BuddyContext, react: RecordHostEvent): Pick<BuddyService, "chat" | "chatTranscript"> {
+  return {
+    chat: async ({ principal, text }: BuddyChatParams): Promise<BuddyChatReply> => {
+      const agentUserId = await requireCallerAgent(ctx, principal.userId);
+      const owner = { ownerUserId: principal.userId, agentUserId };
+      const signal = new AbortController().signal;
+      const resolved = await loopConnection(ctx, principal, signal);
+      const { size } = await contextViewOf(ctx.db, agentUserId, resolved);
+      const withheld = Object.entries(BUDDY_ROLE_GATED_CHAT_TOOLS).flatMap(([name, action]) => (ctx.allowsGlobal(principal, action) ? [] : [name]));
+      const companion = await selectCompanion(ctx.db, agentUserId);
+      const voice = companion === undefined ? "" : voiceText(companionVoice(companion, ctx.now()));
+      const round: ChatRound = { ctx, owner, principal, resolved, offer: ctx.chatTools(withheld), size, signal, voice };
+      const sentAt = ctx.now();
+      await stampSeen(ctx.db, agentUserId, sentAt);
+      await appendChatEntries(ctx.buddyDb, owner, [{ kind: "user", text }], sentAt);
+      for (let index = 1; ; index += 1) {
+        const { reply, called } = await runRound(round, index < CHAT_ROUNDS_MAX);
+        if (!called) {
+          await react(owner, { event: "talk", record: String(sentAt) });
+          return { reply };
+        }
+      }
+    },
+    chatTranscript: async ({ principal }: ListBuddySessionsParams): Promise<readonly BuddyTranscriptEntry[]> => {
+      await requireCallerAgent(ctx, principal.userId);
+      return transcriptOf(await selectChatEntries(ctx.buddyDb, principal.userId));
+    },
+  };
+}

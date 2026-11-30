@@ -34,7 +34,11 @@ const KEY_NAME = "OPENROUTER_PROBE_KEY";
 const SENTINEL = "stgkey-planted-sentinel-6d1f0b9e4a27c3";
 const EARLIER = "stgkey-planted-earlier-91c4e07b2d55af";
 const ENGINE_MODEL = "stgkey-engine-model";
+const GEMINI_KEY_NAME = "GEMINI_PROBE_KEY";
+/** The header Google's native API reads a key from. */
+const GOOGLE_KEY_HEADER = "x-goog-api-key";
 const CHAT_TASK = "chat";
+const IMAGE_TASK = "generateImage";
 const LOOPBACK = "127.0.0.1";
 
 function chatConnectionId(
@@ -69,7 +73,8 @@ test("a named key becomes the owner's chat connection, and its value reaches onl
   const chat = connections.find((connection) => connection.id === boundConnectionId);
   const expected = { label: `${STAGE_CONNECTION_LABEL_PREFIX} ${KEY_NAME}`, ...STAGE_HOSTED_CONNECTIONS[KEY_NAME] };
   expect([earlier, seeded]).toEqual([expected, expected]);
-  expect(chat).toMatchObject(expected);
+  expect(chat).toMatchObject({ label: expected.label, providerId: expected.providerId, model: expected.model });
+  expect(seeded.task).toBe(CHAT_TASK);
   expect(connections.filter((connection) => connection.label === seeded.label)).toHaveLength(1);
   const credentials = await api.credentials.list.query();
   expect(credentials.filter((credential) => credential.label === seeded.label)).toHaveLength(1);
@@ -94,6 +99,52 @@ test("a named key becomes the owner's chat connection, and its value reaches onl
   }
   // Page text the stage echoes is scrubbed, because sending the key noted it.
   expect(scrubPrivateText(`echo ${SENTINEL} echo`)).toBe(`echo ${PRIVATE_MASK} echo`);
+});
+
+test("a Gemini key binds the owner's image role, leaves chat alone, and its value reaches only the provider", async () => {
+  forgetPrivateValues();
+  using _forget = { [Symbol.dispose]: forgetPrivateValues };
+  const keys: string[] = [];
+  await using root = await createServerHarness({
+    env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner" },
+    physicalPeer: () => LOOPBACK,
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+    networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+    providerFetch: (input, init) => {
+      keys.push(new Request(input, init).headers.get(GOOGLE_KEY_HEADER) ?? "");
+      return Promise.resolve(Response.json({ models: [] }));
+    },
+  });
+  const api = connectOrb(`http://${LOOPBACK}:${String((await root.listen()).port)}`);
+
+  const seeded = await seedStageConnection(api, { kind: "key", name: GEMINI_KEY_NAME, key: privateText(SENTINEL) });
+
+  const expected = { label: `${STAGE_CONNECTION_LABEL_PREFIX} ${GEMINI_KEY_NAME}`, ...STAGE_HOSTED_CONNECTIONS[GEMINI_KEY_NAME] };
+  expect(seeded).toEqual(expected);
+  expect(seeded.task).toBe(IMAGE_TASK);
+  const bindings = await api.connection.listBindings.query();
+  const imageConnectionId = bindings.find((row) => row.task === IMAGE_TASK)?.binding?.connectionId ?? null;
+  const image = (await api.connection.list.query()).find((connection) => connection.id === imageConnectionId);
+  expect(image).toMatchObject({ label: expected.label, providerId: "google", model: expected.model });
+  // The image model cannot hold the chat role, so the seed must not have bound it there.
+  expect(chatConnectionId(bindings)).toBeNull();
+  if (image === undefined) {
+    throw new Error("the seed bound no image connection");
+  }
+  // The positive control: the bound connection dials its provider with the planted key.
+  const probed = await appendedBy(keys, () => api.connection.probe.mutate({ connectionId: image.id }));
+  expect(probed.entries).not.toHaveLength(0);
+  expect(probed.entries.filter((value) => value !== SENTINEL)).toEqual([]);
+  const credentials = await api.credentials.list.query();
+  const surfaces = [
+    JSON.stringify({ seeded, bindings, credentials }),
+    root.observability.logLines().join("\n"),
+    root.observability
+      .traces(100)
+      .map((trace) => JSON.stringify(trace))
+      .join("\n"),
+  ];
+  expect(surfaces.filter((surface) => surface.includes(SENTINEL))).toEqual([]);
 });
 
 test("a key typed where its name belongs never reaches run.json or a refusal line", () => {

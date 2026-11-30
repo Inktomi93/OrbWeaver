@@ -40,7 +40,7 @@ import { ToggleGroup } from "@orb/ui/toggle-group";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import { useId, useRef, useState } from "react";
 import type { Trpc } from "#data";
-import { roomRosterOptions, useGatedQuery, useInvalidation, useTRPC } from "#data";
+import { roomRosterOptions, useGatedQuery, useInvalidation, useOfferedSizePresets, useTRPC } from "#data";
 import { IMAGE_MODE_LABELS, rethrowUnlessTrpcFailure, useFocusOnSwap, viewerTimeZone } from "#lib";
 import type { ImagineSeed, ModalCommit } from "#state";
 import { closeModal, holdRoomForSend, useImagineSeed } from "#state";
@@ -164,10 +164,21 @@ function spendPlanFor(room: ImagineRoom, draft: ImagineDraft): SpendPlan {
   };
 }
 
+/** The presets the picture's model offers and the picked one, dropped once the model stops offering it, because the
+ *  server refuses a size its model does not list. A member's picture runs on the host's model, so only the host's own
+ *  binding is read for the tiers it offers. */
+function useSizeChoice(
+  picked: SizePresetName | undefined,
+  ownConnection: boolean,
+): { readonly sizes: readonly SizePresetName[]; readonly size: SizePresetName | undefined } {
+  const sizes = useOfferedSizePresets({ ownConnection });
+  return { sizes, size: picked !== undefined && sizes.includes(picked) ? picked : undefined };
+}
+
 export function useImagineCommit(): ModalCommit {
   const seed = useImagineSeed();
   const [draft, edit] = useSeedDraft(seed);
-  const { mode, prompt, receipt, toGallery, count, size, negative, subject, useAvatar } = draft;
+  const { mode, prompt, receipt, toGallery, count, negative, subject, useAvatar } = draft;
   // The prompt is the dialog's one task, and Generate stays off until it has words.
   const promptRef = useRef<HTMLTextAreaElement>(null);
   useFocusOnSwap(promptRef);
@@ -175,6 +186,7 @@ export function useImagineCommit(): ModalCommit {
   const trpc = useTRPC();
   const room = useImagineRoom(trpc, seed?.chatId);
   const galleryCharacterName = room.galleryCharacterName;
+  const { sizes, size } = useSizeChoice(draft.size, room.hostPays === false);
   const invalidation = useInvalidation();
   const extract = useExtractPrompt({ trpc, invalidation });
   const generate = useGeneratePicture({ trpc, invalidation });
@@ -312,6 +324,7 @@ export function useImagineCommit(): ModalCommit {
             onNegative={(next): void => edit({ negative: next })}
             onSize={(next): void => edit({ size: next })}
             size={size}
+            sizes={sizes}
           />
           {galleryCharacterName === undefined ? null : (
             <Field label={`Add to ${galleryCharacterName}'s gallery`} orientation="inline">

@@ -24,10 +24,10 @@ import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 import { MutedLine } from "#components";
 import { useSuspenseQuery, useTRPC } from "#data";
-import { testId, timeLib } from "#lib";
+import { testId, timeLib, triggerLabel } from "#lib";
 import { activeDurableLocalUserId, ruleDraftOwnerCurrent } from "#state";
 import { ACTIVITY_DELETED_RULE_TEXT } from "../lib/automation-names.ts";
-import { fireDetailLine, fireOutcomeView, triggerLabel } from "../lib/rule-copy.ts";
+import { fireDetailLine, fireOutcomeView } from "../lib/rule-copy.ts";
 import { RuleEditor } from "./rule-editor.tsx";
 
 /** The recent tail the tab requests — a room spans several rules, so a slightly deeper page than the

@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import { PLUGIN_FRAME_ROUTE, PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_UI_ENTRY, PLUGIN_UI_ROUTE, pluginManifestSchema } from "@orb/contracts/plugin";
 import { FONT_SCALE } from "@orb/kit/font-scale";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { captureCookieAuth, createCorpusHarness, makePluginBundle } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
@@ -19,7 +19,7 @@ const PLANTED_SCALE = MAX_SCALE + 1;
 const FIXED_BOX_PX = 800;
 const FRAME_HTML = `<p id="rem" style="font-size:1rem;margin:0">rem text</p><p id="px" style="font-size:16px;margin:0">px text</p><div id="box" style="width:${String(FIXED_BOX_PX)}px;height:20px"></div>`;
 const PLUGIN_READS = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "plugin.list",
   "plugin.listSurfaces",

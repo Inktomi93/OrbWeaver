@@ -100,6 +100,9 @@ export const oidcPendingSignups = sqliteTable(
     // `subject`, not `externalId`: this row binds nothing. The account insert in the sessions users
     // persistence is the one bind, and only after the confirm's batch takes this row.
     subject: nulFreeText("external_id").$type<ExternalId>().primaryKey(),
+    // The provider whose token verified `subject` at the callback. The confirm binds this issuer and refuses the join
+    // when the box's provider has changed since; null only on a row held before issuers were stored, which refuses.
+    externalIssuer: nulFreeText("external_issuer"),
     // The peppered hash of the fresh secret in the pending cookie — the only lookup key. Never the `state`.
     secretHash: nulFreeText("secret_hash").notNull(),
     handle: nulFreeText("handle").$type<Handle>().notNull(),

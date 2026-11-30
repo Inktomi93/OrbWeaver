@@ -6,6 +6,7 @@ import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type {
   CancelWorkloadResult,
   ModelCallEstimate,
+  PurgeOwnerWorkloadsOp,
   StartWorkloadOp,
   WorkloadLane,
   WorkloadRef,
@@ -166,6 +167,7 @@ export interface WorkloadService extends WorkloadScheduleService {
   readonly retry: (params: RetryWorkloadParams) => Promise<WorkloadRef>;
   readonly get: (params: GetWorkloadParams) => Promise<WorkloadRowAnyKind>;
   readonly list: (params: ListWorkloadsParams) => Promise<readonly WorkloadRowAnyKind[]>;
+  readonly purgeOwnerWorkloads: PurgeOwnerWorkloadsOp;
 }
 
 export type NextRunnableWorkloadDeps = Pick<WorkloadRunnerDeps, "db" | "contributions" | "logger"> & Pick<WorkloadServiceContext, "emitEvent">;

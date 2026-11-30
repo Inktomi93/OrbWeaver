@@ -12,6 +12,9 @@ import {
 } from "#client/features/user-admin/lib/user-admin-names.ts";
 import { PROVIDER_AUTH_LABELS } from "#client/lib/provider-labels.ts";
 
+/** What the dialog reads on open beyond the section's own rows: the instance's buddy switch, which decides whether the buddy task is offered. */
+export const ADMIN_PROVIDER_DIALOG_READS = ["settings.getAppSettingsWithOverrides"] as const;
+
 export async function openAddProviderDialog(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: ADMIN_ADD_PROVIDER_NAME, exact: true }).click();
   return page.getByRole("dialog");
