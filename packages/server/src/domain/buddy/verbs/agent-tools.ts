@@ -12,6 +12,7 @@
 // shown verbatim is refused and answers the file's current text (D366); "shown" is read from the stored session record
 // plus this step's calls so far, never from the copy a step sent, so a trimmed result still counts as seen.
 
+import { BUDDY_ASK_TOOL, buddyAskArgumentsSchema } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import type { AgentToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
@@ -19,7 +20,6 @@ import type { BuddyBranchId } from "@orb/kit/ids";
 import type { HostCommand, WorkbenchCheckRun } from "@orb/workbench";
 import { workspaceFilesRefusal, workspacePath } from "@orb/workbench";
 import { z } from "zod";
-import { BUDDY_ASK_TOOL } from "../contract/loop.ts";
 import type { BuddyContext, RegisterAgentTool } from "../contract/service.ts";
 import type { BuddySession } from "../contract/workspace.ts";
 import { selectAgentGrants } from "../persistence/grants.ts";
@@ -59,7 +59,6 @@ const writeArgs = z.strictObject({
   path: z.string().describe("The file's path relative to /work, such as src/main.ts."),
   content: z.string().describe("The file's whole new text."),
 });
-const askArgs = z.strictObject({ question: z.string().min(1).describe("What you need the user to answer or give feedback on.") });
 const editArgs = z.strictObject({
   path: z.string().describe("The file's path relative to /work."),
   oldText: z.string().min(1).describe("Text the file holds exactly once, as you saw it verbatim."),
@@ -224,7 +223,7 @@ export function createRegisterAgentTools(ctx: BuddyContext, runs: LiveRuns, runS
       area: "workspace",
       description:
         "Ask the user a question or for feedback when you cannot go on without their answer. It ends your turn; their reply starts the next. Make no other call after it.",
-      argsSchema: askArgs,
+      argsSchema: buddyAskArgumentsSchema,
       handler: (_args, exec) => Promise.resolve(runs.has(exec.runKey) ? { ok: true, value: { asked: true } } : NO_RUN),
     });
   };

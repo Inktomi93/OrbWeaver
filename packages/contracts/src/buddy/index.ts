@@ -472,6 +472,12 @@ export const BUDDY_STAT_MAX = 100;
 /** The longest name the hatch form takes. */
 export const BUDDY_NAME_MAX = 40;
 
+/** The buddy's structured ask (D363): the call ends its turn, and the host and the Den read the ask from the call's
+ *  arguments, never from prose. */
+export const BUDDY_ASK_TOOL = "ask_user";
+/** The ask's arguments: the model authors them, so the field carries the description it is offered with. */
+export const buddyAskArgumentsSchema = z.strictObject({ question: z.string().min(1).describe("What you need the user to answer or give feedback on.") });
+
 /** The poses a pet shows. Each pack maps every pose onto one of its own animations. `sleeping` is the pose the idle
  *  timer puts the pet in; no mood shows it. */
 export const BUDDY_POSES = ["idle", "working", "thinking", "cheering", "proud", "hurt", "sulking", "sleeping"] as const;
