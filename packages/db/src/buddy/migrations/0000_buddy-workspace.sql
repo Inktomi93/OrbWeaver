@@ -48,7 +48,7 @@ CREATE TABLE `buddy_builds` (
 	`ended_at` integer,
 	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
 	FOREIGN KEY (`branch_id`) REFERENCES `buddy_branches`(`id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "buddy_builds_outcome_check" CHECK(outcome is null or outcome in ('replied', 'step-limit', 'capped', 'failed-checks', 'failed', 'cancelled')),
+	CONSTRAINT "buddy_builds_outcome_check" CHECK(outcome is null or outcome in ('replied', 'step-limit', 'capped', 'failed-checks', 'provider-failed', 'failed', 'cancelled')),
 	CONSTRAINT "buddy_builds_ended_check" CHECK(("buddy_builds"."outcome" is null) = ("buddy_builds"."ended_at" is null))
 );
 --> statement-breakpoint

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2b4f9217-3219-46ee-9763-68eedd8f9a4f",
+  "id": "789c5030-80c2-4667-bd5b-4cbfd1eba870",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "buddy_blobs": {
@@ -346,7 +346,7 @@
       "checkConstraints": {
         "buddy_builds_outcome_check": {
           "name": "buddy_builds_outcome_check",
-          "value": "outcome is null or outcome in ('replied', 'step-limit', 'capped', 'failed-checks', 'failed', 'cancelled')"
+          "value": "outcome is null or outcome in ('replied', 'step-limit', 'capped', 'failed-checks', 'provider-failed', 'failed', 'cancelled')"
         },
         "buddy_builds_ended_check": {
           "name": "buddy_builds_ended_check",
