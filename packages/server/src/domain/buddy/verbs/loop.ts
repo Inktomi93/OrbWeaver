@@ -40,6 +40,7 @@ import { DomainConflictError, DomainNotFoundError, DomainOperationError, notFoun
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { WorkbenchCheckRun } from "@orb/workbench";
+import { getLog } from "#foundation/observability";
 import { BUDDY_OP_CODES, BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
 import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import {
@@ -471,17 +472,23 @@ function buildDetail(owned: OwnedSession, why: string | null): string {
   return why === null ? where : `${why} ${where}`;
 }
 
-// A build's end, keyed by the build: a rerun or a continue of the same build is the same end and says nothing new.
+// A build's end, keyed by the build: a rerun or a continue of the same build is the same end and says nothing new. A
+// reply that ends on the familiar's ask waits on its user and is not ready to review, so it says no line; the ask is
+// read from the stored call, as the notice reads it.
 async function recordEnd(
+  ctx: BuddyContext,
   react: RecordHostEvent,
   owned: OwnedSession,
-  end: BuddyBuildResult["end"],
-  model: ReactionModel & { readonly workloadId: string },
+  { end, model }: { readonly end: BuddyBuildResult["end"]; readonly model: ReactionModel & { readonly workloadId: string } },
 ): Promise<void> {
   const ended = END_EVENT[end];
-  if (ended !== null) {
-    await react(owned.owner, { event: ended.event, record: model.workloadId, detail: buildDetail(owned, ended.why) }, model);
+  if (ended === null) {
+    return;
   }
+  if (end === "replied" && (await sessionAsks(ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id }))) {
+    return;
+  }
+  await react(owned.owner, { event: ended.event, record: model.workloadId, detail: buildDetail(owned, ended.why) }, model);
 }
 
 // The admin's inactivity ceiling over a running build: once the user has been away past it, the build is cancelled
@@ -523,13 +530,26 @@ function watchCeiling(ctx: BuddyContext, agentUserId: UserId, workload: AbortSig
   };
 }
 
+// A reaction never fails the build it is about: whatever one throws is logged, and the build's end, its memory and
+// its notice go on. Without this a fault after the build landed would end it as failed and skip its notice.
+function sparedReactions(ctx: BuddyContext, react: RecordHostEvent): RecordHostEvent {
+  return async (owner, hostEvent, model) => {
+    try {
+      await react(owner, hostEvent, model);
+    } catch (err) {
+      getLog(ctx.logger).error({ err, event: hostEvent.event, record: hostEvent.record }, "buddy: a reaction failed; the build goes on");
+    }
+  };
+}
+
 /** One build, run by the `buddy-build` workload. */
 export function createRunBuild(
   ctx: BuddyContext,
   runs: LiveRuns,
   memory: BuddyBuildMemory,
-  react: RecordHostEvent,
+  recordEvent: RecordHostEvent,
 ): (run: BuddyBuildRunParams) => Promise<BuddyBuildResult> {
+  const react = sparedReactions(ctx, recordEvent);
   return async (queued) => {
     const principal = await ctx.resolvePrincipal(queued.ownerUserId);
     const owned = await callerSession(ctx, principal, queued.params.sessionId);
@@ -569,7 +589,7 @@ export function createRunBuild(
       });
       const result = await runLoop(ctx, { owned, run, live, resolved, metered, smallWindow: view.smallWindow, react }, build);
       await endBuild(ctx.buddyDb, built, result.end, ctx.now());
-      await recordEnd(react, owned, result.end, { resolved, signal: run.signal, workloadId: built.workloadId });
+      await recordEnd(ctx, react, owned, { end: result.end, model: { resolved, signal: run.signal, workloadId: built.workloadId } });
       memory.scheduleExtraction(owned.owner, owned.session.id);
       await notifyEnd(ctx, principal, owned.session.id, result.end);
       return result;
