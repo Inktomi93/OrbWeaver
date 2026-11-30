@@ -1,19 +1,20 @@
 // @subject packages/ui/src/primitives/pixel-scene/pixel-scene.tsx
 // A pixel scene is a stage of whole art pixels drawn in depth layers of boxed slots. Its sky window follows the scheme
 // (day with clouds in a light scheme, night with stars in a dark one), its surfaces take the active theme's colors, a
-// faint pattern inks harder under increased contrast, its layers stack in depth order, a slot clips art wider than its box, a view crops the stage at the same unit, and only a
+// faint pattern inks harder under increased contrast, every shape and every ground and ink role paints, its layers stack in depth order, a slot clips art wider than its box, a view crops the stage at the same unit, and only a
 // labelled actor is named to assistive tech.
 
 import type { OsPreferenceMode } from "@orb/contracts/settings/appearance";
 import { appearanceChannelName } from "@orb/kit/appearance-manifest";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { DARK_CUSTOM_THEME } from "@orb/testkit/iso";
-import { PIXEL_SCENE_DEPTHS } from "@orb/ui/pixel-scene";
+import { DARK_CUSTOM_THEME, LIGHT_TONE_THEME } from "@orb/testkit/iso";
+import { PIXEL_SCENE_DEPTHS, PIXEL_SCENE_ROLES, PIXEL_SCENE_SHAPES } from "@orb/ui/pixel-scene";
 import type { Locator, Page } from "@playwright/test";
-import type { PixelSceneStory } from "./_pixel-scene-stories.tsx";
+import type { PixelSceneStory, PixelSceneSurfacesStory } from "./_pixel-scene-stories.tsx";
 import { ACTOR_BOX, STAGE } from "./pixel-scene-stage.ts";
 
 const STORY = "tests/ui/primitives/pixel-scene/_pixel-scene-stories/PixelSceneStory";
+const SURFACES_STORY = "tests/ui/primitives/pixel-scene/_pixel-scene-stories/PixelSceneSurfacesStory";
 const MEDIA = { colorScheme: "dark", contrast: "no-preference", forcedColors: "none", reducedMotion: "reduce" } as const;
 const VIEW = { x: 30, y: 10, w: 60, h: 80 } as const;
 
@@ -191,3 +192,107 @@ test("a view crops the stage to its box and fits the unit to the box", async ({ 
   // The actor stands as far into the view as its box sits past the view's edge on the stage.
   expect(cropped.actorX).toBe(ACTOR_BOX.x - VIEW.x);
 });
+
+// A shape that is a flat color or a gradient paints without a mask; every other shape paints through its pattern's mask.
+const UNMASKED_SHAPES: readonly string[] = ["solid", "sky"];
+
+interface SurfacePaint {
+  readonly background: boolean;
+  readonly gradient: boolean;
+  readonly mask: boolean;
+  readonly ink: boolean;
+}
+
+// What a surface slot paints: its own background color and gradient, and its pseudo-element's mask and background color.
+// A color paints when drawing it to a canvas leaves any alpha, as the sky read above does.
+function paintOf(slot: Locator): Promise<SurfacePaint> {
+  return slot.evaluate((node): SurfacePaint => {
+    const context = document.createElement("canvas").getContext("2d");
+    if (context === null) {
+      throw new Error("no 2d context");
+    }
+    const paints = (color: string): boolean => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      return (context.getImageData(0, 0, 1, 1).data[3] ?? 0) > 0;
+    };
+    const own = getComputedStyle(node);
+    const after = getComputedStyle(node, "::after");
+    return {
+      background: paints(own.backgroundColor),
+      gradient: own.backgroundImage !== "none",
+      mask: after.maskImage !== "none",
+      ink: paints(after.backgroundColor),
+    };
+  });
+}
+
+function shapePaints(shape: string, painted: SurfacePaint): boolean {
+  if (shape === "sky") {
+    return painted.gradient;
+  }
+  return UNMASKED_SHAPES.includes(shape) ? painted.background : painted.mask;
+}
+
+test("every shape, every ground role and every ink role of the pixel scene paints", async ({ mount, page }) => {
+  await page.emulateMedia(MEDIA);
+  const story = await mount<typeof PixelSceneSurfacesStory>(SURFACES_STORY, {});
+  const slot = (shape: string, ground: string, ink: string): Locator =>
+    story.locator(`[data-slot="pixel-scene-slot"][data-shape="${shape}"][data-ground="${ground}"][data-ink="${ink}"]`);
+  const unpainted: string[] = [];
+  let checked = 0;
+  for (const shape of PIXEL_SCENE_SHAPES) {
+    checked += 1;
+    if (!shapePaints(shape, await paintOf(slot(shape, "muted", "tone")))) {
+      unpainted.push(`shape ${shape}`);
+    }
+  }
+  for (const role of PIXEL_SCENE_ROLES) {
+    checked += 2;
+    if (!(await paintOf(slot("solid", role, role))).background) {
+      unpainted.push(`ground ${role}`);
+    }
+    if (!(await paintOf(slot("gingham", "page", role))).ink) {
+      unpainted.push(`ink ${role}`);
+    }
+  }
+  // The positive control: every member was found and read, so an empty list is a scene that painted, not a scan that missed.
+  expect(checked).toBe(PIXEL_SCENE_SHAPES.length + PIXEL_SCENE_ROLES.length * 2);
+  expect(unpainted).toEqual([]);
+});
+
+// The tone-tint role reads the surrounding tone scope; outside one it takes the neutral tone's tint. Its ground and its ink
+// each differ from what they sit on, so the surface shows against the wall.
+const UNSCOPED_LIGHT_CASES = [
+  { name: "the light seed", theme: "light", tokens: undefined },
+  { name: "a custom light theme", theme: null, tokens: LIGHT_TONE_THEME },
+] as const;
+
+function tintAgainstWall(slot: Locator): Promise<{ ground: string; ink: string; wall: string }> {
+  return slot.evaluate((node) => ({
+    ground: getComputedStyle(node).backgroundColor,
+    ink: getComputedStyle(node, "::after").backgroundColor,
+    wall: getComputedStyle(node.closest('[data-slot="pixel-scene-window"]') ?? node).backgroundColor,
+  }));
+}
+
+for (const { name, theme, tokens } of UNSCOPED_LIGHT_CASES) {
+  test(`outside any tone scope the tone-tint role still paints and shows against the wall, under ${name}`, async ({ mount, page }) => {
+    await page.emulateMedia({ ...MEDIA, colorScheme: "light" });
+    const story = await mount<typeof PixelSceneSurfacesStory>(SURFACES_STORY, { toned: false, ...(tokens === undefined ? {} : { tokens }) });
+    await setTheme(page, theme);
+    const slot = (shape: string, ground: string, ink: string): Locator =>
+      story.locator(`[data-slot="pixel-scene-slot"][data-shape="${shape}"][data-ground="${ground}"][data-ink="${ink}"]`);
+    const groundSlot = slot("solid", "tone-tint", "tone-tint");
+    const inkSlot = slot("gingham", "page", "tone-tint");
+
+    expect((await paintOf(groundSlot)).background).toBe(true);
+    expect((await paintOf(inkSlot)).ink).toBe(true);
+    const groundSeen = await tintAgainstWall(groundSlot);
+    expect(groundSeen.ground).not.toBe(groundSeen.wall);
+    const inkSeen = await tintAgainstWall(inkSlot);
+    expect(inkSeen.ink).not.toBe(inkSeen.ground);
+    await setTheme(page, null);
+  });
+}

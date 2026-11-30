@@ -1177,7 +1177,8 @@
   }
 
   /* Surfaces. Each role is a derived token. A faint figure sits close to its ground, as a wallpaper's does; increased
-   * contrast pulls it further out. */
+   * contrast pulls it further out. The tone roles read the surrounding tone scope; outside one they take the neutral tone's own
+   * values (foreground for the solid, muted for the tint). */
   [data-slot="pixel-scene-slot"][data-shape] {
     --orb-scene-ink-share: 14%;
     isolation: isolate;
@@ -1213,7 +1214,7 @@
     --orb-scene-ground: var(--color-tone-solid, var(--color-foreground));
   }
   [data-slot="pixel-scene-slot"][data-ground="tone-tint"] {
-    --orb-scene-ground: var(--color-tone-tint);
+    --orb-scene-ground: var(--color-tone-tint, var(--color-muted));
   }
   [data-slot="pixel-scene-slot"][data-ground="ink"] {
     --orb-scene-ground: var(--color-muted-foreground);
@@ -1237,7 +1238,7 @@
     --orb-scene-ink: var(--color-tone-solid, var(--color-foreground));
   }
   [data-slot="pixel-scene-slot"][data-ink="tone-tint"] {
-    --orb-scene-ink: var(--color-tone-tint);
+    --orb-scene-ink: var(--color-tone-tint, var(--color-muted));
   }
   [data-slot="pixel-scene-slot"][data-ink="ink"] {
     --orb-scene-ink: var(--color-muted-foreground);
