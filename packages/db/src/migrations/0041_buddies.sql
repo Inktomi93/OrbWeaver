@@ -1,6 +1,7 @@
 CREATE TABLE `buddies` (
 	`agent_user_id` text PRIMARY KEY NOT NULL,
 	`name` text,
+	`personality` text,
 	`temperament` text NOT NULL,
 	`pet_pack` text NOT NULL,
 	`pet_creature` text,
