@@ -478,8 +478,38 @@ export const BUDDY_PERSONALITY_MAX = 300;
 /** The buddy's structured ask (D363): the call ends its turn, and the host and the Den read the ask from the call's
  *  arguments, never from prose. */
 export const BUDDY_ASK_TOOL = "ask_user";
-/** The ask's arguments: the model authors them, so the field carries the description it is offered with. */
-export const buddyAskArgumentsSchema = z.strictObject({ question: z.string().min(1).describe("What you need the user to answer or give feedback on.") });
+/** How many answer choices an ask may offer, when it offers any. */
+export const BUDDY_ASK_CHOICES = { min: 2, max: 4 } as const;
+/** The longest label one answer choice carries: a tap sends it as the user's reply. */
+export const BUDDY_ASK_CHOICE_MAX = 80;
+
+const askChoiceSchema = z.strictObject({
+  label: z.string().trim().min(1).max(BUDDY_ASK_CHOICE_MAX).describe("The answer as the user would say it; choosing it sends these words as their reply."),
+  recommended: z.boolean().optional().describe("True on the one choice you recommend, if any."),
+});
+
+/** The ask's arguments: the model authors them, so each field carries the description it is offered with. The bounds a
+ *  JSON schema can state reach the model; the rest (one recommendation at most, no repeated label) is checked here and
+ *  refused by the field's name, so the model can correct the call. */
+export const buddyAskArgumentsSchema = z
+  .strictObject({
+    question: z.string().min(1).describe("What you need the user to answer or give feedback on."),
+    choices: z
+      .array(askChoiceSchema)
+      .min(BUDDY_ASK_CHOICES.min)
+      .max(BUDDY_ASK_CHOICES.max)
+      .optional()
+      .describe("Two to four likely answers the user can pick with one tap. They can always type their own reply instead."),
+  })
+  .superRefine((args, check) => {
+    const choices = args.choices ?? [];
+    if (choices.filter((choice) => choice.recommended === true).length > 1) {
+      check.addIssue({ code: "custom", path: ["choices"], message: "mark at most one choice recommended" });
+    }
+    if (new Set(choices.map((choice) => choice.label)).size < choices.length) {
+      check.addIssue({ code: "custom", path: ["choices"], message: "each choice needs a label of its own" });
+    }
+  });
 
 /** The poses a pet shows. Each pack maps every pose onto one of its own animations. `sleeping` is the pose the idle
  *  timer puts the pet in; no mood shows it. */

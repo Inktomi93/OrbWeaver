@@ -4,7 +4,8 @@
 // The buddy's structured ask (D363) through the composed root, with the model scripted at its HTTP edge: a build that
 // ends on `ask_user` raises `buddy-needs-input` and the status reads `asking` until the user replies; a running build
 // reads `working`; a failed build raises `buddy-build-failed`; a reply that only reads like a question raises nothing
-// of the ask, because the host never reads the reply's prose.
+// of the ask, because the host never reads the reply's prose. An ask may offer two to four answer choices, one
+// recommended at most; they ride the call's arguments, never the notice, and a malformed list is refused by name.
 
 import { spawn } from "node:child_process";
 import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
@@ -197,4 +198,62 @@ test("a plain reply that reads like a question raises buddy-build-landed, never 
   builtResult(await runBuild(root, principal, { sessionId, text: "Make me a weather plugin." }));
   expect(await buddyNotices(caller)).toStrictEqual(["buddy-build-landed"]);
   expect(await activity(caller)).toBe("idle");
+});
+
+const CHOICES = [{ label: "Lisbon", recommended: true }, { label: "Porto" }] as const;
+const askWith = (choices: readonly { readonly label: string; readonly recommended?: boolean }[]): CorpusProviderCompletion =>
+  step([{ name: BUDDY_ASK_TOOL, args: { question: QUESTION, choices } }]);
+
+test("an ask with answer choices ends the turn asking, carries the choices in its call, and a picked choice is the user's reply", SLOW, async () => {
+  using replies = finiteReplies("ask choices", [askWith(CHOICES), done("Showing Porto.")]);
+  const { options } = askEdge(replies);
+  await using root = await createServerHarness(options);
+  const { principal, caller, sessionId } = await askBuddy(root);
+
+  builtResult(await runBuild(root, principal, { sessionId, text: "Make me a weather plugin." }));
+  expect(await activity(caller)).toBe("asking");
+  const asked = (await caller.buddy.transcript({ sessionId })).at(-1);
+  expect(asked).toMatchObject({ kind: "tool", name: BUDDY_ASK_TOOL, isError: false, arguments: JSON.stringify({ question: QUESTION, choices: CHOICES }) });
+  // The notice still names ids only: the choices stay in the session, with the question.
+  const { items } = await caller.notifications.list();
+  expect(items.map((item) => item.payload)).toStrictEqual([{ type: "buddy-needs-input", recipientUserId: principal.userId, sessionId }]);
+
+  // Picking a choice sends its label through the same door a typed reply takes.
+  const picked = CHOICES[1].label;
+  builtResult(await runBuild(root, principal, { sessionId, text: picked }));
+  expect((await caller.buddy.transcript({ sessionId })).filter((entry) => entry.kind === "user").map((entry) => entry.text)).toStrictEqual([
+    "Make me a weather plugin.",
+    picked,
+  ]);
+  expect(await activity(caller)).toBe("idle");
+});
+
+test("an ask whose choices are too many, too few, twice recommended or repeated is refused by name and never reads asking", SLOW, async () => {
+  // Each malformed list, and the words its refusal names it by. The bounds are the schema's own; the two rules a JSON
+  // schema cannot state are the host's.
+  const malformed = [
+    { choices: [{ label: "Lisbon" }, { label: "Porto" }, { label: "Faro" }, { label: "Braga" }, { label: "Évora" }], names: "choices: Too big" },
+    { choices: [{ label: "Lisbon" }], names: "choices: Too small" },
+    {
+      choices: [
+        { label: "Lisbon", recommended: true },
+        { label: "Porto", recommended: true },
+      ],
+      names: "choices: mark at most one choice recommended",
+    },
+    { choices: [{ label: "Lisbon" }, { label: "Lisbon" }], names: "choices: each choice needs a label of its own" },
+  ];
+  using replies = finiteReplies("ask malformed", [...malformed.flatMap(({ choices }) => [askWith(choices), done("I will ask again later.")])]);
+  const { options } = askEdge(replies);
+  await using root = await createServerHarness(options);
+  const { principal, caller, sessionId } = await askBuddy(root);
+
+  for (const { choices, names } of malformed) {
+    builtResult(await runBuild(root, principal, { sessionId, text: "Make me a weather plugin." }));
+    const refused = (await caller.buddy.transcript({ sessionId })).findLast((entry) => entry.kind === "tool");
+    expect(refused, names).toMatchObject({ kind: "tool", name: BUDDY_ASK_TOOL, isError: true, result: expect.stringContaining(names) });
+    // A refused ask ends nothing: the turn goes on to the buddy's reply, and the status never reads asking.
+    expect(await activity(caller), JSON.stringify(choices)).toBe("idle");
+  }
+  expect(await buddyNotices(caller)).not.toContain("buddy-needs-input");
 });
