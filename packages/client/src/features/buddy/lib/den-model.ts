@@ -7,8 +7,17 @@
 // workspace limit or on failing checks, so a stopped build never ends on an empty line.
 
 import type { BuddyBondTier, BuddyCompanionView, BuddyMood, BuddyPose, BuddyStat, BuddyStats, BuddyTemperament } from "@orb/contracts/buddy";
-import { BUDDY_ASK_TOOL, BUDDY_BOND_TIER_XP, BUDDY_STATS, buddyAskArgumentsSchema } from "@orb/contracts/buddy";
+import {
+  BUDDY_ASK_TOOL,
+  BUDDY_BOND_TIER_XP,
+  BUDDY_LINK_SETTING_TOOL,
+  BUDDY_STATS,
+  buddyAskArgumentsSchema,
+  buddyLinkedSettingSchema,
+} from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
+import { isConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { BuddyFailedCheck, WorkloadStatus } from "@orb/contracts/workloads";
 import type { BuddyDraftId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -23,6 +32,7 @@ import {
   BUDDY_YOU,
   BUILD_STATE_WORDS,
   DEN_BOND_TIER_WORDS,
+  DEN_BUILD_FAILED_LINE,
   DEN_CHECK_PASSED_LINE,
   DEN_CHECK_SOURCE,
   DEN_COMPACTED_LINE,
@@ -73,6 +83,35 @@ export function openChoices(entries: readonly BuddyTranscriptEntry[]): readonly 
   return (ask?.choices ?? []).map((choice) => ({ label: choice.label, recommended: choice.recommended === true }));
 }
 
+/** A place in Settings the familiar pointed the user at in chat, as its `link_setting` call answered. */
+export interface DenSettingLink {
+  readonly group: ConfigGroupId;
+  readonly sub: string;
+  readonly setting: string | undefined;
+  readonly label: string;
+}
+
+/** The places the chat's `link_setting` calls pointed at, each once. A refused call, and a result that is not the tool's
+ *  answer, point at nothing. */
+export function settingLinksOf(entries: readonly BuddyTranscriptEntry[]): readonly DenSettingLink[] {
+  const links = new Map<string, DenSettingLink>();
+  for (const entry of entries) {
+    if (entry.kind !== "tool" || entry.name !== BUDDY_LINK_SETTING_TOOL || entry.isError) {
+      continue;
+    }
+    const answer = buddyLinkedSettingSchema.safeParse(parseJsonText(entry.result));
+    if (!answer.success) {
+      continue;
+    }
+    const { group, sub, setting } = answer.data.link;
+    if (!isConfigGroupId(group)) {
+      continue;
+    }
+    links.set([group, sub, setting ?? ""].join("."), { group, sub, setting, label: answer.data.label });
+  }
+  return [...links.values()];
+}
+
 // One host line per check a tool call ran: passed, or failed with the checker's exit code. The output stays in the
 // Workshop's log, and the console's ending prints the one that stopped the build.
 function checkRunLines(entry: Extract<BuddyTranscriptEntry, { readonly kind: "tool" }>): LogLine[] {
@@ -105,11 +144,14 @@ function spokenLine(entry: BuddyTranscriptEntry): LogLine[] {
 export interface DenEnding {
   readonly state: BuildState;
   readonly failedCheck: BuddyFailedCheck | null;
+  /** The reason the server gave a build that broke; `null` for every build that ended in its own outcome. */
+  readonly error: string | null;
 }
 
 // The console's closing lines for each build state: a build stopped on failing checks prints the checker's last output
-// verbatim, one stopped at the workspace limit says the limit stopped it, and one whose model was out of reach says so. Every other state closes on its own lines.
-function endingLines({ state, failedCheck }: DenEnding): LogLine[] {
+// verbatim, one stopped at the workspace limit says the limit stopped it, one whose model was out of reach says so, and one that
+// broke says so with the reason the server gave. Every other state closes on its own lines.
+function endingLines({ state, failedCheck, error }: DenEnding): LogLine[] {
   switch (state) {
     case "failed-checks":
       return failedCheck === null
@@ -122,13 +164,19 @@ function endingLines({ state, failedCheck }: DenEnding): LogLine[] {
       return [{ text: WORKSHOP_CAPPED_LINE, speaker: HOST, level: "warn" }];
     case "provider-failed":
       return [{ text: WORKSHOP_UNREACHABLE_LINE, speaker: HOST, level: "warn" }];
+    case "failed":
+      return error === null
+        ? [{ text: DEN_BUILD_FAILED_LINE, speaker: HOST, level: "error" }]
+        : [
+            { text: DEN_BUILD_FAILED_LINE, speaker: HOST, level: "error" },
+            { text: error, speaker: HOST, level: "error" },
+          ];
     case "idle":
     case "queued":
     case "building":
     case "proposal":
     case "finished":
     case "step-limit":
-    case "failed":
     case "stopped":
       return [];
   }

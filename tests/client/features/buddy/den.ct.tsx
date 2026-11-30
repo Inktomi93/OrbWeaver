@@ -36,6 +36,7 @@ import { z } from "zod";
 import {
   BUDDY_AVATAR_LABEL,
   BUILD_STATE_WORDS,
+  DEN_BUILD_FAILED_LINE,
   DEN_BUSY_NOTE,
   DEN_CHECK_PASSED_LINE,
   DEN_FAILED_CHECKS_LINE,
@@ -75,6 +76,7 @@ import {
   WORKSHOP_UNREACHABLE_LINE,
   workshopSpend,
 } from "#client/features/buddy/lib/buddy-copy.ts";
+import { buddyProposalTitle } from "#client/features/plugin/lib/buddy-approval-copy.ts";
 import { PLUGIN_INSTALL_NAME } from "#client/features/plugin/lib/plugin-copy.ts";
 import { USAGE } from "./_buddy-world.ts";
 import type { DenStory } from "./_den-stories.tsx";
@@ -124,6 +126,7 @@ const PROCEDURES = [
   "buddy.context",
   "buddy.budget",
   "buddy.setLimit",
+  "buddy.setContextSize",
   "buddy.sessionFiles",
   "buddy.testRunBudgets",
   "buddy.grants",
@@ -153,17 +156,16 @@ const step = (calls: readonly { readonly name: string; readonly args: Record<str
   usage: USAGE,
 });
 
-const MANIFEST = JSON.stringify(
-  pluginManifestSchema.parse({
-    id: "dice-roller",
-    name: "Dice roller",
-    version: "1.0.0",
-    hostVersion: PLUGIN_HOST_VERSIONS[0],
-    entry: PLUGIN_MAIN_ENTRY,
-    description: "Rolls dice.",
-    capabilities: [],
-  }),
-);
+const MANIFEST_VALUE = pluginManifestSchema.parse({
+  id: "dice-roller",
+  name: "Dice roller",
+  version: "1.0.0",
+  hostVersion: PLUGIN_HOST_VERSIONS[0],
+  entry: PLUGIN_MAIN_ENTRY,
+  description: "Rolls dice.",
+  capabilities: [],
+});
+const MANIFEST = JSON.stringify(MANIFEST_VALUE);
 
 /** A structured answer the buddy's model gives, a hatch's soul or a reaction's line, on the tool the request forces. */
 interface StructuredReply {
@@ -613,6 +615,34 @@ test("a build whose model provider refuses the connection closes the console on 
   expect(build).toMatchObject({ status: "succeeded", result: { end: "provider-failed" } });
 });
 
+test("a build that broke closes the console and the Workshop on the reason the server gave it", async ({ mount, page }) => {
+  // A context size the second step cannot fit even after compaction: the loop fails the build and names why.
+  const smallSize = 20_000;
+  const overflow = { promptTokens: smallSize - 1000, completionTokens: 10 };
+  using replies = finiteReplies<ScriptedReply>("den-build-broke", [
+    { ...step([{ name: "bash", args: { script: "echo hi" } }]), usage: overflow },
+    step([], "x ".repeat(smallSize * 3)),
+  ]);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await caller.buddy.setContextSize({ tokens: smallSize });
+  const session = await caller.buddy.startSession({ name: SESSION });
+  await runBuild(root, (await caller.buddy.send({ sessionId: session.id, text: ASK })).id);
+  const [build] = await caller.workloads.list({ kind: "buddy-build" });
+  // The reason is the server's own, read back through the door: a failed build, with a named failure.
+  expect(build).toMatchObject({ status: "failed", error: expect.stringMatching(/\S/u) });
+  const reason = build?.error ?? "";
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  await expect(page.getByText(BUILD_STATE_WORDS.failed, { exact: true })).toBeVisible();
+  const log = page.getByRole("log", { name: DEN_LOG_NAME, exact: true });
+  await expect(log).toContainText(DEN_BUILD_FAILED_LINE);
+  await expect(log).toContainText(reason);
+  await page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: reason })).toBeVisible();
+});
+
 test("a proposal's Review hands off to the Workshop's approval screen, and approving installs the plugin", async ({ mount, page }) => {
   using replies = finiteReplies("den-approval", [
     step([{ name: "write", args: { path: PLUGIN_MANIFEST_ENTRY, content: MANIFEST } }]),
@@ -627,6 +657,10 @@ test("a proposal's Review hands off to the Workshop's approval screen, and appro
   await mount<typeof DenStory>(STORY, { width: WIDTH });
 
   await expect(page.getByText(BUILD_STATE_WORDS.proposal, { exact: true })).toBeVisible();
+  // The inbox card is titled by the plugin it holds, the way the approval screen titles it, not by the session's name.
+  const card = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: denReviewProposalName(SESSION), exact: true }) });
+  await expect(card.getByText(buddyProposalTitle(MANIFEST_VALUE.name, MANIFEST_VALUE.version, null), { exact: true })).toBeVisible();
+  await expect(card.getByText(SESSION, { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: denReviewProposalName(SESSION), exact: true }).click();
   await expect(page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("table", { name: WORKSHOP_FILES_NAME, exact: true }).getByText(PLUGIN_MANIFEST_ENTRY, { exact: true })).toBeVisible();
