@@ -1463,7 +1463,7 @@ test("an agent part of the version before reaction lines restores with none; one
   await using source = await box(held.db);
   const { root, caller } = source;
   await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
-  await caller.buddy.feed();
+  await caller.buddy.feed({ food: BUDDY_FOODS[0] });
   const original = present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE));
   const { reactions, ...older } = z.looseObject({ reactions: z.array(z.json()) }).parse(JSON.parse(new TextDecoder().decode(original)));
   expect(reactions).toHaveLength(1);
