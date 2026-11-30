@@ -12,7 +12,7 @@ plan: buddy
 
 ## What
 
-Port neo-tavern's reaction engine. A host event the buddy already records (a build landed or failed, a chat turn, presence idle or wake) yields at most one short line in the Den bubble and a kept line history, alongside the mood change. Lines are throttled per user and deduped per event, and a failure bypasses the cooldown. A free local model writes the line in the buddy's voice (4325), with structured output only. Fixed lines per mood are the fallback when no free model is available, chosen deterministically from the event key. The user can turn reactions off.
+Port neo-tavern's reaction engine. A host event the buddy already records (a build landed or failed, a chat turn, presence idle or wake) yields at most one short line in the Den bubble and a kept line history, alongside the mood change. Lines are throttled per user and deduped per event, and a failure bypasses the cooldown. The buddy's own bound model writes the line in its voice (4325), with structured output only. Fixed lines per mood are the fallback when the model is unavailable, chosen deterministically from the event key. The user can turn reactions off.
 
 ## Why
 
@@ -20,7 +20,7 @@ The old buddy in `Inktomi93/neo-tavern` (`src/server/domain/buddy/observer/`) fe
 
 ## Done when
 
-A line is raised only from a host event, never from model text, and is never sent back to the model as an instruction. Reactions never spend a paid connection or count against a workspace limit, and the cooldown, dedup, failure bypass and reactions-off cases are each red-first. The fixed-line fallback gives the same line for the same event, and the Den shows the bubble and the history with a CT.
+A line is raised only from a host event, never from model text, and is never sent back to the model as an instruction. Reactions are plain chat calls that never count against a workspace limit, and depend on no local model being present. The cooldown, dedup, failure bypass and reactions-off cases are each red-first. The fixed-line fallback gives the same line for the same event, and the Den shows the bubble and the history with a CT.
 
 ## Evidence
 
