@@ -8,10 +8,13 @@
 //
 // SYNTAX AND SEMANTICS are JavaScript's RegExp without flags, which is what `matches` ran before: UTF-16 code units,
 // `.` excluding line terminators, `^` and `$` at the subject's ends only, an unanchored search, and the lenient
-// literal readings of a stray `{`, `}` or `]` and of an unknown escape. The answer is a boolean, so a lazy quantifier
-// reads as greedy and a group captures nothing. Refused as a syntax error: backreferences (`\1` to `\9`, `\k`), octal
-// escapes and lookaround, which no NFA runs in linear time, and inline modifier groups such as `(?i:)`. A counted
-// repetition above `MAX_REPEAT` is refused, as RE2, the syntax CEL names, refuses it.
+// literal readings of a stray `{`, `}` or `]` and of an unknown escape; inside a class, `\c` before a digit or `_` names a
+// control character (Annex B). The answer is a boolean, so a lazy quantifier reads as greedy and a group captures
+// nothing. Refused as a syntax error: backreferences (`\1` to `\9`, `\k`), octal escapes and lookaround, which no NFA
+// runs in linear time, inline modifier groups such as `(?i:)`, and a group name that two groups reachable in one match
+// share (JavaScript refuses it; the same name in different alternatives is allowed). A counted repetition above
+// `MAX_REPEAT` is refused, as RE2, the syntax CEL names, refuses it, and so is a group nested deeper than `MAX_NESTING`:
+// the parser and the compiler recurse once per level, and the pattern is any string a program built.
 //
 // The named sets (`\d`, `\w`, `\s`, `.`) test one code unit with the native class of the same name. A one-unit test
 // cannot backtrack, and it keeps each set exactly JavaScript's.
@@ -24,6 +27,9 @@ type ChargeMeter = (units: number) => void;
 
 // RE2's own ceiling on a counted repetition.
 const MAX_REPEAT = 1000;
+
+// How deep groups may nest. Real patterns nest a handful; a deep one would end in a stack overflow, not a refusal.
+const MAX_NESTING = 256;
 
 // Whether one code unit belongs to a set.
 type UnitTest = (code: number) => boolean;
@@ -121,6 +127,9 @@ const COUNTED_QUANTIFIER = /^\{(\d+)(,(\d*))?\}/;
 // A recursive-descent reader of the pattern, one code unit at a time.
 class PatternParser {
   #pos = 0;
+  #depth = 0;
+  // The capture names the match path being read has seen; an alternation gives each branch its own copy.
+  #names = new Set<string>();
   readonly #source: string;
 
   // The parse is charged for its source: a class sorts its ranges, and the source is any string a program built.
@@ -142,12 +151,23 @@ class PatternParser {
     return this.#source[this.#pos + offset];
   }
 
+  // Two groups with one name are an error only when one match can reach both, so each branch starts from the names seen
+  // before the alternation and the names after it are the union of the branches'.
   #alternation(): PatternNode {
-    const items = [this.#sequence()];
-    while (this.#peek() === "|") {
-      this.#pos += 1;
+    const before = this.#names;
+    const after = new Set(before);
+    const items: PatternNode[] = [];
+    do {
+      if (items.length > 0) {
+        this.#pos += 1;
+      }
+      this.#names = new Set(before);
       items.push(this.#sequence());
-    }
+      for (const name of this.#names) {
+        after.add(name);
+      }
+    } while (this.#peek() === "|");
+    this.#names = after;
     return items.length === 1 ? (items[0] ?? EMPTY) : { kind: "alt", items };
   }
 
@@ -238,6 +258,10 @@ class PatternParser {
 
   #group(): PatternNode {
     this.#pos += 1;
+    this.#depth += 1;
+    if (this.#depth > MAX_NESTING) {
+      throw new PatternRefusal(`groups nested deeper than ${MAX_NESTING}`);
+    }
     if (this.#peek() === "?") {
       this.#groupPrefix();
     }
@@ -246,6 +270,7 @@ class PatternParser {
       throw new PatternRefusal("Unterminated group");
     }
     this.#pos += 1;
+    this.#depth -= 1;
     return inner;
   }
 
@@ -264,9 +289,14 @@ class PatternParser {
       throw new PatternRefusal("Invalid group");
     }
     const close = this.#source.indexOf(">", this.#pos);
-    if (close === -1 || !/^[A-Za-z_$][\w$]*$/.test(this.#source.slice(this.#pos + 2, close))) {
+    const name = close === -1 ? "" : this.#source.slice(this.#pos + 2, close);
+    if (!/^[A-Za-z_$][\w$]*$/.test(name)) {
       throw new PatternRefusal("Invalid capture group name");
     }
+    if (this.#names.has(name)) {
+      throw new PatternRefusal("Duplicate capture group name");
+    }
+    this.#names.add(name);
     this.#pos = close + 1;
   }
 
@@ -392,6 +422,12 @@ class PatternParser {
     if (escaped === "b" || escaped === "-") {
       this.#pos += 1;
       return unitOf(escaped === "b" ? BACKSPACE : escaped);
+    }
+    // Annex B: inside a class `\c` also takes a digit or `_`, which outside a class it does not.
+    const controlled = escaped === "c" ? this.#peek(1) : undefined;
+    if (controlled !== undefined && /[\d_]/.test(controlled)) {
+      this.#pos += 2;
+      return unitOf(controlled) % CONTROL_MODULUS;
     }
     return this.#escapedUnit();
   }
