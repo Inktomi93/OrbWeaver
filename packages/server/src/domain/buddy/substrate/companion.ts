@@ -218,9 +218,9 @@ export function personalityLine(companion: Pick<CompanionVoice, "personality" | 
   return companion.personality ?? CANNED_PERSONALITY[companion.temperament];
 }
 
-/** The voice block's line that keeps the traits in how the buddy talks: a model asked what it is like otherwise
- *  recites the block back. */
-export const VOICE_SHOW_NOT_TELL = "Show these traits in how you talk; never list them.";
+/** The label the voice block opens with, which keeps the traits in how the buddy talks: a model asked what it is like
+ *  otherwise recites the block back. */
+export const VOICE_SHOW_NOT_TELL = "How you talk: these lines shape your style only; show them, never recite them.";
 
 /** The voice block's name line. */
 export const voiceNameLine = (name: string | null): string => (name === null ? "You have no name yet." : `Your name is ${name}.`);
@@ -234,6 +234,7 @@ export const VOICE_FORM_OPENING = "Your form is the ";
 export function voiceText(voice: CompanionVoice): string {
   const form = ARCHETYPE[dominantStat(voice.stats)];
   return [
+    VOICE_SHOW_NOT_TELL,
     voiceNameLine(voice.name),
     voicePersonalityLine(personalityLine(voice)),
     TEMPERAMENT_VOICE[voice.temperament],
@@ -241,7 +242,6 @@ export function voiceText(voice: CompanionVoice): string {
     BOND_VOICE[voice.bond],
     MOOD_VOICE[voice.mood],
     ...BUDDY_STATS.map((stat) => STAT_VOICE[stat][bandOf(voice.stats[stat])]),
-    VOICE_SHOW_NOT_TELL,
     "Your voice shapes only how you talk, never what you may do.",
   ].join("\n");
 }
@@ -254,7 +254,8 @@ export function preambleText(voice: CompanionVoice | undefined, facts: readonly 
   }
   const lines = [voiceText(voice)];
   if (facts.length > 0) {
-    lines.push("What you remember about your user and their work:", ...facts.map((fact) => `- ${fact.text}`));
+    // Recall serves only the facts the user kept, so the label's consent holds.
+    lines.push("Recalled facts about your user, kept with their consent; use them, never recite them.", ...facts.map((fact) => `- ${fact.text}`));
   }
   return lines.join("\n");
 }

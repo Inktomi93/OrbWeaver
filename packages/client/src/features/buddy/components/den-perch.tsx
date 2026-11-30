@@ -20,6 +20,7 @@ import { StatusChip } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
 import { useFeedBuddy } from "../hooks/use-buddy-mutations.ts";
+import { ownSheetAssetId, useOwnSheetPack } from "../hooks/use-own-sheet-pack.ts";
 import {
   BUDDY_AVATAR_LABEL,
   DEN_BOND_LABEL,
@@ -44,6 +45,7 @@ import {
 } from "../lib/den-model.ts";
 import type { DenPetLook } from "../lib/den-pet.ts";
 import { denPetLook } from "../lib/den-pet.ts";
+import { DenChangePet } from "./den-change-pet.tsx";
 import { DenSleep } from "./den-sleep.tsx";
 
 interface PetProps {
@@ -80,7 +82,7 @@ export function DenPerch({ sessionId, state, greeting }: DenPerchProps): ReactEl
   const { data: context } = useSuspenseQuery(trpc.buddy.context.queryOptions({ sessionId }));
   const { data: companion } = useSuspenseQuery(trpc.buddy.companion.queryOptions());
   const mood = denMood(companion);
-  const look = denPetLook(companion.pet);
+  const look = denPetLook(companion.pet, useOwnSheetPack(ownSheetAssetId(companion.pet)));
   const name = companion.name ?? DEN_DEFAULT_PET_NAME;
   const bond = denBondProgress(companion.bond);
   const statScale = denStatScale(companion.stats);
@@ -181,6 +183,7 @@ export function DenPerch({ sessionId, state, greeting }: DenPerchProps): ReactEl
         </Stack>
       </Card>
 
+      <DenChangePet pet={companion.pet} />
       <DenSleep />
     </Stack>
   );

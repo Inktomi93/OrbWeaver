@@ -4,6 +4,10 @@ import type { AgentAction } from "@orb/contracts/identity";
 import type { CommandName } from "just-bash";
 import type { HostCommand } from "./contract/index.ts";
 
+/** Interpreters a model reaches for that the workbench does not have; each answers with the JavaScript runtimes it does
+ *  have, instead of the interpreter's own line about a bundle the workbench never ships. */
+export const ABSENT_INTERPRETERS = ["python3", "python"] as const;
+
 /** The command names the interpreter turns off: sqlite3 runs a second WASM runtime and stays out. */
 type RefusedBuiltin = "sqlite3";
 

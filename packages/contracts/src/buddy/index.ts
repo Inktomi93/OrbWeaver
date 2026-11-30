@@ -484,11 +484,18 @@ export const BUDDY_INSTANCE_SETTINGS_TOOL = "draft_instance_settings";
 /** How many answer choices an ask may offer, when it offers any. */
 export const BUDDY_ASK_CHOICES = { min: 2, max: 4 } as const;
 /** The longest label one answer choice carries: a tap sends it as the user's reply. */
-export const BUDDY_ASK_CHOICE_MAX = 80;
+const BUDDY_ASK_CHOICE_MAX = 80;
 
 const askChoiceSchema = z.strictObject({
-  label: z.string().trim().min(1).max(BUDDY_ASK_CHOICE_MAX).describe("The answer as the user would say it; choosing it sends these words as their reply."),
-  recommended: z.boolean().optional().describe("True on the one choice you recommend, if any."),
+  label: z
+    .string()
+    .trim()
+    .min(1)
+    .max(BUDDY_ASK_CHOICE_MAX)
+    .describe(
+      `The answer in a few words, at most ${String(BUDDY_ASK_CHOICE_MAX)} characters, as the user would say it; choosing it sends these words as their reply.`,
+    ),
+  recommended: z.boolean().optional().describe("True on the choice you recommend, which goes first. At most one choice is recommended."),
 });
 
 /** The ask's arguments: the model authors them, so each field carries the description it is offered with. The bounds a
@@ -496,13 +503,15 @@ const askChoiceSchema = z.strictObject({
  *  refused by the field's name, so the model can correct the call. */
 export const buddyAskArgumentsSchema = z
   .strictObject({
-    question: z.string().min(1).describe("What you need the user to answer or give feedback on."),
+    question: z.string().min(1).describe("Your question to the user, in one sentence."),
     choices: z
       .array(askChoiceSchema)
       .min(BUDDY_ASK_CHOICES.min)
       .max(BUDDY_ASK_CHOICES.max)
       .optional()
-      .describe("Two to four likely answers the user can pick with one tap. They can always type their own reply instead."),
+      .describe(
+        `${String(BUDDY_ASK_CHOICES.min)} to ${String(BUDDY_ASK_CHOICES.max)} answers the user can pick with one tap, each one excluding the others. A choice holds only a label and, on one choice, recommended. Add no "Other" choice: the user can always type their own reply.`,
+      ),
   })
   .superRefine((args, check) => {
     const choices = args.choices ?? [];
@@ -934,3 +943,19 @@ export interface BuddyWorkspaceBudget {
   readonly limit: BuddyLimit | null;
   readonly spent: BuddySpend;
 }
+
+/** The longest session name a user may give. */
+export const BUDDY_SESSION_NAME_MAX = 80;
+
+/** How the user settles a file that changed in a fork and upstream both. `keep-theirs` keeps the fork's copy,
+ *  `take-upstream` takes upstream's, and `hand-to-buddy` writes both into the file with conflict markers. */
+export const BUDDY_MERGE_CHOICES = ["keep-theirs", "take-upstream", "hand-to-buddy"] as const;
+export type BuddyMergeChoice = (typeof BUDDY_MERGE_CHOICES)[number];
+
+/** One shipped showcase plugin a session can fork: the slug `forkPlugin` takes and the name the user reads. */
+export interface BuddyExample {
+  readonly slug: string;
+  readonly name: string;
+}
+
+export const buddyExampleSchema = z.strictObject({ slug: z.string(), name: z.string() }) satisfies z.ZodType<BuddyExample>;

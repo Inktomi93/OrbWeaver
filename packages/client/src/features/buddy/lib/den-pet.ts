@@ -1,7 +1,8 @@
 // The Den's pet: the sprite pack a hatched pet plays, and how large the Den draws it. A Cozy Pixel animal plays its own
-// sheet at whole art pixels. A pack whose files are not bundled, and a made-your-own sheet (whose image the pane cannot
-// address yet), play the placeholder sheet through the made-your-own pose table, so a pose naming a row the sheet lacks
-// fails on load (`defineSpritePack`). So does a stored creature this build's pack no longer holds, after a pack update.
+// sheet at whole art pixels. A made-your-own sheet plays the user's drawing through the made-your-own pose table once its
+// image address is known, and the placeholder sheet until then. A pack whose files are not bundled plays the placeholder
+// too, so a pose naming a row the sheet lacks fails on load (`defineSpritePack`). So does a stored creature this build's
+// pack no longer holds, after a pack update.
 
 import type { BuddyPet, BuddyPose } from "@orb/contracts/buddy";
 import { BUDDY_OWN_SHEET_POSES, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
@@ -11,6 +12,11 @@ import { BUDDY_PLACEHOLDER_SHEET } from "@orb/ui/buddy-sheet";
 
 const DEN_PET_PACK = defineSpritePack<BuddyPose>({ ...BUDDY_PLACEHOLDER_SHEET, poses: BUDDY_OWN_SHEET_POSES });
 
+/** The pack a drawn sheet at `url` plays: the made-your-own atlas and pose table over the user's own image. */
+export function ownSheetPack(url: string): SpritePack<BuddyPose> {
+  return defineSpritePack<BuddyPose>({ ...BUDDY_PLACEHOLDER_SHEET, url, poses: BUDDY_OWN_SHEET_POSES });
+}
+
 /** A pixel animal drawn at whole art pixels, at the zoom that keeps it the habitat's size; the placeholder at a size step. */
 export type DenPetLook =
   | { readonly kind: "pixel"; readonly pack: SpritePack<BuddyPose>; readonly zoom: 1 | 2 }
@@ -19,7 +25,11 @@ export type DenPetLook =
 // A small animal's frame doubles, so a 32-pixel mouse and a 64-pixel bear stand about as tall in the habitat.
 const DOUBLED_FRAME_MAX = 32;
 
-export function denPetLook(pet: BuddyPet): DenPetLook {
+/** `drawn` is the pack of a made-your-own sheet, once its image address is known. */
+export function denPetLook(pet: BuddyPet, drawn: SpritePack<BuddyPose> | null = null): DenPetLook {
+  if (pet.pack === "own") {
+    return { kind: "placeholder", pack: drawn ?? DEN_PET_PACK };
+  }
   if (pet.pack !== "cozy-pixel-animals") {
     return { kind: "placeholder", pack: DEN_PET_PACK };
   }

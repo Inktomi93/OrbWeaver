@@ -55,8 +55,9 @@ export interface SessionsContext {
   readonly audit: AuditWiring["log"];
   readonly rolePolicy: SessionsRolePolicy;
   /** The identity provider this box's sign-in verifies (`subjectIssuerOf` in `#infra/auth`), or `null` when it
-   *  verifies none. Only a bind with no token of its own records it: the admin link and the pending-join confirm. A
-   *  login records the issuer its own verified token carried. */
+   *  verifies none. Only the admin link, a bind with no token of its own, records it. A login records the issuer its
+   *  own verified token carried, and a pending-join confirm the one its callback's token carried, while it still
+   *  equals this one. */
   readonly subjectIssuer: string | null;
   db: Db;
   now: Clock;
@@ -215,11 +216,12 @@ export interface SessionsService {
     readonly inviteTokenHash: string;
     readonly idToken: string | null;
   }) => Promise<string>;
-  /** D259 — the invite hash of the live pending join under this raw secret, or null. Reads only. @internal */
+  /** D259 — the invite hash of the live pending join under this raw secret, or null, also when the box's identity
+   *  provider changed since the join was held. Reads only. @internal */
   readPendingSignup: (secret: string) => Promise<{ readonly inviteTokenHash: string } | null>;
   /** D259 — the confirm's plan for the live pending join under this raw secret, or null when there is none
-   *  or the frozen identity may no longer join: the access gate refuses, it is the owner, or it now matches
-   *  an account. @internal */
+   *  or the frozen identity may no longer join: the box's identity provider changed since the callback, the access
+   *  gate refuses, it is the owner, or it now matches an account. @internal */
   preparePendingSignup: (args: { readonly secret: string; readonly requireApproval: boolean }) => Promise<PendingSignupPlan | null>;
   /** B4 — is this a fresh local box whose owner row has no password yet (first-run setup pending)? Drives
    *  the `localFirstRun` config flag. @internal */

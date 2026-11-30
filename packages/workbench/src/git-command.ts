@@ -6,8 +6,11 @@
 // that reaches the history crosses to the host, and the host validates what it receives as untrusted input.
 import type { Command, ExecResult, InMemoryFs } from "just-bash";
 import { defineCommand } from "just-bash";
-import { GIT_SUBCOMMANDS } from "./contract/index.ts";
+import { GIT_NO_OP_FLAGS, GIT_SUBCOMMANDS } from "./contract/index.ts";
 import type { FileEntry } from "./protocol.ts";
+
+// The flags a subcommand takes and ignores; none for any other subcommand.
+const noOpFlags = (subcommand: string | undefined): readonly string[] => Object.entries(GIT_NO_OP_FLAGS).find(([name]) => name === subcommand)?.[1] ?? [];
 
 /** What the child asks the host for one host-side subcommand, and what comes back. */
 type AskHostGit = (args: readonly string[], files?: readonly FileEntry[]) => Promise<ExecResult & { readonly files?: readonly FileEntry[] }>;
@@ -219,7 +222,9 @@ export function gitCommand(deps: GitDeps): Command {
   };
 
   return defineCommand("git", async (args, ctx) => {
-    const [subcommand, ...rest] = args;
+    const [subcommand, ...given] = args;
+    const ignored = noOpFlags(subcommand);
+    const rest = given.filter((arg) => !ignored.includes(arg));
     switch (subcommand ?? "") {
       case "status":
         return rest.length === 0 ? await status() : fail("usage: git status", USAGE_EXIT);
@@ -235,7 +240,7 @@ export function gitCommand(deps: GitDeps): Command {
         return await checkout(rest);
       case "log":
       case "branch":
-        return await deps.askHost(args);
+        return await deps.askHost([...args.slice(0, 1), ...rest]);
       default:
         return fail(`usage: git <${GIT_SUBCOMMANDS.join(" | ")}> [args]`, USAGE_EXIT);
     }

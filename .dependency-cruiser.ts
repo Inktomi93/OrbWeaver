@@ -70,6 +70,10 @@ const MODULE_LOADER_RESOLVERS = {
   "^packages/server/src/entry/boot/migrate\\.ts$":
     "physical boot resolves the migrations folder; import.meta.resolve is unsupported under the vitest module runner",
   "^packages/inference/src/backends/agent-sdk/executable\\.ts$": "resolves the agent SDK package's executable path; it loads nothing",
+  "^packages/workbench/src/sandbox-preload\\.ts$":
+    "takes only syncBuiltinESMExports, so the builtins' ESM views lose the calls the workbench child's preload removes; it loads nothing",
+  "^packages/server/src/infra/plugin-host/broker-preload\\.ts$":
+    "takes only syncBuiltinESMExports, so the builtins' ESM views lose the calls the plugin broker's preload removes; it loads nothing",
 } as const satisfies Readonly<Record<string, string>>;
 const GROUPING_DIRS = {
   server: ["entry", "transport", "domain", "infra", "foundation", "primitives"],
@@ -612,6 +616,8 @@ const TEST_CONSTANT_HOMES = {
     "BUDDY_APPROVE_NAME and its siblings: the buddy approval screen's headings, door and empty line",
   "packages/client/src/features/buddy/lib/buddy-copy.ts":
     "DEN_SECTION_LABEL and its siblings: the Den's rail name, hatch offer, console, Workshop and inbox names",
+  "packages/client/src/features/buddy/lib/fork-copy.ts":
+    "DEN_FORK_ACTION and its siblings: the Den's fork, merge, change-familiar and draw-your-familiar names",
   "packages/client/src/features/plugin/lib/plugin-command-copy.ts":
     "PLUGIN_ACTIONS_NAME and its siblings: the composer's plugin command menu, argument dialog and undo names",
   "packages/client/src/features/workloads/lib/import-library-names.ts":
@@ -822,7 +828,10 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/compose/contributors.ts": "chromeWidgets: the shipped chrome widget registry",
   "packages/client/src/compose/home-tiles.ts": "homeTiles: the shipped home tile registry",
   "packages/workbench/src/commands.ts": "HOST_COMMAND_ACTION: the agent action each host command asks its grant for",
-  "packages/workbench/src/host-result.ts": "HOST_REFUSED_EXIT: the exit code of a refused host command",
+  "packages/workbench/src/host-result.ts": "hostRefusalText: the line a refused host command prints, for each refusal",
+  "packages/workbench/src/protocol.ts": "ARG_CHARS_MAX, ARGS_MAX and SOURCE_CHARS_MAX: the request bounds an honest script is refused past",
+  "packages/workbench/src/refusal-line.ts":
+    "HOST_REFUSED_EXIT and the refusal line's mark and separators: the exit code of a refused host command and the shape of the line the model reads",
   "packages/workbench/src/just-bash-dropped.ts": "JUST_BASH_DROPPED: the just-bash dependencies the overrides drop and the grant walk skips",
   "packages/workbench/src/limits.ts": "WORK_BYTES_MAX: the /work byte cap the cap case fills past",
   "packages/workbench/src/paths.ts": "workspacePath: the one workspace path check, which its unit suite drives directly",
@@ -1440,6 +1449,15 @@ const PACKAGE_TEST_REACHES = {
     "packages/workbench/src/sandbox.ts":
       "spawnSandbox: starts the real bash child with a hostile observer preloaded, the only way to speak for a script that escaped",
     "packages/workbench/src/sandbox-grants.ts": "buildLaunch and HOST_LAYOUT: the production flags that observer's child starts under",
+  },
+  "tests/workbench/escape-corpus-frames.int.test.ts": {
+    "packages/workbench/src/sandbox.ts":
+      "spawnSandbox: starts the real bash child with a hostile observer preloaded, the only way to send the frames a script that escaped would send",
+    "packages/workbench/src/sandbox-grants.ts": "buildLaunch and HOST_LAYOUT: the production flags that observer's child starts under",
+  },
+  "tests/workbench/escape-corpus-node.int.test.ts": {
+    "packages/workbench/src/sandbox-grants.ts":
+      "buildLaunch and HOST_LAYOUT: the production flags the escaped-script observer preloaded into the real bash child runs under, which no door hands out",
   },
   "tests/workbench/sandbox-grants.test.ts": {
     "packages/workbench/src/sandbox-grants.ts":

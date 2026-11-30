@@ -1,7 +1,7 @@
 // verb: runWorkbench — one bash script in the workbench for the caller's buddy, on one of the caller's sessions.
 // `/work` is seeded from the session's head snapshot. The script's `git commit` records snapshots on the session's
 // branch as it runs, and a finished run whose /work still differs from the head commits once more, so a run ends in
-// one snapshot past its last commit at most. A stopped run (deadline, heap, crash) commits nothing at its end.
+// one snapshot past its last commit at most. A stopped run (deadline, heap, crash) commits nothing at its end, and the host log records its stop code.
 //
 // SECURITY: every host command the script reaches asks `canAgent` over a standing read at that moment (D60, D363).
 // The `js` command runs in a plugin guest with no grants, chat or host bridge, as its own pool owner, the agent
@@ -79,6 +79,21 @@ interface ScriptOptions {
   readonly signal: AbortSignal;
 }
 
+type StoppedRun = Extract<WorkbenchRunResult, { readonly kind: "stopped" }>;
+
+// Every stopped run is logged with its code, so the owner can tell a slow script from a hostile one. A crash code
+// other than `exited` and `host-fault` is a protocol break only a script that escaped the interpreter makes. A cancel
+// is the caller's own, so it logs below the others.
+function logStop(ctx: BuddyContext, sessionId: BuddyBranchId, stopped: StoppedRun): void {
+  const log = getLog(ctx.logger);
+  const fields = { sessionId, limit: stopped.limit, ...(stopped.limit === "crashed" ? { cause: stopped.cause } : {}), detail: stopped.detail };
+  if (stopped.limit === "cancelled") {
+    log.info(fields, "buddy: a workbench run was cancelled");
+  } else {
+    log.warn(fields, "buddy: a workbench run stopped");
+  }
+}
+
 /** One script on a session the caller already owns: the buddy loop's `bash` tool and the verb below both run here. */
 export async function runSessionScript(
   ctx: BuddyContext,
@@ -106,6 +121,8 @@ export async function runSessionScript(
   });
   if (result.kind === "finished") {
     await history.commitIfChanged(applyChanges(seed, result.changes.written, result.changes.removed), RUN_COMMIT_MESSAGE);
+  } else {
+    logStop(ctx, session.id, result);
   }
   return result;
 }

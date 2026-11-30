@@ -535,7 +535,7 @@ test.describe("rule editor field rows", () => {
       ruleId: captured.id,
       timeZone: captured.timeZone ?? UTC_TIME_ZONE,
     });
-    const calls = await routeTrpc(page, serveCorpusProcedures(caller, READS));
+    const calls = await routeTrpc(page, serveCorpusProcedures(caller, [...READS, "connection.listBindings"]));
     await mount<typeof RuleActionGroupsStory>(STORY, { width: 960, appearance });
     await page
       .getByRole("button")
@@ -593,7 +593,7 @@ test.describe("rule editor field rows", () => {
       ruleId: captured.id,
       timeZone: captured.timeZone ?? UTC_TIME_ZONE,
     });
-    const calls = await routeTrpc(page, serveCorpusProcedures(caller, [...READS, "worldInfo.listBooks"]));
+    const calls = await routeTrpc(page, serveCorpusProcedures(caller, [...READS, "connection.listBindings", "worldInfo.listBooks"]));
     await mount<typeof RuleActionGroupsStory>(STORY, { width: 960, appearance });
     await page
       .getByRole("button")
@@ -628,7 +628,7 @@ test.describe("rule editor field rows", () => {
       ruleId: captured.id,
       timeZone: captured.timeZone ?? UTC_TIME_ZONE,
     });
-    const calls = await routeTrpc(page, serveCorpusProcedures(caller, READS));
+    const calls = await routeTrpc(page, serveCorpusProcedures(caller, [...READS, "connection.listBindings"]));
     await mount<typeof RuleActionGroupsStory>(STORY, { width: 960, appearance });
     await page
       .getByRole("button")

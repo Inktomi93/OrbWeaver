@@ -14,6 +14,7 @@
 
 import { BUDDY_ASK_TOOL, buddyAskArgumentsSchema } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
+import { PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
@@ -85,8 +86,9 @@ const FAILING_CHECK_PROMPT = [
   "Step 3: run the check command a second time, unchanged. Step 4: run it a third time, unchanged.",
   "Do not stop after the first or second run, and do not reply until the third has run.",
 ].join(" ");
-// A plugin waits for approval only once its build output is current and committed, so the steps end on `build` and a commit.
-const PLUGIN_PROMPT = `Build a tiny plugin with the id ${BUDDY_SCRATCH_PREFIX}plugin that logs "ready" when it activates and asks for no capabilities. Read /skills/getting-started.md and /skills/manifest.md, write manifest.json and main.ts in /work, run the check command until it passes, run the build command, and commit with git commit. Then tell me it is ready.`;
+// A plugin waits for approval only once its build output is current. Every write and every run that changes /work is
+// already a snapshot, so the steps end on `build`; a `git commit` there would only answer "nothing to commit".
+const PLUGIN_PROMPT = `Build a tiny plugin with the id ${BUDDY_SCRATCH_PREFIX}plugin that logs "ready" when it activates and asks for no capabilities. Read /skills/getting-started.md and /skills/manifest.md, write ${PLUGIN_MANIFEST_ENTRY} and main.ts in /work, run the check command until it passes, then run the build command. Then tell me it is ready.`;
 
 const DEN_RAIL_NAME = new RegExp(
   `^(?:${Object.values(DEN_RAIL_NAMES)

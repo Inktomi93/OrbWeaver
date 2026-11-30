@@ -15,11 +15,11 @@ import { privateText } from "../lib/private-values.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm snap <route>");
 
-const CHAT_TASK = "chat";
+const LOCAL_ENGINE_TASK = "chat";
 const LOCAL_ENGINE_LABEL = `${STAGE_CONNECTION_LABEL_PREFIX} local engine`;
 
 // A create input that names its label, provider and model, so the result can report them.
-type ConnectionDraft = Parameters<OrbApi["connection"]["create"]["mutate"]>[0] & SeededStageConnection;
+type ConnectionDraft = Parameters<OrbApi["connection"]["create"]["mutate"]>[0] & Omit<SeededStageConnection, "task">;
 
 /** Resolve a choice before the stage boots, so a missing key refuses without a rebuild. The process env wins over the
  *  main checkout's `.env`. */
@@ -35,7 +35,7 @@ export function resolveStageConnectionSeed(choice: StageConnectionChoice): Stage
 }
 
 /** Create the seed's connection, or bring an earlier run's row (found by its label) to this draft, and point the owner's
- *  chat role at it. */
+ *  role for the seed's task at it: chat for the local engine and the chat keys, the image role for an image key. */
 export async function seedStageConnection(api: OrbApi, seed: StageConnectionSeed): Promise<SeededStageConnection> {
   const draft = seed.kind === "local" ? await localEngineDraft(api, seed.baseUrl) : await hostedDraft(api, seed.name, seed.key);
   const existing = (await api.connection.list.query()).find((connection) => connection.label === draft.label);
@@ -44,8 +44,9 @@ export async function seedStageConnection(api: OrbApi, seed: StageConnectionSeed
     existing === undefined
       ? (await api.connection.create.mutate(draft)).id
       : (await api.connection.update.mutate({ connectionId: existing.id, patch: { model, credentialId, baseUrl } })).id;
-  await api.connection.setBinding.mutate({ task: CHAT_TASK, connectionId });
-  return { label: draft.label, providerId: draft.providerId, model: draft.model };
+  const task = seed.kind === "local" ? LOCAL_ENGINE_TASK : STAGE_HOSTED_CONNECTIONS[seed.name].task;
+  await api.connection.setBinding.mutate({ task, connectionId });
+  return { label: draft.label, providerId: draft.providerId, model: draft.model, task };
 }
 
 async function hostedDraft(api: OrbApi, name: ProviderKeyName, key: PrivateText): Promise<ConnectionDraft> {

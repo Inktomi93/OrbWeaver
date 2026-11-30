@@ -23,21 +23,23 @@ import type {
   GitAnswer,
   HostCommand,
   WorkbenchCheckRun,
+  WorkbenchCrash,
   WorkbenchGit,
   WorkbenchOutputLog,
   WorkbenchRunInput,
   WorkbenchRunResult,
-  WorkbenchStop,
   WorkspaceFiles,
 } from "./contract/index.ts";
-import type { HostResult, MalformedPart } from "./host-result.ts";
-import { HOST_REFUSED_EXIT, hostRefusalText, refusedAnswer } from "./host-result.ts";
+import type { HostResult } from "./host-result.ts";
+import { hostRefusalText, refusedAnswer } from "./host-result.ts";
 import { runJsCommand } from "./js-command.ts";
 import { WORK_BYTES_MAX, WORK_FILES_MAX, WORKBENCH_DEADLINE_MS, WORKBENCH_HEAP_MB } from "./limits.ts";
-import { workspacePath } from "./paths.ts";
+import { workspaceFilesRefusal, workspacePath } from "./paths.ts";
 import { builtBundle } from "./plugin-build.ts";
 import type { BashSeed, FileEntry, HostCommandReply, HostCommandRequest } from "./protocol.ts";
 import { childMessageSchema } from "./protocol.ts";
+import type { MalformedPart } from "./refusal-line.ts";
+import { HOST_REFUSED_EXIT } from "./refusal-line.ts";
 import type { Sandbox } from "./sandbox.ts";
 import { startSandbox } from "./sandbox.ts";
 import { SandboxGrantError } from "./sandbox-grants.ts";
@@ -78,6 +80,24 @@ function checkedChanges(written: readonly FileEntry[], removed: readonly string[
     return undefined;
   }
   return new Map(written);
+}
+
+// A finished run's changes, or `undefined` when they or the /work they leave over `seed` break the workspace rules. A
+// finished frame bounds only the changes, so the host checks the tree they leave too. An honest child's own admission
+// keeps it within the caps; a forged frame past them would commit a session no later run could seed.
+function finishedChanges(seed: readonly FileEntry[], written: readonly FileEntry[], removed: readonly string[]): WorkspaceFiles | undefined {
+  const changes = checkedChanges(written, removed);
+  if (changes === undefined) {
+    return undefined;
+  }
+  const tree = new Map(seed);
+  for (const path of removed) {
+    tree.delete(path);
+  }
+  for (const [path, bytes] of changes) {
+    tree.set(path, bytes);
+  }
+  return workspaceFilesRefusal(tree) === undefined ? changes : undefined;
 }
 
 /**
@@ -124,8 +144,8 @@ export async function superviseBashChild(
   let settled: RunEnd | undefined;
   const seen: HostCommandsSeen = { ranLogs: false, asked: new Set(), checks: [] };
   // A stop also ends the open host command, so a checker or a dev install it started goes with the run.
-  const stop = (limit: WorkbenchStop, detail: string): void => {
-    settled ??= { kind: "stopped", limit, detail };
+  const stop = (end: StoppedRun): void => {
+    settled ??= end;
     ended.abort();
     sandbox.kill();
   };
@@ -148,8 +168,8 @@ export async function superviseBashChild(
     }
   };
 
-  const deadline = setTimeout(() => stop("deadline", `the run passed its ${String(deadlineMs)} ms deadline`), deadlineMs);
-  const onCancel = (): void => stop("cancelled", "the run was cancelled");
+  const deadline = setTimeout(() => stop({ kind: "stopped", limit: "deadline", detail: `the run passed its ${String(deadlineMs)} ms deadline` }), deadlineMs);
+  const onCancel = (): void => stop({ kind: "stopped", limit: "cancelled", detail: "the run was cancelled" });
   input.signal.addEventListener("abort", onCancel, { once: true });
   if (input.signal.aborted) {
     onCancel();
@@ -159,7 +179,7 @@ export async function superviseBashChild(
       // `finished` is the last frame an honest child sends. Anything after it is refused unrun, and the run's changes
       // are dropped, because only a child a script took over can send it.
       if (settled?.kind === "finished") {
-        settled = { kind: "stopped", limit: "crashed", detail: "the bash child sent a message after it finished" };
+        settled = crashed("message-after-finish", "the bash child sent a message after it finished");
         sandbox.kill();
         return;
       }
@@ -168,32 +188,32 @@ export async function superviseBashChild(
       }
       const message = childMessageSchema.safeParse(value);
       if (!message.success) {
-        stop("crashed", "the bash child sent a malformed message");
+        stop(crashed("malformed-message", "the bash child sent a malformed message"));
         return;
       }
       if (message.data.kind === "host-command") {
         if (open) {
-          stop("crashed", "the bash child sent a host command while another was open");
+          stop(crashed("overlapping-command", "the bash child sent a host command while another was open"));
           return;
         }
         open = true;
         const request = message.data;
-        answer(request).catch(() => stop("crashed", "the host could not answer the bash child"));
+        answer(request).catch(() => stop(crashed("host-fault", "the host could not answer the bash child")));
         return;
       }
       if (message.data.kind === "unprotected") {
-        stop("unprotected", message.data.detail);
+        stop({ kind: "stopped", limit: "unprotected", detail: message.data.detail });
         return;
       }
       const { stdout, stderr, exitCode, readWork, written, removed } = message.data;
-      const changes = checkedChanges(written, removed);
+      const changes = finishedChanges(seed.work, written, removed);
       if (changes === undefined) {
-        stop("crashed", "the bash child returned files outside the workspace rules");
+        stop(crashed("workspace-rules", "the bash child returned files outside the workspace rules"));
         return;
       }
       settled ??= { kind: "finished", stdout, stderr, exitCode, readWork, changes: { written: changes, removed } };
     },
-    (reason) => stop("crashed", `the bash child broke the message framing: ${reason}`),
+    (reason) => stop(crashed("broken-framing", `the bash child broke the message framing: ${reason}`)),
   );
   sandbox.send(seed);
   await sandbox.closed;
@@ -203,7 +223,7 @@ export async function superviseBashChild(
   if (settled === undefined) {
     return sandbox.ranOutOfHeap()
       ? { kind: "stopped", limit: "heap", detail: `the run passed its ${String(WORKBENCH_HEAP_MB)} MiB heap limit` }
-      : { kind: "stopped", limit: "crashed", detail: "the bash child exited before it finished" };
+      : crashed("exited", "the bash child exited before it finished");
   }
   if (settled.kind === "stopped") {
     return settled;
@@ -340,7 +360,11 @@ function trialCall(args: readonly string[]): PluginTrialCall | undefined {
 // How the run ended, before its output is logged and shown.
 type RunEnd =
   | (Omit<Extract<WorkbenchRunResult, { readonly kind: "finished" }>, "shown" | "logId" | "asked" | "checks"> & { readonly readWork: boolean })
-  | Extract<WorkbenchRunResult, { readonly kind: "stopped" }>;
+  | StoppedRun;
+
+type StoppedRun = Extract<WorkbenchRunResult, { readonly kind: "stopped" }>;
+
+const crashed = (cause: WorkbenchCrash, detail: string): StoppedRun => ({ kind: "stopped", limit: "crashed", cause, detail });
 
 // The previous run is read before this one is recorded, so a run never repeats itself.
 async function shownOutput(

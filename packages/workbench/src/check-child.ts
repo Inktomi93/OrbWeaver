@@ -8,6 +8,7 @@ import type { CheckVerdict } from "./check-protocol.ts";
 import { checkSeedSchema } from "./check-protocol.ts";
 import { BUILD_OUTPUT_DIRECTORY } from "./commands.ts";
 import { finishWithHost, readHostFrames } from "./host-channel.ts";
+import { CHECK_DIAGNOSTICS_MAX } from "./limits.ts";
 
 // Every workspace path maps under one made-up host root, resolved so it is absolute on Windows as well. Nothing exists
 // on disk there: the compiler reads only the map below and the TypeScript lib directory.
@@ -30,8 +31,18 @@ const scriptPath = (file: string): string => {
   return offset.startsWith("..") ? file : `/${offset.split(sep).join("/")}`;
 };
 const workPath = (file: string): string => relative(WORK, resolve(file)).split(sep).join("/");
+const diagnostics = result.diagnostics.map(({ file, line, column, message }) => `${scriptPath(file)}:${String(line)}:${String(column)} ${message}`);
+// A file of garbage can raise more diagnostics than a verdict carries; the first ones are what to fix, so the last
+// line counts the rest instead of the whole verdict failing as malformed.
+const shown =
+  diagnostics.length <= CHECK_DIAGNOSTICS_MAX
+    ? diagnostics
+    : [
+        ...diagnostics.slice(0, CHECK_DIAGNOSTICS_MAX - 1),
+        `check: ${String(diagnostics.length - (CHECK_DIAGNOSTICS_MAX - 1))} more diagnostics not shown; fix these first`,
+      ];
 finishWithHost({
-  diagnostics: result.diagnostics.map(({ file, line, column, message }) => `${scriptPath(file)}:${String(line)}:${String(column)} ${message}`),
+  diagnostics: shown,
   artifacts: result.artifacts.map(({ runtime, outputPath, bytes }) => ({ runtime, path: workPath(outputPath), bytes })),
   obsolete: result.obsoleteOutputPaths.map(workPath),
 } satisfies CheckVerdict);

@@ -8,10 +8,10 @@
 
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, builtinProvider } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
-import { finiteReplies, present } from "@orb/testkit/iso";
+import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -22,6 +22,7 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { buddyModel } from "../buddy-model.ts";
@@ -31,6 +32,11 @@ type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<ty
 
 const USAGE = { promptTokens: 100, completionTokens: 10 };
 const STEP_TOKENS = USAGE.promptTokens + USAGE.completionTokens;
+// A metered provider's connection carries a cost: a money limit applies to it and each of the buddy's calls charges the
+// ledger. The service reports each call's money on the wire, a whole number of dollars here so sums stay exact.
+const HOSTED_PROVIDER = "openrouter";
+const STEP_USD = 2;
+const priced = (reply: CorpusProviderCompletion, costUsd: number): CorpusProviderCompletion => ({ ...reply, usage: { ...USAGE, costUsd } });
 
 const step = (calls: readonly { readonly name: string; readonly args: Record<string, unknown> }[], text = ""): CorpusProviderCompletion => ({
   text,
@@ -58,8 +64,11 @@ interface LimitUser {
   readonly caller: Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 }
 
-async function limitHarness(replies: { readonly take: () => CorpusProviderCompletion }): Promise<ServerTestHarness> {
+// `hosted` scripts the model at the hosted provider's own address, the only place a connection with a cost runs.
+async function limitHarness(replies: { readonly take: () => CorpusProviderCompletion }, hosted?: "hosted"): Promise<ServerTestHarness> {
+  const hostedUrl = hosted === undefined ? undefined : present(builtinProvider(HOSTED_PROVIDER)?.baseUrl);
   const provider = createCorpusProviderExecution({
+    ...(hostedUrl === undefined ? {} : { baseUrl: hostedUrl }),
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
     chatText: "",
@@ -67,21 +76,36 @@ async function limitHarness(replies: { readonly take: () => CorpusProviderComple
     images: [],
     completion: () => replies.take(),
   });
-  return await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false });
+  return await createServerHarness({
+    pluginSpawn: spawn,
+    providerFetch: provider.execute,
+    // The hosted name resolves to a public address; any other name stays unresolved.
+    ...(hostedUrl === undefined
+      ? {}
+      : {
+          networkExecution: {
+            resolver: (name) =>
+              name === new URL(hostedUrl).hostname ? Promise.resolve([PUBLIC_PEER_ADDRESS]) : Promise.reject(new Error(`unscripted address: ${name}`)),
+          },
+        }),
+    startJobs: false,
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+  });
 }
 
-// A member with a hatched, granted buddy bound to the scripted connection.
-async function limitUser(root: ServerTestHarness): Promise<LimitUser> {
+// A member with a hatched, granted buddy bound to the scripted connection, or with `hosted` to the hosted one that has a cost.
+async function limitUser(root: ServerTestHarness, hosted?: "hosted"): Promise<LimitUser> {
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const user = await root.actor();
   const principal = await root.principalFor(user.id);
   const caller = await root.internalCallerFor(user.id);
   await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
+  const credential = hosted === undefined ? null : await root.services.credentials.add({ principal, provider: HOSTED_PROVIDER, key: "limit-key" });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
-    credentialId: null,
-    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    providerId: hosted === undefined ? "custom-openai" : HOSTED_PROVIDER,
+    credentialId: credential?.id ?? null,
+    baseUrl: hosted === undefined ? CORPUS_PROVIDER_ENDPOINT : null,
     model: CORPUS_TEXT_MODEL,
     allowBackground: true,
     declared: {
@@ -155,4 +179,58 @@ test("a plugin installed from a limited workspace carries no limit, and a fork o
   await caller.plugin.uninstall({ pluginId: installed.id });
   await expect(caller.buddy.budget({ sessionId })).resolves.toMatchObject({ workspace: { limit, spent: { tokens: 3 * STEP_TOKENS } } });
   await expect(caller.buddy.budget({ sessionId: fork.id })).resolves.toMatchObject({ workspace: { limit: null, spent: { tokens: 2 * STEP_TOKENS } } });
+});
+
+test("a build whose next step would land exactly on the token limit still runs it, and the limit is then reached", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("exact-limit", [bash("echo one"), bash("echo two"), done("Done.")]);
+  await using root = await limitHarness(replies);
+  const { principal, caller } = await limitUser(root);
+  const sessionId = (await caller.buddy.startSession({ name: "exact" })).id;
+  // Two steps spent 2 * STEP_TOKENS and the third asks for STEP_TOKENS more: that is the limit, not past it.
+  await caller.buddy.setLimit({ sessionId, limit: { tokens: 3 * STEP_TOKENS, usd: null } });
+  expect(builtResult(await runBuild(root, principal, { sessionId, text: "Count." }))).toMatchObject({ end: "replied", steps: 3 });
+  // The control: spending the limit exactly is reaching it.
+  await expect(caller.buddy.send({ sessionId, text: "Again." })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.limitReached } });
+});
+
+test("a model with a cost spends a money limit, charges the owner's cost, and a free step charges nothing", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("money-limit", [
+    priced(bash("echo one"), STEP_USD),
+    priced(done("Done."), STEP_USD),
+    priced(done("Again."), STEP_USD),
+    priced(done("Free."), 0),
+  ]);
+  await using root = await limitHarness(replies, "hosted");
+  const { principal, caller } = await limitUser(root, "hosted");
+  const sessionId = (await caller.buddy.startSession({ name: "priced" })).id;
+  expect((await root.services.stats.overview(principal.userId))?.costUsd ?? null).toBeNull();
+
+  // A money limit alone: the first step leaves room, so the build runs both steps and the second takes it past the limit.
+  const limit = { tokens: null, usd: 2 * STEP_USD - 1 };
+  await caller.buddy.setLimit({ sessionId, limit });
+  expect(builtResult(await runBuild(root, principal, { sessionId, text: "Go." }))).toMatchObject({ end: "replied", steps: 2 });
+  await expect(caller.buddy.budget({ sessionId })).resolves.toMatchObject({
+    workspace: { limit, spent: { tokens: 2 * STEP_TOKENS, usd: 2 * STEP_USD } },
+  });
+  await expect(caller.buddy.send({ sessionId, text: "Again." })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.limitReached } });
+  // Spending the money limit exactly is reaching it.
+  await caller.buddy.setLimit({ sessionId, limit: { tokens: null, usd: 2 * STEP_USD } });
+  await expect(caller.buddy.send({ sessionId, text: "Again." })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.limitReached } });
+  // The control: a limit above the spend lets the next build run, and its step is charged too.
+  await caller.buddy.setLimit({ sessionId, limit: { tokens: null, usd: 2 * STEP_USD + 1 } });
+  expect(builtResult(await runBuild(root, principal, { sessionId, text: "Again." }))).toMatchObject({ reply: "Again." });
+  expect((await root.services.stats.overview(principal.userId))?.costUsd).toBe(3 * STEP_USD);
+
+  // A call the service reports at no cost spends tokens and no money, and owes the ledger nothing.
+  const free = await limitUser(root, "hosted");
+  const freeSession = (await free.caller.buddy.startSession({ name: "free" })).id;
+  expect(builtResult(await runBuild(root, free.principal, { sessionId: freeSession, text: "Free." }))).toMatchObject({ reply: "Free." });
+  await expect(free.caller.buddy.budget({ sessionId: freeSession })).resolves.toMatchObject({ workspace: { spent: { tokens: STEP_TOKENS, usd: 0 } } });
+  expect((await root.services.stats.overview(free.principal.userId))?.costUsd ?? null).toBeNull();
 });

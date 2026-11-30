@@ -20,13 +20,14 @@
 // an import, so the fork's own source and merge base stay where they were, and a second merge from the same install
 // reads `current`.
 
+import type { BuddyMergeChoice } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
 import { DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddySnapshotId, PluginId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
-import type { BuddyForkSource, BuddyMergeChoice, BuddyMergeResolutions, BuddyUpstreamMerge } from "../contract/fork.ts";
+import type { BuddyForkSource, BuddyMergeResolutions, BuddyUpstreamMerge } from "../contract/fork.ts";
 import type { ForkBuddyPluginParams, MergeBuddyUpstreamParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import type { BuddySession, BuddySnapshotWrite, StartNamedSession } from "../contract/workspace.ts";

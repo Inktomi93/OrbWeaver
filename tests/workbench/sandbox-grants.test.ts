@@ -71,6 +71,8 @@ test("a Windows pnpm install grants the bash child each exact link and real dire
   expect(launch.entry).toBe(`${WIN}\\packages\\workbench\\src\\bash-child.ts`);
   expect(launch.execArgv).toEqual(expect.arrayContaining(["--permission", "--no-experimental-sqlite", "--disallow-code-generation-from-strings"]));
   expect(launch.execArgv.filter((flag) => /^--allow-(?!fs-read=)/u.test(flag))).toEqual([]);
+  // `--import` reads a URL, so a bare drive path would fail every start on Windows.
+  expect(launch.execArgv).toContain("--import=file:///C:/orb/packages/workbench/src/sandbox-preload.ts");
   // `run` is declared but not installed, and `typescript` is declared, dropped by the overrides and still hoisted at
   // the root; neither is granted, and the toolchain stays out of the bash child.
   expect(grantsOf(launch.execArgv)).toEqual([
