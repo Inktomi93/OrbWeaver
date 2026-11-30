@@ -121,6 +121,8 @@ export function denCheckFailedLine(exitCode: number): string {
   return `Checks failed (exit ${String(exitCode)}).`;
 }
 export const DEN_FAILED_CHECKS_LINE = "The checks kept failing, so your Familiar stopped. Their last output:";
+/** What a build that broke says before the reason the server gave it. */
+export const DEN_BUILD_FAILED_LINE = "This build failed.";
 /** The console's action on a build stopped at the workspace limit: the Workshop holds the limit. */
 export const DEN_RAISE_LIMIT_ACTION = "Raise the limit";
 

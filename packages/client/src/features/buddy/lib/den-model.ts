@@ -23,6 +23,7 @@ import {
   BUDDY_YOU,
   BUILD_STATE_WORDS,
   DEN_BOND_TIER_WORDS,
+  DEN_BUILD_FAILED_LINE,
   DEN_CHECK_PASSED_LINE,
   DEN_CHECK_SOURCE,
   DEN_COMPACTED_LINE,
@@ -105,11 +106,14 @@ function spokenLine(entry: BuddyTranscriptEntry): LogLine[] {
 export interface DenEnding {
   readonly state: BuildState;
   readonly failedCheck: BuddyFailedCheck | null;
+  /** The reason the server gave a build that broke; `null` for every build that ended in its own outcome. */
+  readonly error: string | null;
 }
 
 // The console's closing lines for each build state: a build stopped on failing checks prints the checker's last output
-// verbatim, one stopped at the workspace limit says the limit stopped it, and one whose model was out of reach says so. Every other state closes on its own lines.
-function endingLines({ state, failedCheck }: DenEnding): LogLine[] {
+// verbatim, one stopped at the workspace limit says the limit stopped it, one whose model was out of reach says so, and one that
+// broke says so with the reason the server gave. Every other state closes on its own lines.
+function endingLines({ state, failedCheck, error }: DenEnding): LogLine[] {
   switch (state) {
     case "failed-checks":
       return failedCheck === null
@@ -122,13 +126,19 @@ function endingLines({ state, failedCheck }: DenEnding): LogLine[] {
       return [{ text: WORKSHOP_CAPPED_LINE, speaker: HOST, level: "warn" }];
     case "provider-failed":
       return [{ text: WORKSHOP_UNREACHABLE_LINE, speaker: HOST, level: "warn" }];
+    case "failed":
+      return error === null
+        ? [{ text: DEN_BUILD_FAILED_LINE, speaker: HOST, level: "error" }]
+        : [
+            { text: DEN_BUILD_FAILED_LINE, speaker: HOST, level: "error" },
+            { text: error, speaker: HOST, level: "error" },
+          ];
     case "idle":
     case "queued":
     case "building":
     case "proposal":
     case "finished":
     case "step-limit":
-    case "failed":
     case "stopped":
       return [];
   }

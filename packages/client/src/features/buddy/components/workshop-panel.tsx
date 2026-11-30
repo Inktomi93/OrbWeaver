@@ -30,6 +30,7 @@ import { useMobileViewport } from "#state";
 import type { BuildProgress } from "../hooks/use-buddy-build-stream.ts";
 import { useSendToBuddy, useSetBuddyLimit, useStopBuddyBuild } from "../hooks/use-buddy-mutations.ts";
 import {
+  DEN_BUILD_FAILED_LINE,
   WORKSHOP_APPROVAL_EMPTY,
   WORKSHOP_APPROVAL_HEADING,
   WORKSHOP_BUDGET_HEADING,
@@ -369,6 +370,11 @@ export function WorkshopPanel({ sessionId, build, state, progress, approval }: W
         {state === "provider-failed" ? (
           <Text voice="gloss" tone="warning" role="status">
             {WORKSHOP_UNREACHABLE_LINE}
+          </Text>
+        ) : null}
+        {state === "failed" ? (
+          <Text voice="gloss" tone="destructive" role="status">
+            {build?.error ?? DEN_BUILD_FAILED_LINE}
           </Text>
         ) : null}
         {build === null ? null : <BuildControls build={build} state={state} />}
