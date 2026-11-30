@@ -11,12 +11,13 @@
 
 import { createHash } from "node:crypto";
 import { automationTriggerFor } from "@orb/contracts/automation";
-import { BUDDY_PLUGIN_ITEM, BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
+import { BUDDY_EVENT_DEFS, BUDDY_PLUGIN_ITEM, BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -323,4 +324,101 @@ test("a pin over an older snapshot is refused for the plugin and for a file, and
   const after = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
   expect(after.pin.snapshotId).toBe(current.pin.snapshotId);
   expect(after.proposals).toMatchObject([{ path: rulePath("count"), view: { name: "Count edits, renamed" } }]);
+});
+
+test("a pin that names a file which is no proposal is refused at approval, and the real proposal beside it still applies", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await buddy.run(`${writeFile(rulePath("count"), rule("Count edits"))} && printf 'x' > /work/notes.txt`);
+  const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+
+  // The pin is the client's to send: it may name any file of the snapshot with its real digest, a plain file included.
+  const forged = { ...screen.pin, items: [{ path: "notes.txt", digest: createHash("sha256").update("x").digest("hex") }] };
+  await expect(
+    buddy.caller.buddy.applyProposals({ sessionId: buddy.sessionId, pin: forged, items: ["notes.txt"], timeZone: UTC_TIME_ZONE }),
+  ).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.approvalRefused } });
+  expect(await buddy.caller.automation.listOwnerRules()).toEqual([]);
+
+  expect((await apply(buddy, screen, [rulePath("count")])).applied).toEqual([rulePath("count")]);
+});
+
+test("a plugin edited after the review is refused stale at approval; the reviewed bytes written back apply", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await buddy.run(writePlugin("// v1"));
+  const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+
+  // The head holds another plugin now, though the pin's own snapshot still holds the reviewed one.
+  await buddy.run(writePlugin("// v2"));
+  await expect(apply(buddy, screen, [BUDDY_PLUGIN_ITEM])).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.approvalStale } });
+  expect(await buddy.caller.plugin.list()).toEqual([]);
+
+  // The control: with the reviewed bytes back in the head the same screen applies, so the refusal was the edit's.
+  await buddy.run(writePlugin("// v1"));
+  expect(await apply(buddy, screen, [BUDDY_PLUGIN_ITEM])).toMatchObject({ plugin: { slug: PLUGIN_MANIFEST.id }, applied: [BUDDY_PLUGIN_ITEM] });
+});
+
+test("a plugin that lost its manifest after the review is refused as no bundle, and the manifest written back applies", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await buddy.run(writePlugin("// v1"));
+  const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+
+  await buddy.run(`rm /work/${PLUGIN_MANIFEST_ENTRY}`);
+  await expect(apply(buddy, screen, [BUDDY_PLUGIN_ITEM])).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notBundle } });
+  expect(await buddy.caller.plugin.list()).toEqual([]);
+
+  await buddy.run(writeFile(PLUGIN_MANIFEST_ENTRY, PLUGIN_MANIFEST));
+  expect(await apply(buddy, screen, [BUDDY_PLUGIN_ITEM])).toMatchObject({ plugin: { slug: PLUGIN_MANIFEST.id } });
+});
+
+test("a proposal file that is not text shows as an issue on an otherwise empty screen, while a session with nothing to review is refused", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  const empty = await buddy.caller.buddy.startSession({ name: "empty" });
+  await expect(buddy.caller.buddy.reviewSession({ sessionId: empty.id })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notBundle } });
+
+  // A lone 0xff byte is not UTF-8; printf's octal escape would write the code point as two valid bytes.
+  await buddy.run(`mkdir -p /work/${BUDDY_RULE_PROPOSALS_DIR} && printf '/w==' | base64 -d > /work/${rulePath("binary")}`);
+  const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+  expect(screen).toMatchObject({ plugin: null, proposals: [], pin: { items: [] } });
+  expect(screen.issues).toHaveLength(1);
+  expect(screen.issues[0]).toContain(rulePath("binary"));
+});
+
+test("approving the plugin from its own screen grows the buddy's bond by the plugin-approved event", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await buddy.run(writePlugin("// v1"));
+  const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+  const before = (await buddy.caller.buddy.companion()).bond.xp;
+
+  await buddy.caller.buddy.installSession({ sessionId: buddy.sessionId, pin: present(screen.plugin).pin });
+  expect((await buddy.caller.buddy.companion()).bond.xp).toBe(before + BUDDY_EVENT_DEFS["plugin-approved"].xp);
+});
+
+test("a plugin edited after its install waits for approval again", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await buddy.run(writePlugin("// v1"));
+  await apply(buddy, await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId }), [BUDDY_PLUGIN_ITEM]);
+  expect(await buddy.caller.buddy.listProposals()).toEqual([]);
+
+  await buddy.run(writePlugin("// v2"));
+  expect((await buddy.caller.buddy.listProposals()).map((session) => session.id)).toEqual([buddy.sessionId]);
+});
+
+test("an untouched fork of an install waits for nothing, even after the install it forked is removed", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await buddy.run(writePlugin("// v1"));
+  const installed = present((await apply(buddy, await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId }), [BUDDY_PLUGIN_ITEM])).plugin);
+  const fork = await buddy.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId: installed.id } });
+  expect(await buddy.caller.buddy.listProposals()).toEqual([]);
+
+  // The source's own install is gone, so its session offers the plugin again; the fork changed nothing and offers none.
+  await buddy.caller.plugin.uninstall({ pluginId: installed.id });
+  const waiting = (await buddy.caller.buddy.listProposals()).map((session) => session.id);
+  expect(waiting).toEqual([buddy.sessionId]);
+  expect(waiting).not.toContain(fork.id);
 });
