@@ -748,7 +748,8 @@ test("a picture's purpose travels in the imagery export, so a restored drawing i
   pictures.push(makeAssetBytes(source.idSource.typeId(ID_PREFIX.asset)));
   const purpose = IMAGERY_PURPOSES[0];
   const generated = await generateOnePicture(source, purpose);
-  const listed = (root: ServerTestHarness): Promise<readonly AssetId[]> => root.services.imagery.listGeneratedByPurpose({ ownerId: root.ownerId, purpose });
+  const listed = async (root: ServerTestHarness): Promise<readonly AssetId[]> =>
+    (await root.services.imagery.listGeneratedByPurpose({ ownerId: root.ownerId, purpose })).map((picture) => picture.assetId);
   // Positive control: the box that drew it finds it.
   expect(await listed(source)).toStrictEqual([generated]);
   const bundle = await exportLibrary(source, ["assets", "imagery"]);

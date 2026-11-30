@@ -25,7 +25,7 @@
 // The companion (D362): a temperament picked at the hatch, five stats and a bond grown by host events, and a mood
 // worked out when it is read. Nothing in it comes from model text. Growth is flavor and never an unlock.
 
-import type { AssetId, BuddyBranchId, BuddyMemoryId } from "@orb/kit/ids";
+import type { BuddyBranchId, BuddyMemoryId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { SpritePack } from "@orb/kit/sprite-atlas";
 import { defineSpritePack, parseSpriteAtlas } from "@orb/kit/sprite-atlas";
@@ -42,6 +42,7 @@ import { APP_SETTINGS_OWNER_GATED_FIELDS, appSettingsSchema, userSettingsSchema 
 import type { CatalogGroup } from "../settings-catalog/index.ts";
 import { CONFIG_CATALOG, catalogRequiredAction } from "../settings-catalog/index.ts";
 import cozyPackData from "./cozy-pixel-animals.generated.json" with { type: "json" };
+import ownSheetStatesData from "./own-sheet-states.json" with { type: "json" };
 
 /** The session directory a rule proposal file sits in, one JSON file per rule. */
 export const BUDDY_RULE_PROPOSALS_DIR = "proposals/rules/";
@@ -570,6 +571,32 @@ export type BuddyOwnSheetRow = (typeof BUDDY_OWN_SHEET_ROWS)[number];
 /** The `codex-pet-v1` grid a made-your-own sheet is drawn to. */
 export const BUDDY_OWN_SHEET_GRID = { columns: 8, rows: BUDDY_OWN_SHEET_ROWS.length, cellWidth: 192, cellHeight: 208 } as const;
 
+const ownSheetStateSchema = z
+  .strictObject({ ["durations_ms"]: z.array(z.int().positive()).min(1).readonly(), anchor: z.enum(["baseline", "source"]) })
+  .transform(({ durations_ms: durationsMs, anchor }) => ({ durationsMs, anchor }));
+
+/** Each row of a made-your-own sheet: each frame's time, so its frame count, and whether its frames stand on the ground
+ *  (`baseline`) or keep their height above it (`source`, a jump). The data is `own-sheet-states.json`, parsed at import. */
+export const BUDDY_OWN_SHEET_STATES: Readonly<Record<BuddyOwnSheetRow, z.output<typeof ownSheetStateSchema>>> = z
+  .strictObject(Object.fromEntries(BUDDY_OWN_SHEET_ROWS.map((row) => [row, ownSheetStateSchema])) as Record<BuddyOwnSheetRow, typeof ownSheetStateSchema>)
+  .parse(ownSheetStatesData);
+
+/** The atlas a made-your-own sheet is packed to and played with. */
+export const BUDDY_OWN_SHEET_ATLAS = parseSpriteAtlas({
+  contract: "codex-pet-v1",
+  cell: { width: BUDDY_OWN_SHEET_GRID.cellWidth, height: BUDDY_OWN_SHEET_GRID.cellHeight },
+  columns: BUDDY_OWN_SHEET_GRID.columns,
+  rows: BUDDY_OWN_SHEET_GRID.rows,
+  width: BUDDY_OWN_SHEET_GRID.cellWidth * BUDDY_OWN_SHEET_GRID.columns,
+  height: BUDDY_OWN_SHEET_GRID.cellHeight * BUDDY_OWN_SHEET_GRID.rows,
+  states: BUDDY_OWN_SHEET_ROWS.map((name, row) => ({
+    name,
+    row,
+    frames: BUDDY_OWN_SHEET_STATES[name].durationsMs.length,
+    ["durations_ms"]: BUDDY_OWN_SHEET_STATES[name].durationsMs,
+  })),
+});
+
 /** Each pose's row on a made-your-own sheet. The `codex-pet-v1` grid has no sleeping row, so a sleeping pet holds `idle`. */
 export const BUDDY_OWN_SHEET_POSES = {
   idle: "idle",
@@ -761,6 +788,8 @@ export type BuddyPet = z.infer<typeof buddyPetSchema>;
  *  medium, the camera), never personality words, which a model draws literally. */
 export const BUDDY_HATCH_LOCK_FIELDS = ["identity", "expression", "style", "view"] as const;
 export type BuddyHatchLockField = (typeof BUDDY_HATCH_LOCK_FIELDS)[number];
+/** The longest brief a user may hand the lock draft. */
+export const BUDDY_HATCH_BRIEF_MAX = 1000;
 /** The longest one field of the identity lock may be. */
 export const BUDDY_HATCH_LOCK_FIELD_MAX = 400;
 const lockFieldSchema = z.string().trim().min(1).max(BUDDY_HATCH_LOCK_FIELD_MAX);
@@ -798,25 +827,10 @@ export function hatchPersonalityWords(text: string): readonly string[] {
   return BUDDY_HATCH_PERSONALITY_WORDS.filter((word) => words.has(word));
 }
 
-/** One row of a hatch run: a sheet drawn for it, a mirror of its counterpart row, or nothing yet. */
-export type BuddyHatchRowView =
-  | { readonly kind: "drawn"; readonly sheetAssetId: AssetId }
-  | { readonly kind: "mirrored"; readonly from: BuddyOwnSheetRow }
-  | { readonly kind: "missing" };
-
 /** The rows a symmetric design may mirror instead of drawing, each from the row it mirrors. */
 export const BUDDY_HATCH_MIRRORS = { "running-left": "running-right" } as const satisfies Partial<Record<BuddyOwnSheetRow, BuddyOwnSheetRow>>;
 export type BuddyHatchMirrorRow = keyof typeof BUDDY_HATCH_MIRRORS;
-
-/** A user's hatch run as the drawing steps read it. `callsOwed` is how many image calls the run still needs on the
- *  user's own connection: the canonical image until it is approved, then one per row not yet drawn or mirrored. */
-export interface BuddyHatchRunView {
-  readonly lock: BuddyHatchLock;
-  readonly symmetric: boolean;
-  readonly canonical: { readonly assetId: AssetId; readonly approved: boolean } | null;
-  readonly rows: Readonly<Record<BuddyOwnSheetRow, BuddyHatchRowView>>;
-  readonly callsOwed: number;
-}
+export const buddyHatchMirrorRowSchema = z.enum(Object.keys(BUDDY_HATCH_MIRRORS) as [BuddyHatchMirrorRow]);
 
 /** What the measuring code can find wrong with one row. An error keeps the sheet from packing until that row is
  *  redrawn; a warning packs and is shown. */
@@ -845,17 +859,62 @@ export const BUDDY_HATCH_ROW_PROBLEMS = {
   "key-tint": "error",
   /** A jump that never leaves the ground. */
   "never-leaves-ground": "warning",
+  /** The frames of a standing row do not stand on one ground line. */
+  "ground-drifts": "warning",
+  /** The body moves sideways across the row. */
+  "body-drifts": "warning",
+  /** The loop barely moves from frame to frame. */
+  "barely-moves": "warning",
+  /** The loop jumps where it wraps from the last frame to the first. */
+  "loop-jumps": "warning",
+  /** The row is drawn at another size than the resting row, so the pet changes size between states. */
+  "size-differs": "warning",
+  /** The poses are drawn smaller than a cell wants; they were not enlarged. */
+  "too-small": "warning",
 } as const satisfies Readonly<Record<string, "error" | "warning">>;
 export type BuddyHatchRowProblem = keyof typeof BUDDY_HATCH_ROW_PROBLEMS;
 
+const buddyOwnSheetRowSchema = z.enum(BUDDY_OWN_SHEET_ROWS);
+const rowProblemSchema = z.strictObject({
+  row: buddyOwnSheetRowSchema,
+  problem: z.enum(Object.keys(BUDDY_HATCH_ROW_PROBLEMS) as [BuddyHatchRowProblem]),
+});
+
+/** One row of a hatch run: a sheet drawn for it, a mirror of its counterpart row, or nothing yet. */
+export const buddyHatchRowViewSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("drawn"), sheetAssetId: typeIdSchema(ID_PREFIX.asset) }),
+  z.strictObject({ kind: z.literal("mirrored"), from: buddyOwnSheetRowSchema }),
+  z.strictObject({ kind: z.literal("missing") }),
+]);
+export type BuddyHatchRowView = z.infer<typeof buddyHatchRowViewSchema>;
+
+/** A user's hatch run as the drawing steps read it. `callsOwed` is how many image calls the run still needs on the
+ *  user's own connection: the canonical image until it is approved, then one per row not yet drawn or mirrored. */
+export const buddyHatchRunViewSchema = z.strictObject({
+  lock: buddyHatchLockSchema,
+  symmetric: z.boolean(),
+  canonical: z.strictObject({ assetId: typeIdSchema(ID_PREFIX.asset), approved: z.boolean() }).nullable(),
+  rows: z.strictObject(
+    Object.fromEntries(BUDDY_OWN_SHEET_ROWS.map((row) => [row, buddyHatchRowViewSchema])) as Record<BuddyOwnSheetRow, typeof buddyHatchRowViewSchema>,
+  ),
+  callsOwed: z.int().nonnegative(),
+});
+export type BuddyHatchRunView = z.infer<typeof buddyHatchRunViewSchema>;
+
+/** What drawing one row answers: the sheet, and what the measuring code found wrong with it on its own. A row with an
+ *  error is drawn again before the run packs. */
+export const buddyHatchRowDrawSchema = z.strictObject({
+  sheetAssetId: typeIdSchema(ID_PREFIX.asset),
+  problems: z.array(rowProblemSchema.shape.problem).readonly(),
+});
+export type BuddyHatchRowDraw = z.infer<typeof buddyHatchRowDrawSchema>;
+
 /** What packing a hatch run answers: the packed sheet and the warnings it carries, or the rows to redraw. */
-export type BuddyHatchPackResult =
-  | {
-      readonly packed: true;
-      readonly pet: BuddyOwnPet;
-      readonly warnings: readonly { readonly row: BuddyOwnSheetRow; readonly problem: BuddyHatchRowProblem }[];
-    }
-  | { readonly packed: false; readonly problems: readonly { readonly row: BuddyOwnSheetRow; readonly problem: BuddyHatchRowProblem }[] };
+export const buddyHatchPackResultSchema = z.discriminatedUnion("packed", [
+  z.strictObject({ packed: z.literal(true), pet: buddyOwnPetSchema, warnings: z.array(rowProblemSchema).readonly() }),
+  z.strictObject({ packed: z.literal(false), problems: z.array(rowProblemSchema).readonly() }),
+]);
+export type BuddyHatchPackResult = z.infer<typeof buddyHatchPackResultSchema>;
 
 /** The pet a hatch with no choice takes. */
 export const BUDDY_PET_DEFAULT = { pack: "cozy-pixel-animals", creature: "fox" } as const satisfies BuddyPet;

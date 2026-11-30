@@ -43,6 +43,19 @@ export const BUDDY_OP_CODES = {
   backupForeignOwner: "buddy_backup_foreign_owner",
   /** A backup file breaks the workspace rules or its own structure, or names a row another account holds. */
   backupRefused: "buddy_backup_refused",
+  /** The caller has not started a hatch run, or the step needs a canonical image the run does not hold. */
+  hatchNoRun: "buddy_hatch_no_run",
+  /** A row is drawn, mirrored or packed before the user approved the canonical image. */
+  hatchNotApproved: "buddy_hatch_not_approved",
+  /** The canonical image the user approved, or a row was drawn from, is no longer the run's: it was redrawn meanwhile. */
+  hatchStale: "buddy_hatch_stale",
+  /** A row is mirrored that the run may not mirror: the design is not symmetric, the row has no counterpart, or the
+   *  counterpart is not drawn yet. */
+  hatchNoMirror: "buddy_hatch_no_mirror",
+  /** The run is packed with a row neither drawn nor mirrored. */
+  hatchIncomplete: "buddy_hatch_incomplete",
+  /** No model drafts the identity lock: the caller's Utility role has none, or it answered no lock. */
+  hatchNoDraft: "buddy_hatch_no_draft",
 } as const;
 
 /** The codes that mean no buddy acts for the user any more: the instance switch, a disabled account, no hatch, or the

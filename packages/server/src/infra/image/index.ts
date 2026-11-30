@@ -18,13 +18,14 @@
 import type { Sharp } from "sharp";
 import sharp from "sharp";
 
-import type { ImageAdapter, ImageFormat } from "./contract.ts";
+import type { ImageAdapter, ImageFormat, RawRgba } from "./contract.ts";
 
-export type { ImageAdapter } from "./contract.ts";
+export type { ImageAdapter, RawRgba } from "./contract.ts";
 
 const DEFAULT_FORMAT: ImageFormat = "webp";
 const DEFAULT_QUALITY = 80;
 const TURNED_ORIENTATION = 5;
+const RGBA_CHANNELS = 4;
 
 function encode(pipeline: Sharp, format: ImageFormat, quality: number): Sharp {
   switch (format) {
@@ -76,6 +77,16 @@ export function createImageAdapter(): ImageAdapter {
         pipeline = pipeline.resize({ width: opts.width, withoutEnlargement: true });
       }
       const out = await encode(pipeline, format, quality).toBuffer();
+      return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
+    },
+    async decodeRgba(bytes): Promise<RawRgba> {
+      const { data, info } = await sharp(bytes).rotate().ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      return { width: info.width, height: info.height, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) };
+    },
+    async encodePng(image): Promise<Uint8Array> {
+      const out = await sharp(image.data, { raw: { width: image.width, height: image.height, channels: RGBA_CHANNELS } })
+        .png()
+        .toBuffer();
       return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
     },
   };

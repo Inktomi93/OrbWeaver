@@ -13,6 +13,7 @@ import { createDraftVerbs } from "./verbs/drafts.ts";
 import { createRegisterChatTools } from "./verbs/expert-tools.ts";
 import { createForkVerbs } from "./verbs/fork.ts";
 import { createHatch, createHatchModels, createSetOn, createStatus } from "./verbs/hatch.ts";
+import { createHatchRunVerbs } from "./verbs/hatch-run.ts";
 import { createAdmitBuild, createLoopVerbs, createRunBuild } from "./verbs/loop.ts";
 import { createMemoryVerbs, createScheduleExtraction, recallFacts } from "./verbs/memory.ts";
 import { createPaneReadVerbs } from "./verbs/pane-reads.ts";
@@ -42,6 +43,7 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
     ...createCompanionVerbs(ctx, runs, react),
     ...createMemoryVerbs(ctx, react),
     ...createPetVerbs(ctx),
+    ...createHatchRunVerbs(ctx),
     setGrants: createSetGrants(ctx),
     grants: createGrants(ctx),
     runWorkbench: createRunWorkbench(ctx),

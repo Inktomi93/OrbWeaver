@@ -2,6 +2,7 @@
 // a D60 agent `users` row owned by that user. Sessions owns the `users` table, so the mint, the find and the enabled
 // read arrive as injected ops; the agent gate is admin's `canAgent`, injected like `can`.
 
+import type { ReadOwnedAssetBytes, StoreAsset } from "@orb/contracts/assets";
 import type { CheckRuleCondition } from "@orb/contracts/automation";
 import type {
   BuddyCompanionView,
@@ -9,6 +10,10 @@ import type {
   BuddyEvent,
   BuddyExample,
   BuddyGreeting,
+  BuddyHatchLock,
+  BuddyHatchPackResult,
+  BuddyHatchRowDraw,
+  BuddyHatchRunView,
   BuddyIdleMinutes,
   BuddyMemoryView,
   BuddyPet,
@@ -18,7 +23,7 @@ import type {
 } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { AgentAction, CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
-import type { GeneratePicture, ListGeneratedByPurpose } from "@orb/contracts/imagery";
+import type { GeneratedPicture, GeneratePicture, ListGeneratedByPurpose, SizePresetName } from "@orb/contracts/imagery";
 import type {
   AgentConnectionCatalog,
   BindBuddyRoleOp,
@@ -30,6 +35,7 @@ import type {
 } from "@orb/contracts/inference";
 import type { EmitNotification } from "@orb/contracts/notifications";
 import type { PluginBundleReview, PluginLogView, PluginOwnerBudgets, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
+import type { RoleClientsFor } from "@orb/contracts/role-clients";
 import type {
   DeleteAgentPrincipalOp,
   FindAgentPrincipalOp,
@@ -51,6 +57,7 @@ import type { Clock, IanaTimeZone, ScheduleOp } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
 import type { WorkloadContribution } from "#domain/workloads";
 import type { Logger, SpanAttrs } from "#foundation/observability";
+import type { ImageAdapter } from "#infra/image";
 import type { ProcessPluginHost } from "#infra/plugin-host";
 import type {
   BuddyApplied,
@@ -67,20 +74,26 @@ import type { BuddyBudgetView, BuddySessionFile } from "./pane.ts";
 import type {
   ApplyBuddyDraftsParams,
   ApplyBuddyProposalsParams,
+  ApproveBuddyHatchParams,
   BuddyChatParams,
   BuddyContextParams,
+  BuddyHatchParams,
   BuddyMemoryParams,
   BuddySendParams,
   BuddySessionParams,
   DeleteBuddyParams,
   DiscardBuddyDraftsParams,
   DiscardBuddyProposalsParams,
+  DraftBuddyHatchLockParams,
+  DrawBuddyHatchParams,
+  DrawBuddyHatchRowParams,
   DrawBuddyPetParams,
   ForkBuddyPluginParams,
   HatchBuddyParams,
   InstallBuddySessionParams,
   ListBuddySessionsParams,
   MergeBuddyUpstreamParams,
+  MirrorBuddyHatchRowParams,
   RunBuddyWorkbenchParams,
   SetBuddyContextSizeParams,
   SetBuddyGrantsParams,
@@ -88,6 +101,7 @@ import type {
   SetBuddyMemoryOnParams,
   SetBuddyOnParams,
   SetBuddyPetParams,
+  StartBuddyHatchParams,
   StartBuddySessionParams,
   WriteBuddyDraftParams,
 } from "./params.ts";
@@ -112,6 +126,22 @@ export interface BuddyContext {
   readonly generatePicture: GeneratePicture<AbortSignal>;
   /** Imagery's read of the owner's own generated images by the prompt they opened with, newest first. */
   readonly listGeneratedByPurpose: ListGeneratedByPurpose;
+  /** Imagery's edit of a picture the caller hands over as bytes, run as the caller on their image connection. */
+  readonly editImage: (params: {
+    readonly caller: Principal;
+    readonly source: { readonly bytes: Uint8Array };
+    readonly instruction: string;
+    readonly size: SizePresetName;
+    readonly signal: AbortSignal;
+  }) => Promise<GeneratedPicture>;
+  /** The assets domain's owner-gated byte read: another user's asset throws its leak-free not-found. */
+  readonly readOwnedAssetBytes: ReadOwnedAssetBytes;
+  /** The assets domain's store, for the packed hatch sheet. */
+  readonly storeAsset: StoreAsset;
+  /** The caller's role clients; the hatch lock draft runs on their structured role. */
+  readonly roleClientsFor: RoleClientsFor<AbortSignal>;
+  readonly decodeRgba: ImageAdapter["decodeRgba"];
+  readonly encodePng: ImageAdapter["encodePng"];
   /** Arm a one-shot timer on the injected scheduler; the answer disarms it. */
   readonly scheduleTimeout: ScheduleOp;
   /** Run work the caller does not wait for under the root's background supervision, which logs its failure and holds
@@ -345,6 +375,26 @@ export interface BuddyService {
    *  carries its place in the order the caller drew them, which does not move when the oldest ones fall off the list.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the instance switch is off. */
   readonly drawnPets: (params: ListBuddySessionsParams) => Promise<readonly BuddyDrawnPet[]>;
+  /** The caller's hatch run, or `null` before their first. */
+  readonly hatchRun: (params: BuddyHatchParams) => Promise<BuddyHatchRunView | null>;
+  /** Draft an identity lock from the user's brief on their structured role, for them to edit and approve.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.hatchNoDraft` when no model drafts one. */
+  readonly draftHatchLock: (params: DraftBuddyHatchLockParams) => Promise<BuddyHatchLock>;
+  /** Start a hatch run from an approved lock; the caller's earlier run and its rows go. */
+  readonly startHatch: (params: StartBuddyHatchParams) => Promise<BuddyHatchRunView>;
+  /** Draw the run's canonical image, or draw it again: the approval and every row go with the old one. */
+  readonly drawHatchCanonical: (params: DrawBuddyHatchParams) => Promise<BuddyHatchRunView>;
+  /** Approve the canonical image the caller was shown.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.hatchStale` when the run holds another one now. */
+  readonly approveHatchCanonical: (params: ApproveBuddyHatchParams) => Promise<BuddyHatchRunView>;
+  /** Draw one row as an edit of the approved canonical image, replacing that row alone, and say what is wrong with it.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.hatchNotApproved` before the approval. */
+  readonly drawHatchRow: (params: DrawBuddyHatchRowParams) => Promise<BuddyHatchRowDraw>;
+  /** Mirror a row from its drawn counterpart, on a symmetric design. */
+  readonly mirrorHatchRow: (params: MirrorBuddyHatchRowParams) => Promise<BuddyHatchRunView>;
+  /** Measure and pack every row to one sheet; a packed sheet joins the caller's drawings and a hatched familiar wears it.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.hatchIncomplete` while a row is missing. */
+  readonly packHatch: (params: BuddyHatchParams) => Promise<BuddyHatchPackResult>;
   /** Let the buddy draw facts from the user's finished sessions, or stop it. Off makes no memory call and charges nothing. */
   readonly setMemoryOn: (params: SetBuddyMemoryOnParams) => Promise<void>;
   /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).

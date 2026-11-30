@@ -1,0 +1,55 @@
+hatch (the Familiar's draw-your-own hatch run)
+==============================================
+
+This directory contains code and text derived from "hatch-pet", part of the OpenAI skills repository
+(https://github.com/openai/skills, skills/.curated/hatch-pet, commit 49f948faa9258a0c61caceaf225e179651397431),
+licensed under the Apache License, Version 2.0, through the project owner's "hatch" skill, which carries the same
+license and its own NOTICE. A copy of that license is in LICENSE-APACHE-2.0.txt.
+
+Derived material, with the changes made (Apache-2.0 section 4b). Every file is a TypeScript port of the method, not
+of the Python line by line; pixel work runs over typed arrays, and decoding and encoding go through sharp.
+
+raster.ts
+  The image primitives the hatch skill's scripts take from Pillow and NumPy: crop, flip, area-average resize with
+  premultiplied alpha, source-over paste, masks, bounding boxes and column profiles. Written for this port.
+
+matte.ts
+  From the hatch skill's frames.py (derived from hatch-pet's extract_strip_frames.py) and prepare_run.py (derived from
+  prepare_pet_run.py): the alpha-first matte with its clamp, the chroma fallback over pure key colours only, pocket
+  removal and edge despill, and the choice of key by distance from the character's own colours.
+
+lines.ts
+  From the hatch skill's frames.py: erasing thin long guide lines a model copies into a sheet (floors, cell borders).
+
+layout.ts
+  From the hatch skill's frames.py and prepare_run.py: the sheet grid per frame count, the empty-cell penalty and the
+  row cap, chosen over this project's image size presets.
+
+poses.ts
+  From the hatch skill's frames.py (derived from extract_strip_frames.py): connected-component pose detection with its
+  seed and noise thresholds, a coarse grid pass before the exact one, the equal-slot fallback, and surplus poses.
+
+register.ts
+  From the hatch skill's frames.py (derived from extract_strip_frames.py and derive_running_left_from_running_right.py):
+  one shared scale per row, one ground line, body alignment by column-profile overlap with separate left and right
+  reach, the source anchor for a jump, the size match to the resting row, and frame-wise mirroring that keeps order.
+
+palette.ts
+  Written for this port: the palette lock the hatch skill describes, as a median cut of the canonical image.
+
+atlas.ts
+  From the hatch skill's atlas.py (derived from compose_atlas.py and validate_atlas.py): atlas composition, clearing
+  of colour under transparent pixels, the cell checks and their thresholds, and the row-stability checks.
+
+pipeline.ts
+  From the hatch skill's frames.py and generate.py: the order of the measuring stages and the resting row first.
+
+prompts.ts
+  From the hatch skill's references/prompt-templates.md and references/states-codex.json: the canonical and row
+  requests, and each state's action, beats and requirements.
+
+packages/contracts/src/buddy/own-sheet-states.json
+  From the hatch skill's references/states-codex.json (derived from hatch-pet's animation-rows.md and
+  codex-pet-contract.md): the nine states' per-frame durations and anchors.
+
+The skill's look-direction procedure, its blind review and its partial-update proofs are not ported.

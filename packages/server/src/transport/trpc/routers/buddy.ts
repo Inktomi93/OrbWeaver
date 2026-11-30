@@ -5,7 +5,9 @@
 import { automationRuleTimeZoneSchema } from "@orb/contracts/automation";
 import type { BuddyProposalKind } from "@orb/contracts/buddy";
 import {
+  BUDDY_HATCH_BRIEF_MAX,
   BUDDY_MERGE_CHOICES,
+  BUDDY_OWN_SHEET_ROWS,
   BUDDY_PET_DESCRIPTION_MAX,
   BUDDY_SESSION_NAME_MAX,
   buddyCompanionViewSchema,
@@ -13,6 +15,11 @@ import {
   buddyExampleSchema,
   buddyGreetingSchema,
   buddyHatchFormSchema,
+  buddyHatchLockSchema,
+  buddyHatchMirrorRowSchema,
+  buddyHatchPackResultSchema,
+  buddyHatchRowDrawSchema,
+  buddyHatchRunViewSchema,
   buddyLimitSchema,
   buddyMemoryViewSchema,
   buddyPetSchema,
@@ -256,6 +263,31 @@ export const buddyRouter = t.router({
     .output(buddyPetSchema)
     .mutation(({ ctx, input, signal }) => ctx.services.buddy.drawPet({ principal: ctx.auth, description: input.description, signal: procedureSignal(signal) })),
   drawnPets: authedProcedure.output(z.array(buddyDrawnPetSchema).readonly()).query(({ ctx }) => ctx.services.buddy.drawnPets({ principal: ctx.auth })),
+  hatchRun: authedProcedure.output(buddyHatchRunViewSchema.nullable()).query(({ ctx }) => ctx.services.buddy.hatchRun({ principal: ctx.auth })),
+  draftHatchLock: authedProcedure
+    .input(z.strictObject({ brief: z.string().trim().min(1).max(BUDDY_HATCH_BRIEF_MAX) }))
+    .output(buddyHatchLockSchema)
+    .mutation(({ ctx, input, signal }) => ctx.services.buddy.draftHatchLock({ principal: ctx.auth, brief: input.brief, signal: procedureSignal(signal) })),
+  startHatch: authedProcedure
+    .input(z.strictObject({ lock: buddyHatchLockSchema, symmetric: z.boolean() }))
+    .output(buddyHatchRunViewSchema)
+    .mutation(({ ctx, input }) => ctx.services.buddy.startHatch({ principal: ctx.auth, ...input })),
+  drawHatchCanonical: authedProcedure
+    .output(buddyHatchRunViewSchema)
+    .mutation(({ ctx, signal }) => ctx.services.buddy.drawHatchCanonical({ principal: ctx.auth, signal: procedureSignal(signal) })),
+  approveHatchCanonical: authedProcedure
+    .input(z.strictObject({ canonicalAssetId: typeIdSchema(ID_PREFIX.asset) }))
+    .output(buddyHatchRunViewSchema)
+    .mutation(({ ctx, input }) => ctx.services.buddy.approveHatchCanonical({ principal: ctx.auth, canonicalAssetId: input.canonicalAssetId })),
+  drawHatchRow: authedProcedure
+    .input(z.strictObject({ row: z.enum(BUDDY_OWN_SHEET_ROWS) }))
+    .output(buddyHatchRowDrawSchema)
+    .mutation(({ ctx, input, signal }) => ctx.services.buddy.drawHatchRow({ principal: ctx.auth, row: input.row, signal: procedureSignal(signal) })),
+  mirrorHatchRow: authedProcedure
+    .input(z.strictObject({ row: buddyHatchMirrorRowSchema }))
+    .output(buddyHatchRunViewSchema)
+    .mutation(({ ctx, input }) => ctx.services.buddy.mirrorHatchRow({ principal: ctx.auth, row: input.row })),
+  packHatch: authedProcedure.output(buddyHatchPackResultSchema).mutation(({ ctx }) => ctx.services.buddy.packHatch({ principal: ctx.auth })),
   setPet: authedProcedure
     .input(z.strictObject({ pet: buddyPetSchema }))
     .output(z.void())

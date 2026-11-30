@@ -245,6 +245,7 @@ const SIDE_GEN_KINDS = [
   "memory_digest",
   "buddy_memory",
   "buddy_soul",
+  "buddy_hatch_lock",
 ] as const satisfies readonly string[];
 export type SideGenKind = (typeof SIDE_GEN_KINDS)[number];
 
@@ -319,6 +320,8 @@ export const SIDE_GEN_POSTURES = {
   // The familiar's hatch soul is invented: hot, because a cold sample gives every companion of a temperament the same
   // name. Stated rather than left to the server, whose own default may run cold.
   buddy_soul: { temperature: 1 },
+  // The hatch lock restates the user's brief as countable facts: cold, so it adds no features the user did not ask for.
+  buddy_hatch_lock: { temperature: 0.3, effort: NO_REASONING },
 } as const satisfies Record<SideGenKind, SideGenPosture>;
 
 // The user-INTENT effort vocabulary (adds `none` = thinking-disabled) — derived from connection's

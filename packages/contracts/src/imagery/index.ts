@@ -226,10 +226,24 @@ export const IMAGERY_CAPTION_SLOT_IDS: Record<MultimodalCaptionMode, ProseSlotId
 /** The semantic size presets. The first three are gpt-image-1's published set (every hosted model snaps
  *  arbitrary dimensions to its own buckets anyway, so optimizing for the strictest wire wins); the `2k` and `4k`
  *  presets are the same three shapes at a larger size tier, offered only to a model whose capability lists that tier
- *  ({@link sizePresetsOffered}). The concrete WxH mapping lives in the leaf's `substrate/size.ts`. */
+ *  ({@link sizePresetsOffered}). */
 export const SIZE_PRESET_NAMES = ["square", "portrait", "landscape", "square2k", "portrait2k", "landscape2k", "square4k", "portrait4k", "landscape4k"] as const;
 const sizePresetSchema = z.enum(SIZE_PRESET_NAMES);
 export type SizePresetName = z.infer<typeof sizePresetSchema>;
+
+/** The pixel size each preset asks for. A caller that lays a picture out in advance, such as a sprite sheet's grid, reads
+ *  the shape it will get from here. */
+export const SIZE_PRESET_DIMENSIONS = {
+  square: { width: 1024, height: 1024 },
+  portrait: { width: 1024, height: 1536 },
+  landscape: { width: 1536, height: 1024 },
+  square2k: { width: 2048, height: 2048 },
+  portrait2k: { width: 2048, height: 3072 },
+  landscape2k: { width: 3072, height: 2048 },
+  square4k: { width: 4096, height: 4096 },
+  portrait4k: { width: 4096, height: 6144 },
+  landscape4k: { width: 6144, height: 4096 },
+} as const satisfies Record<SizePresetName, { readonly width: number; readonly height: number }>;
 
 /** The `generation.imageSizes` tier a preset needs. A preset absent here is a plain size every image model takes. */
 const SIZE_PRESET_TIER: Readonly<Partial<Record<SizePresetName, ImageSizeTier>>> = {
@@ -481,5 +495,9 @@ export interface GeneratePicture<Signal> {
   (params: GeneratePictureParams & { readonly signal: Signal }): Promise<GeneratedPicture>;
 }
 
-/** The owner's own generated images made for `purpose`, newest first. Another user's images never list. */
-export type ListGeneratedByPurpose = (params: { readonly ownerId: UserId; readonly purpose: ImageryPurpose }) => Promise<readonly AssetId[]>;
+/** The owner's own generated images made for `purpose`, newest first, each with when it was made. Another user's images
+ *  never list. */
+export type ListGeneratedByPurpose = (params: {
+  readonly ownerId: UserId;
+  readonly purpose: ImageryPurpose;
+}) => Promise<readonly { readonly assetId: AssetId; readonly createdAt: number }[]>;
