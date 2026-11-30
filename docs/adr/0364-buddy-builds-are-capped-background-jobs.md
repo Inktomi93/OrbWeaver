@@ -41,7 +41,7 @@ A buddy build is a durable, capped, unattended job. It parks at the user's appro
 - Starter grants go through normal consent. A buddy-built plugin asks for the grants its manifest declares, and the normal plugin consent screen covers them, the same as for a hand-installed plugin. There is no narrower starter set.
 - An update to a buddy-made plugin that asks for more than it had stops for a fresh approval.
 - Credentials never pass through the buddy. A provider plugin declares that it needs a key, and the host shows its own credential form.
-- The buddy may use plugin grants, CEL automation and settings. Settings access is a grant the user approves, like the others. For automation and settings alike, the buddy proposes and the user approves. A buddy-made rule shows its origin and is born switched off. One control turns off every buddy-made rule. Egress on an automation-triggered plugin is labeled. Cascade-depth limits and D188 still apply, and a trigger without cascade depth stays unoffered.
+- The buddy may use plugin grants, CEL automation and settings. Settings access is a grant the user approves, like the others. For automation and settings alike, the buddy proposes and the user approves. A buddy-made rule shows its origin and is born switched off; its user's approval switches it on, because that tap is the consent. One control turns off every buddy-made rule. Egress on an automation-triggered plugin is labeled. Cascade-depth limits and D188 still apply, and a trigger without cascade depth stays unoffered.
 - The buddy's grants run through the plugin host's existing capability and authority checks. A second permission system does not exist for it.
 
 **Notifications, not auto-open.**
