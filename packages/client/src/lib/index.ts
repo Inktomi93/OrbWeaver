@@ -27,10 +27,13 @@ export {
   BUDDY_CARD_KIND_LABEL,
   BUDDY_CARD_REJECT,
   BUDDY_CARD_RULE_NOTE,
+  BUDDY_CARD_SAYS_LABEL,
   BUDDY_CARD_VALUE_WORD,
   buddyCardApplyName,
   buddyCardEndpointLine,
   buddyCardRejectName,
+  buddyCardSpendLine,
+  buddyCardToolLine,
 } from "./buddy-card-names.ts";
 export { BUDDY_FILE_CHANGE_LABEL } from "./buddy-names.ts";
 export { BUG_REPORT_NAME } from "./bug-report-name.ts";
@@ -409,7 +412,7 @@ export {
   rowQualifiers,
   viewImageActionName,
 } from "./row-qualifiers.ts";
-export { armLabel, armTitle, ruleGloss, ruleScopeLabel, triggerLabel } from "./rule-labels.ts";
+export { armLabel, armTitle, ruleActsLine, ruleGloss, ruleScopeLabel, triggerLabel } from "./rule-labels.ts";
 export type { SafeErrorRingRead } from "./safe-error-ring.ts";
 export { installSafeErrorRing, safeErrorRing } from "./safe-error-ring.ts";
 export { CLEAR_FILTER_NAME, CLEAR_SEARCH_NAME, NO_MATCHES_TITLE } from "./search-empty-names.ts";

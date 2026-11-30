@@ -19,6 +19,16 @@ export const buddyCardRejectName = (title: string): string => `${BUDDY_CARD_REJE
 /** A rule is born switched off, and applying the card is what switches it on. */
 export const BUDDY_CARD_RULE_NOTE = "This rule is created switched off. Applying it switches it on.";
 
+/** The label over the familiar's own description of a change, which sits beside the host's view and never replaces it. */
+export const BUDDY_CARD_SAYS_LABEL = "Your familiar says";
+
+/** A rule action that costs a model call each time the rule fires, named by what it does. */
+export const buddyCardSpendLine = (does: string): string => `Each time it fires, it will ${does}, which spends a model call.`;
+
+/** A rule action that hands control to a plugin tool: its effect is the plugin's own code, so the card names the tool and its reach. */
+export const buddyCardToolLine = (tool: string): string =>
+  `Each time it fires, it will run the plugin tool "${tool}", which can reach the network and spend a model call.`;
+
 /** What an instance setting card says it changes: every account on the server, not the viewer's own settings. */
 export const BUDDY_CARD_INSTANCE_NOTE = "This changes the whole server, for every account on it.";
 

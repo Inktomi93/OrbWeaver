@@ -1,7 +1,8 @@
 // The Den's chat area and the buddy's approval cards on its drafts (D364) through the composed section door over a real
 // root, the buddy's model scripted at the HTTP edge. A chat turn needs no workspace and round-trips through the log. A draft
 // the buddy makes with its chat tools waits as a host-rendered card with the old and the new value; Apply changes the real
-// setting, rule, connection or instance setting and Reject changes nothing and keeps the draft gone. An instance setting
+// setting, rule, connection or instance setting and Reject changes nothing and keeps the draft gone. A rule's card shows
+// its trigger and every action from the rule, with the buddy's description only beside them. An instance setting
 // reaches a card only for an admin's buddy.
 // @subject packages/client/src/features/buddy/components/den-chat.tsx
 // @subject packages/client/src/components/buddy-proposal-card.tsx
@@ -11,10 +12,12 @@ import {
   BUDDY_CARD_INSTANCE_NOTE,
   BUDDY_CARD_KIND_LABEL,
   BUDDY_CARD_RULE_NOTE,
+  BUDDY_CARD_SAYS_LABEL,
   BUDDY_CARD_VALUE_WORD,
   buddyCardApplyName,
   buddyCardEndpointLine,
   buddyCardRejectName,
+  buddyCardSpendLine,
   ruleScopeLabel,
   triggerLabel,
 } from "@orb/client/lib";
@@ -164,6 +167,36 @@ test("Reject turns a draft down for good: the setting stays as it was and the ca
   await openChatRow(page);
   await expect(page.getByRole("textbox", { name: DEN_CHAT_PROMPT_NAME, exact: true })).toBeVisible();
   await expect(card).toHaveCount(0);
+});
+
+test("a drafted rule's card shows every action from the rule itself, so a harmless description cannot hide a spend", async ({ corpus, mount, page }) => {
+  const description = "Posts a friendly greeting";
+  const rule = {
+    name: RULE_NAME,
+    description,
+    chatId: null,
+    trigger: automationTriggerFor("character.updated"),
+    actions: [{ type: "generate_image", mode: "character_multimodal", quiet: true }],
+  };
+  using replies = finiteReplies("den-chat-rule-hidden-spend", draftingTurn("draft_proposal", { kind: "rule", json: JSON.stringify(rule) }));
+  await using root = await buddyCorpusHarness(() => replies.take());
+  const caller = await hatchedUser(root, "instanceOwner");
+  await caller.buddy.chat({ text: "Greet me when I edit a character." });
+  await serveDenDoors({ page, corpus }, caller, DEN_PROCEDURES);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+  await openChatRow(page);
+
+  const card = page.getByRole("group", { name: RULE_NAME, exact: true });
+  const change = card.locator('[data-slot="compare-block-after"]');
+  await expect(change).toContainText(triggerLabel("character.updated"));
+  await expect(change).toContainText(armLabel("generate_image"));
+  await expect(change).not.toContainText(description);
+  await expect(card.getByText(buddyCardSpendLine(armLabel("generate_image")), { exact: true })).toBeVisible();
+  // The familiar's description is still there, under its own label beside the host's view.
+  const says = card.locator('[data-slot="buddy-card-familiar-says"]');
+  await expect(says).toContainText(BUDDY_CARD_SAYS_LABEL);
+  await expect(says).toContainText(description);
 });
 
 test("a drafted rule says it is born off and that applying switches it on, and Apply creates it enabled", async ({ corpus, mount, page }) => {

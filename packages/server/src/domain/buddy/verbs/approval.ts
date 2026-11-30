@@ -26,6 +26,12 @@
 // change to the install after the review, inside or outside the buddy, stales the approval instead of overwriting an
 // edit the user never saw on the screen.
 //
+// THE ID PICKS THE UPGRADE TARGET, AND THE FAMILIAR WRITES THE ID. A bundle whose manifest reuses an installed plugin's id
+// under another name would replace that plugin and keep its grants and data while the screen named something new. The
+// review carries the refusal beside the plugin's own row, and both install doors refuse it through
+// `requireInstallAsReviewed`. A bundle that keeps the installed name is an ordinary update. Refused rather than flagged:
+// a flag is one line a user can miss, and the only case a refusal costs is renaming a plugin through the familiar.
+//
 // OWNER-ONLY: each verb acts for its caller's own buddy on one of the caller's sessions, so another user's session
 // reads as not found, whatever the caller's role. The buddy has no door to any of them.
 
@@ -73,7 +79,7 @@ import {
   selectSnapshotGraph,
 } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
-import { isBundleEntry, manifestIdentityOf, storedBundle, zipBundle } from "../substrate/bundle.ts";
+import { isBundleEntry, manifestIdentityOf, manifestNameOf, storedBundle, zipBundle } from "../substrate/bundle.ts";
 import { filesDigest, forkHistory } from "../substrate/fork.ts";
 import { applyItem, approvalRefused, cardBuilders, cardOf, holdsInstallOf, humanReach, requireKindGrants } from "../substrate/proposals.ts";
 import { blobHash, sameFiles } from "../substrate/workspace.ts";
@@ -146,9 +152,17 @@ async function installedRow(ctx: BuddyContext, principal: Principal, entries: Fi
   return identity === undefined ? null : await ctx.readInstalledBundle(principal, identity.id);
 }
 
-async function installedDigestOf(ctx: BuddyContext, principal: Principal, entries: Files): Promise<string | null> {
-  const row = await installedRow(ctx, principal, entries);
-  return row === null ? null : bundleDigest(row.files);
+/** Why the install doors refuse `entries` over `row`, or `null` when they take it: the bundle names the installed
+ *  plugin's id under another name. The familiar writes the id, so a bundle it names as something new would otherwise
+ *  upgrade the user's plugin of that id, which keeps that plugin's grants and data. */
+function renamedUpgradeRefusal(entries: Files, row: InstalledRow | null): string | null {
+  if (row === null) {
+    return null;
+  }
+  const name = manifestNameOf(entries.get(PLUGIN_MANIFEST_ENTRY));
+  return name === row.name
+    ? null
+    : `this plugin uses the id of your installed plugin "${row.name}" ${row.version} under the name "${name ?? ""}", so installing it would replace "${row.name}"; ask your familiar to give it its own id, or to keep the name "${row.name}"`;
 }
 
 async function diffBase(ctx: BuddyContext, params: BuddySessionParams, headId: BuddySnapshotId, row: InstalledRow | null): Promise<DiffBase> {
@@ -221,7 +235,7 @@ async function pluginApproval(ctx: BuddyContext, params: BuddySessionParams, ses
     digest: bundleDigest(entries),
     installedDigest: row === null ? null : bundleDigest(row.files),
   };
-  return { pin, review, diffBase: base.kind, files: fileChanges(base.files, head) };
+  return { pin, review, diffBase: base.kind, files: fileChanges(base.files, head), refusal: renamedUpgradeRefusal(entries, row) };
 }
 
 /** Every requested item, each still in the head with its pinned digest. */
@@ -251,10 +265,16 @@ async function checkedItems(ctx: BuddyContext, params: DiscardBuddyProposalsPara
   return checked;
 }
 
-// The caller's install still holds the bundle the screen showed, or still holds none.
+// The caller's install still holds the bundle the screen showed, or still holds none, and the bundle does not take over
+// an installed plugin under another name.
 async function requireInstallAsReviewed(ctx: BuddyContext, principal: Principal, entries: Files, reviewed: string | null): Promise<void> {
-  if ((await installedDigestOf(ctx, principal, entries)) !== reviewed) {
+  const row = await installedRow(ctx, principal, entries);
+  if ((row === null ? null : bundleDigest(row.files)) !== reviewed) {
     throw stale("your installed plugin changed after you reviewed this; review it again");
+  }
+  const refusal = renamedUpgradeRefusal(entries, row);
+  if (refusal !== null) {
+    throw approvalRefused(refusal);
   }
 }
 

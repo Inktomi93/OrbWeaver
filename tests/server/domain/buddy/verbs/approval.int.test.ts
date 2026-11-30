@@ -9,7 +9,7 @@
 // and each end of a build raises its own ids-only notification to the buddy's user, and none while the instance is off.
 
 import { spawn } from "node:child_process";
-import { BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
+import { BUDDY_PLUGIN_ITEM, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { NotificationEvent } from "@orb/contracts/notifications";
@@ -17,6 +17,7 @@ import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { BuddyBranchId, CharacterHandle } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
+import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -28,6 +29,7 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  makePluginBundle,
   SECRET_BOX_TEST_KEY,
   seedChatInvite,
   seedInvitedChatParticipant,
@@ -337,6 +339,48 @@ test("an update that widens reach shows only the widening, and its approval gran
     reconsentPending: false,
     grantedCapabilities: ["chat.read", "net.fetch"],
     netHosts: [HOST],
+  });
+});
+
+test("a bundle that reuses an installed plugin's id under another name names that plugin and is refused at both install doors", SLOW, async () => {
+  using replies = finiteReplies("renamed", [
+    writeFile(PLUGIN_MANIFEST_ENTRY, manifest("2.0.0", { name: "Daily greeting" })),
+    writeFile(PLUGIN_MAIN_ENTRY, "// greeting\n"),
+    done("A daily greeting."),
+    writeFile(PLUGIN_MANIFEST_ENTRY, manifest("2.0.0")),
+    done("It keeps its name."),
+  ]);
+  await using build = await buildRoot(replies);
+  const { root, member } = build;
+  // The user's own plugin, installed by hand, holding a network grant and its data under the id the bundle reuses.
+  const own = pluginManifestSchema.parse(JSON.parse(manifest("1.0.0", { capabilities: ["net.fetch"], netHosts: [HOST] })));
+  const installed = await root.services.plugin.install({
+    caller: member.principal,
+    bundle: makePluginBundle(own, "// weather\n", root.clock.now()),
+    grant: ["net.fetch"],
+  });
+  await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Make me a daily greeting." });
+
+  const renamed = await member.caller.buddy.reviewSession({ sessionId: member.sessionId });
+  const plugin = pluginOf(renamed);
+  expect(plugin.review).toMatchObject({ manifest: { name: "Daily greeting" }, installed: { id: installed.id, name: own.name, version: "1.0.0" } });
+  expect(plugin.refusal).toContain(own.name);
+  await expect(member.caller.buddy.installSession({ sessionId: member.sessionId, pin: plugin.pin, enable: false })).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.approvalRefused },
+  });
+  await expect(
+    member.caller.buddy.applyProposals({ sessionId: member.sessionId, pin: renamed.pin, items: [BUDDY_PLUGIN_ITEM], timeZone: UTC_TIME_ZONE }),
+  ).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.approvalRefused } });
+  expect(await member.caller.plugin.list()).toMatchObject([{ id: installed.id, name: own.name, version: "1.0.0" }]);
+
+  // The same update under the installed plugin's own name is an ordinary update of it.
+  await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Keep its name." });
+  const kept = pluginOf(await member.caller.buddy.reviewSession({ sessionId: member.sessionId }));
+  expect(kept.refusal).toBeNull();
+  expect(await member.caller.buddy.installSession({ sessionId: member.sessionId, pin: kept.pin, enable: false })).toMatchObject({
+    id: installed.id,
+    name: own.name,
+    version: "2.0.0",
   });
 });
 

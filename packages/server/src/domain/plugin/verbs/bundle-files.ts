@@ -31,7 +31,7 @@ export function createGetBundle(ctx: PluginContext): PluginService["getBundle"] 
       throw new PluginNotFoundError(pluginId);
     }
     const { bytes } = await ctx.assets.readBytes(caller, existing.bundleAssetId);
-    return { pluginId: existing.id, slug: existing.slug, version: existing.version, files: bundleEntries(bytes) };
+    return { pluginId: existing.id, slug: existing.slug, name: existing.name, version: existing.version, files: bundleEntries(bytes) };
   };
 }
 
@@ -42,7 +42,7 @@ export function createGetBundleBySlug(ctx: PluginContext): PluginService["getBun
       return null;
     }
     const { bytes } = await ctx.assets.readBytes(caller, existing.bundleAssetId);
-    return { pluginId: existing.id, slug: existing.slug, version: existing.version, files: bundleEntries(bytes) };
+    return { pluginId: existing.id, slug: existing.slug, name: existing.name, version: existing.version, files: bundleEntries(bytes) };
   };
 }
 

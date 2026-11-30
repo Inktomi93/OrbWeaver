@@ -171,6 +171,7 @@ const approvalSchema = z.strictObject({
       files: z
         .array(z.strictObject({ path: z.string(), change: z.enum(BUDDY_FILE_CHANGES), before: z.string().nullable(), after: z.string().nullable() }))
         .readonly(),
+      refusal: z.string().nullable(),
     })
     .nullable(),
   proposals: z.array(proposalCardSchema).readonly(),

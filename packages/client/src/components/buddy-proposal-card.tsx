@@ -5,7 +5,15 @@
 // ONE BODY PER KIND: BODIES is a record over the proposal kinds, so a kind added to BUDDY_PROPOSAL_KINDS fails `tsc`
 // here until it has a body. A body names its target in the words the settings and automation pages use (the catalog's
 // own label, the rule's trigger and arm phrases) and shows the value it replaces beside the value it would hold.
+//
+// A RULE'S DESCRIPTION IS THE FAMILIAR'S WORDS, NOT THE RULE. The buddy writes `description`, and it reads untrusted
+// text, so a description can say "posts a greeting" over an arm that spends or reaches the network. The rule body
+// shows the trigger and every action from the rule itself, names each action that spends or runs plugin code, and
+// sets the description beside them under its own label. Do not let `ruleGloss` back into the change: it prefers the
+// description.
 
+import type { AutomationActionType } from "@orb/contracts/automation";
+import { SPEND_ARM_TYPES } from "@orb/contracts/automation";
 import type { BuddyProposalKind } from "@orb/contracts/buddy";
 import type { UserSettings } from "@orb/contracts/settings";
 import type { CatalogGroup } from "@orb/contracts/settings-catalog";
@@ -24,17 +32,21 @@ import { use } from "react";
 import type { Trpc } from "#data";
 import { useTRPC } from "#data";
 import {
+  armLabel,
   BUDDY_CARD_APPLY,
   BUDDY_CARD_INSTANCE_NOTE,
   BUDDY_CARD_KEY_NOTE,
   BUDDY_CARD_KIND_LABEL,
   BUDDY_CARD_REJECT,
   BUDDY_CARD_RULE_NOTE,
+  BUDDY_CARD_SAYS_LABEL,
   BUDDY_CARD_VALUE_WORD,
   buddyCardApplyName,
   buddyCardEndpointLine,
   buddyCardRejectName,
-  ruleGloss,
+  buddyCardSpendLine,
+  buddyCardToolLine,
+  ruleActsLine,
   ruleScopeLabel,
 } from "#lib";
 import type { ConfigSectionContribution } from "#state";
@@ -125,21 +137,38 @@ interface Body {
   readonly blocks: readonly CompareBlock[];
   /** Lines under the change: what applying it does that its values do not say. */
   readonly notes: readonly string[];
+  /** What applying it spends or lets reach the network, said plainly and never muted. */
+  readonly costs?: readonly string[];
+  /** The familiar's own words about the change, shown under their own label beside it. */
+  readonly familiarSays?: string | null;
+}
+
+type RuleAction = CardOf<"rule">["view"]["actions"][number];
+
+// The spend and reach of one action: plugin code for a tool, a model call for the contract's spend arms, else nothing.
+function actionCost(action: RuleAction): string | null {
+  if (action.type === "run_tool") {
+    return buddyCardToolLine(action.name);
+  }
+  return (SPEND_ARM_TYPES as readonly AutomationActionType[]).includes(action.type) ? buddyCardSpendLine(armLabel(action.type)) : null;
 }
 
 const BODIES: { readonly [K in BuddyProposalKind]: (card: CardOf<K>, words: ValueWords) => Body } = {
   rule: ({ view }) => {
     const title = view.name;
+    const description = view.description?.trim() ?? "";
     return {
       title,
       blocks: [
         {
           label: `${title} · ${ruleScopeLabel(view.chatId)}`,
-          after: ruleGloss({ ...view, description: view.description ?? null }),
+          after: ruleActsLine(view),
           stateNote: BUDDY_CARD_RULE_NOTE,
         },
       ],
       notes: [],
+      costs: [...new Set(view.actions.map(actionCost).filter((line) => line !== null))],
+      familiarSays: description === "" ? null : description,
     };
   },
   settings: ({ view }, words) => {
@@ -188,17 +217,28 @@ export interface BuddyProposalCardProps {
 /** One proposal card: its kind, the change in the host's words, and the user's two answers. */
 export function BuddyProposalCard({ card, onApply, onReject, applying, rejecting }: BuddyProposalCardProps): ReactElement {
   const words = useValueWords(card);
-  const { title, blocks, notes } = bodyOf(card, words);
+  const { title, blocks, notes, costs = [], familiarSays = null } = bodyOf(card, words);
   return (
     <Card role="group" aria-label={title} frame="soft" variant="soft" tone="primary" data-slot="buddy-proposal-card" data-kind={card.kind}>
       <Stack gap="row">
         <Text voice="label">{BUDDY_CARD_KIND_LABEL[card.kind]}</Text>
         <CompareBlocks blocks={blocks} />
+        {costs.map((cost) => (
+          <Text key={cost} voice="gloss" tone="warning">
+            {cost}
+          </Text>
+        ))}
         {notes.map((note) => (
           <Text key={note} voice="gloss" ink="muted">
             {note}
           </Text>
         ))}
+        {familiarSays === null ? null : (
+          <Stack gap="tight" data-slot="buddy-card-familiar-says">
+            <Text voice="label">{BUDDY_CARD_SAYS_LABEL}</Text>
+            <Text voice="gloss">{familiarSays}</Text>
+          </Stack>
+        )}
         <Row gap="field" wrap={true}>
           <Button aria-label={buddyCardApplyName(title)} loading={applying} disabled={rejecting} onClick={onApply}>
             {BUDDY_CARD_APPLY}

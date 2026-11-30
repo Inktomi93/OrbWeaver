@@ -138,6 +138,16 @@ export function ruleScopeLabel(chatId: ChatId | null): string {
   return chatId === null ? RULE_SCOPE_LABELS.everyChat : RULE_SCOPE_LABELS.room;
 }
 
+/** What a rule does, read from its trigger and every action and never from its description: the line an approval shows
+ *  when the description is a proposer's own words. A `run_tool` action names its tool, the only identity it carries. */
+export function ruleActsLine(rule: {
+  readonly trigger: { readonly type: string };
+  readonly actions: readonly ({ readonly type: Exclude<AutomationActionType, "run_tool"> } | { readonly type: "run_tool"; readonly name: string })[];
+}): string {
+  const does = rule.actions.map((action) => (action.type === "run_tool" ? `${armLabel(action.type)} "${action.name}"` : armLabel(action.type)));
+  return `Runs ${triggerLabel(rule.trigger.type)}: ${does.join(", ")}.`;
+}
+
 /** The rule row's SECOND line: what this rule does, in the words the rule itself carries. A minted rule
  *  stores its catalogue entry's own summary as `description` (`createRuleFromPreset` writes
  *  `description: preset.summary`), so the catalogue's plain-English sentence — the copy the review called

@@ -195,6 +195,7 @@ export interface BuddyContext {
   ) => Promise<{
     readonly pluginId: PluginId;
     readonly slug: string;
+    readonly name: string;
     readonly version: string;
     readonly files: ReadonlyMap<string, Uint8Array>;
   } | null>;
