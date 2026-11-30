@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "789c5030-80c2-4667-bd5b-4cbfd1eba870",
+  "id": "c12b33a4-01b2-4902-a4af-daf385d33058",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "buddy_blobs": {
@@ -925,6 +925,14 @@
           "notNull": true,
           "autoincrement": false
         },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'build'"
+        },
         "author_user_id": {
           "name": "author_user_id",
           "type": "text",
@@ -965,6 +973,11 @@
           "name": "buddy_snapshots_parent_idx",
           "columns": ["parent_id"],
           "isUnique": false
+        },
+        "buddy_snapshots_merge_parent_idx": {
+          "name": "buddy_snapshots_merge_parent_idx",
+          "columns": ["merge_parent_id"],
+          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -989,7 +1002,12 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {}
+      "checkConstraints": {
+        "buddy_snapshots_kind_check": {
+          "name": "buddy_snapshots_kind_check",
+          "value": "kind in ('start', 'fork', 'import', 'build', 'run', 'apply', 'discard', 'merge', 'restore')"
+        }
+      }
     }
   },
   "views": {},

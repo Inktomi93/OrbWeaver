@@ -89,6 +89,19 @@ CREATE TABLE `buddy_reactions` (
 --> statement-breakpoint
 CREATE INDEX `buddy_reactions_agent_at_idx` ON `buddy_reactions` (`agent_user_id`,`at`);--> statement-breakpoint
 PRAGMA foreign_keys=OFF;--> statement-breakpoint
+CREATE TABLE `__new_agent_grants` (
+	`agent_user_id` text NOT NULL,
+	`action` text NOT NULL,
+	`granted_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	PRIMARY KEY(`agent_user_id`, `action`),
+	FOREIGN KEY (`agent_user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,
+	CONSTRAINT "agent_grants_action_check" CHECK(action in ('workspace-write', 'build', 'test-run', 'propose', 'settings'))
+);
+--> statement-breakpoint
+INSERT INTO `__new_agent_grants`("agent_user_id", "action", "granted_at") SELECT "agent_user_id", "action", "granted_at" FROM `agent_grants` WHERE "action" IN ('workspace-write', 'build', 'test-run', 'propose', 'settings');--> statement-breakpoint
+DROP TABLE `agent_grants`;--> statement-breakpoint
+ALTER TABLE `__new_agent_grants` RENAME TO `agent_grants`;--> statement-breakpoint
+PRAGMA foreign_keys=ON;--> statement-breakpoint
 CREATE TABLE `__new_notifications` (
 	`id` text PRIMARY KEY NOT NULL,
 	`recipient_user_id` text NOT NULL,
@@ -105,7 +118,6 @@ CREATE TABLE `__new_notifications` (
 INSERT INTO `__new_notifications`("id", "recipient_user_id", "type", "payload", "seq", "read_at", "dismissed_at", "created_at") SELECT "id", "recipient_user_id", "type", "payload", "seq", "read_at", "dismissed_at", "created_at" FROM `notifications`;--> statement-breakpoint
 DROP TABLE `notifications`;--> statement-breakpoint
 ALTER TABLE `__new_notifications` RENAME TO `notifications`;--> statement-breakpoint
-PRAGMA foreign_keys=ON;--> statement-breakpoint
 CREATE UNIQUE INDEX `notifications_recipient_seq_unique` ON `notifications` (`recipient_user_id`,`seq`);--> statement-breakpoint
 CREATE TABLE `__new_user_settings` (
 	`user_id` text PRIMARY KEY NOT NULL,

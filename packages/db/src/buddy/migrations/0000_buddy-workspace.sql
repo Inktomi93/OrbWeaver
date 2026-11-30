@@ -149,13 +149,16 @@ CREATE TABLE `buddy_snapshots` (
 	`parent_id` text,
 	`merge_parent_id` text,
 	`message` text NOT NULL,
+	`kind` text DEFAULT 'build' NOT NULL,
 	`author_user_id` text NOT NULL,
 	`source_plugin_id` text,
 	`source_version` text,
 	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
 	FOREIGN KEY (`parent_id`) REFERENCES `buddy_snapshots`(`id`) ON UPDATE no action ON DELETE no action,
-	FOREIGN KEY (`merge_parent_id`) REFERENCES `buddy_snapshots`(`id`) ON UPDATE no action ON DELETE no action
+	FOREIGN KEY (`merge_parent_id`) REFERENCES `buddy_snapshots`(`id`) ON UPDATE no action ON DELETE no action,
+	CONSTRAINT "buddy_snapshots_kind_check" CHECK(kind in ('start', 'fork', 'import', 'build', 'run', 'apply', 'discard', 'merge', 'restore'))
 );
 --> statement-breakpoint
 CREATE INDEX `buddy_snapshots_owner_idx` ON `buddy_snapshots` (`owner_user_id`);--> statement-breakpoint
-CREATE INDEX `buddy_snapshots_parent_idx` ON `buddy_snapshots` (`parent_id`);
+CREATE INDEX `buddy_snapshots_parent_idx` ON `buddy_snapshots` (`parent_id`);--> statement-breakpoint
+CREATE INDEX `buddy_snapshots_merge_parent_idx` ON `buddy_snapshots` (`merge_parent_id`);
