@@ -11,9 +11,10 @@ import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { MS_PER_DAY } from "@orb/kit/time";
+import type { TrpcRecorder } from "@orb/testkit/ct";
 import { routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -196,7 +197,7 @@ async function drawFacts(root: Harness, caller: Caller): Promise<void> {
   await root.settleBackground();
 }
 
-async function serveDen(page: Page, caller: Caller): Promise<Awaited<ReturnType<typeof routeTrpc>>> {
+async function serveDen(page: Page, caller: Caller): Promise<TrpcRecorder> {
   return await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
 }
 
@@ -467,9 +468,9 @@ test("Delete session is the last of the session actions, not the first", async (
   const names = [DEN_NEW_SESSION_ACTION, DEN_FORK_ACTION, SESSION_DELETE_ACTION];
   const places = await page
     .locator("button")
-    .evaluateAll((buttons, wanted) => wanted.map((name) => buttons.findIndex((node) => node.textContent?.trim() === name)), names);
+    .evaluateAll((buttons, wanted) => wanted.map((name) => buttons.findIndex((node) => node.textContent.trim() === name)), names);
   // Positive control: every action is on the page, so a missing one cannot read as "after".
-  expect(places.every((place) => place >= 0)).toBe(true);
+  expect(nonEmpty(places).every((place) => place >= 0)).toBe(true);
   const [start, fork, remove] = places;
   expect(remove).toBeGreaterThan(Math.max(start ?? 0, fork ?? 0));
 });
