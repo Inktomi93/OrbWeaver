@@ -56,7 +56,7 @@ import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { FactsReach, ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
-import { behaveAs, behavedFeatures, catalogUrl, detectionUrl, ownServerFeaturesRefused, serverDetectUrl } from "./behave-as.ts";
+import { behaveAs, behavedFeatures, catalogUrl, detectionUrl, modelServerUrl, ownServerFeaturesRefused, serverDetectUrl } from "./behave-as.ts";
 import { resolveApi } from "./coherence.ts";
 import { normalizeModelId } from "./heal.ts";
 import { foldBindings } from "./precedence.ts";
@@ -617,6 +617,7 @@ async function resolveTaskFold(ctx: ResolverContext, args: ResolveArgs, includeB
   const baseline = foldedBaseline === undefined ? undefined : withLocalLightEmbedDtype(foldedBaseline, provider, undefined, ctx.deps.localLight?.embedDtype);
   const requirement = withWireRequirement(requirementMet(capability, taskDef(args.task).requires), args.task, provider, features);
   const refused = ownServerFeaturesRefused(provider, connection);
+  const modelServer = modelServerUrl(ctx, behaved, connection);
   const resolved: Resolved = {
     task: args.task,
     ownerId: connection.ownerId,
@@ -641,6 +642,7 @@ async function resolveTaskFold(ctx: ResolverContext, args: ResolveArgs, includeB
     ),
     factsModel,
     ...(refused.length > 0 ? { refusedOwnServerFeatures: refused } : {}),
+    ...(modelServer === undefined ? {} : { modelServerUrl: modelServer }),
   };
   const warnings: ResolvedWarning[] = [...synthesisWarnings];
   if (!canFund(connection, args.task)) {

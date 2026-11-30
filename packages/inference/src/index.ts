@@ -119,6 +119,9 @@ function requireOwned(ownerId: UserId, connectionId: UserConnection["id"], reque
   }
 }
 
+/** Why an editor read behind a proxy tokenized nothing: dialling the model's own server would start it. */
+const TOKENIZER_NOT_LOADED = "the model is not loaded, so its tokenizer is unavailable";
+
 // A proxy's per-model answers (its models' servers and their lists) live under its root, so forgetting the proxy's URL
 // forgets them too.
 function urlDropped(baseUrl: string | undefined, url: string): boolean {
@@ -181,6 +184,8 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     for (const [url, mirror] of detectMirrors) {
       if (urlDropped(baseUrl, url)) {
         mirror.invalidate();
+        // A proxy's models tokenize at their own servers, under its root.
+        await built.openAiCompat.tokens.forget(url);
       }
     }
     for (const prefix of detectStorePrefixes(baseUrl)) {
@@ -209,6 +214,10 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       for (const url of new Set([serverUrl ?? detectUrl, detectUrl])) {
         detectedServer(url).invalidate();
         await deps.snapshotStore.deletePrefix(endpointDetectKey(url));
+        // The model's own server holds its tokenize answers.
+        if (url !== detectUrl) {
+          await built.openAiCompat.tokens.forget(url);
+        }
       }
     }
     // The server may now run another tokenizer (a reloaded model, a new server on the URL).
@@ -254,19 +263,24 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   };
   /** Whether the proxy at `baseUrl` reports this connection's model loaded. A proxy that does not answer is reported and
    *  read as not loaded, so the connection keeps working on what it already holds. */
-  const upstreamReady = async (connection: UserConnection, baseUrl: string, secret: string | null, warn: (message: string) => void): Promise<boolean> => {
+  const upstreamReady = async (
+    { model, headers }: { readonly model: string; readonly headers: Readonly<Record<string, string>> | undefined },
+    baseUrl: string,
+    secret: string | null,
+    warn: (message: string) => void,
+  ): Promise<boolean> => {
     const args = {
       fetch: fetchImpl,
       baseUrl,
       secret,
-      headers: connection.transport?.headers,
+      headers,
       scheduleTimeout: deps.scheduleTimeout,
       signal: sharedWarmSignal(),
     };
     try {
-      return await proxyModelReady(args, connection.model);
+      return await proxyModelReady(args, model);
     } catch (error) {
-      warn(`the proxy did not say whether ${connection.model} is loaded: ${error instanceof Error ? error.message : String(error)}`);
+      warn(`the proxy did not say whether ${model} is loaded: ${error instanceof Error ? error.message : String(error)}`);
       return false;
     }
   };
@@ -308,7 +322,11 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     // Behind a proxy every dial that can reach the model's server (the list, its probe) waits on the proxy saying
     // the model is loaded, because its pass-through starts a stopped one; until then the list stays unstated.
     const held = mirror.get()?.find((row) => sameModelId(modelInfoApi, row.id, connection.model));
-    if (listUrl !== baseUrl && held?.probed !== true && !(await upstreamReady(connection, baseUrl, secret, warn))) {
+    if (
+      listUrl !== baseUrl &&
+      held?.probed !== true &&
+      !(await upstreamReady({ model: connection.model, headers: connection.transport?.headers }, baseUrl, secret, warn))
+    ) {
       return;
     }
     const warm = await mirror.warm(async () => ({ complete: await fetchRows() }), secrets);
@@ -479,9 +497,17 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       passageCounter: (resolved) => passageCounterFor(fetchImpl, resolved),
       tokenize: async (resolved, words, signal): Promise<TokenizeResult> => {
         const target = tokenTargetOf(resolved);
-        return target === null
-          ? { available: false, words: [] }
-          : { available: true, words: [...(await built.openAiCompat.tokens.lookup(target, words, signal))] };
+        if (target === null) {
+          return { available: false, words: [] };
+        }
+        // No turn stands behind an editor read, so it never starts a stopped model behind a proxy; held words still show.
+        const loaded =
+          resolved.modelServerUrl === undefined ||
+          resolved.baseUrl === null ||
+          (await upstreamReady({ model: resolved.model, headers: resolved.transport?.headers }, resolved.baseUrl, resolved.credential.secret, (message) => {
+            deps.log.warn({ providerId: resolved.providerId }, message);
+          }));
+        return { available: true, words: [...(await built.openAiCompat.tokens.lookup(target, words, signal, loaded ? undefined : TOKENIZER_NOT_LOADED))] };
       },
     },
     diagnostics,

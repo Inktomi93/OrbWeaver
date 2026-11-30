@@ -202,8 +202,9 @@ export interface TokenTarget {
 }
 
 export interface TokenLexicon {
-  /** Each word's tokens, from the cache where held; every missing word is asked once, in parallel, and cached. */
-  readonly lookup: (target: TokenTarget, words: readonly string[], signal: AbortSignal) => Promise<readonly WordTokens[]>;
+  /** Each word's tokens, from the cache where held; every missing word is asked once, in parallel, and cached. With
+   *  `unreachable`, nothing is dialled and each word not held fails with that reason. */
+  readonly lookup: (target: TokenTarget, words: readonly string[], signal: AbortSignal, unreachable?: string) => Promise<readonly WordTokens[]>;
   /** Forget one server's lookups (or every server's), in memory and in the store. */
   readonly forget: (baseUrl: string | undefined) => Promise<void>;
 }

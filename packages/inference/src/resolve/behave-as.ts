@@ -33,17 +33,24 @@ export function serverDetectUrl(ctx: DetectCache, provider: ProviderDef, connect
   return ctx.detectedServer(baseUrl).get()?.proxy === undefined ? baseUrl : proxyUpstreamUrl(baseUrl, connection.model);
 }
 
-/** The URL a connection's model list is read from: its own, or behind a proxy whose model's server is identified, that
- *  model's own server at the proxy's pass-through, so the list states what the server runs (its window) rather than
- *  what the proxy relabels. `provider` is the registered row or the row it behaves as. */
-export function catalogUrl(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): string | null {
+/** Behind a proxy whose model's server is identified, that server's root at the proxy's pass-through, where the routes
+ *  only that server serves are reached; `undefined` when the connection's URL is the server. `provider` is the
+ *  registered row or the row it behaves as. */
+export function modelServerUrl(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): string | undefined {
   const baseUrl = provider.baseUrl ?? connection.baseUrl;
   if (baseUrl === null || provider.wire !== "openai-compat" || ctx.detectedServer(baseUrl).get()?.proxy === undefined) {
-    return baseUrl;
+    return;
   }
   const upstream = proxyUpstreamUrl(baseUrl, connection.model);
   const server = ctx.detectedServer(upstream).get()?.server;
-  return server === null || server === undefined ? baseUrl : proxyUpstreamBaseUrl(baseUrl, connection.model);
+  return server === null || server === undefined ? undefined : upstream;
+}
+
+/** The URL a connection's model list is read from: its own, or {@link modelServerUrl}'s with the connection's path
+ *  below it, so the list states what the server runs (its window) rather than what the proxy relabels. */
+export function catalogUrl(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): string | null {
+  const baseUrl = provider.baseUrl ?? connection.baseUrl;
+  return baseUrl === null || modelServerUrl(ctx, provider, connection) === undefined ? baseUrl : proxyUpstreamBaseUrl(baseUrl, connection.model);
 }
 
 /** The row whose features and model-info API this connection reads. A cold detect cache reads the registered
