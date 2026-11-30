@@ -34,6 +34,7 @@ const STRUCTURED_LANES = [
   "buddy-memory",
   "buddy-soul",
   "buddy-reaction",
+  "buddy-compaction",
 ] as const;
 type StructuredLane = (typeof STRUCTURED_LANES)[number];
 

@@ -37,6 +37,8 @@ export const BUDDY_OP_CODES = {
   limitReached: "buddy_limit_reached",
   /** Nothing follows the session's last compaction, so a compaction has nothing to summarize. */
   nothingToCompact: "buddy_nothing_to_compact",
+  /** The model's compaction summary failed its schema after the one retry, so the session stays uncompacted. */
+  compactionRefused: "buddy_compaction_refused",
   /** The user was away past the admin's inactivity ceiling, so the running build was cancelled and the buddy slept. */
   asleep: "buddy_asleep",
   /** A backup file was made by another account: a buddy restores only into the account that made it (D362). */

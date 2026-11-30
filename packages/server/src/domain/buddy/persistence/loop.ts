@@ -62,6 +62,7 @@ const bodySchema = z.discriminatedUnion("kind", [
   z
     .object({ kind: z.literal("compaction"), summary: z.string(), openState: z.string(), throughSeq: z.number(), manual: z.boolean(), usage: usageSchema })
     .strip(),
+  z.object({ kind: z.literal("compaction-refused"), manual: z.boolean(), usage: usageSchema }).strip(),
 ]);
 
 /** Whether a body is one every reader parses. A restore checks each carried body through it, so no row it writes is one a
@@ -100,7 +101,7 @@ export async function sessionAsks(db: BuddyDb, scope: LoopScope): Promise<boolea
       .orderBy(desc(buddyLoopEntries.seq))
       .limit(ASK_WALK_PAGE)
       .offset(offset);
-    const entry = rows.map((row) => parseLoopEntryBody(row.body)).find((parsed) => parsed.kind !== "compaction");
+    const entry = rows.map((row) => parseLoopEntryBody(row.body)).find((parsed) => parsed.kind !== "compaction" && parsed.kind !== "compaction-refused");
     if (entry !== undefined) {
       return entry.kind === "tool" && entry.name === BUDDY_ASK_TOOL && !entry.isError;
     }
