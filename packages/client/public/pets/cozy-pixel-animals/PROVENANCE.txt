@@ -1,0 +1,9 @@
+Cozy Pixel Animals (the default pet pack)
+
+Author: Riclmbr
+Source: https://riclmbr.itch.io/cozy-pixel-animals-200-animated-cute-animal-sprites
+License: CC0 1.0 Universal (LICENSE.txt in this directory). Credit is appreciated, and the app credits the author in its wiki.
+Version: 1.0 (the pack's own animals.json)
+Downloaded: 2026-11-29
+
+Bundled unmodified. The sprite sheets and icons are the author's artwork.

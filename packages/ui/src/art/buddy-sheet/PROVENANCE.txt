@@ -1,0 +1,1 @@
+sheet.svg: the placeholder pet, original vector art drawn by Claude (Opus 5.5, Anthropic) for this project in commit d640e6c269, 2026-11-29; no third-party artwork.
