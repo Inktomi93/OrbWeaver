@@ -10,16 +10,27 @@
 // Version 1 parts carry no login identity and are read forever; they match the restoring account by id only.
 //
 // From version 3 every part also carries the companion, because any part may be the one whose restore hatches the
-// buddy, and the agent part carries the owner-wide rows (drafts and the chat area's record) while a session part carries
-// its limit. A part from before version 3 reads as holding none of them, so its restore hatches the default companion.
+// buddy, and the agent part carries the owner-wide rows (drafts, the chat area's record and the facts the buddy keeps,
+// each with its consent state) while a session part carries its limit and its memory calls. A part from before version 3 reads as holding none of them, so its restore hatches the default companion.
 //
 // A session part is closed: it holds every snapshot its head and installed pointer reach, the file maps and blobs of
 // those snapshots, and the builds, build logs and loop entries of the session. Snapshots no session reaches are
 // history nothing can read and are not carried.
 
-import type { BuddyBuildOutcome, BuddyLimit, BuddyMood, BuddyPet, BuddyProposalKind, BuddyStats, BuddyTemperament } from "@orb/contracts/buddy";
+import type {
+  BuddyBuildOutcome,
+  BuddyLimit,
+  BuddyMemoryKind,
+  BuddyMood,
+  BuddyPet,
+  BuddyProposalKind,
+  BuddyStats,
+  BuddyTemperament,
+} from "@orb/contracts/buddy";
 import {
   BUDDY_BUILD_OUTCOMES,
+  BUDDY_MEMORY_KINDS,
+  BUDDY_MEMORY_TEXT_MAX,
   BUDDY_MOODS,
   BUDDY_PROPOSAL_KINDS,
   BUDDY_STAT_MAX,
@@ -33,7 +44,7 @@ import { userIdSchema } from "@orb/contracts/identity";
 import { BUDDY_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { LoginIdentity } from "@orb/contracts/session";
 import { loginIdentitySchema } from "@orb/contracts/session";
-import type { BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddyMemoryId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
@@ -43,8 +54,8 @@ import { defineJsonObjectSerde } from "#primitives/serde/lib";
 const BUDDY_SCHEMA_VERSION = 3;
 // The first version whose parts carry `ownerIdentity`; it is required from here on and absent before.
 const OWNER_IDENTITY_SINCE = 2;
-// The first version whose parts carry the companion, the agent part's drafts and chat record and a session's limit;
-// each is required from here on and absent before.
+// The first version whose parts carry the companion, the agent part's drafts, chat record and facts, and a session's
+// limit and memory calls; each is required from here on and absent before.
 const COMPANION_SINCE = 3;
 
 /** Who wrote a snapshot: the buddy's agent principal or its user. */
@@ -126,6 +137,26 @@ const draftSchema = z.strictObject({
 // The limit the user set on the session, through the limit door's own schema.
 const limitSchema = z.strictObject({ value: buddyLimitSchema, updatedAt: stamp });
 
+// A fact the buddy keeps about its user, to the bounds the extraction holds. `keptAt` is the user's consent: `null` while
+// the fact waits for them. The restore redacts the text again, because the file is outside input.
+const memorySchema = z.strictObject({
+  id: typeIdSchema(ID_PREFIX.buddyMemory),
+  kind: z.enum(BUDDY_MEMORY_KINDS),
+  text: z.string().trim().min(1).max(BUDDY_MEMORY_TEXT_MAX),
+  useCount: z.int().nonnegative(),
+  lastUsedAt: stamp,
+  keptAt: stamp.nullable(),
+  createdAt: stamp,
+});
+
+// One fact extraction a session ran: how far it read and what it spent, which the session's limit counts.
+const memoryCallSchema = z.strictObject({
+  throughSeq: z.int().nonnegative(),
+  tokens: z.int().nonnegative(),
+  costUsd: z.number().nonnegative(),
+  createdAt: stamp,
+});
+
 const envelopeShape = { schemaKind: z.literal(BUDDY_SCHEMA_KIND), schemaVersion: z.int().positive() };
 const headerShape = {
   ownerUserId: userIdSchema,
@@ -144,6 +175,7 @@ const agentPartSchema = z.strictObject({
   drafts: z.array(draftSchema).optional(),
   /** The chat area's record, in `seq` order. */
   chatEntries: z.array(entrySchema).optional(),
+  memories: z.array(memorySchema).optional(),
 });
 
 const sessionPartSchema = z.strictObject({
@@ -158,6 +190,7 @@ const sessionPartSchema = z.strictObject({
   logs: z.array(logSchema),
   entries: z.array(entrySchema),
   limit: limitSchema.nullable().optional(),
+  memoryCalls: z.array(memoryCallSchema).optional(),
 });
 
 /** The companion row a part carries. `pet` is `null` for a made-your-own sheet whose asset was gone at export. */
@@ -189,11 +222,23 @@ interface PortableLoopEntry {
   readonly createdAt: number;
 }
 
+/** A fact the buddy keeps. `keptAt` is `null` while the fact waits for its user to keep it. */
+export interface PortableBuddyMemory {
+  readonly id: BuddyMemoryId;
+  readonly kind: BuddyMemoryKind;
+  readonly text: string;
+  readonly useCount: number;
+  readonly lastUsedAt: number;
+  readonly keptAt: number | null;
+  readonly createdAt: number;
+}
+
 export interface PortableBuddyAgent extends PortableBuddyHeader {
   readonly part: "agent";
   readonly contextTokens: { readonly value: number; readonly updatedAt: number } | null;
   readonly drafts: readonly { readonly id: BuddyDraftId; readonly kind: BuddyProposalKind; readonly value: JsonValue; readonly createdAt: number }[];
   readonly chatEntries: readonly PortableLoopEntry[];
+  readonly memories: readonly PortableBuddyMemory[];
 }
 
 export interface PortableBuddySession extends PortableBuddyHeader {
@@ -237,6 +282,7 @@ export interface PortableBuddySession extends PortableBuddyHeader {
   }[];
   readonly entries: readonly PortableLoopEntry[];
   readonly limit: { readonly value: BuddyLimit; readonly updatedAt: number } | null;
+  readonly memoryCalls: readonly { readonly throughSeq: number; readonly tokens: number; readonly costUsd: number; readonly createdAt: number }[];
 }
 
 export type PortableBuddyPart = PortableBuddyAgent | PortableBuddySession;
@@ -252,8 +298,8 @@ const bodySchema = z
     since(OWNER_IDENTITY_SINCE, "ownerIdentity", part.ownerIdentity);
     const companionEra =
       part.part === "agent"
-        ? { companion: part.companion, drafts: part.drafts, chatEntries: part.chatEntries }
-        : { companion: part.companion, limit: part.limit };
+        ? { companion: part.companion, drafts: part.drafts, chatEntries: part.chatEntries, memories: part.memories }
+        : { companion: part.companion, limit: part.limit, memoryCalls: part.memoryCalls };
     for (const [key, value] of Object.entries(companionEra)) {
       since(COMPANION_SINCE, key, value);
     }
@@ -261,8 +307,8 @@ const bodySchema = z
   .transform(({ schemaKind: _kind, schemaVersion: _version, ownerIdentity, companion, ...part }) => {
     const header = { ownerIdentity: ownerIdentity ?? null, companion: companion ?? null };
     return part.part === "agent"
-      ? { ...part, ...header, drafts: part.drafts ?? [], chatEntries: part.chatEntries ?? [] }
-      : { ...part, ...header, limit: part.limit ?? null };
+      ? { ...part, ...header, drafts: part.drafts ?? [], chatEntries: part.chatEntries ?? [], memories: part.memories ?? [] }
+      : { ...part, ...header, limit: part.limit ?? null, memoryCalls: part.memoryCalls ?? [] };
   });
 type WireBody = z.output<typeof bodySchema>;
 
@@ -274,13 +320,14 @@ type BuiltBuddyPart = PortableBuddyPart & { readonly ownerIdentity: LoginIdentit
 
 function toWire(part: PortableBuddyPart): WireBody {
   if (part.part === "agent") {
-    return { ...part, drafts: [...part.drafts], chatEntries: [...part.chatEntries] };
+    return { ...part, drafts: [...part.drafts], chatEntries: [...part.chatEntries], memories: [...part.memories] };
   }
   return {
     ...part,
     snapshots: part.snapshots.map((snapshot) => ({ ...snapshot, files: { ...snapshot.files } })),
     builds: [...part.builds],
     entries: [...part.entries],
+    memoryCalls: [...part.memoryCalls],
     blobs: part.blobs.map((blob) => ({ ...blob, bytes: encode(blob.bytes) })),
     logs: part.logs.map((log) => ({ ...log, stdout: encode(log.stdout), stderr: encode(log.stderr) })),
   };

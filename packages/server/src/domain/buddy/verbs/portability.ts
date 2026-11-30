@@ -17,7 +17,9 @@
 // pet sheet is worn only when the restoring account owns that image (the hatch form's check); any other id falls back to
 // the default pet, so no file can point a buddy at another user's asset. A draft passes its kind's own parse under the
 // restoring account's role, as the draft door parses it, before anything is written; review and approval parse it and
-// read its grant again. The chat record restores only into an empty chat area, whole.
+// read its grant again. The chat record restores only into an empty chat area, whole. A fact passes the extraction's
+// secret redaction again, because the file is outside input, and keeps the consent the file records; a fact the owner
+// holds is never touched. A session's memory calls restore only with the session they belong to.
 
 import type { BuddyPet } from "@orb/contracts/buddy";
 import { BUDDY_OWN_PET_PACK, BUDDY_PET_DEFAULT, BUDDY_PROPOSAL_DEFS } from "@orb/contracts/buddy";
@@ -45,12 +47,14 @@ import {
   selectBranchRows,
   selectHeldDraftIds,
   selectHeldIds,
+  selectHeldMemoryIds,
   selectOwnerRows,
   selectSessionRecord,
   selectSnapshotRows,
 } from "../persistence/portability.ts";
 import { selectSnapshotGraph } from "../persistence/workspace.ts";
 import { hatchedCompanion } from "../substrate/companion.ts";
+import { redactedFact } from "../substrate/memory.ts";
 import { agentPartRefusal, sessionPartRefusal, snapshotClosure } from "../substrate/portability.ts";
 import { humanReach } from "../substrate/proposals.ts";
 
@@ -90,6 +94,16 @@ function freeSessionName(carried: string, taken: ReadonlySet<string>): string {
       return candidate;
     }
   }
+}
+
+// SECURITY: a backup file is outside input, so each fact passes the same redaction an extraction's fact does before it
+// is written, and one left with nothing but the marker is dropped. Its consent rides as it was: a waiting fact stays
+// waiting, so recall never reads a fact its user did not keep.
+function restoredFacts(memories: PortableBuddyAgent["memories"]): PortableBuddyAgent["memories"] {
+  return memories.flatMap((memory) => {
+    const redacted = redactedFact(memory);
+    return redacted === null ? [] : [{ ...memory, text: redacted.text }];
+  });
 }
 
 // A body a later read would refuse is not restored: `selectLoopEntries` and `selectChatEntries` fail loudly on one.
@@ -215,7 +229,12 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
       ownerId,
       part.drafts.map((draft) => draft.id),
     );
-    if (heldDrafts.foreign.length > 0) {
+    const heldMemories = await selectHeldMemoryIds(
+      buddyDb,
+      ownerId,
+      part.memories.map((memory) => memory.id),
+    );
+    if (heldDrafts.foreign.length > 0 || heldMemories.foreign.length > 0) {
       return refused(BUDDY_OP_CODES.backupRefused, FOREIGN_ROWS, filename);
     }
     const buddy = await hatchFor(ownerId, part.companion);
@@ -227,9 +246,10 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
     const rows = {
       drafts: part.drafts.filter((draft) => !heldDrafts.mine.has(draft.id)),
       chatEntries: (await holdsChatEntries(buddyDb, ownerId)) ? [] : part.chatEntries,
+      memories: restoredFacts(part.memories.filter((memory) => !heldMemories.mine.has(memory.id))),
     };
     await insertOwnerRows(buddyDb, { ownerUserId: ownerId, agentUserId: buddy.agentUserId }, rows);
-    return { ok: true, created: buddy.hatched || sized || rows.drafts.length > 0 || rows.chatEntries.length > 0 };
+    return { ok: true, created: buddy.hatched || sized || rows.drafts.length > 0 || rows.chatEntries.length > 0 || rows.memories.length > 0 };
   }
 
   async function restoreSession(ownerId: UserId, part: PortableBuddySession, filename: string): Promise<PortableImportOutcome> {

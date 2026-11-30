@@ -116,7 +116,21 @@ export function sessionPartRefusal(part: PortableBuddySession): string | undefin
   }
   // A session holds one build per ordinal (`buddy_builds_branch_ordinal_unique`); refused here, never by the insert.
   const ordinal = firstDuplicate(part.builds.map((build) => String(build.ordinal)));
-  return ordinal === undefined ? undefined : `build ordinal ${ordinal} appears twice`;
+  if (ordinal !== undefined) {
+    return `build ordinal ${ordinal} appears twice`;
+  }
+  return memoryCallsRefusal(part);
+}
+
+// A memory call marks the last loop entry its extraction read, so it names one of the part's own entries, once.
+function memoryCallsRefusal(part: PortableBuddySession): string | undefined {
+  const through = firstDuplicate(part.memoryCalls.map((call) => String(call.throughSeq)));
+  if (through !== undefined) {
+    return `memory call through entry ${through} appears twice`;
+  }
+  const last = Math.max(0, ...part.entries.map((entry) => entry.seq));
+  const past = part.memoryCalls.find((call) => call.throughSeq > last);
+  return past === undefined ? undefined : `memory call through entry ${String(past.throughSeq)} reads past the session's record`;
 }
 
 /** Why an agent part's owner-wide rows cannot be restored as they stand, or `undefined`. Draft values and chat bodies are
@@ -127,7 +141,18 @@ export function agentPartRefusal(part: PortableBuddyAgent): string | undefined {
     return `draft ${draft} appears twice`;
   }
   const entry = firstDuplicate(part.chatEntries.map((row) => String(row.seq)));
-  return entry === undefined ? undefined : `chat entry ${entry} appears twice`;
+  if (entry !== undefined) {
+    return `chat entry ${entry} appears twice`;
+  }
+  const memory = firstDuplicate(part.memories.map((row) => row.id));
+  if (memory !== undefined) {
+    return `fact ${memory} appears twice`;
+  }
+  // The owner holds one fact per kind and text (`buddy_memories_owner_fact_unique`). Named by id, so a refusal never
+  // echoes a fact's text.
+  const keys = part.memories.map((row) => JSON.stringify([row.kind, row.text]));
+  const repeat = part.memories.find((_row, index) => keys.indexOf(keys[index] ?? "") !== index);
+  return repeat === undefined ? undefined : `fact ${repeat.id} repeats another fact's kind and text`;
 }
 
 function firstDuplicate(keys: readonly string[]): string | undefined {

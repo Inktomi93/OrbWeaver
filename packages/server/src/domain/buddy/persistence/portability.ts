@@ -14,16 +14,19 @@ import {
   buddyChatEntries,
   buddyDrafts,
   buddyLoopEntries,
+  buddyMemories,
+  buddyMemoryCalls,
   buddySessionLimits,
   buddySnapshotFiles,
   buddySnapshots,
 } from "@orb/db/buddy-schema";
 import { batchMany, chunkRows } from "@orb/db/query";
-import type { BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddySnapshotId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddyMemoryId, BuddySnapshotId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { UnreadableJsonText } from "@orb/kit/json";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { PortableBuddyAgent, PortableBuddySession } from "#primitives/serde/buddy";
+import { selectMemories } from "./memories.ts";
 import type { WorkspaceOwner } from "./workspace.ts";
 
 type Branch = PortableBuddySession["branch"];
@@ -38,6 +41,8 @@ const LOG_COLUMNS = 10;
 const ENTRY_COLUMNS = 6;
 const DRAFT_COLUMNS = 6;
 const CHAT_COLUMNS = 5;
+const MEMORY_COLUMNS = 9;
+const MEMORY_CALL_COLUMNS = 7;
 
 // ── the main database: settings ────────────────────────────────────────────────────────────────
 
@@ -152,7 +157,7 @@ export async function selectSessionRecord(
   db: BuddyDb,
   ownerUserId: UserId,
   branchId: BuddyBranchId,
-): Promise<Pick<PortableBuddySession, "builds" | "logs" | "entries" | "limit">> {
+): Promise<Pick<PortableBuddySession, "builds" | "logs" | "entries" | "limit" | "memoryCalls">> {
   const builds = await db
     .select({
       workloadId: buddyBuilds.workloadId,
@@ -189,7 +194,23 @@ export async function selectSessionRecord(
     .from(buddySessionLimits)
     .where(and(eq(buddySessionLimits.ownerUserId, ownerUserId), eq(buddySessionLimits.branchId, branchId)));
   const limit = limits.at(0);
-  return { builds, logs, entries, limit: limit === undefined ? null : { value: { tokens: limit.tokens, usd: limit.usd }, updatedAt: limit.updatedAt } };
+  const memoryCalls = await db
+    .select({
+      throughSeq: buddyMemoryCalls.throughSeq,
+      tokens: buddyMemoryCalls.tokens,
+      costUsd: buddyMemoryCalls.costUsd,
+      createdAt: buddyMemoryCalls.createdAt,
+    })
+    .from(buddyMemoryCalls)
+    .where(and(eq(buddyMemoryCalls.ownerUserId, ownerUserId), eq(buddyMemoryCalls.branchId, branchId)))
+    .orderBy(asc(buddyMemoryCalls.throughSeq));
+  return {
+    builds,
+    logs,
+    entries,
+    limit: limit === undefined ? null : { value: { tokens: limit.tokens, usd: limit.usd }, updatedAt: limit.updatedAt },
+    memoryCalls,
+  };
 }
 
 // A row this build cannot read is a defect in the writer, never data to guess at (`selectLoopEntries` fails the same way).
@@ -200,8 +221,8 @@ function readable(value: JsonValue | UnreadableJsonText, what: string): JsonValu
   return value;
 }
 
-/** The owner's drafts and chat-area record, as the agent part carries them. */
-export async function selectOwnerRows(db: BuddyDb, ownerUserId: UserId): Promise<Pick<PortableBuddyAgent, "drafts" | "chatEntries">> {
+/** The owner's drafts, chat-area record and facts, kept or waiting, as the agent part carries them. */
+export async function selectOwnerRows(db: BuddyDb, ownerUserId: UserId): Promise<Pick<PortableBuddyAgent, "drafts" | "chatEntries" | "memories">> {
   const drafts = await db
     .select({ id: buddyDrafts.id, kind: buddyDrafts.kind, value: buddyDrafts.value, createdAt: buddyDrafts.createdAt })
     .from(buddyDrafts)
@@ -215,6 +236,7 @@ export async function selectOwnerRows(db: BuddyDb, ownerUserId: UserId): Promise
   return {
     drafts: drafts.map(({ value, ...draft }) => ({ ...draft, value: readable(value, `draft ${draft.id}`) })),
     chatEntries: chat.map(({ body, ...entry }) => ({ ...entry, body: readable(body, `chat entry ${String(entry.seq)}`) })),
+    memories: await selectMemories(db, ownerUserId),
   };
 }
 
@@ -342,6 +364,9 @@ export async function insertSessionPart(
             updatedAt: part.limit.updatedAt,
           }),
         ]),
+    ...chunkRows(part.memoryCalls, MEMORY_CALL_COLUMNS).map((rows) =>
+      db.insert(buddyMemoryCalls).values(rows.map((call) => ({ ...call, branchId: part.branch.id, ...owner }))),
+    ),
   ];
   await db.batch(batchMany(stmts));
 }
@@ -360,14 +385,42 @@ export async function selectHeldDraftIds(
   };
 }
 
+/** The fact ids in `ids` the buddy database holds: another account's, which refuse a part, and the owner's own. */
+export async function selectHeldMemoryIds(
+  db: BuddyDb,
+  ownerUserId: UserId,
+  ids: readonly BuddyMemoryId[],
+): Promise<{ readonly foreign: readonly BuddyMemoryId[]; readonly mine: ReadonlySet<BuddyMemoryId> }> {
+  const rows =
+    ids.length === 0
+      ? []
+      : await db.select({ id: buddyMemories.id, ownerUserId: buddyMemories.ownerUserId }).from(buddyMemories).where(inArray(buddyMemories.id, ids));
+  return {
+    foreign: rows.filter((row) => row.ownerUserId !== ownerUserId).map((row) => row.id),
+    mine: new Set(rows.filter((row) => row.ownerUserId === ownerUserId).map((row) => row.id)),
+  };
+}
+
 /** Whether the owner's chat area holds any entry. */
 export async function holdsChatEntries(db: BuddyDb, ownerUserId: UserId): Promise<boolean> {
   return (await db.select({ seq: buddyChatEntries.seq }).from(buddyChatEntries).where(eq(buddyChatEntries.ownerUserId, ownerUserId)).limit(1)).length > 0;
 }
 
-/** Write the agent part's owner-wide rows in one batch under `owner`: the drafts it carries, and the chat record. */
-export async function insertOwnerRows(db: BuddyDb, owner: WorkspaceOwner, rows: Pick<PortableBuddyAgent, "drafts" | "chatEntries">): Promise<void> {
+/** Write the agent part's owner-wide rows in one batch under `owner`: the drafts it carries, the chat record, and the facts.
+ *  A fact the owner already holds, under its id or as the same kind and text, is left as it is: a restore never counts a
+ *  use or changes a fact's consent. */
+export async function insertOwnerRows(
+  db: BuddyDb,
+  owner: WorkspaceOwner,
+  rows: Pick<PortableBuddyAgent, "drafts" | "chatEntries" | "memories">,
+): Promise<void> {
   const stmts = [
+    ...chunkRows(rows.memories, MEMORY_COLUMNS).map((chunk) =>
+      db
+        .insert(buddyMemories)
+        .values(chunk.map((memory) => ({ ...memory, ...owner })))
+        .onConflictDoNothing(),
+    ),
     ...chunkRows(rows.drafts, DRAFT_COLUMNS).map((chunk) => db.insert(buddyDrafts).values(chunk.map((draft) => ({ ...draft, ...owner })))),
     ...chunkRows(rows.chatEntries, CHAT_COLUMNS).map((chunk) => db.insert(buddyChatEntries).values(chunk.map((entry) => ({ ...entry, ...owner })))),
   ];
