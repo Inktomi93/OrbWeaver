@@ -1,10 +1,11 @@
 // The Den's pet and meters read the companion the server works out: sleep outranks any build, a session at rest shows the
 // companion's own pose, the bond bar spans only the current tier, and the stat meters share a scale the top stat grows.
+// A build whose model could not be reached waits to continue, as a step-limit stop does, and never shows the hurt pose.
 
 import { BUDDY_BOND_TIER_XP } from "@orb/contracts/buddy";
 import { expect, test } from "@orb/testkit/node";
 import type { BuildState } from "#client/features/buddy/lib/den-model.ts";
-import { BUILD_STATE_POSE, denBondProgress, denPose, denStatScale } from "#client/features/buddy/lib/den-model.ts";
+import { BUILD_STATE_POSE, buildWaitsToContinue, denBondProgress, denPose, denStatScale } from "#client/features/buddy/lib/den-model.ts";
 
 const AWAKE = { mood: "curious", pose: "thinking", asleep: false } as const;
 const STATS = { lore: 1, wit: 2, warmth: 3, mischief: 4, focus: 5 };
@@ -18,6 +19,7 @@ const EVERY_STATE: Readonly<Record<BuildState, BuildState>> = {
   capped: "capped",
   "failed-checks": "failed-checks",
   "step-limit": "step-limit",
+  "provider-failed": "provider-failed",
   failed: "failed",
   stopped: "stopped",
 };
@@ -33,6 +35,14 @@ test("a session at rest shows the companion's pose, and a running build shows th
   expect(denPose("stopped", AWAKE)).toBe(AWAKE.pose);
   expect(denPose("building", AWAKE)).toBe(BUILD_STATE_POSE.building);
   expect(denPose("capped", AWAKE)).toBe(BUILD_STATE_POSE.capped);
+});
+
+test("a build whose model could not be reached waits to continue, and is not hurt", () => {
+  expect(buildWaitsToContinue("provider-failed")).toBe(true);
+  expect(BUILD_STATE_POSE["provider-failed"]).not.toBe(BUILD_STATE_POSE.failed);
+  // The control: failed checks are the user's code failing, which hurts and does not offer Continue.
+  expect(BUILD_STATE_POSE["failed-checks"]).toBe(BUILD_STATE_POSE.failed);
+  expect(buildWaitsToContinue("failed-checks")).toBe(false);
 });
 
 test("the bond bar spans the current tier only, and the last tier is a full bar", () => {

@@ -30,6 +30,7 @@ import {
   denCheckFailedLine,
   HATCH_TEMPERAMENT_WORDS,
   WORKSHOP_CAPPED_LINE,
+  WORKSHOP_UNREACHABLE_LINE,
   workshopSpend,
 } from "./buddy-copy.ts";
 
@@ -86,7 +87,7 @@ export interface DenEnding {
 }
 
 // The console's closing lines for each build state: a build stopped on failing checks prints the checker's last output
-// verbatim, and one stopped at the workspace limit says the limit stopped it. Every other state closes on its own lines.
+// verbatim, one stopped at the workspace limit says the limit stopped it, and one whose model was out of reach says so. Every other state closes on its own lines.
 function endingLines({ state, failedCheck }: DenEnding): LogLine[] {
   switch (state) {
     case "failed-checks":
@@ -98,6 +99,8 @@ function endingLines({ state, failedCheck }: DenEnding): LogLine[] {
           ];
     case "capped":
       return [{ text: WORKSHOP_CAPPED_LINE, speaker: HOST, level: "warn" }];
+    case "provider-failed":
+      return [{ text: WORKSHOP_UNREACHABLE_LINE, speaker: HOST, level: "warn" }];
     case "idle":
     case "queued":
     case "building":
@@ -200,6 +203,8 @@ export function buildState(build: BuddyBuildRow | null, proposalWaiting: boolean
           return "failed-checks";
         case "step-limit":
           return "step-limit";
+        case "provider-failed":
+          return "provider-failed";
         case "replied":
         case undefined:
           return "finished";
@@ -217,6 +222,8 @@ export const BUILD_STATE_POSE: Readonly<Record<BuildState, BuddyPose>> = {
   capped: "sulking",
   "failed-checks": "hurt",
   "step-limit": "thinking",
+  // The model was out of reach, not the buddy at fault: no hurt pose.
+  "provider-failed": "thinking",
   failed: "hurt",
   stopped: "idle",
 };
@@ -231,14 +238,15 @@ export const BUILD_STATE_VOCABULARY = {
   capped: { label: BUILD_STATE_WORDS.capped, tone: "warning" },
   "failed-checks": { label: BUILD_STATE_WORDS["failed-checks"], tone: "destructive" },
   "step-limit": { label: BUILD_STATE_WORDS["step-limit"], tone: "warning" },
+  "provider-failed": { label: BUILD_STATE_WORDS["provider-failed"], tone: "warning" },
   failed: { label: BUILD_STATE_WORDS.failed, tone: "destructive" },
   stopped: { label: BUILD_STATE_WORDS.stopped, tone: "neutral" },
 } as const;
 
-/** A build that stopped at the step limit: the Workshop offers Continue. A build stopped at the project limit continues
- *  when the user raises the limit instead. */
+/** A build that stopped at the step limit, or whose model could not be reached: the Workshop offers Continue. A build
+ *  stopped at the project limit continues when the user raises the limit instead. */
 export function buildWaitsToContinue(state: BuildState): boolean {
-  return state === "step-limit";
+  return state === "step-limit" || state === "provider-failed";
 }
 
 /** The buddy's mood as the habitat shows it: its companion mood, or asleep, which outranks every mood. */
@@ -291,6 +299,7 @@ const SESSION_AT_REST: Readonly<Record<BuildState, boolean>> = {
   capped: false,
   "failed-checks": false,
   "step-limit": false,
+  "provider-failed": false,
   failed: false,
 };
 

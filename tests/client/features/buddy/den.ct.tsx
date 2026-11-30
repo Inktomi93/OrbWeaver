@@ -72,6 +72,7 @@ import {
   WORKSHOP_LIMIT_USD_NAME,
   WORKSHOP_LOG_NAME,
   WORKSHOP_STOP_NAME,
+  WORKSHOP_UNREACHABLE_LINE,
   workshopSpend,
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import { BUDDY_APPROVE_NAME } from "#client/features/plugin/lib/buddy-approval-copy.ts";
@@ -172,34 +173,58 @@ function forcedToolOf(body: string | undefined): string | null {
   return choice === undefined || typeof choice === "string" ? null : choice.function.name;
 }
 
-/** The model edge `take` scripts: a soul reply rides the tool the soul request forces, or its JSON text. */
-function scripted(take: () => CorpusProviderCompletion | SoulReply): (body: string | undefined) => CorpusProviderCompletion {
-  return (body) => {
-    const next = take();
-    if (!("soul" in next)) {
-      return next;
-    }
-    const payload = JSON.stringify(next.soul);
-    const forced = forcedToolOf(body);
-    return forced === null ? { text: payload, toolCalls: [], usage: USAGE } : { text: "", toolCalls: [{ name: forced, argumentsJson: payload }], usage: USAGE };
-  };
+/** A reply that has the provider refuse the connection's credentials, from that call on. */
+const MODEL_REFUSES = { refuses: true } as const;
+type ScriptedReply = CorpusProviderCompletion | SoulReply | typeof MODEL_REFUSES;
+
+/** A completion `take` scripts: a soul reply rides the tool the soul request forces, or its JSON text. */
+function answered(next: CorpusProviderCompletion | SoulReply, body: string | undefined): CorpusProviderCompletion {
+  if (!("soul" in next)) {
+    return next;
+  }
+  const payload = JSON.stringify(next.soul);
+  const forced = forcedToolOf(body);
+  return forced === null ? { text: payload, toolCalls: [], usage: USAGE } : { text: "", toolCalls: [{ name: forced, argumentsJson: payload }], usage: USAGE };
 }
 
-/** A root with the buddy switched on, its model scripted at the HTTP edge by `take`. */
-async function buddyHarness(take: () => CorpusProviderCompletion | SoulReply): Promise<Harness> {
+/** A root with the buddy switched on, its model scripted at the HTTP edge by `take`. Each model call takes one reply;
+ *  once a reply has the provider refuse, every later call is refused too, as a revoked key is, and takes none. */
+async function buddyHarness(take: () => ScriptedReply): Promise<Harness> {
+  let current: CorpusProviderCompletion | SoulReply | undefined;
+  let refusing = false;
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
     chatText: "",
     structuredReplies: CORPUS_STRUCTURED_REPLIES,
     images: [],
-    completion: scripted(take),
+    completion: (body) => {
+      if (current === undefined) {
+        throw new Error("a completion ran without a model call at the edge");
+      }
+      return answered(current, body);
+    },
   });
+  const edge: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method === "POST" && request.url.endsWith("/chat/completions")) {
+      const next = refusing ? MODEL_REFUSES : take();
+      if ("refuses" in next) {
+        refusing = true;
+        return new Response(JSON.stringify({ error: { message: "scripted credentials refusal" } }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      current = next;
+    }
+    return await provider.execute(request);
+  };
   await using construction = new AsyncDisposableStack();
   const root = construction.use(
     await createServerHarness({
       pluginSpawn: spawn,
-      providerFetch: provider.execute,
+      providerFetch: edge,
       startJobs: false,
       secretBoxKey: SECRET_BOX_TEST_KEY,
       networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
@@ -329,7 +354,7 @@ test("the hatch offers only models that make tool calls, a model that refuses ba
 
 test("a picked model hatches the buddy with the picked name, temperament and pet, and binds the buddy role to it", async ({ mount, page }) => {
   // The soul switch is on by default, so the hatch asks the picked model for a soul; the user's own name wins over its.
-  using replies = finiteReplies<CorpusProviderCompletion | SoulReply>("den-hatch-picked", [{ soul: { name: "Moss", personality: "Quiet and kind." } }]);
+  using replies = finiteReplies<ScriptedReply>("den-hatch-picked", [{ soul: { name: "Moss", personality: "Quiet and kind." } }]);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, false);
   const model = await generationModel(caller, { label: "Builder", tools: true, allowBackground: true });
@@ -356,7 +381,7 @@ test("a picked model hatches the buddy with the picked name, temperament and pet
 });
 
 test("the soul switch is on by default, so an unnamed buddy takes the name its model writes", async ({ mount, page }) => {
-  using replies = finiteReplies<CorpusProviderCompletion | SoulReply>("den-hatch-soul", [{ soul: { name: "Moss", personality: "Quiet and kind." } }]);
+  using replies = finiteReplies<ScriptedReply>("den-hatch-soul", [{ soul: { name: "Moss", personality: "Quiet and kind." } }]);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, false);
   const model = await generationModel(caller, { label: "Builder", tools: true, allowBackground: true });
@@ -374,7 +399,7 @@ test("the soul switch is on by default, so an unnamed buddy takes the name its m
 
 test("with the soul switch off the hatch calls no model and the buddy keeps no name it did not get", async ({ mount, page }) => {
   // An empty plan: any model call overdraws it, and its disposal fails the case.
-  using replies = finiteReplies<CorpusProviderCompletion | SoulReply>("den-hatch-no-soul", []);
+  using replies = finiteReplies<ScriptedReply>("den-hatch-no-soul", []);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, false);
   const model = await generationModel(caller, { label: "Builder", tools: true, allowBackground: true });
@@ -562,6 +587,22 @@ test("the console prints each check run, and a build stopped on failing checks c
   await expect(log).toContainText(DEN_FAILED_CHECKS_LINE);
   await expect(log).toContainText(failed?.output.split("\n", 1)[0] ?? "");
   await expect(page.getByRole("button", { name: DEN_RAISE_LIMIT_ACTION, exact: true })).toHaveCount(0);
+});
+
+test("a build whose model provider refuses the connection closes the console on a host line saying the model is out of reach", async ({ mount, page }) => {
+  using replies = finiteReplies<ScriptedReply>("den-provider-failed", [MODEL_REFUSES]);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  const session = await caller.buddy.startSession({ name: SESSION });
+  await runBuild(root, (await caller.buddy.send({ sessionId: session.id, text: ASK })).id);
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  await expect(page.getByText(BUILD_STATE_WORDS["provider-failed"], { exact: true })).toBeVisible();
+  await expect(page.getByRole("log", { name: DEN_LOG_NAME, exact: true })).toContainText(WORKSHOP_UNREACHABLE_LINE);
+  // Positive control on the edge: the build ended as the provider's failure, not as a failed build.
+  const [build] = await caller.workloads.list({ kind: "buddy-build" });
+  expect(build).toMatchObject({ status: "succeeded", result: { end: "provider-failed" } });
 });
 
 test("a proposal's Review hands off to the Workshop's approval screen, and approving installs the plugin", async ({ mount, page }) => {

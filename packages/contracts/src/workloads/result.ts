@@ -172,8 +172,8 @@ export const importTokenUsageBackfillResultSchema = z
 export const deferredResultSchema = z.strictObject({ deferred: z.literal(true) }) satisfies z.ZodType<DeferredResult>;
 
 // Why a buddy build ended. `capped` and `failed-checks` stop and wait for the user: a build with no text and a raised
-// cap continues the same session.
-const BUDDY_BUILD_ENDS = ["replied", "step-limit", "capped", "failed-checks"] as const;
+// cap continues the same session. `provider-failed` is the model provider failing the build, never its own code.
+const BUDDY_BUILD_ENDS = ["replied", "step-limit", "capped", "failed-checks", "provider-failed"] as const;
 type BuddyBuildEnd = (typeof BUDDY_BUILD_ENDS)[number];
 
 /** A buddy build's spend, from the connection's reported usage. `costUsd` is `null` on a connection with no money check. */
