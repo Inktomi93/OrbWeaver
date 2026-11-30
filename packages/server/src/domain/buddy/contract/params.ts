@@ -2,10 +2,10 @@
 // user any buddy verb acts for (D60), so no verb carries a target user id. A build run takes its workload row's owner,
 // which the queue stamped from the caller who started it.
 
-import type { BuddyHatchForm, BuddyLimit, BuddyPet, BuddyProposalKind } from "@orb/contracts/buddy";
+import type { BuddyHatchForm, BuddyHatchLock, BuddyHatchMirrorRow, BuddyLimit, BuddyOwnSheetRow, BuddyPet, BuddyProposalKind } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import type { BUDDY_BUILD_WORKLOAD_KIND, ReportProgress, WorkloadParamsByKind } from "@orb/contracts/workloads";
-import type { BuddyBranchId, BuddyDraftId, BuddyMemoryId, BuddySnapshotId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { AssetId, BuddyBranchId, BuddyDraftId, BuddyMemoryId, BuddySnapshotId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
 import type { BuddyApprovalPin, BuddyForkSource, BuddyMergeFrom, BuddyMergeResolutions, BuddyProposalsPin } from "./fork.ts";
 
@@ -25,6 +25,50 @@ export interface SetBuddyOnParams {
 export interface BuddyMemoryParams {
   readonly principal: Principal;
   readonly memoryId: BuddyMemoryId;
+}
+
+/** The hatch run's identity lock drafted from the user's brief. */
+export interface DraftBuddyHatchLockParams {
+  readonly principal: Principal;
+  readonly brief: string;
+  readonly signal: AbortSignal;
+}
+
+/** Start a hatch run from the lock the user approved; `symmetric` lets a mirror row be mirrored instead of drawn. */
+export interface StartBuddyHatchParams {
+  readonly principal: Principal;
+  readonly lock: BuddyHatchLock;
+  readonly symmetric: boolean;
+}
+
+/** A hatch step that only reads or writes the caller's run. */
+export interface BuddyHatchParams {
+  readonly principal: Principal;
+}
+
+/** A hatch step that calls the caller's image model. */
+export interface DrawBuddyHatchParams {
+  readonly principal: Principal;
+  readonly signal: AbortSignal;
+}
+
+/** Approve the canonical image the user was shown. */
+export interface ApproveBuddyHatchParams {
+  readonly principal: Principal;
+  readonly canonicalAssetId: AssetId;
+}
+
+/** Draw one row of the run, or draw it again. */
+export interface DrawBuddyHatchRowParams {
+  readonly principal: Principal;
+  readonly row: BuddyOwnSheetRow;
+  readonly signal: AbortSignal;
+}
+
+/** Mirror a row from its counterpart instead of drawing it. */
+export interface MirrorBuddyHatchRowParams {
+  readonly principal: Principal;
+  readonly row: BuddyHatchMirrorRow;
 }
 
 /** "Make your own": what the user wants their pet to look like, drawn as an own-sheet on their image connection. */

@@ -1,0 +1,11 @@
+Familiar hatch run (the files in this directory)
+
+Provenance: ported to TypeScript for this project in November 2026 from the method of the project owner's "hatch"
+skill, which is itself derived from OpenAI's Apache-2.0 "hatch-pet" skill. NOTICE in this directory names each derived
+file and what changed; LICENSE-APACHE-2.0.txt is the license both carry.
+
+No artwork ships from here. Every picture the run makes is drawn by the user's own image model on the user's own
+connection, and owned by that user; this code only measures and packs it.
+
+Contract: codex-pet-v1 (BUDDY_OWN_SHEET_ATLAS in @orb/contracts/buddy), 192x208 cells, 8 columns, 9 rows, with the
+per-frame durations of own-sheet-states.json. Read by @orb/kit/sprite-atlas.

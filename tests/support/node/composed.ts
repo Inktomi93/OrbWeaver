@@ -76,7 +76,7 @@ export {
 export type { DbFault } from "./db-faults.ts";
 export { plantTrigger, refuseWrites, withheldTable } from "./db-faults.ts";
 export { createTestEnv } from "./env.ts";
-export { makeAssetBytes, seedAsset } from "./factories/asset.ts";
+export { makeAssetBytes, makeSizedImageBytes, seedAsset } from "./factories/asset.ts";
 export { seedAutomationRule, seedAutomationTestFires } from "./factories/automation.ts";
 export { seedCharacter } from "./factories/character.ts";
 export type { TranscriptLine } from "./factories/chat.ts";

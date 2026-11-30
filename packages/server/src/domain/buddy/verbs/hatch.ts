@@ -3,10 +3,9 @@
 // switch and the model are judged first, so a hatch that either refuses writes nothing; a grant write or a bind that
 // fails after the buddy is made takes a buddy this hatch made back with it.
 
-import { BUDDY_OWN_PET_PACK } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
-import { DomainForbiddenError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
+import { DomainForbiddenError, DomainOperationError } from "@orb/kit/errors";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { HatchBuddyParams, ListBuddySessionsParams, SetBuddyOnParams } from "../contract/params.ts";
@@ -20,6 +19,7 @@ import { chargeSpend } from "../persistence/spend.ts";
 import { selectSessions } from "../persistence/workspace.ts";
 import { asleepAt, hatchedCompanion } from "../substrate/companion.ts";
 import { loopConnection } from "../substrate/connection.ts";
+import { requirePetSheet } from "../substrate/pet-sheet.ts";
 import { askSoul } from "../substrate/soul.ts";
 import type { LiveRuns } from "./agent-tools.ts";
 
@@ -34,10 +34,7 @@ export function createHatch(ctx: BuddyContext): BuddyService["hatch"] {
     await ctx.judgeBuddyModel(principal, form.connectionId);
     const companion = hatchedCompanion(form);
     const { pet } = companion;
-    // A made-your-own sheet must be the caller's own image; another user's asset reads as one that does not exist.
-    if (pet.pack === BUDDY_OWN_PET_PACK && !(await ctx.ownsImageAsset(principal.userId, pet.sheetAssetId))) {
-      throw new DomainNotFoundError(notFoundIdRef("asset", pet.sheetAssetId));
-    }
+    await requirePetSheet(ctx, principal, pet);
     const held = await ctx.findAgentPrincipal(principal.userId);
     // A request Principal is an enabled human, so a refusal here is a caller disabled mid-request.
     const agentUserId = await ctx.provisionAgentPrincipal(principal.userId);

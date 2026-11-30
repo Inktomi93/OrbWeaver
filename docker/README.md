@@ -340,6 +340,10 @@ the composed posture at boot and warns per open exposure.
   `docker compose exec orbweaver cat /app/data/secrets/initial_password`. If you already changed it in
   Settings, that file is stale; `docker compose exec orbweaver rm /app/data/secrets/initial_password` then
   set `LOCAL_INITIAL_PASSWORD` for the next boot only if the owner row still has no password.
+- **"entry: refusing to boot without the Node flags --disable-sigusr1"** — a compose `command:` override replaced the
+  image's `CMD` without the flag. Keep `--disable-sigusr1` before the entry file, as in
+  `command: ["node", "--disable-sigusr1", "packages/server/src/entry/index.ts"]`, or put it in `NODE_OPTIONS`. Without it
+  any process running as the app's user could open the app's inspector.
 - Boot refuses with a message naming an env key — that message is the fix: every mode's required values
   are checked at boot (`packages/server/src/foundation/env/index.ts`), and a misconfigured deploy never
   silently degrades.

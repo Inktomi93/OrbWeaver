@@ -65,11 +65,14 @@ function stackFaces(stack: string): string[] {
     .filter((f) => f.length > 0 && !GENERIC_FONT_TOKENS.has(f));
 }
 
-/** Every non-generic face the token stacks name (`font.sans` + `font.mono`) — the ONLY faces a rendered
+/** The font-family tokens: every `font.*` stack the token build emits, the display face's included. */
+export const FONT_STACK_TOKENS = Object.entries(TOKENS).flatMap(([key, token]) => (key.startsWith("font.") ? [{ key, value: token.value }] : []));
+
+/** Every non-generic face the token stacks name ({@link FONT_STACK_TOKENS}) — the ONLY faces a rendered
  *  page may resolve. A face outside this set is `off-theme-font`, and so is a face INSIDE it that the
  *  environment measurably cannot paint: membership here is a claim about the token vocabulary, never
  *  evidence that the face exists. checks-typography.ts owns both arms and why only one of them withholds. */
-export const RAMP_FONT_FACES: ReadonlySet<string> = new Set([...stackFaces(TOKENS["font.sans"].value), ...stackFaces(TOKENS["font.mono"].value)]);
+export const RAMP_FONT_FACES: ReadonlySet<string> = new Set(FONT_STACK_TOKENS.flatMap((token) => stackFaces(token.value)));
 
 /** A gradient stop whose alpha is below this can't be trusted for worst-stop contrast math —
  *  what shows through underneath is unknown, so the check REFUSES (indeterminate) instead of

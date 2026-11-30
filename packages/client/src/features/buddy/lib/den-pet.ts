@@ -5,16 +5,16 @@
 // pack no longer holds, after a pack update.
 
 import type { BuddyPet, BuddyPose } from "@orb/contracts/buddy";
-import { BUDDY_OWN_SHEET_POSES, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
+import { BUDDY_OWN_SHEET_ATLAS, BUDDY_OWN_SHEET_POSES, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
 import type { SpritePack } from "@orb/kit/sprite-atlas";
 import { defineSpritePack } from "@orb/kit/sprite-atlas";
 import { BUDDY_PLACEHOLDER_SHEET } from "@orb/ui/buddy-sheet";
 
 const DEN_PET_PACK = defineSpritePack<BuddyPose>({ ...BUDDY_PLACEHOLDER_SHEET, poses: BUDDY_OWN_SHEET_POSES });
 
-/** The pack a drawn sheet at `url` plays: the made-your-own atlas and pose table over the user's own image. */
+/** The pack a drawn sheet at `url` plays: the atlas the hatch run packs to, and the made-your-own pose table. */
 export function ownSheetPack(url: string): SpritePack<BuddyPose> {
-  return defineSpritePack<BuddyPose>({ ...BUDDY_PLACEHOLDER_SHEET, url, poses: BUDDY_OWN_SHEET_POSES });
+  return defineSpritePack<BuddyPose>({ url, atlas: BUDDY_OWN_SHEET_ATLAS, poses: BUDDY_OWN_SHEET_POSES });
 }
 
 /** A pixel animal drawn at whole art pixels, at the zoom that keeps it the habitat's size, with the empty rows its frame

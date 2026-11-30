@@ -18,6 +18,7 @@ import {
   BUDDY_FOODS,
   BUDDY_MEMORY_TEXT_MAX,
   BUDDY_OWN_PET_PACK,
+  BUDDY_OWN_SHEET_GRID,
   BUDDY_PET_DEFAULT,
   BUDDY_REFUSAL_SUBJECT,
   BUDDY_SESSION_NAME_MAX,
@@ -40,7 +41,7 @@ import { PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
 import type { LoginIdentity } from "@orb/contracts/session";
 import { loginIdentitySchema } from "@orb/contracts/session";
 import type { BuddyDb } from "@orb/db";
-import { agentGrants, buddies, buddySettings, users } from "@orb/db";
+import { agentGrants, buddies, buddyDrawnSheets, buddySettings, users } from "@orb/db";
 import {
   buddyBlobs,
   buddyBranches,
@@ -76,6 +77,7 @@ import {
   extractZip,
   freshBuddyDb,
   makeAssetBytes,
+  makeSizedImageBytes,
   readLibraryExport,
   restoreBundle,
   SECRET_BOX_TEST_KEY,
@@ -273,7 +275,7 @@ function rewrittenHeader(bytes: Uint8Array, rewrite: (header: z.infer<typeof hea
 }
 
 // The keys a part gained after version 1: the maker's login, and the companion with the rows that came with it.
-const PRE_IDENTITY_ABSENT = ["ownerIdentity", "companion", "drafts", "chatEntries", "memories", "reactions", "limit", "memoryCalls"] as const;
+const PRE_IDENTITY_ABSENT = ["ownerIdentity", "companion", "drafts", "chatEntries", "memories", "reactions", "drawnSheets", "limit", "memoryCalls"] as const;
 
 /** The part as a build from before login identities wrote it: version 1, none of the keys later versions added. */
 function preIdentityPart(bytes: Uint8Array): Uint8Array {
@@ -1067,7 +1069,7 @@ test("a session name past the limit in a backup file is clipped to the limit", a
 // ── the companion and the owner-wide rows ─────────────────────────────────────────────────────────
 
 const DRAFT_GRANTS = [...GRANTS, "settings"] as const satisfies readonly AgentAction[];
-const HATCH_FORM = { name: "Pip", temperament: "curious", pet: { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "ember" } } as const;
+const HATCH_FORM = { name: "Pip", temperament: "curious", pet: BUDDY_PET_DEFAULT } as const;
 const ENTER_SENDS_OFF = { changes: [{ section: "chat", key: "enterSends", value: false }] };
 const SESSION_LIMIT = { tokens: 5000, usd: null };
 const KEPT_FACT = { kind: "preference", text: "Prefers dark themes for every plugin." } as const;
@@ -1170,7 +1172,12 @@ test("on a rebuilt box the same login's restore brings back the companion with i
   const { stored } = await seedAsset(source.root, {
     automationDepth: 0,
     principal: await source.root.principalFor(source.root.ownerId),
-    bytes: makeAssetBytes(source.root.idSource.typeId(ID_PREFIX.asset)),
+    // The sheet the hatch wears is the size of the pose grid, the one size a pet sheet may be.
+    bytes: makeSizedImageBytes(
+      source.root.idSource.typeId(ID_PREFIX.asset),
+      BUDDY_OWN_SHEET_GRID.columns * BUDDY_OWN_SHEET_GRID.cellWidth,
+      BUDDY_OWN_SHEET_GRID.rows * BUDDY_OWN_SHEET_GRID.cellHeight,
+    ),
     kind: "gallery",
     mime: "image/png",
   });
@@ -1226,6 +1233,50 @@ test(
   },
 );
 
+// The last file version whose agent part carried no packed hatch sheets.
+const BEFORE_DRAWN_SHEETS = 4;
+
+test("the sheets the user's hatch runs packed travel in the backup, and a restore lists only those on the restoring account's own images", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root, caller } = source;
+  const member = await root.actor();
+  const image = async (userId: UserId): Promise<AssetId> =>
+    (
+      await seedAsset(root, {
+        automationDepth: 0,
+        principal: await root.principalFor(userId),
+        bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+        kind: "generated",
+        mime: "image/png",
+      })
+    ).stored.assetId;
+  const mine = await image(root.ownerId);
+  const theirs = await image(member.id);
+  const packedAt = root.clock.now();
+  await root.db.insert(buddyDrawnSheets).values({ ownerUserId: root.ownerId, sheetAssetId: mine, createdAt: packedAt });
+  await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
+  const part = z
+    .looseObject({ drawnSheets: z.array(z.strictObject({ assetId: typeIdSchema(ID_PREFIX.asset), createdAt: z.int() })) })
+    .parse(JSON.parse(new TextDecoder().decode(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)))));
+  expect(part.drawnSheets).toStrictEqual([{ assetId: mine, createdAt: packedAt }]);
+
+  // The box loses the list; the file names the user's own sheet and another user's image.
+  await caller.buddy.delete();
+  await root.db.delete(buddyDrawnSheets).where(eq(buddyDrawnSheets.ownerUserId, root.ownerId));
+  // The sheets belong to the version that brought them: the version before it carrying them is refused.
+  expect(
+    await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: bytesOfWire({ ...part, schemaVersion: BEFORE_DRAWN_SHEETS }) }),
+  ).toMatchObject({ ok: false, error: expect.stringContaining("do not match") });
+  const bytes = bytesOfWire({ ...part, drawnSheets: [...part.drawnSheets, { assetId: theirs, createdAt: packedAt }] });
+  expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes })).toMatchObject({ ok: true, created: true });
+  await expect(caller.buddy.drawnPets()).resolves.toStrictEqual([{ pack: BUDDY_OWN_PET_PACK, sheetAssetId: mine, number: 1 }]);
+  // Listing a sheet dresses nothing and grants nothing: the companion keeps the pet the part carries.
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: HATCH_FORM.pet });
+  expect(await grantsOf(root, present(await agentIdOf(root, root.ownerId)))).toStrictEqual([]);
+  await expect((await root.internalCallerFor(member.id)).buddy.drawnPets()).resolves.toStrictEqual([]);
+});
+
 // The agent part as its file spells it. Only the keys a case changes are named; the rest rides along as the export wrote it.
 const agentWireSchema = z.looseObject({
   companion: z.looseObject({ pet: z.json(), stats: z.record(z.string(), z.number()) }),
@@ -1250,23 +1301,30 @@ async function storedPet(root: ServerTestHarness, userId: UserId): Promise<unkno
   ).at(0);
 }
 
-test("a restored pet sheet another account owns is never worn: the companion takes the default pet", async () => {
+test("a restored pet sheet another account owns, or one that is not the pose grid's size, is never worn: the companion takes the default pet", async () => {
   using held = await freshBuddyDb();
   await using source = await box(held.db);
   const { root, caller } = source;
   const member = await root.actor();
-  const image = async (userId: UserId): Promise<AssetId> =>
+  const image = async (userId: UserId, bytes: Uint8Array): Promise<AssetId> =>
     (
       await seedAsset(root, {
         automationDepth: 0,
         principal: await root.principalFor(userId),
-        bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+        bytes,
         kind: "gallery",
         mime: "image/png",
       })
     ).stored.assetId;
-  const theirs = await image(member.id);
-  const mine = await image(root.ownerId);
+  const gridSheet = (): Uint8Array =>
+    makeSizedImageBytes(
+      root.idSource.typeId(ID_PREFIX.asset),
+      BUDDY_OWN_SHEET_GRID.columns * BUDDY_OWN_SHEET_GRID.cellWidth,
+      BUDDY_OWN_SHEET_GRID.rows * BUDDY_OWN_SHEET_GRID.cellHeight,
+    );
+  const theirs = await image(member.id, gridSheet());
+  const mine = await image(root.ownerId, gridSheet());
+  const tooSmall = await image(root.ownerId, makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
   await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
   const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
   const wearing = (assetId: AssetId): Uint8Array =>
@@ -1277,7 +1335,12 @@ test("a restored pet sheet another account owns is never worn: the companion tak
   expect(await storedPet(root, root.ownerId)).toEqual({ pack: BUDDY_PET_DEFAULT.pack, creature: BUDDY_PET_DEFAULT.creature, sheet: null });
   expect(await caller.buddy.companion()).toMatchObject({ name: "Pip", pet: BUDDY_PET_DEFAULT });
 
-  // Positive control: a sheet the restoring account owns is worn.
+  // The restoring account's own picture of another size would play broken frames: the default pet too.
+  await caller.buddy.delete();
+  expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: wearing(tooSmall) })).toMatchObject({ ok: true, created: true });
+  expect(await storedPet(root, root.ownerId)).toEqual({ pack: BUDDY_PET_DEFAULT.pack, creature: BUDDY_PET_DEFAULT.creature, sheet: null });
+
+  // Positive control: a sheet the restoring account owns, at the grid's size, is worn.
   await caller.buddy.delete();
   expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: wearing(mine) })).toMatchObject({ ok: true, created: true });
   expect(await storedPet(root, root.ownerId)).toEqual({ pack: BUDDY_OWN_PET_PACK, creature: null, sheet: mine });
@@ -1466,7 +1529,11 @@ test("an agent part of the version before reaction lines restores with none; one
   await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
   await caller.buddy.feed({ food: BUDDY_FOODS[0] });
   const original = present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE));
-  const { reactions, ...older } = z.looseObject({ reactions: z.array(z.json()) }).parse(JSON.parse(new TextDecoder().decode(original)));
+  const {
+    reactions,
+    drawnSheets: _sheets,
+    ...older
+  } = z.looseObject({ reactions: z.array(z.json()), drawnSheets: z.array(z.json()) }).parse(JSON.parse(new TextDecoder().decode(original)));
   expect(reactions).toHaveLength(1);
   const restore = async (part: unknown): Promise<unknown> => {
     await caller.buddy.delete();
@@ -1479,6 +1546,6 @@ test("an agent part of the version before reaction lines restores with none; one
   // The kept lines belong to the version that brought them: the version before it carrying them is refused.
   expect(await restore({ ...older, schemaVersion: BEFORE_REACTIONS, reactions })).toMatchObject({ ok: false, error: expect.stringContaining("do not match") });
   // Positive control: the part as exported brings its line back.
-  expect(await restore({ ...older, reactions })).toMatchObject({ ok: true });
+  expect(await restore({ ...older, reactions, drawnSheets: [] })).toMatchObject({ ok: true });
   expect(await keptEvents()).toStrictEqual(["fed"]);
 });

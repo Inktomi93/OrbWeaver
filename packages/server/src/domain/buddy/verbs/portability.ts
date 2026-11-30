@@ -15,14 +15,15 @@
 //
 // The companion a part carries is written only by the mint that hatches, so a held buddy keeps its own. Its made-your-own
 // pet sheet is worn only when the restoring account owns that image (the hatch form's check); any other id falls back to
-// the default pet, so no file can point a buddy at another user's asset. A draft passes its kind's own parse under the
+// the default pet, so no file can point a buddy at another user's asset. The packed hatch sheets the part lists follow the
+// same rule: only a sheet on the restoring account's own asset joins its drawings. A draft passes its kind's own parse under the
 // restoring account's role, as the draft door parses it, before anything is written; review and approval parse it and
 // read its grant again. The chat record restores only into an empty chat area, whole. A fact passes the extraction's
 // secret redaction again, because the file is outside input, and keeps the consent the file records; a fact the owner
 // holds is never touched. A session's memory calls restore only with the session they belong to.
 
 import type { BuddyPet } from "@orb/contracts/buddy";
-import { BUDDY_OWN_PET_PACK, BUDDY_PERSONALITY_MAX, BUDDY_PET_DEFAULT, BUDDY_PROPOSAL_DEFS, BUDDY_SESSION_NAME_MAX } from "@orb/contracts/buddy";
+import { BUDDY_PERSONALITY_MAX, BUDDY_PET_DEFAULT, BUDDY_PROPOSAL_DEFS, BUDDY_SESSION_NAME_MAX } from "@orb/contracts/buddy";
 import type { PortableFile, PortableImportOutcome } from "@orb/contracts/portability";
 import { BUDDY_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { RecordedAccountRefusal } from "@orb/contracts/session";
@@ -34,6 +35,7 @@ import { portableParseError } from "#primitives/serde/lib";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyPortabilityInput, BuddyPortabilityService } from "../contract/portability.ts";
 import { insertCompanion, insertRestoredCompanion, selectCompanion } from "../persistence/companion.ts";
+import { insertDrawnSheets, selectDrawnSheets } from "../persistence/hatch.ts";
 import { isReadableLoopEntryBody } from "../persistence/loop.ts";
 import {
   holdsChatEntries,
@@ -54,6 +56,7 @@ import {
 import { selectSnapshotGraph } from "../persistence/workspace.ts";
 import { hatchedCompanion } from "../substrate/companion.ts";
 import { redactedFact } from "../substrate/memory.ts";
+import { petSheetRefusal } from "../substrate/pet-sheet.ts";
 import { agentPartRefusal, sessionPartRefusal, snapshotClosure } from "../substrate/portability.ts";
 import { humanReach } from "../substrate/proposals.ts";
 import { soulLine } from "../substrate/soul.ts";
@@ -132,6 +135,7 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
         ownerIdentity,
         companion,
         ...(await selectAgentBackup(db, agentUserId)),
+        drawnSheets: await selectDrawnSheets(db, ownerId),
         ...(await selectOwnerRows(buddyDb, ownerId)),
       }),
     };
@@ -181,13 +185,21 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
     return line === "" ? null : line;
   }
 
-  // The pet a restored companion wears: a made-your-own sheet only when the restoring account owns that asset, so a file
-  // can never dress a buddy in another user's image; any other sheet falls back to the default pet.
+  // The pet a restored companion wears: a made-your-own sheet only when the restoring account owns that asset and it is the
+  // pose grid's size, so a file can never dress a buddy in another user's image or in a sheet that plays broken frames; any
+  // other sheet falls back to the default pet.
   async function restoredPet(ownerId: UserId, pet: BuddyPet | null): Promise<BuddyPet> {
-    if (pet === null || (pet.pack === BUDDY_OWN_PET_PACK && !(await input.ownsImageAsset(ownerId, pet.sheetAssetId)))) {
+    if (pet === null || (await petSheetRefusal(input, await input.resolvePrincipal(ownerId), pet)) !== null) {
       return BUDDY_PET_DEFAULT;
     }
     return pet;
+  }
+
+  // The packed sheets a restore lists: only those on an asset the restoring account owns, by the pet's own rule, so a file
+  // can never add another user's image to the drawings. A listed sheet grants nothing; wearing one is still the user's pick.
+  async function ownedSheets(ownerId: UserId, sheets: PortableBuddyAgent["drawnSheets"]): Promise<PortableBuddyAgent["drawnSheets"]> {
+    const owned = await Promise.all(sheets.map((sheet) => input.ownsImageAsset(ownerId, sheet.assetId)));
+    return sheets.filter((_sheet, index) => owned[index] === true);
   }
 
   // The principal and its companion: the one the part carries, else the default an empty hatch form writes. A held
@@ -250,6 +262,7 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
       return refused(BUDDY_OP_CODES.backupRefused, NOT_ENABLED, filename);
     }
     const sized = await restoreAgentBackup(db, buddy.agentUserId, part);
+    const sheets = await insertDrawnSheets(db, ownerId, await ownedSheets(ownerId, part.drawnSheets));
     // The chat record restores whole or not at all: entries interleaved by `seq` with a held record would be neither.
     const rows = {
       drafts: part.drafts.filter((draft) => !heldDrafts.mine.has(draft.id)),
@@ -257,7 +270,10 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
       memories: restoredFacts(part.memories.filter((memory) => !heldMemories.mine.has(memory.id))),
     };
     await insertOwnerRows(buddyDb, { ownerUserId: ownerId, agentUserId: buddy.agentUserId }, rows);
-    return { ok: true, created: buddy.hatched || sized || rows.drafts.length > 0 || rows.chatEntries.length > 0 || rows.memories.length > 0 };
+    return {
+      ok: true,
+      created: buddy.hatched || sized || sheets > 0 || rows.drafts.length > 0 || rows.chatEntries.length > 0 || rows.memories.length > 0,
+    };
   }
 
   async function restoreSession(ownerId: UserId, part: PortableBuddySession, filename: string): Promise<PortableImportOutcome> {

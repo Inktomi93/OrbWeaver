@@ -39,12 +39,29 @@ export const BUDDY_OP_CODES = {
   nothingToCompact: "buddy_nothing_to_compact",
   /** A restore names the snapshot the session already holds, so there is nothing to restore. */
   nothingToRestore: "buddy_nothing_to_restore",
+  /** The model's compaction summary failed its schema after the one retry, so the session stays uncompacted. */
+  compactionRefused: "buddy_compaction_refused",
   /** The user was away past the admin's inactivity ceiling, so the running build was cancelled and the buddy slept. */
   asleep: "buddy_asleep",
+  /** A drawn pet sheet is not the size of the own-sheet pose grid, so some pose would play frames the sheet does not hold. */
+  petSheetMismatch: "buddy_pet_sheet_mismatch",
   /** A backup file was made by another account: a buddy restores only into the account that made it (D362). */
   backupForeignOwner: "buddy_backup_foreign_owner",
   /** A backup file breaks the workspace rules or its own structure, or names a row another account holds. */
   backupRefused: "buddy_backup_refused",
+  /** The caller has not started a hatch run, or the step needs a canonical image the run does not hold. */
+  hatchNoRun: "buddy_hatch_no_run",
+  /** A row is drawn, mirrored or packed before the user approved the canonical image. */
+  hatchNotApproved: "buddy_hatch_not_approved",
+  /** The canonical image the user approved, or a row was drawn from, is no longer the run's: it was redrawn meanwhile. */
+  hatchStale: "buddy_hatch_stale",
+  /** A row is mirrored that the run may not mirror: the design is not symmetric, the row has no counterpart, or the
+   *  counterpart is not drawn yet. */
+  hatchNoMirror: "buddy_hatch_no_mirror",
+  /** The run is packed with a row neither drawn nor mirrored. */
+  hatchIncomplete: "buddy_hatch_incomplete",
+  /** No model drafts the identity lock: the caller's Utility role has none, or it answered no lock. */
+  hatchNoDraft: "buddy_hatch_no_draft",
 } as const;
 
 /** What a refused door tells its user. Tests import these rather than spelling them. */

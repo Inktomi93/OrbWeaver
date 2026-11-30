@@ -1,14 +1,23 @@
 // Raw external process bytes for the buddy loop's Agent SDK case; the installed SDK still owns Query, control routing
 // and decoding. A turn that mounts the loop's tool server answers short with a large reported prompt; a turn that
-// mounts none (the compaction) answers with an oversize summary.
+// mounts none (the compaction) answers with an oversize summary as its structured output.
 import process from "node:process";
 import { readSdkProcessInput } from "@orb/testkit/node/helpers";
 import { z } from "zod";
+import type { CompactionSummary } from "#server/domain/buddy/substrate/prompt.ts";
 
 /** The prompt tokens a tool-mounted turn reports, past the compaction threshold of the case's context size. */
 const STEP_INPUT_TOKENS = 19_000;
 /** A summary longer than the case's whole context size. */
-const OVERSIZE_SUMMARY = "x ".repeat(60_000);
+const OVERSIZE_SUMMARY: CompactionSummary = {
+  decisions: [],
+  ruledOut: [],
+  rulings: [],
+  provingState: [],
+  acceptance: [],
+  openQuestions: [],
+  nextStep: "x ".repeat(60_000),
+};
 
 const { sdkSessionId: sessionId, frameId, lines } = await readSdkProcessInput();
 
@@ -23,7 +32,7 @@ function write(value: object): void {
 }
 
 function writeTurn(model: string, toolsMounted: boolean): void {
-  const reply = toolsMounted ? "Looked." : OVERSIZE_SUMMARY;
+  const reply = toolsMounted ? "Looked." : "Summarized.";
   const inputTokens = toolsMounted ? STEP_INPUT_TOKENS : 10;
   const common = { ["session_id"]: sessionId };
   write({ ...common, uuid: frameId("init"), type: "system", subtype: "init", apiKeySource: "none", model });
@@ -44,6 +53,7 @@ function writeTurn(model: string, toolsMounted: boolean): void {
     ["is_error"]: false,
     ["num_turns"]: 1,
     result: reply,
+    ...(toolsMounted ? {} : { ["structured_output"]: OVERSIZE_SUMMARY }),
     ["stop_reason"]: "end_turn",
     ["total_cost_usd"]: 0,
     usage,

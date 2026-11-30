@@ -54,14 +54,14 @@ import { userIdSchema } from "@orb/contracts/identity";
 import { BUDDY_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { LoginIdentity } from "@orb/contracts/session";
 import { loginIdentitySchema } from "@orb/contracts/session";
-import type { BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddyMemoryId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { AssetId, BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddyMemoryId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { z } from "zod";
 import { defineJsonObjectSerde } from "#primitives/serde/lib";
 
-const BUDDY_SCHEMA_VERSION = 4;
+const BUDDY_SCHEMA_VERSION = 5;
 // The first version whose parts carry `ownerIdentity`; it is required from here on and absent before.
 const OWNER_IDENTITY_SINCE = 2;
 // The first version whose parts carry the companion, the agent part's drafts, chat record and facts, and a session's
@@ -69,6 +69,8 @@ const OWNER_IDENTITY_SINCE = 2;
 const COMPANION_SINCE = 3;
 // The first version whose agent part carries the kept reaction lines; required from here on and absent before.
 const REACTIONS_SINCE = 4;
+// The first version whose agent part carries the sheets the user's hatch runs packed; required from here on and absent before.
+const DRAWN_SHEETS_SINCE = 5;
 
 /** Who wrote a snapshot: the buddy's agent principal or its user. */
 export const BUDDY_SNAPSHOT_AUTHORS = ["agent", "owner"] as const;
@@ -182,6 +184,10 @@ const reactionSchema = z.strictObject({
   at: stamp,
 });
 
+// A sheet a hatch run packed: the asset it is and when it was packed. The restore keeps it only on an asset the
+// restoring account owns.
+const drawnSheetSchema = z.strictObject({ assetId: typeIdSchema(ID_PREFIX.asset), createdAt: stamp });
+
 const envelopeShape = { schemaKind: z.literal(BUDDY_SCHEMA_KIND), schemaVersion: z.int().positive() };
 const headerShape = {
   ownerUserId: userIdSchema,
@@ -203,6 +209,8 @@ const agentPartSchema = z.strictObject({
   memories: z.array(memorySchema).optional(),
   /** Newest first. */
   reactions: z.array(reactionSchema).max(BUDDY_REACTION_HISTORY_MAX).optional(),
+  /** The sheets the user's hatch runs packed, by asset. */
+  drawnSheets: z.array(drawnSheetSchema).optional(),
 });
 
 const sessionPartSchema = z.strictObject({
@@ -277,6 +285,7 @@ export interface PortableBuddyAgent extends PortableBuddyHeader {
   readonly chatEntries: readonly PortableLoopEntry[];
   readonly memories: readonly PortableBuddyMemory[];
   readonly reactions: readonly PortableBuddyReaction[];
+  readonly drawnSheets: readonly { readonly assetId: AssetId; readonly createdAt: number }[];
 }
 
 export interface PortableBuddySession extends PortableBuddyHeader {
@@ -344,12 +353,21 @@ const bodySchema = z
     }
     if (part.part === "agent") {
       since(REACTIONS_SINCE, "reactions", part.reactions);
+      since(DRAWN_SHEETS_SINCE, "drawnSheets", part.drawnSheets);
     }
   })
   .transform(({ schemaKind: _kind, schemaVersion: _version, ownerIdentity, companion, ...part }) => {
     const header = { ownerIdentity: ownerIdentity ?? null, companion: companion ?? null };
     return part.part === "agent"
-      ? { ...part, ...header, drafts: part.drafts ?? [], chatEntries: part.chatEntries ?? [], memories: part.memories ?? [], reactions: part.reactions ?? [] }
+      ? {
+          ...part,
+          ...header,
+          drafts: part.drafts ?? [],
+          chatEntries: part.chatEntries ?? [],
+          memories: part.memories ?? [],
+          reactions: part.reactions ?? [],
+          drawnSheets: part.drawnSheets ?? [],
+        }
       : { ...part, ...header, limit: part.limit ?? null, memoryCalls: part.memoryCalls ?? [] };
   });
 type WireBody = z.output<typeof bodySchema>;
@@ -362,7 +380,14 @@ type BuiltBuddyPart = PortableBuddyPart & { readonly ownerIdentity: LoginIdentit
 
 function toWire(part: PortableBuddyPart): WireBody {
   if (part.part === "agent") {
-    return { ...part, drafts: [...part.drafts], chatEntries: [...part.chatEntries], memories: [...part.memories], reactions: [...part.reactions] };
+    return {
+      ...part,
+      drafts: [...part.drafts],
+      chatEntries: [...part.chatEntries],
+      memories: [...part.memories],
+      reactions: [...part.reactions],
+      drawnSheets: [...part.drawnSheets],
+    };
   }
   return {
     ...part,

@@ -1,13 +1,13 @@
-// The reply half of the plan: a structured reply leaves the backend already normalized. Under a reshaping mode
-// the model writes an explicit null for an optional it would have omitted; that null is dropped at exactly the
-// paths the plan reshaped. A null the author's schema declared is the author's value and always stays. A value no
+// The reply half of the plan: a structured reply, and each call to a planned tool, leaves the backend already
+// normalized. Under a reshaping mode the model writes an explicit null for an optional it would have omitted; that
+// null is dropped at exactly the paths the plan reshaped. A null the author's schema declared is the author's value and always stays. A value no
 // arm accepts as written, which one enum or const member matches ignoring case, is that member (Anthropic does not
 // guarantee casing); every other value is left exactly as the model wrote it.
 
 import { ARRAY_ITEMS_SEGMENT, MAP_VALUES_SEGMENT } from "@orb/contracts/inference";
 import { parseJsonText } from "@orb/kit/json";
 import type { ChatResult } from "../contract/chat.ts";
-import type { PlannedResponseFormat, StructuredPlan } from "../contract/structured.ts";
+import type { PlannedResponseFormat, PlannedTool, StructuredPlan } from "../contract/structured.ts";
 import { extractJsonObject } from "../roles/structured-turn.ts";
 
 type Segment = { readonly kind: "name"; readonly name: string } | { readonly kind: "items" } | { readonly kind: "values" };
@@ -204,10 +204,37 @@ function normalizeStructuredText(text: string, format: PlannedResponseFormat | u
   return normalized === parsed && !format.nullMeansAbsent ? text : JSON.stringify(normalized);
 }
 
-/** A chat turn that carried a planned structured payload, folded so `reply` is the payload: the normalized text
+// One call's arguments with the null at each of its tool's reshaped paths dropped. Arguments that are not a JSON
+// object are the caller's to refuse, so they come back as written; unchanged arguments keep their bytes.
+function droppedNulls(args: string, reshapedPaths: readonly string[]): string {
+  const parsed = parseJsonText(args);
+  if (parsed === null || typeof parsed !== "object") {
+    return args;
+  }
+  const dropped = reshapedPaths.reduce((current: unknown, path) => dropAt(current, segmentsOf(path)), parsed);
+  return dropped === parsed ? args : JSON.stringify(dropped);
+}
+
+function withToolNullsDropped(result: ChatResult, tools: readonly PlannedTool[]): ChatResult {
+  const reshaped = new Map(tools.filter((tool) => tool.reshapedPaths.length > 0).map((tool) => [tool.name, tool.reshapedPaths]));
+  if (result.toolCalls === undefined || reshaped.size === 0) {
+    return result;
+  }
+  return {
+    ...result,
+    toolCalls: result.toolCalls.map((call) => {
+      const paths = reshaped.get(call.name);
+      return paths === undefined ? call : { ...call, arguments: droppedNulls(call.arguments, paths) };
+    }),
+  };
+}
+
+/** A chat turn folded against its plan. Each planned tool's calls lose the nulls at its reshaped paths. A turn
+ *  that carried a planned structured payload is folded so `reply` is the payload: the normalized text
  *  under `response-format`, or the one structured call's arguments under a tool vehicle (that call leaves
  *  `toolCalls`). A tool vehicle the model did not call leaves an empty reply: prose is never the payload. */
-export function structuredChatResult(result: ChatResult, plan: StructuredPlan): ChatResult {
+export function structuredChatResult(planned: ChatResult, plan: StructuredPlan): ChatResult {
+  const result = withToolNullsDropped(planned, plan.tools ?? []);
   const format = plan.responseFormat;
   if (format === undefined) {
     return result;

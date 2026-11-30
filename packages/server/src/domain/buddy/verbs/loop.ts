@@ -20,8 +20,8 @@
 // priced step and compaction charges the spend ledger after its entry is stored.
 //
 // NEVER READS MODEL PROSE. The loop acts only on tool calls, the finish of a turn and the workbench's structured check
-// runs. A compaction's summary is context the next steps send; the open state beside it is written from the host's own
-// rows, and nothing reads state back out of the summary.
+// runs. A compaction's summary is a schema-checked object the host renders once into the row the next steps send; the
+// open state beside it is written from the host's own rows, and nothing reads state back out of the summary.
 //
 // SECURITY: every verb acts for its caller's own buddy (`requireCallerAgent`) on one of the caller's own sessions,
 // so another user's session id reads as not found, whatever the caller's role. A build re-reads the caller's buddy
@@ -34,15 +34,16 @@ import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK } from "@orb/contracts/inference";
 import type { NotificationType } from "@orb/contracts/notifications";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
+import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { BuddyBuildResult, BuddyFailedCheck, WorkloadRef } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { ChatTurnInput, ProviderErrorKind, Resolved, ToolCallInput } from "@orb/inference";
-import { generationOf, ProviderError, resolveCarryReasoning } from "@orb/inference";
+import { generationOf, ProviderError, resolveCarryReasoning, resolveSideGenSampling, runStructuredTurn, StructuredOutputError } from "@orb/inference";
 import { DomainConflictError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { WorkbenchCheckRun } from "@orb/workbench";
-import { getLog } from "#foundation/observability";
+import { getLog, traceStructuredRetry } from "#foundation/observability";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES, BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
 import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import {
@@ -78,10 +79,10 @@ import { selectProposalAnswers, selectSession } from "../persistence/workspace.t
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { ceilingDueIn, companionVoice, preambleText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
-import { loopConnection, usageOf } from "../substrate/connection.ts";
+import { addUsage, loopConnection, NO_USAGE, usageOf } from "../substrate/connection.ts";
 import { compactionCopy, recordUsages, sendCopy, sendingTokens, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
 import { limitStopOf } from "../substrate/limits.ts";
-import { buddySystemPrompt, COMPACTION_INSTRUCTION } from "../substrate/prompt.ts";
+import { buddySystemPrompt, COMPACTION_FORMAT, COMPACTION_INSTRUCTION, compactionSummarySchema, compactionSummaryText } from "../substrate/prompt.ts";
 import { holdsInstallOf } from "../substrate/proposals.ts";
 import type { LiveRun, LiveRuns } from "./agent-tools.ts";
 
@@ -160,8 +161,8 @@ interface LoopTurn {
 // A step asks the house carry policy for the tool-chain rung; the wire reads the same intent, so a prefix-bound model
 // gets `drop_block` exactly when the copy carries reasoning.
 const STEP_INTENT: UserIntent = { carryReasoning: BUDDY_CARRY };
-// A compaction turn carries no reasoning and no tool blocks (`compactionCopy`).
-const COMPACTION_INTENT: UserIntent = {};
+// A compaction turn carries no reasoning and no tool blocks (`compactionCopy`), at the familiar's structured-read posture.
+const COMPACTION_PARAMS = resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_compaction);
 
 function stepCarry(turn: LoopTurn): CarryReasoning {
   return resolveCarryReasoning(STEP_INTENT, generationOf(turn.resolved), []);
@@ -189,19 +190,43 @@ async function compactSession(turn: LoopTurn, owned: OwnedSession, size: number,
     return;
   }
   const history = compactionCopy(entries, size);
-  const result = await ctx.runChatTurn(
-    turnInput(turn, COMPACTION_INTENT, [...history, { role: "user", content: [{ type: "text", text: COMPACTION_INSTRUCTION }] }], undefined),
-  );
-  const usage = usageOf(result);
-  const { metered } = turn.resolved.provider;
-  const openState = await openStateOf(ctx, turn, owned, entries);
-  await appendLoopEntries(
-    ctx.buddyDb,
-    { owner: owned.owner, branchId: owned.session.id },
-    [{ kind: "compaction", summary: result.reply, openState, throughSeq: last.seq, manual, usage }],
-    ctx.now(),
-  );
-  await chargeSpend(ctx, owned.owner.ownerUserId, usage, metered);
+  let usage = NO_USAGE;
+  try {
+    const summary = await runStructuredTurn({
+      payloadSchema: compactionSummarySchema,
+      onRetry: traceStructuredRetry("buddy-compaction"),
+      run: async (correction) => {
+        const instruction = correction === undefined ? COMPACTION_INSTRUCTION : `${COMPACTION_INSTRUCTION}\n\n${correction}`;
+        const result = await ctx.runChatTurn({
+          ...turnInput(turn, COMPACTION_PARAMS, [...history, { role: "user", content: [{ type: "text", text: instruction }] }], undefined),
+          responseFormat: COMPACTION_FORMAT,
+        });
+        usage = addUsage(usage, usageOf(result));
+        return result.reply;
+      },
+    });
+    const openState = await openStateOf(ctx, turn, owned, entries);
+    await appendLoopEntries(
+      ctx.buddyDb,
+      { owner: owned.owner, branchId: owned.session.id },
+      [{ kind: "compaction", summary: compactionSummaryText(summary), openState, throughSeq: last.seq, manual, usage }],
+      ctx.now(),
+    );
+  } catch (err) {
+    if (err instanceof StructuredOutputError) {
+      await appendLoopEntries(ctx.buddyDb, { owner: owned.owner, branchId: owned.session.id }, [{ kind: "compaction-refused", manual, usage }], ctx.now());
+      const refused = new DomainOperationError(
+        BUDDY_OP_CODES.compactionRefused,
+        "the familiar's compaction summary was incomplete twice, so the session was left uncompacted",
+      );
+      refused.cause = err;
+      throw refused;
+    }
+    throw err;
+  } finally {
+    // Every attempt the provider answered is spent, whether or not its summary validated.
+    await chargeSpend(ctx, owned.owner.ownerUserId, usage, turn.resolved.provider.metered);
+  }
 }
 
 async function executeCall(
@@ -289,6 +314,14 @@ type ToolEntryWrite = Extract<BuddyLoopEntryWrite, { kind: "tool" }>;
 // The buddy's structured ask that ran. It ends the turn, and it is stored after the step's other calls, so the
 // session's last entry says that it waits on its user.
 const asksUser = (entry: ToolEntryWrite): boolean => entry.name === BUDDY_ASK_TOOL && !entry.isError;
+
+// The familiar's tools, each asking for strict input. The connection's `strictJson` decides whether the ask rides
+// (`structured/plan.ts`): a row with no strict mode drops it, so that request goes out as before, and a call's null
+// at an optional the strict grammar made required arrives absent.
+function strictTools(ctx: BuddyContext): BuddyToolOffer {
+  const offer = ctx.agentTools(BUDDY_TOOL_NAMES);
+  return { ...offer, definitions: offer.definitions.map((definition) => ({ ...definition, strict: true })) };
+}
 
 /** The estimated fixed part of every step's request: the system prompt, the build's preamble and the tool
  *  definitions, when the step offers them. */
@@ -808,7 +841,7 @@ async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Pro
   const { owned, run, live, resolved, metered, smallWindow } = loop;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const turn: LoopTurn = { ctx, principal: live.principal, resolved, smallWindow, signal: run.signal, preamble: build.preamble };
-  const offer = ctx.agentTools(BUDDY_TOOL_NAMES);
+  const offer = strictTools(ctx);
   const record = async (): Promise<readonly BuddyLoopEntry[]> => (await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq);
   const tools: StepTools = { offer, gate: roundGateOf(ctx, loop, record) };
   for (;;) {
@@ -918,7 +951,7 @@ export function createLoopVerbs(
       const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
       // The next step sends what the latest build's steps sent: its preamble and the offered tools beside the record.
       const preamble = (await selectLatestSessionBuild(ctx.buddyDb, scope))?.preamble ?? "";
-      const prefix = stepPrefix(view.smallWindow, preamble, ctx.agentTools(BUDDY_TOOL_NAMES).definitions);
+      const prefix = stepPrefix(view.smallWindow, preamble, strictTools(ctx).definitions);
       return { ...view, fill: sendingTokens(await selectLoopEntries(ctx.buddyDb, scope), prefix) };
     },
     setContextSize: async ({ principal, tokens }: SetBuddyContextSizeParams): Promise<void> => {

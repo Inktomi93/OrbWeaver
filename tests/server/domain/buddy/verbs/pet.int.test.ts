@@ -6,7 +6,7 @@
 
 import { spawn } from "node:child_process";
 import type { BuddyPet } from "@orb/contracts/buddy";
-import { BUDDY_DRAWN_PETS_MAX, BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ROWS, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
+import { BUDDY_DRAWN_PETS_MAX, BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_GRID, BUDDY_OWN_SHEET_ROWS, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
@@ -19,7 +19,7 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
-  makeAssetBytes,
+  makeSizedImageBytes,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
@@ -29,10 +29,17 @@ import { buddyModel } from "../buddy-model.ts";
 const IMAGE_MODEL = modelIdSchema.parse("buddy-pet-image");
 const imageRequestSchema = z.object({ prompt: z.string() });
 const DESCRIPTION = "a moss-green owl with a lantern";
-const PULSAR_PACK_ID = "pulsarcp-fantasy-creatures";
 const DRAW_GAP_MS = 1000;
 // Two sheets for the caller, one for another user, and two pictures that are no sheet.
 const PICTURES_MADE = 5;
+
+const GRID_WIDTH = BUDDY_OWN_SHEET_GRID.columns * BUDDY_OWN_SHEET_GRID.cellWidth;
+const GRID_HEIGHT = BUDDY_OWN_SHEET_GRID.rows * BUDDY_OWN_SHEET_GRID.cellHeight;
+
+/** A picture the size of the own-sheet pose grid, the one size a drawn sheet may be. */
+function sheetBytes(root: ServerTestHarness): Uint8Array {
+  return makeSizedImageBytes(root.idSource.typeId(ID_PREFIX.asset), GRID_WIDTH, GRID_HEIGHT);
+}
 
 function imageWire(): { readonly execute: typeof fetch; readonly images: Uint8Array[]; readonly prompts: string[] } {
   const images: Uint8Array[] = [];
@@ -86,7 +93,7 @@ test("a drawn sheet is the caller's own: the hatch form takes it, another user's
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const { caller } = await drawer(root);
   const other = await root.internalCallerFor((await root.actor()).id);
-  wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)), makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  wire.images.push(sheetBytes(root), sheetBytes(root));
 
   // Before the hatch the sheet waits for the hatch form; the request asks for the user's creature on the atlas rows.
   const drawn = await caller.buddy.drawPet({ description: DESCRIPTION });
@@ -114,7 +121,7 @@ test("the drawings list is the caller's own, newest first, and an earlier one ca
   const { caller, principal } = await drawer(root);
   const { caller: other } = await drawer(root);
   for (let draws = 0; draws < PICTURES_MADE; draws += 1) {
-    wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+    wire.images.push(sheetBytes(root));
   }
   await expect(caller.buddy.drawnPets()).resolves.toStrictEqual([]);
 
@@ -158,7 +165,7 @@ test("a drawing keeps its number when older drawings fall off the list", { tags:
   const { caller } = await drawer(root);
   const drawings = BUDDY_DRAWN_PETS_MAX + 1;
   for (let draws = 0; draws < drawings; draws += 1) {
-    wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+    wire.images.push(sheetBytes(root));
   }
   const drawn: BuddyPet[] = [];
   for (let draws = 0; draws < drawings; draws += 1) {
@@ -177,7 +184,7 @@ test("a switched-off instance draws no pet and calls no image model", { tags: ["
   await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false });
   const { caller } = await drawer(root);
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: false } });
-  wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  wire.images.push(sheetBytes(root));
   await expect(caller.buddy.drawPet({ description: DESCRIPTION })).toThrowTRPCError("BAD_REQUEST");
   await expect(caller.buddy.drawnPets()).toThrowTRPCError("BAD_REQUEST");
   expect(wire.prompts).toStrictEqual([]);
@@ -198,15 +205,14 @@ test("a hatched familiar changes its pet to a bundled creature or to its owner's
   const { caller } = await drawer(root);
   const { caller: other } = await drawer(root);
   const early = await root.internalCallerFor((await root.actor()).id);
-  wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)), makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  wire.images.push(sheetBytes(root), sheetBytes(root));
   const mine = await caller.buddy.drawPet({ description: DESCRIPTION });
   const theirs = await other.buddy.drawPet({ description: DESCRIPTION });
-  const [creature, held] = Object.entries(BUDDY_PET_PACKS[PULSAR_PACK_ID].creatures)[0] ?? [];
-  if (creature === undefined || held === undefined) {
-    throw new Error("the pack holds no creature");
+  const creature = Object.keys(BUDDY_PET_PACKS["cozy-pixel-animals"].creatures).find((id) => id !== BUDDY_PET_DEFAULT.creature);
+  if (creature === undefined) {
+    throw new Error("the pack holds no creature but the default");
   }
-  const variant = "variants" in held ? held.variants[0] : undefined;
-  const bundled: BuddyPet = { pack: PULSAR_PACK_ID, creature, ...(variant === undefined ? {} : { variant }) };
+  const bundled: BuddyPet = { pack: "cozy-pixel-animals", creature };
 
   // Not hatched: there is no familiar to dress.
   await expect(early.buddy.setPet({ pet: bundled })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
@@ -220,4 +226,46 @@ test("a hatched familiar changes its pet to a bundled creature or to its owner's
   // Another user's sheet reads as an asset that does not exist, and the pet stays what it was.
   await expect(caller.buddy.setPet({ pet: theirs })).toThrowTRPCError("NOT_FOUND");
   await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: mine });
+});
+
+test("a drawn sheet that is not the pose grid's size is refused by name, and never becomes anyone's pet", { tags: ["slow"], timeout: 120_000 }, async () => {
+  const wire = imageWire();
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const { caller } = await drawer(root);
+  const grid = `${String(GRID_WIDTH)}x${String(GRID_HEIGHT)}`;
+  const refusal = { cause: { code: BUDDY_OP_CODES.petSheetMismatch, message: expect.stringContaining(`not the pose grid's ${grid}`) } };
+
+  // Positive control: a sheet of the grid's size is the pet, hatched or not.
+  wire.images.push(sheetBytes(root));
+  const fitting = await caller.buddy.drawPet({ description: DESCRIPTION });
+  if (fitting.pack !== BUDDY_OWN_PET_PACK) {
+    throw new Error("a drawing is a made-your-own pet");
+  }
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), pet: fitting });
+
+  // The model answers a picture of another size, a smaller one and a taller one: each is refused and the pet stays.
+  const wrongSizes = [
+    [8, 8],
+    [GRID_WIDTH, GRID_HEIGHT + 1],
+  ] as const;
+  for (const [width, height] of wrongSizes) {
+    wire.images.push(makeSizedImageBytes(root.idSource.typeId(ID_PREFIX.asset), width, height));
+    await expect(caller.buddy.drawPet({ description: DESCRIPTION })).rejects.toMatchObject({
+      cause: { ...refusal.cause, message: expect.stringContaining(`sheet is ${String(width)}x${String(height)}`) },
+    });
+    await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: fitting });
+  }
+
+  // The refused pictures are still the caller's own and list among the drawings, so the other doors that take a sheet
+  // refuse them too, and the pet stays the fitting one.
+  const listed = await caller.buddy.drawnPets();
+  expect(listed).toHaveLength(1 + wrongSizes.length);
+  const refused = listed.filter(({ sheetAssetId }) => sheetAssetId !== fitting.sheetAssetId);
+  expect(refused).toHaveLength(wrongSizes.length);
+  for (const { number: _number, ...pet } of refused) {
+    await expect(caller.buddy.setPet({ pet })).rejects.toMatchObject(refusal);
+    await expect(caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), pet })).rejects.toMatchObject(refusal);
+  }
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: fitting });
 });

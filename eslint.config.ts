@@ -2316,7 +2316,7 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
     },
     {
       files: ["packages/server/src/**/*.{ts,tsx}", "packages/inference/src/**/*.{ts,tsx}", "packages/workbench/src/**/*.{ts,tsx}"],
-      ignores: homes("packages/server/src/foundation/env/index.ts"),
+      ignores: homes("packages/server/src/foundation/env/index.ts", "packages/server/src/foundation/env/launch/index.ts"),
       rules: { "orb/sole-env-reader": "error" },
     },
     {

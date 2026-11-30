@@ -30,7 +30,7 @@ import {
 import { z } from "zod";
 import { COMPACTION_INSTRUCTION, CONTINUE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
 import { buddyModel } from "../buddy-model.ts";
-import { builtResult, runBuild } from "./build-run.ts";
+import { builtResult, compactionSummaryOf, runBuild } from "./build-run.ts";
 
 const CLAUDE = modelIdSchema.parse("claude-opus-5-5");
 
@@ -221,7 +221,7 @@ test("on Claude a trimmed send keeps its tool chain's thinking and asks drop_blo
 test("on Claude a compaction sends no tool blocks, and the steps after it run", { tags: ["slow"], timeout: 120_000 }, async () => {
   using steps = finiteReplies("claude-compact", [
     bash("echo hi", 17_000),
-    { text: "Goal: say hi. Next step: finish." },
+    { text: JSON.stringify(compactionSummaryOf("finish.")) },
     { text: "Goal: say hi. Open state: hi ran. Next step: finish." },
     { text: "Finished." },
   ] satisfies ClaudeStep[]);
@@ -335,7 +335,10 @@ test("on the Agent SDK a step that would start past the context size after compa
         baseUrl: null,
         model: SDK_MODEL,
         allowBackground: true,
-        declared: { kind: "generation", generation: { input: ["text"], context: { window: 20_000 }, tools: { parallel: false } } },
+        declared: {
+          kind: "generation",
+          generation: { input: ["text"], context: { window: 20_000 }, tools: { parallel: false }, output: { structured: true } },
+        },
       });
     },
   );

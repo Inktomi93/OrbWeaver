@@ -5,6 +5,7 @@ import type { BuddyBuildResult, WorkloadRowAnyKind } from "@orb/contracts/worklo
 import type { WorkloadId } from "@orb/kit/ids";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { WORKLOAD_DEADLINE_MS } from "@orb/testkit/node/composed";
+import type { CompactionSummary } from "#server/domain/buddy/substrate/prompt.ts";
 
 type SendInput = Omit<Parameters<ServerTestHarness["services"]["buddy"]["send"]>[0], "principal">;
 
@@ -29,4 +30,9 @@ export function builtResult(row: WorkloadRowAnyKind): BuddyBuildResult {
     throw new Error(`the build did not succeed: ${row.status}${row.error === null ? "" : `: ${row.error}`}`);
   }
   return row.result;
+}
+
+/** A compaction summary the schema admits: every list empty and the given next step. */
+export function compactionSummaryOf(nextStep: string): CompactionSummary {
+  return { decisions: [], ruledOut: [], rulings: [], provingState: [], acceptance: [], openQuestions: [], nextStep };
 }

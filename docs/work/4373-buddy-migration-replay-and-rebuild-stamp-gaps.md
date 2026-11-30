@@ -5,7 +5,7 @@ updated: 2026-11-30
 priority: P3
 challenge: C
 area: db
-plan: test-foundation
+plan: buddy
 ---
 
 # Buddy migration replay and rebuild stamp gaps

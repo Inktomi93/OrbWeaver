@@ -3,7 +3,7 @@ import type { CandidateDisposition, Finding, RulePopulationAccounting } from "..
 import { PAGE_SUBJECT_SELECTOR } from "../contract/findings.ts";
 import type { FontCensusInput, FontFaceInput } from "../contract/samples.ts";
 import { settledPopulationAccounting } from "./population.ts";
-import { RAMP_FONT_FACES } from "./ramp.ts";
+import { FONT_STACK_TOKENS, RAMP_FONT_FACES } from "./ramp.ts";
 
 // ── off-theme-font: the DECLARED face and the PAINTED face are two different questions (#23) ─────────
 //
@@ -34,7 +34,7 @@ import { RAMP_FONT_FACES } from "./ramp.ts";
 //   EXCLUDED (`declaredFacePreview`): the element declares the face is its subject, not its typography.
 type FaceOutcome = CandidateDisposition;
 
-const TOKEN_STACKS = (): string => `font.sans/font.mono → ${[...RAMP_FONT_FACES].join(", ")}`;
+const TOKEN_STACKS = (): string => `${FONT_STACK_TOKENS.map((token) => token.key).join("/")} → ${[...RAMP_FONT_FACES].join(", ")}`;
 
 /** The measured paint state of a stray face, as prose and as the finding's `value` tag. Both arms of the
  *  probe verdict are named: a face that paints, a face that falls through, and the run where the probe

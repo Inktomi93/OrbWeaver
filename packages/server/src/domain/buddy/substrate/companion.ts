@@ -87,7 +87,7 @@ export function animationOf(pet: BuddyPet, pose: BuddyPose): string {
   if (pet.pack === BUDDY_OWN_PET_PACK) {
     return BUDDY_OWN_SHEET_POSES[pose];
   }
-  return creaturePose(pet.pack, pet.creature, pose);
+  return creaturePose(pet.creature, pose);
 }
 
 /** Whether the buddy sleeps at `now`: nothing of it runs, and its user has been away past the shorter of their idle

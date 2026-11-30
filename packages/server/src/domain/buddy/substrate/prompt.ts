@@ -11,8 +11,11 @@
 // text, so an edit to either hook does not change them.
 
 import { BUDDY_ASK_CHOICES, BUDDY_ASK_TOOL, BUDDY_OWN_SHEET_GRID, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
+import type { ResponseFormat } from "@orb/contracts/role-clients";
+import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { GitSubcommand, HostCommand } from "@orb/workbench";
 import { GIT_NO_OP_FLAGS, GIT_SUBCOMMANDS, HOST_REFUSED_EXIT } from "@orb/workbench";
+import { z } from "zod";
 import type { BuddyToolName } from "../contract/loop.ts";
 import { SMALL_WINDOW_CORE_COMMANDS } from "../contract/loop.ts";
 
@@ -141,17 +144,52 @@ export function buddySystemPrompt(smallWindow: boolean): string {
   return smallWindow ? `${ROLE}\n${SMALL_WINDOW_LINE}` : ROLE;
 }
 
-/** The last row of a compaction turn's copy. */
-export const COMPACTION_INSTRUCTION = [
-  "Summarize this session so far, so you can continue it from the summary alone. Write it for yourself.",
-  "1. Each decision with its reason.",
-  '2. A section named "Ruled out": each rejected approach with why, or "none".',
-  "3. The user's rulings and corrections, quoted word for word.",
-  "4. The snapshots, branches and commands that prove the current state.",
-  "5. The task's acceptance items and each one's status.",
-  '6. A section named "Open questions" for the user, or "none".',
-  '7. A final section named "Next step": the exact next action.',
-].join("\n");
+/** The last row of a compaction turn's copy. The summary's schema carries what each section holds. */
+export const COMPACTION_INSTRUCTION =
+  "Summarize this session so far, so you can continue it from the summary alone. Write it for yourself. Fill every field; an empty list means none.";
+
+/** A compaction summary: the sections a continuation needs, each one the host can see is present. */
+export const compactionSummarySchema = z.strictObject({
+  decisions: z.array(z.strictObject({ decision: z.string(), reason: z.string() })).describe("Each decision made in the session, with its reason."),
+  ruledOut: z.array(z.strictObject({ approach: z.string(), why: z.string() })).describe("Each rejected approach, with why it was rejected."),
+  rulings: z.array(z.string()).describe("The user's rulings and corrections, each quoted word for word."),
+  provingState: z.array(z.string()).describe("The snapshots, branches and commands that prove the current state."),
+  acceptance: z.array(z.strictObject({ item: z.string(), status: z.string() })).describe("The task's acceptance items, each with its status."),
+  openQuestions: z.array(z.string()).describe("Questions waiting on the user."),
+  nextStep: z.string().min(1).describe("The exact next action."),
+});
+export type CompactionSummary = z.infer<typeof compactionSummarySchema>;
+
+export const COMPACTION_FORMAT: ResponseFormat = { name: "buddy_compaction", schema: projectJsonSchema(compactionSummarySchema) };
+
+const NONE = "none";
+
+function section(title: string, lines: readonly string[]): string {
+  return `${title}:\n${(lines.length === 0 ? [NONE] : lines).map((line) => `- ${line}`).join("\n")}`;
+}
+
+/** The stored text of a compaction summary. It is rendered once, as the row is written, so every resume sends the
+ *  same bytes. */
+export function compactionSummaryText(summary: CompactionSummary): string {
+  return [
+    section(
+      "Decisions",
+      summary.decisions.map((entry) => `${entry.decision} Reason: ${entry.reason}`),
+    ),
+    section(
+      "Ruled out",
+      summary.ruledOut.map((entry) => `${entry.approach} Why: ${entry.why}`),
+    ),
+    section("The user's rulings", summary.rulings),
+    section("Proving state", summary.provingState),
+    section(
+      "Acceptance",
+      summary.acceptance.map((entry) => `${entry.item}: ${entry.status}`),
+    ),
+    section("Open questions", summary.openQuestions),
+    `Next step: ${summary.nextStep}`,
+  ].join("\n\n");
+}
 
 /** The one-line reminder a step's copy ends with after a run of single lookups. */
 export const BATCH_NUDGE_LINE = "Reminder: batch your lookups. Run several commands in one bash call.";

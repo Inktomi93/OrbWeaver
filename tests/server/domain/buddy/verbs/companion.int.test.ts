@@ -37,8 +37,6 @@ import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runQueued } from "./build-run.ts";
 
 const USAGE = { promptTokens: 40, completionTokens: 8 };
-const FOX = BUDDY_PET_PACKS["pulsarcp-fantasy-creatures"].creatures["spirit-fox"];
-const EMBER_FOX = { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "ember" } as const satisfies BuddyPet;
 // A treat of a food the pet does not favour: the plain `fed`, whatever the pick.
 const plainTreat = (pet: BuddyPet): { readonly food: BuddyFood } => ({
   food: BUDDY_FOODS.find((food) => food !== buddyFavouriteFood(pet)) ?? BUDDY_FOODS[0],
@@ -79,7 +77,7 @@ test("the hatch form applies once; chat and feed set the mood by priority and ho
     caller.buddy.hatch({
       grants: [],
       connectionId: await buddyModel(caller),
-      pet: { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "frost" },
+      pet: { pack: "cozy-pixel-animals", creature: "spirit-fox" },
     }),
   ).toThrowTRPCError("BAD_REQUEST");
   await expect(
@@ -92,7 +90,7 @@ test("the hatch form applies once; chat and feed set the mood by priority and ho
     connectionId: await buddyModel(caller),
     name: "Pip",
     temperament: "curious",
-    pet: { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "ember" },
+    pet: BUDDY_PET_DEFAULT,
   });
   // A later hatch keeps the companion it finds.
   await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), name: "Other", temperament: "warm" });
@@ -103,10 +101,10 @@ test("the hatch form applies once; chat and feed set the mood by priority and ho
   expect(hatched).toStrictEqual({
     name: "Pip",
     temperament: "curious",
-    pet: { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "ember" },
+    pet: BUDDY_PET_DEFAULT,
     mood: "content",
     pose: "idle",
-    animation: FOX.poses.idle,
+    animation: cozyRow("idle"),
     asleep: false,
     stats: start,
     bond: { xp: 0, tier: "stranger", nextTierXp: 10 },
@@ -134,11 +132,11 @@ test("the hatch form applies once; chat and feed set the mood by priority and ho
   // A chat turn is a talk: its mood, its stat and its experience.
   await caller.buddy.chat({ text: "Hello?" });
   const talked = await caller.buddy.companion();
-  expect(talked).toMatchObject({ mood: BUDDY_EVENT_DEFS.talk.mood, pose: "thinking", animation: FOX.poses.thinking });
+  expect(talked).toMatchObject({ mood: BUDDY_EVENT_DEFS.talk.mood, pose: "thinking", animation: cozyRow("thinking") });
   expect(talked.stats).toStrictEqual({ ...start, wit: start.wit + 1 });
 
   // Feeding outranks talk, so it sets its mood at once.
-  await caller.buddy.feed(plainTreat(EMBER_FOX));
+  await caller.buddy.feed(plainTreat(BUDDY_PET_DEFAULT));
   const fed = await caller.buddy.companion();
   expect(fed).toMatchObject({ mood: BUDDY_EVENT_DEFS.fed.mood, bond: { xp: BUDDY_EVENT_DEFS.talk.xp + BUDDY_EVENT_DEFS.fed.xp } });
   expect(fed.stats).toStrictEqual({ ...start, wit: start.wit + 1, warmth: start.warmth + 1 });

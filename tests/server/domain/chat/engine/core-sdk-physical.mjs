@@ -108,7 +108,7 @@ async function run() {
       type: "result",
       subtype: "success",
       ["is_error"]: script.failed,
-      ...(script.failed ? { ["api_error_status"]: 400 } : {}),
+      ["api_error_status"]: script.failed ? 400 : null,
       ["duration_ms"]: 10,
       ["duration_api_ms"]: 5,
       ["num_turns"]: 3,

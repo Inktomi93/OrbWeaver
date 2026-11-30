@@ -117,14 +117,17 @@ export async function findReusableGeneration(db: Db, input: ReuseLookupInput): P
 }
 
 /** The owner's generated images made for `purpose`, newest first. Owner-scoped through the `assets` join. */
-export async function listGeneratedByPurpose(db: Db, ownerId: UserId, purpose: ImageryPurpose): Promise<readonly AssetId[]> {
-  const rows = await db
-    .select({ assetId: imageryGenerations.assetId })
+export async function listGeneratedByPurpose(
+  db: Db,
+  ownerId: UserId,
+  purpose: ImageryPurpose,
+): Promise<readonly { readonly assetId: AssetId; readonly createdAt: number }[]> {
+  return await db
+    .select({ assetId: imageryGenerations.assetId, createdAt: imageryGenerations.createdAt })
     .from(imageryGenerations)
     .innerJoin(assets, eq(assets.id, imageryGenerations.assetId))
     .where(and(eq(assets.ownerId, ownerId), eq(imageryGenerations.purpose, purpose)))
     .orderBy(desc(imageryGenerations.createdAt), desc(imageryGenerations.id));
-  return rows.map((row) => row.assetId);
 }
 
 /** Read one generated image's provenance by asset, owner-scoped through the `assets` join (doc 04 §3).

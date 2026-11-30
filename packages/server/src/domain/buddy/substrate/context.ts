@@ -13,8 +13,9 @@
 // use; an `off` rung sends none at all. The wire asks `drop_block` on any rung above `off`, so a trimmed prefix
 // costs a carried block, never the turn.
 //
-// A COMPACTION TURN SENDS NO TOOL BLOCKS. It is offered no tools, and Anthropic refuses tool blocks without tool
-// definitions, so its copy writes each call and result as text. The Agent SDK runs every offered tool itself and has
+// A COMPACTION TURN SENDS NO TOOL BLOCKS. It is offered none of the loop's tools (at most its own summary tool, on a
+// wire with no native schema carrier), and Anthropic refuses tool blocks the definitions do not cover, so its copy
+// writes each call and result as text. The Agent SDK runs every offered tool itself and has
 // no tool choice that forbids a call, so offering the tools under such a choice is no route on every wire.
 
 import type { ChatContentPart } from "@orb/contracts/chat";
@@ -50,7 +51,9 @@ export function visibleEntries(entries: readonly BuddyLoopEntry[]): {
   readonly rest: readonly BuddyLoopEntry[];
 } {
   const compaction = entries.findLast((entry): entry is Entry<"compaction"> => entry.kind === "compaction");
-  return { compaction, rest: compaction === undefined ? entries : entries.filter((entry) => entry.seq > compaction.throughSeq && entry.kind !== "compaction") };
+  // A refused compaction is spend only: nothing the model reads, and nothing a compaction would summarize.
+  const record = entries.filter((entry) => entry.kind !== "compaction" && entry.kind !== "compaction-refused");
+  return { compaction, rest: compaction === undefined ? record : record.filter((entry) => entry.seq > compaction.throughSeq) };
 }
 
 function entryText(entry: BuddyLoopEntry): string {
@@ -63,6 +66,8 @@ function entryText(entry: BuddyLoopEntry): string {
       return entry.result;
     case "compaction":
       return compactionRowText(entry.summary, entry.openState);
+    case "compaction-refused":
+      return "";
     default: {
       const exhausted: never = entry;
       throw new Error(`unhandled buddy loop entry ${JSON.stringify(exhausted)}`);
@@ -195,6 +200,7 @@ function rowsOf(entry: BuddyLoopEntry): ChatHistoryMessage[] {
     case "tool":
       return [{ role: "tool", content: [{ type: "tool-result", toolCallId: entry.toolCallId, content: entry.result, isError: entry.isError }] }];
     case "compaction":
+    case "compaction-refused":
       return [];
     default: {
       const exhausted: never = entry;
@@ -283,18 +289,23 @@ export function spendOf(usages: readonly BuddyStepUsage[], metered: boolean): Bu
 }
 
 export function recordUsages(entries: readonly BuddyLoopEntry[]): BuddyStepUsage[] {
-  return entries.flatMap((entry) => (entry.kind === "assistant" || entry.kind === "compaction" ? [entry.usage] : []));
+  return entries.flatMap((entry) => (entry.kind === "assistant" || entry.kind === "compaction" || entry.kind === "compaction-refused" ? [entry.usage] : []));
 }
 
 /** A record as the pane reads it: a step's reasoning as its text, and no opaque wire provenance. */
 export function transcriptOf(entries: readonly BuddyLoopEntry[]): readonly BuddyTranscriptEntry[] {
-  return entries.map((entry) =>
-    entry.kind === "assistant"
-      ? {
-          ...entry,
-          reasoning: entry.reasoning.map((part) => part.text).join(""),
-          calls: entry.calls.map(({ toolCallId, name, arguments: args }) => ({ toolCallId, name, arguments: args })),
-        }
-      : entry,
-  );
+  return entries.flatMap((entry): BuddyTranscriptEntry[] => {
+    if (entry.kind === "compaction-refused") {
+      return [];
+    }
+    return entry.kind === "assistant"
+      ? [
+          {
+            ...entry,
+            reasoning: entry.reasoning.map((part) => part.text).join(""),
+            calls: entry.calls.map(({ toolCallId, name, arguments: args }) => ({ toolCallId, name, arguments: args })),
+          },
+        ]
+      : [entry];
+  });
 }
