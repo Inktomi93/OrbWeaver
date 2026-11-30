@@ -6,7 +6,7 @@
 
 import { spawn } from "node:child_process";
 import type { BuddyPet } from "@orb/contracts/buddy";
-import { BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ROWS, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
+import { BUDDY_DRAWN_PETS_MAX, BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ROWS, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
@@ -23,6 +23,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { petSheetPrompt } from "#server/domain/buddy/substrate/prompt.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 const IMAGE_MODEL = modelIdSchema.parse("buddy-pet-image");
@@ -30,6 +31,8 @@ const imageRequestSchema = z.object({ prompt: z.string() });
 const DESCRIPTION = "a moss-green owl with a lantern";
 const PULSAR_PACK_ID = "pulsarcp-fantasy-creatures";
 const DRAW_GAP_MS = 1000;
+// Two sheets for the caller, one for another user, and two pictures that are no sheet.
+const PICTURES_MADE = 5;
 
 function imageWire(): { readonly execute: typeof fetch; readonly images: Uint8Array[]; readonly prompts: string[] } {
   const images: Uint8Array[] = [];
@@ -110,7 +113,7 @@ test("the drawings list is the caller's own, newest first, and an earlier one ca
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const { caller, principal } = await drawer(root);
   const { caller: other } = await drawer(root);
-  for (let draws = 0; draws < 4; draws += 1) {
+  for (let draws = 0; draws < PICTURES_MADE; draws += 1) {
     wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
   }
   await expect(caller.buddy.drawnPets()).resolves.toStrictEqual([]);
@@ -120,23 +123,53 @@ test("the drawings list is the caller's own, newest first, and an earlier one ca
   root.clock.advance(DRAW_GAP_MS);
   const second = await caller.buddy.drawPet({ description: "the same owl, wings spread" });
   const foreign = await other.buddy.drawPet({ description: DESCRIPTION });
-  // The caller's own picture that is no pet sheet is theirs too, and never lists.
-  await root.services.imagery.generatePicture({
-    caller: principal,
-    mode: "free",
-    prompt: "a plain landscape",
-    n: 1,
-    automationDepth: 0,
-    signal: new AbortController().signal,
-  });
-  await expect(caller.buddy.drawnPets()).resolves.toStrictEqual([second, first]);
-  await expect(other.buddy.drawnPets()).resolves.toStrictEqual([foreign]);
+  // The caller's own pictures that are no pet sheet are theirs too, and never list: a plain one, and one whose words
+  // read exactly like a sheet prompt, because a sheet is marked by how it was made, never by its prompt.
+  for (const prompt of ["a plain landscape", petSheetPrompt(DESCRIPTION)]) {
+    await root.services.imagery.generatePicture({
+      caller: principal,
+      mode: "free",
+      prompt,
+      n: 1,
+      automationDepth: 0,
+      signal: new AbortController().signal,
+    });
+  }
+  await expect(caller.buddy.drawnPets()).resolves.toStrictEqual([
+    { ...second, number: 2 },
+    { ...first, number: 1 },
+  ]);
+  await expect(other.buddy.drawnPets()).resolves.toStrictEqual([{ ...foreign, number: 1 }]);
 
   // The earlier drawing is picked again through the pet door, and the list still holds both.
   await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), pet: second });
   await caller.buddy.setPet({ pet: first });
   await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: first });
-  await expect(caller.buddy.drawnPets()).resolves.toStrictEqual([second, first]);
+  await expect(caller.buddy.drawnPets()).resolves.toStrictEqual([
+    { ...second, number: 2 },
+    { ...first, number: 1 },
+  ]);
+});
+
+test("a drawing keeps its number when older drawings fall off the list", { tags: ["slow"], timeout: 120_000 }, async () => {
+  const wire = imageWire();
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const { caller } = await drawer(root);
+  const drawings = BUDDY_DRAWN_PETS_MAX + 1;
+  for (let draws = 0; draws < drawings; draws += 1) {
+    wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  }
+  const drawn: BuddyPet[] = [];
+  for (let draws = 0; draws < drawings; draws += 1) {
+    drawn.push(await caller.buddy.drawPet({ description: DESCRIPTION }));
+    root.clock.advance(DRAW_GAP_MS);
+  }
+
+  // The list holds the newest drawings only, and each carries the place it was drawn in, so none renumbers when the oldest drops off.
+  const listed = await caller.buddy.drawnPets();
+  expect(listed.map(({ number }) => number)).toStrictEqual(Array.from({ length: BUDDY_DRAWN_PETS_MAX }, (_, index) => drawings - index));
+  expect(listed.map(({ number: _number, ...pet }) => pet)).toStrictEqual(drawn.slice(1).reverse());
 });
 
 test("a switched-off instance draws no pet and calls no image model", { tags: ["slow"], timeout: 120_000 }, async () => {

@@ -33,7 +33,16 @@ export function imageryCallImportHash(call: PortableImageryCall): string {
   const legacyGenerationId = execution.sourceCallId === null ? call.images[0]?.sourceGenerationId : null;
   // Context FK deletion/handle relink changes attribution, not the immutable execution it describes. The measured time
   // is a sample of that execution, absent from files and rows written before it was kept, so it never splits a call.
-  const { subjectCharacterHandle: _subject, chatId: _chat, connectionId: _connection, identityHash: _reuse, genTimeMs: _time, ...facts } = execution;
+  // The purpose is a label the caller put on it, absent from files written before it was kept, so it never splits one either.
+  const {
+    subjectCharacterHandle: _subject,
+    chatId: _chat,
+    connectionId: _connection,
+    identityHash: _reuse,
+    genTimeMs: _time,
+    purpose: _purpose,
+    ...facts
+  } = execution;
   return sha256Hex(JSON.stringify({ execution: facts, legacyGenerationId }));
 }
 

@@ -5,15 +5,19 @@
 // creature or to a sheet the caller owns, by the same ownership rule the hatch and a backup restore hold: another user's
 // asset reads as one that does not exist.
 
-import type { BuddyOwnPet, BuddyPet } from "@orb/contracts/buddy";
+import type { BuddyDrawnPet, BuddyPet } from "@orb/contracts/buddy";
 import { BUDDY_DRAWN_PETS_MAX, BUDDY_OWN_PET_PACK } from "@orb/contracts/buddy";
+import type { ImageryPurpose } from "@orb/contracts/imagery";
 import { DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { DrawBuddyPetParams, ListBuddySessionsParams, SetBuddyPetParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import { writePet } from "../persistence/companion.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
-import { PET_SHEET_PROMPT_START, petSheetPrompt } from "../substrate/prompt.ts";
+import { petSheetPrompt } from "../substrate/prompt.ts";
+
+// The tag every drawn sheet carries on its provenance, which is how `drawnPets` finds them again.
+const BUDDY_PET_SHEET_PURPOSE = "buddy-pet-sheet" satisfies ImageryPurpose;
 
 export function createPetVerbs(ctx: BuddyContext): Pick<BuddyService, "drawPet" | "setPet" | "drawnPets"> {
   return {
@@ -25,6 +29,7 @@ export function createPetVerbs(ctx: BuddyContext): Pick<BuddyService, "drawPet" 
         caller: principal,
         mode: "free",
         prompt: petSheetPrompt(description),
+        purpose: BUDDY_PET_SHEET_PURPOSE,
         n: 1,
         size: "portrait",
         automationDepth: 0,
@@ -51,12 +56,14 @@ export function createPetVerbs(ctx: BuddyContext): Pick<BuddyService, "drawPet" 
       await writePet(ctx.db, agentUserId, pet);
     },
 
-    drawnPets: async ({ principal }: ListBuddySessionsParams): Promise<readonly BuddyOwnPet[]> => {
+    drawnPets: async ({ principal }: ListBuddySessionsParams): Promise<readonly BuddyDrawnPet[]> => {
       if (!ctx.getEffectiveConfig().buddyEnabled) {
         throw new DomainOperationError(BUDDY_OP_CODES.disabled, "the buddy is turned off on this server");
       }
-      const sheets = await ctx.listGeneratedByPrompt({ ownerId: principal.userId, promptStartsWith: PET_SHEET_PROMPT_START, limit: BUDDY_DRAWN_PETS_MAX });
-      return sheets.map((sheetAssetId) => ({ pack: BUDDY_OWN_PET_PACK, sheetAssetId }));
+      // Every sheet, newest first: a drawing's number counts the ones drawn before it, so it needs the whole history, not only
+      // the newest page.
+      const sheets = await ctx.listGeneratedByPurpose({ ownerId: principal.userId, purpose: BUDDY_PET_SHEET_PURPOSE });
+      return sheets.slice(0, BUDDY_DRAWN_PETS_MAX).map((sheetAssetId, index) => ({ pack: BUDDY_OWN_PET_PACK, sheetAssetId, number: sheets.length - index }));
     },
   };
 }
