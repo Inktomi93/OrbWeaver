@@ -783,8 +783,10 @@ export const BUDDY_EVENT_DEFS = {
   "memory-kept": { mood: "content", stat: "warmth", xp: 3 },
 } as const satisfies Record<BuddyEvent, { readonly mood: BuddyMood; readonly stat: BuddyStat | null; readonly xp: number }>;
 
-/** How a build ended, as the companion remembers it: the loop's own ends, a thrown build and a cancel. */
-export const BUDDY_BUILD_OUTCOMES = ["replied", "step-limit", "capped", "failed-checks", "failed", "cancelled"] as const;
+/** How a build ended, as the companion remembers it: the loop's own ends, a thrown build and a cancel.
+ *  `provider-failed` is the model provider failing the build (unreachable, overloaded, refusing the connection's
+ *  credentials), never the build's own code or request. */
+export const BUDDY_BUILD_OUTCOMES = ["replied", "step-limit", "capped", "failed-checks", "provider-failed", "failed", "cancelled"] as const;
 export type BuddyBuildOutcome = (typeof BUDDY_BUILD_OUTCOMES)[number];
 
 /** The hatch form: the model the buddy is born with, which the hatch judges and binds, and the choices that apply at the

@@ -3,12 +3,14 @@
 // @subject packages/server/src/domain/buddy/persistence/loop.ts
 // The buddy's structured ask (D363) through the composed root, with the model scripted at its HTTP edge: a build that
 // ends on `ask_user` raises `buddy-needs-input` and the status reads `asking` until the user replies; a running build
-// reads `working`; a failed build raises `buddy-build-failed`; a reply that only reads like a question raises nothing
+// reads `working`; a build the model provider failed ends as `provider-failed` and raises `buddy-model-unreachable`,
+// with no failure mood, while a run of failed checks still ends as `failed-checks` and raises `buddy-build-failed`;
+// a reply that only reads like a question raises nothing
 // of the ask, because the host never reads the reply's prose. An ask may offer two to four answer choices, one
 // recommended at most; they ride the call's arguments, never the notice, and a malformed list is refused by name.
 
 import { spawn } from "node:child_process";
-import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL, BUDDY_EVENT_DEFS, BUDDY_MOOD_HOLD_MS } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { NotificationEvent } from "@orb/contracts/notifications";
@@ -26,6 +28,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
 } from "@orb/testkit/node/composed";
+import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "./build-run.ts";
 
@@ -44,10 +47,15 @@ const step = (calls: readonly { readonly name: string; readonly args: Record<str
 });
 const done = (text: string): CorpusProviderCompletion => step([], text);
 const ask = (question: string): CorpusProviderCompletion => step([{ name: BUDDY_ASK_TOOL, args: { question } }]);
+const bash = (script: string): CorpusProviderCompletion => step([{ name: "bash", args: { script } }]);
+const writeFile = (path: string, content: string): CorpusProviderCompletion => step([{ name: "write", args: { path, content } }]);
 
 interface EdgeControl {
-  /** Answer the next model call with a refusal the provider does not retry. */
+  /** Answer the next model call with a bad-request refusal: the request's fault, which the provider does not retry. */
   failNext: boolean;
+  /** Answer every model call with a credentials refusal while set: the provider refusing the connection, which no
+   *  retry repeats. A retried outage would wait on the harness clock between attempts. */
+  credentialsRefused: boolean;
   /** Read before each model call reaches the scripted model, while the build is live. */
   onCall: (() => Promise<void>) | undefined;
 }
@@ -62,7 +70,7 @@ function askEdge(replies: FiniteReplies<CorpusProviderCompletion>): {
   readonly options: Parameters<typeof createServerHarness>[0];
   readonly control: EdgeControl;
 } {
-  const control: EdgeControl = { failNext: false, onCall: undefined };
+  const control: EdgeControl = { failNext: false, credentialsRefused: false, onCall: undefined };
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
@@ -75,6 +83,12 @@ function askEdge(replies: FiniteReplies<CorpusProviderCompletion>): {
     const request = new Request(input, init);
     if (request.method === "POST" && request.url.endsWith("/chat/completions")) {
       await control.onCall?.();
+      if (control.credentialsRefused) {
+        return new Response(JSON.stringify({ error: { message: "scripted credentials refusal" } }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        });
+      }
       if (control.failNext) {
         control.failNext = false;
         return new Response(JSON.stringify({ error: { message: "scripted refusal" } }), { status: 400, headers: { "content-type": "application/json" } });
@@ -176,18 +190,40 @@ test("a running build reads working, and idle once it ends", SLOW, async () => {
   expect(await activity(caller)).toBe("idle");
 });
 
-test("a failed build raises buddy-build-failed and never buddy-needs-input", SLOW, async () => {
-  using replies = finiteReplies("failed", []);
-  const { options, control } = askEdge(replies);
-  await using root = await createServerHarness(options);
-  const { principal, caller, sessionId } = await askBuddy(root);
+test(
+  "a provider refusing the connection ends the build as provider-failed with its own notice and no failure mood; failed checks and a bad request still fail",
+  SLOW,
+  async () => {
+    using replies = finiteReplies("provider failed", [
+      writeFile("main.ts", 'const count: number = "three";\nexport { count };\n'),
+      ...Array.from({ length: BUDDY_FAILED_CHECKS_MAX }, () => bash("check")),
+    ]);
+    const { options, control } = askEdge(replies);
+    await using root = await createServerHarness(options);
+    const { principal, caller, sessionId } = await askBuddy(root);
 
-  control.failNext = true;
-  const row = await runBuild(root, principal, { sessionId, text: "Make a plugin." });
-  expect(row.status).toBe("failed");
-  expect(await buddyNotices(caller)).toStrictEqual(["buddy-build-failed"]);
-  expect(await activity(caller)).toBe("idle");
-});
+    // The control: the user's own code failing its checks is a broken build, and the buddy takes it hard.
+    expect(builtResult(await runBuild(root, principal, { sessionId, text: "Make a plugin." })).end).toBe("failed-checks");
+    expect(await buddyNotices(caller)).toStrictEqual(["buddy-build-failed"]);
+    expect((await caller.buddy.companion()).mood).toBe(BUDDY_EVENT_DEFS.failed.mood);
+
+    // The provider refusing the connection is not the build's fault: its own end, its own notice, and no failure mood.
+    // The failed checks' mood holds against a milder one, so the hold passes first and the mood shows only this build.
+    root.clock.advance(BUDDY_MOOD_HOLD_MS);
+    control.credentialsRefused = true;
+    expect(builtResult(await runBuild(root, principal, { sessionId, text: "Try again." })).end).toBe("provider-failed");
+    control.credentialsRefused = false;
+    expect(await buddyNotices(caller)).toStrictEqual(["buddy-model-unreachable", "buddy-build-failed"]);
+    expect((await caller.buddy.companion()).mood).toBe(BUDDY_EVENT_DEFS["build-started"].mood);
+    expect(await activity(caller)).toBe("idle");
+
+    // A request the provider refuses as malformed is the host's own fault, so it stays a failed build.
+    control.failNext = true;
+    expect((await runBuild(root, principal, { sessionId, text: "Once more." })).status).toBe("failed");
+    expect(await buddyNotices(caller)).toStrictEqual(["buddy-build-failed", "buddy-model-unreachable", "buddy-build-failed"]);
+    expect((await caller.buddy.companion()).mood).toBe(BUDDY_EVENT_DEFS.failed.mood);
+  },
+);
 
 test("a plain reply that reads like a question raises buddy-build-landed, never buddy-needs-input", SLOW, async () => {
   using replies = finiteReplies("prose question", [done("Which city do you want? Tell me and I will build it.")]);

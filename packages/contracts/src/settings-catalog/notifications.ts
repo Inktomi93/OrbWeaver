@@ -17,6 +17,10 @@ export const NOTIFICATION_KIND_COPY: Readonly<Record<NotificationType, { readonl
   "buddy-build-failed": { label: "Buddy builds that failed", summary: "A build your buddy ran stopped with an error." },
   "buddy-cap-reached": { label: "Buddy builds that reached their limit", summary: "A build your buddy ran stopped at its workspace limit and waits for you." },
   "buddy-needs-input": { label: "Buddy questions", summary: "Your buddy stopped a build to ask you something, and your reply starts it again." },
+  "buddy-model-unreachable": {
+    label: "Buddy builds that could not reach their model",
+    summary: "A build your buddy ran stopped because its model could not be reached. Check the connection, then continue.",
+  },
 };
 
 /** The words each delivery wears in the pane's Select and in the teaching copy. */
@@ -44,6 +48,7 @@ export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationType, Notifica
   "buddy-build-failed": "buddy",
   "buddy-cap-reached": "buddy",
   "buddy-needs-input": "buddy",
+  "buddy-model-unreachable": "buddy",
 };
 
 const GROUP_COPY: Readonly<Record<NotificationDeliveryGroupId, { readonly label: string; readonly summary: string }>> = {

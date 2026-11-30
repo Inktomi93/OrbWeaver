@@ -13,6 +13,7 @@ import { refuseUnspentSteps } from "./corpus-wire-spend.ts";
 export const CORPUS_BUDDY_MODEL = modelIdSchema.parse("corpus-buddy-v1");
 export const CORPUS_BUDDY_LANDED_CUE = "Say hello to the orbital ledger.";
 export const CORPUS_BUDDY_FAILED_CUE = "Count the ledger's witnesses.";
+export const CORPUS_BUDDY_UNREACHABLE_CUE = "Weigh the ledger's coins.";
 export const CORPUS_BUDDY_CAPPED_CUE = "Echo the ledger's name.";
 export const CORPUS_BUDDY_PROPOSAL_CUE = "Make me a ledger note.";
 export const CORPUS_BUDDY_ASK_CUE = "Keep a note on the right ledger.";
@@ -29,6 +30,9 @@ const bash = (script: string): CorpusProviderCompletion => step([{ name: BASH_TO
 const writeFile = (path: string, content: string): CorpusProviderCompletion => step([{ name: WRITE_TOOL, args: { path, content } }]);
 const reply = (text: string): CorpusProviderCompletion => step([], text);
 const ask = (question: string): CorpusProviderCompletion => step([{ name: BUDDY_ASK_TOOL, args: { question } }]);
+// The provider refusing the connection's credentials: a refusal no retry repeats, so the build spends one step on it.
+const CREDENTIALS_REFUSED_STATUS = 401;
+const refused: CorpusProviderCompletion = { text: "", toolCalls: [], refusal: CREDENTIALS_REFUSED_STATUS };
 
 // A plugin that asks for nothing, so approving it needs no consent beyond the plugin itself.
 const LEDGER_NOTE_MANIFEST = JSON.stringify(
@@ -59,6 +63,7 @@ const BUILDS: readonly BuildScript[] = [
       ...Array.from({ length: BUDDY_FAILED_CHECKS_MAX }, () => bash("check")),
     ],
   },
+  { cue: CORPUS_BUDDY_UNREACHABLE_CUE, replies: [refused] },
   { cue: CORPUS_BUDDY_CAPPED_CUE, replies: [bash("echo ledger")] },
   {
     cue: CORPUS_BUDDY_PROPOSAL_CUE,
