@@ -87,8 +87,10 @@ function MemoryRow({ memory }: { readonly memory: BuddyMemoryView }): ReactEleme
 function MemoryList(): ReactElement {
   const trpc = useTRPC();
   const { data: memories } = useSuspenseQuery(trpc.buddy.listMemories.queryOptions());
+  const { data: companion } = useSuspenseQuery(trpc.buddy.companion.queryOptions());
   if (memories.length === 0) {
-    return <EmptyState title={MEMORY_EMPTY_TITLE} description={MEMORY_EMPTY_DESCRIPTION} action={null} />;
+    // With memory off no fact is coming, so the off line above is the whole story and the empty state promises nothing.
+    return <EmptyState title={MEMORY_EMPTY_TITLE} description={companion.memoryOn ? MEMORY_EMPTY_DESCRIPTION : null} action={null} />;
   }
   return (
     <Stack role="list" aria-label={MEMORY_LIST_NAME} gap="block">

@@ -19,9 +19,9 @@ test("grants reads back what the caller approved, and each user reads only their
   expect(await mine.buddy.grants()).toStrictEqual([]);
 
   // Asked out of order, answered in the tuple's order.
-  await mine.buddy.setGrants({ actions: ["test-run", "speak"] });
+  await mine.buddy.setGrants({ actions: ["test-run", "workspace-write"] });
   await theirs.buddy.setGrants({ actions: ["settings"] });
-  expect(await mine.buddy.grants()).toStrictEqual(["speak", "test-run"]);
+  expect(await mine.buddy.grants()).toStrictEqual(["workspace-write", "test-run"]);
   expect(await theirs.buddy.grants()).toStrictEqual(["settings"]);
 
   // The whole set is replaced: an action left out is revoked.

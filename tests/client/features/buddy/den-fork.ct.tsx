@@ -433,3 +433,20 @@ test("with no Image generation model the hatch run says why before its fields, h
   );
   expect((await buddy.caller.buddy.hatchRun())?.canonical ?? null).toBeNull();
 });
+
+test("with no Image generation model and no run begun, the hatch run is only the reason and the way to Model roles", async ({ corpus, mount, page }) => {
+  await using root = await forkHarness([]);
+  const buddy = await user(root, true);
+  await buddy.caller.buddy.startSession({ name: SESSION_NAME });
+  await buddy.caller.connection.setBinding({ task: "generateImage", connectionId: null });
+  expect(await buddy.caller.buddy.hatchRun()).toBeNull();
+  await serveDen(page, corpus, buddy.caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+
+  const dialog = await openDrawTab(page);
+  await expect(dialog.getByText(HATCH_IMAGE_NO_ROLE, { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: HATCH_OPEN_ROLES, exact: true })).toBeVisible();
+  // Nothing in the form can be used, so none of it is drawn.
+  await expect(dialog.getByRole("textbox", { name: HATCH_BRIEF_FIELD, exact: true })).toHaveCount(0);
+});

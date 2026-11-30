@@ -178,7 +178,7 @@ export function ContentPane({
           {content}
         </Stack>
         {foot === undefined ? null : (
-          <Stack data-slot="content-pane-foot" paddingInline="section" paddingInlineCramped="block">
+          <Stack data-slot="content-pane-foot" paddingBlock="field" paddingInline="section" paddingInlineCramped="block">
             <Column measure={measure}>{foot}</Column>
           </Stack>
         )}

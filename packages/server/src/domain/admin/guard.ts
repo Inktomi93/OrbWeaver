@@ -132,8 +132,6 @@ const needsGrant: AgentDecision = (standing, action) => (standing.grants.has(act
 
 // One row per action, so an action added to the tuple fails tsc here until someone decides it (D60).
 const AGENT_DECISIONS = {
-  speak: needsGrant,
-  "tool-propose": needsGrant,
   "workspace-write": needsGrant,
   build: needsGrant,
   "test-run": needsGrant,

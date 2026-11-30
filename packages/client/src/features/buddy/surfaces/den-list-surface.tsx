@@ -1,7 +1,8 @@
 // The Den's LIST: what waits for the user on top, then the chat with the familiar, then its sessions, newest first. A
 // waiting change is a row whose pick opens its session's Workshop on the approval (Review); drafts from chat are a row
 // that opens the chat, their one home. The list finds; the content and the familiar's pane do. Before the hatch, and
-// while the familiar is off, the list teaches instead: on a phone it is the whole screen, so it carries the way in.
+// while the familiar is off, the list teaches instead: on a phone it is the whole screen, so it carries the way in, and
+// the familiar's pane is a sheet behind a toggle, so once hatched its scene and bond lead the list there.
 
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
@@ -11,8 +12,8 @@ import { EmptyState } from "@orb/ui/empty-state";
 import { Input } from "@orb/ui/input";
 import type { ReactElement, RefObject } from "react";
 import { useRef } from "react";
-import { LibraryListRows, LibraryRow, LibrarySurfaceShell, ListPage, StatusChip, useRowDeleteFocus } from "#components";
-import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
+import { LibraryListRows, LibraryRow, LibrarySurfaceShell, ListPage, QueryBoundary, StatusChip, useRowDeleteFocus } from "#components";
+import { QueryErrorState, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { CLEAR_SEARCH_NAME, stampWhen, timeLib, useFocusListArrival } from "#lib";
 import {
   denSectionSelection,
@@ -23,21 +24,26 @@ import {
   setDenSearchQuery,
   useDenSearchQuery,
   useDenSubject,
+  useMobileViewport,
   useSectionListMode,
   useSectionListSearchPlaceholder,
 } from "#state";
+import { DenCompactBand } from "../components/den-perch.tsx";
 import { useDeleteBuddySession } from "../hooks/use-buddy-mutations.ts";
 import type { BuddySession } from "../hooks/use-den-session.ts";
 import { useDenSessionId, useDenSessions } from "../hooks/use-den-session.ts";
 import {
   BUDDY_OFF_DESCRIPTION,
   BUDDY_OFF_TITLE,
+  BUDDY_SETTINGS_ERROR_LABEL,
   DEN_CHAT_DRAFTS_HEADING,
   DEN_CHAT_LOG_NAME,
+  DEN_CHAT_ROW_LINE,
   DEN_LIST_HATCH_ACTION,
   DEN_LIST_LOADING_NAME,
   DEN_LIST_NAME,
   DEN_LIST_SKIP,
+  DEN_LIST_UNHATCHED_BESIDE_DESCRIPTION,
   DEN_LIST_UNHATCHED_DESCRIPTION,
   DEN_LIST_UNHATCHED_TITLE,
   DEN_NO_SESSION_MATCH,
@@ -88,7 +94,7 @@ function SessionRows({ search, listRootRef }: { readonly search: string; readonl
       ))}
       <LibraryRow
         title={DEN_CHAT_LOG_NAME}
-        {...(drafts.drafts.length === 0 ? {} : { subtitle: denDraftsWaiting(drafts.drafts.length) })}
+        subtitle={drafts.drafts.length === 0 ? DEN_CHAT_ROW_LINE : denDraftsWaiting(drafts.drafts.length)}
         {...(drafts.drafts.length === 0
           ? {}
           : {
@@ -139,6 +145,7 @@ function SessionRows({ search, listRootRef }: { readonly search: string; readonl
 // familiar off it says so and points at its switch in Settings.
 function DenListTeaching(): ReactElement {
   const trpc = useTRPC();
+  const phone = useMobileViewport();
   const { data: status } = useSuspenseQuery(trpc.buddy.status.queryOptions());
   return status.hatched ? (
     <EmptyState
@@ -153,11 +160,14 @@ function DenListTeaching(): ReactElement {
   ) : (
     <EmptyState
       title={DEN_LIST_UNHATCHED_TITLE}
-      description={DEN_LIST_UNHATCHED_DESCRIPTION}
+      description={phone ? DEN_LIST_UNHATCHED_DESCRIPTION : DEN_LIST_UNHATCHED_BESIDE_DESCRIPTION}
       action={
-        <Button size="sm" onClick={openDenHatch}>
-          {DEN_LIST_HATCH_ACTION}
-        </Button>
+        // The hatch form is the content beside the list, so only a phone, where the list is the whole screen, needs a way to it.
+        phone ? (
+          <Button size="sm" onClick={openDenHatch}>
+            {DEN_LIST_HATCH_ACTION}
+          </Button>
+        ) : null
       }
     />
   );
@@ -169,8 +179,20 @@ function DenListBody({ search, listRootRef }: { readonly search: string; readonl
   return status.hatched && status.on ? <SessionRows search={search} listRootRef={listRootRef} /> : <DenListTeaching />;
 }
 
+// Reading the sessions is a hatched familiar's read; the server refuses it before the hatch, so it sits below the gate.
+function PhoneFamiliarBand(): ReactElement {
+  return <DenCompactBand sessionId={useDenSessionId()} />;
+}
+
+function PhoneFamiliar(): ReactElement | null {
+  const trpc = useTRPC();
+  const { data: status } = useSuspenseQuery(trpc.buddy.status.queryOptions());
+  return status.hatched && status.on ? <PhoneFamiliarBand /> : null;
+}
+
 export function DenListSurface(): ReactElement {
   const surfaceRef = useRef<HTMLDivElement>(null);
+  const phone = useMobileViewport();
   useFocusListArrival(surfaceRef, useSectionListMode("den") !== "collapsed");
   const search = useDenSearchQuery();
   const placeholder = useSectionListSearchPlaceholder("den");
@@ -179,6 +201,19 @@ export function DenListSurface(): ReactElement {
       body="bounded"
       label={DEN_LIST_NAME}
       ref={surfaceRef}
+      {...(phone
+        ? {
+            lead: (
+              <QueryBoundary
+                resetKeys={[]}
+                fallback={null}
+                renderError={(_error, retry): ReactElement => <QueryErrorState label={BUDDY_SETTINGS_ERROR_LABEL} onRetry={retry} />}
+              >
+                <PhoneFamiliar />
+              </QueryBoundary>
+            ),
+          }
+        : {})}
       search={<Input aria-label={DEN_SEARCH_NAME} onValueChange={setDenSearchQuery} placeholder={placeholder} value={search} />}
       skipTo={DEN_LIST_SKIP}
     >
