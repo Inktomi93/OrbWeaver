@@ -8,6 +8,7 @@
 
 import { spawn } from "node:child_process";
 import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
+import { AGENT_ACTIONS } from "@orb/contracts/identity";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import type { TrpcRoutes } from "@orb/testkit/ct";
 import { createShellAmbientReads, routeOrbSocket, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
@@ -25,7 +26,7 @@ import {
   WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
-import { DEN_RAIL_NAMES, DEN_SECTION_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_RAIL_NAMES, DEN_SECTION_LABEL, denRailWaitingName } from "#client/features/buddy/lib/buddy-copy.ts";
 import { ANSWER_BUDDY_QUESTION_NAME, NOTIFICATIONS_BELL_NAME } from "#client/features/notifications/lib/notifications-copy.ts";
 import { YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
 
@@ -219,6 +220,23 @@ test("a question wears the attention mark, and its notification's Answer opens t
   await page.getByRole("button", { name: ANSWER_BUDDY_QUESTION_NAME, exact: true }).click();
   await expect(denEntry(page, DEN_RAIL_NAMES.asking)).toHaveAttribute("aria-current", "page");
   await expect(page.getByText(QUESTION, { exact: true })).toBeVisible();
+});
+
+test("a draft waiting for the user wears the attention mark on the rail with its count", async ({ corpus, mount, page }) => {
+  await using root = await hatchedOwner(noModelCall);
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.buddy.setGrants({ actions: [...AGENT_ACTIONS] });
+  const changes = [{ section: "chat", key: "enterSends", value: false }];
+  const stored = await root.services.buddy.writeDraft({ principal: await root.principalFor(root.ownerId), kind: "settings", value: { changes } });
+  expect(stored.kind).toBe("stored");
+  await serveShell(page, corpus, caller);
+  await mount<typeof BuddyShellStory>(STORY, {});
+
+  // The count is the inbox summary's: the sessions with proposals waiting plus the drafts waiting.
+  const entry = denEntry(page, denRailWaitingName(1));
+  await expect(entry).toBeVisible();
+  // The attention mark is still: only work in progress breathes.
+  expect(await markOf(entry)).toEqual({ iterations: "1", name: "none" });
 });
 
 test("a sleeping buddy is named asleep on the rail and wears nothing", async ({ corpus, mount, page }) => {

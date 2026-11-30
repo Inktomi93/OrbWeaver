@@ -146,6 +146,11 @@ export function denInboxCountName(waiting: number): string {
   return `${denInboxSummary(waiting)} for your approval`;
 }
 
+/** The Den rail entry's name while changes wait for the user: the label, then the inbox chip's count. */
+export function denRailWaitingName(waiting: number): string {
+  return `${DEN_SECTION_LABEL}: ${denInboxCountName(waiting)}`;
+}
+
 /** A session's rule and settings proposals, counted from the files the build left. */
 export function denItemsEvidence(items: number): string {
   return items === 1 ? "Evidence: 1 rule or settings change." : `Evidence: ${String(items)} rule and settings changes.`;
