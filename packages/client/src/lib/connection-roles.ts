@@ -26,6 +26,7 @@ export const CONNECTION_ROLE_LABELS: Record<RoutableTask, string> = {
   embed: "Text embedding",
   imageEmbed: "Image embedding",
   rerank: "Rerank",
+  buddy: "Buddy",
 };
 
 /** ONE CLAUSE of what a Model-roles slot demands of the connection bound to it, as the row's `Needs:` rail
@@ -52,6 +53,8 @@ const NEEDS_REPLY_PROSE: RoleRequirement = { label: "prose", requires: { output:
 const NEEDS_STRUCTURED: RoleRequirement = { label: "structured JSON", requires: { structured: true }, unmet: "structured extraction will skip" };
 const NEEDS_CAPTION_INPUT: RoleRequirement = { label: "image input", requires: { input: ["image"] }, unmet: "image captions will skip" };
 const NEEDS_IMAGE_OUTPUT: RoleRequirement = { label: "image output", requires: { output: ["image"] }, unmet: "/imagine will say it can't run" };
+const NEEDS_BUDDY_PROSE: RoleRequirement = { label: "prose", requires: { output: ["text"] }, unmet: "your buddy cannot build" };
+const NEEDS_TOOLS: RoleRequirement = { label: "tool calls", requires: { tools: true }, unmet: "your buddy cannot build" };
 const NEEDS_VECTOR_INPUT: RoleRequirement = {
   label: "image input",
   requires: { input: ["image"] },
@@ -141,12 +144,23 @@ const ROLE_ROWS: Record<RoutableTask, RoleRow> = {
     optional: false,
     requirements: [],
   },
+  buddy: {
+    task: "buddy",
+    label: CONNECTION_ROLE_LABELS.buddy,
+    heading: "Buddy",
+    description:
+      "The model your buddy builds plugins with. Every step it takes is a tool call, and a build keeps running after you close the tab, so it needs background work allowed.",
+    unsetEffect: "Nothing. No connection is set, so your buddy cannot build.",
+    optional: true,
+    requirements: [NEEDS_BUDDY_PROSE, NEEDS_TOOLS],
+  },
 };
 
 /** The pane's render order — the client's decision (side-eye 8 P3-1), pinned to be a permutation of the tuple. */
-const ROLE_RENDER_ORDER: readonly RoutableTask[] = ["chat", "summarize", "generateImage", "embed", "imageEmbed", "rerank"];
+const ROLE_RENDER_ORDER: readonly RoutableTask[] = ["chat", "summarize", "generateImage", "embed", "imageEmbed", "rerank", "buddy"];
 
-/** The role rows in render order; a routable task missing from the order list is a `tsc`-visible gap in the test. */
+/** The role rows in render order; a routable task missing from the order list is a `tsc`-visible gap in the test. A
+ *  surface shows a row only for a task the server lists for the user: the buddy row appears once they hatch (D362). */
 export const ROLE_ROWS_ORDERED: readonly RoleRow[] = ROLE_RENDER_ORDER.map((task) => ROLE_ROWS[task]);
 
 const NO_BREAK_SPACE_CODE_POINT = 0xa0;
@@ -308,6 +322,9 @@ function unmetRequirementClause(task: RoutableTask): string {
   }
   if (requires?.input?.includes("image") === true) {
     return "this model can't read images; pick another model for this role";
+  }
+  if (requires?.tools === true) {
+    return "this model doesn't make tool calls, and this role needs them; pick another model for this role";
   }
   return UNAVAILABLE_CLAUSES["requirement-unmet"];
 }

@@ -3,7 +3,7 @@
 import { automationRuleEditableSchema } from "@orb/contracts/automation";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
-import { ALERTS_REGION_NAME, holdServed, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { ALERTS_REGION_NAME, holdServed, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { editActionName } from "@orb/ui/lib";
@@ -12,7 +12,7 @@ import type { RuleActionGroupsStory } from "./_rule-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/automation/components/_rule-action-groups-stories/RuleActionGroupsStory";
 const READS = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "automation.listOwnerRules",
   "automation.listRulePresets",

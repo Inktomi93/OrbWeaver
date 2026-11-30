@@ -681,6 +681,9 @@ export function pluginApplyUpdateLabel(pluginName: string): string {
 /** The review's dismiss press: nothing is fetched or written by leaving it. */
 export const UPDATE_REVIEW_DISMISS_LABEL = "Not now";
 
+/** The row menu's share door: the owner's own bundle zip, to pass on through any install source. */
+export const DOWNLOAD_PLUGIN_BUNDLE_LABEL = "Download bundle";
+
 /** The one canonical explanation of what removing a plugin does — the row's overflow menu and the
  *  re-consent notice's escape action (P1-3) both trigger the SAME irreversible act, so they read the SAME
  *  sentence rather than two hand-written paraphrases drifting apart. */

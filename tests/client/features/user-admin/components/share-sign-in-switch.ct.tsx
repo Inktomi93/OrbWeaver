@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { parseEnv } from "node:util";
 import { AUTH_MODE_KEY, BARE_METAL_ENV_FILE } from "@orb/contracts/identity";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
@@ -30,7 +30,7 @@ const REPEAT_FIELD = "Repeat the password";
 const SUBMIT_NAME = "Set password and restart";
 // The card's reads and the one mutation it sends, each served by the real root.
 const CARD_PROCEDURES = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "settings.getAppSettingsWithOverrides",
   "settings.listGlobalSettings",
