@@ -1,8 +1,12 @@
 // Converts the shipped Cozy Pixel Animals `animals.json` into the data `@orb/contracts/buddy` builds its pet pack from:
 // one `codex-pet-v1`-style atlas document per frame size (the sheets differ only by frame size) and the creature table.
 // The document is untrusted pack data, so every field the conversion reads is checked, and a pack whose own tables
-// disagree is refused instead of converted. `scripts/generate-buddy-pet-pack.ts` writes and checks the committed output.
+// disagree is refused instead of converted. Each animal also carries its headroom, the empty rows its sheet leaves above
+// its idle art facing down, read from the sheet's own pixels: the Den stands the familiar's mood emote on its head by it.
+// `scripts/generate-buddy-pet-pack.ts` writes and checks the committed output.
 
+import { join } from "node:path";
+import sharp from "sharp";
 import { z } from "zod";
 
 /** The pack's asset directory, served by the client at `/pets/cozy-pixel-animals/`. */
@@ -16,6 +20,10 @@ const FRAME_SIZES = [SMALL_FRAME, BIG_FRAME] as const;
 const SHEET_SUFFIX = "_sheet.png";
 const ICON_SUFFIX = "_icon.png";
 const ATLAS_CONTRACT = "cozy-pixel-animals-v1";
+// The row the headroom is read from: the pose the Den's familiar rests in.
+const HEADROOM_STATE = "idle-down";
+const RGBA = 4;
+const ALPHA = 3;
 const DIRECTIONS_PER_ANIMATION = 4;
 
 const animationSchema = z.strictObject({ name: z.string().min(1), frames: z.int().positive(), ms: z.int().positive(), loop: z.boolean() });
@@ -72,6 +80,14 @@ interface CozyAnimal {
   /** The sheet and the icon, relative to the asset directory. */
   readonly sheet: string;
   readonly icon: string;
+  /** The empty rows above the animal's idle art facing down, across all its frames, in the frame's own pixels. */
+  readonly headroom: number;
+}
+
+/** A sheet's pixels: rows of `width` RGBA pixels. */
+export interface SheetPixels {
+  readonly data: Uint8Array;
+  readonly width: number;
 }
 
 export interface CozyPackData {
@@ -130,7 +146,29 @@ function checkRowTable(document: z.output<typeof documentSchema>): void {
   }
 }
 
-function animalOf(animal: z.output<typeof animalSchema>, categories: ReadonlySet<string>): CozyAnimal {
+/** The first row, down from the top of a frame, that holds an opaque pixel in any of the state's frames. */
+export function headroomOf(sheet: SheetPixels, frame: number, state: Pick<AtlasState, "row" | "frames">): number {
+  for (let y = 0; y < frame; y += 1) {
+    const line = (state.row * frame + y) * sheet.width;
+    for (let x = 0; x < state.frames * frame; x += 1) {
+      if ((sheet.data[(line + x) * RGBA + ALPHA] ?? 0) > 0) {
+        return y;
+      }
+    }
+  }
+  throw new Error(`the ${state.frames}-frame row ${String(state.row)} is empty`);
+}
+
+/** Read a sheet from the pack's asset directory under `root`. */
+export async function readCozySheet(root: string, sheet: string): Promise<SheetPixels> {
+  const { data, info } = await sharp(join(root, COZY_ASSET_DIR, sheet))
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return { data, width: info.width };
+}
+
+function animalOf(animal: z.output<typeof animalSchema>, categories: ReadonlySet<string>): Omit<CozyAnimal, "headroom"> {
   const id = slugOf(animal.name);
   if (!SLUG.test(id)) {
     throw new Error(`"${animal.name}" has no plain slug`);
@@ -152,18 +190,25 @@ function animalOf(animal: z.output<typeof animalSchema>, categories: ReadonlySet
   };
 }
 
-/** Convert a parsed `animals.json`. Throws on any field or table that does not hold. */
-export function convertCozyAnimals(raw: unknown): CozyPackData {
+/** Convert a parsed `animals.json`, reading each animal's sheet through `readSheet`. Rejects on any field or table that
+ *  does not hold, before it reads a sheet. */
+export async function convertCozyAnimals(raw: unknown, readSheet: (sheet: string) => Promise<SheetPixels>): Promise<CozyPackData> {
   const document = documentSchema.parse(raw);
   checkRowTable(document);
   const categories = new Set(document.categories);
-  const animals = document.animals.map((animal) => animalOf(animal, categories));
-  if (new Set(animals.map((animal) => animal.id)).size !== animals.length) {
+  const listed = document.animals.map((animal) => animalOf(animal, categories));
+  if (new Set(listed.map((animal) => animal.id)).size !== listed.length) {
     throw new Error("two animals share a slug");
   }
-  return {
-    categories: document.categories,
-    atlases: Object.fromEntries(FRAME_SIZES.map((frame) => [String(frame), atlasFor(frame, document)])),
-    animals,
-  };
+  const atlases = Object.fromEntries(FRAME_SIZES.map((frame) => [String(frame), atlasFor(frame, document)]));
+  const animals = await Promise.all(
+    listed.map(async (animal) => {
+      const state = atlases[String(animal.frame)]?.states.find((entry) => entry.name === HEADROOM_STATE);
+      if (state === undefined) {
+        throw new Error(`the pack has no ${HEADROOM_STATE} row`);
+      }
+      return { ...animal, headroom: headroomOf(await readSheet(animal.sheet), animal.frame, state) };
+    }),
+  );
+  return { categories: document.categories, atlases, animals };
 }

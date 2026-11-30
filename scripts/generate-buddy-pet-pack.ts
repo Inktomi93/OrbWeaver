@@ -6,12 +6,12 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { runNicedSync } from "@orb/tooling/floor/process/proc";
-import { COZY_ANIMALS_PATH, COZY_OUTPUT_PATH, convertCozyAnimals } from "./buddy-pet-pack.ts";
+import { COZY_ANIMALS_PATH, COZY_OUTPUT_PATH, convertCozyAnimals, readCozySheet } from "./buddy-pet-pack.ts";
 
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const OUTPUT_PATH = join(REPO_ROOT, COZY_OUTPUT_PATH);
 
-const data = convertCozyAnimals(JSON.parse(await readFile(join(REPO_ROOT, COZY_ANIMALS_PATH), "utf8")));
+const data = await convertCozyAnimals(JSON.parse(await readFile(join(REPO_ROOT, COZY_ANIMALS_PATH), "utf8")), (sheet) => readCozySheet(REPO_ROOT, sheet));
 
 // The committed file is Biome-formatted, so both modes compare and write the repository formatter's bytes.
 const formatted = runNicedSync(join(REPO_ROOT, "node_modules", ".bin", "biome"), ["format", `--stdin-file-path=${OUTPUT_PATH}`], {

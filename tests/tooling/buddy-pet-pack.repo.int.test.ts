@@ -1,14 +1,17 @@
-// The committed pet pack data is what the converter makes of the shipped `animals.json`, and the converter refuses a pack
-// document whose own tables disagree instead of converting it.
+// The committed pet pack data is what the converter makes of the shipped `animals.json` and sheets, each animal's headroom
+// is the empty rows its sheet leaves above its idle art, and the converter refuses a pack document whose own tables
+// disagree instead of converting it.
 // @subject scripts/buddy-pet-pack.ts
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-import { COZY_ANIMALS_PATH, COZY_OUTPUT_PATH, convertCozyAnimals } from "../../scripts/buddy-pet-pack.ts";
+import type { CozyPackData } from "../../scripts/buddy-pet-pack.ts";
+import { COZY_ANIMALS_PATH, COZY_OUTPUT_PATH, convertCozyAnimals, readCozySheet } from "../../scripts/buddy-pet-pack.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const readJson = (path: string): unknown => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
+const convert = (raw: unknown): Promise<CozyPackData> => convertCozyAnimals(raw, (sheet) => readCozySheet(ROOT, sheet));
 
 interface PackDocument {
   animals: { name: string; category: string; sheet: string }[];
@@ -26,26 +29,35 @@ function at<T>(items: readonly T[], index: number): T {
   return item;
 }
 
-test("the committed pet pack data is a fresh conversion of the shipped animals.json", () => {
-  expect(readJson(COZY_OUTPUT_PATH)).toEqual(convertCozyAnimals(readJson(COZY_ANIMALS_PATH)));
+test("the committed pet pack data is a fresh conversion of the shipped animals.json and sheets", async () => {
+  expect(readJson(COZY_OUTPUT_PATH)).toEqual(await convert(readJson(COZY_ANIMALS_PATH)));
 });
 
-test("a document whose row table, categories, names or paths disagree is refused, and the shipped one is not", () => {
-  expect(() => convertCozyAnimals(shipped())).not.toThrow();
+// Known answers, counted from the sheets' pixels by hand: the turkey's art all but fills its frame, the newt's sits low.
+const HEADROOM_EXTREMES = { turkey: 2, newt: 39, fox: 12 } as const;
+
+test("an animal's headroom is the empty rows above its idle art, from the turkey that fills its frame to the low newt", () => {
+  const { animals } = readJson(COZY_OUTPUT_PATH) as { animals: { id: string; headroom?: number }[] };
+  const measured = Object.fromEntries(animals.filter((animal) => animal.id in HEADROOM_EXTREMES).map((animal) => [animal.id, animal.headroom]));
+  expect(measured).toEqual(HEADROOM_EXTREMES);
+});
+
+test("a document whose row table, categories, names or paths disagree is refused, and the shipped one is not", async () => {
+  await expect(convert(shipped())).resolves.toBeDefined();
 
   const wrongFrames = shipped();
   at(wrongFrames["sheet_rows"], 0).frames = 5;
-  expect(() => convertCozyAnimals(wrongFrames)).toThrow(/sheet_rows entry 0 disagrees/u);
+  await expect(convert(wrongFrames)).rejects.toThrow(/sheet_rows entry 0 disagrees/u);
 
   const unknownCategory = shipped();
   at(unknownCategory.animals, 0).category = "Moon";
-  expect(() => convertCozyAnimals(unknownCategory)).toThrow(/category "Moon"/u);
+  await expect(convert(unknownCategory)).rejects.toThrow(/category "Moon"/u);
 
   const twin = shipped();
   twin.animals[1] = structuredClone(at(twin.animals, 0));
-  expect(() => convertCozyAnimals(twin)).toThrow(/share a slug/u);
+  await expect(convert(twin)).rejects.toThrow(/share a slug/u);
 
   const wrongSheet = shipped();
   at(wrongSheet.animals, 0).sheet = "Animals/Farm/Cow/horse_sheet.png";
-  expect(() => convertCozyAnimals(wrongSheet)).toThrow(/sheet is/u);
+  await expect(convert(wrongSheet)).rejects.toThrow(/sheet is/u);
 });
