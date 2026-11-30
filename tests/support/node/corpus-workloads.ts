@@ -136,8 +136,9 @@ export async function settleCorpusWorkloads(
   root: Pick<ServerTestHarness, "app" | "logger" | "timers" | "settleBackground" | "runAdmittedWorkload" | "workloadExecutionSignal" | "services">,
   caller: { readonly workloads: Pick<CorpusCaller["workloads"], "get"> },
   started: readonly Awaited<ReturnType<CorpusCaller["workloads"]["start"]>>[],
+  waitMs = RECALL_WAIT_TIMEOUT_MS,
 ): Promise<CorpusWorkloadRows> {
-  const deadline = root.workloadExecutionSignal ?? AbortSignal.timeout(RECALL_WAIT_TIMEOUT_MS);
+  const deadline = root.workloadExecutionSignal ?? AbortSignal.timeout(waitMs);
   let phase: (typeof WORKLOAD_SETTLEMENT_PHASES)[number] = WORKLOAD_SETTLEMENT_PHASES[0];
   let index: number | null = null;
   let lastObserved: CorpusWorkloadRows | undefined;
