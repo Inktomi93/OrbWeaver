@@ -295,10 +295,16 @@ function DenGate({ approval }: { readonly approval: DenApprovalSlot }): ReactEle
   const trpc = useTRPC();
   const { data: status } = useSuspenseQuery(trpc.buddy.status.queryOptions());
   const [phase, setPhase] = useState<HatchRevealPhase>("sealed");
+  const [arrival, setArrival] = useState(false);
   const reveal: HatchReveal = {
     phase,
+    arrival,
+    arrived: (): void => setArrival(false),
     begin: (): void => setPhase("hatching"),
-    played: (): void => setPhase("hatched"),
+    played: (): void => {
+      setPhase("hatched");
+      setArrival(true);
+    },
     refused: (): void => setPhase("sealed"),
   };
   let content: ReactElement;

@@ -19,9 +19,11 @@ import {
   BUDDY_AVATAR_LABEL,
   DEN_COCOON_NUDGE_NAME,
   DEN_HATCH_ACTION,
+  DEN_NEW_SESSION_ACTION,
   DEN_NO_SESSION_TITLE,
   DEN_PROMPT_NAME,
   DEN_SECTION_LABEL,
+  DEN_VIEW_LABEL,
   denReviewProposalName,
   HATCH_MODEL_LABEL,
   HATCH_SOUL_LABEL,
@@ -89,6 +91,21 @@ async function watchFrames(sprite: Locator): Promise<void> {
 }
 const cocoon = (page: Page): Locator => page.locator('[data-scene-slot="cocoon"] [data-slot="sprite"]');
 
+// Each painted pixel-frame box inside another one, named as outer > inner. A frame is a box that draws the pixel frame layer.
+// A pixel meter draws its track and its fill as one control's art, so neither is counted.
+async function nestedFrames(page: Page): Promise<readonly string[]> {
+  return await den(page).evaluate((host) => {
+    const framed = [...host.querySelectorAll('[data-slot="pixel-frame"]')].flatMap((layer) =>
+      layer.parentElement === null || !layer.parentElement.checkVisibility() || layer.parentElement.closest('[data-slot="meter-track"]')
+        ? []
+        : [layer.parentElement],
+    );
+    const named = (node: Element): string =>
+      node.getAttribute("data-slot") ?? `${node.parentElement?.closest("[data-slot]")?.getAttribute("data-slot") ?? ""} ${node.tagName}`;
+    return framed.flatMap((node) => framed.filter((other) => other !== node && other.contains(node)).map((outer) => `${named(outer)} > ${named(node)}`));
+  });
+}
+
 // A phone reaches the Den through the You sheet.
 async function openDenOnPhone(page: Page): Promise<void> {
   await page.getByRole("button", { name: YOU_TAB_LABEL, exact: true }).click();
@@ -128,22 +145,12 @@ for (const width of PHONES) {
       expect(reviewBox?.y).toBeGreaterThanOrEqual((nameBox?.y ?? Number.POSITIVE_INFINITY) + (nameBox?.height ?? 0));
 
       const facts = await den(page).evaluate((host) => {
-        // A frame is a box that draws the pixel frame layer. A pixel meter draws its fill inside its track: that is one
-        // control's art, so a fill is not counted.
-        const framed = [...host.querySelectorAll('[data-slot="pixel-frame"]')].flatMap((layer) =>
-          layer.parentElement === null || layer.parentElement.parentElement?.closest('[data-slot="meter-track"]') ? [] : [layer.parentElement],
-        );
         const named = (node: Element): string =>
           node.getAttribute("data-slot") ?? `${node.parentElement?.closest("[data-slot]")?.getAttribute("data-slot") ?? ""} ${node.tagName}`;
-        // Each framed box inside another, named as outer > inner.
-        const nested = framed.flatMap((node) =>
-          framed.filter((other) => other !== node && other.contains(node)).map((outer) => `${named(outer)} > ${named(node)}`),
-        );
         const stage = host.querySelector('[data-slot="pixel-scene-window"]');
         const unit = stage === null ? Number.NaN : Number.parseFloat(getComputedStyle(stage).getPropertyValue("--pixel-unit"));
         const scroller = document.scrollingElement;
         return {
-          nested,
           unit,
           spill: scroller === null ? 0 : scroller.scrollWidth - scroller.clientWidth,
           denSpill: host.scrollWidth - host.clientWidth,
@@ -167,7 +174,7 @@ for (const width of PHONES) {
           })(),
         };
       });
-      expect(facts.nested).toEqual([]);
+      expect(await nestedFrames(page)).toEqual([]);
       // The kit measures each control's hit area, a glyph button's overflowing one included, against the live floor.
       expect(await touchTargetFindings(page)).toEqual([]);
       expect(Number.isInteger(facts.unit)).toBe(true);
@@ -188,6 +195,32 @@ for (const width of PHONES) {
         }),
       ).toBe(true);
       await page.screenshot({ path: test.info().outputPath(`cb-den-phone-${String(width)}.png`), fullPage: true });
+
+      // Every other tab keeps to one frame level too, and each draws something to measure.
+      for (const label of Object.values(DEN_VIEW_LABEL).filter((tabName) => tabName !== DEN_VIEW_LABEL.den)) {
+        await page.getByRole("tab", { name: label, exact: true }).click();
+        await expect(page.getByRole("tab", { name: label, exact: true })).toHaveAttribute("aria-selected", "true");
+        const panel = page.getByRole("tabpanel");
+        await expect(panel).toBeVisible();
+        expect(await panel.locator('[data-slot="pixel-frame"]').count()).toBeGreaterThan(0);
+        expect(await nestedFrames(page)).toEqual([]);
+      }
+    });
+
+    test("the hatch form on a phone keeps to one frame level and fits the pane", async ({ corpus, mount, page }) => {
+      await page.emulateMedia(MEDIA);
+      await using root = await buddyCorpusHarness(() => {
+        throw new Error("a form that is not submitted never calls the model");
+      });
+      const caller = await root.internalCallerFor(root.ownerId);
+      await toolModelFor(caller);
+      await serveShell(page, corpus, caller);
+      await mount<typeof BuddyShellStory>(SHELL_STORY, {});
+      await openDenOnPhone(page);
+      await expect(page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true })).toBeVisible();
+      expect(await nestedFrames(page)).toEqual([]);
+      expect(await den(page).evaluate((host) => host.scrollWidth - host.clientWidth)).toBe(0);
+      await page.screenshot({ path: test.info().outputPath(`cb-den-phone-hatch-${String(width)}.png`), fullPage: true });
     });
 
     test("with no session the Den still draws the familiar's perch", async ({ corpus, mount, page }) => {
@@ -257,16 +290,51 @@ test.describe("the cocoon", () => {
     await expect(cocoon(page)).toHaveAttribute("data-pose", "wiggle");
     await expect(cocoon(page)).toHaveAttribute("data-pose", "idle");
 
+    // The husk also wears the hatch pose, so the pose alone cannot tell a played hatch from a skipped one. Every frame the
+    // cocoon's slot shows in that pose is recorded across the Den's change of tree, and a played hatch shows frames
+    // before the husk.
+    await page.evaluate(
+      ([hatchSprite, seen]) => {
+        document.documentElement.setAttribute(seen, "");
+        new MutationObserver((records) => {
+          const frames = records.flatMap(({ target }) => (target instanceof Element && target.matches(hatchSprite) ? [target.getAttribute("data-frame")] : []));
+          document.documentElement.setAttribute(seen, `${document.documentElement.getAttribute(seen) ?? ""} ${frames.join(" ")}`.trim());
+        }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["data-frame"] });
+      },
+      ['[data-scene-slot="cocoon"] [data-slot="sprite"][data-pose="hatch"]', FRAMES_SEEN] as const,
+    );
     await hatch(page, form.model);
     await expect(cocoon(page)).toHaveAttribute("data-pose", "hatch");
     // The Den opens only once the hatch has played, on the husk, and the familiar is there.
     await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
     await expect(cocoon(page)).toHaveAttribute("data-frame", String(COCOON_HUSK_FRAME));
+    const played = ((await page.locator("html").getAttribute(FRAMES_SEEN)) ?? "").split(" ").map(Number);
+    expect(played.filter((frame) => frame > 0 && frame < COCOON_HUSK_FRAME)).not.toEqual([]);
     await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toBeVisible();
     // A husk is held, not looped: across a whole hatch's length the cocoon shows no other frame.
     await watchFrames(cocoon(page));
     await absenceWindow(page, cocoonPlayMs("hatch"));
     await expect(cocoon(page)).not.toHaveAttribute(FRAMES_SEEN, /./u);
+  });
+
+  test("the familiar fades in once per hatch: a perch mounted later stands there at once", async ({ mount, page }) => {
+    await using form = await hatchForm(page, "no-preference");
+    await mount<typeof DenStory>(DEN_STORY, { width: DESKTOP });
+    // Whether the familiar's slot holds an element that eases its position: the fade-in's arrival treatment (a stack's own
+    // opacity ease is always there).
+    const fadesIn = (): Promise<boolean> =>
+      page
+        .locator('[data-scene-slot="familiar"]')
+        .evaluate((slot) => [slot, ...slot.querySelectorAll("*")].some((node) => getComputedStyle(node).transitionProperty.split(", ").includes("translate")));
+    await hatch(page, form.model);
+    await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toBeVisible();
+    // The positive control: the familiar fresh out of its cocoon is the one that fades.
+    expect(await fadesIn()).toBe(true);
+    // Starting a session mounts the perch again, inside the same hatch.
+    await page.getByRole("button", { name: DEN_NEW_SESSION_ACTION, exact: true }).click();
+    await expect(page.getByRole("tab", { name: DEN_VIEW_LABEL.den, exact: true })).toBeVisible();
+    await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toBeVisible();
+    expect(await fadesIn()).toBe(false);
   });
 
   test("under reduced motion it holds the sealed still, and the hatch goes straight to the husk", async ({ mount, page }) => {
