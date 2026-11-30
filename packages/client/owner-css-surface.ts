@@ -1237,6 +1237,7 @@ export const OWNER_CSS_TOKEN_VARS = [
   "--motion-base",
   "--motion-breathe",
   "--motion-fast",
+  "--motion-glide",
   "--motion-layout",
   "--motion-precip",
   "--motion-shimmer",

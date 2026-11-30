@@ -11,7 +11,7 @@ import type { DenCare } from "./use-den-care.ts";
 import { useDenCare } from "./use-den-care.ts";
 
 /** The quirk step the pet plays now, or `null` while it rests; `active` is whether it may quirk at all. */
-export function useDenQuirks(tier: BuddyBondTier, active: boolean): DenQuirkStep | null {
+function useDenQuirks(tier: BuddyBondTier, active: boolean): DenQuirkStep | null {
   const quirks = denQuirksAt(tier);
   const [turn, setTurn] = useState(0);
   const [step, setStep] = useState<number | null>(null);

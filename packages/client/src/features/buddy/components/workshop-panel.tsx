@@ -38,7 +38,6 @@ import {
   WORKSHOP_BUDGET_NOTE,
   WORKSHOP_BUDGET_TOKENS_LABEL,
   WORKSHOP_BUILDING_LINE,
-  WORKSHOP_CAPPED_LINE,
   WORKSHOP_CONTINUE_NAME,
   WORKSHOP_FILE_COLUMN,
   WORKSHOP_FILES_EMPTY,
@@ -63,7 +62,7 @@ import {
   WORKSHOP_TEST_WORKERS_LABEL,
   WORKSHOP_UNREACHABLE_LINE,
   workshopBuildSpendLine,
-  workshopLimitEstimateLine,
+  workshopCappedStatus,
   workshopMoneyLine,
   workshopRunLimitsLine,
   workshopTokensReadout,
@@ -366,7 +365,7 @@ function WorkshopBudget({
         <WorkspaceSpend workspace={workspace} />
         {state === "capped" ? (
           <Text voice="gloss" tone="warning" role="status">
-            {limitEstimate === null ? WORKSHOP_CAPPED_LINE : `${WORKSHOP_CAPPED_LINE} ${workshopLimitEstimateLine(limitEstimate)}`}
+            {workshopCappedStatus(limitEstimate)}
           </Text>
         ) : null}
         <LimitEditor

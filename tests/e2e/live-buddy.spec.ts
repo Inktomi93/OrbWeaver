@@ -28,6 +28,7 @@ import {
   DEN_NEW_SESSION_ACTION,
   DEN_PROMPT_NAME,
   DEN_RAIL_NAMES,
+  DEN_RAIL_STATE_PREFIX,
   DEN_SEND_NAME,
   DEN_VIEW_LABEL,
   denReviewProposalName,
@@ -35,9 +36,9 @@ import {
   HATCH_PROMPT_HATCH,
   HATCH_SOUL_LABEL,
   WORKSHOP_BUDGET_HEADING,
-  WORKSHOP_CAPPED_LINE,
   WORKSHOP_LIMIT_SAVE,
   WORKSHOP_LIMIT_TOKENS_NAME,
+  workshopCappedStatus,
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import { rowCopy } from "#client/features/notifications/lib/notification-row-copy.ts";
 import { ANSWER_BUDDY_QUESTION_NAME, NOTIFICATIONS_BELL_NAME } from "#client/features/notifications/lib/notifications-copy.ts";
@@ -90,12 +91,8 @@ const FAILING_CHECK_PROMPT = [
 // already a snapshot, so the steps end on `build`; a `git commit` there would only answer "nothing to commit".
 const PLUGIN_PROMPT = `Build a tiny plugin with the id ${BUDDY_SCRATCH_PREFIX}plugin that logs "ready" when it activates and asks for no capabilities. Read /skills/getting-started.md and /skills/manifest.md, write ${PLUGIN_MANIFEST_ENTRY} and main.ts in /work, run the check command until it passes, then run the build command. Then tell me it is ready.`;
 
-const DEN_RAIL_NAME = new RegExp(
-  `^(?:${Object.values(DEN_RAIL_NAMES)
-    .map((name) => RegExp.escape(name))
-    .join("|")})$`,
-  "u",
-);
+// The rail entry in any state: the bare label, or the label and a state (what it is doing, or the count waiting).
+const DEN_RAIL_NAME = new RegExp(`^(?:${RegExp.escape(DEN_RAIL_NAMES.idle)}|${RegExp.escape(DEN_RAIL_STATE_PREFIX)}.+)$`, "u");
 const BELL_NAME = new RegExp(`^${RegExp.escape(NOTIFICATIONS_BELL_NAME)}`, "u");
 
 /** The words the inbox row and the toast of a buddy notice about `sessionId` print, from the production mapper. */
@@ -207,7 +204,9 @@ test("a build that spends its limit stops, the Den says so, and raising the limi
   const den = await openDen(page);
   await den.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true }).click();
   await expect(den.getByText(BUILD_STATE_WORDS.capped, { exact: true })).toBeVisible({ timeout: WAIT_SURFACE_MS });
-  const cappedLine = den.getByText(WORKSHOP_CAPPED_LINE, { exact: true });
+  // The status says the stop and, when the build weighed one, the estimate, exactly as the Workshop composes it.
+  const stoppedEstimate = (await latestBuddyBuild(session.id))?.result?.limitEstimate ?? null;
+  const cappedLine = den.getByText(workshopCappedStatus(stoppedEstimate), { exact: true });
   await expect(cappedLine).toBeVisible();
 
   // The number field's input is a text box (it takes a formatted number, so it is no spinbutton); the form is named.
@@ -229,10 +228,8 @@ test("a build that spends its limit stops, the Den says so, and raising the limi
   await expect(cappedLine).toHaveCount(0);
 });
 
-// EXPECTED RED until the Den prints the checks a build ran (work item 4339): a build that ends `failed-checks` has an
-// empty reply, so the console shows nothing of the checker's output. `test.fail` is called after the host proves the
-// build ended on a failed check, so a model that never fails one still fails this case for the right reason, and the case
-// turns into a failure to remove the marker when the Den starts printing the output.
+// A build that ends `failed-checks` has an empty reply, so the console closes on the checker's own output. The case
+// proves the host ended the build on a failed check first, so a model that never fails one fails it for the right reason.
 test("a build that ends on failed checks shows the checker's output in the Den", { tag: "@live" }, async ({ page }) => {
   test.setTimeout(CASE_BUDDY_BUILD_MS);
   await using _rig = await buddyRig({ hatch: true, grants: BUILD_GRANTS });
@@ -244,7 +241,6 @@ test("a build that ends on failed checks shows the checker's output in the Den",
     .toBe("failed-checks");
   const output = (await latestBuddyBuild(session.id))?.result?.failedCheck?.output;
   expect(output).toBeTruthy();
-  test.fail(true, "The Den prints no check output yet (work item 4339)");
 
   const den = await openDen(page);
   await expect(den.getByRole("log", { name: DEN_LOG_NAME, exact: true })).toContainText(output ?? "", { timeout: WAIT_SURFACE_MS });
