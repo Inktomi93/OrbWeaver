@@ -121,14 +121,20 @@ test("a sandboxed sender cannot open the booted app's inspector by SIGUSR1 or _d
   expect({ app: sentToApp, control: sentToControl }).toEqual(SENDS_ANSWERED[process.platform === "win32" ? "windows" : "posix"]);
 });
 
-const LAUNCH_OUTCOMES = ["boots", "the entry refuses", "Node refuses"] as const;
+const LAUNCH_OUTCOMES = ["boots", "the entry refuses", "the env parse refuses", "Node refuses"] as const;
 type LaunchOutcome = (typeof LAUNCH_OUTCOMES)[number];
 
 interface Launch {
   readonly execArgv: readonly string[];
   readonly nodeOptions: string;
+  /** Whether the env holds a value the parse refuses, which the lifecycle graph meets as it loads. */
+  readonly refusedEnv?: true;
   readonly outcome: LaunchOutcome;
 }
+
+// A boolean knob takes exactly lowercase `true` or `false`, so the parse refuses this spelling by name.
+const REFUSED_ENV_KEY = "CORPUS_AUTOINDEX";
+const REFUSED_ENV_VALUE = "TRUE";
 
 // The guard reads the options Node took effect with, from both sources: the flag counts wherever Node reads it, and
 // only there. `tests/server/entry/node-flags.test.ts` holds the rest of Node's parsing rules.
@@ -138,6 +144,10 @@ const LAUNCHES: Readonly<Record<string, Launch>> = {
   "the flag in neither": { execArgv: [], nodeOptions: "", outcome: "the entry refuses" },
   "the flag inside another option's quoted value": { execArgv: [], nodeOptions: `--title "x ${DISABLE_SIGUSR1}"`, outcome: "the entry refuses" },
   "the flag negated after it": { execArgv: ["--no-disable-sigusr1"], nodeOptions: DISABLE_SIGUSR1, outcome: "the entry refuses" },
+  // The guard runs before the lifecycle graph loads, so a launch without the flag is refused for the flag even when the
+  // env would refuse too; with the flag, the same env reaches the parse and is refused there.
+  "the flag in neither, beside an env the parse refuses": { execArgv: [], nodeOptions: "", refusedEnv: true, outcome: "the entry refuses" },
+  "the flag in execArgv, beside an env the parse refuses": { execArgv: [DISABLE_SIGUSR1], nodeOptions: "", refusedEnv: true, outcome: "the env parse refuses" },
   // Node itself refuses an option it does not know, so no app process runs.
   "a longer name with the flag as its prefix": { execArgv: [], nodeOptions: `${DISABLE_SIGUSR1}0`, outcome: "Node refuses" },
 };
@@ -145,19 +155,24 @@ const LAUNCHES: Readonly<Record<string, Launch>> = {
 const EXPECTED_EXIT: Readonly<Record<LaunchOutcome, number | null>> = {
   boots: null,
   "the entry refuses": EXIT_BOOT_FAILURE,
+  "the env parse refuses": EXIT_BOOT_FAILURE,
   "Node refuses": NODE_INVALID_ARGUMENT_EXIT,
 };
 
 test.for(Object.entries(LAUNCHES))("the entry under %s", { tags: "slow" }, async ([, launch], { importStagingDir }) => {
-  const env = entryEnv(importStagingDir, await freeLoopbackPort(), await freeLoopbackPort(), launch.nodeOptions);
+  const env = {
+    ...entryEnv(importStagingDir, await freeLoopbackPort(), await freeLoopbackPort(), launch.nodeOptions),
+    ...(launch.refusedEnv === true ? { [REFUSED_ENV_KEY]: REFUSED_ENV_VALUE } : {}),
+  };
   const { child, output } = spawnEntry(launch.execArgv, env);
   const closed = once(child, "close");
   try {
     await expect.poll(() => child.exitCode !== null || output().includes(LISTENING), { timeout: BOOT_TIMEOUT_MS }).toBe(true);
     expect(child.exitCode).toBe(EXPECTED_EXIT[launch.outcome]);
     expect(output().includes(LISTENING)).toBe(launch.outcome === "boots");
-    // The refusal names the flag it misses.
+    // The refusal names the flag it misses, or the env key the parse refused.
     expect(output().includes(nodeFlagsRefusal([DISABLE_SIGUSR1]))).toBe(launch.outcome === "the entry refuses");
+    expect(output().includes(REFUSED_ENV_KEY)).toBe(launch.outcome === "the env parse refuses");
   } finally {
     child.kill("SIGKILL");
     await closed;

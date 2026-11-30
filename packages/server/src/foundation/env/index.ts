@@ -110,10 +110,6 @@ function loadEnvFileWithOverride(override: boolean): void {
   }
 }
 
-/** The `NODE_OPTIONS` this process started under, read before the `.env` load below can replace it in `process.env`.
- *  Node applied this value at startup; a later one changes nothing, so the entry's flag guard reads this. */
-export const LAUNCH_NODE_OPTIONS: string | undefined = process.env["NODE_OPTIONS"];
-
 // Load a local .env before parsing. override:true so a checked-in dev .env wins over a stale shell
 // export. Two escape hatches (VITEST, ORB_ENV_NO_OVERRIDE=1) keep the override from fighting a one-off
 // invocation that wants its own shell vars honored.

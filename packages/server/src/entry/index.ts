@@ -3,10 +3,22 @@
 // so the orchestrator restarts the box — never leave a half-booted process pretending to be alive.
 
 import process from "node:process";
+import { launchNodeOptions } from "#foundation/env/launch";
 import { EnvRefusedError } from "#foundation/env/refusal";
 import { missingServerNodeFlags, nodeFlagsRefusal } from "./node-flags.ts";
 
 const EXIT_BOOT_FAILURE = 1;
+
+// Security: a process started without these flags hands its inspector to any process running as its user
+// (node-flags.ts says how), so the entry refuses before the lifecycle graph loads, and so before boot starts the plugin
+// broker or any other child. Every launcher passes them; this catches a hand-written start, an operator's own container
+// `command:` and a launcher that drifted. The flags count from either place Node reads them: the command line or the
+// NODE_OPTIONS it started with, which nothing has loaded `.env` over yet.
+const missingFlags = missingServerNodeFlags(process.execArgv, launchNodeOptions());
+if (missingFlags.length > 0) {
+  process.stderr.write(`${nodeFlagsRefusal(missingFlags)}\n`);
+  process.exit(EXIT_BOOT_FAILURE);
+}
 
 // The lifecycle graph parses the environment as it loads, so a refused key surfaces as this import's rejection. It
 // prints as the named refusal alone; any other load failure keeps its stack.
@@ -19,17 +31,7 @@ const { createLifecycle } = await import("./lifecycle.ts").catch((err: unknown) 
 });
 const { HANGUP_DRAIN_MS } = await import("#infra/network");
 const { getLog } = await import("#foundation/observability");
-const { LAUNCH_NODE_OPTIONS, scrubAppSecretsFromProcessEnv } = await import("#foundation/env");
-
-// Security: a process started without these flags hands its inspector to any process running as its user
-// (node-flags.ts says how), so the entry refuses before boot starts the plugin broker or any other child. Every
-// launcher passes them; this catches a hand-written start, an operator's own container `command:` and a launcher that
-// drifted. The flags count from either place Node reads them: the command line or the NODE_OPTIONS it started with.
-const missingFlags = missingServerNodeFlags(process.execArgv, LAUNCH_NODE_OPTIONS);
-if (missingFlags.length > 0) {
-  process.stderr.write(`${nodeFlagsRefusal(missingFlags)}\n`);
-  process.exit(EXIT_BOOT_FAILURE);
-}
+const { scrubAppSecretsFromProcessEnv } = await import("#foundation/env");
 
 // The parse above holds every secret in the frozen `env`. Removing them from `process.env` keeps them out of every
 // child the server starts without an explicit env: cloudflared, tar, git, and any spawn added later.
