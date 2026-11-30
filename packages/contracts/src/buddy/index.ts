@@ -816,6 +816,8 @@ const limitStopSchema = z.strictObject({
 /** The companion as the pane shows it, worked out from the stored state when it is read. */
 export interface BuddyCompanionView {
   readonly name: string | null;
+  /** The personality line the buddy speaks by, already cleaned when it was written: its soul's, or its temperament's canned one. */
+  readonly personality: string;
   readonly temperament: BuddyTemperament;
   /** The pet the hatch picked. A made-your-own sheet whose asset is gone shows the default pet. */
   readonly pet: BuddyPet;
@@ -843,6 +845,7 @@ const statsSchema = z.strictObject({
 
 export const buddyCompanionViewSchema = z.strictObject({
   name: z.string().nullable(),
+  personality: z.string(),
   temperament: z.enum(BUDDY_TEMPERAMENTS),
   pet: buddyPetSchema,
   mood: z.enum(BUDDY_MOODS),

@@ -14,7 +14,7 @@ import type {
   BuddySettingsSection,
 } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
-import type { CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { AgentAction, CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { GeneratePicture } from "@orb/contracts/imagery";
 import type {
   AgentConnectionCatalog,
@@ -298,6 +298,9 @@ export interface BuddyService {
   /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
   readonly setGrants: (params: SetBuddyGrantsParams) => Promise<void>;
+  /** The actions the caller has approved for their buddy, in `AGENT_ACTIONS` order.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
+  readonly grants: (params: ListBuddySessionsParams) => Promise<readonly AgentAction[]>;
   /** Run one bash script in the workbench for the caller's buddy. Each host command it reaches asks `canAgent` over a
    *  standing read fresh at that moment, so a switch turned off mid-run refuses the next command.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` or `notHatched` before any Worker starts. */

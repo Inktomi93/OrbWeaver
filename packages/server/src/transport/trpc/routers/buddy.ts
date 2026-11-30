@@ -252,6 +252,7 @@ export const buddyRouter = t.router({
     .input(z.strictObject({ actions: z.array(agentActionSchema).readonly() }))
     .output(z.void())
     .mutation(({ ctx, input }) => ctx.services.buddy.setGrants({ principal: ctx.auth, actions: input.actions })),
+  grants: authedProcedure.output(z.array(agentActionSchema).readonly()).query(({ ctx }) => ctx.services.buddy.grants({ principal: ctx.auth })),
   delete: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.delete({ principal: ctx.auth })),
   startSession: authedProcedure
     .input(z.strictObject({ name: sessionNameSchema }))
