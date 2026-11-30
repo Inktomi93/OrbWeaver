@@ -12,7 +12,7 @@ plan: buddy
 
 ## What
 
-Add a toy interaction that gives bond, a favourite food that draws a bigger reaction with no penalty for other foods, a one-tap mute or hide that persists, and no speech bubbles while a model is streaming.
+Add a toy interaction that gives bond, a favourite food that draws a bigger reaction with no penalty for other foods, a one-tap mute or hide that persists, and no speech bubbles while a model is streaming. Feeding plays the pack's Eat animation, the favourite food plays Eat then Happy, and the toy plays Run then Happy. A pet sheet without those rows falls back the way `sleeping` already does on a made-your-own sheet.
 
 ## Why
 
