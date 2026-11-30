@@ -3,7 +3,7 @@
 
 import { testId } from "@orb/client/lib";
 import { watchToastMounts } from "@orb/testkit/browser/spec";
-import { routeOrbSocket, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { RunDependencyStory } from "./_run-dependency-stories.tsx";
@@ -18,7 +18,7 @@ test("a refused Run job keeps the typed run time in the open dialog and says the
   const caller = await root.internalCallerFor(root.ownerId);
   await routeTrpc(page, {
     ...serveCorpusProcedures(caller, [
-      "sessions.me",
+      ...SETTINGS_VIEWER_PROCEDURES,
       "workloads.list",
       "workloads.estimateModelCalls",
       "workloads.listSchedules",

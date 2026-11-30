@@ -2,7 +2,7 @@
 
 import { testId } from "@orb/client/lib";
 import { fontSizeAgainstStep } from "@orb/testkit/browser/spec";
-import { ALERTS_REGION_NAME, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { ALERTS_REGION_NAME, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { TOKENS } from "@orb/ui/tokens";
@@ -18,7 +18,7 @@ test("a refused schedule create is said in the open dialog, and the submit adds 
   const caller = await root.internalCallerFor(root.ownerId);
   await routeTrpc(page, {
     ...serveCorpusProcedures(caller, [
-      "sessions.me",
+      ...SETTINGS_VIEWER_PROCEDURES,
       "workloads.listSchedules",
       "workloads.estimateModelCalls",
       "admin.listUsers",
@@ -51,7 +51,7 @@ test("a refused schedule create behind the paid-run confirm is said by the confi
   const caller = await root.internalCallerFor(root.ownerId);
   await routeTrpc(page, {
     ...serveCorpusProcedures(caller, [
-      "sessions.me",
+      ...SETTINGS_VIEWER_PROCEDURES,
       "workloads.listSchedules",
       "workloads.estimateModelCalls",
       "admin.listUsers",

@@ -14,6 +14,7 @@ import type { AppearanceSettings } from "../settings/appearance.ts";
 import type { PortableSchemaKind } from "./envelope.ts";
 
 export {
+  BUDDY_SCHEMA_KIND,
   CHAT_BUNDLE_SCHEMA_KIND,
   DATABANK_SCHEMA_KIND,
   GALLERY_SCHEMA_KIND,
@@ -56,6 +57,9 @@ export const PORTABLE_KINDS = [
   // The owner's spend ledger: money already paid for calls that leave no canon row of their own. One file per owner;
   // a restore adds only the entries the box does not already hold, so a re-upload never doubles spend.
   "spend",
+  // The owner's buddy (D362): its grants and settings in the main database and its sessions in the buddy database. It
+  // restores into the account that made it and no other, so the file names that account and the restore checks it.
+  "buddy",
 ] as const;
 
 /** A portable entity kind — the routing key that ties a bundle subdirectory to its owning descriptor. */
@@ -77,6 +81,7 @@ export const PORTABLE_DIRECTORIES = {
   assets: "assets/",
   imagery: "imagery/",
   spend: "spend/",
+  buddy: "buddy/",
 } as const satisfies Readonly<Record<PortableKind, string>>;
 
 /** Fixed dependency order the core imports a full bundle in — personas/world-info/tags land before
@@ -102,6 +107,8 @@ export const PORTABLE_IMPORT_ORDER = [
   "preset",
   "theme",
   "chat",
+  // The buddy references nothing a bundle carries: its plugins are installed code, which a backup never holds.
+  "buddy",
   "imagery",
   // spend references nothing, so it lands last.
   "spend",
@@ -109,7 +116,7 @@ export const PORTABLE_IMPORT_ORDER = [
 
 /** The kinds only a whole-library export carries: the owner's own records, not any one item's, so a partial pick
  *  never names them and the export door refuses one that does. */
-export const WHOLE_LIBRARY_ONLY_KINDS = ["spend"] as const satisfies readonly PortableKind[];
+export const WHOLE_LIBRARY_ONLY_KINDS = ["spend", "buddy"] as const satisfies readonly PortableKind[];
 
 /** A text download returned by a single-entity export; its contents retain the entity's own codec. */
 export const portableTextFileSchema = z.strictObject({ filename: z.string(), fileText: z.string() });

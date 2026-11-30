@@ -37,6 +37,8 @@ export const WORKLOAD_KINDS = [
   // The refinery's library score sweep — one score pass per card, stamped into `characters.refinery.score`
   // with no session (the sweep IS the no-session stamping path).
   "refine-score-sweep",
+  // A buddy build: its loop works one session to its end or a cap; door-started by `buddy.build`, never the generic wire.
+  "buddy-build",
 ] as const;
 
 export type WorkloadKind = (typeof WORKLOAD_KINDS)[number];
@@ -49,8 +51,10 @@ export const ROUTE_STARTED_WORKLOAD_KIND = "import-bundle" satisfies WorkloadKin
 /** The kind that reads the operator's tree when no upload stands behind it, which only the box owner may do (D340). */
 export const OPERATOR_TREE_WORKLOAD_KIND = "import-st" satisfies WorkloadKind;
 
+/** The kind the buddy's own door starts: its params name the caller's session, which the buddy domain checks there. */
+export const BUDDY_BUILD_WORKLOAD_KIND = "buddy-build" satisfies WorkloadKind;
 /** The kinds a client may name at all. */
-export type WireWorkloadKind = Exclude<WorkloadKind, typeof ROUTE_STARTED_WORKLOAD_KIND>;
+export type WireWorkloadKind = Exclude<WorkloadKind, typeof ROUTE_STARTED_WORKLOAD_KIND | typeof BUDDY_BUILD_WORKLOAD_KIND>;
 
 /** A row that may still run, of any kind, with its params as stored: a row this build cannot parse still names what it holds. */
 export interface ActiveWorkloadRow {
@@ -124,6 +128,7 @@ export const WORKLOAD_KIND_MODES = {
   "databank-reindex": { singular: true, bulk: true, bulkRequiresTarget: false, stub: false },
   // A SWEEP-kind over existing rows (each card carries its own owner FK), so bulk designates no target.
   "refine-score-sweep": { singular: true, bulk: true, bulkRequiresTarget: false, stub: false },
+  "buddy-build": { singular: true, bulk: false, bulkRequiresTarget: false, stub: false },
 } as const satisfies Record<WorkloadKind, WorkloadModePolicy>;
 
 /** How often a `workload_schedule` auto-enqueues its workload — a NAMED interval preset (no cron string)

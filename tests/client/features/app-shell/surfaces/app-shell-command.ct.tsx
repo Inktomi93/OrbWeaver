@@ -3,7 +3,7 @@
 
 import { YOU_TAB_LABEL } from "@orb/client/lib";
 import { dispatchCommandKey } from "@orb/testkit/browser/spec";
-import { createShellAmbientReads, routeTrpc, SECTION_LABELS, serveCorpusProcedures } from "@orb/testkit/ct";
+import { createShellAmbientReads, routeTrpc, SECTION_LABELS, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { TOKENS } from "@orb/ui/tokens";
@@ -19,7 +19,7 @@ const PALETTE = { name: COMMAND_MODAL_TITLE, exact: true } as const;
 
 // The palette's recents, the New chat picker, the You sheet and the Plugin pages section read past Home's captures.
 const SERVED = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "chat.listChats",
   "character.list",
   "rosterPreset.list",

@@ -2,7 +2,7 @@
 // @subject packages/client/src/features/workloads/components/run-workload-dialog.tsx
 
 import { testId } from "@orb/client/lib";
-import { routeOrbSocket, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { WORKLOAD_KIND_LABELS } from "#client/features/workloads/lib/workloads-model.ts";
@@ -24,7 +24,7 @@ test("a bulk import start carries the user picked as its target, and not another
   await routeTrpc(
     page,
     serveCorpusProcedures(caller, [
-      "sessions.me",
+      ...SETTINGS_VIEWER_PROCEDURES,
       "workloads.list",
       "workloads.start",
       "workloads.estimateModelCalls",

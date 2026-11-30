@@ -6,6 +6,7 @@ import { ASSET_KINDS } from "@orb/contracts/assets";
 import type { IndexSource, WireWorkloadKind, WorkloadKind, WorkloadLane, WorkloadProgress, WorkloadStatus } from "@orb/contracts/workloads";
 import {
   ACTIVE_WORKLOAD_STATUSES,
+  BUDDY_BUILD_WORKLOAD_KIND,
   INDEX_SOURCES,
   OPERATOR_TREE_WORKLOAD_KIND,
   ROUTE_STARTED_WORKLOAD_KIND,
@@ -28,9 +29,9 @@ export type WorkloadProgressView = Readonly<{ pct: NonNullable<WorkloadProgress[
 
 /** The kinds the run dialog offers: singular-capable + built (not a stub). Every `singular: true` mode is
  *  already `stub: false` by construction, so the filter only needs `.singular`. A route-started kind is singular and
- *  built, but its route mints its params, so it is never a user run. */
+ *  built, but its route mints its params, so it is never a user run; a buddy build starts only from the buddy pane. */
 export const RUNNABLE_WORKLOAD_KINDS: readonly WireWorkloadKind[] = WORKLOAD_KINDS.filter(
-  (kind): kind is WireWorkloadKind => WORKLOAD_KIND_MODES[kind].singular && kind !== ROUTE_STARTED_WORKLOAD_KIND,
+  (kind): kind is WireWorkloadKind => WORKLOAD_KIND_MODES[kind].singular && kind !== ROUTE_STARTED_WORKLOAD_KIND && kind !== BUDDY_BUILD_WORKLOAD_KIND,
 );
 
 // Owner-only maintenance kinds: built, bulk-capable, not singular (a deployment-wide sweep, no per-user target).
@@ -68,6 +69,7 @@ export const WORKLOAD_KIND_LABELS: Record<WorkloadKind, string> = {
   "databank-ingest": "Databank ingest",
   "databank-reindex": "Databank reindex",
   "refine-score-sweep": "Score the library (Refinery)",
+  "buddy-build": "Buddy build",
 };
 
 const RUNNABLE_KIND_OPTIONS: SelectItems = WORKLOAD_KINDS.filter((kind) => RUNNABLE_WORKLOAD_KINDS.includes(kind)).map((kind) => ({
@@ -145,6 +147,7 @@ export const WORKLOAD_STATUS_VOCABULARY: StatusVocabulary<WorkloadChipStatus> = 
 export const WORKLOAD_LANE_LABELS: Record<WorkloadLane, { readonly name: string; readonly purpose: string }> = {
   interactive: { name: "Interactive", purpose: "Jobs you're waiting on" },
   sweep: { name: "Sweeps", purpose: "Bulk maintenance" },
+  agent: { name: "Buddy", purpose: "Your buddy's builds" },
 };
 
 /** Split rows into their execution lanes, in tuple order, dropping lanes with no rows. A SINGLE non-empty
@@ -256,6 +259,7 @@ export const WORKLOAD_PARAM_SHAPE_BY_KIND: Record<WorkloadKind, (typeof WORKLOAD
   // Its own shape, not `force`: the switch is FILL-vs-REFRESH over scores, and `force`'s copy speaks about
   // re-embedding vectors — a control whose words describe a different subsystem is a lying control.
   "refine-score-sweep": "rescore",
+  "buddy-build": "managed",
 };
 
 /** Narrow a form-string kind to a runnable (singular-capable) contract kind. */

@@ -317,6 +317,17 @@ function parseBundleWith(bundle: Uint8Array, manifestSchema: typeof pluginManife
   return uiJs === undefined ? { manifest: parsed.data, mainJs, uiAssets } : { manifest: parsed.data, mainJs, uiJs, uiAssets };
 }
 
+/** A stored bundle's admitted entries by zip path, byte for byte, through the same hardened unzip `parseBundle` runs. */
+export function bundleEntries(bundle: Uint8Array): ReadonlyMap<string, Uint8Array> {
+  const { manifestBytes, mainBytes, uiBytes, uiAssets } = unzipHardened(bundle);
+  return new Map([
+    [MANIFEST_ENTRY, manifestBytes],
+    [MAIN_ENTRY, mainBytes],
+    ...(uiBytes === undefined ? [] : [[UI_ENTRY, uiBytes] as const]),
+    ...uiAssets.map(({ path, bytes }) => [path, bytes] as const),
+  ]);
+}
+
 /** True when installing `candidate` over `installed` would ROLL BACK (owner-ruled) — the
  *  install/upgrade verb refuses it with `PluginDowngradeRefusedError`. Equal versions are a legal re-install. */
 export function isVersionDowngrade(candidate: string, installed: string): boolean {

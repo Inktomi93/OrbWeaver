@@ -4,7 +4,7 @@
 import type { UpdateCheck } from "@orb/kit/version-identity";
 import type { SettingsCompositionStory } from "@orb/testkit/browser";
 import { LAYOUT_SUBPIXEL_PX, PLATFORM_TEXT_SCALES, setPlatformTextSize, sidewaysReach } from "@orb/testkit/browser/spec";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 
@@ -25,7 +25,7 @@ for (const scale of PLATFORM_TEXT_SCALES) {
     await using _textSize = await setPlatformTextSize(page, scale);
     await using root = await createCorpusHarness();
     const caller = await root.internalCallerFor(root.ownerId);
-    await routeTrpc(page, { ...serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings"]), "settings.checkForUpdate": BEHIND });
+    await routeTrpc(page, { ...serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings"]), "settings.checkForUpdate": BEHIND });
     await mount<typeof SettingsCompositionStory>(STORY, { sectionId: "about-updates", width: PHONE.width });
     await page.getByRole("button", { name: /^check for updates$/iu }).click();
     await expect(page.getByText("Update available", { exact: true })).toBeVisible();

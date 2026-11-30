@@ -10,6 +10,7 @@ import type {
   PluginInvokeArgs,
   PluginLogLevel,
   PluginLogView,
+  PluginOwnerBudgets,
   SnippetResult,
 } from "@orb/contracts/plugin";
 import type { IdSource, UserId } from "@orb/kit/ids";
@@ -103,6 +104,9 @@ export interface CreateLogicalInstanceInputIn extends CreateInstanceInputIn {
   readonly reloadMainJs?: () => Promise<string>;
   /** The installer, whose share of the broker's Workers this plugin's runtime draws on. */
   readonly owner: UserId;
+  /** Every host call the instance makes, at activation and on each invoke, holds its grants for reads only, as a
+   *  display call does; a buddy's dev run is the one caller. */
+  readonly readsOnly?: true;
 }
 
 /** The process host owns physical runtimes while consumers retain only the invocation operations. */
@@ -131,6 +135,9 @@ export interface ProcessPluginHost extends AsyncDisposable {
     /** The member running it, whose share of the broker's Workers the snippet draws on. */
     readonly owner: UserId;
   }) => Promise<SnippetResult>;
+  /** Run one guest script under the snippet's admission and limits with no grants, no chat and no host bridge, so it
+   *  reaches no host operation and no network. `owner` is the human whose share of the broker's Workers it draws on. */
+  readonly runScript: (input: { readonly code: string; readonly owner: UserId }) => Promise<SnippetResult>;
   readonly readLog: (instance: PluginInstance) => readonly PluginLogView[];
   /** Write a line the instance's own failure caused to the server log, on the window its guest log lines draw on. */
   readonly logFailure: (instance: PluginInstance, line: PluginFailureLine) => void;
@@ -138,6 +145,9 @@ export interface ProcessPluginHost extends AsyncDisposable {
    *  or the parent's backstop. A cancel never makes this true, so the crash policy strikes it even when its caller
    *  had already given up (D347). */
   readonly isInvocationEnded: (error: unknown) => boolean;
+  /** What `owner`'s plugin runs hold at the broker now against their limits (D349). A read: it changes nothing, and it
+   *  answers for the one owner it names. */
+  readonly ownerBudgets: (owner: UserId) => PluginOwnerBudgets;
   readonly dispose: (instance: PluginInstance) => void;
 }
 
