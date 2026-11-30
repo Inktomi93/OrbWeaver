@@ -10,6 +10,7 @@ import type { SchemaTableName } from "@orb/db/wiring";
 import type { Clock } from "@orb/kit/time";
 import type { AssetsAssemblyContext } from "#domain/assets";
 import { createExportAssets, createExportGallery, createImportAsset, createImportAvatarStore, createImportGallery } from "#domain/assets";
+import type { BuddyPortabilityService } from "#domain/buddy";
 import type { ImportCharacterPort } from "#domain/character";
 import { createCharacterImportOps } from "#domain/character";
 import type { DatabankPortabilityAssemblyContext } from "#domain/databank";
@@ -43,6 +44,7 @@ export interface PortabilityDeps {
   readonly assetsCtx: AssetsAssemblyContext;
   readonly imagery: ImageryPortabilityService;
   readonly spend: SpendLedgerPortabilityService;
+  readonly buddy: BuddyPortabilityService;
   readonly databankCtx: DatabankPortabilityAssemblyContext;
   readonly persona: Pick<PersonaService, "export" | "import" | "list">;
   readonly exportService: Pick<ExportService, "exportCharacter" | "exportChatBundle" | "listHostChats">;
@@ -172,6 +174,7 @@ export function buildPortabilityRegistry(deps: PortabilityDeps): PortabilityRegi
     { kind: "chat", dir: PORTABLE_DIRECTORIES.chat, exportAll: exports.chat, importFile: imports.chat },
     { kind: "imagery", dir: PORTABLE_DIRECTORIES.imagery, exportAll: deps.imagery.exportAll, importFile: deps.imagery.importFile },
     { kind: "spend", dir: PORTABLE_DIRECTORIES.spend, exportAll: deps.spend.exportAll, importFile: deps.spend.importFile },
+    { kind: "buddy", dir: PORTABLE_DIRECTORIES.buddy, exportAll: deps.buddy.exportAll, importFile: deps.buddy.importFile },
   ];
 }
 
@@ -191,6 +194,7 @@ export const PORTABLE_CANON_TABLES = {
   assets: ["assets"],
   imagery: ["imageryGenerations", "imageryImportCalls"],
   spend: ["spendLedger"],
+  buddy: ["agentGrants", "buddySettings"],
 } as const satisfies Record<PortableKind, readonly SchemaTableName[]>;
 
 /** Explicit omissions retain their portability reason and end condition. */
@@ -391,6 +395,13 @@ export const LIFECYCLE_DOORS = {
   spend: {
     singleExport: { ruled: "Spend history is owner-wide money already paid; it travels whole with the backup bundle, never per item." },
     singleImport: { ruled: "A restore adds only the entries this box lacks, through the same bundle." },
+    chrome: "backup-pane",
+  },
+  buddy: {
+    singleExport: {
+      ruled: "D362 — the buddy is private to its user and never shared or exported as an item; it travels only in the account's own whole backup.",
+    },
+    singleImport: { ruled: "D362 — a buddy restores into the account that made it and no other, through the same bundle." },
     chrome: "backup-pane",
   },
 } as const satisfies Record<PortableKind, LifecycleDoors>;

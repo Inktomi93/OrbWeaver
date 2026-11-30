@@ -115,6 +115,12 @@ export const tabsVariants = tv({
     // A cell in a rail that does not hold the current view steps its resting ink quieter; the active rail keeps the base.
     // The step is element opacity, so it stands down wherever the cell paints more than ink: a hovered, focused or active cell.
     quiet: { true: { tab: "not-hover:not-focus-visible:not-data-active:opacity-quiet" }, false: {} },
+    // A pixel tab's frame (styles/primitives.css, `[data-pixel-shape="tab"]`) is its border and fill, so the strip's
+    // own underline, tint and height give way; the frame's slice is its inset.
+    skin: {
+      plain: {},
+      pixel: { tab: "rounded-none border-0 bg-transparent p-0 block-auto data-active:border-0 data-active:bg-transparent" },
+    },
     // The column takes its parent's whole block extent, and the list its whole box: a rail that fills the pane it is docked in.
     fill: { true: { root: "block-full", list: "block-full inline-full" }, false: {} },
     // A column with no seam of its own: each slot pays its own padding.
@@ -131,7 +137,7 @@ export const tabsVariants = tv({
       sidebar: { panel: GROUND.sidebar },
     },
   },
-  defaultVariants: { layout: "inline" },
+  defaultVariants: { layout: "inline", skin: "plain" },
 });
 
 /** The D336 tone the active cell and the top rule paint. */
@@ -153,7 +159,7 @@ export const tabsListBoxVariants = tv({
       fit: `${CAP.fit} data-[orientation=horizontal]:overflow-x-auto data-[orientation=horizontal]:py-tight`,
       free: "",
       cells: "grid auto-cols-[minmax(max-content,1fr)] grid-flow-col gap-tight overflow-x-auto",
-      strip: "flex-nowrap overflow-x-auto px-row",
+      strip: `${CAP.fit} flex-nowrap overflow-x-auto px-row`,
     },
   },
   defaultVariants: { track: "fit" },

@@ -41,12 +41,23 @@ function deliveryValueLabel(type: NotificationType, value: unknown): string {
   return stored === undefined ? `${NOTIFICATION_DELIVERY_LABELS[NOTIFICATION_DELIVERY_DEFAULTS[type]]} (app default)` : NOTIFICATION_DELIVERY_LABELS[stored];
 }
 
-/** One group of the pane's rows: a settings section with its own kinds, claim and nav. `multiHuman` marks the group whose
- *  kinds can only arrive where a second human can be seated: a single-human install never shows its section. */
+/** Who sees a group's section: everyone, a deployment that can seat a second human (the only place its kinds arrive), or
+ *  a viewer who hatched a buddy (D362: nothing of the buddy shows before the hatch). */
+const DELIVERY_GROUP_GATES = ["everyone", "multi-human", "buddy"] as const;
+export type DeliveryGroupGate = (typeof DELIVERY_GROUP_GATES)[number];
+
+const GROUP_GATES: Readonly<Record<NotificationDeliveryGroupId, DeliveryGroupGate>> = {
+  "shared-chats": "multi-human",
+  "plugins-and-automations": "everyone",
+  replies: "everyone",
+  buddy: "buddy",
+};
+
+/** One group of the pane's rows: a settings section with its own kinds, claim, nav and gate. */
 export interface DeliveryGroup {
   readonly id: NotificationDeliveryGroupId;
   readonly label: string;
-  readonly multiHuman: boolean;
+  readonly gate: DeliveryGroupGate;
   readonly kinds: readonly NotificationType[];
   /** The section's id in the config-section registry. */
   readonly sectionId: string;
@@ -64,7 +75,7 @@ export const DELIVERY_GROUPS: readonly DeliveryGroup[] = NOTIFICATION_DELIVERY_G
   return {
     id,
     label: subcategory.label,
-    multiHuman: id === "shared-chats",
+    gate: GROUP_GATES[id],
     kinds,
     sectionId,
     claimKeys: kinds.map(notificationDeliveryKey),

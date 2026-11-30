@@ -66,6 +66,11 @@ export async function restoreBindingIf(
     .where(and(actorWhere(args.actor), eq(connectionBindings.task, args.task), holdsFrom));
 }
 
+/** Delete one actor's binding row for a task; absent is a no-op. */
+export async function deleteBinding(db: Db, actor: BindingActorKey, task: RoutableTask): Promise<void> {
+  await db.delete(connectionBindings).where(and(actorWhere(actor), eq(connectionBindings.task, task)));
+}
+
 /** Upsert one actor's binding for a task — the per-arm partial unique is the conflict target, so an existing
  *  row is re-pointed in place (never a second row). Returns the row as written. */
 export async function upsertBinding(

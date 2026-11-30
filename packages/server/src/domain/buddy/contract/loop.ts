@@ -1,0 +1,145 @@
+// domain/buddy/contract/loop — the buddy loop's shapes (D366): the stored session record, the context it sends, and
+// the numbers its context size sets. The record is what happened; every trim, nudge and compaction cut applies only
+// to the copy one step sends.
+
+import type { ChatReasoningPart, ToolCallId } from "@orb/contracts/chat";
+import type { GlobalAction } from "@orb/contracts/identity";
+import type { CarryReasoning } from "@orb/contracts/preset";
+import type { SpendLedgerKind } from "@orb/contracts/stats";
+import type { ToolCallInput } from "@orb/inference";
+import type { HostCommand, WorkbenchCheckRun } from "@orb/workbench";
+import { HOST_COMMANDS } from "@orb/workbench";
+
+/** The host commands a transcript's tool entry may name as asked: the workbench's tuple, held here so only the buddy
+ *  domain and the compose root import the workbench (D363). */
+export const BUDDY_HOST_COMMANDS: typeof HOST_COMMANDS = HOST_COMMANDS;
+
+/** The buddy's structured ask (D363): the call ends its turn, and the host reads the ask from the call, never from prose. */
+export const BUDDY_ASK_TOOL = "ask_user";
+
+/** The tools the buddy is offered, in offer order (D363). The registry holds them on the agent partition. */
+export const BUDDY_TOOL_NAMES = ["bash", "write", "edit", BUDDY_ASK_TOOL] as const;
+export type BuddyToolName = (typeof BUDDY_TOOL_NAMES)[number];
+
+/** The chat tool that drafts an instance settings change. */
+export const BUDDY_INSTANCE_SETTINGS_TOOL = "draft_instance_settings";
+
+/** The chat tools a turn offers only when its human holds the global action. A turn for anyone else is never offered
+ *  the tool, so a call to it by name answers "unknown tool" from the registry and runs nothing. */
+export const BUDDY_ROLE_GATED_CHAT_TOOLS = { [BUDDY_INSTANCE_SETTINGS_TOOL]: "admin" } as const satisfies Readonly<Record<string, GlobalAction>>;
+
+/** One step's reported usage. `null` where the connection reported none; a budget never estimates it. */
+export interface BuddyStepUsage {
+  readonly tokensIn: number | null;
+  readonly tokensOut: number | null;
+  readonly costUsd: number | null;
+}
+
+/** One call as the step made it. */
+export interface BuddyToolCall {
+  readonly toolCallId: ToolCallId;
+  readonly name: string;
+  readonly arguments: string;
+  /** Opaque transport provenance a wire needs back on the next round: Gemini's thought signature. */
+  readonly thoughtSignature?: string | undefined;
+  /** Opaque transport provenance: the reasoning details OpenRouter hangs on a call, which it needs back unchanged. */
+  readonly openrouter?: ToolCallInput["openrouter"];
+}
+
+/** A call as the pane reads it: the opaque provenance stays on the server. */
+export type BuddyTranscriptCall = Pick<BuddyToolCall, "toolCallId" | "name" | "arguments">;
+
+/** The session record, in order. `seq` orders entries within one session. */
+export type BuddyLoopEntry =
+  | { readonly kind: "user"; readonly seq: number; readonly text: string }
+  | {
+      readonly kind: "assistant";
+      readonly seq: number;
+      readonly text: string;
+      readonly reasoning: readonly ChatReasoningPart[];
+      readonly calls: readonly BuddyToolCall[];
+      readonly usage: BuddyStepUsage;
+      /** The step after a compaction, offered no tools so it restates where it is before it acts. */
+      readonly restatement: boolean;
+    }
+  | {
+      readonly kind: "tool";
+      readonly seq: number;
+      readonly toolCallId: ToolCallId;
+      readonly name: string;
+      readonly arguments: string;
+      /** The text the model read. */
+      readonly result: string;
+      readonly isError: boolean;
+      /** The workspace text this call showed the model verbatim: what a later `edit` may name as old text. */
+      readonly seen: readonly string[];
+      /** The host commands a small-window run asked for that it had not loaded. */
+      readonly asked: readonly HostCommand[];
+      /** Each `check` the call's run made, as the workbench reports it: what the failed-rounds stop counts. */
+      readonly checks: readonly WorkbenchCheckRun[];
+    }
+  | {
+      readonly kind: "compaction";
+      readonly seq: number;
+      /** The model's summary. Context for the next steps only: the host never reads state out of it. */
+      readonly summary: string;
+      /** The open state the host wrote from its own rows when it compacted. */
+      readonly openState: string;
+      /** The last entry the summary covers; the sent copy starts after it. */
+      readonly throughSeq: number;
+      readonly manual: boolean;
+      /** The compaction turn's own reported usage: it is spend like any step. */
+      readonly usage: BuddyStepUsage;
+    };
+
+/** An entry as the pane reads it: a step's reasoning as its text, and no opaque wire provenance. */
+export type BuddyTranscriptEntry =
+  | Exclude<BuddyLoopEntry, { readonly kind: "assistant" }>
+  | (Omit<Extract<BuddyLoopEntry, { readonly kind: "assistant" }>, "reasoning" | "calls"> & {
+      readonly reasoning: string;
+      readonly calls: readonly BuddyTranscriptCall[];
+    });
+
+/** A stored entry before its sequence number is assigned. */
+type WithoutSeq<E> = E extends unknown ? Omit<E, "seq"> : never;
+export type BuddyLoopEntryWrite = WithoutSeq<BuddyLoopEntry>;
+
+/** Below this context size the loop runs small-window: the compact prompt and only the core commands. */
+export const SMALL_WINDOW_TOKENS = 16_384;
+/** The host commands a small-window run loads before the model asks for more. */
+export const SMALL_WINDOW_CORE_COMMANDS: readonly HostCommand[] = ["check", "git"];
+/** Trimming old bulk starts when the fill passes this share of the context size. */
+export const TRIM_START_SHARE = 0.5;
+/** Compaction runs when the fill passes this share of the context size. */
+export const COMPACT_AT_SHARE = 0.8;
+/** The share of the context size a step keeps free for the model's reply. */
+export const REPLY_RESERVE_SHARE = 0.15;
+/** Trimming never touches the newest steps, and it trims old steps in blocks of this many, so the sent history moves
+ *  only at a block boundary. */
+export const KEEP_RECENT_STEPS = 2;
+/** After this many consecutive steps of one `bash` call each, the next step's copy asks the model to batch. */
+export const BATCH_NUDGE_AFTER = 3;
+/** The reasoning rung a step asks the house carry policy for: the current tool chain's thinking rides back, because
+ *  Anthropic requires it inside a tool-use turn; an earlier send's does not. */
+export const BUDDY_CARRY = "tool-chain" satisfies CarryReasoning;
+/** The most model steps one build runs before it stops and reports. */
+export const LOOP_STEPS_MAX = 40;
+/** A build stops after this many check runs in a row fail, and shows the last one's output (D364). */
+export const BUDDY_FAILED_CHECKS_MAX = 3;
+/** The spend-ledger kind every buddy model call is charged under: a build's steps and a compaction alike. */
+export const BUDDY_SPEND_KIND = "buddy" satisfies SpendLedgerKind;
+
+/** What the pane reads: the user's size against the model's window, and the current fill. */
+export interface BuddyContextView {
+  /** The size the loop runs on: the user's size clamped to the window, or the window when the user set none. */
+  readonly size: number;
+  /** The assigned model's window. */
+  readonly window: number;
+  /** The size the user set, or `null` for the default. */
+  readonly requested: number | null;
+  /** Why the size is below what the user set, or `null` when it is not. */
+  readonly clampReason: string | null;
+  readonly smallWindow: boolean;
+  /** The session's fill in tokens, or `null` for a view not read against a session. */
+  readonly fill: number | null;
+}
