@@ -37,7 +37,6 @@ import {
   buddyReviewInDenName,
 } from "#client/features/plugin/lib/buddy-approval-copy.ts";
 import { capabilityCopy, DOWNLOAD_PLUGIN_BUNDLE_LABEL, PLUGIN_INSTALL_NAME } from "#client/features/plugin/lib/plugin-copy.ts";
-import { DEN_PROCEDURES } from "../../buddy/_buddy-world.ts";
 import type { BuddyApprovalStory } from "./_buddy-approval-stories.tsx";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -57,7 +56,44 @@ const OUTSIDE_EDIT = "// edited by hand\n";
 const BROKEN_RULE = `${BUDDY_RULE_PROPOSALS_DIR}broken.json`;
 const SESSION = "weather";
 // The Den's own doors and the Installed list's, which the story mounts beside it.
-const PROCEDURES = [...DEN_PROCEDURES, "plugin.getLog", "plugin.listCommands", "plugin.listMacros", "plugin.listBundleAssets"] as const;
+const PROCEDURES = [
+  "sessions.me",
+  "settings.getUserSettings",
+  "settings.updateUserSettingsSection",
+  "settings.listThemes",
+  "buddy.status",
+  "buddy.companion",
+  "buddy.greet",
+  "buddy.listSessions",
+  "buddy.startSession",
+  "buddy.listProposals",
+  "buddy.reviewSession",
+  "buddy.installSession",
+  "buddy.applyProposals",
+  "buddy.discardProposals",
+  "buddy.transcript",
+  "buddy.grants",
+  "buddy.listMemories",
+  "buddy.context",
+  "buddy.budget",
+  "buddy.setLimit",
+  "buddy.sessionFiles",
+  "buddy.testRunBudgets",
+  "buddy.send",
+  "buddy.compact",
+  "buddy.chatTranscript",
+  "buddy.reviewDrafts",
+  "workloads.list",
+  "workloads.cancel",
+  "plugin.list",
+  "plugin.listSurfaces",
+  "plugin.getLog",
+  "plugin.listCommands",
+  "plugin.listMacros",
+  "plugin.listBundleAssets",
+  "connection.list",
+  "connection.listBindings",
+] as const;
 const WIDTHS = [
   { name: "desktop", width: 720, viewport: { width: 1280, height: 900 } },
   { name: "phone", width: 342, viewport: { width: 390, height: 844 } },
