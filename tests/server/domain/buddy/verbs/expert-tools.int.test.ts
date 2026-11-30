@@ -92,8 +92,7 @@ async function memberOf(root: ServerTestHarness, grants: readonly AgentAction[] 
   await setRole(role);
   const principal = await root.principalFor(member.id);
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: [...grants] });
+  await caller.buddy.hatch({ grants: [...grants], connectionId: await buddyModel(caller) });
   const connection = await root.services.connection.create({
     principal,
     providerId: "custom-openai",

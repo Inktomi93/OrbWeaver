@@ -73,8 +73,7 @@ async function member(root: ServerTestHarness, fork?: string): Promise<Member> {
   const account = await root.actor();
   const caller = await root.internalCallerFor(account.id);
   const principal = await root.principalFor(account.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
   const session =
     fork === undefined
       ? await caller.buddy.startSession({ name: "dev" })
@@ -143,6 +142,7 @@ test("a showcase fork checks against /sdk and installs nothing until it builds, 
     await user.caller.buddy.installSession({
       sessionId: user.sessionId,
       pin: pluginOf(await user.caller.buddy.reviewSession({ sessionId: user.sessionId })).pin,
+      enable: false,
     });
 
   expect(await user.run("build")).toMatchObject({ exitCode: 0 });

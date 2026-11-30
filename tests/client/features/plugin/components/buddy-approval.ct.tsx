@@ -140,8 +140,7 @@ async function buddyWorld(take: () => CorpusProviderCompletion): Promise<BuddyWo
     },
   });
   // The hatch judges the model and binds it to the buddy role.
-  await caller.buddy.hatch({ connectionId: connection.id });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: connection.id });
   const session = await caller.buddy.startSession({ name: "weather" });
   const build = async (text: string): Promise<void> => {
     const queued = await caller.buddy.send({ sessionId: session.id, text });
@@ -164,7 +163,7 @@ async function approveNow(world: BuddyWorld): Promise<Awaited<ReturnType<Caller[
   if (review.plugin === null) {
     throw new Error("the build left no plugin to approve");
   }
-  return (await world.caller.buddy.installSession({ sessionId: world.sessionId, pin: review.plugin.pin })).id;
+  return (await world.caller.buddy.installSession({ sessionId: world.sessionId, pin: review.plugin.pin, enable: false })).id;
 }
 
 for (const regime of WIDTHS) {

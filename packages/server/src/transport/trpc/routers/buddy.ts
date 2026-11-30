@@ -256,6 +256,7 @@ export const buddyRouter = t.router({
     .input(z.strictObject({ actions: z.array(agentActionSchema).readonly() }))
     .output(z.void())
     .mutation(({ ctx, input }) => ctx.services.buddy.setGrants({ principal: ctx.auth, actions: input.actions })),
+  grants: authedProcedure.output(z.array(agentActionSchema).readonly()).query(({ ctx }) => ctx.services.buddy.grants({ principal: ctx.auth })),
   delete: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.delete({ principal: ctx.auth })),
   startSession: authedProcedure
     .input(z.strictObject({ name: sessionNameSchema }))
@@ -313,9 +314,9 @@ export const buddyRouter = t.router({
     .output(approvalSchema)
     .query(({ ctx, input }) => ctx.services.buddy.reviewSession({ principal: ctx.auth, sessionId: input.sessionId })),
   installSession: authedProcedure
-    .input(sessionInputSchema.extend({ pin: approvalPinSchema }))
+    .input(sessionInputSchema.extend({ pin: approvalPinSchema, enable: z.boolean() }))
     .output(strictTwin(pluginViewSchema))
-    .mutation(({ ctx, input }) => ctx.services.buddy.installSession({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin })),
+    .mutation(({ ctx, input }) => ctx.services.buddy.installSession({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin, enable: input.enable })),
   reviewDrafts: authedProcedure.output(draftsReviewSchema).query(({ ctx }) => ctx.services.buddy.reviewDrafts({ principal: ctx.auth })),
   applyDrafts: authedProcedure
     .input(automationRuleTimeZoneSchema.extend({ draftIds: z.array(typeIdSchema(ID_PREFIX.buddyDraft)).min(1) }))

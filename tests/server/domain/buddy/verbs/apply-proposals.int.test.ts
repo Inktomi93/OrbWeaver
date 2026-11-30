@@ -40,8 +40,7 @@ async function buddyOf(root: ServerTestHarness, grants: readonly AgentAction[] =
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: grants });
+  await caller.buddy.hatch({ grants, connectionId: await buddyModel(caller) });
   const session = await caller.buddy.startSession({ name: "proposals" });
   const principal = await root.principalFor(member.id);
   const run = async (script: string): Promise<void> => {
@@ -258,7 +257,7 @@ test("deleting the buddy deletes its waiting drafts", async () => {
   expect((await buddy.caller.buddy.reviewDrafts()).drafts).toHaveLength(1);
 
   await buddy.caller.buddy.delete();
-  await buddy.caller.buddy.hatch({ connectionId: await buddyModel(buddy.caller) });
+  await buddy.caller.buddy.hatch({ grants: [], connectionId: await buddyModel(buddy.caller) });
   expect(await buddy.caller.buddy.reviewDrafts()).toEqual({ drafts: [], issues: [] });
 });
 

@@ -1526,6 +1526,18 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       return authorMounts;
     },
     installPluginBundle: (caller, bundle) => automationPlugin.plugin.installOrUpgrade({ caller, bundle }),
+    // The owner's approve-and-run, echoing exactly what the installed row declares, so the grant is never wider
+    // than the bundle the approval screen showed.
+    enableInstalledPlugin: (caller, view) =>
+      automationPlugin.plugin.setGrant({
+        caller,
+        pluginId: view.id,
+        grant: view.declaredCapabilities,
+        acknowledgedNetHosts: view.netHosts ?? [],
+        acknowledgedProviderIds: view.providers.map((provider) => provider.id),
+        acknowledgedMatchAutomationEvents: view.matchAutomationEvents,
+        enable: true,
+      }),
     reviewPluginBundle: (caller, bundle) => automationPlugin.plugin.reviewBundle({ caller, bundle }),
     emitNotification: createRecordAndPublishNotification((params) => notifications.record(params), liveBuses.notifications.publishNotification),
     trialPlugin: (input) => automationPlugin.plugin.trialRun(input),
@@ -1535,6 +1547,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       (await connection.resolve({ task: BUDDY_TASK, principal, signal })).resolved as Resolved<typeof BUDDY_TASK>,
     runChatTurn: (input) => executor.runChatTurn(toChatRequest(input)),
     startWorkload: (params) => workloads.start(params),
+    purgeOwnerWorkloads: (ownerId, kind) => workloads.purgeOwnerWorkloads(ownerId, kind),
     resolvePrincipal: resolveHostPrincipal,
     recordLedgerSpend: createStatsBatchWiring(idSource, now).recordLedgerSpend,
     // The buddy reaches connections only through these two views. Neither dials, looks a host name up or reads a key, so

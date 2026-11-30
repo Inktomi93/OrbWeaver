@@ -63,8 +63,7 @@ async function buddyOn(
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
   const principal = await root.principalFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: (await connection(root, principal)).id });
   const sessionId = (await caller.buddy.startSession({ name: "wires" })).id;
   const stack = construction.move();

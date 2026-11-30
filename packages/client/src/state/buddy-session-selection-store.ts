@@ -6,8 +6,8 @@ import type { BuddyBranchId } from "@orb/kit/ids";
 import { createDrillSelectionStore } from "./create-drill-selection-store.ts";
 import { setActiveSection } from "./shell-store.ts";
 
-/** The Den's two views over one session: the console, and the build with its approval. */
-export const DEN_VIEWS = ["den", "workshop"] as const;
+/** The Den's views: the console, the build with its approval, and the buddy's own settings. */
+export const DEN_VIEWS = ["den", "workshop", "settings"] as const;
 export type DenView = (typeof DEN_VIEWS)[number];
 
 const buddySessionSelection = createDrillSelectionStore<BuddyBranchId, DenView>("buddy-session-selection");

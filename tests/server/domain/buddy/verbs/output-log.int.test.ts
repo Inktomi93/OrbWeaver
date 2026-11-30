@@ -30,8 +30,7 @@ interface Buddy {
 async function buddyOf(root: ServerTestHarness, grants: readonly (typeof HOST_COMMAND_ACTION)[keyof typeof HOST_COMMAND_ACTION][]): Promise<Buddy> {
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: grants });
+  await caller.buddy.hatch({ grants, connectionId: await buddyModel(caller) });
   const principal = await root.principalFor(member.id);
   const runIn =
     (sessionId: Awaited<ReturnType<typeof caller.buddy.startSession>>["id"]): RunScript =>

@@ -2,7 +2,8 @@
 // live preview of the pick in a small habitat. Its soul switch is on by default, so a hatch asks the picked model for the
 // buddy's name and personality (one model call) unless the user turns it off, which keeps the canned soul and calls
 // nothing. The pets are the Cozy Pixel Animals pack's (`BUDDY_PET_PACKS`), one tab
-// per category in the pack's own order; a pick is one pet across every tab. Nothing is sent until Hatch.
+// per category in the pack's own order; a pick is one pet across every tab. What the buddy may do is chosen here too and
+// goes with the hatch, so the buddy is born with it. Nothing is sent until Hatch.
 
 import type { BuddyHatchForm, BuddyTemperament } from "@orb/contracts/buddy";
 import { BUDDY_NAME_MAX, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS, BUDDY_TEMPERAMENTS } from "@orb/contracts/buddy";
@@ -28,6 +29,8 @@ import {
   DEN_HATCH_DESCRIPTION,
   DEN_HATCH_NEEDS_MODEL,
   DEN_HATCH_TITLE,
+  GRANTS_HEADING,
+  GRANTS_NOTE,
   HATCH_MODEL_SUBJECT,
   HATCH_NAME_LABEL,
   HATCH_NAME_PLACEHOLDER,
@@ -36,7 +39,9 @@ import {
   HATCH_SOUL_LABEL,
   HATCH_TEMPERAMENT_LABEL,
 } from "../lib/buddy-copy.ts";
-import { HATCH_TEMPERAMENT_EMOTE, HATCH_TEMPERAMENTS } from "../lib/den-model.ts";
+import { HATCH_GRANTS_DEFAULT, HATCH_TEMPERAMENT_EMOTE, HATCH_TEMPERAMENTS } from "../lib/den-model.ts";
+import type { GrantSet } from "./den-grants.tsx";
+import { GrantsChecklist } from "./den-grants.tsx";
 import { HatchPreview } from "./den-hatch-own.tsx";
 import { DenPetPicker } from "./den-pet-picker.tsx";
 
@@ -57,6 +62,7 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
   // The user's own drawing, once drawn, and whether it is the pick: a drawn sheet is one more pet beside the pack's.
   const own = useOwnPetPick();
   const [soul, setSoul] = useState(true);
+  const [grants, setGrants] = useState<GrantSet>(new Set(HATCH_GRANTS_DEFAULT));
   const picked = PACK.creatures[creature];
   const ids = useId();
   const temperamentHeading = `${ids}-temperament`;
@@ -65,6 +71,7 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
   // A refused pick (the connection is gone, cannot make tool calls, or refuses background work) is said beside Hatch.
   const refusal = hatch.error === null ? null : connectionBindingRefusalOf(hatch.error, HATCH_MODEL_SUBJECT);
   const form: Omit<BuddyHatchForm, "connectionId"> = {
+    grants: [...grants],
     ...(name.trim() === "" ? {} : { name: name.trim() }),
     ...(temperament === null ? {} : { temperament }),
     pet: own.pick ?? { pack: BUDDY_PET_DEFAULT.pack, creature },
@@ -122,6 +129,13 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
 
         {model}
         <SettingSwitchRow label={HATCH_SOUL_LABEL} description={HATCH_SOUL_DESCRIPTION} checked={soul} onChange={setSoul} />
+        <Stack gap="tight">
+          <Heading level={3} voice="kicker">
+            {GRANTS_HEADING}
+          </Heading>
+          <GrantsChecklist value={grants} onChange={setGrants} />
+          <Text voice="quiet">{GRANTS_NOTE}</Text>
+        </Stack>
         {connectionId === null ? (
           <Text voice="quiet" id={needsModel}>
             {DEN_HATCH_NEEDS_MODEL}

@@ -120,6 +120,9 @@ const PROCEDURES = [
   "buddy.setLimit",
   "buddy.sessionFiles",
   "buddy.testRunBudgets",
+  "buddy.grants",
+  "buddy.setGrants",
+  "buddy.listMemories",
   "buddy.send",
   "buddy.compact",
   "workloads.list",
@@ -236,8 +239,7 @@ async function buddyUser(root: Harness, hatched: boolean): Promise<Caller> {
   }
   const model = await generationModel(caller, { label: "Builder", tools: true, allowBackground: true });
   // The hatch judges the model and binds it to the buddy role.
-  await caller.buddy.hatch({ connectionId: model.id });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: model.id });
   return caller;
 }
 

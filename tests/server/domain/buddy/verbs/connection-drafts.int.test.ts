@@ -148,8 +148,7 @@ async function draftUser(root: ServerTestHarness, edge: Edge, who: "member" | "i
   const userId = who === "member" ? (await root.actor()).id : root.ownerId;
   const caller = await root.internalCallerFor(userId);
   const principal = await root.principalFor(userId);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: [...grants] });
+  await caller.buddy.hatch({ grants: [...grants], connectionId: await buddyModel(caller) });
   const roleKey = await caller.credentials.add({ provider: "custom-openai", key: SECRETS.roleKey });
   const role = await caller.connection.create({
     providerId: "custom-openai",
@@ -329,7 +328,7 @@ test("a connection proposal reaches only its owner's card, shows its server verb
   const coMember = await root.internalCallerFor((await root.actor()).id);
   const owner = await root.internalCallerFor(root.ownerId);
   for (const other of [coMember, owner]) {
-    await other.buddy.hatch({ connectionId: await buddyModel(other) });
+    await other.buddy.hatch({ grants: [], connectionId: await buddyModel(other) });
     await expect(other.buddy.reviewSession({ sessionId })).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(other.buddy.applyProposals({ sessionId, pin: screen.pin, items: [home], timeZone: UTC_TIME_ZONE })).rejects.toMatchObject({
       code: "NOT_FOUND",

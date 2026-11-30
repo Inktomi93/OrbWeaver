@@ -1,4 +1,7 @@
-// The words of the Den and the Workshop (D362, D364), in a zero-import module so a spec reads the same names it renders.
+// The words of the Den and the Workshop (D362, D364), in a module with only type imports so a spec reads the same names it renders.
+
+import type { BuddyMemoryKind } from "@orb/contracts/buddy";
+import type { AgentAction } from "@orb/contracts/identity";
 
 export const DEN_SECTION_LABEL = "Den";
 /** The Den rail entry's name for each thing the buddy can be doing. Each starts with the label, which is the visible text on a phone. */
@@ -15,7 +18,7 @@ export const DEN_PLACEHOLDER_DESCRIPTION = "Your buddy's corner: its console, wh
 // Before the hatch: the Den shows only this offer, and nothing of the buddy exists yet.
 export const DEN_HATCH_TITLE = "A buddy that builds plugins for you";
 /** Why Hatch waits: a buddy is born with a model that makes tool calls. */
-export const DEN_HATCH_NEEDS_MODEL = "Your buddy needs a model that makes tool calls before it can hatch.";
+export const DEN_HATCH_NEEDS_MODEL = "Your cocoon needs a model that makes tool calls before it can hatch.";
 export const HATCH_MODEL_LABEL = "Model";
 export const HATCH_MODEL_UNSET = "Pick a connection";
 /** What a refused pick names as the work the connection cannot take on. */
@@ -40,7 +43,7 @@ export const BUDDY_SETTINGS_SAVE_FAILED = "Couldn't save your buddy settings.";
 export const DEN_LOG_NAME = "Den log";
 export const WORKSHOP_LOG_NAME = "Build log";
 export const DEN_VIEW_TABS_NAME = "Den views";
-export const DEN_VIEW_LABEL = { den: "Den", workshop: "Workshop" } as const;
+export const DEN_VIEW_LABEL = { den: "Den", workshop: "Workshop", settings: "Settings" } as const;
 
 export const BUDDY_NAME = "buddy";
 export const BUDDY_YOU = "you";
@@ -152,7 +155,7 @@ export const WORKSHOP_BUDGET_TOKENS_LABEL = "Tokens spent in this workspace";
 export const WORKSHOP_BUDGET_NOTE =
   "Every model call in this workspace counts: builds, messages and compaction. At the limit your buddy stops and waits until you raise it.";
 export const WORKSHOP_CAPPED_LINE = "This build stopped at the workspace limit. Raise the limit to continue it.";
-export const WORKSHOP_UNREACHABLE_LINE = "Your buddy couldn't reach its model. Check the connection, then continue.";
+export const WORKSHOP_UNREACHABLE_LINE = "Your familiar couldn't reach its model. Check the connection, then continue.";
 export const WORKSHOP_LIMIT_TOKENS_NAME = "Token limit";
 export const WORKSHOP_LIMIT_USD_NAME = "Money limit in US dollars";
 export const WORKSHOP_LIMIT_NONE = "No limit";
@@ -232,6 +235,114 @@ export const WORKSHOP_QUEUED_LINE = "This build waits for a free worker";
 
 /** The sleep row's switch; off is "never", where only the server's inactivity ceiling puts the buddy to sleep. */
 export const DEN_SLEEPS_ON_ITS_OWN = "Sleeps on its own when idle";
+
+// The Den's settings view: the buddy's own switch, its context size, what it may do, what it remembers, and its removal.
+export const BUDDY_ON_LABEL = "Your familiar is on";
+export const BUDDY_ON_DESCRIPTION =
+  "Turned off, your familiar does nothing: no builds, no chat and no memory. Its sessions, memories and permissions are kept, and it picks up again when you turn it back on.";
+export const BUDDY_ON_FAILED = "Couldn't change your familiar's switch.";
+export const BUDDY_OFF_TITLE = "Your familiar is turned off";
+export const BUDDY_OFF_DESCRIPTION = "Its sessions, memories and permissions are kept. Turn it on to use it again.";
+export const BUDDY_SETTINGS_ERROR_LABEL = "your familiar's settings";
+export const PERSONALITY_HEADING = "Personality";
+
+export const CONTEXT_SIZE_HEADING = "Context size";
+export const CONTEXT_SIZE_NAME = "Context size in tokens";
+export const CONTEXT_SIZE_SAVE = "Save size";
+export const CONTEXT_SIZE_DEFAULT = "Use the model's window";
+export const CONTEXT_SIZE_NOTE =
+  "How much of a session your familiar keeps in view. It starts at the model's window and cannot go past it. A smaller size makes your familiar compact sooner.";
+export const CONTEXT_SIZE_FAILED = "Couldn't change the context size.";
+
+/** The size in use against the model's window, beside the field that sets it. */
+export function contextSizeReadout(size: number, window: number): string {
+  return `Using ${size.toLocaleString()} of the model's ${window.toLocaleString()} tokens.`;
+}
+
+export const GRANTS_HEADING = "What your familiar may do";
+export const GRANTS_NAME = "Allowed actions";
+export const GRANTS_NOTE = "Your familiar uses only what you allow here. A plugin, a rule or a settings change it makes still waits for your approval.";
+export const GRANTS_SAVE = "Save what it may do";
+export const GRANTS_SAVE_FAILED = "Couldn't save what your familiar may do.";
+/** Each action a buddy can be granted, in the words the user approves it by. A test run carries the consent the user gives for their own data. */
+export const BUDDY_GRANT_WORDS = {
+  speak: { label: "Talk with you", description: "Your familiar may talk with you." },
+  "tool-propose": { label: "Propose tool calls", description: "Your familiar may propose a tool call. It runs only after you confirm it." },
+  "workspace-write": {
+    label: "Write in its workspace",
+    description: "Your familiar may write and change files in a session's workspace and keep that session's history.",
+  },
+  build: { label: "Check and build", description: "Your familiar may check and build the plugin it writes." },
+  "test-run": {
+    label: "Run tests on what it builds",
+    description: "A test run may read your own data and send it to your own familiar's provider.",
+  },
+  propose: {
+    label: "Propose changes",
+    description: "Your familiar may put a plugin, a rule or a settings change in your inbox. Nothing is installed or applied until you approve it.",
+  },
+  settings: {
+    label: "Propose settings changes",
+    description: "Your familiar may draft changes to your settings, and to the server's when you are an admin. Each applies only when you confirm it.",
+  },
+} as const satisfies Record<AgentAction, { readonly label: string; readonly description: string }>;
+
+export const MEMORY_HEADING = "Memory";
+export const MEMORY_ON_LABEL = "Remember facts about our work";
+export const MEMORY_ON_DESCRIPTION =
+  "After a finished session your familiar may note a fact about you. A new fact waits until you keep it, and your familiar uses kept facts only. Turned off, it remembers nothing of that time.";
+export const MEMORY_ON_FAILED = "Couldn't change what your familiar remembers.";
+export const MEMORY_LIST_NAME = "Remembered facts";
+export const MEMORY_EMPTY_TITLE = "Nothing remembered yet";
+export const MEMORY_EMPTY_DESCRIPTION = "Facts appear here after a finished session. You decide which ones your familiar keeps.";
+export const MEMORY_KEEP = "Keep";
+export const MEMORY_FORGET = "Forget";
+export const MEMORY_KEEP_FAILED = "Couldn't keep that fact.";
+export const MEMORY_FORGET_FAILED = "Couldn't forget that fact.";
+export const MEMORY_ERROR_LABEL = "your familiar's memories";
+export const MEMORY_KIND_WORDS = {
+  user: "About you",
+  preference: "Preference",
+  decision: "Decision",
+  project: "Project",
+} as const satisfies Record<BuddyMemoryKind, string>;
+
+export function memoryKeepName(text: string): string {
+  return `${MEMORY_KEEP}: ${text}`;
+}
+
+export function memoryForgetName(text: string): string {
+  return `${MEMORY_FORGET}: ${text}`;
+}
+
+/** What a fact says about its own standing: waiting for the user, or kept and how it has been used. `lastUsed` reads like "2 hours ago". */
+export function memoryStanding(kept: boolean, useCount: number, lastUsed: string): string {
+  if (!kept) {
+    return "Waiting for you. Your familiar does not use it until you keep it.";
+  }
+  if (useCount === 0) {
+    return "Remembered. Not used yet.";
+  }
+  return `Remembered. Used ${useCount === 1 ? "once" : `${String(useCount)} times`}, last used ${lastUsed}.`;
+}
+
+export const SESSION_DELETE_ACTION = "Delete session";
+export const SESSION_DELETE_CONFIRM_LABEL = "Delete session";
+export const SESSION_DELETE_FAILED = "Couldn't delete the session.";
+export const SESSION_DELETE_DESCRIPTION =
+  "This deletes the session's workspace, its files and its history. It cannot be undone. Plugins you already installed from it stay installed.";
+
+export function sessionDeleteTitle(name: string): string {
+  return `Delete "${name}"?`;
+}
+
+export const BUDDY_DELETE_HEADING = "Delete your familiar";
+export const BUDDY_DELETE_ACTION = "Delete your familiar";
+export const BUDDY_DELETE_CONFIRM_LABEL = "Delete familiar";
+export const BUDDY_DELETE_CONFIRM_TITLE = "Delete your familiar?";
+export const BUDDY_DELETE_DESCRIPTION =
+  "This deletes your familiar, every session with its files and history, every memory, and what you allowed it to do. It cannot be undone. Plugins you already installed stay installed, and you can hatch a new familiar afterwards.";
+export const BUDDY_DELETE_FAILED = "Couldn't delete your familiar.";
 
 // The hatch: what the user picks before the buddy exists. Every choice is optional; the defaults hatch a fox.
 export const HATCH_NAME_LABEL = "Name";

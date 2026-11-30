@@ -1,0 +1,587 @@
+// The Den's settings view (D60, D362, D366) through the composed section door over a real root, with the familiar's model scripted
+// at the HTTP edge. Each control is proven against the server fact it moves, read back through the user's own caller: the
+// memory list (a waiting fact reads apart from a kept one; Keep keeps it, Forget deletes it), the memory switch, the familiar's
+// own switch and the off state it leaves, the context size and its clamp, the grants editor, the hatch form's grants, and the
+// deletes of a session and of the familiar, each behind a confirm that Cancel leaves undone.
+// @subject packages/client/src/features/buddy/surfaces/den-surface.tsx
+
+import { spawn } from "node:child_process";
+import { connectionSummary, DIALOG_VERBS } from "@orb/client/lib";
+import type { BuddyMemoryKind } from "@orb/contracts/buddy";
+import type { AgentAction } from "@orb/contracts/identity";
+import type { UserConnectionId } from "@orb/kit/ids";
+import { MS_PER_DAY } from "@orb/kit/time";
+import { routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { expect, test } from "@orb/testkit/ct-corpus";
+import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import {
+  CORPUS_EMBED_MODEL,
+  CORPUS_EMBEDDING_VECTOR,
+  CORPUS_PROVIDER_ENDPOINT,
+  CORPUS_STRUCTURED_REPLIES,
+  CORPUS_TEXT_MODEL,
+  createCorpusProviderExecution,
+  createServerHarness,
+  SECRET_BOX_TEST_KEY,
+  WORKLOAD_DEADLINE_MS,
+} from "@orb/testkit/node/composed";
+import type { Page } from "@playwright/test";
+import { z } from "zod";
+import {
+  BUDDY_DELETE_ACTION,
+  BUDDY_DELETE_CONFIRM_LABEL,
+  BUDDY_DELETE_CONFIRM_TITLE,
+  BUDDY_GRANT_WORDS,
+  BUDDY_OFF_TITLE,
+  BUDDY_ON_LABEL,
+  CONTEXT_SIZE_DEFAULT,
+  CONTEXT_SIZE_NAME,
+  CONTEXT_SIZE_SAVE,
+  DEN_HATCH_ACTION,
+  DEN_HATCH_TITLE,
+  DEN_NEW_SESSION_ACTION,
+  DEN_NO_SESSION_TITLE,
+  DEN_SESSION_FIELD_NAME,
+  DEN_VIEW_LABEL,
+  GRANTS_SAVE,
+  HATCH_MODEL_LABEL,
+  HATCH_SOUL_LABEL,
+  MEMORY_EMPTY_TITLE,
+  MEMORY_KIND_WORDS,
+  MEMORY_LIST_NAME,
+  MEMORY_ON_LABEL,
+  memoryForgetName,
+  memoryKeepName,
+  memoryStanding,
+  SESSION_DELETE_ACTION,
+  SESSION_DELETE_CONFIRM_LABEL,
+  sessionDeleteTitle,
+} from "#client/features/buddy/lib/buddy-copy.ts";
+import type { DenStory } from "./_den-stories.tsx";
+
+type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
+type Harness = Awaited<ReturnType<typeof createServerHarness>>;
+type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
+
+const STORY = "tests/client/features/buddy/_den-stories/DenStory";
+const WIDTH = 960;
+const USAGE = { promptTokens: 100, completionTokens: 10 };
+const MODEL_WINDOW = 32_000;
+const SMALLER_SIZE = 4000;
+const SESSION = "dice";
+const OTHER_SESSION = "clock";
+const BUILD_GRANTS = ["workspace-write", "build", "test-run"] as const satisfies readonly AgentAction[];
+const PREFERENCE = { kind: "preference", text: "Prefers dark themes for every plugin." } as const satisfies {
+  readonly kind: BuddyMemoryKind;
+  readonly text: string;
+};
+const PROJECT = { kind: "project", text: "Is building a weather note plugin." } as const satisfies { readonly kind: BuddyMemoryKind; readonly text: string };
+const PROCEDURES = [
+  "sessions.me",
+  "settings.getUserSettings",
+  "settings.updateUserSettingsSection",
+  "buddy.status",
+  "buddy.hatch",
+  "buddy.hatchModels",
+  "buddy.companion",
+  "buddy.greet",
+  "buddy.feed",
+  "buddy.listSessions",
+  "buddy.startSession",
+  "buddy.deleteSession",
+  "buddy.delete",
+  "buddy.setOn",
+  "buddy.listProposals",
+  "buddy.reviewSession",
+  "buddy.transcript",
+  "buddy.context",
+  "buddy.setContextSize",
+  "buddy.budget",
+  "buddy.sessionFiles",
+  "buddy.testRunBudgets",
+  "buddy.grants",
+  "buddy.setGrants",
+  "buddy.listMemories",
+  "buddy.keepMemory",
+  "buddy.forgetMemory",
+  "buddy.setMemoryOn",
+  "workloads.list",
+  "plugin.list",
+  "plugin.listSurfaces",
+  "connection.list",
+  "connection.listBindings",
+] as const;
+const REGIMES = [
+  { name: "desktop", width: WIDTH, viewport: { width: 1280, height: 900 } },
+  { name: "phone", width: 342, viewport: { width: 390, height: 844 } },
+] as const;
+
+test.use({ viewport: { width: 1280, height: 900 } });
+
+const choiceSchema = z.object({ ["tool_choice"]: z.union([z.string(), z.object({ function: z.object({ name: z.string() }) })]).optional() });
+
+// The tool a structured request forces, or `null` for a free turn.
+function forcedToolOf(body: string | undefined): string | null {
+  const choice = choiceSchema.parse(JSON.parse(body ?? "{}")).tool_choice;
+  return choice === undefined || typeof choice === "string" ? null : choice.function.name;
+}
+
+/** A structured-output answer: the payload rides the vehicle the request planned, a forced tool call or the JSON text. */
+interface Payload {
+  readonly payload: string;
+}
+type Scripted = CorpusProviderCompletion | Payload;
+const reply = (text: string): CorpusProviderCompletion => ({ text, toolCalls: [], usage: USAGE });
+const facts = (list: readonly { readonly kind: BuddyMemoryKind; readonly text: string }[]): Payload => ({ payload: JSON.stringify({ facts: list }) });
+
+/** A root with the familiar switched on, its model scripted at the HTTP edge by `take`. */
+async function buddyHarness(take: () => Scripted): Promise<Harness> {
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: (body) => {
+      const next = take();
+      if (!("payload" in next)) {
+        return next;
+      }
+      const forced = forcedToolOf(body);
+      return forced === null ? reply(next.payload) : { text: "", toolCalls: [{ name: forced, argumentsJson: next.payload }], usage: USAGE };
+    },
+  });
+  await using construction = new AsyncDisposableStack();
+  const root = construction.use(
+    await createServerHarness({
+      pluginSpawn: spawn,
+      providerFetch: provider.execute,
+      startJobs: false,
+      secretBoxKey: SECRET_BOX_TEST_KEY,
+      networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+    }),
+  );
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  construction.move();
+  return root;
+}
+
+/** One of the caller's own generation connections at the corpus endpoint whose model makes tool calls. */
+async function toolModel(caller: Caller): Promise<{ readonly id: UserConnectionId; readonly summary: string }> {
+  const connection = await caller.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    label: "Builder",
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: MODEL_WINDOW }, tools: { parallel: false } },
+      features: { detectServer: false },
+    },
+  });
+  return { id: connection.id, summary: connectionSummary(connection) };
+}
+
+/** One user of the root; `hatched` also hatches the familiar and grants its build actions. */
+async function buddyUser(root: Harness, hatched: boolean): Promise<Caller> {
+  const user = await root.actor();
+  const caller = await root.internalCallerFor(user.id);
+  if (hatched) {
+    await caller.buddy.hatch({ grants: [...BUILD_GRANTS], connectionId: (await toolModel(caller)).id });
+  }
+  return caller;
+}
+
+async function runBuild(root: Harness, workloadId: Parameters<NonNullable<Harness["runAdmittedWorkload"]>>[0]): Promise<void> {
+  if (root.runAdmittedWorkload === undefined) {
+    throw new Error("the harness owns workload execution only with startJobs: false");
+  }
+  await root.runAdmittedWorkload(workloadId, AbortSignal.timeout(WORKLOAD_DEADLINE_MS));
+}
+
+/** Two finished builds and an idle wait, so the familiar draws `PREFERENCE` and `PROJECT` from the session: the production path
+ *  that writes a waiting fact. The wait is a day, well past the familiar's idle gate and well inside the window a fact lives. */
+async function drawFacts(root: Harness, caller: Caller): Promise<void> {
+  await caller.buddy.setMemoryOn({ on: true });
+  const session = await caller.buddy.startSession({ name: SESSION });
+  await runBuild(root, (await caller.buddy.send({ sessionId: session.id, text: "Make a weather note." })).id);
+  await runBuild(root, (await caller.buddy.send({ sessionId: session.id, text: "Make it dark, I like dark themes." })).id);
+  root.timers.advance(MS_PER_DAY);
+  await root.settleBackground();
+}
+
+async function serveDen(page: Page, caller: Caller): Promise<void> {
+  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+}
+
+const settingsTab = (page: Page): ReturnType<Page["getByRole"]> => page.getByRole("tab", { name: DEN_VIEW_LABEL.settings, exact: true });
+
+test("the memory list shows a waiting fact apart from a kept one, Keep keeps it and Forget deletes it", async ({ mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-memories", [reply("Made the weather note."), reply("Made it dark."), facts([PREFERENCE, PROJECT])]);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await drawFacts(root, caller);
+  const written = await caller.buddy.listMemories();
+  const idOf = (kind: BuddyMemoryKind): (typeof written)[number] => {
+    const found = written.find((memory) => memory.kind === kind);
+    if (found === undefined) {
+      throw new Error(`the extraction wrote no ${kind} fact`);
+    }
+    return found;
+  };
+  expect(written.map((memory) => memory.kept)).toStrictEqual([false, false]);
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await settingsTab(page).click();
+
+  const list = page.getByRole("list", { name: MEMORY_LIST_NAME, exact: true });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  // Both wait for the user: each offers Keep, and says so.
+  const preference = list.getByRole("listitem").filter({ hasText: PREFERENCE.text });
+  const project = list.getByRole("listitem").filter({ hasText: PROJECT.text });
+  await expect(preference.getByText(MEMORY_KIND_WORDS.preference, { exact: true })).toBeVisible();
+  await expect(preference.getByText(memoryStanding(false, 0, ""), { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: memoryKeepName(PREFERENCE.text), exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: memoryKeepName(PROJECT.text), exact: true })).toBeVisible();
+
+  // Keep: the fact reads as remembered and offers no Keep; the other still waits. The server holds it as kept.
+  await page.getByRole("button", { name: memoryKeepName(PREFERENCE.text), exact: true }).click();
+  await expect(page.getByRole("button", { name: memoryKeepName(PREFERENCE.text), exact: true })).toHaveCount(0);
+  await expect(preference.getByText(memoryStanding(true, 0, ""), { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: memoryKeepName(PROJECT.text), exact: true })).toBeVisible();
+  const afterKeep = await caller.buddy.listMemories();
+  expect(afterKeep.find((memory) => memory.id === idOf("preference").id)?.kept).toBe(true);
+  expect(afterKeep.find((memory) => memory.id === idOf("project").id)?.kept).toBe(false);
+
+  // Forget needs no confirm: the row goes at once, the kept fact stays, and the server deleted the row.
+  await page.getByRole("button", { name: memoryForgetName(PROJECT.text), exact: true }).click();
+  await expect(project).toHaveCount(0);
+  await expect(preference).toBeVisible();
+  expect((await caller.buddy.listMemories()).map((memory) => memory.id)).toStrictEqual([idOf("preference").id]);
+});
+
+test("with nothing remembered the list is a taught empty state, not a blank", async ({ mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-memories-empty", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await caller.buddy.startSession({ name: SESSION });
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await settingsTab(page).click();
+
+  await expect(page.getByText(MEMORY_EMPTY_TITLE, { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: MEMORY_LIST_NAME, exact: true })).toHaveCount(0);
+  // The switch beside the list is there either way.
+  await expect(page.getByRole("switch", { name: MEMORY_ON_LABEL, exact: true })).toBeVisible();
+});
+
+test("the memory switch turns the familiar's memory on and off", async ({ mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-memory-switch", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await caller.buddy.startSession({ name: SESSION });
+  const before = (await caller.buddy.companion()).memoryOn;
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await settingsTab(page).click();
+
+  const memory = page.getByRole("switch", { name: MEMORY_ON_LABEL, exact: true });
+  await expect(memory).toBeChecked({ checked: before });
+  await memory.click();
+  await expect(memory).toBeChecked({ checked: !before });
+  expect((await caller.buddy.companion()).memoryOn).toBe(!before);
+  await memory.click();
+  await expect(memory).toBeChecked({ checked: before });
+  expect((await caller.buddy.companion()).memoryOn).toBe(before);
+});
+
+test("the familiar's switch turns it off, leaves the off state, and turns it back on", async ({ mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-on-off", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await caller.buddy.startSession({ name: SESSION });
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await settingsTab(page).click();
+
+  const power = page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true });
+  await expect(power).toBeChecked();
+  await power.click();
+  // Turned off, every familiar door but its switch refuses, so the Den offers that switch and the delete, and no session.
+  await expect(page.getByRole("heading", { name: BUDDY_OFF_TITLE, exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: DEN_SESSION_FIELD_NAME, exact: true })).toHaveCount(0);
+  expect(await caller.buddy.status()).toMatchObject({ hatched: true, on: false });
+  await expect(page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true })).not.toBeChecked();
+  await expect(page.getByRole("button", { name: BUDDY_DELETE_ACTION, exact: true })).toBeVisible();
+
+  await page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true }).click();
+  await expect(page.getByRole("combobox", { name: DEN_SESSION_FIELD_NAME, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: BUDDY_OFF_TITLE, exact: true })).toHaveCount(0);
+  expect(await caller.buddy.status()).toMatchObject({ hatched: true, on: true });
+});
+
+test("the context size saves what the user asked, shows the clamp past the model's window, and goes back to the window", async ({ mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-context", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await caller.buddy.startSession({ name: SESSION });
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await settingsTab(page).click();
+  const size = page.getByRole("textbox", { name: CONTEXT_SIZE_NAME, exact: true });
+  const save = page.getByRole("button", { name: CONTEXT_SIZE_SAVE, exact: true });
+
+  // Control: before any ask the size is the window, nothing was requested, and there is no way back to offer.
+  expect(await caller.buddy.context({})).toMatchObject({ requested: null, size: MODEL_WINDOW, window: MODEL_WINDOW });
+  await expect(page.getByRole("button", { name: CONTEXT_SIZE_DEFAULT, exact: true })).toHaveCount(0);
+
+  await size.fill(String(SMALLER_SIZE));
+  await save.click();
+  await expect(page.getByRole("button", { name: CONTEXT_SIZE_DEFAULT, exact: true })).toBeVisible();
+  expect(await caller.buddy.context({})).toMatchObject({ requested: SMALLER_SIZE, size: SMALLER_SIZE, clampReason: null });
+
+  // Past the window the server clamps and says why; the page shows that reason, not its own.
+  await size.fill(String(MODEL_WINDOW * 2));
+  await save.click();
+  await expect.poll(async () => (await caller.buddy.context({})).requested).toBe(MODEL_WINDOW * 2);
+  const clamped = await caller.buddy.context({});
+  expect(clamped.size).toBe(MODEL_WINDOW);
+  expect(clamped.clampReason).not.toBeNull();
+  await expect(page.getByText(clamped.clampReason ?? "", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: CONTEXT_SIZE_DEFAULT, exact: true }).click();
+  await expect(page.getByRole("button", { name: CONTEXT_SIZE_DEFAULT, exact: true })).toHaveCount(0);
+  expect(await caller.buddy.context({})).toMatchObject({ requested: null, size: MODEL_WINDOW, clampReason: null });
+});
+
+test("the grants editor shows what is stored, and Save replaces the whole set", async ({ mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-grants", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await caller.buddy.startSession({ name: SESSION });
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await settingsTab(page).click();
+  const box = (action: AgentAction): ReturnType<Page["getByRole"]> => page.getByRole("checkbox", { name: BUDDY_GRANT_WORDS[action].label, exact: true });
+  const save = page.getByRole("button", { name: GRANTS_SAVE, exact: true });
+
+  // What the server holds is what shows: the build grants ticked, the rest not. Nothing to save yet.
+  await expect(box("build")).toBeChecked();
+  await expect(box("test-run")).toBeChecked();
+  await expect(box("propose")).not.toBeChecked();
+  await expect(box("settings")).not.toBeChecked();
+  await expect(save).toBeDisabled();
+  // The test-run grant carries its consent on screen.
+  await expect(box("test-run")).toHaveAccessibleDescription(BUDDY_GRANT_WORDS["test-run"].description);
+
+  await box("propose").click();
+  await box("build").click();
+  await save.click();
+  await expect(save).toBeDisabled();
+  await expect(box("propose")).toBeChecked();
+  await expect(box("build")).not.toBeChecked();
+  expect(await caller.buddy.grants()).toStrictEqual(["workspace-write", "test-run", "propose"]);
+});
+
+test("a session's delete asks first, Cancel leaves it, and Delete removes that session and shows the other", async ({ mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-delete-session", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  const doomed = await caller.buddy.startSession({ name: SESSION });
+  await caller.buddy.startSession({ name: OTHER_SESSION });
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  // The Den opens on the newest session; pick the one to delete.
+  const picker = page.getByRole("combobox", { name: DEN_SESSION_FIELD_NAME, exact: true });
+  await picker.click();
+  await page.getByRole("option", { name: SESSION, exact: true }).click();
+  await page.getByRole("button", { name: SESSION_DELETE_ACTION, exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: sessionDeleteTitle(SESSION), exact: true });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: DIALOG_VERBS.cancel, exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  expect((await caller.buddy.listSessions()).map((session) => session.id)).toContain(doomed.id);
+
+  await page.getByRole("button", { name: SESSION_DELETE_ACTION, exact: true }).click();
+  await page
+    .getByRole("alertdialog", { name: sessionDeleteTitle(SESSION), exact: true })
+    .getByRole("button", { name: SESSION_DELETE_CONFIRM_LABEL, exact: true })
+    .click();
+  await expect(page.getByRole("combobox", { name: DEN_SESSION_FIELD_NAME, exact: true })).toContainText(OTHER_SESSION);
+  expect((await caller.buddy.listSessions()).map((session) => session.name)).toStrictEqual([OTHER_SESSION]);
+});
+
+test("deleting the familiar asks first and says what goes, and the Den becomes the hatch offer", async ({ mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-delete-buddy", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await caller.buddy.startSession({ name: SESSION });
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await settingsTab(page).click();
+
+  await page.getByRole("button", { name: BUDDY_DELETE_ACTION, exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: BUDDY_DELETE_CONFIRM_TITLE, exact: true });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: DIALOG_VERBS.cancel, exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  expect(await caller.buddy.status()).toMatchObject({ hatched: true });
+
+  await page.getByRole("button", { name: BUDDY_DELETE_ACTION, exact: true }).click();
+  await page
+    .getByRole("alertdialog", { name: BUDDY_DELETE_CONFIRM_TITLE, exact: true })
+    .getByRole("button", { name: BUDDY_DELETE_CONFIRM_LABEL, exact: true })
+    .click();
+  await expect(page.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible();
+  expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+});
+
+const PLATE = '[data-slot="den-personality"]';
+const SETTINGS_PERSONALITY = '[data-slot="den-settings-personality"]';
+
+test("a canned soul's personality shows on the name plate and in settings", async ({ mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-personality-canned", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await caller.buddy.startSession({ name: SESSION });
+  const { personality } = await caller.buddy.companion();
+  expect(personality).not.toBe("");
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  await expect(page.locator(PLATE)).toHaveText(personality);
+  await settingsTab(page).click();
+  await expect(page.locator(SETTINGS_PERSONALITY)).toContainText(personality);
+});
+
+test("a soul the familiar's model wrote at the hatch shows on the name plate and in settings", async ({ mount, page }) => {
+  const written = "Quiet and kind. It hums when it works.";
+  using replies = finiteReplies<Scripted>("settings-personality-soul", [{ payload: JSON.stringify({ name: "Moss", personality: written }) }]);
+  await using root = await buddyHarness(() => replies.take());
+  const { caller, model } = await unhatchedUser(root);
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await page.getByRole("option", { name: model }).click();
+  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  await page.getByRole("button", { name: DEN_NEW_SESSION_ACTION, exact: true }).first().click();
+
+  await expect(page.locator(PLATE)).toHaveText(written);
+  await settingsTab(page).click();
+  await expect(page.locator(SETTINGS_PERSONALITY)).toContainText(written);
+  expect((await caller.buddy.companion()).personality).toBe(written);
+});
+
+test("a Den with no session still reaches the familiar's settings", async ({ mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-no-session", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: DEN_NEW_SESSION_ACTION, exact: true })).toBeVisible();
+  await expect(page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true })).toBeChecked();
+  await expect(page.getByRole("button", { name: BUDDY_DELETE_ACTION, exact: true })).toBeVisible();
+});
+
+/** A user with a tool-calling model and no familiar yet, the Den served for them: the hatch form's starting point. */
+async function unhatchedUser(root: Harness): Promise<{ readonly caller: Caller; readonly model: string }> {
+  const caller = await buddyUser(root, false);
+  return { caller, model: (await toolModel(caller)).summary };
+}
+
+test("the hatch form's grants start on the build set, and what the user ticks is what the familiar hatches with", async ({ mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-hatch-grants", []);
+  await using root = await buddyHarness(() => replies.take());
+  const { caller, model } = await unhatchedUser(root);
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  const box = (action: AgentAction): ReturnType<Page["getByRole"]> => page.getByRole("checkbox", { name: BUDDY_GRANT_WORDS[action].label, exact: true });
+
+  // The starting ticks are the actions a familiar needs to build; consent-bearing ones start unticked.
+  await expect(box("workspace-write")).toBeChecked();
+  await expect(box("build")).toBeChecked();
+  await expect(box("propose")).toBeChecked();
+  await expect(box("test-run")).not.toBeChecked();
+  await box("test-run").click();
+  await box("propose").click();
+
+  await page.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true }).click();
+  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await page.getByRole("option", { name: model }).click();
+  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+
+  await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
+  expect(await caller.buddy.grants()).toStrictEqual(["workspace-write", "build", "test-run"]);
+});
+
+test("the grants go with the hatch: a refused hatch keeps the form and the user's ticks, and the next one hatches with them", async ({ mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-hatch-grants-failed", []);
+  await using root = await buddyHarness(() => replies.take());
+  const { caller, model } = await unhatchedUser(root);
+  let failing = true;
+  // A separate grants save would always fail here, so the grants can land only through the hatch itself.
+  await routeTrpc(page, {
+    ...serveCorpusProcedures(caller, PROCEDURES),
+    ...serveCorpusProcedures(caller, ["buddy.hatch"], () => (failing ? trpcError() : undefined)),
+    ...serveCorpusProcedures(caller, ["buddy.setGrants"], () => trpcError()),
+  });
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  const box = (action: AgentAction): ReturnType<Page["getByRole"]> => page.getByRole("checkbox", { name: BUDDY_GRANT_WORDS[action].label, exact: true });
+
+  await box("settings").click();
+  await page.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true }).click();
+  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await page.getByRole("option", { name: model }).click();
+  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+
+  // Nothing hatched, so the form stays with the ticks still in hand.
+  await expect(page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true })).toBeEnabled();
+  expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+  await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toHaveCount(0);
+  await expect(box("settings")).toBeChecked();
+  await expect(box("build")).toBeChecked();
+
+  // Hatch again once the server answers: the familiar is born with the same ticks and the Den opens.
+  failing = false;
+  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
+  expect(await caller.buddy.grants()).toStrictEqual(["workspace-write", "build", "propose", "settings"]);
+});
+
+for (const regime of REGIMES) {
+  test.describe(regime.name, () => {
+    test.use({ viewport: regime.viewport });
+    test("the settings view and the hatch form's grants at this width", async ({ mount, page }, testInfo) => {
+      using replies = finiteReplies<Scripted>(`settings-shots-${regime.name}`, [
+        reply("Made the weather note."),
+        reply("Made it dark."),
+        facts([PREFERENCE, PROJECT]),
+      ]);
+      await using root = await buddyHarness(() => replies.take());
+      const { caller: fresh } = await unhatchedUser(root);
+      await serveDen(page, fresh);
+      const hatch = await mount<typeof DenStory>(STORY, { width: regime.width });
+      await expect(page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true })).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath(`cb-ui-a-hatch-${regime.name}.png`), fullPage: true });
+      await hatch.unmount();
+
+      const caller = await buddyUser(root, true);
+      await drawFacts(root, caller);
+      const kept = (await caller.buddy.listMemories()).find((memory) => memory.kind === PREFERENCE.kind);
+      if (kept !== undefined) {
+        await caller.buddy.keepMemory({ memoryId: kept.id });
+      }
+      await page.unrouteAll();
+      await serveDen(page, caller);
+      await mount<typeof DenStory>(STORY, { width: regime.width });
+      await settingsTab(page).click();
+      await expect(page.getByRole("list", { name: MEMORY_LIST_NAME, exact: true })).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath(`cb-ui-a-settings-${regime.name}.png`), fullPage: true });
+    });
+  });
+}

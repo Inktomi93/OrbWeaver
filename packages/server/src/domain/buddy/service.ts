@@ -19,7 +19,7 @@ import { createPaneReadVerbs } from "./verbs/pane-reads.ts";
 import { createPetVerbs } from "./verbs/pet.ts";
 import { createRunWorkbench, runSessionScript } from "./verbs/run-workbench.ts";
 import { createSessionVerbs, createStartNamedSession } from "./verbs/sessions.ts";
-import { createSetGrants } from "./verbs/set-grants.ts";
+import { createGrants, createSetGrants } from "./verbs/set-grants.ts";
 import { createBuddyWorkloadContribution } from "./workload-contributions.ts";
 
 export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
@@ -41,6 +41,7 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
     ...createMemoryVerbs(ctx),
     ...createPetVerbs(ctx),
     setGrants: createSetGrants(ctx),
+    grants: createGrants(ctx),
     runWorkbench: createRunWorkbench(ctx),
     ...createDeleteVerbs(ctx),
     ...createSessionVerbs(ctx, startNamedSession),

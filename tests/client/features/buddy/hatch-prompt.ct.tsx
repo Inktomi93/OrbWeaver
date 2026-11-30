@@ -44,6 +44,9 @@ const BUDDY_PROCEDURES = [
   "buddy.transcript",
   "buddy.context",
   "buddy.budget",
+  "buddy.grants",
+  "buddy.setGrants",
+  "buddy.listMemories",
 ] as const;
 const STREAM_ROUTES: TrpcRoutes<"stream.attach" | "stream.detach"> = {
   "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "notifications" ? null : trpcError({ code: "NOT_FOUND" })),

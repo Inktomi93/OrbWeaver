@@ -138,8 +138,7 @@ async function memoryWorkspace(root: ServerTestHarness): Promise<MemoryWorkspace
     allowBackground: true,
     declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } } },
   });
-  await caller.buddy.hatch({ connectionId: connection.id, name: "Pip" });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: connection.id, name: "Pip" });
   await caller.buddy.setMemoryOn({ on: true });
   const sessionId = (await caller.buddy.startSession({ name: "memory" })).id;
   return { principal, caller, sessionId };
@@ -213,7 +212,7 @@ test("a finished, idle session yields typed facts that wait for keep; only kept 
   // Another account names the fact and finds nothing, whatever it asks.
   const other = await root.actor();
   const otherCaller = await root.internalCallerFor(other.id);
-  await otherCaller.buddy.hatch({ connectionId: await buddyModel(otherCaller) });
+  await otherCaller.buddy.hatch({ grants: [], connectionId: await buddyModel(otherCaller) });
   await expect(otherCaller.buddy.forgetMemory({ memoryId: preference.id })).toThrowTRPCError("NOT_FOUND");
   await expect(otherCaller.buddy.keepMemory({ memoryId: project.id })).toThrowTRPCError("NOT_FOUND");
   await expect(otherCaller.buddy.listMemories()).resolves.toStrictEqual([]);
@@ -225,7 +224,7 @@ test("a finished, idle session yields typed facts that wait for keep; only kept 
 
   // Deleting the buddy purges every fact: a new hatch finds none.
   await work.caller.buddy.delete();
-  await work.caller.buddy.hatch({ connectionId: await buddyModel(work.caller) });
+  await work.caller.buddy.hatch({ grants: [], connectionId: await buddyModel(work.caller) });
   await expect(work.caller.buddy.listMemories()).resolves.toStrictEqual([]);
 });
 

@@ -121,8 +121,7 @@ test("a provider plugin's key reaches only its host: no transcript, run, model r
   const account = await root.actor();
   const caller = await root.internalCallerFor(account.id);
   const principal: Principal = await root.principalFor(account.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run", "propose"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run", "propose"], connectionId: await buddyModel(caller) });
   const buddyConnection = await caller.connection.create({
     providerId: "custom-openai",
     credentialId: null,
@@ -144,7 +143,7 @@ test("a provider plugin's key reaches only its host: no transcript, run, model r
   if (screen.plugin === null) {
     throw new Error("the build made no plugin");
   }
-  const plugin = await caller.buddy.installSession({ sessionId, pin: screen.plugin.pin });
+  const plugin = await caller.buddy.installSession({ sessionId, pin: screen.plugin.pin, enable: false });
   await caller.plugin.setEnabled({ pluginId: plugin.id, enabled: true });
 
   // The user types the key into the host's credential form, saves a connection and lists the vendor's models.

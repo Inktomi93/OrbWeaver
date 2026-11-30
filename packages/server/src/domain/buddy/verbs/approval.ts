@@ -286,6 +286,19 @@ async function consumeProposals(ctx: BuddyContext, params: ApplyBuddyProposalsPa
   ]);
 }
 
+// Install and enable: the plugin starts on the reach the install read back from the approved bundle, never a reach the
+// caller names. One that does not start stays installed and off, and the user hears why instead of a success.
+async function enabledAsApproved(ctx: BuddyContext, principal: Principal, installed: PluginView): Promise<PluginView> {
+  const view = await ctx.enableInstalledPlugin(principal, installed);
+  if (view.status !== "enabled") {
+    throw new DomainOperationError(
+      BUDDY_OP_CODES.notEnabled,
+      `your plugin is installed but did not start${view.lastError === null ? "" : `: ${view.lastError}`}; it stays off`,
+    );
+  }
+  return view;
+}
+
 export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "reviewSession" | "listProposals" | "installSession" | "applyProposals"> {
   return {
     reviewSession: async (params: BuddySessionParams): Promise<BuddyApproval> => {
@@ -332,7 +345,7 @@ export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "revi
       return sessions.filter((_, index) => flags[index] === true);
     },
 
-    installSession: async ({ principal, sessionId, pin }: InstallBuddySessionParams): Promise<PluginView> => {
+    installSession: async ({ principal, sessionId, pin, enable }: InstallBuddySessionParams): Promise<PluginView> => {
       const session = await callerSession(ctx, principal, sessionId);
       if (session.headSnapshotId !== pin.snapshotId) {
         throw stale("your buddy changed this session after you reviewed it; review it again");
@@ -348,7 +361,7 @@ export function createApprovalVerbs(ctx: BuddyContext): Pick<BuddyService, "revi
         await recordCompanionEvent(ctx.db, agentUserId, "plugin-approved", ctx.now());
       }
       await markInstalled(ctx.buddyDb, principal.userId, { branchId: session.id, snapshotId: pin.snapshotId, at: ctx.now() });
-      return view;
+      return enable ? await enabledAsApproved(ctx, principal, view) : view;
     },
 
     applyProposals: async (params: ApplyBuddyProposalsParams): Promise<BuddyApplied> => {

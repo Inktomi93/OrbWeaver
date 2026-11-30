@@ -15,7 +15,7 @@ import type {
   BuddySettingsSection,
 } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
-import type { CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { AgentAction, CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { GeneratePicture } from "@orb/contracts/imagery";
 import type {
   AgentConnectionCatalog,
@@ -38,7 +38,7 @@ import type {
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
 import type { RecordLedgerSpend } from "@orb/contracts/stats";
 import type { AgentToolArea, AgentToolExecutionData, AgentToolHandlerDefinition } from "@orb/contracts/tool-use";
-import type { StartWorkloadOp, WorkloadRef } from "@orb/contracts/workloads";
+import type { PurgeOwnerWorkloadsOp, StartWorkloadOp, WorkloadRef } from "@orb/contracts/workloads";
 import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
@@ -115,6 +115,8 @@ export interface BuddyContext {
   readonly readIdleMinutes: (userId: UserId) => Promise<BuddyIdleMinutes>;
   /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
   readonly releaseBuddyRole: ReleaseBuddyRoleOp;
+  /** The workloads domain's purge of one owner's rows of one kind: a deleted buddy's builds go with it (D362). */
+  readonly purgeOwnerWorkloads: PurgeOwnerWorkloadsOp;
   /** The binding write's judge of the hatch form's model, asked before the hatch provisions anything. */
   readonly judgeBuddyModel: JudgeBuddyModelOp;
   /** The caller's own connections, for the hatch picker to judge one by one. */
@@ -177,6 +179,10 @@ export interface BuddyContext {
   /** Install bundle bytes the caller approved as their plugin, or update the caller's row with its slug, through the
    *  plugin domain's install, upgrade and consent verbs. */
   readonly installPluginBundle: (caller: Principal, bundle: Uint8Array) => Promise<PluginView>;
+  /** Turn on a plugin the caller just installed, through the plugin domain's own approve-and-run consent verb, granting
+   *  exactly the reach `view` declares: the reach the approval screen showed. A plugin that does not start comes back
+   *  in the view's status and error, never as a throw. */
+  readonly enableInstalledPlugin: (caller: Principal, view: PluginView) => Promise<PluginView>;
   /** Bundle bytes as the plugin domain's install funnel reads them, and what they would widen on the caller's row. */
   readonly reviewPluginBundle: (caller: Principal, bundle: Uint8Array) => Promise<PluginBundleReview>;
   /** The notifications domain's durable write and live publish, for the end of a build. */
@@ -310,6 +316,9 @@ export interface BuddyService {
   /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
   readonly setGrants: (params: SetBuddyGrantsParams) => Promise<void>;
+  /** The actions the caller has approved for their buddy, in `AGENT_ACTIONS` order.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
+  readonly grants: (params: ListBuddySessionsParams) => Promise<readonly AgentAction[]>;
   /** Run one bash script in the workbench for the caller's buddy. Each host command it reaches asks `canAgent` over a
    *  standing read fresh at that moment, so a switch turned off mid-run refuses the next command.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` or `notHatched` before any Worker starts. */
@@ -347,10 +356,12 @@ export interface BuddyService {
   /** Install the reviewed head as the caller's plugin through the plugin domain's install and consent verbs. The
    *  caller's act, never the buddy's. It installs the pinned snapshot, which is immutable, so the bytes are the ones
    *  the screen showed. A head with no `main.js` of its own installs its build output, and only while that output is
-   *  what its source compiles to now.
+   *  what its source compiles to now. With `enable`, the plugin also starts on the reach the installed bundle declares,
+   *  read back from the install, never from the caller.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.approvalStale` when the head or its bundle is no longer the
    *  pinned one, and `notBundle` when the head holds nothing to install, its source does not compile, or its build
-   *  output is missing or stale. */
+   *  output is missing or stale. With `enable`, `notEnabled` when the install landed but the plugin did not start; the
+   *  install stands. */
   readonly installSession: (params: InstallBuddySessionParams) => Promise<PluginView>;
   /** Apply the named items of a reviewed session: approve-all names every pinned item, a card tap names one. Each
    *  item must still sit in the head with its pinned digest. Each kind's grant is re-read now, each file is parsed again

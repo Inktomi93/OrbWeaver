@@ -76,8 +76,7 @@ async function limitUser(root: ServerTestHarness): Promise<LimitUser> {
   const user = await root.actor();
   const principal = await root.principalFor(user.id);
   const caller = await root.internalCallerFor(user.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
   const connection = await root.services.connection.create({
     principal,
     providerId: "custom-openai",
@@ -145,7 +144,7 @@ test("a plugin installed from a limited workspace carries no limit, and a fork o
   await caller.buddy.setLimit({ sessionId, limit });
   builtResult(await runBuild(root, principal, { sessionId, text: "Make a note plugin." }));
   const review = await caller.buddy.reviewSession({ sessionId });
-  const installed = await caller.buddy.installSession({ sessionId, pin: present(review.plugin).pin });
+  const installed = await caller.buddy.installSession({ sessionId, pin: present(review.plugin).pin, enable: false });
 
   // The fork is a new workspace: no limit, and none of the source workspace's spend.
   const fork = await caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId: installed.id } });

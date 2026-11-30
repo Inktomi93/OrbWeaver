@@ -11,8 +11,8 @@ import type { BuddyApprovalPin, BuddyForkSource, BuddyMergeFrom, BuddyMergeResol
 
 export interface HatchBuddyParams {
   readonly principal: Principal;
-  /** The model the buddy is born with, and the choices that apply at the first hatch only: a later hatch keeps the
-   *  companion it finds. */
+  /** The model the buddy is born with, the actions it may take, and the choices that apply at the first hatch only: a
+   *  later hatch replaces the grants and keeps the companion it finds. */
   readonly form: BuddyHatchForm;
 }
 
@@ -122,6 +122,8 @@ export interface ForkBuddyPluginParams {
 export interface InstallBuddySessionParams extends BuddySessionParams {
   /** The head and bundle the caller approved on the session's approval screen. */
   readonly pin: BuddyApprovalPin;
+  /** The caller chose Install and enable: the plugin also starts, on the reach the screen showed. */
+  readonly enable: boolean;
 }
 
 export interface ApplyBuddyProposalsParams extends BuddySessionParams {

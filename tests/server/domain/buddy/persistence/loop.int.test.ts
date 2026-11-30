@@ -50,7 +50,7 @@ test("a session's record and builds go with its session, the buddy's with the bu
     const member = await root.actor();
     const principal = await root.principalFor(member.id);
     const caller = await root.internalCallerFor(member.id);
-    await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+    await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
     const connection = await root.services.connection.create({
       principal,
       providerId: "custom-openai",
