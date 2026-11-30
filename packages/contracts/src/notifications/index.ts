@@ -256,7 +256,8 @@ export const NOTIFICATION_TYPES = [
 // read and every live frame, so un-muting later brings its rows back rather than losing them.
 
 /** `toast` — a live arrival raises a toast and lands in the inbox. `inbox` — it lands in the inbox only.
- *  `mute` — it is withheld: no toast, no row in the inbox, no unread mark. */
+ *  `mute` — it is withheld: no toast, no row in the inbox, no unread mark. An invite still open stays in the inbox
+ *  list, because its row's Accept is the only in-app door to it; it raises no toast and opening the inbox reads it. */
 export const NOTIFICATION_DELIVERIES = ["toast", "inbox", "mute"] as const;
 export type NotificationDelivery = (typeof NOTIFICATION_DELIVERIES)[number];
 
