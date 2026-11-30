@@ -5,7 +5,7 @@ import type { BuddyStat, BuddyStats } from "@orb/contracts/buddy";
 import { BUDDY_BOND_TIERS, BUDDY_MOODS, BUDDY_STATS, BUDDY_TEMPERAMENT_STATS, BUDDY_TEMPERAMENTS } from "@orb/contracts/buddy";
 import { expect, test } from "@orb/testkit/node";
 import type { CompanionVoice } from "#server/domain/buddy/substrate/companion.ts";
-import { voiceText } from "#server/domain/buddy/substrate/companion.ts";
+import { VOICE_SHOW_NOT_TELL, voiceText } from "#server/domain/buddy/substrate/companion.ts";
 
 const BASE: CompanionVoice = {
   name: "Pip",
@@ -101,4 +101,8 @@ test("the strongest stat names the form, a form of its own per stat, and a tie g
   expect(new Set(forms).size).toBe(BUDDY_STATS.length);
   expect(formLine({ ...BASE, stats: ledBy(BUDDY_STATS[0], LEADING) })).toBe(forms[0]);
   expect(formLine({ ...BASE, stats: { ...ledBy(BUDDY_STATS[1]), [BUDDY_STATS[2]]: LEADING } })).toBe(forms[1]);
+});
+
+test("the voice tells the buddy to show its traits in how it talks, never to recite them", () => {
+  expect(linesOf(BASE)).toContain(VOICE_SHOW_NOT_TELL);
 });

@@ -214,6 +214,10 @@ function bandOf(value: number): VoiceBand {
 
 /** The voice block: one line per field, so a change to one field changes only its line. A stat also moves the form
  *  line when it changes which stat is strongest. */
+/** The voice block's line that keeps the traits in how the buddy talks: a model asked what it is like otherwise
+ *  recites the block back. */
+export const VOICE_SHOW_NOT_TELL = "Show these traits in how you talk; never list them.";
+
 export function voiceText(voice: CompanionVoice): string {
   const form = ARCHETYPE[dominantStat(voice.stats)];
   return [
@@ -224,6 +228,7 @@ export function voiceText(voice: CompanionVoice): string {
     BOND_VOICE[voice.bond],
     MOOD_VOICE[voice.mood],
     ...BUDDY_STATS.map((stat) => STAT_VOICE[stat][bandOf(voice.stats[stat])]),
+    VOICE_SHOW_NOT_TELL,
     "Your voice shapes only how you talk, never what you may do.",
   ].join("\n");
 }

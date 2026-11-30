@@ -4,12 +4,16 @@
 // @subject packages/contracts/src/buddy/index.ts
 
 import { BUDDY_PET_DEFAULT, BUDDY_PET_PACK_IDS, BUDDY_PET_PACKS, buddyHatchFormSchema } from "@orb/contracts/buddy";
+import { ID_PREFIX } from "@orb/kit/ids";
+import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const COZY = "cozy-pixel-animals";
 const PULSAR = "pulsarcp-fantasy-creatures";
 
-const hatches = (pet: unknown): boolean => buddyHatchFormSchema.safeParse({ pet }).success;
+// Every hatch names its model; the pet is the only field these cases vary.
+const connectionId = createSeededIds().typeId(ID_PREFIX.userConnection);
+const hatches = (pet: unknown): boolean => buddyHatchFormSchema.safeParse({ connectionId, pet }).success;
 
 test("every animal of the default pack hatches with no variant, and a variant on one is refused", () => {
   const ids = Object.keys(BUDDY_PET_PACKS[COZY].creatures);
