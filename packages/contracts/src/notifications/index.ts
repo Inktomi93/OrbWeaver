@@ -206,12 +206,14 @@ export const notificationEventSchema = z.discriminatedUnion("type", [
   // build ran in is the deep link, and what the build did is read there through the owner-only buddy doors, so a
   // deleted session leaves a row that opens onto NOT_FOUND and carries none of its contents. A build that leaves
   // an installable change raises `buddy-proposal-waiting` and nothing else; any other clean end is `landed`. A build
-  // that ends on the buddy's structured ask raises `buddy-needs-input`; the question stays in the session.
+  // that ends on the buddy's structured ask raises `buddy-needs-input`; the question stays in the session. A build
+  // the model provider failed raises `buddy-model-unreachable`, never `buddy-build-failed`.
   z.object({ type: z.literal("buddy-proposal-waiting"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-build-landed"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-build-failed"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-cap-reached"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-needs-input"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
+  z.object({ type: z.literal("buddy-model-unreachable"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
 ]);
 
 export type NotificationEvent = z.infer<typeof notificationEventSchema>;
@@ -244,6 +246,7 @@ export const NOTIFICATION_TYPES = [
   "buddy-build-failed",
   "buddy-cap-reached",
   "buddy-needs-input",
+  "buddy-model-unreachable",
 ] as const satisfies readonly NotificationType[];
 
 // ── how a kind reaches its recipient ──────────────────────────────────────────────────────
@@ -270,12 +273,14 @@ export const NOTIFICATION_DELIVERY_DEFAULTS: Readonly<Record<NotificationType, N
   "automation-notice": "toast",
   "plugin-disabled": "inbox",
   "plugins-awaiting-consent": "inbox",
-  // A waiting proposal, a reached cap and a question each wait on the user; the other two only report.
+  // A waiting proposal, a reached cap, a question and an unreachable model each wait on the user; the other two only
+  // report.
   "buddy-proposal-waiting": "toast",
   "buddy-build-landed": "inbox",
   "buddy-build-failed": "inbox",
   "buddy-cap-reached": "toast",
   "buddy-needs-input": "toast",
+  "buddy-model-unreachable": "toast",
 };
 
 /** The kinds a user has chosen for; a kind absent here follows {@link NOTIFICATION_DELIVERY_DEFAULTS}. */
@@ -359,6 +364,7 @@ const [
   buddyBuildFailedEvent,
   buddyCapReachedEvent,
   buddyNeedsInputEvent,
+  buddyModelUnreachableEvent,
 ] = notificationEventSchema.options;
 const [ruleNoticeSource, pluginNoticeSource] = automationNoticeEvent.shape.source.options;
 const notificationOutputSchema = z.discriminatedUnion("type", [
@@ -375,6 +381,7 @@ const notificationOutputSchema = z.discriminatedUnion("type", [
   buddyBuildFailedEvent.strict(),
   buddyCapReachedEvent.strict(),
   buddyNeedsInputEvent.strict(),
+  buddyModelUnreachableEvent.strict(),
 ]) satisfies z.ZodType<NotificationEvent>;
 
 const inboxViewFields = z.strictObject({
@@ -399,6 +406,7 @@ const [
   failedOutput,
   capOutput,
   needsInputOutput,
+  unreachableOutput,
 ] = notificationOutputSchema.options;
 export const inboxViewSchema = z.discriminatedUnion("type", [
   inboxViewFields.extend({ type: inviteOutput.shape.type, payload: inviteOutput }),
@@ -414,6 +422,7 @@ export const inboxViewSchema = z.discriminatedUnion("type", [
   inboxViewFields.extend({ type: failedOutput.shape.type, payload: failedOutput }),
   inboxViewFields.extend({ type: capOutput.shape.type, payload: capOutput }),
   inboxViewFields.extend({ type: needsInputOutput.shape.type, payload: needsInputOutput }),
+  inboxViewFields.extend({ type: unreachableOutput.shape.type, payload: unreachableOutput }),
 ]) satisfies z.ZodType<InboxView>;
 
 /** The `notifications.presence` ask CEILING, enforced at the transport trust boundary (the
