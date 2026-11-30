@@ -101,8 +101,9 @@ export interface ChatToolOffer {
   /** The round ceiling a backend that owns the loop enforces. A caller-owned loop enforces its own. */
   readonly turnLimit: number;
   /** Asked by a backend that owns the loop after each round of calls: `null` runs another round, and a reason ends
-   *  the turn there with the reply and usage it has, the reason riding as the stop's detail. A caller-owned loop never
-   *  asks; it decides between rounds itself. */
+   *  the turn there with the reply and usage it has. The reason reaches no output: the Agent SDK's runtime shows it to
+   *  nobody, so a caller that shows why it stopped keeps the reason itself. A caller-owned loop never asks; it decides
+   *  between rounds itself. */
   readonly afterRound?: (() => Promise<string | null>) | undefined;
 }
 

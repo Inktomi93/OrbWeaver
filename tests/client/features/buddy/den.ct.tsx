@@ -41,7 +41,6 @@ import {
   DEN_BUSY_NOTE,
   DEN_CHECK_PASSED_LINE,
   DEN_FAILED_CHECKS_LINE,
-  DEN_FEED_ACTION,
   DEN_HATCH_ACTION,
   DEN_HATCH_NEEDS_MODEL,
   DEN_HATCH_TITLE,
@@ -76,11 +75,12 @@ import {
   WORKSHOP_LOG_NAME,
   WORKSHOP_STOP_NAME,
   WORKSHOP_UNREACHABLE_LINE,
+  workshopLimitEstimateLine,
   workshopSpend,
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import { buddyProposalTitle } from "#client/features/plugin/lib/buddy-approval-copy.ts";
 import { PLUGIN_INSTALL_NAME } from "#client/features/plugin/lib/plugin-copy.ts";
-import { USAGE } from "./_buddy-world.ts";
+import { giveTreat, USAGE } from "./_buddy-world.ts";
 import type { DenStory } from "./_den-stories.tsx";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -498,7 +498,7 @@ test("the habitat shows the companion, and a treat moves its line and its warmth
   const warmth = page.getByRole("meter", { name: DEN_STAT_WORDS.warmth, exact: true });
   await expect(warmth).toHaveAttribute("aria-valuenow", String(before.stats.warmth));
 
-  await page.getByRole("button", { name: DEN_FEED_ACTION, exact: true }).click();
+  await giveTreat(page);
   await expect(warmth).toHaveAttribute("aria-valuenow", String(before.stats.warmth + 1));
   // The treat is a host event the familiar reacts to, so the bubble says its line in place of the mood's own.
   const fed = await caller.buddy.companion();
@@ -588,11 +588,15 @@ test("a build stopped at the workspace limit says so, and raising the limit resu
   await mount<typeof DenStory>(STORY, { width: WIDTH });
 
   await expect(page.getByText(BUILD_STATE_WORDS.capped, { exact: true })).toBeVisible();
+  // The step's write was refused before it ran, because the next send (the step's reported usage) would pass the
+  // limit: both the console and the Workshop say the stop and the estimate it weighed.
+  const estimate = workshopLimitEstimateLine(STEP_TOKENS);
   // The console closes on the stop rather than an empty line, and its raise action opens the Workshop's limit.
   await expect(page.getByRole("log", { name: DEN_LOG_NAME, exact: true })).toContainText(WORKSHOP_CAPPED_LINE);
+  await expect(page.getByRole("log", { name: DEN_LOG_NAME, exact: true })).toContainText(estimate);
   await page.getByRole("button", { name: DEN_RAISE_LIMIT_ACTION, exact: true }).click();
   await expect(page.getByRole("tab", { name: DEN_VIEW_LABEL.workshop, exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("status").filter({ hasText: WORKSHOP_CAPPED_LINE })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: WORKSHOP_CAPPED_LINE })).toContainText(estimate);
   await expect(page.getByRole("meter", { name: WORKSHOP_BUDGET_TOKENS_LABEL, exact: true })).toBeVisible();
   // The scripted connection has no cost, so the editor offers its token half and no money half.
   const limit = page.getByRole("textbox", { name: WORKSHOP_LIMIT_TOKENS_NAME, exact: true });

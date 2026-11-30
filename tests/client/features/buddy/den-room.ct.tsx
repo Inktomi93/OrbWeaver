@@ -5,16 +5,18 @@
 // @subject packages/client/src/features/buddy/components/den-room.tsx
 // @subject packages/ui/src/primitives/pixel-scene/pixel-scene.tsx
 
+import { BUDDY_STAT_ROOM, BUDDY_STATS } from "@orb/contracts/buddy";
 import { BUDDY_DEN_ROOMS } from "@orb/contracts/settings";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { DARK_CUSTOM_THEME, LIGHT_TONE_THEME } from "@orb/testkit/iso";
 import { PIXEL_SCENE_DEPTHS } from "@orb/ui/pixel-scene";
+import { TOKENS } from "@orb/ui/tokens";
 import type { Locator, Page, TestInfo } from "@playwright/test";
-import { BUDDY_AVATAR_LABEL, DEN_FEED_ACTION, DEN_ROOM_LABEL, DEN_VIEW_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
+import { BUDDY_AVATAR_LABEL, DEN_FEED_ACTION, DEN_PLAY_ACTION, DEN_ROOM_LABEL, DEN_VIEW_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
 import { DEN_STAGE, denRoomSlots } from "#client/features/buddy/lib/den-rooms.ts";
 import type { Caller } from "./_buddy-world.ts";
-import { buddyHarness, DEN_PROCEDURES, hatchedUser, serveDenDoors } from "./_buddy-world.ts";
+import { buddyHarness, DEN_PROCEDURES, giveTreat, hatchedUser, serveDenDoors } from "./_buddy-world.ts";
 import type { DenStory } from "./_den-stories.tsx";
 
 const STORY = "tests/client/features/buddy/_den-stories/DenStory";
@@ -30,7 +32,7 @@ async function denWithSession(page: Page): Promise<{ readonly caller: Caller } &
   });
   const caller = await hatchedUser(root, "member");
   await caller.buddy.startSession({ name: "Room" });
-  await serveDenDoors(page, caller, [...DEN_PROCEDURES, "buddy.feed"]);
+  await serveDenDoors(page, caller, [...DEN_PROCEDURES, "buddy.feed", "buddy.play"]);
   return {
     caller,
     [Symbol.asyncDispose]: async (): Promise<void> => {
@@ -161,6 +163,36 @@ test("the room takes the active theme's colors: a seed palette and a custom them
   }
 });
 
+test("the rug's figure paints in the theme's own hue in the perch, outside any tone scope", async ({ mount, page }) => {
+  await page.emulateMedia(MEDIA);
+  await using _den = await denWithSession(page);
+  await mount<typeof DenStory>(STORY, { width: DESKTOP });
+  const rug = scene(page).locator('[data-slot="pixel-scene-layer"][data-depth="floor"] > [data-slot="pixel-scene-slot"][data-weight="strong"]').first();
+  await expect(rug).toBeAttached();
+  // Both colors drawn to a canvas, since the computed values are oklch.
+  const vars = { primary: TOKENS["color.primary"].cssVar, foreground: TOKENS["color.foreground"].cssVar };
+  const paint = await rug.evaluate((node, { primary, foreground }) => {
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    if (context === null) {
+      throw new Error("no 2d context");
+    }
+    const rgb = (color: string): string => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      return [...context.getImageData(0, 0, 1, 1).data].join(",");
+    };
+    return {
+      figure: rgb(getComputedStyle(node, "::after").backgroundColor),
+      primary: rgb(getComputedStyle(document.documentElement).getPropertyValue(primary)),
+      foreground: rgb(getComputedStyle(document.documentElement).getPropertyValue(foreground)),
+    };
+  }, vars);
+  // The positive control: the theme's hue and its text color differ, so a figure equal to the first is not the second.
+  expect(paint.primary).not.toBe(paint.foreground);
+  expect(paint.figure).toBe(paint.primary);
+});
+
 test("the room follows the familiar's strongest stat as host events grow it", async ({ mount, page }) => {
   await page.emulateMedia(MEDIA);
   await using _den = await denWithSession(page);
@@ -170,10 +202,26 @@ test("the room follows the familiar's strongest stat as host events grow it", as
   const feed = page.getByRole("button", { name: DEN_FEED_ACTION, exact: true });
   // Each treat grows warmth by one; three carry it past focus.
   for (const _treat of [1, 2, 3]) {
-    await feed.click();
+    await giveTreat(page);
     await expect(feed).toBeEnabled();
   }
   await expect(wall(page)).toHaveAttribute("data-shape", wallOf("garden"));
+});
+
+test("playing with the familiar makes Mischief its strongest stat, and the Den follows it to the playroom", async ({ mount, page }) => {
+  await page.emulateMedia(MEDIA);
+  await using den = await denWithSession(page);
+  const { stats } = await den.caller.buddy.companion();
+  await mount<typeof DenStory>(STORY, { width: DESKTOP });
+  await expect(wall(page)).toHaveAttribute("data-shape", wallOf("studio"));
+  const play = page.getByRole("button", { name: DEN_PLAY_ACTION, exact: true });
+  // One play past the strongest other stat puts Mischief alone at the top.
+  const others = Math.max(...BUDDY_STATS.filter((stat) => stat !== "mischief").map((stat) => stats[stat]));
+  for (let plays = stats.mischief; plays <= others; plays += 1) {
+    await play.click();
+    await expect(play).toBeEnabled();
+  }
+  await expect(wall(page)).toHaveAttribute("data-shape", wallOf(BUDDY_STAT_ROOM.mischief));
 });
 
 test("a room picked in the familiar's settings is the one the Den draws after a reload", async ({ mount, page }) => {

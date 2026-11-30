@@ -6,10 +6,21 @@
 // The console prints each check run as one host line, and closes on how the newest build ended when it stopped at the
 // workspace limit or on failing checks, so a stopped build never ends on an empty line.
 
-import type { BuddyBondTier, BuddyCompanionView, BuddyMood, BuddyPose, BuddyStat, BuddyStats, BuddyTemperament } from "@orb/contracts/buddy";
+import type {
+  BuddyBondTier,
+  BuddyCompanionView,
+  BuddyEvent,
+  BuddyFood,
+  BuddyMood,
+  BuddyPose,
+  BuddyStat,
+  BuddyStats,
+  BuddyTemperament,
+} from "@orb/contracts/buddy";
 import {
   BUDDY_ASK_TOOL,
   BUDDY_BOND_TIER_XP,
+  BUDDY_BOND_TIERS,
   BUDDY_LINK_SETTING_TOOL,
   BUDDY_STATS,
   buddyAskArgumentsSchema,
@@ -48,6 +59,7 @@ import {
   HATCH_TEMPERAMENT_WORDS,
   WORKSHOP_CAPPED_LINE,
   WORKSHOP_UNREACHABLE_LINE,
+  workshopLimitEstimateLine,
   workshopSpend,
 } from "./buddy-copy.ts";
 
@@ -148,14 +160,17 @@ function spokenLine(entry: BuddyTranscriptEntry): LogLine[] {
 export interface DenEnding {
   readonly state: BuildState;
   readonly failedCheck: BuddyFailedCheck | null;
+  /** The estimate a limit stop inside a step weighed, as the build's result keeps it. */
+  readonly limitEstimate: number | null;
   /** The reason the server gave a build that broke; `null` for every build that ended in its own outcome. */
   readonly error: string | null;
 }
 
 // The console's closing lines for each build state: a build stopped on failing checks prints the checker's last output
-// verbatim, one stopped at the workspace limit says the limit stopped it, one whose model was out of reach says so, and one that
-// broke says so with the reason the server gave. Every other state closes on its own lines.
-function endingLines({ state, failedCheck, error }: DenEnding): LogLine[] {
+// verbatim, one stopped at the workspace limit says the limit stopped it and on what estimate when it stopped inside a
+// step, one whose model was out of reach says so, and one that broke says so with the reason the server gave. Every
+// other state closes on its own lines.
+function endingLines({ state, failedCheck, limitEstimate, error }: DenEnding): LogLine[] {
   switch (state) {
     case "failed-checks":
       return failedCheck === null
@@ -165,7 +180,12 @@ function endingLines({ state, failedCheck, error }: DenEnding): LogLine[] {
             { text: failedCheck.output, speaker: HOST, source: DEN_CHECK_SOURCE, level: "error" },
           ];
     case "capped":
-      return [{ text: WORKSHOP_CAPPED_LINE, speaker: HOST, level: "warn" }];
+      return limitEstimate === null
+        ? [{ text: WORKSHOP_CAPPED_LINE, speaker: HOST, level: "warn" }]
+        : [
+            { text: WORKSHOP_CAPPED_LINE, speaker: HOST, level: "warn" },
+            { text: workshopLimitEstimateLine(limitEstimate), speaker: HOST, level: "warn" },
+          ];
     case "provider-failed":
       return [{ text: WORKSHOP_UNREACHABLE_LINE, speaker: HOST, level: "warn" }];
     case "failed":
@@ -395,6 +415,80 @@ const SESSION_AT_REST: Readonly<Record<BuildState, boolean>> = {
   "provider-failed": false,
   failed: false,
 };
+
+/** The build states whose model is at work: the bubble keeps to the mood's line through them, never a reaction. */
+export const DEN_STREAMING_STATES: ReadonlySet<BuildState> = new Set<BuildState>(["queued", "building"]);
+
+/** What the Den plays after a care action: the poses in order, the plain treat, the favourite food, and play. */
+export const DEN_CARE_POSES = {
+  fed: ["eating"],
+  "fed-favourite": ["eating", "cheering"],
+  played: ["running", "cheering"],
+} as const satisfies Record<Extract<BuddyEvent, "fed" | "fed-favourite" | "played">, readonly BuddyPose[]>;
+export type DenCareKind = keyof typeof DEN_CARE_POSES;
+
+/** How long each care or quirk pose plays before the next, or before the pet returns to its own pose. A wander step
+ *  glides for the `--motion-glide` token's span, so the two keep the same pace. */
+export const DEN_POSE_STEP_MS = 1200;
+
+/** Whether the session leaves the pet at rest: nothing under way, so it shows its own pose and may wander. */
+export function denAtRest(state: BuildState): boolean {
+  return SESSION_AT_REST[state];
+}
+
+/** One step of an idle quirk: the pose the pet plays and how far left of its own place it stands, in art pixels. */
+export interface DenQuirkStep {
+  readonly pose: BuddyPose;
+  readonly left: number;
+}
+
+// How far the pet wanders: toward its food, and never past the narrow perch's view, which ends at its right edge.
+const WANDER = 20;
+
+/** The idle quirks each bond tier unlocks, never announced. A tier shows its own and every lower tier's. Each quirk
+ *  starts with a facing pose no other quirk starts with and no mood shows, so its start reads apart from the rest, and
+ *  ends back at the pet's own place. */
+export const DEN_QUIRKS = {
+  stranger: [
+    [
+      { pose: "sitting-left", left: 0 },
+      { pose: "sitting-right", left: 0 },
+    ],
+  ],
+  acquaintance: [
+    [
+      { pose: "walking-left", left: WANDER },
+      { pose: "sitting-right", left: WANDER },
+      { pose: "walking-right", left: 0 },
+    ],
+  ],
+  friend: [
+    [
+      { pose: "running-left", left: WANDER },
+      { pose: "running-right", left: 0 },
+    ],
+  ],
+  bestie: [
+    [
+      { pose: "sitting-right", left: 0 },
+      { pose: "running-left", left: WANDER },
+      { pose: "cheering", left: WANDER },
+      { pose: "walking-right", left: 0 },
+    ],
+  ],
+} as const satisfies Record<BuddyBondTier, readonly (readonly DenQuirkStep[])[]>;
+export type DenQuirk = readonly DenQuirkStep[];
+
+/** The quirks a pet of bond `tier` may play: its tier's and every lower one's, lowest first. */
+export function denQuirksAt(tier: BuddyBondTier): readonly DenQuirk[] {
+  return BUDDY_BOND_TIERS.slice(0, BUDDY_BOND_TIERS.indexOf(tier) + 1).flatMap((reached): readonly DenQuirk[] => DEN_QUIRKS[reached]);
+}
+
+/** How long the pet rests at its place between quirks. */
+export const DEN_QUIRK_EVERY_MS = 20_000;
+
+/** The art each food stands as in the Den's food slot. */
+export const DEN_FOOD_ART = { cupcake: "cupcake", mushrooms: "mushrooms", tea: "mugSteaming" } as const satisfies Record<BuddyFood, CozyPixelIllustration>;
 
 /** The pose the pet plays: asleep sleeps, a session at rest shows the companion's pose, and a build shows its state's. */
 export function denPose(state: BuildState, companion: Companion): BuddyPose {

@@ -4,6 +4,8 @@
 
 import { spawn } from "node:child_process";
 import { connectionSummary } from "@orb/client/lib";
+import type { BuddyFood } from "@orb/contracts/buddy";
+import { BUDDY_FOODS, BUDDY_PET_DEFAULT, buddyFavouriteFood } from "@orb/contracts/buddy";
 import { AGENT_ACTIONS } from "@orb/contracts/identity";
 import type { TrpcRoutes } from "@orb/testkit/ct";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
@@ -21,6 +23,7 @@ import {
   WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
+import { DEN_FEED_ACTION, DEN_FOOD_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
 
 export type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 export type Harness = Awaited<ReturnType<typeof createServerHarness>>;
@@ -172,4 +175,13 @@ export async function serveDenDoors(
   overrides: TrpcRoutes = {},
 ): Promise<void> {
   await routeTrpc(page, { ...serveCorpusProcedures(caller, procedures), ...overrides });
+}
+
+/** A food the default pet does not favour: its treat is the plain `fed`. */
+export const PLAIN_FOOD: BuddyFood = BUDDY_FOODS.find((food) => food !== buddyFavouriteFood(BUDDY_PET_DEFAULT)) ?? BUDDY_FOODS[0];
+
+/** Give a treat through the Den's menu: open it, then pick `food`. */
+export async function giveTreat(page: Page, food: BuddyFood = PLAIN_FOOD): Promise<void> {
+  await page.getByRole("button", { name: DEN_FEED_ACTION, exact: true }).click();
+  await page.getByRole("menuitem", { name: DEN_FOOD_LABEL[food], exact: true }).click();
 }

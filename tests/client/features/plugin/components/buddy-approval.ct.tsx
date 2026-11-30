@@ -37,7 +37,6 @@ import {
   buddyReviewInDenName,
 } from "#client/features/plugin/lib/buddy-approval-copy.ts";
 import { capabilityCopy, DOWNLOAD_PLUGIN_BUNDLE_LABEL, PLUGIN_INSTALL_NAME } from "#client/features/plugin/lib/plugin-copy.ts";
-import { DEN_PROCEDURES } from "../../buddy/_buddy-world.ts";
 import type { BuddyApprovalStory } from "./_buddy-approval-stories.tsx";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -50,14 +49,51 @@ const HOST = "api.weather.example";
 const NAME = "Weather note";
 const VERSION = "1.0.0";
 const USAGE = { promptTokens: 100, completionTokens: 10 };
-const MARKUP_REPLY = 'All offline. <b>No server</b>, [see the notes](https://notes.example) <img src="x" alt="pixel">';
+const MARKUP_REPLY = "All offline. **No server**, and ![pixel](https://pixel.example/p.png) stays out.";
 const REPLY = "Here it is.";
 const MAIN = "// weather\n";
 const OUTSIDE_EDIT = "// edited by hand\n";
 const BROKEN_RULE = `${BUDDY_RULE_PROPOSALS_DIR}broken.json`;
 const SESSION = "weather";
 // The Den's own doors and the Installed list's, which the story mounts beside it.
-const PROCEDURES = [...DEN_PROCEDURES, "plugin.getLog", "plugin.listCommands", "plugin.listMacros", "plugin.listBundleAssets"] as const;
+const PROCEDURES = [
+  "sessions.me",
+  "settings.getUserSettings",
+  "settings.updateUserSettingsSection",
+  "settings.listThemes",
+  "buddy.status",
+  "buddy.companion",
+  "buddy.greet",
+  "buddy.listSessions",
+  "buddy.startSession",
+  "buddy.listProposals",
+  "buddy.reviewSession",
+  "buddy.installSession",
+  "buddy.applyProposals",
+  "buddy.discardProposals",
+  "buddy.transcript",
+  "buddy.grants",
+  "buddy.listMemories",
+  "buddy.context",
+  "buddy.budget",
+  "buddy.setLimit",
+  "buddy.sessionFiles",
+  "buddy.testRunBudgets",
+  "buddy.send",
+  "buddy.compact",
+  "buddy.chatTranscript",
+  "buddy.reviewDrafts",
+  "workloads.list",
+  "workloads.cancel",
+  "plugin.list",
+  "plugin.listSurfaces",
+  "plugin.getLog",
+  "plugin.listCommands",
+  "plugin.listMacros",
+  "plugin.listBundleAssets",
+  "connection.list",
+  "connection.listBindings",
+] as const;
 const WIDTHS = [
   { name: "desktop", width: 720, viewport: { width: 1280, height: 900 } },
   { name: "phone", width: 342, viewport: { width: 390, height: 844 } },
@@ -185,8 +221,12 @@ for (const regime of WIDTHS) {
       await expect(asks).toContainText(present(capabilityCopy("net.fetch")).label);
       const says = proposal.locator('[data-slot="buddy-says"]');
       await expect(proposal.getByText(BUDDY_SAYS_HEADING, { exact: true })).toBeVisible();
-      await expect(says).toHaveText(MARKUP_REPLY);
-      await expect(says.locator("b, a, img")).toHaveCount(0);
+      // The reply goes through the house markdown on its untrusted tier: the emphasis markers do not print, and the
+      // image is dropped with its address.
+      await expect(says).toContainText("No server");
+      await expect(says).not.toContainText("**");
+      await expect(says.locator("img")).toHaveCount(0);
+      await expect(says).not.toContainText("pixel.example");
       await expect(proposal.getByText(BUDDY_DIFF_BASE_LINE.empty, { exact: true })).toBeVisible();
       await testInfo.attach(`buddy-approval-${regime.name}`, { body: await page.screenshot(), contentType: "image/png" });
 

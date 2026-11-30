@@ -39,7 +39,7 @@ CREATE TABLE `buddy_reactions` (
 	`at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
 	PRIMARY KEY(`agent_user_id`, `event_key`),
 	FOREIGN KEY (`agent_user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "buddy_reactions_event_check" CHECK(event in ('talk', 'fed', 'build-started', 'landed', 'failed', 'limit-warning', 'capped', 'plugin-approved', 'memory-kept')),
+	CONSTRAINT "buddy_reactions_event_check" CHECK(event in ('talk', 'fed', 'fed-favourite', 'played', 'build-started', 'landed', 'failed', 'limit-warning', 'capped', 'plugin-approved', 'memory-kept')),
 	CONSTRAINT "buddy_reactions_source_check" CHECK(source in ('pool', 'model')),
 	CONSTRAINT "buddy_reactions_line_check" CHECK(length(line) between 1 and 160)
 );
@@ -75,7 +75,6 @@ INSERT INTO `__new_user_settings`("user_id", "schema_version", "config") SELECT 
 DROP TABLE `user_settings`;--> statement-breakpoint
 ALTER TABLE `__new_user_settings` RENAME TO `user_settings`;--> statement-breakpoint
 ALTER TABLE `imagery_generations` ADD `purpose` text;--> statement-breakpoint
-UPDATE `imagery_generations` SET `purpose` = 'buddy-pet-sheet' WHERE `prompt` LIKE 'A sprite sheet of one small companion creature:%';--> statement-breakpoint
 ALTER TABLE `oidc_pending_signups` ADD `external_issuer` text;--> statement-breakpoint
 CREATE TABLE `__new_users` (
 	`id` text PRIMARY KEY NOT NULL,

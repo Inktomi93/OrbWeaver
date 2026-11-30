@@ -17,6 +17,7 @@ import {
   DEN_FEED_FAILED,
   DEN_HATCH_FAILED,
   DEN_NEW_SESSION_FAILED,
+  DEN_PLAY_FAILED,
   DEN_SEND_FAILED,
   GRANTS_SAVE_FAILED,
   HATCH_MODEL_SUBJECT,
@@ -55,10 +56,12 @@ export const useGreetBuddy = createEntityMutation<inferInput<Trpc["buddy"]["gree
   backgroundFailure: "buddyGreet",
 });
 
-/** The user's own switch: off, every buddy door but this one, the status read and the delete refuses, so every read of the buddy moves. */
+/** The user's own switch. Off, every buddy door but this one, the status read and the delete refuses, so turning it off
+ *  refreshes the status read only: refetching a mounted read the server now refuses would fail it. On, every read of the
+ *  buddy moves. */
 export const useSetBuddyOn = createEntityMutation<inferInput<Trpc["buddy"]["setOn"]>, inferOutput<Trpc["buddy"]["setOn"]>>({
   options: (trpc) => trpc.buddy.setOn.mutationOptions(),
-  invalidates: (trpc) => [trpc.buddy.pathFilter()],
+  invalidates: (trpc, { on }) => (on ? [trpc.buddy.pathFilter()] : [trpc.buddy.status.queryFilter()]),
   errorToast: serverReason(BUDDY_ON_FAILED),
 });
 
@@ -110,11 +113,18 @@ export const useDeleteBuddy = createEntityMutation<inferInput<Trpc["buddy"]["del
   errorToast: serverReason(BUDDY_DELETE_FAILED),
 });
 
-/** Give the buddy a treat: a host event of its own, which moves its mood, a stat and its bond. */
+/** Give the familiar one food: a host event of its own, which moves its mood, a stat and its bond. */
 export const useFeedBuddy = createEntityMutation<inferInput<Trpc["buddy"]["feed"]>, inferOutput<Trpc["buddy"]["feed"]>>({
   options: (trpc) => trpc.buddy.feed.mutationOptions(),
   invalidates: (trpc) => [trpc.buddy.companion.queryFilter()],
   errorToast: serverReason(DEN_FEED_FAILED),
+});
+
+/** Play with the familiar's toy: the `played` host event, which grows Mischief and its bond. */
+export const usePlayBuddy = createEntityMutation<inferInput<Trpc["buddy"]["play"]>, inferOutput<Trpc["buddy"]["play"]>>({
+  options: (trpc) => trpc.buddy.play.mutationOptions(),
+  invalidates: (trpc) => [trpc.buddy.companion.queryFilter()],
+  errorToast: serverReason(DEN_PLAY_FAILED),
 });
 
 export const useStartBuddySession = createEntityMutation<inferInput<Trpc["buddy"]["startSession"]>, inferOutput<Trpc["buddy"]["startSession"]>>({

@@ -11,6 +11,7 @@ import {
   buddyCompanionViewSchema,
   buddyDrawnPetSchema,
   buddyExampleSchema,
+  buddyFeedInputSchema,
   buddyGreetingSchema,
   buddyHatchFormSchema,
   buddyLimitSchema,
@@ -241,7 +242,11 @@ export const buddyRouter = t.router({
     .query(({ ctx }) => ctx.services.buddy.hatchModels({ principal: ctx.auth })),
   companion: authedProcedure.output(buddyCompanionViewSchema).query(({ ctx }) => ctx.services.buddy.companion({ principal: ctx.auth })),
   greet: authedProcedure.output(buddyGreetingSchema).mutation(({ ctx }) => ctx.services.buddy.greet({ principal: ctx.auth })),
-  feed: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.feed({ principal: ctx.auth })),
+  feed: authedProcedure
+    .input(buddyFeedInputSchema)
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.feed({ principal: ctx.auth, food: input.food })),
+  play: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.play({ principal: ctx.auth })),
   listMemories: authedProcedure.output(z.array(buddyMemoryViewSchema).readonly()).query(({ ctx }) => ctx.services.buddy.listMemories({ principal: ctx.auth })),
   keepMemory: authedProcedure
     .input(memoryInputSchema)
