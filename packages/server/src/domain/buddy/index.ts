@@ -1,6 +1,7 @@
 // domain/buddy — FRONT DOOR: the only legal external import. The buddy's principal is a D60 agent `users` row its
 // user owns; its sessions live in the buddy database (D363, D365).
 
+export { BUDDY_SNAPSHOT_AUTHORS } from "#primitives/serde/buddy";
 export type {
   BuddyApplied,
   BuddyApproval,
@@ -11,6 +12,7 @@ export type {
   BuddyViewRefusal,
 } from "./contract/fork.ts";
 export { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_FORK_SOURCE_KINDS, BUDDY_MERGE_FROM } from "./contract/fork.ts";
+export type { BuddyHistoryEntry, BuddyHistoryPage, BuddySnapshotFileDiff } from "./contract/history.ts";
 export type { BuddyContextView, BuddyTranscriptEntry } from "./contract/loop.ts";
 export { BUDDY_HOST_COMMANDS } from "./contract/loop.ts";
 export type { BuddyBudgetView, BuddySessionFile } from "./contract/pane.ts";

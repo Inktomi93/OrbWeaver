@@ -1053,6 +1053,15 @@ const reactionViewSchema = z.strictObject({
 export const BUDDY_BUILD_OUTCOMES = ["replied", "step-limit", "capped", "failed-checks", "provider-failed", "failed", "cancelled"] as const;
 export type BuddyBuildOutcome = (typeof BUDDY_BUILD_OUTCOMES)[number];
 
+/** What made a snapshot of a session's files, which its history reads: the session's own start, a fork's import of a
+ *  plugin, the familiar's file edits in a build, a workbench run, the user applying or discarding its proposals, an
+ *  upstream merge with the import it merged, and a restore of an earlier snapshot. */
+export const BUDDY_SNAPSHOT_KINDS = ["start", "fork", "import", "build", "run", "apply", "discard", "merge", "restore"] as const;
+export type BuddySnapshotKind = (typeof BUDDY_SNAPSHOT_KINDS)[number];
+
+/** The most snapshots one page of a session's history carries. */
+export const BUDDY_HISTORY_PAGE_MAX = 50;
+
 /** The hatch form: the model the buddy is born with, which the hatch judges and binds, the actions it may take, which
  *  replace any it held, and the choices that apply at the first hatch only, each optional. `soul` asks that model for
  *  the buddy's name and personality, charged like any of its calls; without it the buddy keeps the canned soul for its

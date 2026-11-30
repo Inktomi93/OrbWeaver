@@ -453,6 +453,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/buddy/substrate/soul.ts": "soulLine and soulRequest: the soul line's cut and the request the soul suite reads back from the wire",
   "packages/server/src/domain/buddy/substrate/reactions.ts":
     "reactionPool and poolLine: the pool a reaction draws from and the pick its key makes, which the pool suite drives one mood, stat and pack at a time",
+  "packages/server/src/domain/buddy/substrate/history-diff.ts":
+    "firstParentLine, countFileChanges and snapshotFileDiffs: the pure half of a session's history, whose line, counts and per-file text the unit suite drives with built maps",
   "packages/server/src/domain/buddy/substrate/reaction-pools.ts":
     "REACTION_LINES and HELD_LINES: the reaction pools, whose size, spread and line cap the pool suite checks; AWAY_STORIES: the stories the away suite finds a return tells",
   "packages/server/src/domain/buddy/substrate/companion.ts":
@@ -636,6 +638,8 @@ const TEST_CONSTANT_HOMES = {
     "BUDDY_APPROVE_NAME and its siblings: the buddy approval screen's headings, door and empty line",
   "packages/client/src/features/buddy/lib/buddy-copy.ts":
     "DEN_SECTION_LABEL and its siblings: the Den's rail name, hatch offer, console, Workshop and inbox names",
+  "packages/client/src/features/buddy/lib/history-copy.ts":
+    "HISTORY_KIND_WORDS and its siblings: the Changes view's list name, kind words, restore confirm and binary line",
   "packages/client/src/features/buddy/lib/fork-copy.ts":
     "DEN_FORK_ACTION and its siblings: the Den's fork, merge, change-familiar and draw-your-familiar names",
   "packages/client/src/features/plugin/lib/plugin-command-copy.ts":
@@ -1192,6 +1196,10 @@ const PACKAGE_TEST_REACHES = {
   "tests/client/lib/display-styled.dom.test.ts": {
     "packages/client/src/lib/message-render.ts":
       "renderStyledMessageForDisplay: the display pass on the calling thread, the same per-script step the Worker runs; its browser door is useDisplayText, so the lib door forwards only its types",
+  },
+  "tests/client/features/buddy/_history-stories.tsx": {
+    "packages/client/src/features/buddy/components/den-history.tsx":
+      "DenHistory: the Changes view of a familiar's session, which only the Den's content pane renders and no door forwards",
   },
   "tests/client/features/character/components/_tag-row-stories.tsx": {
     "packages/client/src/features/character/components/character-tags-row.tsx":

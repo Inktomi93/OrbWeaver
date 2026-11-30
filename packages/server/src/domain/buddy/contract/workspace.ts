@@ -1,6 +1,7 @@
 // domain/buddy/contract/workspace — the session shapes. A session is a branch in the buddy database (D365); its files
 // are the head snapshot's.
 
+import type { BuddySnapshotKind } from "@orb/contracts/buddy";
 import type { BuddyBranchId, BuddySnapshotId, PluginId, UserId } from "@orb/kit/ids";
 
 export interface BuddySession {
@@ -20,6 +21,8 @@ export interface BuddySnapshotWrite {
   /** An import snapshot's source: the install it came from (`null` for a showcase plugin) and its version (D365). */
   readonly source?: { readonly pluginId: PluginId | null; readonly version: string };
   readonly message: string;
+  /** What made the snapshot; a session's history reads it. */
+  readonly kind: BuddySnapshotKind;
   readonly authorUserId: UserId;
   /** Path to the hex SHA-256 of its bytes. */
   readonly files: ReadonlyMap<string, string>;
@@ -77,7 +80,7 @@ export interface BuddySnapshotNode {
 }
 
 /** A session's root snapshot: empty, or a fork's import with its source and message. */
-export type BuddySessionRoot = Pick<BuddySnapshotWrite, "files" | "blobs" | "source"> & { readonly message?: string };
+export type BuddySessionRoot = Pick<BuddySnapshotWrite, "files" | "blobs" | "source"> & { readonly message?: string; readonly kind?: "start" | "fork" };
 
 /** Start a session on a fresh root snapshot, named `name`.
  *  @throws a `DomainConflictError` when another of the owner's sessions has the name. */

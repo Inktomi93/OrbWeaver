@@ -52,7 +52,7 @@ import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
 import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
-import type { AssetId, BuddyBranchId, IdSource, PluginId, UserConnectionId, UserId } from "@orb/kit/ids";
+import type { AssetId, BuddyBranchId, BuddySnapshotId, IdSource, PluginId, UserConnectionId, UserId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import type { Clock, IanaTimeZone, ScheduleOp } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
@@ -70,6 +70,7 @@ import type {
   BuddyViewRefusal,
   WrittenBuddyDraft,
 } from "./fork.ts";
+import type { BuddyHistoryPage, BuddySnapshotFileDiff } from "./history.ts";
 import type { BuddyContextView, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
 import type { BuddyBudgetView, BuddySessionFile } from "./pane.ts";
 import type {
@@ -79,9 +80,11 @@ import type {
   BuddyChatParams,
   BuddyContextParams,
   BuddyHatchParams,
+  BuddyHistoryParams,
   BuddyMemoryParams,
   BuddySendParams,
   BuddySessionParams,
+  BuddySnapshotDiffParams,
   DeleteBuddyParams,
   DiscardBuddyDraftsParams,
   DiscardBuddyProposalsParams,
@@ -95,6 +98,7 @@ import type {
   ListBuddySessionsParams,
   MergeBuddyUpstreamParams,
   MirrorBuddyHatchRowParams,
+  RestoreBuddySnapshotParams,
   RunBuddyWorkbenchParams,
   SetBuddyContextSizeParams,
   SetBuddyGrantsParams,
@@ -510,6 +514,18 @@ export interface BuddyService {
   /** The files of the session's head snapshot, by path, each with its size in bytes and no contents.
    *  @throws a `DomainNotFoundError` for a session that is not the caller's. */
   readonly sessionFiles: (params: BuddySessionParams) => Promise<readonly BuddySessionFile[]>;
+  /** The session's snapshots as a git log: its own line from the head, newest first, a page at a time.
+   *  @throws a `DomainNotFoundError` for a session that is not the caller's, or a `from` that is not on its line. */
+  readonly sessionHistory: (params: BuddyHistoryParams) => Promise<BuddyHistoryPage>;
+  /** The files two of the session's snapshots hold differently: the snapshot against its parent, or against `against`.
+   *  @throws a `DomainNotFoundError` for a session that is not the caller's or a snapshot it does not reach. */
+  readonly snapshotDiff: (params: BuddySnapshotDiffParams) => Promise<readonly BuddySnapshotFileDiff[]>;
+  /** Return the session's workspace to a snapshot's files as a new snapshot the caller authors, so no history is lost.
+   *  It changes files only: no grant, install or approval moves with it.
+   *  @throws a `DomainConflictError` while a build runs in the session, a `DomainOperationError` with
+   *  `BUDDY_OP_CODES.nothingToRestore` for the snapshot the session already holds, and a `DomainNotFoundError` as
+   *  `snapshotDiff` does. */
+  readonly restoreSnapshot: (params: RestoreBuddySnapshotParams) => Promise<{ readonly snapshotId: BuddySnapshotId }>;
   /** What the caller's buddy's test runs draw on at the broker (D349) against their limits: its principal's Workers in
    *  use and requests waiting against the most it may hold, and the CPU and wall limits one `js` or `run` ends at. */
   readonly testRunBudgets: (params: ListBuddySessionsParams) => Promise<PluginOwnerBudgets>;

@@ -120,7 +120,7 @@ export async function runSessionScript(
     ...(loaded === undefined ? {} : { loaded }),
   });
   if (result.kind === "finished") {
-    await history.commitIfChanged(applyChanges(seed, result.changes.written, result.changes.removed), RUN_COMMIT_MESSAGE);
+    await history.commitIfChanged(applyChanges(seed, result.changes.written, result.changes.removed), { message: RUN_COMMIT_MESSAGE, kind: "run" });
   } else {
     logStop(ctx, session.id, result);
   }
