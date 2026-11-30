@@ -31,10 +31,6 @@ export interface DenFixedSlotPlace {
   readonly align: "start" | "center" | "end";
   readonly shiftX: number;
 }
-/** The empty husk the hatched Den keeps in its web corner: the art of the hatch row's last frame, which fills the first 44
- *  columns and 50 rows of the stage. The cocoon's slot is taller, for the wrap that falls during the hatch; no furnishing
- *  may stand in the husk, because it stays in every room. */
-export const DEN_COCOON_HUSK: PixelSceneBox = { x: 0, y: 0, w: 44, h: 50 };
 const STANDING = { rest: "bottom", align: "center", shiftX: 0 } as const;
 export const DEN_FIXED_SLOTS = {
   familiar: { depth: "floor", box: { x: 44, y: 28, w: 64, h: 82 }, ...STANDING },

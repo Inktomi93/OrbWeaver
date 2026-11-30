@@ -5,18 +5,19 @@ import { BUDDY_STAT_ROOM, BUDDY_STATS } from "@orb/contracts/buddy";
 import type { BuddyDenRoom } from "@orb/contracts/settings";
 import { BUDDY_DEN_ROOM_AUTO, BUDDY_DEN_ROOMS } from "@orb/contracts/settings";
 import { expect, test } from "@orb/testkit/node";
-import { pixelBoxesOverlap } from "@orb/ui/pixel-scene";
-import {
-  DEN_COCOON_HUSK,
-  DEN_FIXED_SLOT_NAMES,
-  DEN_FIXED_SLOTS,
-  DEN_PERCH_VIEW,
-  DEN_STAGE,
-  denRoomFor,
-  denRoomSlots,
-} from "#client/features/buddy/lib/den-rooms.ts";
+import type { PixelSceneBox } from "@orb/ui/pixel-scene";
+import { DEN_FIXED_SLOT_NAMES, DEN_FIXED_SLOTS, DEN_PERCH_VIEW, DEN_STAGE, denRoomFor, denRoomSlots } from "#client/features/buddy/lib/den-rooms.ts";
 
 const LEVEL = { lore: 3, wit: 3, warmth: 3, mischief: 3, focus: 3 };
+
+// Whether two boxes share any art pixel; touching edges do not.
+const pixelBoxesOverlap = (a: PixelSceneBox, b: PixelSceneBox): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+// The empty husk the hatched Den keeps in its web corner: the art of the hatch row's last frame fills the cocoon slot's
+// width and its first 50 rows. The slot is taller, for the wrap that falls during the hatch; no furnishing may stand in
+// the husk, because it stays in every room.
+const HUSK_ROWS = 50;
+const DEN_COCOON_HUSK: PixelSceneBox = { ...DEN_FIXED_SLOTS.cocoon.box, h: HUSK_ROWS };
 
 test.each(BUDDY_DEN_ROOMS)("no prop or fixed slot in the %s shares an art pixel with the familiar, and every slot fits the stage", (room) => {
   const familiar = DEN_FIXED_SLOTS.familiar.box;
