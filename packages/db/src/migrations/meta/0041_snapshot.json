@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4b89cd62-19c3-426e-b139-12eeb534738b",
+  "id": "1b8fc592-3f4f-4ad6-bc2b-f190ecfa8ec4",
   "prevId": "2f1dcd78-9546-4bd4-b254-48377c617a16",
   "tables": {
     "asset_kinds": {
@@ -847,13 +847,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "pet_variant": {
-          "name": "pet_variant",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "pet_sheet_asset_id": {
           "name": "pet_sheet_asset_id",
           "type": "text",
@@ -983,11 +976,11 @@
         },
         "buddies_pet_pack_check": {
           "name": "buddies_pet_pack_check",
-          "value": "pet_pack in ('cozy-pixel-animals', 'pulsarcp-fantasy-creatures', 'own')"
+          "value": "pet_pack in ('cozy-pixel-animals', 'own')"
         },
         "buddies_pet_shape_check": {
           "name": "buddies_pet_shape_check",
-          "value": "(\"buddies\".\"pet_pack\" = 'own') = (\"buddies\".\"pet_creature\" is null) and (\"buddies\".\"pet_creature\" is not null or \"buddies\".\"pet_variant\" is null)"
+          "value": "(\"buddies\".\"pet_pack\" = 'own') = (\"buddies\".\"pet_creature\" is null)"
         },
         "buddies_name_check": {
           "name": "buddies_name_check",

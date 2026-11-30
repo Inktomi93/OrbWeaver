@@ -37,10 +37,10 @@ export const BUDDY_OP_CODES = {
   limitReached: "buddy_limit_reached",
   /** Nothing follows the session's last compaction, so a compaction has nothing to summarize. */
   nothingToCompact: "buddy_nothing_to_compact",
-  /** A restore names the snapshot the session already holds, so there is nothing to restore. */
-  nothingToRestore: "buddy_nothing_to_restore",
   /** The model's compaction summary failed its schema after the one retry, so the session stays uncompacted. */
   compactionRefused: "buddy_compaction_refused",
+  /** A restore names the snapshot the session already holds, so there is nothing to restore. */
+  nothingToRestore: "buddy_nothing_to_restore",
   /** The user was away past the admin's inactivity ceiling, so the running build was cancelled and the buddy slept. */
   asleep: "buddy_asleep",
   /** A drawn pet sheet is not the size of the own-sheet pose grid, so some pose would play frames the sheet does not hold. */

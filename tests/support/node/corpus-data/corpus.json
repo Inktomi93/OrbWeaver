@@ -1872,7 +1872,7 @@
       "output": {
         "items": [
           {
-            "id": "notification_000000000000000000000008qj",
+            "id": "notification_000000000000000000000008qh",
             "actionable": false,
             "seq": 28,
             "readAt": null,
@@ -1882,7 +1882,7 @@
             "payload": { "type": "buddy-needs-input", "recipientUserId": "000000000000000000000007v8", "sessionId": "buddy_branch_000000000000000000000008d7" }
           },
           {
-            "id": "notification_000000000000000000000008qg",
+            "id": "notification_000000000000000000000008qf",
             "actionable": false,
             "seq": 27,
             "readAt": null,
@@ -1896,7 +1896,7 @@
             }
           },
           {
-            "id": "notification_000000000000000000000008qc",
+            "id": "notification_000000000000000000000008qb",
             "actionable": false,
             "seq": 26,
             "readAt": null,
