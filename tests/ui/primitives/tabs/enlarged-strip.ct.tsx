@@ -57,6 +57,25 @@ for (const lane of ONE_LINE_TRACKS) {
   });
 }
 
+for (const track of ["fit", "strip"] as const) {
+  test(`a ${track} list fades the edge that hides tabs, and only that edge`, async ({ mount, page }) => {
+    await using _textSize = await setPlatformTextSize(page, PLATFORM_TEXT_SCALES[2]);
+    await mount<typeof EnlargedStripStory>(STORY, { width: PHONE_WIDTH, selected: "ledger", track });
+    const list = page.getByRole("tablist", { name: "Review stages", exact: true });
+    const first = page.getByRole("tab", { name: "Opening", exact: true });
+    // The selection is scrolled into view at the far end, so tabs hide before it and nothing hides after.
+    await expect.poll(() => list.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+    await expect(list).toHaveAttribute("data-fade-start", "");
+    await expect(list).not.toHaveAttribute("data-fade-end");
+    await expect(list).not.toHaveCSS("mask-image", "none");
+
+    await first.focus();
+    await expect.poll(() => list.evaluate((node) => node.scrollLeft)).toBe(0);
+    await expect(list).toHaveAttribute("data-fade-end", "");
+    await expect(list).not.toHaveAttribute("data-fade-start");
+  });
+}
+
 test("the strip leaves each tab the room its focus ring paints in, above and below", async ({ mount, page }) => {
   await using _textSize = await setPlatformTextSize(page, PLATFORM_TEXT_SCALES[2]);
   await mount<typeof EnlargedStripStory>(STORY, { width: PHONE_WIDTH, selected: "opening" });

@@ -10,7 +10,8 @@ import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import type { ReactElement } from "react";
 import { useLayoutEffect, useRef } from "react";
 import type { VariantProps } from "tailwind-variants";
-import { cn, GRADIENT_RING_PIGMENT, mergeRefs, pixelFrameLayer, pixelShapeAttrs } from "#lib";
+import { cn, GRADIENT_RING_PIGMENT, mergeRefs, pixelFrameLayer, pixelShapeAttrs, SCROLL_FADE_X_CLASS } from "#lib";
+import { useScrollFadeX } from "#primitives/scroll-area";
 import { TABS_ACCENT_TONE, tabsListBoxVariants, tabsPanelBoxVariants, tabsVariants } from "./variants.ts";
 
 type TabsAxes = VariantProps<typeof tabsVariants>;
@@ -35,6 +36,9 @@ export interface TabsListProps extends BaseTabsListProps {
   fold?: boolean;
   /** The list fills its container on both axes. */
   fill?: TabsAxes["fill"];
+  /** A `fit` or `strip` list that scrolls fades the edge that hides tabs, so it does not read as complete when it is not. A caller that
+   *  draws its own overflow marks turns this off. @defaultValue true */
+  fade?: boolean;
 }
 
 export interface TabsTabProps extends Omit<BaseTabsTabProps, "value">, Pick<TabsAxes, "layout" | "quiet"> {
@@ -68,16 +72,21 @@ export function Tabs({ className, topRule, fill, flush, ...rest }: TabsProps): R
 }
 
 // Seal default: arrow keys ACTIVATE as they move (Base UI defaults activateOnFocus to false).
-export function TabsList({ className, rule, fold, fill, track, ref, ...rest }: TabsListProps): ReactElement {
+export function TabsList({ className, rule, fold, fill, track, fade = true, ref, ...rest }: TabsListProps): ReactElement {
   const listRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect((): (() => void) | undefined => {
     const node = listRef.current;
     return node === null ? undefined : observeSelectedTabReveal(node);
   }, []);
+  useScrollFadeX(listRef);
   return (
     <BaseTabs.List
       activateOnFocus={true}
-      className={cn(tabsVariants({ listRule: rule, fold, fill }).list(), tabsListBoxVariants({ track, className }))}
+      className={cn(
+        tabsVariants({ listRule: rule, fold, fill }).list(),
+        tabsListBoxVariants({ track, className }),
+        fade && (track === undefined || track === "fit" || track === "strip") ? SCROLL_FADE_X_CLASS : undefined,
+      )}
       data-slot="tabs-list"
       {...rest}
       // The internal ref also reveals the selected tab.
