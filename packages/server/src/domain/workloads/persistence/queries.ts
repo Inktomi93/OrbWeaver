@@ -652,6 +652,16 @@ export async function findActiveForBootSweep(db: Db): Promise<ActiveWorkloadRow[
   return rows.map((row) => ({ kind: row.kind, params: JSON.parse(row.params) }));
 }
 
+/** Delete every row one owner holds of one kind, whatever its status; returns how many went. The engine plane (D20): the
+ *  owner is the one a domain's own delete names, never a caller's input. */
+export async function deleteOwnerWorkloads(db: Db, ownerId: UserId, kind: WorkloadKind): Promise<number> {
+  const deleted = await db
+    .delete(workloads)
+    .where(and(eq(workloads.ownerId, ownerId), eq(workloads.kind, kind)))
+    .returning({ id: workloads.id });
+  return deleted.length;
+}
+
 /** Delete the TERMINAL transient rows: when `scope` names them, one owner's of one kind other than the row that just
  *  ended; else (the boot sweep) every one but each owner's newest of each kind, which an open review may not have read
  *  yet and the owner's next transient row of the kind deletes when it ends. A transient row still queued or running is

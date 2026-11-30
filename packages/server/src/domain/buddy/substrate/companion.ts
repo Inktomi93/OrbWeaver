@@ -218,13 +218,20 @@ function bandOf(value: number): VoiceBand {
  *  recites the block back. */
 export const VOICE_SHOW_NOT_TELL = "Show these traits in how you talk; never list them.";
 
+/** The voice block's name line. */
+export const voiceNameLine = (name: string | null): string => (name === null ? "You have no name yet." : `Your name is ${name}.`);
+/** The voice block's personality line, for the soul's text or a temperament's canned one. */
+export const voicePersonalityLine = (personality: string): string => `Your personality: ${personality}`;
+/** How the voice block's form line opens; the form's title and blurb follow. */
+export const VOICE_FORM_OPENING = "Your form is the ";
+
 export function voiceText(voice: CompanionVoice): string {
   const form = ARCHETYPE[dominantStat(voice.stats)];
   return [
-    voice.name === null ? "You have no name yet." : `Your name is ${voice.name}.`,
-    `Your personality: ${voice.personality ?? CANNED_PERSONALITY[voice.temperament]}`,
+    voiceNameLine(voice.name),
+    voicePersonalityLine(voice.personality ?? CANNED_PERSONALITY[voice.temperament]),
     TEMPERAMENT_VOICE[voice.temperament],
-    `Your form is the ${form.title}: ${form.blurb}.`,
+    `${VOICE_FORM_OPENING}${form.title}: ${form.blurb}.`,
     BOND_VOICE[voice.bond],
     MOOD_VOICE[voice.mood],
     ...BUDDY_STATS.map((stat) => STAT_VOICE[stat][bandOf(voice.stats[stat])]),

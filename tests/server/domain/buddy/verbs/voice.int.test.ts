@@ -9,7 +9,7 @@
 
 import { spawn } from "node:child_process";
 import type { BuddyHatchForm } from "@orb/contracts/buddy";
-import { BUDDY_NAME_MAX, BUDDY_PERSONALITY_MAX, BUDDY_PET_DEFAULT, BUDDY_STATS, BUDDY_TEMPERAMENT_STATS } from "@orb/contracts/buddy";
+import { BUDDY_NAME_MAX, BUDDY_PERSONALITY_MAX, BUDDY_PET_DEFAULT, BUDDY_TEMPERAMENT_STATS } from "@orb/contracts/buddy";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import type { FiniteReplies } from "@orb/testkit/iso";
 import { finiteReplies, present } from "@orb/testkit/iso";
@@ -24,6 +24,8 @@ import {
   createServerHarness,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import { voiceNameLine, voicePersonalityLine } from "#server/domain/buddy/substrate/companion.ts";
+import { soulRequest } from "#server/domain/buddy/substrate/soul.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued } from "./build-run.ts";
 
@@ -170,8 +172,8 @@ test("two very different companions send different voice lines, and the same too
     [steadyBuild, playfulBuild],
     [steadyChat, playfulChat],
   ] as const) {
-    expect(systemOf(mine)).toContain("Your name is Pip.");
-    expect(systemOf(theirs)).toContain("Your name is Zed.");
+    expect(systemOf(mine)).toContain(voiceNameLine("Pip"));
+    expect(systemOf(theirs)).toContain(voiceNameLine("Zed"));
     expect(systemOf(mine)).not.toBe(systemOf(theirs));
   }
   // What each may do is the same, request by request.
@@ -235,8 +237,7 @@ test(
     const longNamed = await hatchedBuddy(root, { soul: true }, ["build"]);
     expect(sent).toHaveLength(3);
     // The model is told the temperament and every stat, and nothing of the pet.
-    expect(userOf(sent[0])).toContain("Temperament: studious.");
-    expect(userOf(sent[0])).toContain(`Stats: ${BUDDY_STATS.map((stat) => `${stat} ${String(BUDDY_TEMPERAMENT_STATS.studious[stat])}`).join(", ")}.`);
+    expect(userOf(sent[0])).toContain(soulRequest({ temperament: "studious", stats: BUDDY_TEMPERAMENT_STATS.studious }));
     expect(userOf(sent[0])).not.toContain(BUDDY_PET_DEFAULT.creature);
 
     expect((await unnamed.caller.buddy.companion()).name).toBe("Moss");
@@ -247,10 +248,10 @@ test(
     await named.caller.buddy.chat({ text: "Hi." });
     await longNamed.caller.buddy.chat({ text: "Hi." });
     const [, , , unnamedChat, namedChat, longNamedChat] = sent;
-    expect(systemOf(unnamedChat)).toContain(`Your personality: Quiet and kind. It hums when it works. ${SECRET_SHAPE_MARKER}`);
+    expect(systemOf(unnamedChat)).toContain(voicePersonalityLine(`Quiet and kind. It hums when it works. ${SECRET_SHAPE_MARKER}`));
     expect(systemOf(unnamedChat)).not.toContain(key);
-    expect(systemOf(namedChat)).toContain(`Your personality: ${fitting}\\n`);
-    expect(systemOf(longNamedChat)).toContain(`Your personality: ${wordsFitting}\\n`);
+    expect(systemOf(namedChat)).toContain(`${voicePersonalityLine(fitting)}\\n`);
+    expect(systemOf(longNamedChat)).toContain(`${voicePersonalityLine(wordsFitting)}\\n`);
   },
 );
 
@@ -288,7 +289,11 @@ test(
     await invalid.caller.buddy.chat({ text: "Hi." });
     await plain.caller.buddy.chat({ text: "Hi." });
     // Both hold the canned soul for their temperament, and it reaches the voice as a model's soul would.
-    const personality = (body: string | undefined): string | undefined => /Your personality: [^"\\]+/u.exec(systemOf(body))?.[0];
+    // The sent system text keeps its line breaks escaped, as the request body carries them.
+    const personality = (body: string | undefined): string | undefined =>
+      systemOf(body)
+        .split("\\n")
+        .find((line) => line.startsWith(voicePersonalityLine("")));
     expect(personality(sent[5])).toBeDefined();
     expect(personality(sent[6])).toBe(personality(sent[5]));
   },

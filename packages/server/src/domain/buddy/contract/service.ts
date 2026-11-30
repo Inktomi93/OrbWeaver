@@ -37,7 +37,7 @@ import type {
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
 import type { RecordLedgerSpend } from "@orb/contracts/stats";
 import type { AgentToolArea, AgentToolExecutionData, AgentToolHandlerDefinition } from "@orb/contracts/tool-use";
-import type { StartWorkloadOp, WorkloadRef } from "@orb/contracts/workloads";
+import type { PurgeOwnerWorkloadsOp, StartWorkloadOp, WorkloadRef } from "@orb/contracts/workloads";
 import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
@@ -104,6 +104,8 @@ export interface BuddyContext {
   readonly readIdleMinutes: (userId: UserId) => Promise<BuddyIdleMinutes>;
   /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
   readonly releaseBuddyRole: ReleaseBuddyRoleOp;
+  /** The workloads domain's purge of one owner's rows of one kind: a deleted buddy's builds go with it (D362). */
+  readonly purgeOwnerWorkloads: PurgeOwnerWorkloadsOp;
   /** The binding write's judge of the hatch form's model, asked before the hatch provisions anything. */
   readonly judgeBuddyModel: JudgeBuddyModelOp;
   /** The caller's own connections, for the hatch picker to judge one by one. */
