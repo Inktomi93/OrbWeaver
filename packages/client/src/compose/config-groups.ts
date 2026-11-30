@@ -3,6 +3,7 @@
 
 import { CONFIG_GROUP_IDS } from "@orb/contracts/settings-catalog";
 import { automationGroup } from "#features/automation";
+import { familiarGroup } from "#features/buddy";
 import { appearanceGroup, chatBehaviorGroup } from "#features/config";
 import { connectionsGroup } from "#features/credentials";
 import { notificationsGroup } from "#features/notifications";
@@ -31,4 +32,5 @@ export const configGroups = createRegistry("config-groups", CONFIG_GROUP_IDS, {
   worldInfo: worldInfoGroup,
   rosterPreset: rosterGroup,
   plugins: pluginsGroup,
+  buddy: familiarGroup,
 });

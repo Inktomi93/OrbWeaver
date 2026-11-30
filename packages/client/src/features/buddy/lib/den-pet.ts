@@ -17,9 +17,10 @@ export function ownSheetPack(url: string): SpritePack<BuddyPose> {
   return defineSpritePack<BuddyPose>({ ...BUDDY_PLACEHOLDER_SHEET, url, poses: BUDDY_OWN_SHEET_POSES });
 }
 
-/** A pixel animal drawn at whole art pixels, at the zoom that keeps it the habitat's size; the placeholder at a size step. */
+/** A pixel animal drawn at whole art pixels, at the zoom that keeps it the habitat's size, with the empty rows its frame
+ *  leaves above its head; the placeholder at a size step. */
 export type DenPetLook =
-  | { readonly kind: "pixel"; readonly pack: SpritePack<BuddyPose>; readonly zoom: 1 | 2 }
+  | { readonly kind: "pixel"; readonly pack: SpritePack<BuddyPose>; readonly zoom: 1 | 2; readonly headroom: number }
   | { readonly kind: "placeholder"; readonly pack: SpritePack<BuddyPose> };
 
 // A small animal's frame doubles, so a 32-pixel mouse and a 64-pixel bear stand about as tall in the habitat.
@@ -37,5 +38,11 @@ export function denPetLook(pet: BuddyPet, drawn: SpritePack<BuddyPose> | null = 
   if (creature === undefined) {
     return { kind: "placeholder", pack: DEN_PET_PACK };
   }
-  return { kind: "pixel", pack: creature.sprite, zoom: creature.frame <= DOUBLED_FRAME_MAX ? 2 : 1 };
+  return { kind: "pixel", pack: creature.sprite, zoom: creature.frame <= DOUBLED_FRAME_MAX ? 2 : 1, headroom: creature.headroom };
+}
+
+/** How far the mood emote drops onto the pet's frame so it stands on the head, in whole art pixels of the scene: the
+ *  frame's empty rows at the pet's zoom. A placeholder's sheet records none, so its emote stays above the frame. */
+export function denEmoteDrop(look: DenPetLook): number {
+  return look.kind === "pixel" ? look.headroom * look.zoom : 0;
 }

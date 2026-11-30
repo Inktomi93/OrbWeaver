@@ -19,7 +19,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import { FlowDialog } from "#components";
 import { useInvalidation, useTRPC } from "#data";
-import { setActiveSection, useActiveChatId, useActiveSection } from "#state";
+import { openDenHatch, useActiveChatId, useActiveSection } from "#state";
 import { useUpdateBuddySettings } from "../hooks/use-buddy-mutations.ts";
 import { HATCH_PROMPT_HATCH, HATCH_PROMPT_LEAD, HATCH_PROMPT_NEVER, HATCH_PROMPT_NOT_NOW } from "../lib/buddy-copy.ts";
 
@@ -67,7 +67,7 @@ export function BuddyHatchPrompt(): ReactElement | null {
           <Button
             onClick={(): void => {
               setAnswered(true);
-              setActiveSection("den");
+              openDenHatch();
             }}
           >
             {HATCH_PROMPT_HATCH}

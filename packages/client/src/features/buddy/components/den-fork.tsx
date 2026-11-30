@@ -4,7 +4,6 @@
 // moment it exists.
 
 import { BUDDY_SESSION_NAME_MAX } from "@orb/contracts/buddy";
-import { Button } from "@orb/ui/button";
 import { Field } from "@orb/ui/field";
 import { Input } from "@orb/ui/input";
 import { Stack } from "@orb/ui/layout";
@@ -16,11 +15,11 @@ import { useId, useState } from "react";
 import { FormDialogPopup, FormDialogRoot, QueryBoundary } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { rethrowUnlessTrpcFailure } from "#lib";
+import { rethrowUnlessTrpcFailure, useOpenRequests } from "#lib";
 import { selectBuddySession } from "#state";
 import { useForkBuddyPlugin } from "../hooks/use-fork-mutations.ts";
+import { denForkRequests } from "../lib/den-fork-requests.ts";
 import {
-  DEN_FORK_ACTION,
   FORK_DIALOG_DESCRIPTION,
   FORK_DIALOG_TITLE,
   FORK_EXAMPLES_TAB,
@@ -152,7 +151,7 @@ function ForkPopup({ onClose }: { readonly onClose: () => void }): ReactElement 
           fork
             .mutateAsync({ name, source: picked.source })
             .then((created) => {
-              selectBuddySession(created.id, "den");
+              selectBuddySession(created.id);
               onClose();
             })
             .catch(rethrowUnlessTrpcFailure);
@@ -180,19 +179,12 @@ function ForkPopup({ onClose }: { readonly onClose: () => void }): ReactElement 
   );
 }
 
-/** The Den's Fork a plugin: the button and its dialog. */
-export function DenFork(): ReactElement {
+/** The Den's Fork a plugin: the dialog and the trigger its caller draws. */
+export function DenFork({ trigger }: { readonly trigger: ReactElement }): ReactElement {
   const [open, setOpen] = useState(false);
+  useOpenRequests(denForkRequests, (): void => setOpen(true));
   return (
-    <FormDialogRoot
-      open={open}
-      onOpenChange={setOpen}
-      trigger={
-        <Button type="button" variant="outline" size="sm">
-          {DEN_FORK_ACTION}
-        </Button>
-      }
-    >
+    <FormDialogRoot open={open} onOpenChange={setOpen} trigger={trigger}>
       <ForkPopup
         onClose={(): void => {
           setOpen(false);

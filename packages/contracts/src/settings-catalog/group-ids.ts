@@ -29,6 +29,7 @@ export const CONFIG_GROUP_IDS = [
   "rosterPreset",
   // extensions shelf
   "plugins",
+  "buddy",
 ] as const;
 export type ConfigGroupId = (typeof CONFIG_GROUP_IDS)[number];
 

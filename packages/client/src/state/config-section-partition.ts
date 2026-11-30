@@ -57,6 +57,11 @@ const UNCLAIMED_SETTINGS_KEYS: readonly UnclaimedSettingsKey[] = [
     key: "defaultPresetId",
     reason: "written by the preset library's default action, not a config section.",
   },
+  {
+    section: "buddy",
+    key: "hatchPrompt",
+    reason: "written by the hatch prompt's Not now and Don't ask again answers, not a config section.",
+  },
 ];
 
 /** `defaults[section]` as a plain key bag, or undefined when the namespace is not an object. */

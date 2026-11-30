@@ -1,17 +1,14 @@
-// The buddy's corner of the Den, drawn as a cozy pixel game screen: the pet in its room with the husk of its cocoon, its
-// toy, the food last served and a mood emote, a dialogue box with its portrait, name and line (its newest reaction,
-// else its mood's line; never a reaction while the session's model is at work), its line history, its care (treat, play,
-// mute), and a stat panel with its build state, bond, stats and the session's context. It shows with or without a
-// session; the session parts wait for one. On a phone it is one strip, the name, bond and personality beside the narrow
-// perch, and the stats move to the settings view. All of it is the companion as the server works it out
-// (`buddy.companion`); the room reads no prose. Every picture is decoration beside text that says the same thing, except
-// the pet itself, which is named.
+// The familiar in the Den's context pane. The band is its corner, drawn as a cozy pixel scene: the pet in its room with the
+// husk of its cocoon, its toy, the food last served and a mood emote on its head; then its name, personality and line (the
+// welcome back, else its newest reaction, never one while the session's model is at work, else its mood's line), its
+// bond, and its care (treat, play, mute), which the pet acts out in the scene above. Only the scene is pixel art; every
+// control wears the app's own skin. The Stats tab holds the session's build state and context, and the familiar's stats.
+// All of it is the companion as the server works it out (`buddy.companion`); the room reads no prose. Every picture is
+// decoration beside text that says the same thing, except the pet itself, which is named.
 
 import type { BuddyPose } from "@orb/contracts/buddy";
 import { BUDDY_STATS } from "@orb/contracts/buddy";
 import type { BuddyBranchId } from "@orb/kit/ids";
-import { Avatar } from "@orb/ui/avatar";
-import { Card } from "@orb/ui/card";
 import { COZY_PIXEL_ART } from "@orb/ui/cozy-pixel";
 import { Grid, Row, Stack } from "@orb/ui/layout";
 import { usePrefersReducedMotion } from "@orb/ui/lib";
@@ -23,12 +20,21 @@ import type { ReactElement } from "react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { StatusChip } from "#components";
 import type { Trpc } from "#data";
-import { useSuspenseQuery, useTRPC } from "#data";
-import { useMobileViewport } from "#state";
+import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
+import { hatchArrived, useHatchArrivalPending } from "#state";
+import { useGreetBuddy } from "../hooks/use-buddy-mutations.ts";
 import { useDenPetMotion } from "../hooks/use-den-quirks.ts";
+import { useDenSessionBuild } from "../hooks/use-den-session.ts";
 import { ownSheetAssetId, useOwnSheetPack } from "../hooks/use-own-sheet-pack.ts";
-import { DEN_BOND_LABEL, DEN_CONTEXT_LABEL, DEN_DEFAULT_PET_NAME, DEN_STATS_NAME, denBondReadout, denContextReadout } from "../lib/buddy-copy.ts";
-import { useHatchReveal } from "../lib/den-hatch-reveal.ts";
+import {
+  DEN_BOND_LABEL,
+  DEN_CONTEXT_LABEL,
+  DEN_DEFAULT_PET_NAME,
+  DEN_STATS_NAME,
+  denBondReadout,
+  denContextReadout,
+  denGreetingLine,
+} from "../lib/buddy-copy.ts";
 import type { BuildState } from "../lib/den-model.ts";
 import {
   BUILD_STATE_VOCABULARY,
@@ -43,14 +49,13 @@ import {
   denStatScale,
 } from "../lib/den-model.ts";
 import type { DenPetLook } from "../lib/den-pet.ts";
-import { denPetLook } from "../lib/den-pet.ts";
+import { denEmoteDrop, denPetLook } from "../lib/den-pet.ts";
 import { denRoomFor } from "../lib/den-rooms.ts";
 import { DenCareActions } from "./den-care.tsx";
 import { DenChangePet } from "./den-change-pet.tsx";
 import { DenCocoon } from "./den-cocoon.tsx";
 import { DenReactions } from "./den-reactions.tsx";
 import { DenRoom } from "./den-room.tsx";
-import { DenSleep } from "./den-sleep.tsx";
 
 interface PetProps {
   readonly look: DenPetLook;
@@ -70,24 +75,6 @@ function Pet({ look, pose, label, frame }: PetProps): ReactElement {
   );
 }
 
-// A cozy step meter: one frame of the strip per share of the whole, held still. Decoration beside the real meter.
-function stepFrame(frames: number, value: number, max: number): number {
-  return max <= 0 ? 0 : Math.round((Math.min(value, max) / max) * (frames - 1));
-}
-
-/** The session the perch reports on: its build state and its context use. */
-interface DenPerchSession {
-  readonly sessionId: BuddyBranchId;
-  readonly state: BuildState;
-}
-
-export interface DenPerchProps {
-  /** The session in view, or `null` when the familiar has none yet: the perch shows either way. */
-  readonly session: DenPerchSession | null;
-  /** What happened while the user was away, said once per visit; empty when nothing did. */
-  readonly greeting: string;
-}
-
 type Companion = inferOutput<Trpc["buddy"]["companion"]>;
 
 function useCompanion(): Companion {
@@ -100,10 +87,9 @@ function useCompanion(): Companion {
 // never arms the fade.
 function useHatchArrival(): "from" | "settle" | undefined {
   const reduced = usePrefersReducedMotion();
-  const reveal = useHatchReveal();
-  const [arrives] = useState(reveal.arrival && !reduced);
+  const [arrives] = useState(useHatchArrivalPending() && !reduced);
   const [settled, setSettled] = useState(false);
-  const arrived = useEffectEvent(reveal.arrived);
+  const arrived = useEffectEvent(hatchArrived);
   useEffect(() => {
     if (!arrives) {
       arrived();
@@ -131,45 +117,78 @@ function DenStats({ companion }: { readonly companion: Companion }): ReactElemen
       </Heading>
       <Grid cols="cell" gap="row">
         {BUDDY_STATS.map((stat) => (
-          <Meter key={stat} kind="linear" skin="pixel" label={DEN_STAT_LABELS[stat]} showValue={true} value={companion.stats[stat]} max={statScale} />
+          <Meter key={stat} kind="linear" label={DEN_STAT_LABELS[stat]} showValue={true} value={companion.stats[stat]} max={statScale} />
         ))}
       </Grid>
     </Stack>
   );
 }
 
-/** The familiar's stats on their own, for the settings view on a phone, where the perch has no room for them. */
-export function DenStatsSection(): ReactElement {
-  return <DenStats companion={useCompanion()} />;
-}
-
-// The session's context use beside the tea mug that fills with it.
+// The session's context use.
 function SessionContext({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement {
   const trpc = useTRPC();
   const { data: context } = useSuspenseQuery(trpc.buddy.context.queryOptions({ sessionId }));
-  const teaFrames = COZY_PIXEL_ART.meterTeaMug.rows.play.frames;
   return (
-    <Row gap="row" align="end">
-      <Sprite pack={COZY_PIXEL_ART.meterTeaMug} pose="play" label={null} size="pixel" frame={stepFrame(teaFrames, context.fill ?? 0, context.size)} />
-      <Meter
-        kind="linear"
-        skin="pixel"
-        label={DEN_CONTEXT_LABEL}
-        max={context.size}
-        showValue={true}
-        value={context.fill ?? 0}
-        formatValue={(): string => denContextReadout(context.fill, context.size)}
-        getAriaValueText={(): string => denContextReadout(context.fill, context.size)}
-      />
-    </Row>
+    <Meter
+      kind="linear"
+      label={DEN_CONTEXT_LABEL}
+      max={context.size}
+      showValue={true}
+      value={context.fill ?? 0}
+      formatValue={(): string => denContextReadout(context.fill, context.size)}
+      getAriaValueText={(): string => denContextReadout(context.fill, context.size)}
+    />
   );
 }
 
-export function DenPerch({ session, greeting }: DenPerchProps): ReactElement {
-  const trpc = useTRPC();
-  const phone = useMobileViewport();
+function SessionStanding({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement {
+  const { state } = useDenSessionBuild(sessionId);
+  return (
+    <Stack gap="block">
+      <Row>
+        <StatusChip vocabulary={BUILD_STATE_VOCABULARY} status={state} />
+      </Row>
+      <SessionContext sessionId={sessionId} />
+    </Stack>
+  );
+}
+
+/** The Stats tab: the session's build state and context, and the familiar's stats. */
+export function DenStatsTab({ sessionId }: { readonly sessionId: BuddyBranchId | null }): ReactElement {
   const companion = useCompanion();
-  const motion = useDenPetMotion(companion, session?.state ?? "idle");
+  return (
+    <Stack gap="section" data-slot="den-stats">
+      {sessionId === null ? null : <SessionStanding sessionId={sessionId} />}
+      <DenStats companion={companion} />
+    </Stack>
+  );
+}
+
+// What happened while the user was away, read once per visit. The greeting stamps the visit, so a second call in the same
+// visit finds nothing; the first answer is the one the familiar says.
+function useVisitGreeting(): string {
+  const trpc = useTRPC();
+  const greet = useGreetBuddy({ trpc, invalidation: useInvalidation() });
+  const [line, setLine] = useState<string | null>(null);
+  const fire = greet.mutate;
+  useEffect(() => {
+    fire(undefined, {
+      onSuccess: (greeting): void => setLine((first) => first ?? denGreetingLine(greeting.endedSince.length, greeting.proposalsWaiting, greeting.story)),
+    });
+  }, [fire]);
+  return line ?? "";
+}
+
+interface DenBandProps {
+  /** Where the session's newest build stands, or `idle` with no session. */
+  readonly state: BuildState;
+}
+
+function DenBandScene({ state }: DenBandProps): ReactElement {
+  const trpc = useTRPC();
+  const companion = useCompanion();
+  const greeting = useVisitGreeting();
+  const motion = useDenPetMotion(companion, state);
   const { data: settings } = useSuspenseQuery(trpc.settings.getUserSettings.queryOptions());
   const arrival = useHatchArrival();
   const mood = denMood(companion);
@@ -177,110 +196,73 @@ export function DenPerch({ session, greeting }: DenPerchProps): ReactElement {
   const name = companion.name ?? DEN_DEFAULT_PET_NAME;
   const bond = denBondProgress(companion.bond);
   const bondReadout = denBondReadout(DEN_BOND_TIER_LABELS[companion.bond.tier], companion.bond.xp, companion.bond.nextTierXp);
-  // The welcome back speaks first, then the familiar's newest reaction while it is awake and its session's model is not at
-  // work, then its mood's own line.
-  const streaming = session !== null && DEN_STREAMING_STATES.has(session.state);
-  const reaction = companion.asleep || streaming ? null : companion.reaction;
+  const reaction = companion.asleep || DEN_STREAMING_STATES.has(state) ? null : companion.reaction;
   const line = greeting === "" ? (reaction?.line ?? DEN_MOOD_LINES[mood]) : greeting;
-  const room = (
-    <DenRoom
-      room={denRoomFor(settings.config.buddy.denRoom, companion.stats)}
-      asleep={companion.asleep}
-      view={phone ? "perch" : "room"}
-      familiarLeft={motion.left}
-      fixed={{
-        cocoon: <DenCocoon stage="husk" />,
-        toy: <Sprite pack={COZY_PIXEL_ART.yarn} pose="play" label={null} size="pixel" />,
-        ...(motion.care.food === null ? {} : { food: <Sprite pack={COZY_PIXEL_ART[DEN_FOOD_ART[motion.care.food]]} pose="play" label={null} size="pixel" /> }),
-        familiar: (
-          <Stack gap="tight" align="center" {...(arrival === undefined ? {} : { arrival })}>
-            <Sprite pack={COZY_PIXEL_ART[DEN_MOOD_EMOTE[mood]]} pose="play" label={null} size="pixel" />
-            <Pet look={look} pose={motion.pose} label={name} />
-          </Stack>
-        ),
-      }}
-    />
-  );
-  const bondMeter = (
-    <Meter
-      kind="linear"
-      skin="pixel"
-      label={DEN_BOND_LABEL}
-      showValue={true}
-      value={bond.value}
-      max={bond.max}
-      formatValue={(): string => bondReadout}
-      getAriaValueText={(): string => bondReadout}
-    />
-  );
-  const care = (
-    <Row gap="row" align="center" justify="between" wrap={true}>
-      {session === null ? null : <StatusChip vocabulary={BUILD_STATE_VOCABULARY} status={session.state} />}
+  return (
+    <Stack gap="block" data-slot="den-band">
+      <DenRoom
+        room={denRoomFor(settings.config.buddy.denRoom, companion.stats)}
+        asleep={companion.asleep}
+        view="room"
+        familiarLeft={motion.left}
+        fixed={{
+          cocoon: <DenCocoon stage="husk" />,
+          toy: <Sprite pack={COZY_PIXEL_ART.yarn} pose="play" label={null} size="pixel" />,
+          ...(motion.care.food === null
+            ? {}
+            : { food: <Sprite pack={COZY_PIXEL_ART[DEN_FOOD_ART[motion.care.food]]} pose="play" label={null} size="pixel" /> }),
+          familiar: (
+            <Stack gap="tight" align="center" {...(arrival === undefined ? {} : { arrival })}>
+              {/* The emote drops over the frame's empty rows, so it stands on the head of a low animal as of a tall one. */}
+              <Stack style={{ marginBlockEnd: `calc(${String(-denEmoteDrop(look))} * var(--pixel-unit, var(--size-pixel-unit)))` }}>
+                <Sprite pack={COZY_PIXEL_ART[DEN_MOOD_EMOTE[mood]]} pose="play" label={null} size="pixel" />
+              </Stack>
+              <Pet look={look} pose={motion.pose} label={name} />
+            </Stack>
+          ),
+        }}
+      />
+      <Stack gap="tight">
+        <Heading level={2}>{name}</Heading>
+        <Text voice="gloss" ink="muted" clamp={2} data-slot="den-personality">
+          {companion.personality}
+        </Text>
+        <Text data-slot="den-line">{line}</Text>
+      </Stack>
+      <Meter
+        kind="linear"
+        label={DEN_BOND_LABEL}
+        showValue={true}
+        value={bond.value}
+        max={bond.max}
+        formatValue={(): string => bondReadout}
+        getAriaValueText={(): string => bondReadout}
+      />
       <Row gap="row" align="center" wrap={true}>
         <DenCareActions pet={companion.pet} care={motion.care} />
       </Row>
-    </Row>
+    </Stack>
   );
+}
 
-  if (phone) {
-    // One strip on a phone: who the familiar is beside the narrow perch, then its care and the session's context. No
-    // frame holds another; the scene's own is the only one.
-    return (
-      <Stack gap="block" data-slot="den-perch">
-        <Row gap="row" align="start">
-          <Stack gap="tight" minWidth="shrinks" grow={true}>
-            <Heading level={2} face="display">
-              {name}
-            </Heading>
-            {bondMeter}
-            <Text voice="gloss" ink="muted" clamp={2} data-slot="den-personality">
-              {companion.personality}
-            </Text>
-          </Stack>
-          {/* The scene sizes its pixels to its own width, so its column takes a definite share of the strip. */}
-          <Stack grow={true} minWidth="shrinks">
-            {room}
-          </Stack>
-        </Row>
-        <Text>{line}</Text>
-        {care}
-        {session === null ? null : <SessionContext sessionId={session.sessionId} />}
-      </Stack>
-    );
-  }
+function SessionBand({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement {
+  return <DenBandScene state={useDenSessionBuild(sessionId).state} />;
+}
+
+/** The familiar's band: its scene, who it is, what it says, its bond and its care. */
+export function DenBand({ sessionId }: { readonly sessionId: BuddyBranchId | null }): ReactElement {
+  return sessionId === null ? <DenBandScene state="idle" /> : <SessionBand sessionId={sessionId} />;
+}
+
+/** The Care tab: the pet it wears and the lines it said. */
+export function DenCareTab(): ReactElement {
+  const companion = useCompanion();
   return (
-    <Stack gap="block" data-slot="den-perch">
-      {room}
-
-      <Card frame="bubble">
-        <Row gap="row" align="center">
-          <Avatar frame="pixel-round" alt="">
-            <Pet look={look} pose="idle" label={null} frame={0} />
-          </Avatar>
-          <Stack gap="tight">
-            <Heading level={2} face="display">
-              {name}
-            </Heading>
-            <Text voice="gloss" ink="muted" data-slot="den-personality">
-              {companion.personality}
-            </Text>
-            <Text>{line}</Text>
-          </Stack>
-        </Row>
-      </Card>
-
-      <Card frame="panel">
-        <Stack gap="block">
-          {care}
-          {bondMeter}
-          <DenStats companion={companion} />
-          {session === null ? null : <SessionContext sessionId={session.sessionId} />}
-        </Stack>
-      </Card>
-
+    <Stack gap="section" data-slot="den-care-tab">
+      <Row>
+        <DenChangePet pet={companion.pet} />
+      </Row>
       <DenReactions />
-      <DenChangePet pet={companion.pet} />
-      <DenSleep />
     </Stack>
   );
 }

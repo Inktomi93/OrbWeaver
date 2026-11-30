@@ -177,7 +177,7 @@ function endingLines({ state, failedCheck, limitEstimate, error }: DenEnding): L
         ? [{ text: DEN_FAILED_CHECKS_LINE, speaker: HOST, level: "error" }]
         : [
             { text: DEN_FAILED_CHECKS_LINE, speaker: HOST, level: "error" },
-            { text: failedCheck.output, speaker: HOST, source: DEN_CHECK_SOURCE, level: "error" },
+            { text: failedCheck.output, speaker: HOST, source: DEN_CHECK_SOURCE, level: "error", fold: true },
           ];
     case "capped":
       return limitEstimate === null
@@ -232,13 +232,13 @@ function resultLines(entry: ToolEntry): LogLine[] {
   const level = entry.isError ? "error" : "info";
   const bash = buddyBashResultSchema.safeParse(parseJsonText(entry.result));
   if (!bash.success) {
-    return [{ text: entry.result, level }];
+    return [{ text: entry.result, level, fold: true }];
   }
   const { exitCode, stdout, stderr } = bash.data;
   return [
     { text: denBashExitLine(exitCode), level: exitCode === 0 && !entry.isError ? "info" : "warn" },
-    ...(stdout.trim() === "" ? [] : [{ text: stdout.trimEnd(), source: DEN_STDOUT_SOURCE }]),
-    ...(stderr.trim() === "" ? [] : [{ text: stderr.trimEnd(), source: DEN_STDERR_SOURCE, level: "warn" as const }]),
+    ...(stdout.trim() === "" ? [] : [{ text: stdout.trimEnd(), source: DEN_STDOUT_SOURCE, fold: true }]),
+    ...(stderr.trim() === "" ? [] : [{ text: stderr.trimEnd(), source: DEN_STDERR_SOURCE, level: "warn" as const, fold: true }]),
   ];
 }
 
@@ -248,7 +248,9 @@ function buildLine(entry: BuddyTranscriptEntry): LogLine[] {
     return spokenLine(entry);
   }
   const tool = { label: entry.name, tone: "info" } as const;
-  const failedChecks = entry.checks.filter((check) => check.exitCode !== 0).map((check): LogLine => ({ text: check.output, speaker: tool, level: "error" }));
+  const failedChecks = entry.checks
+    .filter((check) => check.exitCode !== 0)
+    .map((check): LogLine => ({ text: check.output, speaker: tool, level: "error", fold: true }));
   return [{ text: callSummary(entry.name, entry.arguments), speaker: tool }, ...resultLines(entry), ...failedChecks];
 }
 

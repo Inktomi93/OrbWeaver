@@ -21,6 +21,7 @@ import { useId, useState } from "react";
 import { SettingSwitchRow } from "#components";
 import { useInvalidation, useTRPC } from "#data";
 import { connectionBindingRefusalOf, rethrowUnlessTrpcFailure } from "#lib";
+import { beginHatch, hatchRefused, useHatchRevealPhase } from "#state";
 import { useHatchBuddy } from "../hooks/use-buddy-mutations.ts";
 import { useOwnPetPick } from "../hooks/use-own-pet-pick.ts";
 import {
@@ -38,7 +39,6 @@ import {
   HATCH_SOUL_LABEL,
   HATCH_TEMPERAMENT_LABEL,
 } from "../lib/buddy-copy.ts";
-import { useHatchReveal } from "../lib/den-hatch-reveal.ts";
 import { HATCH_GRANTS_DEFAULT, HATCH_TEMPERAMENT_EMOTE, HATCH_TEMPERAMENTS } from "../lib/den-model.ts";
 import type { GrantSet } from "./den-grants.tsx";
 import { GrantsChecklist } from "./den-grants.tsx";
@@ -56,7 +56,7 @@ function isTemperament(value: unknown): value is BuddyTemperament {
 export function DenHatch({ connectionId, model }: { readonly connectionId: UserConnectionId | null; readonly model: ReactNode }): ReactElement {
   const trpc = useTRPC();
   const hatch = useHatchBuddy({ trpc, invalidation: useInvalidation() });
-  const reveal = useHatchReveal();
+  const phase = useHatchRevealPhase();
   const [name, setName] = useState("");
   const [temperament, setTemperament] = useState<BuddyTemperament | null>(null);
   const [creature, setCreature] = useState<string>(BUDDY_PET_DEFAULT.creature);
@@ -149,7 +149,7 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
         </Text>
       )}
       <Button
-        loading={hatch.isPending || reveal.phase === "hatching"}
+        loading={hatch.isPending || phase === "hatching"}
         disabled={connectionId === null}
         {...(connectionId === null ? { "aria-describedby": needsModel } : {})}
         onClick={(): void => {
@@ -158,9 +158,9 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
           }
           // The cocoon hatches while the hatch is sent; a refusal seals it again. A refused pick is said beside Hatch;
           // useHatchBuddy toasts any other refusal, such as the switch turned off.
-          reveal.begin();
+          beginHatch();
           hatch.mutateAsync({ ...form, connectionId }).catch((error: unknown) => {
-            reveal.refused();
+            hatchRefused();
             rethrowUnlessTrpcFailure(error);
           });
         }}

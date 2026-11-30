@@ -11,12 +11,12 @@ import type { ReactElement } from "react";
 import { useEffect, useRef } from "react";
 import { QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
+import type { HatchRevealPhase } from "#state";
+import { hatchPlayed, useHatchRevealPhase } from "#state";
 import type { DrawnPet, OwnPetPick } from "../hooks/use-own-pet-pick.ts";
 import { useOwnSheetPack } from "../hooks/use-own-sheet-pack.ts";
 import { HATCH_PREVIEW_LABEL } from "../lib/buddy-copy.ts";
 import type { DenCocoonStage } from "../lib/den-cocoon.ts";
-import type { HatchRevealPhase } from "../lib/den-hatch-reveal.ts";
-import { useHatchReveal } from "../lib/den-hatch-reveal.ts";
 import { denPetLook } from "../lib/den-pet.ts";
 import { DEN_HATCH_ROOM } from "../lib/den-rooms.ts";
 import { DRAW_PET_LIST_LABEL, DRAW_PET_RESULT_LABEL, drawnPetLabel } from "../lib/fork-copy.ts";
@@ -38,15 +38,15 @@ interface PreviewCreature {
  *  the habitat comes into view, since Hatch sits at the foot of a form taller than the screen. */
 export function HatchPreview({ own, creature }: { readonly own: OwnPetPick; readonly creature: PreviewCreature | undefined }): ReactElement | null {
   const pack = useOwnSheetPack(own.pick === null ? null : own.pick.sheetAssetId);
-  const reveal = useHatchReveal();
+  const phase = useHatchRevealPhase();
   const habitat = useRef<HTMLDivElement>(null);
-  const hatching = reveal.phase === "hatching";
+  const hatching = phase === "hatching";
   useEffect(() => {
     if (hatching) {
       habitat.current?.scrollIntoView({ block: "center", behavior: scrollBehavior() });
     }
   }, [hatching]);
-  const cocoonPiece = <DenCocoon stage={REVEAL_STAGE[reveal.phase]} onPlayed={reveal.played} />;
+  const cocoonPiece = <DenCocoon stage={REVEAL_STAGE[phase]} onPlayed={hatchPlayed} />;
   let familiar: ReactElement;
   if (own.pick !== null) {
     familiar = <Sprite pack={denPetLook(own.pick, pack).pack} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${DRAW_PET_RESULT_LABEL}`} size="lg" />;

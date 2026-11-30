@@ -14,8 +14,10 @@ import type { ReactElement } from "react";
 import { MutedLine, QueryBoundary, SettingSwitchRow } from "#components";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure, stampWhen, timeLib } from "#lib";
+import { openConfigTo } from "#state";
 import { useForgetBuddyMemory, useKeepBuddyMemory, useSetBuddyMemoryOn } from "../hooks/use-buddy-mutations.ts";
 import {
+  DEN_OPEN_SETTINGS,
   MEMORY_EMPTY_DESCRIPTION,
   MEMORY_EMPTY_TITLE,
   MEMORY_ERROR_LABEL,
@@ -24,6 +26,7 @@ import {
   MEMORY_KEEP,
   MEMORY_KIND_WORDS,
   MEMORY_LIST_NAME,
+  MEMORY_OFF_LINE,
   MEMORY_ON_DESCRIPTION,
   MEMORY_ON_LABEL,
   memoryForgetName,
@@ -98,7 +101,8 @@ function MemoryList(): ReactElement {
   );
 }
 
-function MemorySwitch(): ReactElement {
+/** The memory switch, as its row in the Familiar settings group. */
+export function DenMemorySwitch(): ReactElement {
   const trpc = useTRPC();
   const setOn = useSetBuddyMemoryOn({ trpc, invalidation: useInvalidation() });
   const { data: companion } = useSuspenseQuery(trpc.buddy.companion.queryOptions());
@@ -116,6 +120,21 @@ function MemorySwitch(): ReactElement {
   );
 }
 
+// With memory off the list says so and points at the switch in Settings, rather than drawing a dead list.
+function MemoryOff(): ReactElement | null {
+  const trpc = useTRPC();
+  const { data: companion } = useSuspenseQuery(trpc.buddy.companion.queryOptions());
+  return companion.memoryOn ? null : (
+    <Row gap="row" align="center" wrap={true}>
+      <MutedLine>{MEMORY_OFF_LINE}</MutedLine>
+      <Button size="sm" variant="outline" onClick={(): void => openConfigTo("buddy")}>
+        {DEN_OPEN_SETTINGS}
+      </Button>
+    </Row>
+  );
+}
+
+/** What the familiar remembers, for its Memories tab. */
 export function DenMemories(): ReactElement {
   return (
     <Section level={2} kicker={MEMORY_HEADING} data-slot="den-memories">
@@ -125,7 +144,7 @@ export function DenMemories(): ReactElement {
           fallback={<SkeletonRows count={1} shape="line" />}
           renderError={(_error, retry): ReactElement => <QueryErrorState label={MEMORY_ERROR_LABEL} onRetry={retry} />}
         >
-          <MemorySwitch />
+          <MemoryOff />
         </QueryBoundary>
         <QueryBoundary
           resetKeys={[]}

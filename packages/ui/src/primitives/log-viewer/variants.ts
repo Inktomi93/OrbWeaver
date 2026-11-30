@@ -27,6 +27,8 @@ export const logViewerVariants = tv({
     text: "min-inline-0",
     at: "shrink-0 @max-cq-28/log-viewer:hidden",
     speaker: "shrink-0 truncate font-medium inline-(--size-log-speaker) @max-cq-28/log-viewer:inline-auto",
+    // The fold control sits on its own line under the folded output, at the text's inline start.
+    fold: "flex pbs-tight",
   },
   variants: {
     level: {
@@ -47,6 +49,8 @@ export const logViewerBoxVariants = tv({
     maxHeight: MAX_HEIGHT,
     // `none` is a log that sits inside a framed panel: the panel is its one frame, and a second box would nest one.
     frame: { box: "rounded-control border border-border bg-card", none: "" },
+    // A log that fills its column: it takes the height the column leaves and scrolls inside it, never the page.
+    fill: { true: "min-block-0 flex-1", false: "" },
   },
   defaultVariants: { frame: "box" },
 });

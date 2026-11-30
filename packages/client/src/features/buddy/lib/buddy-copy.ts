@@ -156,6 +156,24 @@ export function denProposalTitle(name: string, version: string, installedVersion
   return installedVersion === null ? `${name} ${version}, a new plugin` : `${name} ${version}, an update from ${installedVersion}`;
 }
 export const DEN_INBOX_REVIEW = "Review";
+/** The Den list's row for a session whose change waits: picking it opens the Workshop on the approval. */
+export const DEN_REVIEW_ROW_LINE = "A change waits for your approval";
+export const DEN_LIST_NAME = "Your familiar";
+export const DEN_CARE_TAB = "Care";
+export const DEN_STATS_TAB = "Stats";
+export const DEN_MEMORIES_TAB = "Memories";
+export const DEN_WORKSHOP_TAB = "Workshop";
+export const DEN_CONTEXT_EMPTY_DESCRIPTION = "Once your familiar hatches, it lives here: its room, its care, its stats and what it builds.";
+export const DEN_LIST_LOADING_NAME = "Loading your familiar's sessions";
+export const DEN_LIST_SKIP = "Skip to sessions";
+export const DEN_SEARCH_NAME = "Search sessions";
+export const DEN_NO_SESSION_MATCH = "No session matches";
+/** The way from the Den to the familiar's own switches in Settings. */
+export const DEN_OPEN_SETTINGS = "Familiar settings";
+/** The chat row's line while drafts from chat wait. */
+export function denDraftsWaiting(drafts: number): string {
+  return drafts === 1 ? "1 draft waits for you" : `${String(drafts)} drafts wait for you`;
+}
 
 /** The inbox summary: how many proposals wait. */
 export function denInboxSummary(waiting: number): string {
@@ -355,6 +373,7 @@ export const BUDDY_GRANT_WORDS = {
 } as const satisfies Record<AgentAction, { readonly label: string; readonly description: string }>;
 
 export const MEMORY_HEADING = "Memory";
+export const MEMORY_OFF_LINE = "Memory is off, so your familiar draws nothing new from your sessions.";
 export const MEMORY_ON_LABEL = "Remember facts about our work";
 export const MEMORY_ON_DESCRIPTION =
   "After a finished session your familiar may note a fact about you. A new fact waits until you keep it, and your familiar uses kept facts only. Turned off, it remembers nothing of that time.";
