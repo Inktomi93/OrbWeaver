@@ -9,7 +9,10 @@
 // No child uses any of them, so each is overwritten with `undefined` as an own member of the one object that holds it,
 // and the ESM views of those builtins are synced to it. Nothing a script can reach gives one back: `process.binding`
 // and `process._linkedBinding` are refused under the permission model, internal modules cannot be required, and FFI is
-// gated. A member that keeps its call throws here, so the child never starts without the removal.
+// gated. A member that keeps its call throws here, so the child never starts without the removal. The plugin broker
+// runs its own copy, `packages/server/src/infra/plugin-host/broker-preload.ts`, since D363 keeps the server's plugin host
+// off the workbench; both escape corpora run the routes in `tests/support/node/signal-routes.ts`, so a route one copy
+// misses fails its corpus.
 import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import process from "node:process";
