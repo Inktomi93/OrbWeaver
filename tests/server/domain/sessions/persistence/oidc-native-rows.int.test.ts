@@ -12,10 +12,12 @@ import {
   CSRF_HEADER,
   DEFAULT_USER_HANDLE_KEY,
   OIDC_ALLOWED_GROUPS_KEY,
+  OIDC_ISSUER_KEY,
   OWNER_HANDLES_KEY,
 } from "@orb/contracts/identity";
 import { oidcPendingSignups, oidcTransactions, sessions, users } from "@orb/db";
 import { toError } from "@orb/kit/error-message";
+import type { ChatId, UserId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { MS_PER_HOUR } from "@orb/kit/time";
 import { createControlledTimers, createFrozenClock, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
@@ -292,6 +294,81 @@ test("a handle that became an owner seed-key look-alike after the callback is re
   expect((await restartedOwner.invites.listInvites({ chatId: room.id })).find(({ id }) => id === invite.inviteId)).toMatchObject({ remainingUses: 1 });
   const signedOut = await restarted.http.request("/api/auth/me", { headers: { cookie: cookieHeader(confirmed) } });
   expect(authMeSchema.parse(await signedOut.json()).authenticated).toBe(false);
+});
+
+// A provider the box switches to while a join is held; its tokens are never minted, since the confirm reaches no IdP.
+const SWITCHED_ISSUER = "https://switched-issuer.example/";
+
+interface HeldJoin {
+  readonly ownerId: UserId;
+  readonly roomId: ChatId;
+  readonly inviteId: Awaited<ReturnType<typeof seedCallerInvite>>["inviteId"];
+  readonly cookie: string;
+}
+
+// Holds MEMBER's join on `db` under the native issuer, then shuts that root down: the owner claims through the real
+// boot file, opens a room and mints a one-use signup invite, and MEMBER signs in with it while JIT is closed.
+async function holdJoinThenStop(db: Awaited<ReturnType<typeof freshDb>>["db"], issuer: Awaited<ReturnType<typeof createNativeIssuer>>): Promise<HeldJoin> {
+  await using root = await rootFor(issuer, { ["OIDC_SIGNUP"]: false }, { db });
+  if (root.ownerClaimFile === undefined) {
+    throw new Error("configured OIDC omitted its owner claim file");
+  }
+  const claimUrl = new URL((await readFile(root.ownerClaimFile, "utf8")).trim());
+  await signInWithOidc(
+    root,
+    issuer,
+    { sub: "switch-owner-subject", [SETTINGS.OIDC_USERNAME_CLAIM]: root.app.sessions.rolePolicy.ownerHandles()[0] },
+    claimUrl.search,
+  );
+  const ownerId = await root.app.sessions.getOwnerUserId();
+  if (ownerId === undefined) {
+    throw new Error("the actual owner claim produced no owner row");
+  }
+  const owner = await root.internalCallerFor(ownerId);
+  const room = (await owner.chat.startChat({ characterIds: [], opening: "none" })).chat;
+  const invite = await seedCallerInvite(owner, { chatId: room.id, input: { allowSignup: true, maxUses: 1, expiresAt: root.clock.now() + MS_PER_HOUR } });
+  const held = await finishOidcLogin(root, await beginOidcLogin(root, issuer, MEMBER, `?invite=${encodeURIComponent(invite.token)}`));
+  expect(held.headers.get("location")).toBe("/login?pendingJoin=1");
+  return { ownerId, roomId: room.id, inviteId: invite.inviteId, cookie: cookieHeader(held) };
+}
+
+function confirmRequest(cookie: string): RequestInit {
+  return {
+    method: "POST",
+    headers: { cookie, [CSRF_HEADER]: "1", "content-type": "application/json" },
+    body: JSON.stringify({ persona: { name: "Held joiner", description: "" } }),
+  };
+}
+
+test("a join held under one identity provider is refused at the confirm once the box switches providers", async () => {
+  using fresh = await freshDb();
+  const issuer = await createNativeIssuer();
+  const held = await holdJoinThenStop(fresh.db, issuer);
+
+  await using switched = await rootFor(issuer, { ["OIDC_SIGNUP"]: false, [OIDC_ISSUER_KEY]: SWITCHED_ISSUER }, { db: fresh.db });
+  const preview = await switched.http.request("/api/auth/oidc/pending/preview", { method: "POST", headers: { cookie: held.cookie, [CSRF_HEADER]: "1" } });
+  expect(preview.status).toBe(404);
+  const confirmed = await switched.http.request("/api/auth/oidc/pending/confirm", confirmRequest(held.cookie));
+  expect(confirmed.status).toBe(404);
+  expect(writes(confirmed, SESSION_COOKIE_PATTERN)).toEqual([]);
+  expect((await fresh.db.select().from(users)).filter(({ externalId }) => externalId === MEMBER.sub)).toEqual([]);
+  const owner = await switched.internalCallerFor(held.ownerId);
+  expect((await owner.invites.listInvites({ chatId: held.roomId })).find(({ id }) => id === held.inviteId)).toMatchObject({ remainingUses: 1 });
+});
+
+test("the positive control: a join confirmed under the provider that held it binds that provider's issuer", async () => {
+  using fresh = await freshDb();
+  const issuer = await createNativeIssuer();
+  const held = await holdJoinThenStop(fresh.db, issuer);
+
+  await using restarted = await rootFor(issuer, { ["OIDC_SIGNUP"]: false }, { db: fresh.db });
+  const preview = await restarted.http.request("/api/auth/oidc/pending/preview", { method: "POST", headers: { cookie: held.cookie, [CSRF_HEADER]: "1" } });
+  expect(preview.status).toBe(200);
+  const confirmed = await restarted.http.request("/api/auth/oidc/pending/confirm", confirmRequest(held.cookie));
+  expect(confirmed.status).toBe(200);
+  expect((await fresh.db.select().from(users)).filter(({ externalId }) => externalId === MEMBER.sub)).toEqual([
+    expect.objectContaining({ externalIssuer: SETTINGS.OIDC_ISSUER }),
+  ]);
 });
 
 test("native discovery is lazy/single-flight, retries rejection and keeps settled success", async () => {
