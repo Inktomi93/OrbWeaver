@@ -60,7 +60,7 @@ import type { BuddyBuildMemory, BuddyContext, BuddyService, BuddyToolOffer } fro
 import type { BuddySession } from "../contract/workspace.ts";
 import { selectLatestSessionRun } from "../persistence/build-logs.ts";
 import type { BuddyBuild } from "../persistence/builds.ts";
-import { beginBuild, endBuild, reopenBuild, selectBuild } from "../persistence/builds.ts";
+import { beginBuild, endBuild, reopenBuild, selectBuild, selectLatestSessionBuild } from "../persistence/builds.ts";
 import { recordCompanionEvent, selectCompanion, stampSeen } from "../persistence/companion.ts";
 import { stoppedBuildOf, workspaceBudget, writeLimit } from "../persistence/limits.ts";
 import { appendLoopEntries, selectLoopEntries, sessionAsks } from "../persistence/loop.ts";
@@ -68,7 +68,7 @@ import { holdsProposal, pendingApprovals } from "../persistence/proposal.ts";
 import { contextViewOf, writeContextTokens } from "../persistence/settings.ts";
 import { chargeSpend } from "../persistence/spend.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
-import { selectSession } from "../persistence/workspace.ts";
+import { selectProposalAnswers, selectSession } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { ceilingDueIn, companionVoice, preambleText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
@@ -497,7 +497,12 @@ export function createRunBuild(ctx: BuddyContext, runs: LiveRuns, memory: BuddyB
       const build = await openBuild(ctx, owned, run, async () => {
         const companion = await selectCompanion(ctx.db, owned.owner.agentUserId);
         const voice = companion === undefined ? undefined : companionVoice(companion, ctx.now());
-        return preambleText(voice, await memory.recall(owned.owner.ownerUserId, view.size));
+        // The build row is not written yet, so the session's latest build is the one before this; its preamble was
+        // written as it began, so every answer since then is one the buddy has not heard.
+        const previous = await selectLatestSessionBuild(ctx.buddyDb, scope);
+        const head = (await selectSession(ctx.buddyDb, owned.owner.ownerUserId, owned.session.id)) ?? owned.session;
+        const answers = await selectProposalAnswers(ctx.buddyDb, owned.owner.ownerUserId, head.headSnapshotId, previous?.createdAt ?? 0);
+        return preambleText(voice, await memory.recall(owned.owner.ownerUserId, view.size), answers);
       });
       const result = await runLoop(ctx, { owned, run, live, resolved, metered, smallWindow: view.smallWindow }, build);
       await endBuild(ctx.buddyDb, built, result.end, ctx.now());

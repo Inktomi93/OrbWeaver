@@ -7,6 +7,7 @@
 
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { automationTriggerFor } from "@orb/contracts/automation";
 import { BUDDY_ASK_TOOL, BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
@@ -14,6 +15,7 @@ import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginM
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
+import { MS_PER_MINUTE, UTC_TIME_ZONE } from "@orb/kit/time";
 import { estimateTokens } from "@orb/kit/tokens";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -31,6 +33,7 @@ import { GIT_SUBCOMMANDS } from "@orb/workbench";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { BUDDY_HOST_COMMANDS, BUDDY_TOOL_NAMES, REPLY_RESERVE_SHARE, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "#server/domain/buddy/contract/loop.ts";
+import { PROPOSAL_ANSWERS_LABEL, proposalAnswerLine } from "#server/domain/buddy/substrate/companion.ts";
 import { BATCH_NUDGE_LINE, buddySystemPrompt, COMPACTION_INSTRUCTION, RESTATE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { buddyModel } from "../buddy-model.ts";
@@ -386,6 +389,51 @@ test("a compaction's open state names the waiting approval, the failing checks a
   expect(openState).toContain(String(4 * (USAGE.promptTokens + USAGE.completionTokens) + full.promptTokens + full.completionTokens));
   // The restatement step reads the same open state the record holds.
   expect(textOf(buddy.sent[6]?.messages.find((message) => message.role === "user")?.content)).toContain(proposal);
+});
+
+test("the build after the user applies one proposal and turns another down names both answers, and the next build does not repeat them", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // A familiar that never hears a proposal was turned down proposes it again; its next turn context carries the answer.
+  const kept = `${BUDDY_RULE_PROPOSALS_DIR}count.json`;
+  const dropped = `${BUDDY_RULE_PROPOSALS_DIR}tally.json`;
+  const rule = (name: string): string =>
+    JSON.stringify({
+      name,
+      chatId: null,
+      trigger: automationTriggerFor("character.updated"),
+      actions: [{ type: "set_variable", scope: "global", key: "edits", op: "inc" }],
+    });
+  using replies = finiteReplies("answers", [
+    step([{ name: "write", args: { path: kept, content: rule("Count edits") } }]),
+    step([{ name: "write", args: { path: dropped, content: rule("Tally edits") } }]),
+    done("Two rules wait for you."),
+    done("Noted."),
+    done("Still noted."),
+  ]);
+  await using buddy = await loopBuddy(replies, 20_000);
+  await buddy.caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run", "propose"] });
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Count my edits." }));
+  // The harness clock is frozen; the user answers, and later asks again, each a minute after the last.
+  buddy.root.clock.advance(MS_PER_MINUTE);
+  const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+  await buddy.caller.buddy.applyProposals({ sessionId: buddy.sessionId, pin: screen.pin, items: [kept], timeZone: UTC_TIME_ZONE });
+  await buddy.caller.buddy.discardProposals({ sessionId: buddy.sessionId, pin: screen.pin, items: [dropped] });
+  // Positive control: the apply took effect, so the line names a change that happened.
+  expect((await buddy.caller.automation.listOwnerRules()).map((row) => row.name)).toStrictEqual(["Count edits"]);
+
+  buddy.root.clock.advance(MS_PER_MINUTE);
+  const before = buddy.sent.length;
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "What did I do?" }));
+  const answered = systemOf(buddy.sent[before] ?? { messages: [] });
+  expect(answered).toContain([PROPOSAL_ANSWERS_LABEL, proposalAnswerLine("applied", kept), proposalAnswerLine("turned-down", dropped)].join("\n"));
+
+  buddy.root.clock.advance(MS_PER_MINUTE);
+  const third = buddy.sent.length;
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "And now?" }));
+  expect(buddy.sent).toHaveLength(third + 1);
+  expect(systemOf(buddy.sent[third] ?? { messages: [] })).not.toContain(PROPOSAL_ANSWERS_LABEL);
 });
 
 test("a step that would start past the context size even after compaction is refused with its reason", { tags: ["slow"], timeout: 120_000 }, async () => {
