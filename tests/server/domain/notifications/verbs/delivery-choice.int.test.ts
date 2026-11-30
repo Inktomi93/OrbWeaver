@@ -1,8 +1,8 @@
 // A user's per-kind delivery choice: toast and inbox, inbox only, or muted. Muted rows are still recorded, and the inbox's
 // two reads (`list`, `replaySince`) withhold them and mark-all-read leaves them unread; the live room's frames are in the
 // stream suite.
-// The one exception: a muted invite its recipient can still accept stays listed, because the inbox row's Accept is the only in-app
-// door to it, and opening the inbox reads it. Resume and the live room still withhold it.
+// The one exception: a muted invite or host nomination its recipient can still accept stays listed, because the inbox row's
+// Accept is the only in-app door to it, and opening the inbox reads it. Resume and the live room still withhold it.
 // Entry: the composed root's `notifications` service for record, list, replaySince, markAllRead and deliveryFor, the chat
 // service's `acceptInvite`, and the owner's own tRPC caller for the settings write. Layer: server integration, because the rule spans the settings tier, the
 // verbs and their SQL. Red: `withholding` dropped from either read (a muted kind lists) or from the read flip (a muted row
@@ -142,7 +142,7 @@ describe("a muted kind", () => {
   });
 });
 
-describe("a muted invite the recipient can still accept", () => {
+describe("a muted invite or host nomination the recipient can still accept", () => {
   test("stays listed while it is open, leaves resume and the live room, and is gone once it is settled", async ({ harness, notificationActors: actors }) => {
     await choose(harness, actors.alice.userId, { invite: "mute" });
     const recorded = await harness.services.notifications.record({ event: actors.aliceInvite });
@@ -152,6 +152,24 @@ describe("a muted invite the recipient can still accept", () => {
     expect(await harness.services.notifications.replaySince({ principal: actors.alice, afterSeq: 0 })).toEqual([]);
 
     await harness.services.chat.acceptInvite({ principal: actors.alice, inviteId: actors.aliceInvite.inviteId });
+
+    expect((await harness.services.notifications.list({ principal: actors.alice })).items).toEqual([]);
+  });
+
+  test("keeps a host nomination listed while it is open, and drops it once it is accepted", async ({
+    harness,
+    notificationActors: actors,
+    notificationDecisions: decisions,
+  }) => {
+    await choose(harness, actors.alice.userId, { "handoff-nominated": "mute" });
+    const recorded = await harness.services.notifications.record({ event: decisions.nomination });
+
+    const open = (await harness.services.notifications.list({ principal: actors.alice })).items;
+    expect(open.map((item) => [item.id, item.actionable])).toEqual([[recorded.id, true]]);
+    expect(await harness.services.notifications.replaySince({ principal: actors.alice, afterSeq: 0 })).toEqual([]);
+    expect(await harness.services.notifications.markAllRead({ principal: actors.alice })).toEqual({ markedCount: 1 });
+
+    await harness.services.chat.acceptHostHandoff({ principal: actors.alice, chatId: decisions.nomination.chatId });
 
     expect((await harness.services.notifications.list({ principal: actors.alice })).items).toEqual([]);
   });

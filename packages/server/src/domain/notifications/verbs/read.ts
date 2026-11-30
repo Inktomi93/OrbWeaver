@@ -16,7 +16,7 @@ const ENTITY = "notification";
 export function createRead(ctx: NotificationsContext): Pick<NotificationsService, "markAllRead" | "dismiss"> {
   async function markAllRead(params: MarkAllReadParams): Promise<MarkAllReadResult> {
     const withheld = await mutedTypesOf(ctx, params.principal.userId);
-    // A muted invite still open is listed, so opening the inbox reads it like any other row the reader saw.
+    // A muted invite or nomination still open is listed, so opening the inbox reads it like any other row the reader saw.
     const open = await selectActiveOfTypes(ctx.db, params.principal.userId, splitMutedKinds(withheld).whileOpen);
     const asks = standingAsksOf(open, params.principal.userId);
     const standing = asksNothing(asks) ? NO_STANDING_ASKS : await ctx.resolveStandingAsks(asks);
