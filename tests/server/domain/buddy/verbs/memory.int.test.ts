@@ -315,6 +315,19 @@ test("with memory off a session makes no memory call, and turned on, the next ex
   expect(userOf(sent[4])).not.toContain("Noted");
 });
 
+test("turning memory on while it is already on keeps the unread talk for the next extraction", SLOW, async () => {
+  using replies = finiteReplies("on-again", [reply("Heard one."), reply("Heard two."), facts([PREFERENCE])]);
+  const { options, sent } = memoryEdge(replies);
+  await using root = await createServerHarness(options);
+  const work = await memoryWorkspace(root);
+  await builds(root, work, ["On the record one.", "On the record two."]);
+  await work.caller.buddy.setMemoryOn({ on: true });
+  await idle(root);
+  expect(sent).toHaveLength(3);
+  expect(userOf(sent[2])).toContain("User: On the record one.");
+  expect(userOf(sent[2])).toContain("Buddy: Heard two.");
+});
+
 test("a short session makes no memory call, and neither does one still active; once idle and long enough it does", SLOW, async () => {
   using replies = finiteReplies("short", [reply("One."), reply("Two."), facts([PREFERENCE])]);
   const { options, sent } = memoryEdge(replies);
