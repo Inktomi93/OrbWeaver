@@ -459,6 +459,7 @@ export const TOKENS = {
   "height.prose-cap": { cssVar: "--height-prose-cap", value: "60cqh" },
   "height.picker-art-landscape": { cssVar: "--height-picker-art-landscape", value: "calc(round(nearest, 100cqw * 9 / 16, 1px))" },
   "height.picker-art-standard": { cssVar: "--height-picker-art-standard", value: "calc(round(nearest, round(nearest, 100cqw, 1px) * 3 / 4, 1px))" },
+  "height.picker-art-tile": { cssVar: "--height-picker-art-tile", value: "calc(round(nearest, 100cqw, 1px))" },
   "grid.lead": { cssVar: "--grid-lead", value: "1.55fr 1fr" },
   "grid.lead-wide": { cssVar: "--grid-lead-wide", value: "1.5fr 1.05fr" },
   "reading.bubble-cap": { cssVar: "--reading-bubble-cap", value: "min(100%, 65ch)" },

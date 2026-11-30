@@ -4,13 +4,27 @@
 // THE CONSOLE NEVER READS THE MODEL'S PROSE FOR MEANING. A reply prints as text; a tool line prints the tool name and the
 // path or script from the call's structured arguments; a failed check prints the checker's own output verbatim (D364).
 
-import type { BuddyPose } from "@orb/contracts/buddy";
+import type { BuddyBondTier, BuddyCompanionView, BuddyMood, BuddyPose, BuddyStat, BuddyStats, BuddyTemperament } from "@orb/contracts/buddy";
+import { BUDDY_BOND_TIER_XP, BUDDY_STATS } from "@orb/contracts/buddy";
 import type { WorkloadStatus } from "@orb/contracts/workloads";
 import { jsonObjectOf, parseJsonText } from "@orb/kit/json";
+import type { CozyPixelIllustration } from "@orb/ui/cozy-pixel";
 import type { LogLine } from "@orb/ui/log-viewer";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
-import { BUDDY_HOST, BUDDY_NAME, BUDDY_YOU, BUILD_STATE_WORDS, DEN_COMPACTED_LINE, DEN_COMPACTION_SOURCE, workshopSpend } from "./buddy-copy.ts";
+import {
+  BUDDY_HOST,
+  BUDDY_NAME,
+  BUDDY_YOU,
+  BUILD_STATE_WORDS,
+  DEN_BOND_TIER_WORDS,
+  DEN_COMPACTED_LINE,
+  DEN_COMPACTION_SOURCE,
+  DEN_MOOD_LINE,
+  DEN_STAT_WORDS,
+  HATCH_TEMPERAMENT_WORDS,
+  workshopSpend,
+} from "./buddy-copy.ts";
 
 export type BuddyTranscriptEntry = inferOutput<Trpc["buddy"]["transcript"]>[number];
 type WorkloadRow = inferOutput<Trpc["workloads"]["list"]>[number];
@@ -163,6 +177,84 @@ export const BUILD_STATE_VOCABULARY = {
  *  when the user raises the limit instead. */
 export function buildWaitsToContinue(state: BuildState): boolean {
   return state === "step-limit";
+}
+
+/** The buddy's mood as the habitat shows it: its companion mood, or asleep, which outranks every mood. */
+export type DenMood = BuddyMood | "asleep";
+
+type Companion = Pick<BuddyCompanionView, "mood" | "pose" | "asleep">;
+
+export function denMood(companion: Companion): DenMood {
+  return companion.asleep ? "asleep" : companion.mood;
+}
+
+/** The emote over the pet for each mood. */
+export const DEN_MOOD_EMOTE = {
+  content: "emoteHappy",
+  working: "emoteDots",
+  curious: "emoteQuestion",
+  excited: "emoteStar",
+  playful: "emoteMusic",
+  proud: "emoteLove",
+  queasy: "emoteSweat",
+  grumpy: "emoteAngry",
+  anxious: "emoteExclaim",
+  asleep: "emoteSleepy",
+} as const satisfies Record<DenMood, CozyPixelIllustration>;
+
+/** The buddy's line in the dialogue box for each mood. */
+export const DEN_MOOD_LINES = DEN_MOOD_LINE satisfies Record<DenMood, string>;
+/** Each stat's, bond tier's and temperament's words, total over the contract's tuples. */
+export const DEN_STAT_LABELS = DEN_STAT_WORDS satisfies Record<BuddyStat, string>;
+export const DEN_BOND_TIER_LABELS = DEN_BOND_TIER_WORDS satisfies Record<BuddyBondTier, string>;
+export const HATCH_TEMPERAMENTS = HATCH_TEMPERAMENT_WORDS satisfies Record<BuddyTemperament, { readonly label: string; readonly description: string }>;
+
+/** The emote each temperament's choice shows in the hatch: its picture of the buddy's character. */
+export const HATCH_TEMPERAMENT_EMOTE = {
+  steady: "emoteDots",
+  curious: "emoteQuestion",
+  warm: "emoteLove",
+  playful: "emoteMusic",
+  studious: "emoteStar",
+} as const satisfies Record<BuddyTemperament, CozyPixelIllustration>;
+
+// A session with nothing under way shows the companion's own pose; a build's state, while it has one, shows that build.
+const SESSION_AT_REST: Readonly<Record<BuildState, boolean>> = {
+  idle: true,
+  stopped: true,
+  queued: false,
+  building: false,
+  proposal: false,
+  finished: false,
+  capped: false,
+  "failed-checks": false,
+  "step-limit": false,
+  failed: false,
+};
+
+/** The pose the pet plays: asleep sleeps, a session at rest shows the companion's pose, and a build shows its state's. */
+export function denPose(state: BuildState, companion: Companion): BuddyPose {
+  if (companion.asleep) {
+    return "sleeping";
+  }
+  return SESSION_AT_REST[state] ? companion.pose : BUILD_STATE_POSE[state];
+}
+
+/** The bond meter: experience into the current tier over the tier's span, or a full bar at the last tier. */
+export function denBondProgress(bond: BuddyCompanionView["bond"]): { readonly value: number; readonly max: number } {
+  const floor = BUDDY_BOND_TIER_XP[bond.tier];
+  if (bond.nextTierXp === null) {
+    return { value: 1, max: 1 };
+  }
+  return { value: bond.xp - floor, max: bond.nextTierXp - floor };
+}
+
+// Stats start at the temperament's seed and grow by one per host event, so the stat meters share one scale that grows
+// with the highest stat.
+const STAT_SCALE_FLOOR = 10;
+
+export function denStatScale(stats: BuddyStats): number {
+  return Math.max(STAT_SCALE_FLOOR, ...BUDDY_STATS.map((stat) => stats[stat]));
 }
 
 /** The newest build of one session among the caller's buddy builds, newest first by creation. */

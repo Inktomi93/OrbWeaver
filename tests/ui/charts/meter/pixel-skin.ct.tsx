@@ -14,7 +14,7 @@ test.use({ viewport: { width: 480, height: 1100 } });
 test("a pixel meter names itself and its value in text, and fills its share of the track", async ({ mount, page }) => {
   await page.emulateMedia(MEDIA);
   const story = await mount<typeof PixelSceneStory>(STORY, { meterValue: 6 });
-  const bond = story.getByRole("meter", { name: "Bond", exact: true });
+  const bond = story.getByRole("meter", { name: "Sample meter", exact: true });
   await expect(bond).toHaveAttribute("aria-valuenow", "6");
   await expect(bond.locator('[data-slot="meter-value"]')).toHaveText("6/10");
   const track = bond.locator('[data-slot="meter-track"]');
@@ -35,5 +35,5 @@ test("a pixel meter names itself and its value in text, and fills its share of t
       .getByRole("meter", { name, exact: true })
       .locator('[data-pixel-shape="bar-fill"] [data-pixel-cell="c"]')
       .evaluate((cell) => getComputedStyle(cell, "::before").backgroundColor);
-  expect(await ground("Low")).not.toBe(await ground("Bond"));
+  expect(await ground("Low")).not.toBe(await ground("Sample meter"));
 });

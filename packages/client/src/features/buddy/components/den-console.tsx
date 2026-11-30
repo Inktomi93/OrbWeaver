@@ -5,6 +5,7 @@
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Badge } from "@orb/ui/badge";
 import { Button } from "@orb/ui/button";
+import { Card } from "@orb/ui/card";
 import { Send } from "@orb/ui/icons";
 import { Input } from "@orb/ui/input";
 import { Row, Stack } from "@orb/ui/layout";
@@ -107,54 +108,56 @@ export function DenConsole({ sessionId, busy, waiting, onOpenWorkshop, onShowInb
   };
 
   return (
-    <Stack gap="row" data-slot="den-console">
-      {lines.length === 0 ? <MutedLine>{DEN_LOG_EMPTY}</MutedLine> : <LogViewer lines={lines} what={DEN_LOG_NAME} />}
-      <Row role="group" aria-label={DEN_COMMANDS_NAME} gap="field" wrap={true}>
-        {COMMANDS.map((command) => (
-          <Button
-            key={command}
-            size="chip"
-            shape="pill"
-            variant="outline"
-            tone="neutral"
-            aria-label={command === "inbox" ? `${denCommandName(command)}, ${denInboxCountName(waiting)}` : denCommandName(command)}
-            disabled={command === "compact" && busy}
-            onClick={(): void => run(command)}
-          >
-            <Text voice="code">{DEN_COMMANDS[command].command}</Text>
-            {command === "inbox" && waiting > 0 ? (
-              <Badge size="sm" tone="primary" variant="solid">
-                {waiting}
-              </Badge>
-            ) : null}
-          </Button>
-        ))}
-      </Row>
-      <form aria-label={DEN_PROMPT_NAME} onSubmit={submit}>
-        <Row gap="field" align="center">
-          <Input
-            aria-label={DEN_PROMPT_NAME}
-            placeholder={DEN_PROMPT_PLACEHOLDER}
-            value={draft}
-            onValueChange={setDraft}
-            autoComplete="off"
-            {...(busy ? { "aria-describedby": busyId } : {})}
-          />
-          <Button type="submit" size="md" square={true} aria-label={DEN_SEND_NAME} disabled={busy} loading={send.isPending}>
-            <Send aria-hidden={true} />
-          </Button>
+    <Card frame="panel" data-slot="den-console">
+      <Stack gap="row">
+        {lines.length === 0 ? <MutedLine>{DEN_LOG_EMPTY}</MutedLine> : <LogViewer lines={lines} what={DEN_LOG_NAME} />}
+        <Row role="group" aria-label={DEN_COMMANDS_NAME} gap="field" wrap={true}>
+          {COMMANDS.map((command) => (
+            <Button
+              key={command}
+              size="chip"
+              shape="pill"
+              variant="outline"
+              tone="neutral"
+              aria-label={command === "inbox" ? `${denCommandName(command)}, ${denInboxCountName(waiting)}` : denCommandName(command)}
+              disabled={command === "compact" && busy}
+              onClick={(): void => run(command)}
+            >
+              <Text voice="code">{DEN_COMMANDS[command].command}</Text>
+              {command === "inbox" && waiting > 0 ? (
+                <Badge size="sm" tone="primary" variant="solid">
+                  {waiting}
+                </Badge>
+              ) : null}
+            </Button>
+          ))}
         </Row>
-      </form>
-      {busy ? (
-        <Text id={busyId} voice="gloss" ink="muted">
-          {DEN_BUSY_NOTE}
-        </Text>
-      ) : null}
-      {note === null ? null : (
-        <Text role="status" voice="gloss">
-          {note}
-        </Text>
-      )}
-    </Stack>
+        <form aria-label={DEN_PROMPT_NAME} onSubmit={submit}>
+          <Row gap="field" align="center">
+            <Input
+              aria-label={DEN_PROMPT_NAME}
+              placeholder={DEN_PROMPT_PLACEHOLDER}
+              value={draft}
+              onValueChange={setDraft}
+              autoComplete="off"
+              {...(busy ? { "aria-describedby": busyId } : {})}
+            />
+            <Button type="submit" size="md" square={true} aria-label={DEN_SEND_NAME} disabled={busy} loading={send.isPending}>
+              <Send aria-hidden={true} />
+            </Button>
+          </Row>
+        </form>
+        {busy ? (
+          <Text id={busyId} voice="gloss" ink="muted">
+            {DEN_BUSY_NOTE}
+          </Text>
+        ) : null}
+        {note === null ? null : (
+          <Text role="status" voice="gloss">
+            {note}
+          </Text>
+        )}
+      </Stack>
+    </Card>
   );
 }
