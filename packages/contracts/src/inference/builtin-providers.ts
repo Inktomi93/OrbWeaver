@@ -68,7 +68,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     auth: "apiKey",
     baseUrl: "https://api.openai.com/v1",
     apis: ["chat-completions"],
-    serves: ["chat", "summarize", "structured", "embed", "generateImage"],
+    serves: ["chat", "summarize", "structured", "embed", "generateImage", "buddy"],
     features: {
       effort: "reasoning_effort",
       // gpt-5.x / o-series reject the SDK's `max_tokens` (measured, `req_f68c8dc2e4a24908a2e5be64132edbc0`).
@@ -94,7 +94,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     // Embedding and rerank models sit in their own lists beside the models list, which the reader reads as their kinds.
     // The embeddings route takes text only for us: its image items are a per-model input shape the docs do not
     // give as a wire form, so `imageEmbed` stays off.
-    serves: ["chat", "summarize", "structured", "embed", "rerank"],
+    serves: ["chat", "summarize", "structured", "embed", "rerank", "buddy"],
     features: {
       effort: "reasoning_effort",
       modelInfoApi: "nanogpt",
@@ -122,7 +122,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     baseUrl: "https://api.literouter.com/v1",
     apis: ["chat-completions"],
     // Image models answer on a separate host ({@link BUILTIN_IMAGE_BASE_URLS}), and the docs name no embedding route.
-    serves: ["chat", "summarize", "structured", "generateImage"],
+    serves: ["chat", "summarize", "structured", "generateImage", "buddy"],
     features: {
       effort: "reasoning_effort",
       // The image host's OpenAI-format `POST /v1/images/generations` (Image Generation page): one `b64_json` image back.
@@ -151,7 +151,7 @@ export const BUILTIN_PROVIDER_ROWS = [
     // vendor answers `/v1/responses` for every id, though its list declares no `responses` capability —
     // per-model participation and every route fact live in the api-scoped cells, `curated/deepseek.ts`).
     apis: ["chat-completions", "responses"],
-    serves: ["chat", "summarize", "structured"],
+    serves: ["chat", "summarize", "structured", "buddy"],
     features: {
       effort: "reasoning_effort",
       // The wire spells our `max` itself: `/models` `effort.supported_levels` names `max` and the field accepts it

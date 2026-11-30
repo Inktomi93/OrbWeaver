@@ -32,6 +32,8 @@ type NotFoundTypeIdKind = Extract<
   | "asset"
   | "automation_rule"
   | "automation_suggestion"
+  | "buddy_branch"
+  | "buddy_memory"
   | "character"
   | "chat"
   | "document"
@@ -112,6 +114,10 @@ function notFoundLabel(kind: NotFoundRef["kind"]): string {
       return "automation rule";
     case "automation_suggestion":
       return "automation suggestion";
+    case "buddy_branch":
+      return "buddy session";
+    case "buddy_memory":
+      return "buddy memory";
     case "character":
       return "character";
     case "chat":

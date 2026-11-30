@@ -1,0 +1,85 @@
+// `buddy.hatchModels` is what the hatch form offers (D362): the caller's own connections whose model can serve the buddy
+// role, judged by the hatch's own judge, so the picker offers exactly what the hatch accepts. A row that serves the role
+// but refuses background work is listed for the picker to say why; a model without tool calls and another user's row are
+// never listed, the read leaves no footprint, and it refuses while the instance switch is off.
+// @subject packages/server/src/domain/buddy/verbs/hatch.ts
+
+import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import type { UserConnectionId } from "@orb/kit/ids";
+import { expect, test } from "@orb/testkit/node";
+import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createServerHarness } from "@orb/testkit/node/composed";
+import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+
+type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
+
+// A generation row of the caller's own, with or without tool calls and background work.
+async function generationRow(caller: Caller, options: { readonly tools: boolean; readonly allowBackground: boolean }): Promise<UserConnectionId> {
+  const row = await caller.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: options.allowBackground,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, ...(options.tools ? { tools: { parallel: false } } : {}) },
+      features: { detectServer: false },
+    },
+  });
+  return row.id;
+}
+
+test("the hatch offers the caller's own models that make tool calls, one that refuses background work included, and the hatch takes the one it offers", async () => {
+  await using root = await createServerHarness();
+  const member = await root.actor();
+  const neighbour = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+  const tooled = await generationRow(caller, { tools: true, allowBackground: true });
+  const foreground = await generationRow(caller, { tools: true, allowBackground: false });
+  const talker = await generationRow(caller, { tools: false, allowBackground: true });
+  const foreign = await generationRow(await root.internalCallerFor(neighbour.id), { tools: true, allowBackground: true });
+
+  const offered = await caller.buddy.hatchModels();
+  expect(offered.toSorted()).toStrictEqual([tooled, foreground].toSorted());
+  expect(offered).not.toContain(talker);
+  expect(offered).not.toContain(foreign);
+  // The read judges without writing: no buddy until the hatch, and so no buddy role to hold a binding.
+  expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+  expect((await caller.connection.listBindings()).map((view) => view.task)).not.toContain(BUDDY_TASK);
+
+  // The hatch agrees with the offer: the unlisted model is refused for the role, the offered one hatches.
+  await expect(caller.buddy.hatch({ connectionId: talker })).rejects.toMatchObject({ cause: { code: CONNECTION_OP_CODES.taskUnservable } });
+  await expect(caller.buddy.hatch({ connectionId: foreground })).rejects.toMatchObject({ cause: { code: CONNECTION_OP_CODES.backgroundRefused } });
+  await caller.buddy.hatch({ connectionId: tooled });
+  expect(await caller.buddy.status()).toMatchObject({ hatched: true });
+  // Positive control for the binding read above: the hatch's bind shows there.
+  expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)).toMatchObject({ binding: { connectionId: tooled } });
+  // A hatched buddy's form offers the same models, for a hatch that keeps the buddy it finds.
+  expect((await caller.buddy.hatchModels()).toSorted()).toStrictEqual([tooled, foreground].toSorted());
+});
+
+test("a user with no model that makes tool calls is offered none", async () => {
+  await using root = await createServerHarness();
+  const member = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+  expect(await caller.buddy.hatchModels()).toStrictEqual([]);
+  await generationRow(caller, { tools: false, allowBackground: true });
+  expect(await caller.buddy.hatchModels()).toStrictEqual([]);
+  // Positive control: a model that makes tool calls is offered.
+  const tooled = await generationRow(caller, { tools: true, allowBackground: true });
+  expect(await caller.buddy.hatchModels()).toStrictEqual([tooled]);
+});
+
+test("the hatch offers nothing while the instance switch is off", async () => {
+  await using root = await createServerHarness();
+  const member = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+  const tooled = await generationRow(caller, { tools: true, allowBackground: true });
+  const owner = await root.internalCallerFor(root.ownerId);
+  await owner.settings.updateAppSettings({ partial: { buddyEnabled: false } });
+  await expect(caller.buddy.hatchModels()).rejects.toMatchObject({ code: "BAD_REQUEST", cause: { code: BUDDY_OP_CODES.disabled } });
+  // Positive control: switched back on, the same caller is offered its model.
+  await owner.settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  expect(await caller.buddy.hatchModels()).toStrictEqual([tooled]);
+});

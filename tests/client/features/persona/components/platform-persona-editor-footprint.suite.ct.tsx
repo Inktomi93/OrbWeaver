@@ -1,7 +1,7 @@
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { estimateTokens } from "@orb/kit/tokens";
 import { resolvedLength } from "@orb/testkit/browser/spec";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { ENLARGED_APPEARANCE_SETTINGS } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
@@ -45,7 +45,7 @@ for (const regime of REGIMES) {
       await routeTrpc(
         page,
         serveCorpusProcedures(caller, [
-          "sessions.me",
+          ...SETTINGS_VIEWER_PROCEDURES,
           "settings.getUserSettings",
           "persona.list",
           "worldInfo.listBooks",
@@ -124,7 +124,7 @@ test.describe("macro popup composition", () => {
     await routeTrpc(
       page,
       serveCorpusProcedures(caller, [
-        "sessions.me",
+        ...SETTINGS_VIEWER_PROCEDURES,
         "settings.getUserSettings",
         "persona.list",
         "persona.update",

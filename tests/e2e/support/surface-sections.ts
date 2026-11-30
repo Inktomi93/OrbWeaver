@@ -26,6 +26,7 @@ import { editActionName } from "@orb/ui/lib";
 import type { Locator, Request, Response } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { CHARACTER_SEARCH_NAME, TAG_EDITOR_NAME_FIELD_NAME } from "#client/components/shared-control-names.ts";
+import { DEN_HATCH_TITLE, DEN_SECTION_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
 import { CHARACTERS_SECTION_LABEL } from "#client/features/character/lib/characters-section-label.ts";
 import { chatTitleQualifiers } from "#client/features/chat/lib/chat-summary-row.ts";
 import {
@@ -254,6 +255,8 @@ function sectionLabel(section: OwnedSection): string | RegExp {
       return new RegExp(`^${RegExp.escape(HOME_SECTION_LABEL)}$`, "u");
     case "refinery":
       return new RegExp(`^${RegExp.escape(REFINERY_SECTION_LABEL)}$`, "u");
+    case "den":
+      return new RegExp(`^${RegExp.escape(DEN_SECTION_LABEL)}$`, "u");
   }
 }
 
@@ -2111,6 +2114,24 @@ async function databank(journey: Journey): Promise<void> {
   );
 }
 
+async function den(journey: Journey): Promise<void> {
+  await enter(journey, "den");
+  await ready(content(journey));
+  const { hatched } = await journey.client.buddy.status.query();
+  if (!hatched) {
+    const offer = content(journey).getByRole("heading", { name: DEN_HATCH_TITLE, exact: true });
+    await checkpoint(journey, "den/hatch-offer", content(journey), offer);
+    observe(
+      journey,
+      "den/console",
+      "not-applicable",
+      "The production API reports no hatched buddy; the Den shows only its hatch offer, and the walk never hatches one",
+    );
+    return;
+  }
+  await walkScope(journey, content(journey), "den/console");
+}
+
 async function refinery(journey: Journey): Promise<void> {
   await enter(journey, "refinery");
   if (!(await content(journey).isVisible())) {
@@ -2656,7 +2677,7 @@ async function extensions(journey: Journey): Promise<void> {
   await journey.requestPanes();
 }
 
-const JOURNEYS = { home, extensions, databank, presets, refinery } satisfies Record<Exclude<OwnedSection, "corpus">, (journey: Journey) => Promise<void>>;
+const JOURNEYS = { home, extensions, databank, presets, refinery, den } satisfies Record<Exclude<OwnedSection, "corpus">, (journey: Journey) => Promise<void>>;
 
 async function platformGestures(journey: Journey): Promise<void> {
   const active = journey.page

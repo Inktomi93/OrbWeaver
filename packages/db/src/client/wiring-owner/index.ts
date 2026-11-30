@@ -7,6 +7,7 @@ export {
   batchForOwner,
   batchHandle,
   bootDatabaseForOwner,
+  buddyDatabaseForOwner,
   databaseForOwner,
   statementForOwner,
   statementToken,

@@ -2,7 +2,7 @@
 // No shell, no bash and no POSIX binary: every spawn is node plus a JS file, and the terminal is the
 // supervisor. The server boots first and vite only once `/healthz` answers, so a client that answers means
 // the stack answers. The first child to exit, or any stop signal, stops both; the launcher exits after both.
-import { closeSync, createWriteStream, fstatSync, openSync, readdirSync, readFileSync, readSync } from "node:fs";
+import { closeSync, createWriteStream, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import process from "node:process";
@@ -50,6 +50,7 @@ const PACKAGES_DIR = join(REPO_ROOT, "packages");
 // How long a stopped child may drain before SIGKILL; a quiet-box base, stretched under load.
 const CEILINGS_MS = budgets({ stopGrace: 10_000 });
 const PACKAGE_JSON = "package.json";
+const SOURCE_DIR = "src";
 const OTHER_CHILD = { server: "vite", vite: "server" } as const satisfies Record<DevChildName, DevChildName>;
 // A child's last words are a stack trace's tail or a one-line refusal; this much of its log holds either.
 const EXIT_REASON_LOG_BYTES = 16_384;
@@ -72,6 +73,8 @@ export function readWorkspacePackages(): readonly WorkspacePackage[] {
   return manifests.map(({ dir, manifest }) => ({
     name: manifest.name,
     dir,
+    // A declarations-only package such as the plugin SDK has no `src`: its files sit at the package top.
+    sourceDir: existsSync(join(dir, SOURCE_DIR)) ? join(dir, SOURCE_DIR) : dir,
     workspaceDeps: Object.keys(manifest.dependencies ?? {}).filter((dep) => names.has(dep)),
   }));
 }

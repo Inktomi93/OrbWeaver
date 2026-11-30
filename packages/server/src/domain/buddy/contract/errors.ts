@@ -3,4 +3,52 @@
 export const BUDDY_OP_CODES = {
   /** The instance switch (`EffectiveAppConfig.buddyEnabled`) is off. */
   disabled: "buddy_disabled",
+  /** The caller has not hatched a buddy, so there is no agent principal to act for. */
+  notHatched: "buddy_not_hatched",
+  /** The caller turned their buddy off: its agent principal's own `users.enabled` is false (D60). */
+  off: "buddy_off",
+  /** An admin disabled the buddy's user: the owner's own `users.enabled` is false, so the buddy acts for no one (D60). */
+  accountDisabled: "buddy_account_disabled",
+  /** A fork source, or an upstream to merge, holds files a session cannot keep (the workspace path, count or byte rule). */
+  importRefused: "buddy_import_refused",
+  /** The session has no import snapshot, so it has no upstream to merge. */
+  notFork: "buddy_session_not_fork",
+  /** A merge from the install found no install of the session's plugin among the caller's plugins. */
+  notInstalled: "buddy_session_not_installed",
+  /** The merge's choices were made against an upstream that has changed since. */
+  mergeStale: "buddy_merge_stale",
+  /** `hand-to-buddy` was chosen for a file that is not UTF-8 text, so it cannot carry conflict markers. */
+  handOffBinary: "buddy_merge_hand_off_binary",
+  /** The session's head holds no installable bundle (`manifest.json` and `main.js`). */
+  notBundle: "buddy_session_not_bundle",
+  /** The session's head or its bundle changed after the user reviewed it, so the approval names something else. */
+  approvalStale: "buddy_approval_stale",
+  /** An approved proposal is refused at approval: its kind's grant is gone, or its file no longer parses as one. */
+  approvalRefused: "buddy_approval_refused",
+  /** The buddy role has no model assigned. */
+  modelUnset: "buddy_model_unset",
+  /** The buddy role's model makes no tool calls, and the loop needs them. */
+  modelNoTools: "buddy_model_no_tools",
+  /** The session's context stays past its size after compaction, so no step can start inside it. */
+  contextOver: "buddy_context_over",
+  /** The workspace has spent its limit, so no model call in it may start until the user raises the limit. */
+  limitReached: "buddy_limit_reached",
+  /** Nothing follows the session's last compaction, so a compaction has nothing to summarize. */
+  nothingToCompact: "buddy_nothing_to_compact",
+  /** The user was away past the admin's inactivity ceiling, so the running build was cancelled and the buddy slept. */
+  asleep: "buddy_asleep",
+  /** A backup file was made by another account: a buddy restores only into the account that made it (D362). */
+  backupForeignOwner: "buddy_backup_foreign_owner",
+  /** A backup file breaks the workspace rules or its own structure, or names a row another account holds. */
+  backupRefused: "buddy_backup_refused",
 } as const;
+
+/** The codes that mean no buddy acts for the user any more: the instance switch, a disabled account, no hatch, or the
+ *  user's own off toggle. Work that runs without the user present stops quietly on these, because nobody is there to
+ *  tell. */
+export const BUDDY_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
+  BUDDY_OP_CODES.disabled,
+  BUDDY_OP_CODES.accountDisabled,
+  BUDDY_OP_CODES.notHatched,
+  BUDDY_OP_CODES.off,
+]);

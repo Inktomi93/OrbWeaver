@@ -4,13 +4,24 @@ import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Db } from "@orb/db";
-import { backupBeforeMigrate, checkBaseline, createDb, listBackupFiles, messageVariants, pendingMigrations, runMigrations } from "@orb/db";
+import {
+  backupBeforeMigrate,
+  buddyDatabaseUrl,
+  checkBaseline,
+  createBuddyDb,
+  createDb,
+  listBackupFiles,
+  localPath,
+  messageVariants,
+  pendingMigrations,
+  runMigrations,
+} from "@orb/db";
 import { isBackupFileName, KEEP_DAILY_BACKUPS, KEEP_RECENT_BACKUPS } from "@orb/db/backup-names";
 import { MS_PER_DAY, MS_PER_SECOND } from "@orb/kit/time";
-import { runBootMigrations } from "@orb/server/entry/boot";
+import { runBootMigrations, runBuddyBootMigrations } from "@orb/server/entry/boot";
 import { expect, test } from "@orb/testkit/node";
 import type { OwnedDb } from "@orb/testkit/node/composed";
-import { createTestLogger, migrationsBeforeLatest, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
+import { createTestLogger, migrationsBeforeLatest, ownBuddyDb, ownDb, SHIPPED_BUDDY_MIGRATIONS, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
 import { seedMessageRow } from "@orb/testkit/node/rows";
 import { sql } from "drizzle-orm";
 
@@ -192,4 +203,31 @@ test("a database that recorded a migration the shipped chain does not hold refus
   expect(await contents(db)).toEqual([CONTENT]);
   expect(backupsIn(where.backupDir)).toEqual(copies);
   expect((await checkBaseline(db, SHIPPED_MIGRATIONS)).status).toBe("regenerated");
+});
+
+test("the buddy database migrates on its own chain beside the main file, and a boot backs up both under their own names", async ({ importStagingDir }) => {
+  const where = layoutIn(importStagingDir);
+  const buddyUrl = buddyDatabaseUrl(where.url);
+  const buddyName = "orb-buddy.db";
+  expect(localPath(buddyUrl)).toBe(join(where.dir, buddyName));
+  using main = ownDb(await createDb(where.url));
+  using buddy = ownBuddyDb(await createBuddyDb(buddyUrl));
+  const bootBoth = async (): Promise<void> => {
+    await boot(main.db, where);
+    await runBuddyBootMigrations({ db: buddy.db, logger: createTestLogger(), databaseUrl: buddyUrl, backupDir: where.backupDir });
+  };
+  await bootBoth();
+
+  expect((await checkBaseline(buddy.db, SHIPPED_BUDDY_MIGRATIONS)).status).toBe("current");
+  expect(await pendingMigrations(buddy.db, SHIPPED_BUDDY_MIGRATIONS)).toEqual([]);
+  // One copy each, and neither set's retention pattern claims the other's.
+  const mainCopies = backupsIn(where.backupDir);
+  const buddyCopies = listBackupFiles(where.backupDir, buddyName);
+  expect(mainCopies).toHaveLength(1);
+  expect(buddyCopies).toHaveLength(1);
+  expect(buddyCopies[0]?.startsWith(`${buddyName}.backup-`)).toBe(true);
+
+  await bootBoth();
+  expect(backupsIn(where.backupDir)).toEqual(mainCopies);
+  expect(listBackupFiles(where.backupDir, buddyName)).toEqual(buddyCopies);
 });

@@ -130,7 +130,7 @@ export function createProviderExecutor(args: {
 
   return {
     runChatTurn: (req) =>
-      execute(req.connection, "chat", req.signal, (connection) =>
+      execute(req.connection, req.connection.task, req.signal, (connection) =>
         runTask({ span, registry, task: "chat", pick: (b) => b.runChatTurn, req: { ...req, connection } }),
       ),
     embed: (req): Promise<EmbedResult> =>

@@ -9,6 +9,7 @@
     --spacing-block: var(--orb-density-comfortable-block);
     --spacing-section: var(--orb-density-comfortable-section);
     --orb-grid-cell-fixed: var(--orb-density-comfortable-cell-fixed);
+    --pixel-unit: var(--orb-density-comfortable-pixel);
   }
 
   [data-density="compact"] {
@@ -17,6 +18,7 @@
     --spacing-block: var(--orb-density-compact-block);
     --spacing-section: var(--orb-density-compact-section);
     --orb-grid-cell-fixed: var(--orb-density-compact-cell-fixed);
+    --pixel-unit: var(--orb-density-compact-pixel);
   }
 
   [data-surface-tier="instrument"] {

@@ -18,6 +18,9 @@ House-rendered image nodes, declared grid tiles, and detail-stage heroes may nam
 `bundleAsset: "ui/assets/<name>"`. Orbweaver resolves that name through the current plugin installation; it
 is not a URL or filesystem path.
 
+The `skills/` directory holds plugin-author skills: one Markdown file per topic, listed in `skills/README.md`. The buddy
+reads them at `/skills`; any author can read them the same way.
+
 Keep main, UI, and frame source in separate compiler programs. The runtime consumes built, self-contained
 JavaScript; importing this package from an emitted guest script is unsupported.
 

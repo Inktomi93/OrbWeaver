@@ -8,7 +8,7 @@ import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds, FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
-import { seedCharacterRow, seedChatRow, seedMessageRow, seedUser } from "@orb/testkit/node/rows";
+import { seedCharacterRow, seedChatRow, seedMessageRow, seedPriorUser } from "@orb/testkit/node/rows";
 import { asc, eq, sql } from "drizzle-orm";
 
 const MIGRATION = "0005_renumber-imported-canon";
@@ -45,9 +45,9 @@ async function seedRoom(
     },
     ids,
   );
-  const hostUserId = (await seedUser(db, {}, ids)).id;
+  const hostUserId = (await seedPriorUser(db, ids)).id;
   const character = await seedCharacterRow(db, { ownerId: hostUserId }, ids);
-  const guest = await seedUser(db, {}, ids);
+  const guest = await seedPriorUser(db, ids);
   for (const offset of [0, 1, 2, 3]) {
     await seedMessageRow(db, { chatId: chat.id, seq: first + offset, content: `line ${offset}` }, ids);
   }

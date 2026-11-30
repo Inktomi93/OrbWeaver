@@ -1,6 +1,6 @@
 // @subject packages/client/src/features/persona/components/persona-crown.tsx
 // @subject packages/ui/src/lib/hover-reveal.ts
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Locator } from "@playwright/test";
@@ -9,7 +9,7 @@ import type { PersonaListStory } from "./_persona-list-stories.tsx";
 const STORY = "tests/client/features/persona/components/_persona-list-stories/PersonaListStory";
 // Enough Tab presses to cross the list band and reach the first crown.
 const TAB_LIMIT = 40;
-const PERSONA_PROCEDURES = ["persona.list", "sessions.me", "settings.getUserSettings"] as const;
+const PERSONA_PROCEDURES = ["persona.list", ...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings"] as const;
 
 type Root = Awaited<ReturnType<typeof createCorpusHarness>>;
 

@@ -1,4 +1,5 @@
 // These discriminants identify the native file format independently of the entity family in the backup registry.
+export const BUDDY_SCHEMA_KIND = "orb.buddy";
 export const CHAT_BUNDLE_SCHEMA_KIND = "orb.chat.bundle";
 export const DATABANK_SCHEMA_KIND = "orb.databank.document";
 export const GALLERY_SCHEMA_KIND = "orb.gallery";
@@ -13,6 +14,7 @@ export const USER_SETTINGS_SCHEMA_KIND = "orb.user-settings";
 export const WORLD_INFO_SCHEMA_KIND = "orb.world-info.book";
 
 const PORTABLE_SCHEMA_KINDS = [
+  BUDDY_SCHEMA_KIND,
   CHAT_BUNDLE_SCHEMA_KIND,
   DATABANK_SCHEMA_KIND,
   GALLERY_SCHEMA_KIND,
