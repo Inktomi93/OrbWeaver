@@ -8,6 +8,10 @@
 // untrusted tier (images and unsafe urls dropped), so a reply cannot style itself into the permission list or hide a host
 // the manifest declares.
 //
+// AN UPDATE NAMES WHAT IT REPLACES from the installed row the funnel read, because the familiar writes the manifest id
+// that picks it. A bundle that takes over an installed plugin under another name carries the server's refusal, which
+// the screen shows and both install answers stay disabled behind.
+//
 // APPROVE-ALL, like the install card (#1855): the approval grants the whole declared ask. Approve names the pin the
 // screen was rendered for, so a session the buddy changed after this render is refused and re-reviewed, never
 // installed unseen.
@@ -21,6 +25,7 @@ import { Markdown } from "@orb/ui/markdown";
 import { Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
+import { useId } from "react";
 import type { BuddyProposalCardData } from "#components";
 import { BuddyProposalCard, MutedLine, QueryBoundary } from "#components";
 import type { Trpc } from "#data";
@@ -41,6 +46,7 @@ import {
   BUDDY_SAYS_HEADING,
   buddyApproveLine,
   buddyProposalTitle,
+  buddyReplacesLine,
   buddyReviewInDenName,
 } from "../lib/buddy-approval-copy.ts";
 import { PLUGIN_INSTALL_NAME } from "../lib/plugin-copy.ts";
@@ -132,6 +138,7 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
   const trpc = useTRPC();
   const { data: approval } = useSuspenseQuery(trpc.buddy.reviewSession.queryOptions({ sessionId }));
   const approve = useApproveBuddySession({ trpc, invalidation: useInvalidation() });
+  const refusalId = useId();
   const { plugin } = approval;
   // A review with no plugin change carries only proposal items, which their cards answer; what it could not take still shows.
   if (plugin === null) {
@@ -151,9 +158,17 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
   };
   const installedVersion = installed?.version ?? null;
   const title = buddyProposalTitle(manifest.name, manifest.version, installedVersion);
+  const refused = plugin.refusal !== null;
   return (
     <Stack aria-label={title} gap="block" role="group">
       <Text voice="focal">{title}</Text>
+      {/* The installed plugin by its own row, never by the bundle's manifest: the familiar writes the id that picks it. */}
+      {installed === null ? null : <Text voice="gloss">{buddyReplacesLine(installed.name, installed.version)}</Text>}
+      {plugin.refusal === null ? null : (
+        <Text id={refusalId} voice="gloss" tone="warning">
+          {plugin.refusal}
+        </Text>
+      )}
       <Stack gap="block">
         <Text voice="label">{BUDDY_ASKS_HEADING}</Text>
         <PluginGrantList
@@ -190,10 +205,21 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
       </Text>
       <GrantSummary capabilities={manifest.capabilities} />
       <Row gap="field" justify="start">
-        <Button variant="outline" loading={approve.pendingVariables?.enable === false} disabled={approve.isPending} onClick={(): void => install(false)}>
+        <Button
+          variant="outline"
+          loading={approve.pendingVariables?.enable === false}
+          disabled={refused || approve.isPending}
+          aria-describedby={refused ? refusalId : undefined}
+          onClick={(): void => install(false)}
+        >
           {PLUGIN_INSTALL_NAME}
         </Button>
-        <Button loading={approve.pendingVariables?.enable === true} disabled={approve.isPending} onClick={(): void => install(true)}>
+        <Button
+          loading={approve.pendingVariables?.enable === true}
+          disabled={refused || approve.isPending}
+          aria-describedby={refused ? refusalId : undefined}
+          onClick={(): void => install(true)}
+        >
           {BUDDY_INSTALL_ENABLE_NAME}
         </Button>
       </Row>

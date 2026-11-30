@@ -22,6 +22,11 @@ export function buddyProposalTitle(name: string, version: string, installedVersi
   return installedVersion === null ? `${name} ${version}, a new plugin` : `${name} ${version}, an update from ${installedVersion}`;
 }
 
+/** The line under an update's heading: the installed plugin it replaces, by that plugin's own name and version. */
+export function buddyReplacesLine(installedName: string, installedVersion: string): string {
+  return `This replaces your installed plugin "${installedName}" ${installedVersion}.`;
+}
+
 /** The line under the files: where the diff starts. */
 export const BUDDY_DIFF_BASE_LINE = {
   installed: "Changes since the version you installed from this session.",

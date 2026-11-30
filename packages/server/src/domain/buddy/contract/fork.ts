@@ -118,6 +118,9 @@ export interface BuddyPluginApproval {
   readonly review: PluginBundleReview;
   readonly diffBase: BuddyDiffBase;
   readonly files: readonly BuddyFileChange[];
+  /** Why neither install door takes this bundle, or `null` when they do: the bundle reuses the id of an installed plugin
+   *  under another name, so approving it would replace that plugin, its grants and its data. */
+  readonly refusal: string | null;
 }
 
 /** One reviewed item and the digest it held on the screen: the hex SHA-256 of a proposal file's bytes, or the

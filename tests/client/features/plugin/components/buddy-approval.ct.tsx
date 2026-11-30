@@ -2,7 +2,9 @@
 // HTTP edge, and the screen renders from the bytes the build left. The screen lives in one place, the Den's Workshop;
 // Settings → Plugins lists the waiting sessions and its Review opens that session's approval there. A reply carrying
 // markup renders as inert text, the host the manifest reaches shows though the reply leaves it out, and the approval
-// installs into the list with no reload. A plugin changed outside the buddy diffs from what is installed now and says so;
+// installs into the list with no reload. An update names the installed plugin it replaces, and one that reuses an
+// installed plugin's id under another name shows the refusal with both answers disabled. A plugin changed outside the
+// buddy diffs from what is installed now and says so;
 // a review that refused an item lists what it could not include; and an installed plugin's row offers its owner the
 // bundle download.
 import { spawn } from "node:child_process";
@@ -34,6 +36,7 @@ import {
   BUDDY_ISSUES_HEADING,
   BUDDY_SAYS_HEADING,
   buddyProposalTitle,
+  buddyReplacesLine,
   buddyReviewInDenName,
 } from "#client/features/plugin/lib/buddy-approval-copy.ts";
 import { capabilityCopy, DOWNLOAD_PLUGIN_BUNDLE_LABEL, PLUGIN_INSTALL_NAME } from "#client/features/plugin/lib/plugin-copy.ts";
@@ -266,6 +269,9 @@ for (const regime of WIDTHS) {
 
       const proposal = page.getByRole("group", { name: buddyProposalTitle(NAME, VERSION, VERSION), exact: true });
       await expect(proposal.getByText(BUDDY_DIFF_BASE_LINE.outside, { exact: true })).toBeVisible();
+      // An update of the plugin under its own name names what it replaces, and stays installable.
+      await expect(proposal.getByText(buddyReplacesLine(NAME, VERSION), { exact: true })).toBeVisible();
+      await expect(proposal.getByRole("button", { name: PLUGIN_INSTALL_NAME, exact: true })).toBeEnabled();
       // The hand edit is what approving would undo, so it shows as removed; the buddy's line shows as added.
       await expect(proposal.locator('[data-diff="removed"]').filter({ hasText: OUTSIDE_EDIT.trim() })).toHaveCount(1);
       await expect(proposal.locator('[data-diff="added"]').filter({ hasText: "// more" })).toHaveCount(1);
@@ -311,6 +317,32 @@ test("Install and enable of a plugin that does not start leaves it installed and
   const [listed] = nonEmpty(await world.caller.plugin.list());
   expect(listed).toMatchObject({ slug: "weather-note" });
   expect(listed.status).not.toBe("enabled");
+});
+
+test("an update names the installed plugin it replaces, and one that takes over an installed plugin under another name cannot be installed", async ({
+  mount,
+  page,
+}, testInfo) => {
+  const renamed = { name: "Daily greeting", version: "2.0.0" };
+  using replies = finiteReplies("approval-renamed", [...writePlugin(MAIN, renamed), step([], REPLY)]);
+  await using world = await buddyWorld(() => replies.take());
+  // The user's own plugin, installed by hand under the id the familiar's bundle reuses.
+  await world.root.services.plugin.install({ caller: world.principal, bundle: makePluginBundle(manifestOf({}), MAIN, world.root.clock.now()), grant: [] });
+  await world.build("Make me a daily greeting.");
+  const refusal = present((await world.caller.buddy.reviewSession({ sessionId: world.sessionId })).plugin?.refusal);
+  await serve(page, world.caller);
+  await mount<typeof BuddyApprovalStory>(STORY, { width: 720 });
+  await openWorkshop(page);
+
+  const proposal = page.getByRole("group", { name: buddyProposalTitle(renamed.name, renamed.version, VERSION), exact: true });
+  await expect(proposal.getByText(buddyReplacesLine(NAME, VERSION), { exact: true })).toBeVisible();
+  await expect(proposal.getByText(refusal, { exact: true })).toBeVisible();
+  for (const answer of [PLUGIN_INSTALL_NAME, BUDDY_INSTALL_ENABLE_NAME]) {
+    const button = proposal.getByRole("button", { name: answer, exact: true });
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveAccessibleDescription(refusal);
+  }
+  await testInfo.attach("buddy-approval-renamed", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
 });
 
 test("a review that refused an item lists what it could not include, as a plain list with no approve", async ({ mount, page }) => {

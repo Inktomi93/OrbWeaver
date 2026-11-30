@@ -9,10 +9,11 @@ import { z } from "zod";
 
 const pluginIdSchema = typeIdSchema(ID_PREFIX.plugin);
 
-/** An installed plugin's stored bundle: its row, slug and version, and every entry by zip path, byte for byte. */
+/** An installed plugin's stored bundle: its row, slug, name and version, and every entry by zip path, byte for byte. */
 export interface PluginBundleFiles {
   readonly pluginId: PluginId;
   readonly slug: string;
+  readonly name: string;
   readonly version: string;
   readonly files: ReadonlyMap<string, Uint8Array>;
 }
