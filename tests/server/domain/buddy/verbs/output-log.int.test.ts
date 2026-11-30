@@ -12,7 +12,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { WorkbenchRunResult } from "@orb/workbench";
-import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
 import { hostRefusalText } from "#workbench/host-result.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { fullOutputFooter } from "#workbench/run.ts";
@@ -31,7 +31,8 @@ interface Buddy {
 async function buddyOf(root: ServerTestHarness, grants: readonly (typeof HOST_COMMAND_ACTION)[keyof typeof HOST_COMMAND_ACTION][]): Promise<Buddy> {
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ grants, connectionId: await buddyModel(caller) });
+  // Every run here keeps its /work changes, so later runs read what an earlier one wrote.
+  await caller.buddy.hatch({ grants: [RUN_CHANGES.action, ...grants], connectionId: await buddyModel(caller) });
   const principal = await root.principalFor(member.id);
   const runIn =
     (sessionId: Awaited<ReturnType<typeof caller.buddy.startSession>>["id"]): RunScript =>

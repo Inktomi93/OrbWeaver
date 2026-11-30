@@ -21,7 +21,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
@@ -34,7 +34,7 @@ interface Buddy {
   readonly run: (script: string) => Promise<void>;
 }
 
-const PROPOSAL_GRANTS = [HOST_COMMAND_ACTION.check, "propose", "settings"] as const satisfies readonly AgentAction[];
+const PROPOSAL_GRANTS = [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "propose", "settings"] as const satisfies readonly AgentAction[];
 
 async function buddyOf(root: ServerTestHarness, grants: readonly AgentAction[] = PROPOSAL_GRANTS): Promise<Buddy> {
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
@@ -127,7 +127,7 @@ test("a kind's grant is re-read at approval: a revoked grant refuses by name and
   await buddy.run(writeFile(rulePath("count"), rule("Count edits")));
   const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
 
-  await buddy.caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.check, "settings"] });
+  await buddy.caller.buddy.setGrants({ actions: [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "settings"] });
   await expect(apply(buddy, screen, [rulePath("count")])).rejects.toMatchObject({
     cause: { code: BUDDY_OP_CODES.approvalRefused, message: agentRefusalLabel("not-granted", "propose") },
   });
@@ -219,7 +219,7 @@ test("a chat-area draft the schema refuses is never stored; an admitted one is a
 
 test("a draft's grant is read at its write and again at its approval, and another user cannot apply it", async () => {
   await using root = await createServerHarness();
-  const buddy = await buddyOf(root, [HOST_COMMAND_ACTION.check, "settings"]);
+  const buddy = await buddyOf(root, [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "settings"]);
   const other = await buddyOf(root);
   expect(await root.services.buddy.writeDraft({ principal: buddy.principal, kind: "rule", value: rule("Count edits") })).toEqual({
     kind: "refused",
@@ -236,7 +236,7 @@ test("a draft's grant is read at its write and again at its approval, and anothe
   });
   expect(await other.caller.automation.listOwnerRules()).toEqual([]);
 
-  await buddy.caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.check, "settings"] });
+  await buddy.caller.buddy.setGrants({ actions: [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "settings"] });
   // A stored draft whose grant is gone never reaches a card; it waits as an issue that names the grant.
   expect(await buddy.caller.buddy.reviewDrafts()).toEqual({ drafts: [], issues: [`${written.draftId}: ${agentRefusalLabel("not-granted", "propose")}`] });
   await expect(buddy.caller.buddy.applyDrafts({ draftIds: [written.draftId], timeZone: UTC_TIME_ZONE })).rejects.toMatchObject({

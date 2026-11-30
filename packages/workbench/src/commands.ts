@@ -112,6 +112,9 @@ export const HOST_COMMAND_ACTION = {
   logs: "test-run",
 } as const satisfies Record<HostCommand, AgentAction>;
 
+/** The agent action a finished run takes to keep its /work changes, and the name its refusal line gives them. */
+export const RUN_CHANGES = { action: "workspace-write", name: "/work changes" } as const satisfies { readonly action: AgentAction; readonly name: string };
+
 /** Where a compile writes its output, relative to /work: the toolchain's own default output directory, which the
  *  compiler never reads as source. */
 export const BUILD_OUTPUT_DIRECTORY = ".orb-plugin/build";
