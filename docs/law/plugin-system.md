@@ -18,6 +18,8 @@ Third-party Git repositories author TypeScript under `src/` and commit determini
 
 The bundle may come from a browser zip or folder upload, a bundle URL, or a Git repository. A server directory is not an install source. Each source must pass the same admission and consent path. [D280](../adr/0280-plugin-supported-install-sources.md) rules those install sources. A repository name does not set plugin identity: the admitted manifest does.
 
+An owner shares an installed plugin's stored bundle through `GET /api/plugin-bundle/:pluginId` (`packages/server/src/entry/http/plugin-bundle.ts`) and no other channel. [D147](../adr/0147-a-plugin-is-user-scoped-anyone-installs-one.md) scopes it to the owner, so any other caller and any unknown or malformed id read the same empty 404, which `tests/server/entry/http/plugin-bundle.int.test.ts` drives.
+
 ## Author support map
 
 `scripts/generate-plugin-author-support.ts` derives the toolchain's support map from executable contract tuples and maps. `packages/plugin-toolchain/src/support.generated.ts` ships without application imports, so standalone authors need no Orbweaver checkout. Runtime facts without a contract owner live in `packages/plugin-toolchain/src/support-model.ts`.
