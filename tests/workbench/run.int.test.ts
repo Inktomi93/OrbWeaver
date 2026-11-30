@@ -2,13 +2,15 @@
 // @subject packages/workbench/src/bash-child.ts
 // The workbench run through its package door: a real bash child process over a seeded /work, the files it hands back,
 // the boundaries a hostile script meets (the workspace, the read-only mounts, the turned-off interpreters, the byte cap,
-// the output cap, the workspace path and entry rules, the deadline) and the host commands' grant re-check. The plugin
+// the output cap, the workspace path and entry rules, the deadline) and the host commands' grant re-check. Each
+// refusal prints its own reason and the model's next step, and echoes nothing the request carried. The plugin
 // guest runtime is the server's, so these cases script it as the package's external edge.
 import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { AgentAction } from "@orb/contracts/identity";
+import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
+import type { AgentAction, AgentRefusal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import type { PluginTrialCall, SnippetResult } from "@orb/contracts/plugin";
 import { PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ENTRY } from "@orb/contracts/plugin";
@@ -17,11 +19,12 @@ import { castId } from "@orb/kit/ids";
 import { createSeededIds, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { requireShowcaseBundle } from "@orb/testkit/node/composed";
-import type { WorkbenchGit, WorkbenchRunResult } from "@orb/workbench";
+import type { HostCommand, WorkbenchGit, WorkbenchRunResult } from "@orb/workbench";
 import { compileWorkspace, runWorkbench } from "@orb/workbench";
 import { unzipSync } from "fflate";
 import { BUILD_OUTPUT_DIRECTORY, HOST_COMMAND_ACTION } from "#workbench/commands.ts";
-import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
+import type { HostRefusal } from "#workbench/host-result.ts";
+import { HOST_REFUSED_EXIT, hostRefusalText } from "#workbench/host-result.ts";
 import { CHECK_DEADLINE_MS, WORK_BYTES_MAX } from "#workbench/limits.ts";
 import { WorkbenchInputError } from "#workbench/run.ts";
 
@@ -390,7 +393,7 @@ test("run compiles /work, writes nothing, and hands the plugin host the bundle i
   );
 
   expect(result.stdout).toBe("ran\nran\nran\n");
-  expect(result.stderr).toBe("run: refused: malformed request\n");
+  expect(result.stderr).toBe(hostRefusalText("run", { cause: "malformed", part: "args" }));
   expect(asked.map(({ call }) => call)).toStrictEqual([
     { kind: "activate" },
     { kind: "tool", name: "polish", args: '{"text":"hi"}' },
@@ -450,4 +453,63 @@ test("check stops a compile that outlasts the checker's deadline and names the d
   expect(result.stderr).toBe(`check: stopped at its ${String(CHECK_DEADLINE_MS)} ms deadline\n`);
   expect(result.exitCode).not.toBe(0);
   expect(performance.now() - started).toBeLessThan(CHECK_DEADLINE_MS * 2);
+});
+
+// Every grant refusal, so a new member fails `tsc` here until it has a case.
+const AGENT_REFUSAL_CASES = {
+  "not-granted": "not-granted",
+  "instance-off": "instance-off",
+  "owner-disabled": "owner-disabled",
+  "agent-disabled": "agent-disabled",
+} as const satisfies { readonly [Refusal in AgentRefusal]: Refusal };
+
+// One planted cause per host refusal: the script that meets it, and the run input that plants it.
+function refusalCases(): readonly {
+  readonly refusal: HostRefusal;
+  readonly command: string;
+  readonly script: string;
+  readonly input: Partial<WorkbenchRunInput>;
+}[] {
+  const action = HOST_COMMAND_ACTION.logs;
+  const fromGrant = Object.values(AGENT_REFUSAL_CASES).map((refusal) => ({
+    refusal: { cause: "agent", refusal, action } as const,
+    command: "logs",
+    script: "logs /work/secret.txt",
+    input: { grants: () => Promise.resolve({ allowed: false, refusal } as const) },
+  }));
+  return [
+    ...fromGrant,
+    { refusal: { cause: "not-loaded" }, command: "logs", script: "logs /work/secret.txt", input: { loaded: new Set<HostCommand>() } },
+    {
+      refusal: { cause: "host-fault" },
+      command: "logs",
+      script: "logs /work/secret.txt",
+      input: { grants: () => Promise.reject(new Error(`the grant store at ${REPO} is unreachable`)) },
+    },
+    // A trial kind `run` does not take.
+    { refusal: { cause: "malformed", part: "args" }, command: "run", script: "run bogus /work/secret.txt sk-or-v1-abc", input: {} },
+  ];
+}
+
+test("each refused host command prints its own reason and next step, names the grant, and echoes nothing it was sent", {
+  tags: ["slow"],
+  timeout: 60_000,
+}, async () => {
+  const printed: string[] = [];
+  for (const { refusal, command, script, input } of refusalCases()) {
+    const result = finished(await run(`${script}; echo exit=$?`, input));
+    expect(result.stdout, refusal.cause).toBe(`exit=${String(HOST_REFUSED_EXIT)}\n`);
+    expect(result.stderr, refusal.cause).toBe(hostRefusalText(command, refusal));
+    expect(result.stderr, refusal.cause).not.toContain("secret.txt");
+    expect(result.stderr, refusal.cause).not.toContain("sk-or");
+    expect(result.stderr, refusal.cause).not.toContain(REPO);
+    printed.push(result.stderr);
+  }
+  // Each cause reads apart from every other.
+  expect(new Set(printed).size).toBe(printed.length);
+  // A missing grant names the grant and the one way forward: asking the user for it.
+  const notGranted = printed[0];
+  expect(notGranted).toContain(HOST_COMMAND_ACTION.logs);
+  expect(notGranted).toContain(BUDDY_ASK_TOOL);
+  expect(printed.slice(1).filter((line) => line.includes(BUDDY_ASK_TOOL))).toStrictEqual([]);
 });
