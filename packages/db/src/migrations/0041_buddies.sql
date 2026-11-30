@@ -39,7 +39,7 @@ CREATE TABLE `buddy_reactions` (
 	`at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
 	PRIMARY KEY(`agent_user_id`, `event_key`),
 	FOREIGN KEY (`agent_user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "buddy_reactions_event_check" CHECK(event in ('talk', 'fed', 'build-started', 'landed', 'failed', 'limit-warning', 'capped', 'plugin-approved', 'memory-kept')),
+	CONSTRAINT "buddy_reactions_event_check" CHECK(event in ('talk', 'fed', 'fed-favourite', 'played', 'build-started', 'landed', 'failed', 'limit-warning', 'capped', 'plugin-approved', 'memory-kept')),
 	CONSTRAINT "buddy_reactions_source_check" CHECK(source in ('pool', 'model')),
 	CONSTRAINT "buddy_reactions_line_check" CHECK(length(line) between 1 and 160)
 );
