@@ -66,6 +66,7 @@ Stages, in order, each shippable alone.
 3. The companion. Hatching, state animation (idle, thinking, building, proud, asleep), personality, memory of facts about the user with consent before a fact is recalled, and time awareness from last-seen stamps.
    - Memory works like Claude Code's and Codex's memory (owner ruling). Each memory is one structured fact of a closed kind (`BUDDY_MEMORY_KINDS` in `packages/contracts/src/buddy/index.ts`), in the consent-gated `buddy_memories` table of the buddy database. Chat's own memory is a separate subsystem and does not change.
    - A session yields facts in the background once it is finished and idle and holds enough user messages. The extraction is a structured-output call. A reply outside the schema writes nothing.
+   - Memory off means the buddy never remembers that time (owner ruling). Turning memory on marks every session read through its newest entry, so no extraction reads what was said while it was off.
    - Every fact passes `redactSecretShapes` (`packages/kit/src/secret-redaction/index.ts`) before it is written.
    - A new fact waits until the user keeps it. Recall reads kept facts only, ranked by use, inside a share of the context size. A fact unused past a window drops. Forget deletes a fact, and the buddy delete purges every fact.
    - Every extraction draws on the session's workspace limit, and none runs at the limit.

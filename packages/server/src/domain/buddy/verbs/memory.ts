@@ -1,7 +1,8 @@
 // verbs: listMemories, keepMemory, forgetMemory and setMemoryOn — the user's consent over the facts the buddy keeps —
 // and the background extraction that draws those facts from a finished, idle session.
 //
-// CONSENT: a session yields facts only while the user has memory on, and every new fact waits until the user keeps
+// CONSENT: a session yields facts only while the user has memory on, and turning it on marks every session read, so
+// nothing said while it was off is ever extracted. Every new fact waits until the user keeps
 // it. Recall and the preamble read kept facts only; `listMemories` is the one door that shows a waiting one.
 // Forgetting deletes the fact.
 //
@@ -39,7 +40,7 @@ import {
   selectRankedKeptMemories,
   upsertFacts,
 } from "../persistence/memories.ts";
-import { recordMemoryCall, selectExtractedThrough } from "../persistence/memory-calls.ts";
+import { markSessionsRead, recordMemoryCall, selectExtractedThrough } from "../persistence/memory-calls.ts";
 import { contextViewOf } from "../persistence/settings.ts";
 import { chargeSpend } from "../persistence/spend.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
@@ -185,6 +186,10 @@ export function createMemoryVerbs(ctx: BuddyContext): Pick<BuddyService, "listMe
     },
     setMemoryOn: async ({ principal, on }: SetBuddyMemoryOnParams): Promise<void> => {
       const agentUserId = await requireCallerAgent(ctx, principal.userId);
+      // Memory off means that time is never remembered: turned back on, every session counts as read through now.
+      if (on && (await selectCompanion(ctx.db, agentUserId))?.memoryOn === false) {
+        await markSessionsRead(ctx.buddyDb, { ownerUserId: principal.userId, agentUserId }, ctx.now());
+      }
       await writeMemoryOn(ctx.db, agentUserId, on);
     },
   };

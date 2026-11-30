@@ -292,23 +292,27 @@ test("a planted key or credential never reaches a fact, a recall or the list", S
   expect(systemOf(sent[3])).not.toContain(canaryParts[1]);
 });
 
-test("with memory off a finished, idle session makes no memory call; turned on, the next one does", SLOW, async () => {
-  using replies = finiteReplies("off", [reply("One."), reply("Two."), reply("Three."), reply("Four."), facts([PREFERENCE])]);
+test("with memory off a session makes no memory call, and turned on, the next extraction reads none of the time it was off", SLOW, async () => {
+  using replies = finiteReplies("off", [reply("Noted."), reply("Noted again."), reply("Three."), reply("Four."), facts([PREFERENCE])]);
   const { options, sent } = memoryEdge(replies);
   await using root = await createServerHarness(options);
   const work = await memoryWorkspace(root);
   await work.caller.buddy.setMemoryOn({ on: false });
-  await builds(root, work, ["One.", "Two."]);
+  await builds(root, work, ["Off the record one.", "Off the record two."]);
   await idle(root);
   expect(sent).toHaveLength(2);
   await expect(work.caller.buddy.listMemories()).resolves.toStrictEqual([]);
 
-  // The control: on, the next idle session makes the call.
+  // Turned on, the next idle session makes the call, and it reads only what came after: memory off means that time is
+  // never remembered, not remembered later.
   await work.caller.buddy.setMemoryOn({ on: true });
   await builds(root, work, ["Three.", "Four."]);
   await idle(root);
   expect(sent).toHaveLength(5);
   expect(isStructured(sent[4])).toBe(true);
+  expect(userOf(sent[4])).toContain("User: Three.");
+  expect(userOf(sent[4])).not.toContain("Off the record");
+  expect(userOf(sent[4])).not.toContain("Noted");
 });
 
 test("a short session makes no memory call, and neither does one still active; once idle and long enough it does", SLOW, async () => {
