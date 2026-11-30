@@ -7,13 +7,14 @@
 import { BUDDY_MERGE_CHOICES } from "@orb/contracts/buddy";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
+import { DiffView } from "@orb/ui/diff";
 import { Row, Stack } from "@orb/ui/layout";
 import { RadioGroupPicker, RadioGroupPickerItem } from "@orb/ui/radio-group";
 import { Heading, Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
 import { useId, useState } from "react";
-import { DismissDialog, FormDialogPopup, FormDialogRoot } from "#components";
+import { DismissDialog, FormDialogPopup, FormDialogRoot, MutedLine } from "#components";
 import type { Trpc } from "#data";
 import { useInvalidation, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
@@ -23,6 +24,7 @@ import {
   denForkedFrom,
   denMergeCurrent,
   denMergeMerged,
+  MERGE_BINARY_LINE,
   MERGE_CHOICE_WORDS,
   MERGE_CLOSE,
   MERGE_CONFLICTS_DESCRIPTION,
@@ -32,6 +34,8 @@ import {
   MERGE_INSTALL_ROUTE,
   MERGE_MERGED_TITLE,
   MERGE_SUBMIT,
+  MERGE_THEIRS_HEADING,
+  MERGE_YOURS_HEADING,
   mergeFileGroupName,
 } from "../lib/fork-copy.ts";
 
@@ -46,21 +50,32 @@ function isChoice(value: unknown): value is Choice {
 
 // One conflicted file's three ways out, all starting on keeping the user's own copy.
 function ConflictFile({
-  path,
+  file,
   choice,
   onChoice,
 }: {
-  readonly path: string;
+  readonly file: Conflicts["conflicts"][number];
   readonly choice: Choice;
   readonly onChoice: (choice: Choice) => void;
 }): ReactElement {
   const ids = useId();
-  const heading = `${ids}-heading`;
+  const { path } = file;
   return (
     <Stack gap="tight">
-      <Heading level={3} voice="kicker" id={heading}>
+      <Heading level={3} voice="kicker">
         {path}
       </Heading>
+      {file.binary ? (
+        <MutedLine>{MERGE_BINARY_LINE}</MutedLine>
+      ) : (
+        // Each side against the version both came from, so the user reads what each of them changed.
+        <Stack gap="tight">
+          <Text voice="label">{MERGE_YOURS_HEADING}</Text>
+          <DiffView before={file.base ?? ""} after={file.ours ?? ""} mode="lines" />
+          <Text voice="label">{MERGE_THEIRS_HEADING}</Text>
+          <DiffView before={file.base ?? ""} after={file.theirs ?? ""} mode="lines" />
+        </Stack>
+      )}
       <RadioGroupPicker
         aria-label={mergeFileGroupName(path)}
         value={choice}
@@ -78,6 +93,8 @@ function ConflictFile({
             label={MERGE_CHOICE_WORDS[id].label}
             description={MERGE_CHOICE_WORDS[id].description}
             shape="none"
+            // An image cannot carry conflict markers, so it is kept or taken whole.
+            disabled={file.binary && id === "hand-to-buddy"}
           />
         ))}
       </RadioGroupPicker>
@@ -112,7 +129,7 @@ function ConflictsPopup({
               sessionId,
               resolutions: {
                 upstream: { version: conflicts.toVersion, digest: conflicts.digest },
-                choices: conflicts.conflicts.map((path) => ({ path, choice: choiceOf(path) })),
+                choices: conflicts.conflicts.map(({ path }) => ({ path, choice: choiceOf(path) })),
               },
             })
             .then(settle)
@@ -121,8 +138,13 @@ function ConflictsPopup({
       }}
     >
       <Stack gap="block">
-        {conflicts.conflicts.map((path) => (
-          <ConflictFile key={path} path={path} choice={choiceOf(path)} onChoice={(choice): void => setChosen(new Map(chosen).set(path, choice))} />
+        {conflicts.conflicts.map((file) => (
+          <ConflictFile
+            key={file.path}
+            file={file}
+            choice={choiceOf(file.path)}
+            onChoice={(choice): void => setChosen(new Map(chosen).set(file.path, choice))}
+          />
         ))}
       </Stack>
     </FormDialogPopup>

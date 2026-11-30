@@ -27,7 +27,7 @@ import { DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/k
 import type { BuddySnapshotId, PluginId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
-import type { BuddyForkSource, BuddyMergeResolutions, BuddyUpstreamMerge } from "../contract/fork.ts";
+import type { BuddyConflictFile, BuddyForkSource, BuddyMergeResolutions, BuddyUpstreamMerge } from "../contract/fork.ts";
 import type { ForkBuddyPluginParams, MergeBuddyUpstreamParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import type { BuddySession, BuddySnapshotWrite, StartNamedSession } from "../contract/workspace.ts";
@@ -41,7 +41,7 @@ import {
 } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { isBundleEntry, manifestIdentityOf, storedBundle } from "../substrate/bundle.ts";
-import { admittedFiles, filesDigest, forkHistory, reachableFrom, settled, threeWay } from "../substrate/fork.ts";
+import { admittedFiles, conflictFile, filesDigest, forkHistory, reachableFrom, settled, threeWay } from "../substrate/fork.ts";
 
 type Files = ReadonlyMap<string, Uint8Array>;
 
@@ -172,7 +172,9 @@ async function mergeFromInstall(
   const choices = new Map(resolutions?.choices.map(({ path, choice }) => [path, choice]));
   const fromVersion = manifestIdentityOf(base.files.get(PLUGIN_MANIFEST_ENTRY))?.version ?? identity?.version ?? row.version;
   if (conflicts.some((path) => !choices.has(path))) {
-    return { kind: "conflicts", fromVersion, toVersion: row.version, digest, conflicts };
+    const sides = (path: string): BuddyConflictFile =>
+      conflictFile(path, { base: base.files.get(path), ours: oursBundle.get(path), theirs: row.files.get(path) });
+    return { kind: "conflicts", fromVersion, toVersion: row.version, digest, conflicts: conflicts.map(sides) };
   }
   const labels = { base: `${row.slug} ${fromVersion}`, theirs: label };
   const settledBundle = settleConflicts({ merged, conflicts, choices, labels, base: base.files, ours: oursBundle, theirs: row.files });
@@ -233,7 +235,9 @@ async function mergeFromSource(
   const choices = new Map(resolutions?.choices.map(({ path, choice }) => [path, choice]));
   const toVersion = upstream.version;
   if (conflicts.some((path) => !choices.has(path))) {
-    return { kind: "conflicts", fromVersion: base.sourceVersion, toVersion, digest, conflicts };
+    const sides = (path: string): BuddyConflictFile =>
+      conflictFile(path, { base: baseFiles.get(path), ours: ours.get(path), theirs: upstream.files.get(path) });
+    return { kind: "conflicts", fromVersion: base.sourceVersion, toVersion, digest, conflicts: conflicts.map(sides) };
   }
   const labels = { base: `${upstream.slug} ${base.sourceVersion}`, theirs: `${upstream.slug} ${toVersion}` };
   const { files: result, handedToBuddy } = settleConflicts({ merged, conflicts, choices, labels, base: baseFiles, ours, theirs: upstream.files });

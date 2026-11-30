@@ -1,5 +1,5 @@
 // Strip mode: these schemas also read plugin guest data, model output and stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
-import type { AssetId, CharacterId, ChatId, HostOwnedAssetId, ModelId } from "@orb/kit/ids";
+import type { AssetId, CharacterId, ChatId, HostOwnedAssetId, ModelId, UserId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
 import { z } from "zod";
@@ -478,3 +478,11 @@ export interface GeneratePicture<Signal> {
   (params: RoomPictureParams & { readonly signal: Signal }): Promise<RoomPicture>;
   (params: GeneratePictureParams & { readonly signal: Signal }): Promise<GeneratedPicture>;
 }
+
+/** The owner's own generated images whose prompt opens with `promptStartsWith`, newest first, at most `limit`. Another
+ *  user's images never list. */
+export type ListGeneratedByPrompt = (params: {
+  readonly ownerId: UserId;
+  readonly promptStartsWith: string;
+  readonly limit: number;
+}) => Promise<readonly AssetId[]>;

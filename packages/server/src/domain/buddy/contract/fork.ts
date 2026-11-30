@@ -51,6 +51,16 @@ export interface BuddyMergeResolutions {
   readonly choices: readonly { readonly path: string; readonly choice: BuddyMergeChoice }[];
 }
 
+/** A file changed on both sides, with all three sides as text so the user sees what they settle. A side the file lacks
+ *  reads `null`; a file that is not text sets `binary` and carries no text. */
+export interface BuddyConflictFile {
+  readonly path: string;
+  readonly binary: boolean;
+  readonly base: string | null;
+  readonly ours: string | null;
+  readonly theirs: string | null;
+}
+
 export type BuddyUpstreamMerge =
   /** Upstream holds the import's files or one of the session's own snapshots, such as a fork the user installed or an
    *  install an earlier merge from the install read. */
@@ -61,7 +71,7 @@ export type BuddyUpstreamMerge =
       readonly fromVersion: string;
       readonly toVersion: string;
       readonly digest: string;
-      readonly conflicts: readonly string[];
+      readonly conflicts: readonly BuddyConflictFile[];
     }
   | {
       readonly kind: "merged";
