@@ -30,7 +30,7 @@ import {
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
-import { BUDDY_MEMORY_IDLE_MS, BUDDY_MEMORY_UNUSED_WINDOW_MS } from "#server/domain/buddy/substrate/memory.ts";
+import { BUDDY_MEMORY_IDLE_MS, BUDDY_MEMORY_SPEAKER, BUDDY_MEMORY_UNUSED_WINDOW_MS } from "#server/domain/buddy/substrate/memory.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "./build-run.ts";
 
@@ -186,7 +186,7 @@ test("a finished, idle session yields typed facts that wait for keep; only kept 
   expect(parsedBody(sent[2]).temperature).toBe(SIDE_GEN_POSTURES.buddy_memory.temperature);
   // It reads what the user asked and what the buddy answered.
   expect(userOf(sent[2])).toContain("User: Make a weather note.");
-  expect(userOf(sent[2])).toContain("Buddy: Made the weather note.");
+  expect(userOf(sent[2])).toContain(`${BUDDY_MEMORY_SPEAKER}: Made the weather note.`);
   const listed = await work.caller.buddy.listMemories();
   expect(listed.map(({ kind, text, kept, useCount }) => ({ kind, text, kept, useCount }))).toStrictEqual(
     expect.arrayContaining([
@@ -328,7 +328,7 @@ test("turning memory on while it is already on keeps the unread talk for the nex
   await idle(root);
   expect(sent).toHaveLength(3);
   expect(userOf(sent[2])).toContain("User: On the record one.");
-  expect(userOf(sent[2])).toContain("Buddy: Heard two.");
+  expect(userOf(sent[2])).toContain(`${BUDDY_MEMORY_SPEAKER}: Heard two.`);
 });
 
 test("a short session makes no memory call, and neither does one still active; once idle and long enough it does", SLOW, async () => {
@@ -388,7 +388,7 @@ test("every memory call counts against the workspace limit, and at the limit non
   expect(await spentTokens(work)).toBe(7 * CALL_TOKENS);
   // It read only what came after the first extraction.
   expect(userOf(sent[6])).toContain("User: Three.");
-  expect(userOf(sent[6])).not.toContain("Buddy: Two.");
+  expect(userOf(sent[6])).not.toContain(`${BUDDY_MEMORY_SPEAKER}: Two.`);
   await expect(work.caller.buddy.listMemories()).resolves.toContainEqual(expect.objectContaining(PROJECT));
 });
 

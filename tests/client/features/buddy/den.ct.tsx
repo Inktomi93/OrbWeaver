@@ -35,11 +35,11 @@ import {
 import type { Locator, Page } from "@playwright/test";
 import { z } from "zod";
 import {
-  BUDDY_AVATAR_LABEL,
   BUILD_STATE_WORDS,
   DEN_BUILD_FAILED_LINE,
   DEN_BUSY_NOTE,
   DEN_CHECK_PASSED_LINE,
+  DEN_DEFAULT_PET_NAME,
   DEN_FAILED_CHECKS_LINE,
   DEN_HATCH_ACTION,
   DEN_HATCH_NEEDS_MODEL,
@@ -303,7 +303,7 @@ test("before the hatch the Den is only its offer, and with no model that makes t
   await expect(page.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: DEN_PROMPT_NAME, exact: true })).toHaveCount(0);
   // Nothing of the buddy exists yet: the only picture is the preview of the default pick.
-  await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toHaveCount(0);
+  await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toHaveCount(0);
   const fallback = PACK.creatures[BUDDY_PET_DEFAULT.creature];
   await expect(page.getByRole("img", { name: `${HATCH_PREVIEW_LABEL}: ${fallback?.name ?? ""}`, exact: true })).toBeVisible();
 
@@ -493,7 +493,7 @@ test("the habitat shows the companion, and a treat moves its line and its warmth
   await serveDen(page, caller);
   await mount<typeof DenStory>(STORY, { width: WIDTH });
 
-  await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toBeVisible();
   await expect(page.getByText(DEN_MOOD_LINE[before.mood], { exact: true })).toBeVisible();
   const warmth = page.getByRole("meter", { name: DEN_STAT_WORDS.warmth, exact: true });
   await expect(warmth).toHaveAttribute("aria-valuenow", String(before.stats.warmth));

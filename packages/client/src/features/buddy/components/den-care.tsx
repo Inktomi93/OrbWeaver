@@ -13,7 +13,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
-import { useFeedBuddy, usePlayBuddy, useUpdateBuddySettings } from "../hooks/use-buddy-mutations.ts";
+import { useFeedBuddy, useMuteBuddy, usePlayBuddy } from "../hooks/use-buddy-mutations.ts";
 import type { DenCare } from "../hooks/use-den-care.ts";
 import { DEN_FEED_ACTION, DEN_FOOD_LABEL, DEN_MUTE_ACTION, DEN_PLAY_ACTION } from "../lib/buddy-copy.ts";
 
@@ -27,7 +27,7 @@ export function DenCareActions({ pet, care }: DenCareActionsProps): ReactElement
   const invalidation = useInvalidation();
   const feed = useFeedBuddy({ trpc, invalidation });
   const play = usePlayBuddy({ trpc, invalidation });
-  const update = useUpdateBuddySettings({ trpc, invalidation });
+  const update = useMuteBuddy({ trpc, invalidation });
   const { data: settings } = useSuspenseQuery(trpc.settings.getUserSettings.queryOptions());
   // The press shows at once; the stored value takes over when the settings bus brings it back, or returns on a failed save.
   const [pending, setPending] = useState<boolean | null>(null);
@@ -84,7 +84,7 @@ export function DenCareActions({ pet, care }: DenCareActionsProps): ReactElement
         disabled={update.isPending}
         onPressedChange={(muted): void => {
           setPending(!muted);
-          // useUpdateBuddySettings carries its errorToast.
+          // useMuteBuddy carries its errorToast.
           update.mutateAsync({ section: "buddy", patch: { reactions: !muted } }).catch((error: unknown) => {
             setPending(null);
             rethrowUnlessTrpcFailure(error);

@@ -37,10 +37,10 @@ export const agentActionSchema = z.enum(AGENT_ACTIONS) satisfies z.ZodType<Agent
 
 /** Why `canAgent` refused: each of D60's three switches, then the missing grant. */
 const AGENT_REFUSALS = {
-  "instance-off": "the buddy is turned off on this server",
-  "owner-disabled": "the buddy's user is turned off",
-  "agent-disabled": "the buddy is turned off",
-  "not-granted": "the buddy holds no grant for",
+  "instance-off": "the familiar is turned off on this server",
+  "owner-disabled": "the familiar's user is turned off",
+  "agent-disabled": "the familiar is turned off",
+  "not-granted": "the familiar holds no grant for",
 } as const;
 export type AgentRefusal = keyof typeof AGENT_REFUSALS;
 

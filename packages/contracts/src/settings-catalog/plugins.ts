@@ -26,12 +26,12 @@ export const PLUGINS_CATALOG = {
     },
   },
   [BUDDY_PROPOSALS_SUBCATEGORY_ID]: {
-    label: "From your buddy",
+    label: "From your familiar",
     keywords: ["buddy", "companion", "proposal", "approve", "review", "build", "install", "update"],
     teach: {
       summary:
         "Plugins your familiar built for you. Each waits in its Den until you review what it can do and what changed, then approve it; this lists them and opens the Den on each.",
-      affects: ["which of your buddy's plugins are installed on this account"],
+      affects: ["which of your familiar's plugins are installed on this account"],
     },
   },
   ["install"]: {

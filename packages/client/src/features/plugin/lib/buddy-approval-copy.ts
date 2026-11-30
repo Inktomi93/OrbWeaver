@@ -11,7 +11,7 @@ export const BUDDY_ASKS_HEADING = "What it's asking for";
 export const BUDDY_FILES_HEADING = "What changed";
 /** The heading over the rule, setting and connection changes a session proposes beside, or instead of, a plugin. */
 export const BUDDY_ITEMS_HEADING = "Changes it proposes";
-export const BUDDY_SAYS_HEADING = "Your buddy says";
+export const BUDDY_SAYS_HEADING = "Your familiar says";
 /** The heading over what the review could not take: items it refused and grants the buddy no longer holds. */
 export const BUDDY_ISSUES_HEADING = "What it could not include";
 /** The second answer on the screen; the first is the plugin install card's own `PLUGIN_INSTALL_NAME`. */
@@ -26,7 +26,7 @@ export function buddyProposalTitle(name: string, version: string, installedVersi
 export const BUDDY_DIFF_BASE_LINE = {
   installed: "Changes since the version you installed from this session.",
   import: "Changes since the plugin this session started from.",
-  outside: "This plugin changed outside your buddy. Changes since the version installed now, which approving replaces.",
+  outside: "This plugin changed outside your familiar. Changes since the version installed now, which approving replaces.",
   empty: "Every file of the plugin, as it would be installed.",
 } as const;
 

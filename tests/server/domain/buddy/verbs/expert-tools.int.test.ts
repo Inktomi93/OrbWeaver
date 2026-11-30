@@ -7,6 +7,7 @@
 // What the buddy sees of Settings is what its human's role sees, read again at each call, with no role of its own.
 
 import { spawn } from "node:child_process";
+import { BUDDY_REFUSAL_SUBJECT } from "@orb/contracts/buddy";
 import type { AgentAction, UserRole } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
@@ -223,7 +224,10 @@ test("draft_proposal stores a draft the user applies, refuses an excluded settin
 
   await using root8 = await chatRoot(replies8);
   const excluded = await chatTurn(root8);
-  expect(excluded.answer).toEqual({ isError: true, answer: { error: "draft_proposal: refused:\ndraft: the buddy may not propose chat.runCardScripts" } });
+  expect(excluded.answer).toEqual({
+    isError: true,
+    answer: { error: `draft_proposal: refused:\ndraft: ${BUDDY_REFUSAL_SUBJECT} may not propose chat.runCardScripts` },
+  });
   expect((await excluded.caller.buddy.reviewDrafts()).drafts).toEqual([]);
 
   await using root9 = await chatRoot(replies9);
@@ -233,7 +237,10 @@ test("draft_proposal stores a draft the user applies, refuses an excluded settin
 
 const ADMIN_SECTIONS = Object.keys(CONFIG_CATALOG.admin);
 const ADMIN_DRAFT = { kind: "settings", json: JSON.stringify({ changes: [{ section: "app", key: "localMultiUser", value: true }] }) };
-const ADMIN_DRAFT_REFUSAL = { isError: true, answer: { error: "draft_proposal: refused:\ndraft: the buddy may not propose app.localMultiUser" } };
+const ADMIN_DRAFT_REFUSAL = {
+  isError: true,
+  answer: { error: `draft_proposal: refused:\ndraft: ${BUDDY_REFUSAL_SUBJECT} may not propose app.localMultiUser` },
+};
 
 test("a user's buddy sees no admin pane, answers it as a pane that does not exist, and cannot draft an admin setting", SLOW, async () => {
   using replies = finiteReplies("expert-role-user", [

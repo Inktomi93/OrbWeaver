@@ -19,6 +19,7 @@ import {
   BUDDY_MEMORY_TEXT_MAX,
   BUDDY_OWN_PET_PACK,
   BUDDY_PET_DEFAULT,
+  BUDDY_REFUSAL_SUBJECT,
   BUDDY_SESSION_NAME_MAX,
   BUDDY_STAT_MAX,
   BUDDY_TEMPERAMENT_DEFAULT,
@@ -1322,7 +1323,7 @@ test("an agent part whose companion, draft, chat record or version is malformed 
     [
       "a draft its kind's parse refuses",
       { ...part, drafts: [{ ...draft, value: { changes: [{ section: "chat", key: "runCardScripts", value: true }] } }] },
-      `${BUDDY_OP_CODES.backupRefused}: ${draft.id}: the buddy may not propose chat.runCardScripts`,
+      `${BUDDY_OP_CODES.backupRefused}: ${draft.id}: ${BUDDY_REFUSAL_SUBJECT} may not propose chat.runCardScripts`,
     ],
     ["one draft twice", { ...part, drafts: [draft, draft] }, `draft ${draft.id} appears twice`],
     ["a chat entry no reader accepts", { ...part, chatEntries: [{ ...entry, body: { kind: "nonsense" } }] }, `chat entry ${String(entry.seq)} is not a record`],

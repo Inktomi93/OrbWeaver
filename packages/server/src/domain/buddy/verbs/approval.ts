@@ -251,7 +251,7 @@ async function checkedItems(ctx: BuddyContext, params: DiscardBuddyProposalsPara
       const now = head.get(path);
       const then = pinned.get(path);
       if (now === undefined || then === undefined || blobHash(now) !== item.digest || blobHash(then) !== item.digest) {
-        throw stale(`your buddy changed ${path} after you reviewed it; review it again`);
+        throw stale(`your familiar changed ${path} after you reviewed it; review it again`);
       }
     }
     checked.push(item);
@@ -359,7 +359,7 @@ export function createApprovalVerbs(
     installSession: async ({ principal, sessionId, pin, enable }: InstallBuddySessionParams): Promise<PluginView> => {
       const session = await callerSession(ctx, principal, sessionId);
       if (session.headSnapshotId !== pin.snapshotId) {
-        throw stale("your buddy changed this session after you reviewed it; review it again");
+        throw stale("your familiar changed this session after you reviewed it; review it again");
       }
       const entries = await installable(ctx, await selectSnapshotFiles(ctx.buddyDb, principal.userId, pin.snapshotId));
       if (bundleDigest(entries) !== pin.digest) {
@@ -397,7 +397,7 @@ export function createApprovalVerbs(
         humanReach(ctx, principal),
       );
       if (issues.length > 0 || items.length !== proposalPaths.length) {
-        throw approvalRefused(`your buddy's proposal no longer passes its check:\n${issues.join("\n")}`);
+        throw approvalRefused(`your familiar's proposal no longer passes its check:\n${issues.join("\n")}`);
       }
       await requireKindGrants(
         ctx,

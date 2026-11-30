@@ -18,7 +18,7 @@ import {
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { Locator, Page } from "@playwright/test";
-import { BUDDY_AVATAR_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_DEFAULT_PET_NAME } from "#client/features/buddy/lib/buddy-copy.ts";
 import type { DenQuirkStep } from "#client/features/buddy/lib/den-model.ts";
 import { DEN_POSE_STEP_MS, DEN_QUIRK_EVERY_MS, DEN_QUIRKS } from "#client/features/buddy/lib/den-model.ts";
 import { DEN_FIXED_SLOTS } from "#client/features/buddy/lib/den-rooms.ts";
@@ -29,7 +29,7 @@ import type { DenStory } from "./_den-stories.tsx";
 const STORY = "tests/client/features/buddy/_den-stories/DenStory";
 const WIDTH = 960;
 
-const pet = (page: Page): Locator => page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true });
+const pet = (page: Page): Locator => page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true });
 const familiarSlot = (page: Page): Locator => page.locator('[data-scene-slot="familiar"]');
 
 // A hatched member whose familiar has just reached `tier`, through the favourite food's treats.

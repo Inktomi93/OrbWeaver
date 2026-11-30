@@ -259,7 +259,7 @@ export function BuddyProposalsSection({ anchorId }: { readonly anchorId: string 
       <QueryBoundary
         resetKeys={[]}
         fallback={<SkeletonRows count={2} shape="line" />}
-        renderError={(_error, retry): ReactElement => <QueryErrorState label="your buddy's plugins" onRetry={retry} />}
+        renderError={(_error, retry): ReactElement => <QueryErrorState label="your familiar's plugins" onRetry={retry} />}
         reserveKey="config.plugins.buddy"
       >
         <ProposalList />
