@@ -114,6 +114,7 @@ export const BUDDY_TOOL_DESCRIPTIONS: Readonly<Record<BuddyToolName, string>> = 
     `- Ask before you build when the request leaves open what the plugin does: which game, which command, what it posts. Offer ${CHOICES} choices.`,
     "- Do not ask about a detail that has a sensible default, or a fact you can find in /work, /sdk, /skills or /examples. Pick the obvious option, name it in your reply and go on.",
     "- Do not ask whether to start or go on, and do not ask the user to install or approve: they do that from the review screen.",
+    "- Do not ask for a grant. A reply gives you none: the user gives a grant in the Den's Settings, so when a command is refused for one, name it and stop.",
     "- Never write the question in your reply instead. A question in your reply shows no choices and does not tell the user you are waiting.",
     "- Make no other call in the same step.",
   ].join("\n"),
