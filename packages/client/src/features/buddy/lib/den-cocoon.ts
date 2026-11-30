@@ -5,7 +5,7 @@ import type { SpritePack } from "@orb/kit/sprite-atlas";
 import { defineSpritePack } from "@orb/kit/sprite-atlas";
 import { COCOON_SHEET } from "@orb/ui/cocoon-sheet";
 
-export const COCOON_POSES = ["idle", "wiggle", "hatch"] as const;
+const COCOON_POSES = ["idle", "wiggle", "hatch"] as const;
 export type CocoonPose = (typeof COCOON_POSES)[number];
 
 export const COCOON_PACK: SpritePack<CocoonPose> = defineSpritePack<CocoonPose>({

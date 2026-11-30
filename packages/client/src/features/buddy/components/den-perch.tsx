@@ -82,7 +82,7 @@ function stepFrame(frames: number, value: number, max: number): number {
 }
 
 /** The session the perch reports on: its build state and its context use. */
-export interface DenPerchSession {
+interface DenPerchSession {
   readonly sessionId: BuddyBranchId;
   readonly state: BuildState;
 }
@@ -121,7 +121,7 @@ function useHatchArrival(): "from" | "settle" | undefined {
 }
 
 /** The familiar's stats as pixel meters, each on the scale its strongest stat sets. */
-export function DenStats({ companion }: { readonly companion: Companion }): ReactElement {
+function DenStats({ companion }: { readonly companion: Companion }): ReactElement {
   const statScale = denStatScale(companion.stats);
   return (
     <Stack gap="tight">

@@ -30,6 +30,7 @@ import { DEN_RAIL_NAMES, DEN_SECTION_LABEL, denRailWaitingName } from "#client/f
 import { ANSWER_BUDDY_QUESTION_NAME, NOTIFICATIONS_BELL_NAME } from "#client/features/notifications/lib/notifications-copy.ts";
 import { YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
 
+import { USAGE } from "./_buddy-world.ts";
 import type { BuddyShellStory } from "./_shell-stories.tsx";
 
 type Harness = Awaited<ReturnType<typeof createCorpusHarness>>;
@@ -39,7 +40,6 @@ type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<ty
 
 const STORY = "tests/client/features/buddy/_shell-stories/BuddyShellStory";
 const QUESTION = "Which city should the weather plugin show?";
-const USAGE = { promptTokens: 100, completionTokens: 10 };
 const ASK_STEP: CorpusProviderCompletion = {
   text: "",
   toolCalls: [{ name: BUDDY_ASK_TOOL, argumentsJson: JSON.stringify({ question: QUESTION }) }],

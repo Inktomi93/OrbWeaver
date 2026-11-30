@@ -21,7 +21,7 @@ export type EffortLevel = (typeof EFFORT_LEVELS)[number];
 export const effortLevelSchema = z.enum(EFFORT_LEVELS) satisfies z.ZodType<EffortLevel>;
 
 /** The output size tiers an image model can be asked for, smallest first. `IMAGE_SIZE_TIER_EDGE` is each tier's nominal square side. */
-export const IMAGE_SIZE_TIERS = ["512", "1K", "2K", "4K"] as const;
+const IMAGE_SIZE_TIERS = ["512", "1K", "2K", "4K"] as const;
 export type ImageSizeTier = (typeof IMAGE_SIZE_TIERS)[number];
 export const IMAGE_SIZE_TIER_EDGE = { "512": 512, "1K": 1024, "2K": 2048, "4K": 4096 } as const satisfies Record<ImageSizeTier, number>;
 const imageSizeTierSchema = z.enum(IMAGE_SIZE_TIERS) satisfies z.ZodType<ImageSizeTier>;
