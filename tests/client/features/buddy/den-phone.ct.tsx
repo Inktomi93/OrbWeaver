@@ -19,9 +19,11 @@ import {
   BUDDY_AVATAR_LABEL,
   DEN_COCOON_NUDGE_NAME,
   DEN_HATCH_ACTION,
+  DEN_NEW_SESSION_ACTION,
   DEN_NO_SESSION_TITLE,
   DEN_PROMPT_NAME,
   DEN_SECTION_LABEL,
+  DEN_VIEW_LABEL,
   denReviewProposalName,
   HATCH_MODEL_LABEL,
   HATCH_SOUL_LABEL,
@@ -282,6 +284,26 @@ test.describe("the cocoon", () => {
     await watchFrames(cocoon(page));
     await absenceWindow(page, cocoonPlayMs("hatch"));
     await expect(cocoon(page)).not.toHaveAttribute(FRAMES_SEEN, /./u);
+  });
+
+  test("the familiar fades in once per hatch: a perch mounted later stands there at once", async ({ mount, page }) => {
+    await using form = await hatchForm(page, "no-preference");
+    await mount<typeof DenStory>(DEN_STORY, { width: DESKTOP });
+    // Whether the familiar's slot holds an element that eases its position: the fade-in's arrival treatment (a stack's own
+    // opacity ease is always there).
+    const fadesIn = (): Promise<boolean> =>
+      page
+        .locator('[data-scene-slot="familiar"]')
+        .evaluate((slot) => [slot, ...slot.querySelectorAll("*")].some((node) => getComputedStyle(node).transitionProperty.split(", ").includes("translate")));
+    await hatch(page, form.model);
+    await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toBeVisible();
+    // The positive control: the familiar fresh out of its cocoon is the one that fades.
+    expect(await fadesIn()).toBe(true);
+    // Starting a session mounts the perch again, inside the same hatch.
+    await page.getByRole("button", { name: DEN_NEW_SESSION_ACTION, exact: true }).click();
+    await expect(page.getByRole("tab", { name: DEN_VIEW_LABEL.den, exact: true })).toBeVisible();
+    await expect(page.getByRole("img", { name: BUDDY_AVATAR_LABEL, exact: true })).toBeVisible();
+    expect(await fadesIn()).toBe(false);
   });
 
   test("under reduced motion it holds the sealed still, and the hatch goes straight to the husk", async ({ mount, page }) => {
