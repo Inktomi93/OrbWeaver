@@ -480,6 +480,13 @@ test("a step whose tool definitions would take it past the context size is refus
   expect(buddy.sent).toStrictEqual([]);
 });
 
+// The share the prompt and tools take of the small size the compaction case picks: a free choice that leaves the
+// opening message most of the room.
+const PREFIX_SHARE = 0.22;
+// A fifth of the room between the compaction point and the reply reserve: the step the compaction case's shares sit
+// apart by.
+const SHARE_STEP = (1 - REPLY_RESERVE_SHARE - COMPACT_AT_SHARE) / 5;
+
 test("before any step reports, compaction and the meter count the prompt and tools a step sends, and a lone first message never compacts", {
   tags: ["slow"],
   timeout: 120_000,
@@ -492,11 +499,13 @@ test("before any step reports, compaction and the meter count the prompt and too
     const tools = estimateTokens(JSON.stringify(first.tools));
     return { prefix: estimateTokens(systemOf(first)) + tools, tools };
   })();
-  // The prompt and tools take about a quarter of a small size and the opening message 57 percent: together past the compaction
-  // point from the first step, though under the size check, while the message alone never reaches that point.
-  const size = Math.ceil(measured.prefix / 0.22);
+  // The prompt and tools take a fixed share of a small size, and the opening message fills it to just under the
+  // compaction point: past it once the first step's call joins, though under the size check, while the message alone
+  // never reaches it.
+  const size = Math.ceil(measured.prefix / PREFIX_SHARE);
   expect(size).toBeLessThan(SMALL_WINDOW_TOKENS);
-  const opening = "word ".repeat(Math.floor((size * 0.57 * 4) / "word ".length));
+  const openingShare = COMPACT_AT_SHARE - PREFIX_SHARE - SHARE_STEP;
+  const opening = "word ".repeat(Math.floor((size * openingShare * 4) / "word ".length));
   // A server that reports no usage, so every fill is the record's own estimate.
   using replies = finiteReplies("unreported", [
     { text: "", toolCalls: [{ name: "bash", argumentsJson: JSON.stringify({ script: "echo hi" }) }] },
@@ -515,10 +524,12 @@ test("before any step reports, compaction and the meter count the prompt and too
   // The meter counts the tool definitions the next step sends beside the compacted history.
   expect((await buddy.caller.buddy.context({ sessionId: buddy.sessionId })).fill).toBeGreaterThan(measured.tools);
 
-  // A reported prompt already holds the prompt and tools: 60 percent reported stays under the compaction point,
-  // where adding the prefix on top would pass it.
+  // A reported prompt already holds the prompt and tools: this report stays under the compaction point, where adding
+  // the prefix on top would pass it.
+  const reportedShare = COMPACT_AT_SHARE - PREFIX_SHARE + 2 * SHARE_STEP;
+  expect(reportedShare + PREFIX_SHARE).toBeGreaterThan(COMPACT_AT_SHARE);
   const controlKinds = await (async (): Promise<readonly string[]> => {
-    using reported = finiteReplies("reported", [bash("echo hi", { promptTokens: Math.floor(size * 0.6), completionTokens: 10 }), done("Done.")]);
+    using reported = finiteReplies("reported", [bash("echo hi", { promptTokens: Math.floor(size * reportedShare), completionTokens: 10 }), done("Done.")]);
     await using control = await loopBuddy(reported, size);
     builtResult(await runBuild(control.root, control.principal, { sessionId: control.sessionId, text: opening }));
     return (await control.caller.buddy.transcript({ sessionId: control.sessionId })).map((entry) => entry.kind);
