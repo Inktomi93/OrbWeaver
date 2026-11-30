@@ -153,11 +153,11 @@ function SessionView({
   );
   const sessionActions = (
     <Row align="center" gap="row" wrap={true}>
-      <DeleteSession session={session} />
       <Button variant="outline" size="sm" loading={starting} onClick={onNewSession}>
         {DEN_NEW_SESSION_ACTION}
       </Button>
       <DenFork />
+      <DeleteSession session={session} />
     </Row>
   );
   const render = (progress: ReturnType<typeof useBuddyBuildStream>): ReactElement => (
@@ -195,7 +195,7 @@ function SessionView({
                   sessionId={session.id}
                   busy={busy}
                   waiting={waiting}
-                  ending={{ state, failedCheck: build?.result?.failedCheck ?? null }}
+                  ending={{ state, failedCheck: build?.result?.failedCheck ?? null, error: build?.error ?? null }}
                   onOpenWorkshop={(): void => showDenView("workshop")}
                   onOpenChat={(): void => showDenView("chat")}
                   onShowInbox={(): void => {
@@ -344,10 +344,16 @@ function DenGate({ approval }: { readonly approval: DenApprovalSlot }): ReactEle
   const trpc = useTRPC();
   const { data: status } = useSuspenseQuery(trpc.buddy.status.queryOptions());
   const [phase, setPhase] = useState<HatchRevealPhase>("sealed");
+  const [arrival, setArrival] = useState(false);
   const reveal: HatchReveal = {
     phase,
+    arrival,
+    arrived: (): void => setArrival(false),
     begin: (): void => setPhase("hatching"),
-    played: (): void => setPhase("hatched"),
+    played: (): void => {
+      setPhase("hatched");
+      setArrival(true);
+    },
     refused: (): void => setPhase("sealed"),
   };
   // The hatch preview stays while the cocoon plays its hatch, then until the server says hatched, then until the Den's

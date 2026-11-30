@@ -3,6 +3,7 @@
 // Every host refusal the model can meet gives a reason and a next step, and no two causes give the same reason, read
 // off the rendered line by its own separators. The table is typed over the whole refusal union, so a new cause, grant
 // refusal or malformed part fails `tsc` here until it has a case.
+import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import type { AgentRefusal } from "@orb/contracts/identity";
 import { expect, test } from "@orb/testkit/node";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
@@ -49,4 +50,11 @@ test("every host refusal gives a reason and a next step, and no two give the sam
     return reason;
   });
   expect(new Set(reasons).size).toBe(refusals.length);
+});
+
+test("a missing grant never sends the model to the ask tool, because a reply to a question gives no grant", () => {
+  const { next } = partsOf(hostRefusalText(COMMAND, { cause: "agent", refusal: AGENT_REFUSALS["not-granted"], action: HOST_COMMAND_ACTION.logs }));
+  expect(next).not.toContain(BUDDY_ASK_TOOL);
+  // Positive control: the next step still says what to do.
+  expect(next).not.toBe("");
 });

@@ -126,9 +126,11 @@ export function DenOff(): ReactElement {
           <Heading level={2} face="display">
             {BUDDY_OFF_TITLE}
           </Heading>
-          <Text voice="quiet">{BUDDY_OFF_DESCRIPTION}</Text>
+          <Text voice="gloss" ink="muted" cap="prose">
+            {BUDDY_OFF_DESCRIPTION}
+          </Text>
         </Stack>
-        <BuddyPower />
+        <BuddyPower turnOn={true} />
         <DeleteBuddy />
       </Stack>
     </Card>

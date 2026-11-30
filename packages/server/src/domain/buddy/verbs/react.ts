@@ -5,11 +5,12 @@
 // cooldown has passed; a failure skips the cooldown. The line is a pool line picked by the event's key. Where
 // `REACTION_EVENT_DEFS` names a prompt and the caller holds the familiar's connection, its own model writes the line
 // instead, as structured output on a plain call charged to the spend ledger and never to a workspace limit; any
-// provider or reply failure keeps the pool line.
+// provider or reply failure keeps the pool line, and any other fault in the model's line is logged and keeps it too.
 
 import type { BuddyReactionSource } from "@orb/contracts/buddy";
 import { BUDDY_PET_DEFAULT, BUDDY_REACTION_COOLDOWN_MS } from "@orb/contracts/buddy";
 import type { UserId } from "@orb/kit/ids";
+import { getLog } from "#foundation/observability";
 import type { BuddyContext, HostEvent, ReactionModel, RecordHostEvent } from "../contract/service.ts";
 import type { CompanionRow } from "../persistence/companion.ts";
 import { recordCompanionEvent, selectCompanion } from "../persistence/companion.ts";
@@ -61,7 +62,21 @@ export function createRecordHostEvent(ctx: BuddyContext): RecordHostEvent {
     if (companion === undefined) {
       return;
     }
-    const { line, source } = await lineFor(ctx, { ownerUserId: owner.ownerUserId, hostEvent, key, companion, model });
-    await insertReaction(ctx.db, { agentUserId: owner.agentUserId, eventKey: key, event: hostEvent.event, line, source, at: ctx.now() });
+    const say = async (from: ReactionModel | undefined): Promise<void> => {
+      const { line, source } = await lineFor(ctx, { ownerUserId: owner.ownerUserId, hostEvent, key, companion, model: from });
+      await insertReaction(ctx.db, { agentUserId: owner.agentUserId, eventKey: key, event: hostEvent.event, line, source, at: ctx.now() });
+    };
+    if (model === undefined) {
+      await say(undefined);
+      return;
+    }
+    // Past a provider failure, which already keeps the pool line, a fault in the model's line is logged and the pool
+    // line is said instead; the event has already moved the familiar, so only the line is said again.
+    try {
+      await say(model);
+    } catch (err) {
+      getLog(ctx.logger).error({ err, event: hostEvent.event }, "buddy: the familiar's model line failed; it says the pool line");
+      await say(undefined);
+    }
   };
 }

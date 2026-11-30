@@ -12,6 +12,7 @@ import { spawn } from "node:child_process";
 import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { builtinProvider } from "@orb/contracts/inference";
+import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import { MS_PER_DAY, MS_PER_MINUTE } from "@orb/kit/time";
@@ -53,6 +54,7 @@ const bodySchema = z.object({
   messages: z.array(z.object({ role: z.string(), content: z.unknown() })),
   ["response_format"]: z.object({ ["json_schema"]: z.object({ schema: z.unknown() }).optional() }).optional(),
   ["tool_choice"]: z.union([z.string(), z.object({ function: z.object({ name: z.string() }) })]).optional(),
+  temperature: z.number().optional(),
 });
 const parsedBody = (body: string | undefined): z.infer<typeof bodySchema> => bodySchema.parse(JSON.parse(body ?? "{}"));
 // The system text a model request carried: the stable prompt and the build's companion block.
@@ -180,6 +182,8 @@ test("a finished, idle session yields typed facts that wait for keep; only kept 
   expect(sent).toHaveLength(3);
   expect(isStructured(sent[2])).toBe(true);
   expect(isStructured(sent[1])).toBe(false);
+  // It samples at the extraction's own temperature.
+  expect(parsedBody(sent[2]).temperature).toBe(SIDE_GEN_POSTURES.buddy_memory.temperature);
   // It reads what the user asked and what the buddy answered.
   expect(userOf(sent[2])).toContain("User: Make a weather note.");
   expect(userOf(sent[2])).toContain("Buddy: Made the weather note.");

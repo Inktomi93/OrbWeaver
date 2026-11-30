@@ -63,13 +63,16 @@ export function HatchPreview({ own, creature }: { readonly own: OwnPetPick; read
   );
 }
 
-// Every sheet the user has drawn, newest first, as pets to pick again. The one the form already holds is listed even when
-// the list does not carry it, so what is worn always shows.
+// Every sheet the user has drawn, newest first, as pets to pick again, each numbered in the order it was drawn so a number
+// never moves when older drawings fall off the list. The one the form already holds is listed even when the list does not
+// carry it, so what is worn always shows.
 function DrawnPets({ own, idPrefix }: { readonly own: OwnPetPick; readonly idPrefix: string }): ReactElement | null {
   const trpc = useTRPC();
   const { data: listed } = useSuspenseQuery(trpc.buddy.drawnPets.queryOptions());
   const held = own.drawn;
-  const pets = held === null || listed.some((pet) => pet.sheetAssetId === held.sheetAssetId) ? listed : [held, ...listed];
+  const entries = listed.map((pet) => ({ pet, label: drawnPetLabel(pet.number) }));
+  const pets =
+    held === null || listed.some((pet) => pet.sheetAssetId === held.sheetAssetId) ? entries : [{ pet: held, label: DRAW_PET_RESULT_LABEL }, ...entries];
   if (pets.length === 0) {
     return null;
   }
@@ -79,15 +82,15 @@ function DrawnPets({ own, idPrefix }: { readonly own: OwnPetPick; readonly idPre
       aria-label={DRAW_PET_LIST_LABEL}
       value={own.wears ? (held?.sheetAssetId ?? null) : null}
       onValueChange={(value): void => {
-        const picked = pets.find((pet) => pet.sheetAssetId === value);
+        const picked = pets.find(({ pet }) => pet.sheetAssetId === value);
         if (picked !== undefined) {
-          own.draw(picked);
+          own.draw({ pack: picked.pet.pack, sheetAssetId: picked.pet.sheetAssetId });
           own.wear(true);
         }
       }}
     >
-      {pets.map((pet, index) => (
-        <DrawnPetItem key={pet.sheetAssetId} pet={pet} label={drawnPetLabel(pets.length - index)} idPrefix={idPrefix} />
+      {pets.map(({ pet, label }) => (
+        <DrawnPetItem key={pet.sheetAssetId} pet={pet} label={label} idPrefix={idPrefix} />
       ))}
     </RadioGroupPicker>
   );

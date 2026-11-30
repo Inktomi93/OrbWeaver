@@ -3,9 +3,10 @@
 // sessions with their files and history, its memories and its grants. Plugins already installed from it stay.
 
 import { Button } from "@orb/ui/button";
-import { Section, Stack } from "@orb/ui/layout";
+import { Row, Section, Stack } from "@orb/ui/layout";
+import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import { DestructiveAction, MutedLine, SettingSwitchRow } from "#components";
+import { DestructiveAction, SettingSwitchRow } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
 import { useDeleteBuddy, useSetBuddyOn } from "../hooks/use-buddy-mutations.ts";
@@ -17,16 +18,17 @@ import {
   BUDDY_DELETE_HEADING,
   BUDDY_ON_DESCRIPTION,
   BUDDY_ON_LABEL,
+  BUDDY_TURN_ON_LABEL,
 } from "../lib/buddy-copy.ts";
 
-export function BuddyPower(): ReactElement {
+export function BuddyPower({ turnOn = false }: { readonly turnOn?: boolean }): ReactElement {
   const trpc = useTRPC();
   const setOn = useSetBuddyOn({ trpc, invalidation: useInvalidation() });
   const { data: status } = useSuspenseQuery(trpc.buddy.status.queryOptions());
   return (
     <SettingSwitchRow
-      label={BUDDY_ON_LABEL}
-      description={BUDDY_ON_DESCRIPTION}
+      label={turnOn ? BUDDY_TURN_ON_LABEL : BUDDY_ON_LABEL}
+      {...(turnOn ? {} : { description: BUDDY_ON_DESCRIPTION })}
       checked={status.on}
       disabled={setOn.isPending}
       onChange={(on): void => {
@@ -43,19 +45,23 @@ export function DeleteBuddy(): ReactElement {
   return (
     <Section level={2} kicker={BUDDY_DELETE_HEADING} data-slot="den-delete-buddy">
       <Stack gap="field">
-        <MutedLine>{BUDDY_DELETE_DESCRIPTION}</MutedLine>
-        <DestructiveAction
-          trigger={
-            <Button variant="outline" tone="destructive" size="sm" loading={del.isPending}>
-              {BUDDY_DELETE_ACTION}
-            </Button>
-          }
-          confirm={{ title: BUDDY_DELETE_CONFIRM_TITLE, description: BUDDY_DELETE_DESCRIPTION, confirmLabel: BUDDY_DELETE_CONFIRM_LABEL }}
-          onConfirm={(): void => {
-            // useDeleteBuddy carries its errorToast.
-            del.mutateAsync().catch(rethrowUnlessTrpcFailure);
-          }}
-        />
+        <Text voice="gloss" ink="muted" cap="prose">
+          {BUDDY_DELETE_DESCRIPTION}
+        </Text>
+        <Row justify="start">
+          <DestructiveAction
+            trigger={
+              <Button variant="ghost" tone="destructive" size="sm" loading={del.isPending}>
+                {BUDDY_DELETE_ACTION}
+              </Button>
+            }
+            confirm={{ title: BUDDY_DELETE_CONFIRM_TITLE, description: BUDDY_DELETE_DESCRIPTION, confirmLabel: BUDDY_DELETE_CONFIRM_LABEL }}
+            onConfirm={(): void => {
+              // useDeleteBuddy carries its errorToast.
+              del.mutateAsync().catch(rethrowUnlessTrpcFailure);
+            }}
+          />
+        </Row>
       </Stack>
     </Section>
   );

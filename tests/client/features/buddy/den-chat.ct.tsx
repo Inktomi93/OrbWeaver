@@ -19,13 +19,20 @@ import {
   triggerLabel,
 } from "@orb/client/lib";
 import { automationTriggerFor } from "@orb/contracts/automation";
-import { BUDDY_INSTANCE_SETTINGS_TOOL } from "@orb/contracts/buddy";
+import { BUDDY_INSTANCE_SETTINGS_TOOL, BUDDY_LINK_SETTING_TOOL } from "@orb/contracts/buddy";
 import { STREAM_SCROLL_MODES } from "@orb/contracts/settings";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies, present } from "@orb/testkit/iso";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createFirstBootHarness } from "@orb/testkit/node/composed";
-import { DEN_CHAT_LOG_NAME, DEN_CHAT_PROMPT_NAME, DEN_CHAT_SEND_NAME, DEN_VIEW_LABEL, denCommandName } from "#client/features/buddy/lib/buddy-copy.ts";
+import {
+  DEN_CHAT_LOG_NAME,
+  DEN_CHAT_PROMPT_NAME,
+  DEN_CHAT_SEND_NAME,
+  DEN_VIEW_LABEL,
+  denCommandName,
+  denOpenSettingName,
+} from "#client/features/buddy/lib/buddy-copy.ts";
 import { buddyHarness, DEN_PROCEDURES, hatchedUser, serveDenDoors, step } from "./_buddy-world.ts";
 import type { DenStory } from "./_den-stories.tsx";
 
@@ -35,6 +42,7 @@ const CHAT_ASK = "What does Enter to send do?";
 const CHAT_REPLY = "It decides whether Enter sends your message or starts a new line.";
 const DRAFTED = "I drafted that for you.";
 const ENTER_SENDS = CONFIG_CATALOG["chat-behavior"]["message-handling"].settings["enter-sends"].label;
+const ENTER_SENDS_ADDRESS = ["chat-behavior", "message-handling", "enter-sends"] as const;
 const AUTOINDEX = CONFIG_CATALOG.admin.operations.settings["corpus-autoindex"].label;
 const RULE_NAME = "Count library edits";
 const CONNECTION_LABEL = "Notes box";
@@ -63,6 +71,28 @@ test("the chat area answers with no workspace in the way, and its log keeps the 
   await expect(log).toContainText(CHAT_REPLY);
   await expect(page.getByRole("textbox", { name: DEN_CHAT_PROMPT_NAME, exact: true })).toHaveValue("");
   expect(await caller.buddy.listSessions()).toEqual([]);
+});
+
+test("a settings link the familiar makes in chat is a card that opens that setting, and a link to nowhere makes none", async ({ mount, page }) => {
+  const [group, sub, setting] = ENTER_SENDS_ADDRESS;
+  using replies = finiteReplies("den-chat-link", [
+    // A place the catalog does not hold: the tool refuses it by name, so the turn leaves no card.
+    ...draftingTurn(BUDDY_LINK_SETTING_TOOL, { group, sub: "nowhere" }),
+    ...draftingTurn(BUDDY_LINK_SETTING_TOOL, { group, sub, setting }),
+  ]);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await hatchedUser(root, "member");
+  await caller.buddy.chat({ text: "Where is the broken link?" });
+  await caller.buddy.chat({ text: "Where is Enter to send?" });
+  // The tool's own answers, read back: one refused, one that carries the address.
+  const links = (await caller.buddy.chatTranscript()).filter((entry) => entry.kind === "tool" && entry.name === BUDDY_LINK_SETTING_TOOL);
+  expect(links.map((entry) => entry.kind === "tool" && entry.isError)).toStrictEqual([true, false]);
+  await serveDenDoors(page, caller, DEN_PROCEDURES);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  await expect(page.getByRole("button", { name: denOpenSettingName(ENTER_SENDS), exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: denOpenSettingName(ENTER_SENDS), exact: true }).click();
+  await expect(page.locator('[data-slot="config-target-readout"]')).toHaveAttribute("data-config-target", [group, sub, setting].join("/"));
 });
 
 test("the /talk chip opens the chat view beside the session's console", async ({ mount, page }) => {

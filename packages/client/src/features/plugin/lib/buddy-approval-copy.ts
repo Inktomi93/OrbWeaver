@@ -1,6 +1,12 @@
 // The words of the buddy's approval screen (D364), in a zero-import module so a spec reads the same names it renders.
 
-export const BUDDY_PROPOSALS_EMPTY = "Nothing is waiting. When your buddy builds a plugin change, it waits here until you review it.";
+export const BUDDY_PROPOSALS_EMPTY = "Nothing is waiting. When your familiar builds a plugin change, it waits in its Den until you review it.";
+/** Settings lists the sessions whose changes wait and points at the Den, where the approval screen lives. */
+export const BUDDY_PROPOSALS_POINTER = "Your familiar's changes wait for your review in its Den, beside the files and test runs they come from.";
+export const BUDDY_REVIEW_IN_DEN = "Review in the Den";
+export function buddyReviewInDenName(session: string): string {
+  return `Review "${session}" in the Den`;
+}
 export const BUDDY_ASKS_HEADING = "What it's asking for";
 export const BUDDY_FILES_HEADING = "What changed";
 /** The heading over the rule, setting and connection changes a session proposes beside, or instead of, a plugin. */
