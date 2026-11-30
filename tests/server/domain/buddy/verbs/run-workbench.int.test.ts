@@ -9,7 +9,6 @@
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import type { AgentAction } from "@orb/contracts/identity";
-import { agentRefusalLabel } from "@orb/contracts/identity";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -17,7 +16,7 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 import type { HostCommand, WorkbenchRunResult } from "@orb/workbench";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
-import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
+import { HOST_REFUSED_EXIT, hostRefusalText } from "#workbench/host-result.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 type Finished = Extract<WorkbenchRunResult, { readonly kind: "finished" }>;
@@ -101,7 +100,9 @@ test("a buddy without the grant runs no host command and names why, while its us
   const code = String(HOST_REFUSED_EXIT);
   expect(refused.stdout).toBe(`js=${code}\ncheck=${code}\nbuild=${code}\nrun=${code}\nlogs=${code}\n`);
   expect(refused.stderr).toBe(
-    (["js", ...commands] as const).map((command) => `${command}: refused: ${agentRefusalLabel("not-granted", HOST_COMMAND_ACTION[command])}\n`).join(""),
+    (["js", ...commands] as const)
+      .map((command) => hostRefusalText(command, { cause: "agent", refusal: "not-granted", action: HOST_COMMAND_ACTION[command] }))
+      .join(""),
   );
 });
 

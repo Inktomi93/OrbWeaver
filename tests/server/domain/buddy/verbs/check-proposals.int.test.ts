@@ -5,13 +5,12 @@
 import { automationTriggerFor } from "@orb/contracts/automation";
 import { BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
-import { agentRefusalLabel } from "@orb/contracts/identity";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { WorkbenchRunResult } from "@orb/workbench";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
-import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
+import { HOST_REFUSED_EXIT, hostRefusalText } from "#workbench/host-result.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 type Finished = Extract<WorkbenchRunResult, { readonly kind: "finished" }>;
@@ -51,7 +50,7 @@ test("each proposal kind needs its own grant, and a held grant lets the same che
   const withoutProposalGrants = await (await buddyOf(root, [HOST_COMMAND_ACTION.check, HOST_COMMAND_ACTION.git]))(script);
   expect(withoutProposalGrants.exitCode).toBe(HOST_REFUSED_EXIT);
   expect(withoutProposalGrants.stderr).toBe(
-    `check: refused: ${agentRefusalLabel("not-granted", "propose")}\ncheck: refused: ${agentRefusalLabel("not-granted", "settings")}\n`,
+    `${hostRefusalText("check", { cause: "agent", refusal: "not-granted", action: "propose" })}${hostRefusalText("check", { cause: "agent", refusal: "not-granted", action: "settings" })}`,
   );
 
   const granted = await (await buddyOf(root, [HOST_COMMAND_ACTION.check, HOST_COMMAND_ACTION.git, "propose", "settings"]))(script);

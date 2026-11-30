@@ -13,7 +13,6 @@
 
 import { BUDDY_PROPOSAL_DEFS, BUDDY_PROPOSAL_KINDS, buddyProposalKindOf, isBuddyProposalPath, parseBuddyProposals } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
-import { agentRefusalLabel } from "@orb/contracts/identity";
 import type { PluginTrialCall } from "@orb/contracts/plugin";
 import { PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
 import type { CommandOutput } from "@orb/kit/output-compression";
@@ -31,8 +30,8 @@ import type {
   WorkbenchStop,
   WorkspaceFiles,
 } from "./contract/index.ts";
-import type { HostResult } from "./host-result.ts";
-import { HOST_REFUSED_EXIT } from "./host-result.ts";
+import type { HostResult, MalformedPart } from "./host-result.ts";
+import { HOST_REFUSED_EXIT, hostRefusalText, refusedAnswer } from "./host-result.ts";
 import { runJsCommand } from "./js-command.ts";
 import { WORK_BYTES_MAX, WORK_FILES_MAX, WORKBENCH_DEADLINE_MS, WORKBENCH_HEAP_MB } from "./limits.ts";
 import { workspacePath } from "./paths.ts";
@@ -141,7 +140,7 @@ export async function superviseBashChild(
       result = await hostCommand(request);
     } catch (error) {
       input.logFault(error);
-      result = { stdout: "", stderr: `${request.command}: refused: the command failed on the host\n`, exitCode: HOST_REFUSED_EXIT };
+      result = refusedAnswer(request.command, { cause: "host-fault" });
     }
     open = false;
     if (settled === undefined) {
@@ -227,16 +226,16 @@ type HostCommandInput = Pick<WorkbenchRunInput, "principal" | "grants" | "reach"
 async function runHostCommand(input: HostCommandInput, request: HostCommandRequest, signal: AbortSignal, seen: HostCommandsSeen): Promise<HostAnswer> {
   if (input.loaded !== undefined && !input.loaded.has(request.command)) {
     seen.asked.add(request.command);
-    return { stdout: "", stderr: `${request.command}: not loaded yet; your next run loads it\n`, exitCode: HOST_REFUSED_EXIT };
+    return refusedAnswer(request.command, { cause: "not-loaded" });
   }
   const action = HOST_COMMAND_ACTION[request.command];
   const verdict = await input.grants(input.principal, action);
   if (!verdict.allowed) {
-    return { stdout: "", stderr: `${request.command}: refused: ${agentRefusalLabel(verdict.refusal, action)}\n`, exitCode: HOST_REFUSED_EXIT };
+    return refusedAnswer(request.command, { cause: "agent", refusal: verdict.refusal, action });
   }
   switch (request.command) {
     case "js":
-      return request.source === undefined ? malformed(request.command) : await runJsCommand(input.runGuestScript, request.source);
+      return request.source === undefined ? malformed(request.command, "request") : await runJsCommand(input.runGuestScript, request.source);
     case "git":
       return await runGitHostCommand(input.git, request);
     case "logs":
@@ -262,8 +261,11 @@ async function runCompileCommand(
 ): Promise<HostAnswer> {
   const files = request.files === undefined ? undefined : checkedChanges(request.files, []);
   const call = request.command === "run" ? trialCall(request.args) : undefined;
-  if (files === undefined || (request.command === "run" ? call === undefined : request.args.length > 0)) {
-    return malformed(request.command);
+  if (files === undefined) {
+    return malformed(request.command, "request");
+  }
+  if (request.command === "run" ? call === undefined : request.args.length > 0) {
+    return malformed(request.command, "args");
   }
   const proposals = request.command === "check" ? await proposalAnswer(input, files) : undefined;
   if (proposals !== undefined && !files.has(PLUGIN_MANIFEST_ENTRY)) {
@@ -306,7 +308,7 @@ async function proposalAnswer(input: HostCommandInput, files: WorkspaceFiles): P
   for (const action of asks) {
     const verdict = await input.grants(input.principal, action);
     if (!verdict.allowed) {
-      refusals.push(`check: refused: ${agentRefusalLabel(verdict.refusal, action)}\n`);
+      refusals.push(hostRefusalText("check", { cause: "agent", refusal: verdict.refusal, action }));
     }
   }
   if (refusals.length > 0) {
@@ -364,7 +366,7 @@ async function shownOutput(
 async function runLogsCommand(input: Pick<WorkbenchRunInput, "output" | "plugin">, request: HostCommandRequest): Promise<HostResult> {
   const [id, ...rest] = request.args;
   if (id === undefined || rest.length > 0) {
-    return malformed(request.command);
+    return malformed(request.command, "args");
   }
   const absent: HostResult = { stdout: "", stderr: `logs: this session holds no run output ${JSON.stringify(id)}\n`, exitCode: 1 };
   if (id === LOGS_PLUGIN_ARG) {
@@ -390,24 +392,36 @@ async function runGitHostCommand(git: WorkbenchGit, request: HostCommandRequest)
     return files === undefined ? printed : { ...printed, files: checkedEntries(files, "the checkout") };
   };
   switch (subcommand ?? "") {
-    case "commit": {
-      const files = request.files === undefined ? undefined : checkedChanges(request.files, []);
-      const message = rest[0];
-      return files === undefined || message === undefined || rest.length !== 1 ? malformed(request.command) : await toAnswer(git.commit(files, message));
-    }
+    case "commit":
+      return await gitCommit(git, request, rest, toAnswer);
     case "log":
-      return rest.length === 0 ? await toAnswer(git.log()) : malformed(request.command);
+      return rest.length === 0 ? await toAnswer(git.log()) : malformed(request.command, "args");
     case "branch":
-      return rest.length <= 1 ? await toAnswer(git.branch(rest[0])) : malformed(request.command);
+      return rest.length <= 1 ? await toAnswer(git.branch(rest[0])) : malformed(request.command, "args");
     case "checkout": {
       const ref = rest[0];
-      return ref === undefined || rest.length !== 1 ? malformed(request.command) : await toAnswer(git.checkout(ref));
+      return ref === undefined || rest.length !== 1 ? malformed(request.command, "args") : await toAnswer(git.checkout(ref));
     }
     default:
-      return malformed(request.command);
+      return malformed(request.command, "args");
   }
 }
 
-function malformed(command: string): HostResult {
-  return { stdout: "", stderr: `${command}: refused: malformed request\n`, exitCode: HOST_REFUSED_EXIT };
+// `git commit <message>`: the staged files are the child's to send, and the message is the script's.
+async function gitCommit(
+  git: WorkbenchGit,
+  request: HostCommandRequest,
+  rest: readonly string[],
+  toAnswer: (pending: Promise<GitAnswer>) => Promise<HostAnswer>,
+): Promise<HostAnswer> {
+  const files = request.files === undefined ? undefined : checkedChanges(request.files, []);
+  if (files === undefined) {
+    return malformed(request.command, "request");
+  }
+  const message = rest[0];
+  return message === undefined || rest.length !== 1 ? malformed(request.command, "args") : await toAnswer(git.commit(files, message));
+}
+
+function malformed(command: string, part: MalformedPart): HostResult {
+  return refusedAnswer(command, { cause: "malformed", part });
 }
