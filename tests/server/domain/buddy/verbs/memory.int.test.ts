@@ -14,7 +14,7 @@ import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, builtinProvider } from "@orb/contracts/inference";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
-import { MS_PER_MINUTE } from "@orb/kit/time";
+import { MS_PER_DAY, MS_PER_MINUTE } from "@orb/kit/time";
 import type { FiniteReplies } from "@orb/testkit/iso";
 import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -66,6 +66,12 @@ const forcedToolOf = (body: string | undefined): string | null => {
   return choice === undefined || typeof choice === "string" ? null : choice.function.name;
 };
 // Whether a request asked for structured output: a JSON schema the reply must follow, or a forced tool call.
+// The text a request's user messages carried: for an extraction, the session lines it was drawn from.
+const userOf = (body: string | undefined): string =>
+  parsedBody(body)
+    .messages.filter((message) => message.role === "user")
+    .map((message) => JSON.stringify(message.content))
+    .join("\n");
 const isStructured = (body: string | undefined): boolean => parsedBody(body).response_format?.json_schema !== undefined || forcedToolOf(body) !== null;
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
@@ -175,6 +181,9 @@ test("a finished, idle session yields typed facts that wait for keep; only kept 
   expect(sent).toHaveLength(3);
   expect(isStructured(sent[2])).toBe(true);
   expect(isStructured(sent[1])).toBe(false);
+  // It reads what the user asked and what the buddy answered.
+  expect(userOf(sent[2])).toContain("User: Make a weather note.");
+  expect(userOf(sent[2])).toContain("Buddy: Made the weather note.");
   const listed = await work.caller.buddy.listMemories();
   expect(listed.map(({ kind, text, kept, useCount }) => ({ kind, text, kept, useCount }))).toStrictEqual(
     expect.arrayContaining([
@@ -283,6 +292,25 @@ test("a planted key or credential never reaches a fact, a recall or the list", S
   expect(systemOf(sent[3])).not.toContain(canaryParts[1]);
 });
 
+test("with memory off a finished, idle session makes no memory call; turned on, the next one does", SLOW, async () => {
+  using replies = finiteReplies("off", [reply("One."), reply("Two."), reply("Three."), reply("Four."), facts([PREFERENCE])]);
+  const { options, sent } = memoryEdge(replies);
+  await using root = await createServerHarness(options);
+  const work = await memoryWorkspace(root);
+  await work.caller.buddy.setMemoryOn({ on: false });
+  await builds(root, work, ["One.", "Two."]);
+  await idle(root);
+  expect(sent).toHaveLength(2);
+  await expect(work.caller.buddy.listMemories()).resolves.toStrictEqual([]);
+
+  // The control: on, the next idle session makes the call.
+  await work.caller.buddy.setMemoryOn({ on: true });
+  await builds(root, work, ["Three.", "Four."]);
+  await idle(root);
+  expect(sent).toHaveLength(5);
+  expect(isStructured(sent[4])).toBe(true);
+});
+
 test("a short session makes no memory call, and neither does one still active; once idle and long enough it does", SLOW, async () => {
   using replies = finiteReplies("short", [reply("One."), reply("Two."), facts([PREFERENCE])]);
   const { options, sent } = memoryEdge(replies);
@@ -338,6 +366,9 @@ test("every memory call counts against the workspace limit, and at the limit non
   await idle(root);
   expect(sent).toHaveLength(7);
   expect(await spentTokens(work)).toBe(7 * CALL_TOKENS);
+  // It read only what came after the first extraction.
+  expect(userOf(sent[6])).toContain("User: Three.");
+  expect(userOf(sent[6])).not.toContain("Buddy: Two.");
   await expect(work.caller.buddy.listMemories()).resolves.toContainEqual(expect.objectContaining(PROJECT));
 });
 
@@ -354,7 +385,9 @@ test("an unused fact drops after the window, and a recalled one stays however lo
   }
   await work.caller.buddy.keepMemory({ memoryId: preference.id });
 
-  // Inside the window both stay: the pending fact has not aged out yet.
+  // A day short of the window both stay: the pending fact has not aged out yet.
+  root.timers.advance(BUDDY_MEMORY_UNUSED_WINDOW_MS - MS_PER_DAY);
+  await root.settleBackground();
   await builds(root, work, ["Back."]);
   expect((await work.caller.buddy.listMemories()).map((memory) => memory.kind).toSorted()).toStrictEqual(["preference", "project"]);
 
