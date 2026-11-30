@@ -18,7 +18,13 @@
 // opposite things by a `false`: here it means "you never had this", there it means "it went away".
 
 import type { AutomationAction, AutomationActionInput, AutomationTrigger } from "@orb/contracts/automation";
-import { AUTOMATION_ARM_SCOPE, AUTOMATION_RULE_MAX_FIRES_PER_HOUR, automationActionsSchema, noticeCooldownTooShort } from "@orb/contracts/automation";
+import {
+  AUTOMATION_ARM_SCOPE,
+  AUTOMATION_RULE_DEFAULT_MAX_FIRES_PER_HOUR,
+  AUTOMATION_RULE_MAX_FIRES_PER_HOUR,
+  automationActionsSchema,
+  noticeCooldownTooShort,
+} from "@orb/contracts/automation";
 import { MULTIMODAL_MODES } from "@orb/contracts/imagery";
 import { AUTOMATION_NOTICE_COOLDOWN_SECONDS } from "@orb/contracts/notifications";
 import type { Db } from "@orb/db";
@@ -27,6 +33,7 @@ import type { ChatId, UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { RuleValidationError } from "../contract/errors.ts";
 import type { AutomationOps } from "../contract/ops.ts";
+import { assertRuleName } from "../substrate/validate.ts";
 import { hasActiveGame, isBookAttachedToChat, isBookOwnedBy } from "./canon-reads.ts";
 
 /** The per-rule cooldown floor (seconds) enforced when a `post_notification` arm is present — inbox spam
@@ -237,8 +244,8 @@ const CHAT_KEYED_CEL_ROOTS: readonly string[] = ["chat", "vars", "choice"];
  *  `rootIdentifiers`: a substring scan would refuse the string literal `"chat"` and miss `vars` reached
  *  through a comprehension. The walk over-reports exactly one shape (a comprehension VARIABLE named `chat`),
  *  which is a fail-closed refusal rather than a hole — stated at the kit seam. */
-function assertPredicateScopeAdmissible(scope: RuleScope, predicateCel: string | null | undefined): void {
-  if (scope.chatId !== null || predicateCel === undefined || predicateCel === null || predicateCel === "") {
+function assertPredicateScopeAdmissible(global: boolean, predicateCel: string | null | undefined): void {
+  if (!global || predicateCel === undefined || predicateCel === null || predicateCel === "") {
     return;
   }
   const program = parseCel(predicateCel);
@@ -252,6 +259,23 @@ function assertPredicateScopeAdmissible(scope: RuleScope, predicateCel: string |
       `a global rule's condition cannot read '${named}' — that is one room's state, and this rule has no room. Global conditions read event, global and now.`,
     );
   }
+}
+
+function assertPredicateParses(predicateCel: string | null | undefined): void {
+  if (predicateCel !== undefined && predicateCel !== null && predicateCel !== "") {
+    const program = parseCel(predicateCel);
+    if (isCelParseError(program)) {
+      throw new RuleValidationError("bad_cel", `predicate does not parse: ${program.message}`);
+    }
+  }
+}
+
+/** The predicate rows of {@link validateRuleInput} alone, in its order: a rule with this condition and scope is
+ *  refused at mint with the error this throws; `global` is a rule with no chat.
+ *  @throws a {@link RuleValidationError} for a condition that does not parse or reads a root its scope lacks. */
+export function assertPredicateAdmissible(global: boolean, predicateCel: string): void {
+  assertPredicateParses(predicateCel);
+  assertPredicateScopeAdmissible(global, predicateCel);
 }
 
 /** S5's admission rows for a `run_analysis` arm, all three refusing at MINT so no stored rule can only
@@ -310,6 +334,37 @@ function assertToolsDrivable(deps: ValidateDeps, authorUserId: UserId, actions: 
   }
 }
 
+/** A new rule's authored fields, before the create door fills its budget defaults. */
+interface RuleCreateInput extends Omit<ValidateInput, "cooldownSeconds" | "maxFiresPerHour" | "authorUserId"> {
+  readonly name: string;
+  readonly cooldownSeconds?: number | undefined;
+  readonly maxFiresPerHour?: number | undefined;
+}
+
+/** What the create door decides about a rule before it writes: the parsed arms and the budgets with their defaults. */
+interface ValidatedRuleCreate extends ValidatedRule {
+  readonly cooldownSeconds: number;
+  readonly maxFiresPerHour: number;
+}
+
+/** The create door's per-rule checks, in its order: the name, then {@link validateRuleInput} for the creating author,
+ *  who is also the identity a `run_tool` arm must be drivable by. The scope's authority gate is the caller's.
+ *  @throws a {@link RuleValidationError} for a rule the create door refuses. */
+export async function validateRuleCreate(deps: ValidateDeps, scope: RuleScope, input: RuleCreateInput): Promise<ValidatedRuleCreate> {
+  assertRuleName(input.name);
+  const cooldownSeconds = input.cooldownSeconds ?? 0;
+  const maxFiresPerHour = input.maxFiresPerHour ?? AUTOMATION_RULE_DEFAULT_MAX_FIRES_PER_HOUR;
+  const { actions } = await validateRuleInput(deps, scope, {
+    trigger: input.trigger,
+    predicateCel: input.predicateCel,
+    actions: input.actions,
+    cooldownSeconds,
+    maxFiresPerHour,
+    authorUserId: scope.authorUserId,
+  });
+  return { actions, cooldownSeconds, maxFiresPerHour };
+}
+
 /** Validate a create/update payload against its SCOPE. Returns the parsed action list on success; throws a
  *  typed refusal otherwise. `deps.db` + the scope are needed for the book consent probe; `deps.ops` for the
  *  `run_tool` reachability probe.
@@ -323,12 +378,7 @@ export async function validateRuleInput(deps: ValidateDeps, scope: RuleScope, in
   if (input.cooldownSeconds < 0) {
     throw new RuleValidationError("cooldown_negative", "cooldownSeconds must be ≥ 0");
   }
-  if (input.predicateCel !== undefined && input.predicateCel !== null && input.predicateCel !== "") {
-    const program = parseCel(input.predicateCel);
-    if (isCelParseError(program)) {
-      throw new RuleValidationError("bad_cel", `predicate does not parse: ${program.message}`);
-    }
-  }
+  assertPredicateParses(input.predicateCel);
   const actions = validateActions(input);
   assertTransformDraftShape(input.trigger, actions);
   assertToolsDrivable(deps, input.authorUserId, actions);
@@ -337,7 +387,7 @@ export async function validateRuleInput(deps: ValidateDeps, scope: RuleScope, in
   // the arm matrix, so the game fence below never has to answer "an active game in WHICH chat?").
   assertGlobalTriggerAdmissible(scope, input.trigger);
   assertArmsScopeAdmissible(scope, actions);
-  assertPredicateScopeAdmissible(scope, input.predicateCel);
+  assertPredicateScopeAdmissible(scope.chatId === null, input.predicateCel);
   await assertBooksWritable(deps, scope, actions);
   await assertAnalysisAdmissible(deps.db, scope.chatId, actions);
   return { actions };

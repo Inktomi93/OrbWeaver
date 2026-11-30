@@ -56,8 +56,9 @@ export {
 } from "./corpus-provider.ts";
 export { createCorpusRecipe, prepareCorpusSnapFixture, runCorpusSnapConsumer } from "./corpus-recipe.ts";
 export { personasForParticipantsOf, presentHostOf } from "./cross-feature.ts";
-export type { CountedDb, HeldDb, HeldStatement, OwnedDb, OwnedFileDb, SchemaSnapshot } from "./db.ts";
+export type { CountedDb, HeldDb, HeldStatement, OwnedBuddyDb, OwnedDb, OwnedFileDb, SchemaSnapshot } from "./db.ts";
 export {
+  freshBuddyDb,
   freshCountedDb,
   freshDb,
   freshHeldDb,
@@ -65,15 +66,17 @@ export {
   migrationsBefore,
   migrationsBeforeLatest,
   migrationsHolding,
+  ownBuddyDb,
   ownDb,
   ownFileDb,
+  SHIPPED_BUDDY_MIGRATIONS,
   SHIPPED_MIGRATIONS,
   schemaStatementsSince,
 } from "./db.ts";
 export type { DbFault } from "./db-faults.ts";
 export { plantTrigger, refuseWrites, withheldTable } from "./db-faults.ts";
 export { createTestEnv } from "./env.ts";
-export { makeAssetBytes, seedAsset } from "./factories/asset.ts";
+export { makeAssetBytes, makeSizedImageBytes, seedAsset } from "./factories/asset.ts";
 export { seedAutomationRule, seedAutomationTestFires } from "./factories/automation.ts";
 export { seedCharacter } from "./factories/character.ts";
 export type { TranscriptLine } from "./factories/chat.ts";

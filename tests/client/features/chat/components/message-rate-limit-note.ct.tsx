@@ -5,7 +5,7 @@
 
 import { builtinProvider, modelIdSchema } from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { routeAuthConfig, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeAuthConfig, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { makePromptConfig, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import {
@@ -23,7 +23,7 @@ const MODEL = modelIdSchema.parse("claude-opus-5");
 const REQUESTS_LIMIT = 100;
 const RESET_AT = "2026-06-01T12:00:00.000Z";
 const PROCEDURES = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "chat.getChat",
   "character.get",

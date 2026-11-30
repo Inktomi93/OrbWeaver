@@ -4,7 +4,14 @@
 // vocabulary (trigger/action shapes) lives in `@orb/contracts/automation`; these are server-internal call
 // shapes.
 
-import type { AutomationActionInput, AutomationRuleEditableInput, AutomationRuleReorder, RulePresetId, RulePresetKnobValues } from "@orb/contracts/automation";
+import type {
+  AutomationActionInput,
+  AutomationRuleEditableInput,
+  AutomationRuleReorder,
+  RuleOrigin,
+  RulePresetId,
+  RulePresetKnobValues,
+} from "@orb/contracts/automation";
 import type { Principal } from "@orb/contracts/identity";
 import type { AutomationRuleCreationId, AutomationRuleId, AutomationSuggestionId, ChatId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
@@ -62,6 +69,14 @@ export interface CreateRuleParams extends AutomationActorParams, RuleEditablePar
    *  is what holds the provenance biconditional (present ⟺ the row is exactly that preset's mint —
    *  `updateRule` clears it on any edit). */
   readonly presetProvenance?: RulePresetProvenance;
+  /** VERB-ONLY, like {@link CreateRuleParams.presetProvenance}: the buddy approval path stamps `buddy`; every other
+   *  caller leaves it out and the rule is its user's own. */
+  readonly origin?: RuleOrigin;
+}
+
+/** A rule `createRule` would mint for `principal`, judged without a write: the scope and the authored fields. */
+export interface CheckRuleParams extends AutomationActorParams, Omit<RuleEditableParams, "timeZone"> {
+  readonly chatId: ChatId | null;
 }
 
 export interface UpdateRuleParams extends AutomationActorParams, RuleEditableParams {
@@ -141,3 +156,6 @@ export interface DismissSuggestionParams extends AutomationActorParams {
 export interface ResolveStreamAuthorityParams extends AutomationActorParams {
   readonly chatId: ChatId;
 }
+
+/** The buddy kill switch's input: the caller, whose own buddy-made rules all turn off. */
+export type DisableBuddyRulesParams = AutomationActorParams;

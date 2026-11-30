@@ -1,0 +1,11 @@
+{
+  "idle": { "durations_ms": [280, 110, 110, 140, 140, 320], "anchor": "baseline" },
+  "running-right": { "durations_ms": [120, 120, 120, 120, 120, 120, 120, 220], "anchor": "baseline" },
+  "running-left": { "durations_ms": [120, 120, 120, 120, 120, 120, 120, 220], "anchor": "baseline" },
+  "waving": { "durations_ms": [140, 140, 140, 280], "anchor": "baseline" },
+  "jumping": { "durations_ms": [140, 140, 140, 140, 280], "anchor": "source" },
+  "failed": { "durations_ms": [140, 140, 140, 140, 140, 140, 140, 240], "anchor": "baseline" },
+  "waiting": { "durations_ms": [150, 150, 150, 150, 150, 260], "anchor": "baseline" },
+  "running": { "durations_ms": [120, 120, 120, 120, 120, 220], "anchor": "baseline" },
+  "review": { "durations_ms": [150, 150, 150, 150, 150, 280], "anchor": "baseline" }
+}

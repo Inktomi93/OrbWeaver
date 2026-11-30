@@ -102,6 +102,13 @@ jobs:
       - name: Keep the app's, the watchdog's and the broker's inspectors shut to a sandboxed sender
         if: ${{ !cancelled() }}
         run: pnpm test tests/server/entry/inspector-signal.int.test.ts tests/server/infra/plugin-host/inspector-signal.int.test.ts
+      - name: Keep the pnpm start supervisor's inspector shut to a sandboxed sender
+        if: ${{ !cancelled() }}
+        run: pnpm test:tools tests/tooling/stack/start-inspector-signal.int.test.ts
+      # The buddy's workbench children run under the same permission model and Worker channel as the plugin broker.
+      - name: Refuse a workbench child the host and its inspector by Node's permission model, and hold its channel to the host
+        if: ${{ !cancelled() }}
+        run: pnpm test tests/workbench/sandbox-permission.int.test.ts tests/workbench/child-channel.int.test.ts tests/workbench/inspector-signal.int.test.ts
   contributor:
     needs: [head]
     name: contributor (${{ matrix.os }})

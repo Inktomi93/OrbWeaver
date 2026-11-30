@@ -1,0 +1,423 @@
+// The one home for the buddy's backup files (D362). A buddy travels as independent parts, each importable on its own
+// and in any order, because an uploaded folder splits into batches: one `agent` part (its settings, which live in the
+// main database) and one `session` part per session (everything the buddy database holds for it). No part carries the
+// buddy's grants: the user approves those on this box, as at hatch, never through a file (D362).
+//
+// Every part names the account that made it, by its id and its login identity (`ownerUserId`, `ownerIdentity`), and
+// the buddy principal it was made under (`agentUserId`). A restore reads the first two to refuse another account's
+// file and ignores the third except to re-key rows onto the principal the restoring account holds, so no wire id
+// decides who owns a restored row. A snapshot's author is `agent` or `owner`, never an id, for the same reason.
+// Version 1 parts carry no login identity and are read forever; they match the restoring account by id only.
+//
+// From version 3 every part also carries the companion, because any part may be the one whose restore hatches the
+// buddy, and the agent part carries the owner-wide rows (drafts, the chat area's record and the facts the buddy keeps,
+// each with its consent state) while a session part carries its limit and its memory calls. A part from before version 3 reads as holding none of them, so its restore hatches the default companion.
+// From version 4 the agent part also carries the familiar's kept reaction lines; an older part reads as holding none.
+//
+// A session part is closed: it holds every snapshot its head and installed pointer reach, the file maps and blobs of
+// those snapshots, and the builds, build logs and loop entries of the session. Snapshots no session reaches are
+// history nothing can read and are not carried.
+
+import type {
+  BuddyBuildOutcome,
+  BuddyEvent,
+  BuddyLimit,
+  BuddyMemoryKind,
+  BuddyMood,
+  BuddyPet,
+  BuddyProposalKind,
+  BuddyReactionSource,
+  BuddySnapshotKind,
+  BuddyStats,
+  BuddyTemperament,
+} from "@orb/contracts/buddy";
+import {
+  BUDDY_BUILD_OUTCOMES,
+  BUDDY_EVENTS,
+  BUDDY_MEMORY_KINDS,
+  BUDDY_MEMORY_TEXT_MAX,
+  BUDDY_MOODS,
+  BUDDY_PERSONALITY_MAX,
+  BUDDY_PROPOSAL_KINDS,
+  BUDDY_REACTION_HISTORY_MAX,
+  BUDDY_REACTION_LINE_MAX,
+  BUDDY_REACTION_SOURCES,
+  BUDDY_SNAPSHOT_KINDS,
+  BUDDY_STAT_MAX,
+  BUDDY_STATS,
+  BUDDY_TEMPERAMENTS,
+  buddyHatchFormSchema,
+  buddyLimitSchema,
+  buddyPetSchema,
+} from "@orb/contracts/buddy";
+import { userIdSchema } from "@orb/contracts/identity";
+import { BUDDY_SCHEMA_KIND } from "@orb/contracts/portability";
+import type { LoginIdentity } from "@orb/contracts/session";
+import { loginIdentitySchema } from "@orb/contracts/session";
+import type { AssetId, BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddyMemoryId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import type { JsonValue } from "@orb/kit/json";
+import { jsonValueSchema } from "@orb/kit/json";
+import { z } from "zod";
+import { defineJsonObjectSerde } from "#primitives/serde/lib";
+
+const BUDDY_SCHEMA_VERSION = 5;
+// The first version whose parts carry `ownerIdentity`; it is required from here on and absent before.
+const OWNER_IDENTITY_SINCE = 2;
+// The first version whose parts carry the companion, the agent part's drafts, chat record and facts, and a session's
+// limit and memory calls; each is required from here on and absent before.
+const COMPANION_SINCE = 3;
+// The first version whose agent part carries the kept reaction lines; required from here on and absent before.
+const REACTIONS_SINCE = 4;
+// The first version whose agent part carries the sheets the user's hatch runs packed; required from here on and absent before.
+const DRAWN_SHEETS_SINCE = 5;
+
+/** Who wrote a snapshot: the buddy's agent principal or its user. */
+export const BUDDY_SNAPSHOT_AUTHORS = ["agent", "owner"] as const;
+export type BuddySnapshotAuthor = (typeof BUDDY_SNAPSHOT_AUTHORS)[number];
+
+const stamp = z.int().nonnegative();
+// Bytes ride as base64 text; `fromWire` decodes them, so the schema checks the text and the value holds bytes.
+const base64Bytes = z.base64();
+
+const snapshotSchema = z.strictObject({
+  id: typeIdSchema(ID_PREFIX.buddySnapshot),
+  parentId: typeIdSchema(ID_PREFIX.buddySnapshot).nullable(),
+  mergeParentId: typeIdSchema(ID_PREFIX.buddySnapshot).nullable(),
+  message: z.string(),
+  // A backup made before snapshots carried their kind reads every one as a build's.
+  kind: z.enum(BUDDY_SNAPSHOT_KINDS).default("build"),
+  author: z.enum(BUDDY_SNAPSHOT_AUTHORS),
+  sourcePluginId: typeIdSchema(ID_PREFIX.plugin).nullable(),
+  sourceVersion: z.string().nullable(),
+  createdAt: stamp,
+  /** Path to the hex SHA-256 of the file's bytes. */
+  files: z.record(z.string(), z.string()),
+});
+
+const blobSchema = z.strictObject({ hash: z.string(), createdAt: stamp, bytes: base64Bytes });
+
+const branchSchema = z.strictObject({
+  id: typeIdSchema(ID_PREFIX.buddyBranch),
+  name: z.string(),
+  headSnapshotId: typeIdSchema(ID_PREFIX.buddySnapshot),
+  installedSnapshotId: typeIdSchema(ID_PREFIX.buddySnapshot).nullable(),
+  createdAt: stamp,
+  updatedAt: stamp,
+});
+
+const buildSchema = z.strictObject({
+  workloadId: typeIdSchema(ID_PREFIX.workload),
+  startSeq: z.int().nonnegative(),
+  ordinal: z.int().nonnegative(),
+  preamble: z.string(),
+  outcome: z.enum(BUDDY_BUILD_OUTCOMES).nullable(),
+  endedAt: stamp.nullable(),
+  createdAt: stamp,
+});
+
+const logSchema = z.strictObject({
+  id: typeIdSchema(ID_PREFIX.buddyBuildLog),
+  command: z.string(),
+  stdout: base64Bytes,
+  stderr: base64Bytes,
+  exitCode: z.int(),
+  createdAt: stamp,
+});
+
+const entrySchema = z.strictObject({ seq: z.int().positive(), body: jsonValueSchema, createdAt: stamp });
+
+// The companion row as its user knew it, each field to the bounds the hatch form and the `buddies` checks hold. The pet
+// is `null` for a made-your-own sheet whose asset was gone at export.
+const companionSchema = z.strictObject({
+  name: buddyHatchFormSchema.shape.name.unwrap().nullable(),
+  // Absent on a part an older build wrote. The restore cleans it again before it lands.
+  personality: z.string().max(BUDDY_PERSONALITY_MAX).nullable().optional(),
+  temperament: z.enum(BUDDY_TEMPERAMENTS),
+  pet: buddyPetSchema.nullable(),
+  stats: z.record(z.enum(BUDDY_STATS), z.int().min(0).max(BUDDY_STAT_MAX)),
+  bondXp: z.int().nonnegative(),
+  mood: z.enum(BUDDY_MOODS),
+  moodAt: stamp.nullable(),
+  lastSeenAt: stamp.nullable(),
+  memoryOn: z.boolean(),
+  hatchedAt: stamp,
+});
+
+// A chat-area draft: its value is checked again by its kind's own parse at restore, as the draft door checks it.
+const draftSchema = z.strictObject({
+  id: typeIdSchema(ID_PREFIX.buddyDraft),
+  kind: z.enum(BUDDY_PROPOSAL_KINDS),
+  value: jsonValueSchema,
+  createdAt: stamp,
+});
+
+// The limit the user set on the session, through the limit door's own schema.
+const limitSchema = z.strictObject({ value: buddyLimitSchema, updatedAt: stamp });
+
+// A fact the buddy keeps about its user, to the bounds the extraction holds. `keptAt` is the user's consent: `null` while
+// the fact waits for them. The restore redacts the text again, because the file is outside input.
+const memorySchema = z.strictObject({
+  id: typeIdSchema(ID_PREFIX.buddyMemory),
+  kind: z.enum(BUDDY_MEMORY_KINDS),
+  text: z.string().trim().min(1).max(BUDDY_MEMORY_TEXT_MAX),
+  useCount: z.int().nonnegative(),
+  lastUsedAt: stamp,
+  keptAt: stamp.nullable(),
+  createdAt: stamp,
+});
+
+// One fact extraction a session ran: how far it read and what it spent, which the session's limit counts.
+const memoryCallSchema = z.strictObject({
+  throughSeq: z.int().nonnegative(),
+  tokens: z.int().nonnegative(),
+  costUsd: z.number().nonnegative(),
+  createdAt: stamp,
+});
+
+// One line the familiar said, keyed by the host event it answered.
+const reactionSchema = z.strictObject({
+  eventKey: z.string().min(1),
+  event: z.enum(BUDDY_EVENTS),
+  line: z.string().min(1).max(BUDDY_REACTION_LINE_MAX),
+  source: z.enum(BUDDY_REACTION_SOURCES),
+  at: stamp,
+});
+
+// A sheet a hatch run packed: the asset it is and when it was packed. The restore keeps it only on an asset the
+// restoring account owns.
+const drawnSheetSchema = z.strictObject({ assetId: typeIdSchema(ID_PREFIX.asset), createdAt: stamp });
+
+const envelopeShape = { schemaKind: z.literal(BUDDY_SCHEMA_KIND), schemaVersion: z.int().positive() };
+const headerShape = {
+  ownerUserId: userIdSchema,
+  ownerIdentity: loginIdentitySchema.optional(),
+  agentUserId: userIdSchema,
+  /** `null` for a buddy whose companion row was missing at export. */
+  companion: companionSchema.nullable().optional(),
+};
+
+const agentPartSchema = z.strictObject({
+  ...envelopeShape,
+  ...headerShape,
+  part: z.literal("agent"),
+  /** The context size the user set, or null for the default. */
+  contextTokens: z.strictObject({ value: z.int().positive(), updatedAt: stamp }).nullable(),
+  drafts: z.array(draftSchema).optional(),
+  /** The chat area's record, in `seq` order. */
+  chatEntries: z.array(entrySchema).optional(),
+  memories: z.array(memorySchema).optional(),
+  /** Newest first. */
+  reactions: z.array(reactionSchema).max(BUDDY_REACTION_HISTORY_MAX).optional(),
+  /** The sheets the user's hatch runs packed, by asset. */
+  drawnSheets: z.array(drawnSheetSchema).optional(),
+});
+
+const sessionPartSchema = z.strictObject({
+  ...envelopeShape,
+  ...headerShape,
+  part: z.literal("session"),
+  branch: branchSchema,
+  /** Parents before children. */
+  snapshots: z.array(snapshotSchema),
+  blobs: z.array(blobSchema),
+  builds: z.array(buildSchema),
+  logs: z.array(logSchema),
+  entries: z.array(entrySchema),
+  limit: limitSchema.nullable().optional(),
+  memoryCalls: z.array(memoryCallSchema).optional(),
+});
+
+/** The companion row a part carries. `pet` is `null` for a made-your-own sheet whose asset was gone at export. */
+export interface PortableBuddyCompanion {
+  readonly name: string | null;
+  readonly personality?: string | null | undefined;
+  readonly temperament: BuddyTemperament;
+  readonly pet: BuddyPet | null;
+  readonly stats: BuddyStats;
+  readonly bondXp: number;
+  readonly mood: BuddyMood;
+  readonly moodAt: number | null;
+  readonly lastSeenAt: number | null;
+  readonly memoryOn: boolean;
+  readonly hatchedAt: number;
+}
+
+/** The header every part carries. `ownerIdentity` is `null` only on a part an older build wrote, and `companion` on a
+ *  part an older build wrote or one whose buddy had no companion row. */
+interface PortableBuddyHeader {
+  readonly ownerUserId: UserId;
+  readonly ownerIdentity: LoginIdentity | null;
+  readonly agentUserId: UserId;
+  readonly companion: PortableBuddyCompanion | null;
+}
+
+interface PortableLoopEntry {
+  readonly seq: number;
+  readonly body: JsonValue;
+  readonly createdAt: number;
+}
+
+/** A fact the buddy keeps. `keptAt` is `null` while the fact waits for its user to keep it. */
+export interface PortableBuddyMemory {
+  readonly id: BuddyMemoryId;
+  readonly kind: BuddyMemoryKind;
+  readonly text: string;
+  readonly useCount: number;
+  readonly lastUsedAt: number;
+  readonly keptAt: number | null;
+  readonly createdAt: number;
+}
+
+/** A line the familiar said, newest first in its part. */
+export interface PortableBuddyReaction {
+  readonly eventKey: string;
+  readonly event: BuddyEvent;
+  readonly line: string;
+  readonly source: BuddyReactionSource;
+  readonly at: number;
+}
+
+export interface PortableBuddyAgent extends PortableBuddyHeader {
+  readonly part: "agent";
+  readonly contextTokens: { readonly value: number; readonly updatedAt: number } | null;
+  readonly drafts: readonly { readonly id: BuddyDraftId; readonly kind: BuddyProposalKind; readonly value: JsonValue; readonly createdAt: number }[];
+  readonly chatEntries: readonly PortableLoopEntry[];
+  readonly memories: readonly PortableBuddyMemory[];
+  readonly reactions: readonly PortableBuddyReaction[];
+  readonly drawnSheets: readonly { readonly assetId: AssetId; readonly createdAt: number }[];
+}
+
+export interface PortableBuddySession extends PortableBuddyHeader {
+  readonly part: "session";
+  readonly branch: {
+    readonly id: BuddyBranchId;
+    readonly name: string;
+    readonly headSnapshotId: BuddySnapshotId;
+    readonly installedSnapshotId: BuddySnapshotId | null;
+    readonly createdAt: number;
+    readonly updatedAt: number;
+  };
+  readonly snapshots: readonly {
+    readonly id: BuddySnapshotId;
+    readonly parentId: BuddySnapshotId | null;
+    readonly mergeParentId: BuddySnapshotId | null;
+    readonly message: string;
+    readonly kind: BuddySnapshotKind;
+    readonly author: BuddySnapshotAuthor;
+    readonly sourcePluginId: PluginId | null;
+    readonly sourceVersion: string | null;
+    readonly createdAt: number;
+    readonly files: Readonly<Record<string, string>>;
+  }[];
+  readonly blobs: readonly { readonly hash: string; readonly createdAt: number; readonly bytes: Uint8Array }[];
+  readonly builds: readonly {
+    readonly workloadId: WorkloadId;
+    readonly startSeq: number;
+    readonly ordinal: number;
+    readonly preamble: string;
+    readonly outcome: BuddyBuildOutcome | null;
+    readonly endedAt: number | null;
+    readonly createdAt: number;
+  }[];
+  readonly logs: readonly {
+    readonly id: BuddyBuildLogId;
+    readonly command: string;
+    readonly stdout: Uint8Array;
+    readonly stderr: Uint8Array;
+    readonly exitCode: number;
+    readonly createdAt: number;
+  }[];
+  readonly entries: readonly PortableLoopEntry[];
+  readonly limit: { readonly value: BuddyLimit; readonly updatedAt: number } | null;
+  readonly memoryCalls: readonly { readonly throughSeq: number; readonly tokens: number; readonly costUsd: number; readonly createdAt: number }[];
+}
+
+export type PortableBuddyPart = PortableBuddyAgent | PortableBuddySession;
+
+const bodySchema = z
+  .discriminatedUnion("part", [agentPartSchema, sessionPartSchema])
+  .superRefine((part, ctx) => {
+    const since = (version: number, key: string, value: unknown): void => {
+      if (part.schemaVersion >= version !== (value !== undefined)) {
+        ctx.addIssue({ code: "custom", path: [key], message: `${key} is required from version ${String(version)} and absent before it` });
+      }
+    };
+    since(OWNER_IDENTITY_SINCE, "ownerIdentity", part.ownerIdentity);
+    const companionEra =
+      part.part === "agent"
+        ? { companion: part.companion, drafts: part.drafts, chatEntries: part.chatEntries, memories: part.memories }
+        : { companion: part.companion, limit: part.limit, memoryCalls: part.memoryCalls };
+    for (const [key, value] of Object.entries(companionEra)) {
+      since(COMPANION_SINCE, key, value);
+    }
+    if (part.part === "agent") {
+      since(REACTIONS_SINCE, "reactions", part.reactions);
+      since(DRAWN_SHEETS_SINCE, "drawnSheets", part.drawnSheets);
+    }
+  })
+  .transform(({ schemaKind: _kind, schemaVersion: _version, ownerIdentity, companion, ...part }) => {
+    const header = { ownerIdentity: ownerIdentity ?? null, companion: companion ?? null };
+    return part.part === "agent"
+      ? {
+          ...part,
+          ...header,
+          drafts: part.drafts ?? [],
+          chatEntries: part.chatEntries ?? [],
+          memories: part.memories ?? [],
+          reactions: part.reactions ?? [],
+          drawnSheets: part.drawnSheets ?? [],
+        }
+      : { ...part, ...header, limit: part.limit ?? null, memoryCalls: part.memoryCalls ?? [] };
+  });
+type WireBody = z.output<typeof bodySchema>;
+
+const encode = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");
+const decode = (text: string): Uint8Array => new Uint8Array(Buffer.from(text, "base64"));
+
+// A built part is always the current version, so it always carries the maker's login identity.
+type BuiltBuddyPart = PortableBuddyPart & { readonly ownerIdentity: LoginIdentity };
+
+function toWire(part: PortableBuddyPart): WireBody {
+  if (part.part === "agent") {
+    return {
+      ...part,
+      drafts: [...part.drafts],
+      chatEntries: [...part.chatEntries],
+      memories: [...part.memories],
+      reactions: [...part.reactions],
+      drawnSheets: [...part.drawnSheets],
+    };
+  }
+  return {
+    ...part,
+    snapshots: part.snapshots.map((snapshot) => ({ ...snapshot, files: { ...snapshot.files } })),
+    builds: [...part.builds],
+    entries: [...part.entries],
+    memoryCalls: [...part.memoryCalls],
+    blobs: part.blobs.map((blob) => ({ ...blob, bytes: encode(blob.bytes) })),
+    logs: part.logs.map((log) => ({ ...log, stdout: encode(log.stdout), stderr: encode(log.stderr) })),
+  };
+}
+
+function fromWire(body: WireBody): PortableBuddyPart {
+  if (body.part === "agent") {
+    return body;
+  }
+  return {
+    ...body,
+    blobs: body.blobs.map((blob) => ({ ...blob, bytes: decode(blob.bytes) })),
+    logs: body.logs.map((log) => ({ ...log, stdout: decode(log.stdout), stderr: decode(log.stderr) })),
+  };
+}
+
+const serde = defineJsonObjectSerde<PortableBuddyPart, WireBody>({
+  schemaKind: BUDDY_SCHEMA_KIND,
+  schemaVersion: BUDDY_SCHEMA_VERSION,
+  bodySchema,
+  toWire,
+  fromWire,
+});
+
+export const buildBuddyPart: (part: BuiltBuddyPart) => Uint8Array = serde.build;
+export const parseBuddyPart = serde.parse;

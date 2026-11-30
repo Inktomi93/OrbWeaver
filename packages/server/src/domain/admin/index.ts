@@ -4,7 +4,7 @@
 
 export type { AdminCardEmbedDeps } from "./contract/ops.ts";
 export type { AdminContext, AdminService } from "./contract/service.ts";
-export { can, isAdmin, isOwner, requireAdmin, requireOwner } from "./guard.ts";
+export { can, canAgent, isAdmin, isOwner, requireAdmin, requireOwner } from "./guard.ts";
 export { createAdminService } from "./service.ts";
 export { createAdminCardEmbed } from "./verbs/card-embed.ts";
 export { createEnabledUserIds } from "./verbs/enabled-user-ids.ts";

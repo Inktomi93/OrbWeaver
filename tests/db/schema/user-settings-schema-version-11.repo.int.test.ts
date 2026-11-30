@@ -9,7 +9,7 @@ import { createIdSource } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
-import { seedUser } from "@orb/testkit/node/rows";
+import { seedPriorUser } from "@orb/testkit/node/rows";
 import { sql } from "drizzle-orm";
 
 const MIGRATION = "0023_user-settings-schema-version-11";
@@ -49,7 +49,7 @@ test("the rebuild keeps every user_settings row byte for byte and takes the curr
   ];
   const expected: StoredSettingsRow[] = [];
   for (const row of planted) {
-    const owner = await seedUser(db, {}, ids);
+    const owner = await seedPriorUser(db, ids);
     await db.run(
       sql`insert into user_settings (user_id, schema_version, config, updated_at) values (${owner.id}, ${row.schemaVersion}, ${row.config}, ${row.updatedAt})`,
     );

@@ -153,7 +153,7 @@ export const tabsListBoxVariants = tv({
       fit: `${CAP.fit} data-[orientation=horizontal]:overflow-x-auto data-[orientation=horizontal]:py-tight`,
       free: "",
       cells: "grid auto-cols-[minmax(max-content,1fr)] grid-flow-col gap-tight overflow-x-auto",
-      strip: "flex-nowrap overflow-x-auto px-row",
+      strip: `${CAP.fit} flex-nowrap overflow-x-auto px-row`,
     },
   },
   defaultVariants: { track: "fit" },

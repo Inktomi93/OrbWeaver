@@ -6,7 +6,8 @@ import { assemblyPreviewSchema } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import { modelIdSchema } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
-import type { ChatId, UserConnectionId } from "@orb/kit/ids";
+import { BUDDY_HATCH_PROMPT_NEVER } from "@orb/contracts/settings";
+import type { ChatId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { SECOND_HUMAN_HANDLE } from "@orb/tooling/seed";
@@ -124,6 +125,20 @@ export async function seedCorpusActors(root: ServerHarness, freshAccount = false
     : await root.app.sessions.ensureUser(brandedId("Handle").parse(SECOND_HUMAN_HANDLE));
   await seedCorpusConnections(root, await root.principalFor(secondUserId));
   return { owner, secondUserId, connections };
+}
+
+/**
+ * Answer the buddy's hatch prompt "never" as each account, through its own caller. The prompt opens over the shell of
+ * every account that has not hatched, so a journey that signs in as one would start on it. The notification reader
+ * hatches in the notifications seeder, and a hatched buddy never prompts, so it is not listed.
+ */
+export async function silenceCorpusHatchPrompt(root: ServerHarness, userIds: readonly UserId[]): Promise<void> {
+  for (const userId of userIds) {
+    // A write through an internal caller waits for the detached work the one before it started.
+    await root.settleBackground();
+    const caller = await root.internalCallerFor(userId);
+    await caller.settings.updateUserSettingsSection({ section: "buddy", patch: { hatchPrompt: BUDDY_HATCH_PROMPT_NEVER } });
+  }
 }
 
 type CorpusConnectionView = Awaited<ReturnType<ServerHarness["services"]["connection"]["create"]>>;

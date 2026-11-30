@@ -234,3 +234,35 @@ describe("arid ignorer — error prose", () => {
     expect(shouldIgnoreArid(messageOption("Notice", "message", prose))).toBeUndefined();
   });
 });
+
+describe("arid ignorer — text a person or a model reads", () => {
+  function property(key: string, value: AridNode | boolean): AridNode {
+    return { type: "ObjectProperty", key: id(key), value: typeof value === "boolean" ? { type: "BooleanLiteral", value } : value, computed: false };
+  }
+
+  /** The path of `node` as the value of `key` in an object that also holds `others`. */
+  function inObject(key: string, node: AridNode, others: AridNode[] = []): AridPath {
+    const own = property(key, node);
+    return { node, parentPath: { node: own, parentPath: { node: { type: "ObjectExpression", properties: [own, ...others] } } } };
+  }
+
+  test("the error text of a failed result, a schema describe and a description are dropped", () => {
+    const failed = str("not a path inside the workspace");
+    expect(shouldIgnoreArid(inObject("error", failed, [property("ok", false)]))).toContain("failed result");
+    const described = str("the file's path relative to the workspace");
+    expect(shouldIgnoreArid(arg1(member(id("z"), id("describe")), described))).toContain("description");
+    const description = str("shows the weather in the chat");
+    expect(shouldIgnoreArid(inObject("description", description))).toContain("description");
+  });
+
+  test("the same strings stay scored when they steer behavior: a passing result, a bare key, a code, a free function", () => {
+    const prose = str("two words");
+    expect(shouldIgnoreArid(inObject("error", prose, [property("ok", true)]))).toBeUndefined();
+    expect(shouldIgnoreArid(inObject("error", prose))).toBeUndefined();
+    expect(shouldIgnoreArid(inObject("status", prose, [property("ok", false)]))).toBeUndefined();
+    expect(shouldIgnoreArid(inObject("error", str("too-large"), [property("ok", false)]))).toBeUndefined();
+    expect(shouldIgnoreArid(inObject("description", str("kind")))).toBeUndefined();
+    expect(shouldIgnoreArid(arg1(id("describe"), prose))).toBeUndefined();
+    expect(shouldIgnoreArid(arg1(member(id("z"), id("describe")), str("kind")))).toBeUndefined();
+  });
+});

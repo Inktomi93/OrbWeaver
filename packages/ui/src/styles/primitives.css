@@ -708,4 +708,607 @@
     /* stylelint-disable-next-line declaration-no-important -- an inline style is beatable only this way */
     content-visibility: visible !important;
   }
+
+  /* Pixel frames: the cozy pixel shapes, drawn behind a box's content. The art supplies shape and the theme supplies color.
+   * Each shape ships as nine cut cells (`tooling/src/art/cozy-pixel.ts`): a cell's alpha is the art's coverage, painted
+   * in `--pixel-ground`, and its gray is each pixel's distance from that ground, painted in `--pixel-ink` as a luminance
+   * mask, so every palette, ThemeScope and owner CSS recolors the frame. One art pixel is `--pixel-unit`, a density slot
+   * (styles/tiers.css) of whole CSS pixels, so the masks scale by whole steps and stay crisp. Edges and centers tile;
+   * corners hold. The host stamps `data-pixel-shape`; the frame is its first child, `data-slot="pixel-frame"`. */
+  [data-pixel-shape] {
+    --pixel-ground: var(--color-card);
+    --pixel-ink: var(--color-tone-solid, var(--color-foreground));
+    position: relative;
+    isolation: isolate;
+  }
+  [data-pixel-shape][data-pixel-fill="tint"] {
+    --pixel-ground: var(--color-tone-tint);
+  }
+  [data-pixel-shape][data-pixel-fill="tone"] {
+    --pixel-ground: var(--color-tone-solid, var(--color-foreground));
+    --pixel-ink: var(--color-tone-solid-active);
+  }
+  [data-pixel-shape][data-pixel-pad] {
+    padding: calc(var(--pf-t) * var(--pixel-unit, var(--size-pixel-unit)) + var(--spacing-field))
+      calc(var(--pf-r) * var(--pixel-unit, var(--size-pixel-unit)) + var(--spacing-field))
+      calc(var(--pf-b) * var(--pixel-unit, var(--size-pixel-unit)) + var(--spacing-field))
+      calc(var(--pf-pad-l, var(--pf-l)) * var(--pixel-unit, var(--size-pixel-unit)) + var(--spacing-field));
+  }
+  [data-slot="pixel-frame"] {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    display: grid;
+    grid-template-columns: calc(var(--pf-l) * var(--pixel-unit, var(--size-pixel-unit))) minmax(0, 1fr) calc(
+        var(--pf-r) *
+        var(--pixel-unit, var(--size-pixel-unit))
+      );
+    grid-template-rows: calc(var(--pf-t) * var(--pixel-unit, var(--size-pixel-unit))) minmax(0, 1fr) calc(
+        var(--pf-b) *
+        var(--pixel-unit, var(--size-pixel-unit))
+      );
+    pointer-events: none;
+  }
+  [data-pixel-cell] {
+    position: relative;
+  }
+  [data-pixel-cell]::before,
+  [data-pixel-cell]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    mask-repeat: repeat;
+    mask-size: calc(var(--pc-w) * var(--pixel-unit, var(--size-pixel-unit))) calc(var(--pc-h) * var(--pixel-unit, var(--size-pixel-unit)));
+    image-rendering: pixelated;
+  }
+  [data-pixel-cell]::before {
+    background-color: var(--pixel-ground);
+    mask-mode: alpha;
+  }
+  [data-pixel-cell]::after {
+    background-color: var(--pixel-ink);
+    mask-mode: luminance;
+  }
+  [data-pixel-cell="tl"] {
+    --pc-w: var(--pf-l);
+    --pc-h: var(--pf-t);
+  }
+  [data-pixel-cell="t"] {
+    --pc-w: var(--pf-cw);
+    --pc-h: var(--pf-t);
+  }
+  [data-pixel-cell="tr"] {
+    --pc-w: var(--pf-r);
+    --pc-h: var(--pf-t);
+  }
+  [data-pixel-cell="l"] {
+    --pc-w: var(--pf-l);
+    --pc-h: var(--pf-ch);
+  }
+  [data-pixel-cell="c"] {
+    --pc-w: var(--pf-cw);
+    --pc-h: var(--pf-ch);
+  }
+  [data-pixel-cell="r"] {
+    --pc-w: var(--pf-r);
+    --pc-h: var(--pf-ch);
+  }
+  [data-pixel-cell="bl"] {
+    --pc-w: var(--pf-l);
+    --pc-h: var(--pf-b);
+  }
+  [data-pixel-cell="b"] {
+    --pc-w: var(--pf-cw);
+    --pc-h: var(--pf-b);
+  }
+  [data-pixel-cell="br"] {
+    --pc-w: var(--pf-r);
+    --pc-h: var(--pf-b);
+  }
+  /* The `panel` shape: its slice (left, top, right, bottom) and its center, in art pixels. */
+  [data-pixel-shape="panel"] {
+    --pf-l: 12;
+    --pf-t: 12;
+    --pf-r: 12;
+    --pf-b: 12;
+    --pf-cw: 24;
+    --pf-ch: 24;
+  }
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="tl"]::before,
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="tl"]::after {
+    mask-image: url("../art/cozy-pixel/frames/panel/tl.png");
+  }
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="t"]::before,
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="t"]::after {
+    mask-image: url("../art/cozy-pixel/frames/panel/t.png");
+  }
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="tr"]::before,
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="tr"]::after {
+    mask-image: url("../art/cozy-pixel/frames/panel/tr.png");
+  }
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="l"]::before,
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="l"]::after {
+    mask-image: url("../art/cozy-pixel/frames/panel/l.png");
+  }
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="c"]::before,
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="c"]::after {
+    mask-image: url("../art/cozy-pixel/frames/panel/c.png");
+  }
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="r"]::before,
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="r"]::after {
+    mask-image: url("../art/cozy-pixel/frames/panel/r.png");
+  }
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="bl"]::before,
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="bl"]::after {
+    mask-image: url("../art/cozy-pixel/frames/panel/bl.png");
+  }
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="b"]::before,
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="b"]::after {
+    mask-image: url("../art/cozy-pixel/frames/panel/b.png");
+  }
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="br"]::before,
+  [data-pixel-shape="panel"] > [data-slot="pixel-frame"] > [data-pixel-cell="br"]::after {
+    mask-image: url("../art/cozy-pixel/frames/panel/br.png");
+  }
+  /* The `soft` shape: its slice (left, top, right, bottom) and its center, in art pixels. */
+  [data-pixel-shape="soft"] {
+    --pf-l: 8;
+    --pf-t: 8;
+    --pf-r: 8;
+    --pf-b: 8;
+    --pf-cw: 32;
+    --pf-ch: 32;
+  }
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="tl"]::before,
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="tl"]::after {
+    mask-image: url("../art/cozy-pixel/frames/soft/tl.png");
+  }
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="t"]::before,
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="t"]::after {
+    mask-image: url("../art/cozy-pixel/frames/soft/t.png");
+  }
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="tr"]::before,
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="tr"]::after {
+    mask-image: url("../art/cozy-pixel/frames/soft/tr.png");
+  }
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="l"]::before,
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="l"]::after {
+    mask-image: url("../art/cozy-pixel/frames/soft/l.png");
+  }
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="c"]::before,
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="c"]::after {
+    mask-image: url("../art/cozy-pixel/frames/soft/c.png");
+  }
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="r"]::before,
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="r"]::after {
+    mask-image: url("../art/cozy-pixel/frames/soft/r.png");
+  }
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="bl"]::before,
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="bl"]::after {
+    mask-image: url("../art/cozy-pixel/frames/soft/bl.png");
+  }
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="b"]::before,
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="b"]::after {
+    mask-image: url("../art/cozy-pixel/frames/soft/b.png");
+  }
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="br"]::before,
+  [data-pixel-shape="soft"] > [data-slot="pixel-frame"] > [data-pixel-cell="br"]::after {
+    mask-image: url("../art/cozy-pixel/frames/soft/br.png");
+  }
+  /* The `plate` shape: its slice (left, top, right, bottom) and its center, in art pixels. */
+  [data-pixel-shape="plate"] {
+    --pf-l: 5;
+    --pf-t: 3;
+    --pf-r: 5;
+    --pf-b: 3;
+    --pf-cw: 38;
+    --pf-ch: 8;
+  }
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="tl"]::before,
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="tl"]::after {
+    mask-image: url("../art/cozy-pixel/frames/plate/tl.png");
+  }
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="t"]::before,
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="t"]::after {
+    mask-image: url("../art/cozy-pixel/frames/plate/t.png");
+  }
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="tr"]::before,
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="tr"]::after {
+    mask-image: url("../art/cozy-pixel/frames/plate/tr.png");
+  }
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="l"]::before,
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="l"]::after {
+    mask-image: url("../art/cozy-pixel/frames/plate/l.png");
+  }
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="c"]::before,
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="c"]::after {
+    mask-image: url("../art/cozy-pixel/frames/plate/c.png");
+  }
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="r"]::before,
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="r"]::after {
+    mask-image: url("../art/cozy-pixel/frames/plate/r.png");
+  }
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="bl"]::before,
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="bl"]::after {
+    mask-image: url("../art/cozy-pixel/frames/plate/bl.png");
+  }
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="b"]::before,
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="b"]::after {
+    mask-image: url("../art/cozy-pixel/frames/plate/b.png");
+  }
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="br"]::before,
+  [data-pixel-shape="plate"] > [data-slot="pixel-frame"] > [data-pixel-cell="br"]::after {
+    mask-image: url("../art/cozy-pixel/frames/plate/br.png");
+  }
+  /* The `bubble` shape: its slice (left, top, right, bottom) and its center, in art pixels. */
+  [data-pixel-shape="bubble"] {
+    --pf-l: 20;
+    --pf-t: 8;
+    --pf-r: 8;
+    --pf-b: 14;
+    --pf-cw: 20;
+    --pf-ch: 20;
+    --pf-pad-l: 8;
+  }
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="tl"]::before,
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="tl"]::after {
+    mask-image: url("../art/cozy-pixel/frames/bubble/tl.png");
+  }
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="t"]::before,
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="t"]::after {
+    mask-image: url("../art/cozy-pixel/frames/bubble/t.png");
+  }
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="tr"]::before,
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="tr"]::after {
+    mask-image: url("../art/cozy-pixel/frames/bubble/tr.png");
+  }
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="l"]::before,
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="l"]::after {
+    mask-image: url("../art/cozy-pixel/frames/bubble/l.png");
+  }
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="c"]::before,
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="c"]::after {
+    mask-image: url("../art/cozy-pixel/frames/bubble/c.png");
+  }
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="r"]::before,
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="r"]::after {
+    mask-image: url("../art/cozy-pixel/frames/bubble/r.png");
+  }
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="bl"]::before,
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="bl"]::after {
+    mask-image: url("../art/cozy-pixel/frames/bubble/bl.png");
+  }
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="b"]::before,
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="b"]::after {
+    mask-image: url("../art/cozy-pixel/frames/bubble/b.png");
+  }
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="br"]::before,
+  [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="br"]::after {
+    mask-image: url("../art/cozy-pixel/frames/bubble/br.png");
+  }
+  /* The `bar-frame` shape: its slice (left, top, right, bottom) and its center, in art pixels. */
+  [data-pixel-shape="bar-frame"] {
+    --pf-l: 4;
+    --pf-t: 0;
+    --pf-r: 4;
+    --pf-b: 0;
+    --pf-cw: 44;
+    --pf-ch: 12;
+    --pixel-bar-inset: 3;
+  }
+  [data-pixel-shape="bar-frame"] > [data-slot="pixel-frame"] > [data-pixel-cell="l"]::before,
+  [data-pixel-shape="bar-frame"] > [data-slot="pixel-frame"] > [data-pixel-cell="l"]::after {
+    mask-image: url("../art/cozy-pixel/frames/bar-frame/l.png");
+  }
+  [data-pixel-shape="bar-frame"] > [data-slot="pixel-frame"] > [data-pixel-cell="c"]::before,
+  [data-pixel-shape="bar-frame"] > [data-slot="pixel-frame"] > [data-pixel-cell="c"]::after {
+    mask-image: url("../art/cozy-pixel/frames/bar-frame/c.png");
+  }
+  [data-pixel-shape="bar-frame"] > [data-slot="pixel-frame"] > [data-pixel-cell="r"]::before,
+  [data-pixel-shape="bar-frame"] > [data-slot="pixel-frame"] > [data-pixel-cell="r"]::after {
+    mask-image: url("../art/cozy-pixel/frames/bar-frame/r.png");
+  }
+  /* The `bar-fill` shape: its slice (left, top, right, bottom) and its center, in art pixels. */
+  [data-pixel-shape="bar-fill"] {
+    --pf-l: 1;
+    --pf-t: 0;
+    --pf-r: 1;
+    --pf-b: 0;
+    --pf-cw: 44;
+    --pf-ch: 6;
+  }
+  [data-pixel-shape="bar-fill"] > [data-slot="pixel-frame"] > [data-pixel-cell="l"]::before,
+  [data-pixel-shape="bar-fill"] > [data-slot="pixel-frame"] > [data-pixel-cell="l"]::after {
+    mask-image: url("../art/cozy-pixel/frames/bar-fill/l.png");
+  }
+  [data-pixel-shape="bar-fill"] > [data-slot="pixel-frame"] > [data-pixel-cell="c"]::before,
+  [data-pixel-shape="bar-fill"] > [data-slot="pixel-frame"] > [data-pixel-cell="c"]::after {
+    mask-image: url("../art/cozy-pixel/frames/bar-fill/c.png");
+  }
+  [data-pixel-shape="bar-fill"] > [data-slot="pixel-frame"] > [data-pixel-cell="r"]::before,
+  [data-pixel-shape="bar-fill"] > [data-slot="pixel-frame"] > [data-pixel-cell="r"]::after {
+    mask-image: url("../art/cozy-pixel/frames/bar-fill/r.png");
+  }
+  /* The pixel meter bar: a framed track one bar tall, and inside it a fill inset by half the height left over, at the
+   * value's share of the inner width. The fill is the primary role, or the destructive one under the danger floor. */
+  [data-slot="meter-track"][data-pixel-shape="bar-frame"] {
+    block-size: calc(var(--pf-ch) * var(--pixel-unit, var(--size-pixel-unit)));
+  }
+  [data-slot="meter-track"] > [data-pixel-shape="bar-fill"] {
+    --pixel-ground: var(--color-primary);
+    --pixel-ink: color-mix(in oklch, var(--pixel-ground) 55%, var(--color-background));
+    --orb-bar-inset: calc(var(--pixel-bar-inset) * var(--pixel-unit, var(--size-pixel-unit)));
+    position: absolute;
+    inset-block-start: var(--orb-bar-inset);
+    inset-inline-start: var(--orb-bar-inset);
+    inline-size: calc((100% - 2 * var(--orb-bar-inset)) * var(--orb-meter-fraction, 0));
+    block-size: calc(var(--pf-ch) * var(--pixel-unit, var(--size-pixel-unit)));
+  }
+  [data-slot="meter-track"] > [data-pixel-shape="bar-fill"][data-pixel-danger] {
+    --pixel-ground: var(--color-destructive);
+  }
+  /* The round pixel portrait: the box is the frame's 44 art pixels, the picture sits in its 34-pixel ring, and the frame
+   * paints over the picture's edge in the theme's card ground and tone ink. */
+  [data-slot="avatar-root"][data-pixel-portrait] {
+    --pixel-ground: var(--color-card);
+    --pixel-ink: var(--color-tone-solid, var(--color-foreground));
+    inline-size: calc(44 * var(--pixel-unit, var(--size-pixel-unit)));
+    block-size: calc(44 * var(--pixel-unit, var(--size-pixel-unit)));
+    padding: calc(5 * var(--pixel-unit, var(--size-pixel-unit)));
+  }
+  [data-slot="avatar-root"][data-pixel-portrait] > [data-slot="avatar-fallback"] {
+    inset: calc(5 * var(--pixel-unit, var(--size-pixel-unit)));
+  }
+  [data-slot="avatar-root"][data-pixel-portrait]::before,
+  [data-slot="avatar-root"][data-pixel-portrait]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    mask-image: url("../art/cozy-pixel/shapes/portrait-round.png");
+    mask-size: 100% 100%;
+    image-rendering: pixelated;
+    pointer-events: none;
+  }
+  [data-slot="avatar-root"][data-pixel-portrait]::before {
+    background-color: var(--pixel-ground);
+    mask-mode: alpha;
+  }
+  [data-slot="avatar-root"][data-pixel-portrait]::after {
+    background-color: var(--pixel-ink);
+    mask-mode: luminance;
+  }
+
+  /* The pixel scene: a stage of fixed art-pixel size inside the `soft` frame, drawn in depth layers of boxed slots.
+   * One art pixel is the largest whole CSS pixel that fits the scene's width with its frame, so art scales by whole steps
+   * at every width and never blurs; the frame computes it once (`--orb-scene-unit`, a registered length, so it resolves
+   * against the scene's container there) and hands it down as `--pixel-unit`, which every Sprite and frame inside reads.
+   * A layer's depth fixes its stacking. A slot stands at its box and clips what overflows it. A surface slot paints a
+   * mask in two theme roles: its coverage in the ground role and its figure in the ink role, so every palette, custom
+   * theme and scheme recolors the room. */
+  [data-slot="pixel-scene"] {
+    container-type: inline-size;
+  }
+  [data-slot="pixel-scene-frame"] {
+    --orb-scene-unit: max(
+      var(--dimension-device-pixel),
+      round(down, 100cqi / (var(--orb-scene-w, 0) + var(--pf-l) + var(--pf-r)), var(--dimension-device-pixel))
+    );
+    --pixel-unit: var(--orb-scene-unit);
+    inline-size: fit-content;
+    margin-inline: auto;
+    padding: calc(var(--pf-t) * var(--pixel-unit)) calc(var(--pf-r) * var(--pixel-unit)) calc(var(--pf-b) * var(--pixel-unit))
+      calc(var(--pf-l) * var(--pixel-unit));
+  }
+  [data-slot="pixel-scene-window"] {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    inline-size: calc(var(--orb-scene-w, 0) * var(--pixel-unit));
+    block-size: calc(var(--orb-scene-h, 0) * var(--pixel-unit));
+    background-color: var(--color-background);
+  }
+  /* A layer's origin is the stage's, shifted so the scene's view box lands at the window's corner. Each layer is its own
+   * stacking context and the scene renders them in depth order, so a later layer paints over every earlier one. */
+  [data-slot="pixel-scene-layer"] {
+    position: absolute;
+    isolation: isolate;
+    inset-inline-start: calc(var(--orb-view-x, 0) * -1 * var(--pixel-unit));
+    inset-block-start: calc(var(--orb-view-y, 0) * -1 * var(--pixel-unit));
+  }
+  [data-slot="pixel-scene-slot"] {
+    position: absolute;
+    inset-inline-start: calc(var(--orb-slot-x, 0) * var(--pixel-unit));
+    inset-block-start: calc(var(--orb-slot-y, 0) * var(--pixel-unit));
+    inline-size: calc(var(--orb-slot-w, 0) * var(--pixel-unit));
+    block-size: calc(var(--orb-slot-h, 0) * var(--pixel-unit));
+    overflow: clip;
+    justify-content: center;
+  }
+  [data-slot="pixel-scene-slot"][data-rest="top"] {
+    align-items: flex-start;
+  }
+  /* A gliding slot walks to its new place at a steady pace; the reduced-motion floor removes the transition. */
+  [data-slot="pixel-scene-slot"][data-glide] {
+    transition: inset-inline-start var(--motion-glide) linear;
+  }
+  [data-slot="pixel-scene-slot"] > * {
+    translate: calc(var(--orb-slot-shift-x, 0) * var(--pixel-unit)) 0;
+  }
+  [data-slot="pixel-scene-slot"][data-align="start"] {
+    justify-content: flex-start;
+  }
+  [data-slot="pixel-scene-slot"][data-align="end"] {
+    justify-content: flex-end;
+  }
+
+  /* Surfaces. Each role is a derived token. A faint figure is a quiet tint step off its ground, as a wallpaper's is: any
+   * louder and a check or gingham wall reads as a transparency grid. Increased contrast quiets it further, since the
+   * figure is decoration and only competes with what stands in front of it. The tone roles read the surrounding tone
+   * scope; outside one they take the neutral tone's own values (foreground for the solid, muted for the tint). */
+  [data-slot="pixel-scene-slot"][data-shape] {
+    --orb-scene-ink-share: 8%;
+    isolation: isolate;
+    background-color: var(--orb-scene-ground);
+  }
+  [data-slot="pixel-scene-slot"][data-weight="strong"] {
+    --orb-scene-ink-share: 100%;
+  }
+  :root[data-appearance-increased-contrast="on"] [data-slot="pixel-scene-slot"][data-weight="faint"] {
+    --orb-scene-ink-share: 4%;
+  }
+  @variant contrast-more {
+    :root:not([data-appearance-increased-contrast="off"]) [data-slot="pixel-scene-slot"][data-weight="faint"] {
+      --orb-scene-ink-share: 4%;
+    }
+  }
+  [data-slot="pixel-scene-slot"][data-ground="page"] {
+    --orb-scene-ground: var(--color-background);
+  }
+  [data-slot="pixel-scene-slot"][data-ground="card"] {
+    --orb-scene-ground: var(--color-card);
+  }
+  [data-slot="pixel-scene-slot"][data-ground="muted"] {
+    --orb-scene-ground: var(--color-muted);
+  }
+  [data-slot="pixel-scene-slot"][data-ground="secondary"] {
+    --orb-scene-ground: var(--color-secondary);
+  }
+  [data-slot="pixel-scene-slot"][data-ground="accent"] {
+    --orb-scene-ground: var(--color-accent);
+  }
+  [data-slot="pixel-scene-slot"][data-ground="primary"] {
+    --orb-scene-ground: var(--color-primary);
+  }
+  [data-slot="pixel-scene-slot"][data-ground="tone"] {
+    --orb-scene-ground: var(--color-tone-solid, var(--color-foreground));
+  }
+  [data-slot="pixel-scene-slot"][data-ground="tone-tint"] {
+    --orb-scene-ground: var(--color-tone-tint, var(--color-muted));
+  }
+  [data-slot="pixel-scene-slot"][data-ground="ink"] {
+    --orb-scene-ground: var(--color-muted-foreground);
+  }
+  [data-slot="pixel-scene-slot"][data-ink="page"] {
+    --orb-scene-ink: var(--color-background);
+  }
+  [data-slot="pixel-scene-slot"][data-ink="card"] {
+    --orb-scene-ink: var(--color-card);
+  }
+  [data-slot="pixel-scene-slot"][data-ink="muted"] {
+    --orb-scene-ink: var(--color-muted);
+  }
+  [data-slot="pixel-scene-slot"][data-ink="secondary"] {
+    --orb-scene-ink: var(--color-secondary);
+  }
+  [data-slot="pixel-scene-slot"][data-ink="accent"] {
+    --orb-scene-ink: var(--color-accent);
+  }
+  [data-slot="pixel-scene-slot"][data-ink="primary"] {
+    --orb-scene-ink: var(--color-primary);
+  }
+  [data-slot="pixel-scene-slot"][data-ink="tone"] {
+    --orb-scene-ink: var(--color-tone-solid, var(--color-foreground));
+  }
+  [data-slot="pixel-scene-slot"][data-ink="tone-tint"] {
+    --orb-scene-ink: var(--color-tone-tint, var(--color-muted));
+  }
+  [data-slot="pixel-scene-slot"][data-ink="ink"] {
+    --orb-scene-ink: var(--color-muted-foreground);
+  }
+  [data-slot="pixel-scene-slot"][data-shape]:not([data-shape="solid"], [data-shape="sky"])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-color: color-mix(in oklch, var(--orb-scene-ink) var(--orb-scene-ink-share), var(--orb-scene-ground));
+    mask-size: calc(32 * var(--pixel-unit)) calc(32 * var(--pixel-unit));
+    mask-repeat: repeat;
+    mask-mode: luminance;
+    image-rendering: pixelated;
+    pointer-events: none;
+  }
+  [data-slot="pixel-scene-slot"][data-shape="gingham"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-gingham.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="polka"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-polka.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="stripes"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-stripes.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="check"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-check.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="leaves"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-leaves.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="flowers"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-flowers.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="paws"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-paws.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="waves"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-waves.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="quilt"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-quilt.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="stars"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-stars.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="stitch"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/divider-stitch.png");
+    mask-size: calc(48 * var(--pixel-unit)) 100%;
+    mask-repeat: repeat-x;
+  }
+  /* A window of sky: the sky tokens for the scheme mixed toward the page ground, so a theme's ground carries into it, with
+   * clouds by day and stars by night, each a cut mask tinted from the same tokens. Its ground and ink roles go unused. */
+  [data-slot="pixel-scene-slot"][data-shape="sky"] {
+    background-image: linear-gradient(
+      to bottom,
+      color-mix(in oklch, light-dark(var(--color-sky-day), var(--color-sky-night)) 70%, var(--color-background)),
+      color-mix(in oklch, light-dark(var(--color-sky-day-horizon), var(--color-sky-night-horizon)) 70%, var(--color-background))
+    );
+  }
+  [data-slot="pixel-scene-slot"][data-shape="sky"]::before,
+  [data-slot="pixel-scene-slot"][data-shape="sky"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    mask-size: calc(32 * var(--pixel-unit)) calc(32 * var(--pixel-unit));
+    mask-repeat: repeat;
+    mask-mode: luminance;
+    image-rendering: pixelated;
+    pointer-events: none;
+  }
+  [data-slot="pixel-scene-slot"][data-shape="sky"]::before {
+    background-color: light-dark(color-mix(in oklch, var(--color-sky-cloud) 80%, transparent), transparent);
+    mask-image: url("../art/cozy-pixel/shapes/pattern-clouds.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="sky"]::after {
+    background-color: light-dark(transparent, color-mix(in oklch, var(--color-sky-star) 45%, transparent));
+    mask-image: url("../art/cozy-pixel/shapes/pattern-stars.png");
+  }
+}
+
+/* A pixel-art sprite drawn at whole art pixels: its cell width (written inline by `Sprite`) times one pixel unit times its zoom. */
+@utility orb-sprite-pixel {
+  inline-size: calc(var(--orb-sprite-cell, 0) * var(--pixel-unit, var(--size-pixel-unit)) * var(--orb-sprite-zoom, 1));
+  image-rendering: pixelated;
+}
+@utility orb-sprite-zoom-2 {
+  --orb-sprite-zoom: 2;
+}
+@utility orb-sprite-zoom-3 {
+  --orb-sprite-zoom: 3;
+}
+
+/* One art pixel of a pixel scene, resolved as a length where the scene's frame declares it (see the scene above). */
+@property --orb-scene-unit {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 3px;
 }

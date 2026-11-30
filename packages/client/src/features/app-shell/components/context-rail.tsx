@@ -247,6 +247,7 @@ export function ContextHeaderTabs({
           activateOnFocus={false}
           aria-label={ariaLabel}
           track="strip"
+          fade={false}
           className="shell-context-tab-strip shell-overflow-track min-inline-0"
           fill={true}
           rule="none"

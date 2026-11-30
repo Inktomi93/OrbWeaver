@@ -1,5 +1,24 @@
 // domain/buddy — FRONT DOOR: the only legal external import. The buddy's principal is a D60 agent `users` row its
-// user owns; the workspace, builds and approvals the buddy plan names are not built yet.
+// user owns; its sessions live in the buddy database (D363, D365).
 
-export type { BuddyService } from "./contract/service.ts";
+export { BUDDY_SNAPSHOT_AUTHORS } from "#primitives/serde/buddy";
+export type {
+  BuddyApplied,
+  BuddyApproval,
+  BuddyDraftsReview,
+  BuddyListedSession,
+  BuddyProposalViews,
+  BuddyUpstreamMerge,
+  BuddyViewRefusal,
+} from "./contract/fork.ts";
+export { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_FORK_SOURCE_KINDS, BUDDY_MERGE_FROM } from "./contract/fork.ts";
+export type { BuddyHistoryEntry, BuddyHistoryPage, BuddySnapshotFileDiff } from "./contract/history.ts";
+export type { BuddyContextView, BuddyTranscriptEntry } from "./contract/loop.ts";
+export { BUDDY_HOST_COMMANDS } from "./contract/loop.ts";
+export type { BuddyBudgetView, BuddySessionFile } from "./contract/pane.ts";
+export type { BuddyPortabilityService } from "./contract/portability.ts";
+export type { BuddyExpertOps, BuddyProposalOps, BuddyService } from "./contract/service.ts";
+export { BUDDY_ACTIVITIES } from "./contract/service.ts";
+export type { BuddySession } from "./contract/workspace.ts";
 export { createBuddyService } from "./service.ts";
+export { createBuddyBackup } from "./verbs/portability.ts";

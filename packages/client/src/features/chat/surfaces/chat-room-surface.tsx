@@ -13,7 +13,7 @@
 
 import type { ChatId } from "@orb/kit/ids";
 import type { MessageRole } from "@orb/kit/message-role";
-import { Row, Stack, Surface } from "@orb/ui/layout";
+import { RoomPane, RoomPaneBody, RoomPaneThread, Row, Stack, Surface } from "@orb/ui/layout";
 import { Heading } from "@orb/ui/text";
 import { ThemeScope } from "@orb/ui/theme-scope";
 import { useQuery } from "@tanstack/react-query";
@@ -133,14 +133,7 @@ export function ChatRoomSurface({ handle, busDeps, surfaceContributors, toolRend
   // With the plugin column out of the row, its edge control sits over the transcript's top corner: the thread keeps
   // that corner clear; shell.css's flank distance reads the same clearance.
   const thread = (
-    <Stack
-      minWidth="shrinks"
-      minHeight="roomThread"
-      paddingInlineEnd={flank.occupiesRow ? undefined : "clearance"}
-      grow={true}
-      data-slot="chat-room-thread"
-      ref={threadRef}
-    >
+    <RoomPaneThread ownSlot="chat-room-thread" clearance={!flank.occupiesRow} ref={threadRef}>
       <MessageThreadAnchor>
         {/* P5 CYOA (§5.3): the thread's choice buttons send through the room's own send capability —
             a separate useSendMessage instance from the composer's, so a pick never clears the draft. */}
@@ -156,7 +149,7 @@ export function ChatRoomSurface({ handle, busDeps, surfaceContributors, toolRend
           />
         </ChoiceSendProvider>
       </MessageThreadAnchor>
-    </Stack>
+    </RoomPaneThread>
   );
 
   return (
@@ -166,29 +159,14 @@ export function ChatRoomSurface({ handle, busDeps, surfaceContributors, toolRend
           reading surface, and a second declaration would be the same-tier nesting the spec calls RED.
           `<Surface>` is display:contents, so nothing in this pane's height chain moves. */}
       <Surface tier="instrument">
-        <Stack
+        {/* A carried theme that picks a BASE SURFACE paints it (#204 derive law: a surface cannot exist outside the palette —
+            without this the carried scope re-derived every ink against a base the reader never saw). Gated to the carried case
+            and to the no-wallpaper arm (over art the wallpaper IS the page and the reading plates carry the text). */}
+        <RoomPane
           aria-labelledby={headingId}
-          // A carried theme that picks a BASE SURFACE paints it (#204 derive law: a surface cannot exist
-          // outside the palette — without this the carried scope re-derived every ink against a base the
-          // reader never saw, dark carried inks over the app's dark page). Gated to the carried case (the
-          // viewer's own theme already paints `.shell-grid`, and elevation=ramp deliberately re-fills
-          // `.shell-main` with card — this must not override that) and to the no-wallpaper arm (over art
-          // the wallpaper IS the page and the reading plates carry the text).
-          // A phone keeps the transcript and composer near the screen edge (owner ruling, as Moonlit Echoes pads its
-          // chat 8px): the room steps its side inset down to `tight`; the transcript and the composer add the avatar reach.
-          className="overscroll-y-none"
-          paddingBlockEnd="block"
-          height="fill"
-          scroll="y"
-          paddingInline="block"
-          paddingInlineNarrow="tight"
-          focusTarget={true}
           ground={roomTheme?.background === undefined ? undefined : "backgroundUnlessArt"}
-          gap="field"
           ref={surfaceRef}
-          data-slot="chat-room-surface"
-          role="group"
-          tabIndex={-1}
+          ownSlot="chat-room-surface"
         >
           {/* The painted identity is a rename action and yields to separate narrow chrome; the room owns a stable heading. */}
           <Heading level={2} id={headingId} className="sr-only">
@@ -198,7 +176,7 @@ export function ChatRoomSurface({ handle, busDeps, surfaceContributors, toolRend
           {read.kind === "ready" ? <ChatCharacterBar chatId={chatId} /> : null}
           {/* Everything below the room's chrome, so the short room rule (styles/globals.css) can split it between reading
               and writing. */}
-          <Stack minHeight="shrinks" grow={true} gap="field" data-slot="chat-room-body">
+          <RoomPaneBody ownSlot="chat-room-body">
             {bodyDrawn ? (
               <>
                 {/* THE FLANK ROW IS UNCONDITIONAL, AND THAT IS THE #680 FIX — the fork it replaces was the P0.
@@ -298,8 +276,8 @@ export function ChatRoomSurface({ handle, busDeps, surfaceContributors, toolRend
             ) : (
               <RoomTranscriptSkeleton />
             )}
-          </Stack>
-        </Stack>
+          </RoomPaneBody>
+        </RoomPane>
       </Surface>
     </ThemeScope>
   );

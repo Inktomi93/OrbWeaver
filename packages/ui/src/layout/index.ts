@@ -15,6 +15,7 @@ export { Grid } from "./grid.tsx";
 export { InlineList } from "./inline-list.tsx";
 export { Layer } from "./layer.tsx";
 
+export { RoomPane, RoomPaneBody, RoomPaneThread } from "./room-pane.tsx";
 export { Row } from "./row.tsx";
 
 export { Section } from "./section.tsx";

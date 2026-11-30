@@ -6,9 +6,13 @@ import { FOCUS_RING_INSET, MAX_HEIGHT, tv } from "#lib";
 // a solo `text-*` tint on the plain card background is the established pattern (field's `error`
 // slot), no bg/foreground pairing needed for body text (that pairing rule is for filled SURFACES:
 // diff segments, badges).
+//
+// A line that names its speaker takes the `spoken` arm: time, speaker and text sit in columns, and in a narrow log
+// (the root is the `log-viewer` container) the time leaves and the speaker stacks over its text, as a phone console
+// reads. A line with no speaker keeps the plain row, so every log without speakers renders as it always did.
 export const logViewerVariants = tv({
   slots: {
-    root: "flex flex-col overflow-hidden rounded-control border border-border bg-card font-mono text-code leading-label-relaxed tone-host-card",
+    root: "@container/log-viewer flex flex-col overflow-hidden font-mono text-code leading-label-relaxed tone-host-card",
     toolbar: "flex shrink-0 items-center justify-end gap-field border-be border-border p-field",
     // The manual-copy field fills the body's place and never outgrows the root's own height.
     // `w-auto` over the field box's `w-full`, so the margin stays inside the root instead of adding to it.
@@ -21,6 +25,10 @@ export const logViewerVariants = tv({
     // `min-w-0` lets the flex item shrink below its longest word so `break-words` can split an over-long token
     // while ordinary words wrap whole.
     text: "min-inline-0",
+    at: "shrink-0 @max-cq-28/log-viewer:hidden",
+    speaker: "shrink-0 truncate font-medium inline-(--size-log-speaker) @max-cq-28/log-viewer:inline-auto",
+    // The fold control sits on its own line under the folded output, at the text's inline start.
+    fold: "flex pbs-tight",
   },
   variants: {
     level: {
@@ -28,11 +36,21 @@ export const logViewerVariants = tv({
       warn: { line: "text-warning" },
       error: { line: "text-destructive" },
     },
+    spoken: {
+      true: { line: "@max-cq-28/log-viewer:flex-col @max-cq-28/log-viewer:gap-0", text: "flex-1" },
+      false: {},
+    },
   },
+  defaultVariants: { spoken: false },
 });
 
 export const logViewerBoxVariants = tv({
   variants: {
     maxHeight: MAX_HEIGHT,
+    // `none` is a log that sits inside a framed panel: the panel is its one frame, and a second box would nest one.
+    frame: { box: "rounded-control border border-border bg-card", none: "" },
+    // A log that fills its column: it takes the height the column leaves and scrolls inside it, never the page.
+    fill: { true: "flex-1 min-block-0", false: "" },
   },
+  defaultVariants: { frame: "box" },
 });

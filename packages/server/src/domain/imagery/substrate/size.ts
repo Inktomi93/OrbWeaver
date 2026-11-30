@@ -7,12 +7,20 @@
 // consumer yet (the born-compliant substrate posture, mirroring the INERT I0 contract widening).
 
 import type { PromptTemplateMode, SizePresetName } from "@orb/contracts/imagery";
+import { SIZE_PRESET_DIMENSIONS, sizePresetsOffered, sizePresetTier } from "@orb/contracts/imagery";
+import type { GenerationCapability } from "@orb/contracts/inference";
+import { ImageSizeUnsupportedError } from "../contract/errors.ts";
 
-export const SIZE_PRESETS = {
-  square: { width: 1024, height: 1024 },
-  portrait: { width: 1024, height: 1536 },
-  landscape: { width: 1536, height: 1024 },
-} as const satisfies Record<SizePresetName, { readonly width: number; readonly height: number }>;
+export const SIZE_PRESETS = SIZE_PRESET_DIMENSIONS;
+
+/** Refuse a preset the resolved model does not offer, before any provider call: a larger tier is sent only to a model
+ *  whose `imageSizes` lists it, never snapped to a smaller one in silence. */
+export function assertSizeOffered(preset: SizePresetName | undefined, resolution: { readonly model: string; readonly capability: GenerationCapability }): void {
+  if (preset === undefined || sizePresetsOffered(resolution.capability.imageSizes).includes(preset)) {
+    return;
+  }
+  throw new ImageSizeUnsupportedError(`imagery: model "${resolution.model}" does not offer the ${sizePresetTier(preset) ?? preset} size "${preset}"`);
+}
 
 /** face/character → portrait; background/scenario → landscape; free → square. The mapped-Record dispatch
  *  (§5.5): a new tuple member fails `tsc` here until it declares its default. */

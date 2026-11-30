@@ -31,6 +31,11 @@ const STRUCTURED_LANES = [
   "refine-analyze",
   "refine-schema-forge",
   "refine-schema-test",
+  "buddy-memory",
+  "buddy-soul",
+  "buddy-hatch-lock",
+  "buddy-reaction",
+  "buddy-compaction",
 ] as const;
 type StructuredLane = (typeof STRUCTURED_LANES)[number];
 

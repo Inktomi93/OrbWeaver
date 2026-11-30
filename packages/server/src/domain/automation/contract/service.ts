@@ -7,6 +7,7 @@
 import type {
   AutomationCelPlanes,
   AutomationRuleTools,
+  CheckRuleCondition,
   CreateRuleFromPresetOp,
   DeleteRuleOp,
   EmitAutomationEvent,
@@ -46,9 +47,11 @@ import type {
   SuggestionStore,
 } from "./ops.ts";
 import type {
+  CheckRuleParams,
   ConfirmSuggestionParams,
   CreateRuleParams,
   DeleteGlobalVariableParams,
+  DisableBuddyRulesParams,
   DismissSuggestionParams,
   GetGlobalVariableParams,
   GetOwnerBudgetsParams,
@@ -166,6 +169,8 @@ export interface AutomationService {
   /** Enable/disable a rule (host-only) — the watcher's chat-Set is maintained off this. Turning a disabled
    *  rule on resets `consecutive_errors`, so a re-enabled rule gets the full auto-disable ceiling again. */
   readonly setRuleEnabled: SetRuleEnabledOp;
+  /** Turn off every enabled rule the caller's buddy made, answering how many it turned off (D364). */
+  readonly disableBuddyRules: (params: DisableBuddyRulesParams) => Promise<number>;
   /** RULED F4's per-rule opt-out (host-only; spec row B4) — flip whether a RATE REFUSAL of this rule still
    *  offers the host the "run it now?" invitation. Touches ONE column: the rule's authored shape, its
    *  enablement and its mint provenance are all untouched. */
@@ -194,6 +199,11 @@ export interface AutomationService {
   /** Dry-run a rule (host-only): evaluate the predicate + render every arm's templates, executing NOTHING
    *  (no op, no budget debit); logs an `outcome:"test_run"` fire row. */
   readonly testRule: (params: TestRuleParams) => Promise<TestRunResult>;
+  /** Why a rule with this condition and scope would be refused at mint, or `null` when its condition passes. Reads nothing. */
+  readonly checkCondition: CheckRuleCondition;
+  /** Why `createRule` would refuse this rule for the caller, its scope's host gate included, or `null` when it would
+   *  mint it. Writes nothing. */
+  readonly checkRule: (params: CheckRuleParams) => Promise<string | null>;
 
   /** R7 — run ONE rule NOW (host-only): a fresh dispatch at cascade depth 0, the same gates a bus-driven
    *  fire runs EXCEPT the engine's fire-RATE cap (see the verb's header — the F4 invitation exists because

@@ -36,6 +36,23 @@ export {
 } from "./appearance-boot-hint.ts";
 export { assembleChrome } from "./assemble-chrome.ts";
 export type { AuthedComposition } from "./authed-composition.ts";
+export type { DenSessionView, DenSubject } from "./buddy-session-selection-store.ts";
+export {
+  consumeDenReview,
+  denSectionSelection,
+  isDenSessionView,
+  openBuddySession,
+  openDenChat,
+  openDenHatch,
+  revealDenList,
+  reviewBuddySession,
+  selectBuddySession,
+  selectDenSubjectFromList,
+  showDenSessionView,
+  useDenReviewPending,
+  useDenSessionView,
+  useDenSubject,
+} from "./buddy-session-selection-store.ts";
 export { closeCharacterGallery, openCharacterGallery, useCharacterGalleryTarget } from "./character-gallery-store.ts";
 export {
   clearCharacterFilters,
@@ -231,6 +248,11 @@ export {
   useDatabankSearchQuery,
 } from "./databank-filter-store.ts";
 export { clearDocumentSelection, databankSectionSelection, selectDocumentFromList, useSelectedDocumentId } from "./databank-selection-store.ts";
+export type { DenCareKind } from "./den-companion-store.ts";
+export { setDenGreeting, startDenCare, stepDenCare, useDenCareMotion, useDenGreeting, useDenServedFood } from "./den-companion-store.ts";
+export type { HatchRevealPhase } from "./den-hatch-reveal-store.ts";
+export { beginHatch, hatchArrived, hatchPlayed, hatchRefused, useHatchArrivalPending, useHatchRevealPhase } from "./den-hatch-reveal-store.ts";
+export { setDenSearchQuery, useDenSearchQuery } from "./den-search-store.ts";
 export { rememberMultiHumanCapable, useMultiHumanCapableHint } from "./deployment-boot-hint.ts";
 export { publishDrillBack, useDrillBack } from "./drill-back-store.ts";
 // D166: room configuration belongs to committed server verbs, not a second local draft model.
@@ -321,7 +343,7 @@ export { clearPluginCommandArgs, openPluginCommandArgs, usePluginCommandArgsSubj
 export { clearPluginDialog, openPluginDialog, usePluginDialogSubject } from "./plugin-dialog-store.ts";
 export type { PluginPageKey } from "./plugin-page-selection-store.ts";
 export { pluginPageKey, pluginPageSectionSelection, selectPluginPageFromList, usePluginPageKey } from "./plugin-page-selection-store.ts";
-export { installedPluginControlId, openInstalledPlugin } from "./plugin-settings-navigation.ts";
+export { installedPluginControlId, openBuddyProposals, openInstalledPlugin } from "./plugin-settings-navigation.ts";
 export { setPresetEditorView, setPresetReadoutTarget, usePresetEditorView, usePresetReadoutTarget } from "./preset-editor-view-store.ts";
 export type { PresetKnobTarget } from "./preset-knob-request-store.ts";
 export { clearPresetKnobRequest, requestPresetKnob, useRequestedPresetKnob } from "./preset-knob-request-store.ts";
@@ -399,6 +421,8 @@ export {
 } from "./section-list-projection.ts";
 export type {
   MobileCuration,
+  RailMark,
+  RailStatus,
   SectionDefinition,
   SectionSelection,
 } from "./section-registry.ts";

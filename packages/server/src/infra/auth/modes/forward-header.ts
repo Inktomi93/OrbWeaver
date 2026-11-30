@@ -3,6 +3,11 @@
 // fail-closed on an explicit FORWARD_AUTH_TRUSTED_PROXIES allowlist matched against the TCP peer IP (not
 // the spoofable X-Forwarded-For/X-Real-IP) — else any client reaching the socket could forge identity. A
 // present-but-invalid JWT never falls through to the unsigned path, and no refused identity reaches the owner fallback.
+//
+// SECURITY (D339): a box whose operator set a key source signs in by token only. There, an unsigned identity is refused
+// whatever the peer, because the trusted-proxy list also serves the forwarded client-address reads, and a proxy route
+// that skips forward-auth passes a client's own identity headers through. Accepting one would store a proxy-asserted
+// uid on a box whose every subject is recorded as the token issuer's.
 
 import type { ResolvedIdentity } from "@orb/contracts/identity";
 import { externalIdSchema, handleSchema } from "@orb/contracts/identity";
@@ -40,7 +45,8 @@ type UnsignedRead = ResolvedIdentity | IdentityRefused | null;
 function identityFrom(rawHandle: string, rawUid: string | null, groups: string[], email: string | null): ResolvedIdentity | IdentityRefused {
   const handle = handleSchema.safeParse(rawHandle).data;
   const externalId = rawUid === null ? null : externalIdSchema.safeParse(rawUid).data;
-  return handle === undefined || externalId === undefined ? REFUSED : { externalId, handle, groups, email };
+  // A proxy-asserted uid was verified by no identity provider, so it carries no issuer.
+  return handle === undefined || externalId === undefined ? REFUSED : { externalId, externalIssuer: null, handle, groups, email };
 }
 
 // Order, by header presence: custom override, then authentik, then Authelia, then generic X-Forwarded-User. Returns
@@ -141,7 +147,9 @@ async function resolveSignedJwt(jwt: string, config: AuthConfig, deps: ResolveDe
     return REFUSED;
   }
   return {
-    externalId: claims.externalId !== null ? claims.externalId : null,
+    externalId: claims.externalId,
+    // The verifier pinned the token to this issuer, so it is the provider that issued the subject.
+    externalIssuer: claims.externalId === null ? null : config.jwtIssuer,
     handle: claims.handle,
     groups: claims.groups,
     email: claims.email,
@@ -236,5 +244,28 @@ export function resolveForwardHeader(headers: Headers, config: AuthConfig, deps:
   if (jwt !== null) {
     return resolveSignedJwt(jwt, config, deps);
   }
+  if (signsInByTokenOnly(config, deps)) {
+    return Promise.resolve(refuseUnsignedWithKeySource(headers, config, deps));
+  }
   return Promise.resolve(resolveUnsignedHeader(headers, config, deps));
+}
+
+// The signed path is open: verification is on and the operator named a key source (`deps.verifyForwardJwt` exists
+// only then). `subjectIssuerOf` in `../config.ts` reads the same two facts from the env record.
+function signsInByTokenOnly(config: AuthConfig, deps: ResolveDeps): boolean {
+  return config.verifyForwardJwt && deps.verifyForwardJwt !== undefined;
+}
+
+// An identity presented without the token is refused; a request that presents none stays absent.
+function refuseUnsignedWithKeySource(headers: Headers, config: AuthConfig, deps: ResolveDeps): IdentityRefused | null {
+  if (readUnsignedIdentity(headers, config) === null) {
+    return null;
+  }
+  securityEvent(
+    "forwarded_unsigned_with_key_source",
+    { peerIp: deps.peerIp ?? null },
+    "security: an unsigned forwarded identity reached a box whose FORWARD_AUTH_JWKS is set — rejecting (with a key source set, every forwarded identity must carry the proxy's signed JWT; set FORWARD_AUTH_VERIFY_JWT=false to use the trusted-proxy header path instead)",
+    deps.log,
+  );
+  return REFUSED;
 }

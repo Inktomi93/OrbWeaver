@@ -186,8 +186,9 @@ Sessions:
                           host and port join the stage's private-endpoint allowlist when that refuses it.
                           NAME is a repository env key (OPENROUTER_API_KEY, OPENROUTER_PROBE_KEY,
                           ANTHROPIC_API_KEY, ANTHROPIC_PROBE_KEY), read from the environment or the main
-                          checkout's .env and stored as the owner's credential for Sonnet 5. Pass the
-                          name, never the key; no output names its value. Implies --isolated.
+                          checkout's .env and stored as the owner's credential for Sonnet 5. GEMINI_PROBE_KEY
+                          binds the owner's image role to gemini-3-pro-image instead, and leaves chat alone.
+                          Pass the name, never the key; no output names its value. Implies --isolated.
   --isolated | --dirty    warm isolated stage from HEAD or working tree
   --ref <sha|branch|tag>  pin the isolated stage to a commit instead of HEAD (survives a merge train)
   --fresh                 force a full re-stage even when the stage is warm (implies --isolated)

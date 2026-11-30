@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
 import type { OverflowMenuForm } from "../lib/overflow-menu-form.ts";
 import type { ModalSlotId } from "./modal-slot-ids.ts";
 import type { SectionId } from "./section-ids.ts";
-import type { MobileCuration, RailZone, SectionGroup } from "./section-registry.ts";
+import type { MobileCuration, RailZone, SectionDefinition, SectionGroup } from "./section-registry.ts";
 import { RAIL_ZONES, SECTION_GROUPS } from "./section-registry.ts";
 
 // The rail's own zones DERIVE from `RAIL_ZONES` (its one home, beside `RailEntry.zone` in
@@ -88,6 +88,9 @@ interface ChromeEntryAxes {
    *  (contentBySection precedent), so hooks-over-a-stable-list is legal. `false` ⇒ render NOTHING (no
    *  gap) — preserves the notification bell's no-flash-then-yank rule. Omitted ⇒ always visible. */
   readonly useVisible?: () => boolean;
+  /** A section's live state (`RailEntry.useStatus`), called unconditionally per entry like `useVisible`. Only a
+   *  section entry carries one. */
+  readonly useStatus?: SectionDefinition["rail"]["useStatus"];
   /** How many items this entry has WAITING for the user, from the entry's own one source — the same signal
    *  the desktop affordance already shows (`notificationsChrome` returns `useInbox().waitingCount`, the
    *  union of unread and still-undecided, which is the predicate behind the bell's own dot; react-query

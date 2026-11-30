@@ -1,10 +1,10 @@
 import type { StatementToken } from "@orb/db/wiring";
 import { statementToken } from "@orb/db/wiring-owner";
-import type { ExternalId, SessionId, SessionToken, UserId } from "@orb/kit/ids";
+import type { SessionId, SessionToken, UserId } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import type { Sealed } from "#infra/crypto";
 import { SealedOpenError } from "#infra/crypto";
-import type { RevokedSession, RevokedSessionsSummary } from "../contract/results.ts";
+import type { RevokedSession, RevokedSessionsSummary, SsoSubject } from "../contract/results.ts";
 import type { SessionsContext, SessionsService } from "../contract/service.ts";
 import {
   revokeAllForExternalId,
@@ -99,10 +99,13 @@ export function createRevoke(
 
   // A5 — OIDC back-channel logout: revoke every live session for the user(s) bound to the IdP subject. No
   // audit actor row — the actor is the IdP, not a user — so this logs rather than `logAudit`s.
-  async function revokeByExternalId(externalId: ExternalId): Promise<RevokedSessionsSummary> {
-    const revoked = await revokeAllForExternalId(ctx.db, externalId, ctx.now());
+  async function revokeByExternalId(subject: SsoSubject): Promise<RevokedSessionsSummary> {
+    const revoked = await revokeAllForExternalId(ctx.db, subject, ctx.now());
     if (revoked.length > 0) {
-      getLog(ctx.logger).info({ externalId, count: revoked.length }, "session: revoked all for external subject (OIDC back-channel logout)");
+      getLog(ctx.logger).info(
+        { externalId: subject.externalId, count: revoked.length },
+        "session: revoked all for external subject (OIDC back-channel logout)",
+      );
     }
     // The distinct owners, so the route can evict their live sockets (W7a). Per-USER here, not per-session:
     // an IdP-initiated logout is a statement about the HUMAN, and a subject can be bound to more than one row.

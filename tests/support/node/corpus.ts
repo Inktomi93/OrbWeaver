@@ -868,7 +868,7 @@ async function captureCapsule(options: CorpusCapsuleOptions & CorpusCapsuleProdu
   );
   const { createRpgFlightWire, createRpgFlightTimers } = await import("./corpus-rpg-flight-wire.ts");
   const { seedRecallCorpusRows } = await import("./factories/rows/recall.ts");
-  const { seedCorpusActors } = await import("./corpus-actors.ts");
+  const { seedCorpusActors, silenceCorpusHatchPrompt } = await import("./corpus-actors.ts");
   const { captureCookieAuth, seedCorpusAutomation, seedCorpusLibraries, seedSyntheticCorpus } = await import("./corpus-seed.ts");
   const { seedCorpusAccount } = await import("./corpus-auth.ts");
   const { captureCorpusFirstBoot } = await import("./corpus-first-boot.ts");
@@ -948,6 +948,8 @@ async function captureCapsule(options: CorpusCapsuleOptions & CorpusCapsuleProdu
     section: "seeds",
     patch: { currentPersonaId: libraries.persona.id, defaultPersonaId: libraries.persona.id },
   });
+  signal?.throwIfAborted();
+  await silenceCorpusHatchPrompt(root, [root.ownerId, actors.secondUserId, ...(oidc === undefined ? [] : [oidc.joiner.id])]);
   signal?.throwIfAborted();
   if (options.producers === "clone-boundary") {
     const graph = { root, db, signal, options, oidcClientSecret: NATIVE_OIDC_SETTINGS.OIDC_CLIENT_SECRET, baseline, libraries, credential, oidc, clock, ids };

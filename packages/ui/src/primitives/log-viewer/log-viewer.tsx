@@ -1,13 +1,16 @@
-import type { ReactElement, UIEvent } from "react";
-import { useLayoutEffect, useRef } from "react";
+import type { ReactElement, ReactNode, UIEvent } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { VariantProps } from "tailwind-variants";
 import { cn, prefersReducedMotionNow } from "#lib";
+import { Button } from "#primitives/button";
 import { CopyButtonFallback, CopyButtonRoot, CopyButtonStatus, CopyButtonSubject, CopyButtonTrigger } from "#primitives/copy-button";
 import { CircleAlert, Icon, Info, TriangleAlert } from "#primitives/icons";
 import type { MessageListHandle } from "#primitives/message-list";
 import { MessageList } from "#primitives/message-list";
+import { Text } from "#primitives/text";
+import type { Tone } from "#tokens";
 import { LENGTH_BASE_PX } from "#tokens";
-import { UNNAMED_LOG_NAME } from "./log-viewer-names.ts";
+import { LOG_FOLD_LINES, LOG_FOLD_NAME, logUnfoldName, UNNAMED_LOG_NAME } from "./log-viewer-names.ts";
 import { logViewerBoxVariants, logViewerVariants } from "./variants.ts";
 
 const LOG_LINE_LEVELS = ["info", "warn", "error"] as const;
@@ -27,14 +30,40 @@ const LEVEL_LABEL: Record<LogLineLevel, string> = {
   error: "Error",
 };
 
-/**
- * A single log line: a plain string (unleveled, the common case) or `{ text, level }` for the
- * leveled treatment. Arrays may freely mix both forms.
- */
-export type LogLine = string | { readonly text: string; readonly level?: LogLineLevel };
+/** Who wrote a line, and the tone their name takes. */
+export interface LogLineSpeaker {
+  readonly label: string;
+  readonly tone: Tone;
+}
 
+/**
+ * A single log line: a plain string (unleveled, the common case) or the object form. The object form adds a `level`
+ * treatment, and a console's columns: `at` (when, as the caller formats it), `speaker` and `source` (a quiet gloss after
+ * the text, such as where a line came from). Arrays may freely mix both forms.
+ */
+export type LogLine =
+  | string
+  | {
+      readonly text: string;
+      readonly level?: LogLineLevel;
+      readonly at?: string;
+      readonly speaker?: LogLineSpeaker;
+      readonly source?: string;
+      /** Output, not prose: a tool's result, a stream or a check's output. Past `LOG_FOLD_LINES` it folds behind a
+       *  control that shows the rest. */
+      readonly fold?: boolean;
+      /** A speaker's prose, drawn by the viewer's `prose` renderer when its surface hands one in. */
+      readonly prose?: boolean;
+    };
+
+// The copied text keeps every column a reader saw, in reading order.
 function textOf(line: LogLine): string {
-  return typeof line === "string" ? line : line.text;
+  if (typeof line === "string") {
+    return line;
+  }
+  const head = [line.at, line.speaker?.label].filter((part) => part !== undefined).join(" ");
+  const body = line.source === undefined ? line.text : `${line.text} · ${line.source}`;
+  return head === "" ? body : `${head} ${body}`;
 }
 
 function levelOf(line: LogLine): LogLineLevel | undefined {
@@ -49,20 +78,75 @@ const VIRTUALIZE_THRESHOLD = 200;
 // lines after every scroll that revealed rows, as each one measured and virtual-core corrected scrollTop.
 const ESTIMATED_LINE_HEIGHT_PX = LENGTH_BASE_PX["leading.label-relaxed"];
 
+/** How a surface draws a prose line's text, such as through the markdown renderer. */
+export type LogProseRenderer = (text: string) => ReactNode;
+
 interface LogLineRowProps {
   readonly line: LogLine;
   readonly slots: ReturnType<typeof logViewerVariants>;
+  readonly prose: LogProseRenderer | undefined;
+}
+
+// An output line past the fold shows its first lines and a control for the rest, as a coding agent's console folds a long
+// tool result. The copy control still copies every line.
+function FoldedText({ text, slots }: { readonly text: string; readonly slots: ReturnType<typeof logViewerVariants> }): ReactNode {
+  const [open, setOpen] = useState(false);
+  const lines = text.split("\n");
+  if (lines.length <= LOG_FOLD_LINES) {
+    return text;
+  }
+  return (
+    <>
+      {open ? text : lines.slice(0, LOG_FOLD_LINES).join("\n")}
+      <span className={slots.fold()}>
+        <Button size="chip" variant="ghost" aria-expanded={open} onClick={(): void => setOpen(!open)} data-slot="log-viewer-fold">
+          {open ? LOG_FOLD_NAME : logUnfoldName(lines.length)}
+        </Button>
+      </span>
+    </>
+  );
 }
 
 /** One rendered line — shared by the plain and virtualized paths so the markup lives once. */
-function LogLineRow({ line, slots }: LogLineRowProps): ReactElement {
+function LogLineRow({ line, slots, prose }: LogLineRowProps): ReactElement {
   const level = levelOf(line);
+  if (typeof line === "string") {
+    return (
+      <div data-log-line="" data-slot="log-viewer-line" className={slots.line()}>
+        <span className={slots.text()}>{line}</span>
+      </div>
+    );
+  }
+  const spoken = line.speaker !== undefined;
+  let text: ReactNode = line.text;
+  if (line.prose === true && prose !== undefined) {
+    text = prose(line.text);
+  } else if (line.fold === true) {
+    text = <FoldedText text={line.text} slots={slots} />;
+  }
   return (
-    <div data-log-line="" data-level={level} data-slot="log-viewer-line" className={slots.line({ level })}>
+    <div data-log-line="" data-level={level} data-slot="log-viewer-line" className={slots.line({ level, spoken })}>
       {level === undefined ? null : (
         <Icon icon={LEVEL_GLYPH[level]} size="sm" label={LEVEL_LABEL[level]} className={slots.glyph()} data-slot="log-viewer-glyph" />
       )}
-      <span className={slots.text()}>{textOf(line)}</span>
+      {line.at === undefined ? null : (
+        <Text as="span" voice="datumMono" className={slots.at()} data-slot="log-viewer-at">
+          {line.at}
+        </Text>
+      )}
+      {line.speaker === undefined ? null : (
+        <Text as="span" voice="code" tone={line.speaker.tone} className={slots.speaker()} data-slot="log-viewer-speaker">
+          {line.speaker.label}
+        </Text>
+      )}
+      <span className={slots.text({ spoken })}>
+        {text}
+        {line.source === undefined ? null : (
+          <Text as="span" voice="datumMono" data-slot="log-viewer-source">
+            {` · ${line.source}`}
+          </Text>
+        )}
+      </span>
     </div>
   );
 }
@@ -85,6 +169,8 @@ export interface LogViewerProps extends VariantProps<typeof logViewerBoxVariants
   /** What the log holds. It names the copy control `Copy <what>` and the log region itself, so two logs on one
    *  surface name their own. Without it the control reads `Copy log` and the region `Log entries`. */
   readonly what?: string;
+  /** How a line marked `prose` draws its text. Without it a prose line is plain text. */
+  readonly prose?: LogProseRenderer;
   readonly className?: string;
 }
 
@@ -94,7 +180,7 @@ export interface LogViewerProps extends VariantProps<typeof logViewerBoxVariants
  * glyph+intent-token pair per line (never color alone). Virtualizes above `VIRTUALIZE_THRESHOLD`
  * lines via `message-list`, which then requires a bounded height on `className` (e.g. `h-(--height-scroll-md)`).
  */
-export function LogViewer({ lines, maxLines, maxHeight, what, className }: LogViewerProps): ReactElement {
+export function LogViewer({ lines, maxLines, maxHeight, frame, fill, what, prose, className }: LogViewerProps): ReactElement {
   const logName = what ?? UNNAMED_LOG_NAME;
   const scrollRef = useRef<HTMLDivElement | null>(null);
   // Updated only from a real scroll event, never from the autoscroll effect — reflects "was the
@@ -167,7 +253,7 @@ export function LogViewer({ lines, maxLines, maxHeight, what, className }: LogVi
     // A failed copy's field takes the BODY's place, not a line in the toolbar: the root clips to its own
     // height, so a field added to the fixed toolbar would push the body out of view and be cut off itself.
     <CopyButtonRoot
-      className={cn(slots.root(), logViewerBoxVariants({ maxHeight, className }))}
+      className={cn(slots.root(), logViewerBoxVariants({ maxHeight, frame, fill, className }))}
       data-slot="log-viewer-root"
       text={visible.map(textOf).join("\n")}
       what={what ?? UNNAMED_LOG_SUBJECT}
@@ -188,7 +274,7 @@ export function LogViewer({ lines, maxLines, maxHeight, what, className }: LogVi
             items={visible}
             getItemKey={(_line, index): number => keyOffset + index}
             estimateSize={(): number => ESTIMATED_LINE_HEIGHT_PX}
-            renderItem={(line): ReactElement => <LogLineRow line={line} slots={slots} />}
+            renderItem={(line): ReactElement => <LogLineRow line={line} slots={slots} prose={prose} />}
             scrollContainerRef={registerVirtualScrollNode}
             // This component owns its own pin-not-yank logic above; opt out of message-list's built-in
             // tail-follow so the two don't both drive the scroll.
@@ -209,7 +295,7 @@ export function LogViewer({ lines, maxLines, maxHeight, what, className }: LogVi
           >
             {visible.map((line, index) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: line rows contain controlled text/glyphs only; the sliding window carries no row-local state or actions.
-              <LogLineRow key={index} line={line} slots={slots} />
+              <LogLineRow key={index} line={line} slots={slots} prose={prose} />
             ))}
           </div>
         )}

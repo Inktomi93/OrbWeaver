@@ -379,7 +379,13 @@ export function toAgentSdkChatRequest(input: ChatTurnInput): AgentSdkChatRequest
     onObservedResult: input.onObservedResult,
     systemPrompt: input.systemPrompt,
     ...(extract.systemText !== null ? { tailSystem: extract.systemText } : {}),
-    ...(offer !== undefined ? { toolServer: mountToolOffer(offer), toolTurnLimit: offer.turnLimit } : {}),
+    ...(offer !== undefined
+      ? {
+          toolServer: mountToolOffer(offer),
+          toolTurnLimit: offer.turnLimit,
+          ...(offer.afterRound === undefined ? {} : { toolRoundGate: offer.afterRound }),
+        }
+      : {}),
     // responseFormat rides the SDK's own outputFormat (json_schema) — never silently dropped.
     ...(input.responseFormat !== undefined ? { responseFormat: input.responseFormat } : {}),
     // The TERMINAL channel (D112 R1): the runner mounts these as its own deny-on-use MCP server and hands the

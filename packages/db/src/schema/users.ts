@@ -27,6 +27,11 @@ const ROLE_CHECK_LIST = checkList(USER_ROLES);
 // CHECK list derived from the canonical KIND tuple (D60, NOT re-spelled): `kind in ('human', 'agent')`.
 const KIND_CHECK_LIST = checkList(USER_KINDS);
 
+/** The `external_issuer` value of a subject no identity provider verified: a proxy-asserted forward-header uid, or a
+ *  subject the boot backfill found on a box whose sign-in verifies none. OIDC Core requires an https issuer, so no OIDC
+ *  issuer equals it. */
+export const UNVERIFIED_SUBJECT_ISSUER = "urn:orbweaver:unverified-subject";
+
 export const users = sqliteTable(
   "users",
   {
@@ -39,6 +44,12 @@ export const users = sqliteTable(
     // Stable SSO subject — nullable (the single-user / owner-fallback path has none); UNIQUE-when-set
     // via the partial index below.
     externalId: nulFreeText("external_id").$type<ExternalId>(),
+    // The identity provider that issued `external_id`, written with it: the OIDC issuer or the signed forward-header
+    // issuer. A subject no provider verified (a proxy-asserted uid) carries `UNVERIFIED_SUBJECT_ISSUER`, so NULL beside
+    // a subject means only "bound before issuers were recorded", the state the boot issuer backfill resolves once.
+    // Every subject comparison compares this column too, so a box that changes identity providers never reads an old
+    // subject as the new provider's.
+    externalIssuer: nulFreeText("external_issuer"),
     // MUTABLE contact attribute off the SSO `email` claim (or FORWARD_AUTH_EMAIL_HEADER) — re-derived on
     // each login, never wiped on a null (keep-on-null). NEVER an identity/join key (no UNIQUE): identity
     // stays keyed on `id` + `external_id`. Nullable — the single-user/owner-fallback + local paths carry none.
@@ -81,6 +92,8 @@ export const users = sqliteTable(
     // `password_hash` to verify), unlinkable-by-SSO (no `external_id` can ever match), unprivileged
     // (`role='user'` — never satisfies requireAdmin/requireOwner), and owned. Unrepresentable, not just refused.
     check("users_agent_shape", sql.raw("kind <> 'agent' OR (role = 'user' AND password_hash IS NULL AND external_id IS NULL AND owner_user_id IS NOT NULL)")),
+    // An issuer names the provider of a subject, so it never stands alone.
+    check("users_external_issuer_shape", sql.raw("external_issuer IS NULL OR external_id IS NOT NULL")),
     // A human never carries an owner link — the kind axis is coherent both ways.
     check("users_human_shape", sql.raw("kind <> 'human' OR owner_user_id IS NULL")),
   ],

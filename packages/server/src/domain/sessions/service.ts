@@ -18,6 +18,7 @@ import { createLinkExternalId } from "./verbs/link-external-id.ts";
 import { createList } from "./verbs/list.ts";
 import { createLoadUserById } from "./verbs/load-user-by-id.ts";
 import { createLocalUser } from "./verbs/local-user.ts";
+import { createLoginIdentity } from "./verbs/login-identity.ts";
 import { createOwnerPassword } from "./verbs/owner-password.ts";
 import { createPendingSignup } from "./verbs/pending-signup.ts";
 import { createProvisionAgentPrincipal } from "./verbs/provision-agent-principal.ts";
@@ -31,7 +32,7 @@ import { createValidate } from "./verbs/validate.ts";
  *  (read DOWN from `foundation/env` at `entry/`; bound into the token hasher here). The per-user local-light
  *  seed is required on purpose: a composition root that forgets it mints accounts with no vector floor,
  *  silently. Build it with `createLocalLightUserSeed` at `entry/boot/seed-local-light.ts`. */
-interface SessionsServiceDeps extends Pick<SessionsContext, "rolePolicy" | "logger" | "audit" | "idSource" | "seedUserConnections"> {
+interface SessionsServiceDeps extends Pick<SessionsContext, "rolePolicy" | "subjectIssuer" | "logger" | "audit" | "idSource" | "seedUserConnections"> {
   db: DatabaseHandle;
   now: Clock;
   sessionSecret: string | null;
@@ -52,6 +53,7 @@ export function createSessionsService(deps: SessionsServiceDeps): SessionsServic
     ...createLoadUserById(ctx),
     ...createResolveHandle(ctx),
     ...createProvisionAgentPrincipal(ctx),
+    ...createLoginIdentity(ctx),
     ...createAuthenticate(ctx),
     ...createLinkExternalId(ctx),
     ...createOwnerPassword(ctx),

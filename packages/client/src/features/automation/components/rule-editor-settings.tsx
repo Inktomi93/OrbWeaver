@@ -6,9 +6,10 @@ import { Select } from "@orb/ui/select";
 import type { ReactElement } from "react";
 import { SettingSwitchRow } from "#components";
 import type { AutosaveSession } from "#forms/editor";
+import { triggerLabel } from "#lib";
 import { RULE_INCLUDE_AUTOMATION_EVENTS_NAME, RULE_NAME_FIELD_NAME, RULE_TRIGGER_FIELD_NAME } from "../lib/automation-names.ts";
 import type { RuleEditorValues } from "../lib/contract/rule-editor.ts";
-import { TRIGGER_UNAVAILABLE_GROUP, triggerGroups, triggerLabel } from "../lib/rule-copy.ts";
+import { TRIGGER_UNAVAILABLE_GROUP, triggerGroups } from "../lib/rule-copy.ts";
 import { RuleOptionalField } from "./rule-optional-field.tsx";
 
 /** Scope never changes through an authored update; the trigger choices reflect that scope. */

@@ -18,6 +18,7 @@ import {
   appearanceSizingSection,
 } from "#features/app-shell";
 import { automationBudgetSection, automationLibraryRulesSection } from "#features/automation";
+import { familiarSections } from "#features/buddy";
 import {
   appearanceAvatarsSection,
   appearanceMessageDetailsSection,
@@ -33,7 +34,7 @@ import { appearanceLooksSection } from "#features/config";
 import { connectionsKeysSection, connectionsListSection, connectionsRolesSection } from "#features/credentials";
 import { notificationDeliverySections } from "#features/notifications";
 import { personaListSection, personaNotificationsSection } from "#features/persona";
-import { pluginDistributeSection, pluginsInstalledSection, pluginsInstallSection } from "#features/plugin";
+import { pluginDistributeSection, pluginsBuddySection, pluginsInstalledSection, pluginsInstallSection } from "#features/plugin";
 import {
   aboutSection,
   aboutUpdatesSection,
@@ -86,6 +87,7 @@ export const configSections = createContributorRegistry<ConfigSectionContributio
   proseSettingsSection,
   // notifications ← the per-kind delivery choice (pop up · inbox only · off), one section per kind group.
   ...notificationDeliverySections,
+  ...familiarSections,
   // admin ← the former SYSTEM pane's five sections lead (SET-SEAMS stage 4 / §10 Q2 merged `system` INTO
   // `admin`, "system's sections becoming the first group"), in their pre-merge pane order …
   mediaTrustSection,
@@ -131,10 +133,11 @@ export const configSections = createContributorRegistry<ConfigSectionContributio
   appearanceAccessibilitySection,
   appearanceReadingSection,
   appearanceEffectsSection,
-  // plugins ← Installed, then Add-a-plugin (both UNGATED — everyone has their own plugins, D147), then the
-  // admin half (D147 clause (d), `when: viewer.isAdmin`) LAST: your plugins first, the deployment-wide one
-  // after — the order a person meets them in (§6.8).
+  // plugins ← Installed, then the buddy's waiting plugins (only once the viewer hatched one, D362), then Add-a-plugin
+  // (UNGATED — everyone has their own plugins, D147), then the admin half (D147 clause (d), `when: viewer.isAdmin`)
+  // LAST: your plugins first, the deployment-wide one after — the order a person meets them in (§6.8).
   pluginsInstalledSection,
+  pluginsBuddySection,
   pluginsInstallSection,
   pluginDistributeSection,
 ]);

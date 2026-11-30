@@ -93,7 +93,8 @@ function ModelRolesBody({ anchorId }: { readonly anchorId: string }): ReactEleme
         outside rooms. Shared-room turns use the room host's connections, frozen when the turn starts.
       </Text>
       <Stack gap="block">
-        {ROLE_ROWS_ORDERED.map((row) => (
+        {/* A role the server does not list for this user (the buddy's, before they hatch it) has no row. */}
+        {ROLE_ROWS_ORDERED.filter((row) => bindings.some((view) => view.task === row.task)).map((row) => (
           <ConnectionRoleSlot
             key={row.task}
             row={row}

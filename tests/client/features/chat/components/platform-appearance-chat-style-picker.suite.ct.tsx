@@ -1,5 +1,5 @@
 import { DEFAULT_APPEARANCE_SETTINGS } from "@orb/contracts/settings";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { MESSAGE_ROW_SKINS } from "#client/features/chat/lib/message-row-variants.ts";
@@ -24,7 +24,7 @@ for (const viewport of VIEWPORTS) {
       const caller = await root.internalCallerFor(root.ownerId);
       await caller.settings.updateUserSettingsSection({ section: "appearance", patch: DEFAULT_APPEARANCE_SETTINGS });
       await caller.settings.updateUserSettingsSection({ section: "theme", patch: { selectedThemeId: null } });
-      await routeTrpc(page, serveCorpusProcedures(caller, ["sessions.me", "settings.getUserSettings"]));
+      await routeTrpc(page, serveCorpusProcedures(caller, [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings"]));
       await mount<typeof AppearanceChatStylePickerStory>(STORY, { width: viewport.containerWidth });
 
       const documentSkin = MESSAGE_ROW_SKINS.document;
