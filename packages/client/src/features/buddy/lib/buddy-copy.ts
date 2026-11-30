@@ -380,6 +380,8 @@ export const HATCH_TEMPERAMENT_LABEL = "Temperament";
 export const HATCH_PET_LABEL = "Pet";
 export const HATCH_PET_TABS_NAME = "Kinds of pet";
 export const HATCH_PREVIEW_LABEL = "Your pick";
+/** The sealed cocoon's tap target: a nudge makes it wiggle. */
+export const DEN_COCOON_NUDGE_NAME = "Nudge the cocoon";
 export const HATCH_TEMPERAMENT_WORDS = {
   steady: { label: "Steady", description: "Keeps its focus and finishes what it starts." },
   curious: { label: "Curious", description: "Knows a lot and asks a lot." },

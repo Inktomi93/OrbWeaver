@@ -3,6 +3,7 @@
 // own chat-area tools through a chat turn, and a scripted build that writes the proposal files.
 
 import { spawn } from "node:child_process";
+import { connectionSummary } from "@orb/client/lib";
 import { AGENT_ACTIONS } from "@orb/contracts/identity";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
@@ -12,6 +13,7 @@ import {
   CORPUS_PROVIDER_ENDPOINT,
   CORPUS_STRUCTURED_REPLIES,
   CORPUS_TEXT_MODEL,
+  createCorpusHarness,
   createCorpusProviderExecution,
   createServerHarness,
   SECRET_BOX_TEST_KEY,
@@ -22,6 +24,9 @@ import type { Page } from "@playwright/test";
 export type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 export type Harness = Awaited<ReturnType<typeof createServerHarness>>;
 export type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
+/** What a buddy world reads off a root, corpus-seeded or empty. */
+type CorpusHarness = Awaited<ReturnType<typeof createCorpusHarness>>;
+type BuddyRoot = Pick<Harness, "ownerId" | "actor" | "internalCallerFor">;
 
 export const USAGE = { promptTokens: 100, completionTokens: 10 };
 
@@ -32,8 +37,10 @@ export const step = (calls: readonly { readonly name: string; readonly args: Rec
   usage: USAGE,
 });
 
-/** A root with the buddy switched on, its model scripted at the HTTP edge by `take`. */
-export async function buddyHarness(take: () => CorpusProviderCompletion): Promise<Harness> {
+// The model edge and the host options every buddy root shares.
+function buddyRootOptions(
+  take: () => CorpusProviderCompletion,
+): NonNullable<Parameters<typeof createCorpusHarness>[1]> & Parameters<typeof createServerHarness>[0] {
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
@@ -42,27 +49,55 @@ export async function buddyHarness(take: () => CorpusProviderCompletion): Promis
     images: [],
     completion: take,
   });
-  await using construction = new AsyncDisposableStack();
-  const root = construction.use(
-    await createServerHarness({
-      pluginSpawn: spawn,
-      providerFetch: provider.execute,
-      startJobs: false,
-      secretBoxKey: SECRET_BOX_TEST_KEY,
-      networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
-    }),
-  );
+  return {
+    pluginSpawn: spawn,
+    providerFetch: provider.execute,
+    startJobs: false,
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+    networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+  };
+}
+
+// The buddy is an instance setting: the owner switches it on.
+async function switchOn(root: BuddyRoot): Promise<void> {
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+}
+
+/** A root with the buddy switched on, its model scripted at the HTTP edge by `take`. */
+export async function buddyHarness(take: () => CorpusProviderCompletion): Promise<Harness> {
+  await using construction = new AsyncDisposableStack();
+  const root = construction.use(await createServerHarness(buddyRootOptions(take)));
+  await switchOn(root);
+  construction.move();
+  return root;
+}
+
+/** The same root over the committed corpus, whose owner is the viewer the shell's captured reads were taken as: the
+ *  root a CT that mounts the whole app shell needs. */
+export async function buddyCorpusHarness(take: () => CorpusProviderCompletion): Promise<CorpusHarness> {
+  await using construction = new AsyncDisposableStack();
+  const root = construction.use(await createCorpusHarness(undefined, buddyRootOptions(take)));
+  await switchOn(root);
   construction.move();
   return root;
 }
 
 /** A user of the root with the buddy hatched on a model that makes tool calls, holding every action the buddy can be granted.
  *  `instanceOwner` is the root's own admin; any other user is a plain member. */
-export async function hatchedUser(root: Harness, who: "member" | "instanceOwner"): Promise<Caller> {
+export async function hatchedUser(root: BuddyRoot, who: "member" | "instanceOwner"): Promise<Caller> {
   const userId = who === "instanceOwner" ? root.ownerId : (await root.actor()).id;
   const caller = await root.internalCallerFor(userId);
-  const connection = await caller.connection.create({
+  await caller.buddy.hatch({ grants: [...AGENT_ACTIONS], connectionId: (await toolModel(caller)).id });
+  return caller;
+}
+
+/** A model connection of `caller`'s that makes tool calls, as the hatch form's model picker names it. */
+export async function toolModelFor(caller: Caller): Promise<string> {
+  return connectionSummary(await toolModel(caller));
+}
+
+async function toolModel(caller: Caller): Promise<Awaited<ReturnType<Caller["connection"]["create"]>>> {
+  return await caller.connection.create({
     providerId: "custom-openai",
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
@@ -75,11 +110,12 @@ export async function hatchedUser(root: Harness, who: "member" | "instanceOwner"
       features: { detectServer: false },
     },
   });
-  await caller.buddy.hatch({ grants: [...AGENT_ACTIONS], connectionId: connection.id });
-  return caller;
 }
 
-export async function runBuild(root: Harness, workloadId: Parameters<NonNullable<Harness["runAdmittedWorkload"]>>[0]): Promise<void> {
+export async function runBuild(
+  root: Pick<Harness, "runAdmittedWorkload">,
+  workloadId: Parameters<NonNullable<Harness["runAdmittedWorkload"]>>[0],
+): Promise<void> {
   if (root.runAdmittedWorkload === undefined) {
     throw new Error("the harness owns workload execution only with startJobs: false");
   }

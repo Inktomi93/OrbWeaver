@@ -1,6 +1,8 @@
 // The Den section's content (D362, D364). Before the hatch it is only the hatch offer: no sessions, no console, no sprite,
-// nothing of the buddy. Once hatched it is one session at a time in two views, the console and the Workshop, with the
-// buddy's perch beside them. Every read here is the caller's own: the buddy doors take no target user.
+// nothing of the buddy, until the hatch plays its cocoon open (`HatchRevealContext`). Once hatched it is one session at a
+// time in its views, with the buddy's perch beside them, with or without a session. On a phone (the shell's mobile regime)
+// it is one column: the perch on top, the view tabs on their own scrolling line, and the console's prompt pinned at the
+// Den's foot. Every read here is the caller's own: the buddy doors take no target user.
 
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
@@ -18,7 +20,7 @@ import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure, useFocusOnMount } from "#lib";
 import type { DenView } from "#state";
-import { DEN_VIEWS, selectBuddySession, showDenView, useBuddySessionId, useDenView } from "#state";
+import { DEN_VIEWS, selectBuddySession, showDenView, useBuddySessionId, useDenView, useMobileViewport } from "#state";
 import { DenChat } from "../components/den-chat.tsx";
 import { DenConsole } from "../components/den-console.tsx";
 import { DenFork } from "../components/den-fork.tsx";
@@ -41,6 +43,8 @@ import {
   denGreetingLine,
   newSessionName,
 } from "../lib/buddy-copy.ts";
+import type { HatchReveal, HatchRevealPhase } from "../lib/den-hatch-reveal.ts";
+import { HatchRevealContext } from "../lib/den-hatch-reveal.ts";
 import type { BuddyBuildRow } from "../lib/den-model.ts";
 import { buildState, isBuildActive, sessionBuild } from "../lib/den-model.ts";
 
@@ -64,6 +68,24 @@ function LiveBuild({
   return children(useBuddyBuildStream(build.id, build.params.sessionId));
 }
 
+// The Den's body beside the familiar's perch: side by side on a wide pane, and on a phone one column with the perch on top.
+function DenColumns({ perch, children }: { readonly perch: ReactElement; readonly children: ReactElement }): ReactElement {
+  if (useMobileViewport()) {
+    return (
+      <Stack gap="section">
+        {perch}
+        {children}
+      </Stack>
+    );
+  }
+  return (
+    <Grid cols="leadEarly" gap="block" align="start">
+      {children}
+      {perch}
+    </Grid>
+  );
+}
+
 interface SessionViewProps {
   readonly session: BuddySession;
   readonly sessions: readonly BuddySession[];
@@ -84,6 +106,41 @@ function SessionView({ session, sessions, proposalWaiting, waiting, approval, on
   const state = buildState(build, proposalWaiting);
   const busy = build !== null && isBuildActive(build);
 
+  const phone = useMobileViewport();
+  const [promptDock, setPromptDock] = useState<HTMLElement | null>(null);
+  const sessionPicker = (
+    <Select
+      aria-label={DEN_SESSION_FIELD_NAME}
+      layout="hug"
+      strong={true}
+      items={sessions.map((entry) => ({ value: entry.id, label: entry.name }))}
+      value={session.id}
+      onValueChange={(value): void => {
+        const picked = sessions.find((entry) => entry.id === value);
+        if (picked !== undefined) {
+          selectBuddySession(picked.id, view);
+        }
+      }}
+    />
+  );
+  const viewTabs = (
+    <TabsList aria-label={DEN_VIEW_TABS_NAME}>
+      {DEN_VIEWS.map((id) => (
+        <TabsTab key={id} value={id} skin="pixel">
+          {DEN_VIEW_LABEL[id]}
+        </TabsTab>
+      ))}
+    </TabsList>
+  );
+  const sessionActions = (
+    <Row align="center" gap="field" wrap={true}>
+      <DeleteSession session={session} />
+      <Button variant="outline" size="sm" loading={starting} onClick={onNewSession}>
+        {DEN_NEW_SESSION_ACTION}
+      </Button>
+      <DenFork />
+    </Row>
+  );
   const render = (progress: ReturnType<typeof useBuddyBuildStream>): ReactElement => (
     <Tabs
       value={view}
@@ -94,39 +151,26 @@ function SessionView({ session, sessions, proposalWaiting, waiting, approval, on
       }}
     >
       <Stack gap="block">
-        <Row align="center" justify="between" gap="row" wrap={true}>
-          <Row align="center" gap="row" wrap={true}>
-            <Select
-              aria-label={DEN_SESSION_FIELD_NAME}
-              layout="hug"
-              strong={true}
-              items={sessions.map((entry) => ({ value: entry.id, label: entry.name }))}
-              value={session.id}
-              onValueChange={(value): void => {
-                const picked = sessions.find((entry) => entry.id === value);
-                if (picked !== undefined) {
-                  selectBuddySession(picked.id, view);
-                }
-              }}
-            />
-            <TabsList aria-label={DEN_VIEW_TABS_NAME}>
-              {DEN_VIEWS.map((id) => (
-                <TabsTab key={id} value={id} skin="pixel">
-                  {DEN_VIEW_LABEL[id]}
-                </TabsTab>
-              ))}
-            </TabsList>
+        {phone ? (
+          // A phone gives the view tabs their own line, where the list scrolls rather than widening the pane.
+          <Stack gap="block" minWidth="shrinks">
+            <Row align="center" gap="row" wrap={true}>
+              {sessionPicker}
+              {sessionActions}
+            </Row>
+            {viewTabs}
+          </Stack>
+        ) : (
+          <Row align="center" justify="between" gap="row" wrap={true}>
+            <Row align="center" gap="row" wrap={true}>
+              {sessionPicker}
+              {viewTabs}
+            </Row>
+            {sessionActions}
           </Row>
-          <Row align="center" gap="field" wrap={true}>
-            <DeleteSession session={session} />
-            <Button variant="outline" size="sm" loading={starting} onClick={onNewSession}>
-              {DEN_NEW_SESSION_ACTION}
-            </Button>
-            <DenFork />
-          </Row>
-        </Row>
+        )}
         {session.fork === null ? null : <DenMerge sessionId={session.id} fork={session.fork} />}
-        <Grid cols="leadEarly" gap="block" align="start">
+        <DenColumns perch={<DenPerch session={{ sessionId: session.id, state }} greeting={greeting} />}>
           <Stack gap="section" minWidth="shrinks">
             <TabsPanel value="den">
               <Stack gap="section">
@@ -142,6 +186,7 @@ function SessionView({ session, sessions, proposalWaiting, waiting, approval, on
                     inboxRef.current?.focus();
                   }}
                   onNewSession={onNewSession}
+                  promptDock={phone ? promptDock : null}
                 />
                 <DenInbox ref={inboxRef} />
               </Stack>
@@ -156,8 +201,9 @@ function SessionView({ session, sessions, proposalWaiting, waiting, approval, on
               <DenSettings />
             </TabsPanel>
           </Stack>
-          <DenPerch sessionId={session.id} state={state} greeting={greeting} />
-        </Grid>
+        </DenColumns>
+        {/* A phone pins the console's prompt here, at the foot of the whole Den, so it stays on screen while the Den scrolls. */}
+        {phone ? <Stack placed="pinnedEnd" ground="background" paddingBlock="tight" ref={setPromptDock} data-slot="den-prompt-dock" /> : null}
       </Stack>
     </Tabs>
   );
@@ -209,23 +255,25 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
   if (session === undefined) {
     // The chat area and the buddy's own settings, memories and removal do not wait for a session.
     return (
-      <Stack gap="section">
-        <EmptyState
-          title={DEN_NO_SESSION_TITLE}
-          titleAs="h2"
-          description={DEN_NO_SESSION_DESCRIPTION}
-          action={
-            <Row align="center" gap="row" justify="center" wrap={true}>
-              <Button loading={start.isPending} onClick={startSession}>
-                {DEN_NEW_SESSION_ACTION}
-              </Button>
-              <DenFork />
-            </Row>
-          }
-        />
-        <DenChat />
-        <DenSettings />
-      </Stack>
+      <DenColumns perch={<DenPerch session={null} greeting={greeting} />}>
+        <Stack gap="section" minWidth="shrinks">
+          <EmptyState
+            title={DEN_NO_SESSION_TITLE}
+            titleAs="h2"
+            description={DEN_NO_SESSION_DESCRIPTION}
+            action={
+              <Row align="center" gap="row" justify="center" wrap={true}>
+                <Button loading={start.isPending} onClick={startSession}>
+                  {DEN_NEW_SESSION_ACTION}
+                </Button>
+                <DenFork />
+              </Row>
+            }
+          />
+          <DenChat />
+          <DenSettings />
+        </Stack>
+      </DenColumns>
     );
   }
   return (
@@ -246,11 +294,22 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
 function DenGate({ approval }: { readonly approval: DenApprovalSlot }): ReactElement {
   const trpc = useTRPC();
   const { data: status } = useSuspenseQuery(trpc.buddy.status.queryOptions());
-  if (!status.hatched) {
-    return <DenHatchWithModel />;
+  const [phase, setPhase] = useState<HatchRevealPhase>("sealed");
+  const reveal: HatchReveal = {
+    phase,
+    begin: (): void => setPhase("hatching"),
+    played: (): void => setPhase("hatched"),
+    refused: (): void => setPhase("sealed"),
+  };
+  let content: ReactElement;
+  // The hatch preview stays while the cocoon plays its hatch, then until the server says hatched.
+  if (!status.hatched || phase === "hatching") {
+    content = <DenHatchWithModel />;
+  } else {
+    // A buddy turned off refuses every door but its switch, so the Den offers only that and its removal.
+    content = status.on ? <HatchedDen approval={approval} /> : <DenOff />;
   }
-  // A buddy turned off refuses every door but its switch, so the Den offers only that and its removal.
-  return status.on ? <HatchedDen approval={approval} /> : <DenOff />;
+  return <HatchRevealContext value={reveal}>{content}</HatchRevealContext>;
 }
 
 // The Den's console and perch sit side by side on a wide pane, so the body spans it rather than holding the editor column.

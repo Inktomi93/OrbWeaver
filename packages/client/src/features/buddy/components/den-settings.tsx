@@ -9,10 +9,12 @@ import { Heading, Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
+import { useMobileViewport } from "#state";
 import { BUDDY_OFF_DESCRIPTION, BUDDY_OFF_TITLE, BUDDY_SETTINGS_ERROR_LABEL, GRANTS_HEADING, PERSONALITY_HEADING } from "../lib/buddy-copy.ts";
 import { DenContextSize } from "./den-context-size.tsx";
 import { DenGrants } from "./den-grants.tsx";
 import { DenMemories } from "./den-memories.tsx";
+import { DenStatsSection } from "./den-perch.tsx";
 import { BuddyPower, DeleteBuddy } from "./den-power.tsx";
 import { DenRoomPicker } from "./den-room-picker.tsx";
 
@@ -41,8 +43,17 @@ function BuddyPersonality(): ReactElement {
 }
 
 export function DenSettings(): ReactElement {
+  // A phone's perch has no room for the stats, so they live here instead.
+  const phone = useMobileViewport();
   return (
     <Stack gap="section" data-slot="den-settings">
+      {phone ? (
+        <Card frame="panel">
+          <Guarded rows={5}>
+            <DenStatsSection />
+          </Guarded>
+        </Card>
+      ) : null}
       <Card frame="panel">
         <Stack gap="section">
           <Guarded rows={1}>

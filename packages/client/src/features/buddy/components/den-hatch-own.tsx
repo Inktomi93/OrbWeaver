@@ -10,14 +10,18 @@ import type { ReactElement } from "react";
 import type { OwnPetPick } from "../hooks/use-own-pet-pick.ts";
 import { useOwnSheetPack } from "../hooks/use-own-sheet-pack.ts";
 import { HATCH_PREVIEW_LABEL } from "../lib/buddy-copy.ts";
-import { COCOON_PACK } from "../lib/den-cocoon.ts";
+import type { DenCocoonStage } from "../lib/den-cocoon.ts";
+import type { HatchRevealPhase } from "../lib/den-hatch-reveal.ts";
+import { useHatchReveal } from "../lib/den-hatch-reveal.ts";
 import { denPetLook } from "../lib/den-pet.ts";
 import { DRAW_PET_RESULT_LABEL } from "../lib/fork-copy.ts";
+import { DenCocoon } from "./den-cocoon.tsx";
 import { DenDrawPet } from "./den-draw-pet.tsx";
 import { DenRoom } from "./den-room.tsx";
 
 // A familiar not yet hatched has no stats, so its preview stands in the room a tie of stats gives.
 const HATCH_PREVIEW_ROOM = "hearth";
+const REVEAL_STAGE = { sealed: "sealed", hatching: "hatching", hatched: "husk" } as const satisfies Record<HatchRevealPhase, DenCocoonStage>;
 
 /** The tab of the user's own drawing, beside the pack's category tabs. */
 export const HATCH_OWN_TAB = "own-drawing";
@@ -31,6 +35,8 @@ interface PreviewCreature {
 /** The pick's picture in the small habitat: the drawing when it is the pick, else the creature. */
 export function HatchPreview({ own, creature }: { readonly own: OwnPetPick; readonly creature: PreviewCreature | undefined }): ReactElement | null {
   const pack = useOwnSheetPack(own.pick === null ? null : own.pick.sheetAssetId);
+  const reveal = useHatchReveal();
+  const cocoonPiece = <DenCocoon stage={REVEAL_STAGE[reveal.phase]} onPlayed={reveal.played} />;
   if (own.pick !== null) {
     return (
       <DenRoom
@@ -38,7 +44,7 @@ export function HatchPreview({ own, creature }: { readonly own: OwnPetPick; read
         asleep={false}
         view="room"
         fixed={{
-          cocoon: <Sprite pack={COCOON_PACK} pose="idle" label={null} size="pixel" />,
+          cocoon: cocoonPiece,
           familiar: <Sprite pack={denPetLook(own.pick, pack).pack} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${DRAW_PET_RESULT_LABEL}`} size="lg" />,
         }}
       />
@@ -50,7 +56,7 @@ export function HatchPreview({ own, creature }: { readonly own: OwnPetPick; read
       asleep={false}
       view="room"
       fixed={{
-        cocoon: <Sprite pack={COCOON_PACK} pose="idle" label={null} size="pixel" />,
+        cocoon: cocoonPiece,
         familiar: <Sprite pack={creature.sprite} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${creature.name}`} size="pixel" zoom={2} />,
       }}
     />

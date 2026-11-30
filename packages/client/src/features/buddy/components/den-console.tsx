@@ -10,12 +10,15 @@ import { Send } from "@orb/ui/icons";
 import { Input } from "@orb/ui/input";
 import { Row, Stack } from "@orb/ui/layout";
 import { LogViewer } from "@orb/ui/log-viewer";
+import { useScrollFadeX } from "@orb/ui/scroll-area";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, SubmitEvent } from "react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { MutedLine } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
+import { useMobileViewport } from "#state";
 import { useCompactBuddySession, useSendToBuddy } from "../hooks/use-buddy-mutations.ts";
 import type { DenCommand } from "../lib/buddy-copy.ts";
 import {
@@ -55,9 +58,24 @@ export interface DenConsoleProps {
   readonly onOpenChat: () => void;
   readonly onShowInbox: () => void;
   readonly onNewSession: () => void;
+  /** Where a phone pins the prompt: the Den's own footer, so it stays on screen while the Den scrolls. `null` keeps it here. */
+  readonly promptDock: HTMLElement | null;
 }
 
-export function DenConsole({ sessionId, busy, waiting, ending, onOpenWorkshop, onOpenChat, onShowInbox, onNewSession }: DenConsoleProps): ReactElement {
+export function DenConsole({
+  sessionId,
+  busy,
+  waiting,
+  ending,
+  onOpenWorkshop,
+  onOpenChat,
+  onShowInbox,
+  onNewSession,
+  promptDock,
+}: DenConsoleProps): ReactElement {
+  const phone = useMobileViewport();
+  const chipsRef = useRef<HTMLDivElement>(null);
+  useScrollFadeX(chipsRef);
   const trpc = useTRPC();
   const invalidation = useInvalidation();
   const { data: transcript } = useSuspenseQuery(trpc.buddy.transcript.queryOptions({ sessionId }));
@@ -126,6 +144,24 @@ export function DenConsole({ sessionId, busy, waiting, ending, onOpenWorkshop, o
     send.mutateAsync({ sessionId, text: label }).catch(rethrowUnlessTrpcFailure);
   };
 
+  const prompt = (
+    <form aria-label={DEN_PROMPT_NAME} onSubmit={submit}>
+      <Row gap="field" align="center">
+        <Input
+          aria-label={DEN_PROMPT_NAME}
+          placeholder={DEN_PROMPT_PLACEHOLDER}
+          value={draft}
+          onValueChange={setDraft}
+          autoComplete="off"
+          {...(busy ? { "aria-describedby": busyId } : {})}
+        />
+        <Button type="submit" size="md" square={true} aria-label={DEN_SEND_NAME} disabled={busy} loading={send.isPending}>
+          <Send aria-hidden={true} />
+        </Button>
+      </Row>
+    </form>
+  );
+
   return (
     <Card frame="panel" data-slot="den-console">
       <Stack gap="row">
@@ -153,7 +189,15 @@ export function DenConsole({ sessionId, busy, waiting, ending, onOpenWorkshop, o
             </Button>
           </Row>
         ) : null}
-        <Row role="group" aria-label={DEN_COMMANDS_NAME} gap="field" wrap={true}>
+        {/* A phone keeps the chips on one line that scrolls sideways, its edges fading while they hide a chip. */}
+        <Row
+          role="group"
+          aria-label={DEN_COMMANDS_NAME}
+          gap="field"
+          {...(phone
+            ? ({ className: "overflow-x-auto", minWidth: "shrinks", paddingBlock: "tight", ref: chipsRef, scrollFade: "x" } as const)
+            : { wrap: true })}
+        >
           {COMMANDS.map((command) => (
             <Button
               key={command}
@@ -174,21 +218,7 @@ export function DenConsole({ sessionId, busy, waiting, ending, onOpenWorkshop, o
             </Button>
           ))}
         </Row>
-        <form aria-label={DEN_PROMPT_NAME} onSubmit={submit}>
-          <Row gap="field" align="center">
-            <Input
-              aria-label={DEN_PROMPT_NAME}
-              placeholder={DEN_PROMPT_PLACEHOLDER}
-              value={draft}
-              onValueChange={setDraft}
-              autoComplete="off"
-              {...(busy ? { "aria-describedby": busyId } : {})}
-            />
-            <Button type="submit" size="md" square={true} aria-label={DEN_SEND_NAME} disabled={busy} loading={send.isPending}>
-              <Send aria-hidden={true} />
-            </Button>
-          </Row>
-        </form>
+        {promptDock === null ? prompt : createPortal(prompt, promptDock)}
         {busy ? (
           <Text id={busyId} voice="gloss" ink="muted">
             {DEN_BUSY_NOTE}

@@ -1271,6 +1271,9 @@ const PACKAGE_TEST_REACHES = {
   "tests/client/features/buddy/lib/den-rooms.dom.test.ts": {
     "packages/client/src/features/buddy/lib/den-rooms.ts": "denRoomSlots, DEN_FIXED_SLOTS and denRoomFor: each room's slot plan and the room the Den picks",
   },
+  "tests/client/features/buddy/den-phone.ct.tsx": {
+    "packages/client/src/features/buddy/lib/den-cocoon.ts": "COCOON_HUSK_FRAME and cocoonPlayMs: the husk frame the Den keeps and how long a hatch plays",
+  },
   "tests/client/features/buddy/den-room.ct.tsx": {
     "packages/client/src/features/buddy/lib/den-rooms.ts": "DEN_STAGE and denRoomSlots: the stage the room's unit fits and the wall each room draws first",
   },
