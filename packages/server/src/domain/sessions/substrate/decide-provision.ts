@@ -70,7 +70,7 @@ export function decideProvision(
   options: ProvisionIdentityOptions,
 ): ProvisionDecision {
   // The handle fallback binds an unbound row and never rebinds a bound one (the impostor refusal).
-  if (existing !== undefined && isSubjectMismatch(existing.externalId, identity.externalId)) {
+  if (existing !== undefined && isSubjectMismatch(existing, identity)) {
     return deny("subject-mismatch");
   }
   // An OWNER_GROUP member is the IdP operator's grant; an OWNER_HANDLES match needs the caller's proof.

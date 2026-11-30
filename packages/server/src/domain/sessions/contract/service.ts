@@ -7,12 +7,11 @@ import type {
   FindAgentPrincipalOp,
   GetOwnerUserId,
   ListSessionsForUserOp,
+  LoadLoginIdentityOp,
   LoadUserByIdOp,
-  LoginIdentity,
+  MatchRecordedAccountOp,
   OwnerNeedsPassword,
   ProvisionAgentPrincipalOp,
-  RecordedAccount,
-  RecordedAccountMatch,
   RevokeAllSessionsForUserOp,
   RevokeSessionOp,
   SetAgentPrincipalEnabledOp,
@@ -27,7 +26,15 @@ import type { AuditWiring, Logger } from "#foundation/observability";
 import type { PasswordHasher } from "#infra/auth";
 import type { Sealed, SecretBox } from "#infra/crypto";
 import type { CreateSessionParams, ProvisionIdentityOptions } from "./params.ts";
-import type { CreateSessionResult, PendingSignupPlan, ProvisionResult, RevokedSession, RevokedSessionsSummary, ValidatedSession } from "./results.ts";
+import type {
+  CreateSessionResult,
+  PendingSignupPlan,
+  ProvisionResult,
+  RevokedSession,
+  RevokedSessionsSummary,
+  SsoSubject,
+  ValidatedSession,
+} from "./results.ts";
 import type { SessionsRolePolicy } from "./role-policy.ts";
 
 /** The peppered password verifier the root's hasher supplies. `dummyHash` is a well-formed hash in the
@@ -47,6 +54,10 @@ export interface SessionsContext {
   /** The root's best-effort audit writer (`AuditWiring.log`), so a dropped login or logout row counts in that root's window. */
   readonly audit: AuditWiring["log"];
   readonly rolePolicy: SessionsRolePolicy;
+  /** The identity provider this box's sign-in verifies (`subjectIssuerOf` in `#infra/auth`), or `null` when it
+   *  verifies none. Only a bind with no token of its own records it: the admin link and the pending-join confirm. A
+   *  login records the issuer its own verified token carried. */
+  readonly subjectIssuer: string | null;
   db: Db;
   now: Clock;
   readonly idSource: IdSource;
@@ -124,10 +135,10 @@ export interface SessionsService {
    *  password live with the OLD sessions when the kick failed). The revoke instant is the caller's, so one clock stamps the whole
    *  batch. It does NOT evict live sockets — that is the entry-tier port (W7a), after the commit. @internal */
   revokeAllForUserStatement: (userId: UserId, revokedAt: number) => StatementToken;
-  /** A5 — revoke every live session for the user(s) bound to a stable external subject (`sub`), for OIDC
-   *  back-channel logout → the count revoked + WHOSE (the entry tier evicts those users' live sockets).
+  /** A5 — revoke every live session for the user(s) bound to a stable external subject (`sub` from its issuer),
+   *  for OIDC back-channel logout → the count revoked + WHOSE (the entry tier evicts those users' live sockets).
    *  Idempotent (re-delivered logout tokens re-revoke nothing, and name no users). @internal */
-  revokeByExternalId: (externalId: ExternalId) => Promise<RevokedSessionsSummary>;
+  revokeByExternalId: (subject: SsoSubject) => Promise<RevokedSessionsSummary>;
   /** A user's sessions for the admin device list. @internal */
   listForUser: ListSessionsForUserOp;
   /** Resolve a handle → `UserId`, JIT-creating the row on first sight. @internal */
@@ -151,12 +162,11 @@ export interface SessionsService {
   /** D60 — the buddy toggle: the agent row's own `users.enabled`. The buddy's on and off verb takes it as an injected
    *  op. @internal */
   setAgentPrincipalEnabled: SetAgentPrincipalEnabledOp;
-  /** D362 — the login identity a backup records for its maker; `null` for an unknown id or an agent row. `subjectIssuer`
-   *  is the identity provider this box's sign-in verifies, or `null` when it verifies none. @internal */
-  loadLoginIdentity: (userId: UserId, subjectIssuer: string | null) => Promise<LoginIdentity | null>;
-  /** D362 — whether a backup's recorded account is the caller's, by id first, then by login identity on a box whose
-   *  sign-in verifies `subjectIssuer`. @internal */
-  matchRecordedAccount: (userId: UserId, recorded: RecordedAccount, subjectIssuer: string | null) => Promise<RecordedAccountMatch>;
+  /** D362 — the login identity a backup records for its maker, its subject under the issuer the account recorded;
+   *  `null` for an unknown id or an agent row. @internal */
+  loadLoginIdentity: LoadLoginIdentityOp;
+  /** D362 — whether a backup's recorded account is the caller's, by id first, then by login identity. @internal */
+  matchRecordedAccount: MatchRecordedAccountOp;
   /** Local password login: resolve `(handle, password)` → the row's `UserId`, or `null` for
    *  unknown/SSO-only/wrong-password/disabled — all collapse into one leak-free null with the same KDF
    *  time burned (no user-enumeration timing oracle). @internal */

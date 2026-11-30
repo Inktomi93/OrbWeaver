@@ -461,7 +461,8 @@ const envObjectSchema = z
     // Legacy role rederivation accepts trimmed true/1/yes, case-insensitively; sessions owns that normalization.
     RE_DERIVE_ROLE_ON_LOGIN: z.string().optional(),
 
-    // Verify a forwarded JWT against FORWARD_AUTH_JWKS. A request with no JWT takes the unsigned trusted-proxy path.
+    // Verify a forwarded JWT against FORWARD_AUTH_JWKS. With FORWARD_AUTH_JWKS set, a request with no JWT that presents an
+    // identity is refused (D339); with it unset, such a request takes the unsigned trusted-proxy path.
     FORWARD_AUTH_VERIFY_JWT: envBool(true),
     // The proxy's signing keys: an https URL or a JWKS JSON literal. Unset, every forwarded JWT is refused.
     FORWARD_AUTH_JWKS: operatorJwksSchema.optional(),

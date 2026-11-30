@@ -1,7 +1,7 @@
 ---
 kind: law
 status: active
-updated: 2026-11-14
+updated: 2026-11-29
 ---
 
 # Orbweaver — Spine: Identity, Auth, and Permission
@@ -445,8 +445,10 @@ client does when a resolved session goes stale.
 
 ## Esoterica
 
-- `externalId` keys SSO (stable authentik sub/uid, unique-when-set); `handle` keys everything else
-  (rename stability).
+- `externalId` keys SSO (stable authentik sub/uid, unique-when-set) together with `users.external_issuer`, the
+  provider that verified it, recorded at the bind; `handle` keys everything else (rename stability). Every subject
+  comparison compares both, so a box that changes identity providers never reads an old subject as the new one's, and
+  a proxy-asserted uid never equals a verified subject (D339, D362).
 - `users.handle_key` is the comparison key every handle writer checks, so a case variant or look-alike
   of a held handle is that handle, and a writer refuses a mixed-script handle or one with an invisible or
   bidi control character; the displayed handle is
