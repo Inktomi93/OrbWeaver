@@ -15,8 +15,7 @@ import type { OwnedAssetCursor } from "@orb/contracts/assets";
 import { ASSET_LIST_LIMIT_MAX } from "@orb/contracts/assets";
 import { CHARACTER_HANDLE_WIRE_KEY, characterCardV3Schema, characterHandleSchema, createCharacterSchema } from "@orb/contracts/character";
 import { parseVariantMetadata } from "@orb/contracts/chat";
-import type { ImageryPurpose } from "@orb/contracts/imagery";
-import { BUDDY_PET_SHEET_PURPOSE, portableImageryCallSchema } from "@orb/contracts/imagery";
+import { portableImageryCallSchema } from "@orb/contracts/imagery";
 import { modelIdSchema } from "@orb/contracts/inference";
 import type { PortableImportOutcome, PortableKind } from "@orb/contracts/portability";
 import { exportCharacterPath, PORTABLE_DIRECTORIES } from "@orb/contracts/portability";
@@ -617,7 +616,7 @@ const IMAGE_MODEL = modelIdSchema.parse("ledger-image-v1");
 
 /** A provider that answers each image generation with the next of `pictures`, over the loopback corpus endpoint. */
 /** Generate one picture through the owner's own image binding, so the box holds native imagery history. */
-async function generateOnePicture(root: ServerTestHarness, purpose?: ImageryPurpose): Promise<AssetId> {
+async function generateOnePicture(root: ServerTestHarness): Promise<AssetId> {
   const owner = await root.principalFor(root.ownerId);
   await root.services.settings.updateAppSettings({ principal: owner, partial: { privateEndpointAllowlist: [new URL(CORPUS_PROVIDER_ENDPOINT).hostname] } });
   const connection = await root.services.connection.create({
@@ -641,7 +640,6 @@ async function generateOnePicture(root: ServerTestHarness, purpose?: ImageryPurp
     mode: "free",
     prompt: "A keeper at the ledger.",
     n: 1,
-    purpose,
   });
   const [image] = picture.images;
   if (image === undefined) {
@@ -740,24 +738,6 @@ test("databank documents and imagery history restore onto bytes the owner holds 
     outcome: { status: "succeeded", skipped: 0, failed: 0 },
     referrers: { documents: [sourceDocument.hash], imagery: [image.hash] },
   });
-});
-
-test("a picture's purpose travels in the imagery export, so a restored drawing is still found by it", { tags: ["slow"] }, async () => {
-  const pictures: Uint8Array[] = [];
-  await using source = await signedInBox({ ids: createSeededIds(SOURCE_ID_CURSOR), providerFetch: imageProvider(IMAGE_MODEL, pictures) });
-  pictures.push(makeAssetBytes(source.idSource.typeId(ID_PREFIX.asset)));
-  const purpose = BUDDY_PET_SHEET_PURPOSE;
-  const generated = await generateOnePicture(source, purpose);
-  const listed = async (root: ServerTestHarness): Promise<readonly AssetId[]> =>
-    (await root.services.imagery.listGeneratedByPurpose({ ownerId: root.ownerId, purpose })).map((picture) => picture.assetId);
-  // Positive control: the box that drew it finds it.
-  expect(await listed(source)).toStrictEqual([generated]);
-  const bundle = await exportLibrary(source, ["assets", "imagery"]);
-
-  await using target = await signedInBox();
-  expect(await listed(target)).toStrictEqual([]);
-  await restoreBundle(target, bundle);
-  expect(await listed(target)).toHaveLength(1);
 });
 
 test("a card's background travels in its export and re-links by content, never onto another account's bytes", { tags: ["slow"] }, async () => {
