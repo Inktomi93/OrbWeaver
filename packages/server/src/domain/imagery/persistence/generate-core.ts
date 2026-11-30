@@ -82,7 +82,6 @@ async function storeImage(
     costUsd: gen.costUsd,
     usage: gen.usage,
     edited: prov.edited,
-    purpose: prov.purpose,
     createdAt: gen.createdAt,
     genTimeMs: gen.genTimeMs,
   });

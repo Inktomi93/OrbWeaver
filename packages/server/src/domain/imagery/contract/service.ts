@@ -7,7 +7,7 @@ import type { GeneratedAssetStore, ImageryGalleryAdd, ReadOwnedAssetBytes } from
 import type { CharacterCard, CharacterOwnedOp } from "@orb/contracts/character";
 import type { CallerInChatOp, ResolveRoomRunAsOp } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
-import type { ExtractionMode, GeneratePicture, ListGeneratedByPurpose, MultimodalCaptionMode, PromptTemplateMode } from "@orb/contracts/imagery";
+import type { ExtractionMode, GeneratePicture, MultimodalCaptionMode, PromptTemplateMode } from "@orb/contracts/imagery";
 import type { BindingActor, GenerationCapability, GenerationUsage } from "@orb/contracts/inference";
 import type { ApplyStatsDelta, RecordLedgerSpend } from "@orb/contracts/stats";
 import type { Db } from "@orb/db";
@@ -200,9 +200,6 @@ export interface ImageryService {
    *  the regenerate affordance (doc 04 §3). Owner-scoped (the join gates on `assets.ownerId`); `null` when the
    *  asset has no provenance row or isn't the caller's. */
   readonly readProvenance: (p: ReadProvenanceParams) => Promise<GenerationProvenance | null>;
-  /** The owner's own generated images made for `purpose`, newest first.
-   *  Owner-scoped through the `assets` join, so another user's images never list. */
-  readonly listGeneratedByPurpose: ListGeneratedByPurpose;
   /** Explicit edit of an existing owned image (doc 02 §4): resolve source bytes → capability gate (throws
    *  `ImageEditUnsupportedError` when the model can't edit — the asymmetric posture, doc 01 §3.4) → generate
    *  with `edit:{image,mask?}` → store + provenance (`edited:true`, `mode:"free"`, never reuse-gated). */
