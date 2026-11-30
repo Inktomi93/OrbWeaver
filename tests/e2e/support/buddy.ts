@@ -33,15 +33,20 @@ export async function buddyActivity(): Promise<TrpcClientOutput<"buddy.status">[
   return (await trpc.buddy.status.query()).activity;
 }
 
-/** The caller's buddy builds, oldest first. */
-export async function buddyBuilds(): Promise<readonly BuddyBuildRow[]> {
+/** The caller's buddy builds, oldest first, those of `sessionId` alone when one is given. A build's row outlives its
+ *  buddy's delete, so the unscoped list also holds every earlier case's builds. */
+export async function buddyBuilds(sessionId?: BuddyBranchId): Promise<readonly BuddyBuildRow[]> {
   const rows = await trpc.workloads.list.query({ kind: BUDDY_BUILD_WORKLOAD_KIND });
-  return rows.filter((row): row is BuddyBuildRow => row.kind === BUDDY_BUILD_WORKLOAD_KIND && !row.poison).toSorted((a, b) => a.createdAt - b.createdAt);
+  return rows
+    .filter(
+      (row): row is BuddyBuildRow => row.kind === BUDDY_BUILD_WORKLOAD_KIND && !row.poison && (sessionId === undefined || row.params.sessionId === sessionId),
+    )
+    .toSorted((a, b) => a.createdAt - b.createdAt);
 }
 
-/** The caller's newest buddy build, once one exists. */
-export async function latestBuddyBuild(): Promise<BuddyBuildRow | undefined> {
-  return (await buddyBuilds()).at(-1);
+/** The newest buddy build of `sessionId`, once one exists. */
+export async function latestBuddyBuild(sessionId: BuddyBranchId): Promise<BuddyBuildRow | undefined> {
+  return (await buddyBuilds(sessionId)).at(-1);
 }
 
 /** The builds that still hold their session: queued, running or being stopped. */
@@ -72,7 +77,7 @@ export async function buddyNotice(type: BuddyNoticeType, sessionId: BuddyBranchI
  * for the person reading a red; no case asserts on any of it.
  */
 export async function buddyOutcome(sessionId: BuddyBranchId): Promise<string> {
-  const build = await latestBuddyBuild();
+  const build = await latestBuddyBuild(sessionId);
   const transcript = await trpc.buddy.transcript.query({ sessionId });
   const { items } = await trpc.notifications.list.query({});
   return JSON.stringify({

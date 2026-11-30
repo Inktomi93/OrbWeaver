@@ -24,6 +24,7 @@ import {
   DEN_HATCH_ACTION,
   DEN_HATCH_TITLE,
   DEN_LOG_NAME,
+  DEN_NEW_SESSION_ACTION,
   DEN_PROMPT_NAME,
   DEN_RAIL_NAMES,
   DEN_SEND_NAME,
@@ -75,8 +76,15 @@ const slowPoll = (): number[] => [500, 1000, 2000];
 const ASK_PROMPT = `I want a plugin, but I am not going to tell you what it should do yet. Do not guess and do not start building. Call the ${BUDDY_ASK_TOOL} tool to ask me what the plugin should do. Use the tool; do not write the question as your reply.`;
 const ASK_REPLY = "Make it a plugin that shows a random compliment. Keep it tiny.";
 const LOOKUP_PROMPT = "Run `ls /skills` in bash, then run `ls /examples` in bash as a second call, and then tell me what you found.";
-const FAILING_CHECK_PROMPT =
-  'Write /work/main.ts containing exactly this one line: const count: number = "three"; Then run the check command. The type error is deliberate: do not fix it. Run the check command two more times, unchanged, and then stop.';
+// A build ends on failed checks only after the check command fails three times in a row, so the prompt asks for exactly
+// that: one planted type error, three unchanged runs, and no repair in between.
+const FAILING_CHECK_PROMPT = [
+  "This is a test of the check command's failure report, so follow it literally.",
+  'Step 1: write /work/main.ts containing exactly this one line: const count: number = "three";',
+  "Step 2: run the check command. It will report a type error. That error is the point of the test: never edit main.ts after step 1 and never fix the error.",
+  "Step 3: run the check command a second time, unchanged. Step 4: run it a third time, unchanged.",
+  "Do not stop after the first or second run, and do not reply until the third has run.",
+].join(" ");
 // A plugin waits for approval only once its build output is current and committed, so the steps end on `build` and a commit.
 const PLUGIN_PROMPT = `Build a tiny plugin with the id ${BUDDY_SCRATCH_PREFIX}plugin that logs "ready" when it activates and asks for no capabilities. Read /skills/getting-started.md and /skills/manifest.md, write manifest.json and main.ts in /work, run the check command until it passes, run the build command, and commit with git commit. Then tell me it is ready.`;
 
@@ -208,8 +216,9 @@ test("a build that spends its limit stops, the Den says so, and raising the limi
   await limit.getByRole("button", { name: WORKSHOP_LIMIT_SAVE, exact: true }).click();
 
   // The raise queued a second workload that continues the first build, so the build is the same one and its record grows.
-  await expect.poll(async () => (await buddyBuilds()).length, { timeout: WAIT_UI_MS, intervals: slowPoll() }).toBe(2);
-  expect((await latestBuddyBuild())?.params.resumes).toBe(stoppedBuild?.workloadId);
+  // Counted per session: a build's row outlives its buddy's delete, so the earlier cases' builds are still listed.
+  await expect.poll(async () => (await buddyBuilds(session.id)).length, { timeout: WAIT_UI_MS, intervals: slowPoll() }).toBe(2);
+  expect((await latestBuddyBuild(session.id))?.params.resumes).toBe(stoppedBuild?.workloadId);
   await expect.poll(async () => (await activeBuddyBuilds()).length, { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() }).toBe(0);
   expect((await trpc.buddy.budget.query({ sessionId: session.id })).build?.workloadId).toBe(stoppedBuild?.workloadId);
   expect((await trpc.buddy.transcript.query({ sessionId: session.id })).length).toBeGreaterThan(transcriptBefore);
@@ -228,8 +237,10 @@ test("a build that ends on failed checks shows the checker's output in the Den",
   const session = await startBuddySession(`${BUDDY_SCRATCH_PREFIX}checks`);
   await sendToBuddy(session.id, FAILING_CHECK_PROMPT);
 
-  await expect.poll(async () => (await latestBuddyBuild())?.result?.end, { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() }).toBe("failed-checks");
-  const output = (await latestBuddyBuild())?.result?.failedCheck?.output;
+  await expect
+    .poll(async () => (await latestBuddyBuild(session.id))?.result?.end, { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() })
+    .toBe("failed-checks");
+  const output = (await latestBuddyBuild(session.id))?.result?.failedCheck?.output;
   expect(output).toBeTruthy();
   test.fail(true, "The Den prints no check output yet (work item 4339)");
 
@@ -299,5 +310,8 @@ test("hatching through the Den form with the soul switch on gives the buddy a na
     .not.toBeNull();
   const { name } = await trpc.buddy.companion.query();
   expect(name).toBeTruthy();
+
+  // The name plate belongs to a session's perch; a fresh hatch has no session, so the Den shows its empty state until one starts.
+  await den.getByRole("button", { name: DEN_NEW_SESSION_ACTION, exact: true }).click();
   await expect(den.getByRole("heading", { level: 2, name: name ?? "", exact: true })).toBeVisible({ timeout: WAIT_SURFACE_MS });
 });
