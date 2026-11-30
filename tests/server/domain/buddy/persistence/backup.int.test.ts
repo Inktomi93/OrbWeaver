@@ -1257,23 +1257,30 @@ async function storedPet(root: ServerTestHarness, userId: UserId): Promise<unkno
   ).at(0);
 }
 
-test("a restored pet sheet another account owns is never worn: the companion takes the default pet", async () => {
+test("a restored pet sheet another account owns, or one that is not the pose grid's size, is never worn: the companion takes the default pet", async () => {
   using held = await freshBuddyDb();
   await using source = await box(held.db);
   const { root, caller } = source;
   const member = await root.actor();
-  const image = async (userId: UserId): Promise<AssetId> =>
+  const image = async (userId: UserId, bytes: Uint8Array): Promise<AssetId> =>
     (
       await seedAsset(root, {
         automationDepth: 0,
         principal: await root.principalFor(userId),
-        bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+        bytes,
         kind: "gallery",
         mime: "image/png",
       })
     ).stored.assetId;
-  const theirs = await image(member.id);
-  const mine = await image(root.ownerId);
+  const gridSheet = (): Uint8Array =>
+    makeSizedImageBytes(
+      root.idSource.typeId(ID_PREFIX.asset),
+      BUDDY_OWN_SHEET_GRID.columns * BUDDY_OWN_SHEET_GRID.cellWidth,
+      BUDDY_OWN_SHEET_GRID.rows * BUDDY_OWN_SHEET_GRID.cellHeight,
+    );
+  const theirs = await image(member.id, gridSheet());
+  const mine = await image(root.ownerId, gridSheet());
+  const tooSmall = await image(root.ownerId, makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
   await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
   const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
   const wearing = (assetId: AssetId): Uint8Array =>
@@ -1284,7 +1291,12 @@ test("a restored pet sheet another account owns is never worn: the companion tak
   expect(await storedPet(root, root.ownerId)).toEqual({ pack: BUDDY_PET_DEFAULT.pack, creature: BUDDY_PET_DEFAULT.creature, sheet: null });
   expect(await caller.buddy.companion()).toMatchObject({ name: "Pip", pet: BUDDY_PET_DEFAULT });
 
-  // Positive control: a sheet the restoring account owns is worn.
+  // The restoring account's own picture of another size would play broken frames: the default pet too.
+  await caller.buddy.delete();
+  expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: wearing(tooSmall) })).toMatchObject({ ok: true, created: true });
+  expect(await storedPet(root, root.ownerId)).toEqual({ pack: BUDDY_PET_DEFAULT.pack, creature: BUDDY_PET_DEFAULT.creature, sheet: null });
+
+  // Positive control: a sheet the restoring account owns, at the grid's size, is worn.
   await caller.buddy.delete();
   expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: wearing(mine) })).toMatchObject({ ok: true, created: true });
   expect(await storedPet(root, root.ownerId)).toEqual({ pack: BUDDY_OWN_PET_PACK, creature: null, sheet: mine });

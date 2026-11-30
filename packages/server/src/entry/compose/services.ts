@@ -1445,6 +1445,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       loadLoginIdentity: (userId) => sessions.loadLoginIdentity(userId),
       matchRecordedAccount: (userId, recorded) => sessions.matchRecordedAccount(userId, recorded),
       ownsImageAsset,
+      readOwnedAssetBytes: assets.readOwnedAssetBytes,
       resolvePrincipal: resolveHostPrincipal,
       allowsGlobal,
     }),

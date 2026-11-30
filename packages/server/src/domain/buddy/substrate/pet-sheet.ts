@@ -24,17 +24,27 @@ function petSheetFault(bytes: Uint8Array): string | null {
   return `the drawn pet sheet is ${found}, not the pose grid's ${String(GRID_WIDTH)}x${String(GRID_HEIGHT)} (${String(columns)} columns by ${String(rows)} rows of ${String(cellWidth)}x${String(cellHeight)})`;
 }
 
-/** Refuse a made-your-own pet whose sheet is not the caller's own image (another user's asset reads as one that does
- *  not exist) or is not the pose grid's size, before it becomes anyone's pet. A bundled creature has no sheet to check. */
-export async function requirePetSheet(ctx: Pick<BuddyContext, "ownsImageAsset" | "readOwnedAssetBytes">, caller: Principal, pet: BuddyPet): Promise<void> {
+/** Why a made-your-own pet may not be worn, or `null` when it may: its sheet is not the caller's own image (another
+ *  user's asset reads as one that does not exist) or is not the pose grid's size. A bundled creature has no sheet to check. */
+export async function petSheetRefusal(
+  ctx: Pick<BuddyContext, "ownsImageAsset" | "readOwnedAssetBytes">,
+  caller: Principal,
+  pet: BuddyPet,
+): Promise<DomainNotFoundError | DomainOperationError | null> {
   if (pet.pack !== BUDDY_OWN_PET_PACK) {
-    return;
+    return null;
   }
   if (!(await ctx.ownsImageAsset(caller.userId, pet.sheetAssetId))) {
-    throw new DomainNotFoundError(notFoundIdRef("asset", pet.sheetAssetId));
+    return new DomainNotFoundError(notFoundIdRef("asset", pet.sheetAssetId));
   }
   const fault = petSheetFault((await ctx.readOwnedAssetBytes(caller, pet.sheetAssetId)).bytes);
-  if (fault !== null) {
-    throw new DomainOperationError(BUDDY_OP_CODES.petSheetMismatch, fault);
+  return fault === null ? null : new DomainOperationError(BUDDY_OP_CODES.petSheetMismatch, fault);
+}
+
+/** Refuse a pet {@link petSheetRefusal} refuses, before it becomes anyone's pet. */
+export async function requirePetSheet(ctx: Pick<BuddyContext, "ownsImageAsset" | "readOwnedAssetBytes">, caller: Principal, pet: BuddyPet): Promise<void> {
+  const refusal = await petSheetRefusal(ctx, caller, pet);
+  if (refusal !== null) {
+    throw refusal;
   }
 }
