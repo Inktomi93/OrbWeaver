@@ -52,7 +52,9 @@ type HatchVerbs = Pick<
 const PNG_MIME = "image/png";
 const PACKED_SHEET_KIND = "generated";
 
-const LOCK_FORMAT: ResponseFormat = { name: "buddy_hatch_lock", schema: projectJsonSchema(buddyHatchLockSchema) };
+/** The name the lock draft's response format carries on the wire. */
+export const HATCH_LOCK_FORMAT_NAME = "buddy_hatch_lock";
+const LOCK_FORMAT: ResponseFormat = { name: HATCH_LOCK_FORMAT_NAME, schema: projectJsonSchema(buddyHatchLockSchema) };
 
 const LOCK_PROMPT =
   "You write the identity lock for a small animated desktop pet that an image model will draw many times. " +

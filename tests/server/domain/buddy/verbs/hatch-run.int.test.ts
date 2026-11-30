@@ -6,116 +6,22 @@
 // joins the drawings and dresses the familiar.
 
 import { spawn } from "node:child_process";
-import type { BuddyHatchLock, BuddyOwnSheetRow } from "@orb/contracts/buddy";
+import type { BuddyOwnSheetRow } from "@orb/contracts/buddy";
 import { BUDDY_HATCH_MIRRORS, BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ATLAS, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
-import { SIZE_PRESET_DIMENSIONS } from "@orb/contracts/imagery";
-import { modelIdSchema } from "@orb/contracts/inference";
 import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import {
-  CORPUS_EMBED_MODEL,
-  CORPUS_EMBEDDING_VECTOR,
-  CORPUS_PROVIDER_ENDPOINT,
-  CORPUS_TEXT_MODEL,
-  createCorpusProviderExecution,
-  createServerHarness,
-} from "@orb/testkit/node/composed";
+import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createServerHarness } from "@orb/testkit/node/composed";
 import sharp from "sharp";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { rowLayout } from "#server/domain/buddy/substrate/hatch/pipeline.ts";
-import type { Rgba } from "#server/domain/buddy/substrate/hatch/raster.ts";
+import { HATCH_LOCK_FORMAT_NAME } from "#server/domain/buddy/verbs/hatch-run.ts";
 import { buddyModel } from "../buddy-model.ts";
-import type { Color, Pose } from "../hatch-sprites.ts";
-import { MAGENTA, makeSheet, rowPoses } from "../hatch-sprites.ts";
+import type { RowReply } from "../hatch-wire.ts";
+import { HATCH_IMAGE_MODEL, hatchWire, LOCK, PAINTED } from "../hatch-wire.ts";
 
-const IMAGE_MODEL = modelIdSchema.parse("buddy-hatch-image");
 const SLOW = { tags: ["slow" as const], timeout: 600_000 };
-const LOCK: BuddyHatchLock = {
-  identity: "a round grey blob with a black outline and one green square on its belly",
-  expression: "no face",
-  style: "flat colour, thick black outline, no shading",
-  view: "front view, standing on the ground",
-};
-// A background that is no key: the model painted the sheet grey-blue, so nothing comes off it.
-const PAINTED: Color = [90, 110, 140, 255];
-const REDRAW_SHIFT = 8;
 const MIRRORED_ROW = "running-left" satisfies keyof typeof BUDDY_HATCH_MIRRORS;
 const DRAWN_ROWS = BUDDY_OWN_SHEET_ROWS.filter((row) => row !== MIRRORED_ROW);
-
-/** One scripted edit: the row it draws, and what goes wrong with it if anything. */
-interface RowReply {
-  readonly row: BuddyOwnSheetRow;
-  readonly poses?: readonly Pose[];
-  readonly background?: Color;
-}
-
-async function png(image: Rgba): Promise<Uint8Array> {
-  return new Uint8Array(
-    await sharp(image.data, { raw: { width: image.width, height: image.height, channels: 4 } })
-      .png()
-      .toBuffer(),
-  );
-}
-
-function imageResponse(bytes: Uint8Array): Response {
-  return new Response(`{"created":0,"data":[{"b64_json":${JSON.stringify(Buffer.from(bytes).toString("base64"))}}]}`, {
-    headers: { "content-type": "application/json" },
-  });
-}
-
-// The key the run asked for: the edit's source is the canonical character on a flat field of it, corner to corner.
-async function sourceKey(request: Request): Promise<Color> {
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- Only the fixture-controlled SDK outbound request is parsed: the edit's source picture.
-  const form = await request.formData();
-  const image = form.get("image");
-  if (!(image instanceof File)) {
-    throw new Error("the edit sent no source picture");
-  }
-  const { data } = await sharp(Buffer.from(await image.arrayBuffer()))
-    .ensureAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
-  const [r = 0, g = 0, b = 0, a = 0] = data.subarray(0, 4);
-  return [r, g, b, a];
-}
-
-async function rowSheet(reply: RowReply, key: Color): Promise<Uint8Array> {
-  const { preset, layout } = rowLayout(reply.row);
-  const { width, height } = SIZE_PRESET_DIMENSIONS[preset];
-  return await png(makeSheet(layout, reply.poses ?? rowPoses(reply.row), { background: reply.background ?? key, width, height }));
-}
-
-/** The image model at its HTTP edge: generations draw the canonical pet on magenta, edits spend the row plan. */
-function hatchWire(rows: { readonly take: () => RowReply }): { readonly execute: typeof fetch; readonly edits: string[]; readonly generations: number[] } {
-  const edits: string[] = [];
-  const generations: number[] = [];
-  const provider = createCorpusProviderExecution({
-    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL, IMAGE_MODEL],
-    embedding: CORPUS_EMBEDDING_VECTOR,
-    chatText: "",
-    structuredReplies: new Map(),
-    images: [],
-  });
-  const execute: typeof fetch = async (input, init) => {
-    const request = new Request(input, init);
-    const path = new URL(request.url).pathname;
-    if (request.method === "POST" && path.endsWith("/images/generations")) {
-      // Each drawing stands a little further right, so two drawings are two pictures and never one stored asset.
-      const pose: Pose = { dx: generations.length * REDRAW_SHIFT };
-      generations.push(generations.length);
-      const { width, height } = SIZE_PRESET_DIMENSIONS.square;
-      return imageResponse(await png(makeSheet({ columns: 1, rows: 1 }, [pose], { background: MAGENTA, width, height })));
-    }
-    if (request.method === "POST" && path.endsWith("/images/edits")) {
-      const reply = rows.take();
-      edits.push(reply.row);
-      return imageResponse(await rowSheet(reply, await sourceKey(request)));
-    }
-    return await provider.execute(request);
-  };
-  return { execute, edits, generations };
-}
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 
@@ -129,7 +35,7 @@ async function drawer(
     providerId: "custom-openai",
     credentialId: null,
     baseUrl: CORPUS_PROVIDER_ENDPOINT,
-    model: IMAGE_MODEL,
+    model: HATCH_IMAGE_MODEL,
     allowBackground: true,
     declared: {
       kind: "generation",
@@ -244,4 +150,56 @@ test("a run packs to one sheet the familiar wears, and a failed row is redrawn a
   // The hatch form takes the packed sheet, and the familiar wears it.
   await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), pet: packed.pet });
   await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: packed.pet });
+});
+
+test("a canonical image redrawn while a row is being drawn leaves that row unwritten, and the run asks for approval again", SLOW, async () => {
+  // The user redraws the canonical image while the model is still drawing the resting row.
+  const late: { redraw?: () => Promise<unknown> } = {};
+  using plan = finiteReplies<RowReply>("rows", [{ row: "idle", meanwhile: () => present(late.redraw)() }, { row: "idle" }]);
+  const wire = hatchWire(plan);
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false });
+  await switchOn(root);
+  const { caller } = await drawer(root);
+  await caller.buddy.startHatch({ lock: LOCK, symmetric: false });
+  const first = present((await caller.buddy.drawHatchCanonical()).canonical).assetId;
+  await caller.buddy.approveHatchCanonical({ canonicalAssetId: first });
+  late.redraw = (): Promise<unknown> => caller.buddy.drawHatchCanonical();
+
+  await expect(caller.buddy.drawHatchRow({ row: "idle" })).rejects.toMatchObject(refused(BUDDY_OP_CODES.hatchStale));
+  const after = await caller.buddy.hatchRun();
+  expect(present(after?.canonical).assetId).not.toBe(first);
+  expect(after).toMatchObject({ canonical: { approved: false }, rows: { idle: { kind: "missing" } } });
+
+  // Positive control: approved again, the same row lands.
+  await caller.buddy.approveHatchCanonical({ canonicalAssetId: present(after?.canonical).assetId });
+  await caller.buddy.drawHatchRow({ row: "idle" });
+  await expect(caller.buddy.hatchRun()).resolves.toMatchObject({ rows: { idle: { kind: "drawn" } } });
+  expect(wire.edits).toStrictEqual(["idle", "idle"]);
+});
+
+test("the four lines are drafted on the caller's own structured model, and without one the draft is refused", SLOW, async () => {
+  using plan = finiteReplies<RowReply>("rows", []);
+  const wire = hatchWire(plan, new Map([[HATCH_LOCK_FORMAT_NAME, JSON.stringify(LOCK)]]));
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false });
+  await switchOn(root);
+  const { caller, principal } = await drawer(root);
+  const brief = "a green owl with a lantern";
+  await expect(caller.buddy.draftHatchLock({ brief })).rejects.toMatchObject(refused(BUDDY_OP_CODES.hatchNoDraft));
+
+  const text = await caller.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, output: { structured: true } },
+      features: { detectServer: false },
+    },
+  });
+  await root.services.connection.setBinding({ principal, task: "summarize", connectionId: text.id });
+  await expect(caller.buddy.draftHatchLock({ brief })).resolves.toStrictEqual(LOCK);
+  // Drafting starts nothing: the user still approves the lines.
+  await expect(caller.buddy.hatchRun()).resolves.toBeNull();
 });

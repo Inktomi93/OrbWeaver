@@ -120,6 +120,23 @@ export async function insertDrawnSheet(db: Db, ownerUserId: UserId, sheetAssetId
   await db.insert(buddyDrawnSheets).values({ ownerUserId, sheetAssetId, createdAt: at }).onConflictDoNothing();
 }
 
+/** List restored packed sheets in the user's drawings; a sheet already listed stays as it is. */
+export async function insertDrawnSheets(
+  db: Db,
+  ownerUserId: UserId,
+  sheets: readonly { readonly assetId: AssetId; readonly createdAt: number }[],
+): Promise<number> {
+  if (sheets.length === 0) {
+    return 0;
+  }
+  const written = await db
+    .insert(buddyDrawnSheets)
+    .values(sheets.map((sheet) => ({ ownerUserId, sheetAssetId: sheet.assetId, createdAt: sheet.createdAt })))
+    .onConflictDoNothing()
+    .returning({ sheetAssetId: buddyDrawnSheets.sheetAssetId });
+  return written.length;
+}
+
 /** The user's packed sheets, newest first. */
 export async function selectDrawnSheets(db: Db, ownerUserId: UserId): Promise<readonly { readonly assetId: AssetId; readonly createdAt: number }[]> {
   const rows = await db

@@ -470,6 +470,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/buddy/substrate/hatch/atlas.ts": "packAtlas and validateAtlas: the hatch packer and its validation",
   "packages/server/src/domain/buddy/substrate/hatch/pipeline.ts":
     "packHatchRun and rowLayout: the whole measuring run, and the grid and size a row is drawn on, which the run suite's image edge draws to",
+  "packages/server/src/domain/buddy/verbs/hatch-run.ts":
+    "HATCH_LOCK_FORMAT_NAME: the response format the lock draft names, which the run suite's model edge answers",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
   "packages/inference/src/backends/http/abort-wait.ts":
     "RESOLUTION_ABORTED_MESSAGE: the refusal a cancelled connection resolve throws, which tells it from a later call's abort",
