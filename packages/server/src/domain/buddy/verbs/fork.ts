@@ -187,13 +187,14 @@ async function mergeFromInstall(
   const snapshotId: BuddySnapshotId = ctx.idSource.typeId(ID_PREFIX.buddySnapshot);
   const handed = settledBundle.handedToBuddy.length === 0 ? "" : `; conflicts handed to the familiar: ${settledBundle.handedToBuddy.join(", ")}`;
   await commitSnapshots(ctx.buddyDb, { ownerUserId, agentUserId: session.agentUserId }, session.id, [
-    { ...theirs, id: installId, parentId: base.id, message: label, authorUserId: ownerUserId, at },
+    { ...theirs, id: installId, parentId: base.id, message: label, kind: "import", authorUserId: ownerUserId, at },
     {
       ...admittedFiles(result, "the merge"),
       id: snapshotId,
       parentId: session.headSnapshotId,
       mergeParentId: installId,
       message: `merge ${label}${handed}`,
+      kind: "merge",
       authorUserId: ownerUserId,
       at,
     },
@@ -250,6 +251,7 @@ async function mergeFromSource(
     parentId: base.id,
     source: { pluginId: upstream.pluginId, version: toVersion },
     message: labels.theirs,
+    kind: "import",
     authorUserId: ownerUserId,
     at,
   };
@@ -260,6 +262,7 @@ async function mergeFromSource(
     parentId: session.headSnapshotId,
     mergeParentId: importId,
     message: `merge ${labels.theirs}${handed}`,
+    kind: "merge",
     authorUserId: ownerUserId,
     at,
   };
@@ -277,6 +280,7 @@ export function createForkVerbs(ctx: BuddyContext, startNamedSession: StartNamed
         ...admittedFiles(upstream.files, `${upstream.slug} ${upstream.version}`),
         source: { pluginId: upstream.pluginId, version: upstream.version },
         message: `${upstream.slug} ${upstream.version}`,
+        kind: "fork",
       });
     },
 

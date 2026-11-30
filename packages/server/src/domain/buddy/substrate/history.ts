@@ -3,6 +3,7 @@
 // caller's own user id (the store is scoped to the owner), so a snapshot id or session name of another user answers
 // as unknown and returns no files.
 
+import type { BuddySnapshotKind } from "@orb/contracts/buddy";
 import { BUDDY_SESSION_NAME_MAX } from "@orb/contracts/buddy";
 import type { BuddySnapshotId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -20,7 +21,10 @@ const refused = (text: string): GitAnswer => ({ stdout: "", stderr: `git: ${text
 export interface SessionHistory {
   readonly git: WorkbenchGit;
   /** Commit `files` on the session's branch unless they equal the head; the end of a run calls it once. */
-  readonly commitIfChanged: (files: ReadonlyMap<string, Uint8Array>, message: string) => Promise<BuddySnapshotId | undefined>;
+  readonly commitIfChanged: (
+    files: ReadonlyMap<string, Uint8Array>,
+    change: { readonly message: string; readonly kind: BuddySnapshotKind },
+  ) => Promise<BuddySnapshotId | undefined>;
 }
 
 /** `start` is the session as the run was seeded: its branch and the head snapshot's files. */
@@ -33,7 +37,10 @@ export function createSessionHistory(
   const { session } = start;
   let head = { id: session.headSnapshotId, files: start.files };
 
-  const commitIfChanged = async (files: ReadonlyMap<string, Uint8Array>, message: string): Promise<BuddySnapshotId | undefined> => {
+  const commitIfChanged = async (
+    files: ReadonlyMap<string, Uint8Array>,
+    { message, kind }: { readonly message: string; readonly kind: BuddySnapshotKind },
+  ): Promise<BuddySnapshotId | undefined> => {
     if (sameFiles(files, head.files)) {
       return undefined;
     }
@@ -43,6 +50,7 @@ export function createSessionHistory(
       id,
       parentId: head.id,
       message,
+      kind,
       authorUserId: agentUserId,
       files: new Map(entries.map(({ path, hash }) => [path, hash])),
       blobs: new Map(entries.map(({ hash, bytes }) => [hash, bytes])),
@@ -95,7 +103,8 @@ export function createSessionHistory(
     commitIfChanged,
     git: {
       commit: async (files, message): Promise<GitAnswer> => {
-        const id = await commitIfChanged(files, message);
+        // A script's own `git commit` is a run's work.
+        const id = await commitIfChanged(files, { message, kind: "run" });
         return id === undefined ? refused("nothing to commit") : answered(`[${session.name} ${id}] ${message}\n`);
       },
       log,

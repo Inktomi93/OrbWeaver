@@ -35,7 +35,7 @@ type Snapshot = PortableBuddySession["snapshots"][number];
 
 // Columns per inserted row of each table, which sets how many rows one statement may carry.
 const BLOB_COLUMNS = 5;
-const SNAPSHOT_COLUMNS = 10;
+const SNAPSHOT_COLUMNS = 11;
 const FILE_COLUMNS = 5;
 const BUILD_COLUMNS = 10;
 const LOG_COLUMNS = 10;
@@ -111,6 +111,7 @@ export async function selectSnapshotRows(db: BuddyDb, owner: WorkspaceOwner, ids
       parentId: buddySnapshots.parentId,
       mergeParentId: buddySnapshots.mergeParentId,
       message: buddySnapshots.message,
+      kind: buddySnapshots.kind,
       authorUserId: buddySnapshots.authorUserId,
       sourcePluginId: buddySnapshots.sourcePluginId,
       sourceVersion: buddySnapshots.sourceVersion,
@@ -140,6 +141,7 @@ export async function selectSnapshotRows(db: BuddyDb, owner: WorkspaceOwner, ids
             parentId: row.parentId,
             mergeParentId: row.mergeParentId,
             message: row.message,
+            kind: row.kind,
             author: row.authorUserId === owner.agentUserId ? ("agent" as const) : ("owner" as const),
             sourcePluginId: row.sourcePluginId,
             sourceVersion: row.sourceVersion,
@@ -341,6 +343,7 @@ export async function insertSessionPart(
           parentId: snapshot.parentId,
           mergeParentId: snapshot.mergeParentId,
           message: snapshot.message,
+          kind: snapshot.kind,
           authorUserId: authors[snapshot.author],
           sourcePluginId: snapshot.sourcePluginId,
           sourceVersion: snapshot.sourceVersion,

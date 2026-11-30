@@ -8,6 +8,7 @@ import {
   BUDDY_MERGE_CHOICES,
   BUDDY_PET_DESCRIPTION_MAX,
   BUDDY_SESSION_NAME_MAX,
+  BUDDY_SNAPSHOT_KINDS,
   buddyCompanionViewSchema,
   buddyDrawnPetSchema,
   buddyExampleSchema,
@@ -37,14 +38,24 @@ import type {
   BuddyBudgetView,
   BuddyContextView,
   BuddyDraftsReview,
+  BuddyHistoryPage,
   BuddyListedSession,
   BuddyProposalViews,
   BuddySession,
   BuddySessionFile,
+  BuddySnapshotFileDiff,
   BuddyTranscriptEntry,
   BuddyUpstreamMerge,
 } from "#domain/buddy";
-import { BUDDY_ACTIVITIES, BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_FORK_SOURCE_KINDS, BUDDY_HOST_COMMANDS, BUDDY_MERGE_FROM } from "#domain/buddy";
+import {
+  BUDDY_ACTIVITIES,
+  BUDDY_DIFF_BASES,
+  BUDDY_FILE_CHANGES,
+  BUDDY_FORK_SOURCE_KINDS,
+  BUDDY_HOST_COMMANDS,
+  BUDDY_MERGE_FROM,
+  BUDDY_SNAPSHOT_AUTHORS,
+} from "#domain/buddy";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const sessionNameSchema = z.string().trim().min(1).max(BUDDY_SESSION_NAME_MAX);
@@ -90,6 +101,33 @@ const upstreamMergeSchema = z.discriminatedUnion("kind", [
     handedToBuddy: z.array(z.string()).readonly(),
   }),
 ]) satisfies z.ZodType<BuddyUpstreamMerge>;
+
+const historyFileCountSchema = z.int().nonnegative();
+
+const historyPageSchema = z.strictObject({
+  entries: z
+    .array(
+      z.strictObject({
+        id: snapshotIdSchema,
+        parentId: snapshotIdSchema.nullable(),
+        createdAt: z.number(),
+        kind: z.enum(BUDDY_SNAPSHOT_KINDS),
+        author: z.enum(BUDDY_SNAPSHOT_AUTHORS),
+        message: z.string(),
+        files: z.strictObject({ added: historyFileCountSchema, changed: historyFileCountSchema, removed: historyFileCountSchema }),
+      }),
+    )
+    .readonly(),
+  next: snapshotIdSchema.nullable(),
+}) satisfies z.ZodType<BuddyHistoryPage>;
+
+const snapshotFileDiffSchema = z.strictObject({
+  path: z.string(),
+  change: z.enum(BUDDY_FILE_CHANGES),
+  binary: z.boolean(),
+  base: z.string().nullable(),
+  head: z.string().nullable(),
+}) satisfies z.ZodType<BuddySnapshotFileDiff>;
 
 const approvalPinSchema = z.strictObject({ snapshotId: snapshotIdSchema, digest: z.string(), installedDigest: z.string().nullable() });
 
@@ -386,6 +424,28 @@ export const buddyRouter = t.router({
     .input(sessionInputSchema)
     .output(z.array(sessionFileSchema).readonly())
     .query(({ ctx, input }) => ctx.services.buddy.sessionFiles({ principal: ctx.auth, sessionId: input.sessionId })),
+  sessionHistory: authedProcedure
+    // `cursor` is the name tRPC's infinite queries page by: the previous page's `next`.
+    .input(sessionInputSchema.extend({ cursor: snapshotIdSchema.optional() }))
+    .output(historyPageSchema)
+    .query(({ ctx, input }) =>
+      ctx.services.buddy.sessionHistory({ principal: ctx.auth, sessionId: input.sessionId, ...(input.cursor === undefined ? {} : { from: input.cursor }) }),
+    ),
+  snapshotDiff: authedProcedure
+    .input(sessionInputSchema.extend({ snapshotId: snapshotIdSchema, against: snapshotIdSchema.optional() }))
+    .output(z.array(snapshotFileDiffSchema).readonly())
+    .query(({ ctx, input }) =>
+      ctx.services.buddy.snapshotDiff({
+        principal: ctx.auth,
+        sessionId: input.sessionId,
+        snapshotId: input.snapshotId,
+        ...(input.against === undefined ? {} : { against: input.against }),
+      }),
+    ),
+  restoreSnapshot: authedProcedure
+    .input(sessionInputSchema.extend({ snapshotId: snapshotIdSchema }))
+    .output(z.strictObject({ snapshotId: snapshotIdSchema }))
+    .mutation(({ ctx, input }) => ctx.services.buddy.restoreSnapshot({ principal: ctx.auth, sessionId: input.sessionId, snapshotId: input.snapshotId })),
   testRunBudgets: authedProcedure.output(testRunBudgetsSchema).query(({ ctx }) => ctx.services.buddy.testRunBudgets({ principal: ctx.auth })),
   budget: authedProcedure
     .input(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch).optional() }))
