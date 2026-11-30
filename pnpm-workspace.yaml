@@ -504,6 +504,10 @@ patchedDependencies:
   # selected mutant reports NoCoverage, not Survived (https://github.com/stryker-mutator/stryker-js/pull/6275);
   # `vitest.dryRunMaxWorkers` runs the serial dry run on several workers (https://github.com/stryker-mutator/stryker-js/pull/6312).
   '@stryker-mutator/vitest-runner@10.1.1': patches/@stryker-mutator__vitest-runner@10.1.1.patch
+  # sed accepted an `s` command with no closing delimiter after its replacement and ran it, so one malformed fix could
+  # rewrite a whole workbench file. The patch refuses it as "unterminated `s' command" in every bundle copy, as GNU sed
+  # does. tests/workbench/run.int.test.ts holds the case. A bump must port it.
+  just-bash@3.6.1: patches/just-bash@3.6.1.patch
 
   # These declarations preserve each compiler world’s available host types.
   "@ai-sdk/provider-utils@5.0.65": patches/@ai-sdk__provider-utils@5.0.65.patch

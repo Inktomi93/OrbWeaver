@@ -20,12 +20,12 @@ import { createSeededIds, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { requireShowcaseBundle } from "@orb/testkit/node/composed";
 import type { HostCommand, WorkbenchGit, WorkbenchRunResult } from "@orb/workbench";
-import { compileWorkspace, runWorkbench } from "@orb/workbench";
+import { compileWorkspace, GIT_NO_OP_FLAGS, runWorkbench } from "@orb/workbench";
 import { unzipSync } from "fflate";
-import { BUILD_OUTPUT_DIRECTORY, HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { ABSENT_INTERPRETERS, BUILD_OUTPUT_DIRECTORY, HOST_COMMAND_ACTION, HOST_COMMAND_NAMES } from "#workbench/commands.ts";
 import type { HostRefusal } from "#workbench/host-result.ts";
 import { hostRefusalText } from "#workbench/host-result.ts";
-import { CHECK_DEADLINE_MS, WORK_BYTES_MAX, WORK_FILES_MAX } from "#workbench/limits.ts";
+import { CHECK_DEADLINE_MS, CHECK_DIAGNOSTICS_MAX, WORK_BYTES_MAX, WORK_FILES_MAX } from "#workbench/limits.ts";
 import { ARG_CHARS_MAX, ARGS_MAX, SOURCE_CHARS_MAX } from "#workbench/protocol.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { WorkbenchInputError } from "#workbench/run.ts";
@@ -257,6 +257,33 @@ test("js and node run the script file once in the guest port and print what it l
   expect(guest.sent[2]?.endsWith("console.log(1)\n")).toBe(true);
 });
 
+test("js and node read the script from standard input when the file is a dash", { tags: ["slow"] }, async () => {
+  const guest = okGuest(["[info] ran"]);
+  const result = finished(await run(HOST_COMMAND_NAMES.js.map((name) => `echo 'console.log(1)' | ${name} -`).join(" && "), { runGuestScript: guest.port }));
+  expect(result).toMatchObject({ stdout: HOST_COMMAND_NAMES.js.map(() => "ran\n").join(""), stderr: "", exitCode: 0 });
+  expect(guest.sent).toHaveLength(HOST_COMMAND_NAMES.js.length);
+  expect(nonEmpty(guest.sent).every((code) => code.endsWith("console.log(1)\n"))).toBe(true);
+});
+
+test.for(ABSENT_INTERPRETERS)("%s is refused with the JavaScript runtimes the workbench has", { tags: ["slow"] }, async (name) => {
+  const result = finished(await run(`${name} -c 1`));
+  expect(result.exitCode).toBe(COMMAND_NOT_FOUND_EXIT);
+  expect(HOST_COMMAND_NAMES.js.filter((runtime) => !result.stderr.includes(`\`${runtime}\``))).toEqual([]);
+});
+
+// A substitution with no closing delimiter after its replacement: the short form, and the form a live build sent.
+test.for(["s/a/b", "s/const a/const b"])(
+  "sed refuses the unterminated substitution %s and leaves the file as it was",
+  { tags: ["slow"] },
+  async (expression) => {
+    const text = "const a = 1;\nhost.log.info(String(a));\n";
+    const result = finished(await run(`sed -i '${expression}' main.ts; echo "sed=$?"`, { work: files({ "main.ts": text }) }));
+    expect(result.stdout).toMatch(/^sed=[1-9]\d*\n$/u);
+    expect(result.stderr).not.toBe("");
+    expect(textOf(result.changes.written)).toEqual({});
+  },
+);
+
 test("a host command is refused and runs nothing when the principal lacks its action's grant", { tags: ["slow"] }, async () => {
   const guest = okGuest(["[info] ran"]);
   const asked: (readonly [UserId, AgentAction])[] = [];
@@ -341,6 +368,29 @@ const showcase = (slug: string): Promise<WorkspaceFiles> =>
 const compileMounts = async (): Promise<WorkbenchRunInput["mounts"]> => ({ sdk: await sdkFiles(), skills: new Map(), examples: new Map() });
 const MAIN_OUTPUT = `${BUILD_OUTPUT_DIRECTORY}/${PLUGIN_MAIN_ENTRY}`;
 const UI_OUTPUT = `${BUILD_OUTPUT_DIRECTORY}/${PLUGIN_UI_ENTRY}`;
+
+test("check answers the compiler's diagnostics for a file with more of them than one verdict carries, and counts the rest", {
+  tags: ["slow"],
+  timeout: 90_000,
+}, async () => {
+  const mounts = await compileMounts();
+  const wrong = (count: number): WorkspaceFiles =>
+    files({ "main.ts": Array.from({ length: count }, (_, line) => `const v${String(line)}: number = "text";`).join("\n") });
+  const diagnosticLines = (stderr: string): string[] => stderr.split("\n").filter((line) => line.startsWith("/work/main.ts:"));
+  const one = finished(await run("check", { work: wrong(1), mounts }));
+  const perLine = diagnosticLines(one.stderr).length;
+  const lines = CHECK_DIAGNOSTICS_MAX + 100;
+
+  const many = finished(await run("check", { work: wrong(lines), mounts }));
+
+  // The same failure as one wrong line, never the checker-fault answer.
+  expect(perLine).toBeGreaterThan(0);
+  expect(many.exitCode).toBe(one.exitCode);
+  expect(diagnosticLines(many.stderr)).toHaveLength(CHECK_DIAGNOSTICS_MAX - 1);
+  const rest = many.stderr.trimEnd().split("\n").at(-1) ?? "";
+  expect(rest.startsWith("/work/")).toBe(false);
+  expect(rest).toContain(String(lines * perLine - (CHECK_DIAGNOSTICS_MAX - 1)));
+});
 
 test("build writes the release build's own bytes under the build directory and replaces what it held", { tags: ["slow"], timeout: 60_000 }, async () => {
   const slug = "affinity-tracker";
@@ -488,6 +538,27 @@ test("check stops a compile that outlasts the checker's deadline and names the d
   expect(result.stderr).toBe(`check: stopped at its ${String(CHECK_DEADLINE_MS)} ms deadline\n`);
   expect(result.exitCode).not.toBe(0);
   expect(performance.now() - started).toBeLessThan(CHECK_DEADLINE_MS * 2);
+});
+
+test("git takes the flags whose output it already prints, so a commit followed by them prints no refusal", async () => {
+  let logs = 0;
+  const git: WorkbenchGit = {
+    ...refusingGit,
+    commit: () => Promise.resolve({ stdout: "committed\n", stderr: "", exitCode: 0 }),
+    log: () => {
+      logs += 1;
+      return Promise.resolve({ stdout: "snapshot\n", stderr: "", exitCode: 0 });
+    },
+  };
+  const flagged = Object.entries(GIT_NO_OP_FLAGS).flatMap(([subcommand, flags]) => flags.map((flag) => `git ${subcommand} ${flag}`));
+
+  const result = finished(await run(["echo kept > kept.txt", "git add -A", 'git commit -m "keep it"', ...flagged].join(" && "), { git }));
+
+  expect(result).toMatchObject({ stderr: "", exitCode: 0 });
+  expect(result.stdout.startsWith("committed\n")).toBe(true);
+  expect(logs).toBe(GIT_NO_OP_FLAGS.log.length);
+  // Any other flag is still refused by its usage.
+  expect(finished(await run("git log --stat", { git })).stderr).toBe(hostRefusalText("git", { cause: "malformed", part: "args" }));
 });
 
 // Every grant refusal, so a new member fails `tsc` here until it has a case.

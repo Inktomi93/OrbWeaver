@@ -487,8 +487,15 @@ export const BUDDY_ASK_CHOICES = { min: 2, max: 4 } as const;
 export const BUDDY_ASK_CHOICE_MAX = 80;
 
 const askChoiceSchema = z.strictObject({
-  label: z.string().trim().min(1).max(BUDDY_ASK_CHOICE_MAX).describe("The answer as the user would say it; choosing it sends these words as their reply."),
-  recommended: z.boolean().optional().describe("True on the one choice you recommend, if any."),
+  label: z
+    .string()
+    .trim()
+    .min(1)
+    .max(BUDDY_ASK_CHOICE_MAX)
+    .describe(
+      `The answer in a few words, at most ${String(BUDDY_ASK_CHOICE_MAX)} characters, as the user would say it; choosing it sends these words as their reply.`,
+    ),
+  recommended: z.boolean().optional().describe("True on the choice you recommend, which goes first. At most one choice is recommended."),
 });
 
 /** The ask's arguments: the model authors them, so each field carries the description it is offered with. The bounds a
@@ -496,13 +503,15 @@ const askChoiceSchema = z.strictObject({
  *  refused by the field's name, so the model can correct the call. */
 export const buddyAskArgumentsSchema = z
   .strictObject({
-    question: z.string().min(1).describe("What you need the user to answer or give feedback on."),
+    question: z.string().min(1).describe("Your question to the user, in one sentence."),
     choices: z
       .array(askChoiceSchema)
       .min(BUDDY_ASK_CHOICES.min)
       .max(BUDDY_ASK_CHOICES.max)
       .optional()
-      .describe("Two to four likely answers the user can pick with one tap. They can always type their own reply instead."),
+      .describe(
+        `${String(BUDDY_ASK_CHOICES.min)} to ${String(BUDDY_ASK_CHOICES.max)} answers the user can pick with one tap, each one excluding the others. A choice holds only a label and, on one choice, recommended. Add no "Other" choice: the user can always type their own reply.`,
+      ),
   })
   .superRefine((args, check) => {
     const choices = args.choices ?? [];

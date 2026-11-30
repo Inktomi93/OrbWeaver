@@ -24,6 +24,9 @@ export const WORKBENCH_HEAP_MB = 256;
 /** The wall time one `check` may take; its checker child is killed when it passes. */
 export const CHECK_DEADLINE_MS = 30_000;
 
+/** Diagnostic lines one check verdict carries; past it, the last line counts the rest. */
+export const CHECK_DIAGNOSTICS_MAX = 500;
+
 /** The checker child's V8 old-generation heap, sized for one strict compile against the SDK. */
 export const CHECK_HEAP_MB = 512;
 

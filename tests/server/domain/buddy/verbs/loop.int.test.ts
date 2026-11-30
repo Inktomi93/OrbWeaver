@@ -7,13 +7,14 @@
 
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL, BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
+import { estimateTokens } from "@orb/kit/tokens";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -26,10 +27,11 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
 } from "@orb/testkit/node/composed";
+import { GIT_SUBCOMMANDS } from "@orb/workbench";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { SMALL_WINDOW_TOKENS } from "#server/domain/buddy/contract/loop.ts";
-import { BATCH_NUDGE_LINE, COMPACTION_INSTRUCTION, RESTATE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
+import { BUDDY_HOST_COMMANDS, BUDDY_TOOL_NAMES, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "#server/domain/buddy/contract/loop.ts";
+import { BATCH_NUDGE_LINE, buddySystemPrompt, COMPACTION_INSTRUCTION, RESTATE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "./build-run.ts";
@@ -38,7 +40,7 @@ type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<ty
 
 const requestSchema = z.object({
   messages: z.array(z.looseObject({ role: z.string(), content: z.unknown() })),
-  tools: z.array(z.object({ function: z.object({ name: z.string() }) })).optional(),
+  tools: z.array(z.object({ function: z.object({ name: z.string(), description: z.string(), parameters: z.unknown() }) })).optional(),
 });
 type SentRequest = z.infer<typeof requestSchema>;
 
@@ -226,6 +228,44 @@ test("a small window loads only the core commands and a locked command loads for
     { exitCode: HOST_REFUSED_EXIT, stdout: "" },
     { exitCode: 0, stdout: "2\n" },
   ]);
+});
+
+test("a build offers every buddy tool, and the bash tool teaches every host command and git subcommand", async () => {
+  using replies = finiteReplies("tools", [done("Hi.")]);
+  await using buddy = await loopBuddy(replies, 32_000);
+
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Hello." }));
+
+  const tools = buddy.sent[0]?.tools ?? [];
+  expect(tools.map((tool) => tool.function.name)).toStrictEqual([...BUDDY_TOOL_NAMES]);
+  const shell = tools.find((tool) => tool.function.name === BUDDY_TOOL_NAMES[0])?.function.description ?? "";
+  expect(BUDDY_HOST_COMMANDS.filter((command) => !new RegExp(`\`${command}[\` ]`, "u").test(shell))).toStrictEqual([]);
+  expect(GIT_SUBCOMMANDS.filter((subcommand) => !shell.includes(`\`git ${subcommand}`))).toStrictEqual([]);
+});
+
+test("a small window's fixed prefix, its prompt and every tool definition, fits under the point where trimming starts", async () => {
+  const size = 8000;
+  using replies = finiteReplies("small prefix", [done("Hi.")]);
+  await using buddy = await loopBuddy(replies, size);
+
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Hello." }));
+
+  // Trimming shortens only the history, so a fixed prefix past this point would leave every step trimming to no avail.
+  const first = buddy.sent[0] ?? { messages: [] };
+  expect(systemOf(first).startsWith(buddySystemPrompt(true))).toBe(true);
+  expect(estimateTokens(buddySystemPrompt(true)) + estimateTokens(JSON.stringify(first.tools))).toBeLessThan(size * TRIM_START_SHARE);
+});
+
+test("the system prompt and the tool definitions are byte-identical across an ask and the reply that resumes it", async () => {
+  using replies = finiteReplies("resume", [step([{ name: BUDDY_ASK_TOOL, args: { question: "Which game is it for?" } }]), bash("ls"), done("Built.")]);
+  await using buddy = await loopBuddy(replies, 32_000);
+
+  expect(builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Make me a plugin." })).end).toBe("replied");
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Blades in the Dark." }));
+
+  expect(buddy.sent).toHaveLength(3);
+  expect(buddy.sent.filter((request) => !systemOf(request).startsWith(buddySystemPrompt(false)))).toStrictEqual([]);
+  expect(new Set(buddy.sent.map((request) => JSON.stringify(request.tools))).size).toBe(1);
 });
 
 test("the context size clamps to the window with a reason, a small size turns small-window on, and a new model clamps again", async () => {
