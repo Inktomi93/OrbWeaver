@@ -22,6 +22,9 @@ export const HATCH_MODEL_UNSET = "Pick a connection";
 export const HATCH_MODEL_SUBJECT = "your buddy's work";
 export const HATCH_MODEL_NONE = "None of your connections has a model that makes tool calls. Add one, then pick it here.";
 export const HATCH_ADD_CONNECTION = "Add a connection";
+export const HATCH_SOUL_LABEL = "Let your buddy write its own personality";
+export const HATCH_SOUL_DESCRIPTION =
+  "One model call on the model you pick, at the hatch only. Turned off, your buddy gets a personality from its temperament and no model is called.";
 export const DEN_HATCH_DESCRIPTION =
   "Your buddy is a small companion that writes sandboxed plugins on the model you assign it. It proposes every change and installs nothing until you approve it. Nothing of it exists until you hatch it, and only you can see it.";
 export const DEN_HATCH_ACTION = "Hatch your buddy";
