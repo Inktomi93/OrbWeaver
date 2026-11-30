@@ -1491,6 +1491,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     deleteAgentPrincipal: (ownerUserId) => sessions.deleteAgentPrincipal(ownerUserId),
     setAgentPrincipalEnabled: (ownerUserId, enabled) => sessions.setAgentPrincipalEnabled(ownerUserId, enabled),
     scheduleTimeout: timers.timeout,
+    superviseDetached: (name, attrs, operation) => background.supervise(`buddy:${newOpaqueId()}`, name, attrs, operation),
     generatePicture: imagery.generatePicture,
     ownsImageAsset: async (ownerId, assetId) => (await assets.resolveOwnedAssetRefs(ownerId, [assetId])).length === 1,
     readIdleMinutes: async (userId) => (await settings.loadUserSettings(userId)).buddy.idleMinutes,

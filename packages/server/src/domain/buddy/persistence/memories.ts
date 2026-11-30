@@ -1,104 +1,109 @@
-// domain/buddy/persistence/memories — what the buddy remembers of its work with its user (D55's tier grid). A tier-0
-// row is one build's digest, at the build's ordinal; a row one tier up covers `BUDDY_MEMORY_FAN_OUT` of the tier below.
-// A row with no `kept_at` waits for the user: only `listMemories` reads it, and recall never does. Forgetting a row
-// removes every row whose span overlaps it, up and down the tiers, so no consolidation keeps what was forgotten.
+// domain/buddy/persistence/memories — the facts the buddy keeps about its user, one row each. A row with no `kept_at`
+// waits for the user: only `listMemories` reads it, and recall never does. A fact found again bumps its use instead of
+// writing a second row. Forgetting deletes the row.
 
+import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { BuddyDb } from "@orb/db";
 import { buddyMemories } from "@orb/db/buddy-schema";
-import type { BuddyBranchId, UserId } from "@orb/kit/ids";
-import type { SQL } from "drizzle-orm";
-import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
-import { spanOf } from "../substrate/memory.ts";
+import { batchMany } from "@orb/db/query";
+import type { BuddyMemoryId, UserId } from "@orb/kit/ids";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import type { WorkspaceOwner } from "./workspace.ts";
 
 export interface MemoryRow {
-  readonly branchId: BuddyBranchId;
-  readonly tier: number;
-  readonly blockIdx: number;
+  readonly id: BuddyMemoryId;
+  readonly kind: BuddyMemoryKind;
   readonly text: string;
+  readonly useCount: number;
+  readonly lastUsedAt: number;
   readonly keptAt: number | null;
   readonly createdAt: number;
 }
 
-export interface MemoryKey {
-  readonly branchId: BuddyBranchId;
-  readonly tier: number;
-  readonly blockIdx: number;
-}
-
 const COLUMNS = {
-  branchId: buddyMemories.branchId,
-  tier: buddyMemories.tier,
-  blockIdx: buddyMemories.blockIdx,
+  id: buddyMemories.id,
+  kind: buddyMemories.kind,
   text: buddyMemories.text,
+  useCount: buddyMemories.useCount,
+  lastUsedAt: buddyMemories.lastUsedAt,
   keptAt: buddyMemories.keptAt,
   createdAt: buddyMemories.createdAt,
 };
 
-const keyOf = (ownerUserId: UserId, key: MemoryKey): SQL | undefined =>
-  and(
-    eq(buddyMemories.ownerUserId, ownerUserId),
-    eq(buddyMemories.branchId, key.branchId),
-    eq(buddyMemories.tier, key.tier),
-    eq(buddyMemories.blockIdx, key.blockIdx),
-  );
-
-/** Every memory of the owner, kept or waiting, in grid order. */
+/** Every fact of the owner, kept or waiting, newest first. */
 export async function selectMemories(db: BuddyDb, ownerUserId: UserId): Promise<readonly MemoryRow[]> {
   return await db
     .select(COLUMNS)
     .from(buddyMemories)
     .where(eq(buddyMemories.ownerUserId, ownerUserId))
-    .orderBy(asc(buddyMemories.branchId), asc(buddyMemories.tier), asc(buddyMemories.blockIdx));
+    .orderBy(desc(buddyMemories.createdAt), asc(buddyMemories.id));
 }
 
-/** The kept memories of one session: all recall may read. */
-export async function selectKeptMemories(db: BuddyDb, ownerUserId: UserId, branchId: BuddyBranchId): Promise<readonly MemoryRow[]> {
+/** The owner's kept facts in recall's rank: most used first, then the most recently used. */
+export async function selectRankedKeptMemories(db: BuddyDb, ownerUserId: UserId): Promise<readonly MemoryRow[]> {
   return await db
     .select(COLUMNS)
     .from(buddyMemories)
-    .where(and(eq(buddyMemories.ownerUserId, ownerUserId), eq(buddyMemories.branchId, branchId), isNotNull(buddyMemories.keptAt)))
-    .orderBy(asc(buddyMemories.tier), asc(buddyMemories.blockIdx));
+    .where(and(eq(buddyMemories.ownerUserId, ownerUserId), isNotNull(buddyMemories.keptAt)))
+    .orderBy(desc(buddyMemories.useCount), desc(buddyMemories.lastUsedAt), asc(buddyMemories.id));
 }
 
-/** Write a memory once; a second write at the same place keeps the first. */
-export async function insertMemory(
+/** Write each fact as a pending one; a fact the owner already holds, kept or waiting, counts one more use instead. */
+export async function upsertFacts(
   db: BuddyDb,
   owner: WorkspaceOwner,
-  row: MemoryKey & { readonly text: string; readonly keptAt: number | null; readonly at: number },
+  facts: readonly { readonly id: BuddyMemoryId; readonly kind: BuddyMemoryKind; readonly text: string }[],
+  at: number,
 ): Promise<void> {
-  await db
-    .insert(buddyMemories)
-    .values({ ...owner, branchId: row.branchId, tier: row.tier, blockIdx: row.blockIdx, text: row.text, keptAt: row.keptAt, createdAt: row.at })
-    .onConflictDoNothing();
+  if (facts.length === 0) {
+    return;
+  }
+  await db.batch(
+    batchMany(
+      facts.map((fact) =>
+        db
+          .insert(buddyMemories)
+          .values({ ...owner, id: fact.id, kind: fact.kind, text: fact.text, useCount: 0, lastUsedAt: at, keptAt: null, createdAt: at })
+          .onConflictDoUpdate({
+            target: [buddyMemories.ownerUserId, buddyMemories.kind, buddyMemories.text],
+            set: { useCount: sql`${buddyMemories.useCount} + 1`, lastUsedAt: at },
+          }),
+      ),
+    ),
+  );
 }
 
-/** Keep a waiting memory. Answers whether one was waiting there. */
-export async function keepMemoryRow(db: BuddyDb, ownerUserId: UserId, key: MemoryKey, at: number): Promise<boolean> {
+/** Count one use of each recalled fact. */
+export async function markMemoriesUsed(db: BuddyDb, ownerUserId: UserId, ids: readonly BuddyMemoryId[], at: number): Promise<void> {
+  if (ids.length === 0) {
+    return;
+  }
+  await db
+    .update(buddyMemories)
+    .set({ useCount: sql`${buddyMemories.useCount} + 1`, lastUsedAt: at })
+    .where(and(eq(buddyMemories.ownerUserId, ownerUserId), inArray(buddyMemories.id, [...ids])));
+}
+
+/** Delete the owner's facts, kept or waiting, last used before `before`. */
+export async function deleteUnusedMemories(db: BuddyDb, ownerUserId: UserId, before: number): Promise<void> {
+  await db.delete(buddyMemories).where(and(eq(buddyMemories.ownerUserId, ownerUserId), lt(buddyMemories.lastUsedAt, before)));
+}
+
+/** Keep a waiting fact. Answers whether the owner had one waiting under that id. */
+export async function keepMemoryRow(db: BuddyDb, ownerUserId: UserId, id: BuddyMemoryId, at: number): Promise<boolean> {
   const rows = await db
     .update(buddyMemories)
     .set({ keptAt: at })
-    .where(and(keyOf(ownerUserId, key), isNull(buddyMemories.keptAt)))
-    .returning({ tier: buddyMemories.tier });
+    .where(and(eq(buddyMemories.ownerUserId, ownerUserId), eq(buddyMemories.id, id), isNull(buddyMemories.keptAt)))
+    .returning({ id: buddyMemories.id });
   return rows.length > 0;
 }
 
-/** Remove the memory and every one whose span overlaps it. Answers how many went. */
-export async function forgetMemoryRows(db: BuddyDb, ownerUserId: UserId, key: MemoryKey): Promise<number> {
+/** Delete one of the owner's facts. Answers whether there was one. */
+export async function forgetMemoryRow(db: BuddyDb, ownerUserId: UserId, id: BuddyMemoryId): Promise<boolean> {
   const rows = await db
-    .select(COLUMNS)
-    .from(buddyMemories)
-    .where(and(eq(buddyMemories.ownerUserId, ownerUserId), eq(buddyMemories.branchId, key.branchId)));
-  const target = spanOf(key);
-  const overlapping = rows.filter((row) => {
-    const span = spanOf(row);
-    return span.start < target.end && target.start < span.end;
-  });
-  if (!overlapping.some((row) => row.tier === key.tier && row.blockIdx === key.blockIdx)) {
-    return 0;
-  }
-  for (const row of overlapping) {
-    await db.delete(buddyMemories).where(keyOf(ownerUserId, row));
-  }
-  return overlapping.length;
+    .delete(buddyMemories)
+    .where(and(eq(buddyMemories.ownerUserId, ownerUserId), eq(buddyMemories.id, id)))
+    .returning({ id: buddyMemories.id });
+  return rows.length > 0;
 }
