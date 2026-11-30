@@ -172,8 +172,8 @@ export const importTokenUsageBackfillResultSchema = z
 export const deferredResultSchema = z.strictObject({ deferred: z.literal(true) }) satisfies z.ZodType<DeferredResult>;
 
 // Why a buddy build ended. `capped` and `failed-checks` stop and wait for the user: a build with no text and a raised
-// cap continues the same session.
-const BUDDY_BUILD_ENDS = ["replied", "step-limit", "capped", "failed-checks"] as const;
+// cap continues the same session. `provider-failed` is the model provider failing the build, never its own code.
+const BUDDY_BUILD_ENDS = ["replied", "step-limit", "capped", "failed-checks", "provider-failed"] as const;
 type BuddyBuildEnd = (typeof BUDDY_BUILD_ENDS)[number];
 
 /** A buddy build's spend, from the connection's reported usage. `costUsd` is `null` on a connection with no money check. */
@@ -196,6 +196,10 @@ export interface BuddyBuildResult {
   readonly spend: BuddyBuildSpend;
   /** Set when the build ended `failed-checks`. */
   readonly failedCheck: BuddyFailedCheck | null;
+  /** Set when the workspace limit ended the build inside a step: the estimated tokens the host weighed, because a
+   *  backend that runs the rounds itself reports usage only when the step ends. The host keeps it, since the runtime
+   *  shows a stop's reason to no output. */
+  readonly limitEstimate: number | null;
 }
 
 export const buddyBuildResultSchema = z.strictObject({
@@ -204,4 +208,5 @@ export const buddyBuildResultSchema = z.strictObject({
   steps: z.int().nonnegative(),
   spend: z.strictObject({ tokens: z.number().nonnegative(), costUsd: z.number().nonnegative().nullable() }),
   failedCheck: z.strictObject({ exitCode: z.int(), output: z.string() }).nullable(),
+  limitEstimate: z.int().nonnegative().nullable(),
 }) satisfies z.ZodType<BuddyBuildResult>;

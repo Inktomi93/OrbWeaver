@@ -10,14 +10,14 @@
 import type { BuddyHumanReach, BuddyProposalItem, BuddyProposalKind } from "@orb/contracts/buddy";
 import { BUDDY_PROPOSAL_DEFS } from "@orb/contracts/buddy";
 import { agentRefusalLabel } from "@orb/contracts/identity";
-import { DomainOperationError } from "@orb/kit/errors";
+import { DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddyDraftId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema, UnreadableJsonText } from "@orb/kit/json";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyApplied, BuddyDraftsReview, BuddyProposalCard, WrittenBuddyDraft } from "../contract/fork.ts";
-import type { ApplyBuddyDraftsParams, ListBuddySessionsParams, WriteBuddyDraftParams } from "../contract/params.ts";
+import type { ApplyBuddyDraftsParams, DiscardBuddyDraftsParams, ListBuddySessionsParams, WriteBuddyDraftParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import type { StoredBuddyDraft } from "../persistence/drafts.ts";
 import { deleteDrafts, insertDraft, selectDrafts } from "../persistence/drafts.ts";
@@ -45,7 +45,7 @@ function draftItem(
   return parsed.ok ? { item: parsed.value, digest: draftDigest(draft.value) } : { issues: parsed.issues };
 }
 
-export function createDraftVerbs(ctx: BuddyContext): Pick<BuddyService, "writeDraft" | "reviewDrafts" | "applyDrafts"> {
+export function createDraftVerbs(ctx: BuddyContext): Pick<BuddyService, "writeDraft" | "reviewDrafts" | "applyDrafts" | "discardDrafts"> {
   return {
     writeDraft: async ({ principal, kind, value }: WriteBuddyDraftParams): Promise<WrittenBuddyDraft> => {
       const ownerUserId = principal.userId;
@@ -110,7 +110,7 @@ export function createDraftVerbs(ctx: BuddyContext): Pick<BuddyService, "writeDr
       for (const draft of stored) {
         const read = draftItem(draft, reach);
         if ("issues" in read) {
-          throw approvalRefused(`your buddy's draft no longer passes its check:\n${read.issues.join("\n")}`);
+          throw approvalRefused(`your familiar's draft no longer passes its check:\n${read.issues.join("\n")}`);
         }
         items.push(read.item);
       }
@@ -132,6 +132,19 @@ export function createDraftVerbs(ctx: BuddyContext): Pick<BuddyService, "writeDr
         await deleteDrafts(ctx.buddyDb, ownerUserId, applied);
       }
       return { plugin: null, applied };
+    },
+
+    discardDrafts: async ({ principal, draftIds }: DiscardBuddyDraftsParams): Promise<void> => {
+      const ownerUserId = principal.userId;
+      await requireCallerAgent(ctx, ownerUserId);
+      const wanted = [...new Set(draftIds)];
+      const waiting = new Set((await selectDrafts(ctx.buddyDb, ownerUserId, wanted)).map((draft) => draft.id));
+      // selectDrafts reads the caller's rows only, so another user's draft is missing here exactly as an absent one is.
+      const missing = wanted.find((id) => !waiting.has(id));
+      if (missing !== undefined) {
+        throw new DomainNotFoundError(notFoundIdRef("buddy_draft", missing));
+      }
+      await deleteDrafts(ctx.buddyDb, ownerUserId, wanted);
     },
   };
 }

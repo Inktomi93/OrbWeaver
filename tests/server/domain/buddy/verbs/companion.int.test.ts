@@ -7,10 +7,11 @@
 // greeting names what ended while the user was away.
 
 import { spawn } from "node:child_process";
-import type { BuddyCompanionView, BuddyPose } from "@orb/contracts/buddy";
+import type { BuddyCompanionView, BuddyFood, BuddyPet, BuddyPose } from "@orb/contracts/buddy";
 import {
   BUDDY_BOND_TIER_XP,
   BUDDY_EVENT_DEFS,
+  BUDDY_FOODS,
   BUDDY_MOOD_DECAY_MS,
   BUDDY_MOOD_DEFS,
   BUDDY_MOOD_HOLD_MS,
@@ -18,9 +19,10 @@ import {
   BUDDY_PET_PACKS,
   BUDDY_SETTINGS_PROPOSAL_PATH,
   BUDDY_TEMPERAMENT_STATS,
+  buddyFavouriteFood,
 } from "@orb/contracts/buddy";
 import { BUDDY_TASK } from "@orb/contracts/inference";
-import { BUDDY_IDLE_MINUTES_DEFAULT, parseUserSettings, USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
+import { BUDDY_DEN_ROOM_AUTO, BUDDY_IDLE_MINUTES_DEFAULT, parseUserSettings, USER_SETTINGS_SCHEMA_VERSION } from "@orb/contracts/settings";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { finiteReplies } from "@orb/testkit/iso";
@@ -40,6 +42,11 @@ import { builtResult, runQueued } from "./build-run.ts";
 
 const USAGE = { promptTokens: 40, completionTokens: 8 };
 const FOX = BUDDY_PET_PACKS["pulsarcp-fantasy-creatures"].creatures["spirit-fox"];
+const EMBER_FOX = { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "ember" } as const satisfies BuddyPet;
+// A treat of a food the pet does not favour: the plain `fed`, whatever the pick.
+const plainTreat = (pet: BuddyPet): { readonly food: BuddyFood } => ({
+  food: BUDDY_FOODS.find((food) => food !== buddyFavouriteFood(pet)) ?? BUDDY_FOODS[0],
+});
 // A Cozy creature's row for a pose, as the pack's bound sprite plays it; the default pet unless one is named.
 function cozyRow(pose: BuddyPose, creature: string = BUDDY_PET_DEFAULT.creature): string {
   const found = BUDDY_PET_PACKS["cozy-pixel-animals"].creatures[creature];
@@ -73,22 +80,29 @@ test("the hatch form applies once; chat and feed set the mood by priority and ho
 
   // A pet the pack does not hold, and an own sheet that is not the caller's, are refused and hatch nothing.
   await expect(
-    caller.buddy.hatch({ connectionId: await buddyModel(caller), pet: { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "frost" } }),
+    caller.buddy.hatch({
+      grants: [],
+      connectionId: await buddyModel(caller),
+      pet: { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "frost" },
+    }),
   ).toThrowTRPCError("BAD_REQUEST");
   await expect(
-    caller.buddy.hatch({ connectionId: await buddyModel(caller), pet: { pack: "own", sheetAssetId: root.idSource.typeId(ID_PREFIX.asset) } }),
+    caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), pet: { pack: "own", sheetAssetId: root.idSource.typeId(ID_PREFIX.asset) } }),
   ).toThrowTRPCError("NOT_FOUND");
   await expect(caller.buddy.status()).resolves.toMatchObject({ hatched: false });
 
   await caller.buddy.hatch({
+    grants: [],
     connectionId: await buddyModel(caller),
     name: "Pip",
     temperament: "curious",
     pet: { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "ember" },
   });
   // A later hatch keeps the companion it finds.
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller), name: "Other", temperament: "warm" });
-  const hatched = await caller.buddy.companion();
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), name: "Other", temperament: "warm" });
+  const { personality, ...hatched } = await caller.buddy.companion();
+  // The canned soul for its temperament; tests/server/domain/buddy/verbs/voice.int.test.ts pins the line itself.
+  expect(personality).toMatch(/\S/u);
   const start = BUDDY_TEMPERAMENT_STATS.curious;
   expect(hatched).toStrictEqual({
     name: "Pip",
@@ -102,7 +116,9 @@ test("the hatch form applies once; chat and feed set the mood by priority and ho
     bond: { xp: 0, tier: "stranger", nextTierXp: 10 },
     memoryOn: false,
     stopped: null,
-  } satisfies BuddyCompanionView);
+    reaction: null,
+    reactions: [],
+  } satisfies Omit<BuddyCompanionView, "personality">);
 
   const connection = await root.services.connection.create({
     principal,
@@ -126,7 +142,7 @@ test("the hatch form applies once; chat and feed set the mood by priority and ho
   expect(talked.stats).toStrictEqual({ ...start, wit: start.wit + 1 });
 
   // Feeding outranks talk, so it sets its mood at once.
-  await caller.buddy.feed();
+  await caller.buddy.feed(plainTreat(EMBER_FOX));
   const fed = await caller.buddy.companion();
   expect(fed).toMatchObject({ mood: BUDDY_EVENT_DEFS.fed.mood, bond: { xp: BUDDY_EVENT_DEFS.talk.xp + BUDDY_EVENT_DEFS.fed.xp } });
   expect(fed.stats).toStrictEqual({ ...start, wit: start.wit + 1, warmth: start.warmth + 1 });
@@ -159,8 +175,7 @@ test("the buddy sleeps past its user's idle timer, and the greeting names what e
   const member = await root.actor();
   const principal = await root.principalFor(member.id);
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
   const connection = await root.services.connection.create({
     principal,
     providerId: "custom-openai",
@@ -178,7 +193,7 @@ test("the buddy sleeps past its user's idle timer, and the greeting names what e
   const sessionId = (await caller.buddy.startSession({ name: "greet" })).id;
 
   // The first visit has nothing before it.
-  await expect(caller.buddy.greet()).resolves.toStrictEqual({ awayMs: null, endedSince: [], proposalsWaiting: 0, stopped: null });
+  await expect(caller.buddy.greet()).resolves.toStrictEqual({ awayMs: null, endedSince: [], proposalsWaiting: 0, stopped: null, story: null });
   const { id } = await caller.buddy.send({ sessionId, text: "Hi." });
   expect(builtResult(await runQueued(root, principal, id))).toMatchObject({ end: "replied" });
   const endedAt = root.clock.now();
@@ -201,6 +216,8 @@ test("the buddy sleeps past its user's idle timer, and the greeting names what e
     endedSince: [{ sessionId, outcome: "replied", endedAt }],
     proposalsWaiting: 0,
     stopped: null,
+    // Past the idle timer the familiar also tells what it did; the care suite checks which story.
+    story: expect.any(String),
   });
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: false });
   // A second visit names nothing new.
@@ -214,7 +231,7 @@ test("a Cozy creature, which has no colour variant, reads back as itself and pla
   const cow = { pack: "cozy-pixel-animals", creature: "cow" } as const;
   // Positive control: the creature is not the default, so a read that falls back to the default shows.
   expect(cow.creature).not.toBe(BUDDY_PET_DEFAULT.creature);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller), pet: cow });
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), pet: cow });
   await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: cow, pose: "idle", animation: cozyRow("idle", cow.creature) });
   expect((await caller.buddy.companion()).pet).toStrictEqual(cow);
 });
@@ -227,7 +244,7 @@ test("the user's own idle timer puts the buddy to sleep at that time, and never 
     partial: { buddyEnabled: true, buddyIdleCeilingMinutes: ceilingMinutes },
   });
   const caller = await root.internalCallerFor((await root.actor()).id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
   await caller.buddy.greet();
 
   // A timer the user set: asleep a moment past it, long before the ceiling.
@@ -247,10 +264,10 @@ test("the user's own idle timer puts the buddy to sleep at that time, and never 
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true });
 });
 
-test("a user settings blob from before the buddy section reads back with the default idle timer and an unanswered hatch prompt", () => {
+test("a user settings blob from before the buddy section reads back with the default idle timer, room and reactions, and an unanswered hatch prompt", () => {
   // The version before the buddy section: the lift carries it through and the absent section reads as its default.
   const before = parseUserSettings({ schemaVersion: USER_SETTINGS_SCHEMA_VERSION - 1 }, USER_SETTINGS_SCHEMA_VERSION - 1);
-  expect(before.buddy).toStrictEqual({ idleMinutes: BUDDY_IDLE_MINUTES_DEFAULT, hatchPrompt: 0 });
+  expect(before.buddy).toStrictEqual({ denRoom: BUDDY_DEN_ROOM_AUTO, idleMinutes: BUDDY_IDLE_MINUTES_DEFAULT, hatchPrompt: 0, reactions: true });
 });
 
 test("a lower mood waits out the hold to the millisecond, and a treat as strong as the showing mood renews it", {
@@ -272,11 +289,11 @@ test("a lower mood waits out the hold to the millisecond, and a treat as strong 
   await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false });
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const caller = await root.internalCallerFor((await root.actor()).id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
   // The treat's mood outranks a talk's, so a talk waits out its hold; the clock is whole milliseconds.
   expect(BUDDY_MOOD_DEFS[BUDDY_EVENT_DEFS.fed.mood].priority).toBeGreaterThan(BUDDY_MOOD_DEFS[BUDDY_EVENT_DEFS.talk.mood].priority);
 
-  await caller.buddy.feed();
+  await caller.buddy.feed(plainTreat(BUDDY_PET_DEFAULT));
   root.clock.advance(BUDDY_MOOD_HOLD_MS - 1);
   await caller.buddy.chat({ text: "One ms short of the hold." });
   expect((await caller.buddy.companion()).mood).toBe(BUDDY_EVENT_DEFS.fed.mood);
@@ -289,11 +306,11 @@ test("a second treat inside the hold starts the mood's decay over, and the bond 
   await using root = await createServerHarness({ startJobs: false });
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const caller = await root.internalCallerFor((await root.actor()).id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
 
-  await caller.buddy.feed();
+  await caller.buddy.feed(plainTreat(BUDDY_PET_DEFAULT));
   root.clock.advance(BUDDY_MOOD_HOLD_MS - 1);
-  await caller.buddy.feed();
+  await caller.buddy.feed(plainTreat(BUDDY_PET_DEFAULT));
   // The first treat's mood has run its decay by now; the second's, a hold later, has not.
   root.clock.advance(BUDDY_MOOD_DECAY_MS - BUDDY_MOOD_HOLD_MS + 1);
   expect((await caller.buddy.companion()).mood).toBe(BUDDY_EVENT_DEFS.fed.mood);
@@ -302,14 +319,14 @@ test("a second treat inside the hold starts the mood's decay over, and the bond 
   const treats = BUDDY_BOND_TIER_XP.acquaintance / BUDDY_EVENT_DEFS.fed.xp;
   expect(Number.isInteger(treats)).toBe(true);
   for (let fed = 2; fed < treats - 1; fed += 1) {
-    await caller.buddy.feed();
+    await caller.buddy.feed(plainTreat(BUDDY_PET_DEFAULT));
   }
   expect((await caller.buddy.companion()).bond).toStrictEqual({
     xp: (treats - 1) * BUDDY_EVENT_DEFS.fed.xp,
     tier: "stranger",
     nextTierXp: BUDDY_BOND_TIER_XP.acquaintance,
   });
-  await caller.buddy.feed();
+  await caller.buddy.feed(plainTreat(BUDDY_PET_DEFAULT));
   expect((await caller.buddy.companion()).bond).toStrictEqual({
     xp: BUDDY_BOND_TIER_XP.acquaintance,
     tier: "acquaintance",
@@ -323,8 +340,7 @@ test("the greeting counts the sessions whose head holds a proposal, not the sess
   const member = await root.actor();
   const principal = await root.principalFor(member.id);
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.check, "propose", "settings"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", HOST_COMMAND_ACTION.check, "propose", "settings"], connectionId: await buddyModel(caller) });
   await caller.buddy.startSession({ name: "empty" });
   const proposing = await caller.buddy.startSession({ name: "proposing" });
   await expect(caller.buddy.greet()).resolves.toMatchObject({ proposalsWaiting: 0 });

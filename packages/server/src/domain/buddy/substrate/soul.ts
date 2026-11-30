@@ -7,8 +7,9 @@
 
 import type { BuddyStats, BuddyTemperament } from "@orb/contracts/buddy";
 import { BUDDY_NAME_MAX, BUDDY_PERSONALITY_MAX, BUDDY_STATS } from "@orb/contracts/buddy";
+import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import { ProviderError, runStructuredTurn, StructuredOutputError } from "@orb/inference";
+import { ProviderError, resolveSideGenSampling, runStructuredTurn, StructuredOutputError } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { redactSecretShapes } from "@orb/kit/secret-redaction";
 import { z } from "zod";
@@ -40,8 +41,9 @@ const SOUL_PROMPT =
   "You invent the soul of a small companion that lives in a roleplay and worldbuilding app and builds plugins with its user. " +
   "Given its temperament and its stats, give it a short memorable name and a personality that matches them. Warm, a little odd, never corporate.";
 
-// The companion's temperament and stats, never its pet, so a drawn pet gets the same soul as a bundled one.
-function soulRequest(companion: { readonly temperament: BuddyTemperament; readonly stats: BuddyStats }): string {
+/** What a soul request tells the model: the companion's temperament and stats, never its pet, so a drawn pet gets the
+ *  same soul as a bundled one. */
+export function soulRequest(companion: { readonly temperament: BuddyTemperament; readonly stats: BuddyStats }): string {
   const stats = BUDDY_STATS.map((stat) => `${stat} ${String(companion.stats[stat])}`).join(", ");
   return `Temperament: ${companion.temperament}. Stats: ${stats}.`;
 }
@@ -99,7 +101,7 @@ export async function askSoul(
       run: async (correction) => {
         const result = await ctx.runChatTurn({
           connection: input.resolved,
-          params: {},
+          params: resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_soul),
           systemPrompt: { static: SOUL_PROMPT, dynamic: "" },
           signal: input.signal,
           history: [{ role: "user", content: [{ type: "text", text: correction === undefined ? request : `${request}\n\n${correction}` }] }],

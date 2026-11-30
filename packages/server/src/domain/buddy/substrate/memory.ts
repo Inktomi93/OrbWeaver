@@ -10,8 +10,9 @@
 
 import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import { BUDDY_MEMORY_KINDS, BUDDY_MEMORY_TEXT_MAX } from "@orb/contracts/buddy";
+import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import { runStructuredTurn } from "@orb/inference";
+import { resolveSideGenSampling, runStructuredTurn } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { redactSecretShapes, SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import { MS_PER_DAY, MS_PER_MINUTE } from "@orb/kit/time";
@@ -78,13 +79,16 @@ export interface ExtractedFact {
   readonly text: string;
 }
 
+/** What an extraction's source lines call the familiar. */
+export const BUDDY_MEMORY_SPEAKER = "Familiar";
+
 /** The lines an extraction reads: what the user asked and what the buddy answered, in order. */
 function sourceLinesOf(record: readonly BuddyLoopEntry[]): readonly string[] {
   return record.flatMap((entry) => {
     if (entry.kind === "user") {
       return [`User: ${entry.text}`];
     }
-    return entry.kind === "assistant" && entry.text !== "" ? [`Buddy: ${entry.text}`] : [];
+    return entry.kind === "assistant" && entry.text !== "" ? [`${BUDDY_MEMORY_SPEAKER}: ${entry.text}`] : [];
   });
 }
 
@@ -138,7 +142,7 @@ export async function extractFacts(
       run: async (correction) => {
         const result = await ctx.runChatTurn({
           connection: input.resolved,
-          params: {},
+          params: resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_memory),
           systemPrompt: { static: EXTRACTION_INSTRUCTION, dynamic: "" },
           signal: input.signal,
           history: [{ role: "user", content: [{ type: "text", text: correction === undefined ? input.source : `${input.source}\n\n${correction}` }] }],

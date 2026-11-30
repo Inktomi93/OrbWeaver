@@ -12,6 +12,7 @@ import { spawn } from "node:child_process";
 import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { builtinProvider } from "@orb/contracts/inference";
+import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import { MS_PER_DAY, MS_PER_MINUTE } from "@orb/kit/time";
@@ -29,7 +30,7 @@ import {
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
-import { BUDDY_MEMORY_IDLE_MS, BUDDY_MEMORY_UNUSED_WINDOW_MS } from "#server/domain/buddy/substrate/memory.ts";
+import { BUDDY_MEMORY_IDLE_MS, BUDDY_MEMORY_SPEAKER, BUDDY_MEMORY_UNUSED_WINDOW_MS } from "#server/domain/buddy/substrate/memory.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued } from "./build-run.ts";
 
@@ -53,6 +54,7 @@ const bodySchema = z.object({
   messages: z.array(z.object({ role: z.string(), content: z.unknown() })),
   ["response_format"]: z.object({ ["json_schema"]: z.object({ schema: z.unknown() }).optional() }).optional(),
   ["tool_choice"]: z.union([z.string(), z.object({ function: z.object({ name: z.string() }) })]).optional(),
+  temperature: z.number().optional(),
 });
 const parsedBody = (body: string | undefined): z.infer<typeof bodySchema> => bodySchema.parse(JSON.parse(body ?? "{}"));
 // The system text a model request carried: the stable prompt and the build's companion block.
@@ -161,8 +163,7 @@ async function memoryWorkspace(root: ServerTestHarness): Promise<MemoryWorkspace
     allowBackground: true,
     declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } } },
   });
-  await caller.buddy.hatch({ connectionId: connection.id, name: "Pip" });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: connection.id, name: "Pip" });
   await caller.buddy.setMemoryOn({ on: true });
   const sessionId = (await caller.buddy.startSession({ name: "memory" })).id;
   return { principal, caller, sessionId };
@@ -204,9 +205,11 @@ test("a finished, idle session yields typed facts that wait for keep; only kept 
   expect(sent).toHaveLength(3);
   expect(isStructured(sent[2])).toBe(true);
   expect(isStructured(sent[1])).toBe(false);
+  // It samples at the extraction's own temperature.
+  expect(parsedBody(sent[2]).temperature).toBe(SIDE_GEN_POSTURES.buddy_memory.temperature);
   // It reads what the user asked and what the buddy answered.
   expect(userOf(sent[2])).toContain("User: Make a weather note.");
-  expect(userOf(sent[2])).toContain("Buddy: Made the weather note.");
+  expect(userOf(sent[2])).toContain(`${BUDDY_MEMORY_SPEAKER}: Made the weather note.`);
   const listed = await work.caller.buddy.listMemories();
   expect(listed.map(({ kind, text, kept, useCount }) => ({ kind, text, kept, useCount }))).toStrictEqual(
     expect.arrayContaining([
@@ -238,7 +241,7 @@ test("a finished, idle session yields typed facts that wait for keep; only kept 
   // Another account names the fact and finds nothing, whatever it asks.
   const other = await root.actor();
   const otherCaller = await root.internalCallerFor(other.id);
-  await otherCaller.buddy.hatch({ connectionId: await buddyModel(otherCaller) });
+  await otherCaller.buddy.hatch({ grants: [], connectionId: await buddyModel(otherCaller) });
   await expect(otherCaller.buddy.forgetMemory({ memoryId: preference.id })).toThrowTRPCError("NOT_FOUND");
   await expect(otherCaller.buddy.keepMemory({ memoryId: project.id })).toThrowTRPCError("NOT_FOUND");
   await expect(otherCaller.buddy.listMemories()).resolves.toStrictEqual([]);
@@ -250,7 +253,7 @@ test("a finished, idle session yields typed facts that wait for keep; only kept 
 
   // Deleting the buddy purges every fact: a new hatch finds none.
   await work.caller.buddy.delete();
-  await work.caller.buddy.hatch({ connectionId: await buddyModel(work.caller) });
+  await work.caller.buddy.hatch({ grants: [], connectionId: await buddyModel(work.caller) });
   await expect(work.caller.buddy.listMemories()).resolves.toStrictEqual([]);
 });
 
@@ -350,7 +353,7 @@ test("turning memory on while it is already on keeps the unread talk for the nex
   await idle(root);
   expect(sent).toHaveLength(3);
   expect(userOf(sent[2])).toContain("User: On the record one.");
-  expect(userOf(sent[2])).toContain("Buddy: Heard two.");
+  expect(userOf(sent[2])).toContain(`${BUDDY_MEMORY_SPEAKER}: Heard two.`);
 });
 
 test("a short session makes no memory call, and neither does one still active; once idle and long enough it does", SLOW, async () => {
@@ -410,7 +413,7 @@ test("every memory call counts against the workspace limit, and at the limit non
   expect(await spentTokens(work)).toBe(7 * CALL_TOKENS);
   // It read only what came after the first extraction.
   expect(userOf(sent[6])).toContain("User: Three.");
-  expect(userOf(sent[6])).not.toContain("Buddy: Two.");
+  expect(userOf(sent[6])).not.toContain(`${BUDDY_MEMORY_SPEAKER}: Two.`);
   await expect(work.caller.buddy.listMemories()).resolves.toContainEqual(expect.objectContaining(PROJECT));
 });
 
@@ -460,7 +463,9 @@ test(
 
     expect(sent).toHaveLength(4);
     expect(isStructured(sent[3])).toBe(true);
-    expect(userTextOf(sent[3])).toBe(["User: First ask.", "Buddy: Made it.", "User: Second ask.", "Buddy: Second."].join("\n"));
+    expect(userTextOf(sent[3])).toBe(
+      ["User: First ask.", `${BUDDY_MEMORY_SPEAKER}: Made it.`, "User: Second ask.", `${BUDDY_MEMORY_SPEAKER}: Second.`].join("\n"),
+    );
     expect(systemOf(sent[3])).not.toContain("Pip");
     expect(systemOf(sent[2])).toContain("Pip");
   },
@@ -510,7 +515,9 @@ test("a fact with no letter in it is dropped, and a fact with one is kept", SLOW
 });
 
 test("a session stopped at its limit is not drawn, even once its limit is raised, until the build is resumed to its end", SLOW, async () => {
-  using replies = finiteReplies("capped", [reply("One."), bashStep, reply("Done."), facts([PREFERENCE])]);
+  // The resumed build's landing speaks a line from the model once the idle wait has passed the reaction cooldown, so it
+  // takes a reply of its own before the extraction's.
+  using replies = finiteReplies("capped", [reply("One."), bashStep, reply("Done."), { payload: JSON.stringify({ line: "Done well." }) }, facts([PREFERENCE])]);
   const { options, sent } = memoryEdge(replies);
   await using root = await createServerHarness(options);
   const work = await memoryWorkspace(root);
@@ -528,7 +535,7 @@ test("a session stopped at its limit is not drawn, even once its limit is raised
   // The control: resumed to its end, the build arms the timer and the extraction runs.
   expect(builtResult(await runQueued(root, work.principal, present(raised).id))).toMatchObject({ end: "replied" });
   await idle(root);
-  expect(sent).toHaveLength(4);
+  expect(sent).toHaveLength(5);
   await expect(work.caller.buddy.listMemories()).resolves.toMatchObject([PREFERENCE]);
 });
 
@@ -588,7 +595,7 @@ test("an extraction the provider refuses counts nothing and reads its entries ag
 // Every line is 50 tokens, so the share of the context an extraction may read is a whole number of lines.
 const LINE_CHARS = 200;
 const askOf = (name: string): string => name.padEnd(LINE_CHARS - "User: ".length, "-");
-const answerOf = (name: string): string => name.padEnd(LINE_CHARS - "Buddy: ".length, "-");
+const answerOf = (name: string): string => name.padEnd(LINE_CHARS - `${BUDDY_MEMORY_SPEAKER}: `.length, "-");
 
 test.for([
   ["three newest lines fit the share, so the oldest is left out", 300, 3],
@@ -606,7 +613,7 @@ test.for([
 
   await idle(root);
 
-  const all = [`User: ${asks[0]}`, `Buddy: ${answers[0]}`, `User: ${asks[1]}`, `Buddy: ${answers[1]}`];
+  const all = [`User: ${asks[0]}`, `${BUDDY_MEMORY_SPEAKER}: ${answers[0]}`, `User: ${asks[1]}`, `${BUDDY_MEMORY_SPEAKER}: ${answers[1]}`];
   // The extraction's request, if one was made, follows the two builds' own.
   const expected = lines === 0 ? [] : [all.slice(all.length - lines).join("\n")];
   expect(sent.slice(2).map(userTextOf)).toStrictEqual(expected);

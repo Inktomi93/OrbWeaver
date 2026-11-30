@@ -5,7 +5,7 @@ import { z } from "zod";
 import { modelIdSchema } from "../inference/model-schema.ts";
 import { providerIdSchema } from "../inference/provider-id.ts";
 import { generationUsageDetailsSchema } from "../inference/usage.ts";
-import { promptTemplateModeSchema } from "./modes.ts";
+import { imageryPurposeSchema, promptTemplateModeSchema } from "./modes.ts";
 
 export const imageryImportSourceSchema = z.strictObject({
   sourceCallId: typeIdSchema(ID_PREFIX.imageryCall).nullable(),
@@ -34,6 +34,8 @@ export const portableImageryExecutionSchema = z.strictObject({
   createdAt: z.int().nonnegative(),
   /** The call's measured wall time. Absent when the file records none, which restores as unknown. */
   genTimeMs: z.int().nonnegative().nullable().default(null),
+  /** What the picture was made for. Absent when the file records none, which restores as no purpose. */
+  purpose: imageryPurposeSchema.nullable().default(null),
 });
 const portableImageryImageSchema = z.strictObject({
   sourceGenerationId: imageryImportSourceSchema.shape.sourceGenerationId,

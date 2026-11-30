@@ -5,7 +5,7 @@ import type { BuddyStat, BuddyStats } from "@orb/contracts/buddy";
 import { BUDDY_BOND_TIERS, BUDDY_MOODS, BUDDY_STATS, BUDDY_TEMPERAMENT_STATS, BUDDY_TEMPERAMENTS } from "@orb/contracts/buddy";
 import { expect, test } from "@orb/testkit/node";
 import type { CompanionVoice } from "#server/domain/buddy/substrate/companion.ts";
-import { VOICE_SHOW_NOT_TELL, voiceText } from "#server/domain/buddy/substrate/companion.ts";
+import { VOICE_FORM_OPENING, VOICE_SHOW_NOT_TELL, voiceText } from "#server/domain/buddy/substrate/companion.ts";
 
 const BASE: CompanionVoice = {
   name: "Pip",
@@ -96,13 +96,13 @@ test("each stat's strength changes only that stat's line while another stat lead
 });
 
 test("the strongest stat names the form, a form of its own per stat, and a tie goes to the stat listed first", () => {
-  const formLine = (voice: CompanionVoice): string => linesOf(voice).find((line) => line.startsWith("Your form is")) ?? "";
+  const formLine = (voice: CompanionVoice): string => linesOf(voice).find((line) => line.startsWith(VOICE_FORM_OPENING)) ?? "";
   const forms = BUDDY_STATS.map((stat) => formLine({ ...BASE, stats: ledBy(stat) }));
   expect(new Set(forms).size).toBe(BUDDY_STATS.length);
   expect(formLine({ ...BASE, stats: ledBy(BUDDY_STATS[0], LEADING) })).toBe(forms[0]);
   expect(formLine({ ...BASE, stats: { ...ledBy(BUDDY_STATS[1]), [BUDDY_STATS[2]]: LEADING } })).toBe(forms[1]);
 });
 
-test("the voice tells the buddy to show its traits in how it talks, never to recite them", () => {
-  expect(linesOf(BASE)).toContain(VOICE_SHOW_NOT_TELL);
+test("the voice opens by telling the buddy to show its traits in how it talks, never to recite them", () => {
+  expect(linesOf(BASE)[0]).toBe(VOICE_SHOW_NOT_TELL);
 });

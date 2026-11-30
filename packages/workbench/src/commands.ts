@@ -4,6 +4,10 @@ import type { AgentAction } from "@orb/contracts/identity";
 import type { CommandName } from "just-bash";
 import type { HostCommand } from "./contract/index.ts";
 
+/** Interpreters a model reaches for that the workbench does not have; each answers with the JavaScript runtimes it does
+ *  have, instead of the interpreter's own line about a bundle the workbench never ships. */
+export const ABSENT_INTERPRETERS = ["python3", "python"] as const;
+
 /** The command names the interpreter turns off: sqlite3 runs a second WASM runtime and stays out. */
 type RefusedBuiltin = "sqlite3";
 
@@ -107,6 +111,9 @@ export const HOST_COMMAND_ACTION = {
   git: "workspace-write",
   logs: "test-run",
 } as const satisfies Record<HostCommand, AgentAction>;
+
+/** The agent action a finished run takes to keep its /work changes, and the name its refusal line gives them. */
+export const RUN_CHANGES = { action: "workspace-write", name: "/work changes" } as const satisfies { readonly action: AgentAction; readonly name: string };
 
 /** Where a compile writes its output, relative to /work: the toolchain's own default output directory, which the
  *  compiler never reads as source. */

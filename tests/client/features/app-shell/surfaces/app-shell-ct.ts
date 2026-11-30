@@ -62,6 +62,9 @@ export const MODAL_SHELL_READS = [
   "notifications.markAllRead",
   "plugin.list",
   "plugin.listSurfaces",
+  // The Den rail entry's status, and the binding read the imagine modal makes.
+  "buddy.status",
+  "connection.listBindings",
 ] as const satisfies readonly ServedPath[];
 
 /** The ⌘K chip's accessible name leads with the word and carries the platform shortcut after it. */

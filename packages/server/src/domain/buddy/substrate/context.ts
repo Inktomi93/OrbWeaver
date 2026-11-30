@@ -78,7 +78,7 @@ function recordTokens(entries: readonly BuddyLoopEntry[]): number {
 
 /** How full the next step's context is: the last step's reported prompt and reply, plus what arrived since. Before
  *  any step reported, the record's own estimate. */
-export function contextFill(entries: readonly BuddyLoopEntry[]): number {
+function contextFill(entries: readonly BuddyLoopEntry[]): number {
   const { rest } = visibleEntries(entries);
   const lastIndex = rest.findLastIndex((entry) => entry.kind === "assistant" && entry.usage.tokensIn !== null);
   const last = rest[lastIndex];
@@ -87,6 +87,14 @@ export function contextFill(entries: readonly BuddyLoopEntry[]): number {
   }
   const since = rest.slice(lastIndex + 1).reduce((sum, entry) => sum + estimateTokens(entryText(entry)), 0);
   return last.usage.tokensIn + (last.usage.tokensOut ?? estimateTokens(entryText(last))) + since;
+}
+
+/** How many tokens the next request sends beside its reply. A reported prompt already counts the fixed `prefix` (the
+ *  system prompt, the companion block and the tool definitions), so the prefix is added only to the record's own
+ *  estimate, before any step reported. */
+export function sendingTokens(entries: readonly BuddyLoopEntry[], prefix: number): number {
+  const reported = visibleEntries(entries).rest.some((entry) => entry.kind === "assistant" && entry.usage.tokensIn !== null);
+  return reported ? contextFill(entries) : recordTokens(entries) + prefix;
 }
 
 // The steps of a record: each assistant entry with the tool results that answer it. A user entry is its own step.

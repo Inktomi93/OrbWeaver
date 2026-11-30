@@ -30,6 +30,7 @@ import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { selectSession, selectSnapshotFiles, sessionStore } from "../persistence/workspace.ts";
 import { readAgentStanding } from "../substrate/agent.ts";
 import { createSessionHistory } from "../substrate/history.ts";
+import { BUDDY_TOOL_DESCRIPTIONS } from "../substrate/prompt.ts";
 import type { runSessionScript } from "./run-workbench.ts";
 
 /** The session-script runner, injected by the service so this verb never imports another verb. */
@@ -56,14 +57,14 @@ const encoder = new TextEncoder();
 
 const NO_RUN: ToolHandlerResult = { ok: false, error: "no buddy loop is running for this call" };
 
-const bashArgs = z.strictObject({ script: z.string().min(1).describe("The bash script to run in /work.") });
+const bashArgs = z.strictObject({ script: z.string().min(1).describe("The bash script to run, starting in /work. Put several commands in one script.") });
 const writeArgs = z.strictObject({
-  path: z.string().describe("The file's path relative to /work, such as src/main.ts."),
-  content: z.string().describe("The file's whole new text."),
+  path: z.string().describe("The file's path relative to /work, such as main.ts or manifest.json."),
+  content: z.string().describe("The file's whole new text, never a part of it."),
 });
 const editArgs = z.strictObject({
   path: z.string().describe("The file's path relative to /work."),
-  oldText: z.string().min(1).describe("Text the file holds exactly once, as you saw it verbatim."),
+  oldText: z.string().min(1).describe("Text the file holds exactly once, copied verbatim from what you were shown, with its whitespace."),
   newText: z.string().describe("The text that replaces it."),
 });
 
@@ -182,8 +183,7 @@ export function createRegisterAgentTools(ctx: BuddyContext, runs: LiveRuns, runS
       name: "bash",
       source: "agent",
       area: "workspace",
-      description:
-        "Run a bash script in the session's workspace (/work), with /sdk, /skills and /examples read-only beside it. Returns its exit code and output.",
+      description: BUDDY_TOOL_DESCRIPTIONS.bash,
       argsSchema: bashArgs,
       handler: async ({ script }, exec) => {
         const head = await headOf(ctx, runs, exec);
@@ -194,7 +194,7 @@ export function createRegisterAgentTools(ctx: BuddyContext, runs: LiveRuns, runS
       name: "write",
       source: "agent",
       area: "workspace",
-      description: "Create or replace one file in /work with the whole text given.",
+      description: BUDDY_TOOL_DESCRIPTIONS.write,
       argsSchema: writeArgs,
       handler: async (args, exec) => {
         const head = await headOf(ctx, runs, exec);
@@ -205,7 +205,7 @@ export function createRegisterAgentTools(ctx: BuddyContext, runs: LiveRuns, runS
       name: "edit",
       source: "agent",
       area: "workspace",
-      description: "Replace text in one file in /work. oldText must occur in the file exactly once and must be text you saw verbatim.",
+      description: BUDDY_TOOL_DESCRIPTIONS.edit,
       argsSchema: editArgs,
       handler: async (args, exec) => {
         const head = await headOf(ctx, runs, exec);
@@ -216,8 +216,7 @@ export function createRegisterAgentTools(ctx: BuddyContext, runs: LiveRuns, runS
       name: BUDDY_ASK_TOOL,
       source: "agent",
       area: "workspace",
-      description:
-        "Ask the user a question or for feedback when you cannot go on without their answer. It ends your turn; their reply starts the next. Make no other call after it.",
+      description: BUDDY_TOOL_DESCRIPTIONS[BUDDY_ASK_TOOL],
       argsSchema: buddyAskArgumentsSchema,
       handler: (_args, exec) => Promise.resolve(runs.has(exec.runKey) ? { ok: true, value: { asked: true } } : NO_RUN),
     });

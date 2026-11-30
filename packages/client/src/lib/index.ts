@@ -20,6 +20,18 @@ export {
 export type { BackgroundJob } from "./background-jobs.ts";
 export { BACKGROUND_JOB_LOGS } from "./background-jobs.ts";
 export { setBootReadPending } from "./boot-reads.ts";
+export {
+  BUDDY_CARD_APPLY,
+  BUDDY_CARD_INSTANCE_NOTE,
+  BUDDY_CARD_KEY_NOTE,
+  BUDDY_CARD_KIND_LABEL,
+  BUDDY_CARD_REJECT,
+  BUDDY_CARD_RULE_NOTE,
+  BUDDY_CARD_VALUE_WORD,
+  buddyCardApplyName,
+  buddyCardEndpointLine,
+  buddyCardRejectName,
+} from "./buddy-card-names.ts";
 export { BUDDY_FILE_CHANGE_LABEL } from "./buddy-names.ts";
 export { BUG_REPORT_NAME } from "./bug-report-name.ts";
 export type { BugReportServerFacts, PublicBrowserFacts, PublicBugReport } from "./bug-report-public.ts";
@@ -91,6 +103,7 @@ export {
   connectionHost,
   connectionSummary,
   MEMORY_COST_SENTENCE,
+  MODEL_ROLES_DOOR,
   openConnectionName,
   RERANK_ROLE_DOOR,
   ROLE_ROWS_ORDERED,
@@ -396,6 +409,7 @@ export {
   rowQualifiers,
   viewImageActionName,
 } from "./row-qualifiers.ts";
+export { armLabel, armTitle, ruleGloss, ruleScopeLabel, triggerLabel } from "./rule-labels.ts";
 export type { SafeErrorRingRead } from "./safe-error-ring.ts";
 export { installSafeErrorRing, safeErrorRing } from "./safe-error-ring.ts";
 export { CLEAR_FILTER_NAME, CLEAR_SEARCH_NAME, NO_MATCHES_TITLE } from "./search-empty-names.ts";

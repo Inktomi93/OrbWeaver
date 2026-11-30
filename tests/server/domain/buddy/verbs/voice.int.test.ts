@@ -9,7 +9,8 @@
 
 import { spawn } from "node:child_process";
 import type { BuddyHatchForm } from "@orb/contracts/buddy";
-import { BUDDY_NAME_MAX, BUDDY_PERSONALITY_MAX, BUDDY_PET_DEFAULT, BUDDY_STATS, BUDDY_TEMPERAMENT_STATS } from "@orb/contracts/buddy";
+import { BUDDY_FOODS, BUDDY_NAME_MAX, BUDDY_PERSONALITY_MAX, BUDDY_PET_DEFAULT, BUDDY_TEMPERAMENT_STATS, buddyFavouriteFood } from "@orb/contracts/buddy";
+import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import type { FiniteReplies } from "@orb/testkit/iso";
 import { finiteReplies, present } from "@orb/testkit/iso";
@@ -24,12 +25,16 @@ import {
   createServerHarness,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import { voiceNameLine, voicePersonalityLine } from "#server/domain/buddy/substrate/companion.ts";
+import { soulRequest } from "#server/domain/buddy/substrate/soul.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued } from "./build-run.ts";
 
 const SLOW = { tags: ["slow" as const], timeout: 180_000 };
 const USAGE = { promptTokens: 100, completionTokens: 10 };
 const STEP_TOKENS = USAGE.promptTokens + USAGE.completionTokens;
+// A treat of a food the default pet does not favour: the plain `fed`.
+const TREAT = { food: BUDDY_FOODS.find((food) => food !== buddyFavouriteFood(BUDDY_PET_DEFAULT)) ?? BUDDY_FOODS[0] };
 
 type Reply = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 /** A structured-output answer: the payload rides the vehicle the request planned, a forced tool call or the JSON text. */
@@ -49,6 +54,7 @@ const bodySchema = z.object({
   messages: z.array(z.object({ role: z.string(), content: z.unknown() })),
   tools: z.unknown().optional(),
   ["tool_choice"]: z.union([z.string(), z.object({ function: z.object({ name: z.string() }) })]).optional(),
+  temperature: z.number().optional(),
 });
 const parsedBody = (body: string | undefined): z.infer<typeof bodySchema> => bodySchema.parse(JSON.parse(body ?? "{}"));
 // The system text a request carried: the stable prompt and the companion block.
@@ -126,13 +132,12 @@ interface Buddy {
 // A member whose buddy hatched from `form` on a tool-calling model, with `actions` granted and one session.
 async function hatchedBuddy(
   root: ServerTestHarness,
-  form: Omit<BuddyHatchForm, "connectionId">,
+  form: Omit<BuddyHatchForm, "connectionId" | "grants">,
   actions: readonly ("workspace-write" | "build" | "test-run")[],
 ): Promise<Buddy> {
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ ...form, connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions });
+  await caller.buddy.hatch({ grants: actions, ...form, connectionId: await buddyModel(caller) });
   const sessionId = (await caller.buddy.startSession({ name: "voice" })).id;
   return { caller, principal: await root.principalFor(member.id), sessionId };
 }
@@ -153,8 +158,8 @@ test("two very different companions send different voice lines, and the same too
   const steady = await hatchedBuddy(root, { name: "Pip", temperament: "steady" }, ["build"]);
   const playful = await hatchedBuddy(root, { name: "Zed", temperament: "playful" }, ["build"]);
   // Treats move the mood and grow a stat, so the two differ in every field the voice reads.
-  await playful.caller.buddy.feed();
-  await playful.caller.buddy.feed();
+  await playful.caller.buddy.feed(TREAT);
+  await playful.caller.buddy.feed(TREAT);
   const limit = { tokens: 100 * STEP_TOKENS, usd: null };
   for (const buddy of [steady, playful]) {
     await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit });
@@ -170,8 +175,8 @@ test("two very different companions send different voice lines, and the same too
     [steadyBuild, playfulBuild],
     [steadyChat, playfulChat],
   ] as const) {
-    expect(systemOf(mine)).toContain("Your name is Pip.");
-    expect(systemOf(theirs)).toContain("Your name is Zed.");
+    expect(systemOf(mine)).toContain(voiceNameLine("Pip"));
+    expect(systemOf(theirs)).toContain(voiceNameLine("Zed"));
     expect(systemOf(mine)).not.toBe(systemOf(theirs));
   }
   // What each may do is the same, request by request.
@@ -194,7 +199,7 @@ test("a build resumed after its limit sends the voice it began with, though the 
   expect(builtResult(await runQueued(root, buddy.principal, id))).toMatchObject({ end: "capped", steps: 2 });
 
   // A treat moves the mood before the raised limit continues the same build.
-  await buddy.caller.buddy.feed();
+  await buddy.caller.buddy.feed(TREAT);
   const raised = await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: 10 * STEP_TOKENS, usd: null } });
   expect(builtResult(await runQueued(root, buddy.principal, present(raised).id))).toMatchObject({ end: "replied", steps: 4 });
   expect(sent).toHaveLength(4);
@@ -235,22 +240,27 @@ test(
     const longNamed = await hatchedBuddy(root, { soul: true }, ["build"]);
     expect(sent).toHaveLength(3);
     // The model is told the temperament and every stat, and nothing of the pet.
-    expect(userOf(sent[0])).toContain("Temperament: studious.");
-    expect(userOf(sent[0])).toContain(`Stats: ${BUDDY_STATS.map((stat) => `${stat} ${String(BUDDY_TEMPERAMENT_STATS.studious[stat])}`).join(", ")}.`);
+    expect(userOf(sent[0])).toContain(soulRequest({ temperament: "studious", stats: BUDDY_TEMPERAMENT_STATS.studious }));
     expect(userOf(sent[0])).not.toContain(BUDDY_PET_DEFAULT.creature);
+    // It samples at the soul's own temperature.
+    expect(parsedBody(sent[0]).temperature).toBe(SIDE_GEN_POSTURES.buddy_soul.temperature);
 
     expect((await unnamed.caller.buddy.companion()).name).toBe("Moss");
     // The user's own name wins over the model's, and a model's name is cut to the hatch form's own bound.
     expect((await named.caller.buddy.companion()).name).toBe("Pip");
     expect((await longNamed.caller.buddy.companion()).name).toBe("n".repeat(BUDDY_NAME_MAX));
+    // The companion read hands the user the cleaned line the voice uses, not the model's raw text.
+    expect((await unnamed.caller.buddy.companion()).personality).toBe(`Quiet and kind. It hums when it works. ${SECRET_SHAPE_MARKER}`);
+    expect((await named.caller.buddy.companion()).personality).toBe(fitting);
+    expect((await longNamed.caller.buddy.companion()).personality).toBe(wordsFitting);
     await unnamed.caller.buddy.chat({ text: "Hi." });
     await named.caller.buddy.chat({ text: "Hi." });
     await longNamed.caller.buddy.chat({ text: "Hi." });
     const [, , , unnamedChat, namedChat, longNamedChat] = sent;
-    expect(systemOf(unnamedChat)).toContain(`Your personality: Quiet and kind. It hums when it works. ${SECRET_SHAPE_MARKER}`);
+    expect(systemOf(unnamedChat)).toContain(voicePersonalityLine(`Quiet and kind. It hums when it works. ${SECRET_SHAPE_MARKER}`));
     expect(systemOf(unnamedChat)).not.toContain(key);
-    expect(systemOf(namedChat)).toContain(`Your personality: ${fitting}\\n`);
-    expect(systemOf(longNamedChat)).toContain(`Your personality: ${wordsFitting}\\n`);
+    expect(systemOf(namedChat)).toContain(`${voicePersonalityLine(fitting)}\\n`);
+    expect(systemOf(longNamedChat)).toContain(`${voicePersonalityLine(wordsFitting)}\\n`);
   },
 );
 
@@ -288,8 +298,18 @@ test(
     await invalid.caller.buddy.chat({ text: "Hi." });
     await plain.caller.buddy.chat({ text: "Hi." });
     // Both hold the canned soul for their temperament, and it reaches the voice as a model's soul would.
-    const personality = (body: string | undefined): string | undefined => /Your personality: [^"\\]+/u.exec(systemOf(body))?.[0];
+    // The sent system text keeps its line breaks escaped, as the request body carries them.
+    const personality = (body: string | undefined): string | undefined =>
+      systemOf(body)
+        .split("\\n")
+        .find((line) => line.startsWith(voicePersonalityLine("")));
     expect(personality(sent[5])).toBeDefined();
     expect(personality(sent[6])).toBe(personality(sent[5]));
+    // The user reads the canned line the voice reads: one per temperament, never empty.
+    const canned = (await plain.caller.buddy.companion()).personality;
+    expect(canned).not.toBe("");
+    expect(personality(sent[6])).toBe(`Your personality: ${canned}`);
+    expect((await invalid.caller.buddy.companion()).personality).toBe(canned);
+    expect((await blankName.caller.buddy.companion()).personality).not.toBe(canned);
   },
 );

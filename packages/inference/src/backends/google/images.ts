@@ -1,6 +1,6 @@
-import type { LanguageModelV4GenerateResult } from "@ai-sdk/provider";
-import type { GenerationUsage, ResolvedWarning } from "@orb/contracts/inference";
-import { acceptsImageEdit } from "@orb/contracts/inference";
+import type { JSONObject, JSONValue, LanguageModelV4GenerateResult } from "@ai-sdk/provider";
+import type { GenerationCapability, GenerationUsage, ImageSizeTier, ResolvedWarning } from "@orb/contracts/inference";
+import { acceptsImageEdit, IMAGE_SIZE_TIER_EDGE } from "@orb/contracts/inference";
 import type { GoogleBackendDeps, ImageGenerateRequest, ImageGenerateResult } from "#contract";
 import { generationOf, ProviderError } from "#contract";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
@@ -40,6 +40,8 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: Go
   if (req.n !== undefined && req.n !== 1) {
     warnings.push({ code: "image_count_dropped", message: `${connection.model} generates one image response per request; n was ignored` });
   }
+  const extras = googleExtras(connection, warnings);
+  const imageConfig = req.size === undefined ? undefined : imageConfigOf(req.size, generation, connection.model, extras["imageConfig"]);
   const imagesIn = imageSources(req, warnings);
   const normalize = deps.imageToPng === undefined ? passthroughImageNormalizer : createImageNormalizer(deps.imageToPng);
   try {
@@ -54,9 +56,9 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: Go
         ],
         providerOptions: {
           [GOOGLE_KEY]: {
-            ...googleExtras(connection, warnings),
+            ...extras,
             responseModalities: ["TEXT", "IMAGE"],
-            ...(req.size === undefined ? {} : { imageConfig: { aspectRatio: aspectRatioOf(req.size.width, req.size.height) } }),
+            ...(imageConfig === undefined ? {} : { imageConfig }),
           },
         },
         abortSignal: req.signal,
@@ -82,6 +84,32 @@ function imageSources(req: ImageGenerateRequest, warnings: ResolvedWarning[]): r
     warnings.push({ code: "image_edit_dropped", message: "The model cannot edit images; generated from text" });
   }
   return [...(edit?.image === undefined ? [] : [edit.image]), ...(edit?.references ?? [])];
+}
+
+type ImageSize = NonNullable<ImageGenerateRequest["size"]>;
+
+function isJsonObject(value: JSONValue | undefined): value is JSONObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The size's `imageConfig`: the aspect ratio always, and an `imageSize` tier only for a model whose row lists tiers: the
+ *  tier nearest the asked size by its geometric-mean side, so a 2:3 preset at 1024 by 1536 stays on 1K instead of
+ *  rounding up to 2K. It merges over the connection's own `imageConfig` extra, so the size wins only on the keys it names.
+ *  A ratio the model's row does not list refuses here, before any request leaves. */
+function imageConfigOf(size: ImageSize, generation: GenerationCapability, model: string, extra: JSONValue | undefined): JSONObject {
+  const aspectRatio = aspectRatioOf(size.width, size.height);
+  if (generation.imageAspectRatios !== undefined && !generation.imageAspectRatios.includes(aspectRatio)) {
+    throw new ProviderError({
+      kind: "invalid",
+      retryable: false,
+      message: `${model} takes no ${aspectRatio} aspect ratio (asked ${String(size.width)}x${String(size.height)}); it takes ${generation.imageAspectRatios.join(", ")}`,
+    });
+  }
+  const side = Math.sqrt(size.width * size.height);
+  const distance = (tier: ImageSizeTier): number => Math.abs(Math.log(side / IMAGE_SIZE_TIER_EDGE[tier]));
+  const nearest = generation.imageSizes?.toSorted((a, b) => distance(a) - distance(b))[0];
+  const own = isJsonObject(extra) ? extra : {};
+  return nearest === undefined ? { ...own, aspectRatio } : { ...own, aspectRatio, imageSize: nearest };
 }
 
 function aspectRatioOf(width: number, height: number): string {

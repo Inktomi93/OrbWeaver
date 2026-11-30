@@ -3,15 +3,15 @@
 // @subject packages/workbench/src/run.ts
 
 import { automationTriggerFor } from "@orb/contracts/automation";
-import { BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
+import { BUDDY_REFUSAL_SUBJECT, BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
-import { agentRefusalLabel } from "@orb/contracts/identity";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { WorkbenchRunResult } from "@orb/workbench";
-import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
-import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
+import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
+import { hostRefusalText } from "#workbench/host-result.ts";
+import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 type Finished = Extract<WorkbenchRunResult, { readonly kind: "finished" }>;
@@ -20,8 +20,7 @@ async function buddyOf(root: ServerTestHarness, grants: readonly AgentAction[]):
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: grants });
+  await caller.buddy.hatch({ grants, connectionId: await buddyModel(caller) });
   const session = await caller.buddy.startSession({ name: "proposals" });
   const principal = await root.principalFor(member.id);
   return async (script) => {
@@ -51,7 +50,7 @@ test("each proposal kind needs its own grant, and a held grant lets the same che
   const withoutProposalGrants = await (await buddyOf(root, [HOST_COMMAND_ACTION.check, HOST_COMMAND_ACTION.git]))(script);
   expect(withoutProposalGrants.exitCode).toBe(HOST_REFUSED_EXIT);
   expect(withoutProposalGrants.stderr).toBe(
-    `check: refused: ${agentRefusalLabel("not-granted", "propose")}\ncheck: refused: ${agentRefusalLabel("not-granted", "settings")}\n`,
+    `${hostRefusalText("check", { cause: "agent", refusal: "not-granted", action: "propose" })}${hostRefusalText("check", { cause: "agent", refusal: "not-granted", action: "settings" })}`,
   );
 
   const granted = await (await buddyOf(root, [HOST_COMMAND_ACTION.check, HOST_COMMAND_ACTION.git, "propose", "settings"]))(script);
@@ -66,8 +65,8 @@ test.for([
   ["a script consent", "chat", "runCardScripts", true],
 ] as const)("check refuses a proposal touching %s, by name", async ([, section, key, value]) => {
   await using root = await createServerHarness();
-  const run = await buddyOf(root, [HOST_COMMAND_ACTION.check, "settings"]);
+  const run = await buddyOf(root, [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "settings"]);
   const result = await run(`${writeFile(BUDDY_SETTINGS_PROPOSAL_PATH, settings(section, key, value))} && check`);
   expect(result.exitCode).not.toBe(0);
-  expect(result.stderr).toBe(`${BUDDY_SETTINGS_PROPOSAL_PATH}: the buddy may not propose ${section}.${key}\n`);
+  expect(result.stderr).toBe(`${BUDDY_SETTINGS_PROPOSAL_PATH}: ${BUDDY_REFUSAL_SUBJECT} may not propose ${section}.${key}\n`);
 });

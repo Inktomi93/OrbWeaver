@@ -6,11 +6,12 @@
 // next run would refuse.
 
 import { createHash } from "node:crypto";
+import type { BuddyMergeChoice } from "@orb/contracts/buddy";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { BuddySnapshotId } from "@orb/kit/ids";
 import { workspaceFilesRefusal } from "@orb/workbench";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
-import type { BuddyMergeChoice } from "../contract/fork.ts";
+import type { BuddyConflictFile } from "../contract/fork.ts";
 import type { BuddySnapshotNode, BuddySnapshotWrite } from "../contract/workspace.ts";
 import { blobHash } from "./workspace.ts";
 
@@ -99,6 +100,19 @@ export function threeWay(base: Files, ours: Files, theirs: Files): ThreeWay {
 }
 
 const TEXT = new TextDecoder("utf-8", { fatal: true });
+
+/** One conflicted file's three sides as the user reads them: each side's text, or `binary` when any side is not text. */
+export function conflictFile(
+  path: string,
+  sides: { readonly base: Uint8Array | undefined; readonly ours: Uint8Array | undefined; readonly theirs: Uint8Array | undefined },
+): BuddyConflictFile {
+  try {
+    const read = (bytes: Uint8Array | undefined): string | null => (bytes === undefined ? null : TEXT.decode(bytes));
+    return { path, binary: false, base: read(sides.base), ours: read(sides.ours), theirs: read(sides.theirs) };
+  } catch {
+    return { path, binary: true, base: null, ours: null, theirs: null };
+  }
+}
 
 function text(bytes: Uint8Array | undefined, path: string): string {
   if (bytes === undefined) {

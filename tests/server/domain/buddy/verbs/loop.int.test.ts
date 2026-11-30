@@ -7,13 +7,16 @@
 
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
+import { automationTriggerFor } from "@orb/contracts/automation";
+import { BUDDY_ASK_TOOL, BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
+import { MS_PER_MINUTE, UTC_TIME_ZONE } from "@orb/kit/time";
+import { estimateTokens } from "@orb/kit/tokens";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -26,11 +29,20 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
 } from "@orb/testkit/node/composed";
+import { GIT_SUBCOMMANDS } from "@orb/workbench";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { SMALL_WINDOW_TOKENS } from "#server/domain/buddy/contract/loop.ts";
-import { BATCH_NUDGE_LINE, COMPACTION_INSTRUCTION, RESTATE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
-import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
+import {
+  BUDDY_HOST_COMMANDS,
+  BUDDY_TOOL_NAMES,
+  COMPACT_AT_SHARE,
+  REPLY_RESERVE_SHARE,
+  SMALL_WINDOW_TOKENS,
+  TRIM_START_SHARE,
+} from "#server/domain/buddy/contract/loop.ts";
+import { PROPOSAL_ANSWERS_LABEL, proposalAnswerLine } from "#server/domain/buddy/substrate/companion.ts";
+import { BATCH_NUDGE_LINE, BUDDY_PLAIN_TEXT_LINE, buddySystemPrompt, COMPACTION_INSTRUCTION, RESTATE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
+import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "./build-run.ts";
 
@@ -38,7 +50,7 @@ type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<ty
 
 const requestSchema = z.object({
   messages: z.array(z.looseObject({ role: z.string(), content: z.unknown() })),
-  tools: z.array(z.object({ function: z.object({ name: z.string() }) })).optional(),
+  tools: z.array(z.object({ function: z.object({ name: z.string(), description: z.string(), parameters: z.unknown() }) })).optional(),
 });
 type SentRequest = z.infer<typeof requestSchema>;
 
@@ -92,8 +104,7 @@ async function loopBuddy(replies: { readonly take: () => CorpusProviderCompletio
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
   const principal = await root.principalFor(member.id);
   const bindFor = async (owner: Principal, size: number): Promise<void> => {
     const row = await root.services.connection.create({
@@ -154,6 +165,8 @@ test("the loop offers bash, write and edit from the registry, shows the model th
   const skillLine = skills.split("\n").find((line) => line.length > 60) ?? "";
   expect(skillLine.length).toBeGreaterThan(60);
   expect(systemOf(buddy.sent[0] ?? { messages: [] })).toContain("/skills/README.md");
+  // The console prints the model's words as typed, so the model is told to write plain text.
+  expect(systemOf(buddy.sent[0] ?? { messages: [] })).toContain(BUDDY_PLAIN_TEXT_LINE);
   expect(systemOf(buddy.sent[0] ?? { messages: [] })).not.toContain(skillLine);
   // The model read the workbench's shown copy: six identical lines arrive as one line with a count.
   const bashResult = toolTexts(buddy.sent[2] ?? { messages: [] }).at(-1) ?? "";
@@ -229,6 +242,44 @@ test("a small window loads only the core commands and a locked command loads for
   ]);
 });
 
+test("a build offers every buddy tool, and the bash tool teaches every host command and git subcommand", async () => {
+  using replies = finiteReplies("tools", [done("Hi.")]);
+  await using buddy = await loopBuddy(replies, 32_000);
+
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Hello." }));
+
+  const tools = buddy.sent[0]?.tools ?? [];
+  expect(tools.map((tool) => tool.function.name)).toStrictEqual([...BUDDY_TOOL_NAMES]);
+  const shell = tools.find((tool) => tool.function.name === BUDDY_TOOL_NAMES[0])?.function.description ?? "";
+  expect(BUDDY_HOST_COMMANDS.filter((command) => !new RegExp(`\`${command}[\` ]`, "u").test(shell))).toStrictEqual([]);
+  expect(GIT_SUBCOMMANDS.filter((subcommand) => !shell.includes(`\`git ${subcommand}`))).toStrictEqual([]);
+});
+
+test("a small window's fixed prefix, its prompt and every tool definition, fits under the point where trimming starts", async () => {
+  const size = 8000;
+  using replies = finiteReplies("small prefix", [done("Hi.")]);
+  await using buddy = await loopBuddy(replies, size);
+
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Hello." }));
+
+  // Trimming shortens only the history, so a fixed prefix past this point would leave every step trimming to no avail.
+  const first = buddy.sent[0] ?? { messages: [] };
+  expect(systemOf(first).startsWith(buddySystemPrompt(true))).toBe(true);
+  expect(estimateTokens(buddySystemPrompt(true)) + estimateTokens(JSON.stringify(first.tools))).toBeLessThan(size * TRIM_START_SHARE);
+});
+
+test("the system prompt and the tool definitions are byte-identical across an ask and the reply that resumes it", async () => {
+  using replies = finiteReplies("resume", [step([{ name: BUDDY_ASK_TOOL, args: { question: "Which game is it for?" } }]), bash("ls"), done("Built.")]);
+  await using buddy = await loopBuddy(replies, 32_000);
+
+  expect(builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Make me a plugin." })).end).toBe("replied");
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Blades in the Dark." }));
+
+  expect(buddy.sent).toHaveLength(3);
+  expect(buddy.sent.filter((request) => !systemOf(request).startsWith(buddySystemPrompt(false)))).toStrictEqual([]);
+  expect(new Set(buddy.sent.map((request) => JSON.stringify(request.tools))).size).toBe(1);
+});
+
 test("the context size clamps to the window with a reason, a small size turns small-window on, and a new model clamps again", async () => {
   using replies = finiteReplies("size", []);
   await using buddy = await loopBuddy(replies, 32_000);
@@ -248,7 +299,10 @@ test("the context size clamps to the window with a reason, a small size turns sm
   await buddy.caller.buddy.setContextSize({ tokens: SMALL_WINDOW_TOKENS });
   expect(await buddy.caller.buddy.context({})).toMatchObject({ size: SMALL_WINDOW_TOKENS, smallWindow: false });
   await buddy.caller.buddy.setContextSize({ tokens: 10_000 });
-  expect(await buddy.caller.buddy.context({ sessionId: buddy.sessionId })).toMatchObject({ size: 10_000, clampReason: null, smallWindow: true, fill: 0 });
+  const fresh = await buddy.caller.buddy.context({ sessionId: buddy.sessionId });
+  expect(fresh).toMatchObject({ size: 10_000, clampReason: null, smallWindow: true });
+  // An empty session is already as full as the prompt and tools its first step sends.
+  expect(fresh.fill).toBeGreaterThan(0);
   await buddy.bind(8000);
   expect(await buddy.caller.buddy.context({})).toMatchObject({ size: 8000, window: 8000, requested: 10_000, clampReason: expect.stringMatching(/8000/u) });
   await buddy.caller.buddy.setContextSize({ tokens: null });
@@ -351,6 +405,51 @@ test("a compaction's open state names the waiting approval, the failing checks a
   expect(textOf(buddy.sent[6]?.messages.find((message) => message.role === "user")?.content)).toContain(proposal);
 });
 
+test("the build after the user applies one proposal and turns another down names both answers, and the next build does not repeat them", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // A familiar that never hears a proposal was turned down proposes it again; its next turn context carries the answer.
+  const kept = `${BUDDY_RULE_PROPOSALS_DIR}count.json`;
+  const dropped = `${BUDDY_RULE_PROPOSALS_DIR}tally.json`;
+  const rule = (name: string): string =>
+    JSON.stringify({
+      name,
+      chatId: null,
+      trigger: automationTriggerFor("character.updated"),
+      actions: [{ type: "set_variable", scope: "global", key: "edits", op: "inc" }],
+    });
+  using replies = finiteReplies("answers", [
+    step([{ name: "write", args: { path: kept, content: rule("Count edits") } }]),
+    step([{ name: "write", args: { path: dropped, content: rule("Tally edits") } }]),
+    done("Two rules wait for you."),
+    done("Noted."),
+    done("Still noted."),
+  ]);
+  await using buddy = await loopBuddy(replies, 20_000);
+  await buddy.caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run", "propose"] });
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Count my edits." }));
+  // The harness clock is frozen; the user answers, and later asks again, each a minute after the last.
+  buddy.root.clock.advance(MS_PER_MINUTE);
+  const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+  await buddy.caller.buddy.applyProposals({ sessionId: buddy.sessionId, pin: screen.pin, items: [kept], timeZone: UTC_TIME_ZONE });
+  await buddy.caller.buddy.discardProposals({ sessionId: buddy.sessionId, pin: screen.pin, items: [dropped] });
+  // Positive control: the apply took effect, so the line names a change that happened.
+  expect((await buddy.caller.automation.listOwnerRules()).map((row) => row.name)).toStrictEqual(["Count edits"]);
+
+  buddy.root.clock.advance(MS_PER_MINUTE);
+  const before = buddy.sent.length;
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "What did I do?" }));
+  const answered = systemOf(buddy.sent[before] ?? { messages: [] });
+  expect(answered).toContain([PROPOSAL_ANSWERS_LABEL, proposalAnswerLine("applied", kept), proposalAnswerLine("turned-down", dropped)].join("\n"));
+
+  buddy.root.clock.advance(MS_PER_MINUTE);
+  const third = buddy.sent.length;
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "And now?" }));
+  expect(buddy.sent).toHaveLength(third + 1);
+  expect(systemOf(buddy.sent[third] ?? { messages: [] })).not.toContain(PROPOSAL_ANSWERS_LABEL);
+});
+
 test("a step that would start past the context size even after compaction is refused with its reason", { tags: ["slow"], timeout: 120_000 }, async () => {
   using replies = finiteReplies("over", [bash("echo hi", { promptTokens: 19_000, completionTokens: 10 }), done("x ".repeat(60_000))]);
   await using buddy = await loopBuddy(replies, 20_000);
@@ -360,6 +459,107 @@ test("a step that would start past the context size even after compaction is ref
     status: "failed",
     error: expect.stringContaining("even after compaction"),
   });
+  expect(buddy.sent).toHaveLength(2);
+});
+
+test("a step whose tool definitions would take it past the context size is refused before it reaches the model", async () => {
+  // What the first step sends besides its history, measured at a roomy small-window size.
+  const measured = await (async (): Promise<{ readonly system: number; readonly tools: number }> => {
+    using replies = finiteReplies("measure", [done("Hi.")]);
+    await using probe = await loopBuddy(replies, 8000);
+    builtResult(await runBuild(probe.root, probe.principal, { sessionId: probe.sessionId, text: "Say hi." }));
+    const first = probe.sent[0] ?? { messages: [] };
+    return { system: estimateTokens(systemOf(first)), tools: estimateTokens(JSON.stringify(first.tools)) };
+  })();
+  // A size whose sendable share holds the prompt, the voice and the turn, with room for only half the tool definitions.
+  const size = Math.ceil((measured.system + measured.tools / 2) / (1 - REPLY_RESERVE_SHARE));
+  expect(size).toBeLessThan(SMALL_WINDOW_TOKENS);
+  using replies = finiteReplies("tools over", []);
+  await using buddy = await loopBuddy(replies, size);
+
+  expect(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." })).toMatchObject({
+    status: "failed",
+    error: expect.stringContaining("even after compaction"),
+  });
+  expect(buddy.sent).toStrictEqual([]);
+});
+
+// The share the prompt and tools take of the small size the compaction case picks: a free choice that leaves the
+// opening message most of the room.
+const PREFIX_SHARE = 0.22;
+// A fifth of the room between the compaction point and the reply reserve: the step the compaction case's shares sit
+// apart by.
+const SHARE_STEP = (1 - REPLY_RESERVE_SHARE - COMPACT_AT_SHARE) / 5;
+
+test("before any step reports, compaction and the meter count the prompt and tools a step sends, and a lone first message never compacts", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const measured = await (async (): Promise<{ readonly prefix: number; readonly tools: number }> => {
+    using replies = finiteReplies("measure", [done("Hi.")]);
+    await using probe = await loopBuddy(replies, 8000);
+    builtResult(await runBuild(probe.root, probe.principal, { sessionId: probe.sessionId, text: "Say hi." }));
+    const first = probe.sent[0] ?? { messages: [] };
+    const tools = estimateTokens(JSON.stringify(first.tools));
+    return { prefix: estimateTokens(systemOf(first)) + tools, tools };
+  })();
+  // The prompt and tools take a fixed share of a small size, and the opening message fills it to just under the
+  // compaction point: past it once the first step's call joins, though under the size check, while the message alone
+  // never reaches it.
+  const size = Math.ceil(measured.prefix / PREFIX_SHARE);
+  expect(size).toBeLessThan(SMALL_WINDOW_TOKENS);
+  const openingShare = COMPACT_AT_SHARE - PREFIX_SHARE - SHARE_STEP;
+  const opening = "word ".repeat(Math.floor((size * openingShare * 4) / "word ".length));
+  // A server that reports no usage, so every fill is the record's own estimate.
+  using replies = finiteReplies("unreported", [
+    { text: "", toolCalls: [{ name: "bash", argumentsJson: JSON.stringify({ script: "echo hi" }) }] },
+    { text: "Summary: the user asked for a greeting; the buddy echoed hi.", toolCalls: [] },
+    { text: "Goal: greet. Next step: none.", toolCalls: [] },
+    { text: "Done.", toolCalls: [] },
+  ]);
+  await using buddy = await loopBuddy(replies, size);
+
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: opening }));
+
+  const transcript = await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId });
+  // The first step runs on the message alone; the step after it compacts first.
+  expect(transcript.slice(0, 4).map((entry) => entry.kind)).toStrictEqual(["user", "assistant", "tool", "compaction"]);
+  expect(transcript.filter((entry) => entry.kind === "compaction")).toHaveLength(1);
+  // The meter counts the tool definitions the next step sends beside the compacted history.
+  expect((await buddy.caller.buddy.context({ sessionId: buddy.sessionId })).fill).toBeGreaterThan(measured.tools);
+
+  // A reported prompt already holds the prompt and tools: this report stays under the compaction point, where adding
+  // the prefix on top would pass it.
+  const reportedShare = COMPACT_AT_SHARE - PREFIX_SHARE + 2 * SHARE_STEP;
+  expect(reportedShare + PREFIX_SHARE).toBeGreaterThan(COMPACT_AT_SHARE);
+  const controlKinds = await (async (): Promise<readonly string[]> => {
+    using reported = finiteReplies("reported", [bash("echo hi", { promptTokens: Math.floor(size * reportedShare), completionTokens: 10 }), done("Done.")]);
+    await using control = await loopBuddy(reported, size);
+    builtResult(await runBuild(control.root, control.principal, { sessionId: control.sessionId, text: opening }));
+    return (await control.caller.buddy.transcript({ sessionId: control.sessionId })).map((entry) => entry.kind);
+  })();
+  expect(controlKinds).toStrictEqual(["user", "assistant", "tool", "assistant"]);
+});
+
+test("a reported prompt already counts the prompt and tools, so a step that fits by it is sent, not refused", async () => {
+  const measured = await (async (): Promise<number> => {
+    using replies = finiteReplies("measure", [done("Hi.")]);
+    await using probe = await loopBuddy(replies, 8000);
+    builtResult(await runBuild(probe.root, probe.principal, { sessionId: probe.sessionId, text: "Say hi." }));
+    const first = probe.sent[0] ?? { messages: [] };
+    return estimateTokens(systemOf(first)) + estimateTokens(JSON.stringify(first.tools));
+  })();
+  // The prompt and tools take 15 percent of a small size, and the first step reports a prompt just under the compaction point:
+  // counted once it fits under the reply reserve, counted twice it would not.
+  const size = Math.ceil(measured / 0.15);
+  expect(size).toBeLessThan(SMALL_WINDOW_TOKENS);
+  const reported = Math.floor(size * 0.78);
+  expect(reported).toBeLessThan(size * COMPACT_AT_SHARE);
+  expect(reported + measured).toBeGreaterThan(size * (1 - REPLY_RESERVE_SHARE));
+  using replies = finiteReplies("reported", [bash("echo hi", { promptTokens: reported, completionTokens: 10 }), done("Done.")]);
+  await using buddy = await loopBuddy(replies, size);
+
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
   expect(buddy.sent).toHaveLength(2);
 });
 
@@ -377,9 +577,9 @@ test("every loop door refuses before hatch and with the switch off, and another 
   await expect(strangerCaller.buddy.send({ sessionId, text: "hi" })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
 
   // A hatched admin and a hatched member each meet the same not-found an unknown id meets.
-  await strangerCaller.buddy.hatch({ connectionId: await buddyModel(strangerCaller) });
+  await strangerCaller.buddy.hatch({ grants: [], connectionId: await buddyModel(strangerCaller) });
   const admin = await buddy.root.internalCallerFor(buddy.root.ownerId);
-  await admin.buddy.hatch({ connectionId: await buddyModel(admin) });
+  await admin.buddy.hatch({ grants: [], connectionId: await buddyModel(admin) });
   const unknown = buddy.root.idSource.typeId(ID_PREFIX.buddyBranch);
   for (const other of [admin, strangerCaller]) {
     for (const id of [sessionId, unknown]) {

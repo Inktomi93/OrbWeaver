@@ -83,7 +83,7 @@ async function hatchOwnersBuddy(root: ServerTestHarness): Promise<void> {
     allowBackground: true,
     declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false } } },
   });
-  await caller.buddy.hatch({ connectionId: tooled.id });
+  await caller.buddy.hatch({ grants: [], connectionId: tooled.id });
 }
 
 async function serveRoles(page: Page, corpus: CorpusPlayback, root: ServerTestHarness, options: { readonly hatch: boolean } = { hatch: true }): Promise<void> {

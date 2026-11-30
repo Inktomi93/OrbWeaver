@@ -13,7 +13,7 @@
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
+import { BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH, BUDDY_INSTANCE_SETTINGS_TOOL, BUDDY_REFUSAL_SUBJECT } from "@orb/contracts/buddy";
 import type { AgentAction, Principal, UserRole } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
@@ -32,11 +32,10 @@ import {
   createServerHarness,
 } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { BUDDY_INSTANCE_SETTINGS_TOOL } from "#server/domain/buddy/contract/loop.ts";
-import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
 
-const GRANTS = [HOST_COMMAND_ACTION.check, "propose", "settings"] as const satisfies readonly AgentAction[];
+const GRANTS = [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "propose", "settings"] as const satisfies readonly AgentAction[];
 const SLOW = { tags: ["slow" as const], timeout: 120_000 };
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
@@ -64,8 +63,7 @@ async function buddyOf(root: ServerTestHarness, who: Who): Promise<Buddy> {
   await (await ownerCaller(root)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const userId = await accountOf(root, who);
   const caller = await root.internalCallerFor(userId);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: GRANTS });
+  await caller.buddy.hatch({ grants: GRANTS, connectionId: await buddyModel(caller) });
   const session = await caller.buddy.startSession({ name: "instance" });
   const principal = await root.principalFor(userId);
   const run: Buddy["run"] = async (script) => {
@@ -136,10 +134,10 @@ test("a user's buddy is refused the kind by name at check, on the screen and at 
 });
 
 test.for([
-  { field: "defaultHtmlStep", value: "interactive", why: "the buddy never proposes defaultHtmlStep: character trust" },
-  { field: "discreetLogin", value: true, why: "the buddy never proposes discreetLogin: sign-in and SSO" },
-  { field: "buddyEnabled", value: false, why: "the buddy never proposes buddyEnabled: the buddy" },
-  { field: "logLevel", value: "debug", why: "the buddy never proposes logLevel: observability" },
+  { field: "defaultHtmlStep", value: "interactive", why: `${BUDDY_REFUSAL_SUBJECT} never proposes defaultHtmlStep: character trust` },
+  { field: "discreetLogin", value: true, why: `${BUDDY_REFUSAL_SUBJECT} never proposes discreetLogin: sign-in and SSO` },
+  { field: "buddyEnabled", value: false, why: `${BUDDY_REFUSAL_SUBJECT} never proposes buddyEnabled: ${BUDDY_REFUSAL_SUBJECT}` },
+  { field: "logLevel", value: "debug", why: `${BUDDY_REFUSAL_SUBJECT} never proposes logLevel: observability` },
 ] as const)("an admin's $field change is refused by name, never reaches a card, and a forged pin naming it applies nothing", async ({ field, value, why }) => {
   await using root = await createServerHarness();
   const admin = await buddyOf(root, "admin");
@@ -168,7 +166,7 @@ test("an owner-gated field is the owner's to an admin, and still a security clas
   });
   expect(await root.services.buddy.writeDraft({ principal: owner.principal, kind: "instanceSettings", value: file })).toEqual({
     kind: "refused",
-    issues: ["draft: the buddy never proposes localMultiUser: accounts and roles"],
+    issues: [`draft: ${BUDDY_REFUSAL_SUBJECT} never proposes localMultiUser: accounts and roles`],
   });
   // The owner's buddy drafts an allowed setting, so the refusal above is the class's.
   expect(
@@ -223,7 +221,7 @@ test("only the buddy's own user reaches its instance settings proposal, and the 
   const owner = await ownerCaller(root);
 
   // The instance owner outranks the admin and still has no door to the admin's buddy.
-  await owner.buddy.hatch({ connectionId: await buddyModel(owner) });
+  await owner.buddy.hatch({ grants: [], connectionId: await buddyModel(owner) });
   await expect(owner.buddy.reviewSession({ sessionId: admin.sessionId })).toThrowTRPCError("NOT_FOUND");
   await expect(applyAll(owner, admin, screen)).toThrowTRPCError("NOT_FOUND");
   expect((await overrides(root)).promptCacheMinDepth).toBeUndefined();
@@ -334,7 +332,7 @@ test("a user's chat turn is never offered the instance settings draft tool, and 
 test("a refused agent grant refuses the kind by its action's name", async () => {
   await using root = await createServerHarness();
   const admin = await buddyOf(root, "admin");
-  await admin.caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.check, "propose"] });
+  await admin.caller.buddy.setGrants({ actions: [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "propose"] });
   expect(
     await root.services.buddy.writeDraft({
       principal: admin.principal,

@@ -26,7 +26,7 @@ export const CONNECTION_ROLE_LABELS: Record<RoutableTask, string> = {
   embed: "Text embedding",
   imageEmbed: "Image embedding",
   rerank: "Rerank",
-  buddy: "Buddy",
+  buddy: "Familiar",
 };
 
 /** ONE CLAUSE of what a Model-roles slot demands of the connection bound to it, as the row's `Needs:` rail
@@ -53,8 +53,8 @@ const NEEDS_REPLY_PROSE: RoleRequirement = { label: "prose", requires: { output:
 const NEEDS_STRUCTURED: RoleRequirement = { label: "structured JSON", requires: { structured: true }, unmet: "structured extraction will skip" };
 const NEEDS_CAPTION_INPUT: RoleRequirement = { label: "image input", requires: { input: ["image"] }, unmet: "image captions will skip" };
 const NEEDS_IMAGE_OUTPUT: RoleRequirement = { label: "image output", requires: { output: ["image"] }, unmet: "/imagine will say it can't run" };
-const NEEDS_BUDDY_PROSE: RoleRequirement = { label: "prose", requires: { output: ["text"] }, unmet: "your buddy cannot build" };
-const NEEDS_TOOLS: RoleRequirement = { label: "tool calls", requires: { tools: true }, unmet: "your buddy cannot build" };
+const NEEDS_BUDDY_PROSE: RoleRequirement = { label: "prose", requires: { output: ["text"] }, unmet: "your familiar cannot build" };
+const NEEDS_TOOLS: RoleRequirement = { label: "tool calls", requires: { tools: true }, unmet: "your familiar cannot build" };
 const NEEDS_VECTOR_INPUT: RoleRequirement = {
   label: "image input",
   requires: { input: ["image"] },
@@ -147,10 +147,10 @@ const ROLE_ROWS: Record<RoutableTask, RoleRow> = {
   buddy: {
     task: "buddy",
     label: CONNECTION_ROLE_LABELS.buddy,
-    heading: "Buddy",
+    heading: "Familiar",
     description:
-      "The model your buddy builds plugins with. Every step it takes is a tool call, and a build keeps running after you close the tab, so it needs background work allowed.",
-    unsetEffect: "Nothing. No connection is set, so your buddy cannot build.",
+      "The model your familiar builds plugins with. Every step it takes is a tool call, and a build keeps running after you close the tab, so it needs background work allowed.",
+    unsetEffect: "Nothing. No connection is set, so your familiar cannot build.",
     optional: true,
     requirements: [NEEDS_BUDDY_PROSE, NEEDS_TOOLS],
   },
@@ -207,6 +207,9 @@ function labelNamesModel(label: string, model: string): boolean {
 // Settings → Connections → Model roles, as `openConfigTo` addresses it. The Connections nav takes its ids from here,
 // so a door and the leaf it opens cannot drift apart.
 const MODEL_ROLES_ADDRESS = { group: "connections", sub: MODEL_ROLES_SUBCATEGORY_ID } as const;
+
+/** Where a door to Model roles lands, for a role with no picker of its own to name: Image generation. */
+export const MODEL_ROLES_DOOR = MODEL_ROLES_ADDRESS;
 
 /** Where a door to the Utility role lands: Model roles, at the Utility picker. */
 export const UTILITY_ROLE_DOOR = { ...MODEL_ROLES_ADDRESS, setting: UTILITY_MODEL_SETTING } as const;

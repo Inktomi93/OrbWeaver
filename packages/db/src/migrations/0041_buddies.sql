@@ -30,6 +30,21 @@ CREATE TABLE `buddies` (
 );
 --> statement-breakpoint
 CREATE INDEX `buddies_pet_sheet_asset_idx` ON `buddies` (`pet_sheet_asset_id`);--> statement-breakpoint
+CREATE TABLE `buddy_reactions` (
+	`agent_user_id` text NOT NULL,
+	`event_key` text NOT NULL,
+	`event` text NOT NULL,
+	`line` text NOT NULL,
+	`source` text NOT NULL,
+	`at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	PRIMARY KEY(`agent_user_id`, `event_key`),
+	FOREIGN KEY (`agent_user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,
+	CONSTRAINT "buddy_reactions_event_check" CHECK(event in ('talk', 'fed', 'fed-favourite', 'played', 'build-started', 'landed', 'failed', 'limit-warning', 'capped', 'plugin-approved', 'memory-kept')),
+	CONSTRAINT "buddy_reactions_source_check" CHECK(source in ('pool', 'model')),
+	CONSTRAINT "buddy_reactions_line_check" CHECK(length(line) between 1 and 160)
+);
+--> statement-breakpoint
+CREATE INDEX `buddy_reactions_agent_at_idx` ON `buddy_reactions` (`agent_user_id`,`at`);--> statement-breakpoint
 PRAGMA foreign_keys=OFF;--> statement-breakpoint
 CREATE TABLE `__new_notifications` (
 	`id` text PRIMARY KEY NOT NULL,
@@ -41,7 +56,7 @@ CREATE TABLE `__new_notifications` (
 	`dismissed_at` integer,
 	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
 	FOREIGN KEY (`recipient_user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "notifications_type_check" CHECK(type in ('invite', 'kicked', 'handoff-nominated', 'handoff-accepted', 'deferred-turn-dropped', 'automation-notice', 'plugin-disabled', 'plugins-awaiting-consent', 'buddy-proposal-waiting', 'buddy-build-landed', 'buddy-build-failed', 'buddy-cap-reached', 'buddy-needs-input'))
+	CONSTRAINT "notifications_type_check" CHECK(type in ('invite', 'kicked', 'handoff-nominated', 'handoff-accepted', 'deferred-turn-dropped', 'automation-notice', 'plugin-disabled', 'plugins-awaiting-consent', 'buddy-proposal-waiting', 'buddy-build-landed', 'buddy-build-failed', 'buddy-cap-reached', 'buddy-needs-input', 'buddy-model-unreachable'))
 );
 --> statement-breakpoint
 INSERT INTO `__new_notifications`("id", "recipient_user_id", "type", "payload", "seq", "read_at", "dismissed_at", "created_at") SELECT "id", "recipient_user_id", "type", "payload", "seq", "read_at", "dismissed_at", "created_at" FROM `notifications`;--> statement-breakpoint
@@ -59,6 +74,8 @@ CREATE TABLE `__new_user_settings` (
 INSERT INTO `__new_user_settings`("user_id", "schema_version", "config") SELECT "user_id", "schema_version", "config" FROM `user_settings`;--> statement-breakpoint
 DROP TABLE `user_settings`;--> statement-breakpoint
 ALTER TABLE `__new_user_settings` RENAME TO `user_settings`;--> statement-breakpoint
+ALTER TABLE `imagery_generations` ADD `purpose` text;--> statement-breakpoint
+ALTER TABLE `oidc_pending_signups` ADD `external_issuer` text;--> statement-breakpoint
 CREATE TABLE `__new_users` (
 	`id` text PRIMARY KEY NOT NULL,
 	`handle` text NOT NULL,

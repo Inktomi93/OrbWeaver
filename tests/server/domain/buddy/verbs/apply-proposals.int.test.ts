@@ -11,7 +11,7 @@
 
 import { createHash } from "node:crypto";
 import { automationTriggerFor } from "@orb/contracts/automation";
-import { BUDDY_EVENT_DEFS, BUDDY_PLUGIN_ITEM, BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
+import { BUDDY_EVENT_DEFS, BUDDY_PLUGIN_ITEM, BUDDY_REFUSAL_SUBJECT, BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
@@ -22,7 +22,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
+import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
@@ -35,14 +35,13 @@ interface Buddy {
   readonly run: (script: string) => Promise<void>;
 }
 
-const PROPOSAL_GRANTS = [HOST_COMMAND_ACTION.check, "propose", "settings"] as const satisfies readonly AgentAction[];
+const PROPOSAL_GRANTS = [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "propose", "settings"] as const satisfies readonly AgentAction[];
 
 async function buddyOf(root: ServerTestHarness, grants: readonly AgentAction[] = PROPOSAL_GRANTS): Promise<Buddy> {
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: grants });
+  await caller.buddy.hatch({ grants, connectionId: await buddyModel(caller) });
   const session = await caller.buddy.startSession({ name: "proposals" });
   const principal = await root.principalFor(member.id);
   const run = async (script: string): Promise<void> => {
@@ -129,7 +128,7 @@ test("a kind's grant is re-read at approval: a revoked grant refuses by name and
   await buddy.run(writeFile(rulePath("count"), rule("Count edits")));
   const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
 
-  await buddy.caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.check, "settings"] });
+  await buddy.caller.buddy.setGrants({ actions: [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "settings"] });
   await expect(apply(buddy, screen, [rulePath("count")])).rejects.toMatchObject({
     cause: { code: BUDDY_OP_CODES.approvalRefused, message: agentRefusalLabel("not-granted", "propose") },
   });
@@ -157,7 +156,11 @@ test.for([
   const before = (await buddy.caller.settings.getUserSettings()).config;
 
   const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
-  expect(screen).toMatchObject({ proposals: [], pin: { items: [] }, issues: [`${BUDDY_SETTINGS_PROPOSAL_PATH}: the buddy may not propose ${section}.${key}`] });
+  expect(screen).toMatchObject({
+    proposals: [],
+    pin: { items: [] },
+    issues: [`${BUDDY_SETTINGS_PROPOSAL_PATH}: ${BUDDY_REFUSAL_SUBJECT} may not propose ${section}.${key}`],
+  });
 
   const forged = { ...screen.pin, items: [{ path: BUDDY_SETTINGS_PROPOSAL_PATH, digest: digestOf(file) }] };
   await expect(
@@ -199,7 +202,7 @@ test("a chat-area draft the schema refuses is never stored; an admitted one is a
 
   expect(await draftOf(settings("chat", "runCardScripts", true))).toEqual({
     kind: "refused",
-    issues: ["draft: the buddy may not propose chat.runCardScripts"],
+    issues: [`draft: ${BUDDY_REFUSAL_SUBJECT} may not propose chat.runCardScripts`],
   });
   expect(await buddy.caller.buddy.reviewDrafts()).toEqual({ drafts: [], issues: [] });
 
@@ -221,7 +224,7 @@ test("a chat-area draft the schema refuses is never stored; an admitted one is a
 
 test("a draft's grant is read at its write and again at its approval, and another user cannot apply it", async () => {
   await using root = await createServerHarness();
-  const buddy = await buddyOf(root, [HOST_COMMAND_ACTION.check, "settings"]);
+  const buddy = await buddyOf(root, [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "settings"]);
   const other = await buddyOf(root);
   expect(await root.services.buddy.writeDraft({ principal: buddy.principal, kind: "rule", value: rule("Count edits") })).toEqual({
     kind: "refused",
@@ -238,7 +241,7 @@ test("a draft's grant is read at its write and again at its approval, and anothe
   });
   expect(await other.caller.automation.listOwnerRules()).toEqual([]);
 
-  await buddy.caller.buddy.setGrants({ actions: [HOST_COMMAND_ACTION.check, "settings"] });
+  await buddy.caller.buddy.setGrants({ actions: [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "settings"] });
   // A stored draft whose grant is gone never reaches a card; it waits as an issue that names the grant.
   expect(await buddy.caller.buddy.reviewDrafts()).toEqual({ drafts: [], issues: [`${written.draftId}: ${agentRefusalLabel("not-granted", "propose")}`] });
   await expect(buddy.caller.buddy.applyDrafts({ draftIds: [written.draftId], timeZone: UTC_TIME_ZONE })).rejects.toMatchObject({
@@ -259,7 +262,7 @@ test("deleting the buddy deletes its waiting drafts", async () => {
   expect((await buddy.caller.buddy.reviewDrafts()).drafts).toHaveLength(1);
 
   await buddy.caller.buddy.delete();
-  await buddy.caller.buddy.hatch({ connectionId: await buddyModel(buddy.caller) });
+  await buddy.caller.buddy.hatch({ grants: [], connectionId: await buddyModel(buddy.caller) });
   expect(await buddy.caller.buddy.reviewDrafts()).toEqual({ drafts: [], issues: [] });
 });
 
@@ -393,7 +396,7 @@ test("approving the plugin from its own screen grows the buddy's bond by the plu
   const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
   const before = (await buddy.caller.buddy.companion()).bond.xp;
 
-  await buddy.caller.buddy.installSession({ sessionId: buddy.sessionId, pin: present(screen.plugin).pin });
+  await buddy.caller.buddy.installSession({ sessionId: buddy.sessionId, pin: present(screen.plugin).pin, enable: false });
   expect((await buddy.caller.buddy.companion()).bond.xp).toBe(before + BUDDY_EVENT_DEFS["plugin-approved"].xp);
 });
 

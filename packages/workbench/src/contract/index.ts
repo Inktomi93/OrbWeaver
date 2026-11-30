@@ -39,6 +39,14 @@ export interface WorkbenchPlugin {
 
 /** The `git` subcommands. commit, log, branch and checkout reach the host through {@link WorkbenchGit}; the rest run in the child. */
 export const GIT_SUBCOMMANDS = ["status", "diff", "add", "restore", "commit", "log", "branch", "checkout"] as const;
+export type GitSubcommand = (typeof GIT_SUBCOMMANDS)[number];
+
+/** Flags `git` takes and ignores, because its output already has their form: a model reaches for them by habit, and a
+ *  refusal there reads as if the command before it failed. Every other flag is refused by its usage. */
+export const GIT_NO_OP_FLAGS = {
+  log: ["--oneline"],
+  status: ["-s", "--short"],
+} as const satisfies Partial<Record<GitSubcommand, readonly string[]>>;
 
 /** What the host's history answers for one `git` subcommand. A checkout also returns the snapshot's files. */
 export interface GitAnswer {
@@ -113,7 +121,22 @@ export interface WorkbenchRunInput {
 /** Why the host stopped a run: a limit it enforced, the caller's cancel, a child that broke the protocol, or a
  *  protection that was missing. */
 const WORKBENCH_STOPS = ["deadline", "heap", "cancelled", "crashed", "unprotected"] as const;
-export type WorkbenchStop = (typeof WORKBENCH_STOPS)[number];
+type WorkbenchStop = (typeof WORKBENCH_STOPS)[number];
+
+/** Why a run stopped as `crashed`. Every code but `exited` and `host-fault` is a protocol break an honest child never
+ *  makes, so it marks a script that escaped the interpreter: a message the schema refuses, bytes that are not a frame,
+ *  a second host command while one is open, a message after `finished`, or returned files that break the workspace
+ *  rules. `exited` is a child that ended without finishing; `host-fault` is the host failing to answer it. */
+const WORKBENCH_CRASHES = [
+  "malformed-message",
+  "broken-framing",
+  "overlapping-command",
+  "message-after-finish",
+  "workspace-rules",
+  "exited",
+  "host-fault",
+] as const;
+export type WorkbenchCrash = (typeof WORKBENCH_CRASHES)[number];
 
 /** The files that differ from the seed: written or changed, and removed. */
 interface WorkspaceChanges {
@@ -144,4 +167,5 @@ export type WorkbenchRunResult =
       /** Each compile the host ran for this run (`check`, `build` and `run`), in order, with the checker's full output. */
       readonly checks: readonly WorkbenchCheckRun[];
     }
-  | { readonly kind: "stopped"; readonly limit: WorkbenchStop; readonly detail: string };
+  | { readonly kind: "stopped"; readonly limit: Exclude<WorkbenchStop, "crashed">; readonly detail: string }
+  | { readonly kind: "stopped"; readonly limit: "crashed"; readonly cause: WorkbenchCrash; readonly detail: string };

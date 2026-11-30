@@ -29,14 +29,15 @@ import type { BuddyBranchId, BuddyMemoryId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { SpritePack } from "@orb/kit/sprite-atlas";
 import { defineSpritePack, parseSpriteAtlas } from "@orb/kit/sprite-atlas";
-import { MS_PER_MINUTE } from "@orb/kit/time";
+import { MS_PER_MINUTE, MS_PER_SECOND } from "@orb/kit/time";
 import { z } from "zod";
 import type { ChatTriggerType, DomainTriggerType } from "../automation/index.ts";
 import { automationRuleEditableSchema, CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES } from "../automation/index.ts";
 import type { AgentAction, GlobalAction } from "../identity/index.ts";
+import { agentActionSchema } from "../identity/index.ts";
 import type { ConnectionDraft } from "../inference/index.ts";
 import { connectionDraftSchema } from "../inference/index.ts";
-import type { AppSettings, UserSettings, UserSettingsSection } from "../settings/index.ts";
+import type { AppSettings, BuddyDenRoom, UserSettings, UserSettingsSection } from "../settings/index.ts";
 import { APP_SETTINGS_OWNER_GATED_FIELDS, appSettingsSchema, userSettingsSchema } from "../settings/index.ts";
 import type { CatalogGroup } from "../settings-catalog/index.ts";
 import { CONFIG_CATALOG, catalogRequiredAction } from "../settings-catalog/index.ts";
@@ -78,7 +79,7 @@ export const BUDDY_OFFERED_TRIGGERS: readonly TriggerType[] = [...CHAT_TRIGGER_T
  *  origin from the approval path, so neither is the buddy's to write. */
 export const buddyRuleProposalSchema = automationRuleEditableSchema
   .extend({ chatId: typeIdSchema(ID_PREFIX.chat).nullable() })
-  .refine((rule) => BUDDY_OFFERED_TRIGGERS.includes(rule.trigger.type), { error: "the buddy is not offered this trigger", path: ["trigger"] });
+  .refine((rule) => BUDDY_OFFERED_TRIGGERS.includes(rule.trigger.type), { error: "the familiar is not offered this trigger", path: ["trigger"] });
 export type BuddyRuleProposal = z.output<typeof buddyRuleProposalSchema>;
 
 /**
@@ -162,6 +163,9 @@ export function buddySettingsReference(): readonly BuddySettingReference[] {
     );
 }
 
+/** Who a refusal names as the one that may not propose a setting. */
+export const BUDDY_REFUSAL_SUBJECT = "the familiar";
+
 /** Whether the buddy may propose `section.key`. */
 const isBuddyProposableSetting = (section: string, key: string): boolean =>
   isAllowedSection(section) && (BUDDY_SETTINGS_ALLOWLIST[section] as readonly string[]).includes(key);
@@ -172,7 +176,7 @@ function buddySettingRefusal(change: z.output<typeof settingChangeSchema>): stri
   const schema =
     isAllowedSection(change.section) && isBuddyProposableSetting(change.section, change.key) ? userSettingFieldSchema(change.section, change.key) : undefined;
   if (schema === undefined) {
-    return `the buddy may not propose ${name}`;
+    return `${BUDDY_REFUSAL_SUBJECT} may not propose ${name}`;
   }
   const parsed = schema.safeParse(change.value);
   return parsed.success && JSON.stringify(parsed.data) === JSON.stringify(change.value) ? null : `${name} cannot hold ${JSON.stringify(change.value)}`;
@@ -236,7 +240,7 @@ const BUDDY_INSTANCE_SETTINGS_EXCLUDED = [
     fields: ["defaultHtmlStep", "forbidExternalMedia"],
     reason: "it is every account's consent to card scripts and internet media, as chat.runCardScripts is one user's",
   },
-  { name: "the buddy", fields: ["buddyEnabled"], reason: "it is the instance switch that turns every buddy off" },
+  { name: BUDDY_REFUSAL_SUBJECT, fields: ["buddyEnabled"], reason: "it is the instance switch that turns every familiar off" },
   { name: "observability", fields: ["logLevel"], reason: "a debug or trace level can write message and prompt content to the log sink" },
 ] as const satisfies readonly { readonly name: string; readonly fields: readonly AppSettingsKey[]; readonly reason: string }[];
 
@@ -282,11 +286,11 @@ function instanceSettingRefusal(key: string, value: z.core.util.JSONType, reach:
   }
   const excluded = excludedClassOf(key);
   if (excluded !== undefined) {
-    return `the buddy never proposes ${key}: ${excluded.name}`;
+    return `${BUDDY_REFUSAL_SUBJECT} never proposes ${key}: ${excluded.name}`;
   }
   const action = CATALOG_APP_KEYS.get(key);
   if (action === undefined || !reach.has(action)) {
-    return `the buddy may not propose ${key}; it may propose ${proposableAppKeys(reach).join(", ")}`;
+    return `${BUDDY_REFUSAL_SUBJECT} may not propose ${key}; it may propose ${proposableAppKeys(reach).join(", ")}`;
   }
   const parsed = appSettingsSchema.shape[key].safeParse(value);
   return parsed.success && JSON.stringify(parsed.data) === JSON.stringify(value) ? null : `${key} cannot hold ${JSON.stringify(value)}`;
@@ -469,6 +473,24 @@ export type BuddyStats = Readonly<Record<BuddyStat, number>>;
 /** A stat never grows past this. */
 export const BUDDY_STAT_MAX = 100;
 
+/** The Den room each stat furnishes. */
+export const BUDDY_STAT_ROOM = {
+  lore: "library",
+  wit: "stage",
+  warmth: "garden",
+  mischief: "playroom",
+  focus: "studio",
+} as const satisfies Record<BuddyStat, BuddyDenRoom>;
+
+/** The room a familiar's stats furnish: its strongest stat's, or `hearth` when two or more share the top. The stats are
+ *  host records, so the room is never model output. */
+export function buddyDenRoomOf(stats: BuddyStats): BuddyDenRoom {
+  const top = Math.max(...BUDDY_STATS.map((stat) => stats[stat]));
+  const leaders = BUDDY_STATS.filter((stat) => stats[stat] === top);
+  const [only] = leaders;
+  return leaders.length === 1 && only !== undefined ? BUDDY_STAT_ROOM[only] : "hearth";
+}
+
 /** The longest name the hatch form takes. */
 export const BUDDY_NAME_MAX = 40;
 
@@ -478,14 +500,38 @@ export const BUDDY_PERSONALITY_MAX = 300;
 /** The buddy's structured ask (D363): the call ends its turn, and the host and the Den read the ask from the call's
  *  arguments, never from prose. */
 export const BUDDY_ASK_TOOL = "ask_user";
+/** The chat tool that drafts an instance settings change. Only an admin's buddy is offered it. */
+export const BUDDY_INSTANCE_SETTINGS_TOOL = "draft_instance_settings";
+/** The chat tool that points the user at a place in Settings. Its answer is a link the Den draws as a card that opens it. */
+export const BUDDY_LINK_SETTING_TOOL = "link_setting";
+
+/** What `link_setting` answers: the address the card opens and the name it shows. The call's result is this as JSON.
+ *  The Den reads it back from the stored transcript, so an unknown key is dropped, never a reason to lose the card. */
+export const buddyLinkedSettingSchema = z
+  .object({
+    link: z.object({ group: z.string(), sub: z.string(), setting: z.string().optional() }).strip(),
+    label: z.string(),
+  })
+  .strip();
+
+/** What the `bash` tool answers: the exit code and what the run printed. The call's result is this as JSON. */
+export const buddyBashResultSchema = z.strictObject({ exitCode: z.number(), stdout: z.string(), stderr: z.string() });
+
 /** How many answer choices an ask may offer, when it offers any. */
 export const BUDDY_ASK_CHOICES = { min: 2, max: 4 } as const;
 /** The longest label one answer choice carries: a tap sends it as the user's reply. */
-export const BUDDY_ASK_CHOICE_MAX = 80;
+const BUDDY_ASK_CHOICE_MAX = 80;
 
 const askChoiceSchema = z.strictObject({
-  label: z.string().trim().min(1).max(BUDDY_ASK_CHOICE_MAX).describe("The answer as the user would say it; choosing it sends these words as their reply."),
-  recommended: z.boolean().optional().describe("True on the one choice you recommend, if any."),
+  label: z
+    .string()
+    .trim()
+    .min(1)
+    .max(BUDDY_ASK_CHOICE_MAX)
+    .describe(
+      `The answer in a few words, at most ${String(BUDDY_ASK_CHOICE_MAX)} characters, as the user would say it; choosing it sends these words as their reply.`,
+    ),
+  recommended: z.boolean().optional().describe("True on the choice you recommend, which goes first. At most one choice is recommended."),
 });
 
 /** The ask's arguments: the model authors them, so each field carries the description it is offered with. The bounds a
@@ -493,13 +539,15 @@ const askChoiceSchema = z.strictObject({
  *  refused by the field's name, so the model can correct the call. */
 export const buddyAskArgumentsSchema = z
   .strictObject({
-    question: z.string().min(1).describe("What you need the user to answer or give feedback on."),
+    question: z.string().min(1).describe("Your question to the user, in one sentence."),
     choices: z
       .array(askChoiceSchema)
       .min(BUDDY_ASK_CHOICES.min)
       .max(BUDDY_ASK_CHOICES.max)
       .optional()
-      .describe("Two to four likely answers the user can pick with one tap. They can always type their own reply instead."),
+      .describe(
+        `${String(BUDDY_ASK_CHOICES.min)} to ${String(BUDDY_ASK_CHOICES.max)} answers the user can pick with one tap, each one excluding the others. A choice holds only a label and, on one choice, recommended. Add no "Other" choice: the user can always type their own reply.`,
+      ),
   })
   .superRefine((args, check) => {
     const choices = args.choices ?? [];
@@ -512,8 +560,26 @@ export const buddyAskArgumentsSchema = z
   });
 
 /** The poses a pet shows. Each pack maps every pose onto one of its own animations. `sleeping` is the pose the idle
- *  timer puts the pet in; no mood shows it. */
-export const BUDDY_POSES = ["idle", "working", "thinking", "cheering", "proud", "hurt", "sulking", "sleeping"] as const;
+ *  timer puts the pet in; no mood shows it. `eating` and `running` play only while the Den answers a treat or play, and
+ *  the facing poses only while the pet wanders its room: a pack with no side-facing rows holds its nearest. */
+export const BUDDY_POSES = [
+  "idle",
+  "working",
+  "thinking",
+  "cheering",
+  "proud",
+  "hurt",
+  "sulking",
+  "sleeping",
+  "eating",
+  "running",
+  "walking-left",
+  "walking-right",
+  "running-left",
+  "running-right",
+  "sitting-left",
+  "sitting-right",
+] as const;
 export type BuddyPose = (typeof BUDDY_POSES)[number];
 
 /** The moods a host event can set. `content` is where every mood settles. */
@@ -540,7 +606,8 @@ type BuddyOwnSheetRow = (typeof BUDDY_OWN_SHEET_ROWS)[number];
 /** The `codex-pet-v1` grid a made-your-own sheet is drawn to. */
 export const BUDDY_OWN_SHEET_GRID = { columns: 8, rows: BUDDY_OWN_SHEET_ROWS.length, cellWidth: 192, cellHeight: 208 } as const;
 
-/** Each pose's row on a made-your-own sheet. The `codex-pet-v1` grid has no sleeping row, so a sleeping pet holds `idle`. */
+/** Each pose's row on a made-your-own sheet. The `codex-pet-v1` grid has no sleeping or eating row, so those poses hold
+ *  `idle`. */
 export const BUDDY_OWN_SHEET_POSES = {
   idle: "idle",
   working: "running",
@@ -550,6 +617,14 @@ export const BUDDY_OWN_SHEET_POSES = {
   hurt: "failed",
   sulking: "review",
   sleeping: "idle",
+  eating: "idle",
+  running: "running",
+  "walking-left": "running-left",
+  "walking-right": "running-right",
+  "running-left": "running-left",
+  "running-right": "running-right",
+  "sitting-left": "waiting",
+  "sitting-right": "waiting",
 } as const satisfies Record<BuddyPose, BuddyOwnSheetRow>;
 
 interface PetCreature {
@@ -557,10 +632,14 @@ interface PetCreature {
   readonly variants?: readonly [string, ...string[]];
 }
 
+/** Reaction lines a pet pack adds to the host pools for the events it names, said in its creatures' manner. */
+export type BuddyPackLines = Readonly<Partial<Record<BuddyEvent, readonly string[]>>>;
+
 interface PetPack {
   /** The SPDX id of the license the pack ships under; only a license that allows redistribution is bundled. */
   readonly license: "CC0-1.0";
   readonly creatures: Readonly<Record<string, PetCreature>>;
+  readonly lines?: BuddyPackLines;
 }
 
 /** One animal of the Cozy Pixel Animals pack: its sheet, bound to the pose table, plus what a picker shows. */
@@ -594,6 +673,14 @@ const COZY_POSES = {
   hurt: "hurt-down",
   sulking: "angry-down",
   sleeping: "sleep-down",
+  eating: "eat-down",
+  running: "run-down",
+  "walking-left": "walk-left",
+  "walking-right": "walk-right",
+  "running-left": "run-left",
+  "running-right": "run-right",
+  "sitting-left": "sit-left",
+  "sitting-right": "sit-right",
 } as const satisfies Record<BuddyPose, string>;
 
 // The two atlases (one per frame size) come from the pack's own `animals.json` through `pnpm buddy:pet-pack`.
@@ -617,6 +704,13 @@ const COZY_PACK: CozyPack = {
   license: "CC0-1.0",
   categories: cozyPackData.categories,
   creatures: Object.fromEntries(cozyPackData.animals.map((animal) => [animal.id, cozyCreature(animal)])),
+  lines: {
+    talk: ["*perks up its ears* I'm listening.", "*settles in closer* Go on.", "*tilts its head* Tell me more."],
+    fed: ["*munches happily* Mmf. Thank you.", "*licks its paws clean* That hit the spot.", "*does a happy little hop* More of that, please."],
+    landed: ["*does a proud little lap of the Den*", "*wiggles all over* We did it!"],
+    failed: ["*flattens its ears* Ugh, that one bit back.", "*paws at the broken bit* Let's sniff out what went wrong."],
+    "plugin-approved": ["*spins in a happy circle* It's in!", "*bounces on the spot* It's really installed!"],
+  },
 };
 
 /** The Pulsar pack's creatures carry no sheet or atlas here, so their pose tables name animations, not bound rows. */
@@ -627,17 +721,51 @@ interface PulsarCreature extends PetCreature {
 }
 
 /** UNVERIFIED: the creature, variant and animation ids come from the pack's store page, not its atlas JSON, and the
- *  pack's files are not bundled. A pose with no known animation (`sleeping`) holds `idle`. */
+ *  pack's files are not bundled. A pose with no known animation (`sleeping`, `eating`) holds `idle`. */
 const PULSAR_PACK = {
   license: "CC0-1.0",
   creatures: {
     "spirit-fox": {
       variants: ["spirit", "ember", "shadow", "gold"],
-      poses: { idle: "idle", working: "run", thinking: "walk", cheering: "jump", proud: "foxfire", hurt: "hurt", sulking: "pounce", sleeping: "idle" },
+      poses: {
+        idle: "idle",
+        working: "run",
+        thinking: "walk",
+        cheering: "jump",
+        proud: "foxfire",
+        hurt: "hurt",
+        sulking: "pounce",
+        sleeping: "idle",
+        eating: "idle",
+        running: "run",
+        "walking-left": "run",
+        "walking-right": "run",
+        "running-left": "run",
+        "running-right": "run",
+        "sitting-left": "idle",
+        "sitting-right": "idle",
+      },
     },
     "emberwing-dragon": {
       variants: ["ember", "frost", "venom", "void"],
-      poses: { idle: "idle", working: "fly", thinking: "walk", cheering: "roar", proud: "fire-breath", hurt: "hurt", sulking: "bite", sleeping: "idle" },
+      poses: {
+        idle: "idle",
+        working: "fly",
+        thinking: "walk",
+        cheering: "roar",
+        proud: "fire-breath",
+        hurt: "hurt",
+        sulking: "bite",
+        sleeping: "idle",
+        eating: "idle",
+        running: "fly",
+        "walking-left": "fly",
+        "walking-right": "fly",
+        "running-left": "fly",
+        "running-right": "fly",
+        "sitting-left": "idle",
+        "sitting-right": "idle",
+      },
     },
     "rune-golem": {
       variants: ["crystal", "magma", "frost", "void"],
@@ -650,6 +778,14 @@ const PULSAR_PACK = {
         hurt: "hurt",
         sulking: "punch",
         sleeping: "idle",
+        eating: "idle",
+        running: "walk",
+        "walking-left": "walk",
+        "walking-right": "walk",
+        "running-left": "walk",
+        "running-right": "walk",
+        "sitting-left": "idle",
+        "sitting-right": "idle",
       },
     },
     "abyss-jelly": {
@@ -663,6 +799,14 @@ const PULSAR_PACK = {
         hurt: "hurt",
         sulking: "idle",
         sleeping: "idle",
+        eating: "idle",
+        running: "swim",
+        "walking-left": "swim",
+        "walking-right": "swim",
+        "running-left": "swim",
+        "running-right": "swim",
+        "sitting-left": "idle",
+        "sitting-right": "idle",
       },
     },
   },
@@ -698,9 +842,21 @@ const bundledPetSchema = z.strictObject({ pack: z.enum(BUNDLED_PACK_IDS), creatu
   { error: "the pack holds no such creature and variant" },
 );
 
+/** A pet drawn on the user's own image model: the sheet is an asset the user owns. */
+const buddyOwnPetSchema = z.strictObject({ pack: z.literal(BUDDY_OWN_PET_PACK), sheetAssetId: typeIdSchema(ID_PREFIX.asset) });
+export type BuddyOwnPet = z.infer<typeof buddyOwnPetSchema>;
+
+/** The most drawings the picker lists: the newest ones. */
+export const BUDDY_DRAWN_PETS_MAX = 24;
+
+/** One drawing in the picker's list: the sheet, and the place it was drawn in among all of the user's drawings, counted
+ *  from 1 for the first. The number is the same however many newer drawings push older ones off the list. */
+export const buddyDrawnPetSchema = buddyOwnPetSchema.extend({ number: z.int().positive() });
+export type BuddyDrawnPet = z.infer<typeof buddyDrawnPetSchema>;
+
 /** The pet a hatch picks: a bundled pack's creature (and its variant, where the creature has them), or a made-your-own
  *  sheet the caller owns. */
-export const buddyPetSchema = z.union([bundledPetSchema, z.strictObject({ pack: z.literal(BUDDY_OWN_PET_PACK), sheetAssetId: typeIdSchema(ID_PREFIX.asset) })]);
+export const buddyPetSchema = z.union([bundledPetSchema, buddyOwnPetSchema]);
 export type BuddyPet = z.infer<typeof buddyPetSchema>;
 
 /** The pet a hatch with no choice takes. */
@@ -708,6 +864,15 @@ export const BUDDY_PET_DEFAULT = { pack: "cozy-pixel-animals", creature: "fox" }
 
 /** A bundled pack's id: every pet pack but a made-your-own sheet. */
 export type BuddyBundledPackId = BundledPackId;
+
+/** The reaction lines the pet's pack adds; a made-your-own sheet's pack adds none. */
+export function buddyPackLines(pet: BuddyPet): BuddyPackLines {
+  if (pet.pack === BUDDY_OWN_PET_PACK) {
+    return {};
+  }
+  const pack: PetPack = BUDDY_PET_PACKS[pet.pack];
+  return pack.lines ?? {};
+}
 
 // The default pet's creature, resolved once: the generated pack data must hold it, as it must hold every atlas.
 const DEFAULT_CREATURE = Object.hasOwn(COZY_PACK.creatures, BUDDY_PET_DEFAULT.creature) ? COZY_PACK.creatures[BUDDY_PET_DEFAULT.creature] : undefined;
@@ -767,13 +932,29 @@ export const BUDDY_TEMPERAMENT_STATS = {
 
 // The host events the companion grows by. Each comes from the host's own records (a send, a build's end, an install),
 // never from model text.
-const BUDDY_EVENTS = ["talk", "fed", "build-started", "landed", "failed", "limit-warning", "capped", "plugin-approved", "memory-kept"] as const;
+export const BUDDY_EVENTS = [
+  "talk",
+  "fed",
+  "fed-favourite",
+  "played",
+  "build-started",
+  "landed",
+  "failed",
+  "limit-warning",
+  "capped",
+  "plugin-approved",
+  "memory-kept",
+] as const;
 export type BuddyEvent = (typeof BUDDY_EVENTS)[number];
 
 /** What each host event does: the mood it sets, the stat it grows by one (or none) and the bond experience it adds. */
 export const BUDDY_EVENT_DEFS = {
   talk: { mood: "curious", stat: "wit", xp: 1 },
   fed: { mood: "playful", stat: "warmth", xp: 2 },
+  // The favourite food draws a bigger reaction; every other food still gives the plain treat's.
+  "fed-favourite": { mood: "excited", stat: "warmth", xp: 4 },
+  // Play with the toy is the one ordinary thing the user and familiar do that grows Mischief.
+  played: { mood: "playful", stat: "mischief", xp: 2 },
   "build-started": { mood: "working", stat: "focus", xp: 1 },
   landed: { mood: "proud", stat: "lore", xp: 5 },
   failed: { mood: "queasy", stat: "focus", xp: 1 },
@@ -783,15 +964,70 @@ export const BUDDY_EVENT_DEFS = {
   "memory-kept": { mood: "content", stat: "warmth", xp: 3 },
 } as const satisfies Record<BuddyEvent, { readonly mood: BuddyMood; readonly stat: BuddyStat | null; readonly xp: number }>;
 
-/** How a build ended, as the companion remembers it: the loop's own ends, a thrown build and a cancel. */
-export const BUDDY_BUILD_OUTCOMES = ["replied", "step-limit", "capped", "failed-checks", "failed", "cancelled"] as const;
+/** The foods the Den offers. Each familiar has one favourite among them, which the Den never names; feeding it draws
+ *  `fed-favourite`, and every other food the plain `fed`. */
+export const BUDDY_FOODS = ["cupcake", "mushrooms", "tea"] as const;
+export type BuddyFood = (typeof BUDDY_FOODS)[number];
+
+/** The food a pet likes best: a fixed pick its creature makes (its sheet, for a pet the user drew), so every fox loves
+ *  the same food and a familiar's favourite moves only when its pet does. */
+export function buddyFavouriteFood(pet: BuddyPet): BuddyFood {
+  const kind = pet.pack === BUDDY_OWN_PET_PACK ? pet.sheetAssetId : `${pet.pack}/${pet.creature}`;
+  let sum = 0;
+  for (const unit of kind) {
+    sum += unit.codePointAt(0) ?? 0;
+  }
+  return BUDDY_FOODS[sum % BUDDY_FOODS.length] ?? BUDDY_FOODS[0];
+}
+
+/** What a treat names: the food the user served. */
+export const buddyFeedInputSchema = z.strictObject({ food: z.enum(BUDDY_FOODS) });
+export type BuddyFeedInput = z.infer<typeof buddyFeedInputSchema>;
+
+/** Where a reaction line came from: a host pool, or the buddy's own model writing in its voice. */
+export const BUDDY_REACTION_SOURCES = ["pool", "model"] as const;
+export type BuddyReactionSource = (typeof BUDDY_REACTION_SOURCES)[number];
+
+/** The longest reaction line the Den shows: one short sentence for the bubble. */
+export const BUDDY_REACTION_LINE_MAX = 160;
+
+/** How many reactions the buddy keeps; the oldest beyond this go. */
+export const BUDDY_REACTION_HISTORY_MAX = 30;
+/** The structured format a familiar's own model answers a reaction on: the forced tool's name, where the wire forces one. */
+export const BUDDY_REACTION_FORMAT_NAME = "buddy_reaction";
+
+const REACTION_COOLDOWN_SECONDS = 90;
+/** One reaction per user per this long, so a burst of events does not chatter. A failure skips it. */
+export const BUDDY_REACTION_COOLDOWN_MS = REACTION_COOLDOWN_SECONDS * MS_PER_SECOND;
+
+/** One line the buddy said about a host event. The line is host data or cleaned model output, never an instruction. */
+export interface BuddyReactionView {
+  readonly event: BuddyEvent;
+  readonly line: string;
+  readonly source: BuddyReactionSource;
+  readonly at: number;
+}
+
+const reactionViewSchema = z.strictObject({
+  event: z.enum(BUDDY_EVENTS),
+  line: z.string(),
+  source: z.enum(BUDDY_REACTION_SOURCES),
+  at: z.int(),
+}) satisfies z.ZodType<BuddyReactionView>;
+
+/** How a build ended, as the companion remembers it: the loop's own ends, a thrown build and a cancel.
+ *  `provider-failed` is the model provider failing the build (unreachable, overloaded, refusing the connection's
+ *  credentials), never the build's own code or request. */
+export const BUDDY_BUILD_OUTCOMES = ["replied", "step-limit", "capped", "failed-checks", "provider-failed", "failed", "cancelled"] as const;
 export type BuddyBuildOutcome = (typeof BUDDY_BUILD_OUTCOMES)[number];
 
-/** The hatch form: the model the buddy is born with, which the hatch judges and binds, and the choices that apply at the
- *  first hatch only, each optional. `soul` asks that model for the buddy's name and personality, charged like any of its
- *  calls; without it the buddy keeps the canned soul for its temperament and the hatch makes no model call. */
+/** The hatch form: the model the buddy is born with, which the hatch judges and binds, the actions it may take, which
+ *  replace any it held, and the choices that apply at the first hatch only, each optional. `soul` asks that model for
+ *  the buddy's name and personality, charged like any of its calls; without it the buddy keeps the canned soul for its
+ *  temperament and the hatch makes no model call. */
 export const buddyHatchFormSchema = z.strictObject({
   connectionId: typeIdSchema(ID_PREFIX.userConnection),
+  grants: z.array(agentActionSchema).readonly(),
   name: z.string().trim().min(1).max(BUDDY_NAME_MAX).optional(),
   temperament: z.enum(BUDDY_TEMPERAMENTS).optional(),
   pet: buddyPetSchema.optional(),
@@ -814,6 +1050,8 @@ const limitStopSchema = z.strictObject({
 /** The companion as the pane shows it, worked out from the stored state when it is read. */
 export interface BuddyCompanionView {
   readonly name: string | null;
+  /** The personality line the buddy speaks by, already cleaned when it was written: its soul's, or its temperament's canned one. */
+  readonly personality: string;
   readonly temperament: BuddyTemperament;
   /** The pet the hatch picked. A made-your-own sheet whose asset is gone shows the default pet. */
   readonly pet: BuddyPet;
@@ -829,6 +1067,10 @@ export interface BuddyCompanionView {
   readonly memoryOn: boolean;
   /** The build waiting at its limit, or `null`. */
   readonly stopped: BuddyLimitStop | null;
+  /** The newest reaction while the mood it came with still shows, else `null`: the line the Den's bubble says. */
+  readonly reaction: BuddyReactionView | null;
+  /** The kept reactions, newest first. */
+  readonly reactions: readonly BuddyReactionView[];
 }
 
 const statsSchema = z.strictObject({
@@ -841,6 +1083,7 @@ const statsSchema = z.strictObject({
 
 export const buddyCompanionViewSchema = z.strictObject({
   name: z.string().nullable(),
+  personality: z.string(),
   temperament: z.enum(BUDDY_TEMPERAMENTS),
   pet: buddyPetSchema,
   mood: z.enum(BUDDY_MOODS),
@@ -851,6 +1094,8 @@ export const buddyCompanionViewSchema = z.strictObject({
   bond: z.strictObject({ xp: z.int(), tier: z.enum(BUDDY_BOND_TIERS), nextTierXp: z.int().nullable() }),
   memoryOn: z.boolean(),
   stopped: limitStopSchema.nullable(),
+  reaction: reactionViewSchema.nullable(),
+  reactions: z.array(reactionViewSchema).readonly(),
 }) satisfies z.ZodType<BuddyCompanionView>;
 
 /** What happened while the user was away: the builds that ended since their last visit and the proposals waiting. */
@@ -861,6 +1106,8 @@ export interface BuddyGreeting {
   readonly proposalsWaiting: number;
   /** The build waiting at its limit, or `null`. */
   readonly stopped: BuddyLimitStop | null;
+  /** What the familiar did while the user was away, told on a return past the idle timer; `null` on a quick return. */
+  readonly story: string | null;
 }
 
 export const buddyGreetingSchema = z.strictObject({
@@ -868,6 +1115,7 @@ export const buddyGreetingSchema = z.strictObject({
   endedSince: z.array(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), outcome: z.enum(BUDDY_BUILD_OUTCOMES), endedAt: z.int() })).readonly(),
   proposalsWaiting: z.int().nonnegative(),
   stopped: limitStopSchema.nullable(),
+  story: z.string().min(1).nullable(),
 }) satisfies z.ZodType<BuddyGreeting>;
 
 /** What one memory is about: its user, a preference they hold, a decision they made, or a project of theirs. */
@@ -924,3 +1172,19 @@ export interface BuddyWorkspaceBudget {
   readonly limit: BuddyLimit | null;
   readonly spent: BuddySpend;
 }
+
+/** The longest session name a user may give. */
+export const BUDDY_SESSION_NAME_MAX = 80;
+
+/** How the user settles a file that changed in a fork and upstream both. `keep-theirs` keeps the fork's copy,
+ *  `take-upstream` takes upstream's, and `hand-to-buddy` writes both into the file with conflict markers. */
+export const BUDDY_MERGE_CHOICES = ["keep-theirs", "take-upstream", "hand-to-buddy"] as const;
+export type BuddyMergeChoice = (typeof BUDDY_MERGE_CHOICES)[number];
+
+/** One shipped showcase plugin a session can fork: the slug `forkPlugin` takes and the name the user reads. */
+export interface BuddyExample {
+  readonly slug: string;
+  readonly name: string;
+}
+
+export const buddyExampleSchema = z.strictObject({ slug: z.string(), name: z.string() }) satisfies z.ZodType<BuddyExample>;

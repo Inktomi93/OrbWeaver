@@ -25,9 +25,9 @@ import type { BuddyBranchId, BuddyMemoryId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
 import type { BuddyMemoryParams, ListBuddySessionsParams, SetBuddyMemoryOnParams } from "../contract/params.ts";
-import type { BuddyBuildMemory, BuddyContext, BuddyService } from "../contract/service.ts";
+import type { BuddyBuildMemory, BuddyContext, BuddyService, RecordHostEvent } from "../contract/service.ts";
 import { selectLatestSessionBuild } from "../persistence/builds.ts";
-import { recordCompanionEvent, selectCompanion, writeMemoryOn } from "../persistence/companion.ts";
+import { selectCompanion, writeMemoryOn } from "../persistence/companion.ts";
 import { workspaceBudget } from "../persistence/limits.ts";
 import { selectLoopEntries } from "../persistence/loop.ts";
 import type { MemoryRow } from "../persistence/memories.ts";
@@ -164,7 +164,10 @@ function viewOf(row: MemoryRow): BuddyMemoryView {
   };
 }
 
-export function createMemoryVerbs(ctx: BuddyContext): Pick<BuddyService, "listMemories" | "keepMemory" | "forgetMemory" | "setMemoryOn"> {
+export function createMemoryVerbs(
+  ctx: BuddyContext,
+  react: RecordHostEvent,
+): Pick<BuddyService, "listMemories" | "keepMemory" | "forgetMemory" | "setMemoryOn"> {
   const notFound = (memoryId: BuddyMemoryId): DomainNotFoundError => new DomainNotFoundError(notFoundIdRef("buddy_memory", memoryId));
   return {
     listMemories: async ({ principal }: ListBuddySessionsParams): Promise<readonly BuddyMemoryView[]> => {
@@ -176,7 +179,7 @@ export function createMemoryVerbs(ctx: BuddyContext): Pick<BuddyService, "listMe
       if (!(await keepMemoryRow(ctx.buddyDb, principal.userId, memoryId, ctx.now()))) {
         throw notFound(memoryId);
       }
-      await recordCompanionEvent(ctx.db, agentUserId, "memory-kept", ctx.now());
+      await react({ ownerUserId: principal.userId, agentUserId }, { event: "memory-kept", record: memoryId });
     },
     forgetMemory: async ({ principal, memoryId }: BuddyMemoryParams): Promise<void> => {
       await requireCallerAgent(ctx, principal.userId);

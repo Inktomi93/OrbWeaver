@@ -6,15 +6,15 @@
 // script becomes the marker. A run that read a /work file or ran `logs` is shown in full, since the model may edit
 // against it. `logs` reads only the caller's own session, and another session's or user's id reads as absent.
 
-import { agentRefusalLabel } from "@orb/contracts/identity";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { REPEATED_OUTPUT_MARKER } from "@orb/kit/output-compression";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { WorkbenchRunResult } from "@orb/workbench";
-import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
-import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
+import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
+import { hostRefusalText } from "#workbench/host-result.ts";
+import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { fullOutputFooter } from "#workbench/run.ts";
 import { buddyModel } from "../buddy-model.ts";
 
@@ -31,8 +31,8 @@ interface Buddy {
 async function buddyOf(root: ServerTestHarness, grants: readonly (typeof HOST_COMMAND_ACTION)[keyof typeof HOST_COMMAND_ACTION][]): Promise<Buddy> {
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: grants });
+  // Every run here keeps its /work changes, so later runs read what an earlier one wrote.
+  await caller.buddy.hatch({ grants: [RUN_CHANGES.action, ...grants], connectionId: await buddyModel(caller) });
   const principal = await root.principalFor(member.id);
   const runIn =
     (sessionId: Awaited<ReturnType<typeof caller.buddy.startSession>>["id"]): RunScript =>
@@ -132,6 +132,6 @@ test("logs is refused and reads nothing when the buddy lacks its grant", { tags:
 
   expect(await run(`logs ${logId}; echo exit=$?`)).toMatchObject({
     stdout: `exit=${String(HOST_REFUSED_EXIT)}\n`,
-    stderr: `logs: refused: ${agentRefusalLabel("not-granted", HOST_COMMAND_ACTION.logs)}\n`,
+    stderr: hostRefusalText("logs", { cause: "agent", refusal: "not-granted", action: HOST_COMMAND_ACTION.logs }),
   });
 });

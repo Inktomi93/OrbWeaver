@@ -5,6 +5,10 @@
 import type { CheckRuleCondition } from "@orb/contracts/automation";
 import type {
   BuddyCompanionView,
+  BuddyDrawnPet,
+  BuddyEvent,
+  BuddyExample,
+  BuddyFeedInput,
   BuddyGreeting,
   BuddyIdleMinutes,
   BuddyMemoryView,
@@ -14,8 +18,8 @@ import type {
   BuddySettingsSection,
 } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
-import type { CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
-import type { GeneratePicture } from "@orb/contracts/imagery";
+import type { AgentAction, CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { GeneratePicture, ListGeneratedByPurpose } from "@orb/contracts/imagery";
 import type {
   AgentConnectionCatalog,
   BindBuddyRoleOp,
@@ -37,7 +41,7 @@ import type {
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
 import type { RecordLedgerSpend } from "@orb/contracts/stats";
 import type { AgentToolArea, AgentToolExecutionData, AgentToolHandlerDefinition } from "@orb/contracts/tool-use";
-import type { StartWorkloadOp, WorkloadRef } from "@orb/contracts/workloads";
+import type { PurgeOwnerWorkloadsOp, StartWorkloadOp, WorkloadRef } from "@orb/contracts/workloads";
 import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
@@ -49,7 +53,16 @@ import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
 import type { WorkloadContribution } from "#domain/workloads";
 import type { Logger, SpanAttrs } from "#foundation/observability";
 import type { ProcessPluginHost } from "#infra/plugin-host";
-import type { BuddyApplied, BuddyApproval, BuddyDraftsReview, BuddyProposalViews, BuddyUpstreamMerge, BuddyViewRefusal, WrittenBuddyDraft } from "./fork.ts";
+import type {
+  BuddyApplied,
+  BuddyApproval,
+  BuddyDraftsReview,
+  BuddyListedSession,
+  BuddyProposalViews,
+  BuddyUpstreamMerge,
+  BuddyViewRefusal,
+  WrittenBuddyDraft,
+} from "./fork.ts";
 import type { BuddyContextView, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
 import type { BuddyBudgetView, BuddySessionFile } from "./pane.ts";
 import type {
@@ -61,6 +74,8 @@ import type {
   BuddySendParams,
   BuddySessionParams,
   DeleteBuddyParams,
+  DiscardBuddyDraftsParams,
+  DiscardBuddyProposalsParams,
   DrawBuddyPetParams,
   ForkBuddyPluginParams,
   HatchBuddyParams,
@@ -73,6 +88,7 @@ import type {
   SetBuddyLimitParams,
   SetBuddyMemoryOnParams,
   SetBuddyOnParams,
+  SetBuddyPetParams,
   StartBuddySessionParams,
   WriteBuddyDraftParams,
 } from "./params.ts";
@@ -95,6 +111,8 @@ export interface BuddyContext {
   readonly ownsImageAsset: (ownerId: UserId, assetId: AssetId) => Promise<boolean>;
   /** Imagery's picture op, on its non-room arm: the caller funds, styles and owns the picture (D204). */
   readonly generatePicture: GeneratePicture<AbortSignal>;
+  /** Imagery's read of the owner's own generated images by the prompt they opened with, newest first. */
+  readonly listGeneratedByPurpose: ListGeneratedByPurpose;
   /** Arm a one-shot timer on the injected scheduler; the answer disarms it. */
   readonly scheduleTimeout: ScheduleOp;
   /** Run work the caller does not wait for under the root's background supervision, which logs its failure and holds
@@ -102,8 +120,12 @@ export interface BuddyContext {
   readonly superviseDetached: (name: string, attrs: SpanAttrs, operation: () => Promise<void>) => void;
   /** The user's idle timer, `buddy.idleMinutes`. */
   readonly readIdleMinutes: (userId: UserId) => Promise<BuddyIdleMinutes>;
+  /** Whether the user lets the familiar say reaction lines, `buddy.reactions`. */
+  readonly readReactionsOn: (userId: UserId) => Promise<boolean>;
   /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
   readonly releaseBuddyRole: ReleaseBuddyRoleOp;
+  /** The workloads domain's purge of one owner's rows of one kind: a deleted buddy's builds go with it (D362). */
+  readonly purgeOwnerWorkloads: PurgeOwnerWorkloadsOp;
   /** The binding write's judge of the hatch form's model, asked before the hatch provisions anything. */
   readonly judgeBuddyModel: JudgeBuddyModelOp;
   /** The caller's own connections, for the hatch picker to judge one by one. */
@@ -146,6 +168,8 @@ export interface BuddyContext {
     readonly version: string;
     readonly files: ReadonlyMap<string, Uint8Array>;
   } | null>;
+  /** The slugs of the plugins this build ships as showcases. */
+  readonly showcaseSlugs: readonly string[];
   /** A shipped showcase plugin's authored files, or `null` for a slug this build does not ship. */
   readonly readShowcaseSource: (slug: string) => Promise<ReadonlyMap<string, Uint8Array> | null>;
   /** The workbench's read-only mounts: the SDK's declarations, its plugin-author skill set and the showcase sources. */
@@ -164,6 +188,10 @@ export interface BuddyContext {
   /** Install bundle bytes the caller approved as their plugin, or update the caller's row with its slug, through the
    *  plugin domain's install, upgrade and consent verbs. */
   readonly installPluginBundle: (caller: Principal, bundle: Uint8Array) => Promise<PluginView>;
+  /** Turn on a plugin the caller just installed, through the plugin domain's own approve-and-run consent verb, granting
+   *  exactly the reach `view` declares: the reach the approval screen showed. A plugin that does not start comes back
+   *  in the view's status and error, never as a throw. */
+  readonly enableInstalledPlugin: (caller: Principal, view: PluginView) => Promise<PluginView>;
   /** Bundle bytes as the plugin domain's install funnel reads them, and what they would widen on the caller's row. */
   readonly reviewPluginBundle: (caller: Principal, bundle: Uint8Array) => Promise<PluginBundleReview>;
   /** The notifications domain's durable write and live publish, for the end of a build. */
@@ -230,6 +258,28 @@ export interface BuddyChatReply {
 
 /** What a build asks of the buddy's memory, wired at the composition root: the facts its companion block recalls, and
  *  the extraction timer its end arms. */
+/** One host event and the host record it came from. The same event and record are the same event, which reacts once. */
+export interface HostEvent {
+  readonly event: BuddyEvent;
+  /** The host record's key: a workload, memory or snapshot id, or a send's instant. */
+  readonly record: string;
+  /** Host facts that tell this event apart for the familiar's model, such as the session's name. Never model text. */
+  readonly detail?: string;
+}
+
+/** The familiar's own connection, for the events whose line its model writes. Without it the pool line stays. */
+export interface ReactionModel {
+  readonly resolved: Resolved<typeof BUDDY_TASK>;
+  readonly signal: AbortSignal;
+}
+
+/** Apply a host event to a familiar and say its reaction line when one is due; the verbs that raise events receive it. */
+export type RecordHostEvent = (
+  owner: { readonly ownerUserId: UserId; readonly agentUserId: UserId },
+  hostEvent: HostEvent,
+  model?: ReactionModel,
+) => Promise<void>;
+
 export interface BuddyBuildMemory {
   readonly recall: (ownerUserId: UserId, size: number) => Promise<readonly { readonly text: string }[]>;
   readonly scheduleExtraction: (owner: { readonly ownerUserId: UserId; readonly agentUserId: UserId }, sessionId: BuddyBranchId) => void;
@@ -275,8 +325,10 @@ export interface BuddyService {
   readonly companion: (params: ListBuddySessionsParams) => Promise<BuddyCompanionView>;
   /** What happened since the user's last visit, and stamp this one. */
   readonly greet: (params: ListBuddySessionsParams) => Promise<BuddyGreeting>;
-  /** Feed the buddy: a host event of its own. */
-  readonly feed: (params: ListBuddySessionsParams) => Promise<void>;
+  /** Feed the buddy one food: its favourite draws `fed-favourite`, any other food `fed`. */
+  readonly feed: (params: ListBuddySessionsParams & BuddyFeedInput) => Promise<void>;
+  /** Play with the buddy's toy: the `played` host event. */
+  readonly play: (params: ListBuddySessionsParams) => Promise<void>;
   /** Every fact, kept or waiting for the user: the one door that shows a waiting fact. */
   readonly listMemories: (params: ListBuddySessionsParams) => Promise<readonly BuddyMemoryView[]>;
   /** Keep a waiting fact, so recall may show it.
@@ -288,11 +340,22 @@ export interface BuddyService {
   /** Draw the user's own pet sheet on their image connection, owned by them. A hatched buddy wears it at once; before the
    *  hatch, the hatch form names it. */
   readonly drawPet: (params: DrawBuddyPetParams) => Promise<BuddyPet>;
+  /** Dress the hatched buddy in another pet: a bundled creature, or a sheet the caller owns.
+   *  @throws a `DomainNotFoundError` for a sheet that is not the caller's asset, and a `DomainOperationError` with
+   *  `BUDDY_OP_CODES.notHatched` before the hatch. */
+  readonly setPet: (params: SetBuddyPetParams) => Promise<void>;
+  /** The sheets the caller has drawn, newest first, at most `BUDDY_DRAWN_PETS_MAX`: the user's own, never another's. Each
+   *  carries its place in the order the caller drew them, which does not move when the oldest ones fall off the list.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the instance switch is off. */
+  readonly drawnPets: (params: ListBuddySessionsParams) => Promise<readonly BuddyDrawnPet[]>;
   /** Let the buddy draw facts from the user's finished sessions, or stop it. Off makes no memory call and charges nothing. */
   readonly setMemoryOn: (params: SetBuddyMemoryOnParams) => Promise<void>;
   /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
   readonly setGrants: (params: SetBuddyGrantsParams) => Promise<void>;
+  /** The actions the caller has approved for their buddy, in `AGENT_ACTIONS` order.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
+  readonly grants: (params: ListBuddySessionsParams) => Promise<readonly AgentAction[]>;
   /** Run one bash script in the workbench for the caller's buddy. Each host command it reaches asks `canAgent` over a
    *  standing read fresh at that moment, so a switch turned off mid-run refuses the next command.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` or `notHatched` before any Worker starts. */
@@ -303,7 +366,9 @@ export interface BuddyService {
   /** Start an empty session: a branch on a fresh empty root snapshot.
    *  @throws a `DomainConflictError` when another of the caller's sessions has the name. */
   readonly startSession: (params: StartBuddySessionParams) => Promise<BuddySession>;
-  readonly listSessions: (params: ListBuddySessionsParams) => Promise<readonly BuddySession[]>;
+  readonly listSessions: (params: ListBuddySessionsParams) => Promise<readonly BuddyListedSession[]>;
+  /** The shipped showcase plugins a session can fork, each as the slug `forkPlugin` takes and its manifest's name. */
+  readonly examples: (params: ListBuddySessionsParams) => Promise<readonly BuddyExample[]>;
   /** Whether the caller has a buddy they can use: hatched, and the instance switch on. Never refuses, so a surface asks
    *  it before it shows anything of the buddy (D362). */
   readonly status: (params: ListBuddySessionsParams) => Promise<BuddyStatus>;
@@ -328,10 +393,12 @@ export interface BuddyService {
   /** Install the reviewed head as the caller's plugin through the plugin domain's install and consent verbs. The
    *  caller's act, never the buddy's. It installs the pinned snapshot, which is immutable, so the bytes are the ones
    *  the screen showed. A head with no `main.js` of its own installs its build output, and only while that output is
-   *  what its source compiles to now.
+   *  what its source compiles to now. With `enable`, the plugin also starts on the reach the installed bundle declares,
+   *  read back from the install, never from the caller.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.approvalStale` when the head or its bundle is no longer the
    *  pinned one, and `notBundle` when the head holds nothing to install, its source does not compile, or its build
-   *  output is missing or stale. */
+   *  output is missing or stale. With `enable`, `notEnabled` when the install landed but the plugin did not start; the
+   *  install stands. */
   readonly installSession: (params: InstallBuddySessionParams) => Promise<PluginView>;
   /** Apply the named items of a reviewed session: approve-all names every pinned item, a card tap names one. Each
    *  item must still sit in the head with its pinned digest. Each kind's grant is re-read now, each file is parsed again
@@ -342,6 +409,13 @@ export interface BuddyService {
    *  digest moved, and `approvalRefused` when its kind's grant is gone or its file no longer parses, before any item
    *  applies. */
   readonly applyProposals: (params: ApplyBuddyProposalsParams) => Promise<BuddyApplied>;
+  /** Turn down the named proposal files of a reviewed session: each must still sit in the head with its pinned digest,
+   *  as for {@link BuddyService.applyProposals}, and nothing applies. The files leave the session in a snapshot the
+   *  caller authors, so the buddy's next turn finds them gone. Needs no kind grant, since nothing is changed on the
+   *  caller's behalf.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.approvalStale` for an item the pin does not name or whose
+   *  digest moved, and `approvalRefused` for the session's plugin, which is installed or left, never turned down. */
+  readonly discardProposals: (params: DiscardBuddyProposalsParams) => Promise<void>;
   /** Host op for a chat-area tool: store one draft only when its kind's grant holds and its kind's parse admits it.
    *  Never a user door; a refusal comes back as data for the tool to show the buddy. */
   readonly writeDraft: (params: WriteBuddyDraftParams) => Promise<WrittenBuddyDraft>;
@@ -352,6 +426,10 @@ export interface BuddyService {
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.approvalStale` for a draft that is no longer waiting, and
    *  `approvalRefused` as {@link BuddyService.applyProposals} does, before any draft applies. */
   readonly applyDrafts: (params: ApplyBuddyDraftsParams) => Promise<BuddyApplied>;
+  /** Turn the named drafts down: each is deleted and nothing applies. A draft needs no grant to be discarded.
+   *  @throws a `DomainNotFoundError` for a draft that is not the caller's or is no longer waiting, before any is deleted;
+   *  a draft of another user answers as one that does not exist. */
+  readonly discardDrafts: (params: DiscardBuddyDraftsParams) => Promise<void>;
   /** Remove buddy-database rows whose user or agent principal no longer exists in the main database. Boot runs it.
    *  @returns how many (owner, agent) pairs it purged. */
   readonly sweepOrphans: () => Promise<number>;

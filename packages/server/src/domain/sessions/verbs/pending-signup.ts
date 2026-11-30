@@ -22,6 +22,7 @@ import {
 import { decideProvision } from "../substrate/decide-provision.ts";
 
 type PendingSignupVerbs = Pick<SessionsService, "recordPendingSignup" | "readPendingSignup" | "preparePendingSignup">;
+type HeldPendingSignup = NonNullable<Awaited<ReturnType<typeof selectLivePendingSignup>>> & { readonly externalIssuer: string };
 
 // The only decisions a join may act on: a fresh insert, directly or once the email proves free (the SQL
 // repeats that check). An update, an adoption or any refusal means the identity is not a new account.
@@ -47,6 +48,7 @@ export function createPendingSignup(ctx: SessionsContext): PendingSignupVerbs {
     const { identity } = args;
     await upsertPendingSignup(ctx.db, {
       subject: identity.externalId,
+      externalIssuer: identity.externalIssuer,
       secretHash,
       handle: identity.handle,
       email: identity.email,
@@ -58,23 +60,33 @@ export function createPendingSignup(ctx: SessionsContext): PendingSignupVerbs {
     return secret;
   }
 
+  // SECURITY: a join binds the provider that verified its subject at the callback, and only while this box still
+  // verifies that provider. After a switch the held subject is the old provider's, and the confirm would mint a session
+  // on a provider the box no longer trusts, so the join reads as gone; the user signs in again under the new provider.
+  // A row held before issuers were stored has none and reads as gone too.
+  async function heldJoin(secretHash: string, at: number): Promise<HeldPendingSignup | undefined> {
+    const row = await selectLivePendingSignup(ctx.db, secretHash, at);
+    if (row === undefined || row.externalIssuer === null || row.externalIssuer !== ctx.subjectIssuer) {
+      return undefined;
+    }
+    return { ...row, externalIssuer: row.externalIssuer };
+  }
+
   async function readPendingSignup(secret: string): Promise<{ readonly inviteTokenHash: string } | null> {
-    const row = await selectLivePendingSignup(ctx.db, ctx.hashPendingSecret(secret), ctx.now());
+    const row = await heldJoin(ctx.hashPendingSecret(secret), ctx.now());
     return row === undefined ? null : { inviteTokenHash: row.inviteTokenHash };
   }
 
   async function preparePendingSignup(args: { readonly secret: string; readonly requireApproval: boolean }): Promise<PendingSignupPlan | null> {
     const secretHash = ctx.hashPendingSecret(args.secret);
     const at = ctx.now();
-    const row = await selectLivePendingSignup(ctx.db, secretHash, at);
+    const row = await heldJoin(secretHash, at);
     if (row === undefined) {
       return null;
     }
-    // The pending row stores the subject and no issuer: the callback verified it under this box's OIDC issuer, and a
-    // pending join lives only for `OIDC_PENDING_JOIN_TTL_MS`.
     const identity: ResolvedIdentity & { readonly externalId: ExternalId } = {
       externalId: row.subject,
-      externalIssuer: ctx.subjectIssuer,
+      externalIssuer: row.externalIssuer,
       handle: row.handle,
       email: row.email,
       groups: row.groups,

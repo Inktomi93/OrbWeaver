@@ -47,7 +47,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(google/|models/)?gemini-(?!embedding)(?!.*(image|transcribe|tts|live))" },
+    match: { model: "^(google/|models/)?gemini-(?!embedding)(?!.*(image|nano-banana|transcribe|tts|live))" },
     generation: { tools: { parallel: true }, output: { structured: true } },
     evidence: {
       tier: "curated",
@@ -66,7 +66,7 @@ export const googleRows = [
   },
   {
     match: {
-      model: "^(google/|models/)?gemini-(2[-.]5-flash-image|3-pro-image|3[-.]1-flash-image|3[-.]1-flash-lite-image)(-preview)?$",
+      model: "^(google/|models/)?gemini-(2[-.]5-flash-image|3-pro-image|3[-.]1-flash-image|3[-.]1-flash-lite-image|nano-banana-2[-.]1)(-preview)?$",
     },
     generation: {
       input: ["text", "image"],
@@ -80,6 +80,51 @@ export const googleRows = [
       tier: "curated",
       dated: "2026-09-19",
       cite: "§6.7 'go look at nano banana' — a chat model whose output modalities include image and that edits prior pictures across turns",
+    },
+  },
+  {
+    match: { model: "^(google/|models/)?gemini-(2[-.]5-flash-image|3-pro-image)(-preview)?$" },
+    generation: { imageAspectRatios: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] },
+    evidence: {
+      tier: "curated",
+      dated: "2026-11-30",
+      cite: "https://ai.google.dev/gemini-api/docs/image-generation, the 3 Pro Image and Gemini 2.5 Flash Image resolution tables: ten aspect ratios",
+    },
+  },
+  {
+    match: { model: "^(google/|models/)?gemini-(nano-banana-2[-.]1|3[-.]1-flash-image|3[-.]1-flash-lite-image)(-preview)?$" },
+    generation: { imageAspectRatios: ["1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"] },
+    evidence: {
+      tier: "curated",
+      dated: "2026-11-30",
+      cite: "https://ai.google.dev/gemini-api/docs/image-generation, the Nano Banana 2.1 and 3.1 Flash Image resolution tables: fourteen aspect ratios; https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite-image states a discrete set of 14",
+    },
+  },
+  {
+    match: { model: "^(google/|models/)?gemini-(nano-banana-2[-.]1|3[-.]1-flash-image|3-pro-image)(-preview)?$" },
+    generation: { imageSizes: ["1K", "2K", "4K"] },
+    evidence: {
+      tier: "curated",
+      dated: "2026-11-30",
+      cite: "https://ai.google.dev/gemini-api/docs/image-generation 'Generate images up to 4K resolution': Gemini 3 image models take image_size 1K, 2K and 4K (uppercase K), default 1K",
+    },
+  },
+  {
+    match: { model: "^(google/|models/)?gemini-3[-.]1-flash-image(-preview)?$" },
+    generation: { imageSizes: ["512", "1K", "2K", "4K"] },
+    evidence: {
+      tier: "curated",
+      dated: "2026-11-30",
+      cite: "https://ai.google.dev/gemini-api/docs/image-generation: Gemini 3.1 Flash Image adds the 512px resolution, which Nano Banana 2.1 does not support",
+    },
+  },
+  {
+    match: { model: "^(google/|models/)?gemini-3[-.]1-flash-lite-image(-preview)?$" },
+    generation: { imageSizes: ["1K"] },
+    evidence: {
+      tier: "curated",
+      dated: "2026-11-30",
+      cite: "https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite-image: supported image_size values are 1K; 2K and 4K are unsupported",
     },
   },
   // Google's compatibility catalog omits limits and prefixes ids with `models/`; native discovery advertises limits.
@@ -104,7 +149,7 @@ export const googleRows = [
   },
   {
     match: {
-      model: "^(google/|models/)?gemini-3[-.]1-flash-image(-preview)?$",
+      model: "^(google/|models/)?gemini-(3[-.]1-flash-image|nano-banana-2[-.]1)(-preview)?$",
     },
     generation: {
       context: {
@@ -117,7 +162,7 @@ export const googleRows = [
     evidence: {
       tier: "curated",
       dated: "2026-09-25",
-      cite: "Input token limit 131,072, output token limit 32,768: ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-image",
+      cite: "Input token limit 131,072, output token limit 32,768: ai.google.dev/gemini-api/docs/models/{gemini-3.1-flash-image,gemini-nano-banana-2.1}",
     },
   },
   {
@@ -309,6 +354,15 @@ export const googleRows = [
     },
   },
   {
+    match: { model: "^(google/|models/)?gemini-nano-banana-2[-.]1(-preview)?$" },
+    generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["minimal", "medium", "high"] } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-11-30",
+      cite: "https://ai.google.dev/gemini-api/docs/image-generation 'Controlling thinking levels': Nano Banana 2.1 supports minimal, medium and high, default medium; Gemini 3 image thinking cannot be disabled in the API",
+    },
+  },
+  {
     match: { model: "^(google/|models/)?gemini-3-pro-image(-preview)?$" },
     generation: { reasoning: { mandatory: true } },
     evidence: {
@@ -402,7 +456,7 @@ export const googleRows = [
     },
   },
   {
-    match: { model: "^(models/)?gemini-(?!embedding)(?!.*(image|transcribe|tts|live))", wire: "google-generative-ai" },
+    match: { model: "^(models/)?gemini-(?!embedding)(?!.*(image|nano-banana|transcribe|tts|live))", wire: "google-generative-ai" },
     generation: { tools: { parallel: true, requiredChoice: true, namedChoice: true, noneChoice: true, parallelControl: false } },
     evidence: {
       tier: "curated",

@@ -418,6 +418,8 @@ function createRuntime(runtimeId: string): Runtime {
     // Guest Workers receive no app environment or inherited IPC authority, so do not inherit
     // process.env across this trust boundary even though QuickJS itself has no ambient Node surface.
     env: { ["NODE_ENV"]: nodeEnvironment },
+    // No `execArgv` here: the Worker inherits the broker's, whose preload must run in it before any guest code
+    // (`broker-preload.ts`). An `execArgv` option would replace that flag set and drop the preload.
     // A Worker past its heap ceiling ends alone, through its `error` and `exit` below, instead of growing this process
     // into its watchdog's RSS ceiling, which would end every Worker. No `--max-old-space-size` reaches this process, so
     // the limit is not overridden.

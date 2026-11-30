@@ -166,6 +166,8 @@ export interface CorpusProviderCompletion {
   readonly text: string;
   readonly toolCalls: readonly NonNullable<CorpusProviderScript["toolCall"]>[];
   readonly usage?: TerminalFrameOptions["usage"];
+  /** An HTTP status the provider answers with instead of a reply, as a provider that refuses the request does. */
+  readonly refusal?: number;
 }
 
 const requestSchema = z.object({
@@ -266,6 +268,12 @@ function completionCalls(
 
 function chatReply(script: CorpusProviderScript, fields: ProviderRequest, requestBody: string): Response {
   const completion = script.completion?.(requestBody);
+  if (completion?.refusal !== undefined) {
+    return new Response(JSON.stringify({ error: { message: "the corpus provider refused this request" } }), {
+      status: completion.refusal,
+      headers: { "content-type": "application/json" },
+    });
+  }
   const text = completion?.text ?? completionText(script, fields, requestBody);
   const calls = completionCalls(script, fields, completion);
   if (fields.stream === true) {

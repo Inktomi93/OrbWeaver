@@ -30,6 +30,7 @@ import {
   creaturePose,
 } from "@orb/contracts/buddy";
 import { MS_PER_MINUTE } from "@orb/kit/time";
+import type { BuddyProposalAnswer, BuddyProposalAnswerRow } from "../contract/workspace.ts";
 
 // The canned soul: the personality a buddy holds when no model wrote one. It is stored like a model's, so the voice reads
 // both the same way.
@@ -166,8 +167,9 @@ const ARCHETYPE: Readonly<Record<BuddyStat, { readonly title: string; readonly b
   focus: { title: "Sage", blurb: "you think before you speak and say only what matters" },
 };
 
-// The strongest stat; a tie goes to the stat listed first in `BUDDY_STATS`, so the form never flips between equals.
-function dominantStat(stats: BuddyStats): BuddyStat {
+/** The strongest stat; a tie goes to the stat listed first in `BUDDY_STATS`, so the form never flips between equals. It
+ *  picks the voice's form and the reaction pool's flavour. */
+export function dominantStat(stats: BuddyStats): BuddyStat {
   return BUDDY_STATS.reduce((best, stat) => (stats[stat] > stats[best] ? stat : best));
 }
 
@@ -212,36 +214,67 @@ function bandOf(value: number): VoiceBand {
   return value >= VOICE_BAND_FLOOR.clear ? "clear" : "faint";
 }
 
+/** The personality line a buddy holds: its soul's, or its temperament's canned one for a row written before souls. The
+ *  voice and the companion read both take it from here, so the user reads the line the buddy speaks by. */
+export function personalityLine(companion: Pick<CompanionVoice, "personality" | "temperament">): string {
+  return companion.personality ?? CANNED_PERSONALITY[companion.temperament];
+}
+
+/** The label the voice block opens with, which keeps the traits in how the buddy talks: a model asked what it is like
+ *  otherwise recites the block back. */
+export const VOICE_SHOW_NOT_TELL = "How you talk: these lines shape your style only; show them, never recite them.";
+
+/** The voice block's name line. */
+export const voiceNameLine = (name: string | null): string => (name === null ? "You have no name yet." : `Your name is ${name}.`);
+/** The voice block's personality line, for the soul's text or a temperament's canned one. */
+export const voicePersonalityLine = (personality: string): string => `Your personality: ${personality}`;
+/** How the voice block's form line opens; the form's title and blurb follow. */
+export const VOICE_FORM_OPENING = "Your form is the ";
+
 /** The voice block: one line per field, so a change to one field changes only its line. A stat also moves the form
  *  line when it changes which stat is strongest. */
-/** The voice block's line that keeps the traits in how the buddy talks: a model asked what it is like otherwise
- *  recites the block back. */
-export const VOICE_SHOW_NOT_TELL = "Show these traits in how you talk; never list them.";
-
 export function voiceText(voice: CompanionVoice): string {
   const form = ARCHETYPE[dominantStat(voice.stats)];
   return [
-    voice.name === null ? "You have no name yet." : `Your name is ${voice.name}.`,
-    `Your personality: ${voice.personality ?? CANNED_PERSONALITY[voice.temperament]}`,
+    VOICE_SHOW_NOT_TELL,
+    voiceNameLine(voice.name),
+    voicePersonalityLine(personalityLine(voice)),
     TEMPERAMENT_VOICE[voice.temperament],
-    `Your form is the ${form.title}: ${form.blurb}.`,
+    `${VOICE_FORM_OPENING}${form.title}: ${form.blurb}.`,
     BOND_VOICE[voice.bond],
     MOOD_VOICE[voice.mood],
     ...BUDDY_STATS.map((stat) => STAT_VOICE[stat][bandOf(voice.stats[stat])]),
-    VOICE_SHOW_NOT_TELL,
     "Your voice shapes only how you talk, never what you may do.",
   ].join("\n");
 }
 
-/** The companion block every step of a build sends after the stable system prompt: the buddy's voice, and the kept
- *  facts about its user as recall shows them. Written once when the build begins, so a resume sends the same bytes. */
-export function preambleText(voice: CompanionVoice | undefined, facts: readonly { readonly text: string }[]): string {
+/** The label of the turn context's answers: what the user did with the buddy's proposal files since its last build. */
+export const PROPOSAL_ANSWERS_LABEL = "What your user did with your proposals since your last turn; do not propose a turned-down change again unless they ask:";
+
+const ANSWER_WORD: Readonly<Record<BuddyProposalAnswer, string>> = { applied: "applied", "turned-down": "turned down" };
+
+/** One answered proposal file as the turn context names it. */
+export const proposalAnswerLine = (answer: BuddyProposalAnswer, path: string): string => `- ${ANSWER_WORD[answer]}: ${path}`;
+
+/** The companion block every step of a build sends after the stable system prompt: the buddy's voice, the kept facts
+ *  about its user as recall shows them, and how the user answered its proposals since its last build, read from the
+ *  answers' own snapshots. Written once when the build begins, so a resume sends the same bytes. */
+export function preambleText(
+  voice: CompanionVoice | undefined,
+  facts: readonly { readonly text: string }[],
+  answers: readonly BuddyProposalAnswerRow[],
+): string {
   if (voice === undefined) {
     return "";
   }
   const lines = [voiceText(voice)];
   if (facts.length > 0) {
-    lines.push("What you remember about your user and their work:", ...facts.map((fact) => `- ${fact.text}`));
+    // Recall serves only the facts the user kept, so the label's consent holds.
+    lines.push("Recalled facts about your user, kept with their consent; use them, never recite them.", ...facts.map((fact) => `- ${fact.text}`));
+  }
+  const answered = answers.flatMap(({ answer, paths }) => paths.map((path) => proposalAnswerLine(answer, path)));
+  if (answered.length > 0) {
+    lines.push(PROPOSAL_ANSWERS_LABEL, ...answered);
   }
   return lines.join("\n");
 }

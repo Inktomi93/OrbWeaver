@@ -33,3 +33,16 @@ test("a dirty re-sync names the files it wrote and deleted, and none when the tr
   writeFileSync(join(root, "packages/server/src/added.ts"), "added\n");
   expect(syncDirtyTree(root, stage).toSorted()).toEqual(["packages/kit/src/edited.ts", "packages/server/src/added.ts", "packages/server/src/gone.ts"]);
 });
+
+// A first sync itemizes every file, and a real tree's list runs past spawnSync's 1 MiB output default.
+const LARGE_TREE_FILES = 5000;
+const LONG_DIR = `packages/${"deep".repeat(50)}`;
+
+test("a first sync of a tree whose itemized list runs past a mebibyte copies every file", async ({ plantedTree }) => {
+  const names = Array.from({ length: LARGE_TREE_FILES }, (_, index) => `${LONG_DIR}/${"file".repeat(5)}-${String(index)}.ts`);
+  const root = await plantedTree(Object.fromEntries(names.map((name) => [name, "x\n"])));
+  execFixtureGit(root, ["init", "--quiet"]);
+  const stage = await plantedTree({});
+
+  expect(syncDirtyTree(root, stage)).toHaveLength(LARGE_TREE_FILES);
+});

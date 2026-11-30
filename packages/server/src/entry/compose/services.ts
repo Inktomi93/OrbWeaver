@@ -1502,8 +1502,10 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     scheduleTimeout: timers.timeout,
     superviseDetached: (name, attrs, operation) => background.supervise(`buddy:${newOpaqueId()}`, name, attrs, operation),
     generatePicture: imagery.generatePicture,
+    listGeneratedByPurpose: imagery.listGeneratedByPurpose,
     ownsImageAsset,
     readIdleMinutes: async (userId) => (await settings.loadUserSettings(userId)).buddy.idleMinutes,
+    readReactionsOn: async (userId) => (await settings.loadUserSettings(userId)).buddy.reactions,
     releaseBuddyRole: (ownerUserId) => connection.releaseBuddyRole(ownerUserId),
     judgeBuddyModel: (principal, connectionId) => connection.judgeBuddyModel(principal, connectionId),
     listOwnConnectionIds: async (principal) => (await connection.list({ principal })).map((row) => row.id),
@@ -1519,12 +1521,25 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     ownerBudgets: automationPlugin.ownerBudgets,
     readPluginBundle: (caller, pluginId) => automationPlugin.plugin.getBundle({ caller, pluginId }),
     readInstalledBundle: (caller, slug) => automationPlugin.plugin.getBundleBySlug({ caller, slug }),
+    showcaseSlugs: SHOWCASE_PLUGIN_SLUGS,
     readShowcaseSource,
     readMounts: () => {
       authorMounts ??= readAuthorMounts({ showcaseSlugs: SHOWCASE_PLUGIN_SLUGS, readShowcaseSource });
       return authorMounts;
     },
     installPluginBundle: (caller, bundle) => automationPlugin.plugin.installOrUpgrade({ caller, bundle }),
+    // The owner's approve-and-run, echoing exactly what the installed row declares, so the grant is never wider
+    // than the bundle the approval screen showed.
+    enableInstalledPlugin: (caller, view) =>
+      automationPlugin.plugin.setGrant({
+        caller,
+        pluginId: view.id,
+        grant: view.declaredCapabilities,
+        acknowledgedNetHosts: view.netHosts ?? [],
+        acknowledgedProviderIds: view.providers.map((provider) => provider.id),
+        acknowledgedMatchAutomationEvents: view.matchAutomationEvents,
+        enable: true,
+      }),
     reviewPluginBundle: (caller, bundle) => automationPlugin.plugin.reviewBundle({ caller, bundle }),
     emitNotification: createRecordAndPublishNotification((params) => notifications.record(params), liveBuses.notifications.publishNotification),
     trialPlugin: (input) => automationPlugin.plugin.trialRun(input),
@@ -1534,6 +1549,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       (await connection.resolve({ task: BUDDY_TASK, principal, signal })).resolved as Resolved<typeof BUDDY_TASK>,
     runChatTurn: (input) => executor.runChatTurn(toChatRequest(input)),
     startWorkload: (params) => workloads.start(params),
+    purgeOwnerWorkloads: (ownerId, kind) => workloads.purgeOwnerWorkloads(ownerId, kind),
     resolvePrincipal: resolveHostPrincipal,
     recordLedgerSpend: createStatsBatchWiring(idSource, now).recordLedgerSpend,
     // The buddy reaches connections only through these two views. Neither dials, looks a host name up or reads a key, so

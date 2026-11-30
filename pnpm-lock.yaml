@@ -684,6 +684,7 @@ patchedDependencies:
   gel@2.2.1: 69e883490655f8be9f58154f04fb0544de7d66a02b53280b0e16bb632e482dc6
   hono@4.13.18: e400cb329312142523390d1e88df33d4dcadd6559dbbde56c8475a89db7574af
   isomorphic-git@1.44.3: b6d3daca10aea27090550cbe67f10d2a422ad36ff50cb2f1e7fbc6c3f46e7b5f
+  just-bash@3.6.1: 94d045a3c443ef24a88690be2015eea58acaa2fe24c9f381be0a07c0f66ba1db
   lighthouse@13.5.0: 6732bf30f93e9867ed2b147c5df3e3d268fd703b624c4b08c276b343d12492fe
   mutation-testing-report-schema@3.8.4: fe0204f47d9bed8f5726f8071afcc16120614b4723612c6ef41d7640f02cdbf2
   node-av@6.1.1: 36551009254ba2f04a7116d9f5c2e58bd9a276f4f026daac918fc75c72088039
@@ -1424,7 +1425,7 @@ importers:
         version: link:../plugin-toolchain
       just-bash:
         specifier: 'catalog:'
-        version: 3.6.1(supports-color@7.2.0)
+        version: 3.6.1(patch_hash=94d045a3c443ef24a88690be2015eea58acaa2fe24c9f381be0a07c0f66ba1db)(supports-color@7.2.0)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -14145,7 +14146,7 @@ snapshots:
       object.assign: 4.1.7
       object.values: 1.2.1
 
-  just-bash@3.6.1(supports-color@7.2.0):
+  just-bash@3.6.1(patch_hash=94d045a3c443ef24a88690be2015eea58acaa2fe24c9f381be0a07c0f66ba1db)(supports-color@7.2.0):
     dependencies:
       diff: 8.0.4
       fast-xml-parser: 5.12.1

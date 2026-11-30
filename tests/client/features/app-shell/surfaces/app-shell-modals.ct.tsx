@@ -40,6 +40,8 @@ const SERVED = [
   "notifications.markAllRead",
   "plugin.list",
   "plugin.listSurfaces",
+  // The binding read the imagine modal makes.
+  "connection.listBindings",
 ] as const;
 
 type Root = Awaited<ReturnType<typeof createCorpusHarness>>;

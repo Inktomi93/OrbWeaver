@@ -1,10 +1,12 @@
-// The buddy's approval screen (Settings → Plugins → From your buddy, D364): each session whose head holds a plugin
-// change the user has not installed, reviewed on the shipped install review's own surface.
+// The buddy's approval screen (D364): the plugin change a session's head holds, reviewed on the shipped install review's
+// own surface. It lives in one place, the Den's Workshop (`BuddyProposalReview`, handed in through `makeDenSection`).
+// Settings → Plugins → From your buddy only lists the sessions whose changes wait and opens the Den on each.
 //
 // THE SCREEN IS THE SERVER'S RENDER OF THE BYTES. Every line of what the plugin can do comes from `buddy.reviewSession`,
 // which is the plugin domain's funnel parse and widening rule over the bundle the head installs, and the diff of the
-// session's files. The buddy's last reply sits beside them under its own heading, as plain text: never markdown and
-// never HTML, so a reply cannot style itself into the permission list or hide a host the manifest declares.
+// session's files. The buddy's last reply sits beside them under its own heading, through the house markdown on its
+// untrusted tier (images and unsafe urls dropped), so a reply cannot style itself into the permission list or hide a host
+// the manifest declares.
 //
 // APPROVE-ALL, like the install card (#1855): the approval grants the whole declared ask. Approve names the pin the
 // screen was rendered for, so a session the buddy changed after this render is refused and re-reviewed, never
@@ -12,30 +14,40 @@
 
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
+import { Card } from "@orb/ui/card";
 import { DiffView } from "@orb/ui/diff";
 import { Row, Section, Stack } from "@orb/ui/layout";
+import { Markdown } from "@orb/ui/markdown";
 import { Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
-import { MutedLine, QueryBoundary } from "#components";
+import type { BuddyProposalCardData } from "#components";
+import { BuddyProposalCard, MutedLine, QueryBoundary } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { BUDDY_FILE_CHANGE_LABEL, rethrowUnlessTrpcFailure } from "#lib";
+import { BUDDY_FILE_CHANGE_LABEL, rethrowUnlessTrpcFailure, viewerTimeZone } from "#lib";
+import { openBuddySession } from "#state";
 import {
-  BUDDY_APPROVE_NAME,
   BUDDY_ASKS_HEADING,
   BUDDY_BINARY_FILE_LINE,
   BUDDY_DIFF_BASE_LINE,
   BUDDY_FILES_HEADING,
+  BUDDY_INSTALL_ENABLE_NAME,
   BUDDY_ISSUES_HEADING,
+  BUDDY_ITEMS_HEADING,
   BUDDY_PROPOSALS_EMPTY,
+  BUDDY_PROPOSALS_POINTER,
+  BUDDY_REVIEW_IN_DEN,
   BUDDY_SAYS_HEADING,
   buddyApproveLine,
   buddyProposalTitle,
+  buddyReviewInDenName,
 } from "../lib/buddy-approval-copy.ts";
-import { useApproveBuddySession } from "../lib/plugin-mutations.ts";
+import { PLUGIN_INSTALL_NAME } from "../lib/plugin-copy.ts";
+import { useApplyBuddyProposals, useApproveBuddySession, useDiscardBuddyProposals } from "../lib/plugin-mutations.ts";
 import { PLUGINS_BUDDY_SUBCATEGORY } from "../lib/plugins-nav.ts";
 import { PluginGrantList } from "./plugin-grant-list.tsx";
+import { GrantSummary } from "./plugin-install-card.tsx";
 
 type Approval = inferOutput<Trpc["buddy"]["reviewSession"]>;
 
@@ -72,9 +84,46 @@ function BuddySays({ text }: { readonly text: string }): ReactElement | null {
   return text === "" ? null : (
     <Stack gap="tight">
       <Text voice="label">{BUDDY_SAYS_HEADING}</Text>
-      <Text cap="prose" prose={true} voice="gloss" data-slot="buddy-says">
-        {text}
-      </Text>
+      <Stack gap="tight" data-slot="buddy-says">
+        <Markdown trust="untrusted" mode="static">
+          {text}
+        </Markdown>
+      </Stack>
+    </Stack>
+  );
+}
+
+// The rule, setting and connection changes the session proposes, each on its own card the user applies or turns down on its
+// own: the card is the host's view of the file, and either answer names the pin the screen was rendered for.
+function ProposalItems({ approval }: { readonly approval: Approval }): ReactElement | null {
+  const trpc = useTRPC();
+  const invalidation = useInvalidation();
+  const apply = useApplyBuddyProposals({ trpc, invalidation });
+  const discard = useDiscardBuddyProposals({ trpc, invalidation });
+  if (approval.proposals.length === 0) {
+    return null;
+  }
+  const applyCard = (card: BuddyProposalCardData): void => {
+    // useApplyBuddyProposals carries its errorToast; a stale pin's reason reaches the user there.
+    apply.mutateAsync({ sessionId: approval.sessionId, pin: approval.pin, items: [card.path], timeZone: viewerTimeZone() }).catch(rethrowUnlessTrpcFailure);
+  };
+  const discardCard = (card: BuddyProposalCardData): void => {
+    // useDiscardBuddyProposals carries its errorToast, as the apply does.
+    discard.mutateAsync({ sessionId: approval.sessionId, pin: approval.pin, items: [card.path] }).catch(rethrowUnlessTrpcFailure);
+  };
+  return (
+    <Stack gap="block">
+      <Text voice="label">{BUDDY_ITEMS_HEADING}</Text>
+      {approval.proposals.map((card) => (
+        <BuddyProposalCard
+          key={card.path}
+          card={card}
+          applying={apply.isPending}
+          rejecting={discard.pendingVariables?.items.includes(card.path) === true}
+          onApply={(): void => applyCard(card)}
+          onReject={(): void => discardCard(card)}
+        />
+      ))}
     </Stack>
   );
 }
@@ -84,17 +133,22 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
   const { data: approval } = useSuspenseQuery(trpc.buddy.reviewSession.queryOptions({ sessionId }));
   const approve = useApproveBuddySession({ trpc, invalidation: useInvalidation() });
   const { plugin } = approval;
-  // A review with no plugin change carries only rule and settings items, which their own cards answer; what it could
-  // not take still shows here.
+  // A review with no plugin change carries only proposal items, which their cards answer; what it could not take still shows.
   if (plugin === null) {
-    return approval.issues.length === 0 ? null : (
+    return approval.proposals.length === 0 && approval.issues.length === 0 ? null : (
       <Stack gap="block">
+        <ProposalItems approval={approval} />
         <BuddySays text={approval.buddySays} />
         <ReviewIssues issues={approval.issues} />
       </Stack>
     );
   }
   const { manifest, installed, widening } = plugin.review;
+  const install = (enable: boolean): void => {
+    // useApproveBuddySession carries its errorToast; a stale pin's reason, or why an enabled plugin did not start, reaches
+    // the user there. A plugin that did not start stays installed and off, and the list shows it so.
+    approve.mutateAsync({ sessionId, pin: plugin.pin, enable }).catch(rethrowUnlessTrpcFailure);
+  };
   const installedVersion = installed?.version ?? null;
   const title = buddyProposalTitle(manifest.name, manifest.version, installedVersion);
   return (
@@ -128,20 +182,19 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
           <FileChange key={file.path} file={file} />
         ))}
       </Stack>
+      <ProposalItems approval={approval} />
       <ReviewIssues issues={approval.issues} />
       <BuddySays text={approval.buddySays} />
       <Text cap="prose" prose={true} voice="gloss">
         {buddyApproveLine(installedVersion)}
       </Text>
+      <GrantSummary capabilities={manifest.capabilities} />
       <Row gap="field" justify="start">
-        <Button
-          loading={approve.isPending}
-          onClick={(): void => {
-            // useApproveBuddySession carries its errorToast; a stale pin's reason reaches the user there.
-            approve.mutateAsync({ sessionId, pin: plugin.pin }).catch(rethrowUnlessTrpcFailure);
-          }}
-        >
-          {BUDDY_APPROVE_NAME}
+        <Button variant="outline" loading={approve.pendingVariables?.enable === false} disabled={approve.isPending} onClick={(): void => install(false)}>
+          {PLUGIN_INSTALL_NAME}
+        </Button>
+        <Button loading={approve.pendingVariables?.enable === true} disabled={approve.isPending} onClick={(): void => install(true)}>
+          {BUDDY_INSTALL_ENABLE_NAME}
         </Button>
       </Row>
     </Stack>
@@ -178,10 +231,24 @@ function ProposalList(): ReactElement {
     return <MutedLine>{BUDDY_PROPOSALS_EMPTY}</MutedLine>;
   }
   return (
-    <Stack gap="section">
-      {proposals.map((session) => (
-        <BuddyProposalReview key={session.id} headSnapshotId={session.headSnapshotId} name={session.name} sessionId={session.id} />
-      ))}
+    <Stack gap="block">
+      <Text cap="prose" voice="gloss" ink="muted">
+        {BUDDY_PROPOSALS_POINTER}
+      </Text>
+      <Stack role="list" aria-label={PLUGINS_BUDDY_SUBCATEGORY.label} gap="row">
+        {proposals.map((session) => (
+          <Card role="listitem" key={session.id} frame="soft">
+            <Row align="center" justify="between" gap="row" wrap={true}>
+              <Text voice="label" truncate={true}>
+                {session.name}
+              </Text>
+              <Button size="sm" aria-label={buddyReviewInDenName(session.name)} onClick={(): void => openBuddySession(session.id, "workshop")}>
+                {BUDDY_REVIEW_IN_DEN}
+              </Button>
+            </Row>
+          </Card>
+        ))}
+      </Stack>
     </Stack>
   );
 }
@@ -192,7 +259,7 @@ export function BuddyProposalsSection({ anchorId }: { readonly anchorId: string 
       <QueryBoundary
         resetKeys={[]}
         fallback={<SkeletonRows count={2} shape="line" />}
-        renderError={(_error, retry): ReactElement => <QueryErrorState label="your buddy's plugins" onRetry={retry} />}
+        renderError={(_error, retry): ReactElement => <QueryErrorState label="your familiar's plugins" onRetry={retry} />}
         reserveKey="config.plugins.buddy"
       >
         <ProposalList />

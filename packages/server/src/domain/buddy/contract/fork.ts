@@ -1,16 +1,19 @@
 // domain/buddy/contract/fork — the shapes of a fork and its upstream merge (D365). A fork is a session whose root is an
 // import snapshot of the source plugin's files; the merge is a file-level three-way merge against a fresh import.
 
-import type { BUDDY_PLUGIN_ITEM, BuddyInstanceSettingChange, BuddyProposalKind, BuddyRuleProposal, BuddySettingsSection } from "@orb/contracts/buddy";
+import type {
+  BUDDY_PLUGIN_ITEM,
+  BuddyInstanceSettingChange,
+  BuddyMergeChoice,
+  BuddyProposalKind,
+  BuddyRuleProposal,
+  BuddySettingsSection,
+} from "@orb/contracts/buddy";
 import type { ConnectionDraftCheck } from "@orb/contracts/inference";
 import type { PluginBundleReview, PluginView } from "@orb/contracts/plugin";
 import type { BuddyBranchId, BuddyDraftId, BuddySnapshotId, PluginId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
-
-/** How the user settles a file that changed in the fork and upstream both. `keep-theirs` keeps the fork's copy,
- *  `take-upstream` takes upstream's, and `hand-to-buddy` writes both into the file with conflict markers. */
-export const BUDDY_MERGE_CHOICES = ["keep-theirs", "take-upstream", "hand-to-buddy"] as const;
-export type BuddyMergeChoice = (typeof BUDDY_MERGE_CHOICES)[number];
+import type { BuddySession } from "./workspace.ts";
 
 /** Which upstream a merge reads. `source` is what the fork started from: the install it forked, or the showcase plugin
  *  this server ships. `install` is the caller's install with the session's slug as it stands now, merged against what
@@ -20,6 +23,21 @@ export type BuddyMergeFrom = (typeof BUDDY_MERGE_FROM)[number];
 
 /** What a fork starts from: one of the caller's own installs, or a shipped showcase plugin. */
 export type BuddyForkSource = { readonly kind: "install"; readonly pluginId: PluginId } | { readonly kind: "showcase"; readonly slug: string };
+
+export const BUDDY_FORK_SOURCE_KINDS = ["install", "showcase"] as const;
+
+/** Where a session's plugin came from, as its newest import records it: the kind of source, the name the source's own
+ *  manifest gives it and the version imported. `null` on a session no import reaches. */
+export interface BuddyForkOrigin {
+  readonly sourceKind: (typeof BUDDY_FORK_SOURCE_KINDS)[number];
+  readonly sourceName: string;
+  readonly version: string;
+}
+
+/** A session as the caller lists it. */
+export interface BuddyListedSession extends BuddySession {
+  readonly fork: BuddyForkOrigin | null;
+}
 
 /** The upstream a resolution was chosen against. A choice applies only while upstream still holds these bytes. */
 export interface BuddyUpstreamPin {
@@ -33,6 +51,16 @@ export interface BuddyMergeResolutions {
   readonly choices: readonly { readonly path: string; readonly choice: BuddyMergeChoice }[];
 }
 
+/** A file changed on both sides, with all three sides as text so the user sees what they settle. A side the file lacks
+ *  reads `null`; a file that is not text sets `binary` and carries no text. */
+export interface BuddyConflictFile {
+  readonly path: string;
+  readonly binary: boolean;
+  readonly base: string | null;
+  readonly ours: string | null;
+  readonly theirs: string | null;
+}
+
 export type BuddyUpstreamMerge =
   /** Upstream holds the import's files or one of the session's own snapshots, such as a fork the user installed or an
    *  install an earlier merge from the install read. */
@@ -43,7 +71,7 @@ export type BuddyUpstreamMerge =
       readonly fromVersion: string;
       readonly toVersion: string;
       readonly digest: string;
-      readonly conflicts: readonly string[];
+      readonly conflicts: readonly BuddyConflictFile[];
     }
   | {
       readonly kind: "merged";

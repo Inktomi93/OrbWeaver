@@ -25,6 +25,8 @@ export const BUDDY_OP_CODES = {
   approvalStale: "buddy_approval_stale",
   /** An approved proposal is refused at approval: its kind's grant is gone, or its file no longer parses as one. */
   approvalRefused: "buddy_approval_refused",
+  /** An install the user approved with enable landed, but the plugin did not start; it stays installed and off. */
+  notEnabled: "buddy_plugin_not_enabled",
   /** The buddy role has no model assigned. */
   modelUnset: "buddy_model_unset",
   /** The buddy role's model makes no tool calls, and the loop needs them. */
@@ -41,6 +43,13 @@ export const BUDDY_OP_CODES = {
   backupForeignOwner: "buddy_backup_foreign_owner",
   /** A backup file breaks the workspace rules or its own structure, or names a row another account holds. */
   backupRefused: "buddy_backup_refused",
+} as const;
+
+/** What a refused door tells its user. Tests import these rather than spelling them. */
+export const BUDDY_MESSAGES = {
+  instanceOff: "the familiar is turned off on this server",
+  off: "your familiar is turned off; turn it on to use it",
+  building: "your familiar is already building; wait for that build to end or stop it first",
 } as const;
 
 /** The codes that mean no buddy acts for the user any more: the instance switch, a disabled account, no hatch, or the

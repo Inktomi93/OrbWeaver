@@ -42,8 +42,13 @@ const BUDDY_PROCEDURES = [
   "buddy.listSessions",
   "buddy.listProposals",
   "buddy.transcript",
+  "buddy.chatTranscript",
+  "buddy.reviewDrafts",
   "buddy.context",
   "buddy.budget",
+  "buddy.grants",
+  "buddy.setGrants",
+  "buddy.listMemories",
 ] as const;
 const STREAM_ROUTES: TrpcRoutes<"stream.attach" | "stream.detach"> = {
   "stream.attach": ({ ref }) => (ref.channel === "user" || ref.channel === "notifications" ? null : trpcError({ code: "NOT_FOUND" })),
@@ -129,6 +134,24 @@ test("Not now asks again on each later visit until the cap, then stops asking", 
   await serveShell(page, corpus, caller);
   await visit(page, () => mount<typeof BuddyShellStory>(STORY, {}));
   await expect(prompt(page)).toHaveCount(0);
+});
+
+test("a user who is already in the Den is not asked over its own hatch form", async ({ corpus, mount, page }) => {
+  await using root = await createCorpusHarness();
+  const caller = await unanswered(root);
+  await serveShell(page, corpus, caller);
+  await visit(page, () => mount<typeof BuddyShellStory>(STORY, {}));
+  await prompt(page).getByRole("button", { name: HATCH_PROMPT_NOT_NOW, exact: true }).click();
+  await expect.poll(() => storedAnswer(caller)).toBe(1);
+  await page.getByRole("button", { name: DEN_SECTION_LABEL, exact: true }).click();
+  await expect(page.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible();
+
+  // The next visit opens on the Den, which has the hatch itself, so the prompt that would ask again stays quiet.
+  await serveShell(page, corpus, caller);
+  await visit(page, () => mount<typeof BuddyShellStory>(STORY, {}));
+  await expect(page.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible();
+  await expect(prompt(page)).toHaveCount(0);
+  expect(await storedAnswer(caller)).toBe(1);
 });
 
 test("Don't ask again never asks again, and the Den stays on the rail", async ({ corpus, mount, page }) => {

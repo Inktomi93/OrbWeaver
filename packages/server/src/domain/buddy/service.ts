@@ -17,9 +17,10 @@ import { createAdmitBuild, createLoopVerbs, createRunBuild } from "./verbs/loop.
 import { createMemoryVerbs, createScheduleExtraction, recallFacts } from "./verbs/memory.ts";
 import { createPaneReadVerbs } from "./verbs/pane-reads.ts";
 import { createPetVerbs } from "./verbs/pet.ts";
+import { createRecordHostEvent } from "./verbs/react.ts";
 import { createRunWorkbench, runSessionScript } from "./verbs/run-workbench.ts";
 import { createSessionVerbs, createStartNamedSession } from "./verbs/sessions.ts";
-import { createSetGrants } from "./verbs/set-grants.ts";
+import { createGrants, createSetGrants } from "./verbs/set-grants.ts";
 import { createBuddyWorkloadContribution } from "./workload-contributions.ts";
 
 export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
@@ -32,23 +33,25 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
   const startNamedSession = createStartNamedSession(ctx);
   const runs: LiveRuns = new Map();
   const drafts = createDraftVerbs(ctx);
+  const react = createRecordHostEvent(ctx);
   return {
     hatch: createHatch(ctx),
     hatchModels: createHatchModels(ctx),
     status: createStatus(ctx, runs),
     setOn: createSetOn(ctx),
-    ...createCompanionVerbs(ctx, runs),
-    ...createMemoryVerbs(ctx),
+    ...createCompanionVerbs(ctx, runs, react),
+    ...createMemoryVerbs(ctx, react),
     ...createPetVerbs(ctx),
     setGrants: createSetGrants(ctx),
+    grants: createGrants(ctx),
     runWorkbench: createRunWorkbench(ctx),
     ...createDeleteVerbs(ctx),
     ...createSessionVerbs(ctx, startNamedSession),
     ...createForkVerbs(ctx, startNamedSession),
-    ...createApprovalVerbs(ctx),
+    ...createApprovalVerbs(ctx, react),
     ...drafts,
     ...createLoopVerbs(ctx, runs),
-    ...createChatVerbs(ctx),
+    ...createChatVerbs(ctx, react),
     ...createPaneReadVerbs(ctx),
     registerAgentTools: createRegisterAgentTools(ctx, runs, runSessionScript),
     registerChatTools: (register): void => {
@@ -56,10 +59,15 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
       createRegisterConnectionTools(ctx, drafts.writeDraft)(register);
     },
     workloadContribution: createBuddyWorkloadContribution({
-      runBuild: createRunBuild(ctx, runs, {
-        recall: (ownerUserId, size) => recallFacts(ctx, ownerUserId, size),
-        scheduleExtraction: createScheduleExtraction(ctx, runs),
-      }),
+      runBuild: createRunBuild(
+        ctx,
+        runs,
+        {
+          recall: (ownerUserId, size) => recallFacts(ctx, ownerUserId, size),
+          scheduleExtraction: createScheduleExtraction(ctx, runs),
+        },
+        react,
+      ),
       admitBuild: createAdmitBuild(ctx),
     }),
   };

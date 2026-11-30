@@ -55,8 +55,7 @@ async function hatched(
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: grants });
+  await caller.buddy.hatch({ grants, connectionId: await buddyModel(caller) });
   const sessionId = (await caller.buddy.startSession({ name: "tools" })).id;
   const stack = construction.move();
   return { root, principal: await root.principalFor(member.id), caller, sessionId, [Symbol.asyncDispose]: () => stack.disposeAsync() };

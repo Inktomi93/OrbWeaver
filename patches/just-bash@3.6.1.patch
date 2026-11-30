@@ -1,0 +1,65 @@
+diff --git a/dist/bin/chunks/chunk-TX4WSLXK.js b/dist/bin/chunks/chunk-TX4WSLXK.js
+index 76c5b6340a5f1064b6623eecd167e1fccf3920b9..33ef96bebe527fb66e228990b9f6b65f895eb984 100644
+--- a/dist/bin/chunks/chunk-TX4WSLXK.js
++++ b/dist/bin/chunks/chunk-TX4WSLXK.js
+@@ -29,7 +29,7 @@ ${h}`,e.lineNumber=t.currentLineIndex+e.linesConsumedInCycle+1}else{e.quit=!0;br
+ `,this.advance()):r+="\\"):o===`
+ `?(r+=`
+ `,this.advance()):r+=`\\${this.advance()}`}else r+="\\";else{if(this.peek()===`
+-`)break;r+=this.advance()}this.peek()===n&&this.advance();let u="";for(;this.pos<this.input.length;){let o=this.peek();if(o==="g"||o==="i"||o==="p"||o==="I"||this.isDigit(o))u+=this.advance();else break}return{type:c.SUBSTITUTE,value:`s${n}${s}${n}${r}${n}${u}`,pattern:s,replacement:r,flags:u,line:e,column:t}}readTransliterate(e,t){let n=this.advance();if(!n||n===`
++`)break;r+=this.advance()}if(this.peek()!==n)return{type:c.ERROR,value:"unterminated `s' command",line:e,column:t};this.advance();let u="";for(;this.pos<this.input.length;){let o=this.peek();if(o==="g"||o==="i"||o==="p"||o==="I"||this.isDigit(o))u+=this.advance();else break}return{type:c.SUBSTITUTE,value:`s${n}${s}${n}${r}${n}${u}`,pattern:s,replacement:r,flags:u,line:e,column:t}}readTransliterate(e,t){let n=this.advance();if(!n||n===`
+ `)return{type:c.ERROR,value:"y",line:e,column:t};let s=this.readEscapedString(n);if(s===null||this.peek()!==n)return{type:c.ERROR,value:"unterminated transliteration source",line:e,column:t};this.advance();let a=this.readEscapedString(n);if(a===null||this.peek()!==n)return{type:c.ERROR,value:"unterminated transliteration dest",line:e,column:t};this.advance();let r=this.peek();for(;r===" "||r==="	";)this.advance(),r=this.peek();return r!==""&&r!==";"&&r!==`
+ `&&r!=="}"?{type:c.ERROR,value:"extra text at the end of a transform command",line:e,column:t}:{type:c.TRANSLITERATE,value:`y${n}${s}${n}${a}${n}`,source:s,dest:a,line:e,column:t}}readTextCommand(e,t,n){for(;this.peek()===" "||this.peek()==="	";)this.advance();this.peek()==="\\"&&this.pos+1<this.input.length&&(this.input[this.pos+1]===`
+ `||this.input[this.pos+1]===" "||this.input[this.pos+1]==="	")&&(this.advance(),this.peek()===`
+diff --git a/dist/bin/shell/chunks/chunk-TX4WSLXK.js b/dist/bin/shell/chunks/chunk-TX4WSLXK.js
+index 76c5b6340a5f1064b6623eecd167e1fccf3920b9..33ef96bebe527fb66e228990b9f6b65f895eb984 100644
+--- a/dist/bin/shell/chunks/chunk-TX4WSLXK.js
++++ b/dist/bin/shell/chunks/chunk-TX4WSLXK.js
+@@ -29,7 +29,7 @@ ${h}`,e.lineNumber=t.currentLineIndex+e.linesConsumedInCycle+1}else{e.quit=!0;br
+ `,this.advance()):r+="\\"):o===`
+ `?(r+=`
+ `,this.advance()):r+=`\\${this.advance()}`}else r+="\\";else{if(this.peek()===`
+-`)break;r+=this.advance()}this.peek()===n&&this.advance();let u="";for(;this.pos<this.input.length;){let o=this.peek();if(o==="g"||o==="i"||o==="p"||o==="I"||this.isDigit(o))u+=this.advance();else break}return{type:c.SUBSTITUTE,value:`s${n}${s}${n}${r}${n}${u}`,pattern:s,replacement:r,flags:u,line:e,column:t}}readTransliterate(e,t){let n=this.advance();if(!n||n===`
++`)break;r+=this.advance()}if(this.peek()!==n)return{type:c.ERROR,value:"unterminated `s' command",line:e,column:t};this.advance();let u="";for(;this.pos<this.input.length;){let o=this.peek();if(o==="g"||o==="i"||o==="p"||o==="I"||this.isDigit(o))u+=this.advance();else break}return{type:c.SUBSTITUTE,value:`s${n}${s}${n}${r}${n}${u}`,pattern:s,replacement:r,flags:u,line:e,column:t}}readTransliterate(e,t){let n=this.advance();if(!n||n===`
+ `)return{type:c.ERROR,value:"y",line:e,column:t};let s=this.readEscapedString(n);if(s===null||this.peek()!==n)return{type:c.ERROR,value:"unterminated transliteration source",line:e,column:t};this.advance();let a=this.readEscapedString(n);if(a===null||this.peek()!==n)return{type:c.ERROR,value:"unterminated transliteration dest",line:e,column:t};this.advance();let r=this.peek();for(;r===" "||r==="	";)this.advance(),r=this.peek();return r!==""&&r!==";"&&r!==`
+ `&&r!=="}"?{type:c.ERROR,value:"extra text at the end of a transform command",line:e,column:t}:{type:c.TRANSLITERATE,value:`y${n}${s}${n}${a}${n}`,source:s,dest:a,line:e,column:t}}readTextCommand(e,t,n){for(;this.peek()===" "||this.peek()==="	";)this.advance();this.peek()==="\\"&&this.pos+1<this.input.length&&(this.input[this.pos+1]===`
+ `||this.input[this.pos+1]===" "||this.input[this.pos+1]==="	")&&(this.advance(),this.peek()===`
+diff --git a/dist/bundle/browser.js b/dist/bundle/browser.js
+index 1b0e717ffb9dfd24f573b73ddab4d2a84c933733..1d24e1915ac50c6f48e3e32e0a4245901240a614 100644
+--- a/dist/bundle/browser.js
++++ b/dist/bundle/browser.js
+@@ -282,7 +282,7 @@ ${c}`,t.lineNumber=n.currentLineIndex+t.linesConsumedInCycle+1}else{t.quit=!0;br
+ `,this.advance()):o+="\\"):l===`
+ `?(o+=`
+ `,this.advance()):o+=`\\${this.advance()}`}else o+="\\";else{if(this.peek()===`
+-`)break;o+=this.advance()}this.peek()===r&&this.advance();let a="";for(;this.pos<this.input.length;){let l=this.peek();if(l==="g"||l==="i"||l==="p"||l==="I"||this.isDigit(l))a+=this.advance();else break}return{type:ce.SUBSTITUTE,value:`s${r}${s}${r}${o}${r}${a}`,pattern:s,replacement:o,flags:a,line:t,column:n}}readTransliterate(t,n){let r=this.advance();if(!r||r===`
++`)break;o+=this.advance()}if(this.peek()!==r)return{type:ce.ERROR,value:"unterminated `s' command",line:t,column:n};this.advance();let a="";for(;this.pos<this.input.length;){let l=this.peek();if(l==="g"||l==="i"||l==="p"||l==="I"||this.isDigit(l))a+=this.advance();else break}return{type:ce.SUBSTITUTE,value:`s${r}${s}${r}${o}${r}${a}`,pattern:s,replacement:o,flags:a,line:t,column:n}}readTransliterate(t,n){let r=this.advance();if(!r||r===`
+ `)return{type:ce.ERROR,value:"y",line:t,column:n};let s=this.readEscapedString(r);if(s===null||this.peek()!==r)return{type:ce.ERROR,value:"unterminated transliteration source",line:t,column:n};this.advance();let i=this.readEscapedString(r);if(i===null||this.peek()!==r)return{type:ce.ERROR,value:"unterminated transliteration dest",line:t,column:n};this.advance();let o=this.peek();for(;o===" "||o==="	";)this.advance(),o=this.peek();return o!==""&&o!==";"&&o!==`
+ `&&o!=="}"?{type:ce.ERROR,value:"extra text at the end of a transform command",line:t,column:n}:{type:ce.TRANSLITERATE,value:`y${r}${s}${r}${i}${r}`,source:s,dest:i,line:t,column:n}}readTextCommand(t,n,r){for(;this.peek()===" "||this.peek()==="	";)this.advance();this.peek()==="\\"&&this.pos+1<this.input.length&&(this.input[this.pos+1]===`
+ `||this.input[this.pos+1]===" "||this.input[this.pos+1]==="	")&&(this.advance(),this.peek()===`
+diff --git a/dist/bundle/chunks/chunk-D55UUXDJ.js b/dist/bundle/chunks/chunk-D55UUXDJ.js
+index 1d8f1b12363e68bff7c99b1cd7b7d58ff042d42e..5f7919a5d3d534194c1a0cd546381ffb852eed21 100644
+--- a/dist/bundle/chunks/chunk-D55UUXDJ.js
++++ b/dist/bundle/chunks/chunk-D55UUXDJ.js
+@@ -28,7 +28,7 @@ ${h}`,e.lineNumber=t.currentLineIndex+e.linesConsumedInCycle+1}else{e.quit=!0;br
+ `,this.advance()):r+="\\"):o===`
+ `?(r+=`
+ `,this.advance()):r+=`\\${this.advance()}`}else r+="\\";else{if(this.peek()===`
+-`)break;r+=this.advance()}this.peek()===n&&this.advance();let u="";for(;this.pos<this.input.length;){let o=this.peek();if(o==="g"||o==="i"||o==="p"||o==="I"||this.isDigit(o))u+=this.advance();else break}return{type:c.SUBSTITUTE,value:`s${n}${s}${n}${r}${n}${u}`,pattern:s,replacement:r,flags:u,line:e,column:t}}readTransliterate(e,t){let n=this.advance();if(!n||n===`
++`)break;r+=this.advance()}if(this.peek()!==n)return{type:c.ERROR,value:"unterminated `s' command",line:e,column:t};this.advance();let u="";for(;this.pos<this.input.length;){let o=this.peek();if(o==="g"||o==="i"||o==="p"||o==="I"||this.isDigit(o))u+=this.advance();else break}return{type:c.SUBSTITUTE,value:`s${n}${s}${n}${r}${n}${u}`,pattern:s,replacement:r,flags:u,line:e,column:t}}readTransliterate(e,t){let n=this.advance();if(!n||n===`
+ `)return{type:c.ERROR,value:"y",line:e,column:t};let s=this.readEscapedString(n);if(s===null||this.peek()!==n)return{type:c.ERROR,value:"unterminated transliteration source",line:e,column:t};this.advance();let a=this.readEscapedString(n);if(a===null||this.peek()!==n)return{type:c.ERROR,value:"unterminated transliteration dest",line:e,column:t};this.advance();let r=this.peek();for(;r===" "||r==="	";)this.advance(),r=this.peek();return r!==""&&r!==";"&&r!==`
+ `&&r!=="}"?{type:c.ERROR,value:"extra text at the end of a transform command",line:e,column:t}:{type:c.TRANSLITERATE,value:`y${n}${s}${n}${a}${n}`,source:s,dest:a,line:e,column:t}}readTextCommand(e,t,n){for(;this.peek()===" "||this.peek()==="	";)this.advance();this.peek()==="\\"&&this.pos+1<this.input.length&&(this.input[this.pos+1]===`
+ `||this.input[this.pos+1]===" "||this.input[this.pos+1]==="	")&&(this.advance(),this.peek()===`
+diff --git a/dist/bundle/index.cjs b/dist/bundle/index.cjs
+index 155044d40157a531d58e2438372f522f6402c9f6..a5b7fec09a4e0b93fa2a9c489a6f41ca2e780375 100644
+--- a/dist/bundle/index.cjs
++++ b/dist/bundle/index.cjs
+@@ -282,7 +282,7 @@ ${c}`,e.lineNumber=n.currentLineIndex+e.linesConsumedInCycle+1}else{e.quit=!0;br
+ `,this.advance()):o+="\\"):l===`
+ `?(o+=`
+ `,this.advance()):o+=`\\${this.advance()}`}else o+="\\";else{if(this.peek()===`
+-`)break;o+=this.advance()}this.peek()===r&&this.advance();let a="";for(;this.pos<this.input.length;){let l=this.peek();if(l==="g"||l==="i"||l==="p"||l==="I"||this.isDigit(l))a+=this.advance();else break}return{type:Ae.SUBSTITUTE,value:`s${r}${s}${r}${o}${r}${a}`,pattern:s,replacement:o,flags:a,line:e,column:n}}readTransliterate(e,n){let r=this.advance();if(!r||r===`
++`)break;o+=this.advance()}if(this.peek()!==r)return{type:Ae.ERROR,value:"unterminated `s' command",line:e,column:n};this.advance();let a="";for(;this.pos<this.input.length;){let l=this.peek();if(l==="g"||l==="i"||l==="p"||l==="I"||this.isDigit(l))a+=this.advance();else break}return{type:Ae.SUBSTITUTE,value:`s${r}${s}${r}${o}${r}${a}`,pattern:s,replacement:o,flags:a,line:e,column:n}}readTransliterate(e,n){let r=this.advance();if(!r||r===`
+ `)return{type:Ae.ERROR,value:"y",line:e,column:n};let s=this.readEscapedString(r);if(s===null||this.peek()!==r)return{type:Ae.ERROR,value:"unterminated transliteration source",line:e,column:n};this.advance();let i=this.readEscapedString(r);if(i===null||this.peek()!==r)return{type:Ae.ERROR,value:"unterminated transliteration dest",line:e,column:n};this.advance();let o=this.peek();for(;o===" "||o==="	";)this.advance(),o=this.peek();return o!==""&&o!==";"&&o!==`
+ `&&o!=="}"?{type:Ae.ERROR,value:"extra text at the end of a transform command",line:e,column:n}:{type:Ae.TRANSLITERATE,value:`y${r}${s}${r}${i}${r}`,source:s,dest:i,line:e,column:n}}readTextCommand(e,n,r){for(;this.peek()===" "||this.peek()==="	";)this.advance();this.peek()==="\\"&&this.pos+1<this.input.length&&(this.input[this.pos+1]===`
+ `||this.input[this.pos+1]===" "||this.input[this.pos+1]==="	")&&(this.advance(),this.peek()===`

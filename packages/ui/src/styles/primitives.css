@@ -1080,9 +1080,13 @@
   [data-slot="meter-track"] > [data-pixel-shape="bar-fill"][data-pixel-danger] {
     --pixel-ground: var(--color-destructive);
   }
-  /* A pixel tab rests on the muted surface and takes the card when it holds the current view. */
+  /* A pixel tab rests on the muted surface and takes its tone's tint when it holds the current view: the card was too near the
+   * muted surface to tell the two apart. */
   [data-slot="tabs-tab"][data-pixel-shape="tab"]:not([data-active]) {
     --pixel-ground: var(--color-muted);
+  }
+  [data-slot="tabs-tab"][data-pixel-shape="tab"][data-active] {
+    --pixel-ground: var(--color-tone-tint);
   }
 
   /* The round pixel portrait: the box is the frame's 44 art pixels, the picture sits in its 34-pixel ring, and the frame
@@ -1117,101 +1121,218 @@
     mask-mode: luminance;
   }
 
-  /* The pixel scene: a panel frame around a window of sky over a ground band. The sky is the sky tokens for the scheme
-   * mixed toward the page ground, so a theme's ground carries into it; clouds show by day and stars by night, each a cut
-   * mask tinted from the same tokens. Slots stand on a grid: a band across the top, the sky's corners, and the ground's
-   * start, center and end, whose art stands with its feet in the ground band. */
+  /* The pixel scene: a stage of fixed art-pixel size inside the `soft` frame, drawn in depth layers of boxed slots.
+   * One art pixel is the largest whole CSS pixel that fits the scene's width with its frame, so art scales by whole steps
+   * at every width and never blurs; the frame computes it once (`--orb-scene-unit`, a registered length, so it resolves
+   * against the scene's container there) and hands it down as `--pixel-unit`, which every Sprite and frame inside reads.
+   * A layer's depth fixes its stacking. A slot stands at its box and clips what overflows it. A surface slot paints a
+   * mask in two theme roles: its coverage in the ground role and its figure in the ink role, so every palette, custom
+   * theme and scheme recolors the room. */
   [data-slot="pixel-scene"] {
-    --orb-scene-ground: calc(14 * var(--pixel-unit, var(--size-pixel-unit)));
-    padding: calc(var(--pf-t) * var(--pixel-unit, var(--size-pixel-unit))) calc(var(--pf-r) * var(--pixel-unit, var(--size-pixel-unit)))
-      calc(var(--pf-b) * var(--pixel-unit, var(--size-pixel-unit))) calc(var(--pf-l) * var(--pixel-unit, var(--size-pixel-unit)));
+    container-type: inline-size;
+  }
+  [data-slot="pixel-scene-frame"] {
+    --orb-scene-unit: max(
+      var(--dimension-device-pixel),
+      round(down, 100cqi / (var(--orb-scene-w, 0) + var(--pf-l) + var(--pf-r)), var(--dimension-device-pixel))
+    );
+    --pixel-unit: var(--orb-scene-unit);
+    inline-size: fit-content;
+    margin-inline: auto;
+    padding: calc(var(--pf-t) * var(--pixel-unit)) calc(var(--pf-r) * var(--pixel-unit)) calc(var(--pf-b) * var(--pixel-unit))
+      calc(var(--pf-l) * var(--pixel-unit));
   }
   [data-slot="pixel-scene-window"] {
     position: relative;
     isolation: isolate;
     overflow: hidden;
-    display: grid;
-    grid-template:
-      "across across across" auto
-      "sky-start . sky-end" minmax(calc(24 * var(--pixel-unit, var(--size-pixel-unit))), 1fr)
-      "ground-start ground-center ground-end" auto / minmax(0, 1fr) auto minmax(0, 1fr);
-    min-block-size: calc(96 * var(--pixel-unit, var(--size-pixel-unit)));
-    padding-inline: calc(4 * var(--pixel-unit, var(--size-pixel-unit)));
+    inline-size: calc(var(--orb-scene-w, 0) * var(--pixel-unit));
+    block-size: calc(var(--orb-scene-h, 0) * var(--pixel-unit));
+    background-color: var(--color-background);
+  }
+  /* A layer's origin is the stage's, shifted so the scene's view box lands at the window's corner. Each layer is its own
+   * stacking context and the scene renders them in depth order, so a later layer paints over every earlier one. */
+  [data-slot="pixel-scene-layer"] {
+    position: absolute;
+    isolation: isolate;
+    inset-inline-start: calc(var(--orb-view-x, 0) * -1 * var(--pixel-unit));
+    inset-block-start: calc(var(--orb-view-y, 0) * -1 * var(--pixel-unit));
+  }
+  [data-slot="pixel-scene-slot"] {
+    position: absolute;
+    inset-inline-start: calc(var(--orb-slot-x, 0) * var(--pixel-unit));
+    inset-block-start: calc(var(--orb-slot-y, 0) * var(--pixel-unit));
+    inline-size: calc(var(--orb-slot-w, 0) * var(--pixel-unit));
+    block-size: calc(var(--orb-slot-h, 0) * var(--pixel-unit));
+    overflow: clip;
+    justify-content: center;
+  }
+  [data-slot="pixel-scene-slot"][data-rest="top"] {
+    align-items: flex-start;
+  }
+  /* A gliding slot walks to its new place at a steady pace; the reduced-motion floor removes the transition. */
+  [data-slot="pixel-scene-slot"][data-glide] {
+    transition: inset-inline-start var(--motion-glide) linear;
+  }
+  [data-slot="pixel-scene-slot"] > * {
+    translate: calc(var(--orb-slot-shift-x, 0) * var(--pixel-unit)) 0;
+  }
+  [data-slot="pixel-scene-slot"][data-align="start"] {
+    justify-content: flex-start;
+  }
+  [data-slot="pixel-scene-slot"][data-align="end"] {
+    justify-content: flex-end;
+  }
+
+  /* Surfaces. Each role is a derived token. A faint figure is a quiet tint step off its ground, as a wallpaper's is: any
+   * louder and a check or gingham wall reads as a transparency grid. Increased contrast quiets it further, since the
+   * figure is decoration and only competes with what stands in front of it. The tone roles read the surrounding tone
+   * scope; outside one they take the neutral tone's own values (foreground for the solid, muted for the tint). */
+  [data-slot="pixel-scene-slot"][data-shape] {
+    --orb-scene-ink-share: 8%;
+    isolation: isolate;
+    background-color: var(--orb-scene-ground);
+  }
+  [data-slot="pixel-scene-slot"][data-weight="strong"] {
+    --orb-scene-ink-share: 100%;
+  }
+  :root[data-appearance-increased-contrast="on"] [data-slot="pixel-scene-slot"][data-weight="faint"] {
+    --orb-scene-ink-share: 4%;
+  }
+  @variant contrast-more {
+    :root:not([data-appearance-increased-contrast="off"]) [data-slot="pixel-scene-slot"][data-weight="faint"] {
+      --orb-scene-ink-share: 4%;
+    }
+  }
+  [data-slot="pixel-scene-slot"][data-ground="page"] {
+    --orb-scene-ground: var(--color-background);
+  }
+  [data-slot="pixel-scene-slot"][data-ground="card"] {
+    --orb-scene-ground: var(--color-card);
+  }
+  [data-slot="pixel-scene-slot"][data-ground="muted"] {
+    --orb-scene-ground: var(--color-muted);
+  }
+  [data-slot="pixel-scene-slot"][data-ground="secondary"] {
+    --orb-scene-ground: var(--color-secondary);
+  }
+  [data-slot="pixel-scene-slot"][data-ground="accent"] {
+    --orb-scene-ground: var(--color-accent);
+  }
+  [data-slot="pixel-scene-slot"][data-ground="primary"] {
+    --orb-scene-ground: var(--color-primary);
+  }
+  [data-slot="pixel-scene-slot"][data-ground="tone"] {
+    --orb-scene-ground: var(--color-tone-solid, var(--color-foreground));
+  }
+  [data-slot="pixel-scene-slot"][data-ground="tone-tint"] {
+    --orb-scene-ground: var(--color-tone-tint, var(--color-muted));
+  }
+  [data-slot="pixel-scene-slot"][data-ground="ink"] {
+    --orb-scene-ground: var(--color-muted-foreground);
+  }
+  [data-slot="pixel-scene-slot"][data-ink="page"] {
+    --orb-scene-ink: var(--color-background);
+  }
+  [data-slot="pixel-scene-slot"][data-ink="card"] {
+    --orb-scene-ink: var(--color-card);
+  }
+  [data-slot="pixel-scene-slot"][data-ink="muted"] {
+    --orb-scene-ink: var(--color-muted);
+  }
+  [data-slot="pixel-scene-slot"][data-ink="secondary"] {
+    --orb-scene-ink: var(--color-secondary);
+  }
+  [data-slot="pixel-scene-slot"][data-ink="accent"] {
+    --orb-scene-ink: var(--color-accent);
+  }
+  [data-slot="pixel-scene-slot"][data-ink="primary"] {
+    --orb-scene-ink: var(--color-primary);
+  }
+  [data-slot="pixel-scene-slot"][data-ink="tone"] {
+    --orb-scene-ink: var(--color-tone-solid, var(--color-foreground));
+  }
+  [data-slot="pixel-scene-slot"][data-ink="tone-tint"] {
+    --orb-scene-ink: var(--color-tone-tint, var(--color-muted));
+  }
+  [data-slot="pixel-scene-slot"][data-ink="ink"] {
+    --orb-scene-ink: var(--color-muted-foreground);
+  }
+  [data-slot="pixel-scene-slot"][data-shape]:not([data-shape="solid"], [data-shape="sky"])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-color: color-mix(in oklch, var(--orb-scene-ink) var(--orb-scene-ink-share), var(--orb-scene-ground));
+    mask-size: calc(32 * var(--pixel-unit)) calc(32 * var(--pixel-unit));
+    mask-repeat: repeat;
+    mask-mode: luminance;
+    image-rendering: pixelated;
+    pointer-events: none;
+  }
+  [data-slot="pixel-scene-slot"][data-shape="gingham"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-gingham.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="polka"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-polka.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="stripes"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-stripes.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="check"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-check.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="leaves"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-leaves.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="flowers"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-flowers.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="paws"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-paws.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="waves"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-waves.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="quilt"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-quilt.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="stars"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/pattern-stars.png");
+  }
+  [data-slot="pixel-scene-slot"][data-shape="stitch"]::after {
+    mask-image: url("../art/cozy-pixel/shapes/divider-stitch.png");
+    mask-size: calc(48 * var(--pixel-unit)) 100%;
+    mask-repeat: repeat-x;
+  }
+  /* A window of sky: the sky tokens for the scheme mixed toward the page ground, so a theme's ground carries into it, with
+   * clouds by day and stars by night, each a cut mask tinted from the same tokens. Its ground and ink roles go unused. */
+  [data-slot="pixel-scene-slot"][data-shape="sky"] {
     background-image: linear-gradient(
       to bottom,
       color-mix(in oklch, light-dark(var(--color-sky-day), var(--color-sky-night)) 70%, var(--color-background)),
       color-mix(in oklch, light-dark(var(--color-sky-day-horizon), var(--color-sky-night-horizon)) 70%, var(--color-background))
     );
   }
-  [data-slot="pixel-scene-window"]::before,
-  [data-slot="pixel-scene-window"]::after {
+  [data-slot="pixel-scene-slot"][data-shape="sky"]::before,
+  [data-slot="pixel-scene-slot"][data-shape="sky"]::after {
     content: "";
     position: absolute;
-    inset: 0 0 var(--orb-scene-ground);
+    inset: 0;
     z-index: -1;
-    mask-size: calc(32 * var(--pixel-unit, var(--size-pixel-unit))) calc(32 * var(--pixel-unit, var(--size-pixel-unit)));
+    mask-size: calc(32 * var(--pixel-unit)) calc(32 * var(--pixel-unit));
     mask-repeat: repeat;
     mask-mode: luminance;
     image-rendering: pixelated;
     pointer-events: none;
   }
-  [data-slot="pixel-scene-window"]::before {
+  [data-slot="pixel-scene-slot"][data-shape="sky"]::before {
     background-color: light-dark(color-mix(in oklch, var(--color-sky-cloud) 80%, transparent), transparent);
     mask-image: url("../art/cozy-pixel/shapes/pattern-clouds.png");
   }
-  [data-slot="pixel-scene-window"]::after {
+  [data-slot="pixel-scene-slot"][data-shape="sky"]::after {
     background-color: light-dark(transparent, color-mix(in oklch, var(--color-sky-star) 45%, transparent));
     mask-image: url("../art/cozy-pixel/shapes/pattern-stars.png");
-  }
-  [data-slot="pixel-scene-ground"] {
-    position: absolute;
-    inset: auto 0 0;
-    z-index: -1;
-    block-size: var(--orb-scene-ground);
-    background-color: var(--color-secondary);
-  }
-  [data-slot="pixel-scene-ground"]::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    block-size: calc(9 * var(--pixel-unit, var(--size-pixel-unit)));
-    background-color: var(--color-tone-solid, var(--color-foreground));
-    mask-image: url("../art/cozy-pixel/shapes/divider-stitch.png");
-    mask-size: calc(48 * var(--pixel-unit, var(--size-pixel-unit))) calc(9 * var(--pixel-unit, var(--size-pixel-unit)));
-    mask-repeat: repeat-x;
-    mask-mode: luminance;
-    image-rendering: pixelated;
-  }
-  [data-slot="pixel-scene-slot"] {
-    gap: calc(2 * var(--pixel-unit, var(--size-pixel-unit)));
-  }
-  [data-slot="pixel-scene-slot"][data-anchor="across"] {
-    grid-area: across;
-    justify-content: space-between;
-  }
-  [data-slot="pixel-scene-slot"][data-anchor="sky-start"] {
-    grid-area: sky-start;
-    place-self: start start;
-  }
-  [data-slot="pixel-scene-slot"][data-anchor="sky-end"] {
-    grid-area: sky-end;
-    place-self: start end;
-  }
-  [data-slot="pixel-scene-slot"][data-anchor^="ground-"] {
-    align-self: end;
-    padding-block-end: calc(var(--orb-scene-ground) / 2);
-  }
-  [data-slot="pixel-scene-slot"][data-anchor="ground-start"] {
-    grid-area: ground-start;
-    justify-self: start;
-  }
-  [data-slot="pixel-scene-slot"][data-anchor="ground-center"] {
-    grid-area: ground-center;
-    justify-self: center;
-  }
-  [data-slot="pixel-scene-slot"][data-anchor="ground-end"] {
-    grid-area: ground-end;
-    justify-self: end;
   }
 }
 
@@ -1225,4 +1346,11 @@
 }
 @utility orb-sprite-zoom-3 {
   --orb-sprite-zoom: 3;
+}
+
+/* One art pixel of a pixel scene, resolved as a length where the scene's frame declares it (see the scene above). */
+@property --orb-scene-unit {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 3px;
 }

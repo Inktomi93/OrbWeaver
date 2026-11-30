@@ -13,6 +13,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import type { BuddyMergeChoice } from "@orb/contracts/buddy";
 import { BUDDY_PLUGIN_ITEM, BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { PluginCapability, PluginManifest } from "@orb/contracts/plugin";
@@ -35,7 +36,7 @@ import { testProcessEnv } from "@orb/tooling/floor/process/process-env";
 import type { WorkbenchRunResult } from "@orb/workbench";
 import { strToU8 } from "fflate";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import type { BUDDY_MERGE_CHOICES } from "#server/domain/buddy/index.ts";
+import { RUN_CHANGES } from "#workbench/commands.ts";
 import { WORK_BYTES_MAX } from "#workbench/limits.ts";
 import { buddyModel } from "../buddy-model.ts";
 
@@ -69,7 +70,7 @@ interface User {
 async function hatchedUser(root: ServerTestHarness, role?: "admin"): Promise<User> {
   const account = await root.actor(role === undefined ? {} : { role });
   const caller = await root.internalCallerFor(account.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+  await caller.buddy.hatch({ grants: [RUN_CHANGES.action], connectionId: await buddyModel(caller) });
   return { principal: await root.principalFor(account.id), caller };
 }
 
@@ -122,7 +123,7 @@ function write(path: string, text: string): string {
 /** The user's approval of the session as its review screen shows it. */
 async function approve(user: User, session: Session): ReturnType<Caller["buddy"]["installSession"]> {
   const { pin } = pluginOf(await user.caller.buddy.reviewSession({ sessionId: session.id }));
-  return await user.caller.buddy.installSession({ sessionId: session.id, pin });
+  return await user.caller.buddy.installSession({ sessionId: session.id, pin, enable: false });
 }
 
 async function head(user: User, session: Session): Promise<string | undefined> {
@@ -183,7 +184,7 @@ test("an outside change to an installed fork shows an outside base, stales an ap
 
   // The user changes the installed plugin outside the buddy, at the same version.
   await upgraded(root, user, pluginId, bundle(root, manifest("1.0.0", { description: "edited outside" }), "// v1\n// mine\n// user\n"));
-  await expect(user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(before).pin })).rejects.toMatchObject({
+  await expect(user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(before).pin, enable: false })).rejects.toMatchObject({
     cause: { code: BUDDY_OP_CODES.approvalStale },
   });
   await expect(
@@ -202,7 +203,10 @@ test("an outside change to an installed fork shows an outside base, stales an ap
       ],
     },
   });
-  expect(await user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(outside).pin })).toMatchObject({ id: pluginId, version: "1.0.0" });
+  expect(await user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(outside).pin, enable: false })).toMatchObject({
+    id: pluginId,
+    version: "1.0.0",
+  });
   expect(await rowMain(root, user, pluginId)).toBe("// v1\n// mine\n// more\n");
   expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({ plugin: { diffBase: "installed", files: [] } });
 });
@@ -234,7 +238,7 @@ test("a fork's import is the base only for the install it came from, not for the
 });
 
 // Each choice settles the one file both sides changed; the user's other outside edit merges by itself either way.
-const INSTALL_MERGE_CASES: readonly (readonly [(typeof BUDDY_MERGE_CHOICES)[number], string])[] = [
+const INSTALL_MERGE_CASES: readonly (readonly [BuddyMergeChoice, string])[] = [
   ["keep-theirs", "// v1\n// mine\n// more\n"],
   ["take-upstream", "// v1\n// mine\n// user\n"],
 ];
@@ -252,7 +256,13 @@ test.for(INSTALL_MERGE_CASES)("a merge from the install under %s keeps the user'
 
   // Against the install, only main.js changed on both sides since the session installed it.
   const conflicts = await user.caller.buddy.mergeUpstream({ sessionId: session.id, from: "install" });
-  expect(conflicts).toMatchObject({ kind: "conflicts", fromVersion: "1.0.0", toVersion: "1.0.0", conflicts: [PLUGIN_MAIN_ENTRY] });
+  // The answer carries all three sides of the file, so the user sees what they settle.
+  expect(conflicts).toMatchObject({
+    kind: "conflicts",
+    fromVersion: "1.0.0",
+    toVersion: "1.0.0",
+    conflicts: [{ path: PLUGIN_MAIN_ENTRY, binary: false, base: "// v1\n// mine\n", ours: "// v1\n// mine\n// more\n", theirs: "// v1\n// mine\n// user\n" }],
+  });
   expect(await head(user, session)).toBe(before);
   const upstream = conflicts.kind === "conflicts" ? { version: conflicts.toVersion, digest: conflicts.digest } : { version: "", digest: "" };
 
@@ -302,12 +312,12 @@ test("a fork whose own manifest widens reach shows the widening, and only a fres
     },
   });
   // An approval of the screen from before the widening names a head that has moved on.
-  await expect(user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(untouched).pin })).rejects.toMatchObject({
+  await expect(user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(untouched).pin, enable: false })).rejects.toMatchObject({
     cause: { code: BUDDY_OP_CODES.approvalStale },
   });
   expect((await user.caller.plugin.list()).find((plugin) => plugin.id === pluginId)).toMatchObject({ version: "1.0.0", status: "enabled" });
 
-  expect(await user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(widened).pin })).toMatchObject({
+  expect(await user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(widened).pin, enable: false })).toMatchObject({
     id: pluginId,
     version: "1.0.1",
     status: "enabled",
@@ -329,26 +339,32 @@ test("files changed on both sides wait for a choice per file, pinned to the upst
     });
   const pluginId = await installed(root, user, upstream("1.0.0", "v1"));
   const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId } });
-  const edits = [
-    write(PLUGIN_MANIFEST_ENTRY, JSON.stringify(withUi("1.0.0", "mine"))),
-    "printf '// mine\\n' > main.js",
-    "printf '// ui mine\\n' > ui.js",
-    `rm ${ICON}`,
-  ];
+  const edits = [write(PLUGIN_MANIFEST_ENTRY, JSON.stringify(withUi("1.0.0", "mine"))), "printf '// mine\\n' > main.js", "rm ui.js", `rm ${ICON}`];
   await run(root, user, session, edits.join(" && "));
   await upgraded(root, user, pluginId, upstream("2.0.0", "v2"));
   const before = await head(user, session);
   const conflicted = [PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ENTRY, ICON];
 
   const atV2 = await user.caller.buddy.mergeUpstream({ sessionId: session.id });
-  expect(atV2).toMatchObject({ kind: "conflicts", fromVersion: "1.0.0", toVersion: "2.0.0", conflicts: conflicted });
+  // Text files carry their sides, a side the user removed reads as absent, and the image is no text, so it carries none.
+  expect(atV2).toMatchObject({
+    kind: "conflicts",
+    fromVersion: "1.0.0",
+    toVersion: "2.0.0",
+    conflicts: [
+      { path: PLUGIN_MAIN_ENTRY, binary: false, base: "// v1\n", ours: "// mine\n", theirs: "// v2\n" },
+      { path: PLUGIN_MANIFEST_ENTRY, binary: false },
+      { path: PLUGIN_UI_ENTRY, binary: false, base: "// ui v1\n", ours: null, theirs: "// ui v2\n" },
+      { path: ICON, binary: true, base: null, ours: null, theirs: null },
+    ],
+  });
   const pinV2 = atV2.kind === "conflicts" ? { version: atV2.toVersion, digest: atV2.digest } : { version: "", digest: "" };
 
   // A choice left out keeps the merge waiting, and nothing is written.
   const partial = [{ path: PLUGIN_MAIN_ENTRY, choice: "hand-to-buddy" }] as const;
   expect(await user.caller.buddy.mergeUpstream({ sessionId: session.id, resolutions: { upstream: pinV2, choices: partial } })).toMatchObject({
     kind: "conflicts",
-    conflicts: conflicted,
+    conflicts: conflicted.map((path) => expect.objectContaining({ path })),
   });
   expect(await head(user, session)).toBe(before);
 
@@ -433,7 +449,7 @@ test("a showcase fork follows a newer shipped source, and refuses one that break
       "const account = await root.actor();",
       "const caller = await root.internalCallerFor(account.id);",
       'const model = await caller.connection.create({ providerId: "custom-openai", credentialId: null, baseUrl: CORPUS_PROVIDER_ENDPOINT, model: CORPUS_TEXT_MODEL, allowBackground: true, declared: { kind: "generation", generation: { input: ["text"], tools: { parallel: false } }, features: { detectServer: false } } });',
-      "await caller.buddy.hatch({ connectionId: model.id });",
+      `await caller.buddy.hatch({ grants: [${JSON.stringify(RUN_CHANGES.action)}], connectionId: model.id });`,
       "const principal = await root.principalFor(account.id);",
       'const session = await caller.buddy.forkPlugin({ name: "fork", source: { kind: "showcase", slug } });',
       "const shell = async (script) => (await root.services.buddy.runWorkbench({ principal, sessionId: session.id, script })).stdout;",
@@ -488,7 +504,7 @@ test("forking another user's install is NOT_FOUND for the owner, an admin, a roo
     await seedInvitedChatParticipant(root, { principal: member.principal, inviteId: invite.inviteId });
   };
   const ownerCaller = await root.internalCallerFor(root.ownerId);
-  await ownerCaller.buddy.hatch({ connectionId: await buddyModel(ownerCaller) });
+  await ownerCaller.buddy.hatch({ grants: [RUN_CHANGES.action], connectionId: await buddyModel(ownerCaller) });
   const owner: User = { principal: await root.principalFor(root.ownerId), caller: ownerCaller };
   const admin = await hatchedUser(root, "admin");
   const host = await hatchedUser(root);

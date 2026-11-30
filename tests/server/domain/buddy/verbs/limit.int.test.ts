@@ -7,6 +7,7 @@
 // fork of that plugin starts with none, and a chat turn outside any workspace is never limited.
 
 import { spawn } from "node:child_process";
+import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, builtinProvider } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
@@ -46,6 +47,8 @@ const step = (calls: readonly { readonly name: string; readonly args: Record<str
 const bash = (script: string): CorpusProviderCompletion => step([{ name: "bash", args: { script } }]);
 const writeFile = (path: string, content: string): CorpusProviderCompletion => step([{ name: "write", args: { path, content } }]);
 const done = (text: string): CorpusProviderCompletion => step([], text);
+// The familiar's own line about a landed build, answered on the forced tool or as JSON text.
+const reacted = (line: string): CorpusProviderCompletion => step([{ name: BUDDY_REACTION_FORMAT_NAME, args: { line } }], JSON.stringify({ line }));
 
 const MANIFEST = JSON.stringify(
   pluginManifestSchema.parse({
@@ -99,8 +102,7 @@ async function limitUser(root: ServerTestHarness, hosted?: "hosted"): Promise<Li
   const user = await root.actor();
   const principal = await root.principalFor(user.id);
   const caller = await root.internalCallerFor(user.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
   const credential = hosted === undefined ? null : await root.services.credentials.add({ principal, provider: HOSTED_PROVIDER, key: "limit-key" });
   const connection = await root.services.connection.create({
     principal,
@@ -169,7 +171,7 @@ test("a plugin installed from a limited workspace carries no limit, and a fork o
   await caller.buddy.setLimit({ sessionId, limit });
   builtResult(await runBuild(root, principal, { sessionId, text: "Make a note plugin." }));
   const review = await caller.buddy.reviewSession({ sessionId });
-  const installed = await caller.buddy.installSession({ sessionId, pin: present(review.plugin).pin });
+  const installed = await caller.buddy.installSession({ sessionId, pin: present(review.plugin).pin, enable: false });
 
   // The fork is a new workspace: no limit, and none of the source workspace's spend.
   const fork = await caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId: installed.id } });
@@ -279,4 +281,32 @@ test("a build stopped at a money limit reads as reached, as the connection's cos
   await caller.buddy.setLimit({ sessionId, limit: { tokens: null, usd: 2 * STEP_USD - 1 } });
   expect(builtResult(await runBuild(root, principal, { sessionId, text: "Go." }))).toMatchObject({ end: "capped", steps: 2 });
   await expect(caller.buddy.companion()).resolves.toMatchObject({ stopped: { sessionId, kind: "reached" } });
+});
+
+test("a landed build's line from the familiar's own model charges the owner's cost and never the workspace's money", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("reaction-spend", [priced(done("Done."), STEP_USD), priced(reacted("Lit!"), STEP_USD)]);
+  let tick = (): void => undefined;
+  await using root = await limitHarness(
+    {
+      take: () => {
+        tick();
+        return replies.take();
+      },
+    },
+    "hosted",
+  );
+  // Each call takes a whole cooldown, as a real build's step takes minutes, so the build's landing speaks.
+  tick = (): void => {
+    root.clock.advance(BUDDY_REACTION_COOLDOWN_MS);
+  };
+  const { principal, caller } = await limitUser(root, "hosted");
+  const sessionId = (await caller.buddy.startSession({ name: "priced" })).id;
+
+  expect(builtResult(await runBuild(root, principal, { sessionId, text: "Go." }))).toMatchObject({ end: "replied", steps: 1 });
+  expect((await caller.buddy.companion()).reaction).toMatchObject({ event: "landed", source: "model", line: "Lit!" });
+  expect((await root.services.stats.overview(principal.userId))?.costUsd).toBe(2 * STEP_USD);
+  await expect(caller.buddy.budget({ sessionId })).resolves.toMatchObject({ workspace: { spent: { tokens: STEP_TOKENS, usd: STEP_USD } } });
 });

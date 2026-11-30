@@ -39,7 +39,7 @@ export const RAIL_ZONES = ["rail.nav", "rail.brand", "rail.end"] as const;
 export type RailZone = (typeof RAIL_ZONES)[number];
 
 /** The marks a rail entry can wear beside its icon: work in progress, or something that waits for the user. */
-export const RAIL_MARKS = ["busy", "attention"] as const;
+const RAIL_MARKS = ["busy", "attention"] as const;
 export type RailMark = (typeof RAIL_MARKS)[number];
 
 /** A section's live state on its rail entry. `name` replaces the entry's accessible name, so it must start with the

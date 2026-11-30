@@ -70,6 +70,10 @@ const MODULE_LOADER_RESOLVERS = {
   "^packages/server/src/entry/boot/migrate\\.ts$":
     "physical boot resolves the migrations folder; import.meta.resolve is unsupported under the vitest module runner",
   "^packages/inference/src/backends/agent-sdk/executable\\.ts$": "resolves the agent SDK package's executable path; it loads nothing",
+  "^packages/workbench/src/sandbox-preload\\.ts$":
+    "takes only syncBuiltinESMExports, so the builtins' ESM views lose the calls the workbench child's preload removes; it loads nothing",
+  "^packages/server/src/infra/plugin-host/broker-preload\\.ts$":
+    "takes only syncBuiltinESMExports, so the builtins' ESM views lose the calls the plugin broker's preload removes; it loads nothing",
 } as const satisfies Readonly<Record<string, string>>;
 const GROUPING_DIRS = {
   server: ["entry", "transport", "domain", "infra", "foundation", "primitives"],
@@ -141,6 +145,7 @@ const MOUNT_HELPER_FILES = {
     "the shell surfaces the ramp elevation fills, which the ramp badge story portals into and its spec reads",
   "^tests/client/features/app-shell/_surface-stories\\.tsx$": "the production shell story the ramp badge story wraps with its badges",
   "^tests/client/components/page-template-cases\\.ts$": "the seed and density matrix the page-template stories mount and their spec reads",
+  "^tests/ui/primitives/pixel-scene/pixel-scene-stage\\.ts$": "the stage and actor box the pixel-scene story draws and its spec measures",
   "^tests/ui/primitives/sprite/sprite-story-pack\\.ts$": "the pose table the sprite story plays and its spec reads each row's offset and timing from",
   "^tests/client/components/_described-menu-item-labels\\.ts$": "the command labels the described-menu story authors and its spec presses",
   "^tests/client/components/_entry-list-labels\\.ts$": "the add label the entry-list rebase story authors and its spec finds the button by",
@@ -445,8 +450,13 @@ const TEST_CONSTANT_HOMES = {
     "BUDDY_MEMORY_IDLE_MS and BUDDY_MEMORY_UNUSED_WINDOW_MS: the idle wait and the unused window the buddy memory suite drives the clock across",
   "packages/server/src/domain/buddy/substrate/prompt.ts":
     "BATCH_NUDGE_LINE, COMPACTION_INSTRUCTION and RESTATE_LINE: the rows the buddy loop suite finds at the end of a sent copy",
+  "packages/server/src/domain/buddy/substrate/soul.ts": "soulLine and soulRequest: the soul line's cut and the request the soul suite reads back from the wire",
+  "packages/server/src/domain/buddy/substrate/reactions.ts":
+    "reactionPool and poolLine: the pool a reaction draws from and the pick its key makes, which the pool suite drives one mood, stat and pack at a time",
+  "packages/server/src/domain/buddy/substrate/reaction-pools.ts":
+    "REACTION_LINES and HELD_LINES: the reaction pools, whose size, spread and line cap the pool suite checks; AWAY_STORIES: the stories the away suite finds a return tells",
   "packages/server/src/domain/buddy/substrate/companion.ts":
-    "voiceText and VOICE_SHOW_NOT_TELL: the buddy's voice block, which its unit suite drives one companion field at a time across every member",
+    "voiceText, VOICE_SHOW_NOT_TELL, VOICE_FORM_OPENING, voiceNameLine and voicePersonalityLine: the buddy's voice block and its lines, which the voice suites drive one companion field at a time",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
   "packages/inference/src/backends/http/abort-wait.ts":
     "RESOLUTION_ABORTED_MESSAGE: the refusal a cancelled connection resolve throws, which tells it from a later call's abort",
@@ -611,6 +621,8 @@ const TEST_CONSTANT_HOMES = {
     "BUDDY_APPROVE_NAME and its siblings: the buddy approval screen's headings, door and empty line",
   "packages/client/src/features/buddy/lib/buddy-copy.ts":
     "DEN_SECTION_LABEL and its siblings: the Den's rail name, hatch offer, console, Workshop and inbox names",
+  "packages/client/src/features/buddy/lib/fork-copy.ts":
+    "DEN_FORK_ACTION and its siblings: the Den's fork, merge, change-familiar and draw-your-familiar names",
   "packages/client/src/features/plugin/lib/plugin-command-copy.ts":
     "PLUGIN_ACTIONS_NAME and its siblings: the composer's plugin command menu, argument dialog and undo names",
   "packages/client/src/features/workloads/lib/import-library-names.ts":
@@ -821,7 +833,10 @@ const TEST_CONSTANT_HOMES = {
   "packages/client/src/compose/contributors.ts": "chromeWidgets: the shipped chrome widget registry",
   "packages/client/src/compose/home-tiles.ts": "homeTiles: the shipped home tile registry",
   "packages/workbench/src/commands.ts": "HOST_COMMAND_ACTION: the agent action each host command asks its grant for",
-  "packages/workbench/src/host-result.ts": "HOST_REFUSED_EXIT: the exit code of a refused host command",
+  "packages/workbench/src/host-result.ts": "hostRefusalText: the line a refused host command prints, for each refusal",
+  "packages/workbench/src/protocol.ts": "ARG_CHARS_MAX, ARGS_MAX and SOURCE_CHARS_MAX: the request bounds an honest script is refused past",
+  "packages/workbench/src/refusal-line.ts":
+    "HOST_REFUSED_EXIT and the refusal line's mark and separators: the exit code of a refused host command and the shape of the line the model reads",
   "packages/workbench/src/just-bash-dropped.ts": "JUST_BASH_DROPPED: the just-bash dependencies the overrides drop and the grant walk skips",
   "packages/workbench/src/limits.ts": "WORK_BYTES_MAX: the /work byte cap the cap case fills past",
   "packages/workbench/src/paths.ts": "workspacePath: the one workspace path check, which its unit suite drives directly",
@@ -1259,6 +1274,23 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/features/buddy/lib/den-model.ts":
       "denPose, denBondProgress and denStatScale: the pet's pose and the bond and stat meters the habitat reads",
   },
+  "tests/client/features/buddy/lib/den-rooms.dom.test.ts": {
+    "packages/client/src/features/buddy/lib/den-rooms.ts": "denRoomSlots, DEN_FIXED_SLOTS and denRoomFor: each room's slot plan and the room the Den picks",
+  },
+  "tests/client/features/buddy/den-phone.ct.tsx": {
+    "packages/client/src/features/buddy/lib/den-cocoon.ts": "COCOON_HUSK_FRAME and cocoonPlayMs: the husk frame the Den keeps and how long a hatch plays",
+  },
+  "tests/client/features/buddy/den-room.ct.tsx": {
+    "packages/client/src/features/buddy/lib/den-rooms.ts": "DEN_STAGE and denRoomSlots: the stage the room's unit fits and the wall each room draws first",
+  },
+  "tests/client/features/buddy/den-care.ct.tsx": {
+    "packages/client/src/features/buddy/lib/den-model.ts": "DEN_CARE_POSES and DEN_FOOD_ART: the poses each care plays and the art each served food stands as",
+  },
+  "tests/client/features/buddy/den-quirks.ct.tsx": {
+    "packages/client/src/features/buddy/lib/den-model.ts":
+      "DEN_QUIRKS, DEN_QUIRK_EVERY_MS and DEN_POSE_STEP_MS: each tier's quirks and the rest and step clocks the pet plays them on",
+    "packages/client/src/features/buddy/lib/den-rooms.ts": "DEN_FIXED_SLOTS: the familiar's own place a wander leaves and returns to",
+  },
   "tests/client/features/chat/lib/display-row.test.ts": {
     "packages/client/src/features/chat/lib/display-row.ts": "displayDepthsOf and roomStandingOf: the depth and seat inputs every row's display call reads",
   },
@@ -1439,6 +1471,15 @@ const PACKAGE_TEST_REACHES = {
     "packages/workbench/src/sandbox.ts":
       "spawnSandbox: starts the real bash child with a hostile observer preloaded, the only way to speak for a script that escaped",
     "packages/workbench/src/sandbox-grants.ts": "buildLaunch and HOST_LAYOUT: the production flags that observer's child starts under",
+  },
+  "tests/workbench/escape-corpus-frames.int.test.ts": {
+    "packages/workbench/src/sandbox.ts":
+      "spawnSandbox: starts the real bash child with a hostile observer preloaded, the only way to send the frames a script that escaped would send",
+    "packages/workbench/src/sandbox-grants.ts": "buildLaunch and HOST_LAYOUT: the production flags that observer's child starts under",
+  },
+  "tests/workbench/escape-corpus-node.int.test.ts": {
+    "packages/workbench/src/sandbox-grants.ts":
+      "buildLaunch and HOST_LAYOUT: the production flags the escaped-script observer preloaded into the real bash child runs under, which no door hands out",
   },
   "tests/workbench/sandbox-grants.test.ts": {
     "packages/workbench/src/sandbox-grants.ts":

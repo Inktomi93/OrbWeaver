@@ -59,6 +59,10 @@ export function assertStageSourceSupportsIsolation(root: string, dirty: boolean,
   }
 }
 
+// The file list and a first sync's itemized copy each name every file of the tree, which on this repo runs past
+// spawnSync's 1 MiB default and ENOBUFS-kills the child.
+const SYNC_OUTPUT_MAX_BYTES = 67_108_864;
+
 /** rsync the CURRENT working tree (tracked + modified + untracked, `.gitignore`-filtered) into the dirty
  *  stage dir. The file LIST comes from `git ls-files` (not a naive rsync `.gitignore` filter merge — git's
  *  `!re-include` negation lines, a re-include under an otherwise-ignored directory, are NOT
@@ -71,10 +75,12 @@ export function assertStageSourceSupportsIsolation(root: string, dirty: boolean,
  *  watchers have something to restart for. */
 export function syncDirtyTree(root: string, dir: string): readonly string[] {
   mkdirSync(dir, { recursive: true });
-  const manifest = execGit(root, ["ls-files", "--cached", "--others", "--exclude-standard"]);
+  const manifest = execGit(root, ["ls-files", "--cached", "--others", "--exclude-standard"], { maxBuffer: SYNC_OUTPUT_MAX_BYTES });
   const manifestPath = join(dir, ".rsync-manifest.txt");
   writeFileSync(manifestPath, manifest);
-  const res = runNicedSync("rsync", ["-a", "--itemize-changes", "--delete-missing-args", "--files-from", manifestPath, `${root}/`, `${dir}/`]);
+  const res = runNicedSync("rsync", ["-a", "--itemize-changes", "--delete-missing-args", "--files-from", manifestPath, `${root}/`, `${dir}/`], {
+    maxBuffer: SYNC_OUTPUT_MAX_BYTES,
+  });
   if (res.status !== 0) {
     throw new Error(`rsync of the working tree into dirty stage ${dir} failed: ${res.stderr.trim()}`);
   }

@@ -13,11 +13,17 @@
 // turn whose human is not an admin is never offered, and its draft parses for the human's role as read at that call.
 
 import type { BuddyProposalKind, BuddySettingReference } from "@orb/contracts/buddy";
-import { BUDDY_OFFERED_TRIGGERS, buddyRuleProposalSchema, buddySettingsReference, buddySettingsSectionSchema } from "@orb/contracts/buddy";
+import {
+  BUDDY_INSTANCE_SETTINGS_TOOL,
+  BUDDY_LINK_SETTING_TOOL,
+  BUDDY_OFFERED_TRIGGERS,
+  buddyRuleProposalSchema,
+  buddySettingsReference,
+  buddySettingsSectionSchema,
+} from "@orb/contracts/buddy";
 import { CONFIG_CATALOG, catalogServedGaps } from "@orb/contracts/settings-catalog";
 import type { AgentToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
 import { z } from "zod";
-import { BUDDY_INSTANCE_SETTINGS_TOOL } from "../contract/loop.ts";
 import type { BuddyContext, BuddyService, RegisterAgentTool } from "../contract/service.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import type { AllowsGlobal } from "../substrate/catalog.ts";
@@ -236,7 +242,7 @@ export function createRegisterChatTools(ctx: BuddyContext, writeDraft: WriteDraf
       },
     });
     register({
-      name: "link_setting",
+      name: BUDDY_LINK_SETTING_TOOL,
       source: "agent",
       area: "chat",
       description:

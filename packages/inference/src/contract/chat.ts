@@ -100,6 +100,11 @@ export interface ChatToolOffer {
   readonly execute: (call: Pick<ToolCallInput, "toolCallId" | "name" | "arguments">) => Promise<ChatToolExecution>;
   /** The round ceiling a backend that owns the loop enforces. A caller-owned loop enforces its own. */
   readonly turnLimit: number;
+  /** Asked by a backend that owns the loop after each round of calls: `null` runs another round, and a reason ends
+   *  the turn there with the reply and usage it has. The reason reaches no output: the Agent SDK's runtime shows it to
+   *  nobody, so a caller that shows why it stopped keeps the reason itself. A caller-owned loop never asks; it decides
+   *  between rounds itself. */
+  readonly afterRound?: (() => Promise<string | null>) | undefined;
 }
 
 /** The tools offered on one chat turn, in their two classes. Both absent ⇒ a tool-less turn, byte-identical to a
@@ -229,6 +234,8 @@ export type ChatRequest =
       /** The in-process MCP tool server — the STATEFUL wire's tool channel; absent ⇒ the tool-less base. */
       readonly toolServer?: unknown;
       readonly toolTurnLimit?: number | undefined;
+      /** The offer's {@link ChatToolOffer.afterRound}, asked after each round the runtime runs. */
+      readonly toolRoundGate?: ChatToolOffer["afterRound"];
       readonly responseFormat?: ResponseFormat | undefined;
       /** TERMINAL tools (D112 R1): declared on THIS completion, denied at `PreToolUse`, the co-emitted calls
        *  handed back on {@link ChatResult.toolCalls}. */

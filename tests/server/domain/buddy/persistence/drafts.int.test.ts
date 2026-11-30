@@ -24,8 +24,7 @@ test("a draft whose stored text is unreadable is an issue that names it, is neve
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
   const principal = await root.principalFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: ["settings"] });
+  await caller.buddy.hatch({ grants: ["settings"], connectionId: await buddyModel(caller) });
 
   const damaged = await root.services.buddy.writeDraft({ principal, kind: "settings", value: SETTINGS_DRAFT });
   const intact = await root.services.buddy.writeDraft({ principal, kind: "settings", value: SETTINGS_DRAFT });

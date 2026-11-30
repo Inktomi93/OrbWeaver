@@ -5,9 +5,12 @@ import { z } from "zod";
 import { HOST_COMMANDS, READ_ONLY_MOUNTS } from "./contract/index.ts";
 import { OUTPUT_CHARS_MAX, WORK_FILES_MAX, WORK_PATH_CHARS_MAX } from "./limits.ts";
 
-const ARGS_MAX = 256;
-const ARG_CHARS_MAX = 4096;
-const SOURCE_CHARS_MAX = 1_048_576;
+/** Arguments one host command request may carry. */
+export const ARGS_MAX = 256;
+/** The longest host command argument, in UTF-16 units. */
+export const ARG_CHARS_MAX = 4096;
+/** The longest script a `js` request may carry, in UTF-16 units. */
+export const SOURCE_CHARS_MAX = 1_048_576;
 const DETAIL_CHARS_MAX = 1024;
 
 const fileEntrySchema = z.tuple([z.string().max(WORK_PATH_CHARS_MAX), z.custom<Uint8Array>((value) => value instanceof Uint8Array)]).readonly();

@@ -5,8 +5,13 @@
 import { automationRuleTimeZoneSchema } from "@orb/contracts/automation";
 import type { BuddyProposalKind } from "@orb/contracts/buddy";
 import {
+  BUDDY_MERGE_CHOICES,
   BUDDY_PET_DESCRIPTION_MAX,
+  BUDDY_SESSION_NAME_MAX,
   buddyCompanionViewSchema,
+  buddyDrawnPetSchema,
+  buddyExampleSchema,
+  buddyFeedInputSchema,
   buddyGreetingSchema,
   buddyHatchFormSchema,
   buddyLimitSchema,
@@ -32,21 +37,14 @@ import type {
   BuddyBudgetView,
   BuddyContextView,
   BuddyDraftsReview,
+  BuddyListedSession,
   BuddyProposalViews,
   BuddySession,
   BuddySessionFile,
   BuddyTranscriptEntry,
   BuddyUpstreamMerge,
 } from "#domain/buddy";
-import {
-  BUDDY_ACTIVITIES,
-  BUDDY_DIFF_BASES,
-  BUDDY_FILE_CHANGES,
-  BUDDY_HOST_COMMANDS,
-  BUDDY_MERGE_CHOICES,
-  BUDDY_MERGE_FROM,
-  BUDDY_SESSION_NAME_MAX,
-} from "#domain/buddy";
+import { BUDDY_ACTIVITIES, BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_FORK_SOURCE_KINDS, BUDDY_HOST_COMMANDS, BUDDY_MERGE_FROM } from "#domain/buddy";
 import { authedProcedure, procedureSignal, t } from "../trpc.ts";
 
 const sessionNameSchema = z.string().trim().min(1).max(BUDDY_SESSION_NAME_MAX);
@@ -61,6 +59,10 @@ const sessionSchema = z.strictObject({
   updatedAt: z.number(),
 }) satisfies z.ZodType<BuddySession>;
 
+const listedSessionSchema = sessionSchema.extend({
+  fork: z.strictObject({ sourceKind: z.enum(BUDDY_FORK_SOURCE_KINDS), sourceName: z.string(), version: z.string() }).nullable(),
+}) satisfies z.ZodType<BuddyListedSession>;
+
 const upstreamMergeSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("current"), version: z.string() }),
   z.strictObject({
@@ -68,7 +70,17 @@ const upstreamMergeSchema = z.discriminatedUnion("kind", [
     fromVersion: z.string(),
     toVersion: z.string(),
     digest: z.string(),
-    conflicts: z.array(z.string()).readonly(),
+    conflicts: z
+      .array(
+        z.strictObject({
+          path: z.string(),
+          binary: z.boolean(),
+          base: z.string().nullable(),
+          ours: z.string().nullable(),
+          theirs: z.string().nullable(),
+        }),
+      )
+      .readonly(),
   }),
   z.strictObject({
     kind: z.literal("merged"),
@@ -230,7 +242,11 @@ export const buddyRouter = t.router({
     .query(({ ctx }) => ctx.services.buddy.hatchModels({ principal: ctx.auth })),
   companion: authedProcedure.output(buddyCompanionViewSchema).query(({ ctx }) => ctx.services.buddy.companion({ principal: ctx.auth })),
   greet: authedProcedure.output(buddyGreetingSchema).mutation(({ ctx }) => ctx.services.buddy.greet({ principal: ctx.auth })),
-  feed: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.feed({ principal: ctx.auth })),
+  feed: authedProcedure
+    .input(buddyFeedInputSchema)
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.feed({ principal: ctx.auth, food: input.food })),
+  play: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.play({ principal: ctx.auth })),
   listMemories: authedProcedure.output(z.array(buddyMemoryViewSchema).readonly()).query(({ ctx }) => ctx.services.buddy.listMemories({ principal: ctx.auth })),
   keepMemory: authedProcedure
     .input(memoryInputSchema)
@@ -244,6 +260,11 @@ export const buddyRouter = t.router({
     .input(z.strictObject({ description: z.string().trim().min(1).max(BUDDY_PET_DESCRIPTION_MAX) }))
     .output(buddyPetSchema)
     .mutation(({ ctx, input, signal }) => ctx.services.buddy.drawPet({ principal: ctx.auth, description: input.description, signal: procedureSignal(signal) })),
+  drawnPets: authedProcedure.output(z.array(buddyDrawnPetSchema).readonly()).query(({ ctx }) => ctx.services.buddy.drawnPets({ principal: ctx.auth })),
+  setPet: authedProcedure
+    .input(z.strictObject({ pet: buddyPetSchema }))
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.setPet({ principal: ctx.auth, pet: input.pet })),
   setMemoryOn: authedProcedure
     .input(z.strictObject({ on: z.boolean() }))
     .output(z.void())
@@ -252,12 +273,14 @@ export const buddyRouter = t.router({
     .input(z.strictObject({ actions: z.array(agentActionSchema).readonly() }))
     .output(z.void())
     .mutation(({ ctx, input }) => ctx.services.buddy.setGrants({ principal: ctx.auth, actions: input.actions })),
+  grants: authedProcedure.output(z.array(agentActionSchema).readonly()).query(({ ctx }) => ctx.services.buddy.grants({ principal: ctx.auth })),
   delete: authedProcedure.output(z.void()).mutation(({ ctx }) => ctx.services.buddy.delete({ principal: ctx.auth })),
   startSession: authedProcedure
     .input(z.strictObject({ name: sessionNameSchema }))
     .output(sessionSchema)
     .mutation(({ ctx, input }) => ctx.services.buddy.startSession({ principal: ctx.auth, name: input.name })),
-  listSessions: authedProcedure.output(z.array(sessionSchema).readonly()).query(({ ctx }) => ctx.services.buddy.listSessions({ principal: ctx.auth })),
+  listSessions: authedProcedure.output(z.array(listedSessionSchema).readonly()).query(({ ctx }) => ctx.services.buddy.listSessions({ principal: ctx.auth })),
+  examples: authedProcedure.output(z.array(buddyExampleSchema).readonly()).query(({ ctx }) => ctx.services.buddy.examples({ principal: ctx.auth })),
   deleteSession: authedProcedure
     .input(sessionInputSchema)
     .output(z.void())
@@ -308,20 +331,28 @@ export const buddyRouter = t.router({
     .output(approvalSchema)
     .query(({ ctx, input }) => ctx.services.buddy.reviewSession({ principal: ctx.auth, sessionId: input.sessionId })),
   installSession: authedProcedure
-    .input(sessionInputSchema.extend({ pin: approvalPinSchema }))
+    .input(sessionInputSchema.extend({ pin: approvalPinSchema, enable: z.boolean() }))
     .output(strictTwin(pluginViewSchema))
-    .mutation(({ ctx, input }) => ctx.services.buddy.installSession({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin })),
+    .mutation(({ ctx, input }) => ctx.services.buddy.installSession({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin, enable: input.enable })),
   reviewDrafts: authedProcedure.output(draftsReviewSchema).query(({ ctx }) => ctx.services.buddy.reviewDrafts({ principal: ctx.auth })),
   applyDrafts: authedProcedure
     .input(automationRuleTimeZoneSchema.extend({ draftIds: z.array(typeIdSchema(ID_PREFIX.buddyDraft)).min(1) }))
     .output(appliedSchema)
     .mutation(({ ctx, input }) => ctx.services.buddy.applyDrafts({ principal: ctx.auth, draftIds: input.draftIds, timeZone: input.timeZone })),
+  discardDrafts: authedProcedure
+    .input(z.strictObject({ draftIds: z.array(typeIdSchema(ID_PREFIX.buddyDraft)).min(1) }))
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.discardDrafts({ principal: ctx.auth, draftIds: input.draftIds })),
   applyProposals: authedProcedure
     .input(automationRuleTimeZoneSchema.extend({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), pin: proposalsPinSchema, items: z.array(z.string()).min(1) }))
     .output(appliedSchema)
     .mutation(({ ctx, input }) =>
       ctx.services.buddy.applyProposals({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin, items: input.items, timeZone: input.timeZone }),
     ),
+  discardProposals: authedProcedure
+    .input(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), pin: proposalsPinSchema, items: z.array(z.string()).min(1) }))
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.discardProposals({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin, items: input.items })),
   context: authedProcedure
     .input(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch).optional() }))
     .output(contextViewSchema)

@@ -39,7 +39,7 @@ import {
 } from "#client/lib/provider-labels.ts";
 import { CREATED_STAMP_LEAD } from "#client/lib/stamp-copy.ts";
 import type { AdminProvidersStory } from "./_admin-providers-stories.tsx";
-import { addSubmit, chooseSignIn, fillProviderIdAndName, openAddProviderDialog } from "./admin-provider-dialog-driver.ts";
+import { ADMIN_PROVIDER_DIALOG_READS, addSubmit, chooseSignIn, fillProviderIdAndName, openAddProviderDialog } from "./admin-provider-dialog-driver.ts";
 
 const STORY = "tests/client/features/user-admin/components/_admin-providers-stories/AdminProvidersStory";
 const PROCEDURES = [
@@ -48,6 +48,7 @@ const PROCEDURES = [
   "connection.createAdminProvider",
   "connection.updateAdminProvider",
   "connection.removeAdminProvider",
+  ...ADMIN_PROVIDER_DIALOG_READS,
 ] as const;
 // The client timeLib reads browser storage this Node side lacks; the kit formatter it wraps renders in the CT's UTC zone.
 const VIEWER_TIME = createTimeLib({ timeZone: UTC_TIME_ZONE });
