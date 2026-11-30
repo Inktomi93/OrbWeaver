@@ -68,6 +68,7 @@
     "source=${localWorkspaceFolderBasename}-server-node_modules,target=/workspace/packages/server/node_modules,type=volume",
     "source=${localWorkspaceFolderBasename}-showcase-plugins-node_modules,target=/workspace/packages/showcase-plugins/node_modules,type=volume",
     "source=${localWorkspaceFolderBasename}-ui-node_modules,target=/workspace/packages/ui/node_modules,type=volume",
+    "source=${localWorkspaceFolderBasename}-workbench-node_modules,target=/workspace/packages/workbench/node_modules,type=volume",
     "source=${localWorkspaceFolderBasename}-tests-support-node_modules,target=/workspace/tests/support/node_modules,type=volume",
     // pnpm's content-addressable store, persisted on a volume (so it survives rebuilds
     // and stays off the bind-mounted host folder). `pnpm_config_store_dir` in containerEnv below

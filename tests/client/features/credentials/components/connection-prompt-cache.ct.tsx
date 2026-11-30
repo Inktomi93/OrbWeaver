@@ -3,7 +3,7 @@ import type { DeclaredCapability, PromptCacheSettings, ProviderId } from "@orb/c
 import { builtinProvider, effectivePromptCache, foldFeatures, providerIdSchema, SUMMARIZE_CONCURRENCY_MAX } from "@orb/contracts/inference";
 import { expectCacheProse } from "@orb/testkit/browser/spec";
 import type { TrpcInput, TrpcRecorder } from "@orb/testkit/ct";
-import { routeAuthConfig, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeAuthConfig, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
@@ -46,7 +46,7 @@ interface CacheCapture extends AsyncDisposable {
 }
 
 const CACHE_READS = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "connection.list",
   "connection.listBindings",

@@ -7,7 +7,7 @@
 import type { ShareStatus } from "@orb/contracts/identity";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { claimShareOwner, createServerHarness } from "@orb/testkit/node/composed";
 import type { AdminResetNamesStory } from "./_admin-action-groups-stories.tsx";
@@ -16,7 +16,7 @@ const STORY = "tests/client/features/user-admin/components/_admin-action-groups-
 const FIRST_LINK = "https://first-link.trycloudflare.com";
 const SECOND_LINK = "https://second-link.trycloudflare.com";
 const CARD_READS = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "settings.getAppSettingsWithOverrides",
   "settings.listGlobalSettings",

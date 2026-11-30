@@ -68,7 +68,7 @@ import type { WorldInfoService } from "#domain/world-info";
 import { createPluginWorldInfoReads } from "#domain/world-info";
 import type { ScopedEgress } from "#infra/network";
 import { createNetworkPluginGitSource } from "#infra/network";
-import type { PluginHostSeamDeps } from "#infra/plugin-host";
+import type { PluginHostSeamDeps, ProcessPluginHost } from "#infra/plugin-host";
 import { createPluginCascadeScope, createPluginHost } from "#infra/plugin-host";
 import type { LiveBuses } from "#transport/trpc";
 import { createAutomationOps } from "./automation-watcher.ts";
@@ -163,6 +163,10 @@ export interface AutomationPluginComposeDeps {
 export interface AutomationPluginComposeResult extends AsyncDisposable {
   readonly automation: AutomationService;
   readonly plugin: PluginService;
+  /** The buddy's `js` command runs here: a guest with no grants, chat or host bridge, on the same broker. */
+  readonly runScript: ProcessPluginHost["runScript"];
+  /** The buddy's test-run budgets: what its principal's runs hold at the broker against their limits. */
+  readonly ownerBudgets: ProcessPluginHost["ownerBudgets"];
 }
 
 const buildPluginQuietLlm = domainBuildPluginQuietLlm;
@@ -287,7 +291,7 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
   await automationTransforms.reload();
   // The plugin host opens it around each host call and the plugin domain reads it where a trigger reaches a handler.
   const pluginCascade = createPluginCascadeScope();
-  const pluginHost: PluginHostPort = hostResources.use(
+  const processHost = hostResources.use(
     createPluginHost({
       cascadeScope: pluginCascade,
       ...deps.pluginExecution,
@@ -309,6 +313,7 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
       },
     }),
   );
+  const pluginHost: PluginHostPort = processHost;
   // Activation and confirmed acts share the same process-wide belts.
   const pluginBelts: PluginBelts = {
     notify: createNotifyFloor(now),
@@ -459,5 +464,11 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
   );
 
   const lifetime = construction.move();
-  return { automation, plugin, [Symbol.asyncDispose]: (): Promise<void> => lifetime.disposeAsync() };
+  return {
+    automation,
+    plugin,
+    runScript: processHost.runScript,
+    ownerBudgets: processHost.ownerBudgets,
+    [Symbol.asyncDispose]: (): Promise<void> => lifetime.disposeAsync(),
+  };
 }

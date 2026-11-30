@@ -1,0 +1,98 @@
+// verbs: companion, greet and feed — the companion its user sees (D366), and the host events it grows by.
+//
+// Every event comes from a host record: a chat turn, a feed, a build's start and end, an install, a kept memory. None
+// reads model text. Each event's mood, stat and experience are `BUDDY_EVENT_DEFS`; the hold and decay are worked out
+// when the event lands and when the companion is read.
+
+import type { BuddyCompanionView, BuddyGreeting, BuddyLimitStop } from "@orb/contracts/buddy";
+import { BUDDY_MOOD_DEFS, BUDDY_PET_DEFAULT } from "@orb/contracts/buddy";
+import type { UserId } from "@orb/kit/ids";
+import type { ListBuddySessionsParams } from "../contract/params.ts";
+import type { BuddyContext, BuddyService } from "../contract/service.ts";
+import { holdsOpenBuild, selectBuildsEndedSince } from "../persistence/builds.ts";
+import type { CompanionRow } from "../persistence/companion.ts";
+import { recordCompanionEvent, selectCompanion, stampSeen } from "../persistence/companion.ts";
+import { stoppedBuildOf, workspaceBudget } from "../persistence/limits.ts";
+import { holdsProposal } from "../persistence/proposal.ts";
+import { selectSessions } from "../persistence/workspace.ts";
+import { requireCallerAgent } from "../substrate/agent.ts";
+import { animationOf, asleepAt, bondOf, moodAt } from "../substrate/companion.ts";
+import { limitStopOf } from "../substrate/limits.ts";
+import { holdsInstallOf } from "../substrate/proposals.ts";
+import type { LiveRuns } from "./agent-tools.ts";
+
+// The build that waits at its workspace limit, if any of the user's sessions holds one. With no model bound nothing
+// says the connection has no cost, so money counts as it would on a metered one.
+async function stoppedOf(ctx: BuddyContext, ownerUserId: UserId): Promise<BuddyLimitStop | null> {
+  for (const session of await selectSessions(ctx.buddyDb, ownerUserId)) {
+    if ((await stoppedBuildOf(ctx.buddyDb, ownerUserId, session.id)) !== undefined) {
+      const reached = limitStopOf(await workspaceBudget(ctx.buddyDb, ownerUserId, session.id, true), 0) === "reached";
+      return { sessionId: session.id, kind: reached ? "reached" : "warning" };
+    }
+  }
+  return null;
+}
+
+async function requireCompanion(ctx: BuddyContext, ownerUserId: UserId): Promise<{ readonly agentUserId: UserId; readonly row: CompanionRow }> {
+  const agentUserId = await requireCallerAgent(ctx, ownerUserId);
+  const row = await selectCompanion(ctx.db, agentUserId);
+  if (row === undefined) {
+    // Every hatch writes the row before it answers, so a hatched buddy without one is a broken store.
+    throw new Error("the buddy has no companion row");
+  }
+  return { agentUserId, row };
+}
+
+export function createCompanionVerbs(ctx: BuddyContext, runs: LiveRuns): Pick<BuddyService, "companion" | "greet" | "feed"> {
+  return {
+    companion: async ({ principal }: ListBuddySessionsParams): Promise<BuddyCompanionView> => {
+      const { row } = await requireCompanion(ctx, principal.userId);
+      const now = ctx.now();
+      const running = [...runs.values()].some((run) => run.owner.ownerUserId === principal.userId) || (await holdsOpenBuild(ctx.buddyDb, principal.userId));
+      const asleep = asleepAt({
+        running,
+        lastActiveAt: row.lastSeenAt ?? row.hatchedAt,
+        idleMinutes: await ctx.readIdleMinutes(principal.userId),
+        ceilingMinutes: ctx.getEffectiveConfig().buddyIdleCeilingMinutes,
+        now,
+      });
+      const mood = moodAt(row, now);
+      const pet = row.pet ?? BUDDY_PET_DEFAULT;
+      // A sleeping buddy shows its sleeping pose, whatever its mood.
+      const pose = asleep ? "sleeping" : BUDDY_MOOD_DEFS[mood].pose;
+      return {
+        name: row.name,
+        temperament: row.temperament,
+        pet,
+        mood,
+        pose,
+        animation: animationOf(pet, pose),
+        asleep,
+        stats: row.stats,
+        bond: bondOf(row.bondXp),
+        memoryOn: row.memoryOn,
+        stopped: await stoppedOf(ctx, principal.userId),
+      };
+    },
+    greet: async ({ principal }: ListBuddySessionsParams): Promise<BuddyGreeting> => {
+      const { agentUserId } = await requireCompanion(ctx, principal.userId);
+      const since = (await stampSeen(ctx.db, agentUserId, ctx.now())) ?? null;
+      const ended = await selectBuildsEndedSince(ctx.buddyDb, principal.userId, since);
+      const sessions = await selectSessions(ctx.buddyDb, principal.userId);
+      const waiting = await Promise.all(sessions.map((session) => holdsProposal(ctx.buddyDb, principal.userId, session, holdsInstallOf(ctx, principal))));
+      return {
+        awayMs: since === null ? null : ctx.now() - since,
+        endedSince: ended.flatMap((build) =>
+          build.outcome === null || build.endedAt === null ? [] : [{ sessionId: build.branchId, outcome: build.outcome, endedAt: build.endedAt }],
+        ),
+        proposalsWaiting: waiting.filter(Boolean).length,
+        stopped: await stoppedOf(ctx, principal.userId),
+      };
+    },
+    feed: async ({ principal }: ListBuddySessionsParams): Promise<void> => {
+      const { agentUserId } = await requireCompanion(ctx, principal.userId);
+      await stampSeen(ctx.db, agentUserId, ctx.now());
+      await recordCompanionEvent(ctx.db, agentUserId, "fed", ctx.now());
+    },
+  };
+}
