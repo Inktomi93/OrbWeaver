@@ -137,18 +137,20 @@ function LockStep({ run }: { readonly run: BuddyHatchRunView | null }): ReactEle
       <Field label={HATCH_BRIEF_FIELD}>
         <Textarea rows={BRIEF_ROWS} maxLength={BUDDY_HATCH_BRIEF_MAX} value={brief} onValueChange={setBrief} />
       </Field>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        loading={draft.isPending}
-        disabled={brief.trim() === ""}
-        onClick={(): void => {
-          draft.mutateAsync({ brief: brief.trim() }).then(setLock).catch(rethrowUnlessTrpcFailure);
-        }}
-      >
-        {HATCH_DRAFT_ACTION}
-      </Button>
+      <Row justify="start">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          loading={draft.isPending}
+          disabled={brief.trim() === ""}
+          onClick={(): void => {
+            draft.mutateAsync({ brief: brief.trim() }).then(setLock).catch(rethrowUnlessTrpcFailure);
+          }}
+        >
+          {HATCH_DRAFT_ACTION}
+        </Button>
+      </Row>
       {BUDDY_HATCH_LOCK_FIELDS.map((field) => {
         const mood = hatchPersonalityWords(lock[field]);
         return (
@@ -170,16 +172,18 @@ function LockStep({ run }: { readonly run: BuddyHatchRunView | null }): ReactEle
           {HATCH_REDRAW_WARNING}
         </Text>
       )}
-      <Button
-        type="button"
-        loading={start.isPending}
-        disabled={!complete}
-        onClick={(): void => {
-          start.mutateAsync({ lock, symmetric }).catch(rethrowUnlessTrpcFailure);
-        }}
-      >
-        {HATCH_START_ACTION}
-      </Button>
+      <Row justify="start">
+        <Button
+          type="button"
+          loading={start.isPending}
+          disabled={!complete}
+          onClick={(): void => {
+            start.mutateAsync({ lock, symmetric }).catch(rethrowUnlessTrpcFailure);
+          }}
+        >
+          {HATCH_START_ACTION}
+        </Button>
+      </Row>
     </Stack>
   );
 }
@@ -335,30 +339,32 @@ function RowsStep({ run, wait }: { readonly run: BuddyHatchRunView; readonly wai
           }}
         />
       ))}
-      <Button
-        type="button"
-        loading={pack.isPending}
-        disabled={!ready}
-        onClick={(): void => {
-          pack
-            .mutateAsync()
-            .then((result) => {
-              if (result.packed) {
-                setPacked("packed");
-                return;
-              }
-              setPacked("refused");
-              const byRow: RowProblems = {};
-              for (const { row, problem } of result.problems) {
-                byRow[row] = [...(byRow[row] ?? []), problem];
-              }
-              setProblems(byRow);
-            })
-            .catch(rethrowUnlessTrpcFailure);
-        }}
-      >
-        {HATCH_PACK_ACTION}
-      </Button>
+      <Row justify="start">
+        <Button
+          type="button"
+          loading={pack.isPending}
+          disabled={!ready}
+          onClick={(): void => {
+            pack
+              .mutateAsync()
+              .then((result) => {
+                if (result.packed) {
+                  setPacked("packed");
+                  return;
+                }
+                setPacked("refused");
+                const byRow: RowProblems = {};
+                for (const { row, problem } of result.problems) {
+                  byRow[row] = [...(byRow[row] ?? []), problem];
+                }
+                setProblems(byRow);
+              })
+              .catch(rethrowUnlessTrpcFailure);
+          }}
+        >
+          {HATCH_PACK_ACTION}
+        </Button>
+      </Row>
       {packed === null ? null : (
         <Text voice="gloss" role="status" {...(packed === "refused" ? { tone: "warning" as const } : {})}>
           {PACK_OUTCOME[packed]}

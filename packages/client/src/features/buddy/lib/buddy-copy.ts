@@ -150,7 +150,8 @@ export function denContextReadout(fill: number | null, size: number): string {
 const REVIEW_WORD = "Review";
 /** The Den list's row for a session whose change waits: picking it opens its Changes on the approval. */
 export const DEN_REVIEW_ROW_LINE = "A change waits for your approval";
-export const DEN_LIST_NAME = "Your familiar";
+/** The Den list's name and band title, the section's own as Chats and Characters name theirs. */
+export const DEN_LIST_NAME = DEN_SECTION_LABEL;
 export const DEN_LIST_UNHATCHED_TITLE = "No familiar yet";
 /** The list's way to the hatch form; the form's own submit is the hatch itself, so the two never share a name. */
 export const DEN_LIST_HATCH_ACTION = "Go to the hatch";
