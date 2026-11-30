@@ -45,7 +45,7 @@ export interface ResolverContext {
     options: { readonly modelProbes: boolean },
   ) => Promise<void>;
   readonly warmAgentSdk: (identity: SpawnIdentity) => Promise<void>;
-  /** The per-URL answer of a detecting row's server probe (`catalog:endpoint:<url>#detect`). */
+  /** The per-URL answer of a detecting row's server probe, stored under `endpointDetectKey` in `catalog/keys.ts`. */
   readonly detectedServer: (baseUrl: string) => Mirror<DetectedServer>;
   /** Warm the detect answer; `false` when the server could not be reached to ask. */
   readonly warmDetect: (connection: UserConnection, provider: ProviderDef, secret: string | null) => Promise<boolean>;

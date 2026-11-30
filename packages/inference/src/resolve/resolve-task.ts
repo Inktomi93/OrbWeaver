@@ -56,7 +56,7 @@ import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { FactsReach, ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
-import { behaveAs, behavedFeatures, catalogUrl, detectionUrl, modelServerUrl, ownServerFeaturesRefused, serverDetectUrl } from "./behave-as.ts";
+import { behaveAs, behavedFeatures, catalogUrl, detectionUrl, hydrateDetect, modelServerUrl, ownServerFeaturesRefused } from "./behave-as.ts";
 import { resolveApi } from "./coherence.ts";
 import { normalizeModelId } from "./heal.ts";
 import { foldBindings } from "./precedence.ts";
@@ -377,14 +377,7 @@ function catalogMirrorOf(ctx: ResolverContext, provider: ProviderDef, connection
 /** The row whose facts a `cachedFacts` read reads, with every mirror it reads loaded from its persisted snapshot: what a
  *  warm would read first, so a restarted process agrees with the write that warms. Nothing is dialed. */
 async function heldFacts(ctx: ResolverContext, provider: ProviderDef, connection: UserConnection): Promise<ProviderDef> {
-  const detectUrl = detectionUrl(provider, connection);
-  if (detectUrl !== null) {
-    await ctx.detectedServer(detectUrl).hydrate();
-    const serverUrl = serverDetectUrl(ctx, provider, connection);
-    if (serverUrl !== null && serverUrl !== detectUrl) {
-      await ctx.detectedServer(serverUrl).hydrate();
-    }
-  }
+  await hydrateDetect(ctx, provider, connection);
   const behaved = behaveAs(ctx, provider, connection);
   await catalogMirrorOf(ctx, behaved, connection)?.hydrate();
   return behaved;

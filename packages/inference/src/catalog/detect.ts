@@ -24,6 +24,7 @@ const LLAMA_SWAP_OWNER = "llama-swap";
 /** The only state in which llama-swap's pass-through answers without loading the model. */
 const LLAMA_SWAP_READY = "ready";
 const MODEL_LIST_PATH = "/v1/models";
+const UPSTREAM_API_PATH = "/v1";
 
 const koboldVersionSchema = z.looseObject({ result: z.literal(KOBOLDCPP_RESULT) });
 /** `build_info` is llama.cpp's own; KoboldCpp's `/props` carries neither field. */
@@ -102,9 +103,29 @@ export function proxyUpstreamUrl(baseUrl: string, model: string): string {
   return `${serverRootOf(baseUrl)}/upstream/${model.split("/").map(encodeURIComponent).join("/")}`;
 }
 
-/** A connection's URL moved under one model's pass-through: the same path below the upstream root as below the proxy's. */
-export function proxyUpstreamBaseUrl(baseUrl: string, model: string): string {
-  return `${proxyUpstreamUrl(baseUrl, model)}${baseUrl.slice(serverRootOf(baseUrl).length)}`;
+/** An upstream root ({@link proxyUpstreamUrl}) as the base URL every dialer takes: each strips one trailing `/v1` to
+ *  find a server's root, and a model id may itself end in `v1`, so the base always carries its own. */
+export function proxyUpstreamBase(upstreamRoot: string): string {
+  return `${upstreamRoot}${UPSTREAM_API_PATH}`;
+}
+
+/** A probe stopped because the proxy no longer reports the model loaded. */
+export class ProxyModelNotLoaded extends Error {
+  constructor(model: string) {
+    super(`the proxy has not loaded ${model}`);
+  }
+}
+
+/** `fetch` through the proxy's pass-through that asks `/running` before every request and throws
+ *  {@link ProxyModelNotLoaded} unless `model` is ready: each request would start a stopped model, and the model can stop
+ *  between two probes. `proxy` is the proxy's own URL and transport. */
+export function whileLoaded(proxy: DetectArgs, model: string): typeof fetch {
+  return async (input, init) => {
+    if (!(await proxyModelReady(proxy, model))) {
+      throw new ProxyModelNotLoaded(model);
+    }
+    return await proxy.fetch(input, init);
+  };
 }
 
 /** Whether llama-swap reports `model` loaded and ready, so its pass-through answers without starting it. Any other

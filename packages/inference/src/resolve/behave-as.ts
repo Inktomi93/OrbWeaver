@@ -4,7 +4,7 @@
 
 import type { EndpointFeatures, ProviderDef, UserConnection } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, endpointFeaturesSchema, foldFeatures, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
-import { proxyUpstreamBaseUrl, proxyUpstreamUrl } from "../catalog/detect.ts";
+import { proxyUpstreamBase, proxyUpstreamUrl } from "../catalog/detect.ts";
 import type { DetectedServer } from "../contract/runtime.ts";
 import type { DetectCache } from "../contract/task-resolution.ts";
 
@@ -33,8 +33,23 @@ export function serverDetectUrl(ctx: DetectCache, provider: ProviderDef, connect
   return ctx.detectedServer(baseUrl).get()?.proxy === undefined ? baseUrl : proxyUpstreamUrl(baseUrl, connection.model);
 }
 
-/** Behind a proxy whose model's server is identified, that server's root at the proxy's pass-through, where the routes
- *  only that server serves are reached; `undefined` when the connection's URL is the server. `provider` is the
+/** Load this row's detect answers from their snapshots, the proxy's and then its model's, without dialling: a read
+ *  that must agree with what a warm would read, or a row whose cached answers are about to be dropped after a restart,
+ *  sees them before anything has warmed. */
+export async function hydrateDetect(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): Promise<void> {
+  const detectUrl = detectionUrl(provider, connection);
+  if (detectUrl === null) {
+    return;
+  }
+  await ctx.detectedServer(detectUrl).hydrate();
+  const serverUrl = serverDetectUrl(ctx, provider, connection);
+  if (serverUrl !== null && serverUrl !== detectUrl) {
+    await ctx.detectedServer(serverUrl).hydrate();
+  }
+}
+
+/** Behind a proxy whose model's server is identified, that server's base URL at the proxy's pass-through, where its list
+ *  and the routes only it serves are reached; `undefined` when the connection's URL is the server. `provider` is the
  *  registered row or the row it behaves as. */
 export function modelServerUrl(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): string | undefined {
   const baseUrl = provider.baseUrl ?? connection.baseUrl;
@@ -43,14 +58,13 @@ export function modelServerUrl(ctx: DetectCache, provider: ProviderDef, connecti
   }
   const upstream = proxyUpstreamUrl(baseUrl, connection.model);
   const server = ctx.detectedServer(upstream).get()?.server;
-  return server === null || server === undefined ? undefined : upstream;
+  return server === null || server === undefined ? undefined : proxyUpstreamBase(upstream);
 }
 
-/** The URL a connection's model list is read from: its own, or {@link modelServerUrl}'s with the connection's path
- *  below it, so the list states what the server runs (its window) rather than what the proxy relabels. */
+/** The URL a connection's model list is read from: its own, or {@link modelServerUrl}, so the list states what the
+ *  server runs (its window) rather than what the proxy relabels. */
 export function catalogUrl(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): string | null {
-  const baseUrl = provider.baseUrl ?? connection.baseUrl;
-  return baseUrl === null || modelServerUrl(ctx, provider, connection) === undefined ? baseUrl : proxyUpstreamBaseUrl(baseUrl, connection.model);
+  return modelServerUrl(ctx, provider, connection) ?? provider.baseUrl ?? connection.baseUrl;
 }
 
 /** The row whose features and model-info API this connection reads. A cold detect cache reads the registered
