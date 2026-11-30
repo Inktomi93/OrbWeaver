@@ -242,7 +242,7 @@ type SnippetRun = Parameters<ProcessPluginHost["runSnippet"]>[0];
 /** One transient guest run: a snippet's grants, bridge and chat, or a script's none. */
 type TransientRun = Pick<SnippetRun, "code" | "owner" | "grants"> & {
   readonly bridge: SnippetRun["bridge"] | null;
-  readonly chat: SnippetRun["chat"] | null;
+  readonly chat: PluginCommandValues["snippet"]["chat"];
 };
 
 type NewBindingInput = BindingLifetime & {
@@ -1931,7 +1931,7 @@ export function createPluginHost(seams: PluginHostSeamDeps): ProcessPluginHost {
             cascadeDepth: 0,
             // A snippet is a human-run one-shot, a cascade root.
             automationDepth: 0,
-            value: { code: input.code, grants: input.grants, chat: input.chat },
+            value: { code: input.code, grants: input.grants, chat: input.chat } satisfies PluginCommandValues["snippet"],
             cancel: LIFECYCLE_CANCEL,
           }),
         );

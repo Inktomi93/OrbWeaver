@@ -1,7 +1,7 @@
 import type { InvocationChat, PluginHandlerRef, PluginHostRefusalCode, PluginLlmFailureKind, PluginLogLevel } from "@orb/contracts/plugin";
 import type { LogLevel } from "@orb/contracts/settings";
 import type { NodeEnvironment } from "#primitives/node-environment";
-import type { CreateInstanceInputIn } from "./port.ts";
+import type { CreateInstanceInputIn, LocalSnippetInput } from "./port.ts";
 
 export interface PluginBrokerWatchdogArguments {
   readonly directory: string;
@@ -48,7 +48,7 @@ export interface InvokeCommandValue {
 export interface SnippetCommandValue {
   readonly code: string;
   readonly grants: CreateInstanceInputIn["grants"];
-  readonly chat: InvocationChat;
+  readonly chat: LocalSnippetInput["chat"];
 }
 
 /** The value each command operation carries from the parent to its runtime's Worker; a dispose carries none. The
