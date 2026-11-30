@@ -168,9 +168,10 @@ Code comments cite the numbered invariants below as "invariant N":
   `chats.ownerId`. Membership derives "my chats"; host-handoff (`nominateHostHandoff`/
   `acceptHostHandoff`, `packages/server/src/domain/chat/verbs/participants.ts`) moves authority. A non-member gets
   `ChatNotFoundError`, not `FORBIDDEN`, so membership leaks nothing.
-- **Capability:** the kind-keyed third factor, the agent ceiling. Not built (see §4): the axis exists in
-  the type system (`ToolCapability` is `can()`-shaped: `{scope:"chat", action: ChatAction} |
-  {scope:"global", action: GlobalAction}`), but the runtime agent ceiling does not.
+- **Capability:** the kind-keyed third factor. The agent gate is built: `canAgent` in
+  `packages/server/src/domain/admin/guard.ts` decides every agent action over `AGENT_ACTIONS` (§4). The
+  capability factor for a seated agent is not yet built (§4): the axis exists in the type system
+  (`ToolCapability` is `can()`-shaped: `{scope:"chat", action: ChatAction} | {scope:"global", action: GlobalAction}`).
 
 The two built factors route through the one `can()` seam (invariant 6); `ResourceRef` is a discriminated
 union, so a new resource kind breaks the `can()` switch until handled.

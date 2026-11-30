@@ -183,7 +183,7 @@ The trust model. The buddy reads untrusted text, so it is treated as a prompt-in
 1. The buddy's principal is D60's agent principal: a `users` row with `kind` `agent` and `ownerUserId` set to its user, under the `users_agent_shape` check in `packages/db/src/schema/users.ts`. The buddy row references that agent row, and the grant set, including the settings grant, hangs off it.
 2. The agent never signs in, and no session `Principal` is ever built for it. Its actions pass `canAgent` over the closed `AGENT_ACTIONS` union (see Coupled sites). The sessions guard that admits only `users.kind = 'human'` stays. Under the buddy's-user-only rule, no chat surface seats the buddy, so the agent case of `chat_participants_kind_shape` stays unused.
 3. Foundation item 4223, "The buddy is a D60 agent principal built on the existing agent schema", builds this.
-4. The user approves the agent principal's grants at hatch and can change them. The plugin host's existing capability and authority checks apply to it. A plugin it builds can request at most what the user approves on that plugin's own screen.
+4. The user approves the agent principal's grants at hatch and can change them. The `test-run` grant allows a dev run that reads the user's own data under its declared read caps and sends it to the user's own buddy provider, and the grant's consent text says so. The plugin host's existing capability and authority checks apply to it. A plugin it builds can request at most what the user approves on that plugin's own screen.
 5. The buddy never approves. It cannot install, enable, widen grants, create automation rules or change settings. It proposes and the user decides.
 6. The host renders every approval screen from the bundle or the diff, never from the buddy's summary: what the plugin can read, which hosts it can reach, which providers it adds, which automation it creates. The buddy's explanation sits beside that, never in its place.
 7. Credentials never pass through the buddy. A provider plugin declares that it needs a key, and the host shows its own credential form.
@@ -232,7 +232,7 @@ What the plan keeps:
 - The layout: a rail tab with the avatar beside the console log and the workspace, command chips, and an inbox where each proposal carries its evidence.
 - The avatar: the spritesheet and `atlas.json` contract (`codex-pet-v1`, one row per state at the atlas frame timings). Its rows are idle, running-right, running-left, waving, jumping, failed, waiting, running and review. The companion stage maps its states onto these rows, and asleep has no row yet.
 - The consent screen: the approval screen renders with the structure and the app's own copy of the shipped review in `orb-plugin-consent.png`.
-- "Proposes, never approves": a proposal hands off to a surface the app owns, and a rule is born switched off.
+- "Proposes, never approves": a proposal hands off to a surface the app owns, and a rule is born switched off until its user approves it, which switches it on.
 
 Where it diverges from the rulings:
 
