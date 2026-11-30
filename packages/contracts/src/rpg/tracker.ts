@@ -111,8 +111,8 @@ export type RpgTrackerValues = z.infer<typeof rpgTrackerValuesSchema>;
 export const RPG_TRACKER_VALUE_EMPTY: RpgTrackerValue = { value: null, items: null, max: null };
 
 /** THE ceiling resolver — `value.max ?? def.max` — and the ONLY place that fallback is spelled. Every consumer
- *  (the panel bars + band orbs, the reminder gloss, the delta clamp, the write-surface description) reads a
- *  meter's ceiling through here, so "which max wins" is one decision made once. `null` = an uncapped meter. */
+ *  (the panel bars + band orbs, the reminder gloss, the delta line, an empty meter's delta starting value, the
+ *  write-surface description) reads a meter's ceiling through here, so "which max wins" is one decision made once. `null` = an uncapped meter. */
 export function trackerCeiling(def: RpgTrackerDef, value: RpgTrackerValue | undefined): number | null {
   return value?.max ?? def.max;
 }
