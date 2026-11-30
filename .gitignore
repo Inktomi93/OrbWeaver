@@ -125,6 +125,7 @@ scratch/
 # External agent workspaces
 .lsp.json
 .qwen/
+.deja/
 
 # Vendored upstream doc mirrors: every reader now has a real source (npm package or upstream site), and
 # the base-ui mirror's one gate fact folds installed declarations directly
