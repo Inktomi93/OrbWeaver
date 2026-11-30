@@ -10,7 +10,7 @@ import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import type { ReactElement } from "react";
 import { useLayoutEffect, useRef } from "react";
 import type { VariantProps } from "tailwind-variants";
-import { cn, GRADIENT_RING_PIGMENT, mergeRefs, pixelFrameLayer, pixelShapeAttrs, SCROLL_FADE_X_CLASS } from "#lib";
+import { cn, GRADIENT_RING_PIGMENT, mergeRefs, SCROLL_FADE_X_CLASS } from "#lib";
 import { useScrollFadeX } from "#primitives/scroll-area";
 import { TABS_ACCENT_TONE, tabsListBoxVariants, tabsPanelBoxVariants, tabsVariants } from "./variants.ts";
 
@@ -44,9 +44,6 @@ export interface TabsListProps extends BaseTabsListProps {
 export interface TabsTabProps extends Omit<BaseTabsTabProps, "value">, Pick<TabsAxes, "layout" | "quiet"> {
   className?: string;
   value: unknown;
-  /** The tab's dress: the plain strip, or a cozy pixel tab drawn behind its label, its fill the card when active and the
-   *  muted surface at rest, tinted by the theme. @defaultValue "plain" */
-  skin?: "plain" | "pixel";
 }
 
 export type TabsIndicatorProps = Omit<BaseTabsIndicatorProps, "className">;
@@ -97,18 +94,15 @@ export function TabsList({ className, rule, fold, fill, track, fade = true, ref,
 
 // `layout="cell"` is the glyph-over-caption rail cell: the ONE home for a tab whose
 // height must follow its content — a caller cannot get there with `className` (see variants.ts).
-export function TabsTab({ className, layout, quiet, skin = "plain", children, ...rest }: TabsTabProps): ReactElement {
-  const pixel = skin === "pixel";
+export function TabsTab({ className, layout, quiet, children, ...rest }: TabsTabProps): ReactElement {
   return (
     <BaseTabs.Tab
-      className={cn(tabsVariants({ layout, quiet, skin }).tab(), className)}
+      className={cn(tabsVariants({ layout, quiet }).tab(), className)}
       data-slot="tabs-tab"
       data-tone={TABS_ACCENT_TONE}
       data-pigment={GRADIENT_RING_PIGMENT}
-      {...(pixel ? pixelShapeAttrs("tab", "card", true) : {})}
       {...mergeProps<typeof BaseTabs.Tab>({ value: rest.value, onFocus: (event): void => revealHorizontalTab(event.currentTarget) }, rest)}
     >
-      {pixel ? pixelFrameLayer() : null}
       {children}
     </BaseTabs.Tab>
   );

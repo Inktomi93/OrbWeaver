@@ -1,8 +1,8 @@
 // The familiar in the Den's context pane. The band is its corner, drawn as a cozy pixel scene: the pet in its room with the
-// husk of its cocoon, its toy, the food last served and a mood emote on its head; then its name, personality and line (the
-// welcome back, else its newest reaction, never one while the session's model is at work, else its mood's line), its
-// bond, and its care (treat, play, mute), which the pet acts out in the scene above. Only the scene is pixel art; every
-// control wears the app's own skin. The Stats tab holds the session's build state and context, and the familiar's stats.
+// husk of its cocoon, its toy, the food last served and a mood emote on its head; then its name, personality, line (its
+// newest reaction, never one while the session's model is at work, else its mood's line) and bond. The Familiar tab holds
+// its care (treat, play, mute), which the pet acts out in the band's scene, the pet it wears, the away story, its stats
+// and its lines. The scene, the stat and bond meters and the working loader are pixel game pieces; every control wears the app's own skin.
 // All of it is the companion as the server works it out (`buddy.companion`); the room reads no prose. Every picture is
 // decoration beside text that says the same thing, except the pet itself, which is named.
 
@@ -106,7 +106,7 @@ function useHatchArrival(): "from" | "settle" | undefined {
   return settled ? "settle" : "from";
 }
 
-/** The familiar's stats as pixel meters, each on the scale its strongest stat sets. */
+/** The familiar's stats as pixel meters, game pieces like the scene, each on the scale its strongest stat sets. */
 function DenStats({ companion }: { readonly companion: Companion }): ReactElement {
   const statScale = denStatScale(companion.stats);
   return (
@@ -116,7 +116,7 @@ function DenStats({ companion }: { readonly companion: Companion }): ReactElemen
       </Heading>
       <Grid cols="cell" gap="row">
         {BUDDY_STATS.map((stat) => (
-          <Meter key={stat} kind="linear" label={DEN_STAT_LABELS[stat]} showValue={true} value={companion.stats[stat]} max={statScale} />
+          <Meter key={stat} kind="linear" skin="pixel" label={DEN_STAT_LABELS[stat]} showValue={true} value={companion.stats[stat]} max={statScale} />
         ))}
       </Grid>
     </Stack>
@@ -206,6 +206,7 @@ function DenBandScene({ state }: DenBandProps): ReactElement {
       </Stack>
       <Meter
         kind="linear"
+        skin="pixel"
         label={DEN_BOND_LABEL}
         showValue={true}
         value={bond.value}

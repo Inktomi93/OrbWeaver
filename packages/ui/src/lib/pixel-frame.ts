@@ -6,7 +6,7 @@ import type { ReactElement } from "react";
 import { createElement } from "react";
 
 /** The cut shapes. A new one needs its cells cut (`pnpm art:cozy-pixel`) and its slice in styles/primitives.css. */
-const PIXEL_SHAPES = ["panel", "soft", "plate", "bubble", "tab", "bar-frame", "bar-fill"] as const;
+const PIXEL_SHAPES = ["panel", "soft", "plate", "bubble", "bar-frame", "bar-fill"] as const;
 type PixelShape = (typeof PIXEL_SHAPES)[number];
 
 /** Which theme role fills the shape: the card surface, the tone's tint, or the tone itself (a meter's fill). */

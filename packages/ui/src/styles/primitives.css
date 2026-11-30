@@ -986,39 +986,6 @@
   [data-pixel-shape="bubble"] > [data-slot="pixel-frame"] > [data-pixel-cell="br"]::after {
     mask-image: url("../art/cozy-pixel/frames/bubble/br.png");
   }
-  /* The `tab` shape: its slice (left, top, right, bottom) and its center, in art pixels. */
-  [data-pixel-shape="tab"] {
-    --pf-l: 6;
-    --pf-t: 6;
-    --pf-r: 6;
-    --pf-b: 0;
-    --pf-cw: 20;
-    --pf-ch: 12;
-  }
-  [data-pixel-shape="tab"] > [data-slot="pixel-frame"] > [data-pixel-cell="tl"]::before,
-  [data-pixel-shape="tab"] > [data-slot="pixel-frame"] > [data-pixel-cell="tl"]::after {
-    mask-image: url("../art/cozy-pixel/frames/tab/tl.png");
-  }
-  [data-pixel-shape="tab"] > [data-slot="pixel-frame"] > [data-pixel-cell="t"]::before,
-  [data-pixel-shape="tab"] > [data-slot="pixel-frame"] > [data-pixel-cell="t"]::after {
-    mask-image: url("../art/cozy-pixel/frames/tab/t.png");
-  }
-  [data-pixel-shape="tab"] > [data-slot="pixel-frame"] > [data-pixel-cell="tr"]::before,
-  [data-pixel-shape="tab"] > [data-slot="pixel-frame"] > [data-pixel-cell="tr"]::after {
-    mask-image: url("../art/cozy-pixel/frames/tab/tr.png");
-  }
-  [data-pixel-shape="tab"] > [data-slot="pixel-frame"] > [data-pixel-cell="l"]::before,
-  [data-pixel-shape="tab"] > [data-slot="pixel-frame"] > [data-pixel-cell="l"]::after {
-    mask-image: url("../art/cozy-pixel/frames/tab/l.png");
-  }
-  [data-pixel-shape="tab"] > [data-slot="pixel-frame"] > [data-pixel-cell="c"]::before,
-  [data-pixel-shape="tab"] > [data-slot="pixel-frame"] > [data-pixel-cell="c"]::after {
-    mask-image: url("../art/cozy-pixel/frames/tab/c.png");
-  }
-  [data-pixel-shape="tab"] > [data-slot="pixel-frame"] > [data-pixel-cell="r"]::before,
-  [data-pixel-shape="tab"] > [data-slot="pixel-frame"] > [data-pixel-cell="r"]::after {
-    mask-image: url("../art/cozy-pixel/frames/tab/r.png");
-  }
   /* The `bar-frame` shape: its slice (left, top, right, bottom) and its center, in art pixels. */
   [data-pixel-shape="bar-frame"] {
     --pf-l: 4;
@@ -1080,15 +1047,6 @@
   [data-slot="meter-track"] > [data-pixel-shape="bar-fill"][data-pixel-danger] {
     --pixel-ground: var(--color-destructive);
   }
-  /* A pixel tab rests on the muted surface and takes its tone's tint when it holds the current view: the card was too near the
-   * muted surface to tell the two apart. */
-  [data-slot="tabs-tab"][data-pixel-shape="tab"]:not([data-active]) {
-    --pixel-ground: var(--color-muted);
-  }
-  [data-slot="tabs-tab"][data-pixel-shape="tab"][data-active] {
-    --pixel-ground: var(--color-tone-tint);
-  }
-
   /* The round pixel portrait: the box is the frame's 44 art pixels, the picture sits in its 34-pixel ring, and the frame
    * paints over the picture's edge in the theme's card ground and tone ink. */
   [data-slot="avatar-root"][data-pixel-portrait] {

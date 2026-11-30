@@ -81,9 +81,7 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
   return (
     <Stack gap="section" minWidth="shrinks" data-slot="den-hatch">
       <Stack gap="tight">
-        <Heading level={2} face="display">
-          {DEN_HATCH_TITLE}
-        </Heading>
+        <Heading level={2}>{DEN_HATCH_TITLE}</Heading>
         <Text voice="quiet">{DEN_HATCH_DESCRIPTION}</Text>
       </Stack>
 

@@ -12,8 +12,6 @@ import { Row, Section, Stack } from "@orb/ui/layout";
 import { LogViewer } from "@orb/ui/log-viewer";
 import { Meter } from "@orb/ui/meter";
 import { NumberField } from "@orb/ui/number-field";
-import type { SpinnerSkin } from "@orb/ui/spinner";
-import { WebSpinner } from "@orb/ui/spinner";
 import type { TableColumn } from "@orb/ui/table";
 import { Table } from "@orb/ui/table";
 import { Text } from "@orb/ui/text";
@@ -32,7 +30,6 @@ import {
   WORKSHOP_BUDGET_HEADING,
   WORKSHOP_BUDGET_NOTE,
   WORKSHOP_BUDGET_TOKENS_LABEL,
-  WORKSHOP_BUILDING_LINE,
   WORKSHOP_CONTINUE_NAME,
   WORKSHOP_FILE_COLUMN,
   WORKSHOP_FILES_EMPTY,
@@ -45,7 +42,6 @@ import {
   WORKSHOP_LIMIT_USD_NAME,
   WORKSHOP_LOG_EMPTY,
   WORKSHOP_LOG_NAME,
-  WORKSHOP_QUEUED_LINE,
   WORKSHOP_SIZE_COLUMN,
   WORKSHOP_STOP_CONFIRM_DESCRIPTION,
   WORKSHOP_STOP_CONFIRM_LABEL,
@@ -66,6 +62,7 @@ import {
 } from "../lib/buddy-copy.ts";
 import type { BuddyBuildRow, BuildState } from "../lib/den-model.ts";
 import { buildWaitsToContinue, isBuildActive, workshopLines } from "../lib/den-model.ts";
+import { DenWorkingLoader } from "./den-working-loader.tsx";
 
 type Budget = inferOutput<Trpc["buddy"]["budget"]>;
 type WorkspaceBudget = NonNullable<Budget["workspace"]>;
@@ -278,23 +275,6 @@ function TestRunBudgets(): ReactElement {
   );
 }
 
-// A build at work shows the leaf loader, a build waiting for a worker the hourglass; every other state shows none.
-type BuildLoader = { readonly skin: Exclude<SpinnerSkin, "web">; readonly label: string } | null;
-
-const BUILD_LOADER: Readonly<Record<BuildState, BuildLoader>> = {
-  idle: null,
-  queued: { skin: "pixel-hourglass", label: WORKSHOP_QUEUED_LINE },
-  building: { skin: "pixel-leaf", label: WORKSHOP_BUILDING_LINE },
-  proposal: null,
-  finished: null,
-  capped: null,
-  "failed-checks": null,
-  "step-limit": null,
-  "provider-failed": null,
-  failed: null,
-  stopped: null,
-};
-
 export interface WorkshopPanelProps {
   readonly sessionId: BuddyBranchId;
   readonly build: BuddyBuildRow | null;
@@ -367,13 +347,12 @@ export function WorkshopPanel({ sessionId, build, state, approval, reviewing, on
   const trpc = useTRPC();
   const { data: budget } = useSuspenseQuery(trpc.buddy.budget.queryOptions({ sessionId }));
   const buildSpend = budget.build?.spend ?? null;
-  const loader = BUILD_LOADER[state];
   // A waiting change is the one decision the Workshop asks for, so it leads; with none, the empty line closes the view.
   const waiting = approval !== null;
   return (
     <Stack gap="section" data-slot="workshop">
       {waiting ? <WorkshopApproval approval={approval} reviewing={reviewing} onReviewed={onReviewed} /> : null}
-      {loader === null ? null : <WebSpinner skin={loader.skin} label={loader.label} />}
+      <DenWorkingLoader state={state} />
       {budget.workspace === null ? null : <WorkshopBudget sessionId={sessionId} workspace={budget.workspace} state={state} build={build} />}
       {/* The build's own section, so its spend, its controls and the log (or the line saying none has run) sit
             under their heading rather than trailing the limit above. */}

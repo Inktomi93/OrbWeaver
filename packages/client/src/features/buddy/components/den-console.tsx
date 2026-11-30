@@ -42,6 +42,7 @@ import {
 import type { DenEnding } from "../lib/den-model.ts";
 import { denLines, openChoices } from "../lib/den-model.ts";
 import { DenTerminal } from "./den-terminal.tsx";
+import { DenWorkingLoader } from "./den-working-loader.tsx";
 
 const COMMANDS = Object.keys(DEN_COMMANDS) as DenCommand[];
 
@@ -214,9 +215,12 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
           {chipRail}
           {prompt}
           {busy ? (
-            <Text id={busyId} voice="gloss" ink="muted">
-              {DEN_BUSY_NOTE}
-            </Text>
+            <Row gap="row" align="center">
+              <DenWorkingLoader state={state} />
+              <Text id={busyId} voice="gloss" ink="muted">
+                {DEN_BUSY_NOTE}
+              </Text>
+            </Row>
           ) : null}
           {note === null ? null : (
             <Text role="status" voice="gloss">

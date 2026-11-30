@@ -37,13 +37,11 @@ export function DenPetPicker({ creature, onCreature, own, labelledBy, idPrefix, 
     <Tabs value={category} onValueChange={(value): void => setCategory(typeof value === "string" ? value : category)}>
       <TabsList aria-label={HATCH_PET_TABS_NAME} track="strip">
         {PACK.categories.map((id) => (
-          <TabsTab key={id} value={id} skin="pixel">
+          <TabsTab key={id} value={id}>
             {id}
           </TabsTab>
         ))}
-        <TabsTab value={HATCH_OWN_TAB} skin="pixel">
-          {DRAW_PET_OWN_TAB}
-        </TabsTab>
+        <TabsTab value={HATCH_OWN_TAB}>{DRAW_PET_OWN_TAB}</TabsTab>
       </TabsList>
       {PACK.categories.map((id) => (
         <TabsPanel key={id} value={id}>
