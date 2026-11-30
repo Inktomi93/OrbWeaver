@@ -82,7 +82,7 @@ export async function resolve(headers: Headers, deps: ResolveDeps): Promise<Iden
 
 export { createBackchannelLogoutVerifier } from "./backchannel.ts";
 // ── Public surface ───────────────────────────────────────────────────────────────────────────────
-export { authConfigFromEnv, oidcRedirectAllowlist } from "./config.ts";
+export { authConfigFromEnv, oidcRedirectAllowlist, subjectIssuerOf } from "./config.ts";
 export type {
   AllowedHostsReader,
   AuthConfig,

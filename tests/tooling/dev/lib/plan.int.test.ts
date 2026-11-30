@@ -11,7 +11,8 @@ import { killPidGroup } from "@orb/tooling/floor/process/proc";
 import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { RUN_MARKER_ENV, runMarkerOwnerPid, sweepRunMarker } from "@orb/tooling/floor/process/run-marker";
 import { z } from "zod";
-import { devMarkerPreload, serverSpawnPlan } from "../../../../tooling/src/dev/lib/plan.ts";
+import { readWorkspacePackages } from "../../../../tooling/src/dev/index.ts";
+import { devMarkerPreload, serverSpawnPlan, serverWatchRoots } from "../../../../tooling/src/dev/lib/plan.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 
 const CEILING = scaledBudget(20_000);
@@ -87,6 +88,14 @@ setInterval(() => {}, 1000);`,
   );
 }
 
+// `node --watch-path` stats every root before the server starts, so one missing root kills the boot. The SDK is the
+// server's source-less dependency: its declarations and skill set sit at the package top, and the buddy mounts read them.
+test("every root the server watches exists in this checkout, a source-less dependency included", ({ repoRoot }) => {
+  const roots = serverWatchRoots(readWorkspacePackages());
+  expect(roots.filter((root) => !existsSync(root))).toEqual([]);
+  expect(roots).toContain(join(repoRoot, "packages", "plugin-sdk"));
+});
+
 test("the Windows watch plan ignores directory and cache churn but restarts on loaded source edits", { timeout: CEILING }, async ({ scratch }) => {
   const serverDir = join(scratch, "server");
   const entryDir = join(serverDir, "src", "entry");
@@ -102,7 +111,7 @@ test("the Windows watch plan ignores directory and cache churn but restarts on l
   const plan = serverSpawnPlan({
     platform: "win32",
     nodePath: process.execPath,
-    server: { name: "@orb/server", dir: serverDir, workspaceDeps: [] },
+    server: { name: "@orb/server", dir: serverDir, sourceDir: join(serverDir, "src"), workspaceDeps: [] },
     watchRoots: [join(serverDir, "src"), dependencyDir],
     watch: true,
     cwd: scratch,

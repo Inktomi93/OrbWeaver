@@ -366,7 +366,8 @@ export async function fundingConnection<T extends Task>(args: {
 export type BackgroundTask = Exclude<Task, "chat" | "generateImage">;
 export type Execute = (runtime: InferenceRuntime, connection: Resolved) => ReturnType<ProviderExecutor[keyof ProviderExecutor]>;
 
-export const INPUTS = [{ systemPrompt: "Answer briefly.", userPrompt: "A funding control." }];
+const INPUT = { systemPrompt: "Answer briefly.", userPrompt: "A funding control." };
+export const INPUTS = [INPUT];
 export const FORMAT = { name: "funding_answer", schema: projectJsonSchema(z.strictObject({ answer: z.string() })) };
 export const EMBEDDING_PATH = `${new URL(TEST_BASE_URL).pathname.replace(/\/$/u, "")}/embeddings`;
 export const REPOINTED_MODEL = "different-funding-model";
@@ -406,6 +407,16 @@ export const EXECUTE: Record<BackgroundTask, Execute> = {
       connection: { ...connection, task: "structured" },
       inputs: INPUTS,
       responseFormat: FORMAT,
+    }),
+  // A buddy loop step is a chat turn on the buddy role, funded as that role.
+  buddy: (runtime, connection) =>
+    runtime.executor.runChatTurn({
+      signal: new AbortController().signal,
+      api: "chat-completions",
+      connection: { ...connection, task: "buddy" },
+      params: {},
+      systemPrompt: { static: INPUT.systemPrompt, dynamic: "" },
+      history: [{ role: "user", content: [{ type: "text", text: INPUT.userPrompt }] }],
     }),
 };
 

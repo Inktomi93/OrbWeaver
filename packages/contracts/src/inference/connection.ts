@@ -163,6 +163,12 @@ export const CONNECTION_OP_CODES = {
   actorTaskUnrouted: "connection_actor_task_unrouted",
   /** The row cannot serve the task (`connectionTasks` — one connection = one model = one kind). */
   taskUnservable: "connection_task_unservable",
+  /** The buddy role is bound while the instance switch (`EffectiveAppConfig.buddyEnabled`) is off. */
+  buddyDisabled: "connection_buddy_disabled",
+  /** The buddy role is bound while its user has the buddy turned off (D60's agent switch). */
+  buddyOff: "connection_buddy_off",
+  /** The buddy role is bound before its user hatched a buddy (D362: no role binding before the hatch). */
+  buddyNotHatched: "connection_buddy_not_hatched",
   /** The embedder does not make vectors as wide as its connection states; the write that would rebuild the index
    *  on it is undone. The refusal's detail carries {@link EmbedWidthRefusalDetail}. */
   embedWidthUnmakeable: "connection_embed_width_unmakeable",

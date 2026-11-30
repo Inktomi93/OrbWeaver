@@ -4,11 +4,11 @@
 
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { Can } from "@orb/contracts/identity";
-import type { IsToolDrivableByOp, ListDrivableToolNamesOp, PluginToolHandle, ResolveToolsOp } from "@orb/contracts/tool-use";
+import type { AgentToolArea, IsToolDrivableByOp, ListDrivableToolNamesOp, PluginToolHandle, ResolveToolsOp } from "@orb/contracts/tool-use";
 import type { ChatToolDefinition } from "@orb/inference";
 import type { Clock } from "@orb/kit/time";
-import type { PluginToolSpec, ToolCallBatch, ToolDefinition, ToolExecutionContext } from "./params.ts";
-import type { DrivableToolSet, ResolvedToolSet } from "./results.ts";
+import type { AgentToolDefinition, PluginToolSpec, ToolCallBatch, ToolDefinition, ToolExecutionContext } from "./params.ts";
+import type { AgentToolSet, DrivableToolSet, ResolvedToolSet } from "./results.ts";
 
 export interface ToolUseContext {
   readonly can: Can;
@@ -48,5 +48,12 @@ export interface ToolUseService {
    *  `@orb/inference` projects them onto whichever wire the turn rides — an array wire's `tools[]`, or the Agent
    *  SDK's in-process MCP server whose every invocation still funnels back through `executeToolCalls` (via the
    *  caller's execute callback) — so this domain has ONE projection and never learns a backend. */
-  readonly toToolDefinitions: (set: ResolvedToolSet) => readonly ChatToolDefinition[];
+  readonly toToolDefinitions: <E extends ToolExecutionContext>(set: ResolvedToolSet<E>) => readonly ChatToolDefinition[];
+  /** Compose-time only: insert one agent tool into its area's partition (D366). Duplicate name in the area throws. */
+  readonly registerAgentTool: <A, Area extends AgentToolArea>(def: AgentToolDefinition<A, Area>) => void;
+  /** The agent's resolve: names in that area's partition only, so no chat or plugin tool, and no tool of the other
+   *  area, ever resolves here. Unknown name throws. */
+  readonly resolveAgentTools: <Area extends AgentToolArea>(area: Area, names: readonly string[]) => AgentToolSet<Area>;
+  /** Every tool name registered in one area, in registration order: the buddy's chat turn offers its whole area. */
+  readonly listAgentToolNames: (area: AgentToolArea) => readonly string[];
 }

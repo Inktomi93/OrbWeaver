@@ -20,6 +20,7 @@ export {
 export type { BackgroundJob } from "./background-jobs.ts";
 export { BACKGROUND_JOB_LOGS } from "./background-jobs.ts";
 export { setBootReadPending } from "./boot-reads.ts";
+export { BUDDY_FILE_CHANGE_LABEL } from "./buddy-names.ts";
 export { BUG_REPORT_NAME } from "./bug-report-name.ts";
 export type { BugReportServerFacts, PublicBrowserFacts, PublicBugReport } from "./bug-report-public.ts";
 export { buildPublicBugReport, publicBugReportIssueUrl } from "./bug-report-public.ts";

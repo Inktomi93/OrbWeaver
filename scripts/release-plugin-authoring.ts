@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { pnpmInvocation } from "@orb/tooling/floor/host/platform";
 import { spawnNiced } from "@orb/tooling/floor/process/proc";
 import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
+import { packPluginSdk } from "@orb/tooling/plugin-author-skills";
 import { build } from "vite";
 
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -247,8 +248,10 @@ try {
   const toolchain = await stagedToolchain(staging);
   for (const asset of assets) {
     const directory = asset.directory === "packages/plugin-toolchain" ? toolchain : join(REPO_ROOT, asset.directory);
-    await pack(directory, first);
-    await pack(directory, second);
+    // The SDK carries the buddy's skill set (D366); its pack refuses a set that misses a declared name.
+    const packAsset = asset.directory === "packages/plugin-sdk" ? packPluginSdk : pack;
+    await packAsset(directory, first);
+    await packAsset(directory, second);
     const firstBytes = await readFile(join(first, asset.filename));
     const secondBytes = await readFile(join(second, asset.filename));
     if (!firstBytes.equals(secondBytes)) {

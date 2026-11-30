@@ -27,6 +27,11 @@ const ROW_COPY: {
     p.pendingCount === 1
       ? "One plugin is installed but not allowed to do anything yet"
       : `${p.pendingCount} plugins are installed but not allowed to do anything yet`,
+  // The buddy rows name where the result is, the session page their action opens, and never ask for a refresh.
+  "buddy-proposal-waiting": () => "Your buddy built a plugin change for you to review",
+  "buddy-build-landed": () => "Your buddy finished a build",
+  "buddy-build-failed": () => "A buddy build stopped with an error",
+  "buddy-cap-reached": () => "A buddy build reached its cap and is waiting for you",
 };
 
 export function rowCopy(payload: NotificationEvent): string {

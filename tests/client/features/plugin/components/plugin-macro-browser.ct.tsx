@@ -4,7 +4,7 @@
 // that card, through the production mutation, takes its macros out of the browser without a reload.
 
 import { spawn } from "node:child_process";
-import { holdServed, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { holdServed, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness, installMacroGuest } from "@orb/testkit/node/composed";
 import { enablePluginLabel, pluginCardLabel } from "#client/features/plugin/lib/plugin-copy.ts";
@@ -14,7 +14,7 @@ const STORY = "tests/client/features/plugin/components/_plugin-macro-browser-sto
 const PLUGIN_NAME = "Omen Deck";
 const LEDGER_NAME = "Ledger";
 const PROCEDURES = [
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "settings.getUserSettings",
   "plugin.list",
   "plugin.listSurfaces",

@@ -18,6 +18,7 @@ import { createLinkExternalId } from "./verbs/link-external-id.ts";
 import { createList } from "./verbs/list.ts";
 import { createLoadUserById } from "./verbs/load-user-by-id.ts";
 import { createLocalUser } from "./verbs/local-user.ts";
+import { createLoginIdentity } from "./verbs/login-identity.ts";
 import { createOwnerPassword } from "./verbs/owner-password.ts";
 import { createPendingSignup } from "./verbs/pending-signup.ts";
 import { createProvisionAgentPrincipal } from "./verbs/provision-agent-principal.ts";
@@ -52,6 +53,7 @@ export function createSessionsService(deps: SessionsServiceDeps): SessionsServic
     ...createLoadUserById(ctx),
     ...createResolveHandle(ctx),
     ...createProvisionAgentPrincipal(ctx),
+    ...createLoginIdentity(ctx),
     ...createAuthenticate(ctx),
     ...createLinkExternalId(ctx),
     ...createOwnerPassword(ctx),
