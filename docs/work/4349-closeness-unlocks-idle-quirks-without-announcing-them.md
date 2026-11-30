@@ -12,7 +12,7 @@ plan: buddy
 
 ## What
 
-Each bond tier adds idle animations and lines from a `Record` over the tiers, never announced and with no progress bars.
+Each bond tier adds idle animations and lines from a `Record` over the tiers, never announced and with no progress bars. The quirk set uses the pack's unused rows: the pet wanders the Den floor left and right with Walk and Run, turns, and sits facing a side. That needs a pose to carry a direction instead of always reading the down row, and lets proud and cheering stop sharing one Happy animation. Attack and Death stay off, and a sheet without a row falls back the way `sleeping` does on a made-your-own sheet.
 
 ## Why
 
