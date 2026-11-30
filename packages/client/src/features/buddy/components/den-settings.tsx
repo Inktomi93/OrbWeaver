@@ -8,8 +8,8 @@ import { Section, Stack } from "@orb/ui/layout";
 import { Heading, Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { QueryBoundary } from "#components";
-import { QueryErrorState, SkeletonRows } from "#data";
-import { BUDDY_OFF_DESCRIPTION, BUDDY_OFF_TITLE, BUDDY_SETTINGS_ERROR_LABEL, GRANTS_HEADING } from "../lib/buddy-copy.ts";
+import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
+import { BUDDY_OFF_DESCRIPTION, BUDDY_OFF_TITLE, BUDDY_SETTINGS_ERROR_LABEL, GRANTS_HEADING, PERSONALITY_HEADING } from "../lib/buddy-copy.ts";
 import { DenContextSize } from "./den-context-size.tsx";
 import { DenGrants } from "./den-grants.tsx";
 import { DenMemories } from "./den-memories.tsx";
@@ -27,11 +27,26 @@ function Guarded({ children, rows = 2 }: { readonly children: ReactElement; read
   );
 }
 
+// The line the buddy speaks by, as the server holds it: its own soul's, or its temperament's canned one. Read-only; the
+// buddy's user is the only one who sees it.
+function BuddyPersonality(): ReactElement {
+  const trpc = useTRPC();
+  const { data: companion } = useSuspenseQuery(trpc.buddy.companion.queryOptions());
+  return (
+    <Section level={2} kicker={PERSONALITY_HEADING} data-slot="den-settings-personality">
+      <Text cap="prose">{companion.personality}</Text>
+    </Section>
+  );
+}
+
 export function DenSettings(): ReactElement {
   return (
     <Stack gap="section" data-slot="den-settings">
       <Card frame="panel">
         <Stack gap="section">
+          <Guarded rows={1}>
+            <BuddyPersonality />
+          </Guarded>
           <Guarded rows={1}>
             <BuddyPower />
           </Guarded>

@@ -1,6 +1,6 @@
-// `buddy.grants` reads the actions the caller approved for their own buddy (D60), through the composed root and the tRPC
+// `familiar.grants` reads the actions the caller approved for their own familiar (D60), through the composed root and the tRPC
 // door. A hatch seeds none, `setGrants` replaces the whole set, and the read answers in the tuple's order. Each user
-// reads their own buddy's set; before the hatch and while the instance switch is off the read refuses by name.
+// reads their own familiar's set; before the hatch and while the instance switch is off the read refuses by name.
 // @subject packages/server/src/domain/buddy/verbs/set-grants.ts
 
 import { expect, test } from "@orb/testkit/node";
@@ -8,7 +8,7 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { buddyModel } from "../buddy-model.ts";
 
-test("grants reads back what the caller approved, and each user reads only their own buddy's set", async () => {
+test("grants reads back what the caller approved, and each user reads only their own familiar's set", async () => {
   await using root = await createServerHarness();
   const mine = await root.internalCallerFor((await root.actor()).id);
   const theirs = await root.internalCallerFor((await root.actor()).id);

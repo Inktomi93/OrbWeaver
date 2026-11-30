@@ -1,8 +1,8 @@
-// The Den's settings view (D60, D362, D366) through the composed section door over a real root, with the buddy's model scripted
+// The Den's settings view (D60, D362, D366) through the composed section door over a real root, with the familiar's model scripted
 // at the HTTP edge. Each control is proven against the server fact it moves, read back through the user's own caller: the
-// memory list (a waiting fact reads apart from a kept one; Keep keeps it, Forget deletes it), the memory switch, the buddy's
+// memory list (a waiting fact reads apart from a kept one; Keep keeps it, Forget deletes it), the memory switch, the familiar's
 // own switch and the off state it leaves, the context size and its clamp, the grants editor, the hatch form's grants, and the
-// deletes of a session and of the buddy, each behind a confirm that Cancel leaves undone.
+// deletes of a session and of the familiar, each behind a confirm that Cancel leaves undone.
 // @subject packages/client/src/features/buddy/surfaces/den-surface.tsx
 
 import { spawn } from "node:child_process";
@@ -136,7 +136,7 @@ type Scripted = CorpusProviderCompletion | Payload;
 const reply = (text: string): CorpusProviderCompletion => ({ text, toolCalls: [], usage: USAGE });
 const facts = (list: readonly { readonly kind: BuddyMemoryKind; readonly text: string }[]): Payload => ({ payload: JSON.stringify({ facts: list }) });
 
-/** A root with the buddy switched on, its model scripted at the HTTP edge by `take`. */
+/** A root with the familiar switched on, its model scripted at the HTTP edge by `take`. */
 async function buddyHarness(take: () => Scripted): Promise<Harness> {
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
@@ -186,7 +186,7 @@ async function toolModel(caller: Caller): Promise<{ readonly id: UserConnectionI
   return { id: connection.id, summary: connectionSummary(connection) };
 }
 
-/** One user of the root; `hatched` also hatches the buddy and grants its build actions. */
+/** One user of the root; `hatched` also hatches the familiar and grants its build actions. */
 async function buddyUser(root: Harness, hatched: boolean): Promise<Caller> {
   const user = await root.actor();
   const caller = await root.internalCallerFor(user.id);
@@ -204,8 +204,8 @@ async function runBuild(root: Harness, workloadId: Parameters<NonNullable<Harnes
   await root.runAdmittedWorkload(workloadId, AbortSignal.timeout(WORKLOAD_DEADLINE_MS));
 }
 
-/** Two finished builds and an idle wait, so the buddy draws `PREFERENCE` and `PROJECT` from the session: the production path
- *  that writes a waiting fact. The wait is a day, well past the buddy's idle gate and well inside the window a fact lives. */
+/** Two finished builds and an idle wait, so the familiar draws `PREFERENCE` and `PROJECT` from the session: the production path
+ *  that writes a waiting fact. The wait is a day, well past the familiar's idle gate and well inside the window a fact lives. */
 async function drawFacts(root: Harness, caller: Caller): Promise<void> {
   await caller.buddy.setMemoryOn({ on: true });
   const session = await caller.buddy.startSession({ name: SESSION });
@@ -280,7 +280,7 @@ test("with nothing remembered the list is a taught empty state, not a blank", as
   await expect(page.getByRole("switch", { name: MEMORY_ON_LABEL, exact: true })).toBeVisible();
 });
 
-test("the memory switch turns the buddy's memory on and off", async ({ mount, page }) => {
+test("the memory switch turns the familiar's memory on and off", async ({ mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-memory-switch", []);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, true);
@@ -300,7 +300,7 @@ test("the memory switch turns the buddy's memory on and off", async ({ mount, pa
   expect((await caller.buddy.companion()).memoryOn).toBe(before);
 });
 
-test("the buddy's switch turns it off, leaves the off state, and turns it back on", async ({ mount, page }) => {
+test("the familiar's switch turns it off, leaves the off state, and turns it back on", async ({ mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-on-off", []);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, true);
@@ -312,7 +312,7 @@ test("the buddy's switch turns it off, leaves the off state, and turns it back o
   const power = page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true });
   await expect(power).toBeChecked();
   await power.click();
-  // Turned off, every buddy door but its switch refuses, so the Den offers that switch and the delete, and no session.
+  // Turned off, every familiar door but its switch refuses, so the Den offers that switch and the delete, and no session.
   await expect(page.getByRole("heading", { name: BUDDY_OFF_TITLE, exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: DEN_SESSION_FIELD_NAME, exact: true })).toHaveCount(0);
   expect(await caller.buddy.status()).toMatchObject({ hatched: true, on: false });
@@ -417,7 +417,7 @@ test("a session's delete asks first, Cancel leaves it, and Delete removes that s
   expect((await caller.buddy.listSessions()).map((session) => session.name)).toStrictEqual([OTHER_SESSION]);
 });
 
-test("deleting the buddy asks first and says what goes, and the Den becomes the hatch offer", async ({ mount, page }) => {
+test("deleting the familiar asks first and says what goes, and the Den becomes the hatch offer", async ({ mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-delete-buddy", []);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, true);
@@ -442,7 +442,43 @@ test("deleting the buddy asks first and says what goes, and the Den becomes the 
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
 });
 
-test("a Den with no session still reaches the buddy's settings", async ({ mount, page }) => {
+const PLATE = '[data-slot="den-personality"]';
+const SETTINGS_PERSONALITY = '[data-slot="den-settings-personality"]';
+
+test("a canned soul's personality shows on the name plate and in settings", async ({ mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-personality-canned", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await caller.buddy.startSession({ name: SESSION });
+  const { personality } = await caller.buddy.companion();
+  expect(personality).not.toBe("");
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  await expect(page.locator(PLATE)).toHaveText(personality);
+  await settingsTab(page).click();
+  await expect(page.locator(SETTINGS_PERSONALITY)).toContainText(personality);
+});
+
+test("a soul the familiar's model wrote at the hatch shows on the name plate and in settings", async ({ mount, page }) => {
+  const written = "Quiet and kind. It hums when it works.";
+  using replies = finiteReplies<Scripted>("settings-personality-soul", [{ payload: JSON.stringify({ name: "Moss", personality: written }) }]);
+  await using root = await buddyHarness(() => replies.take());
+  const { caller, model } = await unhatchedUser(root);
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await page.getByRole("option", { name: model }).click();
+  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  await page.getByRole("button", { name: DEN_NEW_SESSION_ACTION, exact: true }).first().click();
+
+  await expect(page.locator(PLATE)).toHaveText(written);
+  await settingsTab(page).click();
+  await expect(page.locator(SETTINGS_PERSONALITY)).toContainText(written);
+  expect((await caller.buddy.companion()).personality).toBe(written);
+});
+
+test("a Den with no session still reaches the familiar's settings", async ({ mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-no-session", []);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, true);
@@ -455,13 +491,13 @@ test("a Den with no session still reaches the buddy's settings", async ({ mount,
   await expect(page.getByRole("button", { name: BUDDY_DELETE_ACTION, exact: true })).toBeVisible();
 });
 
-/** A user with a tool-calling model and no buddy yet, the Den served for them: the hatch form's starting point. */
+/** A user with a tool-calling model and no familiar yet, the Den served for them: the hatch form's starting point. */
 async function unhatchedUser(root: Harness): Promise<{ readonly caller: Caller; readonly model: string }> {
   const caller = await buddyUser(root, false);
   return { caller, model: (await toolModel(caller)).summary };
 }
 
-test("the hatch form's grants start on the build set, and what the user ticks is what the buddy hatches with", async ({ mount, page }) => {
+test("the hatch form's grants start on the build set, and what the user ticks is what the familiar hatches with", async ({ mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-hatch-grants", []);
   await using root = await buddyHarness(() => replies.take());
   const { caller, model } = await unhatchedUser(root);
@@ -469,7 +505,7 @@ test("the hatch form's grants start on the build set, and what the user ticks is
   await mount<typeof DenStory>(STORY, { width: WIDTH });
   const box = (action: AgentAction): ReturnType<Page["getByRole"]> => page.getByRole("checkbox", { name: BUDDY_GRANT_WORDS[action].label, exact: true });
 
-  // The starting ticks are the actions a buddy needs to build; consent-bearing ones start unticked.
+  // The starting ticks are the actions a familiar needs to build; consent-bearing ones start unticked.
   await expect(box("workspace-write")).toBeChecked();
   await expect(box("build")).toBeChecked();
   await expect(box("propose")).toBeChecked();
@@ -504,7 +540,7 @@ test("a grants save that fails after the hatch is said in the form, which keeps 
   await page.getByRole("option", { name: model }).click();
   await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
 
-  // The buddy exists, its grants do not: the form says so and still holds the ticks, instead of dropping to the Den.
+  // The familiar exists, its grants do not: the form says so and still holds the ticks, instead of dropping to the Den.
   await expect(page.getByRole("alert").filter({ hasText: HATCH_GRANTS_FAILED })).toBeVisible();
   expect(await caller.buddy.status()).toMatchObject({ hatched: true });
   expect(await caller.buddy.grants()).toStrictEqual([]);

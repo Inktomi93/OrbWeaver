@@ -123,6 +123,9 @@ export function DenPerch({ sessionId, state, greeting }: DenPerchProps): ReactEl
                 {name}
               </Heading>
             </Card>
+            <Text voice="gloss" ink="muted" data-slot="den-personality">
+              {companion.personality}
+            </Text>
             <Text>{line}</Text>
           </Stack>
         </Row>
