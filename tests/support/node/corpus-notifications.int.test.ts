@@ -22,7 +22,7 @@ import { expect, test } from "./fixtures.ts";
 import { createServerHarness } from "./server.ts";
 import { requireShowcaseBundle } from "./showcase-bundle.ts";
 
-// Real plugin guest processes, a physical SSE replay and four buddy builds, one of which runs the compiler three times: measured 17 s on a loaded 24-core box.
+// Real plugin guest processes, a physical SSE replay and five buddy builds, one of which runs the compiler three times: measured 17 s on a loaded 24-core box.
 const CORPUS_BASE_MS = 40_000;
 
 test("native notification corpus retains real recipient lifecycle and bounded physical replay, live correction and withdrawal", {
@@ -150,7 +150,7 @@ test("native notification corpus retains real recipient lifecycle and bounded ph
     },
   });
   expect(result.rows.filter((row) => row.type === "deferred-turn-dropped")).toHaveLength(1);
-  const [buildSession, proposalSession] = result.buddy.sessions;
+  const [buildSession, proposalSession, askSession] = result.buddy.sessions;
   const recipientUserId = result.reader.userId;
   expect(result.buddy.landed).toMatchObject({ actionable: false, payload: { type: "buddy-build-landed", recipientUserId, sessionId: buildSession.id } });
   expect(result.buddy.failed).toMatchObject({ actionable: false, payload: { type: "buddy-build-failed", recipientUserId, sessionId: buildSession.id } });
@@ -159,6 +159,7 @@ test("native notification corpus retains real recipient lifecycle and bounded ph
     actionable: false,
     payload: { type: "buddy-proposal-waiting", recipientUserId, sessionId: proposalSession.id },
   });
+  expect(result.buddy.needsInput).toMatchObject({ actionable: false, payload: { type: "buddy-needs-input", recipientUserId, sessionId: askSession.id } });
   // The buddy builds advance the clock before the dismissal, which stamps the clock's reading then.
   expect(root.clock.now()).toBeGreaterThan(root.clock.frozenAt);
   expect(result.dismissed).toMatchObject({ actionable: false, dismissedAt: root.clock.now() });

@@ -21,6 +21,7 @@ import type { CorpusNotificationInbox } from "../iso/corpus.ts";
 import { corpusReadInput } from "../iso/corpus.ts";
 import { captureCorpusCookieIdentity, seedCorpusAccount } from "./corpus-auth.ts";
 import {
+  CORPUS_BUDDY_ASK_CUE,
   CORPUS_BUDDY_CAPPED_CUE,
   CORPUS_BUDDY_FAILED_CUE,
   CORPUS_BUDDY_LANDED_CUE,
@@ -45,11 +46,13 @@ const NOTICE_TOOL_NAME = "witness";
 const BUDDY_BUILD_DEADLINE_MS = 30_000;
 const BUDDY_BUILD_SESSION = "Corpus ledger build";
 const BUDDY_PROPOSAL_SESSION = "Corpus ledger note";
+const BUDDY_ASK_SESSION = "Corpus ledger question";
 const BUDDY_ACTIONS = ["workspace-write", "build", "test-run"] as const satisfies readonly AgentAction[];
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 type Principal = Awaited<ReturnType<ServerTestHarness["principalFor"]>>;
 type Page = Awaited<ReturnType<Caller["notifications"]["list"]>>;
 type Invite = Awaited<ReturnType<typeof seedChatInvite>>;
+type BuddySession = Awaited<ReturnType<Caller["buddy"]["startSession"]>>;
 interface NotificationStream extends AsyncDisposable {
   readonly socketId: ReturnType<typeof streamConnectInputSchema.parse>["socketId"];
   readonly bytes: () => string;
@@ -128,11 +131,12 @@ interface DroppedCapture {
   readonly notice: InboxView;
 }
 interface BuddyCapture {
-  readonly sessions: readonly [Awaited<ReturnType<Caller["buddy"]["startSession"]>>, Awaited<ReturnType<Caller["buddy"]["startSession"]>>];
+  readonly sessions: readonly [BuddySession, BuddySession, BuddySession];
   readonly landed: InboxView;
   readonly failed: InboxView;
   readonly capped: InboxView;
   readonly proposal: InboxView;
+  readonly needsInput: InboxView;
 }
 interface CorpusNotifications extends Omit<NotificationActors, "caller" | "foreignCaller"> {
   readonly publication: CorpusNotificationInbox;
@@ -599,6 +603,8 @@ async function buddyFor(root: ServerTestHarness, actors: NotificationActors, str
   const build = await caller.buddy.startSession({ name: BUDDY_BUILD_SESSION });
   await root.settleBackground();
   const proposing = await caller.buddy.startSession({ name: BUDDY_PROPOSAL_SESSION });
+  await root.settleBackground();
+  const asking = await caller.buddy.startSession({ name: BUDDY_ASK_SESSION });
   const send = async (sessionId: typeof build.id, text: string): Promise<void> => {
     // The sweep a connection write admits settles first: a build runs on another lane.
     await settleActiveWorkloads(root);
@@ -623,7 +629,9 @@ async function buddyFor(root: ServerTestHarness, actors: NotificationActors, str
   await send(build.id, CORPUS_BUDDY_CAPPED_CUE);
   const capped = await notice("buddy-cap-reached");
   await send(proposing.id, CORPUS_BUDDY_PROPOSAL_CUE);
-  return { sessions: [build, proposing], landed, failed, capped, proposal: await notice("buddy-proposal-waiting") };
+  const proposal = await notice("buddy-proposal-waiting");
+  await send(asking.id, CORPUS_BUDDY_ASK_CUE);
+  return { sessions: [build, proposing, asking], landed, failed, capped, proposal, needsInput: await notice("buddy-needs-input") };
 }
 
 /** Produce only the selected real notification variants and retain private native lifecycle observations. */

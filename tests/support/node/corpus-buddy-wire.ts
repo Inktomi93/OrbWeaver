@@ -3,7 +3,7 @@
 // in the order below.
 import { modelIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
-import { BUDDY_FAILED_CHECKS_MAX, BUDDY_TOOL_NAMES } from "../../../packages/server/src/domain/buddy/contract/loop.ts";
+import { BUDDY_ASK_TOOL, BUDDY_FAILED_CHECKS_MAX, BUDDY_TOOL_NAMES } from "../../../packages/server/src/domain/buddy/contract/loop.ts";
 import type { CorpusProviderCompletion } from "./corpus-provider.ts";
 import type { CorpusWireSpend } from "./corpus-wire-spend.ts";
 import { refuseUnspentSteps } from "./corpus-wire-spend.ts";
@@ -13,6 +13,7 @@ export const CORPUS_BUDDY_LANDED_CUE = "Say hello to the orbital ledger.";
 export const CORPUS_BUDDY_FAILED_CUE = "Count the ledger's witnesses.";
 export const CORPUS_BUDDY_CAPPED_CUE = "Echo the ledger's name.";
 export const CORPUS_BUDDY_PROPOSAL_CUE = "Make me a ledger note.";
+export const CORPUS_BUDDY_ASK_CUE = "Keep a note on the right ledger.";
 
 const [BASH_TOOL, WRITE_TOOL] = BUDDY_TOOL_NAMES;
 const USAGE = { promptTokens: 100, completionTokens: 10 } as const;
@@ -25,6 +26,7 @@ const step = (calls: readonly { readonly name: string; readonly args: Record<str
 const bash = (script: string): CorpusProviderCompletion => step([{ name: BASH_TOOL, args: { script } }]);
 const writeFile = (path: string, content: string): CorpusProviderCompletion => step([{ name: WRITE_TOOL, args: { path, content } }]);
 const reply = (text: string): CorpusProviderCompletion => step([], text);
+const ask = (question: string): CorpusProviderCompletion => step([{ name: BUDDY_ASK_TOOL, args: { question } }]);
 
 // A plugin that asks for nothing, so approving it needs no consent beyond the plugin itself.
 const LEDGER_NOTE_MANIFEST = JSON.stringify(
@@ -64,6 +66,7 @@ const BUILDS: readonly BuildScript[] = [
       reply("I made a small ledger note. It asks for nothing."),
     ],
   },
+  { cue: CORPUS_BUDDY_ASK_CUE, replies: [ask("Which ledger should the note keep?")] },
 ];
 const STEPS = BUILDS.flatMap(({ cue, replies }) => replies.map((completion) => ({ cue, completion })));
 
