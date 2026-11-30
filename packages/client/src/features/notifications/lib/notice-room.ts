@@ -13,6 +13,10 @@ const NOTICE_ROOM: { readonly [K in NotificationType]: (payload: Extract<Notific
   "automation-notice": (payload) => payload.chatId,
   "plugin-disabled": () => null,
   "plugins-awaiting-consent": () => null,
+  "buddy-proposal-waiting": () => null,
+  "buddy-build-landed": () => null,
+  "buddy-build-failed": () => null,
+  "buddy-cap-reached": () => null,
 };
 
 export function noticeRoomOf(payload: NotificationEvent): ChatId | null {

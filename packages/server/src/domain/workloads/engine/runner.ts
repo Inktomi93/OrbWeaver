@@ -22,7 +22,7 @@ import type {
 import { WORKLOAD_RESULT_INVALID, WORKLOAD_RESULT_INVALID_REASON, workloadResultSchemaOf } from "@orb/contracts/workloads";
 import { toError } from "@orb/kit/error-message";
 import { DomainOperationError } from "@orb/kit/errors";
-import type { UserId } from "@orb/kit/ids";
+import type { UserId, WorkloadId } from "@orb/kit/ids";
 import { getLog, withRequestSpan } from "#foundation/observability";
 import type { WorkloadContribution } from "../contract/contribution.ts";
 import type { WorkloadRunnerDeps } from "../contract/service.ts";
@@ -54,11 +54,11 @@ function dispatchAndRun(
 
 /** Build the per-dispatch run context — identity ONLY. Anything else a job needs is a dep of its
  *  owning domain's contribution factory, closed over at compose (never a shared per-dispatch bundle). */
-function buildRunContext(row: WorkloadClaim): WorkloadRunContext {
+function buildRunContext(workloadId: WorkloadId, row: WorkloadClaim): WorkloadRunContext {
   const userId: UserId = row.ownerId ?? SYSTEM_OWNER_ID;
   return row.ownerId === null
-    ? { userId, funderUserId: row.funderUserId, ownerId: null, everyOwnerRun: Object.freeze({}) as EveryOwnerRun }
-    : { userId, funderUserId: row.funderUserId, ownerId: row.ownerId, everyOwnerRun: null };
+    ? { workloadId, userId, funderUserId: row.funderUserId, ownerId: null, everyOwnerRun: Object.freeze({}) as EveryOwnerRun }
+    : { workloadId, userId, funderUserId: row.funderUserId, ownerId: row.ownerId, everyOwnerRun: null };
 }
 
 /**
@@ -283,7 +283,7 @@ export async function runWorkload(deps: WorkloadRunnerDeps, row: WorkloadRunnabl
   }
   deps.emitEvent({ type: "started", workloadId: row.id, at: deps.now() });
 
-  const ctx = buildRunContext(claim);
+  const ctx = buildRunContext(row.id, claim);
 
   // NOT `AbortSignal.any([signal, …])` (Node-26 program §4.12, deliberate KEEP): `signal` is the WORKER's
   // long-lived shutdown signal and this function runs once per dispatched ROW, so the link's lifetime is the

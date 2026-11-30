@@ -41,6 +41,23 @@ export function authConfigFromEnv(record: Env): AuthConfig {
   };
 }
 
+type SubjectIssuerEnv = Pick<Env, "OIDC_ISSUER" | "FORWARD_AUTH_VERIFY_JWT" | "FORWARD_AUTH_JWKS" | "FORWARD_AUTH_JWT_ISSUER">;
+
+// SECURITY: `users.external_id` stores a bare subject with no issuer, so the issuer of a stored subject is the one this
+// box's sign-in verifies. Only a verified token names an issuer: the unsigned forward-header path is the proxy's word
+// and names none, and a box with the signed path closed (no key source) verifies nothing.
+const SUBJECT_ISSUER: Record<AuthConfig["mode"], (record: SubjectIssuerEnv) => string | null> = {
+  "single-user": () => null,
+  local: () => null,
+  oidc: (record) => record.OIDC_ISSUER ?? null,
+  "forward-header": (record) => (record.FORWARD_AUTH_VERIFY_JWT && record.FORWARD_AUTH_JWKS !== undefined ? (record.FORWARD_AUTH_JWT_ISSUER ?? null) : null),
+};
+
+/** The one identity provider whose subjects this box's sign-in mode stores, or `null` when it verifies none. */
+export function subjectIssuerOf(mode: AuthConfig["mode"], record: SubjectIssuerEnv): string | null {
+  return SUBJECT_ISSUER[mode](record);
+}
+
 /** The configured callback URLs, shared by owner-claim publication and OIDC route construction. */
 export function oidcRedirectAllowlist(raw: string | undefined): readonly string[] {
   return parseCsv(raw);

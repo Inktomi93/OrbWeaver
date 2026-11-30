@@ -196,6 +196,29 @@ export const CHAT_BEHAVIOR_CATALOG = {
         "How far back world-info keywords are matched, and how many tokens of matched entries one turn may carry. A token budget of 0 means no limit. In a shared room, the host's values apply.",
       affects: ["how much lore the model receives in the chats you host"],
     },
+    settings: {
+      ["scan-depth"]: {
+        label: "Scan depth",
+        key: "scanDepth",
+        keywords: ["scan", "depth", "recent messages", "keywords"],
+        teach: {
+          summary: "How many recent messages world-info keywords are matched against. Higher catches older mentions; lower keeps the scan tight.",
+          affects: ["which world-info entries match in the chats you host"],
+          related: [{ group: "chat-behavior", sub: "world-info", setting: "token-budget" }],
+        },
+      },
+      ["token-budget"]: {
+        label: "Token budget",
+        key: "tokenBudget",
+        keywords: ["budget", "tokens", "limit", "entries"],
+        teach: {
+          summary:
+            "The most tokens of matched world-info entries injected into a turn. Lower-priority entries are dropped first; entries set to Always include are never dropped. 0 means no limit.",
+          affects: ["how much lore the model receives in the chats you host"],
+          related: [{ group: "chat-behavior", sub: "world-info", setting: "scan-depth" }],
+        },
+      },
+    },
   },
   ["databank"]: {
     label: "Document retrieval",

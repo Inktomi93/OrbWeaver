@@ -9,7 +9,7 @@ import type { AuthConfig } from "@orb/contracts/auth-config";
 import type { NotificationDelivery, NotificationType } from "@orb/contracts/notifications";
 import { NOTIFICATION_DELIVERY_DEFAULTS, NOTIFICATION_TYPES } from "@orb/contracts/notifications";
 import type { TrpcRoutes } from "@orb/testkit/ct";
-import { routeAuthConfig, routeTrpc, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { routeAuthConfig, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
@@ -20,12 +20,12 @@ import type { NotificationDeliveryBusStory, NotificationDeliveryStory } from "./
 
 const STORY = "tests/client/features/notifications/_ct-stories/NotificationDeliveryStory";
 const BUS_STORY = "tests/client/features/notifications/_ct-stories/NotificationDeliveryBusStory";
-const PROCEDURES = ["sessions.me", "settings.getUserSettings", "settings.updateUserSettingsSection"] as const;
+const PROCEDURES = [...SETTINGS_VIEWER_PROCEDURES, "settings.getUserSettings", "settings.updateUserSettingsSection"] as const;
 const STREAM_ROUTES: TrpcRoutes<"stream.attach" | "stream.detach"> = {
   "stream.attach": ({ ref }) => (ref.channel === "user" ? null : trpcError({ code: "NOT_FOUND" })),
   "stream.detach": ({ ref }) => (ref.channel === "user" ? null : trpcError({ code: "NOT_FOUND" })),
 };
-const SHARED_CHAT_KINDS = DELIVERY_GROUPS.filter((group) => group.multiHuman).flatMap((group) => group.kinds);
+const SHARED_CHAT_KINDS = DELIVERY_GROUPS.filter((group) => group.gate === "multi-human").flatMap((group) => group.kinds);
 const OTHER_KINDS = NOTIFICATION_TYPES.filter((type) => !SHARED_CHAT_KINDS.includes(type));
 
 type Root = Awaited<ReturnType<typeof createCorpusHarness>>;
@@ -34,6 +34,10 @@ type Caller = Awaited<ReturnType<Root["internalCallerFor"]>>;
 let root: Root;
 test.beforeAll(async () => {
   root = await createCorpusHarness();
+  // The buddy's rows show only to a viewer who hatched one (D362), so the owner hatches and every kind has its row.
+  const owner = await root.internalCallerFor(root.ownerId);
+  await owner.settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  await owner.buddy.hatch();
 });
 
 test.afterAll(async () => {
