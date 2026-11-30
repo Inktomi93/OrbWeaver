@@ -1,6 +1,7 @@
 // The one home for the buddy's backup files (D362). A buddy travels as independent parts, each importable on its own
-// and in any order, because an uploaded folder splits into batches: one `agent` part (its grants and settings, which
-// live in the main database) and one `session` part per session (everything the buddy database holds for it).
+// and in any order, because an uploaded folder splits into batches: one `agent` part (its settings, which live in the
+// main database) and one `session` part per session (everything the buddy database holds for it). No part carries the
+// buddy's grants: the user approves those on this box, as at hatch, never through a file (D362).
 //
 // Every part names the account that made it, by its id and its login identity (`ownerUserId`, `ownerIdentity`), and
 // the buddy principal it was made under (`agentUserId`). A restore reads the first two to refuse another account's
@@ -14,7 +15,7 @@
 
 import type { BuddyBuildOutcome } from "@orb/contracts/buddy";
 import { BUDDY_BUILD_OUTCOMES } from "@orb/contracts/buddy";
-import { AGENT_ACTIONS, userIdSchema } from "@orb/contracts/identity";
+import { userIdSchema } from "@orb/contracts/identity";
 import { BUDDY_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { LoginIdentity } from "@orb/contracts/session";
 import { loginIdentitySchema } from "@orb/contracts/session";
@@ -82,8 +83,6 @@ const logSchema = z.strictObject({
 
 const entrySchema = z.strictObject({ seq: z.int().positive(), body: jsonValueSchema, createdAt: stamp });
 
-const grantSchema = z.strictObject({ action: z.enum(AGENT_ACTIONS), grantedAt: stamp });
-
 const envelopeShape = { schemaKind: z.literal(BUDDY_SCHEMA_KIND), schemaVersion: z.int().positive() };
 const headerShape = { ownerUserId: userIdSchema, ownerIdentity: loginIdentitySchema.optional(), agentUserId: userIdSchema };
 
@@ -91,7 +90,6 @@ const agentPartSchema = z.strictObject({
   ...envelopeShape,
   ...headerShape,
   part: z.literal("agent"),
-  grants: z.array(grantSchema),
   /** The context size the user set, or null for the default. */
   contextTokens: z.strictObject({ value: z.int().positive(), updatedAt: stamp }).nullable(),
 });
@@ -118,7 +116,6 @@ interface PortableBuddyHeader {
 
 export interface PortableBuddyAgent extends PortableBuddyHeader {
   readonly part: "agent";
-  readonly grants: readonly { readonly action: (typeof AGENT_ACTIONS)[number]; readonly grantedAt: number }[];
   readonly contextTokens: { readonly value: number; readonly updatedAt: number } | null;
 }
 
@@ -188,7 +185,7 @@ type BuiltBuddyPart = PortableBuddyPart & { readonly ownerIdentity: LoginIdentit
 
 function toWire(part: PortableBuddyPart): WireBody {
   if (part.part === "agent") {
-    return { ...part, grants: [...part.grants] };
+    return part;
   }
   return {
     ...part,

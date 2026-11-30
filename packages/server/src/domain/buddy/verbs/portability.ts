@@ -2,20 +2,23 @@
 // `session` part per session for an account that hatched, and nothing for one that did not. Import restores a part
 // into the account that made it and into no other.
 //
-// SECURITY: every check that decides whose rows these are runs before a write. A part names its maker by id and by
-// login identity, and sessions decides whether that is the restoring account (`matchRecordedAccount`: the id first,
-// then the identity, so the same person's backup restores on a rebuilt box where account ids are new). A part made
-// by another account is refused by name, before the instance switch or the principal is touched. While the instance
-// switch is off nothing is written, as a hatch writes nothing. Rows are written under the principal the restoring account holds, minted with
-// its companion the way a hatch mints it, never under an id the file names, so the orphan sweep keeps them and no restored row can name
-// an owner or an agent other than the restoring account's. A file naming a row another account holds is refused whole.
+// SECURITY: every check that decides whether and whose rows these are runs before any write, the principal's mint
+// included, so a refused part leaves no hatched buddy behind. A part names its maker by id and by login identity, and
+// sessions decides whether that is the restoring account (`matchRecordedAccount`: the id first, then the identity, so
+// the same person's backup restores on a rebuilt box where account ids are new). A part made by another account is
+// refused by name, before the instance switch or the principal is touched. While the instance switch is off nothing is
+// written, as a hatch writes nothing. A session part's structure and the ids it names are checked next; a file naming a
+// row another account holds is refused whole. Only then is the principal minted with its companion, the way a hatch
+// mints it, and rows are written under it, never under an id the file names, so the orphan sweep keeps them and no
+// restored row can name an owner or an agent other than the restoring account's. A file never carries or installs a
+// grant: the file is unsigned, and grants are the user's approval on this box (D60, D362).
 
 import type { PortableFile, PortableImportOutcome } from "@orb/contracts/portability";
 import { BUDDY_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { RecordedAccountRefusal } from "@orb/contracts/session";
 import { buddyDatabaseForOwner, databaseForOwner } from "@orb/db/wiring-owner";
 import type { UserId } from "@orb/kit/ids";
-import type { PortableBuddySession } from "#primitives/serde/buddy";
+import type { PortableBuddyAgent, PortableBuddySession } from "#primitives/serde/buddy";
 import { buildBuddyPart, parseBuddyPart } from "#primitives/serde/buddy";
 import { portableParseError } from "#primitives/serde/lib";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
@@ -34,7 +37,6 @@ import {
   selectSessionRecord,
   selectSnapshotRows,
 } from "../persistence/portability.ts";
-import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { selectSnapshotGraph } from "../persistence/workspace.ts";
 import { hatchedCompanion } from "../substrate/companion.ts";
 import { sessionPartRefusal, snapshotClosure } from "../substrate/portability.ts";
@@ -43,6 +45,7 @@ const AGENT_FILE = "agent.json";
 const SESSION_FILE_PREFIX = "session-";
 const SESSION_FILE_SUFFIX = ".json";
 const RESTORED_SUFFIX = " (restored";
+const NOT_ENABLED = "only an enabled account can hold a buddy";
 const ONLY_ITS_MAKER = "and a buddy restores only into the account that made it";
 
 const FOREIGN_OWNER_TEXT: Record<RecordedAccountRefusal, string> = {
@@ -128,31 +131,49 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
     if (!input.getEffectiveConfig().buddyEnabled) {
       return refused(BUDDY_OP_CODES.disabled, "the buddy is turned off on this server, so nothing of it was restored", file.filename);
     }
-    const agentUserId = await input.provisionAgentPrincipal(ownerId);
-    if (agentUserId === null) {
-      return refused(BUDDY_OP_CODES.backupRefused, "only an enabled account can hold a buddy", file.filename);
-    }
-    // The default companion, as an empty hatch form writes it; a held one stays as it is.
-    await insertCompanion(db, { agentUserId, ...hatchedCompanion({}), at: input.now() });
-    return part.part === "agent"
-      ? { ok: true, created: await restoreAgentBackup(db, agentUserId, part) }
-      : await restoreSession({ ownerUserId: ownerId, agentUserId }, part, file.filename);
+    return part.part === "agent" ? await restoreAgent(ownerId, part, file.filename) : await restoreSession(ownerId, part, file.filename);
   }
 
-  async function restoreSession(owner: WorkspaceOwner, part: PortableBuddySession, filename: string): Promise<PortableImportOutcome> {
+  // The principal and its default companion, as an empty hatch form writes it; a held buddy stays as it is, and
+  // `hatched` says whether this call made it. `null` for an account that cannot hold a buddy. Runs only after every
+  // refusal a part can draw.
+  async function hatchFor(ownerId: UserId): Promise<{ readonly agentUserId: UserId; readonly hatched: boolean } | null> {
+    const held = await input.findAgentPrincipal(ownerId);
+    const agentUserId = await input.provisionAgentPrincipal(ownerId);
+    if (agentUserId === null) {
+      return null;
+    }
+    await insertCompanion(db, { agentUserId, ...hatchedCompanion({}), at: input.now() });
+    return { agentUserId, hatched: held === null };
+  }
+
+  async function restoreAgent(ownerId: UserId, part: PortableBuddyAgent, filename: string): Promise<PortableImportOutcome> {
+    const buddy = await hatchFor(ownerId);
+    if (buddy === null) {
+      return refused(BUDDY_OP_CODES.backupRefused, NOT_ENABLED, filename);
+    }
+    const sized = await restoreAgentBackup(db, buddy.agentUserId, part);
+    return { ok: true, created: buddy.hatched || sized };
+  }
+
+  async function restoreSession(ownerId: UserId, part: PortableBuddySession, filename: string): Promise<PortableImportOutcome> {
     const refusal = sessionPartRefusal(part) ?? unreadableEntryRefusal(part);
     if (refusal !== undefined) {
       return refused(BUDDY_OP_CODES.backupRefused, refusal, filename);
     }
-    const held = await selectHeldIds(buddyDb, owner.ownerUserId, part);
+    const held = await selectHeldIds(buddyDb, ownerId, part);
     if (held.foreign.length > 0) {
       return refused(BUDDY_OP_CODES.backupRefused, "it names rows that belong to another account", filename);
+    }
+    const buddy = await hatchFor(ownerId);
+    if (buddy === null) {
+      return refused(BUDDY_OP_CODES.backupRefused, NOT_ENABLED, filename);
     }
     if (held.branch) {
       return { ok: true, created: false };
     }
-    const name = freeSessionName(part.branch.name, await selectBranchNames(buddyDb, owner.ownerUserId));
-    await insertSessionPart(buddyDb, owner, part, { held, name });
+    const name = freeSessionName(part.branch.name, await selectBranchNames(buddyDb, ownerId));
+    await insertSessionPart(buddyDb, { ownerUserId: ownerId, agentUserId: buddy.agentUserId }, part, { held, name });
     return { ok: true, created: true };
   }
 

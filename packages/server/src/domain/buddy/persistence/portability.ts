@@ -5,7 +5,7 @@
 // another account's snapshot, branch, log or build.
 
 import type { BuddyDb, Db } from "@orb/db";
-import { agentGrants, buddySettings } from "@orb/db";
+import { buddySettings } from "@orb/db";
 import { buddyBlobs, buddyBranches, buddyBuildLogs, buddyBuilds, buddyLoopEntries, buddySnapshotFiles, buddySnapshots } from "@orb/db/buddy-schema";
 import { batchMany, chunkRows } from "@orb/db/query";
 import type { BuddyBranchId, BuddyBuildLogId, BuddySnapshotId, UserId, WorkloadId } from "@orb/kit/ids";
@@ -25,38 +25,31 @@ const BUILD_COLUMNS = 10;
 const LOG_COLUMNS = 10;
 const ENTRY_COLUMNS = 6;
 
-// ── the main database: grants and settings ─────────────────────────────────────────────────────
+// ── the main database: settings ────────────────────────────────────────────────────────────────
 
-/** The agent's grants and context size, as the agent part carries them. */
-export async function selectAgentBackup(db: Db, agentUserId: UserId): Promise<Pick<PortableBuddyAgent, "grants" | "contextTokens">> {
-  const grants = await db
-    .select({ action: agentGrants.action, grantedAt: agentGrants.grantedAt })
-    .from(agentGrants)
-    .where(eq(agentGrants.agentUserId, agentUserId))
-    .orderBy(asc(agentGrants.action));
+/** The agent's context size, as the agent part carries it. */
+export async function selectAgentBackup(db: Db, agentUserId: UserId): Promise<Pick<PortableBuddyAgent, "contextTokens">> {
   const settings = await db
     .select({ value: buddySettings.contextTokens, updatedAt: buddySettings.updatedAt })
     .from(buddySettings)
     .where(eq(buddySettings.agentUserId, agentUserId));
-  return { grants, contextTokens: settings.at(0) ?? null };
+  return { contextTokens: settings.at(0) ?? null };
 }
 
 /**
- * Give an agent that approved nothing the grants the file carries, and an agent with no context size its size. A grant or
- * size the agent already holds is the user's current answer and stands, so a restore never widens an approval the user
- * has since changed. Returns whether it wrote anything.
+ * Give an agent with no context size the size the file carries. A size the agent already holds is the user's current
+ * answer and stands. Grants are never restored: the user approves them on this box. Returns whether it wrote anything.
  */
-export async function restoreAgentBackup(db: Db, agentUserId: UserId, part: Pick<PortableBuddyAgent, "grants" | "contextTokens">): Promise<boolean> {
-  const held = await db.select({ action: agentGrants.action }).from(agentGrants).where(eq(agentGrants.agentUserId, agentUserId));
-  const heldSize = await db.select({ agentUserId: buddySettings.agentUserId }).from(buddySettings).where(eq(buddySettings.agentUserId, agentUserId));
-  const grants = held.length === 0 ? part.grants : [];
-  const size = heldSize.length === 0 ? part.contextTokens : null;
-  const stmts = [
-    ...(grants.length === 0 ? [] : [db.insert(agentGrants).values(grants.map(({ action, grantedAt }) => ({ agentUserId, action, grantedAt })))]),
-    ...(size === null ? [] : [db.insert(buddySettings).values({ agentUserId, contextTokens: size.value, updatedAt: size.updatedAt })]),
-  ];
-  await db.batch(batchMany(stmts));
-  return stmts.length > 0;
+export async function restoreAgentBackup(db: Db, agentUserId: UserId, part: Pick<PortableBuddyAgent, "contextTokens">): Promise<boolean> {
+  if (part.contextTokens === null) {
+    return false;
+  }
+  const written = await db
+    .insert(buddySettings)
+    .values({ agentUserId, contextTokens: part.contextTokens.value, updatedAt: part.contextTokens.updatedAt })
+    .onConflictDoNothing()
+    .returning({ agentUserId: buddySettings.agentUserId });
+  return written.length > 0;
 }
 
 // ── the buddy database: reads a session part is built from ─────────────────────────────────────
