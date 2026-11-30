@@ -8,7 +8,6 @@ import { NumberField } from "@orb/ui/number-field";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, SubmitEvent } from "react";
 import { useState } from "react";
-import { MutedLine } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
 import { useSetBuddyContextSize } from "../hooks/use-buddy-mutations.ts";
@@ -78,7 +77,9 @@ export function DenContextSize(): ReactElement {
             {context.clampReason}
           </Text>
         )}
-        <MutedLine>{CONTEXT_SIZE_NOTE}</MutedLine>
+        <Text voice="gloss" ink="muted" cap="prose">
+          {CONTEXT_SIZE_NOTE}
+        </Text>
       </Stack>
     </Section>
   );

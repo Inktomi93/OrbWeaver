@@ -29,7 +29,8 @@ export const PLUGINS_CATALOG = {
     label: "From your buddy",
     keywords: ["buddy", "companion", "proposal", "approve", "review", "build", "install", "update"],
     teach: {
-      summary: "Plugins your buddy built for you. Each waits here until you review what it can do and what changed, then approve it.",
+      summary:
+        "Plugins your familiar built for you. Each waits in its Den until you review what it can do and what changed, then approve it; this lists them and opens the Den on each.",
       affects: ["which of your buddy's plugins are installed on this account"],
     },
   },

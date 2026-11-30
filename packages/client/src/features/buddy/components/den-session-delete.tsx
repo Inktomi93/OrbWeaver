@@ -16,7 +16,7 @@ export function DeleteSession({ session }: { readonly session: { readonly id: Bu
   return (
     <DestructiveAction
       trigger={
-        <Button variant="outline" tone="destructive" size="sm" loading={del.isPending}>
+        <Button variant="ghost" tone="destructive" size="sm" loading={del.isPending}>
           {SESSION_DELETE_ACTION}
         </Button>
       }

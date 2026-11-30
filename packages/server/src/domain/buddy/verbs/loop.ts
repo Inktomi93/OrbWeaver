@@ -77,7 +77,7 @@ import { requireCallerAgent } from "../substrate/agent.ts";
 import { ceilingDueIn, companionVoice, preambleText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
 import { loopConnection, usageOf } from "../substrate/connection.ts";
-import { compactionCopy, contextFill, recordUsages, sendCopy, sendingTokens, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
+import { compactionCopy, recordUsages, sendCopy, sendingTokens, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
 import { limitStopOf } from "../substrate/limits.ts";
 import { buddySystemPrompt, COMPACTION_INSTRUCTION } from "../substrate/prompt.ts";
 import { holdsInstallOf } from "../substrate/proposals.ts";
@@ -284,23 +284,31 @@ type ToolEntryWrite = Extract<BuddyLoopEntryWrite, { kind: "tool" }>;
 // session's last entry says that it waits on its user.
 const asksUser = (entry: ToolEntryWrite): boolean => entry.name === BUDDY_ASK_TOOL && !entry.isError;
 
+/** The estimated fixed part of every step's request: the system prompt, the build's preamble and the tool
+ *  definitions, when the step offers them. */
+function stepPrefix(smallWindow: boolean, preamble: string, definitions: BuddyToolOffer["definitions"] | undefined): number {
+  return (
+    estimateTokens(buddySystemPrompt(smallWindow)) + estimateTokens(preamble) + (definitions === undefined ? 0 : estimateTokens(JSON.stringify(definitions)))
+  );
+}
+
+// Only a step the model took is worth a summary: a record past the last compaction that holds nothing but the user's
+// message would compact into a restatement of it, and the step after would send as much again.
+const compactable = (entries: readonly BuddyLoopEntry[]): boolean => visibleEntries(entries).rest.some((entry) => entry.kind === "assistant");
+
 async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { offer, gate }: StepTools): Promise<StepOutcome> {
   const { ctx } = turn;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const view = await contextViewOf(ctx.db, owned.owner.agentUserId, turn.resolved);
-  if (contextFill(await selectLoopEntries(ctx.buddyDb, scope)) > view.size * COMPACT_AT_SHARE) {
+  const before = await selectLoopEntries(ctx.buddyDb, scope);
+  if (compactable(before) && sendingTokens(before, stepPrefix(turn.smallWindow, turn.preamble, offer.definitions)) > view.size * COMPACT_AT_SHARE) {
     await compactSession(turn, owned, view.size, false);
   }
   const entries = await selectLoopEntries(ctx.buddyDb, scope);
   const copy = sendCopy(entries, view.size, stepCarry(turn));
   // A restatement step offers no tools; every other step sends their definitions beside the prompt.
   const definitions = copy.restatement ? undefined : offer.definitions;
-  const sending = sendingTokens(
-    entries,
-    estimateTokens(buddySystemPrompt(turn.smallWindow)) +
-      estimateTokens(turn.preamble) +
-      (definitions === undefined ? 0 : estimateTokens(JSON.stringify(definitions))),
-  );
+  const sending = sendingTokens(entries, stepPrefix(turn.smallWindow, turn.preamble, definitions));
   if (sending > view.size * (1 - REPLY_RESERVE_SHARE)) {
     throw new DomainOperationError(
       BUDDY_OP_CODES.contextOver,
@@ -855,9 +863,14 @@ export function createLoopVerbs(
       const agentUserId = await requireCallerAgent(ctx, principal.userId);
       const owned = sessionId === undefined ? undefined : await callerSession(ctx, principal, sessionId);
       const view = await contextViewOf(ctx.db, agentUserId, await loopConnection(ctx, principal, new AbortController().signal));
-      const fill =
-        owned === undefined ? null : contextFill(await selectLoopEntries(ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id }));
-      return { ...view, fill };
+      if (owned === undefined) {
+        return { ...view, fill: null };
+      }
+      const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
+      // The next step sends what the latest build's steps sent: its preamble and the offered tools beside the record.
+      const preamble = (await selectLatestSessionBuild(ctx.buddyDb, scope))?.preamble ?? "";
+      const prefix = stepPrefix(view.smallWindow, preamble, ctx.agentTools(BUDDY_TOOL_NAMES).definitions);
+      return { ...view, fill: sendingTokens(await selectLoopEntries(ctx.buddyDb, scope), prefix) };
     },
     setContextSize: async ({ principal, tokens }: SetBuddyContextSizeParams): Promise<void> => {
       const agentUserId = await requireCallerAgent(ctx, principal.userId);

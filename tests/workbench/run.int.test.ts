@@ -615,11 +615,9 @@ test("each refused host command prints its own reason and next step, names the g
   }
   // Each cause reads apart from every other.
   expect(new Set(printed).size).toBe(printed.length);
-  // A missing grant names the grant and the one way forward: asking the user for it.
-  const notGranted = printed[0];
-  expect(notGranted).toContain(HOST_COMMAND_ACTION.logs);
-  expect(notGranted).toContain(BUDDY_ASK_TOOL);
-  expect(printed.slice(1).filter((line) => line.includes(BUDDY_ASK_TOOL))).toStrictEqual([]);
+  // A missing grant names the grant. No refusal sends the model to the ask tool: the user's reply gives no grant.
+  expect(printed[0]).toContain(HOST_COMMAND_ACTION.logs);
+  expect(printed.filter((line) => line.includes(BUDDY_ASK_TOOL))).toStrictEqual([]);
 });
 
 // Each host command request an honest script can push past the host's bounds, which the host would read as a forged

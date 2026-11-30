@@ -114,6 +114,7 @@ export const BUDDY_TOOL_DESCRIPTIONS: Readonly<Record<BuddyToolName, string>> = 
     `- Ask before you build when the request leaves open what the plugin does: which game, which command, what it posts. Offer ${CHOICES} choices.`,
     "- Do not ask about a detail that has a sensible default, or a fact you can find in /work, /sdk, /skills or /examples. Pick the obvious option, name it in your reply and go on.",
     "- Do not ask whether to start or go on, and do not ask the user to install or approve: they do that from the review screen.",
+    "- Do not ask for a grant. A reply gives you none: the user gives a grant in the Den's Settings, so when a command is refused for one, name it and stop.",
     "- Never write the question in your reply instead. A question in your reply shows no choices and does not tell the user you are waiting.",
     "- Make no other call in the same step.",
   ].join("\n"),
@@ -162,14 +163,11 @@ export function compactionRowText(summary: string, openState: string): string {
   return `Summary of the session so far, which you wrote when it was compacted; continue the work from it:\n${summary}\n\nOpen state, from the host's records; where it differs from the summary, the open state is right:\n${openState}`;
 }
 
-/** How every own-sheet request opens; imagery's provenance keeps the prompt, so this marks the user's drawn sheets. */
-export const PET_SHEET_PROMPT_START = "A sprite sheet of one small companion creature:";
-
 /** The own-sheet request for imagery: the user's description, then the atlas contract the sheet must follow, row by row. */
 export function petSheetPrompt(description: string): string {
   const { columns, cellWidth, cellHeight } = BUDDY_OWN_SHEET_GRID;
   return [
-    `${PET_SHEET_PROMPT_START} ${description.trim()}`,
+    `A sprite sheet of one small companion creature: ${description.trim()}`,
     `A grid of ${String(BUDDY_OWN_SHEET_ROWS.length)} rows and ${String(columns)} columns of ${String(cellWidth)}x${String(cellHeight)} pixel cells on a transparent background, the same creature in every cell.`,
     `One animation per row, top to bottom: ${BUDDY_OWN_SHEET_ROWS.join(", ")}.`,
   ].join("\n");
