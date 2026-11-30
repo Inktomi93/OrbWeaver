@@ -28,12 +28,14 @@ import {
   DEN_LOG_NAME,
   DEN_PROMPT_NAME,
   DEN_PROMPT_PLACEHOLDER,
+  DEN_RAISE_LIMIT_ACTION,
   DEN_SEND_NAME,
   denChoiceName,
   denCommandName,
   denInboxCountName,
   denUnknownCommandLine,
 } from "../lib/buddy-copy.ts";
+import type { DenEnding } from "../lib/den-model.ts";
 import { denLines, openChoices } from "../lib/den-model.ts";
 
 const COMMANDS = Object.keys(DEN_COMMANDS) as DenCommand[];
@@ -47,13 +49,15 @@ export interface DenConsoleProps {
   /** A build holds the session: sending waits, and the reason shows beside the prompt. */
   readonly busy: boolean;
   readonly waiting: number;
+  /** How the newest build ended: the console closes on a stop at the limit or on failing checks. */
+  readonly ending: DenEnding;
   readonly onOpenWorkshop: () => void;
   readonly onOpenChat: () => void;
   readonly onShowInbox: () => void;
   readonly onNewSession: () => void;
 }
 
-export function DenConsole({ sessionId, busy, waiting, onOpenWorkshop, onOpenChat, onShowInbox, onNewSession }: DenConsoleProps): ReactElement {
+export function DenConsole({ sessionId, busy, waiting, ending, onOpenWorkshop, onOpenChat, onShowInbox, onNewSession }: DenConsoleProps): ReactElement {
   const trpc = useTRPC();
   const invalidation = useInvalidation();
   const { data: transcript } = useSuspenseQuery(trpc.buddy.transcript.queryOptions({ sessionId }));
@@ -62,7 +66,7 @@ export function DenConsole({ sessionId, busy, waiting, onOpenWorkshop, onOpenCha
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const busyId = useId();
-  const lines = denLines(transcript);
+  const lines = denLines(transcript, ending);
   // A build that holds the session means the ask is already answered, so its choices are gone before the transcript shows the reply.
   const choices = busy ? [] : openChoices(transcript);
 
@@ -142,6 +146,13 @@ export function DenConsole({ sessionId, busy, waiting, onOpenWorkshop, onOpenCha
             ))}
           </Row>
         )}
+        {ending.state === "capped" ? (
+          <Row>
+            <Button size="sm" variant="outline" onClick={onOpenWorkshop}>
+              {DEN_RAISE_LIMIT_ACTION}
+            </Button>
+          </Row>
+        ) : null}
         <Row role="group" aria-label={DEN_COMMANDS_NAME} gap="field" wrap={true}>
           {COMMANDS.map((command) => (
             <Button

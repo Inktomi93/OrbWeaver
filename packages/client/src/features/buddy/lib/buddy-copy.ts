@@ -108,6 +108,15 @@ export function denUnknownCommandLine(text: string): string {
 export const DEN_COMPACTED_LINE = "Compacted this session. Its record is kept; only what is sent to the model got shorter.";
 export const DEN_COMPACT_FAILED = "Couldn't compact this session.";
 export const DEN_COMPACTION_SOURCE = "compaction";
+/** The source a check run's console line names. */
+export const DEN_CHECK_SOURCE = "check";
+export const DEN_CHECK_PASSED_LINE = "Checks passed.";
+export function denCheckFailedLine(exitCode: number): string {
+  return `Checks failed (exit ${String(exitCode)}).`;
+}
+export const DEN_FAILED_CHECKS_LINE = "The checks kept failing, so your Familiar stopped. Their last output:";
+/** The console's action on a build stopped at the workspace limit: the Workshop holds the limit. */
+export const DEN_RAISE_LIMIT_ACTION = "Raise the limit";
 
 export const DEN_CONTEXT_LABEL = "Context";
 /** The context readout beside its meter: what is used of the size the user set. */
