@@ -122,7 +122,7 @@ async function bindIsolatedStage(opts: Args, ops: EnsureStageOps | undefined): P
   }
   if (connection !== null) {
     const seeded = await seedStageConnection(connectOrb(server), connection);
-    print(`[snap-stage] chat runs on "${seeded.label}" (${seeded.providerId} ${seeded.model})`);
+    print(`[snap-stage] ${seeded.task} runs on "${seeded.label}" (${seeded.providerId} ${seeded.model})`);
   }
   return stage;
 }
