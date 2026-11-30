@@ -218,7 +218,7 @@ export type BuddyAssemblyInput = Omit<DbAssemblyInput<BuddyContext>, "buddyDb" |
 };
 
 /** What the buddy is doing now, as the rail shows it. `working`: a build runs or is open. `asking`: a session's last
- *  entry is the buddy's structured ask, with no reply after it. `asleep`: the companion's sleep rule. Else `idle`. */
+ *  entry other than a compaction is the buddy's structured ask, with no reply after it. `asleep`: the companion's sleep rule. Else `idle`. */
 export const BUDDY_ACTIVITIES = ["idle", "working", "asking", "asleep"] as const;
 export type BuddyActivity = (typeof BUDDY_ACTIVITIES)[number];
 

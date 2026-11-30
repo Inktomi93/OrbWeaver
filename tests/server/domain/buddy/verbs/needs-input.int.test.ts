@@ -136,6 +136,27 @@ test("a build that ends on the buddy's ask raises buddy-needs-input with ids onl
   expect(await buddyNotices(caller)).toStrictEqual(["buddy-build-landed", "buddy-needs-input"]);
 });
 
+test("a manual compaction after the ask keeps it asking; the user's reply is what clears it", SLOW, async () => {
+  // The build after a compaction opens with its restatement step, which is offered no tools.
+  using replies = finiteReplies("ask then compact", [
+    ask(QUESTION),
+    done("Summary: the buddy asked which city."),
+    done("I asked which city."),
+    done("Showing Lisbon."),
+  ]);
+  const { options } = askEdge(replies);
+  await using root = await createServerHarness(options);
+  const { principal, caller, sessionId } = await askBuddy(root);
+
+  builtResult(await runBuild(root, principal, { sessionId, text: "Make me a weather plugin." }));
+  await caller.buddy.compact({ sessionId });
+  expect((await caller.buddy.transcript({ sessionId })).at(-1)).toMatchObject({ kind: "compaction", manual: true });
+  expect(await activity(caller)).toBe("asking");
+
+  builtResult(await runBuild(root, principal, { sessionId, text: "Lisbon." }));
+  expect(await activity(caller)).toBe("idle");
+});
+
 test("a running build reads working, and idle once it ends", SLOW, async () => {
   using replies = finiteReplies("working", [done("Done.")]);
   const { options, control } = askEdge(replies);
