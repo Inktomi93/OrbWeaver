@@ -35,4 +35,8 @@ export const BUDDY_OP_CODES = {
   nothingToCompact: "buddy_nothing_to_compact",
   /** The user was away past the admin's inactivity ceiling, so the running build was cancelled and the buddy slept. */
   asleep: "buddy_asleep",
+  /** A backup file was made by another account: a buddy restores only into the account that made it (D362). */
+  backupForeignOwner: "buddy_backup_foreign_owner",
+  /** A backup file breaks the workspace rules or its own structure, or names a row another account holds. */
+  backupRefused: "buddy_backup_refused",
 } as const;

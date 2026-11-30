@@ -8,8 +8,11 @@ import type {
   GetOwnerUserId,
   ListSessionsForUserOp,
   LoadUserByIdOp,
+  LoginIdentity,
   OwnerNeedsPassword,
   ProvisionAgentPrincipalOp,
+  RecordedAccount,
+  RecordedAccountMatch,
   RevokeAllSessionsForUserOp,
   RevokeSessionOp,
   SetAgentPrincipalEnabledOp,
@@ -148,6 +151,12 @@ export interface SessionsService {
   /** D60 — the buddy toggle: the agent row's own `users.enabled`. The buddy's on and off verb takes it as an injected
    *  op. @internal */
   setAgentPrincipalEnabled: SetAgentPrincipalEnabledOp;
+  /** D362 — the login identity a backup records for its maker; `null` for an unknown id or an agent row. `subjectIssuer`
+   *  is the identity provider this box's sign-in verifies, or `null` when it verifies none. @internal */
+  loadLoginIdentity: (userId: UserId, subjectIssuer: string | null) => Promise<LoginIdentity | null>;
+  /** D362 — whether a backup's recorded account is the caller's, by id first, then by login identity on a box whose
+   *  sign-in verifies `subjectIssuer`. @internal */
+  matchRecordedAccount: (userId: UserId, recorded: RecordedAccount, subjectIssuer: string | null) => Promise<RecordedAccountMatch>;
   /** Local password login: resolve `(handle, password)` → the row's `UserId`, or `null` for
    *  unknown/SSO-only/wrong-password/disabled — all collapse into one leak-free null with the same KDF
    *  time burned (no user-enumeration timing oracle). @internal */

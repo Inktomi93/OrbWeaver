@@ -75,7 +75,7 @@ import {
 } from "#domain/assets";
 import type { AutomationService } from "#domain/automation";
 import { createAutomationTeachingContributions, createRuleOwnedBy, startAutomationWatcher } from "#domain/automation";
-import { createBuddyService } from "#domain/buddy";
+import { createBuddyBackup, createBuddyService } from "#domain/buddy";
 import { createCharacterImportOps, createFindSeedCharacter } from "#domain/character";
 import type { ChatAssemblyContext, MemoryRecallRecorder, SignupInviteOps } from "#domain/chat";
 import {
@@ -156,7 +156,7 @@ import {
 } from "#foundation/observability";
 import { versionIdentity } from "#foundation/version";
 import type { AuthConfig, ForwardJwtVerifier } from "#infra/auth";
-import { createForwardJwtVerifier, createOperatorKeys, createPasswordHasher } from "#infra/auth";
+import { createForwardJwtVerifier, createOperatorKeys, createPasswordHasher, subjectIssuerOf } from "#infra/auth";
 import type { SecretBox } from "#infra/crypto";
 import { createSecretBox } from "#infra/crypto";
 import { createExtractText, EXTRACTOR_VERSIONS } from "#infra/extraction";
@@ -553,6 +553,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     importReportsDir = deps.env.DATA_LAYOUT.reports,
   } = deps;
   const authMode = authConfig.mode;
+  // The one identity provider whose subjects this box's sign-in verifies; `users` stores no issuer per account.
+  const subjectIssuer = subjectIssuerOf(authMode, deps.env);
   const presence = createPresenceRegistry(now);
   const sockets = createSocketRegistry(now, newOpaqueId);
 
@@ -1425,6 +1427,18 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     }),
     galleryCtx,
     spendLedgerPortability: createSpendLedgerBackup(db, idSource),
+    // The buddy's backup halves mint the principal and read the instance switch the way a hatch does, and sessions
+    // records and matches a part's maker (D362).
+    buddyPortability: createBuddyBackup({
+      db,
+      buddyDb: deps.buddyDb,
+      now,
+      getEffectiveConfig: () => settings.getEffectiveConfig(),
+      provisionAgentPrincipal: (ownerUserId) => sessions.provisionAgentPrincipal(ownerUserId),
+      findAgentPrincipal: (ownerUserId) => sessions.findAgentPrincipal(ownerUserId),
+      loadLoginIdentity: (userId) => sessions.loadLoginIdentity(userId, subjectIssuer),
+      matchRecordedAccount: (userId, recorded) => sessions.matchRecordedAccount(userId, recorded, subjectIssuer),
+    }),
     imageryPortability: createImageryPortability({
       db,
       newCallId: minter(ID_PREFIX.imageryCall, idSource),

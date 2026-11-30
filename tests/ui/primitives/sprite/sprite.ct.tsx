@@ -64,3 +64,41 @@ test("under reduced motion the sprite holds its row's first frame", async ({ mou
   await page.clock.runFor(firstFrameMs(FIRST));
   await expect(sprite, "the same sprite steps once motion is allowed").toHaveAttribute("data-frame", "1");
 });
+
+// A frame drawn smaller than its cell samples past the cell's edge, so art touching an edge shows as a stray pixel at the
+// edge of its neighbour. Every cell keeps a transparent gutter of this many sheet pixels.
+const CELL_GUTTER = 3;
+
+test("every cell of the placeholder sheet keeps a transparent gutter, so no frame bleeds into its neighbour", async ({ mount, page }) => {
+  await mount<typeof SpriteStory>(STORY, { label: LABEL, pose: FIRST, next: NEXT });
+  const url = await page
+    .getByRole("img", { name: LABEL, exact: true })
+    .evaluate((node) => /url\("(.+)"\)/u.exec(getComputedStyle(node).backgroundImage)?.[1] ?? "");
+  const { atlas } = SPRITE_STORY_PACK;
+  const inked = await page.evaluate(
+    async ({ source, width, height, cell, gutter }) => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      if (context === null) {
+        throw new Error("no 2d context");
+      }
+      context.drawImage(image, 0, 0, width, height);
+      const { data } = context.getImageData(0, 0, width, height);
+      const near = (at: number, size: number): boolean => at % size < gutter || at % size >= size - gutter;
+      const painted = Array.from({ length: width * height }, (_, index) => index).filter((index) => (data[index * 4 + 3] ?? 0) > 0);
+      const edges = painted
+        .filter((index) => near(index % width, cell.width) || near(Math.floor(index / width), cell.height))
+        .map((index) => `${String(Math.floor((index % width) / cell.width))},${String(Math.floor(Math.floor(index / width) / cell.height))}`);
+      return { painted: painted.length, edges: [...new Set(edges)] };
+    },
+    { source: url, width: atlas.width, height: atlas.height, cell: atlas.cell, gutter: CELL_GUTTER },
+  );
+  // A positive control: the sheet painted at all, so an empty edge list is not an empty canvas.
+  expect(inked.painted).toBeGreaterThan(0);
+  expect(inked.edges, "cells (column,row) with art in their gutter").toEqual([]);
+});

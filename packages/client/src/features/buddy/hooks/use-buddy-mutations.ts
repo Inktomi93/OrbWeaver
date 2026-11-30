@@ -2,11 +2,12 @@
 // reconciles the reads it moves; a running build's own freshness rides its workload room (`use-buddy-build-stream.ts`).
 
 import type { inferInput, inferOutput } from "@trpc/tanstack-react-query";
-import type { Trpc } from "#data";
+import type { SectionPatchVars, Trpc } from "#data";
 import { createEntityMutation } from "#data";
 import { trpcErrorMessage } from "#lib";
 import {
   DEN_COMPACT_FAILED,
+  DEN_FEED_FAILED,
   DEN_HATCH_FAILED,
   DEN_NEW_SESSION_FAILED,
   DEN_SEND_FAILED,
@@ -25,6 +26,26 @@ export const useHatchBuddy = createEntityMutation<inferInput<Trpc["buddy"]["hatc
   options: (trpc) => trpc.buddy.hatch.mutationOptions(),
   invalidates: (trpc) => [trpc.buddy.pathFilter()],
   errorToast: serverReason(DEN_HATCH_FAILED),
+});
+
+/** Stamp the user's visit and read what happened while they were away. Opening the Den does it, not the user. */
+export const useUpdateBuddySettings = createEntityMutation<SectionPatchVars<"buddy">, unknown>({
+  options: (trpc) => trpc.settings.updateUserSettingsSection.mutationOptions(),
+  busDriven: true, // updateUserSettingsSection emits settingsChanged; USER_BUS covers getUserSettings.
+  errorToast: "Couldn't save your buddy's sleep timer.",
+});
+
+export const useGreetBuddy = createEntityMutation<inferInput<Trpc["buddy"]["greet"]>, inferOutput<Trpc["buddy"]["greet"]>>({
+  options: (trpc) => trpc.buddy.greet.mutationOptions(),
+  invalidates: (trpc) => [trpc.buddy.companion.queryFilter()],
+  backgroundFailure: "buddyGreet",
+});
+
+/** Give the buddy a treat: a host event of its own, which moves its mood, a stat and its bond. */
+export const useFeedBuddy = createEntityMutation<inferInput<Trpc["buddy"]["feed"]>, inferOutput<Trpc["buddy"]["feed"]>>({
+  options: (trpc) => trpc.buddy.feed.mutationOptions(),
+  invalidates: (trpc) => [trpc.buddy.companion.queryFilter()],
+  errorToast: serverReason(DEN_FEED_FAILED),
 });
 
 export const useStartBuddySession = createEntityMutation<inferInput<Trpc["buddy"]["startSession"]>, inferOutput<Trpc["buddy"]["startSession"]>>({

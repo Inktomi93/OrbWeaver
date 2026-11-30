@@ -2,7 +2,17 @@
 // The mood decays and the buddy sleeps by time alone, so neither is stored. Every input is a host record; nothing here
 // reads model text.
 
-import type { BuddyBondTier, BuddyEvent, BuddyIdleMinutes, BuddyMood, BuddyPet, BuddyPose } from "@orb/contracts/buddy";
+import type {
+  BuddyBondTier,
+  BuddyEvent,
+  BuddyHatchForm,
+  BuddyIdleMinutes,
+  BuddyMood,
+  BuddyPet,
+  BuddyPose,
+  BuddyStats,
+  BuddyTemperament,
+} from "@orb/contracts/buddy";
 import {
   BUDDY_BOND_TIER_XP,
   BUDDY_BOND_TIERS,
@@ -12,9 +22,24 @@ import {
   BUDDY_MOOD_HOLD_MS,
   BUDDY_OWN_PET_PACK,
   BUDDY_OWN_SHEET_POSES,
+  BUDDY_PET_DEFAULT,
+  BUDDY_TEMPERAMENT_DEFAULT,
+  BUDDY_TEMPERAMENT_STATS,
   creaturePose,
 } from "@orb/contracts/buddy";
 import { MS_PER_MINUTE } from "@orb/kit/time";
+
+/** The companion a first hatch writes from its form, each absent choice at its default. Every mint of a buddy principal
+ *  writes one, the restore's included, because the companion verbs treat a buddy without its row as a broken store. */
+export function hatchedCompanion(form: BuddyHatchForm): {
+  readonly name: string | null;
+  readonly temperament: BuddyTemperament;
+  readonly pet: BuddyPet;
+  readonly stats: BuddyStats;
+} {
+  const temperament = form.temperament ?? BUDDY_TEMPERAMENT_DEFAULT;
+  return { name: form.name ?? null, temperament, pet: form.pet ?? BUDDY_PET_DEFAULT, stats: BUDDY_TEMPERAMENT_STATS[temperament] };
+}
 
 /** The mood that shows at `now`: the stored one until it decays to `content`. */
 export function moodAt(stored: { readonly mood: BuddyMood; readonly moodAt: number | null }, now: number): BuddyMood {

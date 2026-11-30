@@ -70,7 +70,7 @@ CREATE TABLE `buddy_drafts` (
 	`kind` text NOT NULL,
 	`value` text NOT NULL,
 	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
-	CONSTRAINT "buddy_drafts_kind_check" CHECK(kind in ('rule', 'settings', 'connection'))
+	CONSTRAINT "buddy_drafts_kind_check" CHECK(kind in ('rule', 'settings', 'connection', 'instanceSettings'))
 );
 --> statement-breakpoint
 CREATE INDEX `buddy_drafts_owner_idx` ON `buddy_drafts` (`owner_user_id`,`created_at`);--> statement-breakpoint

@@ -4,6 +4,8 @@ export const BUDDY_PROPOSALS_EMPTY = "Nothing is waiting. When your buddy builds
 export const BUDDY_ASKS_HEADING = "What it's asking for";
 export const BUDDY_FILES_HEADING = "What changed";
 export const BUDDY_SAYS_HEADING = "Your buddy says";
+/** The heading over what the review could not take: items it refused and grants the buddy no longer holds. */
+export const BUDDY_ISSUES_HEADING = "What it could not include";
 export const BUDDY_APPROVE_NAME = "Approve and install";
 
 /** The heading of one proposal: the plugin and version the bundle names, and what it does to the user's plugins. */

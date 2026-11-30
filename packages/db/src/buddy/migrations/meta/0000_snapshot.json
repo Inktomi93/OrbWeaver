@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0cfac129-d208-41aa-ae14-de404f398232",
+  "id": "546a3af2-b550-4933-9bf0-456c8b923fc7",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "buddy_blobs": {
@@ -465,7 +465,7 @@
       "checkConstraints": {
         "buddy_drafts_kind_check": {
           "name": "buddy_drafts_kind_check",
-          "value": "kind in ('rule', 'settings', 'connection')"
+          "value": "kind in ('rule', 'settings', 'connection', 'instanceSettings')"
         }
       }
     },

@@ -21,11 +21,23 @@ CREATE TABLE `buddies` (
 	FOREIGN KEY (`pet_sheet_asset_id`) REFERENCES `assets`(`id`) ON UPDATE no action ON DELETE set null,
 	CONSTRAINT "buddies_temperament_check" CHECK(temperament in ('steady', 'curious', 'warm', 'playful', 'studious')),
 	CONSTRAINT "buddies_mood_check" CHECK(mood in ('content', 'working', 'curious', 'excited', 'playful', 'proud', 'queasy', 'grumpy', 'anxious')),
-	CONSTRAINT "buddies_pet_pack_check" CHECK(pet_pack in ('pulsarcp-fantasy-creatures', 'own')),
-	CONSTRAINT "buddies_pet_shape_check" CHECK(("buddies"."pet_pack" = 'own') = ("buddies"."pet_creature" is null) and ("buddies"."pet_creature" is null) = ("buddies"."pet_variant" is null)),
+	CONSTRAINT "buddies_pet_pack_check" CHECK(pet_pack in ('cozy-pixel-animals', 'pulsarcp-fantasy-creatures', 'own')),
+	CONSTRAINT "buddies_pet_shape_check" CHECK(("buddies"."pet_pack" = 'own') = ("buddies"."pet_creature" is null) and ("buddies"."pet_creature" is not null or "buddies"."pet_variant" is null)),
 	CONSTRAINT "buddies_name_check" CHECK(length(name) <= 40),
 	CONSTRAINT "buddies_stats_check" CHECK(lore between 0 and 100 and wit between 0 and 100 and warmth between 0 and 100 and mischief between 0 and 100 and focus between 0 and 100),
 	CONSTRAINT "buddies_bond_xp_check" CHECK("buddies"."bond_xp" >= 0)
 );
 --> statement-breakpoint
-CREATE INDEX `buddies_pet_sheet_asset_idx` ON `buddies` (`pet_sheet_asset_id`);
+CREATE INDEX `buddies_pet_sheet_asset_idx` ON `buddies` (`pet_sheet_asset_id`);--> statement-breakpoint
+PRAGMA foreign_keys=OFF;--> statement-breakpoint
+CREATE TABLE `__new_user_settings` (
+	`user_id` text PRIMARY KEY NOT NULL,
+	`schema_version` integer DEFAULT 12 NOT NULL,
+	`config` text NOT NULL,
+	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+INSERT INTO `__new_user_settings`("user_id", "schema_version", "config") SELECT "user_id", "schema_version", "config" FROM `user_settings`;--> statement-breakpoint
+DROP TABLE `user_settings`;--> statement-breakpoint
+ALTER TABLE `__new_user_settings` RENAME TO `user_settings`;--> statement-breakpoint
+PRAGMA foreign_keys=ON;
