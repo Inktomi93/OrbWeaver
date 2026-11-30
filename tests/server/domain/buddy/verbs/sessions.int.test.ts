@@ -31,7 +31,7 @@ async function turnBuddyOn(root: ServerTestHarness): Promise<void> {
 /** A hatched buddy for `userId`: its tRPC caller, and a workbench run on one of its sessions. */
 async function hatched(root: ServerTestHarness, userId: Buddy["id"]): Promise<Buddy> {
   const caller = await root.internalCallerFor(userId);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
   const principal = await root.principalFor(userId);
   return {
     id: userId,
@@ -102,7 +102,7 @@ test("the session verbs are refused before hatch", async () => {
   const sessionId = root.idSource.typeId(ID_PREFIX.buddyBranch);
   await expect(root.services.buddy.runWorkbench({ principal, sessionId, script: "true" })).rejects.toMatchObject({ code: BUDDY_OP_CODES.notHatched });
   // The control: the same caller reaches the verbs once hatched.
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
   expect(await caller.buddy.listSessions()).toEqual([]);
 });
 
@@ -116,11 +116,11 @@ test("deleting a buddy removes its principal and its workspace, so a new hatch s
 
   await buddy.caller.buddy.delete();
   await expect(buddy.run(session, "true")).rejects.toMatchObject({ code: BUDDY_OP_CODES.notHatched });
-  await buddy.caller.buddy.hatch({ connectionId: await buddyModel(buddy.caller) });
+  await buddy.caller.buddy.hatch({ grants: [], connectionId: await buddyModel(buddy.caller) });
   expect(await buddy.caller.buddy.listSessions()).toEqual([]);
   // A delete with no buddy is a no-op, and the new buddy works.
   await root.services.buddy.delete({ principal });
-  await buddy.caller.buddy.hatch({ connectionId: await buddyModel(buddy.caller) });
+  await buddy.caller.buddy.hatch({ grants: [], connectionId: await buddyModel(buddy.caller) });
   const after = await buddy.caller.buddy.startSession({ name: "before" });
   expect(await buddy.run(after, "ls | wc -l")).toMatchObject({ stdout: "0\n" });
 });
@@ -139,7 +139,7 @@ test("the orphan sweep purges the workspace of a removed agent principal and kee
   expect(await root.services.buddy.sweepOrphans()).toBe(1);
   expect(await root.services.buddy.sweepOrphans()).toBe(0);
 
-  await gone.caller.buddy.hatch({ connectionId: await buddyModel(gone.caller) });
+  await gone.caller.buddy.hatch({ grants: [], connectionId: await buddyModel(gone.caller) });
   expect(await gone.caller.buddy.listSessions()).toEqual([]);
   expect((await live.caller.buddy.listSessions()).map((session) => session.name)).toEqual(["kept"]);
   expect(await live.run(kept, "cat b.txt")).toMatchObject({ stdout: "y" });

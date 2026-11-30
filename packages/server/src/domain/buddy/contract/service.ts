@@ -14,7 +14,7 @@ import type {
   BuddySettingsSection,
 } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
-import type { CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
+import type { AgentAction, CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { GeneratePicture } from "@orb/contracts/imagery";
 import type {
   AgentConnectionCatalog,
@@ -37,7 +37,7 @@ import type {
 import type { GetEffectiveConfigOp } from "@orb/contracts/settings";
 import type { RecordLedgerSpend } from "@orb/contracts/stats";
 import type { AgentToolArea, AgentToolExecutionData, AgentToolHandlerDefinition } from "@orb/contracts/tool-use";
-import type { StartWorkloadOp, WorkloadRef } from "@orb/contracts/workloads";
+import type { PurgeOwnerWorkloadsOp, StartWorkloadOp, WorkloadRef } from "@orb/contracts/workloads";
 import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
@@ -105,6 +105,8 @@ export interface BuddyContext {
   readonly readIdleMinutes: (userId: UserId) => Promise<BuddyIdleMinutes>;
   /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
   readonly releaseBuddyRole: ReleaseBuddyRoleOp;
+  /** The workloads domain's purge of one owner's rows of one kind: a deleted buddy's builds go with it (D362). */
+  readonly purgeOwnerWorkloads: PurgeOwnerWorkloadsOp;
   /** The binding write's judge of the hatch form's model, asked before the hatch provisions anything. */
   readonly judgeBuddyModel: JudgeBuddyModelOp;
   /** The caller's own connections, for the hatch picker to judge one by one. */
@@ -298,6 +300,9 @@ export interface BuddyService {
   /** Replace the actions the caller approves for their buddy (D60: the user approves its grants and may change them).
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
   readonly setGrants: (params: SetBuddyGrantsParams) => Promise<void>;
+  /** The actions the caller has approved for their buddy, in `AGENT_ACTIONS` order.
+   *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` while the switch is off, or `notHatched`. */
+  readonly grants: (params: ListBuddySessionsParams) => Promise<readonly AgentAction[]>;
   /** Run one bash script in the workbench for the caller's buddy. Each host command it reaches asks `canAgent` over a
    *  standing read fresh at that moment, so a switch turned off mid-run refuses the next command.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.disabled` or `notHatched` before any Worker starts. */

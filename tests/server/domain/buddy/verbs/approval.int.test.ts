@@ -139,8 +139,7 @@ async function buildRoot(replies: { readonly take: () => CorpusProviderCompletio
     const user = await root.actor();
     const caller = await root.internalCallerFor(user.id);
     const principal = await root.principalFor(user.id);
-    await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-    await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+    await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
     const connection = await root.services.connection.create({
       principal,
       providerId: "custom-openai",
@@ -398,11 +397,11 @@ test("the approval doors refuse the owner, an admin, a room host and a co-member
     await seedInvitedChatParticipant(root, { principal: invited.principal, inviteId: invite.inviteId });
   };
   const ownerCaller = await root.internalCallerFor(root.ownerId);
-  await ownerCaller.buddy.hatch({ connectionId: await buddyModel(ownerCaller) });
+  await ownerCaller.buddy.hatch({ grants: [], connectionId: await buddyModel(ownerCaller) });
   const owner: Member = { principal: await root.principalFor(root.ownerId), caller: ownerCaller, sessionId: member.sessionId };
   const adminAccount = await root.actor({ role: "admin" });
   const adminCaller = await root.internalCallerFor(adminAccount.id);
-  await adminCaller.buddy.hatch({ connectionId: await buddyModel(adminCaller) });
+  await adminCaller.buddy.hatch({ grants: [], connectionId: await buddyModel(adminCaller) });
   const admin: Member = { principal: await root.principalFor(adminAccount.id), caller: adminCaller, sessionId: member.sessionId };
   const host = await build.another();
   const coMember = await build.another();

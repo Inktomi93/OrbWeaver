@@ -121,8 +121,7 @@ test("a provider plugin's key reaches only its host: no transcript, run, model r
   const account = await root.actor();
   const caller = await root.internalCallerFor(account.id);
   const principal: Principal = await root.principalFor(account.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run", "propose"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run", "propose"], connectionId: await buddyModel(caller) });
   const buddyConnection = await caller.connection.create({
     providerId: "custom-openai",
     credentialId: null,

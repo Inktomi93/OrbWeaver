@@ -14,7 +14,7 @@ test("the buddy's agent row resolves to no principal and no caller, while its ha
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
   const [agent] = await root.db.select({ id: users.id }).from(users).where(eq(users.ownerUserId, member.id));
   if (agent === undefined) {
     throw new Error("the hatch wrote no agent row");

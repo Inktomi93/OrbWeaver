@@ -20,7 +20,7 @@ async function setBuddySwitch(root: ServerTestHarness, buddyEnabled: boolean): P
 
 async function hatched(root: ServerTestHarness, userId: UserId): Promise<Caller> {
   const caller = await root.internalCallerFor(userId);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
   return caller;
 }
 
@@ -59,7 +59,7 @@ test("the buddy role stays out of every connection read and write until its user
   expect((await caller.connection.useForEverything({ connectionId: row.id })).map((binding) => binding.task)).toEqual(["chat", "summarize"]);
 
   // The hatch takes its model and binds it, and the role shows on every read from then on.
-  await caller.buddy.hatch({ connectionId: row.id });
+  await caller.buddy.hatch({ grants: [], connectionId: row.id });
   expect((await caller.connection.get({ connectionId: row.id })).tasks).toContain(BUDDY_TASK);
   expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)).toMatchObject({
     binding: { connectionId: row.id },
@@ -188,7 +188,7 @@ test("deleting the buddy drops its role binding, so a new hatch starts on the mo
   await caller.buddy.delete();
   expect(await listedTasks(caller)).not.toContain(BUDDY_TASK);
   const next = await buddyModel(caller);
-  await caller.buddy.hatch({ connectionId: next });
+  await caller.buddy.hatch({ grants: [], connectionId: next });
   expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)).toMatchObject({ binding: { connectionId: next } });
   expect((await caller.connection.listBindings()).find((view) => view.task === "chat")).toMatchObject({ binding: { connectionId: row.id } });
 });

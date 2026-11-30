@@ -92,8 +92,7 @@ async function loopBuddy(replies: { readonly take: () => CorpusProviderCompletio
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
   const principal = await root.principalFor(member.id);
   const bindFor = async (owner: Principal, size: number): Promise<void> => {
     const row = await root.services.connection.create({
@@ -375,9 +374,9 @@ test("every loop door refuses before hatch and with the switch off, and another 
   await expect(strangerCaller.buddy.send({ sessionId, text: "hi" })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
 
   // A hatched admin and a hatched member each meet the same not-found an unknown id meets.
-  await strangerCaller.buddy.hatch({ connectionId: await buddyModel(strangerCaller) });
+  await strangerCaller.buddy.hatch({ grants: [], connectionId: await buddyModel(strangerCaller) });
   const admin = await buddy.root.internalCallerFor(buddy.root.ownerId);
-  await admin.buddy.hatch({ connectionId: await buddyModel(admin) });
+  await admin.buddy.hatch({ grants: [], connectionId: await buddyModel(admin) });
   const unknown = buddy.root.idSource.typeId(ID_PREFIX.buddyBranch);
   for (const other of [admin, strangerCaller]) {
     for (const id of [sessionId, unknown]) {

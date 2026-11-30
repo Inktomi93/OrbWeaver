@@ -62,22 +62,29 @@ test("the hatch form applies once; chat and feed set the mood by priority and ho
 
   // A pet the pack does not hold, and an own sheet that is not the caller's, are refused and hatch nothing.
   await expect(
-    caller.buddy.hatch({ connectionId: await buddyModel(caller), pet: { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "frost" } }),
+    caller.buddy.hatch({
+      grants: [],
+      connectionId: await buddyModel(caller),
+      pet: { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "frost" },
+    }),
   ).toThrowTRPCError("BAD_REQUEST");
   await expect(
-    caller.buddy.hatch({ connectionId: await buddyModel(caller), pet: { pack: "own", sheetAssetId: root.idSource.typeId(ID_PREFIX.asset) } }),
+    caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), pet: { pack: "own", sheetAssetId: root.idSource.typeId(ID_PREFIX.asset) } }),
   ).toThrowTRPCError("NOT_FOUND");
   await expect(caller.buddy.status()).resolves.toMatchObject({ hatched: false });
 
   await caller.buddy.hatch({
+    grants: [],
     connectionId: await buddyModel(caller),
     name: "Pip",
     temperament: "curious",
     pet: { pack: "pulsarcp-fantasy-creatures", creature: "spirit-fox", variant: "ember" },
   });
   // A later hatch keeps the companion it finds.
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller), name: "Other", temperament: "warm" });
-  const hatched = await caller.buddy.companion();
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), name: "Other", temperament: "warm" });
+  const { personality, ...hatched } = await caller.buddy.companion();
+  // The canned soul for its temperament; tests/server/domain/buddy/verbs/voice.int.test.ts pins the line itself.
+  expect(personality).toMatch(/\S/u);
   const start = BUDDY_TEMPERAMENT_STATS.curious;
   expect(hatched).toStrictEqual({
     name: "Pip",
@@ -91,7 +98,7 @@ test("the hatch form applies once; chat and feed set the mood by priority and ho
     bond: { xp: 0, tier: "stranger", nextTierXp: 10 },
     memoryOn: false,
     stopped: null,
-  } satisfies BuddyCompanionView);
+  } satisfies Omit<BuddyCompanionView, "personality">);
 
   const connection = await root.services.connection.create({
     principal,
@@ -148,8 +155,7 @@ test("the buddy sleeps past its user's idle timer, and the greeting names what e
   const member = await root.actor();
   const principal = await root.principalFor(member.id);
   const caller = await root.internalCallerFor(member.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
   const connection = await root.services.connection.create({
     principal,
     providerId: "custom-openai",
@@ -203,7 +209,7 @@ test("a Cozy creature, which has no colour variant, reads back as itself and pla
   const cow = { pack: "cozy-pixel-animals", creature: "cow" } as const;
   // Positive control: the creature is not the default, so a read that falls back to the default shows.
   expect(cow.creature).not.toBe(BUDDY_PET_DEFAULT.creature);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller), pet: cow });
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), pet: cow });
   await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: cow, pose: "idle", animation: cozyRow("idle", cow.creature) });
   expect((await caller.buddy.companion()).pet).toStrictEqual(cow);
 });
@@ -216,7 +222,7 @@ test("the user's own idle timer puts the buddy to sleep at that time, and never 
     partial: { buddyEnabled: true, buddyIdleCeilingMinutes: ceilingMinutes },
   });
   const caller = await root.internalCallerFor((await root.actor()).id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
   await caller.buddy.greet();
 
   // A timer the user set: awake a minute short of it, asleep a minute past it, long before the ceiling.

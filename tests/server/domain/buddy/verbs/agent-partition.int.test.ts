@@ -104,8 +104,7 @@ test("a rule never reaches the buddy's tools, and the buddy never reaches a plug
     enable: true,
   });
   expect(enabled.outcome.status).toBe("enabled");
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: ["build"] });
+  await caller.buddy.hatch({ grants: ["build"], connectionId: await buddyModel(caller) });
 
   // A rule names a tool by its wire name: the plugin's resolves, the buddy's does not.
   const chatId = (await root.services.chat.startChat({ principal, characterIds: [], opening: "none" })).chat.id;

@@ -86,9 +86,9 @@ test("a drawn sheet is the caller's own: the hatch form takes it, another user's
   expect(wire.prompts[0]).toContain(BUDDY_OWN_SHEET_ROWS.join(", "));
 
   // The sheet is the caller's: another user's hatch cannot name it, and the caller's can.
-  await expect(other.buddy.hatch({ connectionId: await buddyModel(other), pet: drawn })).toThrowTRPCError("NOT_FOUND");
+  await expect(other.buddy.hatch({ grants: [], connectionId: await buddyModel(other), pet: drawn })).toThrowTRPCError("NOT_FOUND");
   await expect(other.buddy.status()).resolves.toMatchObject({ hatched: false });
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller), pet: drawn });
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller), pet: drawn });
   await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: drawn });
 
   // A hatched buddy wears a new sheet at once.

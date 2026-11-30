@@ -1,17 +1,19 @@
 // D60: `buddy.hatch` mints its caller's one agent principal only while the instance switch is on, and only for an
-// enabled caller; `buddy.status`, which every settings mount asks, is a pure read that mints nothing (D362).
+// enabled caller, and stores the grants its form names; `buddy.status`, which every settings mount asks, is a pure read
+// that mints nothing (D362).
 // Storage-subject suite: the agent row has no production read by design.
 // @subject packages/server/src/domain/buddy/verbs/hatch.ts
 // @subject packages/server/src/domain/sessions/verbs/provision-agent-principal.ts
 
+import type { AgentAction } from "@orb/contracts/identity";
 import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
-import { connectionBindings, users } from "@orb/db";
+import { agentGrants, connectionBindings, users } from "@orb/db";
 import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createServerHarness } from "@orb/testkit/node/composed";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { vi } from "vitest";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { buddyModel } from "../buddy-model.ts";
@@ -25,7 +27,7 @@ async function setInstanceSwitch(root: ServerTestHarness, buddyEnabled: boolean)
 }
 
 async function hatch(root: ServerTestHarness, userId: UserId): Promise<void> {
-  await (await root.internalCallerFor(userId)).buddy.hatch({ connectionId: await buddyModel(await root.internalCallerFor(userId)) });
+  await (await root.internalCallerFor(userId)).buddy.hatch({ grants: [], connectionId: await buddyModel(await root.internalCallerFor(userId)) });
 }
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
@@ -67,6 +69,13 @@ test("a fresh instance offers the buddy and a user holds no buddy row until they
 
 const NO_FOOTPRINT = { agents: 0, buddyBindings: 0 } as const;
 
+// Every grant row on the box: a grant whose agent went is a grant no owner read can see, so the count is not per user.
+async function grantRows(root: ServerTestHarness): Promise<number> {
+  return (await root.db.select().from(agentGrants)).length;
+}
+
+const sorted = (actions: readonly AgentAction[]): readonly AgentAction[] => actions.toSorted();
+
 test("a hatch refuses a model the buddy role cannot take, in the binding write's own words, and leaves no footprint", async () => {
   await using root = await createServerHarness();
   const member = await root.actor();
@@ -86,13 +95,13 @@ test("a hatch refuses a model the buddy role cannot take, in the binding write's
   // The judge runs before anything is provisioned, so a refused hatch never reaches the bind and has no buddy to take back.
   const bind = vi.spyOn(root.services.connection, "setBinding");
   for (const { connectionId, code } of refusals) {
-    await expect(caller.buddy.hatch({ connectionId })).rejects.toMatchObject({ cause: { code } });
+    await expect(caller.buddy.hatch({ grants: [], connectionId })).rejects.toMatchObject({ cause: { code } });
     expect(await footprintOf(root, member.id)).toStrictEqual(NO_FOOTPRINT);
   }
   expect(bind).not.toHaveBeenCalled();
 
   const model = await generationRow(caller, { tools: true, allowBackground: true });
-  await caller.buddy.hatch({ connectionId: model });
+  await caller.buddy.hatch({ grants: [], connectionId: model });
   expect(bind).toHaveBeenCalledTimes(1);
   expect(await footprintOf(root, member.id)).toStrictEqual({ agents: 1, buddyBindings: 1 });
   expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)).toMatchObject({
@@ -110,12 +119,44 @@ test("a bind that fails after the hatch made the buddy takes the buddy back with
   // The row can go between the judge and the bind; the planted refusal stands in for that race.
   vi.spyOn(root.services.connection, "setBinding").mockRejectedValueOnce(new Error("the row went between the judge and the bind"));
 
-  await expect(caller.buddy.hatch({ connectionId: model })).rejects.toThrow("the row went between the judge and the bind");
+  await expect(caller.buddy.hatch({ grants: ["build"], connectionId: model })).rejects.toThrow("the row went between the judge and the bind");
   expect(await footprintOf(root, member.id)).toStrictEqual(NO_FOOTPRINT);
+  expect(await grantRows(root)).toBe(0);
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
 
-  await caller.buddy.hatch({ connectionId: model });
+  await caller.buddy.hatch({ grants: ["build"], connectionId: model });
   expect(await footprintOf(root, member.id)).toStrictEqual({ agents: 1, buddyBindings: 1 });
+  expect(await caller.buddy.grants()).toStrictEqual(["build"]);
+});
+
+test("a hatch stores the grants its form names, and a later hatch replaces them", async () => {
+  await using root = await createServerHarness();
+  const caller = await root.internalCallerFor((await root.actor()).id);
+  const model = await buddyModel(caller);
+
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "propose"], connectionId: model });
+  expect(sorted(await caller.buddy.grants())).toStrictEqual(sorted(["workspace-write", "build", "propose"]));
+  await caller.buddy.hatch({ grants: ["test-run"], connectionId: model });
+  expect(await caller.buddy.grants()).toStrictEqual(["test-run"]);
+});
+
+test("a grant write the database refuses takes the buddy back with it, binding and all; the next hatch lands", async () => {
+  await using root = await createServerHarness();
+  const member = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+  const model = await buddyModel(caller);
+  // A real refusal of the hatch's own grant write: the database aborts any grant row while the trigger stands.
+  await root.db.run(sql`CREATE TRIGGER refuse_grants BEFORE INSERT ON agent_grants BEGIN SELECT RAISE(ABORT, 'grants refused'); END`);
+
+  await expect(caller.buddy.hatch({ grants: ["build"], connectionId: model })).rejects.toThrow("grants refused");
+  expect(await footprintOf(root, member.id)).toStrictEqual(NO_FOOTPRINT);
+  expect(await grantRows(root)).toBe(0);
+  expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+
+  await root.db.run(sql`DROP TRIGGER refuse_grants`);
+  await caller.buddy.hatch({ grants: ["build"], connectionId: model });
+  expect(await footprintOf(root, member.id)).toStrictEqual({ agents: 1, buddyBindings: 1 });
+  expect(await caller.buddy.grants()).toStrictEqual(["build"]);
 });
 
 test("a hatch while the instance switch is off is refused and writes nothing; switched on, it mints one agent row its caller owns", async () => {

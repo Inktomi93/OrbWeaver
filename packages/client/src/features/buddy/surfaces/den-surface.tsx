@@ -24,6 +24,8 @@ import { DenConsole } from "../components/den-console.tsx";
 import { DenHatchWithModel } from "../components/den-hatch-model.tsx";
 import { DenInbox } from "../components/den-inbox.tsx";
 import { DenPerch } from "../components/den-perch.tsx";
+import { DeleteSession } from "../components/den-session-delete.tsx";
+import { DenOff, DenSettings } from "../components/den-settings.tsx";
 import { WorkshopPanel } from "../components/workshop-panel.tsx";
 import { useBuddyBuildStream } from "../hooks/use-buddy-build-stream.ts";
 import { useGreetBuddy, useStartBuddySession } from "../hooks/use-buddy-mutations.ts";
@@ -113,9 +115,12 @@ function SessionView({ session, sessions, proposalWaiting, waiting, approval, on
               ))}
             </TabsList>
           </Row>
-          <Button variant="outline" size="sm" loading={starting} onClick={onNewSession}>
-            {DEN_NEW_SESSION_ACTION}
-          </Button>
+          <Row align="center" gap="field" wrap={true}>
+            <DeleteSession session={session} />
+            <Button variant="outline" size="sm" loading={starting} onClick={onNewSession}>
+              {DEN_NEW_SESSION_ACTION}
+            </Button>
+          </Row>
         </Row>
         <Grid cols="leadEarly" gap="block" align="start">
           <Stack gap="section" minWidth="shrinks">
@@ -142,6 +147,9 @@ function SessionView({ session, sessions, proposalWaiting, waiting, approval, on
             </TabsPanel>
             <TabsPanel value="workshop">
               <WorkshopPanel sessionId={session.id} build={build} state={state} progress={progress} approval={proposalWaiting ? approval(session) : null} />
+            </TabsPanel>
+            <TabsPanel value="settings">
+              <DenSettings />
             </TabsPanel>
           </Stack>
           <DenPerch sessionId={session.id} state={state} greeting={greeting} />
@@ -195,6 +203,7 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
   };
   const session = sessions.find((entry) => entry.id === selectedId) ?? sessions[0];
   if (session === undefined) {
+    // The buddy's own settings, memories and removal do not wait for a session.
     return (
       <Stack gap="section">
         <EmptyState
@@ -207,6 +216,7 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
             </Button>
           }
         />
+        <DenSettings />
         <DenChat />
       </Stack>
     );
@@ -229,7 +239,11 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
 function DenGate({ approval }: { readonly approval: DenApprovalSlot }): ReactElement {
   const trpc = useTRPC();
   const { data: status } = useSuspenseQuery(trpc.buddy.status.queryOptions());
-  return status.hatched ? <HatchedDen approval={approval} /> : <DenHatchWithModel />;
+  if (!status.hatched) {
+    return <DenHatchWithModel />;
+  }
+  // A buddy turned off refuses every door but its switch, so the Den offers only that and its removal.
+  return status.on ? <HatchedDen approval={approval} /> : <DenOff />;
 }
 
 // The Den's console and perch sit side by side on a wide pane, so the body spans it rather than holding the editor column.

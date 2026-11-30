@@ -597,7 +597,7 @@ async function buddyFor(root: ServerTestHarness, actors: NotificationActors, str
   });
   await root.settleBackground();
   // The hatch judges the model and binds it to the buddy role.
-  await caller.buddy.hatch({ connectionId: connection.id });
+  await caller.buddy.hatch({ grants: [], connectionId: connection.id });
   await root.settleBackground();
   await caller.buddy.setGrants({ actions: BUDDY_ACTIONS });
   await root.settleBackground();

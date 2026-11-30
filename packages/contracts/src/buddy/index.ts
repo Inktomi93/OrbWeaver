@@ -34,6 +34,7 @@ import { z } from "zod";
 import type { ChatTriggerType, DomainTriggerType } from "../automation/index.ts";
 import { automationRuleEditableSchema, CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES } from "../automation/index.ts";
 import type { AgentAction, GlobalAction } from "../identity/index.ts";
+import { agentActionSchema } from "../identity/index.ts";
 import type { ConnectionDraft } from "../inference/index.ts";
 import { connectionDraftSchema } from "../inference/index.ts";
 import type { AppSettings, UserSettings, UserSettingsSection } from "../settings/index.ts";
@@ -789,11 +790,13 @@ export const BUDDY_EVENT_DEFS = {
 export const BUDDY_BUILD_OUTCOMES = ["replied", "step-limit", "capped", "failed-checks", "provider-failed", "failed", "cancelled"] as const;
 export type BuddyBuildOutcome = (typeof BUDDY_BUILD_OUTCOMES)[number];
 
-/** The hatch form: the model the buddy is born with, which the hatch judges and binds, and the choices that apply at the
- *  first hatch only, each optional. `soul` asks that model for the buddy's name and personality, charged like any of its
- *  calls; without it the buddy keeps the canned soul for its temperament and the hatch makes no model call. */
+/** The hatch form: the model the buddy is born with, which the hatch judges and binds, the actions it may take, which
+ *  replace any it held, and the choices that apply at the first hatch only, each optional. `soul` asks that model for
+ *  the buddy's name and personality, charged like any of its calls; without it the buddy keeps the canned soul for its
+ *  temperament and the hatch makes no model call. */
 export const buddyHatchFormSchema = z.strictObject({
   connectionId: typeIdSchema(ID_PREFIX.userConnection),
+  grants: z.array(agentActionSchema).readonly(),
   name: z.string().trim().min(1).max(BUDDY_NAME_MAX).optional(),
   temperament: z.enum(BUDDY_TEMPERAMENTS).optional(),
   pet: buddyPetSchema.optional(),
@@ -816,6 +819,8 @@ const limitStopSchema = z.strictObject({
 /** The companion as the pane shows it, worked out from the stored state when it is read. */
 export interface BuddyCompanionView {
   readonly name: string | null;
+  /** The personality line the buddy speaks by, already cleaned when it was written: its soul's, or its temperament's canned one. */
+  readonly personality: string;
   readonly temperament: BuddyTemperament;
   /** The pet the hatch picked. A made-your-own sheet whose asset is gone shows the default pet. */
   readonly pet: BuddyPet;
@@ -843,6 +848,7 @@ const statsSchema = z.strictObject({
 
 export const buddyCompanionViewSchema = z.strictObject({
   name: z.string().nullable(),
+  personality: z.string(),
   temperament: z.enum(BUDDY_TEMPERAMENTS),
   pet: buddyPetSchema,
   mood: z.enum(BUDDY_MOODS),

@@ -1546,6 +1546,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       (await connection.resolve({ task: BUDDY_TASK, principal, signal })).resolved as Resolved<typeof BUDDY_TASK>,
     runChatTurn: (input) => executor.runChatTurn(toChatRequest(input)),
     startWorkload: (params) => workloads.start(params),
+    purgeOwnerWorkloads: (ownerId, kind) => workloads.purgeOwnerWorkloads(ownerId, kind),
     resolvePrincipal: resolveHostPrincipal,
     recordLedgerSpend: createStatsBatchWiring(idSource, now).recordLedgerSpend,
     // The buddy reaches connections only through these two views. Neither dials, looks a host name up or reads a key, so

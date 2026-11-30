@@ -141,8 +141,7 @@ async function buddyWorld(take: () => CorpusProviderCompletion): Promise<BuddyWo
     },
   });
   // The hatch judges the model and binds it to the buddy role.
-  await caller.buddy.hatch({ connectionId: connection.id });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: connection.id });
   const session = await caller.buddy.startSession({ name: "weather" });
   const build = async (text: string): Promise<void> => {
     const queued = await caller.buddy.send({ sessionId: session.id, text });

@@ -46,7 +46,7 @@ test.beforeAll(async () => {
     allowBackground: true,
     declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false } } },
   });
-  await owner.buddy.hatch({ connectionId: tooled.id });
+  await owner.buddy.hatch({ grants: [], connectionId: tooled.id });
 });
 
 test.afterAll(async () => {

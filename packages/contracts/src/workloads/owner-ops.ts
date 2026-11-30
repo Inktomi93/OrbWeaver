@@ -2,7 +2,7 @@
 
 import type { UserId, WorkloadId } from "@orb/kit/ids";
 import type { Principal } from "#identity";
-import type { WorkloadMode } from "./axes.ts";
+import type { WorkloadKind, WorkloadMode } from "./axes.ts";
 import type { StartWorkloadInput } from "./params.ts";
 import type { WorkloadRef } from "./views.ts";
 
@@ -33,6 +33,10 @@ export type StartWorkloadParams = StartWorkloadBase &
   ({ readonly caller: Principal; readonly funderUserId?: never } | { readonly caller: null; readonly funderUserId: UserId | null });
 
 export type StartWorkloadOp = (params: StartWorkloadParams) => Promise<WorkloadRef>;
+
+/** Delete every row `ownerId` holds of `kind`, whatever its status, and say how many went. The engine plane: the owner
+ *  is the one a domain's own delete names, never a caller's input. */
+export type PurgeOwnerWorkloadsOp = (ownerId: UserId, kind: WorkloadKind) => Promise<number>;
 
 /** Every stored embedding target in the enumeration scope as one comparable string; any target move changes it. */
 export type TargetSnapshotOp = (enumerationScope: UserId | null) => Promise<string>;

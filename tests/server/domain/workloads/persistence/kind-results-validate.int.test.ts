@@ -85,7 +85,7 @@ async function textDocument(root: ServerTestHarness): Promise<WorkloadId> {
 async function buddyBuild(root: ServerTestHarness): Promise<WorkloadId> {
   const owner = await root.internalCallerFor(root.ownerId);
   await owner.settings.updateAppSettings({ partial: { buddyEnabled: true } });
-  await owner.buddy.hatch({ connectionId: await buddyModel(owner) });
+  await owner.buddy.hatch({ grants: [], connectionId: await buddyModel(owner) });
   const connection = await root.services.connection.create({
     principal: await root.principalFor(root.ownerId),
     providerId: "custom-openai",

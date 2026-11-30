@@ -1,6 +1,7 @@
 // verbs: hatch, hatchModels, setOn and status — the user's opt-in (D60), the models its form may pick, their toggle, whether they hold a buddy they can use (D362), and what it is doing. Mints the caller's buddy principal through the injected sessions op, or
-// keeps the one they already have, then binds the form's model to the buddy role. The instance switch and the model are
-// judged first, so a hatch that either refuses writes nothing.
+// keeps the one they already have, then stores the form's grants and binds its model to the buddy role. The instance
+// switch and the model are judged first, so a hatch that either refuses writes nothing; a grant write or a bind that
+// fails after the buddy is made takes a buddy this hatch made back with it.
 
 import { BUDDY_OWN_PET_PACK } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
@@ -13,6 +14,7 @@ import type { BuddyActivity, BuddyContext, BuddyService } from "../contract/serv
 import { holdsOpenBuild } from "../persistence/builds.ts";
 import type { CompanionRow } from "../persistence/companion.ts";
 import { insertCompanion, selectCompanion, writeSoul } from "../persistence/companion.ts";
+import { replaceAgentGrants } from "../persistence/grants.ts";
 import { sessionAsks } from "../persistence/loop.ts";
 import { chargeSpend } from "../persistence/spend.ts";
 import { selectSessions } from "../persistence/workspace.ts";
@@ -42,12 +44,16 @@ export function createHatch(ctx: BuddyContext): BuddyService["hatch"] {
     if (agentUserId === null) {
       throw new DomainForbiddenError("only an enabled account can hatch a buddy");
     }
-    await insertCompanion(ctx.db, { agentUserId, ...companion, at: ctx.now() });
+    const at = ctx.now();
+    await insertCompanion(ctx.db, { agentUserId, ...companion, at });
     try {
+      // The grants go before the bind: a failed grant write then has no binding to undo.
+      await replaceAgentGrants(ctx.db, agentUserId, new Set(form.grants), at);
       await ctx.bindBuddyRole(principal, form.connectionId);
     } catch (err) {
-      // The row can go between the judge and the bind. A buddy this hatch made goes with it, its companion by the
-      // cascade, so a refused hatch leaves no footprint; a buddy the user already held stays.
+      // The grant write can fail, and the row can go between the judge and the bind. A buddy this hatch made goes with
+      // it, its companion and grants by the cascade, so a refused hatch leaves no footprint; a buddy the user already
+      // held stays.
       if (held === null) {
         await ctx.deleteAgentPrincipal(principal.userId);
       }

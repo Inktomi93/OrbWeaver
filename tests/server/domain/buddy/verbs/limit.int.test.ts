@@ -76,8 +76,7 @@ async function limitUser(root: ServerTestHarness): Promise<LimitUser> {
   const user = await root.actor();
   const principal = await root.principalFor(user.id);
   const caller = await root.internalCallerFor(user.id);
-  await caller.buddy.hatch({ connectionId: await buddyModel(caller) });
-  await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
+  await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
   const connection = await root.services.connection.create({
     principal,
     providerId: "custom-openai",
