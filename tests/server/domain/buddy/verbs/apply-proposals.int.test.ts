@@ -425,3 +425,48 @@ test("an untouched fork of an install waits for nothing, even after the install 
   expect(waiting).toEqual([buddy.sessionId]);
   expect(waiting).not.toContain(fork.id);
 });
+
+test("an install made after the review stales the screen at both doors, and a fresh review of the same session applies", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await buddy.run(writePlugin("// v1"));
+  const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+  expect(present(screen.plugin).pin.installedDigest).toBeNull();
+
+  // Another session of the same buddy installs the plugin with the same id before this screen is answered.
+  const other = await buddy.caller.buddy.startSession({ name: "other" });
+  const ran = await root.services.buddy.runWorkbench({ principal: buddy.principal, sessionId: other.id, script: writePlugin("// other") });
+  expect(ran).toMatchObject({ kind: "finished", exitCode: 0 });
+  const otherScreen = await buddy.caller.buddy.reviewSession({ sessionId: other.id });
+  await buddy.caller.buddy.installSession({ sessionId: other.id, pin: present(otherScreen.plugin).pin, enable: false });
+
+  const stale = { cause: { code: BUDDY_OP_CODES.approvalStale } };
+  await expect(apply(buddy, screen, [BUDDY_PLUGIN_ITEM])).rejects.toMatchObject(stale);
+  await expect(buddy.caller.buddy.installSession({ sessionId: buddy.sessionId, pin: present(screen.plugin).pin, enable: false })).rejects.toMatchObject(stale);
+
+  // The control: the same session reviewed again names the install it would replace, and applies.
+  const fresh = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+  expect(present(fresh.plugin).pin.installedDigest).not.toBeNull();
+  expect(await apply(buddy, fresh, [BUDDY_PLUGIN_ITEM])).toMatchObject({ plugin: { slug: PLUGIN_MANIFEST.id } });
+});
+
+test("the install door refuses a pin whose snapshot is no longer the head, and one whose digest is not the bundle's", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await buddy.run(writePlugin("// v1"));
+  const { pin } = present((await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId })).plugin);
+  const install = (given: typeof pin): ReturnType<Caller["buddy"]["installSession"]> =>
+    buddy.caller.buddy.installSession({ sessionId: buddy.sessionId, pin: given, enable: false });
+  const stale = { cause: { code: BUDDY_OP_CODES.approvalStale } };
+
+  // A pin the client forged: the head's own snapshot with a digest of other bytes.
+  await expect(install({ ...pin, digest: createHash("sha256").update("other").digest("hex") })).rejects.toMatchObject(stale);
+  // The head moved on after the review, though the pin's own snapshot still holds the reviewed bundle.
+  await buddy.run(writePlugin("// v2"));
+  await expect(install(pin)).rejects.toMatchObject(stale);
+  expect(await buddy.caller.plugin.list()).toEqual([]);
+
+  // The control: a review of the head now installs.
+  const { pin: current } = present((await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId })).plugin);
+  expect(await install(current)).toMatchObject({ slug: PLUGIN_MANIFEST.id });
+});
