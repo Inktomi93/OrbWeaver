@@ -38,6 +38,8 @@ type CorpusPlayback = Parameters<typeof createShellAmbientReads>[0];
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 
 const STORY = "tests/client/features/buddy/_shell-stories/BuddyShellStory";
+// How long the rail may take to show the count a finished build left: the status poll plus the reads it triggers.
+const BUILD_END_WAIT_MS = 20_000;
 // How long the page is watched for a request it should not make.
 const SETTLE_MS = 1500;
 const QUESTION = "Which city should the weather plugin show?";
@@ -294,7 +296,7 @@ test("a draft the buddy leaves while a build runs reaches the rail when the buil
   expect(stored.kind).toBe("stored");
   release.resolve();
   await running;
-  await expect(denEntry(page, denRailWaitingName(1))).toBeVisible({ timeout: 20_000 });
+  await expect(denEntry(page, denRailWaitingName(1))).toBeVisible({ timeout: BUILD_END_WAIT_MS });
 });
 
 test("a sleeping buddy is named asleep on the rail and wears nothing", async ({ corpus, mount, page }) => {
