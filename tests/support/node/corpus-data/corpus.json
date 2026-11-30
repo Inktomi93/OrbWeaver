@@ -7096,7 +7096,7 @@
             "distributedPluginsApplied": false
           },
           "workloads": {},
-          "buddy": { "idleMinutes": 60, "hatchPrompt": 0 },
+          "buddy": { "denRoom": "auto", "idleMinutes": 60, "hatchPrompt": 0, "reactions": true },
           "profile": { "hiddenChatPluginIds": [], "sidecarChatPluginSurfaces": [], "flankCollapsed": false },
           "appearance": {
             "chatWidthPct": 60,
@@ -9981,7 +9981,7 @@
             "distributedPluginsApplied": true
           },
           "workloads": {},
-          "buddy": { "idleMinutes": 60, "hatchPrompt": "never" },
+          "buddy": { "denRoom": "auto", "idleMinutes": 60, "hatchPrompt": "never", "reactions": true },
           "profile": { "hiddenChatPluginIds": [], "sidecarChatPluginSurfaces": [], "flankCollapsed": false },
           "appearance": {
             "chatWidthPct": 60,
