@@ -210,7 +210,7 @@ const budgetViewSchema = z.strictObject({
     .nullable(),
 }) satisfies z.ZodType<BuddyBudgetView>;
 
-const memoryInputSchema = z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), tier: z.int().nonnegative(), blockIdx: z.int().nonnegative() });
+const memoryInputSchema = z.strictObject({ memoryId: typeIdSchema(ID_PREFIX.buddyMemory) });
 
 export const buddyRouter = t.router({
   hatch: authedProcedure
