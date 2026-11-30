@@ -164,6 +164,10 @@ export interface BuddyContext {
   /** Install bundle bytes the caller approved as their plugin, or update the caller's row with its slug, through the
    *  plugin domain's install, upgrade and consent verbs. */
   readonly installPluginBundle: (caller: Principal, bundle: Uint8Array) => Promise<PluginView>;
+  /** Turn on a plugin the caller just installed, through the plugin domain's own approve-and-run consent verb, granting
+   *  exactly the reach `view` declares: the reach the approval screen showed. A plugin that does not start comes back
+   *  in the view's status and error, never as a throw. */
+  readonly enableInstalledPlugin: (caller: Principal, view: PluginView) => Promise<PluginView>;
   /** Bundle bytes as the plugin domain's install funnel reads them, and what they would widen on the caller's row. */
   readonly reviewPluginBundle: (caller: Principal, bundle: Uint8Array) => Promise<PluginBundleReview>;
   /** The notifications domain's durable write and live publish, for the end of a build. */
@@ -328,10 +332,12 @@ export interface BuddyService {
   /** Install the reviewed head as the caller's plugin through the plugin domain's install and consent verbs. The
    *  caller's act, never the buddy's. It installs the pinned snapshot, which is immutable, so the bytes are the ones
    *  the screen showed. A head with no `main.js` of its own installs its build output, and only while that output is
-   *  what its source compiles to now.
+   *  what its source compiles to now. With `enable`, the plugin also starts on the reach the installed bundle declares,
+   *  read back from the install, never from the caller.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.approvalStale` when the head or its bundle is no longer the
    *  pinned one, and `notBundle` when the head holds nothing to install, its source does not compile, or its build
-   *  output is missing or stale. */
+   *  output is missing or stale. With `enable`, `notEnabled` when the install landed but the plugin did not start; the
+   *  install stands. */
   readonly installSession: (params: InstallBuddySessionParams) => Promise<PluginView>;
   /** Apply the named items of a reviewed session: approve-all names every pinned item, a card tap names one. Each
    *  item must still sit in the head with its pinned digest. Each kind's grant is re-read now, each file is parsed again

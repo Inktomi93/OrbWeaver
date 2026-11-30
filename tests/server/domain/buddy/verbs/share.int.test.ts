@@ -152,7 +152,7 @@ async function shareRoot(replies: { readonly take: () => CorpusProviderCompletio
 async function buildAndApprove(share: ShareRoot, user: Builder, text: string): Promise<PluginId> {
   await runBuild(share.root, user.principal, { sessionId: user.sessionId, text });
   const { pin } = present((await user.caller.buddy.reviewSession({ sessionId: user.sessionId })).plugin);
-  return (await user.caller.buddy.installSession({ sessionId: user.sessionId, pin })).id;
+  return (await user.caller.buddy.installSession({ sessionId: user.sessionId, pin, enable: false })).id;
 }
 
 const pluginRoute = (pluginId: PluginId): string => `${PLUGIN_BUNDLE_ROUTE}/${pluginId}`;
@@ -272,7 +272,7 @@ test("a shared buddy-made plugin carries the bundle and nothing of the session i
   }
   const screen = present((await user.caller.buddy.reviewSession({ sessionId: user.sessionId })).plugin);
   expect(screen.files.map((file) => file.path)).toEqual(expect.arrayContaining(["notes.md", "src/draft.ts"]));
-  const installed = await user.caller.buddy.installSession({ sessionId: user.sessionId, pin: screen.pin });
+  const installed = await user.caller.buddy.installSession({ sessionId: user.sessionId, pin: screen.pin, enable: false });
 
   const shared = await zipBytes(share.root, pluginRoute(installed.id), user);
   const texts = await zipTexts(shared);

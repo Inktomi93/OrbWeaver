@@ -145,7 +145,7 @@ test("a plugin installed from a limited workspace carries no limit, and a fork o
   await caller.buddy.setLimit({ sessionId, limit });
   builtResult(await runBuild(root, principal, { sessionId, text: "Make a note plugin." }));
   const review = await caller.buddy.reviewSession({ sessionId });
-  const installed = await caller.buddy.installSession({ sessionId, pin: present(review.plugin).pin });
+  const installed = await caller.buddy.installSession({ sessionId, pin: present(review.plugin).pin, enable: false });
 
   // The fork is a new workspace: no limit, and none of the source workspace's spend.
   const fork = await caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId: installed.id } });

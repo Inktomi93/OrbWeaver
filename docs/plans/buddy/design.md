@@ -9,7 +9,7 @@ rank: 20
 
 ## Goal
 
-A user who wants a plugin nobody makes, or a provider Orbweaver does not ship yet, asks their buddy and gets a working, ordinary sandboxed plugin that they approve on a host-rendered screen and see live in the running app with no reload. The buddy is a small companion character each user hatches and keeps: an avatar beside a workspace and a log, with memory of what the two built together.
+A user who wants a plugin nobody makes, or a provider Orbweaver does not ship yet, asks their buddy and gets a working, ordinary sandboxed plugin. They approve it on a host-rendered screen that shows what the plugin can read, reach and add, and choose Install or Install and enable. An enabled plugin runs live in the running app with no reload. The buddy is a small companion character each user hatches and keeps: an avatar beside a workspace and a log, with memory of what the two built together.
 
 ## Shape
 
@@ -62,7 +62,7 @@ Settled with the project owner in the concept session (the buddy concept report 
 
 Stages, in order, each shippable alone.
 
-1. The loop. A buddy row owned by the user through the normal FK chain that references its D60 agent user row, with grants on that principal (foundation item 4223), the buddy connection role, per-user sessions with git history and forks, a server build workload with a workspace spend limit, the host-rendered approval screen, live install through the normal install funnel, and a basic avatar. This stage proves a non-technical user gets a working plugin.
+1. The loop. A buddy row owned by the user through the normal FK chain that references its D60 agent user row, with grants on that principal (foundation item 4223), the buddy connection role, per-user sessions with git history and forks, a server build workload with a workspace spend limit, the host-rendered approval screen with its Install and Install and enable choices, live install through the normal install funnel, and a basic avatar. This stage proves a non-technical user gets a working plugin.
 2. Providers and proposals. Provider plugins (a manifest `providers` entry, claimed per installing user under D265) with the host's own credential form, plus settings and automation proposals through the same approval screen.
 3. The companion. Hatching, state animation (idle, thinking, building, proud, asleep), personality, memory of facts about the user with consent before a fact is recalled, and time awareness from last-seen stamps.
    - Memory works like Claude Code's and Codex's memory (owner ruling). Each memory is one structured fact of a closed kind (`BUDDY_MEMORY_KINDS` in `packages/contracts/src/buddy/index.ts`), in the consent-gated `buddy_memories` table of the buddy database. Chat's own memory is a separate subsystem and does not change.
@@ -210,7 +210,7 @@ The trust model. The buddy reads untrusted text, so it is treated as a prompt-in
 3. Foundation item 4223, "The buddy is a D60 agent principal built on the existing agent schema", builds this.
 4. The user approves the agent principal's grants at hatch and can change them. The `test-run` grant allows a dev run that reads the user's own data under its declared read caps and sends it to the user's own buddy provider, and the grant's consent text says so. The plugin host's existing capability and authority checks apply to it. A plugin it builds can request at most what the user approves on that plugin's own screen.
 5. The buddy never approves. It cannot install, enable, widen grants, create automation rules or change settings. It proposes and the user decides.
-6. The host renders every approval screen from the bundle or the diff, never from the buddy's summary: what the plugin can read, which hosts it can reach, which providers it adds, which automation it creates. The buddy's explanation sits beside that, never in its place.
+6. The host renders every approval screen from the bundle or the diff, never from the buddy's summary: what the plugin can read, which hosts it can reach, which providers it adds, which automation it creates. The buddy's explanation sits beside that, never in its place. The plugin's screen shows the capabilities and the scope the bundle requests and offers Install or Install and enable. Install and enable grants exactly what the installed bundle declares, read back from the install and never from the caller, through the plugin domain's own approve-and-run consent verb. A plugin that does not start stays installed and off, and the user hears why.
 7. Credentials never pass through the buddy. A provider plugin declares that it needs a key, and the host shows its own credential form.
 8. Automation gets extra visibility. Buddy-made rules show their origin, egress on an automation-triggered plugin is labeled, one control turns off every buddy-made rule, cascade-depth limits and D188 still apply, and triggers without cascade depth stay unoffered.
 
@@ -363,5 +363,5 @@ Where it diverges from the rulings:
 - Broker share: buddy test runs never take the Workers the user's live plugins hold, under the D349 pool rule.
 - The trust model: the buddy principal cannot install, enable, widen grants, create rules or change settings, with one refused case per verb; the approval screen renders from the bundle and diff, so a buddy summary that hides an egress host still shows the host; an update that widens grants stops for approval; a provider key never reaches the buddy.
 - Automation: a buddy-made rule shows its origin, the one control disables every buddy-made rule, and D188 and cascade depth still hold.
-- Live install: an approved plugin appears in a running client with no reload, proven by a CT and an e2e run.
+- Live install: Install leaves the plugin installed and disabled; Install and enable leaves it enabled and running in a running client with no reload, proven by a CT and an e2e run.
 - Stage 1's acceptance is a non-technical walk-through from request to a working plugin, checked with pnpm snap and by the project owner.

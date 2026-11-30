@@ -379,7 +379,7 @@ test(
     const build = await caller.buddy.startSession({ name: "build" });
     builtResult(await runBuild(root, principal, { sessionId: build.id, text: "Make me a weather note." }));
     const screen = await caller.buddy.reviewSession({ sessionId: build.id });
-    await caller.buddy.installSession({ sessionId: build.id, pin: present(screen.plugin).pin });
+    await caller.buddy.installSession({ sessionId: build.id, pin: present(screen.plugin).pin, enable: false });
 
     const before = await seen(caller, build.id);
     const countsBefore = await countsOf(held.db, root.ownerId);
