@@ -9,26 +9,43 @@
 // decides who owns a restored row. A snapshot's author is `agent` or `owner`, never an id, for the same reason.
 // Version 1 parts carry no login identity and are read forever; they match the restoring account by id only.
 //
+// From version 3 every part also carries the companion, because any part may be the one whose restore hatches the
+// buddy, and the agent part carries the owner-wide rows (drafts and the chat area's record) while a session part carries
+// its limit. A part from before version 3 reads as holding none of them, so its restore hatches the default companion.
+//
 // A session part is closed: it holds every snapshot its head and installed pointer reach, the file maps and blobs of
 // those snapshots, and the builds, build logs and loop entries of the session. Snapshots no session reaches are
 // history nothing can read and are not carried.
 
-import type { BuddyBuildOutcome } from "@orb/contracts/buddy";
-import { BUDDY_BUILD_OUTCOMES } from "@orb/contracts/buddy";
+import type { BuddyBuildOutcome, BuddyLimit, BuddyMood, BuddyPet, BuddyProposalKind, BuddyStats, BuddyTemperament } from "@orb/contracts/buddy";
+import {
+  BUDDY_BUILD_OUTCOMES,
+  BUDDY_MOODS,
+  BUDDY_PROPOSAL_KINDS,
+  BUDDY_STAT_MAX,
+  BUDDY_STATS,
+  BUDDY_TEMPERAMENTS,
+  buddyHatchFormSchema,
+  buddyLimitSchema,
+  buddyPetSchema,
+} from "@orb/contracts/buddy";
 import { userIdSchema } from "@orb/contracts/identity";
 import { BUDDY_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { LoginIdentity } from "@orb/contracts/session";
 import { loginIdentitySchema } from "@orb/contracts/session";
-import type { BuddyBranchId, BuddyBuildLogId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
+import type { BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddySnapshotId, PluginId, UserId, WorkloadId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
 import { z } from "zod";
 import { defineJsonObjectSerde } from "#primitives/serde/lib";
 
-const BUDDY_SCHEMA_VERSION = 2;
+const BUDDY_SCHEMA_VERSION = 3;
 // The first version whose parts carry `ownerIdentity`; it is required from here on and absent before.
 const OWNER_IDENTITY_SINCE = 2;
+// The first version whose parts carry the companion, the agent part's drafts and chat record and a session's limit;
+// each is required from here on and absent before.
+const COMPANION_SINCE = 3;
 
 /** Who wrote a snapshot: the buddy's agent principal or its user. */
 export const BUDDY_SNAPSHOT_AUTHORS = ["agent", "owner"] as const;
@@ -83,8 +100,40 @@ const logSchema = z.strictObject({
 
 const entrySchema = z.strictObject({ seq: z.int().positive(), body: jsonValueSchema, createdAt: stamp });
 
+// The companion row as its user knew it, each field to the bounds the hatch form and the `buddies` checks hold. The pet
+// is `null` for a made-your-own sheet whose asset was gone at export.
+const companionSchema = z.strictObject({
+  name: buddyHatchFormSchema.shape.name.unwrap().nullable(),
+  temperament: z.enum(BUDDY_TEMPERAMENTS),
+  pet: buddyPetSchema.nullable(),
+  stats: z.record(z.enum(BUDDY_STATS), z.int().min(0).max(BUDDY_STAT_MAX)),
+  bondXp: z.int().nonnegative(),
+  mood: z.enum(BUDDY_MOODS),
+  moodAt: stamp.nullable(),
+  lastSeenAt: stamp.nullable(),
+  memoryOn: z.boolean(),
+  hatchedAt: stamp,
+});
+
+// A chat-area draft: its value is checked again by its kind's own parse at restore, as the draft door checks it.
+const draftSchema = z.strictObject({
+  id: typeIdSchema(ID_PREFIX.buddyDraft),
+  kind: z.enum(BUDDY_PROPOSAL_KINDS),
+  value: jsonValueSchema,
+  createdAt: stamp,
+});
+
+// The limit the user set on the session, through the limit door's own schema.
+const limitSchema = z.strictObject({ value: buddyLimitSchema, updatedAt: stamp });
+
 const envelopeShape = { schemaKind: z.literal(BUDDY_SCHEMA_KIND), schemaVersion: z.int().positive() };
-const headerShape = { ownerUserId: userIdSchema, ownerIdentity: loginIdentitySchema.optional(), agentUserId: userIdSchema };
+const headerShape = {
+  ownerUserId: userIdSchema,
+  ownerIdentity: loginIdentitySchema.optional(),
+  agentUserId: userIdSchema,
+  /** `null` for a buddy whose companion row was missing at export. */
+  companion: companionSchema.nullable().optional(),
+};
 
 const agentPartSchema = z.strictObject({
   ...envelopeShape,
@@ -92,6 +141,9 @@ const agentPartSchema = z.strictObject({
   part: z.literal("agent"),
   /** The context size the user set, or null for the default. */
   contextTokens: z.strictObject({ value: z.int().positive(), updatedAt: stamp }).nullable(),
+  drafts: z.array(draftSchema).optional(),
+  /** The chat area's record, in `seq` order. */
+  chatEntries: z.array(entrySchema).optional(),
 });
 
 const sessionPartSchema = z.strictObject({
@@ -105,18 +157,43 @@ const sessionPartSchema = z.strictObject({
   builds: z.array(buildSchema),
   logs: z.array(logSchema),
   entries: z.array(entrySchema),
+  limit: limitSchema.nullable().optional(),
 });
 
-/** The header every part carries. `ownerIdentity` is `null` only on a part an older build wrote. */
+/** The companion row a part carries. `pet` is `null` for a made-your-own sheet whose asset was gone at export. */
+export interface PortableBuddyCompanion {
+  readonly name: string | null;
+  readonly temperament: BuddyTemperament;
+  readonly pet: BuddyPet | null;
+  readonly stats: BuddyStats;
+  readonly bondXp: number;
+  readonly mood: BuddyMood;
+  readonly moodAt: number | null;
+  readonly lastSeenAt: number | null;
+  readonly memoryOn: boolean;
+  readonly hatchedAt: number;
+}
+
+/** The header every part carries. `ownerIdentity` is `null` only on a part an older build wrote, and `companion` on a
+ *  part an older build wrote or one whose buddy had no companion row. */
 interface PortableBuddyHeader {
   readonly ownerUserId: UserId;
   readonly ownerIdentity: LoginIdentity | null;
   readonly agentUserId: UserId;
+  readonly companion: PortableBuddyCompanion | null;
+}
+
+interface PortableLoopEntry {
+  readonly seq: number;
+  readonly body: JsonValue;
+  readonly createdAt: number;
 }
 
 export interface PortableBuddyAgent extends PortableBuddyHeader {
   readonly part: "agent";
   readonly contextTokens: { readonly value: number; readonly updatedAt: number } | null;
+  readonly drafts: readonly { readonly id: BuddyDraftId; readonly kind: BuddyProposalKind; readonly value: JsonValue; readonly createdAt: number }[];
+  readonly chatEntries: readonly PortableLoopEntry[];
 }
 
 export interface PortableBuddySession extends PortableBuddyHeader {
@@ -158,7 +235,8 @@ export interface PortableBuddySession extends PortableBuddyHeader {
     readonly exitCode: number;
     readonly createdAt: number;
   }[];
-  readonly entries: readonly { readonly seq: number; readonly body: JsonValue; readonly createdAt: number }[];
+  readonly entries: readonly PortableLoopEntry[];
+  readonly limit: { readonly value: BuddyLimit; readonly updatedAt: number } | null;
 }
 
 export type PortableBuddyPart = PortableBuddyAgent | PortableBuddySession;
@@ -166,15 +244,26 @@ export type PortableBuddyPart = PortableBuddyAgent | PortableBuddySession;
 const bodySchema = z
   .discriminatedUnion("part", [agentPartSchema, sessionPartSchema])
   .superRefine((part, ctx) => {
-    if (part.schemaVersion >= OWNER_IDENTITY_SINCE !== (part.ownerIdentity !== undefined)) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["ownerIdentity"],
-        message: `ownerIdentity is required from version ${String(OWNER_IDENTITY_SINCE)} and absent before it`,
-      });
+    const since = (version: number, key: string, value: unknown): void => {
+      if (part.schemaVersion >= version !== (value !== undefined)) {
+        ctx.addIssue({ code: "custom", path: [key], message: `${key} is required from version ${String(version)} and absent before it` });
+      }
+    };
+    since(OWNER_IDENTITY_SINCE, "ownerIdentity", part.ownerIdentity);
+    const companionEra =
+      part.part === "agent"
+        ? { companion: part.companion, drafts: part.drafts, chatEntries: part.chatEntries }
+        : { companion: part.companion, limit: part.limit };
+    for (const [key, value] of Object.entries(companionEra)) {
+      since(COMPANION_SINCE, key, value);
     }
   })
-  .transform(({ schemaKind: _kind, schemaVersion: _version, ownerIdentity, ...part }) => ({ ...part, ownerIdentity: ownerIdentity ?? null }));
+  .transform(({ schemaKind: _kind, schemaVersion: _version, ownerIdentity, companion, ...part }) => {
+    const header = { ownerIdentity: ownerIdentity ?? null, companion: companion ?? null };
+    return part.part === "agent"
+      ? { ...part, ...header, drafts: part.drafts ?? [], chatEntries: part.chatEntries ?? [] }
+      : { ...part, ...header, limit: part.limit ?? null };
+  });
 type WireBody = z.output<typeof bodySchema>;
 
 const encode = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");
@@ -185,7 +274,7 @@ type BuiltBuddyPart = PortableBuddyPart & { readonly ownerIdentity: LoginIdentit
 
 function toWire(part: PortableBuddyPart): WireBody {
   if (part.part === "agent") {
-    return part;
+    return { ...part, drafts: [...part.drafts], chatEntries: [...part.chatEntries] };
   }
   return {
     ...part,

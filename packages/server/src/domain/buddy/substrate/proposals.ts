@@ -45,7 +45,7 @@ export const cardBuilders = (ctx: BuddyContext, principal: Principal): BuddyCard
 
 /** The global actions the authorization kernel allows the human `principal` now: what a role-following kind parses
  *  against. Read at each parse, never kept, so a role change between a draft and its approval reaches the approval. */
-export const humanReach = (ctx: BuddyContext, principal: Principal): BuddyHumanReach =>
+export const humanReach = (ctx: Pick<BuddyContext, "allowsGlobal">, principal: Principal): BuddyHumanReach =>
   new Set(GLOBAL_ACTIONS.filter((action) => ctx.allowsGlobal(principal, action)));
 
 export const cardOf = <K extends BuddyProposalKind>(builders: BuddyCardBuilders, item: ItemOf<K>, digest: string): Promise<BuddyCardOrIssues> =>

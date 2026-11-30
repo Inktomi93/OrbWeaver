@@ -85,6 +85,15 @@ export async function insertCompanion(
     .onConflictDoNothing();
 }
 
+/** Write a restored companion whole, as its backup carries it; a buddy that holds one keeps it. */
+export async function insertRestoredCompanion(db: Db, agentUserId: UserId, row: Omit<CompanionRow, "pet"> & { readonly pet: BuddyPet }): Promise<void> {
+  const { pet, stats, ...rest } = row;
+  await db
+    .insert(buddies)
+    .values({ agentUserId, ...rest, ...petColumnsOf(pet), ...stats })
+    .onConflictDoNothing();
+}
+
 // One host event's effect: a new mood when it wins, a stat grown by one up to its ceiling, and bond experience.
 async function applyCompanionEvent(
   db: Db,

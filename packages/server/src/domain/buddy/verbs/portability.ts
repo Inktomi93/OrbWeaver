@@ -12,34 +12,47 @@
 // mints it, and rows are written under it, never under an id the file names, so the orphan sweep keeps them and no
 // restored row can name an owner or an agent other than the restoring account's. A file never carries or installs a
 // grant: the file is unsigned, and grants are the user's approval on this box (D60, D362).
+//
+// The companion a part carries is written only by the mint that hatches, so a held buddy keeps its own. Its made-your-own
+// pet sheet is worn only when the restoring account owns that image (the hatch form's check); any other id falls back to
+// the default pet, so no file can point a buddy at another user's asset. A draft passes its kind's own parse under the
+// restoring account's role, as the draft door parses it, before anything is written; review and approval parse it and
+// read its grant again. The chat record restores only into an empty chat area, whole.
 
+import type { BuddyPet } from "@orb/contracts/buddy";
+import { BUDDY_OWN_PET_PACK, BUDDY_PET_DEFAULT, BUDDY_PROPOSAL_DEFS } from "@orb/contracts/buddy";
 import type { PortableFile, PortableImportOutcome } from "@orb/contracts/portability";
 import { BUDDY_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { RecordedAccountRefusal } from "@orb/contracts/session";
 import { buddyDatabaseForOwner, databaseForOwner } from "@orb/db/wiring-owner";
 import type { UserId } from "@orb/kit/ids";
-import type { PortableBuddyAgent, PortableBuddySession } from "#primitives/serde/buddy";
+import type { PortableBuddyAgent, PortableBuddyCompanion, PortableBuddySession } from "#primitives/serde/buddy";
 import { buildBuddyPart, parseBuddyPart } from "#primitives/serde/buddy";
 import { portableParseError } from "#primitives/serde/lib";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyPortabilityInput, BuddyPortabilityService } from "../contract/portability.ts";
 import { BUDDY_SESSION_NAME_MAX } from "../contract/workspace.ts";
-import { insertCompanion } from "../persistence/companion.ts";
+import { insertCompanion, insertRestoredCompanion, selectCompanion } from "../persistence/companion.ts";
 import { isReadableLoopEntryBody } from "../persistence/loop.ts";
 import {
+  holdsChatEntries,
+  insertOwnerRows,
   insertSessionPart,
   restoreAgentBackup,
   selectAgentBackup,
   selectBlobRows,
   selectBranchNames,
   selectBranchRows,
+  selectHeldDraftIds,
   selectHeldIds,
+  selectOwnerRows,
   selectSessionRecord,
   selectSnapshotRows,
 } from "../persistence/portability.ts";
 import { selectSnapshotGraph } from "../persistence/workspace.ts";
 import { hatchedCompanion } from "../substrate/companion.ts";
-import { sessionPartRefusal, snapshotClosure } from "../substrate/portability.ts";
+import { agentPartRefusal, sessionPartRefusal, snapshotClosure } from "../substrate/portability.ts";
+import { humanReach } from "../substrate/proposals.ts";
 
 const AGENT_FILE = "agent.json";
 const SESSION_FILE_PREFIX = "session-";
@@ -47,6 +60,7 @@ const SESSION_FILE_SUFFIX = ".json";
 const RESTORED_SUFFIX = " (restored";
 const NOT_ENABLED = "only an enabled account can hold a buddy";
 const ONLY_ITS_MAKER = "and a buddy restores only into the account that made it";
+const FOREIGN_ROWS = "it names rows that belong to another account";
 
 const FOREIGN_OWNER_TEXT: Record<RecordedAccountRefusal, string> = {
   "id-held": `this buddy was backed up by another account on this server, ${ONLY_ITS_MAKER}`,
@@ -78,10 +92,10 @@ function freeSessionName(carried: string, taken: ReadonlySet<string>): string {
   }
 }
 
-// A body a later read would refuse is not restored: `selectLoopEntries` fails loudly on one.
-function unreadableEntryRefusal(part: PortableBuddySession): string | undefined {
-  const unreadable = part.entries.find((entry) => !isReadableLoopEntryBody(entry.body));
-  return unreadable === undefined ? undefined : `loop entry ${String(unreadable.seq)} is not a record this version reads`;
+// A body a later read would refuse is not restored: `selectLoopEntries` and `selectChatEntries` fail loudly on one.
+function unreadableEntryRefusal(entries: PortableBuddySession["entries"], what: string): string | undefined {
+  const unreadable = entries.find((entry) => !isReadableLoopEntryBody(entry.body));
+  return unreadable === undefined ? undefined : `${what} ${String(unreadable.seq)} is not a record this version reads`;
 }
 
 export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilityService {
@@ -95,7 +109,18 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
       return;
     }
     const owner = { ownerUserId: ownerId, agentUserId };
-    yield { filename: AGENT_FILE, bytes: buildBuddyPart({ part: "agent", ...owner, ownerIdentity, ...(await selectAgentBackup(db, agentUserId)) }) };
+    const companion = (await selectCompanion(db, agentUserId)) ?? null;
+    yield {
+      filename: AGENT_FILE,
+      bytes: buildBuddyPart({
+        part: "agent",
+        ...owner,
+        ownerIdentity,
+        companion,
+        ...(await selectAgentBackup(db, agentUserId)),
+        ...(await selectOwnerRows(buddyDb, ownerId)),
+      }),
+    };
     const graph = await selectSnapshotGraph(buddyDb, ownerId);
     for (const branch of await selectBranchRows(buddyDb, ownerId)) {
       const roots = branch.installedSnapshotId === null ? [branch.headSnapshotId] : [branch.headSnapshotId, branch.installedSnapshotId];
@@ -109,6 +134,7 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
         part: "session" as const,
         ...owner,
         ownerIdentity,
+        companion,
         branch,
         snapshots,
         blobs: await selectBlobRows(buddyDb, ownerId, hashes),
@@ -134,38 +160,88 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
     return part.part === "agent" ? await restoreAgent(ownerId, part, file.filename) : await restoreSession(ownerId, part, file.filename);
   }
 
-  // The principal and its default companion, as an empty hatch form writes it; a held buddy stays as it is, and
-  // `hatched` says whether this call made it. `null` for an account that cannot hold a buddy. Runs only after every
-  // refusal a part can draw.
-  async function hatchFor(ownerId: UserId): Promise<{ readonly agentUserId: UserId; readonly hatched: boolean } | null> {
+  // The pet a restored companion wears: a made-your-own sheet only when the restoring account owns that asset, so a file
+  // can never dress a buddy in another user's image; any other sheet falls back to the default pet.
+  async function restoredPet(ownerId: UserId, pet: BuddyPet | null): Promise<BuddyPet> {
+    if (pet === null || (pet.pack === BUDDY_OWN_PET_PACK && !(await input.ownsImageAsset(ownerId, pet.sheetAssetId)))) {
+      return BUDDY_PET_DEFAULT;
+    }
+    return pet;
+  }
+
+  // The principal and its companion: the one the part carries, else the default an empty hatch form writes. A held
+  // buddy stays as it is, and `hatched` says whether this call made it. `null` for an account that cannot hold a buddy.
+  // Runs only after every refusal a part can draw.
+  async function hatchFor(
+    ownerId: UserId,
+    companion: PortableBuddyCompanion | null,
+  ): Promise<{ readonly agentUserId: UserId; readonly hatched: boolean } | null> {
+    const restored = companion === null ? null : { ...companion, pet: await restoredPet(ownerId, companion.pet) };
     const held = await input.findAgentPrincipal(ownerId);
     const agentUserId = await input.provisionAgentPrincipal(ownerId);
     if (agentUserId === null) {
       return null;
     }
-    await insertCompanion(db, { agentUserId, ...hatchedCompanion({}), at: input.now() });
+    if (restored === null) {
+      await insertCompanion(db, { agentUserId, ...hatchedCompanion({}), at: input.now() });
+    } else {
+      await insertRestoredCompanion(db, agentUserId, restored);
+    }
     return { agentUserId, hatched: held === null };
   }
 
+  // Why a draft the part carries would not pass its kind's parse for the restoring account, as the draft door parses it.
+  async function draftRefusal(ownerId: UserId, part: PortableBuddyAgent): Promise<string | undefined> {
+    if (part.drafts.length === 0) {
+      return undefined;
+    }
+    const reach = humanReach(input, await input.resolvePrincipal(ownerId));
+    for (const draft of part.drafts) {
+      const parsed = BUDDY_PROPOSAL_DEFS[draft.kind].parse(draft.id, draft.value, reach);
+      if (!parsed.ok) {
+        return parsed.issues.join("; ");
+      }
+    }
+    return undefined;
+  }
+
   async function restoreAgent(ownerId: UserId, part: PortableBuddyAgent, filename: string): Promise<PortableImportOutcome> {
-    const buddy = await hatchFor(ownerId);
+    const refusal = agentPartRefusal(part) ?? unreadableEntryRefusal(part.chatEntries, "chat entry") ?? (await draftRefusal(ownerId, part));
+    if (refusal !== undefined) {
+      return refused(BUDDY_OP_CODES.backupRefused, refusal, filename);
+    }
+    const heldDrafts = await selectHeldDraftIds(
+      buddyDb,
+      ownerId,
+      part.drafts.map((draft) => draft.id),
+    );
+    if (heldDrafts.foreign.length > 0) {
+      return refused(BUDDY_OP_CODES.backupRefused, FOREIGN_ROWS, filename);
+    }
+    const buddy = await hatchFor(ownerId, part.companion);
     if (buddy === null) {
       return refused(BUDDY_OP_CODES.backupRefused, NOT_ENABLED, filename);
     }
     const sized = await restoreAgentBackup(db, buddy.agentUserId, part);
-    return { ok: true, created: buddy.hatched || sized };
+    // The chat record restores whole or not at all: entries interleaved by `seq` with a held record would be neither.
+    const rows = {
+      drafts: part.drafts.filter((draft) => !heldDrafts.mine.has(draft.id)),
+      chatEntries: (await holdsChatEntries(buddyDb, ownerId)) ? [] : part.chatEntries,
+    };
+    await insertOwnerRows(buddyDb, { ownerUserId: ownerId, agentUserId: buddy.agentUserId }, rows);
+    return { ok: true, created: buddy.hatched || sized || rows.drafts.length > 0 || rows.chatEntries.length > 0 };
   }
 
   async function restoreSession(ownerId: UserId, part: PortableBuddySession, filename: string): Promise<PortableImportOutcome> {
-    const refusal = sessionPartRefusal(part) ?? unreadableEntryRefusal(part);
+    const refusal = sessionPartRefusal(part) ?? unreadableEntryRefusal(part.entries, "loop entry");
     if (refusal !== undefined) {
       return refused(BUDDY_OP_CODES.backupRefused, refusal, filename);
     }
     const held = await selectHeldIds(buddyDb, ownerId, part);
     if (held.foreign.length > 0) {
-      return refused(BUDDY_OP_CODES.backupRefused, "it names rows that belong to another account", filename);
+      return refused(BUDDY_OP_CODES.backupRefused, FOREIGN_ROWS, filename);
     }
-    const buddy = await hatchFor(ownerId);
+    const buddy = await hatchFor(ownerId, part.companion);
     if (buddy === null) {
       return refused(BUDDY_OP_CODES.backupRefused, NOT_ENABLED, filename);
     }

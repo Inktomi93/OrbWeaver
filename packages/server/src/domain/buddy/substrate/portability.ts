@@ -9,7 +9,7 @@
 
 import type { BuddySnapshotId } from "@orb/kit/ids";
 import { workspaceFilesRefusal } from "@orb/workbench";
-import type { PortableBuddySession } from "#primitives/serde/buddy";
+import type { PortableBuddyAgent, PortableBuddySession } from "#primitives/serde/buddy";
 import type { BuddySnapshotNode } from "../contract/workspace.ts";
 import { blobHash } from "./workspace.ts";
 
@@ -117,6 +117,17 @@ export function sessionPartRefusal(part: PortableBuddySession): string | undefin
   // A session holds one build per ordinal (`buddy_builds_branch_ordinal_unique`); refused here, never by the insert.
   const ordinal = firstDuplicate(part.builds.map((build) => String(build.ordinal)));
   return ordinal === undefined ? undefined : `build ordinal ${ordinal} appears twice`;
+}
+
+/** Why an agent part's owner-wide rows cannot be restored as they stand, or `undefined`. Draft values and chat bodies are
+ *  the verb's checks: each needs a reader the verb holds. */
+export function agentPartRefusal(part: PortableBuddyAgent): string | undefined {
+  const draft = firstDuplicate(part.drafts.map((row) => row.id));
+  if (draft !== undefined) {
+    return `draft ${draft} appears twice`;
+  }
+  const entry = firstDuplicate(part.chatEntries.map((row) => String(row.seq)));
+  return entry === undefined ? undefined : `chat entry ${entry} appears twice`;
 }
 
 function firstDuplicate(keys: readonly string[]): string | undefined {
