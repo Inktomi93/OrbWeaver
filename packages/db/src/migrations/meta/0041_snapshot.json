@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "6578b6df-3f65-42ef-9a70-490f1a257410",
+  "id": "b6020b3e-f297-4304-a430-1c5364ea3ba3",
   "prevId": "2f1dcd78-9546-4bd4-b254-48377c617a16",
   "tables": {
     "asset_kinds": {
@@ -1000,6 +1000,273 @@
         "buddies_bond_xp_check": {
           "name": "buddies_bond_xp_check",
           "value": "\"buddies\".\"bond_xp\" >= 0"
+        }
+      }
+    },
+    "buddy_drawn_sheets": {
+      "name": "buddy_drawn_sheets",
+      "columns": {
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sheet_asset_id": {
+          "name": "sheet_asset_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "buddy_drawn_sheets_sheet_asset_idx": {
+          "name": "buddy_drawn_sheets_sheet_asset_idx",
+          "columns": ["sheet_asset_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "buddy_drawn_sheets_owner_user_id_users_id_fk": {
+          "name": "buddy_drawn_sheets_owner_user_id_users_id_fk",
+          "tableFrom": "buddy_drawn_sheets",
+          "tableTo": "users",
+          "columnsFrom": ["owner_user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "buddy_drawn_sheets_sheet_asset_id_assets_id_fk": {
+          "name": "buddy_drawn_sheets_sheet_asset_id_assets_id_fk",
+          "tableFrom": "buddy_drawn_sheets",
+          "tableTo": "assets",
+          "columnsFrom": ["sheet_asset_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "buddy_drawn_sheets_owner_user_id_sheet_asset_id_pk": {
+          "columns": ["owner_user_id", "sheet_asset_id"],
+          "name": "buddy_drawn_sheets_owner_user_id_sheet_asset_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "buddy_hatch_rows": {
+      "name": "buddy_hatch_rows",
+      "columns": {
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "row": {
+          "name": "row",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sheet_asset_id": {
+          "name": "sheet_asset_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "mirrored": {
+          "name": "mirrored",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "drawn_at": {
+          "name": "drawn_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "buddy_hatch_rows_sheet_asset_idx": {
+          "name": "buddy_hatch_rows_sheet_asset_idx",
+          "columns": ["sheet_asset_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "buddy_hatch_rows_owner_user_id_buddy_hatch_runs_owner_user_id_fk": {
+          "name": "buddy_hatch_rows_owner_user_id_buddy_hatch_runs_owner_user_id_fk",
+          "tableFrom": "buddy_hatch_rows",
+          "tableTo": "buddy_hatch_runs",
+          "columnsFrom": ["owner_user_id"],
+          "columnsTo": ["owner_user_id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "buddy_hatch_rows_sheet_asset_id_assets_id_fk": {
+          "name": "buddy_hatch_rows_sheet_asset_id_assets_id_fk",
+          "tableFrom": "buddy_hatch_rows",
+          "tableTo": "assets",
+          "columnsFrom": ["sheet_asset_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "buddy_hatch_rows_owner_user_id_row_pk": {
+          "columns": ["owner_user_id", "row"],
+          "name": "buddy_hatch_rows_owner_user_id_row_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "buddy_hatch_rows_row_check": {
+          "name": "buddy_hatch_rows_row_check",
+          "value": "row in ('idle', 'running-right', 'running-left', 'waving', 'jumping', 'failed', 'waiting', 'running', 'review')"
+        },
+        "buddy_hatch_rows_shape_check": {
+          "name": "buddy_hatch_rows_shape_check",
+          "value": "\"buddy_hatch_rows\".\"mirrored\" = (\"buddy_hatch_rows\".\"sheet_asset_id\" is null)"
+        }
+      }
+    },
+    "buddy_hatch_runs": {
+      "name": "buddy_hatch_runs",
+      "columns": {
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "identity": {
+          "name": "identity",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expression": {
+          "name": "expression",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "style": {
+          "name": "style",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "view": {
+          "name": "view",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "symmetric": {
+          "name": "symmetric",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "canonical_asset_id": {
+          "name": "canonical_asset_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "canonical_approved_at": {
+          "name": "canonical_approved_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "buddy_hatch_runs_canonical_asset_idx": {
+          "name": "buddy_hatch_runs_canonical_asset_idx",
+          "columns": ["canonical_asset_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "buddy_hatch_runs_owner_user_id_users_id_fk": {
+          "name": "buddy_hatch_runs_owner_user_id_users_id_fk",
+          "tableFrom": "buddy_hatch_runs",
+          "tableTo": "users",
+          "columnsFrom": ["owner_user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "buddy_hatch_runs_canonical_asset_id_assets_id_fk": {
+          "name": "buddy_hatch_runs_canonical_asset_id_assets_id_fk",
+          "tableFrom": "buddy_hatch_runs",
+          "tableTo": "assets",
+          "columnsFrom": ["canonical_asset_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "buddy_hatch_runs_identity_check": {
+          "name": "buddy_hatch_runs_identity_check",
+          "value": "length(identity) <= 400"
+        },
+        "buddy_hatch_runs_expression_check": {
+          "name": "buddy_hatch_runs_expression_check",
+          "value": "length(expression) <= 400"
+        },
+        "buddy_hatch_runs_style_check": {
+          "name": "buddy_hatch_runs_style_check",
+          "value": "length(style) <= 400"
+        },
+        "buddy_hatch_runs_view_check": {
+          "name": "buddy_hatch_runs_view_check",
+          "value": "length(view) <= 400"
+        },
+        "buddy_hatch_runs_approval_check": {
+          "name": "buddy_hatch_runs_approval_check",
+          "value": "\"buddy_hatch_runs\".\"canonical_approved_at\" is null or \"buddy_hatch_runs\".\"canonical_asset_id\" is not null"
         }
       }
     },

@@ -30,6 +30,50 @@ CREATE TABLE `buddies` (
 );
 --> statement-breakpoint
 CREATE INDEX `buddies_pet_sheet_asset_idx` ON `buddies` (`pet_sheet_asset_id`);--> statement-breakpoint
+CREATE TABLE `buddy_drawn_sheets` (
+	`owner_user_id` text NOT NULL,
+	`sheet_asset_id` text NOT NULL,
+	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	PRIMARY KEY(`owner_user_id`, `sheet_asset_id`),
+	FOREIGN KEY (`owner_user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`sheet_asset_id`) REFERENCES `assets`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `buddy_drawn_sheets_sheet_asset_idx` ON `buddy_drawn_sheets` (`sheet_asset_id`);--> statement-breakpoint
+CREATE TABLE `buddy_hatch_rows` (
+	`owner_user_id` text NOT NULL,
+	`row` text NOT NULL,
+	`sheet_asset_id` text,
+	`mirrored` integer NOT NULL,
+	`drawn_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	PRIMARY KEY(`owner_user_id`, `row`),
+	FOREIGN KEY (`owner_user_id`) REFERENCES `buddy_hatch_runs`(`owner_user_id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`sheet_asset_id`) REFERENCES `assets`(`id`) ON UPDATE no action ON DELETE cascade,
+	CONSTRAINT "buddy_hatch_rows_row_check" CHECK(row in ('idle', 'running-right', 'running-left', 'waving', 'jumping', 'failed', 'waiting', 'running', 'review')),
+	CONSTRAINT "buddy_hatch_rows_shape_check" CHECK("buddy_hatch_rows"."mirrored" = ("buddy_hatch_rows"."sheet_asset_id" is null))
+);
+--> statement-breakpoint
+CREATE INDEX `buddy_hatch_rows_sheet_asset_idx` ON `buddy_hatch_rows` (`sheet_asset_id`);--> statement-breakpoint
+CREATE TABLE `buddy_hatch_runs` (
+	`owner_user_id` text PRIMARY KEY NOT NULL,
+	`identity` text NOT NULL,
+	`expression` text NOT NULL,
+	`style` text NOT NULL,
+	`view` text NOT NULL,
+	`symmetric` integer NOT NULL,
+	`canonical_asset_id` text,
+	`canonical_approved_at` integer,
+	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+	FOREIGN KEY (`owner_user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`canonical_asset_id`) REFERENCES `assets`(`id`) ON UPDATE no action ON DELETE set null,
+	CONSTRAINT "buddy_hatch_runs_identity_check" CHECK(length(identity) <= 400),
+	CONSTRAINT "buddy_hatch_runs_expression_check" CHECK(length(expression) <= 400),
+	CONSTRAINT "buddy_hatch_runs_style_check" CHECK(length(style) <= 400),
+	CONSTRAINT "buddy_hatch_runs_view_check" CHECK(length(view) <= 400),
+	CONSTRAINT "buddy_hatch_runs_approval_check" CHECK("buddy_hatch_runs"."canonical_approved_at" is null or "buddy_hatch_runs"."canonical_asset_id" is not null)
+);
+--> statement-breakpoint
+CREATE INDEX `buddy_hatch_runs_canonical_asset_idx` ON `buddy_hatch_runs` (`canonical_asset_id`);--> statement-breakpoint
 CREATE TABLE `buddy_reactions` (
 	`agent_user_id` text NOT NULL,
 	`event_key` text NOT NULL,
