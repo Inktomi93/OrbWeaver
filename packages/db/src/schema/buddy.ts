@@ -52,6 +52,9 @@ export const buddies = sqliteTable(
       .references(() => users.id, { onDelete: "cascade" }),
     /** The hatch form's name, or `null` when the user gave none. */
     name: nulFreeText("name"),
+    /** The soul line the buddy's own model wrote at the hatch, one capped line with secret shapes removed, or `null`
+     *  for the canned soul. It shapes only how the buddy talks. */
+    personality: nulFreeText("personality"),
     temperament: text("temperament", { enum: BUDDY_TEMPERAMENTS }).notNull(),
     /** The hatch's pet: a bundled pack's creature and variant (checked against the pack registry at the hatch), or
      *  `own` with the caller's own sheet. */
