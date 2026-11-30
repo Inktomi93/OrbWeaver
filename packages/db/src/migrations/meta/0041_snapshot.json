@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e3c9cda8-6500-4b98-b2f8-222e4084bdac",
+  "id": "2c653c6b-6dc6-47c3-b7d7-9fa8dfaf28b8",
   "prevId": "2f1dcd78-9546-4bd4-b254-48377c617a16",
   "tables": {
     "asset_kinds": {
@@ -814,6 +814,13 @@
         },
         "name": {
           "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "personality": {
+          "name": "personality",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

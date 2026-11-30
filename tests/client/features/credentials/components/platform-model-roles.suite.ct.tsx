@@ -149,7 +149,8 @@ for (const device of [
       for (const row of withEffect) {
         await caller.connection.setBinding({ task: row.task, connectionId: null });
       }
-      await serveRoles(page, corpus, root);
+      // The buddy is hatched above; a second hatch would bind its role again over the cleared binding.
+      await serveRoles(page, corpus, root, { hatch: false });
       await mount<typeof ModelRolesStory>(STORY, {});
       for (const row of withEffect) {
         const group = page.getByRole("group", { name: row.heading, exact: true });

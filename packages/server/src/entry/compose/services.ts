@@ -1506,6 +1506,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     readIdleMinutes: async (userId) => (await settings.loadUserSettings(userId)).buddy.idleMinutes,
     releaseBuddyRole: (ownerUserId) => connection.releaseBuddyRole(ownerUserId),
     judgeBuddyModel: (principal, connectionId) => connection.judgeBuddyModel(principal, connectionId),
+    listOwnConnectionIds: async (principal) => (await connection.list({ principal })).map((row) => row.id),
     bindBuddyRole: async (principal, connectionId) => {
       await connection.setBinding({ principal, task: BUDDY_TASK, connectionId });
     },

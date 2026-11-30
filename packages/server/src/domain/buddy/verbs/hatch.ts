@@ -1,11 +1,12 @@
-// verbs: hatch, setOn and status — the user's opt-in (D60), their toggle, whether they hold a buddy they can use (D362), and what it is doing. Mints the caller's buddy principal through the injected sessions op, or
+// verbs: hatch, hatchModels, setOn and status — the user's opt-in (D60), the models its form may pick, their toggle, whether they hold a buddy they can use (D362), and what it is doing. Mints the caller's buddy principal through the injected sessions op, or
 // keeps the one they already have, then binds the form's model to the buddy role. The instance switch and the model are
 // judged first, so a hatch that either refuses writes nothing.
 
 import { BUDDY_OWN_PET_PACK } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
+import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { DomainForbiddenError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
-import type { UserId } from "@orb/kit/ids";
+import type { UserConnectionId, UserId } from "@orb/kit/ids";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { HatchBuddyParams, ListBuddySessionsParams, SetBuddyOnParams } from "../contract/params.ts";
 import type { BuddyActivity, BuddyContext, BuddyService } from "../contract/service.ts";
@@ -56,6 +57,36 @@ export function createHatch(ctx: BuddyContext): BuddyService["hatch"] {
     if (form.soul === true && held === null) {
       await hatchSoul(ctx, principal, agentUserId, companion);
     }
+  };
+}
+
+// The judge's refusals that still name a model for the buddy role: the user can turn background work on.
+const PICKABLE_REFUSALS: readonly string[] = [CONNECTION_OP_CODES.backgroundRefused];
+// The judge's refusals that rule a row out: a model that cannot serve the role, or a row gone since the list was read.
+const UNPICKABLE_REFUSALS: readonly string[] = [CONNECTION_OP_CODES.taskUnservable, CONNECTION_OP_CODES.notFound];
+
+export function createHatchModels(ctx: BuddyContext): BuddyService["hatchModels"] {
+  return async ({ principal }: ListBuddySessionsParams) => {
+    if (!ctx.getEffectiveConfig().buddyEnabled) {
+      throw new DomainOperationError(BUDDY_OP_CODES.disabled, "the buddy is turned off on this server");
+    }
+    const judged = await Promise.all(
+      (await ctx.listOwnConnectionIds(principal)).map(async (connectionId): Promise<UserConnectionId | null> => {
+        try {
+          await ctx.judgeBuddyModel(principal, connectionId);
+          return connectionId;
+        } catch (err) {
+          if (err instanceof DomainOperationError && PICKABLE_REFUSALS.includes(err.code)) {
+            return connectionId;
+          }
+          if (err instanceof DomainOperationError && UNPICKABLE_REFUSALS.includes(err.code)) {
+            return null;
+          }
+          throw err;
+        }
+      }),
+    );
+    return judged.filter((connectionId) => connectionId !== null);
   };
 }
 

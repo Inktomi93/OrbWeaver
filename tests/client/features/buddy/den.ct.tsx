@@ -2,15 +2,19 @@
 // HTTP edge. Before the hatch the Den is only its offer; hatched, it shows the session's console, a queued build holds the
 // prompt, a finished build lands in the Workshop's log with each step's spend, a build stopped at the workspace limit
 // resumes when the limit is raised, and a proposal's Review hands off to the approval screen, whose approval installs the
-// plugin. The hatch form takes a name, temperament and pet, and its Hatch waits until the Den has a model to send; the
+// plugin. The hatch form takes a model, a name, a temperament and a pet: it offers the connections that make tool calls,
+// opens the add-connection flow when there is none, sends the picked model and says a refused pick beside Hatch; the
 // habitat shows the companion the server works out, and a treat moves its mood and its warmth.
 // @subject packages/client/src/features/buddy/surfaces/den-surface.tsx
 
 import { spawn } from "node:child_process";
+import { ADD_CONNECTION_DOOR, bindRefusal, connectionSummary } from "@orb/client/lib";
 import { BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
+import { BUDDY_TASK } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { BUDDY_IDLE_MINUTES_DEFAULT } from "@orb/contracts/settings";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
+import type { UserConnectionId } from "@orb/kit/ids";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -37,6 +41,7 @@ import {
   DEN_HATCH_TITLE,
   DEN_LOG_NAME,
   DEN_MOOD_LINE,
+  DEN_NO_SESSION_TITLE,
   DEN_PROMPT_NAME,
   DEN_SEND_NAME,
   DEN_SESSION_FIELD_NAME,
@@ -44,6 +49,10 @@ import {
   DEN_STAT_WORDS,
   DEN_VIEW_LABEL,
   denReviewProposalName,
+  HATCH_ADD_CONNECTION,
+  HATCH_MODEL_LABEL,
+  HATCH_MODEL_NONE,
+  HATCH_MODEL_SUBJECT,
   HATCH_NAME_LABEL,
   HATCH_PET_TABS_NAME,
   HATCH_PREVIEW_LABEL,
@@ -94,6 +103,7 @@ const PROCEDURES = [
   "settings.updateUserSettingsSection",
   "buddy.status",
   "buddy.hatch",
+  "buddy.hatchModels",
   "buddy.companion",
   "buddy.greet",
   "buddy.feed",
@@ -114,6 +124,7 @@ const PROCEDURES = [
   "workloads.cancel",
   "plugin.list",
   "plugin.listSurfaces",
+  "connection.list",
   "connection.listBindings",
 ] as const;
 const REGIMES = [
@@ -166,6 +177,28 @@ async function buddyHarness(take: () => CorpusProviderCompletion): Promise<Harne
   return root;
 }
 
+/** One of the caller's own generation connections at the corpus endpoint, made through the door the Connections list
+ *  uses: `tools` says whether its model makes tool calls, which the buddy task needs. */
+async function generationModel(
+  caller: Caller,
+  { label, tools, allowBackground }: { readonly label: string; readonly tools: boolean; readonly allowBackground: boolean },
+): Promise<{ readonly id: UserConnectionId; readonly summary: string }> {
+  const connection = await caller.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    label,
+    allowBackground,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, ...(tools ? { tools: { parallel: false } } : {}) },
+      features: { detectServer: false },
+    },
+  });
+  return { id: connection.id, summary: connectionSummary(connection) };
+}
+
 /** One user of the root; `hatched` also hatches the buddy, grants its build actions and binds its model. */
 async function buddyUser(root: Harness, hatched: boolean): Promise<Caller> {
   const user = await root.actor();
@@ -173,21 +206,9 @@ async function buddyUser(root: Harness, hatched: boolean): Promise<Caller> {
   if (!hatched) {
     return caller;
   }
-  const connection = await root.services.connection.create({
-    principal: await root.principalFor(user.id),
-    providerId: "custom-openai",
-    credentialId: null,
-    baseUrl: CORPUS_PROVIDER_ENDPOINT,
-    model: CORPUS_TEXT_MODEL,
-    allowBackground: true,
-    declared: {
-      kind: "generation",
-      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
-      features: { detectServer: false },
-    },
-  });
+  const model = await generationModel(caller, { label: "Builder", tools: true, allowBackground: true });
   // The hatch judges the model and binds it to the buddy role.
-  await caller.buddy.hatch({ connectionId: connection.id });
+  await caller.buddy.hatch({ connectionId: model.id });
   await caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run"] });
   return caller;
 }
@@ -203,7 +224,10 @@ async function serveDen(page: Page, caller: Caller): Promise<void> {
   await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
 }
 
-test("before the hatch the Den is only its offer, and its Hatch waits for a model that makes tool calls", async ({ mount, page }) => {
+test("before the hatch the Den is only its offer, and with no model that makes tool calls its Hatch waits and opens the add-connection flow", async ({
+  mount,
+  page,
+}) => {
   using replies = finiteReplies("den-prehatch", []);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, false);
@@ -230,11 +254,90 @@ test("before the hatch the Den is only its offer, and its Hatch waits for a mode
   await page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: PICK.category, exact: true }).click();
   await page.getByRole("radio", { name: PICK.name, exact: true }).click();
   await expect(page.getByRole("img", { name: `${HATCH_PREVIEW_LABEL}: ${PICK.name}`, exact: true })).toBeVisible();
-  // A buddy is born with a model, and the Den has no model pick yet, so Hatch waits and says why.
+  // A buddy is born with a model that makes tool calls, and the user has none, so Hatch waits and says why.
   const hatch = page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true });
   await expect(hatch).toBeDisabled();
   await expect(hatch).toHaveAccessibleDescription(DEN_HATCH_NEEDS_MODEL);
   await expect(page.getByText(DEN_HATCH_NEEDS_MODEL, { exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox")).toHaveCount(0);
+  await expect(page.getByText(HATCH_MODEL_NONE, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: HATCH_ADD_CONNECTION, exact: true }).click();
+  await expect(page.locator('[data-slot="config-target-readout"]')).toHaveAttribute(
+    "data-config-target",
+    [ADD_CONNECTION_DOOR.group, ADD_CONNECTION_DOOR.sub, ADD_CONNECTION_DOOR.setting].join("/"),
+  );
+  expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+});
+
+test("the hatch offers only models that make tool calls, a model that refuses background work disabled with its reason", async ({ mount, page }) => {
+  using replies = finiteReplies("den-hatch-models", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, false);
+  const chatOnly = await generationModel(caller, { label: "Talker", tools: false, allowBackground: true });
+  const foreground = await generationModel(caller, { label: "Foreground", tools: true, allowBackground: false });
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  const picker = page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true });
+  await expect(picker).toBeVisible();
+  await expect(page.getByText(HATCH_MODEL_NONE, { exact: true })).toHaveCount(0);
+  await picker.click();
+  const refused = page.getByRole("option", { name: foreground.summary });
+  await expect(refused).toBeDisabled();
+  await expect(refused).toContainText(bindRefusal({ allowBackground: false }, BUDDY_TASK) ?? "");
+  await expect(page.getByRole("option", { name: chatOnly.summary })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  const hatch = page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true });
+  await expect(hatch).toBeDisabled();
+  await expect(hatch).toHaveAccessibleDescription(DEN_HATCH_NEEDS_MODEL);
+  expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+});
+
+test("a picked model hatches the buddy with the picked name, temperament and pet, and binds the buddy role to it", async ({ mount, page }) => {
+  using replies = finiteReplies("den-hatch-picked", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, false);
+  const model = await generationModel(caller, { label: "Builder", tools: true, allowBackground: true });
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  await page.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }).fill(PET_NAME);
+  await page.getByRole("radio", { name: HATCH_TEMPERAMENT_WORDS.curious.label, exact: true }).click();
+  await page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: PICK.category, exact: true }).click();
+  await page.getByRole("radio", { name: PICK.name, exact: true }).click();
+  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await page.getByRole("option", { name: model.summary }).click();
+  const hatch = page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true });
+  await expect(page.getByText(DEN_HATCH_NEEDS_MODEL, { exact: true })).toHaveCount(0);
+  await hatch.click();
+
+  await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
+  expect(await caller.buddy.companion()).toMatchObject({
+    name: PET_NAME,
+    temperament: "curious",
+    pet: { pack: BUDDY_PET_DEFAULT.pack, creature: PICK.id },
+  });
+  expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)?.binding?.connectionId).toBe(model.id);
+});
+
+test("a pick the server refuses at the hatch is said beside Hatch, and nothing hatches", async ({ mount, page }) => {
+  using replies = finiteReplies("den-hatch-refused", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, false);
+  const model = await generationModel(caller, { label: "Builder", tools: true, allowBackground: true });
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await page.getByRole("option", { name: model.summary }).click();
+  // Background work is turned off after the pick, so the hatch's own judgement refuses it.
+  await caller.connection.update({ connectionId: model.id, patch: { allowBackground: false } });
+  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+
+  // The refusal names the buddy's work, the subject the hatch form passes to the binding refusal's line.
+  await expect(page.getByRole("alert").filter({ hasText: HATCH_MODEL_SUBJECT })).toBeVisible();
+  await expect(page.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible();
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
 });
 

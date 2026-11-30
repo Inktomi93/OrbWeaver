@@ -26,6 +26,7 @@ export type {
   BuddyRoleStanding,
   CredentialOwned,
   JudgeBuddyModelOp,
+  ListOwnConnectionIdsOp,
   ReleaseBuddyRoleOp,
   ResolveChatCapabilityOp,
   ResolveChatCapabilityParams,

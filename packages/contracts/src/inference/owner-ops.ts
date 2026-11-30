@@ -48,6 +48,10 @@ export type ReleaseBuddyRoleOp = (userId: UserId) => Promise<void>;
  *  before it provisions anything. */
 export type JudgeBuddyModelOp = (principal: Principal, connectionId: UserConnectionId) => Promise<void>;
 
+/** The caller's own connection ids, every kind. Answered by connection, asked by the buddy's hatch picker, which judges
+ *  each with {@link JudgeBuddyModelOp}. */
+export type ListOwnConnectionIdsOp = (principal: Principal) => Promise<readonly UserConnectionId[]>;
+
 /** Bind the caller's buddy role to a connection through the binding write. Answered by connection, asked by the
  *  buddy's hatch once the buddy exists. */
 export type BindBuddyRoleOp = (principal: Principal, connectionId: UserConnectionId) => Promise<void>;
