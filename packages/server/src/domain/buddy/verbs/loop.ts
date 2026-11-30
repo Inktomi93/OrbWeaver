@@ -308,6 +308,14 @@ type ToolEntryWrite = Extract<BuddyLoopEntryWrite, { kind: "tool" }>;
 // session's last entry says that it waits on its user.
 const asksUser = (entry: ToolEntryWrite): boolean => entry.name === BUDDY_ASK_TOOL && !entry.isError;
 
+// The familiar's tools, each asking for strict input. The connection's `strictJson` decides whether the ask rides
+// (`structured/plan.ts`): a row with no strict mode drops it, so that request goes out as before, and a call's null
+// at an optional the strict grammar made required arrives absent.
+function strictTools(ctx: BuddyContext): BuddyToolOffer {
+  const offer = ctx.agentTools(BUDDY_TOOL_NAMES);
+  return { ...offer, definitions: offer.definitions.map((definition) => ({ ...definition, strict: true })) };
+}
+
 /** The estimated fixed part of every step's request: the system prompt, the build's preamble and the tool
  *  definitions, when the step offers them. */
 function stepPrefix(smallWindow: boolean, preamble: string, definitions: BuddyToolOffer["definitions"] | undefined): number {
@@ -765,7 +773,7 @@ async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Pro
   const { owned, run, live, resolved, metered, smallWindow } = loop;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const turn: LoopTurn = { ctx, principal: live.principal, resolved, smallWindow, signal: run.signal, preamble: build.preamble };
-  const offer = ctx.agentTools(BUDDY_TOOL_NAMES);
+  const offer = strictTools(ctx);
   const record = async (): Promise<readonly BuddyLoopEntry[]> => (await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq);
   const tools: StepTools = { offer, gate: roundGateOf(ctx, loop, record) };
   for (;;) {
@@ -874,7 +882,7 @@ export function createLoopVerbs(
       const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
       // The next step sends what the latest build's steps sent: its preamble and the offered tools beside the record.
       const preamble = (await selectLatestSessionBuild(ctx.buddyDb, scope))?.preamble ?? "";
-      const prefix = stepPrefix(view.smallWindow, preamble, ctx.agentTools(BUDDY_TOOL_NAMES).definitions);
+      const prefix = stepPrefix(view.smallWindow, preamble, strictTools(ctx).definitions);
       return { ...view, fill: sendingTokens(await selectLoopEntries(ctx.buddyDb, scope), prefix) };
     },
     setContextSize: async ({ principal, tokens }: SetBuddyContextSizeParams): Promise<void> => {

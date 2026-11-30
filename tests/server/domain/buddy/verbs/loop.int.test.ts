@@ -10,6 +10,7 @@ import { readFile } from "node:fs/promises";
 import { automationTriggerFor } from "@orb/contracts/automation";
 import { BUDDY_ASK_TOOL, BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
+import type { EndpointFeatures } from "@orb/contracts/inference";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
@@ -50,7 +51,9 @@ type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<ty
 
 const requestSchema = z.object({
   messages: z.array(z.looseObject({ role: z.string(), content: z.unknown() })),
-  tools: z.array(z.object({ function: z.object({ name: z.string(), description: z.string(), parameters: z.unknown() }) })).optional(),
+  tools: z
+    .array(z.object({ function: z.object({ name: z.string(), description: z.string(), parameters: z.unknown(), strict: z.boolean().optional() }) }))
+    .optional(),
 });
 type SentRequest = z.infer<typeof requestSchema>;
 
@@ -76,13 +79,16 @@ const systemOf = (request: SentRequest): string => textOf(request.messages.find(
 const lastOf = (request: SentRequest): string => textOf(request.messages.at(-1)?.content);
 const toolTexts = (request: SentRequest): string[] => request.messages.filter((message) => message.role === "tool").map((message) => textOf(message.content));
 
+/** The endpoint features a case sets on its scripted model: whether and how strict tool input rides. */
+type StrictFeatures = Partial<Pick<EndpointFeatures, "strictJson" | "structuredMode">>;
+
 interface LoopBuddy {
   readonly root: ServerTestHarness;
   readonly principal: Principal;
   readonly caller: Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
   readonly sessionId: BuddyBranchId;
   readonly sent: SentRequest[];
-  readonly bind: (window: number) => Promise<void>;
+  readonly bind: (window: number, features?: StrictFeatures) => Promise<void>;
   /** Bind another user's buddy role to a scripted model of `window` tokens. */
   readonly bindFor: (principal: Principal, window: number) => Promise<void>;
 }
@@ -108,7 +114,7 @@ async function loopBuddy(replies: { readonly take: () => CorpusProviderCompletio
   const caller = await root.internalCallerFor(member.id);
   await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
   const principal = await root.principalFor(member.id);
-  const bindFor = async (owner: Principal, size: number): Promise<void> => {
+  const bindFor = async (owner: Principal, size: number, features: StrictFeatures = {}): Promise<void> => {
     const row = await root.services.connection.create({
       principal: owner,
       providerId: "custom-openai",
@@ -119,12 +125,12 @@ async function loopBuddy(replies: { readonly take: () => CorpusProviderCompletio
       declared: {
         kind: "generation",
         generation: { input: ["text"], context: { window: size }, tools: { parallel: false } },
-        features: { detectServer: false },
+        features: { detectServer: false, ...features },
       },
     });
     await (await root.internalCallerFor(owner.userId)).connection.setBinding({ task: BUDDY_TASK, connectionId: row.id });
   };
-  const bind = (size: number): Promise<void> => bindFor(principal, size);
+  const bind = (size: number, features?: StrictFeatures): Promise<void> => bindFor(principal, size, features);
   await bind(window);
   const sessionId = (await caller.buddy.startSession({ name: "loop" })).id;
   const stack = construction.move();
@@ -579,6 +585,37 @@ test("before any step reports, compaction and the meter count the prompt and too
     return (await control.caller.buddy.transcript({ sessionId: control.sessionId })).map((entry) => entry.kind);
   })();
   expect(controlKinds).toStrictEqual(["user", "assistant", "tool", "assistant"]);
+});
+
+test("the familiar's tools ask for strict input where the connection carries it, a row without strict sends them unchanged, and a null optional is no malformed call", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("strict", [
+    done("Hi."),
+    done("Hi again."),
+    // Under the OpenAI strict grammar every key is required, so the model fills the optional choices with null.
+    step([{ name: BUDDY_ASK_TOOL, args: { question: "Which city?", choices: null } }]),
+  ]);
+  await using buddy = await loopBuddy(replies, 32_000);
+  const send = async (text: string): Promise<void> => {
+    builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text }));
+  };
+  const strictness = (index: number): readonly (boolean | undefined)[] => buddy.sent[index]?.tools?.map((tool) => tool.function.strict) ?? [];
+
+  // A row that states no strict mode carries the ask.
+  await send("Say hi.");
+  expect(strictness(0)).toStrictEqual([true, true, true, true]);
+  // A row with no strict mode sends the tools as before.
+  await buddy.bind(32_000, { strictJson: "never" });
+  await send("Say hi again.");
+  expect(strictness(1)).toStrictEqual([undefined, undefined, undefined, undefined]);
+  // The OpenAI shape: strict only where asked, and the optional reshaped to accept null.
+  await buddy.bind(32_000, { strictJson: "declared-only", structuredMode: "strict-compatible" });
+  await send("Ask me something.");
+  expect(strictness(2)).toStrictEqual([true, true, true, true]);
+  const asked = (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).at(-1);
+  expect(asked).toMatchObject({ kind: "tool", name: BUDDY_ASK_TOOL, isError: false });
 });
 
 test("a reported prompt already counts the prompt and tools, so a step that fits by it is sent, not refused", async () => {
