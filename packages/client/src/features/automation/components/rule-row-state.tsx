@@ -9,7 +9,7 @@ import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
 import type { Trpc } from "#data";
 import { ruleScopeLabel } from "#lib";
-import { lastRunLine } from "../lib/rule-copy.ts";
+import { FAMILIAR_RULE_BADGE, FAMILIAR_RULE_LINE, isFamiliarRule, lastRunLine } from "../lib/rule-copy.ts";
 import { RULE_UNREADABLE_BADGE, ruleUnreadableLine } from "../lib/rule-refusal-copy.ts";
 
 type Rule = inferOutput<Trpc["automation"]["listRules"]>[number];
@@ -38,6 +38,16 @@ export function RuleRowState({ rule }: { readonly rule: Rule }): ReactElement {
       {rule.actionsCorrupt ? <StateNotice badge={RULE_UNREADABLE_BADGE} slot="rule-actions-unreadable" line={ruleUnreadableLine(rule.lastError)} /> : null}
       {/* The dispatch switched it off, not the host. Saying so stops a host flipping it back on unfixed. */}
       {rule.autoDisabled ? <StateNotice badge={AUTO_DISABLED_BADGE} slot="rule-auto-disabled" line={AUTO_DISABLED_LINE} /> : null}
+      {isFamiliarRule(rule) ? (
+        <Row align="start" minWidth="shrinks" wrap={true} gap="block">
+          <Badge tone="info" size="sm">
+            {FAMILIAR_RULE_BADGE}
+          </Badge>
+          <Text className="min-inline-0" grow={true} data-slot="rule-origin" voice="gloss">
+            {FAMILIAR_RULE_LINE}
+          </Text>
+        </Row>
+      ) : null}
       <Text data-slot="rule-scope" voice="gloss">
         {ruleScopeLabel(rule.chatId)}
       </Text>

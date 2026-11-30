@@ -18,8 +18,15 @@
 // The trigger and arm phrases, the scope label and the rule gloss live in `#lib` (`packages/client/src/lib/rule-labels.ts`),
 // where the buddy's approval cards read them too.
 
-import type { AutomationActionType, AutomationFireOutcome, AutomationRunOutcome, ChatTriggerType, DomainTriggerType } from "@orb/contracts/automation";
-import { AUTOMATION_ACTION_TYPES, AUTOMATION_ARM_BINDING_TASK, automationRuleClockZone, SPEND_ARM_TYPES } from "@orb/contracts/automation";
+import type {
+  AutomationActionType,
+  AutomationFireOutcome,
+  AutomationRunOutcome,
+  ChatTriggerType,
+  DomainTriggerType,
+  RuleOrigin,
+} from "@orb/contracts/automation";
+import { AUTOMATION_ACTION_TYPES, AUTOMATION_ARM_BINDING_TASK, automationRuleClockZone, RULE_ORIGINS, SPEND_ARM_TYPES } from "@orb/contracts/automation";
 import type { RoutableTask } from "@orb/contracts/inference";
 import type { Notify } from "#lib";
 import { armLabel, ITEM_ENABLED_SETTING, itemSwitchName, timeLib } from "#lib";
@@ -128,6 +135,29 @@ export const RULE_UNSET_EFFECTS: Partial<Record<RoutableTask, string>> = {
 
 /** The rule list's door to a rule written from nothing, beside the preset picker. */
 export const RULE_WRITE_OWN_NAME = "Write your own";
+
+// ── The familiar's rules (D364): a rule the familiar proposed shows its origin, and one control switches off
+// every one of them. The wire calls the familiar `buddy`; a host reads "familiar".
+
+const [, FAMILIAR_ORIGIN] = RULE_ORIGINS;
+
+/** Whether the familiar made this rule: the wire's `origin` is `buddy`, never user-settable. */
+export function isFamiliarRule(rule: { readonly origin: RuleOrigin }): boolean {
+  return rule.origin === FAMILIAR_ORIGIN;
+}
+
+/** The badge on a familiar-made rule's closed face, so the origin is a word and never colour alone. */
+export const FAMILIAR_RULE_BADGE = "Familiar";
+
+export const FAMILIAR_RULE_LINE = "Made by your familiar.";
+
+/** The one control that switches off every familiar-made rule, in every chat and in the library. */
+export const FAMILIAR_RULES_OFF_NAME = "Turn off rules your familiar made";
+
+export const FAMILIAR_RULES_OFF_HELP = "Switches off every rule your familiar made, in every chat and in your library. Rules you wrote stay as they are.";
+
+/** Why the control is disabled: every familiar-made rule is already off. */
+export const FAMILIAR_RULES_ALL_OFF_LINE = "None of the rules your familiar made are on.";
 
 /** The VISIBLE label beside the switch. The accessible name is built to CONTAIN this string verbatim
  *  (WCAG 2.5.3 label-in-name) — see {@link suggestOnRefusalAccessibleName}. */
