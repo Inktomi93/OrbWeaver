@@ -651,6 +651,8 @@ interface CozyCreature extends PetCreature {
   readonly icon: string;
   /** The side of one square frame in the sheet, in pixels. */
   readonly frame: number;
+  /** The empty rows above the animal's idle art facing down, in the frame's pixels: where its head starts. */
+  readonly headroom: number;
   readonly sprite: SpritePack<BuddyPose>;
 }
 
@@ -696,6 +698,7 @@ function cozyCreature(animal: (typeof cozyPackData.animals)[number]): CozyCreatu
     category: animal.category,
     icon: `${COZY_ASSET_URL}/${animal.icon}`,
     frame: animal.frame,
+    headroom: animal.headroom,
     sprite: defineSpritePack({ url: `${COZY_ASSET_URL}/${animal.sheet}`, atlas, poses: COZY_POSES }),
   };
 }

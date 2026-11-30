@@ -96,6 +96,14 @@ test("the registry holds exactly the animals the shipped pack lists, with their 
   expect(new Set(creatures.map(([, creature]) => creature.category))).toEqual(new Set(COZY.categories));
 });
 
+// Known answers, counted from the sheets' pixels by hand, at both ends of the pack's range and the default between.
+const HEADROOM = { turkey: 2, fox: 12, newt: 39 } as const;
+
+test("a creature carries its headroom, the empty rows above its idle art, from the turkey that fills its frame to the low newt", () => {
+  const carried = Object.fromEntries(Object.keys(HEADROOM).map((id) => [id, COZY.creatures[id]?.headroom]));
+  expect(carried).toEqual(HEADROOM);
+});
+
 test("every animal's sheet and icon are PNG files of the size the pack's own tables give", () => {
   for (const [id, creature] of creatures) {
     const sheet = { width: packDocument.sheet_columns * creature.frame, height: ROW_TABLE.length * creature.frame };
