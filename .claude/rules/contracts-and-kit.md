@@ -40,7 +40,7 @@ holds cross-boundary wire shapes and depends only on `kit`. Both packages are is
   first, and a per-meter deadline on an injected clock, which refuses what the pricing misses. The meter charges each
   value's deep cost, because shared lists make the top-level size lie. Intercept every lib call whose native work the
   value charges miss, before it runs: `string.matches` runs the linear matcher, `duration` refuses a long string, a
-  string search or scan is charged its walk, a time-zone `get*` method is charged its `Intl` formatter, and a thrown
+  string search or scan is charged its walk, a list `join` is refused before it allocates past the budget, a time-zone `get*` method is charged its `Intl` formatter, and a thrown
   error is charged once. Never let `exists`, `all`, `||` or `&&` absorb a refusal.
 - `packages/kit/src/content/index.ts`: a scan or hold bound at a trust boundary must conceal or refuse on overflow, never
   release. Read both sides of a bound from one constant.
