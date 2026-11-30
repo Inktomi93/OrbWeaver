@@ -57,19 +57,24 @@ if [ ! -d "${data_dir}" ] || [ ! -w "${data_dir}" ]; then
   exit 1
 fi
 
-# Write a freshly generated value into ${secrets_dir}/<name> (0600) unless the file already holds one.
-# Prints "generated" or "kept" so the caller can log honestly.
+# Write a freshly generated value into ${secrets_dir}/<name> (0600) unless the file already holds one. The
+# remaining arguments are node's: the value is what `node "$@"` prints. Prints "generated" or "kept" so the
+# caller can log honestly.
 keep_generated() {
   name="$1"
-  generator="$2"
+  shift
   path="${secrets_dir}/${name}"
   if [ -s "${path}" ]; then
     echo kept
     return 0
   fi
-  (umask 077 && mkdir -p "${secrets_dir}" && node -e "${generator}" > "${path}")
+  (umask 077 && mkdir -p "${secrets_dir}" && node "$@" > "${path}")
   echo generated
 }
+
+# The app's own password generator, which the operator reset (packages/server/src/entry/reset-owner-password.ts)
+# also uses. An absolute path, because node imports it as a URL.
+password_module="$(cd "$(dirname "$0")/.." && pwd)/packages/server/src/infra/auth/generated-password.ts"
 
 # An unreadable declared file must reach the app's refusal, not be replaced by a generated secret.
 secret_unset() {
@@ -108,13 +113,13 @@ case "${mode}" in
     # Both cookie modes need SESSION_SECRET (the scrypt pepper + session-token HMAC); an OIDC deployer
     # should not have to mint one by hand any more than a password-mode one.
     if secret_unset SESSION_SECRET; then
-      state="$(keep_generated session_secret 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
+      state="$(keep_generated session_secret -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
       export SESSION_SECRET_FILE="${secrets_dir}/session_secret"
       echo "entrypoint: SESSION_SECRET ${state} at ${secrets_dir}/session_secret" >&2
     fi
     [ "${mode}" = oidc ] && exec "$@"
     if secret_unset LOCAL_INITIAL_PASSWORD; then
-      state="$(keep_generated initial_password 'process.stdout.write(require("node:crypto").randomBytes(15).toString("base64url"))')"
+      state="$(keep_generated initial_password --input-type=module -e 'process.stdout.write((await import(process.argv[1])).generatePassword())' "${password_module}")"
       export LOCAL_INITIAL_PASSWORD_FILE="${secrets_dir}/initial_password"
       handle="${OWNER_HANDLES:-${DEFAULT_USER_HANDLE:-owner}}"
       # The password itself is never written here: this output is the container log, which users paste
