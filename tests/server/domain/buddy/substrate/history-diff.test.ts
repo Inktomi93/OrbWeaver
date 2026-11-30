@@ -6,8 +6,9 @@ import type { BuddySnapshotId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import type { BuddySnapshotNode } from "#server/domain/buddy/contract/workspace.ts";
 import { countFileChanges, firstParentLine, snapshotFileDiffs } from "#server/domain/buddy/substrate/history-diff.ts";
+
+type SnapshotNode = Parameters<typeof firstParentLine>[0][number];
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 // 0xFF never appears in UTF-8, so these bytes are not text.
@@ -52,7 +53,7 @@ test("the session's line follows first parents only: a merge's imported side is 
   const ids = createSeededIds();
   const id = (): BuddySnapshotId => ids.typeId(ID_PREFIX.buddySnapshot);
   const [root, imported, edit, merge] = [id(), id(), id(), id()];
-  const node = (self: BuddySnapshotId, parentId: BuddySnapshotId | null, mergeParentId: BuddySnapshotId | null = null): BuddySnapshotNode => ({
+  const node = (self: BuddySnapshotId, parentId: BuddySnapshotId | null, mergeParentId: BuddySnapshotId | null = null): SnapshotNode => ({
     id: self,
     parentId,
     mergeParentId,

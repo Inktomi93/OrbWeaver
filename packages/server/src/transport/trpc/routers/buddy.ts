@@ -26,6 +26,7 @@ import { agentActionSchema } from "@orb/contracts/identity";
 import { connectionDraftCheckSchema, modelIdSchema, tokenPricingSchema } from "@orb/contracts/inference";
 import type { PluginBudgetUse, PluginOwnerBudgets } from "@orb/contracts/plugin";
 import { pluginBundleReviewSchema, pluginManifestSchema, pluginViewSchema } from "@orb/contracts/plugin";
+import { pageDirectionShape } from "@orb/contracts/rpc";
 import { appSettingsSchema } from "@orb/contracts/settings";
 import { buddyBuildWorkloadParams, workloadRefSchema } from "@orb/contracts/workloads";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
@@ -425,11 +426,15 @@ export const buddyRouter = t.router({
     .output(z.array(sessionFileSchema).readonly())
     .query(({ ctx, input }) => ctx.services.buddy.sessionFiles({ principal: ctx.auth, sessionId: input.sessionId })),
   sessionHistory: authedProcedure
-    // `cursor` is the name tRPC's infinite queries page by: the previous page's `next`.
-    .input(sessionInputSchema.extend({ cursor: snapshotIdSchema.optional() }))
+    // `cursor` is the name tRPC's infinite queries page by: the previous page's `next`, and null on the first page.
+    .input(sessionInputSchema.extend({ cursor: snapshotIdSchema.nullish(), ...pageDirectionShape }))
     .output(historyPageSchema)
     .query(({ ctx, input }) =>
-      ctx.services.buddy.sessionHistory({ principal: ctx.auth, sessionId: input.sessionId, ...(input.cursor === undefined ? {} : { from: input.cursor }) }),
+      ctx.services.buddy.sessionHistory({
+        principal: ctx.auth,
+        sessionId: input.sessionId,
+        ...(input.cursor === undefined || input.cursor === null ? {} : { from: input.cursor }),
+      }),
     ),
   snapshotDiff: authedProcedure
     .input(sessionInputSchema.extend({ snapshotId: snapshotIdSchema, against: snapshotIdSchema.optional() }))

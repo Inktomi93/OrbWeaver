@@ -111,7 +111,7 @@ export function createHistoryVerbs(ctx: BuddyContext, runs: LiveRuns): Pick<Budd
       {
         id,
         parentId: session.headSnapshotId,
-        message: `restore ${restored?.message ?? snapshotId}`,
+        message: `restore to ${restored?.message ?? snapshotId}`,
         kind: "restore",
         authorUserId: owner.ownerUserId,
         files,

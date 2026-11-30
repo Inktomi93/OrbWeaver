@@ -5,7 +5,7 @@
 // one. Every door acts for the caller's own session: another user's session and snapshots read as not found.
 
 import { BUDDY_HISTORY_PAGE_MAX } from "@orb/contracts/buddy";
-import { nonEmpty } from "@orb/testkit/iso";
+import { nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -21,6 +21,11 @@ interface Buddy {
   readonly caller: Caller;
   readonly session: Session;
   readonly run: (script: string) => Promise<WorkbenchRunResult>;
+}
+
+/** The head, the version before it and the session's root, of a history that holds three versions. */
+function threeOf<T>(entries: readonly T[]): readonly [T, T, T] {
+  return [present(entries[0]), present(entries[1]), present(entries[2])];
 }
 
 const SLOW = { tags: ["slow" as const], timeout: 120_000 };
@@ -58,7 +63,7 @@ test("the history lists the session's snapshots newest first, each with what mad
     { kind: "run", files: { added: 1, changed: 0, removed: 0 } },
     { kind: "start", files: { added: 0, changed: 0, removed: 0 } },
   ]);
-  const [head, middle, rootEntry] = nonEmpty(entries);
+  const [head, middle, rootEntry] = threeOf(entries);
   // The log is the session's own line: each entry's parent is the next entry, and the head is the session's head.
   expect(head.id).toBe((await buddy.caller.buddy.listSessions())[0]?.headSnapshotId);
   expect([head.parentId, middle.parentId, rootEntry.parentId]).toEqual([middle.id, rootEntry.id, null]);
@@ -70,7 +75,7 @@ test("a snapshot's diff is its changed files against its parent as text on both 
   await turnBuddyOn(root);
   const buddy = await hatched(root, "main");
   await twoRuns(buddy);
-  const [head, middle, rootEntry] = nonEmpty((await buddy.caller.buddy.sessionHistory({ sessionId: buddy.session.id })).entries);
+  const [head, middle, rootEntry] = threeOf((await buddy.caller.buddy.sessionHistory({ sessionId: buddy.session.id })).entries);
 
   expect(await buddy.caller.buddy.snapshotDiff({ sessionId: buddy.session.id, snapshotId: head.id })).toEqual([
     { path: "a.txt", change: "changed", binary: false, base: "one\n", head: "two\n" },
@@ -93,7 +98,7 @@ test("a restore returns the files as a new snapshot the caller authors, keeps ev
   const buddy = await hatched(root, "main");
   await twoRuns(buddy);
   const before = await buddy.caller.buddy.sessionHistory({ sessionId: buddy.session.id });
-  const [head, middle] = nonEmpty(before.entries);
+  const [head, middle] = threeOf(before.entries);
   const grants = await buddy.caller.buddy.grants();
 
   const { snapshotId } = await buddy.caller.buddy.restoreSnapshot({ sessionId: buddy.session.id, snapshotId: middle.id });
@@ -127,7 +132,7 @@ test("the history pages: a page holds the cap, its next starts the following pag
   await turnBuddyOn(root);
   const buddy = await hatched(root, "main");
   await twoRuns(buddy);
-  const [, middle, rootEntry] = nonEmpty((await buddy.caller.buddy.sessionHistory({ sessionId: buddy.session.id })).entries);
+  const [, middle, rootEntry] = threeOf((await buddy.caller.buddy.sessionHistory({ sessionId: buddy.session.id })).entries);
   // Alternating restores write one snapshot each without a bash child: the root's empty files, then the first run's.
   const total = BUDDY_HISTORY_PAGE_MAX + 5;
   for (let step = 3; step < total; step += 1) {

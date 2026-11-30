@@ -89,10 +89,21 @@ export async function buddyCorpusHarness(take: () => CorpusProviderCompletion): 
 /** A user of the root with the buddy hatched on a model that makes tool calls, holding every action the buddy can be granted.
  *  `instanceOwner` is the root's own admin; any other user is a plain member. */
 export async function hatchedUser(root: BuddyRoot, who: "member" | "instanceOwner"): Promise<Caller> {
-  const userId = who === "instanceOwner" ? root.ownerId : (await root.actor()).id;
+  return await hatch(root, who === "instanceOwner" ? root.ownerId : (await root.actor()).id);
+}
+
+async function hatch(root: BuddyRoot, userId: Awaited<ReturnType<Harness["actor"]>>["id"]): Promise<Caller> {
   const caller = await root.internalCallerFor(userId);
   await caller.buddy.hatch({ grants: [...AGENT_ACTIONS], connectionId: (await toolModel(caller)).id });
   return caller;
+}
+
+/** The same hatch for a known user id, with the caller and the principal a workbench run names. */
+export async function hatchedAs(
+  root: BuddyRoot & Pick<Harness, "principalFor">,
+  userId: Awaited<ReturnType<Harness["actor"]>>["id"],
+): Promise<{ readonly caller: Caller; readonly principal: Awaited<ReturnType<Harness["principalFor"]>> }> {
+  return { caller: await hatch(root, userId), principal: await root.principalFor(userId) };
 }
 
 /** A model connection of `caller`'s that makes tool calls, as the hatch form's model picker names it. */
