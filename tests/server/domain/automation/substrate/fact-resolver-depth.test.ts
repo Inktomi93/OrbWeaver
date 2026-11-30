@@ -5,7 +5,7 @@
 // @subject packages/server/src/domain/automation/substrate/fact-resolver.ts
 // @subject packages/contracts/src/buddy/index.ts
 
-import type { ChatTriggerType, DomainTriggerType } from "@orb/contracts/automation";
+import type { ChatAutomationReads, ChatTriggerType, DomainTriggerType } from "@orb/contracts/automation";
 import { CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES } from "@orb/contracts/automation";
 import { BUDDY_OFFERED_TRIGGERS } from "@orb/contracts/buddy";
 import type { ChatBusEvent } from "@orb/contracts/chat";
@@ -27,15 +27,15 @@ test("the triggers a familiar is offered are exactly those whose resolved fact c
   const source = createIdSource(ids.next);
   const chatId = source.typeId(ID_PREFIX.chat);
   const messageId = source.typeId(ID_PREFIX.message);
+  const entryId = source.typeId(ID_PREFIX.worldEntry);
   const turnId = source.typeId(ID_PREFIX.chatTurn);
   const provider = providerIdSchema.parse("vllm");
   // The injected chat reads the resolver is built on: a live slot, stamped with a depth no event carries.
-  const ops = {
-    chat: {
-      getTurnOrigin: () => Promise.resolve({ automationDepth: SLOT_DEPTH }),
-      getMessageFact: (_chat, id) => Promise.resolve({ id, role: "assistant", authorUserId: null, characterId: null, seq: 1, content: "text" }),
-    },
-  } as unknown as AutomationOps;
+  const reads = {
+    getTurnOrigin: () => Promise.resolve({ automationDepth: SLOT_DEPTH }),
+    getMessageFact: (_chat, id) => Promise.resolve({ id, role: "assistant", authorUserId: null, characterId: null, seq: 1, content: "text" }),
+  } satisfies Pick<ChatAutomationReads, "getTurnOrigin" | "getMessageFact">;
+  const ops = { chat: reads } as unknown as AutomationOps;
 
   // One event of each trigger, exhaustive by type: a trigger added without one fails the compiler.
   const events = {
@@ -59,12 +59,12 @@ test("the triggers a familiar is offered are exactly those whose resolved fact c
     },
     turnCompleted: { type: "turnCompleted", chatId, turnId, intent: "send", messageId },
     turnAborted: { type: "turnAborted", chatId, turnId, intent: "send", reason: "user", automationDepth: EVENT_DEPTH },
-    worldInfoActivated: { type: "worldInfoActivated", chatId, entryIds: [source.typeId(ID_PREFIX.worldEntry)], automationDepth: EVENT_DEPTH },
+    worldInfoActivated: { type: "worldInfoActivated", chatId, entryIds: [entryId], automationDepth: EVENT_DEPTH },
     personaSwitched: { type: "personaSwitched", chatId, from: null, to: source.typeId(ID_PREFIX.persona) },
     reactionsChanged: { type: "reactionsChanged", chatId, messageId, variantId: source.typeId(ID_PREFIX.messageVariant), emoji: "👍", added: true },
     chatUpdated: { type: "chatUpdated", chatId, automationDepth: EVENT_DEPTH },
-    wiEntryAttached: { type: "wiEntryAttached", chatId, automationDepth: EVENT_DEPTH },
-    wiEntryDetached: { type: "wiEntryDetached", chatId, automationDepth: EVENT_DEPTH },
+    wiEntryAttached: { type: "wiEntryAttached", chatId, surface: "chat", entryId, scope: "always", automationDepth: EVENT_DEPTH },
+    wiEntryDetached: { type: "wiEntryDetached", chatId, surface: "chat", entryId, automationDepth: EVENT_DEPTH },
     "character.updated": { type: "character.updated", characterId: source.typeId(ID_PREFIX.character), contentChanged: true, automationDepth: EVENT_DEPTH },
     "asset.created": { type: "asset.created", assetId: source.typeId(ID_PREFIX.asset), automationDepth: EVENT_DEPTH },
     "persona.updated": { type: "persona.updated", personaId: source.typeId(ID_PREFIX.persona) },
