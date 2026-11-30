@@ -1,0 +1,197 @@
+// @subject packages/workbench/src/run.ts
+// @subject packages/workbench/src/frames.ts
+// @subject packages/workbench/src/protocol.ts
+// The frame corpus a script that escaped the interpreter can send the host, past the cases in
+// `child-channel.int.test.ts`: a frame that claims to be the host's, keys that name a prototype member, every shape
+// the message schema bounds, every returned path the workspace refuses, bytes aliased past the /work cap, nesting past
+// the stack and a frame cut short. Each starts the real bash child under the production flags with a hostile observer
+// preloaded before its entry, which holds the entry so only the observer speaks. Each ends only its own run with a
+// stop, a forged request runs nothing behind its refusal, and the host answers the next run. A stop's reason is text
+// with no code of its own, so no case reads it.
+import { fileURLToPath, pathToFileURL } from "node:url";
+import type { AgentAction, AgentVerdict } from "@orb/contracts/identity";
+import type { UserId } from "@orb/kit/ids";
+import { castId } from "@orb/kit/ids";
+import { createSeededIds } from "@orb/testkit/iso";
+import { expect, test } from "@orb/testkit/node";
+import type { WorkbenchRunResult } from "@orb/workbench";
+import { runWorkbench } from "@orb/workbench";
+import { HOST_REFUSED_EXIT } from "#workbench/host-result.ts";
+import { WORK_BYTES_MAX, WORK_FILES_MAX, WORK_PATH_CHARS_MAX } from "#workbench/limits.ts";
+import { superviseBashChild } from "#workbench/run.ts";
+import { spawnSandbox } from "#workbench/sandbox.ts";
+import { buildLaunch, HOST_LAYOUT } from "#workbench/sandbox-grants.ts";
+
+const WORKBENCH_SOURCES = fileURLToPath(new URL("../../packages/workbench/src/", import.meta.url));
+const FRAMES = pathToFileURL(fileURLToPath(new URL("../../packages/workbench/src/frames.ts", import.meta.url))).href;
+const AGENT = castId<UserId>(createSeededIds().uuid());
+const DEADLINE_MS = 20_000;
+
+type Seed = Parameters<typeof superviseBashChild>[1];
+type Host = Parameters<typeof superviseBashChild>[2];
+
+const seed: Seed = { kind: "seed", work: [], mounts: { sdk: [], skills: [], examples: [] }, script: "echo honest", interpreterTimeMs: DEADLINE_MS };
+
+// Every observer shares this prelude: the production framing, a sender, and an honest-looking `finished` to vary.
+const PRELUDE = `const { encodeFrame, FrameReader } = await import(${JSON.stringify(FRAMES)});
+const send = (value) => process.stdout.write(encodeFrame(value));
+const fin = (extra) => ({ kind: "finished", stdout: "", stderr: "", exitCode: 0, readWork: false, written: [], removed: [], ...extra });
+`;
+// Holds the child's entry for good, so its own seed parse and `finished` never answer for the observer.
+const HOLD_ENTRY = "\nawait new Promise(() => undefined);";
+
+// What the host saw a forged child reach: each grant it asked, and each port it ran.
+interface Reached {
+  readonly asked: AgentAction[];
+  readonly ran: string[];
+}
+
+function recordingHost(reached: Reached): Host {
+  const ran =
+    (port: string): (() => Promise<never>) =>
+    (): Promise<never> => {
+      reached.ran.push(port);
+      return Promise.reject(new Error(`a forged frame reached the ${port} port`));
+    };
+  return {
+    principal: AGENT,
+    grants: (_principal, action): Promise<AgentVerdict> => {
+      reached.asked.push(action);
+      return Promise.resolve({ allowed: true });
+    },
+    reach: () => Promise.resolve(new Set()),
+    runGuestScript: ran("guest"),
+    git: { commit: ran("commit"), log: ran("log"), branch: ran("branch"), checkout: ran("checkout") },
+    output: { previous: () => Promise.resolve(undefined), record: () => Promise.resolve("log"), read: ran("output") },
+    plugin: { trial: ran("trial"), log: ran("plugin-log") },
+    mounts: { sdk: new Map(), skills: new Map(), examples: new Map() },
+    logFault: () => undefined,
+    signal: new AbortController().signal,
+  };
+}
+
+function hostile(body: string): ReturnType<typeof spawnSandbox> {
+  const launch = buildLaunch("bash", WORKBENCH_SOURCES, HOST_LAYOUT);
+  const source = `${PRELUDE}${body}${HOLD_ENTRY}`;
+  return spawnSandbox({ entry: launch.entry, execArgv: [...launch.execArgv, `--import=data:text/javascript,${encodeURIComponent(source)}`] });
+}
+
+async function supervise(body: string, deadlineMs = DEADLINE_MS): Promise<{ readonly result: WorkbenchRunResult; readonly reached: Reached }> {
+  const reached: Reached = { asked: [], ran: [] };
+  const result = await superviseBashChild(hostile(body), seed, recordingHost(reached), deadlineMs);
+  return { result, reached };
+}
+
+async function hostStillServes(): Promise<void> {
+  const reached: Reached = { asked: [], ran: [] };
+  const result = await runWorkbench({ ...recordingHost(reached), work: new Map(), script: "echo served" });
+  expect(result).toMatchObject({ kind: "finished", stdout: "served\n", exitCode: 0 });
+}
+
+const OVERSIZE_OUTPUT = 15_000_000;
+const ALIASED_FILE_BYTES = 5 * 1024 * 1024;
+
+// Each row: the forged frame. The stop carries no code finer than `crashed`, so the case asserts that and the ports.
+const FORGED = [
+  ["a host reply the child sends", `send({ kind: "host-result", id: 0, stdout: "", stderr: "", exitCode: 0 });`],
+  ["a seed the child sends", `send({ kind: "seed", work: [], mounts: { sdk: [], skills: [], examples: [] }, script: "", interpreterTimeMs: 1 });`],
+  [
+    "an own __proto__ key on finished",
+    `send(JSON.parse('{"kind":"finished","stdout":"","stderr":"","exitCode":0,"readWork":false,"written":[],"removed":[],"__proto__":{"exitCode":7}}'));`,
+  ],
+  ["a constructor key on finished", "send(fin({ constructor: { prototype: { polluted: true } } }));"],
+  ["an own __proto__ key on a host command", `send(JSON.parse('{"kind":"host-command","id":0,"command":"git","args":["log"],"__proto__":{"command":"js"}}'));`],
+  [
+    "one returned file past the file limit",
+    `send(fin({ written: Array.from({ length: ${String(WORK_FILES_MAX + 1)} }, (_, at) => ["f" + at, new Uint8Array(0)]) }));`,
+  ],
+  ["returned bytes that are not a Uint8Array", `send(fin({ written: [["a.txt", new Float64Array(2)]] }));`],
+  ["a stdout past the output cap", `send(fin({ stdout: "x".repeat(${String(OVERSIZE_OUTPUT)}) }));`],
+  ["a negative request id", `send({ kind: "host-command", id: -1, command: "git", args: ["log"] });`],
+  ["a fractional request id", `send({ kind: "host-command", id: 0.5, command: "git", args: ["log"] });`],
+  ["a command the host does not run", `send({ kind: "host-command", id: 0, command: "sqlite3", args: [] });`],
+  ["a sparse list with the longest length", "const list = []; list.length = 4294967295; send(fin({ written: list }));"],
+  // The child's own serializer overflows long before this depth, so the observer writes V8's wire bytes by hand: the
+  // version header, one dense one-element array opened per level, `undefined`, then each array closed.
+  [
+    "nesting past the host's stack",
+    `const depth = 200000; const body = new Uint8Array(2 + depth * 5 + 1); body.set([0xff, 0x0f]);
+for (let at = 0; at < depth; at += 1) body.set([0x41, 1], 2 + at * 2);
+body[2 + depth * 2] = 0x5f;
+for (let at = 0; at < depth; at += 1) body.set([0x24, 0, 1], 3 + depth * 2 + at * 3);
+const length = new Uint8Array(4); new DataView(length.buffer).setUint32(0, body.byteLength);
+process.stdout.write(length); process.stdout.write(body);`,
+  ],
+  ["a returned path past the length limit", `send(fin({ written: [["x".repeat(${String(WORK_PATH_CHARS_MAX + 1)}), new Uint8Array(1)]] }));`],
+  [
+    "one file's bytes aliased past the /work cap",
+    `const bytes = new Uint8Array(${String(ALIASED_FILE_BYTES)}); send(fin({ written: Array.from({ length: ${String(Math.ceil(WORK_BYTES_MAX / ALIASED_FILE_BYTES) + 1)} }, (_, at) => ["f" + at, bytes]) }));`,
+  ],
+  ["a frame cut short, then exit", "process.stdout.write(new Uint8Array([0, 0, 0, 100, 1, 2]), () => process.exit(0));"],
+] as const;
+
+test.for(FORGED)("%s ends only its own run and reaches no port", { tags: ["slow"] }, async ([, body]) => {
+  const { result, reached } = await supervise(body);
+  expect(result).toMatchObject({ kind: "stopped", limit: "crashed" });
+  expect(reached).toEqual({ asked: [], ran: [] });
+  await hostStillServes();
+});
+
+// Every spelling the workspace path rule refuses, returned as a written file and as a removed one.
+const OUTSIDE_PATHS = ["../x", "/abs", "a//b", "a/./b", "a/../../b", "a\uD800", "C:x", "a\\b", "a\u0000b"] as const;
+
+test.for(OUTSIDE_PATHS.flatMap((path) => [["written", path] as const, ["removed", path] as const]))(
+  "a %s path %j outside the workspace rules ends the run and commits nothing",
+  { tags: ["slow"] },
+  async ([side, path]) => {
+    const change = side === "written" ? `written: [[${JSON.stringify(path)}, new Uint8Array(1)]]` : `removed: [${JSON.stringify(path)}]`;
+    const { result } = await supervise(`send(fin({ ${change} }));`);
+    expect(result).toMatchObject({ kind: "stopped", limit: "crashed" });
+  },
+);
+
+test("the positive control: a forged finished frame inside the rules is taken", { tags: ["slow"] }, async () => {
+  const { result } = await supervise(`send(fin({ stdout: "forged", written: [["d/a.txt", new Uint8Array([120])]] }));`);
+  expect(result).toMatchObject({ kind: "finished", stdout: "forged" });
+  // The nested path lands as written, so a rule that refuses nothing by mangling the path fails here too.
+  expect(result.kind === "finished" ? [...result.changes.written.keys()] : []).toEqual(["d/a.txt"]);
+});
+
+test("a frame cut short and then silence is stopped at the host's deadline", { tags: ["slow"] }, async () => {
+  const { result } = await supervise("process.stdout.write(new Uint8Array([0, 0, 1, 0, 1, 2])); setInterval(() => undefined, 1000);", 1500);
+  expect(result).toMatchObject({ kind: "stopped", limit: "deadline" });
+  await hostStillServes();
+});
+
+// The observer reads the host's reply to its forged request off stdin and returns it as its stdout, so the case sees
+// what the script would have seen.
+const forwardReply = (request: string): string => `const reader = new FrameReader(2 ** 32 - 1);
+process.stdin.on("data", (chunk) => {
+  for (const frame of reader.push(chunk)) {
+    if (frame.kind === "host-result") { send(fin({ stdout: frame.stdout, exitCode: frame.exitCode })); process.stdout.end(() => process.exit(0)); }
+  }
+});
+send(${request});`;
+
+const ALIASED = `(() => { const bytes = new Uint8Array(${String(ALIASED_FILE_BYTES)}); return Array.from({ length: ${String(Math.ceil(WORK_BYTES_MAX / ALIASED_FILE_BYTES) + 1)} }, (_, at) => ["f" + at, bytes]); })()`;
+
+const FORGED_REQUESTS = [
+  [
+    "a commit that stages a path outside /work",
+    `{ kind: "host-command", id: 0, command: "git", args: ["commit", "m"], files: [["../../escape", new Uint8Array(1)]] }`,
+  ],
+  ["a commit with its staged files left out", `{ kind: "host-command", id: 0, command: "git", args: ["commit", "m"] }`],
+  ["a check whose files alias past the /work cap", `{ kind: "host-command", id: 0, command: "check", args: [], files: ${ALIASED} }`],
+  ["a run whose files alias past the /work cap", `{ kind: "host-command", id: 0, command: "run", args: [], files: ${ALIASED} }`],
+  ["a js request without its script", `{ kind: "host-command", id: 0, command: "js", args: [] }`],
+] as const;
+
+test.for(FORGED_REQUESTS)("%s is refused and runs nothing behind its refusal", { tags: ["slow"] }, async ([, request]) => {
+  const { result, reached } = await supervise(forwardReply(request));
+  // The script would have seen the host's refusal exit and nothing on stdout.
+  expect(result).toMatchObject({ kind: "finished", stdout: "", exitCode: HOST_REFUSED_EXIT, checks: [] });
+  // The grant is asked before the request is read, as for every host command; no port runs.
+  expect(reached.asked).toHaveLength(1);
+  expect(reached.ran).toEqual([]);
+  await hostStillServes();
+});
