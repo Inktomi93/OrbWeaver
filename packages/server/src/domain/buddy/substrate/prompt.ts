@@ -11,8 +11,8 @@
 // text, so an edit to either hook does not change them.
 
 import { BUDDY_ASK_CHOICES, BUDDY_ASK_TOOL, BUDDY_OWN_SHEET_GRID, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
-import type { HostCommand } from "@orb/workbench";
-import { HOST_REFUSED_EXIT } from "@orb/workbench";
+import type { GitSubcommand, HostCommand } from "@orb/workbench";
+import { GIT_SUBCOMMANDS, HOST_REFUSED_EXIT } from "@orb/workbench";
 import type { BuddyToolName } from "../contract/loop.ts";
 import { SMALL_WINDOW_CORE_COMMANDS } from "../contract/loop.ts";
 
@@ -28,7 +28,7 @@ const ROLE = [
   "3. Write manifest.json and main.ts.",
   "4. Run check and fix every diagnostic it prints, until it passes.",
   "5. Try each handler with run, then run build.",
-  "6. Commit with a message that says what the plugin now does, then reply with what you built and how it went.",
+  "6. Reply with what you built and how it went. Your work is already saved: there is nothing to commit.",
   "",
   "When to ask:",
   `- If the request leaves open what the plugin does, so you would have to guess its command, trigger or behaviour, call ${BUDDY_ASK_TOOL} with ${CHOICES} choices before you write anything.`,
@@ -39,15 +39,27 @@ const ROLE = [
   "You never install, enable or approve anything. The user does that from the review screen.",
 ].join("\n");
 
+// The forms the workbench's git takes; it accepts no other flag.
+const GIT_USAGE: Readonly<Record<GitSubcommand, string>> = {
+  status: "`git status` lists changed files",
+  diff: "`git diff [--staged]` shows the changes",
+  add: "`git add <path>` or `git add -A` stages",
+  restore: "`git restore [--staged] <path>` undoes a change",
+  commit: '`git commit -m "<message>"` labels staged bash changes',
+  log: "`git log` lists snapshots, newest first",
+  branch: "`git branch [<name>]` lists sessions or starts one",
+  checkout: "`git checkout <snapshot-id>` returns /work to a snapshot",
+};
+
 // One line per host command, inside the bash tool's description.
 const HOST_COMMAND_USAGE: Readonly<Record<HostCommand, string>> = {
   check:
     "`check` compiles /work strictly against /sdk and checks manifest.json. Exit 0 means it passes; otherwise it prints each diagnostic as path:line:column and a message. It is the only compiler here.",
   build:
     "`build` runs the same compile and writes /work/.orb-plugin/build/. The user can install only a build of the current source, so build again after every change.",
-  run: "`run` starts the plugin once, for you alone, and prints what it registered and logged. `run tool <name> '<json args>'` also calls one tool, and `run command <name>` calls one command with no arguments: a command whose argument is required cannot be tried there, so test its logic with js and stop there. A dev run has no room and refuses writes, storage, notifications and network, so a refusal there is expected and is no bug in the plugin.",
+  run: "`run` starts the plugin once, for you alone, and prints what it registered and logged. `run tool <name> '<json args>'` also calls one tool. `run command <name>` calls one command and takes nothing after the name: anything more is refused, so a command whose argument is required cannot be tried there. A dev run has no room and refuses writes, storage, notifications and network, so a refusal there is expected and is no bug in the plugin. Once check passes and run shows the command registered, stop testing and build.",
   logs: "`logs <id>` prints the full output of a run whose output was shortened. `logs plugin` prints the log of the user's installed copy of this plugin.",
-  git: '`git status`, `git diff`, `git add`, `git commit -m "<message>"`, `git log` and `git checkout <snapshot-id>` keep the workspace\'s history.',
+  git: `\`git <${GIT_SUBCOMMANDS.join(" | ")}>\` keeps the session's history: ${GIT_SUBCOMMANDS.map((subcommand) => GIT_USAGE[subcommand]).join("; ")}. Every write and edit, and every bash run that changes a file, is saved as a snapshot at once, so you never need to commit; "nothing to commit" means your work is saved.`,
   js: "`js <file>`, or a script piped in, runs plain JavaScript once in the plugin runtime with no host bridge. It does not strip TypeScript types. Use it to try a pure function, never to judge the plugin.",
 };
 
@@ -78,7 +90,7 @@ export const BUDDY_TOOL_DESCRIPTIONS: Readonly<Record<BuddyToolName, string>> = 
     "Usage:",
     "- content is the complete new file, never a part of it or a diff. To change part of a file, use edit.",
     "- path is relative to /work, such as main.ts or manifest.json. A path outside /work is refused.",
-    "- Each write is a snapshot in the session's history, so a mistake can be undone with git checkout.",
+    "- Each write is saved at once as a snapshot, so there is nothing to commit afterwards, and a mistake can be undone with git checkout.",
   ].join("\n"),
   edit: [
     "Replace one exact piece of text in a file in /work.",

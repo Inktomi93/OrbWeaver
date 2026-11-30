@@ -489,7 +489,9 @@ const askChoiceSchema = z.strictObject({
     .trim()
     .min(1)
     .max(BUDDY_ASK_CHOICE_MAX)
-    .describe("The answer in a few words, as the user would say it; choosing it sends these words as their reply."),
+    .describe(
+      `The answer in a few words, at most ${String(BUDDY_ASK_CHOICE_MAX)} characters, as the user would say it; choosing it sends these words as their reply.`,
+    ),
   recommended: z.boolean().optional().describe("True on the choice you recommend, which goes first. At most one choice is recommended."),
 });
 
@@ -505,7 +507,7 @@ export const buddyAskArgumentsSchema = z
       .max(BUDDY_ASK_CHOICES.max)
       .optional()
       .describe(
-        `${String(BUDDY_ASK_CHOICES.min)} to ${String(BUDDY_ASK_CHOICES.max)} answers the user can pick with one tap, each one excluding the others. Add no "Other" choice: the user can always type their own reply.`,
+        `${String(BUDDY_ASK_CHOICES.min)} to ${String(BUDDY_ASK_CHOICES.max)} answers the user can pick with one tap, each one excluding the others. A choice holds only a label and, on one choice, recommended. Add no "Other" choice: the user can always type their own reply.`,
       ),
   })
   .superRefine((args, check) => {

@@ -39,6 +39,7 @@ export interface WorkbenchPlugin {
 
 /** The `git` subcommands. commit, log, branch and checkout reach the host through {@link WorkbenchGit}; the rest run in the child. */
 export const GIT_SUBCOMMANDS = ["status", "diff", "add", "restore", "commit", "log", "branch", "checkout"] as const;
+export type GitSubcommand = (typeof GIT_SUBCOMMANDS)[number];
 
 /** What the host's history answers for one `git` subcommand. A checkout also returns the snapshot's files. */
 export interface GitAnswer {

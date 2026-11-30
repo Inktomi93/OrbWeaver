@@ -27,6 +27,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
 } from "@orb/testkit/node/composed";
+import { GIT_SUBCOMMANDS } from "@orb/workbench";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { BUDDY_HOST_COMMANDS, BUDDY_TOOL_NAMES, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "#server/domain/buddy/contract/loop.ts";
@@ -230,7 +231,7 @@ test("a small window loads only the core commands and a locked command loads for
   ]);
 });
 
-test("a build offers every buddy tool, and the bash tool teaches every host command", async () => {
+test("a build offers every buddy tool, and the bash tool teaches every host command and git subcommand", async () => {
   using replies = finiteReplies("tools", [done("Hi.")]);
   await using buddy = await loopBuddy(replies, 32_000);
 
@@ -240,6 +241,7 @@ test("a build offers every buddy tool, and the bash tool teaches every host comm
   expect(tools.map((tool) => tool.function.name)).toStrictEqual([...BUDDY_TOOL_NAMES]);
   const shell = tools.find((tool) => tool.function.name === BUDDY_TOOL_NAMES[0])?.function.description ?? "";
   expect(BUDDY_HOST_COMMANDS.filter((command) => !new RegExp(`\`${command}[\` ]`, "u").test(shell))).toStrictEqual([]);
+  expect(GIT_SUBCOMMANDS.filter((subcommand) => !shell.includes(`\`git ${subcommand}`))).toStrictEqual([]);
 });
 
 test("a small window's fixed prefix, its prompt and every tool definition, fits under the point where trimming starts", async () => {

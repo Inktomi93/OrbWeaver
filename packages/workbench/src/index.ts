@@ -3,6 +3,7 @@
 // host. The package holds no database or host-disk access; the server injects each port.
 export type {
   GitAnswer,
+  GitSubcommand,
   HostCommand,
   WorkbenchAnswer,
   WorkbenchCheckRun,
@@ -12,7 +13,7 @@ export type {
   WorkbenchPlugin,
   WorkbenchRunResult,
 } from "./contract/index.ts";
-export { HOST_COMMANDS } from "./contract/index.ts";
+export { GIT_SUBCOMMANDS, HOST_COMMANDS } from "./contract/index.ts";
 export { HOST_REFUSED_EXIT } from "./host-result.ts";
 export { workspaceFilesRefusal, workspacePath } from "./paths.ts";
 export { builtBundle, compileWorkspace, storedBuildOutput } from "./plugin-build.ts";
