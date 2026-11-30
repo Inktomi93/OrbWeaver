@@ -14,7 +14,14 @@
 // @subject packages/server/src/domain/sessions/substrate/login-identity.ts
 
 import { spawn } from "node:child_process";
-import { BUDDY_MEMORY_TEXT_MAX, BUDDY_OWN_PET_PACK, BUDDY_PET_DEFAULT, BUDDY_STAT_MAX, BUDDY_TEMPERAMENT_DEFAULT } from "@orb/contracts/buddy";
+import {
+  BUDDY_MEMORY_TEXT_MAX,
+  BUDDY_OWN_PET_PACK,
+  BUDDY_PET_DEFAULT,
+  BUDDY_SESSION_NAME_MAX,
+  BUDDY_STAT_MAX,
+  BUDDY_TEMPERAMENT_DEFAULT,
+} from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import {
   AUTH_FALLBACK_KEY,
@@ -77,7 +84,6 @@ import { failOnExportNote } from "@orb/testkit/node/helpers";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { BUDDY_SESSION_NAME_MAX } from "#server/domain/buddy/index.ts";
 import { builtResult, runBuild } from "../verbs/build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;

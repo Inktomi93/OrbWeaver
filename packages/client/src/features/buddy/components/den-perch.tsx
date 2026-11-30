@@ -12,7 +12,6 @@ import { Card } from "@orb/ui/card";
 import { COZY_PIXEL_ART } from "@orb/ui/cozy-pixel";
 import { Grid, Row, Stack } from "@orb/ui/layout";
 import { Meter } from "@orb/ui/meter";
-import { PixelScene, PixelSceneSlot } from "@orb/ui/pixel-scene";
 import { Sprite } from "@orb/ui/sprite";
 import { Heading, Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
@@ -20,6 +19,7 @@ import { StatusChip } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
 import { useFeedBuddy } from "../hooks/use-buddy-mutations.ts";
+import { ownSheetAssetId, useOwnSheetPack } from "../hooks/use-own-sheet-pack.ts";
 import {
   BUDDY_AVATAR_LABEL,
   DEN_BOND_LABEL,
@@ -44,6 +44,9 @@ import {
 } from "../lib/den-model.ts";
 import type { DenPetLook } from "../lib/den-pet.ts";
 import { denPetLook } from "../lib/den-pet.ts";
+import { denRoomFor } from "../lib/den-rooms.ts";
+import { DenChangePet } from "./den-change-pet.tsx";
+import { DenRoom } from "./den-room.tsx";
 import { DenSleep } from "./den-sleep.tsx";
 
 interface PetProps {
@@ -79,8 +82,9 @@ export function DenPerch({ sessionId, state, greeting }: DenPerchProps): ReactEl
   const feed = useFeedBuddy({ trpc, invalidation: useInvalidation() });
   const { data: context } = useSuspenseQuery(trpc.buddy.context.queryOptions({ sessionId }));
   const { data: companion } = useSuspenseQuery(trpc.buddy.companion.queryOptions());
+  const { data: settings } = useSuspenseQuery(trpc.settings.getUserSettings.queryOptions());
   const mood = denMood(companion);
-  const look = denPetLook(companion.pet);
+  const look = denPetLook(companion.pet, useOwnSheetPack(ownSheetAssetId(companion.pet)));
   const name = companion.name ?? DEN_DEFAULT_PET_NAME;
   const bond = denBondProgress(companion.bond);
   const statScale = denStatScale(companion.stats);
@@ -88,29 +92,19 @@ export function DenPerch({ sessionId, state, greeting }: DenPerchProps): ReactEl
   const line = greeting === "" ? DEN_MOOD_LINES[mood] : greeting;
   return (
     <Stack gap="block" data-slot="den-perch">
-      <PixelScene>
-        <PixelSceneSlot anchor="across">
-          <Sprite pack={COZY_PIXEL_ART.stringLights} pose="play" label={null} size="pixel" />
-          <Sprite pack={COZY_PIXEL_ART.bunting} pose="play" label={null} size="pixel" />
-        </PixelSceneSlot>
-        {companion.asleep ? null : (
-          <PixelSceneSlot anchor="sky-end">
-            <Sprite pack={COZY_PIXEL_ART.bird} pose="play" label={null} size="pixel" />
-          </PixelSceneSlot>
-        )}
-        <PixelSceneSlot anchor="ground-start">
-          <Sprite pack={companion.asleep ? COZY_PIXEL_ART.catSleeping : COZY_PIXEL_ART.plantSwaying} pose="play" label={null} size="pixel" />
-        </PixelSceneSlot>
-        <PixelSceneSlot anchor="ground-center">
-          <Stack gap="tight" align="center">
-            <Sprite pack={COZY_PIXEL_ART[DEN_MOOD_EMOTE[mood]]} pose="play" label={null} size="pixel" />
-            <Pet look={look} pose={denPose(state, companion)} label={BUDDY_AVATAR_LABEL} />
-          </Stack>
-        </PixelSceneSlot>
-        <PixelSceneSlot anchor="ground-end">
-          <Sprite pack={COZY_PIXEL_ART.mugSteaming} pose="play" label={null} size="pixel" />
-        </PixelSceneSlot>
-      </PixelScene>
+      <DenRoom
+        room={denRoomFor(settings.config.buddy.denRoom, companion.stats)}
+        asleep={companion.asleep}
+        view="room"
+        fixed={{
+          familiar: (
+            <Stack gap="tight" align="center">
+              <Sprite pack={COZY_PIXEL_ART[DEN_MOOD_EMOTE[mood]]} pose="play" label={null} size="pixel" />
+              <Pet look={look} pose={denPose(state, companion)} label={BUDDY_AVATAR_LABEL} />
+            </Stack>
+          ),
+        }}
+      />
 
       <Card frame="bubble">
         <Row gap="row" align="center">
@@ -181,6 +175,7 @@ export function DenPerch({ sessionId, state, greeting }: DenPerchProps): ReactEl
         </Stack>
       </Card>
 
+      <DenChangePet pet={companion.pet} />
       <DenSleep />
     </Stack>
   );

@@ -1,18 +1,21 @@
-// verbs: drawPet — "make your own" pet: a sheet to the own-sheet atlas contract, drawn on the user's own image
-// connection. The picture runs as its caller (no room), so the caller funds and owns it, and the sheet is an asset the
-// caller already owns: the hatch form's ownership check passes on it. A hatched buddy wears it at once; before the
-// hatch the sheet waits for the hatch form to name it.
+// verbs: drawPet and setPet — the buddy's pet. "Make your own" is a sheet drawn to the own-sheet atlas contract on the
+// user's own image connection. The picture runs as its caller (no room), so the caller funds and owns it, and the sheet
+// is an asset the caller already owns: the hatch form's ownership check passes on it. A hatched buddy wears it at once;
+// before the hatch the sheet waits for the hatch form to name it. `setPet` changes a hatched buddy's pet to a bundled
+// creature or to a sheet the caller owns, by the same ownership rule the hatch and a backup restore hold: another user's
+// asset reads as one that does not exist.
 
 import type { BuddyPet } from "@orb/contracts/buddy";
 import { BUDDY_OWN_PET_PACK } from "@orb/contracts/buddy";
-import { DomainOperationError } from "@orb/kit/errors";
+import { DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
-import type { DrawBuddyPetParams } from "../contract/params.ts";
+import type { DrawBuddyPetParams, SetBuddyPetParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import { writePet } from "../persistence/companion.ts";
+import { requireCallerAgent } from "../substrate/agent.ts";
 import { petSheetPrompt } from "../substrate/prompt.ts";
 
-export function createPetVerbs(ctx: BuddyContext): Pick<BuddyService, "drawPet"> {
+export function createPetVerbs(ctx: BuddyContext): Pick<BuddyService, "drawPet" | "setPet"> {
   return {
     drawPet: async ({ principal, description, signal }: DrawBuddyPetParams): Promise<BuddyPet> => {
       if (!ctx.getEffectiveConfig().buddyEnabled) {
@@ -38,6 +41,14 @@ export function createPetVerbs(ctx: BuddyContext): Pick<BuddyService, "drawPet">
         await writePet(ctx.db, agentUserId, pet);
       }
       return pet;
+    },
+
+    setPet: async ({ principal, pet }: SetBuddyPetParams): Promise<void> => {
+      const agentUserId = await requireCallerAgent(ctx, principal.userId);
+      if (pet.pack === BUDDY_OWN_PET_PACK && !(await ctx.ownsImageAsset(principal.userId, pet.sheetAssetId))) {
+        throw new DomainNotFoundError(notFoundIdRef("asset", pet.sheetAssetId));
+      }
+      await writePet(ctx.db, agentUserId, pet);
     },
   };
 }

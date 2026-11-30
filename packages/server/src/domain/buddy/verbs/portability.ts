@@ -22,7 +22,7 @@
 // holds is never touched. A session's memory calls restore only with the session they belong to.
 
 import type { BuddyPet } from "@orb/contracts/buddy";
-import { BUDDY_OWN_PET_PACK, BUDDY_PERSONALITY_MAX, BUDDY_PET_DEFAULT, BUDDY_PROPOSAL_DEFS } from "@orb/contracts/buddy";
+import { BUDDY_OWN_PET_PACK, BUDDY_PERSONALITY_MAX, BUDDY_PET_DEFAULT, BUDDY_PROPOSAL_DEFS, BUDDY_SESSION_NAME_MAX } from "@orb/contracts/buddy";
 import type { PortableFile, PortableImportOutcome } from "@orb/contracts/portability";
 import { BUDDY_SCHEMA_KIND } from "@orb/contracts/portability";
 import type { RecordedAccountRefusal } from "@orb/contracts/session";
@@ -33,7 +33,6 @@ import { buildBuddyPart, parseBuddyPart } from "#primitives/serde/buddy";
 import { portableParseError } from "#primitives/serde/lib";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyPortabilityInput, BuddyPortabilityService } from "../contract/portability.ts";
-import { BUDDY_SESSION_NAME_MAX } from "../contract/workspace.ts";
 import { insertCompanion, insertRestoredCompanion, selectCompanion } from "../persistence/companion.ts";
 import { isReadableLoopEntryBody } from "../persistence/loop.ts";
 import {

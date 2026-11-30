@@ -21,8 +21,10 @@ import type { DenView } from "#state";
 import { DEN_VIEWS, selectBuddySession, showDenView, useBuddySessionId, useDenView } from "#state";
 import { DenChat } from "../components/den-chat.tsx";
 import { DenConsole } from "../components/den-console.tsx";
+import { DenFork } from "../components/den-fork.tsx";
 import { DenHatchWithModel } from "../components/den-hatch-model.tsx";
 import { DenInbox } from "../components/den-inbox.tsx";
+import { DenMerge } from "../components/den-merge.tsx";
 import { DenPerch } from "../components/den-perch.tsx";
 import { DeleteSession } from "../components/den-session-delete.tsx";
 import { DenOff, DenSettings } from "../components/den-settings.tsx";
@@ -120,8 +122,10 @@ function SessionView({ session, sessions, proposalWaiting, waiting, approval, on
             <Button variant="outline" size="sm" loading={starting} onClick={onNewSession}>
               {DEN_NEW_SESSION_ACTION}
             </Button>
+            <DenFork />
           </Row>
         </Row>
+        {session.fork === null ? null : <DenMerge sessionId={session.id} fork={session.fork} />}
         <Grid cols="leadEarly" gap="block" align="start">
           <Stack gap="section" minWidth="shrinks">
             <TabsPanel value="den">
@@ -211,9 +215,12 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
           titleAs="h2"
           description={DEN_NO_SESSION_DESCRIPTION}
           action={
-            <Button loading={start.isPending} onClick={startSession}>
-              {DEN_NEW_SESSION_ACTION}
-            </Button>
+            <Row align="center" gap="row" justify="center" wrap={true}>
+              <Button loading={start.isPending} onClick={startSession}>
+                {DEN_NEW_SESSION_ACTION}
+              </Button>
+              <DenFork />
+            </Row>
           }
         />
         <DenSettings />
