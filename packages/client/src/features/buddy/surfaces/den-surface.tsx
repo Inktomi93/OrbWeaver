@@ -1,19 +1,21 @@
 // The Den section's content (D362, D364). Before the hatch it is only the hatch offer: no sessions, no console, no sprite,
 // nothing of the buddy, until the hatch plays its cocoon open (`HatchRevealContext`). Once hatched it is one session at a
 // time in its views, with the buddy's perch beside them, with or without a session. On a phone (the shell's mobile regime)
-// it is one column: the perch on top, the view tabs on their own scrolling line, and the console's prompt pinned at the
-// Den's foot. Every read here is the caller's own: the buddy doors take no target user.
+// it is one column that leads with the work: the session and the view tabs, the open view, then the perch and the
+// session's actions, with the console's prompt pinned at the Den's foot. Review lands on the approval screen, in view and
+// focused; a hatch plays in view and ends on the Den's top, with the husk held on screen while the Den loads. Every read here is the caller's own: the buddy doors take no target user.
 
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { EmptyState } from "@orb/ui/empty-state";
 import { Grid, Row, Stack } from "@orb/ui/layout";
+import { scrollBehavior } from "@orb/ui/lib";
 import { Select } from "@orb/ui/select";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@orb/ui/tabs";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import type { ContentPaneMeasure } from "#components";
 import { ContentPane, QueryBoundary } from "#components";
 import type { Trpc } from "#data";
@@ -348,15 +350,29 @@ function DenGate({ approval }: { readonly approval: DenApprovalSlot }): ReactEle
     played: (): void => setPhase("hatched"),
     refused: (): void => setPhase("sealed"),
   };
+  // The hatch preview stays while the cocoon plays its hatch, then until the server says hatched, then until the Den's
+  // own reads are in: the deferred switch keeps the husk on screen while the Den suspends, rather than a skeleton.
+  const opened = useDeferredValue(status.hatched && phase !== "hatching");
+  const top = useRef<HTMLDivElement>(null);
+  // A fresh hatch ends on the Den: its top comes into view, wherever the Hatch button left the pane scrolled.
+  const landed = opened && phase === "hatched";
+  useEffect(() => {
+    if (landed) {
+      top.current?.scrollIntoView({ block: "start", behavior: scrollBehavior() });
+    }
+  }, [landed]);
   let content: ReactElement;
-  // The hatch preview stays while the cocoon plays its hatch, then until the server says hatched.
-  if (!status.hatched || phase === "hatching") {
+  if (!opened) {
     content = <DenHatchWithModel />;
   } else {
     // A buddy turned off refuses every door but its switch, so the Den offers only that and its removal.
     content = status.on ? <HatchedDen approval={approval} /> : <DenOff />;
   }
-  return <HatchRevealContext value={reveal}>{content}</HatchRevealContext>;
+  return (
+    <HatchRevealContext value={reveal}>
+      <Stack ref={top}>{content}</Stack>
+    </HatchRevealContext>
+  );
 }
 
 // The Den's console and perch sit side by side on a wide pane, so the body spans it rather than holding the editor column.
