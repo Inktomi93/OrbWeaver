@@ -164,7 +164,7 @@ async function approveNow(world: BuddyWorld): Promise<Awaited<ReturnType<Caller[
   if (review.plugin === null) {
     throw new Error("the build left no plugin to approve");
   }
-  return (await world.caller.buddy.installSession({ sessionId: world.sessionId, pin: review.plugin.pin })).id;
+  return (await world.caller.buddy.installSession({ sessionId: world.sessionId, pin: review.plugin.pin, enable: false })).id;
 }
 
 for (const regime of WIDTHS) {

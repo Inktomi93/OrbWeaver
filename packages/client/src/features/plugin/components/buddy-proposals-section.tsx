@@ -163,7 +163,7 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
           loading={approve.isPending}
           onClick={(): void => {
             // useApproveBuddySession carries its errorToast; a stale pin's reason reaches the user there.
-            approve.mutateAsync({ sessionId, pin: plugin.pin }).catch(rethrowUnlessTrpcFailure);
+            approve.mutateAsync({ sessionId, pin: plugin.pin, enable: false }).catch(rethrowUnlessTrpcFailure);
           }}
         >
           {BUDDY_APPROVE_NAME}

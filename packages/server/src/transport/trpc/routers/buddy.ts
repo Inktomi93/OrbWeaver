@@ -308,9 +308,9 @@ export const buddyRouter = t.router({
     .output(approvalSchema)
     .query(({ ctx, input }) => ctx.services.buddy.reviewSession({ principal: ctx.auth, sessionId: input.sessionId })),
   installSession: authedProcedure
-    .input(sessionInputSchema.extend({ pin: approvalPinSchema }))
+    .input(sessionInputSchema.extend({ pin: approvalPinSchema, enable: z.boolean() }))
     .output(strictTwin(pluginViewSchema))
-    .mutation(({ ctx, input }) => ctx.services.buddy.installSession({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin })),
+    .mutation(({ ctx, input }) => ctx.services.buddy.installSession({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin, enable: input.enable })),
   reviewDrafts: authedProcedure.output(draftsReviewSchema).query(({ ctx }) => ctx.services.buddy.reviewDrafts({ principal: ctx.auth })),
   applyDrafts: authedProcedure
     .input(automationRuleTimeZoneSchema.extend({ draftIds: z.array(typeIdSchema(ID_PREFIX.buddyDraft)).min(1) }))

@@ -25,6 +25,8 @@ export const BUDDY_OP_CODES = {
   approvalStale: "buddy_approval_stale",
   /** An approved proposal is refused at approval: its kind's grant is gone, or its file no longer parses as one. */
   approvalRefused: "buddy_approval_refused",
+  /** An install the user approved with enable landed, but the plugin did not start; it stays installed and off. */
+  notEnabled: "buddy_plugin_not_enabled",
   /** The buddy role has no model assigned. */
   modelUnset: "buddy_model_unset",
   /** The buddy role's model makes no tool calls, and the loop needs them. */

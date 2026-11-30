@@ -54,7 +54,7 @@ Homes: the role row in `packages/contracts/src/inference/tasks.ts` and every exh
 
 ## Consequences
 
-A closed tab never stops a build, and a runaway loop never spends without a visible stop. The user learns of a result through the notification center and its per-kind mute, so a muted kind raises no toast. The path from an approved plugin to a live plugin in a running client, with no reload, has not been traced end to end and is a stage 1 proof. A model without tool calls cannot take the role, nor a connection without background spend fund a build.
+A closed tab never stops a build, and a runaway loop never spends without a visible stop. The user learns of a result through the notification center and its per-kind mute, so a muted kind raises no toast. Install and enable reaching a plugin that runs in a running client with no reload is not yet traced; a CT and an e2e run are its stage 1 proof. A model without tool calls cannot take the role, nor a connection without background spend fund a build.
 
 ## Alternatives rejected
 

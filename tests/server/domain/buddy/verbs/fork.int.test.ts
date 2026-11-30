@@ -122,7 +122,7 @@ function write(path: string, text: string): string {
 /** The user's approval of the session as its review screen shows it. */
 async function approve(user: User, session: Session): ReturnType<Caller["buddy"]["installSession"]> {
   const { pin } = pluginOf(await user.caller.buddy.reviewSession({ sessionId: session.id }));
-  return await user.caller.buddy.installSession({ sessionId: session.id, pin });
+  return await user.caller.buddy.installSession({ sessionId: session.id, pin, enable: false });
 }
 
 async function head(user: User, session: Session): Promise<string | undefined> {
@@ -183,7 +183,7 @@ test("an outside change to an installed fork shows an outside base, stales an ap
 
   // The user changes the installed plugin outside the buddy, at the same version.
   await upgraded(root, user, pluginId, bundle(root, manifest("1.0.0", { description: "edited outside" }), "// v1\n// mine\n// user\n"));
-  await expect(user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(before).pin })).rejects.toMatchObject({
+  await expect(user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(before).pin, enable: false })).rejects.toMatchObject({
     cause: { code: BUDDY_OP_CODES.approvalStale },
   });
   await expect(
@@ -202,7 +202,10 @@ test("an outside change to an installed fork shows an outside base, stales an ap
       ],
     },
   });
-  expect(await user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(outside).pin })).toMatchObject({ id: pluginId, version: "1.0.0" });
+  expect(await user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(outside).pin, enable: false })).toMatchObject({
+    id: pluginId,
+    version: "1.0.0",
+  });
   expect(await rowMain(root, user, pluginId)).toBe("// v1\n// mine\n// more\n");
   expect(await user.caller.buddy.reviewSession({ sessionId: session.id })).toMatchObject({ plugin: { diffBase: "installed", files: [] } });
 });
@@ -289,12 +292,12 @@ test("a fork whose own manifest widens reach shows the widening, and only a fres
     },
   });
   // An approval of the screen from before the widening names a head that has moved on.
-  await expect(user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(untouched).pin })).rejects.toMatchObject({
+  await expect(user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(untouched).pin, enable: false })).rejects.toMatchObject({
     cause: { code: BUDDY_OP_CODES.approvalStale },
   });
   expect((await user.caller.plugin.list()).find((plugin) => plugin.id === pluginId)).toMatchObject({ version: "1.0.0", status: "enabled" });
 
-  expect(await user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(widened).pin })).toMatchObject({
+  expect(await user.caller.buddy.installSession({ sessionId: session.id, pin: pluginOf(widened).pin, enable: false })).toMatchObject({
     id: pluginId,
     version: "1.0.1",
     status: "enabled",
