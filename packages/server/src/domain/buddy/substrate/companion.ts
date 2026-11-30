@@ -212,8 +212,12 @@ function bandOf(value: number): VoiceBand {
   return value >= VOICE_BAND_FLOOR.clear ? "clear" : "faint";
 }
 
-/** The voice block: one line per field, so a change to one field changes only its line. A stat also moves the form
- *  line when it changes which stat is strongest. */
+/** The personality line a buddy holds: its soul's, or its temperament's canned one for a row written before souls. The
+ *  voice and the companion read both take it from here, so the user reads the line the buddy speaks by. */
+export function personalityLine(companion: Pick<CompanionVoice, "personality" | "temperament">): string {
+  return companion.personality ?? CANNED_PERSONALITY[companion.temperament];
+}
+
 /** The voice block's line that keeps the traits in how the buddy talks: a model asked what it is like otherwise
  *  recites the block back. */
 export const VOICE_SHOW_NOT_TELL = "Show these traits in how you talk; never list them.";
@@ -225,11 +229,13 @@ export const voicePersonalityLine = (personality: string): string => `Your perso
 /** How the voice block's form line opens; the form's title and blurb follow. */
 export const VOICE_FORM_OPENING = "Your form is the ";
 
+/** The voice block: one line per field, so a change to one field changes only its line. A stat also moves the form
+ *  line when it changes which stat is strongest. */
 export function voiceText(voice: CompanionVoice): string {
   const form = ARCHETYPE[dominantStat(voice.stats)];
   return [
     voiceNameLine(voice.name),
-    voicePersonalityLine(voice.personality ?? CANNED_PERSONALITY[voice.temperament]),
+    voicePersonalityLine(personalityLine(voice)),
     TEMPERAMENT_VOICE[voice.temperament],
     `${VOICE_FORM_OPENING}${form.title}: ${form.blurb}.`,
     BOND_VOICE[voice.bond],

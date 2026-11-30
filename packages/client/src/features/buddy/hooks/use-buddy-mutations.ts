@@ -6,13 +6,21 @@ import type { SectionPatchVars, Trpc } from "#data";
 import { createEntityMutation } from "#data";
 import { connectionBindingRefusalOf, trpcErrorMessage } from "#lib";
 import {
+  BUDDY_DELETE_FAILED,
+  BUDDY_ON_FAILED,
   BUDDY_SETTINGS_SAVE_FAILED,
+  CONTEXT_SIZE_FAILED,
   DEN_COMPACT_FAILED,
   DEN_FEED_FAILED,
   DEN_HATCH_FAILED,
   DEN_NEW_SESSION_FAILED,
   DEN_SEND_FAILED,
+  GRANTS_SAVE_FAILED,
   HATCH_MODEL_SUBJECT,
+  MEMORY_FORGET_FAILED,
+  MEMORY_KEEP_FAILED,
+  MEMORY_ON_FAILED,
+  SESSION_DELETE_FAILED,
   WORKSHOP_LIMIT_FAILED,
   WORKSHOP_STOP_FAILED,
 } from "../lib/buddy-copy.ts";
@@ -42,6 +50,61 @@ export const useGreetBuddy = createEntityMutation<inferInput<Trpc["buddy"]["gree
   options: (trpc) => trpc.buddy.greet.mutationOptions(),
   invalidates: (trpc) => [trpc.buddy.companion.queryFilter()],
   backgroundFailure: "buddyGreet",
+});
+
+/** The user's own switch: off, every buddy door but this one, the status read and the delete refuses, so every read of the buddy moves. */
+export const useSetBuddyOn = createEntityMutation<inferInput<Trpc["buddy"]["setOn"]>, inferOutput<Trpc["buddy"]["setOn"]>>({
+  options: (trpc) => trpc.buddy.setOn.mutationOptions(),
+  invalidates: (trpc) => [trpc.buddy.pathFilter()],
+  errorToast: serverReason(BUDDY_ON_FAILED),
+});
+
+/** The memory switch. It also moves the companion read, which carries `memoryOn`. */
+export const useSetBuddyMemoryOn = createEntityMutation<inferInput<Trpc["buddy"]["setMemoryOn"]>, inferOutput<Trpc["buddy"]["setMemoryOn"]>>({
+  options: (trpc) => trpc.buddy.setMemoryOn.mutationOptions(),
+  invalidates: (trpc) => [trpc.buddy.companion.queryFilter(), trpc.buddy.listMemories.queryFilter()],
+  errorToast: serverReason(MEMORY_ON_FAILED),
+});
+
+export const useKeepBuddyMemory = createEntityMutation<inferInput<Trpc["buddy"]["keepMemory"]>, inferOutput<Trpc["buddy"]["keepMemory"]>>({
+  options: (trpc) => trpc.buddy.keepMemory.mutationOptions(),
+  // A kept fact is a host event of its own, so the companion's bond moves too.
+  invalidates: (trpc) => [trpc.buddy.listMemories.queryFilter(), trpc.buddy.companion.queryFilter()],
+  errorToast: serverReason(MEMORY_KEEP_FAILED),
+});
+
+export const useForgetBuddyMemory = createEntityMutation<inferInput<Trpc["buddy"]["forgetMemory"]>, inferOutput<Trpc["buddy"]["forgetMemory"]>>({
+  options: (trpc) => trpc.buddy.forgetMemory.mutationOptions(),
+  invalidates: (trpc) => [trpc.buddy.listMemories.queryFilter()],
+  errorToast: serverReason(MEMORY_FORGET_FAILED),
+});
+
+/** The context size reads in the Den's perch and in the settings view, both under the context path. */
+export const useSetBuddyContextSize = createEntityMutation<inferInput<Trpc["buddy"]["setContextSize"]>, inferOutput<Trpc["buddy"]["setContextSize"]>>({
+  options: (trpc) => trpc.buddy.setContextSize.mutationOptions(),
+  invalidates: (trpc) => [trpc.buddy.context.pathFilter()],
+  errorToast: serverReason(CONTEXT_SIZE_FAILED),
+});
+
+/** Replace the set of actions the user allows their buddy. The hatch form states its own failure line, so it names it. */
+export const useSetBuddyGrants = createEntityMutation<inferInput<Trpc["buddy"]["setGrants"]>, inferOutput<Trpc["buddy"]["setGrants"]>>({
+  options: (trpc) => trpc.buddy.setGrants.mutationOptions(),
+  invalidates: (trpc) => [trpc.buddy.grants.queryFilter()],
+  errorToast: serverReason(GRANTS_SAVE_FAILED),
+});
+
+/** Delete a session: its workspace and history go, and a build waiting on it leaves the workload list. */
+export const useDeleteBuddySession = createEntityMutation<inferInput<Trpc["buddy"]["deleteSession"]>, inferOutput<Trpc["buddy"]["deleteSession"]>>({
+  options: (trpc) => trpc.buddy.deleteSession.mutationOptions(),
+  invalidates: (trpc) => [trpc.buddy.pathFilter(), trpc.workloads.list.pathFilter()],
+  errorToast: serverReason(SESSION_DELETE_FAILED),
+});
+
+/** Delete the buddy: from here on the Den is the hatch offer again, and the buddy's model role is free. */
+export const useDeleteBuddy = createEntityMutation<inferInput<Trpc["buddy"]["delete"]>, inferOutput<Trpc["buddy"]["delete"]>>({
+  options: (trpc) => trpc.buddy.delete.mutationOptions(),
+  invalidates: (trpc) => [trpc.buddy.pathFilter(), trpc.workloads.list.pathFilter(), trpc.connection.listBindings.queryFilter()],
+  errorToast: serverReason(BUDDY_DELETE_FAILED),
 });
 
 /** Give the buddy a treat: a host event of its own, which moves its mood, a stat and its bond. */

@@ -244,6 +244,10 @@ test(
     // The user's own name wins over the model's, and a model's name is cut to the hatch form's own bound.
     expect((await named.caller.buddy.companion()).name).toBe("Pip");
     expect((await longNamed.caller.buddy.companion()).name).toBe("n".repeat(BUDDY_NAME_MAX));
+    // The companion read hands the user the cleaned line the voice uses, not the model's raw text.
+    expect((await unnamed.caller.buddy.companion()).personality).toBe(`Quiet and kind. It hums when it works. ${SECRET_SHAPE_MARKER}`);
+    expect((await named.caller.buddy.companion()).personality).toBe(fitting);
+    expect((await longNamed.caller.buddy.companion()).personality).toBe(wordsFitting);
     await unnamed.caller.buddy.chat({ text: "Hi." });
     await named.caller.buddy.chat({ text: "Hi." });
     await longNamed.caller.buddy.chat({ text: "Hi." });
@@ -296,5 +300,11 @@ test(
         .find((line) => line.startsWith(voicePersonalityLine("")));
     expect(personality(sent[5])).toBeDefined();
     expect(personality(sent[6])).toBe(personality(sent[5]));
+    // The user reads the canned line the voice reads: one per temperament, never empty.
+    const canned = (await plain.caller.buddy.companion()).personality;
+    expect(canned).not.toBe("");
+    expect(personality(sent[6])).toBe(`Your personality: ${canned}`);
+    expect((await invalid.caller.buddy.companion()).personality).toBe(canned);
+    expect((await blankName.caller.buddy.companion()).personality).not.toBe(canned);
   },
 );

@@ -16,7 +16,7 @@ import { stoppedBuildOf, workspaceBudget } from "../persistence/limits.ts";
 import { holdsProposal } from "../persistence/proposal.ts";
 import { selectSessions } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
-import { animationOf, asleepAt, bondOf, moodAt } from "../substrate/companion.ts";
+import { animationOf, asleepAt, bondOf, moodAt, personalityLine } from "../substrate/companion.ts";
 import { limitStopOf } from "../substrate/limits.ts";
 import { holdsInstallOf } from "../substrate/proposals.ts";
 import type { LiveRuns } from "./agent-tools.ts";
@@ -62,6 +62,7 @@ export function createCompanionVerbs(ctx: BuddyContext, runs: LiveRuns): Pick<Bu
       const pose = asleep ? "sleeping" : BUDDY_MOOD_DEFS[mood].pose;
       return {
         name: row.name,
+        personality: personalityLine(row),
         temperament: row.temperament,
         pet,
         mood,

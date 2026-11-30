@@ -77,7 +77,9 @@ test("the hatch form applies once; chat and feed set the mood by priority and ho
   });
   // A later hatch keeps the companion it finds.
   await caller.buddy.hatch({ connectionId: await buddyModel(caller), name: "Other", temperament: "warm" });
-  const hatched = await caller.buddy.companion();
+  const { personality, ...hatched } = await caller.buddy.companion();
+  // The canned soul for its temperament; the voice suite pins the line itself.
+  expect(personality).toMatch(/\S/u);
   const start = BUDDY_TEMPERAMENT_STATS.curious;
   expect(hatched).toStrictEqual({
     name: "Pip",
@@ -91,7 +93,7 @@ test("the hatch form applies once; chat and feed set the mood by priority and ho
     bond: { xp: 0, tier: "stranger", nextTierXp: 10 },
     memoryOn: false,
     stopped: null,
-  } satisfies BuddyCompanionView);
+  } satisfies Omit<BuddyCompanionView, "personality">);
 
   const connection = await root.services.connection.create({
     principal,

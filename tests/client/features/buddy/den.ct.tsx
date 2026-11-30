@@ -31,6 +31,7 @@ import {
   WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
+import { z } from "zod";
 import {
   BUDDY_AVATAR_LABEL,
   BUILD_STATE_WORDS,
@@ -56,6 +57,7 @@ import {
   HATCH_NAME_LABEL,
   HATCH_PET_TABS_NAME,
   HATCH_PREVIEW_LABEL,
+  HATCH_SOUL_LABEL,
   HATCH_TEMPERAMENT_WORDS,
   WORKSHOP_BUDGET_TOKENS_LABEL,
   WORKSHOP_CAPPED_LINE,
@@ -118,6 +120,9 @@ const PROCEDURES = [
   "buddy.setLimit",
   "buddy.sessionFiles",
   "buddy.testRunBudgets",
+  "buddy.grants",
+  "buddy.setGrants",
+  "buddy.listMemories",
   "buddy.send",
   "buddy.compact",
   "workloads.list",
@@ -152,15 +157,41 @@ const MANIFEST = JSON.stringify(
   }),
 );
 
+/** A soul the hatch asks the buddy's model for, answered on the tool the request forces. */
+interface SoulReply {
+  readonly soul: { readonly name: string; readonly personality: string };
+}
+
+const choiceSchema = z.object({ ["tool_choice"]: z.union([z.string(), z.object({ function: z.object({ name: z.string() }) })]).optional() });
+
+// The tool a structured request forces, or `null` for a free turn.
+function forcedToolOf(body: string | undefined): string | null {
+  const choice = choiceSchema.parse(JSON.parse(body ?? "{}")).tool_choice;
+  return choice === undefined || typeof choice === "string" ? null : choice.function.name;
+}
+
+/** The model edge `take` scripts: a soul reply rides the tool the soul request forces, or its JSON text. */
+function scripted(take: () => CorpusProviderCompletion | SoulReply): (body: string | undefined) => CorpusProviderCompletion {
+  return (body) => {
+    const next = take();
+    if (!("soul" in next)) {
+      return next;
+    }
+    const payload = JSON.stringify(next.soul);
+    const forced = forcedToolOf(body);
+    return forced === null ? { text: payload, toolCalls: [], usage: USAGE } : { text: "", toolCalls: [{ name: forced, argumentsJson: payload }], usage: USAGE };
+  };
+}
+
 /** A root with the buddy switched on, its model scripted at the HTTP edge by `take`. */
-async function buddyHarness(take: () => CorpusProviderCompletion): Promise<Harness> {
+async function buddyHarness(take: () => CorpusProviderCompletion | SoulReply): Promise<Harness> {
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
     chatText: "",
     structuredReplies: CORPUS_STRUCTURED_REPLIES,
     images: [],
-    completion: take,
+    completion: scripted(take),
   });
   await using construction = new AsyncDisposableStack();
   const root = construction.use(
@@ -295,7 +326,8 @@ test("the hatch offers only models that make tool calls, a model that refuses ba
 });
 
 test("a picked model hatches the buddy with the picked name, temperament and pet, and binds the buddy role to it", async ({ mount, page }) => {
-  using replies = finiteReplies("den-hatch-picked", []);
+  // The soul switch is on by default, so the hatch asks the picked model for a soul; the user's own name wins over its.
+  using replies = finiteReplies<CorpusProviderCompletion | SoulReply>("den-hatch-picked", [{ soul: { name: "Moss", personality: "Quiet and kind." } }]);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, false);
   const model = await generationModel(caller, { label: "Builder", tools: true, allowBackground: true });
@@ -319,6 +351,42 @@ test("a picked model hatches the buddy with the picked name, temperament and pet
     pet: { pack: BUDDY_PET_DEFAULT.pack, creature: PICK.id },
   });
   expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)?.binding?.connectionId).toBe(model.id);
+});
+
+test("the soul switch is on by default, so an unnamed buddy takes the name its model writes", async ({ mount, page }) => {
+  using replies = finiteReplies<CorpusProviderCompletion | SoulReply>("den-hatch-soul", [{ soul: { name: "Moss", personality: "Quiet and kind." } }]);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, false);
+  const model = await generationModel(caller, { label: "Builder", tools: true, allowBackground: true });
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  await expect(page.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true })).toBeChecked();
+  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await page.getByRole("option", { name: model.summary }).click();
+  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
+  // The reply plan's disposal proves the one soul call; the name is the model's.
+  expect((await caller.buddy.companion()).name).toBe("Moss");
+});
+
+test("with the soul switch off the hatch calls no model and the buddy keeps no name it did not get", async ({ mount, page }) => {
+  // An empty plan: any model call overdraws it, and its disposal fails the case.
+  using replies = finiteReplies<CorpusProviderCompletion | SoulReply>("den-hatch-no-soul", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, false);
+  const model = await generationModel(caller, { label: "Builder", tools: true, allowBackground: true });
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  const soul = page.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true });
+  await soul.click();
+  await expect(soul).not.toBeChecked();
+  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await page.getByRole("option", { name: model.summary }).click();
+  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
+  expect((await caller.buddy.companion()).name).toBeNull();
 });
 
 test("a pick the server refuses at the hatch is said beside Hatch, and nothing hatches", async ({ mount, page }) => {
