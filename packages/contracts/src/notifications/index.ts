@@ -273,12 +273,14 @@ export const NOTIFICATION_DELIVERY_DEFAULTS: Readonly<Record<NotificationType, N
   "automation-notice": "toast",
   "plugin-disabled": "inbox",
   "plugins-awaiting-consent": "inbox",
-  // A waiting proposal, a reached cap and a question each wait on the user; the other two only report.
+  // A waiting proposal, a reached cap, a question and an unreachable model each wait on the user; the other two only
+  // report.
   "buddy-proposal-waiting": "toast",
   "buddy-build-landed": "inbox",
   "buddy-build-failed": "inbox",
   "buddy-cap-reached": "toast",
   "buddy-needs-input": "toast",
+  "buddy-model-unreachable": "toast",
 };
 
 /** The kinds a user has chosen for; a kind absent here follows {@link NOTIFICATION_DELIVERY_DEFAULTS}. */
@@ -362,6 +364,7 @@ const [
   buddyBuildFailedEvent,
   buddyCapReachedEvent,
   buddyNeedsInputEvent,
+  buddyModelUnreachableEvent,
 ] = notificationEventSchema.options;
 const [ruleNoticeSource, pluginNoticeSource] = automationNoticeEvent.shape.source.options;
 const notificationOutputSchema = z.discriminatedUnion("type", [
@@ -378,6 +381,7 @@ const notificationOutputSchema = z.discriminatedUnion("type", [
   buddyBuildFailedEvent.strict(),
   buddyCapReachedEvent.strict(),
   buddyNeedsInputEvent.strict(),
+  buddyModelUnreachableEvent.strict(),
 ]) satisfies z.ZodType<NotificationEvent>;
 
 const inboxViewFields = z.strictObject({
@@ -402,6 +406,7 @@ const [
   failedOutput,
   capOutput,
   needsInputOutput,
+  unreachableOutput,
 ] = notificationOutputSchema.options;
 export const inboxViewSchema = z.discriminatedUnion("type", [
   inboxViewFields.extend({ type: inviteOutput.shape.type, payload: inviteOutput }),
@@ -417,6 +422,7 @@ export const inboxViewSchema = z.discriminatedUnion("type", [
   inboxViewFields.extend({ type: failedOutput.shape.type, payload: failedOutput }),
   inboxViewFields.extend({ type: capOutput.shape.type, payload: capOutput }),
   inboxViewFields.extend({ type: needsInputOutput.shape.type, payload: needsInputOutput }),
+  inboxViewFields.extend({ type: unreachableOutput.shape.type, payload: unreachableOutput }),
 ]) satisfies z.ZodType<InboxView>;
 
 /** The `notifications.presence` ask CEILING, enforced at the transport trust boundary (the

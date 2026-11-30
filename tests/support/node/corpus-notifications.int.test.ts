@@ -154,6 +154,10 @@ test("native notification corpus retains real recipient lifecycle and bounded ph
   const recipientUserId = result.reader.userId;
   expect(result.buddy.landed).toMatchObject({ actionable: false, payload: { type: "buddy-build-landed", recipientUserId, sessionId: buildSession.id } });
   expect(result.buddy.failed).toMatchObject({ actionable: false, payload: { type: "buddy-build-failed", recipientUserId, sessionId: buildSession.id } });
+  expect(result.buddy.unreachable).toMatchObject({
+    actionable: false,
+    payload: { type: "buddy-model-unreachable", recipientUserId, sessionId: buildSession.id },
+  });
   expect(result.buddy.capped).toMatchObject({ actionable: false, payload: { type: "buddy-cap-reached", recipientUserId, sessionId: buildSession.id } });
   expect(result.buddy.proposal).toMatchObject({
     actionable: false,

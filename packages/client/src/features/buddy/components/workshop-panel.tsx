@@ -58,6 +58,7 @@ import {
   WORKSHOP_TEST_RUNS_HEADING,
   WORKSHOP_TEST_RUNS_NOTE,
   WORKSHOP_TEST_WORKERS_LABEL,
+  WORKSHOP_UNREACHABLE_LINE,
   workshopBuildSpendLine,
   workshopMoneyLine,
   workshopRunLimitsLine,
@@ -301,6 +302,7 @@ const BUILD_LOADER: Readonly<Record<BuildState, BuildLoader>> = {
   capped: null,
   "failed-checks": null,
   "step-limit": null,
+  "provider-failed": null,
   failed: null,
   stopped: null,
 };
@@ -347,6 +349,11 @@ export function WorkshopPanel({ sessionId, build, state, progress, approval }: W
             {workshopBuildSpendLine(progress?.spent ?? buildSpend.tokens, buildSpend.costUsd)}
           </Text>
         )}
+        {state === "provider-failed" ? (
+          <Text voice="gloss" tone="warning" role="status">
+            {WORKSHOP_UNREACHABLE_LINE}
+          </Text>
+        ) : null}
         {build === null ? null : <BuildControls build={build} state={state} />}
         <BuildLog sessionId={sessionId} turns={budget.build?.turns ?? []} />
         <Section level={2} kicker={WORKSHOP_FILES_HEADING}>
