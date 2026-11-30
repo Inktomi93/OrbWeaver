@@ -15,6 +15,25 @@ export const BUDDY_CATALOG = {
       ],
     },
   },
+  den: {
+    label: "Den",
+    keywords: ["buddy", "familiar", "den", "room", "decor"],
+    teach: {
+      summary: "How your familiar's Den looks. Each room is furnished for one of its stats.",
+      affects: ["the room drawn behind your familiar in the Den"],
+    },
+    settings: {
+      room: {
+        label: "Room",
+        key: "buddy.denRoom",
+        keywords: ["familiar", "den", "room", "library", "stage", "garden", "playroom", "studio", "hearth"],
+        teach: {
+          summary: "The room your familiar lives in. Left on its own, the Den follows your familiar's strongest stat and moves when that stat changes.",
+          affects: ["only how the Den looks, never what your familiar can do"],
+        },
+      },
+    },
+  },
   sleep: {
     label: "Sleep",
     keywords: ["buddy", "sleep", "idle", "inactive", "wake"],

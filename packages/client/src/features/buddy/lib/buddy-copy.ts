@@ -2,6 +2,7 @@
 
 import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
+import type { BuddyDenRoom } from "@orb/contracts/settings";
 
 export const DEN_SECTION_LABEL = "Den";
 /** The Den rail entry's name for each thing the buddy can be doing. Each starts with the label, which is the visible text on a phone. */
@@ -386,6 +387,8 @@ export const HATCH_TEMPERAMENT_LABEL = "Temperament";
 export const HATCH_PET_LABEL = "Pet";
 export const HATCH_PET_TABS_NAME = "Kinds of pet";
 export const HATCH_PREVIEW_LABEL = "Your pick";
+/** The sealed cocoon's tap target: a nudge makes it wiggle. */
+export const DEN_COCOON_NUDGE_NAME = "Nudge the cocoon";
 export const HATCH_TEMPERAMENT_WORDS = {
   steady: { label: "Steady", description: "Keeps its focus and finishes what it starts." },
   curious: { label: "Curious", description: "Knows a lot and asks a lot." },
@@ -428,3 +431,15 @@ export function denGreetingLine(ended: number, waiting: number): string {
   ];
   return parts.length === 0 ? "" : `Welcome back. ${parts.join(", and ")}.`;
 }
+
+/** Each Den room's name, shown in the familiar's settings. */
+export const DEN_ROOM_LABEL = {
+  hearth: "Hearth",
+  library: "Library",
+  stage: "Stage",
+  garden: "Garden",
+  playroom: "Playroom",
+  studio: "Studio",
+} as const satisfies Record<BuddyDenRoom, string>;
+/** The room picker's own choice that follows the familiar, naming the room it lands on today. */
+export const denRoomAutoLabel = (room: BuddyDenRoom): string => `Follow my familiar (${DEN_ROOM_LABEL[room]})`;

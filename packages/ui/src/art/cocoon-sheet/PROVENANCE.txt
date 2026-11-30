@@ -1,0 +1,14 @@
+Familiar cocoon sheet (sheet.png, atlas.json)
+
+Provenance: generated with Google's Gemini API (model gemini-3-pro-image, Interactions API) on the project owner's
+AI Studio account, commissioned by the owner for the Familiar's pre-hatch cocoon, November 2026. Gemini drew the sealed
+cocoon, its woven wrap and the web; every animation frame (sway, glow, snapping threads, the dropping wrap, the husk,
+the light and sparkles) is scripted from those pixels, and all colours are locked to the Cozy Pixel kit palette so the
+sheet sits beside the kit's art.
+
+This is not part of the Cozy Pixel kit. The CC0 dedication in ../cozy-pixel/LICENSE.txt does not cover it. Its terms
+are those of the Gemini API output the owner commissioned; no third-party artwork was used as a source, the kit's
+sprites were given to the model only as a style reference.
+
+Contract: orbweaver-cocoon-v1, 64x64 cells, 14 columns, 3 rows; idle (8 frames), hatch (14), wiggle (8), each with
+its own per-frame durations. Read by @orb/kit/sprite-atlas.

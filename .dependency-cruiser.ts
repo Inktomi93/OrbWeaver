@@ -145,6 +145,7 @@ const MOUNT_HELPER_FILES = {
     "the shell surfaces the ramp elevation fills, which the ramp badge story portals into and its spec reads",
   "^tests/client/features/app-shell/_surface-stories\\.tsx$": "the production shell story the ramp badge story wraps with its badges",
   "^tests/client/components/page-template-cases\\.ts$": "the seed and density matrix the page-template stories mount and their spec reads",
+  "^tests/ui/primitives/pixel-scene/pixel-scene-stage\\.ts$": "the stage and actor box the pixel-scene story draws and its spec measures",
   "^tests/ui/primitives/sprite/sprite-story-pack\\.ts$": "the pose table the sprite story plays and its spec reads each row's offset and timing from",
   "^tests/client/components/_described-menu-item-labels\\.ts$": "the command labels the described-menu story authors and its spec presses",
   "^tests/client/components/_entry-list-labels\\.ts$": "the add label the entry-list rebase story authors and its spec finds the button by",
@@ -1268,6 +1269,15 @@ const PACKAGE_TEST_REACHES = {
   "tests/client/features/buddy/lib/den-model.dom.test.ts": {
     "packages/client/src/features/buddy/lib/den-model.ts":
       "denPose, denBondProgress and denStatScale: the pet's pose and the bond and stat meters the habitat reads",
+  },
+  "tests/client/features/buddy/lib/den-rooms.dom.test.ts": {
+    "packages/client/src/features/buddy/lib/den-rooms.ts": "denRoomSlots, DEN_FIXED_SLOTS and denRoomFor: each room's slot plan and the room the Den picks",
+  },
+  "tests/client/features/buddy/den-phone.ct.tsx": {
+    "packages/client/src/features/buddy/lib/den-cocoon.ts": "COCOON_HUSK_FRAME and cocoonPlayMs: the husk frame the Den keeps and how long a hatch plays",
+  },
+  "tests/client/features/buddy/den-room.ct.tsx": {
+    "packages/client/src/features/buddy/lib/den-rooms.ts": "DEN_STAGE and denRoomSlots: the stage the room's unit fits and the wall each room draws first",
   },
   "tests/client/features/chat/lib/display-row.test.ts": {
     "packages/client/src/features/chat/lib/display-row.ts": "displayDepthsOf and roomStandingOf: the depth and seat inputs every row's display call reads",

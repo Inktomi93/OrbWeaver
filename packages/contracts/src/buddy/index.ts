@@ -37,7 +37,7 @@ import type { AgentAction, GlobalAction } from "../identity/index.ts";
 import { agentActionSchema } from "../identity/index.ts";
 import type { ConnectionDraft } from "../inference/index.ts";
 import { connectionDraftSchema } from "../inference/index.ts";
-import type { AppSettings, UserSettings, UserSettingsSection } from "../settings/index.ts";
+import type { AppSettings, BuddyDenRoom, UserSettings, UserSettingsSection } from "../settings/index.ts";
 import { APP_SETTINGS_OWNER_GATED_FIELDS, appSettingsSchema, userSettingsSchema } from "../settings/index.ts";
 import type { CatalogGroup } from "../settings-catalog/index.ts";
 import { CONFIG_CATALOG, catalogRequiredAction } from "../settings-catalog/index.ts";
@@ -469,6 +469,24 @@ export type BuddyStats = Readonly<Record<BuddyStat, number>>;
 
 /** A stat never grows past this. */
 export const BUDDY_STAT_MAX = 100;
+
+/** The Den room each stat furnishes. */
+export const BUDDY_STAT_ROOM = {
+  lore: "library",
+  wit: "stage",
+  warmth: "garden",
+  mischief: "playroom",
+  focus: "studio",
+} as const satisfies Record<BuddyStat, BuddyDenRoom>;
+
+/** The room a familiar's stats furnish: its strongest stat's, or `hearth` when two or more share the top. The stats are
+ *  host records, so the room is never model output. */
+export function buddyDenRoomOf(stats: BuddyStats): BuddyDenRoom {
+  const top = Math.max(...BUDDY_STATS.map((stat) => stats[stat]));
+  const leaders = BUDDY_STATS.filter((stat) => stats[stat] === top);
+  const [only] = leaders;
+  return leaders.length === 1 && only !== undefined ? BUDDY_STAT_ROOM[only] : "hearth";
+}
 
 /** The longest name the hatch form takes. */
 export const BUDDY_NAME_MAX = 40;

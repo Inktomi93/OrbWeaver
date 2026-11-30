@@ -1,5 +1,5 @@
 // The Den's settings view, and its off state. The view holds what is the buddy's as a whole rather than one session's: its
-// switch, its context size, what it may do, what it remembers and its removal. A buddy that is turned off refuses every
+// switch, its context size, its room, what it may do, what it remembers and its removal. A buddy that is turned off refuses every
 // door but its switch, the status read and the delete, so the Den shows `DenOff`: the same switch and the same delete,
 // with the rest explained away rather than drawn dead.
 
@@ -9,11 +9,14 @@ import { Heading, Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
+import { useMobileViewport } from "#state";
 import { BUDDY_OFF_DESCRIPTION, BUDDY_OFF_TITLE, BUDDY_SETTINGS_ERROR_LABEL, GRANTS_HEADING, PERSONALITY_HEADING } from "../lib/buddy-copy.ts";
 import { DenContextSize } from "./den-context-size.tsx";
 import { DenGrants } from "./den-grants.tsx";
 import { DenMemories } from "./den-memories.tsx";
+import { DenStatsSection } from "./den-perch.tsx";
 import { BuddyPower, DeleteBuddy } from "./den-power.tsx";
+import { DenRoomPicker } from "./den-room-picker.tsx";
 
 function Guarded({ children, rows = 2 }: { readonly children: ReactElement; readonly rows?: number }): ReactElement {
   return (
@@ -40,8 +43,17 @@ function BuddyPersonality(): ReactElement {
 }
 
 export function DenSettings(): ReactElement {
+  // A phone's perch has no room for the stats, so they live here instead.
+  const phone = useMobileViewport();
   return (
     <Stack gap="section" data-slot="den-settings">
+      {phone ? (
+        <Card frame="panel">
+          <Guarded rows={5}>
+            <DenStatsSection />
+          </Guarded>
+        </Card>
+      ) : null}
       <Card frame="panel">
         <Stack gap="section">
           <Guarded rows={1}>
@@ -52,6 +64,9 @@ export function DenSettings(): ReactElement {
           </Guarded>
           <Guarded>
             <DenContextSize />
+          </Guarded>
+          <Guarded rows={1}>
+            <DenRoomPicker />
           </Guarded>
         </Stack>
       </Card>

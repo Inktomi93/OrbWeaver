@@ -1,7 +1,9 @@
-// The buddy's corner of the Den, drawn as a cozy pixel game screen: the pet in its habitat with decor and a mood emote,
-// a dialogue box with its portrait, name plate and line, and a stat panel with its build state, bond, stats and the
-// session's context. All of it is the companion as the server works it out (`buddy.companion`); the habitat reads no
-// prose. Every picture is decoration beside text that says the same thing, except the pet itself, which is named.
+// The buddy's corner of the Den, drawn as a cozy pixel game screen: the pet in its room with the husk of its cocoon and a
+// mood emote, a dialogue box with its portrait, name plate and line, and a stat panel with its build state, bond, stats
+// and the session's context. It shows with or without a session; the session parts wait for one. On a phone it is one
+// strip, the name, bond and personality beside the narrow perch, and the stats move to the settings view. All of it is
+// the companion as the server works it out (`buddy.companion`); the room reads no prose. Every picture is decoration
+// beside text that says the same thing, except the pet itself, which is named.
 
 import type { BuddyPose } from "@orb/contracts/buddy";
 import { BUDDY_STATS } from "@orb/contracts/buddy";
@@ -11,14 +13,18 @@ import { Button } from "@orb/ui/button";
 import { Card } from "@orb/ui/card";
 import { COZY_PIXEL_ART } from "@orb/ui/cozy-pixel";
 import { Grid, Row, Stack } from "@orb/ui/layout";
+import { usePrefersReducedMotion } from "@orb/ui/lib";
 import { Meter } from "@orb/ui/meter";
-import { PixelScene, PixelSceneSlot } from "@orb/ui/pixel-scene";
 import { Sprite } from "@orb/ui/sprite";
 import { Heading, Text } from "@orb/ui/text";
+import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement } from "react";
+import { useEffect, useState } from "react";
 import { StatusChip } from "#components";
+import type { Trpc } from "#data";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
+import { useMobileViewport } from "#state";
 import { useFeedBuddy } from "../hooks/use-buddy-mutations.ts";
 import { ownSheetAssetId, useOwnSheetPack } from "../hooks/use-own-sheet-pack.ts";
 import {
@@ -31,6 +37,7 @@ import {
   denBondReadout,
   denContextReadout,
 } from "../lib/buddy-copy.ts";
+import { useHatchReveal } from "../lib/den-hatch-reveal.ts";
 import type { BuildState } from "../lib/den-model.ts";
 import {
   BUILD_STATE_VOCABULARY,
@@ -45,7 +52,10 @@ import {
 } from "../lib/den-model.ts";
 import type { DenPetLook } from "../lib/den-pet.ts";
 import { denPetLook } from "../lib/den-pet.ts";
+import { denRoomFor } from "../lib/den-rooms.ts";
 import { DenChangePet } from "./den-change-pet.tsx";
+import { DenCocoon } from "./den-cocoon.tsx";
+import { DenRoom } from "./den-room.tsx";
 import { DenSleep } from "./den-sleep.tsx";
 
 interface PetProps {
@@ -69,50 +79,175 @@ function stepFrame(frames: number, value: number, max: number): number {
   return max <= 0 ? 0 : Math.round((Math.min(value, max) / max) * (frames - 1));
 }
 
-export interface DenPerchProps {
+/** The session the perch reports on: its build state and its context use. */
+export interface DenPerchSession {
   readonly sessionId: BuddyBranchId;
   readonly state: BuildState;
+}
+
+export interface DenPerchProps {
+  /** The session in view, or `null` when the familiar has none yet: the perch shows either way. */
+  readonly session: DenPerchSession | null;
   /** What happened while the user was away, said once per visit; empty when nothing did. */
   readonly greeting: string;
 }
 
-export function DenPerch({ sessionId, state, greeting }: DenPerchProps): ReactElement {
+type Companion = inferOutput<Trpc["buddy"]["companion"]>;
+
+function useCompanion(): Companion {
   const trpc = useTRPC();
-  const feed = useFeedBuddy({ trpc, invalidation: useInvalidation() });
+  return useSuspenseQuery(trpc.buddy.companion.queryOptions()).data;
+}
+
+// A familiar fresh out of its cocoon this visit fades in; any later mount stands there at once. Reduced motion never
+// arms the fade.
+function useHatchArrival(): "from" | "settle" | undefined {
+  const reduced = usePrefersReducedMotion();
+  const [arrives] = useState(useHatchReveal().phase === "hatched" && !reduced);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!arrives) {
+      return;
+    }
+    const frame = requestAnimationFrame(() => setSettled(true));
+    return (): void => cancelAnimationFrame(frame);
+  }, [arrives]);
+  if (!arrives) {
+    return undefined;
+  }
+  return settled ? "settle" : "from";
+}
+
+/** The familiar's stats as pixel meters, each on the scale its strongest stat sets. */
+export function DenStats({ companion }: { readonly companion: Companion }): ReactElement {
+  const statScale = denStatScale(companion.stats);
+  return (
+    <Stack gap="tight">
+      <Heading level={3} voice="kicker">
+        {DEN_STATS_NAME}
+      </Heading>
+      <Grid cols="cell" gap="row">
+        {BUDDY_STATS.map((stat) => (
+          <Meter key={stat} kind="linear" skin="pixel" label={DEN_STAT_LABELS[stat]} showValue={true} value={companion.stats[stat]} max={statScale} />
+        ))}
+      </Grid>
+    </Stack>
+  );
+}
+
+/** The familiar's stats on their own, for the settings view on a phone, where the perch has no room for them. */
+export function DenStatsSection(): ReactElement {
+  return <DenStats companion={useCompanion()} />;
+}
+
+// The session's context use beside the tea mug that fills with it.
+function SessionContext({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement {
+  const trpc = useTRPC();
   const { data: context } = useSuspenseQuery(trpc.buddy.context.queryOptions({ sessionId }));
-  const { data: companion } = useSuspenseQuery(trpc.buddy.companion.queryOptions());
+  const teaFrames = COZY_PIXEL_ART.meterTeaMug.rows.play.frames;
+  return (
+    <Row gap="row" align="end">
+      <Sprite pack={COZY_PIXEL_ART.meterTeaMug} pose="play" label={null} size="pixel" frame={stepFrame(teaFrames, context.fill ?? 0, context.size)} />
+      <Meter
+        kind="linear"
+        skin="pixel"
+        label={DEN_CONTEXT_LABEL}
+        max={context.size}
+        showValue={true}
+        value={context.fill ?? 0}
+        formatValue={(): string => denContextReadout(context.fill, context.size)}
+      />
+    </Row>
+  );
+}
+
+export function DenPerch({ session, greeting }: DenPerchProps): ReactElement {
+  const trpc = useTRPC();
+  const phone = useMobileViewport();
+  const feed = useFeedBuddy({ trpc, invalidation: useInvalidation() });
+  const companion = useCompanion();
+  const { data: settings } = useSuspenseQuery(trpc.settings.getUserSettings.queryOptions());
+  const arrival = useHatchArrival();
   const mood = denMood(companion);
   const look = denPetLook(companion.pet, useOwnSheetPack(ownSheetAssetId(companion.pet)));
   const name = companion.name ?? DEN_DEFAULT_PET_NAME;
   const bond = denBondProgress(companion.bond);
-  const statScale = denStatScale(companion.stats);
-  const teaFrames = COZY_PIXEL_ART.meterTeaMug.rows.play.frames;
   const line = greeting === "" ? DEN_MOOD_LINES[mood] : greeting;
+  const room = (
+    <DenRoom
+      room={denRoomFor(settings.config.buddy.denRoom, companion.stats)}
+      asleep={companion.asleep}
+      view={phone ? "perch" : "room"}
+      fixed={{
+        cocoon: <DenCocoon stage="husk" />,
+        familiar: (
+          <Stack gap="tight" align="center" {...(arrival === undefined ? {} : { arrival })}>
+            <Sprite pack={COZY_PIXEL_ART[DEN_MOOD_EMOTE[mood]]} pose="play" label={null} size="pixel" />
+            <Pet look={look} pose={denPose(session?.state ?? "idle", companion)} label={BUDDY_AVATAR_LABEL} />
+          </Stack>
+        ),
+      }}
+    />
+  );
+  const bondMeter = (
+    <Meter
+      kind="linear"
+      skin="pixel"
+      label={DEN_BOND_LABEL}
+      showValue={true}
+      value={bond.value}
+      max={bond.max}
+      formatValue={(): string => denBondReadout(DEN_BOND_TIER_LABELS[companion.bond.tier], companion.bond.xp, companion.bond.nextTierXp)}
+    />
+  );
+  const care = (
+    <Row gap="row" align="center" justify="between" wrap={true}>
+      {session === null ? null : <StatusChip vocabulary={BUILD_STATE_VOCABULARY} status={session.state} />}
+      <Button
+        variant="outline"
+        size="sm"
+        loading={feed.isPending}
+        onClick={(): void => {
+          // useFeedBuddy carries its errorToast.
+          feed.mutateAsync().catch(rethrowUnlessTrpcFailure);
+        }}
+      >
+        {DEN_FEED_ACTION}
+      </Button>
+    </Row>
+  );
+
+  if (phone) {
+    // One strip on a phone: who the familiar is beside the narrow perch, then its care and the session's context. No
+    // frame holds another; the scene's own is the only one.
+    return (
+      <Stack gap="block" data-slot="den-perch">
+        <Row gap="row" align="start">
+          <Stack gap="tight" minWidth="shrinks" grow={true}>
+            <Heading level={2} face="display">
+              {name}
+            </Heading>
+            {bondMeter}
+            <Text voice="gloss" ink="muted" clamp={2} data-slot="den-personality">
+              {companion.personality}
+            </Text>
+          </Stack>
+          {/* The scene sizes its pixels to its own width, so its column takes a definite share of the strip. */}
+          <Stack grow={true} minWidth="shrinks">
+            {room}
+          </Stack>
+        </Row>
+        <Text>{line}</Text>
+        {care}
+        {session === null ? null : <SessionContext sessionId={session.sessionId} />}
+        <DenChangePet pet={companion.pet} />
+        <DenSleep />
+      </Stack>
+    );
+  }
   return (
     <Stack gap="block" data-slot="den-perch">
-      <PixelScene>
-        <PixelSceneSlot anchor="across">
-          <Sprite pack={COZY_PIXEL_ART.stringLights} pose="play" label={null} size="pixel" />
-          <Sprite pack={COZY_PIXEL_ART.bunting} pose="play" label={null} size="pixel" />
-        </PixelSceneSlot>
-        {companion.asleep ? null : (
-          <PixelSceneSlot anchor="sky-end">
-            <Sprite pack={COZY_PIXEL_ART.bird} pose="play" label={null} size="pixel" />
-          </PixelSceneSlot>
-        )}
-        <PixelSceneSlot anchor="ground-start">
-          <Sprite pack={companion.asleep ? COZY_PIXEL_ART.catSleeping : COZY_PIXEL_ART.plantSwaying} pose="play" label={null} size="pixel" />
-        </PixelSceneSlot>
-        <PixelSceneSlot anchor="ground-center">
-          <Stack gap="tight" align="center">
-            <Sprite pack={COZY_PIXEL_ART[DEN_MOOD_EMOTE[mood]]} pose="play" label={null} size="pixel" />
-            <Pet look={look} pose={denPose(state, companion)} label={BUDDY_AVATAR_LABEL} />
-          </Stack>
-        </PixelSceneSlot>
-        <PixelSceneSlot anchor="ground-end">
-          <Sprite pack={COZY_PIXEL_ART.mugSteaming} pose="play" label={null} size="pixel" />
-        </PixelSceneSlot>
-      </PixelScene>
+      {room}
 
       <Card frame="bubble">
         <Row gap="row" align="center">
@@ -135,51 +270,10 @@ export function DenPerch({ sessionId, state, greeting }: DenPerchProps): ReactEl
 
       <Card frame="panel">
         <Stack gap="block">
-          <Row gap="row" align="center" justify="between" wrap={true}>
-            <StatusChip vocabulary={BUILD_STATE_VOCABULARY} status={state} />
-            <Button
-              variant="outline"
-              size="sm"
-              loading={feed.isPending}
-              onClick={(): void => {
-                // useFeedBuddy carries its errorToast.
-                feed.mutateAsync().catch(rethrowUnlessTrpcFailure);
-              }}
-            >
-              {DEN_FEED_ACTION}
-            </Button>
-          </Row>
-          <Meter
-            kind="linear"
-            skin="pixel"
-            label={DEN_BOND_LABEL}
-            showValue={true}
-            value={bond.value}
-            max={bond.max}
-            formatValue={(): string => denBondReadout(DEN_BOND_TIER_LABELS[companion.bond.tier], companion.bond.xp, companion.bond.nextTierXp)}
-          />
-          <Stack gap="tight">
-            <Heading level={3} voice="kicker">
-              {DEN_STATS_NAME}
-            </Heading>
-            <Grid cols="cell" gap="row">
-              {BUDDY_STATS.map((stat) => (
-                <Meter key={stat} kind="linear" skin="pixel" label={DEN_STAT_LABELS[stat]} showValue={true} value={companion.stats[stat]} max={statScale} />
-              ))}
-            </Grid>
-          </Stack>
-          <Row gap="row" align="end">
-            <Sprite pack={COZY_PIXEL_ART.meterTeaMug} pose="play" label={null} size="pixel" frame={stepFrame(teaFrames, context.fill ?? 0, context.size)} />
-            <Meter
-              kind="linear"
-              skin="pixel"
-              label={DEN_CONTEXT_LABEL}
-              max={context.size}
-              showValue={true}
-              value={context.fill ?? 0}
-              formatValue={(): string => denContextReadout(context.fill, context.size)}
-            />
-          </Row>
+          {care}
+          {bondMeter}
+          <DenStats companion={companion} />
+          {session === null ? null : <SessionContext sessionId={session.sessionId} />}
         </Stack>
       </Card>
 

@@ -4,6 +4,7 @@ import { Card } from "@orb/ui/card";
 import { COZY_PIXEL_ART } from "@orb/ui/cozy-pixel";
 import { Stack } from "@orb/ui/layout";
 import { Meter } from "@orb/ui/meter";
+import type { PixelSceneBox } from "@orb/ui/pixel-scene";
 import { PixelScene, PixelSceneSlot } from "@orb/ui/pixel-scene";
 import { WebSpinner } from "@orb/ui/spinner";
 import { Sprite } from "@orb/ui/sprite";
@@ -13,10 +14,19 @@ import type { ThemeScopeProps } from "@orb/ui/theme-scope";
 import { ThemeScope } from "@orb/ui/theme-scope";
 import type { ReactElement } from "react";
 import { SPRITE_STORY_PACK } from "../sprite/sprite-story-pack.ts";
+import { ACTOR_BOX, STAGE } from "./pixel-scene-stage.ts";
 
-/** A pixel kit composition: a scene with decor and an actor, a name plate in the display face, pixel tabs, a round
+/** A pixel kit composition: a layered scene with a wall, a sky window, decor, a rug and an actor (cropped to `view`), a name plate in the display face, pixel tabs, a round
  *  portrait, a pixel meter and a pixel loader. Inside a custom theme when `tokens` is given. */
-export function PixelSceneStory({ tokens, meterValue = 6 }: { readonly tokens?: ThemeScopeProps["tokens"]; readonly meterValue?: number }): ReactElement {
+export function PixelSceneStory({
+  tokens,
+  meterValue = 6,
+  view,
+}: {
+  readonly tokens?: ThemeScopeProps["tokens"];
+  readonly meterValue?: number;
+  readonly view?: PixelSceneBox;
+}): ReactElement {
   const body = (
     <Stack gap="block" padding="block">
       <Tabs defaultValue="first">
@@ -29,27 +39,53 @@ export function PixelSceneStory({ tokens, meterValue = 6 }: { readonly tokens?: 
           </TabsTab>
         </TabsList>
       </Tabs>
-      <PixelScene>
-        <PixelSceneSlot anchor="across">
-          <Sprite pack={COZY_PIXEL_ART.stringLights} pose="play" label={null} size="pixel" />
-          <Sprite pack={COZY_PIXEL_ART.bunting} pose="play" label={null} size="pixel" />
-        </PixelSceneSlot>
-        <PixelSceneSlot anchor="sky-end">
-          <Sprite pack={COZY_PIXEL_ART.bird} pose="play" label={null} size="pixel" />
-        </PixelSceneSlot>
-        <PixelSceneSlot anchor="ground-start">
-          <Sprite pack={COZY_PIXEL_ART.plantSwaying} pose="play" label={null} size="pixel" />
-        </PixelSceneSlot>
-        <PixelSceneSlot anchor="ground-center">
-          <Stack gap="tight" align="center">
-            <Sprite pack={COZY_PIXEL_ART.emoteHappy} pose="play" label={null} size="pixel" />
-            <Sprite pack={SPRITE_STORY_PACK} pose="running" label="Scene actor" size="lg" />
-          </Stack>
-        </PixelSceneSlot>
-        <PixelSceneSlot anchor="ground-end">
-          <Sprite pack={COZY_PIXEL_ART.mugSteaming} pose="play" label={null} size="pixel" />
-        </PixelSceneSlot>
-      </PixelScene>
+      <PixelScene
+        width={STAGE.w}
+        height={STAGE.h}
+        {...(view === undefined ? {} : { view })}
+        layers={{
+          back: (
+            <>
+              <PixelSceneSlot box={{ x: 0, y: 0, w: 120, h: 60 }} paint={{ shape: "gingham", ground: "muted", ink: "tone" }} />
+              <PixelSceneSlot box={{ x: 0, y: 60, w: 120, h: 30 }} paint={{ shape: "solid", ground: "secondary" }} />
+              <PixelSceneSlot box={{ x: 6, y: 8, w: 36, h: 28 }} paint={{ shape: "sky", ground: "page" }} />
+            </>
+          ),
+          mid: (
+            <>
+              <PixelSceneSlot box={{ x: 0, y: 0, w: 120, h: 14 }} name="lights">
+                <Sprite pack={COZY_PIXEL_ART.stringLights} pose="play" label={null} size="pixel" />
+                <Sprite pack={COZY_PIXEL_ART.bunting} pose="play" label={null} size="pixel" />
+              </PixelSceneSlot>
+              <PixelSceneSlot box={{ x: 14, y: 12, w: 16, h: 14 }} name="bird">
+                <Sprite pack={COZY_PIXEL_ART.bird} pose="play" label={null} size="pixel" />
+              </PixelSceneSlot>
+              {/* Narrower than its art: the slot clips the art to its box. */}
+              <PixelSceneSlot box={{ x: 90, y: 30, w: 10, h: 20 }} name="clipped">
+                <Sprite pack={COZY_PIXEL_ART.plantSwaying} pose="play" label={null} size="pixel" />
+              </PixelSceneSlot>
+            </>
+          ),
+          floor: (
+            <>
+              <PixelSceneSlot box={{ x: 30, y: 64, w: 60, h: 22 }} paint={{ shape: "quilt", ground: "tone-tint", ink: "tone" }} />
+              <PixelSceneSlot box={ACTOR_BOX} name="actor">
+                <Stack gap="tight" align="center">
+                  <Sprite pack={COZY_PIXEL_ART.emoteHappy} pose="play" label={null} size="pixel" />
+                  <Sprite pack={SPRITE_STORY_PACK} pose="running" label="Scene actor" size="lg" />
+                </Stack>
+              </PixelSceneSlot>
+            </>
+          ),
+          fore: (
+            <>
+              <PixelSceneSlot box={{ x: 96, y: 66, w: 20, h: 24 }} name="mug">
+                <Sprite pack={COZY_PIXEL_ART.mugSteaming} pose="play" label={null} size="pixel" />
+              </PixelSceneSlot>
+            </>
+          ),
+        }}
+      />
       <Card frame="bubble">
         <Stack gap="tight">
           <Card frame="plate">

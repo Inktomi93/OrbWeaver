@@ -1,0 +1,48 @@
+// The Den's rooms keep their art clear of the familiar and inside the stage, and the room a familiar lives in is its
+// user's pick or its single strongest stat's, with a tie at the top giving the hearth.
+
+import { BUDDY_STAT_ROOM, BUDDY_STATS } from "@orb/contracts/buddy";
+import type { BuddyDenRoom } from "@orb/contracts/settings";
+import { BUDDY_DEN_ROOM_AUTO, BUDDY_DEN_ROOMS } from "@orb/contracts/settings";
+import { expect, test } from "@orb/testkit/node";
+import { pixelBoxesOverlap } from "@orb/ui/pixel-scene";
+import { DEN_FIXED_SLOT_NAMES, DEN_FIXED_SLOTS, DEN_PERCH_VIEW, DEN_STAGE, denRoomFor, denRoomSlots } from "#client/features/buddy/lib/den-rooms.ts";
+
+const LEVEL = { lore: 3, wit: 3, warmth: 3, mischief: 3, focus: 3 };
+
+test.each(BUDDY_DEN_ROOMS)("no prop or fixed slot in the %s shares an art pixel with the familiar, and every slot fits the stage", (room) => {
+  const familiar = DEN_FIXED_SLOTS.familiar.box;
+  const props = denRoomSlots(room).filter((slot) => slot.kind === "prop");
+  // The positive control: the room has props to judge, and a box laid over the familiar is caught.
+  expect(props.length).toBeGreaterThan(0);
+  expect(pixelBoxesOverlap(familiar, { x: familiar.x + familiar.w - 1, y: familiar.y, w: 4, h: 4 })).toBe(true);
+  const others = DEN_FIXED_SLOT_NAMES.filter((name) => name !== "familiar").map((name) => DEN_FIXED_SLOTS[name].box);
+  expect([...props.map((slot) => slot.box), ...others].filter((box) => pixelBoxesOverlap(box, familiar))).toEqual([]);
+  const outside = denRoomSlots(room).filter(({ box }) => box.x < 0 || box.y < 0 || box.x + box.w > DEN_STAGE.w || box.y + box.h > DEN_STAGE.h);
+  expect(outside).toEqual([]);
+});
+
+test("the perch's view holds the familiar and the cocoon whole", () => {
+  const holds = (box: { x: number; y: number; w: number; h: number }): boolean =>
+    box.x >= DEN_PERCH_VIEW.x &&
+    box.y >= DEN_PERCH_VIEW.y &&
+    box.x + box.w <= DEN_PERCH_VIEW.x + DEN_PERCH_VIEW.w &&
+    box.y + box.h <= DEN_PERCH_VIEW.y + DEN_PERCH_VIEW.h;
+  expect(holds(DEN_FIXED_SLOTS.familiar.box)).toBe(true);
+  expect(holds(DEN_FIXED_SLOTS.cocoon.box)).toBe(true);
+  expect(holds(DEN_FIXED_SLOTS.toy.box)).toBe(false);
+});
+
+test.each(BUDDY_STATS)("a familiar whose strongest stat is %s lives in that stat's room until the user picks one", (stat) => {
+  const stats = { ...LEVEL, [stat]: LEVEL[stat] + 1 };
+  const expected: Record<typeof stat, BuddyDenRoom> = { lore: "library", wit: "stage", warmth: "garden", mischief: "playroom", focus: "studio" };
+  expect(BUDDY_STAT_ROOM[stat]).toBe(expected[stat]);
+  expect(denRoomFor(BUDDY_DEN_ROOM_AUTO, stats)).toBe(expected[stat]);
+  expect(denRoomFor("hearth", stats)).toBe("hearth");
+});
+
+test("a tie at the top gives the hearth, and one point breaks it", () => {
+  expect(denRoomFor(BUDDY_DEN_ROOM_AUTO, LEVEL)).toBe("hearth");
+  expect(denRoomFor(BUDDY_DEN_ROOM_AUTO, { ...LEVEL, lore: 9, wit: 9 })).toBe("hearth");
+  expect(denRoomFor(BUDDY_DEN_ROOM_AUTO, { ...LEVEL, lore: 9, wit: 8 })).toBe("library");
+});

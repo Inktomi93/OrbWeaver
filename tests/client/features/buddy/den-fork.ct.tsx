@@ -69,6 +69,7 @@ import {
   MERGE_SUBMIT,
   mergeFileGroupName,
 } from "#client/features/buddy/lib/fork-copy.ts";
+import { DEN_PROCEDURES } from "./_buddy-world.ts";
 import type { DenStory } from "./_den-stories.tsx";
 
 type Harness = Awaited<ReturnType<typeof createServerHarness>>;
@@ -89,42 +90,17 @@ const ICON = "ui/assets/icon.png";
 const DESCRIPTION = "a moss-green owl with a lantern";
 const DRAW_GAP_MS = 1000;
 const PROCEDURES = [
-  "sessions.me",
-  "settings.getUserSettings",
-  "settings.updateUserSettingsSection",
-  "buddy.status",
+  ...DEN_PROCEDURES,
   "buddy.hatch",
   "buddy.hatchModels",
-  "buddy.companion",
-  "buddy.greet",
   "buddy.feed",
-  "buddy.listSessions",
-  "buddy.startSession",
   "buddy.forkPlugin",
   "buddy.examples",
   "buddy.mergeUpstream",
   "buddy.drawPet",
   "buddy.drawnPets",
   "buddy.setPet",
-  "buddy.listProposals",
-  "buddy.reviewSession",
-  "buddy.transcript",
-  "buddy.context",
-  "buddy.budget",
-  "buddy.sessionFiles",
-  "buddy.testRunBudgets",
-  // The Den's chat area and the familiar's settings sit beside every session, and read these.
-  "buddy.chatTranscript",
-  "buddy.reviewDrafts",
-  "buddy.grants",
-  "buddy.setGrants",
-  "buddy.listMemories",
   "assets.resolveBlobRefs",
-  "workloads.list",
-  "plugin.list",
-  "plugin.listSurfaces",
-  "connection.list",
-  "connection.listBindings",
 ] as const;
 
 test.use({ viewport: { width: 1280, height: 900 } });
