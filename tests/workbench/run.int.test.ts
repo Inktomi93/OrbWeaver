@@ -25,7 +25,7 @@ import { unzipSync } from "fflate";
 import { BUILD_OUTPUT_DIRECTORY, HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 import type { HostRefusal } from "#workbench/host-result.ts";
 import { hostRefusalText } from "#workbench/host-result.ts";
-import { CHECK_DEADLINE_MS, WORK_BYTES_MAX } from "#workbench/limits.ts";
+import { CHECK_DEADLINE_MS, WORK_BYTES_MAX, WORK_FILES_MAX } from "#workbench/limits.ts";
 import { ARG_CHARS_MAX, ARGS_MAX, SOURCE_CHARS_MAX } from "#workbench/protocol.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { WorkbenchInputError } from "#workbench/run.ts";
@@ -356,6 +356,36 @@ test("build writes the release build's own bytes under the build directory and r
   expect(result.changes.written.get(UI_OUTPUT)).toStrictEqual(shipped[PLUGIN_UI_ENTRY]);
   expect(result.changes.removed).toStrictEqual([stale]);
   expect(result.checks).toStrictEqual([{ exitCode: 0, output: "check: passed (main, ui)\n" }]);
+});
+
+// Entries past the files a near-full /work holds: its root, its directories, and the two outputs with theirs.
+const BUILD_HEADROOM = 20;
+// A plugin beside `fillers` other files; its build adds the two outputs and their directories.
+const fullWork = async (fillers: number): Promise<WorkspaceFiles> =>
+  new Map([...(await showcase("affinity-tracker")), ...Array.from({ length: fillers }, (_, at) => [`filler/${String(at)}.txt`, encoder.encode("x")] as const)]);
+
+test("a build whose output would pass the /work entry limit is refused and the run keeps its changes", { tags: ["slow"], timeout: 60_000 }, async () => {
+  const work = await fullWork(WORK_FILES_MAX - (await showcase("affinity-tracker")).size - 1);
+  const result = finished(await run("echo changed > filler/0.txt; build", { work, mounts: await compileMounts() }));
+  expect(result).toMatchObject({ stdout: "", stderr: hostRefusalText("build", { cause: "malformed", part: "size" }), exitCode: HOST_REFUSED_EXIT });
+  expect(textOf(result.changes.written)).toStrictEqual({ "filler/0.txt": "changed\n" });
+});
+
+test("a build whose output would pass the /work byte cap is refused and keeps the build it replaces", { tags: ["slow"], timeout: 60_000 }, async () => {
+  const stale = `${BUILD_OUTPUT_DIRECTORY}/stale.js`;
+  const plugin = await showcase("affinity-tracker");
+  const used = [...plugin.values()].reduce((sum, bytes) => sum + bytes.byteLength, 0) + 1;
+  const work = new Map([...plugin, [stale, encoder.encode("x")], ["fill.bin", new Uint8Array(WORK_BYTES_MAX - used)]]);
+  const result = finished(await run("build", { work, mounts: await compileMounts() }));
+  expect(result).toMatchObject({ stdout: "", stderr: hostRefusalText("build", { cause: "malformed", part: "size" }), exitCode: HOST_REFUSED_EXIT });
+  expect(result.changes).toStrictEqual({ written: new Map(), removed: [] });
+});
+
+test("the positive control: a build that fits beside a large /work writes its output", { tags: ["slow"], timeout: 60_000 }, async () => {
+  const work = await fullWork(WORK_FILES_MAX - (await showcase("affinity-tracker")).size - BUILD_HEADROOM);
+  const result = finished(await run("build", { work, mounts: await compileMounts() }));
+  expect(result.exitCode).toBe(0);
+  expect([...result.changes.written.keys()]).toStrictEqual([MAIN_OUTPUT, UI_OUTPUT]);
 });
 
 test("two compiles of one source in separate checker children give the same bytes and name no host path", { tags: ["slow"], timeout: 60_000 }, async () => {

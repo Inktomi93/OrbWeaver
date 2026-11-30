@@ -72,6 +72,8 @@ const MODULE_LOADER_RESOLVERS = {
   "^packages/inference/src/backends/agent-sdk/executable\\.ts$": "resolves the agent SDK package's executable path; it loads nothing",
   "^packages/workbench/src/sandbox-preload\\.ts$":
     "takes only syncBuiltinESMExports, so the builtins' ESM views lose the calls the workbench child's preload removes; it loads nothing",
+  "^packages/server/src/infra/plugin-host/broker-preload\\.ts$":
+    "takes only syncBuiltinESMExports, so the builtins' ESM views lose the calls the plugin broker's preload removes; it loads nothing",
 } as const satisfies Readonly<Record<string, string>>;
 const GROUPING_DIRS = {
   server: ["entry", "transport", "domain", "infra", "foundation", "primitives"],

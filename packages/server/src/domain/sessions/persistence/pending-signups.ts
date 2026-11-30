@@ -13,6 +13,8 @@ import type { Sealed } from "#infra/crypto";
 /** A pending join as the callback writes it. */
 interface PendingSignupWrite {
   readonly subject: ExternalId;
+  /** The provider whose token verified `subject`. */
+  readonly externalIssuer: string | null;
   readonly secretHash: string;
   readonly handle: Handle;
   readonly email: string | null;
@@ -26,6 +28,7 @@ interface PendingSignupWrite {
  *  subject never holds two live secrets. */
 export async function upsertPendingSignup(db: Db, row: PendingSignupWrite): Promise<void> {
   const values = {
+    externalIssuer: row.externalIssuer,
     secretHash: row.secretHash,
     handle: row.handle,
     email: row.email,
