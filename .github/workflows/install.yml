@@ -168,6 +168,23 @@ jobs:
           $stillUp = $true
           try { Invoke-WebRequest $env:HEALTHZ -UseBasicParsing -TimeoutSec 5 | Out-Null } catch { $stillUp = $false }
           if ($stillUp) { throw "the server still answers after the stop" }
+      # The run above left a database with an owner and its session keyfile, which is all the reset reads.
+      - name: Reset the owner password through start.sh (Linux and macOS)
+        if: runner.os != 'Windows'
+        env:
+          AUTH_MODE: local
+        run: |
+          ./start.sh --reset-owner-password
+          test -s data/secrets/initial_password
+      - name: Reset the owner password through start.cmd (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          AUTH_MODE: local
+        run: |
+          cmd.exe /c start.cmd --reset-owner-password
+          if ($LASTEXITCODE -ne 0) { throw "start.cmd --reset-owner-password exited with code $LASTEXITCODE" }
+          if (-not (Test-Path data/secrets/initial_password)) { throw "the reset wrote no password file" }
       - name: Show the start log
         if: always()
         shell: bash

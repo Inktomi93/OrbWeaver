@@ -5,6 +5,7 @@
 // nobody here has those boxes. Every platform-sensitive answer is a value computed from `{ platform,
 // ambient env }` rather than read from the ambient process, so the win32 answer is unit-provable on Linux.
 
+import { join } from "node:path";
 import {
   AUTH_FALLBACK_FILL_KEY,
   AUTH_FALLBACK_KEY,
@@ -20,9 +21,11 @@ import { START_SUPERVISOR, SUPERVISOR_ENV_KEY } from "@orb/kit/supervisor";
 import { shortCommit, UNKNOWN_COMMIT } from "@orb/kit/version-identity";
 import type { EnvKey } from "@orb/server/foundation/env/record";
 import { MAX_TCP_PORT } from "../../floor/host/ports.ts";
+import { OWNER_PASSWORD_RESET_ENTRY_REL } from "../../floor/process/server-entry.ts";
 import type {
   AnswerParse,
   DistVerdict,
+  OwnerPasswordResetPlan,
   PrebuiltBundleFacts,
   ProdSpawnPlan,
   StartBrowser,
@@ -40,8 +43,12 @@ import { PORT_ENV } from "./stack-plan.ts";
 const SETUP_FLAG = "--setup";
 const PORT_FLAG = "--port";
 const SHARE_FLAG = "--share";
+const RESET_OWNER_PASSWORD_FLAG = "--reset-owner-password";
 
-export const START_USAGE = `usage: pnpm start [--build | --no-build] [${SETUP_FLAG}] [${PORT_FLAG} <n>] [${SHARE_FLAG}]`;
+export const START_USAGE = [
+  `usage: pnpm start [--build | --no-build] [${SETUP_FLAG}] [${PORT_FLAG} <n>] [${SHARE_FLAG}]`,
+  `       pnpm start ${RESET_OWNER_PASSWORD_FLAG}   (a forgotten local owner password: writes a new one under the data folder's secrets/)`,
+].join("\n");
 
 /** The server's switch that starts the zero-account relay at boot; the server owns the relay and its host. */
 const SHARE_RELAY_KEY = "SHARE_RELAY" satisfies EnvKey;
@@ -65,8 +72,16 @@ function parsePortFlag(raw: string | undefined): AnswerParse<number> {
   return parsed?.ok === true ? parsed : { ok: false, error: `${PORT_FLAG} needs a port from 1 to ${MAX_TCP_PORT}` };
 }
 
-/** Parse `pnpm start`'s flags. `--port` takes its value as the next word or after `=`. */
+/** Parse `pnpm start`'s flags. `--port` takes its value as the next word or after `=`. `--reset-owner-password` starts
+ *  no server, so it stands alone. */
 export function parseStartArgv(argv: readonly string[]): StartParse {
+  if (argv.includes(RESET_OWNER_PASSWORD_FLAG)) {
+    return argv.length === 1 ? { ok: true, resetOwnerPassword: true } : { ok: false, error: `${RESET_OWNER_PASSWORD_FLAG} takes no other argument` };
+  }
+  return parseLaunchArgv(argv);
+}
+
+function parseLaunchArgv(argv: readonly string[]): StartParse {
   const rest = argv.flatMap((arg) => (arg.startsWith(`${PORT_FLAG}=`) ? [PORT_FLAG, arg.slice(PORT_FLAG.length + 1)] : [arg]));
   let build: StartBuildMode = "auto";
   let setup = false;
@@ -297,6 +312,22 @@ export function startSpawnPlan(opts: {
     baseEnv: { ...opts.baseEnv, ...opts.launchEnv },
     logPath: opts.logPath,
   });
+}
+
+/** The owner-password reset's spawn: the server package's own entry, run from the repo root so it reads the `.env` and
+ *  the data folder the server reads, under the production `NODE_ENV` every launch of the server gets. */
+export function ownerPasswordResetPlan(opts: {
+  readonly repoRoot: string;
+  readonly nodePath: string;
+  readonly baseEnv: Readonly<Record<string, string | undefined>>;
+}): OwnerPasswordResetPlan {
+  const inherited = Object.entries(opts.baseEnv).flatMap(([key, value]) => (value === undefined ? [] : [[key, value] as const]));
+  return {
+    command: opts.nodePath,
+    args: [join(opts.repoRoot, OWNER_PASSWORD_RESET_ENTRY_REL)],
+    env: Object.fromEntries([...inherited, ["NODE_ENV" satisfies EnvKey, "production"]]),
+    cwd: opts.repoRoot,
+  };
 }
 
 /** The address the banner prints and the browser opens. */

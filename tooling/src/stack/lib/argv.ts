@@ -17,6 +17,7 @@ const DEV_ONLY_VERBS: ReadonlySet<StackVerb> = new Set<StackVerb>(["_leader"]);
 export const STACK_USAGE = [
   "usage: pnpm stack {up|up-fg|down|restart [--force]|status|logs [server|client] [n]} [dev|prod] [--debug] [--build]",
   `       pnpm stack ${START_WORD} [--build | --no-build] [--setup] [--port <n>] [--share]   (the production launcher; also \`pnpm start\`)`,
+  `       pnpm stack ${START_WORD} --reset-owner-password   (a new local owner password, written under the data folder)`,
   `       pnpm stack ${FIXTURE_WORD} {${FIXTURE_VERBS.join("|")}}   (the two-human sidecar; also \`pnpm fixture\`)`,
   `       pnpm stack ${SERVED_PROBE_WORD}`,
 ].join("\n");
