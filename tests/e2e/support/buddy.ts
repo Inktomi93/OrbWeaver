@@ -12,7 +12,7 @@ import { expect } from "@playwright/test";
 import { DEV_TARGET_ALLOWED } from "./modes.ts";
 import { WAIT_STREAM_MS } from "./timeouts.ts";
 import type { TrpcClientOutput } from "./trpc.ts";
-import { engineConnectionInput, TOOLS_DECLARED_CAPABILITY, trpc } from "./trpc.ts";
+import { engineConnectionInput, getUserSettings, TOOLS_DECLARED_CAPABILITY, trpc, updateSettingsSection } from "./trpc.ts";
 
 /** What every scratch row a buddy spec creates starts with, so a crashed run's leftovers are recognizable. */
 export const BUDDY_SCRATCH_PREFIX = "cb-e2e-";
@@ -39,6 +39,11 @@ export async function buddyBuilds(): Promise<readonly BuddyBuildRow[]> {
   return rows.filter((row): row is BuddyBuildRow => row.kind === BUDDY_BUILD_WORKLOAD_KIND && !row.poison).toSorted((a, b) => a.createdAt - b.createdAt);
 }
 
+/** The caller's newest buddy build, once one exists. */
+export async function latestBuddyBuild(): Promise<BuddyBuildRow | undefined> {
+  return (await buddyBuilds()).at(-1);
+}
+
 /** The builds that still hold their session: queued, running or being stopped. */
 export async function activeBuddyBuilds(): Promise<readonly BuddyBuildRow[]> {
   const active: readonly string[] = ACTIVE_WORKLOAD_STATUSES;
@@ -59,6 +64,25 @@ export function sendToBuddy(sessionId: BuddyBranchId, text: string): Promise<Trp
 export async function buddyNotice(type: BuddyNoticeType, sessionId: BuddyBranchId): Promise<InboxItem | undefined> {
   const { items } = await trpc.notifications.list.query({});
   return items.find((item) => item.type === type && "sessionId" in item.payload && item.payload.sessionId === sessionId);
+}
+
+/**
+ * What a session's builds left behind, as one line of JSON for a failing assertion's message: how the newest build ended,
+ * each tool it called with its first arguments and result, and the notices raised about the session. It is a diagnostic
+ * for the person reading a red; no case asserts on any of it.
+ */
+export async function buddyOutcome(sessionId: BuddyBranchId): Promise<string> {
+  const build = await latestBuddyBuild();
+  const transcript = await trpc.buddy.transcript.query({ sessionId });
+  const { items } = await trpc.notifications.list.query({});
+  return JSON.stringify({
+    build: build === undefined ? null : { status: build.status, end: build.result?.end ?? null, steps: build.result?.steps ?? null, error: build.error },
+    tools: transcript.flatMap((entry) =>
+      entry.kind === "tool" ? [{ name: entry.name, isError: entry.isError, arguments: entry.arguments.slice(0, 160), result: entry.result.slice(0, 200) }] : [],
+    ),
+    reply: build?.result?.reply.slice(0, 300) ?? null,
+    notices: items.flatMap((item) => ("sessionId" in item.payload && item.payload.sessionId === sessionId ? [item.type] : [])),
+  });
 }
 
 async function dismissBuddyNotices(): Promise<void> {
@@ -90,7 +114,8 @@ export interface BuddyRig extends AsyncDisposable {
 
 /**
  * Turn the instance buddy switch on as the admin, author a connection to the live engine that declares tool calls, and
- * optionally hatch a buddy on it with `grants` approved. The hatch binds the buddy role itself and the delete releases
+ * hatch a buddy on it with `grants` approved, or, with `hatch: false`, leave the user unhatched and make the hatch prompt
+ * ask again. The hatch binds the buddy role itself and the delete releases
  * it, so disposing restores the bindings by deleting the buddy. A buddy already hatched at the start is a crashed run's
  * leftover and is deleted, except on the operator's own dev stack, where it is real and the rig refuses.
  */
@@ -129,6 +154,14 @@ export async function buddyRig(options: { readonly hatch: boolean; readonly gran
     if (options.grants !== undefined) {
       await trpc.buddy.setGrants.mutate({ actions: [...options.grants] });
     }
+  } else {
+    // An unhatched user is met by the hatch prompt, the product's first door to the Den form, until they have answered it
+    // enough times. Ask from the first time, so a spec that hatches through the UI always finds it, and put the count back.
+    const priorAsks = (await getUserSettings()).config.buddy.hatchPrompt;
+    await updateSettingsSection("buddy", { hatchPrompt: 0 });
+    construction.defer(async () => {
+      await updateSettingsSection("buddy", { hatchPrompt: priorAsks });
+    });
   }
   const stack = construction.move();
   return { connectionId: connection.id, connectionLabel: label, [Symbol.asyncDispose]: () => stack.disposeAsync() };

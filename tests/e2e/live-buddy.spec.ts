@@ -14,6 +14,7 @@
 
 import { BUDDY_ASK_TOOL, buddyAskArgumentsSchema } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { noticeToast, SECTION_LABELS } from "@orb/testkit/ct";
@@ -29,6 +30,7 @@ import {
   DEN_VIEW_LABEL,
   denReviewProposalName,
   HATCH_MODEL_LABEL,
+  HATCH_PROMPT_HATCH,
   HATCH_SOUL_LABEL,
   WORKSHOP_BUDGET_HEADING,
   WORKSHOP_CAPPED_LINE,
@@ -42,7 +44,18 @@ import { BUDDY_FILE_CHANGE_LABEL } from "#client/lib/buddy-names.ts";
 import { contentRegionName } from "#client/lib/context-pane-names.ts";
 import { PRIMARY_NAV_NAME } from "#client/lib/rail-names.ts";
 import type { BuddyNoticeType } from "./support/buddy.ts";
-import { activeBuddyBuilds, BUDDY_SCRATCH_PREFIX, buddyActivity, buddyBuilds, buddyRig, sendToBuddy, startBuddySession } from "./support/buddy.ts";
+import {
+  activeBuddyBuilds,
+  BUDDY_SCRATCH_PREFIX,
+  buddyActivity,
+  buddyBuilds,
+  buddyNotice,
+  buddyOutcome,
+  buddyRig,
+  latestBuddyBuild,
+  sendToBuddy,
+  startBuddySession,
+} from "./support/buddy.ts";
 import { waitForAppReady } from "./support/chat-room.ts";
 import { expect, test } from "./support/corpus-test.ts";
 import { CASE_BUDDY_BUILD_MS, CASE_BUDDY_TWO_BUILDS_MS, WAIT_BUDDY_BUILD_MS, WAIT_LIVE_TURN_MS, WAIT_SURFACE_MS, WAIT_UI_MS } from "./support/timeouts.ts";
@@ -58,13 +71,14 @@ const RAISED_LIMIT_TOKENS = 10_000_000;
 // A fresh schedule per poll: Playwright drains the array it is given.
 const slowPoll = (): number[] => [500, 1000, 2000];
 
-const ASK_PROMPT =
-  "I want a plugin, but I am not going to tell you what it should do yet. Do not guess and do not start building. Ask me what the plugin should do before you do anything else.";
+// The model answers a request to "ask me" with a plain reply unless it is told to use the tool that ends a turn on a question.
+const ASK_PROMPT = `I want a plugin, but I am not going to tell you what it should do yet. Do not guess and do not start building. Call the ${BUDDY_ASK_TOOL} tool to ask me what the plugin should do. Use the tool; do not write the question as your reply.`;
 const ASK_REPLY = "Make it a plugin that shows a random compliment. Keep it tiny.";
 const LOOKUP_PROMPT = "Run `ls /skills` in bash, then run `ls /examples` in bash as a second call, and then tell me what you found.";
 const FAILING_CHECK_PROMPT =
   'Write /work/main.ts containing exactly this one line: const count: number = "three"; Then run the check command. The type error is deliberate: do not fix it. Run the check command two more times, unchanged, and then stop.';
-const PLUGIN_PROMPT = `Build a tiny plugin with the id ${BUDDY_SCRATCH_PREFIX}plugin. Read /skills/README.md first, copy the smallest plugin in /examples into /work as your starting point, change its id and name, run the check command until it passes, and then tell me it is ready.`;
+// A plugin waits for approval only once its build output is current and committed, so the steps end on `build` and a commit.
+const PLUGIN_PROMPT = `Build a tiny plugin with the id ${BUDDY_SCRATCH_PREFIX}plugin that logs "ready" when it activates and asks for no capabilities. Read /skills/getting-started.md and /skills/manifest.md, write manifest.json and main.ts in /work, run the check command until it passes, run the build command, and commit with git commit. Then tell me it is ready.`;
 
 const DEN_RAIL_NAME = new RegExp(
   `^(?:${Object.values(DEN_RAIL_NAMES)
@@ -108,9 +122,24 @@ async function askedQuestion(sessionId: BuddyBranchId): Promise<string> {
   return buddyAskArgumentsSchema.parse(parseJsonText(ask.arguments)).question;
 }
 
-/** The newest build's workload row, once one exists. */
-async function latestBuild(): Promise<Awaited<ReturnType<typeof buddyBuilds>>[number] | undefined> {
-  return (await buddyBuilds()).at(-1);
+/**
+ * Watches for the toast of a notice from now on. It resolves true when the toast shows and false when it never does within
+ * a build's budget, and it never rejects: a toast lives a few seconds, so the watch starts before the build, while the case
+ * asserts the durable rows first and reads the answer last.
+ */
+function watchToast(page: Page, copy: string): Promise<boolean> {
+  return noticeToast(page, { title: copy })
+    .waitFor({ state: "visible", timeout: WAIT_BUDDY_BUILD_MS })
+    .then(
+      () => true,
+      () => false,
+    );
+}
+
+/** Wait for the session's build to end, then read the notice of `type` it raised. A build that ended another way fails with what it did. */
+async function noticeAfterBuild(type: BuddyNoticeType, sessionId: BuddyBranchId): Promise<void> {
+  await expect.poll(async () => (await activeBuddyBuilds()).length, { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() }).toBe(0);
+  expect(await buddyNotice(type, sessionId), `no ${type} notice; the build left: ${await buddyOutcome(sessionId)}`).toBeDefined();
 }
 
 test("a build that ends on a question raises the notice, the notice opens the Den on the question, and a reply from the Den continues the session", {
@@ -122,12 +151,13 @@ test("a build that ends on a question raises the notice, the notice opens the De
   const copy = await noticeCopy("buddy-needs-input", session.id);
 
   await openApp(page);
+  const toastShown = watchToast(page, copy);
   await sendToBuddy(session.id, ASK_PROMPT);
 
-  // The toast lives a few seconds, so this waits on it first; the host facts below are durable.
-  await expect(noticeToast(page, { title: copy })).toBeVisible({ timeout: WAIT_BUDDY_BUILD_MS });
+  await noticeAfterBuild("buddy-needs-input", session.id);
   await expect.poll(buddyActivity, { timeout: WAIT_UI_MS, intervals: slowPoll() }).toBe("asking");
   const question = await askedQuestion(session.id);
+  expect(await toastShown, "the question raised a toast").toBe(true);
 
   await page.getByRole("button", { name: BELL_NAME }).click();
   const row = page.getByRole("dialog", { name: NOTIFICATIONS_BELL_NAME, exact: true }).getByRole("group", { name: copy, exact: true });
@@ -170,15 +200,16 @@ test("a build that spends its limit stops, the Den says so, and raising the limi
   const cappedLine = den.getByText(WORKSHOP_CAPPED_LINE, { exact: true });
   await expect(cappedLine).toBeVisible();
 
+  // The number field's input is a text box (it takes a formatted number, so it is no spinbutton); the form is named.
   const limit = den.getByRole("form", { name: WORKSHOP_BUDGET_HEADING, exact: true });
-  const tokens = limit.getByRole("spinbutton", { name: WORKSHOP_LIMIT_TOKENS_NAME, exact: true });
+  const tokens = limit.getByRole("textbox", { name: WORKSHOP_LIMIT_TOKENS_NAME, exact: true });
   await tokens.fill(String(RAISED_LIMIT_TOKENS));
   await tokens.blur();
   await limit.getByRole("button", { name: WORKSHOP_LIMIT_SAVE, exact: true }).click();
 
   // The raise queued a second workload that continues the first build, so the build is the same one and its record grows.
   await expect.poll(async () => (await buddyBuilds()).length, { timeout: WAIT_UI_MS, intervals: slowPoll() }).toBe(2);
-  expect((await latestBuild())?.params.resumes).toBe(stoppedBuild?.workloadId);
+  expect((await latestBuddyBuild())?.params.resumes).toBe(stoppedBuild?.workloadId);
   await expect.poll(async () => (await activeBuddyBuilds()).length, { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() }).toBe(0);
   expect((await trpc.buddy.budget.query({ sessionId: session.id })).build?.workloadId).toBe(stoppedBuild?.workloadId);
   expect((await trpc.buddy.transcript.query({ sessionId: session.id })).length).toBeGreaterThan(transcriptBefore);
@@ -197,8 +228,8 @@ test("a build that ends on failed checks shows the checker's output in the Den",
   const session = await startBuddySession(`${BUDDY_SCRATCH_PREFIX}checks`);
   await sendToBuddy(session.id, FAILING_CHECK_PROMPT);
 
-  await expect.poll(async () => (await latestBuild())?.result?.end, { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() }).toBe("failed-checks");
-  const output = (await latestBuild())?.result?.failedCheck?.output;
+  await expect.poll(async () => (await latestBuddyBuild())?.result?.end, { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() }).toBe("failed-checks");
+  const output = (await latestBuddyBuild())?.result?.failedCheck?.output;
   expect(output).toBeTruthy();
   test.fail(true, "The Den prints no check output yet (work item 4339)");
 
@@ -213,11 +244,14 @@ test("a build that writes a plugin raises the waiting notice, lands in the Den i
   const copy = await noticeCopy("buddy-proposal-waiting", session.id);
 
   await openApp(page);
+  const toastShown = watchToast(page, copy);
   await sendToBuddy(session.id, PLUGIN_PROMPT);
-  await expect(noticeToast(page, { title: copy })).toBeVisible({ timeout: WAIT_BUDDY_BUILD_MS });
+
+  await noticeAfterBuild("buddy-proposal-waiting", session.id);
   expect((await trpc.buddy.listProposals.query()).map((waiting) => waiting.id)).toContain(session.id);
   const { plugin } = await trpc.buddy.reviewSession.query({ sessionId: session.id });
   expect(plugin).not.toBeNull();
+  expect(await toastShown, "the waiting change raised a toast").toBe(true);
 
   const den = await openDen(page);
   await den.getByRole("button", { name: denReviewProposalName(session.name), exact: true }).click();
@@ -242,7 +276,13 @@ test("a build that writes a plugin raises the waiting notice, lands in the Den i
 test("hatching through the Den form with the soul switch on gives the buddy a name the Den shows", { tag: "@live" }, async ({ page }) => {
   test.setTimeout(CASE_BUDDY_BUILD_MS);
   await using rig = await buddyRig({ hatch: false });
-  const den = await openDen(page);
+
+  // The hatch prompt is the product's first door to the Den form: it covers the app until it is answered.
+  await openApp(page);
+  const meet = page.getByRole("dialog", { name: CONFIG_CATALOG.buddy.meet.label, exact: true });
+  await expect(meet).toBeVisible({ timeout: WAIT_SURFACE_MS });
+  await meet.getByRole("button", { name: HATCH_PROMPT_HATCH, exact: true }).click();
+  const den = denOf(page);
   await expect(den.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible({ timeout: WAIT_SURFACE_MS });
 
   await den.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
