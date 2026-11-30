@@ -2,6 +2,8 @@
 // A rule row is a disclosure named by the rule: a press on its enable switch flips the rule and leaves the row shut, and Enter on the
 // row opens the actions behind it, with the rule's own sentence as the row's description. The surface walk's disclosure walker opens a
 // rule row and shuts it again.
+
+import { ruleGloss } from "@orb/client/lib";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { DisclosureWalkHooks } from "@orb/testkit/browser/spec";
 import { walkDisclosures } from "@orb/testkit/browser/spec";
@@ -9,7 +11,7 @@ import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@o
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { ruleTestName } from "#client/features/automation/lib/automation-names.ts";
-import { ruleEnabledSwitchName, ruleGloss } from "#client/features/automation/lib/rule-copy.ts";
+import { ruleEnabledSwitchName } from "#client/features/automation/lib/rule-copy.ts";
 import type { RuleActionGroupsStory } from "./_rule-action-groups-stories.tsx";
 
 const STORY = "tests/client/features/automation/components/_rule-action-groups-stories/RuleActionGroupsStory";

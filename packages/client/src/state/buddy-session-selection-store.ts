@@ -6,8 +6,9 @@ import type { BuddyBranchId } from "@orb/kit/ids";
 import { createDrillSelectionStore } from "./create-drill-selection-store.ts";
 import { setActiveSection } from "./shell-store.ts";
 
-/** The Den's views: the console, the build with its approval, and the buddy's own settings. */
-export const DEN_VIEWS = ["den", "workshop", "settings"] as const;
+/** The Den's views: the console and the build with its approval, over one session, the chat area, which belongs to no
+ *  session, and the buddy's own settings. */
+export const DEN_VIEWS = ["den", "workshop", "chat", "settings"] as const;
 export type DenView = (typeof DEN_VIEWS)[number];
 
 const buddySessionSelection = createDrillSelectionStore<BuddyBranchId, DenView>("buddy-session-selection");
@@ -23,7 +24,7 @@ export function selectBuddySession(sessionId: BuddyBranchId, view: DenView): voi
   buddySessionSelection.selectSecondary(view);
 }
 
-/** Switch between the console and the Workshop for the session on show. */
+/** Switch between the Den's views for the session on show. */
 export const showDenView = buddySessionSelection.selectSecondary;
 
 /** Open the Den on a session and a view: a buddy notification's deep link, and a command chip's jump. */

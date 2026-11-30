@@ -105,6 +105,8 @@ const PROCEDURES = [
   "buddy.keepMemory",
   "buddy.forgetMemory",
   "buddy.setMemoryOn",
+  "buddy.chatTranscript",
+  "buddy.reviewDrafts",
   "workloads.list",
   "plugin.list",
   "plugin.listSurfaces",

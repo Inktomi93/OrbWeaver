@@ -61,6 +61,7 @@ import type {
   BuddySendParams,
   BuddySessionParams,
   DeleteBuddyParams,
+  DiscardBuddyDraftsParams,
   DrawBuddyPetParams,
   ForkBuddyPluginParams,
   HatchBuddyParams,
@@ -363,6 +364,10 @@ export interface BuddyService {
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.approvalStale` for a draft that is no longer waiting, and
    *  `approvalRefused` as {@link BuddyService.applyProposals} does, before any draft applies. */
   readonly applyDrafts: (params: ApplyBuddyDraftsParams) => Promise<BuddyApplied>;
+  /** Turn the named drafts down: each is deleted and nothing applies. A draft needs no grant to be discarded.
+   *  @throws a `DomainNotFoundError` for a draft that is not the caller's or is no longer waiting, before any is deleted;
+   *  a draft of another user answers as one that does not exist. */
+  readonly discardDrafts: (params: DiscardBuddyDraftsParams) => Promise<void>;
   /** Remove buddy-database rows whose user or agent principal no longer exists in the main database. Boot runs it.
    *  @returns how many (owner, agent) pairs it purged. */
   readonly sweepOrphans: () => Promise<number>;

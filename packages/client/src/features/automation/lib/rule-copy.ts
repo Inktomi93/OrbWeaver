@@ -15,104 +15,17 @@
 // one-home reason: it was co-located with the per-rule log until B11 added a SECOND fire surface (the room
 // Activity log), at which point re-spelling the outcome vocabulary in two places would break §5.5.
 //
-// `triggerLabel` takes a plain `string` on purpose: `FireView.triggerType` is a stored column typed
-// `string`, not the union — a fire written before a vocabulary change must still render. An unknown value
-// falls back to itself, which is the honest answer and is exactly what the guarded narrow buys.
+// The trigger and arm phrases, the scope label and the rule gloss live in `#lib` (`packages/client/src/lib/rule-labels.ts`),
+// where the buddy's approval cards read them too.
 
 import type { AutomationActionType, AutomationFireOutcome, AutomationRunOutcome, ChatTriggerType, DomainTriggerType } from "@orb/contracts/automation";
-import {
-  AUTOMATION_ACTION_TYPES,
-  AUTOMATION_ARM_BINDING_TASK,
-  automationRuleClockZone,
-  CHAT_TRIGGER_TYPES,
-  DOMAIN_TRIGGER_TYPES,
-  SPEND_ARM_TYPES,
-} from "@orb/contracts/automation";
+import { AUTOMATION_ACTION_TYPES, AUTOMATION_ARM_BINDING_TASK, automationRuleClockZone, SPEND_ARM_TYPES } from "@orb/contracts/automation";
 import type { RoutableTask } from "@orb/contracts/inference";
-import type { ChatId } from "@orb/kit/ids";
 import type { Notify } from "#lib";
-import { ITEM_ENABLED_SETTING, itemSwitchName, timeLib } from "#lib";
+import { armLabel, ITEM_ENABLED_SETTING, itemSwitchName, timeLib } from "#lib";
 import type { FireOutcomeView } from "./fire-outcome.ts";
 
 export type { FireOutcomeView } from "./fire-outcome.ts";
-
-/** The plain-English phrase for a CHAT-bus trigger — "when this rule looks", in the room's own terms. */
-function chatTriggerLabel(type: ChatTriggerType): string {
-  switch (type) {
-    case "chatOpened":
-      return "when you open this chat";
-    case "messageCommitted":
-      return "after every message";
-    case "messageEdited":
-      return "when a message is edited";
-    case "variantSelected":
-      return "when a swipe is picked";
-    case "turnStarted":
-      return "when a reply starts";
-    case "turnCompleted":
-      return "after each reply";
-    case "turnAborted":
-      return "when a reply is stopped";
-    case "worldInfoActivated":
-      return "when a world book entry fires";
-    case "personaSwitched":
-      return "when this chat switches persona";
-    case "chatCreated":
-      return "when the chat is created";
-    case "messageHidden":
-      return "when a message is hidden";
-    case "messagesDeleted":
-      return "when messages are deleted";
-    case "reactionsChanged":
-      return "when someone reacts to a message";
-    case "chatUpdated":
-      return "when this chat's settings change";
-    case "wiEntryAttached":
-      return "when a world book entry is attached";
-    case "wiEntryDetached":
-      return "when a world book entry is detached";
-    default: {
-      const exhaustive: never = type;
-      throw new Error(`unhandled chat trigger type: ${JSON.stringify(exhaustive)}`);
-    }
-  }
-}
-
-/** The plain-English phrase for a DOMAIN-bus trigger (library events, not room events). Each names the library, so none reads
- *  like a room event of the same noun. */
-function domainTriggerLabel(type: DomainTriggerType): string {
-  switch (type) {
-    case "character.updated":
-      return "when a library character is edited";
-    case "asset.created":
-      return "when an image is saved";
-    case "persona.updated":
-      return "when a library persona is edited";
-    case "world-info.updated":
-      return "when a library world book is edited";
-    default: {
-      const exhaustive: never = type;
-      throw new Error(`unhandled domain trigger type: ${JSON.stringify(exhaustive)}`);
-    }
-  }
-}
-
-function isChatTriggerType(type: string): type is ChatTriggerType {
-  return (CHAT_TRIGGER_TYPES as readonly string[]).includes(type);
-}
-
-function isDomainTriggerType(type: string): type is DomainTriggerType {
-  return (DOMAIN_TRIGGER_TYPES as readonly string[]).includes(type);
-}
-
-/** A trigger discriminator as a host-facing phrase. Unknown values (a stored fire from an older
- *  vocabulary) fall back to the raw value rather than throwing away the row. */
-export function triggerLabel(type: string): string {
-  if (isChatTriggerType(type)) {
-    return chatTriggerLabel(type);
-  }
-  return isDomainTriggerType(type) ? domainTriggerLabel(type) : type;
-}
 
 /** The trigger picker's groups, in display order; every trigger belongs to exactly one (`TRIGGER_GROUP_OF`). */
 const TRIGGER_GROUPS = ["chat", "messages", "replies", "worldBooks", "library"] as const;
@@ -187,46 +100,6 @@ export function armGroups(types: readonly AutomationActionType[]): { readonly la
   );
 }
 
-/** An arm as a title, in sentence case: an action card's heading and its reorder name. */
-export function armTitle(type: AutomationActionType): string {
-  const label = armLabel(type);
-  return `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
-}
-
-/** One action arm as the THING IT DOES, not its wire discriminator. */
-export function armLabel(type: AutomationActionType): string {
-  switch (type) {
-    case "set_variable":
-      return "set a variable";
-    case "transform_draft":
-      return "rewrite part of the prompt";
-    case "insert_world_info_entry":
-      return "write a lore entry";
-    case "surface_quick_reply":
-      return "offer quick replies";
-    case "post_notification":
-      return "post a notice";
-    case "trigger_turn":
-      return "ask for a reply";
-    case "generate_image":
-      return "generate an image";
-    case "set_chat_background":
-      return "change the background";
-    // The quiet think-first pass (S5). "Study", not "analyze": the label names what the host FEELS the rule
-    // doing (reading the scene and steering quietly), not the wire mechanism.
-    case "run_analysis":
-      return "study the story";
-    // Names the ACT, not the mechanism: the arm's payload carries WHICH tool, and a label that said "run_tool"
-    // would leak the wire discriminator into the one surface whose job is to not speak it.
-    case "run_tool":
-      return "run a tool";
-    default: {
-      const exhaustive: never = type;
-      throw new Error(`unhandled automation action type: ${JSON.stringify(exhaustive)}`);
-    }
-  }
-}
-
 /** Does this rule's arm list contain one that COSTS a model call? Drives the row's spend affordance — the
  *  FIRST client consumer of `SPEND_ARM_TYPES`, which shipped with none (side-eye #621 P1-1/P1-2: Test,
  *  Run-now and Delete all painted as the same ghost control while only one of them spends and only one is
@@ -260,13 +133,6 @@ export const RULE_WRITE_OWN_NAME = "Write your own";
  *  (WCAG 2.5.3 label-in-name) — see {@link suggestOnRefusalAccessibleName}. */
 export const SUGGEST_ON_REFUSAL_LABEL = "Offer to run it when rate-capped";
 
-const RULE_SCOPE_LABELS = { room: "This chat", everyChat: "Every chat" } as const;
-
-/** Where a rule watches: its own room, or every chat for an owner-global rule (`chatId: null`). */
-export function ruleScopeLabel(chatId: ChatId | null): string {
-  return chatId === null ? RULE_SCOPE_LABELS.everyChat : RULE_SCOPE_LABELS.room;
-}
-
 /** The switch's help line — what the host will SEE if they leave it on, and what "off" buys them. */
 export const SUGGEST_ON_REFUSAL_HELP =
   "When this rule hits a fire-rate cap, you get a card to run it anyway. Turn it off to let this one rule stay quiet when it's capped.";
@@ -281,34 +147,6 @@ export function suggestOnRefusalAccessibleName(ruleName: string): string {
 /** A rule row's enable switch: `Enabled: <rule>`, one stable name per rule with `aria-checked` carrying the state. */
 export function ruleEnabledSwitchName(ruleName: string): string {
   return itemSwitchName(ITEM_ENABLED_SETTING, ruleName);
-}
-
-/** The rule row's SECOND line: what this rule does, in the words the rule itself carries. A minted rule
- *  stores its catalogue entry's own summary as `description` (`createRuleFromPreset` writes
- *  `description: preset.summary`), so the catalogue's plain-English sentence — the copy the review called
- *  the only place a user learns what a rule does — follows the rule onto the row. A hand-authored rule with
- *  no description falls back to WHEN it looks + WHAT it does, never a discriminator and an arm count.
- *
- *  THE FALLBACK MAY NOT SAY "does nothing" WHEN IT MEANS "cannot be read" (#1558). `actions` is `[]` in both
- *  cases and only `actionsCorrupt` separates them, so the empty-arm phrasing — a statement about what the
- *  AUTHOR configured — is simply false of an unreadable blob. The unreadable arm names the trigger it still
- *  honestly knows and stops there; the row's error notice carries the rest. */
-export function ruleGloss(rule: {
-  readonly description: string | null;
-  readonly trigger: { readonly type: string };
-  readonly actions: readonly { readonly type: AutomationActionType }[];
-  readonly actionsCorrupt?: boolean;
-}): string {
-  if (rule.description !== null && rule.description.trim() !== "") {
-    return rule.description;
-  }
-  if (rule.actionsCorrupt === true) {
-    return `Runs ${triggerLabel(rule.trigger.type)}: but what it does can't be read.`;
-  }
-  const first = rule.actions[0];
-  const does = first === undefined ? "does nothing" : armLabel(first.type);
-  const more = rule.actions.length > 1 ? `, +${rule.actions.length - 1} more` : "";
-  return `Runs ${triggerLabel(rule.trigger.type)}: ${does}${more}.`;
 }
 
 /** The rule row's STATE line: when it last did anything. `lastFiredAt` was on the view and rendered

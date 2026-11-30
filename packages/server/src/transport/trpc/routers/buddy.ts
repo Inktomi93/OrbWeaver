@@ -317,6 +317,10 @@ export const buddyRouter = t.router({
     .input(automationRuleTimeZoneSchema.extend({ draftIds: z.array(typeIdSchema(ID_PREFIX.buddyDraft)).min(1) }))
     .output(appliedSchema)
     .mutation(({ ctx, input }) => ctx.services.buddy.applyDrafts({ principal: ctx.auth, draftIds: input.draftIds, timeZone: input.timeZone })),
+  discardDrafts: authedProcedure
+    .input(z.strictObject({ draftIds: z.array(typeIdSchema(ID_PREFIX.buddyDraft)).min(1) }))
+    .output(z.void())
+    .mutation(({ ctx, input }) => ctx.services.buddy.discardDrafts({ principal: ctx.auth, draftIds: input.draftIds })),
   applyProposals: authedProcedure
     .input(automationRuleTimeZoneSchema.extend({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), pin: proposalsPinSchema, items: z.array(z.string()).min(1) }))
     .output(appliedSchema)

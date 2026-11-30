@@ -43,7 +43,7 @@ export const BUDDY_SETTINGS_SAVE_FAILED = "Couldn't save your buddy settings.";
 export const DEN_LOG_NAME = "Den log";
 export const WORKSHOP_LOG_NAME = "Build log";
 export const DEN_VIEW_TABS_NAME = "Den views";
-export const DEN_VIEW_LABEL = { den: "Den", workshop: "Workshop", settings: "Settings" } as const;
+export const DEN_VIEW_LABEL = { den: "Den", workshop: "Workshop", chat: "Chat", settings: "Settings" } as const;
 
 export const BUDDY_NAME = "buddy";
 export const BUDDY_YOU = "you";
@@ -68,10 +68,28 @@ export const DEN_SEND_NAME = "Send to your buddy";
 export const DEN_SEND_FAILED = "Couldn't send that to your buddy.";
 export const DEN_BUSY_NOTE = "Your buddy is working. You can send once this build ends.";
 
+/** The answer choices under the buddy's open question: the group's name, and each button's name, which says which one the buddy recommends. */
+export const DEN_CHOICES_NAME = "Answer choices";
+export const denChoiceName = (label: string, recommended: boolean): string => (recommended ? `${label}, recommended` : label);
+
+/** The chat area, where the user talks with the buddy outside any workspace (D364). */
+export const DEN_CHAT_LOG_NAME = "Chat with your familiar";
+export const DEN_CHAT_LOG_EMPTY = "Ask your familiar about the app. It can explain a setting, or draft a change for you to apply.";
+export const DEN_CHAT_PROMPT_NAME = "Message your familiar in chat";
+export const DEN_CHAT_PROMPT_PLACEHOLDER = "Ask about a setting, or ask for a change";
+export const DEN_CHAT_SEND_NAME = "Send to your familiar in chat";
+export const DEN_CHAT_NOTE = "Chat has no workspace: your familiar builds nothing here, and nothing it drafts changes anything until you apply it.";
+export const DEN_CHAT_DRAFTS_HEADING = "Drafts waiting for you";
+export const DEN_CHAT_DRAFTS_ISSUES_HEADING = "What it could not include";
+export const DEN_CHAT_FAILED = "Your familiar couldn't answer that.";
+export const DEN_APPLY_FAILED = "Couldn't apply that change.";
+export const DEN_DISCARD_FAILED = "Couldn't turn that draft down.";
+
 export const DEN_COMMANDS_NAME = "Commands";
 /** The command chips: what is typed, and what pressing it does. The name leads with the command a reader sees. */
 export const DEN_COMMANDS = {
   build: { command: "/build", does: "open the Workshop" },
+  talk: { command: "/talk", does: "chat with your familiar outside a workspace" },
   inbox: { command: "/inbox", does: "show the inbox" },
   compact: { command: "/compact", does: "compact this session" },
   new: { command: "/new", does: "start a new session" },
@@ -83,7 +101,8 @@ export function denCommandName(command: DenCommand): string {
   return `${DEN_COMMANDS[command].command}: ${DEN_COMMANDS[command].does}`;
 }
 
-export const DEN_HELP_LINE = "/build opens the Workshop · /inbox shows what waits for you · /compact shortens this session · /new starts a session";
+export const DEN_HELP_LINE =
+  "/build opens the Workshop · /talk opens the chat · /inbox shows what waits for you · /compact shortens this session · /new starts a session";
 
 /** What the Den prints for a command it does not know. */
 export function denUnknownCommandLine(text: string): string {
@@ -92,6 +111,15 @@ export function denUnknownCommandLine(text: string): string {
 export const DEN_COMPACTED_LINE = "Compacted this session. Its record is kept; only what is sent to the model got shorter.";
 export const DEN_COMPACT_FAILED = "Couldn't compact this session.";
 export const DEN_COMPACTION_SOURCE = "compaction";
+/** The source a check run's console line names. */
+export const DEN_CHECK_SOURCE = "check";
+export const DEN_CHECK_PASSED_LINE = "Checks passed.";
+export function denCheckFailedLine(exitCode: number): string {
+  return `Checks failed (exit ${String(exitCode)}).`;
+}
+export const DEN_FAILED_CHECKS_LINE = "The checks kept failing, so your Familiar stopped. Their last output:";
+/** The console's action on a build stopped at the workspace limit: the Workshop holds the limit. */
+export const DEN_RAISE_LIMIT_ACTION = "Raise the limit";
 
 export const DEN_CONTEXT_LABEL = "Context";
 /** The context readout beside its meter: what is used of the size the user set. */

@@ -42,6 +42,8 @@ const BUDDY_PROCEDURES = [
   "buddy.listSessions",
   "buddy.listProposals",
   "buddy.transcript",
+  "buddy.chatTranscript",
+  "buddy.reviewDrafts",
   "buddy.context",
   "buddy.budget",
   "buddy.grants",
