@@ -17,6 +17,7 @@ import { BUDDY_IDLE_MINUTES_DEFAULT } from "@orb/contracts/settings";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { MS_PER_MINUTE } from "@orb/kit/time";
+import { LAYOUT_SUBPIXEL_PX } from "@orb/testkit/browser/spec";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { DARK_CUSTOM_THEME, finiteReplies, LIGHT_TONE_THEME, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
@@ -332,6 +333,36 @@ test("before the hatch the Den is only its offer, and with no model that makes t
     [ADD_CONNECTION_DOOR.group, ADD_CONNECTION_DOOR.sub, ADD_CONNECTION_DOOR.setting].join("/"),
   );
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+});
+
+test("every pet tile shows its whole picture inside its art box, in every category", async ({ mount, page }) => {
+  using replies = finiteReplies("den-pet-tiles", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, false);
+  await serveDen(page, caller);
+  await mount<typeof DenStory>(STORY, { width: WIDTH });
+
+  const tabs = page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true });
+  let tiles = 0;
+  for (const category of PACK.categories) {
+    await tabs.getByRole("tab", { name: category, exact: true }).click();
+    const panel = page.getByRole("tabpanel", { name: category, exact: true });
+    const art = panel.locator('[data-slot="picker-cell-art"]');
+    await expect(art.first()).toBeVisible();
+    const overshoot = await art.evaluateAll((boxes) =>
+      boxes.map((box) => {
+        const outer = box.getBoundingClientRect();
+        const inner = (box.querySelector('[data-slot="sprite"]') ?? box).getBoundingClientRect();
+        return Math.max(outer.left - inner.left, inner.right - outer.right, outer.top - inner.top, inner.bottom - outer.bottom);
+      }),
+    );
+    tiles += overshoot.length;
+    for (const reach of overshoot) {
+      expect(reach).toBeLessThanOrEqual(LAYOUT_SUBPIXEL_PX);
+    }
+  }
+  // The control: the sweep reached every creature the pack offers.
+  expect(tiles).toBe(Object.keys(PACK.creatures).length);
 });
 
 test("the hatch offers only models that make tool calls, a model that refuses background work disabled with its reason", async ({ mount, page }) => {
