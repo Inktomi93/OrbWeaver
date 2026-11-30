@@ -31,7 +31,7 @@ import {
   SECRET_BOX_TEST_KEY,
   WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { z } from "zod";
 import {
   BUDDY_AVATAR_LABEL,
@@ -342,6 +342,16 @@ test("the hatch offers only models that make tool calls, a model that refuses ba
 
   const picker = page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true });
   await expect(picker).toBeVisible();
+  // The one required step comes before the optional ones, so it is never scrolled past.
+  const top = async (locator: Locator): Promise<number> => (await locator.boundingBox())?.y ?? Number.POSITIVE_INFINITY;
+  const optional = [
+    page.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }),
+    page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }),
+    page.getByRole("radio", { name: HATCH_TEMPERAMENT_WORDS.curious.label, exact: true }),
+  ];
+  for (const later of optional) {
+    expect(await top(picker)).toBeLessThan(await top(later));
+  }
   await expect(page.getByText(HATCH_MODEL_NONE, { exact: true })).toHaveCount(0);
   await picker.click();
   const refused = page.getByRole("option", { name: foreground.summary });

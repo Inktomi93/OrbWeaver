@@ -53,7 +53,7 @@ function isTemperament(value: unknown): value is BuddyTemperament {
 }
 
 /** `connectionId` is the model the buddy is born with; Hatch waits, and says why, until there is one. `model` is the step
- *  that picks it, drawn above Hatch. */
+ *  that picks it, drawn first: it is the one required step. */
 export function DenHatch({ connectionId, model }: { readonly connectionId: UserConnectionId | null; readonly model: ReactNode }): ReactElement {
   const trpc = useTRPC();
   const hatch = useHatchBuddy({ trpc, invalidation: useInvalidation() });
@@ -90,6 +90,9 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
         </Stack>
 
         <HatchPreview own={own} creature={picked} />
+
+        {/* The model is the one required step, so it comes before the optional ones. */}
+        {model}
 
         <Field label={HATCH_NAME_LABEL}>
           <Input value={name} maxLength={BUDDY_NAME_MAX} placeholder={HATCH_NAME_PLACEHOLDER} onValueChange={setName} />
@@ -129,7 +132,6 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
           <DenPetPicker creature={creature} onCreature={setCreature} own={own} labelledBy={petHeading} idPrefix={ids} wornAtOnce={false} />
         </Stack>
 
-        {model}
         <SettingSwitchRow label={HATCH_SOUL_LABEL} description={HATCH_SOUL_DESCRIPTION} checked={soul} onChange={setSoul} />
         <Stack gap="tight">
           <Heading level={3} voice="kicker">
