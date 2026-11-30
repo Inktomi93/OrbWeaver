@@ -196,8 +196,8 @@ async function drawFacts(root: Harness, caller: Caller): Promise<void> {
   await root.settleBackground();
 }
 
-async function serveDen(page: Page, caller: Caller): Promise<void> {
-  await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
+async function serveDen(page: Page, caller: Caller): Promise<Awaited<ReturnType<typeof routeTrpc>>> {
+  return await routeTrpc(page, serveCorpusProcedures(caller, PROCEDURES));
 }
 
 const settingsTab = (page: Page): ReturnType<Page["getByRole"]> => page.getByRole("tab", { name: DEN_VIEW_LABEL.settings, exact: true });
@@ -286,17 +286,23 @@ test("the familiar's switch turns it off, leaves the off state, and turns it bac
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, true);
   await caller.buddy.startSession({ name: SESSION });
-  await serveDen(page, caller);
+  const calls = await serveDen(page, caller);
   await mount<typeof DenStory>(STORY, { width: WIDTH });
   await settingsTab(page).click();
 
   const power = page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true });
   await expect(power).toBeChecked();
+  const sessionReads = calls.count("buddy.listSessions");
+  const statusReads = calls.count("buddy.status");
   await power.click();
   // Turned off, every familiar door but its switch refuses, so the Den offers that switch and the delete, and no session.
   await expect(page.getByRole("heading", { name: BUDDY_OFF_TITLE, exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: DEN_SESSION_FIELD_NAME, exact: true })).toHaveCount(0);
   expect(await caller.buddy.status()).toMatchObject({ hatched: true, on: false });
+  // Turning it off asks the one door that still answers and no other: the sessions read is refused while it is off, so
+  // nothing asked it. The status read did run, so the switch's own refresh happened.
+  expect(calls.count("buddy.status")).toBeGreaterThan(statusReads);
+  expect(calls.count("buddy.listSessions")).toBe(sessionReads);
   // The off state's switch is named for what it does, so no switch there says the familiar is on beside a title that says off.
   await expect(page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true })).toHaveCount(0);
   const turnOn = page.getByRole("switch", { name: BUDDY_TURN_ON_LABEL, exact: true });
