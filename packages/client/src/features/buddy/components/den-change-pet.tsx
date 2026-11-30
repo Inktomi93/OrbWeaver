@@ -57,7 +57,7 @@ function ChangePetPopup({ pet, onClose }: { readonly pet: BuddyPet; readonly onC
         <Heading level={3} voice="kicker" id={heading}>
           {CHANGE_PET_PICKER_LABEL}
         </Heading>
-        <DenPetPicker creature={creature} onCreature={setCreature} own={own} labelledBy={heading} idPrefix={idPrefix} wornAtOnce={true} />
+        <DenPetPicker creature={creature} onCreature={setCreature} own={own} labelledBy={heading} idPrefix={idPrefix} />
       </Stack>
     </FormDialogPopup>
   );

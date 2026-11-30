@@ -6,12 +6,11 @@
 // @subject packages/client/src/features/buddy/surfaces/den-content-surface.tsx
 // @subject packages/client/src/features/buddy/components/den-fork.tsx
 // @subject packages/client/src/features/buddy/components/den-merge.tsx
-// @subject packages/client/src/features/buddy/components/den-draw-pet.tsx
+// @subject packages/client/src/features/buddy/components/den-hatch-run.tsx
 
 import { spawn } from "node:child_process";
 import { MODEL_ROLES_DOOR } from "@orb/client/lib";
-import { blobUrl } from "@orb/contracts/assets";
-import { BUDDY_DRAWN_PETS_MAX, BUDDY_OWN_PET_PACK, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
+import { BUDDY_DRAWN_PETS_MAX, BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_GRID, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
@@ -30,22 +29,18 @@ import {
   createCorpusProviderExecution,
   makeAssetBytes,
   makePluginBundle,
+  makeSizedImageBytes,
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
-import { DEN_DEFAULT_PET_NAME, DEN_HATCH_ACTION, DEN_NO_SESSION_TITLE, HATCH_MODEL_LABEL, HATCH_PET_TABS_NAME } from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_HATCH_ACTION, DEN_NO_SESSION_TITLE, HATCH_MODEL_LABEL, HATCH_PET_TABS_NAME } from "#client/features/buddy/lib/buddy-copy.ts";
 import {
   CHANGE_PET_ACTION,
   CHANGE_PET_SUBMIT,
   DEN_FORK_ACTION,
   DEN_MERGE_ACTION,
-  DRAW_PET_ACTION,
-  DRAW_PET_FIELD,
   DRAW_PET_LIST_LABEL,
-  DRAW_PET_NO_ROLE,
-  DRAW_PET_OPEN_ROLES,
   DRAW_PET_OWN_TAB,
-  DRAW_PET_WORN,
   denForkedFrom,
   denMergeCurrent,
   denMergeMerged,
@@ -63,6 +58,8 @@ import {
   MERGE_SUBMIT,
   mergeFileGroupName,
 } from "#client/features/buddy/lib/fork-copy.ts";
+import { HATCH_BRIEF_FIELD, HATCH_CANONICAL_DRAW, HATCH_IMAGE_NO_ROLE, HATCH_OPEN_ROLES } from "#client/features/buddy/lib/hatch-run-copy.ts";
+import { LOCK } from "../../../server/domain/buddy/hatch-wire.ts";
 import type { CorpusPlayback } from "./_buddy-world.ts";
 import { DEN_PROCEDURES, denViewport, serveDenDoors, sessionRow } from "./_buddy-world.ts";
 import type { DenStory } from "./_shell-stories.tsx";
@@ -92,9 +89,10 @@ const PROCEDURES = [
   "buddy.forkPlugin",
   "buddy.examples",
   "buddy.mergeUpstream",
-  "buddy.drawPet",
   "buddy.drawnPets",
   "buddy.setPet",
+  // The own-drawing tab holds the hatch run beside the one-shot draw.
+  "buddy.hatchRun",
   "assets.resolveBlobRefs",
   // Model roles, where a draw with no image model points.
   "credentials.list",
@@ -391,6 +389,12 @@ test("a conflicted file handed to the familiar is named, and lands in the sessio
   expect(file).toContain(THEIRS.trim());
 });
 
+/** A picture the size of the own-sheet pose grid, the one size a drawn sheet may be. */
+function sheetBytes(root: Harness): Uint8Array {
+  const grid = BUDDY_OWN_SHEET_GRID;
+  return makeSizedImageBytes(root.idSource.typeId(ID_PREFIX.asset), grid.columns * grid.cellWidth, grid.rows * grid.cellHeight);
+}
+
 /** The blob the pet's sheet is served under: the hash of the asset the companion names. */
 async function sheetHash(caller: Caller, sheet: AssetId): Promise<string> {
   const [ref] = await caller.assets.resolveBlobRefs({ assetIds: [sheet] });
@@ -400,48 +404,19 @@ async function sheetHash(caller: Caller, sheet: AssetId): Promise<string> {
   return ref.hash;
 }
 
-test("a hatched familiar wears the familiar its owner draws, and the Den plays the drawing", async ({ corpus, mount, page }) => {
-  const images: Uint8Array[] = [];
-  await using root = await forkHarness(images);
-  const buddy = await user(root, true);
-  await buddy.caller.buddy.startSession({ name: SESSION_NAME });
-  await bindImageRole(buddy.caller);
-  images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
-  await serveDen(page, corpus, buddy.caller);
-  await denViewport(page, WIDTH);
-  await mount<typeof DenStory>(STORY, {});
-
-  const dialog = await openDrawTab(page);
-  await expect(dialog.getByRole("button", { name: DRAW_PET_ACTION, exact: true })).toBeDisabled();
-  await dialog.getByRole("textbox", { name: DRAW_PET_FIELD, exact: true }).fill(DESCRIPTION);
-  await dialog.getByRole("button", { name: DRAW_PET_ACTION, exact: true }).click();
-  await expect(dialog.getByText(DRAW_PET_WORN, { exact: true })).toBeVisible();
-
-  const { pet } = await buddy.caller.buddy.companion();
-  if (pet.pack !== "own") {
-    throw new Error("the familiar does not wear the drawing");
-  }
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toHaveCSS(
-    "background-image",
-    new RegExp(blobUrl(await sheetHash(buddy.caller, pet.sheetAssetId)).replaceAll("/", "\\/")),
-  );
-});
-
 test("the hatch holds a drawn familiar as one more pick, and hatches with it when it is picked", async ({ corpus, mount, page }) => {
   const images: Uint8Array[] = [];
   await using root = await forkHarness(images);
   const buddy = await user(root, false);
   await buddyModel(buddy.caller);
   await bindImageRole(buddy.caller);
-  images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  images.push(sheetBytes(root));
+  await buddy.caller.buddy.drawPet({ description: DESCRIPTION });
   await serveDen(page, corpus, buddy.caller);
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
 
   await page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: DRAW_PET_OWN_TAB, exact: true }).click();
-  await page.getByRole("textbox", { name: DRAW_PET_FIELD, exact: true }).fill(DESCRIPTION);
-  await page.getByRole("button", { name: DRAW_PET_ACTION, exact: true }).click();
   const drawing = page.getByRole("radio", { name: drawnPetLabel(1), exact: true });
   await expect(drawing).toBeVisible();
   await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
@@ -465,14 +440,13 @@ test("a drawn familiar left unpicked hatches the default creature", async ({ cor
   const buddy = await user(root, false);
   await buddyModel(buddy.caller);
   await bindImageRole(buddy.caller);
-  images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  images.push(sheetBytes(root));
+  await buddy.caller.buddy.drawPet({ description: DESCRIPTION });
   await serveDen(page, corpus, buddy.caller);
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
 
   await page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: DRAW_PET_OWN_TAB, exact: true }).click();
-  await page.getByRole("textbox", { name: DRAW_PET_FIELD, exact: true }).fill(DESCRIPTION);
-  await page.getByRole("button", { name: DRAW_PET_ACTION, exact: true }).click();
   await expect(page.getByRole("radio", { name: drawnPetLabel(1), exact: true })).not.toBeChecked();
   await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
   await page.getByRole("option", { name: MODEL_LABEL }).click();
@@ -488,7 +462,7 @@ test("Change your familiar saves a creature pick, and a drawing worn before it i
   const buddy = await user(root, true);
   await buddy.caller.buddy.startSession({ name: SESSION_NAME });
   await bindImageRole(buddy.caller);
-  images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+  images.push(sheetBytes(root));
   const [pickedId, picked] = Object.entries(PACK.creatures).find(([id]) => id !== BUDDY_PET_DEFAULT.creature) ?? [];
   if (pickedId === undefined || picked === undefined) {
     throw new Error("the pack holds only the default creature");
@@ -523,7 +497,7 @@ test("Change your familiar lists the user's own drawings and wears an earlier on
   await bindImageRole(buddy.caller);
   await bindImageRole(other.caller);
   for (let draws = 0; draws < 3; draws += 1) {
-    images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+    images.push(sheetBytes(root));
   }
   const earlier = await buddy.caller.buddy.drawPet({ description: DESCRIPTION });
   root.clock.advance(DRAW_GAP_MS);
@@ -553,7 +527,7 @@ test("a drawing keeps its number when older drawings have fallen off the list", 
   await bindImageRole(buddy.caller);
   const drawings = BUDDY_DRAWN_PETS_MAX + 1;
   for (let draws = 0; draws < drawings; draws += 1) {
-    images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
+    images.push(sheetBytes(root));
   }
   for (let draws = 0; draws < drawings; draws += 1) {
     await buddy.caller.buddy.drawPet({ description: DESCRIPTION });
@@ -571,30 +545,31 @@ test("a drawing keeps its number when older drawings have fallen off the list", 
   await expect(list.getByRole("radio", { name: drawnPetLabel(1), exact: true })).toHaveCount(0);
 });
 
-test("with no Image generation model the draw waits, says why, and opens Model roles", async ({ corpus, mount, page }) => {
+test("with no Image generation model the hatch run says why before its fields, holds its picture, and opens Model roles", async ({ corpus, mount, page }) => {
   await using root = await forkHarness([]);
   const buddy = await user(root, true);
   await buddy.caller.buddy.startSession({ name: SESSION_NAME });
   // The corpus owner draws on a model the corpus binds; the case is a user with none.
   await buddy.caller.connection.setBinding({ task: "generateImage", connectionId: null });
   expect((await buddy.caller.connection.listBindings()).find((view) => view.task === "generateImage")?.resolved ?? null).toBeNull();
+  // Keeping the four lines costs nothing, so a run waits at its first picture.
+  await buddy.caller.buddy.startHatch({ lock: LOCK, symmetric: false });
   await serveDen(page, corpus, buddy.caller);
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
 
   const dialog = await openDrawTab(page);
-  const field = dialog.getByRole("textbox", { name: DRAW_PET_FIELD, exact: true });
-  await field.fill(DESCRIPTION);
-  const draw = dialog.getByRole("button", { name: DRAW_PET_ACTION, exact: true });
+  const draw = dialog.getByRole("button", { name: HATCH_CANONICAL_DRAW, exact: true });
   await expect(draw).toBeDisabled();
-  await expect(draw).toHaveAccessibleDescription(DRAW_PET_NO_ROLE);
-  // The reason leads the form, so the user learns the draw cannot run before typing a description for it.
-  const [reasonBox, fieldBox] = await Promise.all([dialog.getByText(DRAW_PET_NO_ROLE, { exact: true }).boundingBox(), field.boundingBox()]);
+  await expect(draw).toHaveAccessibleDescription(HATCH_IMAGE_NO_ROLE);
+  // The reason leads the run, so the user learns it cannot draw before writing a description for it.
+  const field = dialog.getByRole("textbox", { name: HATCH_BRIEF_FIELD, exact: true });
+  const [reasonBox, fieldBox] = await Promise.all([dialog.getByText(HATCH_IMAGE_NO_ROLE, { exact: true }).boundingBox(), field.boundingBox()]);
   expect(reasonBox?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(fieldBox?.y ?? Number.NEGATIVE_INFINITY);
-  await dialog.getByRole("button", { name: DRAW_PET_OPEN_ROLES, exact: true }).click();
+  await dialog.getByRole("button", { name: HATCH_OPEN_ROLES, exact: true }).click();
   await expect(page.locator('[data-slot="config-target-readout"]')).toHaveAttribute(
     "data-config-target",
     [MODEL_ROLES_DOOR.group, MODEL_ROLES_DOOR.sub, ""].join("/"),
   );
-  expect((await buddy.caller.buddy.companion()).pet).toMatchObject({ pack: BUDDY_PET_DEFAULT.pack });
+  expect((await buddy.caller.buddy.hatchRun())?.canonical ?? null).toBeNull();
 });

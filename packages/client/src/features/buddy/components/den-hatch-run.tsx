@@ -1,7 +1,8 @@
 // Hatch your own familiar: the user approves four lines that say what it looks like, then one picture drawn from them,
 // then each animation drawn from that picture on their own Image generation model. A failed animation is drawn again
 // alone. The server holds the run, so a reload strands no paid picture, and it refuses a step the user has not approved.
-// The count of pictures left shows before each one is paid for.
+// The count of pictures left shows before each one is paid for. With no Image generation model running, the run says why
+// before its fields and holds every picture's button, beside the door to Model roles.
 
 import { blobUrl } from "@orb/contracts/assets";
 import type { BuddyHatchLock, BuddyHatchRowProblem, BuddyHatchRunView, BuddyOwnSheetRow } from "@orb/contracts/buddy";
@@ -23,10 +24,11 @@ import { Heading, Text } from "@orb/ui/text";
 import { Textarea } from "@orb/ui/textarea";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import { useState } from "react";
-import { QueryBoundary } from "#components";
+import { useId, useState } from "react";
+import { QueryBoundary, useImageModel } from "#components";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { rethrowUnlessTrpcFailure } from "#lib";
+import { MODEL_ROLES_DOOR, rethrowUnlessTrpcFailure } from "#lib";
+import { openConfigTo } from "#state";
 import {
   useApproveHatchCanonical,
   useDraftHatchLock,
@@ -46,9 +48,12 @@ import {
   HATCH_CANONICAL_HEADING,
   HATCH_CANONICAL_REDRAW,
   HATCH_DRAFT_ACTION,
+  HATCH_IMAGE_BLOCKED,
+  HATCH_IMAGE_NO_ROLE,
   HATCH_LOCK_DESCRIPTION,
   HATCH_LOCK_FIELDS,
   HATCH_LOCK_HEADING,
+  HATCH_OPEN_ROLES,
   HATCH_PACK_ACTION,
   HATCH_PACK_REFUSED,
   HATCH_PACKED,
@@ -86,6 +91,26 @@ function useAssetUrl(assetId: AssetId | null): string | null {
   const refs = useQuery({ ...trpc.assets.resolveBlobRefs.queryOptions({ assetIds: assetId === null ? [] : [assetId] }), enabled: assetId !== null });
   const ref = refs.data?.find((candidate) => candidate.assetId === assetId);
   return ref === undefined ? null : blobUrl(ref.hash);
+}
+
+/** Why the pictures wait, by the id of the line that says so; `null` while the role is read or runs. */
+type ImageWait = { readonly reason: string; readonly id: string } | null;
+
+function waitReason(state: ReturnType<typeof useImageModel>): string | null {
+  switch (state.kind) {
+    case "unset":
+      return HATCH_IMAGE_NO_ROLE;
+    case "blocked":
+      return HATCH_IMAGE_BLOCKED;
+    case "unknown":
+    case "ready":
+      return null;
+  }
+}
+
+// A picture's button while the image model cannot draw: held, and described by the line that says why.
+function heldBy(wait: ImageWait): { readonly disabled?: true; readonly "aria-describedby"?: string } {
+  return wait === null ? {} : { disabled: true, "aria-describedby": wait.id };
 }
 
 function isMirrorRow(row: BuddyOwnSheetRow): row is keyof typeof BUDDY_HATCH_MIRRORS {
@@ -159,7 +184,7 @@ function LockStep({ run }: { readonly run: BuddyHatchRunView | null }): ReactEle
   );
 }
 
-function CanonicalStep({ run }: { readonly run: BuddyHatchRunView }): ReactElement {
+function CanonicalStep({ run, wait }: { readonly run: BuddyHatchRunView; readonly wait: ImageWait }): ReactElement {
   const trpc = useTRPC();
   const invalidation = useInvalidation();
   const draw = useDrawHatchCanonical({ trpc, invalidation });
@@ -182,6 +207,7 @@ function CanonicalStep({ run }: { readonly run: BuddyHatchRunView }): ReactEleme
           type="button"
           variant="outline"
           loading={draw.isPending}
+          {...heldBy(wait)}
           onClick={(): void => {
             draw.mutateAsync().catch(rethrowUnlessTrpcFailure);
           }}
@@ -221,9 +247,11 @@ function HatchRow({
   row,
   problems,
   onDrawn,
+  wait,
 }: {
   readonly run: BuddyHatchRunView;
   readonly row: BuddyOwnSheetRow;
+  readonly wait: ImageWait;
   readonly problems: readonly BuddyHatchRowProblem[];
   readonly onDrawn: (problems: readonly BuddyHatchRowProblem[]) => void;
 }): ReactElement {
@@ -262,6 +290,7 @@ function HatchRow({
             variant="outline"
             size="sm"
             loading={draw.isPending}
+            {...heldBy(wait)}
             onClick={(): void => {
               draw
                 .mutateAsync({ row })
@@ -282,7 +311,7 @@ function HatchRow({
   );
 }
 
-function RowsStep({ run }: { readonly run: BuddyHatchRunView }): ReactElement {
+function RowsStep({ run, wait }: { readonly run: BuddyHatchRunView; readonly wait: ImageWait }): ReactElement {
   const trpc = useTRPC();
   const pack = usePackHatch({ trpc, invalidation: useInvalidation() });
   const [problems, setProblems] = useState<RowProblems>({});
@@ -299,6 +328,7 @@ function RowsStep({ run }: { readonly run: BuddyHatchRunView }): ReactElement {
           run={run}
           row={row}
           problems={problems[row] ?? []}
+          wait={wait}
           onDrawn={(found): void => {
             setProblems({ ...problems, [row]: found });
             setPacked(null);
@@ -338,7 +368,7 @@ function RowsStep({ run }: { readonly run: BuddyHatchRunView }): ReactElement {
   );
 }
 
-function HatchRunBody(): ReactElement {
+function HatchRunBody({ wait }: { readonly wait: ImageWait }): ReactElement {
   const trpc = useTRPC();
   const { data: run } = useSuspenseQuery(trpc.buddy.hatchRun.queryOptions());
   return (
@@ -349,8 +379,8 @@ function HatchRunBody(): ReactElement {
           <Text voice="gloss" role="status">
             {hatchCallsOwed(run.callsOwed)}
           </Text>
-          <CanonicalStep run={run} />
-          {run.canonical?.approved === true ? <RowsStep run={run} /> : null}
+          <CanonicalStep run={run} wait={wait} />
+          {run.canonical?.approved === true ? <RowsStep run={run} wait={wait} /> : null}
         </>
       )}
     </Stack>
@@ -359,6 +389,9 @@ function HatchRunBody(): ReactElement {
 
 /** The whole hatch run: the four lines, the approved picture, the animations and the hatch. */
 export function DenHatchRun(): ReactElement {
+  const reason = waitReason(useImageModel());
+  const reasonId = useId();
+  const wait: ImageWait = reason === null ? null : { reason, id: reasonId };
   return (
     <Stack gap="block" data-slot="den-hatch-run">
       <Stack gap="tight">
@@ -367,12 +400,23 @@ export function DenHatchRun(): ReactElement {
         </Heading>
         <Text voice="quiet">{HATCH_RUN_DESCRIPTION}</Text>
       </Stack>
+      {/* Why the pictures wait comes before the fields, so nothing is written for a run that cannot draw. */}
+      {wait === null ? null : (
+        <Stack gap="tight" align="start">
+          <Text voice="gloss" tone="warning" id={wait.id}>
+            {wait.reason}
+          </Text>
+          <Button type="button" variant="outline" size="sm" onClick={(): void => openConfigTo(MODEL_ROLES_DOOR.group, MODEL_ROLES_DOOR.sub)}>
+            {HATCH_OPEN_ROLES}
+          </Button>
+        </Stack>
+      )}
       <QueryBoundary
         resetKeys={[]}
         fallback={<SkeletonRows count={3} shape="line" />}
         renderError={(_error, retry): ReactElement => <QueryErrorState label={HATCH_RUN_HEADING} onRetry={retry} />}
       >
-        <HatchRunBody />
+        <HatchRunBody wait={wait} />
       </QueryBoundary>
     </Stack>
   );

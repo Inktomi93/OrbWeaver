@@ -9,7 +9,7 @@ import type { BUDDY_HATCH_MIRRORS } from "@orb/contracts/buddy";
 import { BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies, present } from "@orb/testkit/iso";
-import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createServerHarness } from "@orb/testkit/node/composed";
+import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import { HATCH_PET_TABS_NAME } from "#client/features/buddy/lib/buddy-copy.ts";
 import { DRAW_PET_OWN_TAB, drawnPetLabel } from "#client/features/buddy/lib/fork-copy.ts";
@@ -33,9 +33,8 @@ import {
   hatchCallsOwed,
   hatchMoodWarning,
 } from "#client/features/buddy/lib/hatch-run-copy.ts";
-import { HATCH_LOCK_FORMAT_NAME } from "#server/domain/buddy/verbs/hatch-run.ts";
 import type { RowReply } from "../../../server/domain/buddy/hatch-wire.ts";
-import { HATCH_IMAGE_MODEL, hatchWire, LOCK, PAINTED } from "../../../server/domain/buddy/hatch-wire.ts";
+import { HATCH_IMAGE_MODEL, hatchWire, LOCK, LOCK_DRAFT_REPLIES, PAINTED } from "../../../server/domain/buddy/hatch-wire.ts";
 import type { CorpusPlayback } from "./_buddy-world.ts";
 import { DEN_PROCEDURES, denViewport, serveDenDoors } from "./_buddy-world.ts";
 import type { DenStory } from "./_shell-stories.tsx";
@@ -63,15 +62,16 @@ const MOOD_WORD = "grumpy";
 const FULL_RUN_TIMEOUT_MS = 300_000;
 const PACK_TIMEOUT_MS = 120_000;
 
-type Harness = Awaited<ReturnType<typeof createServerHarness>>;
+type Harness = Awaited<ReturnType<typeof createCorpusHarness>>;
 type Caller = Awaited<ReturnType<Harness["internalCallerFor"]>>;
 
-/** A root with the familiar switched on, and an unhatched user whose image role runs on the scripted wire. */
+/** A corpus root with the familiar switched on, whose unhatched owner (the viewer the shell's captured reads were taken
+ *  as) has an image role on the scripted wire. */
 async function hatchRoot(wire: ReturnType<typeof hatchWire>): Promise<{ readonly root: Harness; readonly caller: Caller }> {
   await using construction = new AsyncDisposableStack();
-  const root = construction.use(await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false }));
-  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
-  const caller = await root.internalCallerFor((await root.actor()).id);
+  const root = construction.use(await createCorpusHarness(undefined, { pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false }));
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const image = await caller.connection.create({
     providerId: "custom-openai",
     credentialId: null,
@@ -104,7 +104,7 @@ const rowOf = (page: Page, row: keyof typeof HATCH_ROW_NAMES): ReturnType<Page["
 
 test("the four lines are drafted, edited and kept, and the count of pictures shows before the first is drawn", async ({ corpus, mount, page }) => {
   using plan = finiteReplies<RowReply>("rows", []);
-  const wire = hatchWire(plan, new Map([[HATCH_LOCK_FORMAT_NAME, JSON.stringify(LOCK)]]));
+  const wire = hatchWire(plan, LOCK_DRAFT_REPLIES);
   const { root, caller } = await hatchRoot(wire);
   await using _root = root;
   const text = await caller.connection.create({

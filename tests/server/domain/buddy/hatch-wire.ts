@@ -8,6 +8,7 @@ import { CORPUS_EMBED_MODEL, CORPUS_EMBEDDING_VECTOR, CORPUS_TEXT_MODEL, createC
 import sharp from "sharp";
 import { rowLayout } from "#server/domain/buddy/substrate/hatch/pipeline.ts";
 import type { Rgba } from "#server/domain/buddy/substrate/hatch/raster.ts";
+import { HATCH_LOCK_FORMAT_NAME } from "#server/domain/buddy/verbs/hatch-run.ts";
 import type { Color, Pose } from "./hatch-sprites.ts";
 import { MAGENTA, makeSheet, rowPoses } from "./hatch-sprites.ts";
 
@@ -18,6 +19,8 @@ export const LOCK: BuddyHatchLock = {
   style: "flat colour, thick black outline, no shading",
   view: "front view, standing on the ground",
 };
+/** The text model's structured replies when it drafts the lock: the response format the draft asks for, answered with {@link LOCK}. */
+export const LOCK_DRAFT_REPLIES: ReadonlyMap<string, string> = new Map([[HATCH_LOCK_FORMAT_NAME, JSON.stringify(LOCK)]]);
 // A background that is no key: the model painted the sheet grey-blue, so nothing comes off it.
 export const PAINTED: Color = [90, 110, 140, 255];
 const REDRAW_SHIFT = 8;

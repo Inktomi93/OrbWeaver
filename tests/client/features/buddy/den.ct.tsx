@@ -48,6 +48,7 @@ import {
   DEN_HATCH_ACTION,
   DEN_HATCH_NEEDS_MODEL,
   DEN_HATCH_TITLE,
+  DEN_LIST_HATCH_ACTION,
   DEN_LOG_NAME,
   DEN_MOOD_LINE,
   DEN_NO_SESSION_TITLE,
@@ -511,7 +512,7 @@ test("the habitat shows the companion, its bond and context meters announce what
   // The treat is a host event the familiar reacts to, so the bubble says its line in place of the mood's own.
   const fed = await caller.buddy.companion();
   expect(fed).toMatchObject({ mood: "playful", reaction: { event: "fed" } });
-  await expect(page.getByText(present(fed.reaction).line, { exact: true })).toBeVisible();
+  await expect(page.locator('[data-slot="den-line"]')).toHaveText(present(fed.reaction).line);
 });
 
 test("the sleep row writes the idle timer, turns it to never, and brings the count back", async ({ corpus, mount, page }) => {
@@ -706,12 +707,14 @@ test("a build that broke says so in the console, keeps the server's reason under
   mount,
   page,
 }) => {
-  // A context size the second step cannot fit even after compaction: the loop fails the build and names why.
+  // A first step that fills the context, so the next one compacts first; the model answers the compaction with no summary
+  // twice, so the loop fails the build and names why.
   const smallSize = 20_000;
   const overflow = { promptTokens: smallSize - 1000, completionTokens: 10 };
   using replies = finiteReplies<ScriptedReply>("den-build-broke", [
     { ...step([{ name: "bash", args: { script: "echo hi" } }]), usage: overflow },
-    step([], "x ".repeat(smallSize * 3)),
+    step([], "no summary"),
+    step([], "still no summary"),
   ]);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, true);
@@ -755,6 +758,8 @@ test("a proposal's Review lands on the session's Changes and its approval screen
   const caller = await buddyUser(root, true);
   const session = await caller.buddy.startSession({ name: SESSION });
   await runBuild(root, (await caller.buddy.send({ sessionId: session.id, text: ASK })).id);
+  // The corpus owner already holds plugins; the case reads only the one the approval installs.
+  const held = new Set((await caller.plugin.list()).map((plugin) => plugin.id));
   await serveDen(page, corpus, caller);
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
@@ -766,7 +771,7 @@ test("a proposal's Review lands on the session's Changes and its approval screen
   await page.getByRole("button", { name: PLUGIN_INSTALL_NAME, exact: true }).click();
 
   await expect(page.getByText(BUILD_STATE_WORDS.finished, { exact: true })).toBeVisible();
-  expect(await caller.plugin.list()).toMatchObject([{ slug: "dice-roller", status: "disabled" }]);
+  expect((await caller.plugin.list()).filter((plugin) => !held.has(plugin.id))).toMatchObject([{ slug: "dice-roller", status: "disabled" }]);
 });
 
 test("a build notice's deep link opens that build's session on its Changes, not the newest one", async ({ corpus, mount, page }) => {
@@ -825,6 +830,8 @@ for (const look of LOOKS) {
       const tokens = "tokens" in look ? { tokens: look.tokens } : {};
       await denViewport(page, regime.width);
       const hatch = await mount<typeof DenStory>(STORY, { ...tokens });
+      // The list leads on a phone, so the hatch is reached through its door there as on a desktop.
+      await page.getByRole("button", { name: DEN_LIST_HATCH_ACTION, exact: true }).click();
       await expect(page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true })).toBeVisible();
       // The providers apply the user's own appearance on mount, so the seed goes on after it.
       await setSeed(page, seed);

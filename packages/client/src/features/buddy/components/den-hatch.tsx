@@ -133,7 +133,7 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
         <Heading level={3} voice="kicker" id={petHeading}>
           {HATCH_PET_LABEL}
         </Heading>
-        <DenPetPicker creature={creature} onCreature={setCreature} own={own} labelledBy={petHeading} idPrefix={ids} wornAtOnce={false} />
+        <DenPetPicker creature={creature} onCreature={setCreature} own={own} labelledBy={petHeading} idPrefix={ids} />
       </Stack>
 
       <SettingSwitchRow label={HATCH_SOUL_LABEL} description={HATCH_SOUL_DESCRIPTION} checked={soul} onChange={setSoul} />

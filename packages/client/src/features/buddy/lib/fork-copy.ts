@@ -65,15 +65,6 @@ export const CHANGE_PET_FAILED = "Couldn't change your familiar.";
 export const CHANGE_PET_PICKER_LABEL = "Your familiar";
 
 // A drawn familiar.
-export const DRAW_PET_HEADING = "Draw your familiar";
-export const DRAW_PET_DESCRIPTION =
-  "Describe your familiar and your Image generation model draws its sprite sheet. The picture is made on your own model and charged to it.";
-export const DRAW_PET_FIELD = "Describe your familiar";
-export const DRAW_PET_ACTION = "Draw";
-export const DRAW_PET_FAILED = "Couldn't draw your familiar.";
-export const DRAW_PET_NO_ROLE = "Drawing a familiar needs an Image generation model, and none is set. Set one in Model roles, then come back.";
-export const DRAW_PET_BLOCKED = "Your Image generation model is set but cannot run right now. Fix it in Model roles, then come back.";
-export const DRAW_PET_OPEN_ROLES = "Open Model roles";
 export const DRAW_PET_OWN_TAB = "Draw your own";
 export const DRAW_PET_RESULT_LABEL = "Drawing";
 export const DRAW_PET_LIST_LABEL = "Your drawings";
@@ -82,4 +73,3 @@ export const DRAW_PET_LIST_LABEL = "Your drawings";
 export function drawnPetLabel(number: number): string {
   return `${DRAW_PET_RESULT_LABEL} ${String(number)}`;
 }
-export const DRAW_PET_WORN = "Your familiar wears this drawing now.";

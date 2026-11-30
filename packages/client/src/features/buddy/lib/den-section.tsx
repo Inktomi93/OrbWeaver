@@ -20,7 +20,7 @@ import { useTRPC } from "#data";
 import type { ContextTabDef, ScreenTitle } from "#lib";
 import { defineContextTabs } from "#lib";
 import type { SectionDefinition } from "#state";
-import { denSectionSelection, openConfigTo, useDenSubject } from "#state";
+import { denSectionSelection, openConfigTo, useDenSubject, useHatchRevealPhase } from "#state";
 import { DenListAnchor } from "../anchors/den-list-anchor.tsx";
 import { DenBandBody, DenFamiliarBody, DenMemoriesBody } from "../components/den-context-tabs.tsx";
 import { useDenListHeader } from "../hooks/use-den-list-header.tsx";
@@ -50,11 +50,13 @@ function useDenResetKeys(): readonly unknown[] {
 
 // The pane is the familiar's, so it shows once the familiar is hatched and on; before that the content teaches.
 // It reads through the caches the content fills, so it never suspends the pane; the session on show is the content's.
+// It waits out the cocoon as the content does: a band mounted while the cocoon plays would spend the fade-in unseen.
 function useDenContextState(): DenContextState | null {
   const trpc = useTRPC();
   const subject = useDenSubject();
   const status = useQuery(trpc.buddy.status.queryOptions());
-  const ready = status.data?.hatched === true && status.data.on;
+  const phase = useHatchRevealPhase();
+  const ready = status.data?.hatched === true && status.data.on && phase !== "hatching";
   const sessions = useQuery({ ...trpc.buddy.listSessions.queryOptions(), enabled: ready });
   if (!ready || sessions.data === undefined) {
     return null;

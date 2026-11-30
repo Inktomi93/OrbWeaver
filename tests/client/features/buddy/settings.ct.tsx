@@ -628,6 +628,8 @@ for (const regime of REGIMES) {
       await serveDen({ page, corpus }, fresh);
       await denViewport(page, regime.width);
       const hatch = await mount<typeof DenStory>(STORY, {});
+      // The list leads on a phone, so the hatch is reached through its door there as on a desktop.
+      await page.getByRole("button", { name: DEN_LIST_HATCH_ACTION, exact: true }).click();
       await expect(page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true })).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`cb-ui-a-hatch-${regime.name}.png`), fullPage: true });
       await hatch.unmount();
