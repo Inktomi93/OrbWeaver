@@ -26,6 +26,7 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
 } from "./corpus-provider.ts";
+import { createCorpusRecipeExecution } from "./corpus-recipe.ts";
 import { captureCookieAuth, captureCorpusReads, seedCorpusLibraries } from "./corpus-seed.ts";
 import { freshHeldDb } from "./db.ts";
 import { seedChatInvite } from "./factories/chat.ts";
@@ -216,10 +217,15 @@ test("portable stats reject real label credential echoes before malformed schema
 });
 
 test("notification corpus preserves seven actual viewer and lifecycle snapshots in portable bytes", { tags: "slow" }, async () => {
+  // The recipe's script answers the buddy builds the seeder sends. This root runs each admitted build by its id, so the
+  // intake and catalog rows the setup leaves queued on other lanes never share a clock advance with it.
+  const { execution: buddyExecution } = await createCorpusRecipeExecution();
   await using root = await createServerHarness({
     secretBoxKey: SECRET_BOX_TEST_KEY,
     env: { [AUTH_MODE_KEY]: "local", [AUTH_FALLBACK_KEY]: "deny" },
     pluginSpawn: spawn,
+    providerFetch: buddyExecution.execute,
+    startJobs: false,
   });
   const principal = await root.principalFor(root.ownerId);
   await root.services.settings.updateAppSettings({ principal, partial: { privateEndpointAllowlist: [new URL(CORPUS_PROVIDER_ENDPOINT).hostname] } });

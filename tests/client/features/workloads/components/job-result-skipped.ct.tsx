@@ -9,7 +9,7 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import type { StartWorkloadInput } from "@orb/contracts/workloads";
 import type { WorkloadId } from "@orb/kit/ids";
-import { routeOrbSocket, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeOrbSocket, routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -37,7 +37,7 @@ const ROOT_OPTIONS = {
 const skippedCountSchema = z.object({ skipped: z.number() });
 const READS = [
   "settings.getUserSettings",
-  "sessions.me",
+  ...SETTINGS_VIEWER_PROCEDURES,
   "workloads.list",
   "workloads.get",
   "admin.listUsers",

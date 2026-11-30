@@ -36,6 +36,8 @@ export {
 } from "./appearance-boot-hint.ts";
 export { assembleChrome } from "./assemble-chrome.ts";
 export type { AuthedComposition } from "./authed-composition.ts";
+export type { DenView } from "./buddy-session-selection-store.ts";
+export { DEN_VIEWS, openBuddySession, selectBuddySession, showDenView, useBuddySessionId, useDenView } from "./buddy-session-selection-store.ts";
 export { closeCharacterGallery, openCharacterGallery, useCharacterGalleryTarget } from "./character-gallery-store.ts";
 export {
   clearCharacterFilters,
@@ -321,7 +323,7 @@ export { clearPluginCommandArgs, openPluginCommandArgs, usePluginCommandArgsSubj
 export { clearPluginDialog, openPluginDialog, usePluginDialogSubject } from "./plugin-dialog-store.ts";
 export type { PluginPageKey } from "./plugin-page-selection-store.ts";
 export { pluginPageKey, pluginPageSectionSelection, selectPluginPageFromList, usePluginPageKey } from "./plugin-page-selection-store.ts";
-export { installedPluginControlId, openInstalledPlugin } from "./plugin-settings-navigation.ts";
+export { installedPluginControlId, openBuddyProposals, openInstalledPlugin } from "./plugin-settings-navigation.ts";
 export { setPresetEditorView, setPresetReadoutTarget, usePresetEditorView, usePresetReadoutTarget } from "./preset-editor-view-store.ts";
 export type { PresetKnobTarget } from "./preset-knob-request-store.ts";
 export { clearPresetKnobRequest, requestPresetKnob, useRequestedPresetKnob } from "./preset-knob-request-store.ts";
@@ -399,10 +401,12 @@ export {
 } from "./section-list-projection.ts";
 export type {
   MobileCuration,
+  RailMark,
+  RailStatus,
   SectionDefinition,
   SectionSelection,
 } from "./section-registry.ts";
-export { NO_SELECTION_TITLE, SECTION_GROUPS } from "./section-registry.ts";
+export { NO_SELECTION_TITLE, RAIL_MARKS, SECTION_GROUPS } from "./section-registry.ts";
 export { useSectionRegistry } from "./section-registry-context.ts";
 export { SectionRegistryProvider } from "./section-registry-provider.tsx";
 export type { SaveLifecycleState } from "./settings-save-status-store.ts";

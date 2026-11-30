@@ -8,7 +8,7 @@ import type { ExportedText, HostChatRef, StCardRef, StDocumentRef } from "./resu
 
 /** The kinds the plan reads as backup streams: each file is metadata or a small text, read one at a time. Cards,
  *  chats, personas and blobs have reads of their own, so no stream of a whole kind's bodies is ever opened. */
-export type StStreamedKind = Exclude<PortableKind, "character" | "chat" | "persona" | "assets" | "databank">;
+export type StStreamedKind = Exclude<PortableKind, "character" | "chat" | "persona" | "assets" | "databank" | "buddy">;
 
 /** One persona's backup file with the content hash of its avatar (null for none), paired by persona id. */
 export interface StPersonaFile {

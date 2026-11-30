@@ -145,7 +145,20 @@ function assertLeafKeyBindings(registry: ContributorRegistry<ConfigSectionContri
       if (leaf.key !== undefined) {
         assertOneLeafKeyBinding(contribution, { leafId: leaf.id, key: leaf.key }, defaults);
       }
+      if (leaf.appKey !== undefined) {
+        assertOneLeafAppKey(contribution, { leafId: leaf.id, key: leaf.appKey });
+      }
     }
+  }
+}
+
+/** A leaf's `appKey` names the app setting its control writes, and the buddy's instance settings allowlist reads it, so
+ *  it must be a key its section's app-tier claim owns. */
+function assertOneLeafAppKey(contribution: ConfigSectionContribution, bound: { readonly leafId: string; readonly key: string }): void {
+  const at = `leaf "${contribution.nav.id}.${bound.leafId}" (section "${contribution.id}")`;
+  const claim = contribution.owns;
+  if (claim?.tier !== "app" || !claim.keys.some((key) => key === bound.key)) {
+    throw new Error(`assertSettingsKeyPartition: ${at} declares appKey "${bound.key}", which its section's app-tier claim does not own.`);
   }
 }
 

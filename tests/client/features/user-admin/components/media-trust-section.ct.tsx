@@ -4,7 +4,7 @@
 // Production entry: the admin settings sections (`AdminResetNamesStory` mounts them all) over a composed server.
 import { CHARACTER_TRUST_BLOCK_LABEL, DEFAULT_HTML_STEP_SETTING_LABEL, LOAD_INTERNET_MEDIA_LABEL } from "@orb/client/lib";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { routeTrpc, SETTINGS_VIEWER_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { AdminResetNamesStory } from "./_admin-action-groups-stories.tsx";
@@ -27,7 +27,7 @@ test("the install's Character trust block holds the default step and the interne
   const calls = await routeTrpc(
     page,
     serveCorpusProcedures(caller, [
-      "sessions.me",
+      ...SETTINGS_VIEWER_PROCEDURES,
       "settings.getUserSettings",
       "settings.getAppSettingsWithOverrides",
       "settings.listGlobalSettings",

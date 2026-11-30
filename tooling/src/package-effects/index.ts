@@ -28,6 +28,7 @@ export const PACKAGE_EFFECT_CLASS = {
   "packages/server": "application",
   "packages/showcase-plugins": "library",
   "packages/ui": "library",
+  "packages/workbench": "library",
   "tests/support": "library",
   tooling: "application",
 } as const satisfies Readonly<Record<string, PackageEffectClass>>;

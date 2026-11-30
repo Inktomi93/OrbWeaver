@@ -7,7 +7,7 @@ import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
-import { seedCharacterRow, seedUser } from "@orb/testkit/node/rows";
+import { seedCharacterRow, seedPriorUser } from "@orb/testkit/node/rows";
 import { sql } from "drizzle-orm";
 
 const MIGRATION = "0018_chat-ever-shared";
@@ -18,8 +18,8 @@ test("the forward migration flags rooms with a member seat and their forks, and 
   const db = opened.db;
   await runMigrations(db, previous.path);
   const ids = createIdSource(createSeededIds().next);
-  const host = await seedUser(db, {}, ids);
-  const member = await seedUser(db, {}, ids);
+  const host = await seedPriorUser(db, ids);
+  const member = await seedPriorUser(db, ids);
   const character = await seedCharacterRow(db, { ownerId: host.id }, ids);
   const room = (): string => ids.typeId(ID_PREFIX.chat);
   const seat = (): string => ids.typeId(ID_PREFIX.chatParticipant);

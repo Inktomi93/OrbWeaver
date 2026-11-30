@@ -19,7 +19,7 @@ import { PlainNotice } from "@orb/ui/immersive-card";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
-import { roomRosterOptions, useAuthConfig, useGatedQuery, useSettingsViewerView, useTRPC } from "#data";
+import { roomRosterOptions, useAuthConfig, useGatedQuery, useTRPC, useViewerIsAdmin } from "#data";
 import type { HeldKind, PlainContentNeeds, PlainRemedy, PlainReplyReason, PlainSubject, TrustCause, TrustHold } from "#lib";
 import {
   actionHold,
@@ -217,7 +217,7 @@ function useFramedHolds(frames: readonly ReportedFrame[], isAdmin: boolean): rea
 /** A row's one character-trust notice: every kind it holds back and why, and the control that changes the first one
  *  this viewer can change. Nothing when the row holds nothing back. */
 export function CharacterTrustNotice({ plain, frames }: CharacterTrustNoticeProps): ReactElement | null {
-  const { isAdmin } = useSettingsViewerView();
+  const isAdmin = useViewerIsAdmin();
   const framed = useFramedHolds(frames, isAdmin);
   const holds = mergeTrustHolds([...(plain === undefined ? [] : resolvePlainHolds(plain.subject, plain.needs, isAdmin)), ...framed]);
   if (holds.length === 0) {

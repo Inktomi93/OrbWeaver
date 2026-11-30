@@ -1,0 +1,1645 @@
+{
+  "categories": ["Farm", "Pets", "Forest", "Meadow & Pond", "Jungle", "Savanna", "Desert & Outback", "Arctic & Mountain", "Ocean", "Birds & Bugs"],
+  "atlases": {
+    "48": {
+      "contract": "cozy-pixel-animals-v1",
+      "cell": { "width": 48, "height": 48 },
+      "columns": 8,
+      "rows": 44,
+      "width": 384,
+      "height": 2112,
+      "states": [
+        { "name": "idle-down", "row": 0, "frames": 6, "durations_ms": [160, 160, 160, 160, 160, 160] },
+        { "name": "idle-left", "row": 1, "frames": 6, "durations_ms": [160, 160, 160, 160, 160, 160] },
+        { "name": "idle-right", "row": 2, "frames": 6, "durations_ms": [160, 160, 160, 160, 160, 160] },
+        { "name": "idle-up", "row": 3, "frames": 6, "durations_ms": [160, 160, 160, 160, 160, 160] },
+        { "name": "walk-down", "row": 4, "frames": 6, "durations_ms": [110, 110, 110, 110, 110, 110] },
+        { "name": "walk-left", "row": 5, "frames": 6, "durations_ms": [110, 110, 110, 110, 110, 110] },
+        { "name": "walk-right", "row": 6, "frames": 6, "durations_ms": [110, 110, 110, 110, 110, 110] },
+        { "name": "walk-up", "row": 7, "frames": 6, "durations_ms": [110, 110, 110, 110, 110, 110] },
+        { "name": "run-down", "row": 8, "frames": 6, "durations_ms": [80, 80, 80, 80, 80, 80] },
+        { "name": "run-left", "row": 9, "frames": 6, "durations_ms": [80, 80, 80, 80, 80, 80] },
+        { "name": "run-right", "row": 10, "frames": 6, "durations_ms": [80, 80, 80, 80, 80, 80] },
+        { "name": "run-up", "row": 11, "frames": 6, "durations_ms": [80, 80, 80, 80, 80, 80] },
+        { "name": "sit-down", "row": 12, "frames": 4, "durations_ms": [200, 200, 200, 200] },
+        { "name": "sit-left", "row": 13, "frames": 4, "durations_ms": [200, 200, 200, 200] },
+        { "name": "sit-right", "row": 14, "frames": 4, "durations_ms": [200, 200, 200, 200] },
+        { "name": "sit-up", "row": 15, "frames": 4, "durations_ms": [200, 200, 200, 200] },
+        { "name": "sleep-down", "row": 16, "frames": 6, "durations_ms": [260, 260, 260, 260, 260, 260] },
+        { "name": "sleep-left", "row": 17, "frames": 6, "durations_ms": [260, 260, 260, 260, 260, 260] },
+        { "name": "sleep-right", "row": 18, "frames": 6, "durations_ms": [260, 260, 260, 260, 260, 260] },
+        { "name": "sleep-up", "row": 19, "frames": 6, "durations_ms": [260, 260, 260, 260, 260, 260] },
+        { "name": "eat-down", "row": 20, "frames": 6, "durations_ms": [130, 130, 130, 130, 130, 130] },
+        { "name": "eat-left", "row": 21, "frames": 6, "durations_ms": [130, 130, 130, 130, 130, 130] },
+        { "name": "eat-right", "row": 22, "frames": 6, "durations_ms": [130, 130, 130, 130, 130, 130] },
+        { "name": "eat-up", "row": 23, "frames": 6, "durations_ms": [130, 130, 130, 130, 130, 130] },
+        { "name": "attack-down", "row": 24, "frames": 6, "durations_ms": [90, 90, 90, 90, 90, 90] },
+        { "name": "attack-left", "row": 25, "frames": 6, "durations_ms": [90, 90, 90, 90, 90, 90] },
+        { "name": "attack-right", "row": 26, "frames": 6, "durations_ms": [90, 90, 90, 90, 90, 90] },
+        { "name": "attack-up", "row": 27, "frames": 6, "durations_ms": [90, 90, 90, 90, 90, 90] },
+        { "name": "hurt-down", "row": 28, "frames": 4, "durations_ms": [110, 110, 110, 110] },
+        { "name": "hurt-left", "row": 29, "frames": 4, "durations_ms": [110, 110, 110, 110] },
+        { "name": "hurt-right", "row": 30, "frames": 4, "durations_ms": [110, 110, 110, 110] },
+        { "name": "hurt-up", "row": 31, "frames": 4, "durations_ms": [110, 110, 110, 110] },
+        { "name": "angry-down", "row": 32, "frames": 6, "durations_ms": [110, 110, 110, 110, 110, 110] },
+        { "name": "angry-left", "row": 33, "frames": 6, "durations_ms": [110, 110, 110, 110, 110, 110] },
+        { "name": "angry-right", "row": 34, "frames": 6, "durations_ms": [110, 110, 110, 110, 110, 110] },
+        { "name": "angry-up", "row": 35, "frames": 6, "durations_ms": [110, 110, 110, 110, 110, 110] },
+        { "name": "happy-down", "row": 36, "frames": 6, "durations_ms": [100, 100, 100, 100, 100, 100] },
+        { "name": "happy-left", "row": 37, "frames": 6, "durations_ms": [100, 100, 100, 100, 100, 100] },
+        { "name": "happy-right", "row": 38, "frames": 6, "durations_ms": [100, 100, 100, 100, 100, 100] },
+        { "name": "happy-up", "row": 39, "frames": 6, "durations_ms": [100, 100, 100, 100, 100, 100] },
+        { "name": "death-down", "row": 40, "frames": 8, "durations_ms": [130, 130, 130, 130, 130, 130, 130, 130] },
+        { "name": "death-left", "row": 41, "frames": 8, "durations_ms": [130, 130, 130, 130, 130, 130, 130, 130] },
+        { "name": "death-right", "row": 42, "frames": 8, "durations_ms": [130, 130, 130, 130, 130, 130, 130, 130] },
+        { "name": "death-up", "row": 43, "frames": 8, "durations_ms": [130, 130, 130, 130, 130, 130, 130, 130] }
+      ]
+    },
+    "64": {
+      "contract": "cozy-pixel-animals-v1",
+      "cell": { "width": 64, "height": 64 },
+      "columns": 8,
+      "rows": 44,
+      "width": 512,
+      "height": 2816,
+      "states": [
+        { "name": "idle-down", "row": 0, "frames": 6, "durations_ms": [160, 160, 160, 160, 160, 160] },
+        { "name": "idle-left", "row": 1, "frames": 6, "durations_ms": [160, 160, 160, 160, 160, 160] },
+        { "name": "idle-right", "row": 2, "frames": 6, "durations_ms": [160, 160, 160, 160, 160, 160] },
+        { "name": "idle-up", "row": 3, "frames": 6, "durations_ms": [160, 160, 160, 160, 160, 160] },
+        { "name": "walk-down", "row": 4, "frames": 6, "durations_ms": [110, 110, 110, 110, 110, 110] },
+        { "name": "walk-left", "row": 5, "frames": 6, "durations_ms": [110, 110, 110, 110, 110, 110] },
+        { "name": "walk-right", "row": 6, "frames": 6, "durations_ms": [110, 110, 110, 110, 110, 110] },
+        { "name": "walk-up", "row": 7, "frames": 6, "durations_ms": [110, 110, 110, 110, 110, 110] },
+        { "name": "run-down", "row": 8, "frames": 6, "durations_ms": [80, 80, 80, 80, 80, 80] },
+        { "name": "run-left", "row": 9, "frames": 6, "durations_ms": [80, 80, 80, 80, 80, 80] },
+        { "name": "run-right", "row": 10, "frames": 6, "durations_ms": [80, 80, 80, 80, 80, 80] },
+        { "name": "run-up", "row": 11, "frames": 6, "durations_ms": [80, 80, 80, 80, 80, 80] },
+        { "name": "sit-down", "row": 12, "frames": 4, "durations_ms": [200, 200, 200, 200] },
+        { "name": "sit-left", "row": 13, "frames": 4, "durations_ms": [200, 200, 200, 200] },
+        { "name": "sit-right", "row": 14, "frames": 4, "durations_ms": [200, 200, 200, 200] },
+        { "name": "sit-up", "row": 15, "frames": 4, "durations_ms": [200, 200, 200, 200] },
+        { "name": "sleep-down", "row": 16, "frames": 6, "durations_ms": [260, 260, 260, 260, 260, 260] },
+        { "name": "sleep-left", "row": 17, "frames": 6, "durations_ms": [260, 260, 260, 260, 260, 260] },
+        { "name": "sleep-right", "row": 18, "frames": 6, "durations_ms": [260, 260, 260, 260, 260, 260] },
+        { "name": "sleep-up", "row": 19, "frames": 6, "durations_ms": [260, 260, 260, 260, 260, 260] },
+        { "name": "eat-down", "row": 20, "frames": 6, "durations_ms": [130, 130, 130, 130, 130, 130] },
+        { "name": "eat-left", "row": 21, "frames": 6, "durations_ms": [130, 130, 130, 130, 130, 130] },
+        { "name": "eat-right", "row": 22, "frames": 6, "durations_ms": [130, 130, 130, 130, 130, 130] },
+        { "name": "eat-up", "row": 23, "frames": 6, "durations_ms": [130, 130, 130, 130, 130, 130] },
+        { "name": "attack-down", "row": 24, "frames": 6, "durations_ms": [90, 90, 90, 90, 90, 90] },
+        { "name": "attack-left", "row": 25, "frames": 6, "durations_ms": [90, 90, 90, 90, 90, 90] },
+        { "name": "attack-right", "row": 26, "frames": 6, "durations_ms": [90, 90, 90, 90, 90, 90] },
+        { "name": "attack-up", "row": 27, "frames": 6, "durations_ms": [90, 90, 90, 90, 90, 90] },
+        { "name": "hurt-down", "row": 28, "frames": 4, "durations_ms": [110, 110, 110, 110] },
+        { "name": "hurt-left", "row": 29, "frames": 4, "durations_ms": [110, 110, 110, 110] },
+        { "name": "hurt-right", "row": 30, "frames": 4, "durations_ms": [110, 110, 110, 110] },
+        { "name": "hurt-up", "row": 31, "frames": 4, "durations_ms": [110, 110, 110, 110] },
+        { "name": "angry-down", "row": 32, "frames": 6, "durations_ms": [110, 110, 110, 110, 110, 110] },
+        { "name": "angry-left", "row": 33, "frames": 6, "durations_ms": [110, 110, 110, 110, 110, 110] },
+        { "name": "angry-right", "row": 34, "frames": 6, "durations_ms": [110, 110, 110, 110, 110, 110] },
+        { "name": "angry-up", "row": 35, "frames": 6, "durations_ms": [110, 110, 110, 110, 110, 110] },
+        { "name": "happy-down", "row": 36, "frames": 6, "durations_ms": [100, 100, 100, 100, 100, 100] },
+        { "name": "happy-left", "row": 37, "frames": 6, "durations_ms": [100, 100, 100, 100, 100, 100] },
+        { "name": "happy-right", "row": 38, "frames": 6, "durations_ms": [100, 100, 100, 100, 100, 100] },
+        { "name": "happy-up", "row": 39, "frames": 6, "durations_ms": [100, 100, 100, 100, 100, 100] },
+        { "name": "death-down", "row": 40, "frames": 8, "durations_ms": [130, 130, 130, 130, 130, 130, 130, 130] },
+        { "name": "death-left", "row": 41, "frames": 8, "durations_ms": [130, 130, 130, 130, 130, 130, 130, 130] },
+        { "name": "death-right", "row": 42, "frames": 8, "durations_ms": [130, 130, 130, 130, 130, 130, 130, 130] },
+        { "name": "death-up", "row": 43, "frames": 8, "durations_ms": [130, 130, 130, 130, 130, 130, 130, 130] }
+      ]
+    }
+  },
+  "animals": [
+    { "id": "cow", "name": "Cow", "category": "Farm", "frame": 64, "sheet": "Animals/Farm/Cow/cow_sheet.png", "icon": "Animals/Farm/Cow/cow_icon.png" },
+    {
+      "id": "highland-cow",
+      "name": "Highland Cow",
+      "category": "Farm",
+      "frame": 64,
+      "sheet": "Animals/Farm/HighlandCow/highland_cow_sheet.png",
+      "icon": "Animals/Farm/HighlandCow/highland_cow_icon.png"
+    },
+    { "id": "bull", "name": "Bull", "category": "Farm", "frame": 64, "sheet": "Animals/Farm/Bull/bull_sheet.png", "icon": "Animals/Farm/Bull/bull_icon.png" },
+    { "id": "calf", "name": "Calf", "category": "Farm", "frame": 48, "sheet": "Animals/Farm/Calf/calf_sheet.png", "icon": "Animals/Farm/Calf/calf_icon.png" },
+    { "id": "pig", "name": "Pig", "category": "Farm", "frame": 48, "sheet": "Animals/Farm/Pig/pig_sheet.png", "icon": "Animals/Farm/Pig/pig_icon.png" },
+    {
+      "id": "piglet",
+      "name": "Piglet",
+      "category": "Farm",
+      "frame": 48,
+      "sheet": "Animals/Farm/Piglet/piglet_sheet.png",
+      "icon": "Animals/Farm/Piglet/piglet_icon.png"
+    },
+    {
+      "id": "sheep",
+      "name": "Sheep",
+      "category": "Farm",
+      "frame": 48,
+      "sheet": "Animals/Farm/Sheep/sheep_sheet.png",
+      "icon": "Animals/Farm/Sheep/sheep_icon.png"
+    },
+    {
+      "id": "black-sheep",
+      "name": "Black Sheep",
+      "category": "Farm",
+      "frame": 48,
+      "sheet": "Animals/Farm/BlackSheep/black_sheep_sheet.png",
+      "icon": "Animals/Farm/BlackSheep/black_sheep_icon.png"
+    },
+    { "id": "lamb", "name": "Lamb", "category": "Farm", "frame": 48, "sheet": "Animals/Farm/Lamb/lamb_sheet.png", "icon": "Animals/Farm/Lamb/lamb_icon.png" },
+    { "id": "goat", "name": "Goat", "category": "Farm", "frame": 48, "sheet": "Animals/Farm/Goat/goat_sheet.png", "icon": "Animals/Farm/Goat/goat_icon.png" },
+    {
+      "id": "horse",
+      "name": "Horse",
+      "category": "Farm",
+      "frame": 64,
+      "sheet": "Animals/Farm/Horse/horse_sheet.png",
+      "icon": "Animals/Farm/Horse/horse_icon.png"
+    },
+    { "id": "pony", "name": "Pony", "category": "Farm", "frame": 64, "sheet": "Animals/Farm/Pony/pony_sheet.png", "icon": "Animals/Farm/Pony/pony_icon.png" },
+    {
+      "id": "donkey",
+      "name": "Donkey",
+      "category": "Farm",
+      "frame": 48,
+      "sheet": "Animals/Farm/Donkey/donkey_sheet.png",
+      "icon": "Animals/Farm/Donkey/donkey_icon.png"
+    },
+    {
+      "id": "llama",
+      "name": "Llama",
+      "category": "Farm",
+      "frame": 64,
+      "sheet": "Animals/Farm/Llama/llama_sheet.png",
+      "icon": "Animals/Farm/Llama/llama_icon.png"
+    },
+    {
+      "id": "alpaca",
+      "name": "Alpaca",
+      "category": "Farm",
+      "frame": 48,
+      "sheet": "Animals/Farm/Alpaca/alpaca_sheet.png",
+      "icon": "Animals/Farm/Alpaca/alpaca_icon.png"
+    },
+    {
+      "id": "chicken",
+      "name": "Chicken",
+      "category": "Farm",
+      "frame": 48,
+      "sheet": "Animals/Farm/Chicken/chicken_sheet.png",
+      "icon": "Animals/Farm/Chicken/chicken_icon.png"
+    },
+    {
+      "id": "chick",
+      "name": "Chick",
+      "category": "Farm",
+      "frame": 48,
+      "sheet": "Animals/Farm/Chick/chick_sheet.png",
+      "icon": "Animals/Farm/Chick/chick_icon.png"
+    },
+    {
+      "id": "rooster",
+      "name": "Rooster",
+      "category": "Farm",
+      "frame": 48,
+      "sheet": "Animals/Farm/Rooster/rooster_sheet.png",
+      "icon": "Animals/Farm/Rooster/rooster_icon.png"
+    },
+    {
+      "id": "goose",
+      "name": "Goose",
+      "category": "Farm",
+      "frame": 64,
+      "sheet": "Animals/Farm/Goose/goose_sheet.png",
+      "icon": "Animals/Farm/Goose/goose_icon.png"
+    },
+    {
+      "id": "turkey",
+      "name": "Turkey",
+      "category": "Farm",
+      "frame": 48,
+      "sheet": "Animals/Farm/Turkey/turkey_sheet.png",
+      "icon": "Animals/Farm/Turkey/turkey_icon.png"
+    },
+    {
+      "id": "orange-cat",
+      "name": "Orange Cat",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/OrangeCat/orange_cat_sheet.png",
+      "icon": "Animals/Pets/OrangeCat/orange_cat_icon.png"
+    },
+    {
+      "id": "black-cat",
+      "name": "Black Cat",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/BlackCat/black_cat_sheet.png",
+      "icon": "Animals/Pets/BlackCat/black_cat_icon.png"
+    },
+    {
+      "id": "white-cat",
+      "name": "White Cat",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/WhiteCat/white_cat_sheet.png",
+      "icon": "Animals/Pets/WhiteCat/white_cat_icon.png"
+    },
+    {
+      "id": "calico-cat",
+      "name": "Calico Cat",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/CalicoCat/calico_cat_sheet.png",
+      "icon": "Animals/Pets/CalicoCat/calico_cat_icon.png"
+    },
+    {
+      "id": "siamese-cat",
+      "name": "Siamese Cat",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/SiameseCat/siamese_cat_sheet.png",
+      "icon": "Animals/Pets/SiameseCat/siamese_cat_icon.png"
+    },
+    {
+      "id": "gray-tabby",
+      "name": "Gray Tabby",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/GrayTabby/gray_tabby_sheet.png",
+      "icon": "Animals/Pets/GrayTabby/gray_tabby_icon.png"
+    },
+    {
+      "id": "kitten",
+      "name": "Kitten",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/Kitten/kitten_sheet.png",
+      "icon": "Animals/Pets/Kitten/kitten_icon.png"
+    },
+    {
+      "id": "corgi",
+      "name": "Corgi",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/Corgi/corgi_sheet.png",
+      "icon": "Animals/Pets/Corgi/corgi_icon.png"
+    },
+    {
+      "id": "shiba-inu",
+      "name": "Shiba Inu",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/ShibaInu/shiba_inu_sheet.png",
+      "icon": "Animals/Pets/ShibaInu/shiba_inu_icon.png"
+    },
+    { "id": "pug", "name": "Pug", "category": "Pets", "frame": 48, "sheet": "Animals/Pets/Pug/pug_sheet.png", "icon": "Animals/Pets/Pug/pug_icon.png" },
+    {
+      "id": "dalmatian",
+      "name": "Dalmatian",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/Dalmatian/dalmatian_sheet.png",
+      "icon": "Animals/Pets/Dalmatian/dalmatian_icon.png"
+    },
+    {
+      "id": "golden-retriever",
+      "name": "Golden Retriever",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/GoldenRetriever/golden_retriever_sheet.png",
+      "icon": "Animals/Pets/GoldenRetriever/golden_retriever_icon.png"
+    },
+    {
+      "id": "beagle",
+      "name": "Beagle",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/Beagle/beagle_sheet.png",
+      "icon": "Animals/Pets/Beagle/beagle_icon.png"
+    },
+    {
+      "id": "husky",
+      "name": "Husky",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/Husky/husky_sheet.png",
+      "icon": "Animals/Pets/Husky/husky_icon.png"
+    },
+    {
+      "id": "poodle",
+      "name": "Poodle",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/Poodle/poodle_sheet.png",
+      "icon": "Animals/Pets/Poodle/poodle_icon.png"
+    },
+    {
+      "id": "dachshund",
+      "name": "Dachshund",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/Dachshund/dachshund_sheet.png",
+      "icon": "Animals/Pets/Dachshund/dachshund_icon.png"
+    },
+    {
+      "id": "samoyed",
+      "name": "Samoyed",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/Samoyed/samoyed_sheet.png",
+      "icon": "Animals/Pets/Samoyed/samoyed_icon.png"
+    },
+    {
+      "id": "hamster",
+      "name": "Hamster",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/Hamster/hamster_sheet.png",
+      "icon": "Animals/Pets/Hamster/hamster_icon.png"
+    },
+    {
+      "id": "guinea-pig",
+      "name": "Guinea Pig",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/GuineaPig/guinea_pig_sheet.png",
+      "icon": "Animals/Pets/GuineaPig/guinea_pig_icon.png"
+    },
+    {
+      "id": "ferret",
+      "name": "Ferret",
+      "category": "Pets",
+      "frame": 48,
+      "sheet": "Animals/Pets/Ferret/ferret_sheet.png",
+      "icon": "Animals/Pets/Ferret/ferret_icon.png"
+    },
+    { "id": "fox", "name": "Fox", "category": "Forest", "frame": 48, "sheet": "Animals/Forest/Fox/fox_sheet.png", "icon": "Animals/Forest/Fox/fox_icon.png" },
+    {
+      "id": "wolf",
+      "name": "Wolf",
+      "category": "Forest",
+      "frame": 64,
+      "sheet": "Animals/Forest/Wolf/wolf_sheet.png",
+      "icon": "Animals/Forest/Wolf/wolf_icon.png"
+    },
+    {
+      "id": "brown-bear",
+      "name": "Brown Bear",
+      "category": "Forest",
+      "frame": 48,
+      "sheet": "Animals/Forest/BrownBear/brown_bear_sheet.png",
+      "icon": "Animals/Forest/BrownBear/brown_bear_icon.png"
+    },
+    {
+      "id": "black-bear",
+      "name": "Black Bear",
+      "category": "Forest",
+      "frame": 48,
+      "sheet": "Animals/Forest/BlackBear/black_bear_sheet.png",
+      "icon": "Animals/Forest/BlackBear/black_bear_icon.png"
+    },
+    {
+      "id": "raccoon",
+      "name": "Raccoon",
+      "category": "Forest",
+      "frame": 48,
+      "sheet": "Animals/Forest/Raccoon/raccoon_sheet.png",
+      "icon": "Animals/Forest/Raccoon/raccoon_icon.png"
+    },
+    {
+      "id": "deer",
+      "name": "Deer",
+      "category": "Forest",
+      "frame": 48,
+      "sheet": "Animals/Forest/Deer/deer_sheet.png",
+      "icon": "Animals/Forest/Deer/deer_icon.png"
+    },
+    {
+      "id": "fawn",
+      "name": "Fawn",
+      "category": "Forest",
+      "frame": 48,
+      "sheet": "Animals/Forest/Fawn/fawn_sheet.png",
+      "icon": "Animals/Forest/Fawn/fawn_icon.png"
+    },
+    {
+      "id": "moose",
+      "name": "Moose",
+      "category": "Forest",
+      "frame": 64,
+      "sheet": "Animals/Forest/Moose/moose_sheet.png",
+      "icon": "Animals/Forest/Moose/moose_icon.png"
+    },
+    {
+      "id": "squirrel",
+      "name": "Squirrel",
+      "category": "Forest",
+      "frame": 48,
+      "sheet": "Animals/Forest/Squirrel/squirrel_sheet.png",
+      "icon": "Animals/Forest/Squirrel/squirrel_icon.png"
+    },
+    {
+      "id": "chipmunk",
+      "name": "Chipmunk",
+      "category": "Forest",
+      "frame": 48,
+      "sheet": "Animals/Forest/Chipmunk/chipmunk_sheet.png",
+      "icon": "Animals/Forest/Chipmunk/chipmunk_icon.png"
+    },
+    {
+      "id": "hedgehog",
+      "name": "Hedgehog",
+      "category": "Forest",
+      "frame": 48,
+      "sheet": "Animals/Forest/Hedgehog/hedgehog_sheet.png",
+      "icon": "Animals/Forest/Hedgehog/hedgehog_icon.png"
+    },
+    {
+      "id": "badger",
+      "name": "Badger",
+      "category": "Forest",
+      "frame": 48,
+      "sheet": "Animals/Forest/Badger/badger_sheet.png",
+      "icon": "Animals/Forest/Badger/badger_icon.png"
+    },
+    {
+      "id": "skunk",
+      "name": "Skunk",
+      "category": "Forest",
+      "frame": 48,
+      "sheet": "Animals/Forest/Skunk/skunk_sheet.png",
+      "icon": "Animals/Forest/Skunk/skunk_icon.png"
+    },
+    {
+      "id": "mouse",
+      "name": "Mouse",
+      "category": "Forest",
+      "frame": 48,
+      "sheet": "Animals/Forest/Mouse/mouse_sheet.png",
+      "icon": "Animals/Forest/Mouse/mouse_icon.png"
+    },
+    { "id": "rat", "name": "Rat", "category": "Forest", "frame": 64, "sheet": "Animals/Forest/Rat/rat_sheet.png", "icon": "Animals/Forest/Rat/rat_icon.png" },
+    {
+      "id": "opossum",
+      "name": "Opossum",
+      "category": "Forest",
+      "frame": 64,
+      "sheet": "Animals/Forest/Opossum/opossum_sheet.png",
+      "icon": "Animals/Forest/Opossum/opossum_icon.png"
+    },
+    {
+      "id": "porcupine",
+      "name": "Porcupine",
+      "category": "Forest",
+      "frame": 48,
+      "sheet": "Animals/Forest/Porcupine/porcupine_sheet.png",
+      "icon": "Animals/Forest/Porcupine/porcupine_icon.png"
+    },
+    {
+      "id": "boar",
+      "name": "Boar",
+      "category": "Forest",
+      "frame": 48,
+      "sheet": "Animals/Forest/Boar/boar_sheet.png",
+      "icon": "Animals/Forest/Boar/boar_icon.png"
+    },
+    {
+      "id": "lynx",
+      "name": "Lynx",
+      "category": "Forest",
+      "frame": 48,
+      "sheet": "Animals/Forest/Lynx/lynx_sheet.png",
+      "icon": "Animals/Forest/Lynx/lynx_icon.png"
+    },
+    {
+      "id": "mole",
+      "name": "Mole",
+      "category": "Forest",
+      "frame": 48,
+      "sheet": "Animals/Forest/Mole/mole_sheet.png",
+      "icon": "Animals/Forest/Mole/mole_icon.png"
+    },
+    {
+      "id": "bunny",
+      "name": "Bunny",
+      "category": "Meadow & Pond",
+      "frame": 48,
+      "sheet": "Animals/Meadow_and_Pond/Bunny/bunny_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Bunny/bunny_icon.png"
+    },
+    {
+      "id": "lop-bunny",
+      "name": "Lop Bunny",
+      "category": "Meadow & Pond",
+      "frame": 48,
+      "sheet": "Animals/Meadow_and_Pond/LopBunny/lop_bunny_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/LopBunny/lop_bunny_icon.png"
+    },
+    {
+      "id": "brown-hare",
+      "name": "Brown Hare",
+      "category": "Meadow & Pond",
+      "frame": 48,
+      "sheet": "Animals/Meadow_and_Pond/BrownHare/brown_hare_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/BrownHare/brown_hare_icon.png"
+    },
+    {
+      "id": "frog",
+      "name": "Frog",
+      "category": "Meadow & Pond",
+      "frame": 48,
+      "sheet": "Animals/Meadow_and_Pond/Frog/frog_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Frog/frog_icon.png"
+    },
+    {
+      "id": "toad",
+      "name": "Toad",
+      "category": "Meadow & Pond",
+      "frame": 48,
+      "sheet": "Animals/Meadow_and_Pond/Toad/toad_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Toad/toad_icon.png"
+    },
+    {
+      "id": "tree-frog",
+      "name": "Tree Frog",
+      "category": "Meadow & Pond",
+      "frame": 48,
+      "sheet": "Animals/Meadow_and_Pond/TreeFrog/tree_frog_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/TreeFrog/tree_frog_icon.png"
+    },
+    {
+      "id": "axolotl",
+      "name": "Axolotl",
+      "category": "Meadow & Pond",
+      "frame": 64,
+      "sheet": "Animals/Meadow_and_Pond/Axolotl/axolotl_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Axolotl/axolotl_icon.png"
+    },
+    {
+      "id": "newt",
+      "name": "Newt",
+      "category": "Meadow & Pond",
+      "frame": 64,
+      "sheet": "Animals/Meadow_and_Pond/Newt/newt_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Newt/newt_icon.png"
+    },
+    {
+      "id": "turtle",
+      "name": "Turtle",
+      "category": "Meadow & Pond",
+      "frame": 48,
+      "sheet": "Animals/Meadow_and_Pond/Turtle/turtle_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Turtle/turtle_icon.png"
+    },
+    {
+      "id": "capybara",
+      "name": "Capybara",
+      "category": "Meadow & Pond",
+      "frame": 48,
+      "sheet": "Animals/Meadow_and_Pond/Capybara/capybara_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Capybara/capybara_icon.png"
+    },
+    {
+      "id": "beaver",
+      "name": "Beaver",
+      "category": "Meadow & Pond",
+      "frame": 48,
+      "sheet": "Animals/Meadow_and_Pond/Beaver/beaver_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Beaver/beaver_icon.png"
+    },
+    {
+      "id": "otter",
+      "name": "Otter",
+      "category": "Meadow & Pond",
+      "frame": 64,
+      "sheet": "Animals/Meadow_and_Pond/Otter/otter_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Otter/otter_icon.png"
+    },
+    {
+      "id": "platypus",
+      "name": "Platypus",
+      "category": "Meadow & Pond",
+      "frame": 48,
+      "sheet": "Animals/Meadow_and_Pond/Platypus/platypus_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Platypus/platypus_icon.png"
+    },
+    {
+      "id": "duck",
+      "name": "Duck",
+      "category": "Meadow & Pond",
+      "frame": 48,
+      "sheet": "Animals/Meadow_and_Pond/Duck/duck_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Duck/duck_icon.png"
+    },
+    {
+      "id": "duckling",
+      "name": "Duckling",
+      "category": "Meadow & Pond",
+      "frame": 48,
+      "sheet": "Animals/Meadow_and_Pond/Duckling/duckling_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Duckling/duckling_icon.png"
+    },
+    {
+      "id": "swan",
+      "name": "Swan",
+      "category": "Meadow & Pond",
+      "frame": 64,
+      "sheet": "Animals/Meadow_and_Pond/Swan/swan_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Swan/swan_icon.png"
+    },
+    {
+      "id": "heron",
+      "name": "Heron",
+      "category": "Meadow & Pond",
+      "frame": 64,
+      "sheet": "Animals/Meadow_and_Pond/Heron/heron_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Heron/heron_icon.png"
+    },
+    {
+      "id": "kingfisher",
+      "name": "Kingfisher",
+      "category": "Meadow & Pond",
+      "frame": 48,
+      "sheet": "Animals/Meadow_and_Pond/Kingfisher/kingfisher_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Kingfisher/kingfisher_icon.png"
+    },
+    {
+      "id": "koi",
+      "name": "Koi",
+      "category": "Meadow & Pond",
+      "frame": 48,
+      "sheet": "Animals/Meadow_and_Pond/Koi/koi_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Koi/koi_icon.png"
+    },
+    {
+      "id": "goldfish",
+      "name": "Goldfish",
+      "category": "Meadow & Pond",
+      "frame": 48,
+      "sheet": "Animals/Meadow_and_Pond/Goldfish/goldfish_sheet.png",
+      "icon": "Animals/Meadow_and_Pond/Goldfish/goldfish_icon.png"
+    },
+    {
+      "id": "monkey",
+      "name": "Monkey",
+      "category": "Jungle",
+      "frame": 48,
+      "sheet": "Animals/Jungle/Monkey/monkey_sheet.png",
+      "icon": "Animals/Jungle/Monkey/monkey_icon.png"
+    },
+    {
+      "id": "gorilla",
+      "name": "Gorilla",
+      "category": "Jungle",
+      "frame": 64,
+      "sheet": "Animals/Jungle/Gorilla/gorilla_sheet.png",
+      "icon": "Animals/Jungle/Gorilla/gorilla_icon.png"
+    },
+    {
+      "id": "orangutan",
+      "name": "Orangutan",
+      "category": "Jungle",
+      "frame": 48,
+      "sheet": "Animals/Jungle/Orangutan/orangutan_sheet.png",
+      "icon": "Animals/Jungle/Orangutan/orangutan_icon.png"
+    },
+    {
+      "id": "sloth",
+      "name": "Sloth",
+      "category": "Jungle",
+      "frame": 48,
+      "sheet": "Animals/Jungle/Sloth/sloth_sheet.png",
+      "icon": "Animals/Jungle/Sloth/sloth_icon.png"
+    },
+    {
+      "id": "lemur",
+      "name": "Lemur",
+      "category": "Jungle",
+      "frame": 48,
+      "sheet": "Animals/Jungle/Lemur/lemur_sheet.png",
+      "icon": "Animals/Jungle/Lemur/lemur_icon.png"
+    },
+    {
+      "id": "tiger",
+      "name": "Tiger",
+      "category": "Jungle",
+      "frame": 64,
+      "sheet": "Animals/Jungle/Tiger/tiger_sheet.png",
+      "icon": "Animals/Jungle/Tiger/tiger_icon.png"
+    },
+    {
+      "id": "jaguar",
+      "name": "Jaguar",
+      "category": "Jungle",
+      "frame": 64,
+      "sheet": "Animals/Jungle/Jaguar/jaguar_sheet.png",
+      "icon": "Animals/Jungle/Jaguar/jaguar_icon.png"
+    },
+    {
+      "id": "panther",
+      "name": "Panther",
+      "category": "Jungle",
+      "frame": 64,
+      "sheet": "Animals/Jungle/Panther/panther_sheet.png",
+      "icon": "Animals/Jungle/Panther/panther_icon.png"
+    },
+    {
+      "id": "tapir",
+      "name": "Tapir",
+      "category": "Jungle",
+      "frame": 48,
+      "sheet": "Animals/Jungle/Tapir/tapir_sheet.png",
+      "icon": "Animals/Jungle/Tapir/tapir_icon.png"
+    },
+    {
+      "id": "anteater",
+      "name": "Anteater",
+      "category": "Jungle",
+      "frame": 64,
+      "sheet": "Animals/Jungle/Anteater/anteater_sheet.png",
+      "icon": "Animals/Jungle/Anteater/anteater_icon.png"
+    },
+    {
+      "id": "red-panda",
+      "name": "Red Panda",
+      "category": "Jungle",
+      "frame": 48,
+      "sheet": "Animals/Jungle/RedPanda/red_panda_sheet.png",
+      "icon": "Animals/Jungle/RedPanda/red_panda_icon.png"
+    },
+    {
+      "id": "panda",
+      "name": "Panda",
+      "category": "Jungle",
+      "frame": 48,
+      "sheet": "Animals/Jungle/Panda/panda_sheet.png",
+      "icon": "Animals/Jungle/Panda/panda_icon.png"
+    },
+    {
+      "id": "chameleon",
+      "name": "Chameleon",
+      "category": "Jungle",
+      "frame": 64,
+      "sheet": "Animals/Jungle/Chameleon/chameleon_sheet.png",
+      "icon": "Animals/Jungle/Chameleon/chameleon_icon.png"
+    },
+    {
+      "id": "iguana",
+      "name": "Iguana",
+      "category": "Jungle",
+      "frame": 64,
+      "sheet": "Animals/Jungle/Iguana/iguana_sheet.png",
+      "icon": "Animals/Jungle/Iguana/iguana_icon.png"
+    },
+    {
+      "id": "python",
+      "name": "Python",
+      "category": "Jungle",
+      "frame": 64,
+      "sheet": "Animals/Jungle/Python/python_sheet.png",
+      "icon": "Animals/Jungle/Python/python_icon.png"
+    },
+    {
+      "id": "toucan",
+      "name": "Toucan",
+      "category": "Jungle",
+      "frame": 64,
+      "sheet": "Animals/Jungle/Toucan/toucan_sheet.png",
+      "icon": "Animals/Jungle/Toucan/toucan_icon.png"
+    },
+    {
+      "id": "macaw",
+      "name": "Macaw",
+      "category": "Jungle",
+      "frame": 48,
+      "sheet": "Animals/Jungle/Macaw/macaw_sheet.png",
+      "icon": "Animals/Jungle/Macaw/macaw_icon.png"
+    },
+    {
+      "id": "peacock",
+      "name": "Peacock",
+      "category": "Jungle",
+      "frame": 64,
+      "sheet": "Animals/Jungle/Peacock/peacock_sheet.png",
+      "icon": "Animals/Jungle/Peacock/peacock_icon.png"
+    },
+    {
+      "id": "okapi",
+      "name": "Okapi",
+      "category": "Jungle",
+      "frame": 64,
+      "sheet": "Animals/Jungle/Okapi/okapi_sheet.png",
+      "icon": "Animals/Jungle/Okapi/okapi_icon.png"
+    },
+    {
+      "id": "pangolin",
+      "name": "Pangolin",
+      "category": "Jungle",
+      "frame": 64,
+      "sheet": "Animals/Jungle/Pangolin/pangolin_sheet.png",
+      "icon": "Animals/Jungle/Pangolin/pangolin_icon.png"
+    },
+    {
+      "id": "lion",
+      "name": "Lion",
+      "category": "Savanna",
+      "frame": 64,
+      "sheet": "Animals/Savanna/Lion/lion_sheet.png",
+      "icon": "Animals/Savanna/Lion/lion_icon.png"
+    },
+    {
+      "id": "lioness",
+      "name": "Lioness",
+      "category": "Savanna",
+      "frame": 64,
+      "sheet": "Animals/Savanna/Lioness/lioness_sheet.png",
+      "icon": "Animals/Savanna/Lioness/lioness_icon.png"
+    },
+    {
+      "id": "cheetah",
+      "name": "Cheetah",
+      "category": "Savanna",
+      "frame": 48,
+      "sheet": "Animals/Savanna/Cheetah/cheetah_sheet.png",
+      "icon": "Animals/Savanna/Cheetah/cheetah_icon.png"
+    },
+    {
+      "id": "leopard",
+      "name": "Leopard",
+      "category": "Savanna",
+      "frame": 48,
+      "sheet": "Animals/Savanna/Leopard/leopard_sheet.png",
+      "icon": "Animals/Savanna/Leopard/leopard_icon.png"
+    },
+    {
+      "id": "elephant",
+      "name": "Elephant",
+      "category": "Savanna",
+      "frame": 64,
+      "sheet": "Animals/Savanna/Elephant/elephant_sheet.png",
+      "icon": "Animals/Savanna/Elephant/elephant_icon.png"
+    },
+    {
+      "id": "baby-elephant",
+      "name": "Baby Elephant",
+      "category": "Savanna",
+      "frame": 64,
+      "sheet": "Animals/Savanna/BabyElephant/baby_elephant_sheet.png",
+      "icon": "Animals/Savanna/BabyElephant/baby_elephant_icon.png"
+    },
+    {
+      "id": "giraffe",
+      "name": "Giraffe",
+      "category": "Savanna",
+      "frame": 64,
+      "sheet": "Animals/Savanna/Giraffe/giraffe_sheet.png",
+      "icon": "Animals/Savanna/Giraffe/giraffe_icon.png"
+    },
+    {
+      "id": "zebra",
+      "name": "Zebra",
+      "category": "Savanna",
+      "frame": 64,
+      "sheet": "Animals/Savanna/Zebra/zebra_sheet.png",
+      "icon": "Animals/Savanna/Zebra/zebra_icon.png"
+    },
+    {
+      "id": "hippo",
+      "name": "Hippo",
+      "category": "Savanna",
+      "frame": 64,
+      "sheet": "Animals/Savanna/Hippo/hippo_sheet.png",
+      "icon": "Animals/Savanna/Hippo/hippo_icon.png"
+    },
+    {
+      "id": "rhino",
+      "name": "Rhino",
+      "category": "Savanna",
+      "frame": 64,
+      "sheet": "Animals/Savanna/Rhino/rhino_sheet.png",
+      "icon": "Animals/Savanna/Rhino/rhino_icon.png"
+    },
+    {
+      "id": "hyena",
+      "name": "Hyena",
+      "category": "Savanna",
+      "frame": 48,
+      "sheet": "Animals/Savanna/Hyena/hyena_sheet.png",
+      "icon": "Animals/Savanna/Hyena/hyena_icon.png"
+    },
+    {
+      "id": "meerkat",
+      "name": "Meerkat",
+      "category": "Savanna",
+      "frame": 48,
+      "sheet": "Animals/Savanna/Meerkat/meerkat_sheet.png",
+      "icon": "Animals/Savanna/Meerkat/meerkat_icon.png"
+    },
+    {
+      "id": "warthog",
+      "name": "Warthog",
+      "category": "Savanna",
+      "frame": 64,
+      "sheet": "Animals/Savanna/Warthog/warthog_sheet.png",
+      "icon": "Animals/Savanna/Warthog/warthog_icon.png"
+    },
+    {
+      "id": "gazelle",
+      "name": "Gazelle",
+      "category": "Savanna",
+      "frame": 48,
+      "sheet": "Animals/Savanna/Gazelle/gazelle_sheet.png",
+      "icon": "Animals/Savanna/Gazelle/gazelle_icon.png"
+    },
+    {
+      "id": "buffalo",
+      "name": "Buffalo",
+      "category": "Savanna",
+      "frame": 64,
+      "sheet": "Animals/Savanna/Buffalo/buffalo_sheet.png",
+      "icon": "Animals/Savanna/Buffalo/buffalo_icon.png"
+    },
+    {
+      "id": "wildebeest",
+      "name": "Wildebeest",
+      "category": "Savanna",
+      "frame": 64,
+      "sheet": "Animals/Savanna/Wildebeest/wildebeest_sheet.png",
+      "icon": "Animals/Savanna/Wildebeest/wildebeest_icon.png"
+    },
+    {
+      "id": "ostrich",
+      "name": "Ostrich",
+      "category": "Savanna",
+      "frame": 64,
+      "sheet": "Animals/Savanna/Ostrich/ostrich_sheet.png",
+      "icon": "Animals/Savanna/Ostrich/ostrich_icon.png"
+    },
+    {
+      "id": "flamingo",
+      "name": "Flamingo",
+      "category": "Savanna",
+      "frame": 64,
+      "sheet": "Animals/Savanna/Flamingo/flamingo_sheet.png",
+      "icon": "Animals/Savanna/Flamingo/flamingo_icon.png"
+    },
+    {
+      "id": "hornbill",
+      "name": "Hornbill",
+      "category": "Savanna",
+      "frame": 64,
+      "sheet": "Animals/Savanna/Hornbill/hornbill_sheet.png",
+      "icon": "Animals/Savanna/Hornbill/hornbill_icon.png"
+    },
+    {
+      "id": "aardvark",
+      "name": "Aardvark",
+      "category": "Savanna",
+      "frame": 64,
+      "sheet": "Animals/Savanna/Aardvark/aardvark_sheet.png",
+      "icon": "Animals/Savanna/Aardvark/aardvark_icon.png"
+    },
+    {
+      "id": "camel",
+      "name": "Camel",
+      "category": "Desert & Outback",
+      "frame": 64,
+      "sheet": "Animals/Desert_and_Outback/Camel/camel_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Camel/camel_icon.png"
+    },
+    {
+      "id": "fennec",
+      "name": "Fennec",
+      "category": "Desert & Outback",
+      "frame": 48,
+      "sheet": "Animals/Desert_and_Outback/Fennec/fennec_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Fennec/fennec_icon.png"
+    },
+    {
+      "id": "armadillo",
+      "name": "Armadillo",
+      "category": "Desert & Outback",
+      "frame": 48,
+      "sheet": "Animals/Desert_and_Outback/Armadillo/armadillo_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Armadillo/armadillo_icon.png"
+    },
+    {
+      "id": "gecko",
+      "name": "Gecko",
+      "category": "Desert & Outback",
+      "frame": 64,
+      "sheet": "Animals/Desert_and_Outback/Gecko/gecko_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Gecko/gecko_icon.png"
+    },
+    {
+      "id": "rattlesnake",
+      "name": "Rattlesnake",
+      "category": "Desert & Outback",
+      "frame": 64,
+      "sheet": "Animals/Desert_and_Outback/Rattlesnake/rattlesnake_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Rattlesnake/rattlesnake_icon.png"
+    },
+    {
+      "id": "scorpion",
+      "name": "Scorpion",
+      "category": "Desert & Outback",
+      "frame": 48,
+      "sheet": "Animals/Desert_and_Outback/Scorpion/scorpion_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Scorpion/scorpion_icon.png"
+    },
+    {
+      "id": "tortoise",
+      "name": "Tortoise",
+      "category": "Desert & Outback",
+      "frame": 48,
+      "sheet": "Animals/Desert_and_Outback/Tortoise/tortoise_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Tortoise/tortoise_icon.png"
+    },
+    {
+      "id": "roadrunner",
+      "name": "Roadrunner",
+      "category": "Desert & Outback",
+      "frame": 48,
+      "sheet": "Animals/Desert_and_Outback/Roadrunner/roadrunner_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Roadrunner/roadrunner_icon.png"
+    },
+    {
+      "id": "jackrabbit",
+      "name": "Jackrabbit",
+      "category": "Desert & Outback",
+      "frame": 64,
+      "sheet": "Animals/Desert_and_Outback/Jackrabbit/jackrabbit_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Jackrabbit/jackrabbit_icon.png"
+    },
+    {
+      "id": "coyote",
+      "name": "Coyote",
+      "category": "Desert & Outback",
+      "frame": 48,
+      "sheet": "Animals/Desert_and_Outback/Coyote/coyote_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Coyote/coyote_icon.png"
+    },
+    {
+      "id": "kangaroo",
+      "name": "Kangaroo",
+      "category": "Desert & Outback",
+      "frame": 64,
+      "sheet": "Animals/Desert_and_Outback/Kangaroo/kangaroo_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Kangaroo/kangaroo_icon.png"
+    },
+    {
+      "id": "wallaby",
+      "name": "Wallaby",
+      "category": "Desert & Outback",
+      "frame": 64,
+      "sheet": "Animals/Desert_and_Outback/Wallaby/wallaby_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Wallaby/wallaby_icon.png"
+    },
+    {
+      "id": "koala",
+      "name": "Koala",
+      "category": "Desert & Outback",
+      "frame": 48,
+      "sheet": "Animals/Desert_and_Outback/Koala/koala_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Koala/koala_icon.png"
+    },
+    {
+      "id": "wombat",
+      "name": "Wombat",
+      "category": "Desert & Outback",
+      "frame": 48,
+      "sheet": "Animals/Desert_and_Outback/Wombat/wombat_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Wombat/wombat_icon.png"
+    },
+    {
+      "id": "quokka",
+      "name": "Quokka",
+      "category": "Desert & Outback",
+      "frame": 48,
+      "sheet": "Animals/Desert_and_Outback/Quokka/quokka_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Quokka/quokka_icon.png"
+    },
+    {
+      "id": "emu",
+      "name": "Emu",
+      "category": "Desert & Outback",
+      "frame": 64,
+      "sheet": "Animals/Desert_and_Outback/Emu/emu_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Emu/emu_icon.png"
+    },
+    {
+      "id": "kookaburra",
+      "name": "Kookaburra",
+      "category": "Desert & Outback",
+      "frame": 48,
+      "sheet": "Animals/Desert_and_Outback/Kookaburra/kookaburra_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Kookaburra/kookaburra_icon.png"
+    },
+    {
+      "id": "dingo",
+      "name": "Dingo",
+      "category": "Desert & Outback",
+      "frame": 48,
+      "sheet": "Animals/Desert_and_Outback/Dingo/dingo_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Dingo/dingo_icon.png"
+    },
+    {
+      "id": "echidna",
+      "name": "Echidna",
+      "category": "Desert & Outback",
+      "frame": 48,
+      "sheet": "Animals/Desert_and_Outback/Echidna/echidna_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Echidna/echidna_icon.png"
+    },
+    {
+      "id": "cockatoo",
+      "name": "Cockatoo",
+      "category": "Desert & Outback",
+      "frame": 48,
+      "sheet": "Animals/Desert_and_Outback/Cockatoo/cockatoo_sheet.png",
+      "icon": "Animals/Desert_and_Outback/Cockatoo/cockatoo_icon.png"
+    },
+    {
+      "id": "polar-bear",
+      "name": "Polar Bear",
+      "category": "Arctic & Mountain",
+      "frame": 64,
+      "sheet": "Animals/Arctic_and_Mountain/PolarBear/polar_bear_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/PolarBear/polar_bear_icon.png"
+    },
+    {
+      "id": "arctic-fox",
+      "name": "Arctic Fox",
+      "category": "Arctic & Mountain",
+      "frame": 48,
+      "sheet": "Animals/Arctic_and_Mountain/ArcticFox/arctic_fox_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/ArcticFox/arctic_fox_icon.png"
+    },
+    {
+      "id": "arctic-hare",
+      "name": "Arctic Hare",
+      "category": "Arctic & Mountain",
+      "frame": 48,
+      "sheet": "Animals/Arctic_and_Mountain/ArcticHare/arctic_hare_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/ArcticHare/arctic_hare_icon.png"
+    },
+    {
+      "id": "penguin",
+      "name": "Penguin",
+      "category": "Arctic & Mountain",
+      "frame": 48,
+      "sheet": "Animals/Arctic_and_Mountain/Penguin/penguin_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/Penguin/penguin_icon.png"
+    },
+    {
+      "id": "penguin-chick",
+      "name": "Penguin Chick",
+      "category": "Arctic & Mountain",
+      "frame": 48,
+      "sheet": "Animals/Arctic_and_Mountain/PenguinChick/penguin_chick_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/PenguinChick/penguin_chick_icon.png"
+    },
+    {
+      "id": "seal",
+      "name": "Seal",
+      "category": "Arctic & Mountain",
+      "frame": 48,
+      "sheet": "Animals/Arctic_and_Mountain/Seal/seal_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/Seal/seal_icon.png"
+    },
+    {
+      "id": "walrus",
+      "name": "Walrus",
+      "category": "Arctic & Mountain",
+      "frame": 64,
+      "sheet": "Animals/Arctic_and_Mountain/Walrus/walrus_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/Walrus/walrus_icon.png"
+    },
+    {
+      "id": "reindeer",
+      "name": "Reindeer",
+      "category": "Arctic & Mountain",
+      "frame": 64,
+      "sheet": "Animals/Arctic_and_Mountain/Reindeer/reindeer_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/Reindeer/reindeer_icon.png"
+    },
+    {
+      "id": "snowy-owl",
+      "name": "Snowy Owl",
+      "category": "Arctic & Mountain",
+      "frame": 48,
+      "sheet": "Animals/Arctic_and_Mountain/SnowyOwl/snowy_owl_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/SnowyOwl/snowy_owl_icon.png"
+    },
+    {
+      "id": "puffin",
+      "name": "Puffin",
+      "category": "Arctic & Mountain",
+      "frame": 48,
+      "sheet": "Animals/Arctic_and_Mountain/Puffin/puffin_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/Puffin/puffin_icon.png"
+    },
+    {
+      "id": "snow-leopard",
+      "name": "Snow Leopard",
+      "category": "Arctic & Mountain",
+      "frame": 64,
+      "sheet": "Animals/Arctic_and_Mountain/SnowLeopard/snow_leopard_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/SnowLeopard/snow_leopard_icon.png"
+    },
+    {
+      "id": "ermine",
+      "name": "Ermine",
+      "category": "Arctic & Mountain",
+      "frame": 48,
+      "sheet": "Animals/Arctic_and_Mountain/Ermine/ermine_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/Ermine/ermine_icon.png"
+    },
+    {
+      "id": "yak",
+      "name": "Yak",
+      "category": "Arctic & Mountain",
+      "frame": 64,
+      "sheet": "Animals/Arctic_and_Mountain/Yak/yak_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/Yak/yak_icon.png"
+    },
+    {
+      "id": "musk-ox",
+      "name": "Musk Ox",
+      "category": "Arctic & Mountain",
+      "frame": 64,
+      "sheet": "Animals/Arctic_and_Mountain/MuskOx/musk_ox_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/MuskOx/musk_ox_icon.png"
+    },
+    {
+      "id": "mountain-goat",
+      "name": "Mountain Goat",
+      "category": "Arctic & Mountain",
+      "frame": 48,
+      "sheet": "Animals/Arctic_and_Mountain/MountainGoat/mountain_goat_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/MountainGoat/mountain_goat_icon.png"
+    },
+    {
+      "id": "bighorn",
+      "name": "Bighorn",
+      "category": "Arctic & Mountain",
+      "frame": 48,
+      "sheet": "Animals/Arctic_and_Mountain/Bighorn/bighorn_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/Bighorn/bighorn_icon.png"
+    },
+    {
+      "id": "marmot",
+      "name": "Marmot",
+      "category": "Arctic & Mountain",
+      "frame": 48,
+      "sheet": "Animals/Arctic_and_Mountain/Marmot/marmot_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/Marmot/marmot_icon.png"
+    },
+    {
+      "id": "lemming",
+      "name": "Lemming",
+      "category": "Arctic & Mountain",
+      "frame": 48,
+      "sheet": "Animals/Arctic_and_Mountain/Lemming/lemming_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/Lemming/lemming_icon.png"
+    },
+    {
+      "id": "wolverine",
+      "name": "Wolverine",
+      "category": "Arctic & Mountain",
+      "frame": 48,
+      "sheet": "Animals/Arctic_and_Mountain/Wolverine/wolverine_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/Wolverine/wolverine_icon.png"
+    },
+    {
+      "id": "pika",
+      "name": "Pika",
+      "category": "Arctic & Mountain",
+      "frame": 48,
+      "sheet": "Animals/Arctic_and_Mountain/Pika/pika_sheet.png",
+      "icon": "Animals/Arctic_and_Mountain/Pika/pika_icon.png"
+    },
+    {
+      "id": "dolphin",
+      "name": "Dolphin",
+      "category": "Ocean",
+      "frame": 48,
+      "sheet": "Animals/Ocean/Dolphin/dolphin_sheet.png",
+      "icon": "Animals/Ocean/Dolphin/dolphin_icon.png"
+    },
+    {
+      "id": "blue-whale",
+      "name": "Blue Whale",
+      "category": "Ocean",
+      "frame": 64,
+      "sheet": "Animals/Ocean/BlueWhale/blue_whale_sheet.png",
+      "icon": "Animals/Ocean/BlueWhale/blue_whale_icon.png"
+    },
+    {
+      "id": "orca",
+      "name": "Orca",
+      "category": "Ocean",
+      "frame": 64,
+      "sheet": "Animals/Ocean/Orca/orca_sheet.png",
+      "icon": "Animals/Ocean/Orca/orca_icon.png"
+    },
+    {
+      "id": "narwhal",
+      "name": "Narwhal",
+      "category": "Ocean",
+      "frame": 64,
+      "sheet": "Animals/Ocean/Narwhal/narwhal_sheet.png",
+      "icon": "Animals/Ocean/Narwhal/narwhal_icon.png"
+    },
+    {
+      "id": "beluga",
+      "name": "Beluga",
+      "category": "Ocean",
+      "frame": 48,
+      "sheet": "Animals/Ocean/Beluga/beluga_sheet.png",
+      "icon": "Animals/Ocean/Beluga/beluga_icon.png"
+    },
+    {
+      "id": "shark",
+      "name": "Shark",
+      "category": "Ocean",
+      "frame": 48,
+      "sheet": "Animals/Ocean/Shark/shark_sheet.png",
+      "icon": "Animals/Ocean/Shark/shark_icon.png"
+    },
+    {
+      "id": "hammerhead",
+      "name": "Hammerhead",
+      "category": "Ocean",
+      "frame": 48,
+      "sheet": "Animals/Ocean/Hammerhead/hammerhead_sheet.png",
+      "icon": "Animals/Ocean/Hammerhead/hammerhead_icon.png"
+    },
+    {
+      "id": "clownfish",
+      "name": "Clownfish",
+      "category": "Ocean",
+      "frame": 48,
+      "sheet": "Animals/Ocean/Clownfish/clownfish_sheet.png",
+      "icon": "Animals/Ocean/Clownfish/clownfish_icon.png"
+    },
+    {
+      "id": "blue-tang",
+      "name": "Blue Tang",
+      "category": "Ocean",
+      "frame": 48,
+      "sheet": "Animals/Ocean/BlueTang/blue_tang_sheet.png",
+      "icon": "Animals/Ocean/BlueTang/blue_tang_icon.png"
+    },
+    {
+      "id": "pufferfish",
+      "name": "Pufferfish",
+      "category": "Ocean",
+      "frame": 48,
+      "sheet": "Animals/Ocean/Pufferfish/pufferfish_sheet.png",
+      "icon": "Animals/Ocean/Pufferfish/pufferfish_icon.png"
+    },
+    {
+      "id": "angelfish",
+      "name": "Angelfish",
+      "category": "Ocean",
+      "frame": 48,
+      "sheet": "Animals/Ocean/Angelfish/angelfish_sheet.png",
+      "icon": "Animals/Ocean/Angelfish/angelfish_icon.png"
+    },
+    {
+      "id": "octopus",
+      "name": "Octopus",
+      "category": "Ocean",
+      "frame": 48,
+      "sheet": "Animals/Ocean/Octopus/octopus_sheet.png",
+      "icon": "Animals/Ocean/Octopus/octopus_icon.png"
+    },
+    {
+      "id": "jellyfish",
+      "name": "Jellyfish",
+      "category": "Ocean",
+      "frame": 48,
+      "sheet": "Animals/Ocean/Jellyfish/jellyfish_sheet.png",
+      "icon": "Animals/Ocean/Jellyfish/jellyfish_icon.png"
+    },
+    {
+      "id": "crab",
+      "name": "Crab",
+      "category": "Ocean",
+      "frame": 48,
+      "sheet": "Animals/Ocean/Crab/crab_sheet.png",
+      "icon": "Animals/Ocean/Crab/crab_icon.png"
+    },
+    {
+      "id": "lobster",
+      "name": "Lobster",
+      "category": "Ocean",
+      "frame": 48,
+      "sheet": "Animals/Ocean/Lobster/lobster_sheet.png",
+      "icon": "Animals/Ocean/Lobster/lobster_icon.png"
+    },
+    {
+      "id": "starfish",
+      "name": "Starfish",
+      "category": "Ocean",
+      "frame": 48,
+      "sheet": "Animals/Ocean/Starfish/starfish_sheet.png",
+      "icon": "Animals/Ocean/Starfish/starfish_icon.png"
+    },
+    {
+      "id": "sea-turtle",
+      "name": "Sea Turtle",
+      "category": "Ocean",
+      "frame": 48,
+      "sheet": "Animals/Ocean/SeaTurtle/sea_turtle_sheet.png",
+      "icon": "Animals/Ocean/SeaTurtle/sea_turtle_icon.png"
+    },
+    {
+      "id": "seahorse",
+      "name": "Seahorse",
+      "category": "Ocean",
+      "frame": 48,
+      "sheet": "Animals/Ocean/Seahorse/seahorse_sheet.png",
+      "icon": "Animals/Ocean/Seahorse/seahorse_icon.png"
+    },
+    {
+      "id": "manta-ray",
+      "name": "Manta Ray",
+      "category": "Ocean",
+      "frame": 48,
+      "sheet": "Animals/Ocean/MantaRay/manta_ray_sheet.png",
+      "icon": "Animals/Ocean/MantaRay/manta_ray_icon.png"
+    },
+    {
+      "id": "sea-otter",
+      "name": "Sea Otter",
+      "category": "Ocean",
+      "frame": 64,
+      "sheet": "Animals/Ocean/SeaOtter/sea_otter_sheet.png",
+      "icon": "Animals/Ocean/SeaOtter/sea_otter_icon.png"
+    },
+    {
+      "id": "robin",
+      "name": "Robin",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Robin/robin_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Robin/robin_icon.png"
+    },
+    {
+      "id": "bluebird",
+      "name": "Bluebird",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Bluebird/bluebird_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Bluebird/bluebird_icon.png"
+    },
+    {
+      "id": "sparrow",
+      "name": "Sparrow",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Sparrow/sparrow_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Sparrow/sparrow_icon.png"
+    },
+    {
+      "id": "cardinal",
+      "name": "Cardinal",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Cardinal/cardinal_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Cardinal/cardinal_icon.png"
+    },
+    {
+      "id": "crow",
+      "name": "Crow",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Crow/crow_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Crow/crow_icon.png"
+    },
+    {
+      "id": "pigeon",
+      "name": "Pigeon",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Pigeon/pigeon_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Pigeon/pigeon_icon.png"
+    },
+    {
+      "id": "seagull",
+      "name": "Seagull",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Seagull/seagull_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Seagull/seagull_icon.png"
+    },
+    {
+      "id": "owl",
+      "name": "Owl",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Owl/owl_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Owl/owl_icon.png"
+    },
+    {
+      "id": "hummingbird",
+      "name": "Hummingbird",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Hummingbird/hummingbird_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Hummingbird/hummingbird_icon.png"
+    },
+    {
+      "id": "ladybug",
+      "name": "Ladybug",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Ladybug/ladybug_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Ladybug/ladybug_icon.png"
+    },
+    {
+      "id": "bee",
+      "name": "Bee",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Bee/bee_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Bee/bee_icon.png"
+    },
+    {
+      "id": "butterfly",
+      "name": "Butterfly",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Butterfly/butterfly_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Butterfly/butterfly_icon.png"
+    },
+    {
+      "id": "moth",
+      "name": "Moth",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Moth/moth_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Moth/moth_icon.png"
+    },
+    {
+      "id": "caterpillar",
+      "name": "Caterpillar",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Caterpillar/caterpillar_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Caterpillar/caterpillar_icon.png"
+    },
+    {
+      "id": "snail",
+      "name": "Snail",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Snail/snail_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Snail/snail_icon.png"
+    },
+    {
+      "id": "ant",
+      "name": "Ant",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Ant/ant_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Ant/ant_icon.png"
+    },
+    {
+      "id": "beetle",
+      "name": "Beetle",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Beetle/beetle_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Beetle/beetle_icon.png"
+    },
+    {
+      "id": "spider",
+      "name": "Spider",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Spider/spider_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Spider/spider_icon.png"
+    },
+    {
+      "id": "dragonfly",
+      "name": "Dragonfly",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Dragonfly/dragonfly_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Dragonfly/dragonfly_icon.png"
+    },
+    {
+      "id": "firefly",
+      "name": "Firefly",
+      "category": "Birds & Bugs",
+      "frame": 48,
+      "sheet": "Animals/Birds_and_Bugs/Firefly/firefly_sheet.png",
+      "icon": "Animals/Birds_and_Bugs/Firefly/firefly_icon.png"
+    }
+  ]
+}

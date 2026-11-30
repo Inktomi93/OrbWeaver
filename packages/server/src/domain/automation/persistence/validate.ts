@@ -237,8 +237,8 @@ const CHAT_KEYED_CEL_ROOTS: readonly string[] = ["chat", "vars", "choice"];
  *  `rootIdentifiers`: a substring scan would refuse the string literal `"chat"` and miss `vars` reached
  *  through a comprehension. The walk over-reports exactly one shape (a comprehension VARIABLE named `chat`),
  *  which is a fail-closed refusal rather than a hole — stated at the kit seam. */
-function assertPredicateScopeAdmissible(scope: RuleScope, predicateCel: string | null | undefined): void {
-  if (scope.chatId !== null || predicateCel === undefined || predicateCel === null || predicateCel === "") {
+function assertPredicateScopeAdmissible(global: boolean, predicateCel: string | null | undefined): void {
+  if (!global || predicateCel === undefined || predicateCel === null || predicateCel === "") {
     return;
   }
   const program = parseCel(predicateCel);
@@ -252,6 +252,23 @@ function assertPredicateScopeAdmissible(scope: RuleScope, predicateCel: string |
       `a global rule's condition cannot read '${named}' — that is one room's state, and this rule has no room. Global conditions read event, global and now.`,
     );
   }
+}
+
+function assertPredicateParses(predicateCel: string | null | undefined): void {
+  if (predicateCel !== undefined && predicateCel !== null && predicateCel !== "") {
+    const program = parseCel(predicateCel);
+    if (isCelParseError(program)) {
+      throw new RuleValidationError("bad_cel", `predicate does not parse: ${program.message}`);
+    }
+  }
+}
+
+/** The predicate rows of {@link validateRuleInput} alone, in its order: a rule with this condition and scope is
+ *  refused at mint with the error this throws; `global` is a rule with no chat.
+ *  @throws a {@link RuleValidationError} for a condition that does not parse or reads a root its scope lacks. */
+export function assertPredicateAdmissible(global: boolean, predicateCel: string): void {
+  assertPredicateParses(predicateCel);
+  assertPredicateScopeAdmissible(global, predicateCel);
 }
 
 /** S5's admission rows for a `run_analysis` arm, all three refusing at MINT so no stored rule can only
@@ -323,12 +340,7 @@ export async function validateRuleInput(deps: ValidateDeps, scope: RuleScope, in
   if (input.cooldownSeconds < 0) {
     throw new RuleValidationError("cooldown_negative", "cooldownSeconds must be ≥ 0");
   }
-  if (input.predicateCel !== undefined && input.predicateCel !== null && input.predicateCel !== "") {
-    const program = parseCel(input.predicateCel);
-    if (isCelParseError(program)) {
-      throw new RuleValidationError("bad_cel", `predicate does not parse: ${program.message}`);
-    }
-  }
+  assertPredicateParses(input.predicateCel);
   const actions = validateActions(input);
   assertTransformDraftShape(input.trigger, actions);
   assertToolsDrivable(deps, input.authorUserId, actions);
@@ -337,7 +349,7 @@ export async function validateRuleInput(deps: ValidateDeps, scope: RuleScope, in
   // the arm matrix, so the game fence below never has to answer "an active game in WHICH chat?").
   assertGlobalTriggerAdmissible(scope, input.trigger);
   assertArmsScopeAdmissible(scope, actions);
-  assertPredicateScopeAdmissible(scope, input.predicateCel);
+  assertPredicateScopeAdmissible(scope.chatId === null, input.predicateCel);
   await assertBooksWritable(deps, scope, actions);
   await assertAnalysisAdmissible(deps.db, scope.chatId, actions);
   return { actions };

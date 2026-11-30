@@ -1,6 +1,6 @@
 import type { Dirent } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import process from "node:process";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
@@ -204,19 +204,82 @@ function emitScript(sourceText: string, sourcePath: string, runtime: PluginAutho
   return result.outputText;
 }
 
+// Where the compiler and the project reads find a plugin's files: the disk, or a file set held in memory.
+interface FileSource {
+  readonly readBytes: (path: string) => Promise<Uint8Array | undefined>;
+  /** Point the compiler host's reads at this source. The disk source leaves the host as TypeScript built it. */
+  readonly bindCompilerHost: (host: ts.CompilerHost, options: ts.CompilerOptions) => void;
+}
+
+const DISK_SOURCE: FileSource = { readBytes: readOptionalBytes, bindCompilerHost: () => undefined };
+
+function isWithin(path: string, directory: string): boolean {
+  const offset = relative(directory, path);
+  return offset !== "" && !offset.startsWith("..") && !isAbsolute(offset);
+}
+
+// The in-memory source keys every file by its resolved host path, so a TypeScript path with forward slashes and a
+// Windows drive finds the same entry. Only the TypeScript lib directory is read from disk; every other path is missing.
+function memorySource(files: ReadonlyMap<string, Uint8Array>): FileSource {
+  const byPath = new Map([...files].map(([path, bytes]) => [resolve(path), bytes]));
+  const directories = new Set([...byPath.keys()].flatMap((path) => ancestors(path)));
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  return {
+    readBytes: (path): Promise<Uint8Array | undefined> => Promise.resolve(byPath.get(resolve(path))),
+    bindCompilerHost: (host, options): void => {
+      const libDirectory = resolve(dirname(ts.getDefaultLibFilePath(options)));
+      const { readFile: readDisk, fileExists: existsOnDisk } = host;
+      host.readFile = (path): string | undefined => {
+        const absolute = resolve(path);
+        if (isWithin(absolute, libDirectory)) {
+          return readDisk(path);
+        }
+        const bytes = byPath.get(absolute);
+        return bytes === undefined ? undefined : decoder.decode(bytes);
+      };
+      host.fileExists = (path): boolean => {
+        const absolute = resolve(path);
+        return isWithin(absolute, libDirectory) ? existsOnDisk(path) : byPath.has(absolute);
+      };
+      host.directoryExists = (path): boolean => {
+        const absolute = resolve(path);
+        return absolute === libDirectory || isWithin(absolute, libDirectory) || directories.has(absolute);
+      };
+      host.getDirectories = (): string[] => [];
+      host.realpath = (path): string => path;
+    },
+  };
+}
+
+function ancestors(path: string): readonly string[] {
+  const found: string[] = [];
+  for (let current = dirname(path); current !== dirname(current); current = dirname(current)) {
+    found.push(current);
+  }
+  return found;
+}
+
+interface CompileSourceOptions {
+  readonly files: FileSource;
+  readonly observer?: PluginAuthorCompilerObserver | undefined;
+  readonly declaredCapabilities?: ReadonlySet<string> | undefined;
+}
+
 async function compileSource(
   sdkDirectory: string,
   sourcePath: string,
   runtime: PluginAuthorRuntime,
-  {
-    observer,
-    declaredCapabilities,
-  }: { readonly observer?: PluginAuthorCompilerObserver | undefined; readonly declaredCapabilities?: ReadonlySet<string> | undefined } = {},
+  { files, observer, declaredCapabilities }: CompileSourceOptions,
 ): Promise<{ text: string; diagnostics: readonly PluginAuthorDiagnostic[] }> {
   const absolute = resolve(sourcePath);
-  const text = await readFile(absolute, "utf8");
+  const bytes = await files.readBytes(absolute);
+  if (bytes === undefined) {
+    return { text: "", diagnostics: [{ file: absolute, line: 1, column: 1, message: "TypeScript did not load the authored source" }] };
+  }
+  const text = new TextDecoder().decode(bytes);
   const options = compilerOptions(runtime);
   const host = ts.createCompilerHost(options);
+  files.bindCompilerHost(host, options);
   if (observer !== undefined) {
     const { readFile: readCompilerFile, fileExists: compilerFileExists, directoryExists } = host;
     host.readFile = (path): string | undefined => {
@@ -260,32 +323,17 @@ function outputFor(sourcePath: string, outputDirectory: string): string {
   return join(outputDirectory, `${basename(sourcePath, ".ts")}.js`);
 }
 
-async function fileExists(path: string): Promise<boolean> {
-  try {
-    await readFile(path);
-    return true;
-  } catch (error) {
-    if (isMissingFile(error)) {
-      return false;
-    }
-    throw error;
-  }
+async function fileExists(files: FileSource, path: string): Promise<boolean> {
+  return (await files.readBytes(path)) !== undefined;
 }
 
 function isMissingFile(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
-async function readOptionalText(path: string): Promise<string | undefined> {
-  let text: string | undefined;
-  try {
-    text = await readFile(path, "utf8");
-  } catch (error) {
-    if (!isMissingFile(error)) {
-      throw error;
-    }
-  }
-  return text;
+async function readOptionalText(files: FileSource, path: string): Promise<string | undefined> {
+  const bytes = await files.readBytes(path);
+  return bytes === undefined ? undefined : new TextDecoder().decode(bytes);
 }
 
 async function readOptionalBytes(path: string): Promise<Uint8Array | undefined> {
@@ -309,13 +357,18 @@ interface FrameCompilation {
   readonly diagnostics: readonly PluginAuthorDiagnostic[];
 }
 
-async function compileFrame(sdkDirectory: string, sourceDirectory: string, observer?: PluginAuthorCompilerObserver): Promise<FrameCompilation> {
+async function compileFrame(
+  files: FileSource,
+  sdkDirectory: string,
+  sourceDirectory: string,
+  observer?: PluginAuthorCompilerObserver,
+): Promise<FrameCompilation> {
   const sourcePath = join(sourceDirectory, sourceEntry("frame"));
-  const sourceText = await readOptionalText(sourcePath);
+  const sourceText = await readOptionalText(files, sourcePath);
   if (sourceText === undefined) {
     return { sourceText: undefined, emittedText: undefined, diagnostics: [] };
   }
-  const compiled = await compileSource(sdkDirectory, sourcePath, "frame", { observer });
+  const compiled = await compileSource(sdkDirectory, sourcePath, "frame", { files, observer });
   return {
     sourceText,
     emittedText: compiled.diagnostics.length === 0 ? compiled.text.trimEnd() : undefined,
@@ -341,6 +394,7 @@ function embedFrame(sourcePath: string, sourceText: string, emittedFrame: string
 }
 
 interface RuntimeCompilation {
+  readonly files: FileSource;
   readonly sdkDirectory: string;
   readonly sourceDirectory: string;
   readonly outputDirectory: string;
@@ -351,6 +405,7 @@ interface RuntimeCompilation {
 }
 
 async function compileRuntime({
+  files,
   sdkDirectory,
   sourceDirectory,
   outputDirectory,
@@ -360,13 +415,13 @@ async function compileRuntime({
   declaredCapabilities,
 }: RuntimeCompilation): Promise<{ readonly artifact?: PluginAuthorArtifact; readonly diagnostics: readonly PluginAuthorDiagnostic[] }> {
   const sourcePath = join(sourceDirectory, sourceEntry(runtime));
-  const sourceText = await readOptionalText(sourcePath);
+  const sourceText = await readOptionalText(files, sourcePath);
   if (sourceText === undefined) {
     return {
       diagnostics: runtime === "main" ? [{ file: sourcePath, line: 1, column: 1, message: `${sourceEntry("main")} is required` }] : [],
     };
   }
-  const compiled = await compileSource(sdkDirectory, sourcePath, runtime, { observer, declaredCapabilities });
+  const compiled = await compileSource(sdkDirectory, sourcePath, runtime, { files, observer, declaredCapabilities });
   if (compiled.diagnostics.length > 0) {
     return { diagnostics: compiled.diagnostics };
   }
@@ -386,11 +441,11 @@ async function compileRuntime({
   };
 }
 
-async function legacyOutputDiagnostics(sourceDirectory: string): Promise<readonly PluginAuthorDiagnostic[]> {
+async function legacyOutputDiagnostics(files: FileSource, sourceDirectory: string): Promise<readonly PluginAuthorDiagnostic[]> {
   const mainPath = join(sourceDirectory, "main.js");
   const framePath = join(sourceDirectory, "frame.js");
   const diagnostics: PluginAuthorDiagnostic[] = [];
-  if (await fileExists(mainPath)) {
+  if (await fileExists(files, mainPath)) {
     diagnostics.push({
       file: mainPath,
       line: 1,
@@ -398,7 +453,7 @@ async function legacyOutputDiagnostics(sourceDirectory: string): Promise<readonl
       message: "main.js is generated output; keep it in the configured output directory, not beside source",
     });
   }
-  if (await fileExists(framePath)) {
+  if (await fileExists(files, framePath)) {
     diagnostics.push({
       file: framePath,
       line: 1,
@@ -409,8 +464,8 @@ async function legacyOutputDiagnostics(sourceDirectory: string): Promise<readonl
   return diagnostics;
 }
 
-async function obsoleteUiOutput(sourceDirectory: string, outputDirectory: string): Promise<readonly string[]> {
-  if ((await fileExists(join(sourceDirectory, sourceEntry("ui")))) || !(await fileExists(join(outputDirectory, "ui.js")))) {
+async function obsoleteUiOutput(files: FileSource, sourceDirectory: string, outputDirectory: string): Promise<readonly string[]> {
+  if ((await fileExists(files, join(sourceDirectory, sourceEntry("ui")))) || !(await fileExists(files, join(outputDirectory, "ui.js")))) {
     return [];
   }
   return [join(outputDirectory, "ui.js")];
@@ -431,18 +486,20 @@ function uiEntryDiagnostics(manifestPath: string, manifest: PluginManifest, auth
 
 async function compileWithManifest(
   project: PluginAuthorProject,
+  files: FileSource,
 ): Promise<{ readonly result: PluginAuthorResult; readonly manifestBytes: Uint8Array | undefined }> {
   const { pluginDirectory, sdkDirectory } = project;
   const sourceDirectory = project.sourceDirectory ?? pluginDirectory;
   const outputDirectory = project.outputDirectory ?? join(pluginDirectory, ".orb-plugin", "build");
   const manifestPath = join(pluginDirectory, PLUGIN_MANIFEST_ENTRY);
-  const manifestBytes = await readOptionalBytes(manifestPath);
+  const manifestBytes = await files.readBytes(manifestPath);
   const checkedManifest = manifestBytes === undefined ? undefined : checkManifest(manifestPath, manifestBytes);
   const manifest = checkedManifest?.manifest;
-  const frame = await compileFrame(sdkDirectory, sourceDirectory, project.compilerObserver);
+  const frame = await compileFrame(files, sdkDirectory, sourceDirectory, project.compilerObserver);
   const runtimeResults = await Promise.all(
     (["main", "ui"] as const).map((runtime) =>
       compileRuntime({
+        files,
         sdkDirectory,
         sourceDirectory,
         outputDirectory,
@@ -453,23 +510,23 @@ async function compileWithManifest(
       }),
     ),
   );
-  const missingUiSource = !(await fileExists(join(sourceDirectory, sourceEntry("ui"))));
+  const missingUiSource = !(await fileExists(files, join(sourceDirectory, sourceEntry("ui"))));
   const diagnostics = [
     ...(checkedManifest?.diagnostics ?? []),
     ...(manifest === undefined ? [] : uiEntryDiagnostics(manifestPath, manifest, !missingUiSource)),
-    ...(await legacyOutputDiagnostics(sourceDirectory)),
+    ...(await legacyOutputDiagnostics(files, sourceDirectory)),
     ...frame.diagnostics,
     ...runtimeResults.flatMap((result) => result.diagnostics),
   ];
   const sourceUiOutput = join(sourceDirectory, "ui.js");
-  if (missingUiSource && (await fileExists(sourceUiOutput))) {
+  if (missingUiSource && (await fileExists(files, sourceUiOutput))) {
     diagnostics.push({ file: sourceUiOutput, line: 1, column: 1, message: `ui.js exists without authored ${sourceEntry("ui")}` });
   }
   return {
     result: {
       artifacts: diagnostics.length === 0 ? runtimeResults.flatMap((result) => (result.artifact === undefined ? [] : [result.artifact])) : [],
       diagnostics,
-      obsoleteOutputPaths: await obsoleteUiOutput(sourceDirectory, outputDirectory),
+      obsoleteOutputPaths: await obsoleteUiOutput(files, sourceDirectory, outputDirectory),
     },
     manifestBytes,
   };
@@ -478,7 +535,16 @@ async function compileWithManifest(
 /** Compile each authored runtime. A `manifest.json` beside the plugin is validated and cross-checked against
  *  the scripts; a project with none compiles on its own. */
 export async function compilePluginDirectory(project: PluginAuthorProject): Promise<PluginAuthorResult> {
-  return (await compileWithManifest(project)).result;
+  return (await compileWithManifest(project, DISK_SOURCE)).result;
+}
+
+/**
+ * Compile a plugin held in memory, as {@link compilePluginDirectory} compiles one on disk.
+ * @param files - every file the project can read, the SDK declarations included, keyed by absolute host path. The
+ * compiler also reads the TypeScript lib directory from disk; every other path reads as missing.
+ */
+export async function compilePluginFiles(project: PluginAuthorProject, files: ReadonlyMap<string, Uint8Array>): Promise<PluginAuthorResult> {
+  return (await compileWithManifest(project, memorySource(files))).result;
 }
 
 export function formatPluginAuthorDiagnostics(repoRoot: string, diagnostics: readonly PluginAuthorDiagnostic[]): string {
@@ -554,7 +620,7 @@ async function optionalAssetEntries(pluginDirectory: string): Promise<ReadonlyAr
  * install-funnel validation over these bytes; this function owns artifact construction for first- and
  * third-party authors so templates never copy a private packer. */
 export async function packPluginDirectory(project: PluginAuthorProject): Promise<PluginAuthorBundleResult> {
-  const { result, manifestBytes } = await compileWithManifest(project);
+  const { result, manifestBytes } = await compileWithManifest(project, DISK_SOURCE);
   if (manifestBytes === undefined) {
     const file = join(project.pluginDirectory, PLUGIN_MANIFEST_ENTRY);
     return { ...result, diagnostics: [...result.diagnostics, { file, line: 1, column: 1, message: `${PLUGIN_MANIFEST_ENTRY} is required` }], bundle: null };

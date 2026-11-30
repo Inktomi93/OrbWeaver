@@ -19,17 +19,18 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import { BUILT_IN_EMBED_DIMS } from "@orb/contracts/inference";
-import { chatParticipants, chats, createDb, preCloseHousekeeping } from "@orb/db";
+import { buddyDatabaseUrl, chatParticipants, chats, createBuddyDb, createDb, preCloseHousekeeping } from "@orb/db";
 import { bootDatabaseHandle } from "@orb/db/wiring-boot";
-import { databaseHandle } from "@orb/db/wiring-driver";
+import { buddyDatabaseHandle, databaseHandle } from "@orb/db/wiring-driver";
 import type { CharacterHandle, CharacterId, ChatId, UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createSessionsRolePolicy, createSessionsService } from "@orb/server/domain/sessions";
-import { createHostPrincipalResolver } from "@orb/server/entry/auth";
+import { createHostPrincipalResolver, subjectIssuerOf } from "@orb/server/entry/auth";
 import {
   createLocalLightUserSeed,
   migrateDataLayout,
   runBootMigrations,
+  runBuddyBootMigrations,
   seedDefaultPreset,
   seedOwner,
   seedThemes,
@@ -102,6 +103,9 @@ export async function runChatSeed(argv: readonly string[]): Promise<ExitCode> {
   await migrateDataLayout({ layout: env.DATA_LAYOUT, env, logger: seams.logger });
   const db = await createDb(env.DATABASE_URL);
   await runBootMigrations({ db, logger: seams.logger, databaseUrl: env.DATABASE_URL, backupDir: env.DATA_LAYOUT.backups });
+  const buddyUrl = buddyDatabaseUrl(env.DATABASE_URL);
+  const buddyDb = await createBuddyDb(buddyUrl);
+  await runBuddyBootMigrations({ db: buddyDb, logger: seams.logger, databaseUrl: buddyUrl, backupDir: env.DATA_LAYOUT.backups });
 
   const sessionSecret = env.SESSION_SECRET ?? CHAT_SEED_SESSION_SECRET;
   const rolePolicy = createSessionsRolePolicy(env);
@@ -116,6 +120,7 @@ export async function runChatSeed(argv: readonly string[]): Promise<ExitCode> {
   const bootSessions = createSessionsService({
     audit: audit.log,
     rolePolicy,
+    subjectIssuer: subjectIssuerOf(env.AUTH_MODE, env),
     db: wiringDb,
     now,
     sessionSecret,
@@ -142,6 +147,7 @@ export async function runChatSeed(argv: readonly string[]): Promise<ExitCode> {
     audit,
     rolePolicy,
     db: wiringDb,
+    buddyDb: buddyDatabaseHandle(buddyDb),
     now,
     ownerId,
     secretBoxKey: null,
@@ -191,5 +197,6 @@ export async function runChatSeed(argv: readonly string[]): Promise<ExitCode> {
   );
 
   await preCloseHousekeeping(db);
+  await preCloseHousekeeping(buddyDb);
   return EXIT.clean;
 }

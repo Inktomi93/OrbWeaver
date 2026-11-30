@@ -55,6 +55,7 @@ function sectionEntry(def: SectionDefinition, index: number): ChromeEntry {
     order: index,
     mobile: def.rail.mobile,
     behavior: { kind: "section", sectionId: def.id, icon: def.rail.icon },
+    ...(def.rail.useStatus === undefined ? {} : { useStatus: def.rail.useStatus }),
   };
 }
 
