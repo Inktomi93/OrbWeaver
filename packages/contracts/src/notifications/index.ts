@@ -206,12 +206,14 @@ export const notificationEventSchema = z.discriminatedUnion("type", [
   // build ran in is the deep link, and what the build did is read there through the owner-only buddy doors, so a
   // deleted session leaves a row that opens onto NOT_FOUND and carries none of its contents. A build that leaves
   // an installable change raises `buddy-proposal-waiting` and nothing else; any other clean end is `landed`. A build
-  // that ends on the buddy's structured ask raises `buddy-needs-input`; the question stays in the session.
+  // that ends on the buddy's structured ask raises `buddy-needs-input`; the question stays in the session. A build
+  // the model provider failed raises `buddy-model-unreachable`, never `buddy-build-failed`.
   z.object({ type: z.literal("buddy-proposal-waiting"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-build-landed"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-build-failed"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-cap-reached"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-needs-input"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
+  z.object({ type: z.literal("buddy-model-unreachable"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
 ]);
 
 export type NotificationEvent = z.infer<typeof notificationEventSchema>;
@@ -244,6 +246,7 @@ export const NOTIFICATION_TYPES = [
   "buddy-build-failed",
   "buddy-cap-reached",
   "buddy-needs-input",
+  "buddy-model-unreachable",
 ] as const satisfies readonly NotificationType[];
 
 // ── how a kind reaches its recipient ──────────────────────────────────────────────────────
