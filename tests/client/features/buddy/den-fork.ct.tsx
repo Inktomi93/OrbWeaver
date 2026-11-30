@@ -12,6 +12,7 @@ import { spawn } from "node:child_process";
 import { MODEL_ROLES_DOOR } from "@orb/client/lib";
 import { blobUrl } from "@orb/contracts/assets";
 import { BUDDY_OWN_PET_PACK, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
+import type { AgentAction } from "@orb/contracts/identity";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import type { AssetId, UserConnectionId } from "@orb/kit/ids";
@@ -169,12 +170,15 @@ interface Buddy {
   readonly principal: Awaited<ReturnType<Harness["principalFor"]>>;
 }
 
+// The grant a run needs to keep the /work changes the cases make in a session.
+const RUN_WRITE = "workspace-write" as const satisfies AgentAction;
+
 /** One user of the root, hatched or not. */
 async function user(root: Harness, hatched: boolean): Promise<Buddy> {
   const account = await root.actor();
   const caller = await root.internalCallerFor(account.id);
   if (hatched) {
-    await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+    await caller.buddy.hatch({ grants: [RUN_WRITE], connectionId: await buddyModel(caller) });
   }
   return { caller, principal: await root.principalFor(account.id) };
 }
