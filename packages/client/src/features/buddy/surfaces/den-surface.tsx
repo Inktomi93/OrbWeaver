@@ -68,13 +68,14 @@ function LiveBuild({
   return children(useBuddyBuildStream(build.id, build.params.sessionId));
 }
 
-// The Den's body beside the familiar's perch: side by side on a wide pane, and on a phone one column with the perch on top.
+// The Den's body beside the familiar's perch: side by side on a wide pane, and on a phone one column with the body first,
+// since the console is the Den's work and the perch only its company.
 function DenColumns({ perch, children }: { readonly perch: ReactElement; readonly children: ReactElement }): ReactElement {
   if (useMobileViewport()) {
     return (
       <Stack gap="section">
-        {perch}
         {children}
+        {perch}
       </Stack>
     );
   }
@@ -168,12 +169,10 @@ function SessionView({
     >
       <Stack gap="block">
         {phone ? (
-          // A phone gives the view tabs their own line, where the list scrolls rather than widening the pane.
+          // A phone leads with the session and the view tabs, the tabs on their own line where the list scrolls rather
+          // than widening the pane; the session's actions wait below the perch.
           <Stack gap="block" minWidth="shrinks">
-            <Row align="center" gap="row" wrap={true}>
-              {sessionPicker}
-              {sessionActions}
-            </Row>
+            {sessionPicker}
             {viewTabs}
           </Stack>
         ) : (
@@ -226,6 +225,7 @@ function SessionView({
             </TabsPanel>
           </Stack>
         </DenColumns>
+        {phone ? sessionActions : null}
         {/* A phone pins the console's prompt here, at the foot of the whole Den, so it stays on screen while the Den scrolls. */}
         {phone ? <Stack placed="pinnedEnd" ground="background" paddingBlock="tight" ref={setPromptDock} data-slot="den-prompt-dock" /> : null}
       </Stack>
@@ -268,6 +268,7 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
   const selectedId: BuddyBranchId | null = useBuddySessionId();
   const start = useStartBuddySession({ trpc, invalidation });
   const sessions = newestFirst(listed);
+  const phone = useMobileViewport();
   const startSession = (): void => {
     // useStartBuddySession carries its errorToast.
     start
@@ -284,22 +285,35 @@ function HatchedDen({ approval }: { readonly approval: DenApprovalSlot }): React
   const session = sessions.find((entry) => entry.id === selectedId) ?? sessions[0];
   if (session === undefined) {
     // The chat area and the buddy's own settings, memories and removal do not wait for a session.
-    return (
-      <DenColumns perch={<DenPerch session={null} greeting={greeting} />}>
+    const perch = <DenPerch session={null} greeting={greeting} />;
+    const offer = (
+      <EmptyState
+        title={DEN_NO_SESSION_TITLE}
+        titleAs="h2"
+        description={DEN_NO_SESSION_DESCRIPTION}
+        action={
+          <Row align="center" gap="row" justify="center" wrap={true}>
+            <Button loading={start.isPending} onClick={startSession}>
+              {DEN_NEW_SESSION_ACTION}
+            </Button>
+            <DenFork />
+          </Row>
+        }
+      />
+    );
+    // A phone keeps the familiar right under the offer to start, where a fresh hatch lands, with the chat and the
+    // settings after it.
+    return phone ? (
+      <Stack gap="section" minWidth="shrinks">
+        {offer}
+        {perch}
+        <DenChat />
+        <DenSettings />
+      </Stack>
+    ) : (
+      <DenColumns perch={perch}>
         <Stack gap="section" minWidth="shrinks">
-          <EmptyState
-            title={DEN_NO_SESSION_TITLE}
-            titleAs="h2"
-            description={DEN_NO_SESSION_DESCRIPTION}
-            action={
-              <Row align="center" gap="row" justify="center" wrap={true}>
-                <Button loading={start.isPending} onClick={startSession}>
-                  {DEN_NEW_SESSION_ACTION}
-                </Button>
-                <DenFork />
-              </Row>
-            }
-          />
+          {offer}
           <DenChat />
           <DenSettings />
         </Stack>
