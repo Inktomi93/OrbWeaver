@@ -1,6 +1,6 @@
 import { openBuddySession, setActiveSection, useConfigTarget } from "@orb/client/state";
 import type { BuddyBranchId } from "@orb/kit/ids";
-import { CtClientProviders } from "@orb/testkit/browser";
+import { CtClientProviders, installInvalidationProbe } from "@orb/testkit/browser";
 import type { ThemeScopeProps } from "@orb/ui/theme-scope";
 import { ThemeScope } from "@orb/ui/theme-scope";
 import type { ReactElement } from "react";
@@ -29,8 +29,17 @@ function ConfigTargetReadout(): ReactElement {
 
 /** The production app root on the Den, on the shell's own panes: its list, its terminal and the familiar's pane. The
  *  viewport is the test's (`denViewport`); a deep link opens the Den the way a build notice's Open does, and `tokens`
- *  wraps it in a user's custom theme. */
-export function DenStory({ deepLink, tokens }: { readonly deepLink?: BuddyBranchId; readonly tokens?: ThemeScopeProps["tokens"] }): ReactElement {
+ *  wraps it in a user's custom theme. `probeInvalidations` installs the CT's invalidation probe on the runtime's query
+ *  client before the app mounts (4453), so a spec can count what one bus event invalidates. */
+export function DenStory({
+  deepLink,
+  tokens,
+  probeInvalidations = false,
+}: {
+  readonly deepLink?: BuddyBranchId;
+  readonly tokens?: ThemeScopeProps["tokens"];
+  readonly probeInvalidations?: boolean;
+}): ReactElement {
   const app = (
     <>
       <ConfigTargetReadout />
@@ -38,7 +47,11 @@ export function DenStory({ deepLink, tokens }: { readonly deepLink?: BuddyBranch
       <AppRoot />
     </>
   );
-  return <CtClientProviders>{tokens === undefined ? app : <ThemeScope tokens={tokens}>{app}</ThemeScope>}</CtClientProviders>;
+  return (
+    <CtClientProviders {...(probeInvalidations ? { configureQueryClient: installInvalidationProbe } : {})}>
+      {tokens === undefined ? app : <ThemeScope tokens={tokens}>{app}</ThemeScope>}
+    </CtClientProviders>
+  );
 }
 
 /** The production app root, where the hatch prompt mounts and the rail wears the Den's state. */

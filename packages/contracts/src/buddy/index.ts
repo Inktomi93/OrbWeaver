@@ -501,6 +501,11 @@ export const BUDDY_PERSONALITY_MAX = 300;
 /** The buddy's structured ask (D363): the call ends its turn, and the host and the Den read the ask from the call's
  *  arguments, never from prose. */
 export const BUDDY_ASK_TOOL = "ask_user";
+/** The tools the buddy is offered, in offer order (D363): the workspace tools and the structured ask. A client that
+ *  reads a stored tool entry names its categories from this tuple, so a new tool must be placed here and in every
+ *  `Record` keyed by it. */
+export const BUDDY_TOOL_NAMES = ["bash", "write", "edit", BUDDY_ASK_TOOL] as const;
+export type BuddyToolName = (typeof BUDDY_TOOL_NAMES)[number];
 /** The chat tool that drafts an instance settings change. Only an admin's buddy is offered it. */
 export const BUDDY_INSTANCE_SETTINGS_TOOL = "draft_instance_settings";
 /** The chat tool that points the user at a place in Settings. Its answer is a link the Den draws as a card that opens it. */
