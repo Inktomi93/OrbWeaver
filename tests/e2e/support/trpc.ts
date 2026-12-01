@@ -20,7 +20,7 @@ import type {
 } from "@orb/testkit/browser/spec";
 import type { TrpcRequestFilter } from "@orb/testkit/node/helpers";
 import { isTrpcRequestFor, matchesTrpcRequestInput } from "@orb/testkit/node/helpers";
-import { LOCAL_ENGINE_BASE_URL, LOCAL_ENGINE_PROVIDER, resolveLocalEngineModel } from "@orb/tooling/floor/http/local-engine";
+import { LOCAL_ENGINE_BASE_URL, LOCAL_ENGINE_PROVIDER, resolveLocalEngineModel, TOOLS_DECLARED_CAPABILITY } from "@orb/tooling/floor/http/local-engine";
 import type { Page, Route } from "@playwright/test";
 import { localBackendUnavailableReason } from "./backend-probe.ts";
 import { DEV_TARGET_ALLOWED, E2E_DEBUG_TOKEN, E2E_LOCAL_ENGINE_FALLBACK_MODEL, E2E_LOCAL_ENGINE_LABEL, SINGLE_USER } from "./modes.ts";
@@ -289,10 +289,6 @@ export async function pinChatToLocalEngine(): Promise<{ readonly connectionId: U
   return prior;
 }
 
-/** A connection that says it makes tool calls the way a user would: a declared capability. The recorded upstream calls
- *  tools, and so does the buddy's model, which its hatch refuses without. The window is deliberately not declared: the
- *  local engine is a Custom connection, and the pass-through detection reads the window from the model's own server. */
-export const TOOLS_DECLARED_CAPABILITY = { generation: { tools: { parallel: true } } } as const satisfies NewConnection["declared"];
 const TAPE_CONNECTION_LABEL = "e2e provider tape";
 /** The provider a tape connection is authored under; wire captures are filed under the same id. */
 export const TAPE_PROVIDER_ID = "custom-openai";

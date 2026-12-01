@@ -20,7 +20,7 @@ The owner allows every repo provider key for live checks.
 
 ## Done when
 
-The flag accepts GEMINI_PROBE_KEY, OPENAI_PROBE_KEY and DEEPSEEK_PROBE_KEY, each with a named default model, with the leak test covering them.
+The flag accepts `GEMINI_PROBE_KEY` as a fixed choice at the model `gemini-3-pro-image`. The `<providerId>:<model>` grammar supersedes the named-default note for `openai` and `deepseek`: the operator names the model on the flag. The leak test covers the fixed choices and the `<providerId>:<model>` form.
 
 ## Evidence
 
