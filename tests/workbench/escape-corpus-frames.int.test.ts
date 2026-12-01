@@ -11,7 +11,7 @@
 // crash code, never its reason text.
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { AgentAction, AgentVerdict } from "@orb/contracts/identity";
-import type { UserId } from "@orb/kit/ids";
+import type { BuddyBuildLogId, UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -67,7 +67,7 @@ function recordingHost(reached: Reached): Host {
     reach: () => Promise.resolve(new Set()),
     runGuestScript: ran("guest"),
     git: { commit: ran("commit"), log: ran("log"), branch: ran("branch"), checkout: ran("checkout") },
-    output: { previous: () => Promise.resolve(undefined), record: () => Promise.resolve("log"), read: ran("output") },
+    output: { previous: () => Promise.resolve(undefined), record: () => Promise.resolve(castId<BuddyBuildLogId>("log")), read: ran("output") },
     plugin: { trial: ran("trial"), log: ran("plugin-log") },
     mounts: { sdk: new Map(), skills: new Map(), examples: new Map() },
     logFault: () => undefined,

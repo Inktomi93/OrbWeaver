@@ -8,7 +8,7 @@
 // each end that child's run with a named stop, and the host keeps serving the next run.
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { AgentVerdict } from "@orb/contracts/identity";
-import type { UserId } from "@orb/kit/ids";
+import type { BuddyBuildLogId, UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -61,7 +61,7 @@ function hostileHost(granted: string[]): Host {
     runGuestScript: () => Promise.reject(new Error("this case runs no guest script")),
     git: { commit: noHistory, log: noHistory, branch: noHistory, checkout: noHistory },
     // The session's output log is the server's; an honest run records its output and reads no earlier one.
-    output: { previous: () => Promise.resolve(undefined), record: () => Promise.resolve("log"), read: noHistory },
+    output: { previous: () => Promise.resolve(undefined), record: () => Promise.resolve(castId<BuddyBuildLogId>("log")), read: noHistory },
     plugin: { trial: noHistory, log: noHistory },
     mounts: { sdk: new Map(), skills: new Map(), examples: new Map() },
     // A hostile child's refused frames are no host fault; nothing here reaches one.

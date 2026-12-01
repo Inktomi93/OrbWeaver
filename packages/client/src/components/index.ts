@@ -106,3 +106,6 @@ export { admitUserMacroValues, canonicalUserMacroValues, macroRowIdsMatch, newMa
 export { roleChipAddsToHandle, USER_ROLE_STATUS } from "./user-role-status.ts";
 export { RerankModelDoor, UtilityModelDoor } from "./utility-model-door.tsx";
 export { ViewerDialog } from "./viewer-dialog.tsx";
+export type { WireView } from "./wire-view.tsx";
+export { WireSlabSection, WireViewer } from "./wire-view.tsx";
+export { wireViewOfCapture } from "./wire-view-capture.ts";

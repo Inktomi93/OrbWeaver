@@ -22,7 +22,7 @@
 import type { Principal } from "@orb/contracts/identity";
 import type { BuddyStepRef } from "@orb/contracts/inference";
 import { DomainNotFoundError, notFoundIdRef } from "@orb/kit/errors";
-import type { BuddyBranchId, UserId } from "@orb/kit/ids";
+import type { BuddyBranchId, BuddyBuildLogId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { CommandOutput } from "@orb/kit/output-compression";
 import type { HostCommand, WorkbenchAnswer, WorkbenchOutputLog, WorkbenchPlugin, WorkbenchRefusal, WorkbenchRunResult } from "@orb/workbench";
@@ -51,7 +51,7 @@ function sessionOutputLog(ctx: BuddyContext, owner: WorkspaceOwner, branchId: Bu
   const scope = { ownerUserId: owner.ownerUserId, branchId };
   return {
     previous: (script) => selectLatestBuildLog(ctx.buddyDb, scope, script),
-    record: async (script, output): Promise<string> => {
+    record: async (script, output): Promise<BuddyBuildLogId> => {
       const id = ctx.idSource.typeId(ID_PREFIX.buddyBuildLog);
       await insertBuildLog(ctx.buddyDb, owner, { id, branchId, command: script, output, at: ctx.now() });
       return id;
@@ -140,11 +140,9 @@ export async function runSessionScript(
   }
   // One command per script the model ran: its exit code and the log id `logs <id>` reads its full output by. Written on
   // both finished arms, so a run whose closing write a cap refused records the refusal exit it actually ended on.
-  // The workbench's log port speaks plain strings; the id it hands back is the one this session's recorder minted, and
-  // this is the boundary where it re-enters typed as the build-log id the trace record carries.
   const finished = (answer: Extract<WorkbenchRunResult, { readonly kind: "finished" }>): typeof answer => {
     if (step !== undefined) {
-      ctx.recordTrace({ kind: "command", step, exitCode: answer.exitCode, logId: buildLogId.parse(answer.logId) });
+      ctx.recordTrace({ kind: "command", step, exitCode: answer.exitCode, logId: answer.logId });
     }
     return answer;
   };
