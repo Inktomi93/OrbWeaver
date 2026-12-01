@@ -40,6 +40,14 @@ refusal blocks it.
 A session with a parent is a lane's child. Its git writes in main are refused; commits in its own worktree still run.
 The `git add -A` family is refused for a lane and is a note for the primary session.
 
+## Why a permission block refused
+
+OpenCode's permission `deny` is final and prints only `Permission denied: <action>`; a configured deny is not passed to
+the `permission.evaluate` hook, so it cannot carry a reason. The guard's `context` hook appends a note to every child
+session's system prompt that lists each block with its reason and the move (`grep -r` → use `rg`, in-place editors →
+the edit tool, credentials/env files → ask the owner, system changes → the owner, and so on). The note rides each
+request; the primary session does not get it.
+
 ## Checks
 
 ```bash

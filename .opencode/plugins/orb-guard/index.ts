@@ -20,6 +20,22 @@ const CODE_TOOLS: ReadonlySet<string> = new Set(["execute"]);
 /** A rule fired. Anything else a guard throws is the guard's own fault, and must not block work. */
 class Refusal extends Error {}
 
+/** Why a permission block refused, and the move. OpenCode's deny is final and skips `permission.evaluate`, so the
+ *  refusal a lane sees is bare ("Permission denied: shell"); this note is the only place it can learn the reason. */
+const LANE_PERMISSIONS = `Permission blocks in this checkout (a refusal reads "Permission denied: <action>" with no reason; this is the reason and the move):
+- sudo, su, doas: the toolchain runs unprivileged. Say what needs installing; the owner runs it.
+- rm -rf / or ~; mkfs, dd, shutdown, reboot, systemctl, apt, pacman, chown -R /, chmod -R 777 /: system changes are the owner's. Scratch is /tmp/opencode.
+- git push --force / -f: a lane never pushes. Commit on your branch and report.
+- curl | sh, wget | sh: download it, read it, then run it.
+- grep -r / -R / --recursive: use rg; sed -n: use the read tool; sed -i, perl -i, awk -i inplace, tee, truncate: use the edit/write tool.
+- bash, sh, python, node or perl with a /home/... path: run the tool through its package.json script.
+- ~/.ssh, ~/.gnupg, ~/.aws, ~/.config/gh, keyrings, *id_rsa*, *id_ed25519*, *.env*: credentials and env files are out of bounds; ask the owner.
+- the deja CLI and its MCP tool: denied for subagents; your report carries the facts.
+- paths outside ~/inktomi-stack, ~/.claude, ~/.config/opencode, ~/.local/share/opencode, ~/.claude-b, ~/.agents, ~/.local/bin, ~/Downloads and /tmp/opencode: work in your worktree; ask before reaching out.
+- webfetch and websearch: use the web MCP tools.
+- docker compose config: \`docker compose config -q\`, or proj-containers.
+- The shell guard's own refusals name their reason already; read it rather than retrying the same shape.`;
+
 interface HookEvent {
   readonly tool: string;
   readonly sessionID: string;
@@ -192,6 +208,15 @@ function judgeCode(code: string, lane: string | undefined): void {
 export default Plugin.define({
   id: "orb-guard",
   async setup(ctx) {
+    // A lane's requests carry the permission blocks and their reasons; a configured deny cannot explain itself.
+    await ctx.session.hook("context", async (event) => {
+      const session = await ctx.session.get({ sessionID: event.sessionID }).catch(() => null);
+      if (session === null || session.parentID === undefined) {
+        return;
+      }
+      event.system.push({ type: "text", text: LANE_PERMISSIONS });
+    });
+
     await ctx.tool.hook("execute.before", async (event) => {
       try {
         const session = await ctx.session.get({ sessionID: event.sessionID });
