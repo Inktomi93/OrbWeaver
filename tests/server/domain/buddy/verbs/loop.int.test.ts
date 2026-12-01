@@ -816,9 +816,9 @@ test("a build reports progress after each stored step and call, so the Den's liv
   const row = await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." });
 
   const progress = buddy.root.app.workloadEvents.getRecentWorkloadEvents(row.id).flatMap((event) => (event.type === "progress" ? [event.progress] : []));
-  // The opening report names the step about to run at zero spend; every store after it reports the step that landed, so
-  // step 1's assistant entry and its call each land before a report, and step 2's report follows them.
-  expect(progress.map((snapshot) => snapshot.message)).toEqual(["step 1", "step 1", "step 1", "step 2"]);
+  // The opening report names no step, because none has landed: "starting". Every store after it reports the step that
+  // landed, so step 1's assistant entry and its call each land before a report, and step 2's report follows them.
+  expect(progress.map((snapshot) => snapshot.message)).toEqual(["starting", "step 1", "step 1", "step 2"]);
   const landed = USAGE.promptTokens + USAGE.completionTokens;
   expect(progress.map((snapshot) => snapshot.current)).toEqual([0, landed, landed, 2 * landed]);
 });

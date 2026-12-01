@@ -14,11 +14,15 @@
 // log: there is no per-event seq, so there is no cursor to resume from and the reconnect barrier would be
 // waiting on an announcement that can carry no information. What the durable column actually bought is the
 // thing that makes `collapse` safe here rather than merely cheap — the ROW is the reconnect truth
-// (`workloads.list` renders real progress with no tail attached at all), so a shed or collapsed frame costs a
-// redraw, never a fact. The 60s in-process ring (`getRecentWorkloadEvents`) stays exactly what it was: a
-// live-tail smoother for the gap between `start()` returning and the client attaching — replayed at every
-// pump start, TTL-bounded, addressable by nothing. A `lag` policy would be a lie (a shed row can never be
-// re-read from it), and `resumable: true` would strand the room behind a barrier for a resume it cannot do.
+// (`workloads.list` renders real progress with no tail attached at all), so a shed `progress` frame costs a
+// redraw, never a fact. A `stream` increment is the exception the queue handles: it carries CONTENT the row does
+// not (the step is still generating), so the collapse policy FOLDS it by delta kind instead of replacing it (see
+// `frame-queue.ts`), and only a queue full of OTHER rooms' frames can shed one — the step's stored entry is what
+// the client reads then, whatever painted words it missed. The 60s in-process ring (`getRecentWorkloadEvents`)
+// stays exactly what it was: a live-tail smoother for the gap between `start()` returning and the client
+// attaching — replayed at every pump start, TTL-bounded, addressable by nothing. A `lag` policy would be a lie
+// (a shed row can never be re-read from it), and `resumable: true` would strand the room behind a barrier for
+// a resume it cannot do.
 //
 // AUTHZ — REFUSE AT ATTACH, the same posture as `automation` and for the same reason: a workload row you do
 // not own does not exist for you. `service.get` is the OWNER-scoped read (`isVisibleToCaller`: a non-admin

@@ -11,7 +11,9 @@
 //
 // One step: compact first when the fill passes the compaction threshold, refuse the step when the copy would still
 // start past the context size, send the copy, store the reply, then run its tool calls one at a time. A report follows
-// each store, so the Den's live tail reads every finished call and step as it lands. The workspace
+// each store, so the Den's live tail reads every finished call and step as it lands. A report's message names the steps
+// LANDED so far — the zero-step opening report says "starting", never a step it has not taken — so every report of one
+// step carries the same number and the next step is the one that raises it. The workspace
 // limit is weighed before a compaction and before the send: the last reported prompt and reply plus the tool output
 // stored since is what the next send costs at the least. On a wire whose
 // backend runs the tool rounds itself (the Agent SDK), the calls arrive through the offer's execute during the turn,
@@ -38,7 +40,7 @@ import type { BUDDY_TASK, ModelDeltaSink } from "@orb/contracts/inference";
 import type { NotificationType } from "@orb/contracts/notifications";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
-import type { BuddyBuildResult, BuddyFailedCheck, WorkloadRef } from "@orb/contracts/workloads";
+import type { BuddyBuildResult, BuddyFailedCheck, ReportProgress, WorkloadRef } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { ChatTurnInput, ProviderErrorKind, Resolved, ToolCallInput } from "@orb/inference";
 import { generationOf, ProviderError, resolveCarryReasoning, resolveSideGenSampling, runStructuredTurn, StructuredOutputError } from "@orb/inference";
@@ -534,6 +536,15 @@ function buildResult(record: readonly BuddyLoopEntry[], metered: boolean, { end,
   };
 }
 
+/** Report a build's stored progress to the Den's console. The message names the steps LANDED, one meaning for every
+ *  report site: every report of one step carries the same number, and the zero-step opening report says "starting"
+ *  rather than claiming the step about to run (4455). A progress event re-reads the transcript, so the report is sent
+ *  after the write it names. */
+function reportProgress(report: ReportProgress, record: readonly BuddyLoopEntry[], metered: boolean): void {
+  const progress = buildResult(record, metered, { end: "replied" });
+  report({ message: progress.steps === 0 ? "starting" : `step ${String(progress.steps)}`, current: progress.spend.tokens });
+}
+
 // Why the build must stop before its next step, or `undefined` to run it. The workspace limit is weighed inside the
 // step, because only the step knows what it would send.
 function stopBefore(record: readonly BuddyLoopEntry[]): BuildStop | undefined {
@@ -713,12 +724,11 @@ export function createRunBuild(
         react,
       });
       // The opening entries are stored (a resume's answered calls included), so the Den reads the build's start at once.
-      const started = buildResult(
+      reportProgress(
+        run.report,
         (await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq),
         metered,
-        { end: "replied" },
       );
-      run.report({ message: `step ${String(started.steps + 1)}`, current: started.spend.tokens });
       const result = await runLoop(ctx, { owned, run, live, resolved, metered, smallWindow: view.smallWindow, react }, build);
       await endBuild(ctx.buddyDb, built, result.end, ctx.now());
       const ending = { end: result.end, record: built.workloadId };
@@ -909,8 +919,7 @@ async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Pro
   // The report a step makes once its entries are stored: the Den's progress event re-reads the transcript, so a report
   // sent after the write is what the user watches land.
   const report = async (): Promise<void> => {
-    const progress = buildResult(await record(), metered, { end: "replied" });
-    run.report({ message: `step ${String(progress.steps)}`, current: progress.spend.tokens });
+    reportProgress(run.report, await record(), metered);
   };
   const tools: StepTools = { offer, gate: roundGateOf(ctx, loop, record), report };
   for (;;) {

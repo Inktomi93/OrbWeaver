@@ -13,23 +13,32 @@
 //                  the delivered cursor can refill them — with the identical per-viewer verdict.
 //   • `collapse` — keep at most ONE pending frame per (room, event type), newest payload wins, FIFO position
 //                  preserved. Legal only for a channel whose client handler is a pure INVALIDATION trigger
-//                  (N identical `chatsChanged` invalidate exactly like 1). A channel that carries CONTENT
-//                  must be resumable, so that it lags. The bound is the whole queue's: a collapse push for a new
-//                  (room, type) that finds it full announces the lag too, with no cursor.
+//                  (N identical `chatsChanged` invalidate exactly like 1). A channel that carries CONTENT either is
+//                  resumable, so that it lags, or its frames FOLD: a `stream` increment (one chunk of a run's
+//                  generated output) is CONTENT, so it is keyed by its delta kind and CONCATENATES onto the pending
+//                  increment of that kind instead of being replaced — newest-wins would drop painted words under
+//                  backpressure. The fold is TAIL-ONLY: once any other frame is queued behind an increment, the next
+//                  increment starts its own frame, so the wire order stays the generation order. The bound is the
+//                  whole queue's: a collapse push for a new (room, type) that finds it full announces the lag too,
+//                  with no cursor.
 // That "pure invalidation trigger" property is not expressible to tsc: it is the review question for any new
-// room source that declares `resumable: false`.
+// room source that declares `resumable: false`. A frame that carries content must say how the queue keeps it whole:
+// `stream` folds. A live-only room whose queue is FULL still sheds like any other, and the client heals that from
+// the step's stored entry — never from a word the queue dropped for being older.
 //
 // CONTROL FRAMES ARE NEVER DROPPED and never wait behind a full queue — a room's degradation notice is
 // exactly what a saturated socket must still deliver, and it is what an UNRELATED room's client is waiting
 // on. Repeat `roomLagged` for a room already announcing one collapses (one notice per burst), so the
 // control lane cannot grow with the flood that triggered it.
 //
-// The lag policy and the collapse's folding of repeats run end to end, through a real socket whose reader falls
-// behind, in `tests/server/transport/trpc/stream/frame-queue-overflow.int.test.ts`. The collapse's announce-at-the-bound
-// branch has no test: the bound is private, and a live-only room alone holds one frame per type, so it cannot fill the queue.
+// The lag policy and the collapse's newest-wins folding of repeats run end to end, through a real socket whose reader
+// falls behind, in `tests/server/transport/trpc/stream/frame-queue-overflow.int.test.ts`. The increment fold — every
+// published word arriving, in generation order, with no lag notice — and the `progress` collapse beside it run the
+// same way in `tests/server/transport/trpc/stream/workload-stream-fold.int.test.ts`.
 
 import type { StreamControlFrame, StreamDataFrame, StreamFrame, StreamRoomRef } from "@orb/contracts/stream";
 import { roomKey } from "@orb/contracts/stream";
+import type { WorkloadEvent } from "@orb/contracts/workloads";
 
 /** Ratified hygiene bound (§14.6). Not load-bearing — it is the point where a room starts announcing that
  *  the client should heal instead of the socket growing without limit. */
@@ -71,9 +80,30 @@ export interface FrameQueue {
 }
 
 /** The (room, type) identity a collapse push replaces. Every non-notifications arm nests a bus event with
- *  its own `type`; notifications is a `lag` channel, so its key is never consulted. */
+ *  its own `type`; notifications is a `lag` channel, so its key is never consulted. A `stream` increment keys by its
+ *  delta kind instead, so a text run and a reasoning run never fold into one another. */
 function collapseKeyOf(frame: StreamDataFrame): string {
-  return frame.channel === "notifications" ? `seq:${frame.seq}` : frame.event.type;
+  if (frame.channel === "notifications") {
+    return `seq:${frame.seq}`;
+  }
+  return frame.event.type === "stream" ? `stream:${frame.event.delta.kind}` : frame.event.type;
+}
+
+/** One chunk of a run's generated output, as its room carries it. */
+type StreamIncrement = Extract<StreamDataFrame, { readonly channel: "workloads" }> & {
+  readonly event: Extract<WorkloadEvent, { readonly type: "stream" }>;
+};
+
+function isStreamIncrement(frame: StreamFrame): frame is StreamIncrement {
+  return frame.channel === "workloads" && frame.event.type === "stream";
+}
+
+/** Fold a later increment onto the pending one: its text is CONTENT, so the queue appends where an invalidation
+ *  payload would be replaced. The two are one delta kind (the collapse key names it) and the pending text is the
+ *  older, so the concatenation is exactly the order the model generated. */
+function foldIncrement(pending: StreamIncrement, next: StreamIncrement): StreamIncrement {
+  const { kind, text } = next.event.delta;
+  return { ...next, event: { ...next.event, delta: { kind, text: pending.event.delta.text + text } } };
 }
 
 function isPendingLagFor(item: QueuedFrame, key: string): boolean {
@@ -123,20 +153,36 @@ export function createFrameQueue(opts: FrameQueueOptions): FrameQueue {
     pushControl({ channel: "control", type: "roomLagged", ref, cursor: opts.cursorFor(key) });
   }
 
-  /** `collapse`: at most ONE pending frame per (room, type). Newest payload wins, FIFO position kept. */
-  function pushCollapsing(ref: StreamRoomRef, key: string, frame: StreamDataFrame): void {
-    const collapseKey = collapseKeyOf(frame);
-    const at = items.findIndex((item) => item.key === key && item.collapseKey === collapseKey);
-    if (at !== -1) {
-      items[at] = { key, collapseKey, frame };
-      return;
-    }
+  /** Enqueue one frame at the queue's tail, or announce the lag when the shared bound is full. */
+  function pushTail(ref: StreamRoomRef, key: string, collapseKey: string | null, frame: StreamDataFrame): void {
     if (items.length >= FRAME_QUEUE_CAPACITY) {
       announceLag(ref, key);
       return;
     }
     items.push({ key, collapseKey, frame });
     bump();
+  }
+
+  /** `collapse`: at most ONE pending frame per (room, type). An invalidation's newest payload wins at its pending
+   *  position; a `stream` increment is the header's exception — its text is content, so it FOLDS by concatenation and
+   *  only onto the queue's tail, so later text can never jump ahead of a frame queued between. */
+  function pushCollapsing(ref: StreamRoomRef, key: string, frame: StreamDataFrame): void {
+    const collapseKey = collapseKeyOf(frame);
+    if (isStreamIncrement(frame)) {
+      const last = items.at(-1);
+      if (last !== undefined && last.key === key && last.collapseKey === collapseKey && isStreamIncrement(last.frame)) {
+        items[items.length - 1] = { key, collapseKey, frame: foldIncrement(last.frame, frame) };
+        return;
+      }
+      pushTail(ref, key, collapseKey, frame);
+      return;
+    }
+    const at = items.findIndex((item) => item.key === key && item.collapseKey === collapseKey);
+    if (at !== -1) {
+      items[at] = { key, collapseKey, frame };
+      return;
+    }
+    pushTail(ref, key, collapseKey, frame);
   }
 
   /** `lag`: on overflow shed THIS room's pending tail (never another room's), announce, keep the room. */
