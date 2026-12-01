@@ -1,8 +1,9 @@
 ---
 kind: decision
 status: open
-updated: 2026-11-15
+updated: 2026-12-01
 priority: P2
+challenge: C
 area: server
 plan: typed-enforcers
 ---

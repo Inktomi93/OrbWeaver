@@ -1,7 +1,8 @@
 ---
 kind: work
 status: open
-updated: 2026-11-17
+updated: 2026-12-01
+challenge: B
 area: inference
 ---
 

@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: blocked
-updated: 2026-10-02
+updated: 2026-12-01
 priority: P3
-plan: inference-flow
+challenge: A
 area: inference
 blocked: owner
+plan: inference-flow
 ---
 
 # Let local-light query embeds run ahead of indexer embeds

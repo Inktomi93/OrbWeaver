@@ -1,8 +1,9 @@
 ---
 kind: tooling
 status: open
-updated: 2026-11-15
+updated: 2026-12-01
 priority: P3
+challenge: B
 area: tests
 plan: test-enforcement
 ---

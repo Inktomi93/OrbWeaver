@@ -1,8 +1,9 @@
 ---
 kind: work
 status: open
-updated: 2026-11-15
+updated: 2026-12-01
 priority: P3
+challenge: S
 ---
 
 # A frame slid under a stale tap point by a layout shift may be admitted on touch

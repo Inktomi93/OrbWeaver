@@ -1,8 +1,9 @@
 ---
 kind: bug
 status: blocked
-updated: 2026-11-20
+updated: 2026-12-01
 priority: P1
+challenge: A
 area: client
 blocked: owner
 plan: cross-surface-consistency

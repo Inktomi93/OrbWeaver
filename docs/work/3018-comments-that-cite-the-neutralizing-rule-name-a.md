@@ -1,8 +1,9 @@
 ---
 kind: work
 status: open
-updated: 2026-11-14
+updated: 2026-12-01
 priority: P3
+challenge: B
 area: server
 plan: checked-law
 ---

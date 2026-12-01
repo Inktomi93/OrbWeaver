@@ -1,8 +1,9 @@
 ---
 kind: work
 status: open
-updated: 2026-11-14
+updated: 2026-12-01
 priority: P2
+challenge: C
 area: tests
 plan: test-foundation
 ---

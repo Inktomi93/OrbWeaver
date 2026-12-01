@@ -1,8 +1,9 @@
 ---
 kind: tooling
 status: open
-updated: 2026-11-22
+updated: 2026-12-01
 priority: P3
+challenge: B
 area: tooling
 ---
 

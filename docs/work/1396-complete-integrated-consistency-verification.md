@@ -1,8 +1,9 @@
 ---
 kind: work
 status: open
-updated: 2026-10-30
+updated: 2026-12-01
 priority: P2
+challenge: A
 area: testing
 plan: cross-surface-consistency
 ---

@@ -1,8 +1,9 @@
 ---
 kind: work
 status: open
-updated: 2026-11-21
+updated: 2026-12-01
 priority: P2
+challenge: A
 area: chat
 plan: chat-html-and-presets
 ---

@@ -1,8 +1,9 @@
 ---
 kind: bug
 status: open
-updated: 2026-11-16
+updated: 2026-12-01
 priority: P3
+challenge: C
 area: ui
 plan: chat-html-and-presets
 ---

@@ -1,8 +1,9 @@
 ---
 kind: work
 status: blocked
-updated: 2026-11-10
+updated: 2026-12-01
 priority: P3
+challenge: B
 area: testing
 blocked: wake gone docs/plans/unwired-code/design.md
 plan: restoration-register

@@ -1,8 +1,9 @@
 ---
 kind: decision
 status: blocked
-updated: 2026-11-20
+updated: 2026-12-01
 priority: P2
+challenge: SSS
 area: chat
 blocked: owner
 ---

@@ -1,8 +1,9 @@
 ---
 kind: work
 status: blocked
-updated: 2026-11-07
+updated: 2026-12-01
 priority: P3
+challenge: C
 area: ui
 blocked: owner
 plan: cross-surface-consistency

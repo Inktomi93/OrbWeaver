@@ -1,8 +1,9 @@
 ---
 kind: work
 status: open
-updated: 2026-11-15
+updated: 2026-12-01
 priority: P3
+challenge: A
 ---
 
 # Quick clicks from one frame into another under a loaded main thread can stop a legitimate card

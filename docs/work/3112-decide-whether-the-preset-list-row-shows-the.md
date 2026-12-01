@@ -1,8 +1,9 @@
 ---
 kind: decision
 status: open
-updated: 2026-11-15
+updated: 2026-12-01
 priority: P3
+challenge: C
 area: ui
 plan: cross-surface-consistency
 ---

@@ -1,8 +1,9 @@
 ---
 kind: work
 status: open
-updated: 2026-11-15
+updated: 2026-12-01
 priority: P3
+challenge: B
 ---
 
 # An inline span a script hides shows on the held and inert paths

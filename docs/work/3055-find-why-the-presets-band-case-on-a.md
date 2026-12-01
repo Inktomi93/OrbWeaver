@@ -1,8 +1,9 @@
 ---
 kind: bug
 status: open
-updated: 2026-11-14
+updated: 2026-12-01
 priority: P2
+challenge: B
 area: tests
 plan: cross-surface-consistency
 ---

@@ -1,8 +1,9 @@
 ---
 kind: work
 status: open
-updated: 2026-10-28
+updated: 2026-12-01
 priority: P2
+challenge: A
 area: client
 plan: cross-surface-consistency
 ---

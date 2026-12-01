@@ -1,10 +1,11 @@
 ---
 kind: work
 status: open
-updated: 2026-10-30
+updated: 2026-12-01
 priority: P3
-plan: surface-walk
+challenge: B
 area: client
+plan: surface-walk
 ---
 
 # Split the production debug-handle reader from the dev bridge, then move the dev instruments

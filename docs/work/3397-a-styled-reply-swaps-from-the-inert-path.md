@@ -1,8 +1,9 @@
 ---
 kind: work
 status: open
-updated: 2026-11-15
+updated: 2026-12-01
 priority: P3
+challenge: B
 ---
 
 # A styled reply swaps from the inert path to its frame without a jump

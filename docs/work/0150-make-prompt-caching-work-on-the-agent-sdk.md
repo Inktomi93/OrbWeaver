@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: blocked
-updated: 2026-09-23
+updated: 2026-12-01
 priority: P2
-plan: inference-flow
+challenge: A
 area: inference
 blocked: owner
+plan: inference-flow
 ---
 
 # Make prompt caching work on the agent-sdk route

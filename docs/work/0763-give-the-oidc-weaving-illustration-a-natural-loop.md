@@ -1,10 +1,11 @@
 ---
 kind: work
 status: open
-updated: 2026-10-06
+updated: 2026-12-01
 priority: P3
-plan: cross-surface-consistency
+challenge: B
 area: ui
+plan: cross-surface-consistency
 ---
 
 # Give the OIDC weaving illustration a natural loop boundary

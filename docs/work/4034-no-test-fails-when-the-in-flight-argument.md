@@ -1,8 +1,9 @@
 ---
 kind: bug
 status: open
-updated: 2026-11-25
+updated: 2026-12-01
 priority: P3
+challenge: C
 area: security
 plan: test-foundation
 ---

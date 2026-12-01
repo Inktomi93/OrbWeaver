@@ -1,8 +1,9 @@
 ---
 kind: work
 status: open
-updated: 2026-11-15
+updated: 2026-12-01
 priority: P3
+challenge: B
 ---
 
 # A custom tag line directly under prose is not held while a reply forms

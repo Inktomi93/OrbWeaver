@@ -1,8 +1,9 @@
 ---
 kind: bug
 status: open
-updated: 2026-11-20
+updated: 2026-12-01
 priority: P2
+challenge: A
 area: rpg
 ---
 

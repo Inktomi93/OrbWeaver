@@ -1,8 +1,9 @@
 ---
 kind: decision
 status: blocked
-updated: 2026-11-20
+updated: 2026-12-01
 priority: P2
+challenge: SS
 area: security
 blocked: owner
 plan: chat-html-and-presets

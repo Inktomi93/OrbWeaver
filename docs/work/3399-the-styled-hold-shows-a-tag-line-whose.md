@@ -1,8 +1,9 @@
 ---
 kind: work
 status: open
-updated: 2026-11-15
+updated: 2026-12-01
 priority: P3
+challenge: C
 ---
 
 # The styled hold shows a tag line whose name carries a NUL

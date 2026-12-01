@@ -1,8 +1,9 @@
 ---
 kind: bug
 status: blocked
-updated: 2026-11-12
+updated: 2026-12-01
 priority: P2
+challenge: A
 area: tooling
 blocked: owner
 plan: cross-platform

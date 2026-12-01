@@ -1,8 +1,9 @@
 ---
 kind: decision
 status: blocked
-updated: 2026-11-12
+updated: 2026-12-01
 priority: P3
+challenge: SS
 area: security
 blocked: owner
 plan: authorization-and-visibility

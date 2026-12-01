@@ -1,8 +1,9 @@
 ---
 kind: tooling
 status: open
-updated: 2026-11-09
+updated: 2026-12-01
 priority: P3
+challenge: C
 area: testing
 plan: test-foundation
 ---
