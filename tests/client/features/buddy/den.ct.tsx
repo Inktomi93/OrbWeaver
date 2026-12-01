@@ -9,7 +9,7 @@
 // @subject packages/client/src/features/buddy/surfaces/den-content-surface.tsx
 
 import { spawn } from "node:child_process";
-import { ADD_CONNECTION_DOOR, bindRefusal, connectionSummary, DIALOG_VERBS, MODEL_ROLES_DOOR, MODEL_ROLES_OPEN_NAME } from "@orb/client/lib";
+import { ADD_CONNECTION_DOOR, bindRefusal, connectionSummary, contextPaneLabel, DIALOG_VERBS, MODEL_ROLES_DOOR, MODEL_ROLES_OPEN_NAME } from "@orb/client/lib";
 import { BUDDY_PET_DEFAULT, BUDDY_PET_PACKS, BUDDY_TEMPERAMENTS } from "@orb/contracts/buddy";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
@@ -19,6 +19,7 @@ import type { UserConnectionId } from "@orb/kit/ids";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { LAYOUT_SUBPIXEL_PX } from "@orb/testkit/browser/spec";
 import type { TrpcRoutes } from "@orb/testkit/ct";
+import { trpcHold } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { DARK_CUSTOM_THEME, finiteReplies, LIGHT_TONE_THEME, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import {
@@ -50,12 +51,14 @@ import {
   DEN_HATCH_NEEDS_MODEL,
   DEN_HATCH_TITLE,
   DEN_LIST_HATCH_ACTION,
+  DEN_LOADING_LINE,
   DEN_LOG_NAME,
   DEN_MOOD_LINE,
   DEN_NO_SESSION_TITLE,
   DEN_OPEN_SETTINGS,
   DEN_PROMPT_NAME,
   DEN_RAISE_LIMIT_ACTION,
+  DEN_SECTION_LABEL,
   DEN_SEND_NAME,
   DEN_SLEEPS_ON_ITS_OWN,
   DEN_STAT_WORDS,
@@ -485,6 +488,72 @@ test("a picked model hatches the buddy with the picked name, temperament and pet
     pet: { pack: BUDDY_PET_DEFAULT.pack, creature: PICK.id },
   });
   expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)?.binding?.connectionId).toBe(model.id);
+});
+
+/** The familiar's pane: the shell's details pane around the band and the Familiar tab. */
+function familiarPane(page: Page): Locator {
+  return page.getByRole("complementary", { name: contextPaneLabel(DEN_SECTION_LABEL), exact: true });
+}
+
+test("a hatch whose companion read is still in flight names the load in the pane, and the name lands when it settles", async ({ corpus, mount, page }) => {
+  // The pane mounts only after the hatch, so its companion read STARTS after the Den is interactive. Held here, the read
+  // is provably in flight: the pane must name what it waits for, never stand as unnamed grey bars (4447). The app-ready
+  // marker the snapshot gates on is stamped by the production entry, which a CT story does not mount; the hatch's own
+  // completion (`DEN_NO_SESSION_TITLE`) is the same "the Den is up" fact at this layer.
+  using replies = finiteReplies<ScriptedReply>("den-hatch-pending-pane", [{ structured: { name: "Moss", personality: "Quiet and kind." } }]);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, false);
+  const model = await generationModel(caller, { label: "Builder", tools: true, allowBackground: true });
+  const companionRead = trpcHold<"buddy.companion">();
+  await serveDen(page, corpus, caller, { "buddy.companion": companionRead });
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+
+  const popup = await openHatchPopup(page);
+  await openMoreChoices(popup);
+  await popup.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }).fill(PET_NAME);
+  await popup.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await page.getByRole("option", { name: model.summary }).click();
+  await popup.getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true }).click();
+  await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
+
+  const pane = familiarPane(page);
+  // `status` takes its name from its author, not its contents, so the line is read as text inside the pane. Both guarded
+  // regions (the band, the Familiar tab) read the companion, so both name the wait.
+  await expect(pane.getByText(DEN_LOADING_LINE).first()).toBeVisible();
+  // Nothing unnamed stands in for the familiar: no skeleton bars, no busy region, and no name to show yet.
+  await expect(pane.locator('[data-slot="skeleton"]')).toHaveCount(0);
+  await expect(pane.locator("[aria-busy=true]")).toHaveCount(0);
+  await expect(pane.getByRole("heading", { level: 2, name: PET_NAME, exact: true })).toHaveCount(0);
+
+  // The read settles LATE, never not at all: the moment the server answers, the band names the familiar.
+  companionRead.release(await caller.buddy.companion());
+  await expect(pane.getByRole("heading", { level: 2, name: PET_NAME, exact: true })).toBeVisible();
+  await expect(pane.getByText(DEN_LOADING_LINE)).toHaveCount(0);
+});
+
+test("a hatched familiar's name reaches its pane, so the post-hatch read settles rather than hanging", async ({ corpus, mount, page }) => {
+  // No hold: this is the production path the snapshot caught mid-read. If the read never settled, the name would never
+  // arrive and this case would fail on its own wait rather than on a timing assumption.
+  using replies = finiteReplies<ScriptedReply>("den-hatch-pane-name", [{ structured: { name: "Moss", personality: "Quiet and kind." } }]);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, false);
+  const model = await generationModel(caller, { label: "Builder", tools: true, allowBackground: true });
+  await serveDen(page, corpus, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+
+  const popup = await openHatchPopup(page);
+  await openMoreChoices(popup);
+  await popup.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }).fill(PET_NAME);
+  await popup.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await page.getByRole("option", { name: model.summary }).click();
+  await popup.getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true }).click();
+  await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
+
+  const pane = familiarPane(page);
+  await expect(pane.getByRole("heading", { level: 2, name: PET_NAME, exact: true })).toBeVisible();
+  await expect(pane.getByText(DEN_LOADING_LINE)).toHaveCount(0);
 });
 
 test("the soul switch is on by default, so an unnamed buddy takes the name its model writes", async ({ corpus, mount, page }) => {

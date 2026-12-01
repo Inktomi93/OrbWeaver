@@ -303,6 +303,10 @@ test("the approval names where a declared surface appears", async ({ mount, page
   await expect(places.getByRole("listitem")).toHaveCount(1);
   // The declaration reads as a place a person can go, in the app's own words, with the surface's title.
   await expect(places).toContainText(buddySurfaceLine(DECLARED_SURFACE.title, DECLARED_SURFACE.anchor));
+  // The places are the bundle's claim, never a host finding: the words on the card name the plugin as the author of the
+  // list, and the list is named by them.
+  await expect(proposal.getByText(BUDDY_SURFACES_HEADING, { exact: true })).toBeVisible();
+  await expect(places).toHaveAccessibleName(/plugin/i);
   await testInfo.attach("buddy-approval-surfaces", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
 });
 

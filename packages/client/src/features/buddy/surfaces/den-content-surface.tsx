@@ -2,7 +2,8 @@
 // nothing of the familiar, until the cocoon plays open (`useHatchRevealPhase`), and the husk holds on screen while the Den
 // loads. Once hatched it is the console of the session on show, or the chat with the familiar when the list picked it.
 // A familiar turned off refuses every door but its switch, so the content says so and points at its switch in Settings.
-// A running build's live tail is joined here, where the Den is open, and the familiar's pane reads what it refetches.
+// The console joins a running build's room for its live tail; the Changes view joins the same room for its invalidations
+// alone, so a build is subscribed once whichever view is on show (4453).
 
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
@@ -23,7 +24,7 @@ import { DenMerge } from "../components/den-merge.tsx";
 import { DenSessionContext } from "../components/den-perch.tsx";
 import { DenViewSwitch } from "../components/den-view-switch.tsx";
 import { WorkshopPanel } from "../components/workshop-panel.tsx";
-import { useBuddyBuildStream } from "../hooks/use-buddy-build-stream.ts";
+import { useBuddyBuildInvalidation } from "../hooks/use-buddy-build-stream.ts";
 import { useStartBuddySession } from "../hooks/use-buddy-mutations.ts";
 import type { BuddySession } from "../hooks/use-den-session.ts";
 import { useDenSessionBuild, useDenSessionId, useDenSessions } from "../hooks/use-den-session.ts";
@@ -39,9 +40,10 @@ import {
 import type { BuddyBuildRow } from "../lib/den-model.ts";
 import { DEN_FORK_ACTION } from "../lib/fork-copy.ts";
 
-// The live tail of a running build, mounted only while it is active so its room detaches when the build ends.
-function LiveBuild({ build }: { readonly build: BuddyBuildRow }): null {
-  useBuddyBuildStream(build.id, build.params.sessionId);
+// The live room of a running build for the Changes view (4453): the view shows nothing a stream frame builds, so it mounts
+// the invalidation-only hook. Mounted only while the build is active, so the room detaches when it ends.
+function LiveBuildInvalidation({ build }: { readonly build: BuddyBuildRow }): null {
+  useBuddyBuildInvalidation(build.id, build.params.sessionId);
   return null;
 }
 
@@ -50,11 +52,12 @@ function LiveBuild({ build }: { readonly build: BuddyBuildRow }): null {
 // focused, once.
 function SessionChanges({ sessionId, approval }: { readonly sessionId: BuddyBranchId; readonly approval: DenApprovalSlot }): ReactElement {
   const session = useDenSessions().find((entry) => entry.id === sessionId);
-  const { build, state, proposalWaiting } = useDenSessionBuild(sessionId);
+  const { build, busy, state, proposalWaiting } = useDenSessionBuild(sessionId);
   const reviewing = useDenReviewPending();
   return (
     <ContentPane inset="block" data-slot="den-changes">
       <Stack gap="section">
+        {build !== null && busy ? <LiveBuildInvalidation key={build.id} build={build} /> : null}
         <DenViewSwitch />
         <WorkshopPanel
           sessionId={sessionId}
@@ -83,30 +86,25 @@ function SessionView({
   const trpc = useTRPC();
   const sessions = useDenSessions();
   const view = useDenSessionView();
-  const { build, busy } = useDenSessionBuild(sessionId);
   const { data: proposals } = useSuspenseQuery(trpc.buddy.listProposals.queryOptions());
   const { data: drafts } = useSuspenseQuery(trpc.buddy.reviewDrafts.queryOptions());
   const fork = sessions.find((entry) => entry.id === sessionId)?.fork ?? null;
+  if (view === "changes") {
+    return <SessionChanges sessionId={sessionId} approval={approval} />;
+  }
   return (
-    <>
-      {build !== null && busy ? <LiveBuild key={build.id} build={build} /> : null}
-      {view === "changes" ? (
-        <SessionChanges sessionId={sessionId} approval={approval} />
-      ) : (
-        <DenConsole
-          key={sessionId}
-          sessionId={sessionId}
-          waiting={proposals.length + drafts.drafts.length}
-          onNewSession={onNewSession}
-          lead={
-            <Stack gap="row">
-              <DenViewSwitch />
-              {fork === null ? null : <DenMerge sessionId={sessionId} fork={fork} />}
-            </Stack>
-          }
-        />
-      )}
-    </>
+    <DenConsole
+      key={sessionId}
+      sessionId={sessionId}
+      waiting={proposals.length + drafts.drafts.length}
+      onNewSession={onNewSession}
+      lead={
+        <Stack gap="row">
+          <DenViewSwitch />
+          {fork === null ? null : <DenMerge sessionId={sessionId} fork={fork} />}
+        </Stack>
+      }
+    />
   );
 }
 

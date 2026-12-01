@@ -162,16 +162,15 @@ export function denCheckFailedLine(exitCode: number): string {
   return `Checks failed (exit ${String(exitCode)}).`;
 }
 
-/** The units an activity row's collapsed line counts, in the one order it counts them (item 4439). */
-export const DEN_ACTIVITY_UNITS = ["command", "edit", "thought", "read", "tool"] as const;
+/** The units an activity row's collapsed line counts, in the one order it counts them (item 4439): the offered tools'
+ *  categories — a command, an edit, a tool — and the reasoning between them. */
+export const DEN_ACTIVITY_UNITS = ["command", "edit", "thought", "tool"] as const;
 /** A stored tool call's verdict, as an expanded row names it. */
 export const DEN_CALL_STATUS_WORDS = { ok: "ok", failed: "failed", refused: "refused" } as const;
 export type DenCallStatus = keyof typeof DEN_CALL_STATUS_WORDS;
 /** What an activity row says while nothing in it has finished: the first running item's own status. */
 export const DEN_RUNNING_THOUGHT = "Thinking…";
 export const DEN_RUNNING_COMMAND = "Running command…";
-/** Code-mode work: the call is preparing the commands it will run. */
-export const DEN_RUNNING_CODE = "Preparing code…";
 export function denRunningTool(name: string): string {
   return `Running ${name}…`;
 }
@@ -213,6 +212,9 @@ export const DEN_VIEWS_NAME = "Session view";
 export const DEN_VIEW_WORDS = { console: "Console", changes: "Changes" } as const satisfies Record<DenSessionView, string>;
 export const DEN_CONTEXT_EMPTY_DESCRIPTION = "Once your familiar hatches, it lives here: its room, its care, its stats and what it builds.";
 export const DEN_LIST_LOADING_NAME = "Loading your familiar's sessions";
+/** The familiar's pane while its own read is in flight: a hatch has just landed and the read starts then, so the pane says
+ *  what it is doing instead of showing grey bars with no name (4447). */
+export const DEN_LOADING_LINE = "Loading your familiar…";
 export const DEN_LIST_SKIP = "Skip to sessions";
 export const DEN_SEARCH_NAME = "Search sessions";
 export const DEN_NO_SESSION_MATCH = "No session matches";

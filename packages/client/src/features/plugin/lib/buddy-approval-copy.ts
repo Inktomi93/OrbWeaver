@@ -10,8 +10,10 @@ export function buddyReviewInDenName(session: string): string {
   return `Review "${session}" in the Den`;
 }
 export const BUDDY_ASKS_HEADING = "What it's asking for";
-/** The heading over the places the bundle declares its surfaces appear; a bundle that declares none shows no heading. */
-export const BUDDY_SURFACES_HEADING = "Where it appears";
+/** The heading over the places the bundle declares its surfaces appear; a bundle that declares none shows no heading.
+ *  The places are the PLUGIN'S OWN DECLARATION — the manifest beside its registration calls, not something the host
+ *  checked — so the heading says whose claim it is. */
+export const BUDDY_SURFACES_HEADING = "Where the plugin says it appears";
 export const BUDDY_FILES_HEADING = "What changed";
 /** The heading over the rule, setting and connection changes a session proposes beside, or instead of, a plugin. */
 export const BUDDY_ITEMS_HEADING = "Changes it proposes";

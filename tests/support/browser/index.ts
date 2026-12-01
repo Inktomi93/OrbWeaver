@@ -19,6 +19,7 @@ export { SettingsCompositionStory } from "./ct-settings-composition-stories.tsx"
 export { ShellAmbientStory, ShellBusStory } from "./ct-shell-reads-stories.tsx";
 export { CtShellRoom } from "./ct-shell-room.tsx";
 export { CtUserBus } from "./ct-user-bus.tsx";
+export { installInvalidationProbe } from "./invalidation-probe.ts";
 export type { SeedScopeProps } from "./seed-scope.tsx";
 export { SeedScope } from "./seed-scope.tsx";
 export { storyTestId } from "./story-test-ids.ts";

@@ -114,7 +114,9 @@ function BuddySays({ text }: { readonly text: string }): ReactElement | null {
 
 // WHERE the bundle says its surfaces appear, from the manifest beside the registration calls: an approved plugin the
 // person cannot find reads as broken, so the places are named before the decision, never after it. A bundle that
-// declares none renders nothing, which is what keeps an existing plugin's screen unchanged.
+// declares none renders nothing, which is what keeps an existing plugin's screen unchanged. The list is the author's
+// claim, never the host's finding: the server refuses a plain mismatch but cannot check a bundle with a registration
+// open, so the card says whose word the places are and proves nothing about them (4454).
 function SurfacePlaces({ surfaces }: { readonly surfaces: readonly PluginSurfaceDeclaration[] | undefined }): ReactElement | null {
   if (surfaces === undefined || surfaces.length === 0) {
     return null;
