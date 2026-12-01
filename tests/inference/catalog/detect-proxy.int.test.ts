@@ -4,10 +4,14 @@
 // and Ollama's from its `server/routes.go`.
 // @subject packages/inference/src/catalog/detect.ts
 // @subject packages/inference/src/resolve/behave-as.ts
+import type { Capability } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import type { ChatHistoryMessage, Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, freshDb, plantForeignCatalogSnapshot } from "@orb/testkit/node/composed";
+import type { RecordedRequest } from "@orb/testkit/node/helpers";
+import { openAiServer } from "@orb/testkit/node/helpers";
 import { endpointDetectKey } from "#inference/catalog/keys.ts";
 
 const ROOT = "http://8.8.8.8:9999";
@@ -40,6 +44,30 @@ const VLLM_MODELS = {
   ],
 };
 
+/** What llama.cpp states about itself at `/props`: a build past the structured-output floor, the window its loaded
+ *  model runs, and a template that renders a tool call. */
+const LLAMA_CPP_PROPS = {
+  ["build_info"]: "b6543-5f2c8e1",
+  ["default_generation_settings"]: { ["n_ctx"]: 16_384, params: { ["temperature"]: 0.7 } },
+  ["chat_template_caps"]: { ["supports_tools"]: true, ["supports_tool_calls"]: true, ["supports_parallel_tool_calls"]: true },
+};
+/** llama.cpp's own list carries no proxy stamp, so the server behind llama-swap is read as itself. */
+const LLAMA_CPP_MODELS = { object: "list", data: [{ id: MODEL, object: "model" }] };
+
+/** KoboldCpp's identity route, with the window its `/props` states and the reply cap its config route names. */
+const KOBOLDCPP_VERSION = { result: "KoboldCpp", version: "1.96.2", llm: true, jinja: true };
+const KOBOLDCPP_PROPS = { ["n_ctx"]: 8192, ["chat_template"]: "{% for message in messages %}" };
+const KOBOLDCPP_MAX_LENGTH = { value: 512 };
+
+/** Ollama's root text is its identity; its `/api/show` pins the Modelfile's `num_ctx`, which is the window it runs. */
+const OLLAMA_ROOT_TEXT = "Ollama is running";
+const OLLAMA_SHOW = {
+  parameters: "num_ctx 32768",
+  ["model_info"]: { ["qwen3.context_length"]: 262_144, ["qwen3.embedding_length"]: 4096 },
+  capabilities: ["completion", "tools"],
+};
+const OLLAMA_RENDER = { ["_debug_info"]: { ["rendered_template"]: "{% for message in messages %}<|im_start|>" } };
+
 type Route = () => Response;
 type Routes = Readonly<Record<string, Route>>;
 
@@ -64,6 +92,8 @@ const LLAMA_SWAP_ROOT: Routes = {
 interface Resolution {
   readonly asked: readonly string[];
   readonly features: Readonly<Record<string, unknown>> | undefined;
+  /** The resolved capability, so a case reads the facts the server stated (its window, tools, structured output). */
+  readonly capability: Capability | undefined;
   readonly snapshot: unknown;
   /** The resolved context window, and whether it is only the kind's floor estimate because no source stated one. */
   readonly window: { readonly size: number; readonly estimated: boolean } | undefined;
@@ -72,7 +102,7 @@ interface Resolution {
 interface ResolveOptions {
   readonly model?: string;
   /** The registered row the connection is authored under; a local server's own row detects too. */
-  readonly providerId?: "custom-openai" | typeof VLLM_PROVIDER_ID;
+  readonly providerId?: "custom-openai" | "llama-cpp" | "koboldcpp" | "ollama" | typeof VLLM_PROVIDER_ID;
 }
 
 /** Resolve one detecting endpoint row for chat against `routes`, and read what it asked, its folded features and window
@@ -98,6 +128,7 @@ async function resolveAt(routes: Routes, { model = MODEL, providerId = "custom-o
   return {
     asked: scripted.asked,
     features: outcome?.resolved.features,
+    capability,
     // The mirror stores its snapshot as JSON text.
     snapshot: typeof stored === "string" ? JSON.parse(stored) : null,
     window:
@@ -161,6 +192,150 @@ test("a vllm row behind llama-swap names the proxy and takes the server's window
   expect(features?.["strictJson"]).toBe(vllm?.features?.strictJson);
   expect(features?.["structuredMode"]).toBe(vllm?.features?.structuredMode);
   expect(features?.["prefill"]).toBe(vllm?.features?.prefill);
+});
+
+test("a llama-cpp row behind llama-swap names the proxy and takes the window and features its own server states", async () => {
+  const llamaCpp = BUILTIN_PROVIDERS.find((row) => row.id === "llama-cpp");
+  const { asked, capability, features, window } = await resolveAt(
+    {
+      ...LLAMA_SWAP_ROOT,
+      "/running": () => Response.json(running("ready")),
+      [`${UPSTREAM}/props`]: () => Response.json(LLAMA_CPP_PROPS),
+      [`${UPSTREAM}/v1/models`]: () => Response.json(LLAMA_CPP_MODELS),
+    },
+    { providerId: "llama-cpp" },
+  );
+
+  expect(asked).toContain("/running");
+  expect(asked).toContain(`${UPSTREAM}/props`);
+  expect(window).toStrictEqual({ size: LLAMA_CPP_PROPS["default_generation_settings"]["n_ctx"], estimated: false });
+  // The server's own row, not the proxy's relabel: its structured decoding and its prefill arm.
+  expect(features?.["modelInfoApi"]).toBe(llamaCpp?.features?.modelInfoApi);
+  expect(features?.["structuredMode"]).toBe(llamaCpp?.features?.structuredMode);
+  expect(features?.["prefill"]).toBe(llamaCpp?.features?.prefill);
+  // The facts only its `/props` states: grammar-constrained output and the template's tool support.
+  expect(capability?.kind === "generation" ? capability.generation.output.structured : undefined).toBe(true);
+  expect(capability?.kind === "generation" ? capability.generation.tools : undefined).toMatchObject({ parallel: true });
+});
+
+test("a koboldcpp row behind llama-swap names the proxy and takes the window and features its own server states", async () => {
+  const koboldCpp = BUILTIN_PROVIDERS.find((row) => row.id === "koboldcpp");
+  const { asked, capability, features, window } = await resolveAt(
+    {
+      ...LLAMA_SWAP_ROOT,
+      "/running": () => Response.json(running("ready")),
+      [`${UPSTREAM}/api/extra/version`]: () => Response.json(KOBOLDCPP_VERSION),
+      [`${UPSTREAM}/props`]: () => Response.json(KOBOLDCPP_PROPS),
+      [`${UPSTREAM}/api/v1/config/max_length`]: () => Response.json(KOBOLDCPP_MAX_LENGTH),
+      [`${UPSTREAM}/v1/models`]: () => Response.json(LLAMA_CPP_MODELS),
+    },
+    { providerId: "koboldcpp" },
+  );
+
+  expect(asked).toContain("/running");
+  expect(asked).toContain(`${UPSTREAM}/api/extra/version`);
+  expect(window).toStrictEqual({ size: KOBOLDCPP_PROPS["n_ctx"], estimated: false });
+  // The server's own row, not the proxy's relabel: its structured decoding and its phrase ban.
+  expect(features?.["modelInfoApi"]).toBe(koboldCpp?.features?.modelInfoApi);
+  expect(features?.["structuredMode"]).toBe(koboldCpp?.features?.structuredMode);
+  expect(features?.["bannedStrings"]).toBe(koboldCpp?.features?.bannedStrings);
+  expect(capability?.kind === "generation" ? capability.generation.output.structured : undefined).toBe(true);
+  // Its chat path continues a trailing assistant row, which the version route's `llm: true` states without a probe.
+  expect(capability?.kind === "generation" ? capability.generation.turns?.assistantPrefill : undefined).toBe(true);
+});
+
+test("an ollama row behind llama-swap names the proxy and takes the window its own server pins", async () => {
+  const ollama = BUILTIN_PROVIDERS.find((row) => row.id === "ollama");
+  const { asked, capability, features, window } = await resolveAt(
+    {
+      ...LLAMA_SWAP_ROOT,
+      "/running": () => Response.json(running("ready")),
+      [`${UPSTREAM}/`]: () => new Response(OLLAMA_ROOT_TEXT, { headers: { "content-type": "text/plain; charset=utf-8" } }),
+      [`${UPSTREAM}/api/version`]: () => Response.json({ version: "0.6.2" }),
+      [`${UPSTREAM}/api/ps`]: () => Response.json({ models: [] }),
+      [`${UPSTREAM}/api/show`]: () => Response.json(OLLAMA_SHOW),
+      [`${UPSTREAM}/api/chat`]: () => Response.json(OLLAMA_RENDER),
+      [`${UPSTREAM}/v1/models`]: () => Response.json(LLAMA_CPP_MODELS),
+    },
+    { providerId: "ollama" },
+  );
+
+  expect(asked).toContain("/running");
+  expect(asked).toContain(`${UPSTREAM}/api/show`);
+  // The Modelfile's pinned `num_ctx`, which the proxy's list leaves out.
+  expect(window).toStrictEqual({ size: 32_768, estimated: false });
+  expect(features?.["modelInfoApi"]).toBe(ollama?.features?.modelInfoApi);
+  expect(features?.["nativeChat"]).toBe(ollama?.features?.nativeChat);
+  // What its own `/api/version` and `/api/show` state: schema-constrained output, and tool calls it neither forces
+  // nor runs in parallel.
+  expect(capability?.kind === "generation" ? capability.generation.output.structured : undefined).toBe(true);
+  expect(capability?.kind === "generation" ? capability.generation.tools : undefined).toMatchObject({
+    requiredChoice: false,
+    namedChoice: false,
+    noneChoice: false,
+    parallelControl: false,
+  });
+});
+
+test("a connection's declared sampler envelope and antislop survive detection behind llama-swap, and the turn still sends both", async () => {
+  const recorded: RecordedRequest[] = [];
+  using chat = openAiServer(recorded, () => ({}));
+  const routed: Routes = {
+    ...LLAMA_SWAP_ROOT,
+    "/running": () => Response.json(running("ready")),
+    [`${UPSTREAM}/props`]: () => Response.json(LLAMA_CPP_PROPS),
+    [`${UPSTREAM}/v1/models`]: () => Response.json(LLAMA_CPP_MODELS),
+  };
+  const asked: string[] = [];
+  const providerFetch: typeof fetch = (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    asked.push(url.pathname);
+    const route = routed[url.pathname];
+    if (route !== undefined) {
+      return Promise.resolve(route());
+    }
+    // Only the chat turn answers through the scripted endpoint; a native read this fixture does not cover is no
+    // answer, so it never consumes the chat's scripted reply.
+    return url.pathname === "/v1/chat/completions" ? chat.execute(input, init) : Promise.resolve(new Response(null, { status: 404 }));
+  };
+  await using root = await createServerHarness({ providerFetch });
+  const principal = await root.principalFor(root.ownerId);
+  const row = await root.services.connection.create({
+    principal,
+    providerId: "llama-cpp",
+    credentialId: null,
+    baseUrl: BASE_URL,
+    model: MODEL,
+    declared: { kind: "generation", features: { samplerEnvelope: "vllm-xargs", antislop: true } },
+  });
+  const { resolved } = await root.services.connection.resolve({
+    signal: new AbortController().signal,
+    principal,
+    task: "chat",
+    connectionId: row.id,
+  });
+  // Positive control: the proxy was named, so the row behind it is the one these features ride.
+  expect(asked).toContain("/running");
+  expect(resolved.features.samplerEnvelope).toBe("vllm-xargs");
+  expect(resolved.features.antislop).toBe(true);
+
+  const history: ChatHistoryMessage[] = [{ role: "user", content: [{ type: "text", text: "Hello." }] }];
+  const connection: Resolved<"chat"> = { ...resolved, task: "chat" };
+  await root.app.runtime.executor.runChatTurn({
+    signal: new AbortController().signal,
+    api: "chat-completions",
+    connection,
+    params: { minP: 0.05, topA: 0.2, bannedStrings: ["her spine"], slopList: "flashnext", slopStrength: 2 },
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history,
+    speakerNames: ["Nate"],
+  });
+  const [sent] = recorded;
+  expect(sent?.body["vllm_xargs"]).toEqual({ ["min_p"]: 0.05, ["top_a"]: 0.2 });
+  expect(sent?.body["banned_strings"]).toEqual(["her spine"]);
+  expect(sent?.body["slop_list"]).toBe("flashnext");
+  expect(sent?.body["slop_strength"]).toBe(2);
+  expect(sent?.body["slop_allow"]).toEqual(["Nate"]);
 });
 
 test("behind llama-swap a model that stops after it was named is never asked for its list, and its window stays unstated", async () => {

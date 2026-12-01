@@ -236,6 +236,10 @@ export const BUILTIN_PROVIDER_ROWS = [
     auth: "endpoint",
     apis: ["chat-completions"],
     features: {
+      // A connection's ollama row is often the server behind llama-swap, whose list leaves the window out. Probing
+      // names the proxy, and the resolver reads the model's own `/api/show` at its upstream for the `num_ctx` it
+      // really runs instead of the row's guess.
+      detectServer: true,
       prefill: "none",
       // Ollama reads `reasoning_effort` as `think` on both chat routes (off for `none`); with no `think` a
       // thinking model thinks, so the effort field is also the template switch.
@@ -262,6 +266,10 @@ export const BUILTIN_PROVIDER_ROWS = [
     // `--no-jinja` while refusing `tools[]` with "tools param requires --jinja flag"; the chat backend maps
     // that refusal to a readable error, and the user overrides tool calls to no under Advanced.
     features: {
+      // A llama.cpp server is often put behind llama-swap, whose list stamps the models as its own and leaves the
+      // window out. Probing names the proxy, and the resolver reads the model's own `/props` at its upstream for the
+      // window, the template's tool support and the structured-output floor it really runs.
+      detectServer: true,
       prefill: "none",
       modelInfoApi: "llama-cpp",
       // server.cpp registers `/rerank` and `/v1/rerank` alike, so the path joins under a root or a `/v1` base URL;
@@ -288,6 +296,10 @@ export const BUILTIN_PROVIDER_ROWS = [
     auth: "endpoint",
     apis: ["chat-completions"],
     features: {
+      // A KoboldCpp server is often put behind llama-swap, whose list leaves the window out. Probing names the proxy
+      // (KoboldCpp's `/api/extra/version` answers first), and the resolver reads the model's own `n_ctx` at its
+      // upstream instead of the row's guess.
+      detectServer: true,
       prefill: "none",
       modelInfoApi: "koboldcpp",
       // The OpenAI route overwrites `mirostat` with `mirostat_mode` (koboldcpp.py:4690).
