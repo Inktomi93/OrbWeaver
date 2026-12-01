@@ -1,7 +1,7 @@
 // A manifest's surface declarations are what the approval screen says about where a plugin appears, so the trust edge
 // bounds them: the declaration is optional and additive (an existing bundle installs unchanged), each entry carries the
 // registration vocabulary's own id, anchor and title, and declaring any surface needs a UI capability to register it.
-import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_SURFACE_TITLE_MAX, PLUGIN_SURFACES_MAX, pluginManifestSchema } from "@orb/contracts/plugin";
+import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_SURFACES_MAX, pluginManifestSchema } from "@orb/contracts/plugin";
 import { expect, test } from "@orb/testkit/node";
 
 const SURFACE = { id: "dice", anchor: "page", title: "Two Dice" } as const;
@@ -32,7 +32,9 @@ test("a declared surface carries the registration's id, anchor and title", () =>
   expect(issuePaths(manifest({ surfaces: [{ ...SURFACE, id: "Bad-Id" }] }))).toContain("surfaces.0.id");
   expect(issuePaths(manifest({ surfaces: [{ ...SURFACE, anchor: "sidebar" }] }))).toContain("surfaces.0.anchor");
   expect(issuePaths(manifest({ surfaces: [{ ...SURFACE, title: "" }] }))).toContain("surfaces.0.title");
-  expect(issuePaths(manifest({ surfaces: [{ ...SURFACE, title: "x".repeat(PLUGIN_SURFACE_TITLE_MAX + 1) }] }))).toContain("surfaces.0.title");
+  // 200 is far past the shell label cap the declaration shares with `host.ui.register`; the case proves the cap is
+  // enforced at this path, and the number itself stays in `surface-declaration.ts`, where both schemas read it.
+  expect(issuePaths(manifest({ surfaces: [{ ...SURFACE, title: "x".repeat(200) }] }))).toContain("surfaces.0.title");
 });
 
 test("declaring a surface needs a UI capability, and one id is declared once", () => {

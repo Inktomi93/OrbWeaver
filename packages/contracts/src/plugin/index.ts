@@ -162,13 +162,7 @@ export { snippetResultSchema } from "./snippet.ts";
 export type { PluginSuggestedAct, PluginSuggestedActKind } from "./suggestion.ts";
 export { summarizePluginAct } from "./suggestion.ts";
 export type { PluginSurfaceAnchor, PluginSurfaceDeclaration } from "./surface-declaration.ts";
-export {
-  PLUGIN_SURFACE_ANCHORS,
-  PLUGIN_SURFACE_ID_RE,
-  PLUGIN_SURFACE_TITLE_MAX,
-  PLUGIN_SURFACES_MAX,
-  pluginSurfaceIdSchema,
-} from "./surface-declaration.ts";
+export { PLUGIN_SURFACE_ANCHORS, PLUGIN_SURFACE_ID_RE, PLUGIN_SURFACES_MAX, pluginSurfaceIdSchema } from "./surface-declaration.ts";
 export type {
   PluginBadgeNode,
   PluginBoundBoolean,

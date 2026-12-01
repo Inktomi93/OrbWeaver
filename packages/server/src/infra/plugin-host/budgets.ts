@@ -277,10 +277,13 @@ export const PLUGIN_DUMP_NODE_GUARD = 65_536;
  *  and distinct `ui.register` surface ids (a repeated id replaces its surface). Each registration is held for the
  *  instance lifetime and crosses as part of one activation answer; a tool's definition also rides every model turn
  *  the plugin's tools join. The largest showcase plugin registers 7 in total, so 32 per door is headroom, not a
- *  budget a real plugin meets. `ui.registerFrame` keeps its own tighter count (`PLUGIN_FRAME_SURFACES_MAX`). */
+ *  budget a real plugin meets. `ui.registerFrame` keeps its own tighter count (`PLUGIN_FRAME_SURFACES_MAX`). The
+ *  surface cap is the manifest's own (`PLUGIN_SURFACES_MAX` in `@orb/contracts/plugin`): one number bounds both what a
+ *  bundle may declare and what the host will hold, so the approval cannot promise a surface the membrane refuses. */
 export const PLUGIN_TOOLS_MAX = 32;
 export const PLUGIN_COMMANDS_MAX = 32;
-export const PLUGIN_SURFACES_MAX = 32;
+/** The surface cap is the manifest's own (`PLUGIN_SURFACES_MAX` in `@orb/contracts/plugin`): one number bounds what a
+ *  bundle may declare and what the host will hold, so an approval cannot promise a surface the membrane refuses. */
 
 /** A tool's model-facing text: its `description` in UTF-16 units and its `parameters` JSON Schema in UTF-8 bytes.
  *  Both reach the model on every turn the tool is offered, at the installer's cost, and the generic argument cap

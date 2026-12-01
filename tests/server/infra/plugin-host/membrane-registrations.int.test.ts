@@ -14,6 +14,7 @@ import {
   PLUGIN_HOST_VERSIONS,
   PLUGIN_MAIN_ENTRY,
   PLUGIN_PUBSUB_SUBSCRIPTIONS_MAX,
+  PLUGIN_SURFACES_MAX,
   PluginCapabilityError,
   pluginManifestSchema,
 } from "@orb/contracts/plugin";
@@ -23,7 +24,6 @@ import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, makePluginBundle } from "@orb/testkit/node/composed";
 import {
   PLUGIN_COMMANDS_MAX,
-  PLUGIN_SURFACES_MAX,
   PLUGIN_TOOL_DESCRIPTION_MAX_CHARS,
   PLUGIN_TOOL_PARAMETERS_MAX_BYTES,
   PLUGIN_TOOLS_MAX,
