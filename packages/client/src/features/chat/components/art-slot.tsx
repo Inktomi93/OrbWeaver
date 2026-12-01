@@ -216,7 +216,7 @@ export function PortraitAvatar({
   cardCorners,
   fade,
   ...avatar
-}: Omit<AvatarProps, "className" | "width" | "passThrough" | "placed" | AvatarLookKey> &
+}: Omit<AvatarProps, "className" | "frame" | "width" | "passThrough" | "placed" | AvatarLookKey> &
   Pick<AvatarProps, Exclude<AvatarLookKey, "keepMounted">> & {
     readonly urlAt: ((cssWidth: number) => string) | undefined;
     readonly view: ArtView | null;
@@ -260,7 +260,7 @@ export function ChipAvatar({
   cardCorners,
   fade,
   ...avatar
-}: Omit<AvatarProps, "className" | "src" | "width" | "passThrough" | "placed" | AvatarLookKey> &
+}: Omit<AvatarProps, "className" | "frame" | "src" | "width" | "passThrough" | "placed" | AvatarLookKey> &
   Pick<AvatarProps, Exclude<AvatarLookKey, "keepMounted">> & {
     readonly src?: string;
     readonly view: ArtView | null;

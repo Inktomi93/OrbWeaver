@@ -3,7 +3,7 @@
 // @subject packages/kit/src/message-author/index.ts
 
 import { createIdSource } from "@orb/kit/ids";
-import { roomStandingOf, standingOf } from "@orb/kit/message-author";
+import { roomStandingOf, standingIs, standingOf } from "@orb/kit/message-author";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
@@ -23,4 +23,21 @@ test("a seat that has left and a seat with no user hold no standing; the present
 
   expect(room.seatedRoles).toEqual({ [host]: "host", [member]: "member" });
   expect([host, member, departed].map((authorUserId) => standingOf({ authorUserId }, room))).toEqual(["host", "member", null]);
+});
+
+test("a standing matches only the author who holds it now; a departed author and a row with no author match none", () => {
+  const host = users.userId();
+  const member = users.userId();
+  const departed = users.userId();
+  const room = roomStandingOf([
+    { userId: host, leftSeq: null, role: "host" },
+    { userId: member, leftSeq: null, role: "member" },
+    { userId: departed, leftSeq: LEFT_AT_SEQ, role: "host" },
+  ]);
+
+  expect(standingIs({ authorUserId: host }, room, "host")).toBe(true);
+  expect(standingIs({ authorUserId: host }, room, "member")).toBe(false);
+  expect(standingIs({ authorUserId: member }, room, "member")).toBe(true);
+  expect(standingIs({ authorUserId: departed }, room, "host")).toBe(false);
+  expect(standingIs({ authorUserId: null }, room, "host")).toBe(false);
 });

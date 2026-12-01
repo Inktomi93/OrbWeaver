@@ -13,6 +13,7 @@ import { ADD_CONNECTION_NAME, CONNECTION_PROVIDER_FIELD_NAME } from "#client/fea
 import {
   API_KEY_FIELD_NAME,
   API_KEY_OPTIONAL_FIELD_NAME,
+  CONNECTION_SERVER_URL_FIELD_NAME,
   LIST_MODELS_NAME,
   MODEL_SEARCH_PLACEHOLDER,
 } from "#client/features/credentials/lib/credentials-names.ts";
@@ -346,7 +347,7 @@ test("an own server still lists on the press, never while its URL is half typed"
   const provider = providerWhere(providers, (candidate) => candidate.auth === "endpoint", "own-server provider");
   const dialog = await openDialogOn(root, provider, { corpus, mount, page, requests });
 
-  await dialog.getByRole("textbox", { name: "Server URL", exact: true }).pressSequentially("http://localhost:11434");
+  await dialog.getByRole("textbox", { name: CONNECTION_SERVER_URL_FIELD_NAME, exact: true }).pressSequentially("http://localhost:11434");
   await dialog.getByRole("textbox", { name: API_KEY_OPTIONAL_FIELD_NAME, exact: true }).fill(PASTED_KEY);
   await absenceWindow(page, SETTLE_WINDOW_MS);
   expect(requests).toHaveLength(0);
@@ -378,7 +379,7 @@ for (const strayClick of [false, true]) {
         return held;
       },
     });
-    await dialog.getByRole("textbox", { name: "Server URL", exact: true }).fill("http://localhost:11434");
+    await dialog.getByRole("textbox", { name: CONNECTION_SERVER_URL_FIELD_NAME, exact: true }).fill("http://localhost:11434");
     await dialog.getByRole("button", { name: LIST_MODELS_NAME, exact: true }).click();
     await held.requested;
     if (strayClick) {

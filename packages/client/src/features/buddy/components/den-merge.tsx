@@ -17,7 +17,7 @@ import { useId, useState } from "react";
 import { DismissDialog, FormDialogPopup, FormDialogRoot, MutedLine } from "#components";
 import type { Trpc } from "#data";
 import { useInvalidation, useTRPC } from "#data";
-import { rethrowUnlessTrpcFailure } from "#lib";
+import { DIALOG_VERBS, rethrowUnlessTrpcFailure } from "#lib";
 import { useMergeBuddyUpstream } from "../hooks/use-fork-mutations.ts";
 import {
   DEN_MERGE_ACTION,
@@ -26,7 +26,6 @@ import {
   denMergeMerged,
   MERGE_BINARY_LINE,
   MERGE_CHOICE_WORDS,
-  MERGE_CLOSE,
   MERGE_CONFLICTS_DESCRIPTION,
   MERGE_CONFLICTS_TITLE,
   MERGE_CURRENT_TITLE,
@@ -170,7 +169,7 @@ function Settled({
         }
       }}
       title={current ? MERGE_CURRENT_TITLE : MERGE_MERGED_TITLE}
-      dismissLabel={MERGE_CLOSE}
+      dismissLabel={DIALOG_VERBS.done}
       dismissPrimary={true}
     >
       <Stack gap="field">

@@ -1,6 +1,7 @@
 // The readiness rail's per-pass doors on the production Corpus overview: each row states what its pass needs and
 // offers the door the viewer's state allows, and a door starts its own pass through the production queue.
 
+import { MODEL_ROLES_OPEN_NAME } from "@orb/client/lib";
 import { CADENCE_INTERVAL_MS } from "@orb/contracts/workloads";
 import type { UserId } from "@orb/kit/ids";
 import { brandedId } from "@orb/kit/ids";
@@ -211,7 +212,7 @@ test("with no helper model, the passes that call one send the reader to Model ro
   for (const label of [CORPUS_STAGE_LABELS.distilled, CORPUS_STAGE_LABELS.storyThemes]) {
     const line = passLine(rail, label);
     await expect(line).toHaveAttribute("data-pass-action", "pick-helper-model");
-    await expect(line.getByRole("button", { name: "Open Model roles", exact: true })).toBeVisible();
+    await expect(line.getByRole("button", { name: MODEL_ROLES_OPEN_NAME, exact: true })).toBeVisible();
   }
   // The helper-model note runs to the prose measure, never the rail's whole width.
   const note = page.locator('[data-slot="understanding-pass-utility"]').first();

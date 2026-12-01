@@ -25,6 +25,7 @@ import {
   CONNECTION_LIMIT_FIELD_NAMES,
   CONNECTION_LIMITS_KEEP_NAME,
   CONNECTION_LIMITS_TITLE,
+  CONNECTION_SERVER_URL_FIELD_NAME,
   FACT_COUNT_INVALID,
   FACT_NAMES,
   FIRST_MODEL_FINISH_NAME,
@@ -173,7 +174,7 @@ async function pickProvider(page: Page, caller: Caller, providerId: string): Pro
 /** Adds the proxy through Custom OpenAI-compatible with a typed model id and presses Add. */
 async function saveProxy(page: Page, caller: Caller, model: string = PROXY_MODEL): Promise<void> {
   const dialog = await pickProvider(page, caller, PROXY_PROVIDER);
-  await dialog.getByLabel("Server URL", { exact: true }).fill(PROXY_URL);
+  await dialog.getByLabel(CONNECTION_SERVER_URL_FIELD_NAME, { exact: true }).fill(PROXY_URL);
   await dialog.getByLabel(MODEL_FIELD_NAME, { exact: true }).fill(model);
   await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
 }

@@ -5,6 +5,7 @@ import {
   AUTH_FALLBACK_TRUSTED_PEERS_KEY,
   AUTH_MODE_KEY,
   AUTH_MODES,
+  BIND_HOST_KEY,
   OIDC_CLIENT_ID_KEY,
   OIDC_CLIENT_SECRET_KEY,
   OIDC_ISSUER_KEY,
@@ -77,7 +78,7 @@ test("the single-user proxy caveat rides every single-user boot as information, 
   expect(healthy.find((line) => line.topic === "caveat")?.security).toBe(false);
   expect(securityLines(healthy)).toEqual([]);
 
-  const widened = options({ ["BIND_HOST"]: "0.0.0.0", ["ALLOW_DEV_PUBLIC_BIND"]: "true", [AUTH_FALLBACK_TRUSTED_PEERS_KEY]: "172.16.0.0/12" });
+  const widened = options({ [BIND_HOST_KEY]: "0.0.0.0", ["ALLOW_DEV_PUBLIC_BIND"]: "true", [AUTH_FALLBACK_TRUSTED_PEERS_KEY]: "172.16.0.0/12" });
   expect(widened.ownerPeers.widened).toBe(true);
   expect(topics(composeBootDisclaimer(widened))).toContain("caveat");
 
