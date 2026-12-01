@@ -13,7 +13,7 @@ plan: buddy
 
 ## What
 
-No run proves a hatched familiar can take a request in a session, write a plugin, check, build and test-run it, and land an approval the user applies, on a real model. Drive it once through a local tool-calling model (the 27B lane behind llama-swap) and once through a cloud model, from `tests/e2e/live-buddy.spec.ts` or a live snap drive, and record what each model got wrong. The first local drive ended `step-limit` with no proposal, a read-and-compact loop the separate item 4433 owns; the cloud drive is the owner's Minesweeper build.
+No run proves a hatched familiar can take a request in a session, write a plugin, check, build and test-run it, and land an approval the user applies, on a real model. Drive it once through a local tool-calling model (the 27B lane behind llama-swap) and once through a cloud model, from `tests/e2e/live-buddy.spec.ts` or a live snap drive, and record what each model got wrong. The local drive now builds a standalone dice game end to end once the harness declares the engine's window (4434); the cloud drive is the owner's Minesweeper build, which reached install. Record both transcripts and any model-specific defect in the item, then land it.
 
 ## Why
 
