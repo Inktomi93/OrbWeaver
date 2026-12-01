@@ -22,15 +22,8 @@ import type { PromptTransformOutcome, PromptTransformPoint, VariablePrecondition
 import type { GenerateImageActionArgs } from "#imagery";
 import type { PluginNotificationRecipient } from "#notifications";
 import type { PluginCapability } from "./manifest.ts";
-import type {
-  PluginCommandArgSpec,
-  PluginCommandArgValue,
-  PluginCommandPlacement,
-  PluginSurfaceAnchor,
-  PluginSurfaceSpec,
-  PluginSurfaceTier,
-  PluginToastLevel,
-} from "./ui.ts";
+import type { PluginSurfaceAnchor } from "./surface-declaration.ts";
+import type { PluginCommandArgSpec, PluginCommandArgValue, PluginCommandPlacement, PluginSurfaceSpec, PluginSurfaceTier, PluginToastLevel } from "./ui.ts";
 
 type ChatHandle = Branded<"PluginChatHandle">;
 

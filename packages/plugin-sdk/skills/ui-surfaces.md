@@ -38,6 +38,24 @@ if (host.grants.includes("ui.surface")) {
 
 An invalid spec is refused at registration and logged; the plugin still activates without that surface.
 
+## Declaring what you register
+
+Every surface you register is also a line in `manifest.json` under `surfaces`, with the same `id`, `anchor` and
+`title` you pass to `ui.register` or `ui.registerFrame`:
+
+```json
+"surfaces": [
+  { "id": "dice", "anchor": "page", "title": "Two Dice" },
+  { "id": "mood", "anchor": "chat-flank", "title": "Mood" }
+]
+```
+
+The person who approves the plugin reads one line per entry in the app's own words — a page under **Plugin pages**, a
+panel in a chat's side panel, a card on a tool call — so a plugin they can find is one they approved knowing where to
+look. The manifest needs `ui.surface` (or `ui.frame` for a frame-only plugin) to declare any. Keep an entry in step
+with its call when you rename or move a surface: `check` refuses a declared surface the source never registers, or one
+whose anchor or title differs from the call. A plugin that declares none installs and shows no placement line.
+
 ## Anchors
 
 | `PluginSurfaceAnchor` | Where it shows |

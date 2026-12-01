@@ -32,13 +32,16 @@ import { DEN_VIEW_WORDS, WORKSHOP_APPROVAL_EMPTY } from "#client/features/buddy/
 import {
   BUDDY_ASKS_HEADING,
   BUDDY_DIFF_BASE_LINE,
+  BUDDY_FILES_HEADING,
   BUDDY_INSTALL_ENABLE_NAME,
   BUDDY_ISSUES_HEADING,
   BUDDY_NOT_TEST_RUN,
   BUDDY_SAYS_HEADING,
+  BUDDY_SURFACES_HEADING,
   buddyProposalTitle,
   buddyReplacesLine,
   buddyReviewInDenName,
+  buddySurfaceLine,
 } from "#client/features/plugin/lib/buddy-approval-copy.ts";
 import { capabilityCopy, DOWNLOAD_PLUGIN_BUNDLE_LABEL, PLUGIN_INSTALL_NAME } from "#client/features/plugin/lib/plugin-copy.ts";
 import type { BuddyApprovalStory } from "./_buddy-approval-stories.tsx";
@@ -60,6 +63,9 @@ const OUTSIDE_EDIT = "// edited by hand\n";
 const BROKEN_RULE = `${BUDDY_RULE_PROPOSALS_DIR}broken.json`;
 const SESSION = "weather";
 const NOTE_SETTLE_MS = 1000;
+// A declared surface, in the manifest beside the registrations it names.
+const DECLARED_SURFACE = { id: "dice", anchor: "page", title: "Two Dice" } as const;
+const EXTRA_FILES = ["lib/one.js", "lib/two.js", "lib/three.js"] as const;
 // The Den's own doors and the Installed list's, which the story mounts beside it.
 const PROCEDURES = [
   "sessions.me",
@@ -283,6 +289,74 @@ for (const regime of WIDTHS) {
     });
   });
 }
+
+test("the approval names where a declared surface appears", async ({ mount, page }, testInfo) => {
+  using replies = finiteReplies("approval-surfaces", [...writePlugin(MAIN, { capabilities: ["ui.surface"], surfaces: [DECLARED_SURFACE] }), step([], REPLY)]);
+  await using world = await buddyWorld(() => replies.take());
+  await world.build("Make me a dice plugin.");
+  await serve(page, world.caller);
+  await mount<typeof BuddyApprovalStory>(STORY, { width: 720 });
+  await openWorkshop(page);
+
+  const proposal = page.getByRole("group", { name: buddyProposalTitle(NAME, VERSION, null), exact: true });
+  const places = proposal.getByRole("list", { name: BUDDY_SURFACES_HEADING, exact: true });
+  await expect(places.getByRole("listitem")).toHaveCount(1);
+  // The declaration reads as a place a person can go, in the app's own words, with the surface's title.
+  await expect(places).toContainText(buddySurfaceLine(DECLARED_SURFACE.title, DECLARED_SURFACE.anchor));
+  await testInfo.attach("buddy-approval-surfaces", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+});
+
+test("a bundle that declares no surfaces shows no placement list", async ({ mount, page }) => {
+  using replies = finiteReplies("approval-no-surfaces", [...writePlugin(MAIN), step([], REPLY)]);
+  await using world = await buddyWorld(() => replies.take());
+  await world.build("Make me a weather note.");
+  await serve(page, world.caller);
+  await mount<typeof BuddyApprovalStory>(STORY, { width: 720 });
+  await openWorkshop(page);
+
+  // The proposal is drawn, so the list's absence is the screen's answer and not a screen that never rendered.
+  const proposal = page.getByRole("group", { name: buddyProposalTitle(NAME, VERSION, null), exact: true });
+  await expect(proposal.getByRole("button", { name: PLUGIN_INSTALL_NAME, exact: true })).toBeEnabled();
+  await absenceWindow(page, NOTE_SETTLE_MS);
+  await expect(proposal.getByRole("list", { name: BUDDY_SURFACES_HEADING, exact: true })).toHaveCount(0);
+});
+
+test("the install answers sit beside the ask above a many-file diff, which still reads below them", async ({ mount, page }, testInfo) => {
+  using replies = finiteReplies("approval-multifile", [
+    ...writePlugin(MAIN),
+    ...EXTRA_FILES.map((path) => step([{ name: "write", args: { path, content: `// ${path}\n` } }])),
+    step([], REPLY),
+  ]);
+  await using world = await buddyWorld(() => replies.take());
+  await world.build("Make me a weather note.");
+  const files = present((await world.caller.buddy.reviewSession({ sessionId: world.sessionId })).plugin).files;
+  expect(files.length).toBeGreaterThan(EXTRA_FILES.length);
+  await serve(page, world.caller);
+  await mount<typeof BuddyApprovalStory>(STORY, { width: 720 });
+  await openWorkshop(page);
+
+  const proposal = page.getByRole("group", { name: buddyProposalTitle(NAME, VERSION, null), exact: true });
+  const install = proposal.getByRole("button", { name: PLUGIN_INSTALL_NAME, exact: true });
+  const enable = proposal.getByRole("button", { name: BUDDY_INSTALL_ENABLE_NAME, exact: true });
+  await expect(install).toBeEnabled();
+  await expect(enable).toBeEnabled();
+  const ask = await proposal.getByText(BUDDY_ASKS_HEADING, { exact: true }).boundingBox();
+  const changed = await proposal.getByText(BUDDY_FILES_HEADING, { exact: true }).boundingBox();
+  if (ask === null || changed === null) {
+    throw new Error("the approval must draw its ask and its changed-files heading");
+  }
+  // Both answers follow the ask and precede the diff: a many-file change cannot push the decision below its own evidence.
+  for (const answer of [install, enable]) {
+    const box = present(await answer.boundingBox());
+    expect(box.y).toBeGreaterThan(ask.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(changed.y);
+  }
+  // The diff below the answers is still whole: a line from each written file renders.
+  for (const path of EXTRA_FILES) {
+    await expect(proposal.locator('[data-diff="added"]').filter({ hasText: `// ${path}` })).toHaveCount(1);
+  }
+  await testInfo.attach("buddy-approval-multifile", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+});
 
 test("Install and enable starts the plugin on what its bundle declares, live in the list with no reload", async ({ mount, page }) => {
   using replies = finiteReplies("approval-enable", [...writePlugin(MAIN, { capabilities: ["net.fetch"], netHosts: [HOST] }), step([], REPLY)]);
