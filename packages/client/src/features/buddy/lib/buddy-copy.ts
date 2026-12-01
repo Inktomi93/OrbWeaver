@@ -115,11 +115,11 @@ export const DEN_DISCARD_FAILED = "Couldn't turn that draft down.";
 export const DEN_COMMANDS_NAME = "Commands";
 /** The command chips: what is typed, and what pressing it does. The name leads with the command a reader sees. */
 export const DEN_COMMANDS = {
-  build: { command: "/build", does: "open the Workshop" },
+  build: { command: "/build", does: "open Changes" },
   talk: { command: "/talk", does: "chat with your familiar outside a workspace" },
-  inbox: { command: "/inbox", does: "show the inbox" },
+  inbox: { command: "/inbox", does: "show what waits for your approval" },
   compact: { command: "/compact", does: "compact this session" },
-  new: { command: "/new", does: "start a new session" },
+  new: { command: "/new", does: "start a session" },
   help: { command: "/help", does: "list the commands" },
 } as const;
 export type DenCommand = keyof typeof DEN_COMMANDS;
@@ -129,7 +129,7 @@ export function denCommandName(command: DenCommand): string {
 }
 
 export const DEN_HELP_LINE =
-  "/build opens the Workshop · /talk opens the chat · /inbox shows what waits for you · /compact shortens this session · /new starts a session";
+  "/build opens Changes · /talk opens the chat · /inbox shows what waits for your approval · /compact shortens this session · /new starts a session";
 
 /** What the Den prints for a command it does not know. */
 export function denUnknownCommandLine(text: string): string {
@@ -172,9 +172,10 @@ export const DEN_RUNNING_THOUGHT = "Thinking…";
 export const DEN_RUNNING_COMMAND = "Running command…";
 /** Code-mode work: the call is preparing the commands it will run. */
 export const DEN_RUNNING_CODE = "Preparing code…";
-export function denRunningTool(name: string): string {
-  return `Running ${name}…`;
-}
+export const DEN_RUNNING_EDIT = "Writing a file…";
+export const DEN_RUNNING_READ = "Reading a file…";
+/** Any tool that is not a shell, a read or a write: the ask, a settings draft, a plugin's own tool. */
+export const DEN_RUNNING_TOOL = "Running a tool…";
 /** The word a row wears while something in it is still at work. */
 export const DEN_ACTIVITY_LIVE = "working";
 /** The names an expanded call prints its own arguments and its answer under. */
@@ -190,6 +191,10 @@ export const WORKSHOP_FAILURE_DETAILS = "Details";
 export const DEN_BUILD_FAILED_DETAIL_HINT = "Its reason is under Details in Changes.";
 /** The console's action on a build stopped at the workspace limit: the Workshop holds the limit. */
 export const DEN_RAISE_LIMIT_ACTION = "Raise the limit";
+
+/** What the familiar's pane says while its companion read is pending, so a skeleton is never a silent stack of bars. */
+export const DEN_BAND_LOADING_NAME = "Loading your familiar";
+export const DEN_FAMILIAR_LOADING_NAME = "Loading your familiar's details";
 
 export const DEN_CONTEXT_LABEL = "Context";
 /** The context readout beside its meter: what is used of the size the user set. */
@@ -493,7 +498,7 @@ export const DEN_MOOD_LINE = {
   curious: "Ooh, tell me more.",
   excited: "It's in. Let's try it.",
   playful: "Treat received. I'm full of ideas now.",
-  proud: "All done. Have a look in your inbox.",
+  proud: "All done. Have a look in Changes.",
   queasy: "That build didn't go well. The log has the details.",
   grumpy: "I stopped at the workspace limit. Raise it and I'll carry on.",
   anxious: "We're close to the workspace limit.",
@@ -542,7 +547,7 @@ export function denBondReadout(tier: string, xp: number, nextTierXp: number | nu
 }
 
 /** What the visit's greeting tells: builds that ended on a reply, builds that stopped short (a limit, a failure, the
- *  model out of reach; never one the user stopped), sessions waiting on an answer, and changes waiting in the inbox. */
+ *  model out of reach; never one the user stopped), sessions waiting on an answer, and changes waiting for approval. */
 export interface DenAwayNews {
   readonly finished: number;
   readonly stopped: number;
@@ -558,7 +563,7 @@ export function denGreetingLine(away: DenAwayNews, story: string | null): string
     ...(finished === 0 ? [] : [`${String(finished)} ${finished === 1 ? "build" : "builds"} finished while you were away`]),
     ...(stopped === 0 ? [] : [`${String(stopped)} ${stopped === 1 ? "build" : "builds"} stopped before finishing`]),
     ...(asking === 0 ? [] : [`${String(asking)} ${asking === 1 ? "question waits" : "questions wait"} for your answer`]),
-    ...(waiting === 0 ? [] : [`${String(waiting)} ${waiting === 1 ? "change waits" : "changes wait"} in your inbox`]),
+    ...(waiting === 0 ? [] : [`${String(waiting)} ${waiting === 1 ? "change waits" : "changes wait"} for your approval`]),
   ];
   const news = parts.length === 0 ? [] : [`${parts.join(", and ")}.`];
   const said = story === null ? news : ["Welcome back.", story, ...news];

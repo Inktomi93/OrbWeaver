@@ -1,7 +1,7 @@
 // The Den's console: the session's spoken record, the command chips, and the prompt. A typed line that is exactly a
 // command runs that command; anything else is a message to the familiar. A command the Den does not know prints its
 // refusal under the prompt and sends nothing. The log fills the pane and keeps its newest line in view; an open
-// question's choices sit pinned with the prompt under it. /build opens the Workshop tab, /inbox the Den's list, where
+// question's choices sit pinned with the prompt under it. /build opens the Changes tab, /inbox the Den's list, where
 // what waits sits on top, and /talk the chat with the familiar.
 
 import type { BuddyBranchId } from "@orb/kit/ids";
@@ -176,7 +176,7 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
           autoComplete="off"
           {...(busy ? { "aria-describedby": busyId } : {})}
         />
-        <Button type="submit" size="md" square={true} aria-label={DEN_SEND_NAME} disabled={busy} loading={send.isPending}>
+        <Button type="submit" size="md" square={true} focal={false} aria-label={DEN_SEND_NAME} disabled={busy} loading={send.isPending}>
           <Send aria-hidden={true} />
         </Button>
       </Row>
@@ -191,6 +191,7 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
             key={choice.label}
             size="sm"
             variant={choice.recommended ? "solid" : "outline"}
+            wrap={true}
             aria-label={denChoiceName(choice.label, choice.recommended)}
             disabled={send.isPending}
             onClick={(): void => answer(choice.label)}

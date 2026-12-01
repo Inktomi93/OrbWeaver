@@ -29,7 +29,7 @@ export const MERGE_YOURS_HEADING = "What you changed";
 export const MERGE_THEIRS_HEADING = "What upstream changed";
 export const MERGE_BINARY_LINE = "Not text, so it has no line-by-line view. Keep yours or take upstream's whole.";
 export const MERGE_SUBMIT = "Merge";
-export const MERGE_INSTALL_ROUTE = "The merged files are in your session. Review them in the Workshop, where you can install the result.";
+export const MERGE_INSTALL_ROUTE = "The merged files are in your session. Review them in Changes, where you can install the result.";
 export const MERGE_HANDED_HEADING = "Your familiar settles these files";
 
 /** The line that names a fork's source beside its Merge. */

@@ -7,9 +7,10 @@
 //
 // The counts are DERIVED from the stored entries and never stored: a step's assistant entry opens a run with its
 // reasoning as a finished thought and its calls as running items, each tool entry that lands finishes its call (and
-// appends the checks that call ran), and the label is recomputed from what has landed. A live step (the `stream` frames
-// of 4437) hangs off the same run as its running thought plus a trailing message, and both vanish the moment the step's
-// own entry lands, which the caller marks by passing an empty tail.
+// appends the checks that call ran), and the label is recomputed from what has landed. An ask is answered, not running:
+// its call finishes when the answer lands, before its question prints as a message. A live step (the `stream` frames of
+// 4437) hangs off the same run as its running thought plus a trailing message, and both vanish the moment the step's own
+// entry lands, which the caller marks by passing an empty tail. A running line names the unit of work, never the tool id.
 //
 // NO ROW PRINTS THE STORED JSON. `arguments` and `result` are decoded into named parts — the shell's script as the
 // command itself, a write's or edit's fields under their own names, a bash answer's streams under the names the
@@ -33,11 +34,13 @@ import {
   DEN_RESTATEMENT_SOURCE,
   DEN_RUNNING_CODE,
   DEN_RUNNING_COMMAND,
+  DEN_RUNNING_EDIT,
+  DEN_RUNNING_READ,
   DEN_RUNNING_THOUGHT,
+  DEN_RUNNING_TOOL,
   DEN_STDERR_SOURCE,
   DEN_STDOUT_SOURCE,
   denCheckFailedLine,
-  denRunningTool,
   WORKSHOP_CAPPED_LINE,
   WORKSHOP_UNREACHABLE_LINE,
   workshopLimitEstimateLine,
@@ -142,6 +145,16 @@ function callUnit(name: string): DenActivityUnit {
   }
 }
 
+// The status word for each unit, so a live line names the work and never the tool id. Total over the units: a new unit
+// fails `tsc` here until it has a word.
+const RUNNING_WORD: Readonly<Record<DenActivityUnit, string>> = {
+  command: DEN_RUNNING_COMMAND,
+  edit: DEN_RUNNING_EDIT,
+  thought: DEN_RUNNING_THOUGHT,
+  read: DEN_RUNNING_READ,
+  tool: DEN_RUNNING_TOOL,
+};
+
 function isRunning(item: DenActivityItem): boolean {
   switch (item.kind) {
     case "thought":
@@ -156,21 +169,16 @@ function isRunning(item: DenActivityItem): boolean {
 // The status word for the item a run is waiting on.
 function runningLabel(item: DenActivityItem): string {
   if (item.kind === "thought") {
-    return DEN_RUNNING_THOUGHT;
+    return RUNNING_WORD.thought;
   }
   if (item.kind !== "call") {
     return "";
   }
-  switch (item.name) {
-    case "bash":
-    case "shell":
-      return DEN_RUNNING_COMMAND;
-    case "execute":
-    case "code":
-      return DEN_RUNNING_CODE;
-    default:
-      return denRunningTool(item.name);
+  // Code mode is preparing the commands it will run, not running one.
+  if (item.name === "execute" || item.name === "code") {
+    return DEN_RUNNING_CODE;
   }
+  return RUNNING_WORD[callUnit(item.name)];
 }
 
 /** The collapsed line of an activity row: the finished work counted in one fixed order, or — while nothing in the run
@@ -362,17 +370,18 @@ function absorbAssistant(draft: DenDraft, entry: Extract<BuddyTranscriptEntry, {
 }
 
 function absorbTool(draft: DenDraft, entry: ToolEntry): void {
+  const ended: DenCallEnding = { status: callStatus(entry), result: callResult(entry) };
+  // An ask is answered, not running: finish its call before the question closes the run, so the row never stays live.
+  if (!finishCall(draft, entry.toolCallId, ended)) {
+    // The step that asked for this call is not in the transcript the pane read (a compacted or a pruned session): the
+    // call still happened, so it opens the run it belongs to.
+    openRun(draft).push({ kind: "call", toolCallId: entry.toolCallId, name: entry.name, arguments: callArguments(entry.arguments), ended });
+  }
   const question = askedQuestion(entry);
   if (question !== undefined) {
     // A question the familiar asked is its own message, never a call folded into the run.
     pushRow(draft, { kind: "message", key: `m${String(entry.seq)}`, speaker: "familiar", text: question, prose: true, live: false });
     return;
-  }
-  const ended: DenCallEnding = { status: callStatus(entry), result: callResult(entry) };
-  if (!finishCall(draft, entry.toolCallId, ended)) {
-    // The step that asked for this call is not in the transcript the pane read (a compacted or a pruned session): the
-    // call still happened, so it opens the run it belongs to.
-    openRun(draft).push({ kind: "call", toolCallId: entry.toolCallId, name: entry.name, arguments: callArguments(entry.arguments), ended });
   }
   for (const check of entry.checks) {
     openRun(draft).push({

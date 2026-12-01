@@ -98,6 +98,8 @@ export {
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
+  // The Den's rail glyph: the familiar's own mark, so one glyph never means both a pet and a bug report.
+  PawPrint,
   Pencil,
   Pin,
   Plus,
