@@ -1,9 +1,11 @@
 ---
 kind: decision
 status: open
-updated: 2026-11-30
+updated: 2026-12-01
 priority: P3
-challenge: A
+challenge: SSS
+scores: 0,3,0,0,0
+override: SSS
 area: plugins
 ---
 

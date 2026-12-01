@@ -72,6 +72,8 @@ test("path, show --brief and --ids answer for a real item through the binary, an
     "work",
     "--challenge",
     "C",
+    "--scores",
+    "1,0,1,1,0",
     "--what",
     "Drop belt.ts since 2026-09-01.",
     "--why",

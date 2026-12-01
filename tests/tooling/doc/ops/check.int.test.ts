@@ -26,10 +26,10 @@ test("a batch of complete items, blocked ones included, round-trips through the 
   const root = await plantedTree({
     "docs/Mission.md": MISSION,
     "items.json": JSON.stringify([
-      { title: "Build it", kind: "work", challenge: "C", priority: "P1", area: "docs", ...WRITTEN_CONTENT },
-      { title: "After it", kind: "work", challenge: "C", blocked: "on 1", ...WRITTEN_CONTENT },
-      { title: "Owner call", kind: "decision", challenge: "C", blocked: "owner", ...WRITTEN_CONTENT },
-      { title: "In flight", kind: "tooling", challenge: "C", lane: "cb-x", ...WRITTEN_CONTENT },
+      { title: "Build it", kind: "work", challenge: "C", scores: [1, 0, 1, 1, 0], priority: "P1", area: "docs", ...WRITTEN_CONTENT },
+      { title: "After it", kind: "work", challenge: "C", scores: [1, 0, 1, 1, 0], blocked: "on 1", ...WRITTEN_CONTENT },
+      { title: "Owner call", kind: "decision", challenge: "C", scores: [1, 0, 1, 1, 0], blocked: "owner", ...WRITTEN_CONTENT },
+      { title: "In flight", kind: "tooling", challenge: "C", scores: [1, 0, 1, 1, 0], lane: "cb-x", ...WRITTEN_CONTENT },
     ]),
   });
   expect(newItems(readBatch("items.json", root), root, TODAY).refusals).toEqual([]);

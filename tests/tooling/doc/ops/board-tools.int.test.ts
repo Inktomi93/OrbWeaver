@@ -10,11 +10,12 @@ import { expect, test } from "@orb/testkit/tooling";
 import { boardStats, checkItems, landStaged, newItems, newPlan, readBatch, removeDocs, setItems, setStatus } from "../../../../tooling/src/doc/index.ts";
 import { configureFixtureGitIdentity, execFixtureGit } from "../../../../tooling/src/floor/git/git-fixture.ts";
 import { runDoc } from "../_capture.ts";
-import { WRITTEN_CONTENT, written } from "../_written-item.ts";
+import { scoresForRank, WRITTEN_CONTENT, written } from "../_written-item.ts";
 
 const TODAY = "2026-09-23";
 const MINT = { kind: "work", priority: null, area: null, plan: null, lane: null } as const;
 const TEXT_FLAGS = ["--what", WRITTEN_CONTENT.what, "--why", WRITTEN_CONTENT.why, "--done", WRITTEN_CONTENT.done];
+const RANK_C = ["--challenge", "C", "--scores", scoresForRank("C")];
 
 function git(root: string, ...args: readonly string[]): string {
   return execFixtureGit(root, args).trim();
@@ -85,11 +86,11 @@ test("path prints each item's file path, one per line, and refuses an unknown id
 
 test("item and land print the ids on one summary line, --json an object, and neither dumps drift after the write", async ({ plantedTree }) => {
   const root = await repo(plantedTree);
-  const minted = runDoc(root, ["item", "Alpha work", "--kind", "work", "--challenge", "C", ...TEXT_FLAGS]);
+  const minted = runDoc(root, ["item", "Alpha work", "--kind", "work", ...RANK_C, ...TEXT_FLAGS]);
   expect(minted).toMatchObject({ code: 0, out: ["doc item — minted 1"], err: [] });
   // A doing item whose lane has no branch is drift the landing must not print.
   newItems([written({ ...MINT, title: "Stale lane", lane: "no-such-branch" })], root, TODAY);
-  const asJson = runDoc(root, ["item", "Third piece", "--kind", "work", "--challenge", "C", "--json", ...TEXT_FLAGS]);
+  const asJson = runDoc(root, ["item", "Third piece", "--kind", "work", ...RANK_C, "--json", ...TEXT_FLAGS]);
   expect(JSON.parse(asJson.out[0] ?? "")).toMatchObject({ verb: "item", ids: [3], committed: null, refusals: [], warnings: [] });
   commitAll(root, "feat(x): work");
   expect(runDoc(root, ["drift"]).out.join("\n")).toContain("2 is doing under lane no-such-branch");
@@ -136,6 +137,7 @@ test("item --check judges every text rule the mint applies, hints each fix, and 
     title: "Tidy belt.ts",
     kind: "work",
     challenge: "C",
+    scores: [1, 0, 1, 1, 0],
     what: "Remove belt.ts since 2026-09-01.",
     why: WRITTEN_CONTENT.why,
     done: WRITTEN_CONTENT.done,
@@ -164,16 +166,16 @@ test("item --check judges every text rule the mint applies, hints each fix, and 
 test("a new title that shares most words with a live item warns and still mints; --no-dup-check and an unrelated title stay quiet", async ({ plantedTree }) => {
   const root = await plantedTree({});
   newItems([written({ ...MINT, title: "Split the ledger into one file per decision" })], root, TODAY);
-  const similar = runDoc(root, ["item", "Split ledger files per decisions", "--kind", "work", "--challenge", "C", ...TEXT_FLAGS]);
+  const similar = runDoc(root, ["item", "Split ledger files per decisions", "--kind", "work", ...RANK_C, ...TEXT_FLAGS]);
   expect(similar.code).toBe(0);
   expect(similar.out).toEqual(["doc item — minted 2"]);
   expect(similar.err).toHaveLength(1);
   expect(similar.err[0]).toContain('warning: "Split ledger files per decisions" resembles item 0001 "Split the ledger into one file per decision"');
-  const skipped = runDoc(root, ["item", "Split ledger files per decisions again", "--kind", "work", "--challenge", "C", "--no-dup-check", ...TEXT_FLAGS]);
+  const skipped = runDoc(root, ["item", "Split ledger files per decisions again", "--kind", "work", ...RANK_C, "--no-dup-check", ...TEXT_FLAGS]);
   expect(skipped).toMatchObject({ code: 0, err: [] });
-  const unrelated = runDoc(root, ["item", "Retry the provider handshake", "--kind", "work", "--challenge", "C", ...TEXT_FLAGS]);
+  const unrelated = runDoc(root, ["item", "Retry the provider handshake", "--kind", "work", ...RANK_C, ...TEXT_FLAGS]);
   expect(unrelated).toMatchObject({ code: 0, err: [] });
-  const asJson = runDoc(root, ["item", "Split ledger files per decisions", "--kind", "work", "--challenge", "C", "--json", "--check", ...TEXT_FLAGS]);
+  const asJson = runDoc(root, ["item", "Split ledger files per decisions", "--kind", "work", ...RANK_C, "--json", "--check", ...TEXT_FLAGS]);
   expect(JSON.parse(asJson.out[0] ?? "")).toMatchObject({ warnings: [expect.any(String)] });
 });
 

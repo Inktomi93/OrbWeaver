@@ -1,9 +1,10 @@
 ---
 kind: decision
 status: open
-updated: 2026-11-28
+updated: 2026-12-01
 priority: P3
 challenge: B
+scores: 3,1,0,0,2
 area: tests
 plan: test-foundation
 ---

@@ -1,9 +1,10 @@
 ---
 kind: work
 status: open
-updated: 2026-11-28
+updated: 2026-12-01
 priority: P2
 challenge: B
+scores: 2,2,0,1,2
 area: tooling
 plan: unwired-code
 ---

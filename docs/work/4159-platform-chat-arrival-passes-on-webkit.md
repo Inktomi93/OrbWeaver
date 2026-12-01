@@ -1,9 +1,10 @@
 ---
 kind: bug
 status: open
-updated: 2026-11-28
+updated: 2026-12-01
 priority: P2
-challenge: B
+challenge: A
+scores: 1,3,1,3,2
 area: chat
 plan: test-foundation
 ---

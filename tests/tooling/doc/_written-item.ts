@@ -8,10 +8,11 @@ export const WRITTEN_CONTENT = {
   done: "Each ruling has its own file and the index lists them.",
 } satisfies ItemContent;
 
-/** A mint refuses an item with no rank, so a test that does not care which rank it gets takes this one. */
+/** A mint refuses an item with no axes, so a test that does not care which rank it gets takes this one. */
 const DEFAULT_RANK = "C" satisfies ChallengeRank;
-/** One tuple per band, so a minted fixture carries axes that justify its rank and `drift` stays quiet. */
-function scoresFor(rank: ChallengeRank): string {
+/** One tuple per band, so a minted fixture carries axes that justify its rank and `drift` stays quiet. A
+ *  CLI test that names `--challenge` passes `--scores scoresForRank(rank)` beside it. */
+export function scoresForRank(rank: ChallengeRank): string {
   switch (rank) {
     case "D":
       return "0,0,0,0,0";
@@ -42,7 +43,7 @@ export function written(
   const challenge = input.challenge === undefined ? DEFAULT_RANK : input.challenge;
   let scores = input.scores;
   if (scores === undefined) {
-    scores = challenge === null ? null : scoresFor(challenge);
+    scores = challenge === null ? null : scoresForRank(challenge);
   }
   let override = input.override;
   if (override === undefined) {
@@ -51,7 +52,7 @@ export function written(
   return { ...input, challenge, scores, override, content: { ...WRITTEN_CONTENT, ...input.content } };
 }
 
-const BARE_ITEM = { kind: "work", status: "open", updated: "2026-09-23", challenge: DEFAULT_RANK, scores: scoresFor(DEFAULT_RANK) } as const;
+const BARE_ITEM = { kind: "work", status: "open", updated: "2026-09-23", challenge: DEFAULT_RANK, scores: scoresForRank(DEFAULT_RANK) } as const;
 
 /** An item file as the template leaves it: every section at its prompt, ranked so only the prompts refuse it. */
 export function bareItemSource(title: string): string {

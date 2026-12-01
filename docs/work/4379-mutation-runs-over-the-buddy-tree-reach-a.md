@@ -1,9 +1,10 @@
 ---
 kind: tooling
 status: open
-updated: 2026-11-30
+updated: 2026-12-01
 priority: P3
-challenge: C
+challenge: B
+scores: 1,2,0,3,1
 area: tests
 plan: buddy
 ---

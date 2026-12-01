@@ -1,9 +1,10 @@
 ---
 kind: bug
 status: open
-updated: 2026-11-29
+updated: 2026-12-01
 priority: P3
-challenge: D
+challenge: A
+scores: 1,3,2,1,2
 area: chat
 plan: unwired-code
 ---

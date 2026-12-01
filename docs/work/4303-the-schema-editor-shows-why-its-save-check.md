@@ -1,9 +1,10 @@
 ---
 kind: work
 status: open
-updated: 2026-11-29
+updated: 2026-12-01
 priority: P2
-challenge: C
+challenge: B
+scores: 2,1,1,2,0
 area: refinery
 plan: unwired-code
 ---

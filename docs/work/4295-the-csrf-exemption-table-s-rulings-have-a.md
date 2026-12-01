@@ -1,9 +1,11 @@
 ---
 kind: work
 status: open
-updated: 2026-11-29
+updated: 2026-12-01
 priority: P3
-challenge: B
+challenge: S
+scores: 1,2,3,1,0
+override: S
 area: security
 plan: unwired-code
 ---

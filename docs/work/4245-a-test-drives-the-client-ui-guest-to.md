@@ -1,9 +1,10 @@
 ---
 kind: work
 status: open
-updated: 2026-11-29
+updated: 2026-12-01
 priority: P3
 challenge: B
+scores: 2,1,0,2,1
 area: plugins
 plan: test-foundation
 ---

@@ -110,7 +110,7 @@ test("search and overview --by parse into the shared filter; a bad group or kind
 
 test("item --from - mints the batch standard input carries, and a batch that is not JSON there is misuse", async ({ plantedTree }) => {
   const root = await plantedTree({});
-  const batch = [{ title: "From stdin", kind: "tooling", challenge: "C", ...WRITTEN_CONTENT }];
+  const batch = [{ title: "From stdin", kind: "tooling", challenge: "C", scores: [1, 0, 1, 1, 0], ...WRITTEN_CONTENT }];
   expect(parseDocCommand(["item", "--from", STDIN_BATCH, "--commit"])).toEqual({
     kind: "item-batch",
     from: STDIN_BATCH,

@@ -3,7 +3,8 @@ kind: work
 status: open
 updated: 2026-12-01
 priority: P3
-challenge: A
+challenge: B
+scores: 3,1,0,1,2
 area: tooling
 plan: checked-law
 ---

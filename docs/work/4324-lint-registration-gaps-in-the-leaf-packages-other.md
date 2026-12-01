@@ -1,9 +1,11 @@
 ---
 kind: tooling
 status: open
-updated: 2026-11-30
+updated: 2026-12-01
 priority: P2
-challenge: B
+challenge: SS
+scores: 3,2,1,0,2
+override: SS
 ---
 
 # Lint registration gaps in the leaf packages other than workbench

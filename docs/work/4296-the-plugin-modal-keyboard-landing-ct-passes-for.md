@@ -1,9 +1,10 @@
 ---
 kind: bug
 status: open
-updated: 2026-11-29
+updated: 2026-12-01
 priority: P3
-challenge: C
+challenge: B
+scores: 1,3,1,2,0
 area: plugins
 plan: test-foundation
 ---

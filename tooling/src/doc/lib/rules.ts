@@ -50,7 +50,7 @@ interface KindRule {
 const UNRANKED_ITEMS_FAIL_CHECK = false;
 /** Whether a live item with a rank but no axes fails the check. Off until the pre-rubric ranks are rescored; until
  *  then `pnpm doc drift` lists each one. */
-const UNSCORED_ITEMS_FAIL_CHECK = false;
+const UNSCORED_ITEMS_FAIL_CHECK = true;
 
 const ITEM_KEYS = ["priority", "challenge", "scores", "override", "area", "lane", "blocked", "plan", "evidence", "reviewed"];
 const SUPERSESSION_KEYS = ["supersedes", "superseded-by"];

@@ -1,9 +1,10 @@
 ---
 kind: work
 status: open
-updated: 2026-11-30
+updated: 2026-12-01
 priority: P2
 challenge: B
+scores: 2,1,1,2,1
 area: buddy
 plan: buddy
 ---

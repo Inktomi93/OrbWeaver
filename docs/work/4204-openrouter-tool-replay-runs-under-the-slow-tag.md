@@ -1,9 +1,10 @@
 ---
 kind: tooling
 status: open
-updated: 2026-11-28
+updated: 2026-12-01
 priority: P3
-challenge: D
+challenge: B
+scores: 1,1,0,3,1
 area: inference
 plan: test-foundation
 ---

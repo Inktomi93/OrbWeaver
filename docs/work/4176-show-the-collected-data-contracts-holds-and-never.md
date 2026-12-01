@@ -1,9 +1,10 @@
 ---
 kind: work
 status: blocked
-updated: 2026-11-29
+updated: 2026-12-01
 priority: P3
-challenge: C
+challenge: A
+scores: 3,2,2,2,2
 area: contracts
 blocked: on 4284
 plan: unwired-code

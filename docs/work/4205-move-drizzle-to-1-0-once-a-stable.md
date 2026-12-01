@@ -1,9 +1,10 @@
 ---
 kind: work
 status: blocked
-updated: 2026-11-28
+updated: 2026-12-01
 priority: P3
-challenge: A
+challenge: S
+scores: 3,2,2,2,3
 area: db
 blocked: owner
 ---

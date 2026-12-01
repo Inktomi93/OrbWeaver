@@ -23,7 +23,7 @@ import type {
   WorkItem,
   WrittenPaths,
 } from "../contract/types.ts";
-import { CHALLENGE_RANKS, CHALLENGE_RUBRIC, DOC_TOOL_TREES } from "../contract/vocab.ts";
+import { CHALLENGE_RUBRIC, DOC_TOOL_TREES } from "../contract/vocab.ts";
 import { duplicateWarning, similarItems } from "../lib/duplicates.ts";
 import { sectionsOf, splitDocument, structuralHeadings, withFields, withSectionText } from "../lib/frontmatter-write.ts";
 import { allItems } from "../lib/generated.ts";
@@ -165,7 +165,7 @@ function planExists(slug: string, repoRoot: string): boolean {
 }
 
 /** The refusals an input earns before it has a path: an unknown plan, an empty title, two states, an
- *  authored section left blank or at its prompt, no challenge rank. */
+ *  authored section left blank or at its prompt, no challenge axes. */
 function inputProblems(input: NewItemInput, repoRoot: string): readonly string[] {
   const problems: string[] = [];
   if (input.plan !== null && !planExists(input.plan, repoRoot)) {
@@ -180,9 +180,9 @@ function inputProblems(input: NewItemInput, repoRoot: string): readonly string[]
   for (const flag of unwrittenItemFlags(input.content)) {
     problems.push(`"${input.title}": --${flag} (key \`${flag}\` in an --from file) needs real text, not a blank or the template prompt`);
   }
-  if (input.challenge === null) {
+  if (input.scores === null) {
     problems.push(
-      `"${input.title}": no challenge rank — rate it by ${CHALLENGE_RUBRIC}, then pass --challenge ${CHALLENGE_RANKS.join("|")} (key \`challenge\` in an --from file)`,
+      `"${input.title}": no challenge axes — score the work by ${CHALLENGE_RUBRIC}, then pass --scores <reach,unknowns,risk,proof,coupling> (key \`scores\` in an --from file); the rank is the band they earn`,
     );
   }
   return problems;

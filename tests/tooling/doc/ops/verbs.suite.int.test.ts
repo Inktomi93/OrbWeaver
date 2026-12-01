@@ -175,9 +175,9 @@ const TEXT = { what: "Mint items in one call.", why: "Filing took several calls.
 test("item --from mints complete items at consecutive ids with one index regeneration, and a blocker may name a batch sibling", async ({ plantedTree }) => {
   const root = await plantedTree({
     "items.json": JSON.stringify([
-      { title: "First", kind: "work", challenge: "C", priority: "P2", area: "docs", ...TEXT },
-      { title: "Second", kind: "bug", challenge: "C", blocked: "on 2", ...TEXT },
-      { title: "Third", kind: "decision", challenge: "C", blocked: "owner", ...TEXT },
+      { title: "First", kind: "work", challenge: "C", scores: [1, 0, 1, 1, 0], priority: "P2", area: "docs", ...TEXT },
+      { title: "Second", kind: "bug", challenge: "C", scores: [1, 0, 1, 1, 0], blocked: "on 2", ...TEXT },
+      { title: "Third", kind: "decision", challenge: "C", scores: [1, 0, 1, 1, 0], blocked: "owner", ...TEXT },
     ]),
   });
   newItems([written({ title: "Existing", kind: "work", ...OPEN })], root, TODAY);
@@ -185,7 +185,7 @@ test("item --from mints complete items at consecutive ids with one index regener
   expect(outcome.refusals).toEqual([]);
   expect(outcome.written).toEqual(["docs/work/0002-first.md", "docs/work/0003-second.md", "docs/work/0004-third.md", "docs/work/README.md"]);
   expect(read(root, "docs/work/0003-second.md")).toBe(
-    "---\nkind: bug\nstatus: blocked\nupdated: 2026-09-23\nchallenge: C\nblocked: on 2\n---\n\n# Second\n\n## What\n\nMint items in one call.\n\n## Why\n\nFiling took several calls.\n\n## Done when\n\nOne call files a batch.\n\n## Evidence\n\nFilled at landing: what ran and where its output is.\n",
+    "---\nkind: bug\nstatus: blocked\nupdated: 2026-09-23\nchallenge: C\nscores: 1,0,1,1,0\nblocked: on 2\n---\n\n# Second\n\n## What\n\nMint items in one call.\n\n## Why\n\nFiling took several calls.\n\n## Done when\n\nOne call files a batch.\n\n## Evidence\n\nFilled at landing: what ran and where its output is.\n",
   );
   expect(read(root, "docs/work/README.md")).toContain("## Blocked\n");
 });
@@ -193,15 +193,15 @@ test("item --from mints complete items at consecutive ids with one index regener
 test("a batch with one item that breaks a writing rule writes nothing and names the finding", async ({ plantedTree }) => {
   const root = await plantedTree({
     "items.json": JSON.stringify([
-      { title: "Clean", kind: "work", challenge: "C", ...TEXT },
-      { title: "Dirty", kind: "work", challenge: "C", ...TEXT, why: "Tighten the belt before 2026-09-01." },
+      { title: "Clean", kind: "work", challenge: "C", scores: [1, 0, 1, 1, 0], ...TEXT },
+      { title: "Dirty", kind: "work", challenge: "C", scores: [1, 0, 1, 1, 0], ...TEXT, why: "Tighten the belt before 2026-09-01." },
     ]),
   });
   newItems([written({ title: "Existing", kind: "work", ...OPEN })], root, TODAY);
   const index = read(root, "docs/work/README.md");
   const outcome = newItems(readBatch("items.json", root), root, TODAY);
   expect(outcome.written).toEqual([]);
-  expect(outcome.refusals).toEqual(['docs/work/0003-dirty.md:16: a date ("2026-09-01")', 'docs/work/0003-dirty.md:16: banned word "belt" ("belt")']);
+  expect(outcome.refusals).toEqual(['docs/work/0003-dirty.md:17: a date ("2026-09-01")', 'docs/work/0003-dirty.md:17: banned word "belt" ("belt")']);
   expect(existsSync(join(root, "docs/work/0002-clean.md"))).toBe(false);
   expect(existsSync(join(root, "docs/work/0003-dirty.md"))).toBe(false);
   expect(read(root, "docs/work/README.md")).toBe(index);

@@ -19,7 +19,7 @@ import {
   setItems,
 } from "../../../../tooling/src/doc/index.ts";
 import { UsageError } from "../../../../tooling/src/floor/cli/run-tool.ts";
-import { WRITTEN_CONTENT, written } from "../_written-item.ts";
+import { scoresForRank, WRITTEN_CONTENT, written } from "../_written-item.ts";
 
 const TODAY = "2026-09-23";
 const MISSION = "---\nkind: law\nstatus: active\nupdated: 2026-07-03\n---\n\n# Mission\n\nWhy this shape.\n";
@@ -47,31 +47,33 @@ function setCommand(argv: readonly string[]): Extract<DocCommand, { kind: "set" 
   return command;
 }
 
-test("--challenge on item writes the rank, set changes it, and --challenge - or none clears it", async ({ plantedTree }) => {
+test("--scores on item writes the axes and their rank, set changes it, and clearing writes it away", async ({ plantedTree }) => {
   const root = await plantedTree({ "docs/Mission.md": MISSION });
-  const item = itemCommand(["item", "A", "--kind", "work", "--challenge", "B", ...TEXT_FLAGS]);
+  const item = itemCommand(["item", "A", "--kind", "work", "--scores", scoresForRank("B"), ...TEXT_FLAGS]);
   expect(item.input.challenge).toBe("B");
+  expect(item.input.scores).toBe(scoresForRank("B"));
   expect(newItems([item.input], root, TODAY).refusals).toEqual([]);
   expect(read(root, ITEM)).toContain("\nchallenge: B\n");
-  const raise = setCommand(["set", "1", "--challenge", "SS"]);
-  expect(raise.patch).toEqual({ challenge: "SS" });
+  const raise = setCommand(["set", "1", "--scores", scoresForRank("S")]);
+  expect(raise.patch).toEqual({ challenge: "S", scores: scoresForRank("S"), override: null });
   expect(setItems(raise.ids, raise.patch, root, TODAY).refusals).toEqual([]);
-  expect(read(root, ITEM)).toContain("\nchallenge: SS\n");
+  expect(read(root, ITEM)).toContain("\nchallenge: S\n");
   for (const clear of ["-", "none"]) {
-    const cleared = setCommand(["set", "1", "--challenge", clear]);
-    expect(cleared.patch).toEqual({ challenge: null });
+    const cleared = setCommand(["set", "1", "--challenge", clear, "--scores", clear]);
+    expect(cleared.patch).toEqual({ challenge: null, scores: null, override: null });
     expect(setItems(cleared.ids, cleared.patch, root, TODAY).refusals).toEqual([]);
     expect(read(root, ITEM)).not.toContain("challenge:");
-    expect(setItems([1], { challenge: "D" }, root, TODAY).refusals).toEqual([]);
+    expect(read(root, ITEM)).not.toContain("scores:");
+    expect(setItems([1], { challenge: "D", scores: scoresForRank("D") }, root, TODAY).refusals).toEqual([]);
     expect(read(root, ITEM)).toContain("\nchallenge: D\n");
   }
   expect(docLayerProblems(root)).toEqual([]);
 });
 
-test("the batch key challenge writes the rank", async ({ plantedTree }) => {
+test("the batch key scores derives the rank and challenge raises it", async ({ plantedTree }) => {
   const root = await plantedTree({
     "docs/Mission.md": MISSION,
-    "items.json": JSON.stringify([{ title: "Ranked", kind: "work", challenge: "SSS", ...WRITTEN_CONTENT }]),
+    "items.json": JSON.stringify([{ title: "Ranked", kind: "work", scores: [1, 0, 1, 1, 0], challenge: "SSS", override: "SSS", ...WRITTEN_CONTENT }]),
   });
   expect(newItems(readBatch("items.json", root), root, TODAY).refusals).toEqual([]);
   expect(read(root, "docs/work/0001-ranked.md")).toContain("\nchallenge: SSS\n");
@@ -163,22 +165,28 @@ test("the challenge overview groups open, doing and blocked items by rank with c
 
 const MINT_FLAGS = ["--kind", "work", ...TEXT_FLAGS];
 const MISSING_RANK = new RegExp(`${CHALLENGE_RUBRIC}.*--challenge|--challenge.*${CHALLENGE_RUBRIC}`, "u");
+const MISSING_AXES = new RegExp(`${CHALLENGE_RUBRIC}.*--scores|--scores.*${CHALLENGE_RUBRIC}`, "u");
 
-test("a mint with no challenge is refused naming the rubric and the flag, and writes nothing", async ({ plantedTree }) => {
+test("a mint with no axes is refused naming the rubric and the flag, and writes nothing", async ({ plantedTree }) => {
   const root = await plantedTree({ "docs/Mission.md": MISSION });
   const refused = newItems([itemCommand(["item", "A", ...MINT_FLAGS]).input], root, TODAY);
   expect(refused.written).toEqual([]);
   expect(refused.created).toEqual([]);
   expect(refused.refusals).toHaveLength(1);
-  expect(refused.refusals[0]).toMatch(MISSING_RANK);
+  expect(refused.refusals[0]).toMatch(MISSING_AXES);
   expect(existsSync(join(root, ITEM))).toBe(false);
-  const ranked = newItems([itemCommand(["item", "A", ...MINT_FLAGS, "--challenge", "C"]).input], root, TODAY);
+  // A named rank alone no longer mints: the axes are what earn it.
+  const bareRank = newItems([itemCommand(["item", "A", ...MINT_FLAGS, "--challenge", "C"]).input], root, TODAY);
+  expect(bareRank.refusals).toHaveLength(1);
+  expect(bareRank.refusals[0]).toMatch(MISSING_AXES);
+  expect(existsSync(join(root, ITEM))).toBe(false);
+  const ranked = newItems([itemCommand(["item", "A", ...MINT_FLAGS, "--scores", scoresForRank("C")]).input], root, TODAY);
   expect(ranked.refusals).toEqual([]);
   expect(existsSync(join(root, ITEM))).toBe(true);
 });
 
-test("a batch with one entry missing its challenge writes none of its entries", async ({ plantedTree }) => {
-  const ranked = { kind: "work", challenge: "B", ...WRITTEN_CONTENT };
+test("a batch with one entry missing its axes writes none of its entries", async ({ plantedTree }) => {
+  const ranked = { kind: "work", challenge: "B", scores: [2, 1, 1, 1, 1], ...WRITTEN_CONTENT };
   const root = await plantedTree({
     "docs/Mission.md": MISSION,
     "short.json": JSON.stringify([
@@ -194,7 +202,7 @@ test("a batch with one entry missing its challenge writes none of its entries", 
   expect(refused.written).toEqual([]);
   expect(refused.refusals).toHaveLength(1);
   expect(refused.refusals[0]).toContain("Bare");
-  expect(refused.refusals[0]).toMatch(MISSING_RANK);
+  expect(refused.refusals[0]).toMatch(MISSING_AXES);
   expect(existsSync(join(root, "docs/work/0001-ranked.md"))).toBe(false);
   expect(existsSync(join(root, "docs/work/0002-bare.md"))).toBe(false);
   expect(newItems(readBatch("full.json", root), root, TODAY).refusals).toEqual([]);
@@ -264,12 +272,17 @@ test("--scores writes the five axes and derives the band; a named rank may sit a
     expect(() => parseDocCommand(["set", "1", "--scores", bad])).toThrow(/five integers/u);
   }
 
-  // Clearing the axes leaves the rank alone.
+  // Clearing the axes alone leaves a rank nothing earns, so the check refuses it; clearing both is the way out.
   const cleared = setCommand(["set", "1", "--scores", "-"]);
   expect(cleared.patch).toEqual({ scores: null, override: null });
-  expect(setItems(cleared.ids, cleared.patch, root, TODAY).refusals).toEqual([]);
+  const orphans = setItems(cleared.ids, cleared.patch, root, TODAY);
+  expect(orphans.refusals).toHaveLength(1);
+  expect(orphans.refusals[0]).toContain("has a rank but no axes");
+  expect(read(root, ITEM)).toContain("\nscores: 3,3,3,3,3\n");
+  const unranked = setCommand(["set", "1", "--scores", "-", "--challenge", "-"]);
+  expect(setItems(unranked.ids, unranked.patch, root, TODAY).refusals).toEqual([]);
   expect(read(root, ITEM)).not.toContain("scores:");
-  expect(read(root, ITEM)).toContain("\nchallenge: S\n");
+  expect(read(root, ITEM)).not.toContain("challenge:");
   expect(docLayerProblems(root)).toEqual([]);
 });
 

@@ -1,9 +1,10 @@
 ---
 kind: bug
 status: open
-updated: 2026-11-30
+updated: 2026-12-01
 priority: P3
-challenge: D
+challenge: C
+scores: 1,1,1,1,1
 area: buddy
 plan: buddy
 ---

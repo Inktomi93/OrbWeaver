@@ -1,9 +1,10 @@
 ---
 kind: bug
 status: open
-updated: 2026-11-29
+updated: 2026-12-01
 priority: P3
 challenge: C
+scores: 1,1,1,1,0
 area: stats
 plan: unwired-code
 ---
