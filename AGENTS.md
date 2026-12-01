@@ -125,6 +125,12 @@ To get green, never add a lint suppression for a real finding, a dep-cruiser exe
 
 Use `pnpm doc help` for document and work-board commands; `pnpm format:docs` formats documentation.
 
+In an OpenCode primary session the `board_*` tools are the PREFERRED door to the work board. They wrap the same
+verbs and add what the CLI leaves to hand-work: `commit: true` commits the write together with the rest of
+`docs/work`, `bulk` prints the matched ids and the exact change before it applies, and `next` / `view order`
+give plan order without rendering and grepping. Reach for `pnpm doc` when the tools have no verb for it (a
+plan, an ADR, a landing record) and in a lane, which reports and does not land.
+
 Find your task and read those docs in full. Read nothing else from `docs/law/`. Doc names
 without a path are in that folder.
 
