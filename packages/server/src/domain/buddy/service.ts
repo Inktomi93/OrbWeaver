@@ -23,6 +23,7 @@ import { createRecordHostEvent } from "./verbs/react.ts";
 import { createRunWorkbench, runSessionScript } from "./verbs/run-workbench.ts";
 import { createSessionVerbs, createStartNamedSession } from "./verbs/sessions.ts";
 import { createGrants, createSetGrants } from "./verbs/set-grants.ts";
+import { createTraceVerb } from "./verbs/trace.ts";
 import { createBuddyWorkloadContribution } from "./workload-contributions.ts";
 
 export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
@@ -57,6 +58,7 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
     ...createLoopVerbs(ctx, runs),
     ...createChatVerbs(ctx, react),
     ...createPaneReadVerbs(ctx),
+    trace: createTraceVerb(ctx),
     registerAgentTools: createRegisterAgentTools(ctx, runs, runSessionScript),
     registerChatTools: (register): void => {
       createRegisterChatTools(ctx, drafts.writeDraft)(register);

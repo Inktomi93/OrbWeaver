@@ -1245,3 +1245,7 @@ export interface BuddyExample {
 }
 
 export const buddyExampleSchema = z.strictObject({ slug: z.string(), name: z.string() }) satisfies z.ZodType<BuddyExample>;
+
+// The build trace (4442/4443): one build's loop steps, workbench commands and refusals, joined with the provider
+// request and outcome each step's wire entry carries. Owner-only, never a chat surface.
+export * from "./trace.ts";

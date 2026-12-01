@@ -6,7 +6,7 @@ import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { MESSAGE_ROLES } from "@orb/kit/message-role";
 import { z } from "zod";
 import { participantKindSchema, participantRoleSchema } from "#chat";
-import { modelIdSchema, providerIdSchema } from "#inference";
+import { buddyStepRefSchema, modelIdSchema, providerIdSchema } from "#inference";
 import { rpgTraceRecordSchema } from "#rpg";
 
 const chatIdSchema = typeIdSchema(ID_PREFIX.chat);
@@ -15,6 +15,8 @@ const chatIdSchema = typeIdSchema(ID_PREFIX.chat);
  *  normalized across wires; `api` is the protocol axis, `wire` and `providerId` the runtime's provenance axes. */
 export const wireCaptureSchema = z.strictObject({
   chatId: chatIdSchema.optional(),
+  /** The buddy build step that sent this request. Absent for a chat turn, which carries `chatId` instead. */
+  buddyStep: buddyStepRefSchema.optional(),
   api: z.string(),
   wire: z.string(),
   providerId: providerIdSchema,

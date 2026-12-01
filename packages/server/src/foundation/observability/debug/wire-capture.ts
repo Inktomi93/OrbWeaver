@@ -66,6 +66,7 @@
 import { appendFile, mkdir, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { WireCapture } from "@orb/contracts/debug";
+import type { ChatResult } from "@orb/inference";
 import type { BoundedRing } from "@orb/kit/bounded-ring";
 import { createBoundedRing } from "@orb/kit/bounded-ring";
 import type { Env } from "#foundation/env/record";
@@ -112,6 +113,7 @@ const DEFAULT_READ_LIMIT = 50;
 function wireCaptureRow(capture: WireCapture): WireCapture {
   return {
     chatId: capture.chatId,
+    buddyStep: capture.buddyStep,
     api: capture.api,
     wire: capture.wire,
     providerId: capture.providerId,
@@ -131,6 +133,9 @@ export function recentWireCaptures(ring: BoundedRing<WireCapture>, filter: WireC
   // would silently under-report a filtered read (the reason the primitive exposes an iterator at all).
   for (const capture of ring.newestFirst()) {
     if (filter.chatId !== undefined && capture.chatId !== filter.chatId) {
+      continue;
+    }
+    if (filter.buddyStep !== undefined && !sameStep(capture.buddyStep, filter.buddyStep)) {
       continue;
     }
     if (filter.providerId !== undefined && capture.providerId !== filter.providerId) {
@@ -160,12 +165,51 @@ export function recordTurnOutcome(outcomeRing: BoundedRing<WireOutcome>, outcome
   spill.append("outcome", bounded);
 }
 
-/** Read recent outcomes, newest-first, optionally filtered by chatId. */
-export function recentTurnOutcomes(outcomeRing: BoundedRing<WireOutcome>, filter: Pick<WireCaptureFilter, "chatId" | "limit"> = {}): WireOutcome[] {
+/** One buddy build step's outcome, from the result its turn returned. A build has no chat, so the chat engine's two
+ *  outcome call sites never run for it; compose records the step's own outcome here instead, under the SAME step ref
+ *  the request capture carries, so a step's request and reply join. Counts the loop cannot know (how many model calls
+ *  a turn took) stay null, never a synthesized zero. */
+export function buddyTurnOutcome(input: {
+  readonly step: NonNullable<WireCapture["buddyStep"]>;
+  readonly at: WireCapture["at"];
+  readonly model: WireCapture["model"];
+  readonly result: ChatResult;
+}): WireOutcome {
+  const { result } = input;
+  return {
+    buddyStep: input.step,
+    at: input.at,
+    model: input.model,
+    disposition: "completed",
+    finishReason: result.finishReason,
+    stopReason: result.stopReason,
+    terminalReason: result.terminalReason,
+    contentChars: result.reply.length,
+    reasoningChars: result.reasoning.length,
+    tokensOut: result.usage.tokensOut,
+    maxOutputTokens: result.usage.maxOutputTokens,
+    modelCalls: null,
+    reasoningEffort: result.appliedEffort,
+    toolCalls: (result.toolCalls ?? []).map((call) => ({ name: call.name, args: call.arguments })),
+    warnings: [],
+    // The runner's event union is the chat pipeline's; a build turn returns ChatEvents only, which this ring's row
+    // does not model. An empty list is the honest absence, never a fabricated event.
+    events: [],
+  };
+}
+
+/** Read recent outcomes, newest-first, optionally filtered by chatId or build step. */
+export function recentTurnOutcomes(
+  outcomeRing: BoundedRing<WireOutcome>,
+  filter: Pick<WireCaptureFilter, "chatId" | "buddyStep" | "limit"> = {},
+): WireOutcome[] {
   const limit = filter.limit ?? DEFAULT_READ_LIMIT;
   const out: WireOutcome[] = [];
   for (const outcome of outcomeRing.newestFirst()) {
     if (filter.chatId !== undefined && outcome.chatId !== filter.chatId) {
+      continue;
+    }
+    if (filter.buddyStep !== undefined && !sameStep(outcome.buddyStep, filter.buddyStep)) {
       continue;
     }
     out.push(outcome);
@@ -174,6 +218,12 @@ export function recentTurnOutcomes(outcomeRing: BoundedRing<WireOutcome>, filter
     }
   }
   return out;
+}
+
+/** Whether an entry's step ref IS the filter's: both halves, so a run filter with no step never matches a step and a
+ *  step filter never matches another build's same-numbered step. */
+function sameStep(left: WireCapture["buddyStep"], right: WireCapture["buddyStep"]): boolean {
+  return left !== undefined && right !== undefined && left.runId === right.runId && left.step === right.step;
 }
 
 // ── SPILL ───────────────────────────────────────────────────────────────────────────────────────────────

@@ -359,7 +359,15 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   );
   warnings.push(...structured.downgrades);
   const options = anthropicOptions(req, knobs, warnings, { generation, toolCache, plan: structured, automaticCache });
-  const call: AnthropicCall = { connection, deps: deps.transport, label, api: req.api, chatId: req.chatId, plannedSchema: nativeSchemaOf(structured) };
+  const call: AnthropicCall = {
+    connection,
+    deps: deps.transport,
+    label,
+    api: req.api,
+    chatId: req.chatId,
+    buddyStep: req.buddyStep,
+    plannedSchema: nativeSchemaOf(structured),
+  };
   const classify = (err: unknown): ProviderError =>
     err instanceof ProviderError
       ? err

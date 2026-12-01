@@ -5,6 +5,7 @@
 
 export * from "./admin-provider.ts";
 export * from "./apis.ts";
+export * from "./build-step.ts";
 export * from "./cache-policy.ts";
 export * from "./capability/index.ts";
 export * from "./catalog.ts";

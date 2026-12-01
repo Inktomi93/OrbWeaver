@@ -1,4 +1,5 @@
 import type {
+  BuddyStepRef,
   CachePolicy,
   Dialect,
   EffortLevel,
@@ -132,6 +133,8 @@ export interface ModelCall {
   readonly label: string;
   readonly api: string;
   readonly chatId?: ChatId | undefined;
+  /** The buddy build step this call serves; every send copies it onto the capture entry. */
+  readonly buddyStep?: BuddyStepRef | undefined;
   readonly plan: WirePlan | null;
   readonly prefillAllowed: boolean;
   /** {@link ShapeArgs.prefillReasoning}: the continue-row chain of thought; `undefined` stamps nothing. */

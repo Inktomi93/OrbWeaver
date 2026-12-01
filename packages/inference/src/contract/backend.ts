@@ -5,7 +5,7 @@
 // for a method it lacks.
 
 import type { CredentialHealth } from "@orb/contracts/credentials";
-import type { ModelListing, ProviderId, UserConnection, Wire } from "@orb/contracts/inference";
+import type { BuddyStepRef, ModelListing, ProviderId, UserConnection, Wire } from "@orb/contracts/inference";
 import type {
   AccountCredits,
   EmbedResult,
@@ -56,6 +56,8 @@ export interface ProviderBackend {
  *  has no observable HTTP body; its `body` is the SDK query input. */
 export type WireCaptureSink = (entry: {
   readonly chatId: ChatId | undefined;
+  /** The buddy build step the send belongs to; `undefined` on a chat turn, which carries `chatId` instead. */
+  readonly buddyStep: BuddyStepRef | undefined;
   readonly api: string;
   readonly wire: Wire;
   readonly providerId: ProviderId;

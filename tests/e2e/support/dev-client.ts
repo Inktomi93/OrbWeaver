@@ -5,6 +5,7 @@
 // narrows it like any other optional and never fabricates a shape.
 import type { Page } from "@playwright/test";
 import type { OrbDebugHandle } from "#client/lib/agent-bridge-contract.ts";
+import type { OrbBuddyTraceResult } from "#client/lib/agent-bridge-handles.ts";
 
 /** One read of the bridge's cheap answers: the cache size and every recorded console-error text. */
 export interface BridgeRead {
@@ -22,6 +23,19 @@ export function bridgePresent(page: Page): Promise<boolean> {
 /** Raise a console error from INSIDE the page, so a spec can prove the ring records what the app raises now. */
 export function raiseConsoleError(page: Page, text: string): Promise<void> {
   return page.evaluate((message) => console.error(message), text);
+}
+
+/** One build's trace through the bridge's production `buddy.trace` door: its loop steps, the workbench commands they
+ *  ran, every refusal, and each step's provider request and reply. A build id the contract cannot parse, a caller
+ *  without the owner role, or an unknown build answers `{ok:false, reason}` — the bridge never throws for a refusal. */
+export function readBuddyTrace(page: Page, workloadId: string): Promise<OrbBuddyTraceResult> {
+  return page.evaluate(async (id) => {
+    const orb: OrbDebugHandle | undefined = globalThis.__orb;
+    if (orb === undefined) {
+      throw new Error("The page carries no __orb bridge; check bridgePresent() before reading it");
+    }
+    return await orb.buddy(id);
+  }, workloadId);
 }
 
 /** Read the bridge's query cache, snapshot and console-error ring. Only a dev build answers; see {@link bridgePresent}. */

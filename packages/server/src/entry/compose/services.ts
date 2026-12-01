@@ -75,7 +75,7 @@ import {
 } from "#domain/assets";
 import type { AutomationService } from "#domain/automation";
 import { createAutomationTeachingContributions, createRuleOwnedBy, startAutomationWatcher } from "#domain/automation";
-import { createBuddyBackup, createBuddyService } from "#domain/buddy";
+import { createBuddyBackup, createBuddyService, readBuddyTrace, recordBuddyTrace } from "#domain/buddy";
 import { createCharacterImportOps, createFindSeedCharacter } from "#domain/character";
 import type { ChatAssemblyContext, MemoryRecallRecorder, SignupInviteOps } from "#domain/chat";
 import {
@@ -145,6 +145,7 @@ import { allowedHostsInput, installKind, publicAddresses } from "#foundation/env
 import type { AuditWiring, Logger, ObservabilityRings, WireCaptureSpill } from "#foundation/observability";
 import {
   addSpanEvent,
+  buddyTurnOutcome,
   createBugReportDiagnosticsRead,
   createWireCaptureSpill,
   isWireCaptureEnabled,
@@ -1555,7 +1556,16 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     // The resolver answers for the task it was asked, so the buddy task's resolution is a buddy-task connection.
     resolveBuddyConnection: async (principal, signal) =>
       (await connection.resolve({ task: BUDDY_TASK, principal, signal })).resolved as Resolved<typeof BUDDY_TASK>,
-    runChatTurn: (input) => executor.runChatTurn(toChatRequest(input)),
+    runChatTurn: async (input) => {
+      const result = await executor.runChatTurn(toChatRequest(input));
+      // A build has no chat, so the chat engine's two outcome call sites never run for it: the step's reply is recorded
+      // here instead, under the SAME ref its request capture carries, so one step's request and answer join (4443).
+      // Capture off means no sink was wired anywhere, so this arm writes nothing at all.
+      if (wireCaptureOn && input.buddyStep !== undefined) {
+        recordTurnOutcome(deps.rings.turnOutcomes, buddyTurnOutcome({ step: input.buddyStep, at: now(), model: input.connection.model, result }), wireSpill);
+      }
+      return result;
+    },
     startWorkload: (params) => workloads.start(params),
     purgeOwnerWorkloads: (ownerId, kind) => workloads.purgeOwnerWorkloads(ownerId, kind),
     // Live-only: the bus never records a `stream` frame, so a reconnect reads the run's durable progress instead.
@@ -1570,6 +1580,11 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     readConnectionCatalog: (principal) => connection.agentCatalog({ principal }),
     proposalOps: createBuddyProposalOps({ automation, settings, connection }),
     expertOps: createBuddyExpertOps({ automation, settings }),
+    // The build trace's two halves: the writer stamps from the root's clock (Spine-Testing §3), and the reader joins the
+    // process-wide rings the root owns. Wired with the capture off, because a build's own records never need a provider
+    // body — that is the arm 4442 exists for.
+    recordTrace: (record) => recordBuddyTrace(deps.rings.buddyTrace, now(), record),
+    readTrace: (input) => readBuddyTrace(deps.rings, input),
     agentTools: (names) => {
       const set = toolUse.resolveAgentTools("workspace", names);
       return {

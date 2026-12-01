@@ -396,6 +396,7 @@ export function toAgentSdkChatRequest(input: ChatTurnInput): AgentSdkChatRequest
     ...(input.prefillReasoning !== undefined ? { prefillReasoning: input.prefillReasoning } : {}),
     ...(input.onEvent !== undefined ? { onEvent: input.onEvent } : {}),
     chatId: input.chatId,
+    buddyStep: input.buddyStep,
     onDelta: input.onDelta,
     seed: split.seed,
     prompt: split.prompt,

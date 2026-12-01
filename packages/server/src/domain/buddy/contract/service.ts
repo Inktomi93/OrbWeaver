@@ -20,6 +20,8 @@ import type {
   BuddyProposalKind,
   BuddyProposalValues,
   BuddySettingsSection,
+  BuddyTraceInput,
+  BuddyTraceRead,
 } from "@orb/contracts/buddy";
 import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { AgentAction, CanAgent, GlobalAction, Principal, ResolveUserEnabled } from "@orb/contracts/identity";
@@ -85,6 +87,7 @@ import type {
   BuddySendParams,
   BuddySessionParams,
   BuddySnapshotDiffParams,
+  BuddyTraceParams,
   DeleteBuddyParams,
   DiscardBuddyDraftsParams,
   DiscardBuddyProposalsParams,
@@ -109,6 +112,7 @@ import type {
   StartBuddySessionParams,
   WriteBuddyDraftParams,
 } from "./params.ts";
+import type { BuddyTraceRecordInput } from "./trace.ts";
 import type { BuddySession } from "./workspace.ts";
 
 /** The DI bundle the verbs close over, wired at the composition root. */
@@ -255,6 +259,12 @@ export interface BuddyContext {
   readonly proposalOps: BuddyProposalOps;
   /** The owning domains' reads the chat area's expert tools answer from. */
   readonly expertOps: BuddyExpertOps;
+  /** The build trace's write half (4442): one row per loop step, workbench command and refusal, stamped with the root's
+   *  clock. Wired whether or not the wire capture is on — a build's own records never depend on a provider body. */
+  readonly recordTrace: (record: BuddyTraceRecordInput) => void;
+  /** The build trace's read half: one build's rows joined with the wire entries keyed by its steps (4443). The
+   *  composition root owns which rings this reads. */
+  readonly readTrace: (input: BuddyTraceInput) => BuddyTraceRead;
 }
 
 /** One proposal kind's ops. `apply` runs as the user's own act through the door the user's own edit uses, so the
@@ -531,6 +541,12 @@ export interface BuddyService {
    *  build against its caps. Never refuses for want of a model: the connection reads `null` until one is bound.
    *  @throws a `DomainNotFoundError` for a session that is not the caller's. */
   readonly budget: (params: BuddyContextParams) => Promise<BuddyBudgetView>;
+  /** One build's trace: its loop steps, the commands it ran and every refusal it met, joined with the provider request
+   *  and reply each step's wire entry carries (4442/4443). A build with the wire capture off answers its own records
+   *  with every request arm `not-captured` — an absence, never an empty request. Synchronous by design: it reads the
+   *  in-memory rings and touches no store.
+   *  @throws a `DomainForbiddenError` for a caller without the `owner` global action (D17). */
+  readonly trace: (params: BuddyTraceParams) => BuddyTraceRead;
   /** Compose-time only: register the loop's `bash`, `write` and `edit` on the registry's agent partition. */
   readonly registerAgentTools: (register: RegisterAgentTool<"workspace">) => void;
   /** Compose-time: register the chat area's expert tools (D364), which answer from the live registries and never touch a

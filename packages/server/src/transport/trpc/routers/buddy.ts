@@ -26,6 +26,8 @@ import {
   buddyPetSchema,
   buddyRuleProposalSchema,
   buddySettingsSectionSchema,
+  buddyTraceInputSchema,
+  buddyTraceReadSchema,
 } from "@orb/contracts/buddy";
 import { toolCallIdSchema } from "@orb/contracts/chat";
 import { agentActionSchema } from "@orb/contracts/identity";
@@ -452,6 +454,20 @@ export const buddyRouter = t.router({
     .input(sessionInputSchema)
     .output(z.array(loopEntrySchema).readonly())
     .query(({ ctx, input }) => ctx.services.buddy.transcript({ principal: ctx.auth, sessionId: input.sessionId })),
+  // The owner's build trace (4442/4443): the loop's steps, its commands and refusals, and each step's provider request
+  // and reply. The route is authed and the verdict is `isOwner` — asked in the VERB, which every caller goes through, so
+  // there is one gate and not two spellings of it. Never an `/api/_debug` route: this is the product's own read of its
+  // own familiar, not a box diagnostic.
+  trace: authedProcedure
+    .input(buddyTraceInputSchema)
+    .output(buddyTraceReadSchema)
+    .query(({ ctx, input }) =>
+      ctx.services.buddy.trace({
+        principal: ctx.auth,
+        workloadId: input.workloadId,
+        ...(input.limit === undefined ? {} : { limit: input.limit }),
+      }),
+    ),
   sessionFiles: authedProcedure
     .input(sessionInputSchema)
     .output(z.array(sessionFileSchema).readonly())

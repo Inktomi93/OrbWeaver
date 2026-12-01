@@ -21,4 +21,5 @@ export type { BuddyExpertOps, BuddyProposalOps, BuddyService } from "./contract/
 export { BUDDY_ACTIVITIES } from "./contract/service.ts";
 export type { BuddySession } from "./contract/workspace.ts";
 export { createBuddyService } from "./service.ts";
+export { readBuddyTrace, recordBuddyTrace } from "./trace.ts";
 export { createBuddyBackup } from "./verbs/portability.ts";

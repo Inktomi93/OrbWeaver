@@ -23,7 +23,16 @@ import { recentMeasures } from "./perf-marks.ts";
 import { renderHeatmap, resetRenderStats } from "./render-stats.ts";
 import { themeFallbackRing } from "./theme-fallback-ring.ts";
 
-export type { NavResult, OrbAgentHandles, OrbNavCapabilities, OrbNavHandle, OrbRpgReader, OrbSeedHandle } from "./agent-bridge-handles.ts";
+export type {
+  NavResult,
+  OrbAgentHandles,
+  OrbBuddyTraceReader,
+  OrbBuddyTraceResult,
+  OrbNavCapabilities,
+  OrbNavHandle,
+  OrbRpgReader,
+  OrbSeedHandle,
+} from "./agent-bridge-handles.ts";
 
 const ORB_DEBUG_CAPABILITIES = {
   ready: "promise that settles when initial app reads finish",
@@ -52,6 +61,7 @@ const ORB_DEBUG_CAPABILITIES = {
   pluginUi: "read owner-scoped runtime UI registrations and current cache/DOM observations; unobserved is not ineligible",
   css: "read or reset checkpoint CSS merge receipts",
   automationFires: "read durable automation fire audit rows",
+  buddy: "read one build's loop steps, workbench commands, refusals and per-step provider request/reply through production APIs",
   durableLocalUserId: "read the bound durable-local user namespace",
   capabilities: "describe every top-level bridge member",
   rings: "describe every indexed evidence source and its lifetime",
@@ -72,6 +82,12 @@ const ORB_RING_REGISTRY = {
     lifetime: "session",
     resettable: false,
     description: "live runtime registrations and current cache/DOM facts, not an eligibility verdict",
+  },
+  "buddy-trace": {
+    read: "await buddy(workloadId, limit?)",
+    lifetime: "server-runtime",
+    resettable: false,
+    description: "one build's loop steps, workbench commands, refusals and per-step provider request/reply",
   },
   "automation-fires": { read: "automationFires(filter)", lifetime: "durable", resettable: false, description: "durable automation dispatch audit" },
   "console-errors": {
@@ -140,7 +156,7 @@ export function installAgentDebugHandle(queryClient: QueryClient, handles: OrbAg
   installMotionObservers();
   installMotionFlaggers();
   installConsoleErrorRing();
-  const { nav, seed, rpg, pluginLog, pluginUi, automationFires, css, durableLocalUserId } = handles;
+  const { nav, seed, rpg, pluginLog, pluginUi, automationFires, buddy, css, durableLocalUserId } = handles;
   const shell = (): ShellSnapshot => ({
     section: document.querySelector('[aria-current="page"]')?.getAttribute("aria-label") ?? null,
     panels: [...document.querySelectorAll(".shell-panel")].map((p) => ({
@@ -249,13 +265,14 @@ export function installAgentDebugHandle(queryClient: QueryClient, handles: OrbAg
     pluginUi,
     css,
     automationFires,
+    buddy,
     durableLocalUserId,
     capabilities: (): Readonly<Record<keyof OrbDebugHandle, string>> => ORB_DEBUG_CAPABILITIES,
     rings: (): readonly OrbRingMetadata[] => rings,
     resetRing,
   };
   console.info(
-    "%c[orb]%c dev introspection ready → %cwindow.__orb%c.capabilities() · .rings()/.resetRing(name) · .snap() · .css.read() · .rpg() · .pluginLog(slug?) · .pluginUi() · .automationFires({chatId?}) · .queries() · .bus() · .perf() · .renders() · .motion() · .animations() · .flags()/.consoleErrors()/.themeFallbacks()/.resetEvidence()/.motionFlaggersSettled()/.motionFlaggersDrain()/.setMotionAuditDropTrackingPaused() · .shell() · .durableLocalUserId() · .nav.capabilities/section/corpusMode/openModal/openConfig/contextTab/openChat/openCharacter/closeModal/panel(name,mode)/focus(on) · .seed.game({ruleset:'d20'|'freeform'})/richGame;  wait on %chtml[data-app-ready]%c.  Docs: packages/client/src/lib/agent-tools.README.md",
+    "%c[orb]%c dev introspection ready → %cwindow.__orb%c.capabilities() · .rings()/.resetRing(name) · .snap() · .css.read() · .rpg() · .pluginLog(slug?) · .pluginUi() · .automationFires({chatId?}) · .buddy(workloadId) · .queries() · .bus() · .perf() · .renders() · .motion() · .animations() · .flags()/.consoleErrors()/.themeFallbacks()/.resetEvidence()/.motionFlaggersSettled()/.motionFlaggersDrain()/.setMotionAuditDropTrackingPaused() · .shell() · .durableLocalUserId() · .nav.capabilities/section/corpusMode/openModal/openConfig/contextTab/openChat/openCharacter/closeModal/panel(name,mode)/focus(on) · .seed.game({ruleset:'d20'|'freeform'})/richGame;  wait on %chtml[data-app-ready]%c.  Docs: packages/client/src/lib/agent-tools.README.md",
     "color:#e0a; font-weight:bold",
     "color:#888",
     "color:#0a7; font-weight:bold",

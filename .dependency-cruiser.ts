@@ -234,6 +234,7 @@ const SUBPATH_LEAF_IMPORTERS = [
   "packages/client/src/features/app-shell/lib/bug-report-capture.ts",
   "packages/client/src/features/chat/components/message-row.tsx",
   "packages/client/src/dev/agent-handles/index.ts",
+  "packages/client/src/dev/agent-buddy/index.ts",
   "packages/client/src/dev/agent-nav/index.ts",
   "packages/client/src/dev/agent-nav/panel-request.ts",
   "packages/client/src/dev/agent-nav/resolve-config-target.ts",

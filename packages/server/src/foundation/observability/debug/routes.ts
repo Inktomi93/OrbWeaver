@@ -219,6 +219,7 @@ function collectErrors(ring: BoundedRing<string>, limit: number): Record<string,
 function outcomeRow(outcome: WireOutcome): WireOutcome {
   return {
     chatId: outcome.chatId,
+    buddyStep: outcome.buddyStep,
     at: outcome.at,
     model: outcome.model,
     disposition: outcome.disposition,

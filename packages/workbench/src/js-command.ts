@@ -2,8 +2,8 @@
 // no `console`, so a one-line prelude routes `console` to the guest's own log, and its lines come back as stdout
 // (info) and stderr (warn and error). The prelude shares the script's first line, so an error line number matches.
 import type { SnippetResult } from "@orb/contracts/plugin";
-import { PLUGIN_LOG_LEVELS } from "@orb/contracts/plugin";
-import type { RunGuestScript } from "./contract/index.ts";
+import { PLUGIN_CAPABILITY_ERROR_NAME, PLUGIN_LOG_LEVELS } from "@orb/contracts/plugin";
+import type { RunGuestScript, WorkbenchRefusal } from "./contract/index.ts";
 import type { HostResult } from "./host-result.ts";
 
 const CONSOLE_PRELUDE =
@@ -11,7 +11,7 @@ const CONSOLE_PRELUDE =
 
 const LOG_LINE = new RegExp(`^\\[(${PLUGIN_LOG_LEVELS.join("|")})\\] (.*)$`, "su");
 
-function output(result: SnippetResult): HostResult {
+function output(result: SnippetResult, onRefusal: ((refusal: Pick<WorkbenchRefusal, "code" | "detail">) => void) | undefined): HostResult {
   let stdout = "";
   let stderr = "";
   for (const line of result.logLines) {
@@ -24,12 +24,24 @@ function output(result: SnippetResult): HostResult {
   }
   if (result.error !== undefined) {
     const where = result.errorLine === undefined ? "" : ` (line ${String(result.errorLine)})`;
-    stderr += `js: ${result.error}${where}\n`;
+    const line = `js: ${result.error}${where}`;
+    // A refused CAPABILITY is the sandbox saying no, which the build's trace keeps. A syntax error or a plain throw is
+    // the script's own bug: the model reads it, but calling it a refusal would blame the sandbox for the model's code.
+    if (result.errorName === PLUGIN_CAPABILITY_ERROR_NAME) {
+      onRefusal?.({ code: `guest:${result.errorName}`, detail: line });
+    }
+    stderr += `${line}\n`;
   }
   return { stdout, stderr, exitCode: result.error === undefined ? 0 : 1 };
 }
 
-/** Run `source` in a fresh plugin guest and answer as the `js` command; the guest ends when `signal` aborts. */
-export async function runJsCommand(runGuestScript: RunGuestScript, source: string, signal: AbortSignal): Promise<HostResult> {
-  return output(await runGuestScript(`${CONSOLE_PRELUDE}${source}`, signal));
+/** Run `source` in a fresh plugin guest and answer as the `js` command; the guest ends when `signal` aborts. A refused
+ *  capability reaches `onRefusal` as the one refusal the sandbox made; the caller stamps the command it came from. */
+export async function runJsCommand(
+  runGuestScript: RunGuestScript,
+  source: string,
+  signal: AbortSignal,
+  onRefusal?: ((refusal: Pick<WorkbenchRefusal, "code" | "detail">) => void) | undefined,
+): Promise<HostResult> {
+  return output(await runGuestScript(`${CONSOLE_PRELUDE}${source}`, signal), onRefusal);
 }

@@ -1,3 +1,4 @@
+import type { BuddyTraceRecord } from "@orb/contracts/buddy";
 import type { WireCapture } from "@orb/contracts/debug";
 import type { BoundedRing } from "@orb/kit/bounded-ring";
 import type { UserId } from "@orb/kit/ids";
@@ -29,6 +30,9 @@ export interface ObservabilityRings {
   readonly wireCaptures: BoundedRing<WireCapture>;
   /** The per-turn outcome metadata the wire-capture arm records; empty while capture is off. */
   readonly turnOutcomes: BoundedRing<WireOutcome>;
+  /** A buddy build's own trace (4442): its loop steps, workbench commands and refusals, keyed by the step ref the wire
+   *  capture carries too. Written with capture on OR off — the loop's records never depend on a provider body. */
+  readonly buddyTrace: BoundedRing<BuddyTraceRecord>;
 }
 
 /** The foundation sink accepts opaque metadata without importing a domain's richer event vocabulary. */
