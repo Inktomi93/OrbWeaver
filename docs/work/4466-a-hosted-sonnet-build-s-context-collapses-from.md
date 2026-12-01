@@ -13,11 +13,11 @@ plan: buddy
 
 ## What
 
-Two live builds of the same request ("I want a minesweeper plugin") on a fresh stage, read through `__orb.buddy`, disagree in a way no model difference explains. Sonnet 5.5 via OpenRouter (`workload_01m8stb68neneb25qq5c479arw`): 8 steps with `tokensIn` **29157, 29006, 28838, 21284, 14149, 11766, 4885, 3692** — a monotonic collapse to an eighth of the starting prompt while the build still ran. Sonnet 5 via OpenRouter (`workload_01m8sssp23f21snyxrky8b47y3`): 19 steps with `tokensIn` **44661 → 45017**, growing. A hosted connection states its window, so the loop should not compact at 29k; something drops the working history partway through the 5.5 run, which is also the most likely reason the two models take different paths. The same run reports `reasoningChars` 256, 311, 564, 700 then **0, 0, 0, 0** — reasoning stops arriving after step 4, which the same investigation must explain (compaction dropping the reasoning parts? the route no longer asking?). Evidence: stage run slots `main-3104`-series trace reads `main-3051370-2026-12-01T22-10-17-859Z` and the 5 run's `main-2993910-2026-12-01T22-02-24-972Z`, stage server log `workload finished ... buddy-build` lines.
+Two live builds of the same request ("I want a minesweeper plugin") on a fresh stage, read through `__orb.buddy`, differ in a way no model difference explains. Sonnet 5.5 via OpenRouter (`workload_01m8stb68neneb25qq5c479arw`): 8 steps with `tokensIn` **29157, 29006, 28838, 21284, 14149, 11766, 4885, 3692**. Sonnet 5 via OpenRouter (`workload_01m8sssp23f21snyxrky8b47y3`): 19 steps with `tokensIn` **44661 -> 45017**. TWO explanations fit the 5.5 drop and the trace cannot separate them: (a) compaction or the loop's trim ran mid-build, or (b) the early steps carried the skill/example files the model read and the later ones only the transcript, so the prompt legitimately shrinks. The same run reports `reasoningChars` 256, 311, 564, 700 then **0, 0, 0, 0**, which has its own two candidates (the route stopped returning reasoning, or the parts were dropped). 4467's per-step window/size/smallWindow record is what decides (a) vs (b); this item closes only when the trace names which it was.
 
 ## Why
 
-A build whose context is cut in half mid-run forgets what it just read and writes; that is a correctness bug that reads to a person as the familiar being stupid, and the reasoning drop is the same cut seen from the other side.
+A build whose prompt genuinely shrinks is fine; a build whose context was cut is a correctness bug that reads as the familiar being stupid. Without the window and size on the step, the two look identical from outside.
 
 ## Done when
 
