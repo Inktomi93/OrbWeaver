@@ -13,6 +13,7 @@ import { QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
 import type { HatchRevealPhase } from "#state";
 import { hatchPlayed, useHatchRevealPhase } from "#state";
+import type { ImageWait } from "../hooks/use-image-wait.ts";
 import type { DrawnPet, OwnPetPick } from "../hooks/use-own-pet-pick.ts";
 import { useOwnSheetPack } from "../hooks/use-own-sheet-pack.ts";
 import { HATCH_PREVIEW_LABEL } from "../lib/buddy-copy.ts";
@@ -35,9 +36,9 @@ interface PreviewCreature {
 }
 
 /** The pick's picture in the small habitat: the drawing when it is the pick, else the creature. When the hatch starts,
- *  the habitat comes into view, since Hatch sits at the foot of a form taller than the screen. */
-export function HatchPreview({ own, creature }: { readonly own: OwnPetPick; readonly creature: PreviewCreature | undefined }): ReactElement | null {
-  const pack = useOwnSheetPack(own.pick === null ? null : own.pick.sheetAssetId);
+ *  the habitat comes into view, since the hatch popup may sit over it. */
+export function HatchPreview({ drawn, creature }: { readonly drawn: DrawnPet | null; readonly creature: PreviewCreature | undefined }): ReactElement | null {
+  const pack = useOwnSheetPack(drawn === null ? null : drawn.sheetAssetId);
   const phase = useHatchRevealPhase();
   const habitat = useRef<HTMLDivElement>(null);
   const hatching = phase === "hatching";
@@ -49,8 +50,8 @@ export function HatchPreview({ own, creature }: { readonly own: OwnPetPick; read
   const cocoonPiece = <DenCocoon stage={REVEAL_STAGE[phase]} onPlayed={hatchPlayed} />;
   // With no pick the room holds only the cocoon: the surprise is the point, so the familiar is not previewed before it opens.
   let familiar: ReactElement | null = null;
-  if (own.pick !== null) {
-    familiar = <Sprite pack={denPetLook(own.pick, pack).pack} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${DRAW_PET_RESULT_LABEL}`} size="lg" />;
+  if (drawn !== null) {
+    familiar = <Sprite pack={denPetLook(drawn, pack).pack} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${DRAW_PET_RESULT_LABEL}`} size="lg" />;
   } else if (creature !== undefined) {
     familiar = <Sprite pack={creature.sprite} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${creature.name}`} size="pixel" zoom={2} />;
   }
@@ -107,11 +108,12 @@ function DrawnPetItem({ pet, label, idPrefix }: { readonly pet: DrawnPet; readon
   );
 }
 
-/** The own-drawing tab's body: draw through the hatch run, then pick any drawing like any pet. */
-export function HatchOwnPanel({ own, idPrefix }: { readonly own: OwnPetPick; readonly idPrefix: string }): ReactElement {
+/** The own-drawing tab's body: draw through the hatch run, then pick any drawing like any pet. A caller that already
+ *  holds the Image generation role's wait passes it, so the drawn panel and the control that waits on it agree. */
+export function HatchOwnPanel({ own, idPrefix, wait }: { readonly own: OwnPetPick; readonly idPrefix: string; readonly wait?: ImageWait }): ReactElement {
   return (
     <Stack gap="block">
-      <DenHatchRun />
+      <DenHatchRun {...(wait === undefined ? {} : { wait })} />
       <QueryBoundary
         resetKeys={[]}
         fallback={<SkeletonRows count={2} shape="line" />}

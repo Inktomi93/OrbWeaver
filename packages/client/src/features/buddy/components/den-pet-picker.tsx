@@ -1,5 +1,6 @@
 // The pet picker the hatch and Change pet share: the pack's creatures, one tab per category in the pack's own order, and
-// one more tab for the user's own drawing. A pick is one pet across every tab.
+// one more tab for the user's own drawing. A pick is one pet across every tab. The hatch offers drawing as its own look
+// choice, so it asks for the pack's tabs alone.
 
 import { BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
 import { RadioGroupPicker, RadioGroupPickerItem } from "@orb/ui/radio-group";
@@ -20,17 +21,20 @@ function isCreature(value: unknown): value is string {
 }
 
 export interface DenPetPickerProps {
-  /** The picked creature; shown as the pick only while the drawing is not. */
-  readonly creature: string;
+  /** The picked creature, or `null` before the user picks one: the hatch's surprise is not a pick, so no tile may show as
+   *  the chosen one until it is. */
+  readonly creature: string | null;
   readonly onCreature: (creature: string) => void;
   readonly own: OwnPetPick;
   /** Names the pickers: the heading that labels them. */
   readonly labelledBy: string;
   readonly idPrefix: string;
+  /** Whether the pack's tabs are joined by the user's own drawing. @defaultValue true */
+  readonly drawings?: boolean;
 }
 
-export function DenPetPicker({ creature, onCreature, own, labelledBy, idPrefix }: DenPetPickerProps): ReactElement {
-  const [category, setCategory] = useState(PACK.creatures[creature]?.category ?? PACK.categories[0]);
+export function DenPetPicker({ creature, onCreature, own, labelledBy, idPrefix, drawings = true }: DenPetPickerProps): ReactElement {
+  const [category, setCategory] = useState((creature === null ? undefined : PACK.creatures[creature])?.category ?? PACK.categories[0]);
   return (
     <Tabs value={category} onValueChange={(value): void => setCategory(typeof value === "string" ? value : category)}>
       <TabsList aria-label={HATCH_PET_TABS_NAME} track="strip">
@@ -39,7 +43,7 @@ export function DenPetPicker({ creature, onCreature, own, labelledBy, idPrefix }
             {id}
           </TabsTab>
         ))}
-        <TabsTab value={HATCH_OWN_TAB}>{DRAW_PET_OWN_TAB}</TabsTab>
+        {drawings ? <TabsTab value={HATCH_OWN_TAB}>{DRAW_PET_OWN_TAB}</TabsTab> : null}
       </TabsList>
       {PACK.categories.map((id) => (
         <TabsPanel key={id} value={id}>
@@ -67,9 +71,11 @@ export function DenPetPicker({ creature, onCreature, own, labelledBy, idPrefix }
           </RadioGroupPicker>
         </TabsPanel>
       ))}
-      <TabsPanel value={HATCH_OWN_TAB}>
-        <HatchOwnPanel own={own} idPrefix={idPrefix} />
-      </TabsPanel>
+      {drawings ? (
+        <TabsPanel value={HATCH_OWN_TAB}>
+          <HatchOwnPanel own={own} idPrefix={idPrefix} />
+        </TabsPanel>
+      ) : null}
     </Tabs>
   );
 }

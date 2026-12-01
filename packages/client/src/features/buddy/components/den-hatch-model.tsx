@@ -23,8 +23,8 @@ import {
   HATCH_MODEL_PICK_NEXT,
   HATCH_MODEL_UNSET,
 } from "../lib/buddy-copy.ts";
-import type { HatchModelDoor } from "./den-hatch.tsx";
 import { DenHatch } from "./den-hatch.tsx";
+import type { HatchModelDoor } from "./den-hatch-popup.tsx";
 
 const UNSET_VALUE = "";
 

@@ -9,8 +9,8 @@
 // @subject packages/client/src/features/buddy/surfaces/den-content-surface.tsx
 
 import { spawn } from "node:child_process";
-import { ADD_CONNECTION_DOOR, bindRefusal, connectionSummary } from "@orb/client/lib";
-import { BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
+import { ADD_CONNECTION_DOOR, bindRefusal, connectionSummary, DIALOG_VERBS, MODEL_ROLES_DOOR, MODEL_ROLES_OPEN_NAME } from "@orb/client/lib";
+import { BUDDY_PET_DEFAULT, BUDDY_PET_PACKS, BUDDY_TEMPERAMENTS } from "@orb/contracts/buddy";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { BUDDY_IDLE_MINUTES_DEFAULT } from "@orb/contracts/settings";
@@ -66,13 +66,18 @@ import {
   denContextReadout,
   denReviewProposalName,
   HATCH_ADD_CONNECTION,
-  HATCH_CUSTOMIZE_ACTION,
+  HATCH_CONFIRM_ACTION,
+  HATCH_LOOK_DRAWN,
+  HATCH_LOOK_SURPRISE,
   HATCH_MODEL_LABEL,
   HATCH_MODEL_NONE,
   HATCH_MODEL_PICK_ACTION,
   HATCH_MODEL_SUBJECT,
+  HATCH_MORE_CHOICES_ACTION,
   HATCH_NAME_LABEL,
+  HATCH_PET_LABEL,
   HATCH_PET_TABS_NAME,
+  HATCH_POPUP_TITLE,
   HATCH_PREVIEW_LABEL,
   HATCH_SOUL_LABEL,
   HATCH_TEMPERAMENT_WORDS,
@@ -89,6 +94,7 @@ import {
   workshopLimitEstimateLine,
   workshopSpend,
 } from "#client/features/buddy/lib/buddy-copy.ts";
+import { HATCH_IMAGE_NO_ROLE } from "#client/features/buddy/lib/hatch-run-copy.ts";
 import { PLUGIN_INSTALL_NAME } from "#client/features/plugin/lib/plugin-copy.ts";
 import type { CorpusPlayback } from "./_buddy-world.ts";
 import { DEN_PROCEDURES, denViewport, giveTreat, serveDenDoors, sessionRow, USAGE } from "./_buddy-world.ts";
@@ -125,6 +131,8 @@ const PROCEDURES = [
   ...DEN_PROCEDURES,
   "buddy.hatch",
   "buddy.hatchModels",
+  "buddy.hatchRun",
+  "buddy.drawnPets",
   "buddy.feed",
   "buddy.setContextSize",
   "credentials.list",
@@ -274,12 +282,20 @@ async function serveDen(page: Page, corpus: CorpusPlayback, caller: Caller, over
   await serveDenDoors({ page, corpus }, caller, PROCEDURES, overrides);
 }
 
-/** Open the folded choice controls: a hatch is a surprise until the user asks to choose its look and name. */
-async function openHatchChoices(page: Page): Promise<void> {
-  await page.getByRole("button", { name: HATCH_CUSTOMIZE_ACTION, exact: true }).click();
+/** Open the hatch popup through the Den's one Hatch control: the hatch is chosen in the popup, never on the Den. */
+async function openHatchPopup(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  const popup = page.getByRole("dialog", { name: HATCH_POPUP_TITLE, exact: true });
+  await expect(popup).toBeVisible();
+  return popup;
 }
 
-test("before the hatch the Den is only its offer, and with no model that makes tool calls its Hatch waits and opens the add-connection flow", async ({
+/** Open the popup's folded choices: a hatch is a surprise until the user asks to choose. */
+async function openMoreChoices(popup: Locator): Promise<void> {
+  await popup.getByRole("button", { name: HATCH_MORE_CHOICES_ACTION, exact: true }).click();
+}
+
+test("before the hatch the Den offers the cocoon and one Hatch that opens the popup, where a missing tool-call model waits and opens the add-connection flow", async ({
   corpus,
   mount,
   page,
@@ -301,40 +317,20 @@ test("before the hatch the Den is only its offer, and with no model that makes t
   await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: DEN_COCOON_NUDGE_NAME, exact: true })).toBeVisible();
   await expect(page.getByRole("img", { name: new RegExp(`^${RegExp.escape(HATCH_PREVIEW_LABEL)}: `, "u") })).toHaveCount(0);
+  // The Den keeps only its offer: every choice is the popup's, which its one Hatch control opens.
+  await expect(page.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true })).toHaveCount(0);
 
-  await openHatchChoices(page);
-  await page.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }).fill(PET_NAME);
-  const curious = page.getByRole("radio", { name: HATCH_TEMPERAMENT_WORDS.curious.label, exact: true });
-  // A temperament is a choice its words name: no picture area, only its emote beside the name.
-  await expect(curious.locator('[data-slot="picker-cell-art"]')).toBeHidden();
-  await expect(curious.locator('[data-slot="picker-cell-meta"] [data-slot="sprite"]')).toHaveCount(1);
-  // The pets are pictures: the picture area shows.
-  await expect(
-    page.getByRole("radio", { name: PACK.creatures[BUDDY_PET_DEFAULT.creature]?.name ?? "", exact: true }).locator('[data-slot="picker-cell-art"]'),
-  ).toBeVisible();
-  await curious.click();
-  // The pet kinds run past the pane, and the strip says so with the shell's edge fade: the end that hides tabs dissolves,
-  // and the other end does once the strip has scrolled.
-  const kinds = page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true });
-  await expect(kinds).toHaveAttribute("data-fade-end", "");
-  await expect(kinds).not.toHaveAttribute("data-fade-start", "");
-  await kinds.evaluate((strip) => {
-    strip.scrollLeft = strip.scrollWidth;
-  });
-  await expect(kinds).toHaveAttribute("data-fade-start", "");
-  await expect(kinds).not.toHaveAttribute("data-fade-end", "");
-  await kinds.getByRole("tab", { name: PICK.category, exact: true }).click();
-  await page.getByRole("radio", { name: PICK.name, exact: true }).click();
-  await expect(page.getByRole("img", { name: `${HATCH_PREVIEW_LABEL}: ${PICK.name}`, exact: true })).toBeVisible();
-  // A buddy is born with a model that makes tool calls, and the user has none, so Hatch waits and says why.
-  const hatch = page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true });
+  const popup = await openHatchPopup(page);
+  // A buddy is born with a model that makes tool calls, and the user has none, so the popup's Hatch waits and says why.
+  const hatch = popup.getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true });
   await expect(hatch).toBeDisabled();
   await expect(hatch).toHaveAccessibleDescription(DEN_HATCH_NEEDS_MODEL);
-  await expect(page.getByText(DEN_HATCH_NEEDS_MODEL, { exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox")).toHaveCount(0);
-  await expect(page.getByText(HATCH_MODEL_NONE, { exact: true })).toBeVisible();
+  await expect(popup.getByText(DEN_HATCH_NEEDS_MODEL, { exact: true })).toBeVisible();
+  await expect(popup.getByRole("combobox")).toHaveCount(0);
+  await expect(popup.getByText(HATCH_MODEL_NONE, { exact: true })).toBeVisible();
   // The requirement is the same notice the image model gets: its reason, what to do, and the door, in one box.
-  const notice = page.locator('[data-slot="den-hatch-gate"]');
+  const notice = popup.locator('[data-slot="den-hatch-gate"]');
   await expect(notice.getByText(DEN_HATCH_NEEDS_MODEL, { exact: true })).toBeVisible();
   await notice.getByRole("button", { name: HATCH_ADD_CONNECTION, exact: true }).click();
   await expect(page.locator('[data-slot="config-target-readout"]')).toHaveAttribute(
@@ -344,20 +340,41 @@ test("before the hatch the Den is only its offer, and with no model that makes t
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
 });
 
-test("every pet tile shows its whole picture inside its art box, in every category", async ({ corpus, mount, page }) => {
+test("every pet tile shows its whole picture inside its art box in every category, and a pick previews in the habitat once the popup closes", async ({
+  corpus,
+  mount,
+  page,
+}) => {
   using replies = finiteReplies("den-pet-tiles", []);
   await using root = await buddyHarness(() => replies.take());
   const caller = await buddyUser(root, false);
   await serveDen(page, corpus, caller);
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
-  await openHatchChoices(page);
+  const popup = await openHatchPopup(page);
+  await openMoreChoices(popup);
+  // Surprise me is not a pick: the pack's grid shows no tile as chosen until the user picks one.
+  const pets = popup.getByRole("radiogroup", { name: HATCH_PET_LABEL, exact: true });
+  await expect(pets.getByRole("radio", { checked: true })).toHaveCount(0);
+  // A temperament is a choice its words name: no picture area, only its emote beside the name.
+  const curious = popup.getByRole("radio", { name: HATCH_TEMPERAMENT_WORDS.curious.label, exact: true });
+  await expect(curious.locator('[data-slot="picker-cell-art"]')).toBeHidden();
+  await expect(curious.locator('[data-slot="picker-cell-meta"] [data-slot="sprite"]')).toHaveCount(1);
+  // The pet kinds run past the pane, and the strip says so with the shell's edge fade: the end that hides tabs dissolves,
+  // and the other end does once the strip has scrolled.
+  const tabs = popup.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true });
+  await expect(tabs).toHaveAttribute("data-fade-end", "");
+  await expect(tabs).not.toHaveAttribute("data-fade-start", "");
+  await tabs.evaluate((strip) => {
+    strip.scrollLeft = strip.scrollWidth;
+  });
+  await expect(tabs).toHaveAttribute("data-fade-start", "");
+  await expect(tabs).not.toHaveAttribute("data-fade-end", "");
 
-  const tabs = page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true });
   let tiles = 0;
   for (const category of PACK.categories) {
     await tabs.getByRole("tab", { name: category, exact: true }).click();
-    const panel = page.getByRole("tabpanel", { name: category, exact: true });
+    const panel = popup.getByRole("tabpanel", { name: category, exact: true });
     const art = panel.locator('[data-slot="picker-cell-art"]');
     await expect(art.first()).toBeVisible();
     const overshoot = await art.evaluateAll((boxes) =>
@@ -374,6 +391,24 @@ test("every pet tile shows its whole picture inside its art box, in every catego
   }
   // The control: the sweep reached every creature the pack offers.
   expect(tiles).toBe(Object.keys(PACK.creatures).length);
+
+  // A pick is the habitat's familiar beside the cocoon, which the Den shows once the popup is out of the way. A pack pet
+  // also outranks nothing: picked while Draw my own is chosen, the look follows the pick back to the surprise, so the
+  // pack pet is the pet the hatch sends rather than a drawing it would lose to.
+  await popup.getByRole("radio", { name: HATCH_LOOK_DRAWN, exact: true }).click();
+  await expect(popup.getByRole("radio", { name: HATCH_LOOK_DRAWN, exact: true })).toBeChecked();
+  await tabs.getByRole("tab", { name: PICK.category, exact: true }).click();
+  const pickedPet = popup.getByRole("radio", { name: PICK.name, exact: true });
+  // The pets are pictures: the picture area shows.
+  await expect(pickedPet.locator('[data-slot="picker-cell-art"]')).toBeVisible();
+  await pickedPet.click();
+  await expect(pickedPet).toBeChecked();
+  await expect(popup.getByRole("radio", { name: HATCH_LOOK_SURPRISE, exact: true })).toBeChecked();
+  await expect(page.getByRole("img", { name: `${HATCH_PREVIEW_LABEL}: ${PICK.name}`, exact: true })).toHaveCount(0);
+  await popup.getByRole("button", { name: DIALOG_VERBS.cancel, exact: true }).click();
+  await expect(popup).toHaveCount(0);
+  await expect(page.getByRole("img", { name: `${HATCH_PREVIEW_LABEL}: ${PICK.name}`, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: DEN_COCOON_NUDGE_NAME, exact: true })).toBeVisible();
 });
 
 test("the hatch offers only models that make tool calls, a model that refuses background work disabled with its reason", async ({ corpus, mount, page }) => {
@@ -386,22 +421,23 @@ test("the hatch offers only models that make tool calls, a model that refuses ba
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
 
-  const picker = page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true });
+  const popup = await openHatchPopup(page);
+  const picker = popup.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true });
   await expect(picker).toBeVisible();
   // The one required step comes before the folded choices, so it is never scrolled past.
   const top = async (locator: Locator): Promise<number> => (await locator.boundingBox())?.y ?? Number.POSITIVE_INFINITY;
-  const customize = page.getByRole("button", { name: HATCH_CUSTOMIZE_ACTION, exact: true });
-  expect(await top(picker)).toBeLessThan(await top(customize));
-  await openHatchChoices(page);
+  const more = popup.getByRole("button", { name: HATCH_MORE_CHOICES_ACTION, exact: true });
+  expect(await top(picker)).toBeLessThan(await top(more));
+  await openMoreChoices(popup);
   const optional = [
-    page.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }),
-    page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }),
-    page.getByRole("radio", { name: HATCH_TEMPERAMENT_WORDS.curious.label, exact: true }),
+    popup.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }),
+    popup.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }),
+    popup.getByRole("radio", { name: HATCH_TEMPERAMENT_WORDS.curious.label, exact: true }),
   ];
   for (const later of optional) {
     expect(await top(picker)).toBeLessThan(await top(later));
   }
-  await expect(page.getByText(HATCH_MODEL_NONE, { exact: true })).toHaveCount(0);
+  await expect(popup.getByText(HATCH_MODEL_NONE, { exact: true })).toHaveCount(0);
   await picker.click();
   const refused = page.getByRole("option", { name: foreground.summary });
   await expect(refused).toBeDisabled();
@@ -409,11 +445,11 @@ test("the hatch offers only models that make tool calls, a model that refuses ba
   await expect(page.getByRole("option", { name: chatOnly.summary })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
-  const hatch = page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true });
+  const hatch = popup.getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true });
   await expect(hatch).toBeDisabled();
   await expect(hatch).toHaveAccessibleDescription(DEN_HATCH_NEEDS_MODEL);
   // With a model to pick, the notice's door is the picker.
-  await page.getByRole("button", { name: HATCH_MODEL_PICK_ACTION, exact: true }).click();
+  await popup.getByRole("button", { name: HATCH_MODEL_PICK_ACTION, exact: true }).click();
   await expect(picker).toBeFocused();
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
 });
@@ -428,16 +464,19 @@ test("a picked model hatches the buddy with the picked name, temperament and pet
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
 
-  await openHatchChoices(page);
-  await page.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }).fill(PET_NAME);
-  await page.getByRole("radio", { name: HATCH_TEMPERAMENT_WORDS.curious.label, exact: true }).click();
-  await page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: PICK.category, exact: true }).click();
-  await page.getByRole("radio", { name: PICK.name, exact: true }).click();
-  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  const popup = await openHatchPopup(page);
+  await openMoreChoices(popup);
+  await popup.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }).fill(PET_NAME);
+  await popup.getByRole("radio", { name: HATCH_TEMPERAMENT_WORDS.curious.label, exact: true }).click();
+  await popup.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: PICK.category, exact: true }).click();
+  await popup.getByRole("radio", { name: PICK.name, exact: true }).click();
+  await popup.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
   await page.getByRole("option", { name: model.summary }).click();
-  const hatch = page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true });
-  await expect(page.getByText(DEN_HATCH_NEEDS_MODEL, { exact: true })).toHaveCount(0);
+  const hatch = popup.getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true });
+  await expect(popup.getByText(DEN_HATCH_NEEDS_MODEL, { exact: true })).toHaveCount(0);
   await hatch.click();
+  // The popup closes before the hatch is sent, so the cocoon plays in the Den rather than behind the form.
+  await expect(popup).toHaveCount(0);
 
   await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
   expect(await caller.buddy.companion()).toMatchObject({
@@ -457,11 +496,12 @@ test("the soul switch is on by default, so an unnamed buddy takes the name its m
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
 
-  await openHatchChoices(page);
-  await expect(page.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true })).toBeChecked();
-  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  const popup = await openHatchPopup(page);
+  await openMoreChoices(popup);
+  await expect(popup.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true })).toBeChecked();
+  await popup.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
   await page.getByRole("option", { name: model.summary }).click();
-  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  await popup.getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true }).click();
   await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
   // The reply plan's disposal proves the one soul call; the name is the model's.
   expect((await caller.buddy.companion()).name).toBe("Moss");
@@ -477,13 +517,14 @@ test("with the soul switch off the hatch calls no model and the buddy keeps no n
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
 
-  await openHatchChoices(page);
-  const soul = page.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true });
+  const popup = await openHatchPopup(page);
+  await openMoreChoices(popup);
+  const soul = popup.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true });
   await soul.click();
   await expect(soul).not.toBeChecked();
-  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await popup.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
   await page.getByRole("option", { name: model.summary }).click();
-  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  await popup.getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true }).click();
   await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
   expect((await caller.buddy.companion()).name).toBeNull();
 });
@@ -497,16 +538,77 @@ test("a pick the server refuses at the hatch is said beside Hatch, and nothing h
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
 
-  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  const popup = await openHatchPopup(page);
+  await popup.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
   await page.getByRole("option", { name: model.summary }).click();
   // Background work is turned off after the pick, so the hatch's own judgement refuses it.
   await caller.connection.update({ connectionId: model.id, patch: { allowBackground: false } });
-  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  await popup.getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true }).click();
 
-  // The refusal names the buddy's work, the subject the hatch form passes to the binding refusal's line.
+  // The popup closes on its way to the hatch; the refusal is said beside the Den's Hatch, naming the buddy's work, the
+  // subject the hatch form passes to the binding refusal's line.
+  await expect(popup).toHaveCount(0);
   await expect(page.getByRole("alert").filter({ hasText: HATCH_MODEL_SUBJECT })).toBeVisible();
   await expect(page.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible();
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+});
+
+test("Surprise me hatches a random creature and temperament under the name its model writes", async ({ corpus, mount, page }) => {
+  using replies = finiteReplies<ScriptedReply>("den-hatch-surprise", [{ structured: { name: "Moss", personality: "Quiet and kind." } }]);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, false);
+  const model = await generationModel(caller, { label: "Builder", tools: true, allowBackground: true });
+  await serveDen(page, corpus, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+
+  // The cocoon is the only picture before the hatch, so the surprise's creature is not given away.
+  await expect(page.getByRole("img", { name: new RegExp(`^${RegExp.escape(HATCH_PREVIEW_LABEL)}: `, "u") })).toHaveCount(0);
+  const popup = await openHatchPopup(page);
+  // Surprise me is the default look: the user picks no creature and no temperament, and the hatch still has both.
+  await expect(popup.getByRole("radio", { name: HATCH_LOOK_SURPRISE, exact: true })).toBeChecked();
+  await popup.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await page.getByRole("option", { name: model.summary }).click();
+  await popup.getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true }).click();
+  await expect(popup).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
+
+  const companion = await caller.buddy.companion();
+  // The name is the model's: the hatch left the name empty, and the reply plan's disposal proves its one soul call.
+  expect(companion.name).toBe("Moss");
+  expect(BUDDY_TEMPERAMENTS).toContain(companion.temperament);
+  expect(companion.pet.pack).toBe(BUDDY_PET_DEFAULT.pack);
+  expect(companion.pet.pack === BUDDY_PET_DEFAULT.pack && Object.hasOwn(PACK.creatures, companion.pet.creature)).toBe(true);
+});
+
+test("Draw my own with no Image generation model says why, opens Model roles, and cannot hatch", async ({ corpus, mount, page }) => {
+  using replies = finiteReplies("den-hatch-draw-no-role", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, false);
+  const model = await generationModel(caller, { label: "Builder", tools: true, allowBackground: true });
+  // The corpus owner draws on a model the corpus binds; the case is a user with none.
+  await caller.connection.setBinding({ task: "generateImage", connectionId: null });
+  expect((await caller.connection.listBindings()).find((view) => view.task === "generateImage")?.resolved ?? null).toBeNull();
+  await serveDen(page, corpus, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+
+  const popup = await openHatchPopup(page);
+  await popup.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await page.getByRole("option", { name: model.summary }).click();
+  await popup.getByRole("radio", { name: HATCH_LOOK_DRAWN, exact: true }).click();
+  // The choice says why it cannot draw, and the held Hatch names that same reason.
+  await expect(popup.getByText(HATCH_IMAGE_NO_ROLE, { exact: true })).toBeVisible();
+  const hatch = popup.getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true });
+  await expect(hatch).toBeDisabled();
+  await expect(hatch).toHaveAccessibleDescription(HATCH_IMAGE_NO_ROLE);
+  await popup.getByRole("button", { name: MODEL_ROLES_OPEN_NAME, exact: true }).click();
+  await expect(page.locator('[data-slot="config-target-readout"]')).toHaveAttribute(
+    "data-config-target",
+    [MODEL_ROLES_DOOR.group, MODEL_ROLES_DOOR.sub, ""].join("/"),
+  );
+  expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+  expect(await caller.buddy.hatchRun()).toBeNull();
 });
 
 test("the habitat shows the companion, its bond and context meters announce what they show, and a treat moves its line and its warmth", async ({
@@ -881,6 +983,10 @@ for (const look of LOOKS) {
       // The providers apply the user's own appearance on mount, so the seed goes on after it.
       await setSeed(page, seed);
       await testInfo.attach(`hatch-${look.name}-${regime.name}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+      // The popup is where the hatch is chosen, so it is shot as its own surface.
+      await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+      await expect(page.getByRole("dialog", { name: HATCH_POPUP_TITLE, exact: true })).toBeVisible();
+      await testInfo.attach(`hatch-popup-${look.name}-${regime.name}`, { body: await page.screenshot(), contentType: "image/png" });
       await hatch.unmount();
 
       const caller = await buddyUser(root, true);
