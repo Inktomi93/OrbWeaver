@@ -13,7 +13,7 @@ plan: buddy
 
 ## What
 
-On the owner's install (v0.7.1) a first build showed only "Your familiar is working" and then every file, log line and the result appeared at once. `use-buddy-build-stream.ts` refetches the transcript on each `progress` event of the build's workloads room, so either the build emits no per-step progress on this connection (the Agent SDK route runs its own rounds and may report only at the end) or the Den does not mount the stream for the active build. Find which with the owner's connection kind, and make each step land as it happens.
+On the owner's install (v0.7.1) a first build on an OpenRouter connection (Claude Sonnet, plain chat completions, not the Agent SDK route) showed only "Your familiar is working", then every file, log line and the result appeared at once. `use-buddy-build-stream.ts` refetches the transcript on each `progress` event of the build's workloads room, so either the build loop emits no per-step progress on a chat-completions connection, or the Den does not mount the stream for the active build. Find which, and make each step land as it happens.
 
 ## Why
 
