@@ -71,12 +71,26 @@ async function transcriptInvalidations(page: Page): Promise<number> {
   return readings.filter((reading) => reading.path === "buddy.transcript").length;
 }
 
+// The loop's call for the step after a tool result: its history carries the tool-role row that call answered. The build's
+// own traffic is identified by its history, never by a chat-call count — the root also reaches the model outside the build
+// (a hatch that names itself is one such call), so a count holds whatever request happens to be second.
+function afterToolResult(body: unknown): boolean {
+  if (typeof body !== "object" || body === null) {
+    return false;
+  }
+  const messages: unknown = Reflect.get(body, "messages");
+  return (
+    Array.isArray(messages) && messages.some((message: unknown) => typeof message === "object" && message !== null && Reflect.get(message, "role") === "tool")
+  );
+}
+
 test("a running build's console shows a step while the next step's model call is still in flight", async ({ corpus, mount, page }) => {
-  // Chat completion #2 is step 2, and the test holds it: step 1's entries are on the record while step 1's step is the
-  // newest thing the build has done, so the console's read is a real mid-build moment, not the finished transcript.
+  // The test holds the build's own step 2 — the request whose history carries step 1's tool result — so step 1's entries
+  // are on the record while step 1's step is the newest thing the build has done: a real mid-build moment, not the
+  // finished transcript.
   const stepTwoInFlight = Promise.withResolvers<void>();
   const releaseStepTwo = Promise.withResolvers<void>();
-  let chatCalls = 0;
+  let held = false;
   let completions = 0;
   const replies: readonly CorpusProviderCompletion[] = [
     step([{ name: "write", args: { path: FIRST_PATH, content: "// one\n" } }], FIRST_REPLY),
@@ -92,9 +106,10 @@ test("a running build's console shows a step while the next step's model call is
   });
   const providerFetch: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
-    if (request.method === "POST" && new URL(request.url).pathname.endsWith("/chat/completions")) {
-      chatCalls += 1;
-      if (chatCalls === 2) {
+    if (!held && request.method === "POST" && new URL(request.url).pathname.endsWith("/chat/completions")) {
+      const body: unknown = await request.clone().json();
+      if (afterToolResult(body)) {
+        held = true;
         stepTwoInFlight.resolve();
         await releaseStepTwo.promise;
       }
@@ -162,35 +177,37 @@ test("a running build's console shows a step while the next step's model call is
   await mount<typeof DenStory>(DEN_STORY, { probeInvalidations: true });
   await expect.poll(() => socket.attachedChannels()).toContain(`workloads:${id}`);
 
+  const log = page.getByRole("log", { name: DEN_LOG_NAME, exact: true });
   const build = runBuild(root, id);
   void build.catch(() => undefined);
-  await stepTwoInFlight.promise;
-
-  // The beat under test: the engine reported the opening entries, then step 1's assistant entry, then its tool call.
-  // Reporting only before each step would leave one snapshot here, and the console a step behind.
-  const progress = root.app.workloadEvents.getRecentWorkloadEvents(id).flatMap((event) => (event.type === "progress" ? [event.progress] : []));
-  expect(progress.map((snapshot) => snapshot.message)).toEqual(["step 1", "step 1", "step 1"]);
-
-  const log = page.getByRole("log", { name: DEN_LOG_NAME, exact: true });
-  await expect(log).toContainText(FIRST_REPLY);
-  // The step's write is a finished call, so the run between the two messages counts it — the console names the work in
-  // the row's collapsed line rather than printing the call's path as a line of its own.
-  await expect(log).toContainText("1 edit");
-  await expect(log).not.toContainText(SECOND_REPLY);
-
-  // ONE hook owns the console's room (4453): every progress snapshot the room served re-read the transcript exactly once.
-  // A second tail hook on the same build (a surface-level join beside the console's own) reads every step twice. The held
-  // step is released on both paths so a count mismatch fails on its own message, not on a stalled teardown.
-  const servedProgress = root.app.workloadEvents
-    .getRecentWorkloadEvents(id)
-    .slice(0, delivered)
-    .filter((event) => event.type === "progress").length;
+  // The held step is released on every path: a wrong assertion then fails on its own message instead of leaving the build
+  // running, where teardown waits on it and the case reports a test timeout instead.
   try {
+    await stepTwoInFlight.promise;
+
+    // The beat under test: the opening report names zero landed steps ("starting"), then step 1's assistant entry and its
+    // tool call each get their own report. Reporting only before each step would leave one snapshot here, and the console
+    // a step behind.
+    const progress = root.app.workloadEvents.getRecentWorkloadEvents(id).flatMap((event) => (event.type === "progress" ? [event.progress] : []));
+    expect(progress.map((snapshot) => snapshot.message)).toEqual(["starting", "step 1", "step 1"]);
+
+    await expect(log).toContainText(FIRST_REPLY);
+    // The step's write is a finished call, so the run between the two messages counts it — the console names the work in
+    // the row's collapsed line rather than printing the call's path as a line of its own.
+    await expect(log).toContainText("1 edit");
+    await expect(log).not.toContainText(SECOND_REPLY);
+
+    // ONE hook owns the console's room (4453): every progress snapshot the room served re-read the transcript exactly once.
+    // A second tail hook on the same build (a surface-level join beside the console's own) reads every step twice.
+    const servedProgress = root.app.workloadEvents
+      .getRecentWorkloadEvents(id)
+      .slice(0, delivered)
+      .filter((event) => event.type === "progress").length;
     await expect.poll(() => transcriptInvalidations(page), { timeout: SETTLE_TIMEOUT_MS }).toBe(servedProgress);
+    expect(servedProgress).toBeGreaterThan(0);
   } finally {
     releaseStepTwo.resolve();
   }
-  expect(servedProgress).toBeGreaterThan(0);
 
   await build;
   await expect(log).toContainText(SECOND_REPLY);
@@ -201,7 +218,7 @@ test("the Changes view invalidates the transcript once per lifecycle event and p
   test.setTimeout(HELD_BUILD_TIMEOUT_MS);
   const stepTwoInFlight = Promise.withResolvers<void>();
   const releaseStepTwo = Promise.withResolvers<void>();
-  let chatCalls = 0;
+  let held = false;
   let completions = 0;
   const replies: readonly CorpusProviderCompletion[] = [
     step([{ name: "write", args: { path: FIRST_PATH, content: "// one\n" } }], FIRST_REPLY),
@@ -217,9 +234,10 @@ test("the Changes view invalidates the transcript once per lifecycle event and p
   });
   const providerFetch: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
-    if (request.method === "POST" && new URL(request.url).pathname.endsWith("/chat/completions")) {
-      chatCalls += 1;
-      if (chatCalls === 2) {
+    if (!held && request.method === "POST" && new URL(request.url).pathname.endsWith("/chat/completions")) {
+      const body: unknown = await request.clone().json();
+      if (afterToolResult(body)) {
+        held = true;
         stepTwoInFlight.resolve();
         await releaseStepTwo.promise;
       }
