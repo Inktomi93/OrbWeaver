@@ -235,7 +235,9 @@ async function pluginApproval(ctx: BuddyContext, params: BuddySessionParams, ses
     digest: bundleDigest(entries),
     installedDigest: row === null ? null : bundleDigest(row.files),
   };
-  return { pin, review, diffBase: base.kind, files: fileChanges(base.files, head), refusal: renamedUpgradeRefusal(entries, row) };
+  const record = await selectLoopEntries(ctx.buddyDb, { ownerUserId: params.principal.userId, branchId: params.sessionId });
+  const testRun = record.some((entry) => entry.kind === "tool" && entry.ran.includes("run"));
+  return { pin, review, diffBase: base.kind, files: fileChanges(base.files, head), refusal: renamedUpgradeRefusal(entries, row), testRun };
 }
 
 /** Every requested item, each still in the head with its pinned digest. */

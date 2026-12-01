@@ -6,17 +6,24 @@
 
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
-import { Button } from "@orb/ui/button";
-import { Row, Stack } from "@orb/ui/layout";
+import { Stack } from "@orb/ui/layout";
 import { Select } from "@orb/ui/select";
-import { Heading, Text } from "@orb/ui/text";
+import { Heading } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { connectionItems } from "#components";
 import { useSuspenseQueries, useTRPC } from "#data";
 import { ADD_CONNECTION_DOOR } from "#lib";
 import { openConfigTo } from "#state";
-import { HATCH_ADD_CONNECTION, HATCH_MODEL_LABEL, HATCH_MODEL_NONE, HATCH_MODEL_UNSET } from "../lib/buddy-copy.ts";
+import {
+  HATCH_ADD_CONNECTION,
+  HATCH_MODEL_LABEL,
+  HATCH_MODEL_NONE,
+  HATCH_MODEL_PICK_ACTION,
+  HATCH_MODEL_PICK_NEXT,
+  HATCH_MODEL_UNSET,
+} from "../lib/buddy-copy.ts";
+import type { HatchModelDoor } from "./den-hatch.tsx";
 import { DenHatch } from "./den-hatch.tsx";
 
 const UNSET_VALUE = "";
@@ -31,6 +38,16 @@ export function DenHatchWithModel(): ReactElement {
   const items = connectionItems({ connections, compatible, task: BUDDY_TASK, boundId: null });
   const [picked, setPicked] = useState<UserConnectionId | null>(null);
   const heading = useId();
+  const pickerRef = useRef<HTMLButtonElement>(null);
+  // With a usable connection the way forward is the picker above; with none it is a new connection.
+  const modelDoor: HatchModelDoor =
+    compatible.length > 0
+      ? { next: HATCH_MODEL_PICK_NEXT, label: HATCH_MODEL_PICK_ACTION, onOpen: (): void => pickerRef.current?.focus() }
+      : {
+          next: HATCH_MODEL_NONE,
+          label: HATCH_ADD_CONNECTION,
+          onOpen: (): void => openConfigTo(ADD_CONNECTION_DOOR.group, ADD_CONNECTION_DOOR.sub, ADD_CONNECTION_DOOR.setting),
+        };
 
   const model =
     compatible.length > 0 ? (
@@ -42,26 +59,13 @@ export function DenHatchWithModel(): ReactElement {
           aria-labelledby={heading}
           items={[{ label: HATCH_MODEL_UNSET, value: UNSET_VALUE }, ...items]}
           layout="hug"
+          triggerRef={pickerRef}
           value={picked ?? UNSET_VALUE}
           onValueChange={(value): void => {
             setPicked(compatible.find((connection) => connection.id === value)?.id ?? null);
           }}
         />
       </Stack>
-    ) : (
-      <Row align="center" gap="field" justify="between" wrap={true}>
-        <Text voice="quiet" cap="prose">
-          {HATCH_MODEL_NONE}
-        </Text>
-        <Button
-          variant="outline"
-          size="sm"
-          type="button"
-          onClick={(): void => openConfigTo(ADD_CONNECTION_DOOR.group, ADD_CONNECTION_DOOR.sub, ADD_CONNECTION_DOOR.setting)}
-        >
-          {HATCH_ADD_CONNECTION}
-        </Button>
-      </Row>
-    );
-  return <DenHatch connectionId={picked} model={model} />;
+    ) : null;
+  return <DenHatch connectionId={picked} model={model} modelDoor={modelDoor} />;
 }

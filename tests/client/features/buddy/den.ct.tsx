@@ -67,6 +67,7 @@ import {
   HATCH_ADD_CONNECTION,
   HATCH_MODEL_LABEL,
   HATCH_MODEL_NONE,
+  HATCH_MODEL_PICK_ACTION,
   HATCH_MODEL_SUBJECT,
   HATCH_NAME_LABEL,
   HATCH_PET_TABS_NAME,
@@ -304,7 +305,17 @@ test("before the hatch the Den is only its offer, and with no model that makes t
     page.getByRole("radio", { name: PACK.creatures[BUDDY_PET_DEFAULT.creature]?.name ?? "", exact: true }).locator('[data-slot="picker-cell-art"]'),
   ).toBeVisible();
   await curious.click();
-  await page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: PICK.category, exact: true }).click();
+  // The pet kinds run past the pane, and the strip says so with the shell's edge fade: the end that hides tabs dissolves,
+  // and the other end does once the strip has scrolled.
+  const kinds = page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true });
+  await expect(kinds).toHaveAttribute("data-fade-end", "");
+  await expect(kinds).not.toHaveAttribute("data-fade-start", "");
+  await kinds.evaluate((strip) => {
+    strip.scrollLeft = strip.scrollWidth;
+  });
+  await expect(kinds).toHaveAttribute("data-fade-start", "");
+  await expect(kinds).not.toHaveAttribute("data-fade-end", "");
+  await kinds.getByRole("tab", { name: PICK.category, exact: true }).click();
   await page.getByRole("radio", { name: PICK.name, exact: true }).click();
   await expect(page.getByRole("img", { name: `${HATCH_PREVIEW_LABEL}: ${PICK.name}`, exact: true })).toBeVisible();
   // A buddy is born with a model that makes tool calls, and the user has none, so Hatch waits and says why.
@@ -314,7 +325,10 @@ test("before the hatch the Den is only its offer, and with no model that makes t
   await expect(page.getByText(DEN_HATCH_NEEDS_MODEL, { exact: true })).toBeVisible();
   await expect(page.getByRole("combobox")).toHaveCount(0);
   await expect(page.getByText(HATCH_MODEL_NONE, { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: HATCH_ADD_CONNECTION, exact: true }).click();
+  // The requirement is the same notice the image model gets: its reason, what to do, and the door, in one box.
+  const notice = page.locator('[data-slot="den-hatch-gate"]');
+  await expect(notice.getByText(DEN_HATCH_NEEDS_MODEL, { exact: true })).toBeVisible();
+  await notice.getByRole("button", { name: HATCH_ADD_CONNECTION, exact: true }).click();
   await expect(page.locator('[data-slot="config-target-readout"]')).toHaveAttribute(
     "data-config-target",
     [ADD_CONNECTION_DOOR.group, ADD_CONNECTION_DOOR.sub, ADD_CONNECTION_DOOR.setting].join("/"),
@@ -386,6 +400,9 @@ test("the hatch offers only models that make tool calls, a model that refuses ba
   const hatch = page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true });
   await expect(hatch).toBeDisabled();
   await expect(hatch).toHaveAccessibleDescription(DEN_HATCH_NEEDS_MODEL);
+  // With a model to pick, the notice's door is the picker.
+  await page.getByRole("button", { name: HATCH_MODEL_PICK_ACTION, exact: true }).click();
+  await expect(picker).toBeFocused();
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
 });
 
@@ -501,6 +518,12 @@ test("the habitat shows the companion, its bond and context meters announce what
     "aria-valuetext",
     denBondReadout(DEN_BOND_TIER_WORDS[before.bond.tier], before.bond.xp, before.bond.nextTierXp),
   );
+  // The number sits in the bar's own row, beside it.
+  await expect(
+    page
+      .locator('[data-slot="den-bond"]')
+      .getByText(denBondReadout(DEN_BOND_TIER_WORDS[before.bond.tier], before.bond.xp, before.bond.nextTierXp), { exact: true }),
+  ).toBeVisible();
   await page.getByRole("radio", { name: DEN_VIEW_WORDS.changes, exact: true }).click();
   await expect(page.getByRole("meter", { name: DEN_CONTEXT_LABEL, exact: true })).toHaveAttribute(
     "aria-valuetext",

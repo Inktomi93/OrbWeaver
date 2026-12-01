@@ -32,6 +32,7 @@ import {
   DEN_BOND_START_HINT,
   DEN_CONTEXT_LABEL,
   DEN_DEFAULT_PET_NAME,
+  DEN_STAT_GROWTH,
   DEN_STATS_NAME,
   denBondReadout,
   denContextReadout,
@@ -54,7 +55,6 @@ import type { DenPetLook } from "../lib/den-pet.ts";
 import { denEmoteDrop, denPetLook } from "../lib/den-pet.ts";
 import { denRoomFor } from "../lib/den-rooms.ts";
 import { DenCareActions } from "./den-care.tsx";
-import { DenChangePet } from "./den-change-pet.tsx";
 import { DenCocoon } from "./den-cocoon.tsx";
 import { DenReactions } from "./den-reactions.tsx";
 import { DenRoom } from "./den-room.tsx";
@@ -119,7 +119,10 @@ function DenStats({ companion }: { readonly companion: Companion }): ReactElemen
       </Heading>
       <Grid cols="cell" gap="row">
         {BUDDY_STATS.map((stat) => (
-          <Meter key={stat} kind="linear" skin="pixel" label={DEN_STAT_LABELS[stat]} showValue={true} value={companion.stats[stat]} max={statScale} />
+          <Stack key={stat} gap="tight">
+            <Meter kind="linear" label={DEN_STAT_LABELS[stat]} showValue={true} value={companion.stats[stat]} max={statScale} />
+            <Text voice="gloss">{DEN_STAT_GROWTH[stat]}</Text>
+          </Stack>
         ))}
       </Grid>
     </Stack>
@@ -205,17 +208,15 @@ function DenBandBody({ state, strip }: DenBandProps): ReactElement {
       }}
     />
   );
+  // The bar is thin and the number sits beside it, so a bond at its first step reads as a small bar and not a broken one.
   const bondMeter = (
-    <Meter
-      kind="linear"
-      skin="pixel"
-      label={DEN_BOND_LABEL}
-      showValue={true}
-      value={bond.value}
-      max={bond.max}
-      formatValue={(): string => bondReadout}
-      getAriaValueText={(): string => bondReadout}
-    />
+    <Row gap="row" align="center" data-slot="den-bond">
+      <Text voice="label">{DEN_BOND_LABEL}</Text>
+      <Stack grow={true} minWidth="shrinks">
+        <Meter kind="linear" label={DEN_BOND_LABEL} value={bond.value} max={bond.max} getAriaValueText={(): string => bondReadout} />
+      </Stack>
+      <Text voice="gloss">{bondReadout}</Text>
+    </Row>
   );
   // An empty bond bar reads as broken, so the first step is named under it until the first experience lands.
   const bondHint =
@@ -298,7 +299,6 @@ export function DenFamiliarTab(): ReactElement {
     <Stack gap="section" data-slot="den-familiar-tab">
       <Row gap="row" align="center" wrap={true} data-slot="den-care">
         <DenCareActions pet={companion.pet} />
-        <DenChangePet pet={companion.pet} />
       </Row>
       <AwayStory />
       <DenStats companion={companion} />

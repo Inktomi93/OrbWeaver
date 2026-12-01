@@ -82,6 +82,7 @@ import {
   hatchCallsOwed,
   hatchMoodWarning,
 } from "../lib/hatch-run-copy.ts";
+import { HatchRequirement } from "./den-hatch-requirement.tsx";
 
 const EMPTY_LOCK: BuddyHatchLock = { identity: "", expression: "", style: "", view: "" };
 const BRIEF_ROWS = 3;
@@ -136,12 +137,6 @@ function LockStep({ run }: { readonly run: BuddyHatchRunView | null }): ReactEle
   const briefEmpty = brief.trim() === "";
   return (
     <Stack gap="field" data-slot="den-hatch-lock">
-      <Stack gap="tight">
-        <Heading level={4} voice="kicker">
-          {HATCH_LOCK_HEADING}
-        </Heading>
-        <Text voice="quiet">{HATCH_LOCK_DESCRIPTION}</Text>
-      </Stack>
       <Field label={HATCH_BRIEF_FIELD} description={HATCH_BRIEF_DESCRIPTION}>
         <Textarea rows={BRIEF_ROWS} maxLength={BUDDY_HATCH_BRIEF_MAX} value={brief} onValueChange={setBrief} />
       </Field>
@@ -164,6 +159,12 @@ function LockStep({ run }: { readonly run: BuddyHatchRunView | null }): ReactEle
           </Text>
         ) : null}
       </Row>
+      <Stack gap="tight">
+        <Heading level={4} voice="kicker">
+          {HATCH_LOCK_HEADING}
+        </Heading>
+        <Text voice="quiet">{HATCH_LOCK_DESCRIPTION}</Text>
+      </Stack>
       {BUDDY_HATCH_LOCK_FIELDS.map((field) => {
         const mood = hatchPersonalityWords(lock[field]);
         return (
@@ -385,15 +386,12 @@ function RowsStep({ run, wait }: { readonly run: BuddyHatchRunView; readonly wai
 // The reason the pictures wait, as the run's lead line, with its next step and the door to Model roles beneath it.
 function ImageGate({ wait }: { readonly wait: NonNullable<ImageWait> }): ReactElement {
   return (
-    <Stack gap="tight" align="start" data-slot="den-hatch-gate">
-      <Text voice="lead" tone="warning" id={wait.id}>
-        {wait.reason}
-      </Text>
-      <Text voice="quiet">{wait.next}</Text>
-      <Button type="button" variant="outline" size="sm" onClick={(): void => openConfigTo(MODEL_ROLES_DOOR.group, MODEL_ROLES_DOOR.sub)}>
-        {MODEL_ROLES_OPEN_NAME}
-      </Button>
-    </Stack>
+    <HatchRequirement
+      reason={wait.reason}
+      next={wait.next}
+      id={wait.id}
+      action={{ label: MODEL_ROLES_OPEN_NAME, onOpen: (): void => openConfigTo(MODEL_ROLES_DOOR.group, MODEL_ROLES_DOOR.sub) }}
+    />
   );
 }
 

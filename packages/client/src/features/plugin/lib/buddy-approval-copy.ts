@@ -12,6 +12,9 @@ export const BUDDY_FILES_HEADING = "What changed";
 /** The heading over the rule, setting and connection changes a session proposes beside, or instead of, a plugin. */
 export const BUDDY_ITEMS_HEADING = "Changes it proposes";
 export const BUDDY_SAYS_HEADING = "Your familiar says";
+/** Shown over a plugin the session never ran: nothing here shows it works, and the grant that would let your familiar run it is yours. */
+export const BUDDY_NOT_TEST_RUN =
+  "Your familiar did not run this plugin, so nothing here shows it works. Allow it to run and test what it builds in Familiar settings to have it tested.";
 /** The heading over what the review could not take: items it refused and grants the buddy no longer holds. */
 export const BUDDY_ISSUES_HEADING = "What it could not include";
 /** The second answer on the screen; the first is the plugin install card's own `PLUGIN_INSTALL_NAME`. */

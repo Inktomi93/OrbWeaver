@@ -11,7 +11,7 @@ import { spawn } from "node:child_process";
 import { BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_BUNDLE_ROUTE, PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
-import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { absenceWindow, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import {
@@ -34,6 +34,7 @@ import {
   BUDDY_DIFF_BASE_LINE,
   BUDDY_INSTALL_ENABLE_NAME,
   BUDDY_ISSUES_HEADING,
+  BUDDY_NOT_TEST_RUN,
   BUDDY_SAYS_HEADING,
   buddyProposalTitle,
   buddyReplacesLine,
@@ -58,6 +59,7 @@ const MAIN = "// weather\n";
 const OUTSIDE_EDIT = "// edited by hand\n";
 const BROKEN_RULE = `${BUDDY_RULE_PROPOSALS_DIR}broken.json`;
 const SESSION = "weather";
+const NOTE_SETTLE_MS = 1000;
 // The Den's own doors and the Installed list's, which the story mounts beside it.
 const PROCEDURES = [
   "sessions.me",
@@ -233,6 +235,8 @@ for (const regime of WIDTHS) {
       await expect(says.locator("img")).toHaveCount(0);
       await expect(says).not.toContainText("pixel.example");
       await expect(proposal.getByText(BUDDY_DIFF_BASE_LINE.empty, { exact: true })).toBeVisible();
+      // The build wrote the plugin and never ran it, and the screen says so beside the approve button.
+      await expect(proposal.getByText(BUDDY_NOT_TEST_RUN, { exact: true })).toBeVisible();
       await testInfo.attach(`buddy-approval-${regime.name}`, { body: await page.screenshot(), contentType: "image/png" });
 
       await proposal.getByRole("button", { name: PLUGIN_INSTALL_NAME, exact: true }).click();
@@ -361,6 +365,28 @@ test("a review that refused an item lists what it could not include, as a plain 
   await expect(issues.getByRole("listitem").filter({ hasText: BROKEN_RULE })).not.toHaveCount(0);
   await expect(page.getByRole("button", { name: PLUGIN_INSTALL_NAME, exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: BUDDY_INSTALL_ENABLE_NAME, exact: true })).toHaveCount(0);
+});
+
+test("a build that ran the plugin before asking for approval carries no not-test-run note", async ({ mount, page }) => {
+  // The model builds the source, then runs the bundle it built: a run that reached the plugin host.
+  using replies = finiteReplies("approval-test-run", [
+    step([{ name: "write", args: { path: PLUGIN_MANIFEST_ENTRY, content: JSON.stringify(manifestOf({})) } }]),
+    step([{ name: "write", args: { path: "main.ts", content: MAIN } }]),
+    step([{ name: "bash", args: { script: "build; run" } }]),
+    step([], REPLY),
+  ]);
+  await using world = await buddyWorld(() => replies.take());
+  await world.build("Make me a weather note.");
+  expect(await world.caller.buddy.reviewSession({ sessionId: world.sessionId })).toMatchObject({ plugin: { testRun: true } });
+  await serve(page, world.caller);
+  await mount<typeof BuddyApprovalStory>(STORY, { width: 720 });
+  await openWorkshop(page);
+
+  // The proposal is on screen, so the note's absence is the screen's answer and not a screen that never drew.
+  const proposal = page.getByRole("group", { name: buddyProposalTitle(NAME, VERSION, null), exact: true });
+  await expect(proposal.getByRole("button", { name: PLUGIN_INSTALL_NAME, exact: true })).toBeEnabled();
+  await absenceWindow(page, NOTE_SETTLE_MS);
+  await expect(proposal.getByText(BUDDY_NOT_TEST_RUN, { exact: true })).toHaveCount(0);
 });
 
 test("an installed plugin's row offers its owner the bundle download from the share route", async ({ mount, page }) => {

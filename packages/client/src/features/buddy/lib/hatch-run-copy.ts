@@ -28,7 +28,7 @@ export const HATCH_LOCK_FIELDS = {
   style: "Drawing style",
   view: "Camera",
 } as const satisfies Record<BuddyHatchLockField, string>;
-export const HATCH_SYMMETRIC_FIELD = "My familiar looks the same from both sides";
+export const HATCH_SYMMETRIC_FIELD = "Your familiar looks the same from both sides";
 export const HATCH_SYMMETRIC_HINT = "Running left is then mirrored from running right instead of drawn: one picture fewer.";
 export const HATCH_START_ACTION = "Use these lines";
 export const HATCH_START_FAILED = "Couldn't start the hatch.";

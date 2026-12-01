@@ -120,7 +120,7 @@ const ROOMS = {
   },
   library: {
     wall: "stripes",
-    rug: "check",
+    rug: "stitch",
     slots: [
       ...shelfAt({ x: 1, y: 70, w: 38 }, ["bookStack", "candle"]),
       ...shelfAt({ x: 108, y: 62, w: 36 }, ["booksRow"]),
@@ -171,7 +171,7 @@ const ROOMS = {
   },
   studio: {
     wall: "waves",
-    rug: "stripes",
+    rug: "quilt",
     slots: [
       prop("mid", { x: 63, y: 4, w: 18, h: 18 }, ["wallClock"]),
       ...shelfAt({ x: 1, y: 70, w: 38 }, ["palette", "paintBrush"]),

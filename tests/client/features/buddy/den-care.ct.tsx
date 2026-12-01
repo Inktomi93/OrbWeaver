@@ -23,7 +23,7 @@ import {
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import { DEN_CARE_POSES, DEN_FOOD_ART } from "#client/features/buddy/lib/den-model.ts";
 import type { Caller, CorpusPlayback } from "./_buddy-world.ts";
-import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, giveTreat, hatchedUser, PLAIN_FOOD, serveDenDoors } from "./_buddy-world.ts";
+import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, giveTreat, hatchedUser, openCareMenu, PLAIN_FOOD, serveDenDoors } from "./_buddy-world.ts";
 import type { DenStory } from "./_shell-stories.tsx";
 
 const STORY = "tests/client/features/buddy/_shell-stories/DenStory";
@@ -132,7 +132,8 @@ test("the mute holds across a remount, and muted a treat says no line", async ({
   await using den = await careDen(page, corpus);
   await denViewport(page, WIDTH);
   const mounted = await mount<typeof DenStory>(STORY, {});
-  const mute = page.getByRole("switch", { name: DEN_MUTE_ACTION, exact: true });
+  const mute = page.getByRole("menuitemcheckbox", { name: DEN_MUTE_ACTION, exact: true });
+  await openCareMenu(page);
   await expect(mute).not.toBeChecked();
   await mute.click();
   await expect.poll(async () => (await den.caller.settings.getUserSettings()).config.buddy.reactions).toBe(false);
@@ -141,7 +142,9 @@ test("the mute holds across a remount, and muted a treat says no line", async ({
   await denViewport(page, WIDTH);
 
   await mount<typeof DenStory>(STORY, {});
+  await openCareMenu(page);
   await expect(mute).toBeChecked();
+  await page.keyboard.press("Escape");
   await giveTreat(page);
   await expect(page.getByText(DEN_MOOD_LINE.playful, { exact: true })).toBeVisible();
   expect((await den.caller.buddy.companion()).reactions).toStrictEqual([]);
@@ -151,7 +154,8 @@ test("a refused mute says so in its own words and leaves the familiar unmuted", 
   await using den = await careDen(page, corpus, true);
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
-  const mute = page.getByRole("switch", { name: DEN_MUTE_ACTION, exact: true });
+  const mute = page.getByRole("menuitemcheckbox", { name: DEN_MUTE_ACTION, exact: true });
+  await openCareMenu(page);
   await mute.click();
   await expect(page.getByText(DEN_MUTE_FAILED, { exact: true })).toBeVisible();
   await expect(mute).not.toBeChecked();

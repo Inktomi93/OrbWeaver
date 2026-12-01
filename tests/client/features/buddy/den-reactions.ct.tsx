@@ -10,7 +10,7 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies, present } from "@orb/testkit/iso";
 import type { Locator, Page } from "@playwright/test";
 import { DEN_MOOD_LINE, DEN_MUTE_ACTION, REACTIONS_EMPTY_TITLE, REACTIONS_LIST_NAME, reactionsHistoryLabel } from "#client/features/buddy/lib/buddy-copy.ts";
-import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, giveTreat, hatchedUser, PLAIN_FOOD, serveDenDoors } from "./_buddy-world.ts";
+import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, giveTreat, hatchedUser, openCareMenu, PLAIN_FOOD, serveDenDoors } from "./_buddy-world.ts";
 import type { DenStory } from "./_shell-stories.tsx";
 
 const STORY = "tests/client/features/buddy/_shell-stories/DenStory";
@@ -55,20 +55,24 @@ test("muted, a treat moves the mood's own line and adds none; unmuted, the next 
 
   await expect(bandLine(page)).toHaveText(DEN_MOOD_LINE[before.mood]);
   await expect(page.getByText(REACTIONS_EMPTY_TITLE, { exact: true })).toBeVisible();
-  const mute = page.getByRole("switch", { name: DEN_MUTE_ACTION, exact: true });
+  const mute = page.getByRole("menuitemcheckbox", { name: DEN_MUTE_ACTION, exact: true });
+  await openCareMenu(page);
   await expect(mute).not.toBeChecked();
   await mute.click();
   await expect(mute).toBeChecked();
   await expect.poll(async () => (await caller.settings.getUserSettings()).config.buddy.reactions).toBe(false);
+  await page.keyboard.press("Escape");
 
   await giveTreat(page);
   await expect(bandLine(page)).toHaveText(DEN_MOOD_LINE.playful);
   await expect(page.getByText(REACTIONS_EMPTY_TITLE, { exact: true })).toBeVisible();
   expect((await caller.buddy.companion()).reactions).toStrictEqual([]);
 
+  await openCareMenu(page);
   await mute.click();
   await expect(mute).not.toBeChecked();
   await expect.poll(async () => (await caller.settings.getUserSettings()).config.buddy.reactions).toBe(true);
+  await page.keyboard.press("Escape");
   await giveTreat(page);
   await expect.poll(async () => (await caller.buddy.companion()).reactions.length).toBe(1);
   const said = present((await caller.buddy.companion()).reaction);

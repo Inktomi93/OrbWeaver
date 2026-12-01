@@ -191,6 +191,8 @@ test("the approval screen shows the host the bundle reaches beside a reply that 
   expect(screen).toMatchObject({
     plugin: {
       diffBase: "empty",
+      // The build wrote the plugin and never ran it, so the screen says nothing showed it working.
+      testRun: false,
       review: { installed: null, widening: null, manifest: { capabilities: ["net.fetch"], netHosts: [HOST] } },
       files: [
         { path: PLUGIN_MAIN_ENTRY, change: "added", before: null, after: "// weather\n" },
@@ -213,6 +215,24 @@ test("the approval screen shows the host the bundle reaches beside a reply that 
   });
   expect(await member.caller.buddy.listProposals()).toEqual([]);
   expect(await member.caller.buddy.reviewSession({ sessionId: member.sessionId })).toMatchObject({ plugin: { diffBase: "installed", files: [] } });
+});
+
+test("the approval screen says the plugin was test-run only when a run reached the plugin host", SLOW, async () => {
+  using replies = finiteReplies("test-run", [
+    writeFile(PLUGIN_MANIFEST_ENTRY, manifest("1.0.0")),
+    writeFile("main.ts", "// weather\n"),
+    bash("build; run"),
+    done("I made a small weather note and ran it."),
+  ]);
+  await using build = await buildRoot(replies);
+  const { root, member } = build;
+
+  expect(builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Make me a weather note." }))).toMatchObject({
+    end: "replied",
+  });
+
+  // A refused or failed trial still counts: the bundle reached the host, which is what "run" means here.
+  expect(await member.caller.buddy.reviewSession({ sessionId: member.sessionId })).toMatchObject({ plugin: { testRun: true } });
 });
 
 test("install and enable starts the plugin on exactly the reach its bundle declares, read back from the install", SLOW, async () => {
