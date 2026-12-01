@@ -14,7 +14,7 @@ import {
 } from "#client/features/buddy/lib/buddy-copy.ts";
 
 /** The popup the Den's Hatch opens: the only place a hatch is chosen. */
-export function hatchPopup(page: Page): Locator {
+function hatchPopup(page: Page): Locator {
   return page.getByRole("dialog", { name: HATCH_POPUP_TITLE, exact: true });
 }
 
@@ -37,7 +37,7 @@ export async function chooseDrawnHatch(popup: Locator): Promise<void> {
 }
 
 /** A step a case takes with the form in hand. */
-export type HatchStep = (popup: Locator) => Promise<void>;
+type HatchStep = (popup: Locator) => Promise<void>;
 
 export interface HatchOptions {
   /** The model the buddy is born with, as the picker names it. */
