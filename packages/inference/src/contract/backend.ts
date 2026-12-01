@@ -63,6 +63,11 @@ export type WireCaptureSink = (entry: {
   readonly providerId: ProviderId;
   readonly model: ModelId;
   readonly body: Record<string, unknown>;
+  /** WHAT THE PROVIDER SAYS IT FORWARDED, when this connection asked it to echo a body back (OpenRouter's
+   *  `debug.echo_upstream_body`): the request's own fields as the provider's routing and caching rewrote them.
+   *  Secret-scrubbed by value exactly like `body`, and absent when the connection did not ask or the provider
+   *  echoed nothing. */
+  readonly upstreamBody?: Record<string, unknown> | undefined;
   /** WHAT CAME BACK'S envelope: the response headers, lower-cased, secret-scrubbed by value like the
    *  body. This is where the support handle and the rate-limit budget live — Anthropic's `request-id` +
    *  `anthropic-ratelimit-*`, OpenRouter's `x-openrouter-*` routing trail — and without them a captured

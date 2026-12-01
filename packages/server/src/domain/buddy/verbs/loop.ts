@@ -37,13 +37,23 @@ import type { BuddyEvent, BuddyLimitStop } from "@orb/contracts/buddy";
 import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK, BuddyStepRef, ModelDeltaSink } from "@orb/contracts/inference";
+import { contextLimitSource } from "@orb/contracts/inference";
 import type { NotificationType } from "@orb/contracts/notifications";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { BuddyBuildResult, BuddyFailedCheck, ReportProgress, WorkloadRef } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { ChatTurnInput, ProviderErrorKind, Resolved, ToolCallInput } from "@orb/inference";
-import { generationOf, ProviderError, resolveCarryReasoning, resolveSideGenSampling, runStructuredTurn, StructuredOutputError } from "@orb/inference";
+import {
+  effectiveKnobReadings,
+  generationOf,
+  ProviderError,
+  resolveCarryReasoning,
+  resolveChat,
+  resolveSideGenSampling,
+  runStructuredTurn,
+  StructuredOutputError,
+} from "@orb/inference";
 import { DomainConflictError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
@@ -470,6 +480,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   // The step's trace: what it offered, what the model answered with, and how big. Metadata only — the reply's text is
   // the session record's, and its literal bytes ride a reply-tapped capture. Written before the store so a step whose
   // write fails is still the one row that explains it.
+  const generation = generationOf(turn.resolved);
   ctx.recordTrace({
     kind: "step",
     step,
@@ -480,6 +491,21 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
     finishReason: result.finishReason,
     tokensIn: usage.tokensIn,
     tokensOut: usage.tokensOut,
+    // What this step was told it had, and who said so (4467): the loop's own view, and the window's source read off
+    // the capability BEFORE `windowForPreset` — a guessed route folds its window down to the user's number and drops
+    // `windowEstimated`, so the windowed copy would report a guess as stated.
+    context: {
+      window: view.window,
+      windowSource: contextLimitSource(generation),
+      size: view.size,
+      requested: view.requested,
+      clampReason: view.clampReason,
+      smallWindow: view.smallWindow,
+    },
+    // The samplers and effort the turn sends, labelled beside the funnel. `resolveChat` is the very call the runner
+    // makes from this same connection with this same intent, so the record cannot disagree with the wire; it is pure
+    // but for a throwaway turn id.
+    knobs: effectiveKnobReadings(STEP_INTENT, generation, resolveChat(STEP_INTENT, generation, { wire: turn.resolved.wire })),
   });
   await appendLoopEntries(
     ctx.buddyDb,

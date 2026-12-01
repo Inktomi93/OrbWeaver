@@ -17,7 +17,8 @@
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import { wireCaptureSchema } from "../debug/index.ts";
-import { buddyStepRefSchema, modelIdSchema } from "../inference/index.ts";
+import { buddyStepRefSchema, LIMIT_SOURCES, modelIdSchema } from "../inference/index.ts";
+import { EFFECTIVE_KNOBS, effectiveKnobReadingSchema } from "../preset/index.ts";
 
 /** How many records one build read returns unless the caller asks for another count. */
 export const BUDDY_TRACE_READ_DEFAULT = 500;
@@ -25,6 +26,25 @@ export const BUDDY_TRACE_READ_DEFAULT = 500;
 export const BUDDY_TRACE_READ_MAX = 1000;
 
 const chars = z.int().nonnegative();
+
+/** What one step was told it had, and who said so: the window the connection's generation resolved, the size the
+ *  loop ran in it, and the user's own request. `windowSource` is the same `LimitSource` every capability read
+ *  answers, so a window a server or the user stated and one the kind floor guessed read differently here with no
+ *  log beside them. */
+const buddyStepContextSchema = z.strictObject({
+  /** The window the step ran in: the model's resolved window after the preset's own max-context rule. */
+  window: z.int().positive(),
+  /** Where that window came from — stated by the server or catalog, declared on the connection, or guessed. */
+  windowSource: z.enum(LIMIT_SOURCES),
+  /** The size the loop ran: the user's request clamped to the window, or the window when the user set none. */
+  size: z.int().positive(),
+  /** The size the user set, or `null` for the default. */
+  requested: z.int().positive().nullable(),
+  /** Why the size is below what the user set, or `null` when it is not. */
+  clampReason: z.string().nullable(),
+  /** The size is below the small-window threshold, which loads a shorter prompt and fewer tools. */
+  smallWindow: z.boolean(),
+});
 
 /** One loop step: the tools it offered, the calls the model made, and the size of its answer. Metadata only — the
  *  reply's text lives on the record the build stores, and its literal bytes only on a reply-tapped capture. */
@@ -41,6 +61,12 @@ const buddyStepRecordSchema = z.strictObject({
   finishReason: z.string().nullable(),
   tokensIn: z.int().nullable(),
   tokensOut: z.int().nullable(),
+  /** The context the step was told it had, and where each number came from. */
+  context: buddyStepContextSchema,
+  /** Every scalar knob this step's turn resolved, with the rung that produced it. The same projection the preset
+   *  deck renders, so a step and an editor cannot disagree: `floor` and `serverDefault` are the values the route
+   *  runs for a knob the request left unset. */
+  knobs: z.partialRecord(z.enum(EFFECTIVE_KNOBS), effectiveKnobReadingSchema),
 });
 
 /** One workbench run a step started: its exit code and the session log id `logs <id>` reads the full output by. A

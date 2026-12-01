@@ -120,6 +120,7 @@ function wireCaptureRow(capture: WireCapture): WireCapture {
     model: capture.model,
     at: capture.at,
     body: capture.body,
+    upstreamBody: capture.upstreamBody,
     responseHeaders: capture.responseHeaders,
     responseBody: capture.responseBody,
   };

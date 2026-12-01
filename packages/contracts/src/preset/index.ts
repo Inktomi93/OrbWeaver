@@ -4335,7 +4335,8 @@ export const presetUsageViewSchema = z.strictObject({
   gmRooms: z.array(visibleRoomRefSchema).readonly(),
 }) satisfies z.ZodType<PresetUsageView>;
 const effectiveKnobValueSchema = z.union([z.number(), z.string()]);
-const effectiveKnobReadingSchema = z.strictObject({
+/** The reading's wire shape, beside the editor's projection AND the build step's record: one reader each, one schema. */
+export const effectiveKnobReadingSchema = z.strictObject({
   value: effectiveKnobValueSchema,
   provenance: z.enum(EFFECTIVE_PROVENANCES),
 }) satisfies z.ZodType<EffectiveKnobReading>;
