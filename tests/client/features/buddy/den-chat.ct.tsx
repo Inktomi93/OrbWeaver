@@ -18,6 +18,7 @@ import {
   buddyCardEndpointLine,
   buddyCardRejectName,
   buddyCardSpendLine,
+  ruleActsLine,
   ruleScopeLabel,
   triggerLabel,
 } from "@orb/client/lib";
@@ -176,7 +177,7 @@ test("a drafted rule's card shows every action from the rule itself, so a harmle
     description,
     chatId: null,
     trigger: automationTriggerFor("character.updated"),
-    actions: [{ type: "generate_image", mode: "character_multimodal", quiet: true }],
+    actions: [{ type: "generate_image" as const, mode: "character_multimodal", quiet: true }],
   };
   using replies = finiteReplies("den-chat-rule-hidden-spend", draftingTurn("draft_proposal", { kind: "rule", json: JSON.stringify(rule) }));
   await using root = await buddyCorpusHarness(() => replies.take());
@@ -187,7 +188,7 @@ test("a drafted rule's card shows every action from the rule itself, so a harmle
   await mount<typeof DenStory>(STORY, {});
   await openChatRow(page);
 
-  const card = page.getByRole("group", { name: RULE_NAME, exact: true });
+  const card = page.getByRole("group", { name: ruleActsLine(rule), exact: true });
   const change = card.locator('[data-slot="compare-block-after"]');
   await expect(change).toContainText(triggerLabel("character.updated"));
   await expect(change).toContainText(armLabel("generate_image"));
@@ -204,7 +205,7 @@ test("a drafted rule says it is born off and that applying switches it on, and A
     name: RULE_NAME,
     chatId: null,
     trigger: automationTriggerFor("character.updated"),
-    actions: [{ type: "set_variable", scope: "global", key: "edits", op: "inc" }],
+    actions: [{ type: "set_variable" as const, scope: "global", key: "edits", op: "inc" }],
   };
   using replies = finiteReplies("den-chat-rule", draftingTurn("draft_proposal", { kind: "rule", json: JSON.stringify(rule) }));
   await using root = await buddyCorpusHarness(() => replies.take());
@@ -216,14 +217,14 @@ test("a drafted rule says it is born off and that applying switches it on, and A
   await mount<typeof DenStory>(STORY, {});
   await openChatRow(page);
 
-  const card = page.getByRole("group", { name: RULE_NAME, exact: true });
+  const card = page.getByRole("group", { name: ruleActsLine(rule), exact: true });
   await expect(card).toContainText(BUDDY_CARD_KIND_LABEL.rule);
   await expect(card).toContainText(ruleScopeLabel(null));
   await expect(card).toContainText(triggerLabel("character.updated"));
   await expect(card).toContainText(armLabel("set_variable"));
   await expect(card).toContainText(BUDDY_CARD_RULE_NOTE);
 
-  await page.getByRole("button", { name: buddyCardApplyName(RULE_NAME), exact: true }).click();
+  await page.getByRole("button", { name: buddyCardApplyName(ruleActsLine(rule)), exact: true }).click();
 
   await expect(card).toHaveCount(0);
   await expect
@@ -383,7 +384,7 @@ for (const regime of REGIMES) {
           name: RULE_NAME,
           chatId: null,
           trigger: automationTriggerFor("character.updated"),
-          actions: [{ type: "set_variable", scope: "global", key: "edits", op: "inc" }],
+          actions: [{ type: "set_variable" as const, scope: "global", key: "edits", op: "inc" }],
         }),
       }),
     ]);
@@ -398,7 +399,9 @@ for (const regime of REGIMES) {
     await openChatRow(page);
 
     await expect(page.getByRole("group", { name: ENTER_SENDS, exact: true })).toBeVisible();
-    await expect(page.getByRole("group", { name: RULE_NAME, exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("group", { name: ruleActsLine({ trigger: automationTriggerFor("character.updated"), actions: [{ type: "set_variable" }] }), exact: true }),
+    ).toBeVisible();
     await testInfo.attach(`cb-ui-b-chat-cards-${regime.name}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
   });
 }

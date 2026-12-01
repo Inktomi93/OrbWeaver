@@ -5,7 +5,7 @@
 // @subject packages/client/src/features/plugin/components/buddy-proposals-section.tsx
 // @subject packages/client/src/components/buddy-proposal-card.tsx
 
-import { BUDDY_CARD_KIND_LABEL, BUDDY_CARD_RULE_NOTE, BUDDY_CARD_VALUE_WORD, buddyCardApplyName, buddyCardRejectName } from "@orb/client/lib";
+import { BUDDY_CARD_KIND_LABEL, BUDDY_CARD_RULE_NOTE, BUDDY_CARD_VALUE_WORD, buddyCardApplyName, buddyCardRejectName, ruleActsLine } from "@orb/client/lib";
 import { automationTriggerFor } from "@orb/contracts/automation";
 import { BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
@@ -26,7 +26,7 @@ const RULE = {
   name: RULE_NAME,
   chatId: null,
   trigger: automationTriggerFor("character.updated"),
-  actions: [{ type: "set_variable", scope: "global", key: "edits", op: "inc" }],
+  actions: [{ type: "set_variable" as const, scope: "global", key: "edits", op: "inc" }],
 };
 const SETTINGS = { changes: [{ section: "chat", key: "enterSends", value: false }] };
 
@@ -58,7 +58,7 @@ test("a session's rule and setting proposals are cards the user applies one by o
   await expect(setting).toContainText(BUDDY_CARD_KIND_LABEL.settings);
   await expect(setting.locator('[data-slot="compare-block-before"]')).toContainText(BUDDY_CARD_VALUE_WORD.on);
   await expect(setting.locator('[data-slot="compare-block-after"]')).toContainText(BUDDY_CARD_VALUE_WORD.off);
-  const rule = page.getByRole("group", { name: RULE_NAME, exact: true });
+  const rule = page.getByRole("group", { name: ruleActsLine(RULE), exact: true });
   await expect(rule).toContainText(BUDDY_CARD_RULE_NOTE);
   await testInfo.attach("cb-ui-b-proposal-cards-desktop", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
 
@@ -69,7 +69,7 @@ test("a session's rule and setting proposals are cards the user applies one by o
   await expect(rule).toBeVisible();
   expect(await rulesNamed(caller, RULE_NAME)).toEqual([]);
 
-  await page.getByRole("button", { name: buddyCardApplyName(RULE_NAME), exact: true }).click();
+  await page.getByRole("button", { name: buddyCardApplyName(ruleActsLine(RULE)), exact: true }).click();
   await expect(rule).toHaveCount(0);
   await expect
     .poll(async () => (await rulesNamed(caller, RULE_NAME)).map((row) => ({ name: row.name, enabled: row.enabled })))
@@ -86,7 +86,7 @@ test("turning a session's proposal down takes its file out and changes nothing, 
   await mount<typeof DenStory>(STORY, {});
   await page.getByRole("button", { name: denReviewProposalName(SESSION), exact: true }).click();
   const setting = page.getByRole("group", { name: ENTER_SENDS, exact: true });
-  const rule = page.getByRole("group", { name: RULE_NAME, exact: true });
+  const rule = page.getByRole("group", { name: ruleActsLine(RULE), exact: true });
   await expect(setting).toBeVisible();
 
   await page.getByRole("button", { name: buddyCardRejectName(ENTER_SENDS), exact: true }).click();
@@ -98,7 +98,7 @@ test("turning a session's proposal down takes its file out and changes nothing, 
   const [session] = nonEmpty(await caller.buddy.listSessions());
   expect((await caller.buddy.reviewSession({ sessionId: session.id })).proposals.map((card) => card.kind)).toEqual(["rule"]);
 
-  await page.getByRole("button", { name: buddyCardApplyName(RULE_NAME), exact: true }).click();
+  await page.getByRole("button", { name: buddyCardApplyName(ruleActsLine(RULE)), exact: true }).click();
   await expect(rule).toHaveCount(0);
   await expect.poll(async () => (await rulesNamed(caller, RULE_NAME)).map((row) => row.name)).toEqual([RULE_NAME]);
 });

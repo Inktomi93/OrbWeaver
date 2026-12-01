@@ -154,21 +154,23 @@ function actionCost(action: RuleAction): string | null {
 }
 
 const BODIES: { readonly [K in BuddyProposalKind]: (card: CardOf<K>, words: ValueWords) => Body } = {
+  // The rule's name is the familiar's words too, so the card is titled by what the rule does and the name sits with
+  // the description under the familiar's own label.
   rule: ({ view }) => {
-    const title = view.name;
-    const description = view.description?.trim() ?? "";
+    const acts = ruleActsLine(view);
+    const said = [view.name.trim(), view.description?.trim() ?? ""].filter((part) => part !== "");
     return {
-      title,
+      title: acts,
       blocks: [
         {
-          label: `${title} · ${ruleScopeLabel(view.chatId)}`,
-          after: ruleActsLine(view),
+          label: ruleScopeLabel(view.chatId),
+          after: acts,
           stateNote: BUDDY_CARD_RULE_NOTE,
         },
       ],
       notes: [],
       costs: [...new Set(view.actions.map(actionCost).filter((line) => line !== null))],
-      familiarSays: description === "" ? null : description,
+      familiarSays: said.length === 0 ? null : said.join(": "),
     };
   },
   settings: ({ view }, words) => {
