@@ -100,6 +100,39 @@ test("pack agrees uiEntry with an authored ui.ts in both directions", async ({ r
   );
 });
 
+// The declaration is what the approval screen renders as "where it appears", so pack refuses one no registration backs:
+// the screen would otherwise name a place the person cannot find.
+const DECLARED_SURFACE = { id: "panel", anchor: "settings", title: "Panel" } as const;
+const REGISTERED_PANEL = 'host.ui.register({ id: "panel", anchor: "settings", title: "Panel", tier: "static" });\n';
+
+test("pack cross-checks a manifest's surface declaration against its registration", async ({ repoRoot, scratch }) => {
+  const sdk = join(repoRoot, "packages/plugin-sdk");
+  const manifest = { ...BASE_MANIFEST, capabilities: ["ui.surface"], surfaces: [DECLARED_SURFACE] };
+  expect(await pack(scratch, { manifest, main: `${HOST}${REGISTERED_PANEL}` }, sdk)).toEqual(CLEAN);
+  expect(await pack(scratch, { manifest, main: HOST }, sdk)).toEqual(refusedFor('no ui.register or ui.registerFrame call registers "panel"'));
+  expect(await pack(scratch, { manifest, main: `${HOST}host.ui.register({ id: "panel", anchor: "page", title: "Panel", tier: "static" });\n` }, sdk)).toEqual(
+    refusedFor('is registered at the page anchor, not "settings"'),
+  );
+  expect(
+    await pack(scratch, { manifest, main: `${HOST}host.ui.register({ id: "panel", anchor: "settings", title: "Other", tier: "static" });\n` }, sdk),
+  ).toEqual(refusedFor('is registered with the title Other, not "Panel"'));
+});
+
+test("pack leaves a registration whose fields stay open to the declaration", async ({ repoRoot, scratch }) => {
+  const sdk = join(repoRoot, "packages/plugin-sdk");
+  const manifest = { ...BASE_MANIFEST, capabilities: ["ui.surface"], surfaces: [{ ...DECLARED_SURFACE, title: "Whatever it computes" }] };
+  const open = `${HOST}const title = String(host.grants.length);\nhost.ui.register({ id: "panel", anchor: "settings", title, tier: "static" });\n`;
+  expect(await pack(scratch, { manifest, main: open }, sdk)).toEqual(CLEAN);
+});
+
+test("pack cross-checks a declared frame surface against its registerFrame call", async ({ repoRoot, scratch }) => {
+  const sdk = join(repoRoot, "packages/plugin-sdk");
+  const manifest = { ...BASE_MANIFEST, capabilities: ["ui.frame"], surfaces: [{ id: "frame_one", anchor: "page", title: "Frame" }] };
+  const frame = 'host.ui.registerFrame({ id: "frame_one", anchor: "page", title: "Frame", html: "<p>hi</p>" });\n';
+  expect(await pack(scratch, { manifest, main: `${HOST}${frame}` }, sdk)).toEqual(CLEAN);
+  expect(await pack(scratch, { manifest, main: HOST }, sdk)).toEqual(refusedFor('no ui.register or ui.registerFrame call registers "frame_one"'));
+});
+
 const CAPABILITY_CALLS = [
   ["a property call", `host.tools.register(${TOOL});`],
   ["a destructured member", `const { register } = host.tools;\nregister(${TOOL});`],

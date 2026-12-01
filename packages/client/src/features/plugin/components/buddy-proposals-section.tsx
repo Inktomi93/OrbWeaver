@@ -15,7 +15,17 @@
 // APPROVE-ALL, like the install card (#1855): the approval grants the whole declared ask. Approve names the pin the
 // screen was rendered for, so a session the buddy changed after this render is refused and re-reviewed, never
 // installed unseen.
+//
+// THE DECISION SITS UNDER THE ASK, NEVER UNDER THE DIFF. `Install` and `Install and enable` render straight after the
+// permission list and before "What changed"; a larger plugin must not push its one decision below the evidence that
+// explains it. The diff still follows whole, and the caveat that the plugin was never run stays beside the answer it
+// qualifies.
+//
+// WHERE IT APPEARS IS THE BUNDLE'S OWN DECLARATION (`manifest.surfaces`), not the familiar's summary: the host renders
+// one line per surface the manifest names, in the app's words for that place, so a plugin the person approves and
+// cannot find is a plugin whose screen already said where to look. A bundle that declares none says nothing.
 
+import type { PluginSurfaceDeclaration } from "@orb/contracts/plugin";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
 import { Card } from "@orb/ui/card";
@@ -45,10 +55,12 @@ import {
   BUDDY_PROPOSALS_POINTER,
   BUDDY_REVIEW_IN_DEN,
   BUDDY_SAYS_HEADING,
+  BUDDY_SURFACES_HEADING,
   buddyApproveLine,
   buddyProposalTitle,
   buddyReplacesLine,
   buddyReviewInDenName,
+  buddySurfaceLine,
 } from "../lib/buddy-approval-copy.ts";
 import { PLUGIN_INSTALL_NAME } from "../lib/plugin-copy.ts";
 import { useApplyBuddyProposals, useApproveBuddySession, useDiscardBuddyProposals } from "../lib/plugin-mutations.ts";
@@ -95,6 +107,27 @@ function BuddySays({ text }: { readonly text: string }): ReactElement | null {
         <Markdown trust="untrusted" mode="static">
           {text}
         </Markdown>
+      </Stack>
+    </Stack>
+  );
+}
+
+// WHERE the bundle says its surfaces appear, from the manifest beside the registration calls: an approved plugin the
+// person cannot find reads as broken, so the places are named before the decision, never after it. A bundle that
+// declares none renders nothing, which is what keeps an existing plugin's screen unchanged.
+function SurfacePlaces({ surfaces }: { readonly surfaces: readonly PluginSurfaceDeclaration[] | undefined }): ReactElement | null {
+  if (surfaces === undefined || surfaces.length === 0) {
+    return null;
+  }
+  return (
+    <Stack gap="tight">
+      <Text voice="label">{BUDDY_SURFACES_HEADING}</Text>
+      <Stack role="list" aria-label={BUDDY_SURFACES_HEADING} gap="tight">
+        {surfaces.map((surface) => (
+          <Text key={surface.id} role="listitem" voice="gloss">
+            {buddySurfaceLine(surface.title, surface.anchor)}
+          </Text>
+        ))}
       </Stack>
     </Stack>
   );
@@ -179,6 +212,7 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
           {plugin.refusal}
         </Text>
       )}
+      <SurfacePlaces surfaces={manifest.surfaces} />
       <Stack gap="block">
         <Text voice="label">{BUDDY_ASKS_HEADING}</Text>
         <PluginGrantList
@@ -200,17 +234,9 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
               })}
         />
       </Stack>
-      <Stack gap="block">
-        <Text voice="label">{BUDDY_FILES_HEADING}</Text>
-        <MutedLine>{BUDDY_DIFF_BASE_LINE[plugin.diffBase]}</MutedLine>
-        {plugin.files.map((file) => (
-          <FileChange key={file.path} file={file} />
-        ))}
-      </Stack>
-      <ProposalItems approval={approval} />
-      <ReviewIssues issues={approval.issues} />
+      {/* The decision sits under the ask, never under the diff: a multi-file plugin must not bury the one answer it asks
+          for below its own evidence. The diff follows, still whole and still readable. */}
       <NotTestRun testRun={plugin.testRun} />
-      <BuddySays text={approval.buddySays} />
       <Text cap="prose" prose={true} voice="gloss">
         {buddyApproveLine(installedVersion)}
       </Text>
@@ -234,6 +260,16 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
           {BUDDY_INSTALL_ENABLE_NAME}
         </Button>
       </Row>
+      <Stack gap="block">
+        <Text voice="label">{BUDDY_FILES_HEADING}</Text>
+        <MutedLine>{BUDDY_DIFF_BASE_LINE[plugin.diffBase]}</MutedLine>
+        {plugin.files.map((file) => (
+          <FileChange key={file.path} file={file} />
+        ))}
+      </Stack>
+      <ProposalItems approval={approval} />
+      <ReviewIssues issues={approval.issues} />
+      <BuddySays text={approval.buddySays} />
     </Stack>
   );
 }

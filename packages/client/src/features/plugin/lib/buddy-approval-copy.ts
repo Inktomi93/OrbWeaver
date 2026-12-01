@@ -1,4 +1,6 @@
-// The words of the buddy's approval screen (D364), in a zero-import module so a spec reads the same names it renders.
+// The words of the buddy's approval screen (D364), in a copy module with no runtime import so a spec reads the same
+// names it renders.
+import type { PluginSurfaceAnchor } from "@orb/contracts/plugin";
 
 export const BUDDY_PROPOSALS_EMPTY = "Nothing is waiting. When your familiar builds a plugin change, it waits in its Den until you review it.";
 /** Settings lists the sessions whose changes wait and points at the Den, where the approval screen lives. */
@@ -8,6 +10,8 @@ export function buddyReviewInDenName(session: string): string {
   return `Review "${session}" in the Den`;
 }
 export const BUDDY_ASKS_HEADING = "What it's asking for";
+/** The heading over the places the bundle declares its surfaces appear; a bundle that declares none shows no heading. */
+export const BUDDY_SURFACES_HEADING = "Where it appears";
 export const BUDDY_FILES_HEADING = "What changed";
 /** The heading over the rule, setting and connection changes a session proposes beside, or instead of, a plugin. */
 export const BUDDY_ITEMS_HEADING = "Changes it proposes";
@@ -19,6 +23,23 @@ export const BUDDY_NOT_TEST_RUN =
 export const BUDDY_ISSUES_HEADING = "What it could not include";
 /** The second answer on the screen; the first is the plugin install card's own `PLUGIN_INSTALL_NAME`. */
 export const BUDDY_INSTALL_ENABLE_NAME = "Install and enable";
+
+/** The place each surface anchor puts a surface, in the words the rest of the app uses for that place. A total
+ *  record: a new anchor fails `tsc` until someone decides how a person reaches it. */
+const BUDDY_SURFACE_PLACE = {
+  settings: "A section in this plugin's settings",
+  "chat-flank": "A sidecar panel in a chat",
+  "chat-settings-section": "A section in a chat's own settings",
+  "tool-card": "A card on a tool call",
+  "message-footer": "A strip under each message",
+  page: "A page under Plugin pages",
+  dialog: "A dialog it opens from its own controls",
+} satisfies Record<PluginSurfaceAnchor, string>;
+
+/** One declared surface's line: where a person finds it, then the title the surface carries where it mounts. */
+export function buddySurfaceLine(title: string, anchor: PluginSurfaceAnchor): string {
+  return `${BUDDY_SURFACE_PLACE[anchor]}, titled ${title}.`;
+}
 
 /** The heading of one proposal: the plugin and version the bundle names, and what it does to the user's plugins. */
 export function buddyProposalTitle(name: string, version: string, installedVersion: string | null): string {

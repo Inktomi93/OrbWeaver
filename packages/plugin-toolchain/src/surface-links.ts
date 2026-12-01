@@ -29,9 +29,12 @@ const CLOSED_LEAF_FLAGS: readonly ts.TypeFlags[] = [
   ts.TypeFlags.Never,
 ];
 
+/** One surface registration the checker could resolve to literal fields. `spec` reads `undefined` for a frame
+ *  registration, which carries a document instead. */
 interface RegisteredSurface {
   readonly ids: readonly string[];
   readonly anchors: readonly string[] | undefined;
+  readonly titles: readonly string[] | undefined;
   readonly tiers: readonly string[] | undefined;
   readonly spec: ts.Type | undefined;
 }
@@ -170,9 +173,40 @@ function registeredSurface(checker: ts.TypeChecker, argument: ts.Expression): Re
   return {
     ids,
     anchors: literalProperty(checker, argument, "anchor"),
+    titles: literalProperty(checker, argument, "title"),
     tiers: literalProperty(checker, argument, "tier"),
     spec: propertyType(checker, argument, "spec"),
   };
+}
+
+// The two calls that REGISTER a surface. Everything else that names a surface (`setState`, `openDialog`) points
+// at a registration instead of making one.
+const REGISTRAR_PATHS: ReadonlySet<string> = new Set([`${UI_PATH_PREFIX}register`, `${UI_PATH_PREFIX}registerFrame`]);
+
+/** What a script's surface registrations say. `open` means one registration's fields stayed non-literal (a spread,
+//  a computed value), so NO absence is provable against this script: the call may register anything. */
+export interface SurfaceRegistrations {
+  readonly listed: readonly RegisteredSurface[];
+  readonly open: boolean;
+}
+
+/** Every surface registration whose fields the checker resolves to literals, plus whether any stayed open. */
+export function registeredSurfaces(checker: ts.TypeChecker, hostCalls: readonly HostCall[]): SurfaceRegistrations {
+  const listed: RegisteredSurface[] = [];
+  let open = false;
+  for (const { path, call } of hostCalls) {
+    const [argument] = call.arguments;
+    if (!REGISTRAR_PATHS.has(path) || argument === undefined) {
+      continue;
+    }
+    const surface = registeredSurface(checker, argument);
+    if (surface === undefined) {
+      open = true;
+    } else {
+      listed.push(surface);
+    }
+  }
+  return { listed, open };
 }
 
 function missingSurfaceProblems(calls: readonly LinkedCall[], checker: ts.TypeChecker, surfaces: readonly RegisteredSurface[]): readonly SourceProblem[] {

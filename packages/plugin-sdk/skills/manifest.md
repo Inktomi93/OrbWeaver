@@ -1,7 +1,7 @@
 ---
 name: manifest
 description: Every manifest.json field, what the install funnel checks, and how capabilities become the user's consent.
-covers: PluginCapability, manifest:id, manifest:name, manifest:version, manifest:hostVersion, manifest:entry, manifest:uiEntry, manifest:description, manifest:author, manifest:capabilities, manifest:providers, manifest:netHosts, manifest:matchAutomationEvents, manifest:builtAgainst
+covers: PluginCapability, manifest:id, manifest:name, manifest:version, manifest:hostVersion, manifest:entry, manifest:uiEntry, manifest:description, manifest:author, manifest:capabilities, manifest:surfaces, manifest:providers, manifest:netHosts, manifest:matchAutomationEvents, manifest:builtAgainst
 ---
 
 # The manifest
@@ -32,6 +32,7 @@ runs the same parse, so a manifest `check` accepts installs.
 | `description` | one or two plain sentences the user reads on the consent screen |
 | `author` | optional |
 | `capabilities` | the closed `PluginCapability` list the plugin asks for (load `capabilities`) |
+| `surfaces` | the surfaces you register: one `{ id, anchor, title }` per `ui.register`/`ui.registerFrame` call, with the call's own id, anchor and title. The approval screen names each one's place; `check` refuses an entry the source does not register as declared (load `ui-surfaces`) |
 | `netHosts` | the exact host names `net.fetch` and `net.fetchAsset` may reach; required with either capability, refused without one |
 | `providers` | model provider definitions the plugin adds while enabled; a fixed `baseUrl` needs `net.fetch` and that host in `netHosts` |
 | `matchAutomationEvents` | `true` lets `events.on` receive facts other plugins or rules caused, up to the host's depth cap |

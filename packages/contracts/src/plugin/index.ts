@@ -7,7 +7,7 @@
 
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
-import { pluginSurfaceIdSchema } from "./ui.ts";
+import { pluginSurfaceIdSchema } from "./surface-declaration.ts";
 
 /** The `plugin.getLog` page CEILING, enforced at the transport trust boundary (the `CHARACTER_LIST_MAX_LIMIT`
  *  precedent) — a plugin's execution log is a growing per-plugin catalog, so an over-bound ask is a
@@ -161,6 +161,14 @@ export type { SnippetResult } from "./snippet.ts";
 export { snippetResultSchema } from "./snippet.ts";
 export type { PluginSuggestedAct, PluginSuggestedActKind } from "./suggestion.ts";
 export { summarizePluginAct } from "./suggestion.ts";
+export type { PluginSurfaceAnchor, PluginSurfaceDeclaration } from "./surface-declaration.ts";
+export {
+  PLUGIN_SURFACE_ANCHORS,
+  PLUGIN_SURFACE_ID_RE,
+  PLUGIN_SURFACE_TITLE_MAX,
+  PLUGIN_SURFACES_MAX,
+  pluginSurfaceIdSchema,
+} from "./surface-declaration.ts";
 export type {
   PluginBadgeNode,
   PluginBoundBoolean,
@@ -192,7 +200,6 @@ export type {
   PluginSelectNode,
   PluginSelectOption,
   PluginSliderNode,
-  PluginSurfaceAnchor,
   PluginSurfaceNode,
   PluginSurfaceRegistrationMeta,
   PluginTabsNode,
@@ -215,8 +222,6 @@ export {
   PLUGIN_COMMAND_PLACEMENT_TARGETS,
   PLUGIN_FRAME_SURFACES_MAX,
   PLUGIN_SPEC_MAX_DEPTH,
-  PLUGIN_SURFACE_ANCHORS,
-  PLUGIN_SURFACE_ID_RE,
   PLUGIN_SURFACE_TIERS,
   PLUGIN_TEXT_MAX_CHARS,
   PLUGIN_TIER_REGISTRAR,
@@ -233,7 +238,6 @@ export {
   pluginCommandRegistrationMetaSchema,
   pluginComposerDraftSchema,
   pluginFrameBodySchema,
-  pluginSurfaceIdSchema,
   pluginSurfaceRegistrationMetaSchema,
   pluginSurfaceSpecSchema,
   pluginUiOutcomeSchema,

@@ -14,6 +14,7 @@ import { z } from "zod";
 import { isPluginProviderId, pluginNameOfProviderId } from "../inference/provider-id.ts";
 import type { ProviderDef } from "../inference/provider-schema.ts";
 import { providerDefSchema, withoutRetiredTasks } from "../inference/provider-schema.ts";
+import { PLUGIN_SURFACES_MAX, pluginSurfaceDeclarationSchema } from "./surface-declaration.ts";
 
 /** The closed capability axis. A manifest declares a SUBSET; a new capability is a member here + a
  *  host-function row in `CAPABILITY_HOST_FUNCTIONS` (host-v1.ts) — a capability with no function (or a
@@ -358,7 +359,8 @@ function refineManifestProviders(manifest: ProviderManifestFields, ctx: z.Refine
  *  re-validated on load). `netHosts` ⟺ an egress capability: declaring one requires ≥ 1 host, and a host list
  *  is meaningless without one. Every fixed provider `baseUrl` additionally names one of those exact hosts;
  *  provider dispatch leaves the guest membrane and must not mint undeclared reach. `uiEntry` ⇒ `ui.surface`
- *  is the SECOND cross-field gate (see the field). */
+ *  and `surfaces` ⇒ `ui.surface` or `ui.frame` are the cross-field gates over the UI vocabulary (see the
+ *  fields). */
 export const pluginManifestSchema = z
   .object({
     id: z.string().regex(SLUG_RE),
@@ -377,6 +379,13 @@ export const pluginManifestSchema = z
     description: z.string().max(DESCRIPTION_MAX),
     author: z.string().max(AUTHOR_MAX).optional(),
     capabilities: z.array(z.enum(PLUGIN_CAPABILITIES)).max(PLUGIN_CAPABILITIES.length),
+    /** WHERE the surfaces this bundle registers appear, declared beside the registrations because the approval
+     *  screen renders from the bundle's bytes and a surface's placement is otherwise known only to a runtime
+     *  `host.ui.register`/`host.ui.registerFrame` call. Each entry repeats that call's own `id`, `anchor` and
+     *  `title`, so the approval can say "a page under Plugin pages, titled Two Dice" before the person approves;
+     *  the plugin toolchain's `check` refuses an entry no registration in the authored source backs.
+     *  Additive-optional: an existing bundle installs unchanged and simply says nothing about placement. */
+    surfaces: z.array(pluginSurfaceDeclarationSchema).max(PLUGIN_SURFACES_MAX).optional(),
     /** Optional provider DATA this plugin contributes while enabled. The wire stays the closed `WIRES` enum
      *  inside `providerDefSchema`; a plugin can select a shipped backend, never add one. IDs are additionally
      *  pinned to this manifest's own slug below, before bundle bytes can persist. A fixed `baseUrl` is egress
@@ -413,6 +422,20 @@ export const pluginManifestSchema = z
     // common: a plugin with `ui.surface` and no `uiEntry` is every Tier-S plugin there is.
     if (m.uiEntry !== undefined && !m.capabilities.includes("ui.surface")) {
       ctx.addIssue({ code: "custom", message: "uiEntry requires the ui.surface capability", path: ["capabilities"] });
+    }
+    // A declaration says the bundle registers that surface, and REGISTRATION needs one of the two UI
+    // capabilities. The declaration carries no tier, so either capability admits the list; the toolchain's own
+    // capability check decides which one each authored registration actually needs.
+    const surfaces = m.surfaces ?? [];
+    if (surfaces.length > 0 && !m.capabilities.includes("ui.surface") && !m.capabilities.includes("ui.frame")) {
+      ctx.addIssue({ code: "custom", message: "surfaces requires the ui.surface or ui.frame capability", path: ["capabilities"] });
+    }
+    const seenSurfaceIds = new Set<string>();
+    for (const [index, surface] of surfaces.entries()) {
+      if (seenSurfaceIds.has(surface.id)) {
+        ctx.addIssue({ code: "custom", message: `duplicate surface id "${surface.id}"`, path: ["surfaces", index, "id"] });
+      }
+      seenSurfaceIds.add(surface.id);
     }
     refineManifestProviders(m, ctx, declaresEgress);
   });

@@ -22,26 +22,13 @@ import type { AssetId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import { PLUGIN_TOOL_NAME_LOCAL_MAX, PLUGIN_UI_ASSET_ENTRY_RE } from "./manifest.ts";
+import type { PluginSurfaceAnchor } from "./surface-declaration.ts";
+import { PLUGIN_SURFACE_ANCHORS, PLUGIN_SURFACE_ID_RE, PLUGIN_SURFACE_TITLE_MAX } from "./surface-declaration.ts";
 
 // ── Vocabulary axes (closed tuples; a member is a compile-tier fact) ─────────────────────────────────────────
-
-/** Where a plugin surface may MOUNT — each rides an EXISTING door-assembled family via ONE first-party
- *  contribution owned by `features/plugin`.
- *
- *  `message-footer` is the ONE PER-ROW anchor: it mounts once per COMMITTED transcript row, so its
- *  cost multiplies by transcript length and it carries its own tighter bounds — {@link PLUGIN_ANCHOR_TIERS}
- *  (static only, permanently), {@link PLUGIN_FOOTER_NODE_KIND_ALLOWED} (decoration kinds only) and the two
- *  per-row caps below. Every one of those is a COMPILE-tier fact, not prose.
- *
- *  `page` and `dialog` are different in KIND from the first five:
- *   - `page` IS a mount point — the Extensions rail section's page switcher renders it in CONTENT.
- *   - `dialog` mounts NOWHERE by itself: it is a house modal a plugin OPENS during a client-initiated round-trip
- *     (`host.ui.openDialog`, whose only delivery channel is the outcome of an action/command the person just
- *     ran). A spontaneous open is therefore unspellable rather than merely refused. It shares this tuple
- *     because it shares the REGISTRATION vocabulary: it is registered, titled, tiered and spec'd exactly like
- *     every other surface, and a second axis for one member would be the parallel map the house kills. */
-export const PLUGIN_SURFACE_ANCHORS = ["settings", "chat-flank", "chat-settings-section", "tool-card", "message-footer", "page", "dialog"] as const;
-export type PluginSurfaceAnchor = (typeof PLUGIN_SURFACE_ANCHORS)[number];
+// The registration vocabulary (anchor tuple, id grammar, title cap, the manifest declaration) lives in
+// `./surface-declaration.ts`, a leaf, so the manifest schema can bound `surfaces` without this file closing an import
+// cycle with `./manifest.ts`.
 
 /** How a surface's pixels are produced. The first TWO share this file's declarative vocabulary — `static`
  *  (server-validated JSON, actions round-trip to the server guest) and `scripted` (an optional client-side
@@ -1413,11 +1400,6 @@ export function resolvePluginBoundAssetId(state: Record<string, unknown>, bindin
 
 // ── Registration metadata — the guest's `host.ui.register` def MINUS the `onAction` handle ─────────────────────
 
-/** A surface's `id` grammar (`host.ui.register`'s `id`) — unique per plugin, a bounded
- *  programmatic identifier (the values-bag / registry key discipline), never arbitrary text. */
-export const PLUGIN_SURFACE_ID_RE = /^[a-z][a-z0-9_]{0,40}$/;
-/** The wire schema of that grammar: a plugin-local selector, never an entity id, so it carries no brand. */
-export const pluginSurfaceIdSchema = z.string().regex(PLUGIN_SURFACE_ID_RE);
 /** The GUEST-LOCAL tool name a `tool-card` surface names (`host.tools.register`'s `name` — the grammar
  *  `host-v1.ts` documents for it, before the host namespaces it to `plugin_<slug'>_<name>`). A surface names
  *  the tool the way its own `main.js` registered it; the WIRE name is derived host-side and never guessed
@@ -1427,8 +1409,6 @@ export const pluginSurfaceIdSchema = z.string().regex(PLUGIN_SURFACE_ID_RE);
  *  on the raw guest input, so a name too long is refused at the guest's own `tools.register` call, never
  *  merely at the `toolName` linkage above. */
 export const PLUGIN_TOOL_NAME_RE = new RegExp(`^[a-z][a-z0-9_]{0,${PLUGIN_TOOL_NAME_LOCAL_MAX - 1}}$`);
-/** The shell label line cap (`host.ui.register`'s `title`). */
-const PLUGIN_SURFACE_TITLE_MAX = 80;
 
 // Strip mode: also reads plugin guest data; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 /** The SERIALIZABLE part of a `host.ui.register` def — validated host-side at collection (the trust boundary)

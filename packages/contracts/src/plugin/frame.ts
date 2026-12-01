@@ -31,7 +31,7 @@
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
 import { cardFrameStyleTokensSchema, frameDocumentUrlSchema } from "../chat/card-frame.ts";
-import { PLUGIN_SURFACE_ID_RE } from "./ui.ts";
+import { PLUGIN_SURFACE_ID_RE } from "./surface-declaration.ts";
 
 /** The route prefix — the mint POSTs here, the frame document is `${PLUGIN_FRAME_ROUTE}/<id>`. */
 export const PLUGIN_FRAME_ROUTE = "/api/plugin-frame";

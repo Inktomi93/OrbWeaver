@@ -16,11 +16,13 @@ import type {
   PluginAuthorResult,
   PluginAuthorRuntime,
 } from "./contract/index.ts";
+import { declaredSurfaceProblems } from "./declared-surfaces.ts";
 import { collectHostCalls } from "./host-calls.ts";
 import { checkManifest } from "./manifest.ts";
 import { registrationProblems } from "./registration-schemas.ts";
 import { PLUGIN_AUTHOR_SUPPORT } from "./support.generated.ts";
-import { surfaceLinkProblems } from "./surface-links.ts";
+import type { SurfaceRegistrations } from "./surface-links.ts";
+import { registeredSurfaces, surfaceLinkProblems } from "./surface-links.ts";
 
 export type {
   PluginAuthorArtifact,
@@ -265,16 +267,30 @@ interface CompileSourceOptions {
   readonly declaredCapabilities?: ReadonlySet<string> | undefined;
 }
 
+interface CompiledSource {
+  readonly text: string;
+  readonly diagnostics: readonly PluginAuthorDiagnostic[];
+  /** The main script's surface registrations, for the manifest's declaration cross-check; empty for any other runtime. */
+  readonly registered: SurfaceRegistrations;
+}
+
+// No registration list, and nothing open: what every runtime but main yields, and what a failed compile yields.
+const NO_SURFACE_REGISTRATIONS: SurfaceRegistrations = { listed: [], open: false };
+
 async function compileSource(
   sdkDirectory: string,
   sourcePath: string,
   runtime: PluginAuthorRuntime,
   { files, observer, declaredCapabilities }: CompileSourceOptions,
-): Promise<{ text: string; diagnostics: readonly PluginAuthorDiagnostic[] }> {
+): Promise<CompiledSource> {
   const absolute = resolve(sourcePath);
   const bytes = await files.readBytes(absolute);
   if (bytes === undefined) {
-    return { text: "", diagnostics: [{ file: absolute, line: 1, column: 1, message: "TypeScript did not load the authored source" }] };
+    return {
+      text: "",
+      diagnostics: [{ file: absolute, line: 1, column: 1, message: "TypeScript did not load the authored source" }],
+      registered: NO_SURFACE_REGISTRATIONS,
+    };
   }
   const text = new TextDecoder().decode(bytes);
   const options = compilerOptions(runtime);
@@ -303,7 +319,11 @@ async function compileSource(
   const program = ts.createProgram({ rootNames: [sdkEntry(sdkDirectory, runtime), absolute], options, host });
   const source = program.getSourceFile(absolute);
   if (source === undefined) {
-    return { text: "", diagnostics: [{ file: absolute, line: 1, column: 1, message: "TypeScript did not load the authored source" }] };
+    return {
+      text: "",
+      diagnostics: [{ file: absolute, line: 1, column: 1, message: "TypeScript did not load the authored source" }],
+      registered: NO_SURFACE_REGISTRATIONS,
+    };
   }
   const checker = program.getTypeChecker();
   const hostCalls = runtime === "frame" ? [] : collectHostCalls(checker, source);
@@ -316,7 +336,11 @@ async function compileSource(
     ...ts.getPreEmitDiagnostics(program).map((diagnostic) => formatCompilerDiagnostic(diagnostic, absolute)),
     ...sourceProblems.map(({ node, message }) => sourcePosition(source, node, message)),
   ];
-  return { text: diagnostics.length === 0 ? emitScript(text, absolute, runtime) : "", diagnostics };
+  return {
+    text: diagnostics.length === 0 ? emitScript(text, absolute, runtime) : "",
+    diagnostics,
+    registered: runtime === "main" ? registeredSurfaces(checker, hostCalls) : NO_SURFACE_REGISTRATIONS,
+  };
 }
 
 function outputFor(sourcePath: string, outputDirectory: string): string {
@@ -404,6 +428,13 @@ interface RuntimeCompilation {
   readonly declaredCapabilities?: ReadonlySet<string>;
 }
 
+interface RuntimeResult {
+  readonly artifact?: PluginAuthorArtifact;
+  readonly diagnostics: readonly PluginAuthorDiagnostic[];
+  /** Empty unless the runtime compiled clean: a failed compile has no registration list worth cross-checking. */
+  readonly registered: SurfaceRegistrations;
+}
+
 async function compileRuntime({
   files,
   sdkDirectory,
@@ -413,31 +444,36 @@ async function compileRuntime({
   frame,
   observer,
   declaredCapabilities,
-}: RuntimeCompilation): Promise<{ readonly artifact?: PluginAuthorArtifact; readonly diagnostics: readonly PluginAuthorDiagnostic[] }> {
+}: RuntimeCompilation): Promise<RuntimeResult> {
   const sourcePath = join(sourceDirectory, sourceEntry(runtime));
   const sourceText = await readOptionalText(files, sourcePath);
   if (sourceText === undefined) {
     return {
       diagnostics: runtime === "main" ? [{ file: sourcePath, line: 1, column: 1, message: `${sourceEntry("main")} is required` }] : [],
+      registered: NO_SURFACE_REGISTRATIONS,
     };
   }
   const compiled = await compileSource(sdkDirectory, sourcePath, runtime, { files, observer, declaredCapabilities });
   if (compiled.diagnostics.length > 0) {
-    return { diagnostics: compiled.diagnostics };
+    return { diagnostics: compiled.diagnostics, registered: NO_SURFACE_REGISTRATIONS };
   }
   let output = compiled.text;
   if (runtime === "main" && frame.emittedText !== undefined) {
     const embedded = embedFrame(sourcePath, sourceText, frame.emittedText);
     if (embedded.diagnostic !== undefined) {
-      return { diagnostics: [embedded.diagnostic] };
+      return { diagnostics: [embedded.diagnostic], registered: NO_SURFACE_REGISTRATIONS };
     }
     output = embedded.text;
   } else if (runtime === "main" && frame.sourceText === undefined && sourceText.includes(FRAME_SCRIPT_MARKER)) {
-    return { diagnostics: [{ file: sourcePath, line: 1, column: 1, message: `${FRAME_SCRIPT_MARKER} requires authored ${sourceEntry("frame")}` }] };
+    return {
+      diagnostics: [{ file: sourcePath, line: 1, column: 1, message: `${FRAME_SCRIPT_MARKER} requires authored ${sourceEntry("frame")}` }],
+      registered: NO_SURFACE_REGISTRATIONS,
+    };
   }
   return {
     artifact: { runtime, outputPath: outputFor(sourcePath, outputDirectory), bytes: new TextEncoder().encode(output) },
     diagnostics: [],
+    registered: compiled.registered,
   };
 }
 
@@ -484,6 +520,15 @@ function uiEntryDiagnostics(manifestPath: string, manifest: PluginManifest, auth
   return [{ file: manifestPath, line: 1, column: 1, message }];
 }
 
+// The manifest's surface declarations meet the registrations the MAIN script makes: no other runtime registers one,
+// and a main compile that failed already names its own reason, so there is no registration list to judge.
+function declaredSurfaceDiagnostics(manifestPath: string, manifest: PluginManifest, main: RuntimeResult | undefined): readonly PluginAuthorDiagnostic[] {
+  if (manifest.surfaces === undefined || main === undefined || main.diagnostics.length > 0) {
+    return [];
+  }
+  return declaredSurfaceProblems(manifestPath, manifest.surfaces, main.registered);
+}
+
 async function compileWithManifest(
   project: PluginAuthorProject,
   files: FileSource,
@@ -514,6 +559,7 @@ async function compileWithManifest(
   const diagnostics = [
     ...(checkedManifest?.diagnostics ?? []),
     ...(manifest === undefined ? [] : uiEntryDiagnostics(manifestPath, manifest, !missingUiSource)),
+    ...(manifest === undefined ? [] : declaredSurfaceDiagnostics(manifestPath, manifest, runtimeResults[0])),
     ...(await legacyOutputDiagnostics(files, sourceDirectory)),
     ...frame.diagnostics,
     ...runtimeResults.flatMap((result) => result.diagnostics),
