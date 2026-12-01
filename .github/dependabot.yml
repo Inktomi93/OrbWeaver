@@ -69,6 +69,7 @@ updates:
       - dependency-name: echarts-for-react
       - dependency-name: "@stryker-mutator/core"
       - dependency-name: "@stryker-mutator/vitest-runner"
+      - dependency-name: just-bash
       # A direct dependency that installs a patched package as its own dependency moves with that pin. Updated
       # alone it brings a second, unpatched copy of the package beside the pinned one.
       - dependency-name: "@ai-sdk/*"
@@ -149,6 +150,7 @@ updates:
       - dependency-name: echarts-for-react
       - dependency-name: "@stryker-mutator/core"
       - dependency-name: "@stryker-mutator/vitest-runner"
+      - dependency-name: just-bash
       # A direct dependency that installs a patched package as its own dependency moves with that pin. Updated
       # alone it brings a second, unpatched copy of the package beside the pinned one.
       - dependency-name: "@ai-sdk/*"
