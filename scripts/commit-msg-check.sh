@@ -11,6 +11,9 @@
 #   trailer  at least one `Co-Authored-By: Name <local@domain>` (every commit in history carries one; the
 #            addresses are noreply@anthropic.com / noreply@openai.com) and every trailer
 #            well-formed: no spaces or angle-bracket junk in the address (the Qwen lane emits `<qwen-lane @local>`)
+#   notes    feat, fix, perf and revert are the types release-please writes into the public release notes, so they
+#            never take an INTERNAL_SCOPES scope: work on the board, tooling, lanes, tests or migrations is a
+#            chore, build, test or refactor, and the release page stays about the app
 #   closes   an OPTIONAL `Closes: 12, 14` trailer names the work items (docs/work/) this commit lands;
 #            `pnpm doc land --merged` and `pnpm doc drift` read it (no git hook runs them: lefthook.yml's
 #            post-commit only restages formatted docs). Well-formed = comma-separated ids.
@@ -21,6 +24,8 @@ TYPES='feat|fix|docs|test|chore|refactor|perf|style|build|ci|revert'
 HEADER_RE="^(${TYPES})(\([A-Za-z0-9#+,./-]+\))?!?: [^ ].*$"
 TRAILER_RE='^Co-[Aa]uthored-[Bb]y: [^<>]+ <[^[:space:]<>@]+@[^[:space:]<>@]+>$'
 CLOSES_RE='^Closes: [0-9]+(, [0-9]+)*$'
+NOTE_TYPES='feat|fix|perf|revert'
+INTERNAL_SCOPES='board|ci|codemod|db|doc|docs|floor|guard|lane|lanes|lint|mutation|opencode|snap|stack|static|test|tests|tooling|unwired|work'
 
 check_message() {  # $1 = label, stdin = full message (comments already stripped)
   local label="$1" msg header fails=0
@@ -31,6 +36,9 @@ check_message() {  # $1 = label, stdin = full message (comments already stripped
   esac
   if ! printf '%s' "$header" | grep -Eq "$HEADER_RE"; then
     echo "$label: header must be \`type(scope): subject\` with type in {${TYPES//|/,}} — got: $header"; fails=1
+  fi
+  if printf '%s' "$header" | grep -Eq "^(${NOTE_TYPES})\((${INTERNAL_SCOPES})\)!?: "; then
+    echo "$label: \`${header%%:*}\` would land in the public release notes; internal work takes chore, build, test or refactor"; fails=1
   fi
   if [ "${#header}" -gt 200 ]; then echo "$label: header is ${#header} chars (max 200)"; fails=1; fi
   local rest; rest="$(printf '%s\n' "$msg" | grep -v '^$' | tail -n +2)"
@@ -65,7 +73,7 @@ case "${1:-}" in
     done
     [ $rc -eq 0 ] && echo "commit-msg-check: $(git rev-list --no-merges --count "$2") commit(s) in $2 conform"
     exit $rc ;;
-  -h|--help|"") sed -n '2,18p' "$0"; exit 2 ;;
+  -h|--help|"") sed -n '2,21p' "$0"; exit 2 ;;
   *)
     check_message "commit-msg" < "$1" || { echo "commit-msg-check: refused. Rules: scripts/commit-msg-check.sh --help"; exit 1; }
     exit 0 ;;
