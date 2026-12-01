@@ -5,6 +5,7 @@ updated: 2026-12-01
 priority: P3
 challenge: S
 scores: 1,0,2,1,1
+override: S
 area: rpg
 plan: authorization-and-visibility
 ---

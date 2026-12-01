@@ -5,6 +5,7 @@ updated: 2026-12-01
 priority: P2
 challenge: S
 scores: 3,2,3,1,2
+override: S
 area: identity
 plan: typed-enforcers
 ---

@@ -5,6 +5,7 @@ updated: 2026-12-01
 priority: P3
 challenge: S
 scores: 1,1,3,1,2
+override: S
 area: security
 ---
 
