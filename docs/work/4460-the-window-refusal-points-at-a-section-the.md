@@ -13,7 +13,7 @@ plan: buddy
 
 ## What
 
-4433's refusal sentence sends a person to "Advanced -> Context window", but the field is the CONNECTION's own limit field — `CONNECTION_LIMIT_FIELD_NAMES.window`, "Context window, in tokens" (`packages/client/src/features/credentials/lib/credentials-names.ts:238`), rendered by the connection editor, which already marks the fact as estimated (`connection-editor-model.ts:133`). The hatch popup has no Advanced section, so the path the copy names does not exist there, and a custom connection whose window is guessed — the case the owner raised — reads as a dead end even though the row stays offered (`PICKABLE_REFUSALS` in `verbs/hatch.ts:68`) and stating the window makes it bindable.
+4433's refusal sentence sends a person to "Advanced -> Context window", but the field lives on the CONNECTION, set up under Settings -> Connections: `CONNECTION_LIMIT_FIELD_NAMES.window`, "Context window, in tokens" (`packages/client/src/features/credentials/lib/credentials-names.ts:238`), rendered by the connection editor, which already marks the fact as estimated (`connection-editor-model.ts:133`). The hatch popup has neither an Advanced section nor that field, so the named path does not exist there, and a custom connection whose window is guessed — the case the owner raised — reads as a dead end even though the row stays offered (`PICKABLE_REFUSALS` in `verbs/hatch.ts:68`) and stating the window on the connection makes it bindable.
 
 ## Why
 
@@ -21,7 +21,7 @@ The refusal only works if the person can act on it: a custom endpoint has no pro
 
 ## Done when
 
-The sentence names the connection's own Context window field and says the fix happens on the connection, not in the hatch; a CT asserts the copy names that field, and a custom row with a stated window hatches in the same test.
+The sentence says Settings -> Connections, names that connection's Context window field, and says the fix happens on the connection rather than in the hatch; a CT asserts the copy names that path, and a custom row with a stated window hatches in the same test.
 
 ## Evidence
 
