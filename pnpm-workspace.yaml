@@ -256,7 +256,7 @@ catalog:
   "@base-ui/react": ^1.9.0
   # tailwind-variants: variants + slots + merge — subsumes cva/clsx (D54). DELTA vs D54: v3
   # externalized tailwind-merge to a PEER (>=3) — it rides inside @orb/ui's seal, never the client.
-  tailwind-variants: ^3.3.1
+  tailwind-variants: ^4.0.1
   tailwind-merge: ^3.7.0
   ajv: 8.20.0
   ajv-formats: 3.0.1
@@ -373,7 +373,7 @@ catalog:
   # The plugin's `@babel/core` peer, declared so pnpm never floats it onto the 8.x line that Stryker brings: under
   # Babel 8 the compiler skips every component with a destructured default parameter, silently.
   # tests/client/react-compiler-contract.test.ts compiles such a component through the installed pair.
-  "@babel/core": ^7.29.0
+  "@babel/core": ^8.0.10
   # --- client data/forms/state (primitives per UI-Primitives-and-Reuse.md §13.1; caret-adopted) ---
   "@tanstack/react-query": ^5.104.5
   "@tanstack/react-form": ^1.33.5
