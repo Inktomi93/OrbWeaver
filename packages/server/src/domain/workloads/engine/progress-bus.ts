@@ -44,12 +44,20 @@ function createProgressBus(emitter: EventEmitter): WorkloadProgressBus {
     return replay.snapshot(workloadId);
   }
 
-  /** Fires on every workload event (the worker re-polls the queue on any lifecycle change). */
+  /** Fires on a row's LIFECYCLE (every event but a live `stream` increment): the worker re-polls the queue on a
+   *  lifecycle change, never on a generated token. */
   function wake(listener: () => void): () => void {
     lifetime.signal.throwIfAborted();
-    emitter.on(WORKLOAD_EVENT_CHANNEL, listener);
+    // A `stream` frame is live-only CONTENT for one room, not a queue state: waking every sleeping lane per token
+    // would turn a streaming build into a scheduling storm (4451). Subscribers still receive it through `subscribe`.
+    const onEvent = (event: WorkloadEvent): void => {
+      if (event.type !== "stream") {
+        listener();
+      }
+    };
+    emitter.on(WORKLOAD_EVENT_CHANNEL, onEvent);
     return () => {
-      emitter.off(WORKLOAD_EVENT_CHANNEL, listener);
+      emitter.off(WORKLOAD_EVENT_CHANNEL, onEvent);
     };
   }
 
