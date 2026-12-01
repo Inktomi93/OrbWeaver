@@ -2,9 +2,10 @@
 // its workload row, and the pose the buddy's sprite plays for that state. Pure, so a spec feeds it real transcript rows.
 //
 // THE CONSOLE NEVER READS THE MODEL'S PROSE FOR MEANING. A reply prints as text; a tool line prints the tool name and the
-// path or script from the call's structured arguments; a failed check prints the checker's own output verbatim (D364).
-// The console prints each check run as one host line, and closes on how the newest build ended when it stopped at the
-// workspace limit or on failing checks, so a stopped build never ends on an empty line.
+// path or script from the call's structured arguments, with the first line its answer printed (the Workshop's log holds
+// the rest); the step's thinking prints folded above the reply; a failed check prints the checker's own output verbatim
+// (D364). The console closes on how the newest build ended when it stopped at the workspace limit or on failing checks,
+// so a stopped build never ends on an empty line.
 
 import type {
   BuddyBondTier,
@@ -59,8 +60,10 @@ import {
   DEN_STAT_WORDS,
   DEN_STDERR_SOURCE,
   DEN_STDOUT_SOURCE,
+  DEN_THINKING_SOURCE,
   denBashExitLine,
   denCheckFailedLine,
+  denResultPreview,
   HATCH_TEMPERAMENT_WORDS,
   WORKSHOP_CAPPED_LINE,
   WORKSHOP_UNREACHABLE_LINE,
@@ -166,6 +169,57 @@ function spokenLine(entry: BuddyTranscriptEntry): LogLine[] {
   }
 }
 
+// The model's own thinking for a step, labelled and folded: the console shows the familiar at work before its reply.
+function thinkingLines(entry: Extract<BuddyTranscriptEntry, { readonly kind: "assistant" }>): LogLine[] {
+  const thinking = entry.reasoning.trim();
+  return thinking === "" ? [] : [{ text: thinking, speaker: BUDDY, source: DEN_THINKING_SOURCE, level: "info", fold: true }];
+}
+
+// The first non-blank line of a tool answer's text, undented.
+function firstLine(text: string): string | undefined {
+  const line = text.trim().split("\n", 1)[0]?.trim() ?? "";
+  return line === "" ? undefined : line;
+}
+
+// A tool call's answer as the console shows it: the first line of what it printed, capped. A bash answer answers JSON, so
+// its output streams are read out of it, and a call the loop refused without running it answers the registry's
+// `{ error }` shape, so its reason prints rather than the JSON it arrived in. A failed command's own complaint is its
+// stderr; a passing one's is its stdout. A write or edit's answer is the host's own bookkeeping, which its call line
+// already names, so it prints nothing. The Workshop's build log holds every line.
+function resultLine(entry: ToolEntry): LogLine[] {
+  const bash = buddyBashResultSchema.safeParse(parseJsonText(entry.result));
+  if (bash.success) {
+    const { exitCode, stdout, stderr } = bash.data;
+    const failed = entry.isError || exitCode !== 0;
+    const streams: readonly (readonly [string, string])[] = failed
+      ? [
+          [DEN_STDERR_SOURCE, stderr],
+          [DEN_STDOUT_SOURCE, stdout],
+        ]
+      : [
+          [DEN_STDOUT_SOURCE, stdout],
+          [DEN_STDERR_SOURCE, stderr],
+        ];
+    for (const [source, text] of streams) {
+      const first = firstLine(text);
+      if (first !== undefined) {
+        return [{ text: denResultPreview(first), speaker: HOST, source, ...(source === DEN_STDERR_SOURCE ? { level: "warn" as const } : {}) }];
+      }
+    }
+    return [];
+  }
+  const refusal = jsonObjectOf(parseJsonText(entry.result))?.["error"];
+  if (typeof refusal === "string") {
+    return [{ text: denResultPreview(refusal), speaker: HOST, level: "warn" }];
+  }
+  return [];
+}
+
+// The call itself, as the host ran it: the file a write or edit touches, or the host command a bash script runs.
+function callLine(entry: ToolEntry): LogLine[] {
+  return [{ text: callSummary(entry.name, entry.arguments), speaker: HOST }];
+}
+
 /** How the session's newest build ended, as far as the console closes on it. */
 export interface DenEnding {
   readonly state: BuildState;
@@ -218,17 +272,23 @@ function endingLines({ state, failedCheck, limitEstimate, error }: DenEnding): L
   }
 }
 
-// One entry's console line: the host's own line for the step after a compaction, whose reply is the model restating its
-// notes to itself; every other entry goes through the speakers the build log shares.
+// One entry's console lines: a tool call's summary and the first line of its answer, the step's folded thinking above
+// its reply, the ask's question, and each check run. The step after a compaction is host-summarised by its one line.
 function consoleLine(entry: BuddyTranscriptEntry): LogLine[] {
-  if (entry.kind === "assistant" && entry.restatement) {
-    return [{ text: DEN_RESTATEMENT_LINE, speaker: HOST, source: DEN_RESTATEMENT_SOURCE, level: "info" }];
+  if (entry.kind === "assistant") {
+    return entry.restatement
+      ? [{ text: DEN_RESTATEMENT_LINE, speaker: HOST, source: DEN_RESTATEMENT_SOURCE, level: "info" }]
+      : [...thinkingLines(entry), ...spokenLine(entry)];
   }
-  return entry.kind === "tool" ? [...spokenLine(entry), ...checkRunLines(entry)] : spokenLine(entry);
+  if (entry.kind === "tool") {
+    return [...(askedQuestion(entry) === undefined ? [...callLine(entry), ...resultLine(entry)] : []), ...spokenLine(entry), ...checkRunLines(entry)];
+  }
+  return spokenLine(entry);
 }
 
-/** The Den's console: what the user said, what the buddy replied or asked, each check run, where the host compacted the
- *  session, and how the newest build ended when it stopped at the limit or on failing checks. */
+/** The Den's console: what the user said, the familiar's folded thinking and its replies and questions, each tool call
+ *  with the first line it printed, each check run, where the host compacted the session, and how the newest build ended
+ *  when it stopped at the limit or on failing checks. */
 export function denLines(entries: readonly BuddyTranscriptEntry[], ending: DenEnding): readonly LogLine[] {
   return [...entries.flatMap(consoleLine), ...endingLines(ending)];
 }
@@ -242,7 +302,11 @@ function callSummary(name: string, argumentsJson: string): string {
   }
   const script = args?.["script"];
   if (typeof script === "string") {
-    return `$ ${script.split("\n", 1)[0] ?? ""}`;
+    const first = script
+      .split("\n")
+      .find((line) => line.trim() !== "")
+      ?.trim();
+    return first === undefined ? name : `$ ${first}`;
   }
   return name;
 }

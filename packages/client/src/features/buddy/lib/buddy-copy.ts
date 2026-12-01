@@ -143,6 +143,14 @@ export const DEN_COMPACTION_SOURCE = "compaction";
 export const DEN_RESTATEMENT_SOURCE = "restatement";
 /** The source a check run's console line names. */
 export const DEN_CHECK_SOURCE = "check";
+/** The console's label for the model's own thinking, drawn folded above its reply. */
+export const DEN_THINKING_SOURCE = "thinking";
+/** How much of a tool answer's first line the console shows; the Workshop's build log holds the rest. */
+export const DEN_RESULT_PREVIEW_MAX = 200;
+/** A tool answer's one console line: its first line, capped so a long error path cannot take the pane. */
+export function denResultPreview(line: string): string {
+  return line.length <= DEN_RESULT_PREVIEW_MAX ? line : `${line.slice(0, DEN_RESULT_PREVIEW_MAX).trimEnd()}…`;
+}
 /** The build log's lines for what a bash call printed, named by the stream. */
 export const DEN_STDOUT_SOURCE = "stdout";
 export const DEN_STDERR_SOURCE = "stderr";

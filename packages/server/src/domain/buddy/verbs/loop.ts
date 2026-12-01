@@ -10,7 +10,8 @@
 // counter can drift from the record.
 //
 // One step: compact first when the fill passes the compaction threshold, refuse the step when the copy would still
-// start past the context size, send the copy, store the reply, then run its tool calls one at a time. The workspace
+// start past the context size, send the copy, store the reply, then run its tool calls one at a time. A report follows
+// each store, so the Den's live tail reads every finished call and step as it lands. The workspace
 // limit is weighed before a compaction and before the send: the last reported prompt and reply plus the tool output
 // stored since is what the next send costs at the least. On a wire whose
 // backend runs the tool rounds itself (the Agent SDK), the calls arrive through the offer's execute during the turn,
@@ -307,10 +308,12 @@ interface RoundStop {
  *  the estimated tokens the step has sent and not yet been charged for, and would send next. */
 type RoundGate = (calls: readonly ToolEntryWrite[], estimate: { readonly sent: number; readonly next: number }) => Promise<RoundStop | null>;
 
-/** The tools a step offers and the gate asked before each of their calls and between the rounds a backend runs. */
+/** The tools a step offers, the gate asked before each of their calls and between the rounds a backend runs, and the
+ *  progress report a caller-owned call makes once its entry is stored, so the Den reads the step as it grows. */
 interface StepTools {
   readonly offer: BuddyToolOffer;
   readonly gate: RoundGate;
+  readonly report: () => Promise<void>;
 }
 
 type ToolEntryWrite = Extract<BuddyLoopEntryWrite, { kind: "tool" }>;
@@ -364,7 +367,7 @@ async function compactFirst(turn: LoopTurn, owned: OwnedSession, offer: BuddyToo
   return refused;
 }
 
-async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { offer, gate }: StepTools): Promise<StepOutcome> {
+async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { offer, gate, report }: StepTools): Promise<StepOutcome> {
   const { ctx } = turn;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const view = await contextViewOf(ctx.db, owned.owner.agentUserId, turn.resolved);
@@ -462,6 +465,9 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { off
     ctx.now(),
   );
   await chargeSpend(ctx, owned.owner.ownerUserId, usage, turn.resolved.provider.metered);
+  // The step's entries are stored and its spend charged, so its progress lands on the Den at once. A progress event
+  // re-reads the transcript; a report before the write would show the step one beat late.
+  await report();
   // The budget now holds the step's reported usage, so the gate weighs only what the next step would send: what this
   // step reported, as the check before a step reads it, plus the calls run since.
   estimate.sent = 0;
@@ -474,6 +480,8 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { off
     ran.push(entry);
     asked ||= asksUser(entry);
     await appendLoopEntries(ctx.buddyDb, { owner: owned.owner, branchId: owned.session.id }, [entry], ctx.now());
+    // A finished call is on the record before its report, so a long step's console grows call by call.
+    await report();
   }
   const stop = gated.last?.stop;
   if (stop !== undefined) {
@@ -686,6 +694,13 @@ export function createRunBuild(
         },
         react,
       });
+      // The opening entries are stored (a resume's answered calls included), so the Den reads the build's start at once.
+      const started = buildResult(
+        (await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq),
+        metered,
+        { end: "replied" },
+      );
+      run.report({ message: `step ${String(started.steps + 1)}`, current: started.spend.tokens });
       const result = await runLoop(ctx, { owned, run, live, resolved, metered, smallWindow: view.smallWindow, react }, build);
       await endBuild(ctx.buddyDb, built, result.end, ctx.now());
       const ending = { end: result.end, record: built.workloadId };
@@ -865,12 +880,16 @@ async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Pro
   const turn: LoopTurn = { ctx, principal: live.principal, resolved, smallWindow, signal: run.signal, preamble: build.preamble };
   const offer = strictTools(ctx);
   const record = async (): Promise<readonly BuddyLoopEntry[]> => (await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq);
-  const tools: StepTools = { offer, gate: roundGateOf(ctx, loop, record) };
+  // The report a step makes once its entries are stored: the Den's progress event re-reads the transcript, so a report
+  // sent after the write is what the user watches land.
+  const report = async (): Promise<void> => {
+    const progress = buildResult(await record(), metered, { end: "replied" });
+    run.report({ message: `step ${String(progress.steps)}`, current: progress.spend.tokens });
+  };
+  const tools: StepTools = { offer, gate: roundGateOf(ctx, loop, record), report };
   for (;;) {
     await requireCallerAgent(ctx, live.principal.userId);
     const before = await record();
-    const progress = buildResult(before, metered, { end: "replied" });
-    run.report({ message: `step ${String(progress.steps + 1)}`, current: progress.spend.tokens });
     const stop = stopBefore(before);
     if (stop !== undefined) {
       return await endedOn(loop, stop, build.workloadId, buildResult(before, metered, stop));

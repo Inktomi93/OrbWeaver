@@ -3,8 +3,10 @@
 // A build whose model could not be reached waits to continue, as a step-limit stop does, and never shows the hurt pose.
 
 import { BUDDY_BOND_TIER_XP } from "@orb/contracts/buddy";
+import { mintToolCallId } from "@orb/contracts/chat";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { DEN_RESTATEMENT_LINE } from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_RESTATEMENT_LINE, DEN_RESULT_PREVIEW_MAX, DEN_STDERR_SOURCE, DEN_THINKING_SOURCE } from "#client/features/buddy/lib/buddy-copy.ts";
 import type { BuddyTranscriptEntry, BuildState, DenEnding } from "#client/features/buddy/lib/den-model.ts";
 import { BUILD_STATE_POSE, buildWaitsToContinue, denBondProgress, denLines, denPose, denStatScale } from "#client/features/buddy/lib/den-model.ts";
 
@@ -77,4 +79,91 @@ test("the console says the familiar reoriented after a compaction instead of pri
   // The control: an ordinary reply still prints its own words.
   const reply: BuddyTranscriptEntry = { ...restated, restatement: false, text: "Ready." };
   expect(denLines([reply], ENDED).map((line) => (typeof line === "string" ? line : line.text))).toEqual(["Ready."]);
+});
+
+// A transcript entry as the pane reads it, for the console's stream cases.
+function assistantEntry(seq: number, text: string, reasoning = ""): BuddyTranscriptEntry {
+  return { kind: "assistant", seq, text, reasoning, calls: [], usage: { tokensIn: null, tokensOut: null, costUsd: null }, restatement: false };
+}
+
+function toolEntry(
+  seq: number,
+  call: {
+    readonly name: string;
+    readonly args: Record<string, unknown>;
+    readonly result: string;
+    readonly isError?: boolean;
+    readonly checks?: readonly { readonly exitCode: number; readonly output: string }[];
+  },
+): BuddyTranscriptEntry {
+  return {
+    kind: "tool",
+    seq,
+    toolCallId: mintToolCallId(`call-${String(seq)}`),
+    name: call.name,
+    arguments: JSON.stringify(call.args),
+    result: call.result,
+    isError: call.isError ?? false,
+    seen: [],
+    asked: [],
+    ran: [],
+    checks: call.checks ?? [],
+  };
+}
+
+const TEXT_OF = (entries: readonly BuddyTranscriptEntry[]): readonly string[] =>
+  denLines(entries, ENDED).map((line) => (typeof line === "string" ? line : line.text));
+
+test("the console prints each tool call as the host ran it and the first line it printed, never the JSON the answer arrived in", () => {
+  const entries: readonly BuddyTranscriptEntry[] = [
+    { kind: "user", seq: 0, text: "Build it" },
+    assistantEntry(1, "Writing it."),
+    toolEntry(2, { name: "write", args: { path: "src/a.ts", content: "// a\n" }, result: JSON.stringify({ path: "/work/src/a.ts", characters: 5 }) }),
+    toolEntry(3, { name: "bash", args: { script: "printf 'one\\ntwo\\n'" }, result: JSON.stringify({ exitCode: 0, stdout: "one\ntwo\n", stderr: "" }) }),
+    toolEntry(4, {
+      name: "bash",
+      args: { script: "check" },
+      result: JSON.stringify({ exitCode: 1, stdout: "noise", stderr: "src/a.ts:1: bad" }),
+      checks: [{ exitCode: 0, output: "Checks passed." }],
+    }),
+  ];
+  // A write's answer is the host's bookkeeping, so only its call prints; a passing command's line is its stdout, a failing
+  // one's its stderr; the check run prints once, and no line is the raw answer text.
+  expect(TEXT_OF(entries)).toEqual([
+    "Build it",
+    "Writing it.",
+    "write src/a.ts",
+    "$ printf 'one\\ntwo\\n'",
+    "one",
+    "$ check",
+    "src/a.ts:1: bad",
+    "Checks passed.",
+  ]);
+  expect(nonEmpty(denLines(entries, ENDED)).some((line) => typeof line !== "string" && line.text.includes('"characters"'))).toBe(false);
+});
+
+test("a failed command's own complaint is its console line, and a refused call prints the registry's reason", () => {
+  const failed = denLines(
+    [toolEntry(1, { name: "bash", args: { script: "run" }, result: JSON.stringify({ exitCode: 2, stdout: "noise", stderr: "boom" }) })],
+    ENDED,
+  );
+  expect(failed.map((line) => (typeof line === "string" ? line : line.text))).toEqual(["$ run", "boom"]);
+  expect(failed[1]).toMatchObject({ level: "warn", source: DEN_STDERR_SOURCE });
+
+  const refused = denLines(
+    [toolEntry(1, { name: "bash", args: { script: "run" }, result: JSON.stringify({ error: "refused: the workspace limit" }), isError: true })],
+    ENDED,
+  );
+  expect(refused.map((line) => (typeof line === "string" ? line : line.text))).toEqual(["$ run", "refused: the workspace limit"]);
+  expect(refused[1]).toMatchObject({ level: "warn" });
+});
+
+test("the model's thinking prints folded above its reply, and a tool answer's first line is capped", () => {
+  const thinking = denLines([assistantEntry(1, "Done.", "Read the manifest.\nThen write.")], ENDED);
+  expect(thinking[0]).toMatchObject({ text: "Read the manifest.\nThen write.", source: DEN_THINKING_SOURCE, level: "info", fold: true });
+  expect(thinking[1]).toMatchObject({ text: "Done." });
+
+  const long = "x".repeat(DEN_RESULT_PREVIEW_MAX + 50);
+  const capped = denLines([toolEntry(1, { name: "bash", args: { script: "run" }, result: JSON.stringify({ exitCode: 2, stdout: "", stderr: long }) })], ENDED);
+  expect(capped[1]).toMatchObject({ text: `${"x".repeat(DEN_RESULT_PREVIEW_MAX)}…` });
 });
