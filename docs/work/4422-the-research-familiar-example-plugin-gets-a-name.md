@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 1,0,1,1,0
 area: plugins
+plan: buddy
 ---
 
 # The Research Familiar example plugin gets a name that does not collide with the Familiar
