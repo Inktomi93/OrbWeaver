@@ -39,8 +39,18 @@ export const DEN_HATCH_DESCRIPTION =
   "Something is waiting in the cocoon: a small familiar that builds sandboxed plugins for you on the model you give it. It proposes every change and installs nothing until you approve it, and only you can see it.";
 export const DEN_HATCH_ACTION = "Hatch your familiar";
 export const HATCH_SURPRISE_NOTE = "It picks its own look, and it names itself. You can change both whenever you like.";
-/** The folded-away choice controls: the hatch is a surprise unless the user asks to choose. */
-export const HATCH_CUSTOMIZE_ACTION = "Choose its look and name";
+/** The popup the Den's Hatch opens: the one place the hatch is chosen, and it closes before the cocoon plays. */
+export const HATCH_POPUP_TITLE = "Hatch a familiar";
+export const HATCH_CONFIRM_ACTION = "Hatch";
+export const HATCH_LOOK_LABEL = "Look";
+export const HATCH_LOOK_SURPRISE = "Surprise me";
+export const HATCH_LOOK_SURPRISE_DESCRIPTION = "A random creature and temperament, and your familiar names itself.";
+export const HATCH_LOOK_DRAWN = "Draw my own";
+export const HATCH_LOOK_DRAWN_DESCRIPTION = "Draw a familiar sheet on your Image generation model.";
+/** Why Draw my own cannot hatch yet: the sheet is drawn, and picked, before there is a familiar to hatch. */
+export const HATCH_LOOK_NEEDS_SHEET = "Draw a familiar sheet and pick it before you hatch.";
+/** The folded-away choice controls: the hatch is a surprise unless the user asks for control. */
+export const HATCH_MORE_CHOICES_ACTION = "More choices";
 export const DEN_HATCH_FAILED = "Couldn't hatch your familiar.";
 
 // The hatch prompt: the one thing of the buddy a user sees unasked (D362). Its title and body are the catalog's `buddy.meet` row.

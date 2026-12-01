@@ -4,7 +4,7 @@
 // The count of pictures left shows before each one is paid for. With no Image generation model running, a run not yet
 // begun is only that message and the door to Model roles; one already begun says why above its steps and holds every
 // picture's button, so the steps that draw nothing (the four lines, the packing) stay reachable. The whole run stands in
-// one card, as a form of its own beside the pets it is one more tab of.
+// one card, as a form of its own beside the pets it is one more tab of. `useImageWait` is the one home of that reason.
 
 import { blobUrl } from "@orb/contracts/assets";
 import type { BuddyHatchLock, BuddyHatchRowProblem, BuddyHatchRunView, BuddyOwnSheetRow } from "@orb/contracts/buddy";
@@ -29,7 +29,7 @@ import { Textarea } from "@orb/ui/textarea";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useId, useState } from "react";
-import { QueryBoundary, useImageModel } from "#components";
+import { QueryBoundary } from "#components";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { MODEL_ROLES_DOOR, MODEL_ROLES_OPEN_NAME, rethrowUnlessTrpcFailure } from "#lib";
 import { openConfigTo } from "#state";
@@ -42,6 +42,8 @@ import {
   usePackHatch,
   useStartHatch,
 } from "../hooks/use-hatch-run.ts";
+import type { ImageWait } from "../hooks/use-image-wait.ts";
+import { useImageWait } from "../hooks/use-image-wait.ts";
 import {
   HATCH_BRIEF_DESCRIPTION,
   HATCH_BRIEF_FIELD,
@@ -54,10 +56,6 @@ import {
   HATCH_CANONICAL_REDRAW,
   HATCH_DRAFT_ACTION,
   HATCH_DRAFT_NEEDS_BRIEF,
-  HATCH_IMAGE_BLOCKED,
-  HATCH_IMAGE_BLOCKED_NEXT,
-  HATCH_IMAGE_NO_ROLE,
-  HATCH_IMAGE_NO_ROLE_NEXT,
   HATCH_LOCK_DESCRIPTION,
   HATCH_LOCK_FIELDS,
   HATCH_LOCK_HEADING,
@@ -98,21 +96,6 @@ function useAssetUrl(assetId: AssetId | null): string | null {
   const refs = useQuery({ ...trpc.assets.resolveBlobRefs.queryOptions({ assetIds: assetId === null ? [] : [assetId] }), enabled: assetId !== null });
   const ref = refs.data?.find((candidate) => candidate.assetId === assetId);
   return ref === undefined ? null : blobUrl(ref.hash);
-}
-
-/** Why the pictures wait and what to do about it, by the id of the line that says why; `null` while the role is read or runs. */
-type ImageWait = { readonly reason: string; readonly next: string; readonly id: string } | null;
-
-function waitReason(state: ReturnType<typeof useImageModel>): Pick<NonNullable<ImageWait>, "reason" | "next"> | null {
-  switch (state.kind) {
-    case "unset":
-      return { reason: HATCH_IMAGE_NO_ROLE, next: HATCH_IMAGE_NO_ROLE_NEXT };
-    case "blocked":
-      return { reason: HATCH_IMAGE_BLOCKED, next: HATCH_IMAGE_BLOCKED_NEXT };
-    case "unknown":
-    case "ready":
-      return null;
-  }
 }
 
 // A picture's button while the image model cannot draw: held, and described by the line that says why.
@@ -425,11 +408,11 @@ function HatchRunBody({ wait }: { readonly wait: ImageWait }): ReactElement {
   );
 }
 
-/** The whole hatch run: the four lines, the approved picture, the animations and the hatch, in one card. */
-export function DenHatchRun(): ReactElement {
-  const reason = waitReason(useImageModel());
-  const reasonId = useId();
-  const wait: ImageWait = reason === null ? null : { ...reason, id: reasonId };
+/** The whole hatch run: the four lines, the approved picture, the animations and the hatch, in one card. A caller that
+ *  already holds the wait passes it, so the line saying why and the control that waits on it name one reason. */
+export function DenHatchRun({ wait: given }: { readonly wait?: ImageWait }): ReactElement {
+  const read = useImageWait();
+  const wait = given === undefined ? read : given;
   return (
     <Card>
       <QueryBoundary

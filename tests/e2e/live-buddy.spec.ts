@@ -31,8 +31,10 @@ import {
   DEN_SEND_NAME,
   DEN_VIEW_WORDS,
   denReviewProposalName,
-  HATCH_CUSTOMIZE_ACTION,
+  HATCH_CONFIRM_ACTION,
   HATCH_MODEL_LABEL,
+  HATCH_MORE_CHOICES_ACTION,
+  HATCH_POPUP_TITLE,
   HATCH_PROMPT_HATCH,
   HATCH_SOUL_LABEL,
   WORKSHOP_BUDGET_HEADING,
@@ -286,7 +288,7 @@ test("a build that writes a plugin raises the waiting notice, lands in the Den i
   await expect(review).toContainText(firstLine.trim());
 });
 
-test("hatching through the Den form with the soul switch on gives the buddy a name the Den shows", { tag: "@live" }, async ({ page }) => {
+test("hatching through the Den's hatch popup with the soul switch on gives the buddy a name the Den shows", { tag: "@live" }, async ({ page }) => {
   test.setTimeout(CASE_BUDDY_BUILD_MS);
   await using rig = await buddyRig({ hatch: false });
 
@@ -297,16 +299,26 @@ test("hatching through the Den form with the soul switch on gives the buddy a na
   await meet.getByRole("button", { name: HATCH_PROMPT_HATCH, exact: true }).click();
   const den = denOf(page);
   await expect(den.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible({ timeout: WAIT_SURFACE_MS });
-  // The soul switch is one of the folded choices: a hatch is a surprise unless the user asks to choose.
-  await den.getByRole("button", { name: HATCH_CUSTOMIZE_ACTION, exact: true }).click();
+  // The Den offers one Hatch control; the hatch is chosen in the popup it opens.
+  await den.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  const popup = page.getByRole("dialog", { name: HATCH_POPUP_TITLE, exact: true });
+  await expect(popup).toBeVisible({ timeout: WAIT_SURFACE_MS });
 
-  await den.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await popup.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
   const listbox = page.getByRole("listbox");
   await expect(listbox).toBeVisible();
   await listbox.getByRole("option", { name: new RegExp(RegExp.escape(rig.connectionLabel), "u") }).click();
   await expect(listbox).toBeHidden();
-  await expect(den.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true })).toBeChecked();
-  await den.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  // The soul switch is one of the popup's folded choices: a hatch is a surprise unless the user asks to choose.
+  await popup.getByRole("button", { name: HATCH_MORE_CHOICES_ACTION, exact: true }).click();
+  await expect(popup.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true })).toBeChecked();
+  await popup.getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true }).click();
+
+  // The popup closes before the hatch is sent, so the cocoon plays in the Den, in view, rather than behind the form.
+  await expect(popup).toHaveCount(0);
+  const cocoon = den.locator('[data-slot="sprite"][data-pose="hatch"]');
+  await expect(cocoon).toBeVisible({ timeout: WAIT_UI_MS });
+  await expect(cocoon).toBeInViewport({ timeout: WAIT_UI_MS });
 
   // The hatch left the name empty, so the only way the buddy holds one is that its model wrote it at the hatch.
   await expect
