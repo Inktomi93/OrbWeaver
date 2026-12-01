@@ -518,6 +518,12 @@ test("the habitat shows the companion, its bond and context meters announce what
     "aria-valuetext",
     denBondReadout(DEN_BOND_TIER_WORDS[before.bond.tier], before.bond.xp, before.bond.nextTierXp),
   );
+  // The number sits in the bar's own row, beside it.
+  await expect(
+    page
+      .locator('[data-slot="den-bond"]')
+      .getByText(denBondReadout(DEN_BOND_TIER_WORDS[before.bond.tier], before.bond.xp, before.bond.nextTierXp), { exact: true }),
+  ).toBeVisible();
   await page.getByRole("radio", { name: DEN_VIEW_WORDS.changes, exact: true }).click();
   await expect(page.getByRole("meter", { name: DEN_CONTEXT_LABEL, exact: true })).toHaveAttribute(
     "aria-valuetext",

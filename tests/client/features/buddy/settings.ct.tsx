@@ -43,7 +43,7 @@ import {
   CONTEXT_SIZE_DEFAULT,
   CONTEXT_SIZE_NAME,
   CONTEXT_SIZE_NOTE,
-  CONTEXT_SIZE_SAVE,
+  contextSizeReadout,
   DEN_HATCH_ACTION,
   DEN_HATCH_TITLE,
   DEN_LIST_HATCH_ACTION,
@@ -55,6 +55,7 @@ import {
   FAMILIAR_SETTINGS_GROUP_LABEL,
   GRANTS_NOTE,
   GRANTS_SAVE,
+  GRANTS_SAVE_NOTE,
   HATCH_MODEL_LABEL,
   HATCH_SOUL_LABEL,
   MEMORY_EMPTY_DESCRIPTION,
@@ -68,6 +69,7 @@ import {
   memoryStanding,
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import { configGroupRegionName } from "#client/features/config/lib/config-copy.ts";
+import { AUTOSAVE_SAVED_TEXT } from "#client/forms/editor/autosave-status-names.ts";
 import { PRIMARY_NAV_NAME } from "#client/lib/rail-names.ts";
 import type { CorpusPlayback } from "./_buddy-world.ts";
 import { DEN_PROCEDURES, denViewport, serveDenDoors, sessionRow, showFamiliarPane, USAGE } from "./_buddy-world.ts";
@@ -381,20 +383,26 @@ test("the context size saves what the user asked, shows the clamp past the model
   await mount<typeof DenStory>(STORY, {});
   await openFamiliarSettings(page);
   const size = page.getByRole("textbox", { name: CONTEXT_SIZE_NAME, exact: true });
-  const save = page.getByRole("button", { name: CONTEXT_SIZE_SAVE, exact: true });
+  const used = page.locator('[data-slot="den-context-size"]').getByText(/^Using /u);
 
-  // Control: before any ask the size is the window, nothing was requested, and there is no way back to offer.
+  // Control: before any ask the size is the window, nothing was requested, there is no way back to offer, and the line
+  // comparing the size to the window stays quiet because they are the same number.
   expect(await caller.buddy.context({})).toMatchObject({ requested: null, size: MODEL_WINDOW, window: MODEL_WINDOW });
   await expect(page.getByRole("button", { name: CONTEXT_SIZE_DEFAULT, exact: true })).toHaveCount(0);
+  await expect(used).toHaveCount(0);
 
+  // A value saves when it is committed: there is no Save to press.
   await size.fill(String(SMALLER_SIZE));
-  await save.click();
+  await size.press("Tab");
   await expect(page.getByRole("button", { name: CONTEXT_SIZE_DEFAULT, exact: true })).toBeVisible();
+  await expect(used).toHaveText(contextSizeReadout(SMALLER_SIZE, MODEL_WINDOW) ?? "");
+  // The receipt sits beside the field that saved, not in the pane's footer.
+  await expect(page.locator('[data-slot="den-context-size"]').getByText(AUTOSAVE_SAVED_TEXT, { exact: true })).toBeVisible();
   expect(await caller.buddy.context({})).toMatchObject({ requested: SMALLER_SIZE, size: SMALLER_SIZE, clampReason: null });
 
   // Past the window the server clamps and says why; the page shows that reason, not its own.
   await size.fill(String(MODEL_WINDOW * 2));
-  await save.click();
+  await size.press("Tab");
   await expect.poll(async () => (await caller.buddy.context({})).requested).toBe(MODEL_WINDOW * 2);
   const clamped = await caller.buddy.context({});
   expect(clamped.size).toBe(MODEL_WINDOW);
@@ -426,6 +434,8 @@ test("the grants editor shows what is stored, and Save replaces the whole set", 
   await expect(box("propose")).not.toBeChecked();
   await expect(box("settings")).not.toBeChecked();
   await expect(save).toBeDisabled();
+  // This editor holds its changes until Save, and says so beside the button; the size and the switches above save on their own.
+  await expect(page.getByText(GRANTS_SAVE_NOTE, { exact: true })).toBeVisible();
   // The test-run grant carries its consent on screen.
   await expect(box("test-run")).toHaveAccessibleDescription(BUDDY_GRANT_WORDS["test-run"].description);
 

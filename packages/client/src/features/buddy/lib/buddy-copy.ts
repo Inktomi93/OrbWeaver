@@ -1,6 +1,6 @@
 // The words of the Den and the Workshop (D362, D364), in a module with only type imports so a spec reads the same names it renders.
 
-import type { BuddyFood, BuddyMemoryKind } from "@orb/contracts/buddy";
+import type { BuddyFood, BuddyMemoryKind, BuddyStat } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import type { BuddyDenRoom } from "@orb/contracts/settings";
 import type { DenSessionView } from "#state";
@@ -326,15 +326,15 @@ export const BUDDY_SETTINGS_ERROR_LABEL = "your familiar's settings";
 
 export const CONTEXT_SIZE_HEADING = "Context size";
 export const CONTEXT_SIZE_NAME = "Context size in tokens";
-export const CONTEXT_SIZE_SAVE = "Save size";
 export const CONTEXT_SIZE_DEFAULT = "Use the model's window";
 export const CONTEXT_SIZE_NOTE =
   "How much of a session your familiar keeps in view. It starts at the model's window and cannot go past it. A smaller size makes your familiar compact sooner.";
 export const CONTEXT_SIZE_FAILED = "Couldn't change the context size.";
 
-/** The size in use against the model's window, beside the field that sets it. */
-export function contextSizeReadout(size: number, window: number): string {
-  return `Using ${size.toLocaleString()} of the model's ${window.toLocaleString()} tokens.`;
+/** The size in use against the model's window, said only when it is below the window: at the window the field's placeholder
+ *  already shows the number. */
+export function contextSizeReadout(size: number, window: number): string | null {
+  return size < window ? `Using ${size.toLocaleString()} of the model's ${window.toLocaleString()} tokens.` : null;
 }
 
 export const GRANTS_HEADING = "What your familiar may do";
@@ -342,6 +342,8 @@ export const GRANTS_NAME = "Allowed actions";
 export const GRANTS_NOTE =
   "Your familiar uses only what you allow here. Talking with it needs no permission, and anything it proposes still waits for your approval.";
 export const GRANTS_SAVE = "Save what it may do";
+/** Beside the grants Save: unlike the context size and the switches, this editor holds its changes until it is saved. */
+export const GRANTS_SAVE_NOTE = "Changes take effect when you save.";
 export const GRANTS_SAVE_FAILED = "Couldn't save what your familiar may do.";
 /** Each action a buddy can be granted, in the words the user approves it by. Each description names what that action's server check gates and nothing
  *  another action gates. A test run carries the consent the user gives for their own data. */
@@ -369,7 +371,7 @@ export const BUDDY_GRANT_WORDS = {
 
 export const MEMORY_HEADING = "Memory";
 export const MEMORY_OFF_LINE = "Memory is off, so your familiar draws nothing new from your sessions.";
-export const MEMORY_ON_LABEL = "Remember facts about our work";
+export const MEMORY_ON_LABEL = "Remember facts about your work";
 export const MEMORY_ON_DESCRIPTION =
   "After a finished session your familiar may note a fact about you. A new fact waits until you keep it, and your familiar uses kept facts only. Turned off, it remembers nothing of that time.";
 export const MEMORY_ON_FAILED = "Couldn't change what your familiar remembers.";
@@ -468,6 +470,15 @@ export const DEN_BOND_TIER_WORDS = { stranger: "Stranger", acquaintance: "Acquai
 export const DEN_BOND_START_HINT = "Give a treat or play to start your bond.";
 export const DEN_STATS_NAME = "Stats";
 export const DEN_STAT_WORDS = { lore: "Lore", wit: "Wit", warmth: "Warmth", mischief: "Mischief", focus: "Focus" } as const;
+/** How each stat grows, from the host events that grow it: a build landing or a plugin you approve, talking, a treat or a kept
+ *  memory, play, and a build starting or failing. Each event grows its stat by one. */
+export const DEN_STAT_GROWTH = {
+  lore: "Grows when a build lands or you approve a plugin.",
+  wit: "Grows when you talk with your familiar.",
+  warmth: "Grows with each treat and each memory you keep.",
+  mischief: "Grows when you play with it.",
+  focus: "Grows when a build starts or fails.",
+} as const satisfies Record<BuddyStat, string>;
 export const DEN_FEED_ACTION = "Give a treat";
 export const DEN_FEED_FAILED = "Couldn't give your familiar a treat.";
 /** The treat menu's word for each food. */
@@ -476,6 +487,8 @@ export const DEN_PLAY_ACTION = "Play";
 export const DEN_PLAY_FAILED = "Couldn't play with your familiar.";
 /** The care row's mute switch: on, the familiar says no reaction lines, the same as the Reactions switch off. */
 export const DEN_MUTE_ACTION = "Mute reactions";
+/** The care row's overflow menu, holding the choices that are about the familiar rather than its care. */
+export const DEN_MORE_ACTIONS = "More about your familiar";
 export const DEN_MUTE_FAILED = "Couldn't change whether your familiar speaks.";
 
 /** The bond's tier and its experience toward the next tier, or the whole experience at the last one. */

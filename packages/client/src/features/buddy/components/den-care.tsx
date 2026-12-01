@@ -1,22 +1,24 @@
 // The familiar's care in the Den: a treat of one food from a menu, play with its toy, and a lasting mute. Each is
 // flavour only: a host event that moves its mood, a stat and its bond, never a capability and never a penalty. After a
 // treat or play the pet acts it out (`useDenCare`); the favourite food, which the Den never names, plays the happy pose
-// after the eating one. The mute is a switch, so it reads on or off at a glance; it writes the same `buddy.reactions`
-// setting as the Reactions switch, so muted the familiar says no reaction lines.
+// after the eating one. The row holds only the two care acts and one overflow menu: the mute and Change your familiar are
+// choices about the familiar, not care. The mute is a checked menu item, so it reads on or off; it writes the same
+// `buddy.reactions` setting as the Reactions switch, so muted the familiar says no reaction lines.
 
 import type { BuddyPet } from "@orb/contracts/buddy";
 import { BUDDY_FOODS, buddyFavouriteFood } from "@orb/contracts/buddy";
 import { Button } from "@orb/ui/button";
-import { Field } from "@orb/ui/field";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@orb/ui/menu";
-import { Switch } from "@orb/ui/switch";
+import { Ellipsis, Icon } from "@orb/ui/icons";
+import { Menu, MenuCheckboxItem, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@orb/ui/menu";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
 import { startDenCare } from "#state";
 import { useFeedBuddy, useMuteBuddy, usePlayBuddy } from "../hooks/use-buddy-mutations.ts";
-import { DEN_FEED_ACTION, DEN_FOOD_LABEL, DEN_MUTE_ACTION, DEN_PLAY_ACTION } from "../lib/buddy-copy.ts";
+import { DEN_FEED_ACTION, DEN_FOOD_LABEL, DEN_MORE_ACTIONS, DEN_MUTE_ACTION, DEN_PLAY_ACTION } from "../lib/buddy-copy.ts";
+import { CHANGE_PET_ACTION } from "../lib/fork-copy.ts";
+import { DenChangePet } from "./den-change-pet.tsx";
 
 export function DenCareActions({ pet }: { readonly pet: BuddyPet }): ReactElement {
   const trpc = useTRPC();
@@ -27,6 +29,7 @@ export function DenCareActions({ pet }: { readonly pet: BuddyPet }): ReactElemen
   const { data: settings } = useSuspenseQuery(trpc.settings.getUserSettings.queryOptions());
   // The press shows at once; the stored value takes over when the settings bus brings it back, or returns on a failed save.
   const [pending, setPending] = useState<boolean | null>(null);
+  const [changing, setChanging] = useState(false);
   const speaks = settings.config.buddy.reactions;
   if (pending !== null && pending === speaks) {
     setPending(null);
@@ -73,20 +76,35 @@ export function DenCareActions({ pet }: { readonly pet: BuddyPet }): ReactElemen
       >
         {DEN_PLAY_ACTION}
       </Button>
-      <Field label={DEN_MUTE_ACTION} orientation="inline" width="content">
-        <Switch
-          checked={!(pending ?? speaks)}
-          disabled={update.isPending}
-          onCheckedChange={(muted): void => {
-            setPending(!muted);
-            // useMuteBuddy carries its errorToast.
-            update.mutateAsync({ section: "buddy", patch: { reactions: !muted } }).catch((error: unknown) => {
-              setPending(null);
-              rethrowUnlessTrpcFailure(error);
-            });
-          }}
+      <Menu>
+        <MenuTrigger
+          render={
+            <Button aria-label={DEN_MORE_ACTIONS} variant="ghost" square={true} size="sm" type="button">
+              <Icon icon={Ellipsis} size="sm" />
+            </Button>
+          }
         />
-      </Field>
+        <MenuPopup align="start">
+          <MenuCheckboxItem
+            checked={!(pending ?? speaks)}
+            disabled={update.isPending}
+            closeOnClick={false}
+            onCheckedChange={(muted): void => {
+              setPending(!muted);
+              // useMuteBuddy carries its errorToast.
+              update.mutateAsync({ section: "buddy", patch: { reactions: !muted } }).catch((error: unknown) => {
+                setPending(null);
+                rethrowUnlessTrpcFailure(error);
+              });
+            }}
+          >
+            {DEN_MUTE_ACTION}
+          </MenuCheckboxItem>
+          <MenuSeparator />
+          <MenuItem onClick={(): void => setChanging(true)}>{CHANGE_PET_ACTION}</MenuItem>
+        </MenuPopup>
+      </Menu>
+      <DenChangePet pet={pet} open={changing} onOpenChange={setChanging} />
     </>
   );
 }

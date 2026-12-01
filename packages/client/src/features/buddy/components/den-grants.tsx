@@ -15,7 +15,7 @@ import { SettingCheckboxRow } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
 import { useSetBuddyGrants } from "../hooks/use-buddy-mutations.ts";
-import { BUDDY_GRANT_WORDS, GRANTS_NAME, GRANTS_NOTE, GRANTS_SAVE } from "../lib/buddy-copy.ts";
+import { BUDDY_GRANT_WORDS, GRANTS_NAME, GRANTS_NOTE, GRANTS_SAVE, GRANTS_SAVE_NOTE } from "../lib/buddy-copy.ts";
 
 export type GrantSet = ReadonlySet<AgentAction>;
 
@@ -69,6 +69,9 @@ function GrantsForm({ granted }: { readonly granted: readonly AgentAction[] }): 
         >
           {GRANTS_SAVE}
         </Button>
+        <Text voice="gloss" ink="muted">
+          {GRANTS_SAVE_NOTE}
+        </Text>
       </Row>
       <Text voice="gloss" ink="muted" cap="prose">
         {GRANTS_NOTE}

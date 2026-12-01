@@ -23,7 +23,7 @@ import {
   WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
-import { DEN_CHAT_LOG_NAME, DEN_FEED_ACTION, DEN_FOOD_LABEL, DEN_SECTION_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_CHAT_LOG_NAME, DEN_FEED_ACTION, DEN_FOOD_LABEL, DEN_MORE_ACTIONS, DEN_SECTION_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
 
 export type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 export type Harness = Awaited<ReturnType<typeof createServerHarness>>;
@@ -242,6 +242,11 @@ export async function openChatRow(page: Page): Promise<void> {
 
 /** A food the default pet does not favour: its treat is the plain `fed`. */
 export const PLAIN_FOOD: BuddyFood = BUDDY_FOODS.find((food) => food !== buddyFavouriteFood(BUDDY_PET_DEFAULT)) ?? BUDDY_FOODS[0];
+
+/** Open the care row's overflow menu, which holds the mute and Change your familiar. */
+export async function openCareMenu(page: Page): Promise<void> {
+  await page.getByRole("button", { name: DEN_MORE_ACTIONS, exact: true }).click();
+}
 
 /** Give a treat through the Den's menu: open it, then pick `food`. */
 export async function giveTreat(page: Page, food: BuddyFood = PLAIN_FOOD): Promise<void> {

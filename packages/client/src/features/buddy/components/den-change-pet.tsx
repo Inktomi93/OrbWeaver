@@ -3,7 +3,6 @@
 
 import type { BuddyPet } from "@orb/contracts/buddy";
 import { BUDDY_OWN_PET_PACK, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
-import { Button } from "@orb/ui/button";
 import { Stack } from "@orb/ui/layout";
 import { Heading } from "@orb/ui/text";
 import type { ReactElement } from "react";
@@ -63,23 +62,22 @@ function ChangePetPopup({ pet, onClose }: { readonly pet: BuddyPet; readonly onC
   );
 }
 
-/** The Den's Change your familiar: the button and its dialog. `pet` is what the familiar wears now. */
-export function DenChangePet({ pet }: { readonly pet: BuddyPet }): ReactElement {
-  const [open, setOpen] = useState(false);
+/** The Den's Change your familiar dialog; the care row's menu opens it. `pet` is what the familiar wears now. */
+export function DenChangePet({
+  pet,
+  open,
+  onOpenChange,
+}: {
+  readonly pet: BuddyPet;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}): ReactElement {
   return (
-    <FormDialogRoot
-      open={open}
-      onOpenChange={setOpen}
-      trigger={
-        <Button type="button" variant="outline" size="sm">
-          {CHANGE_PET_ACTION}
-        </Button>
-      }
-    >
+    <FormDialogRoot open={open} onOpenChange={onOpenChange}>
       <ChangePetPopup
         pet={pet}
         onClose={(): void => {
-          setOpen(false);
+          onOpenChange(false);
         }}
       />
     </FormDialogRoot>

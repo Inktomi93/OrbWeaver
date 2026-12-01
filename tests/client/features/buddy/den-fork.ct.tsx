@@ -60,7 +60,7 @@ import { HATCH_BRIEF_FIELD, HATCH_CANONICAL_DRAW, HATCH_IMAGE_NO_ROLE } from "#c
 import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import { LOCK } from "../../../server/domain/buddy/hatch-wire.ts";
 import type { CorpusPlayback } from "./_buddy-world.ts";
-import { DEN_PROCEDURES, denViewport, serveDenDoors, sessionRow } from "./_buddy-world.ts";
+import { DEN_PROCEDURES, denViewport, openCareMenu, serveDenDoors, sessionRow } from "./_buddy-world.ts";
 import type { DenStory } from "./_shell-stories.tsx";
 
 type Harness = Awaited<ReturnType<typeof createCorpusHarness>>;
@@ -187,7 +187,8 @@ async function serveDen(page: Page, corpus: CorpusPlayback, caller: Caller, over
 
 /** Change your familiar's dialog, on the tab where a familiar is drawn. */
 async function openDrawTab(page: Page): Promise<ReturnType<Page["getByRole"]>> {
-  await page.getByRole("button", { name: CHANGE_PET_ACTION, exact: true }).click();
+  await openCareMenu(page);
+  await page.getByRole("menuitem", { name: CHANGE_PET_ACTION, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: CHANGE_PET_ACTION, exact: true });
   await dialog.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: DRAW_PET_OWN_TAB, exact: true }).click();
   return dialog;
@@ -389,7 +390,8 @@ test("Change your familiar saves a creature pick, and a drawing worn before it i
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
 
-  await page.getByRole("button", { name: CHANGE_PET_ACTION, exact: true }).click();
+  await openCareMenu(page);
+  await page.getByRole("menuitem", { name: CHANGE_PET_ACTION, exact: true }).click();
   const dialog = page.getByRole("dialog", { name: CHANGE_PET_ACTION, exact: true });
   const save = dialog.getByRole("button", { name: CHANGE_PET_SUBMIT, exact: true });
   // Nothing is picked that the familiar does not already wear, so there is nothing to save.

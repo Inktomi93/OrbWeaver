@@ -137,12 +137,6 @@ function LockStep({ run }: { readonly run: BuddyHatchRunView | null }): ReactEle
   const briefEmpty = brief.trim() === "";
   return (
     <Stack gap="field" data-slot="den-hatch-lock">
-      <Stack gap="tight">
-        <Heading level={4} voice="kicker">
-          {HATCH_LOCK_HEADING}
-        </Heading>
-        <Text voice="quiet">{HATCH_LOCK_DESCRIPTION}</Text>
-      </Stack>
       <Field label={HATCH_BRIEF_FIELD} description={HATCH_BRIEF_DESCRIPTION}>
         <Textarea rows={BRIEF_ROWS} maxLength={BUDDY_HATCH_BRIEF_MAX} value={brief} onValueChange={setBrief} />
       </Field>
@@ -165,6 +159,12 @@ function LockStep({ run }: { readonly run: BuddyHatchRunView | null }): ReactEle
           </Text>
         ) : null}
       </Row>
+      <Stack gap="tight">
+        <Heading level={4} voice="kicker">
+          {HATCH_LOCK_HEADING}
+        </Heading>
+        <Text voice="quiet">{HATCH_LOCK_DESCRIPTION}</Text>
+      </Stack>
       {BUDDY_HATCH_LOCK_FIELDS.map((field) => {
         const mood = hatchPersonalityWords(lock[field]);
         return (
