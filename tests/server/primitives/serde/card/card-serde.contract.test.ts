@@ -25,6 +25,8 @@ import {
 } from "@orb/server/primitives/serde/card";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import { exportCardFields } from "@orb/testkit/node/arbitraries";
+import fc from "fast-check";
 import { describe } from "vitest";
 import { z } from "zod";
 
@@ -468,6 +470,46 @@ describe("a card survives import, export and re-import", () => {
     expect(reimported.greetings).toContainEqual({ text: "*waves to the group*", groupOnly: true });
     expect(reimported.residualData).toEqual(imported.residualData);
     expect(emit(reimported).data).toEqual(exported.data);
+  });
+
+  // The generated half of this describe (Spine-Testing §11): one case above states the round trip for a chosen
+  // card; this states it over the emitter's whole input space, so a field that normalizes only for some values is
+  // found by the seed rather than by whoever writes the next hand case. A failing case prints its seed and
+  // counterexample; pin the counterexample as `examples` rather than moving the pinned seed.
+  test("a generated card's every content field comes back from the emitter's own output", () => {
+    fc.assert(
+      fc.property(exportCardFields, (fields) => {
+        // The wire path the hand cases use: the emitter's card as JSON, read back by the production reader.
+        const read = readCardJson(present(parseJsonText(JSON.stringify(buildCardV3(fields, [])))), FALLBACK);
+        // Nothing the emitter wrote is a field its own reader had to drop.
+        expect(read.notes).toEqual([]);
+        expect(read.card).toMatchObject({
+          name: fields.name,
+          description: fields.description,
+          personality: fields.personality,
+          scenario: fields.scenario,
+          greetings: fields.greetings,
+          exampleMessages: fields.exampleMessages,
+          systemPrompt: fields.systemPrompt,
+          postHistoryInstructions: fields.postHistoryInstructions,
+          creatorNotes: fields.creatorNotes,
+          creator: fields.creator,
+          cardVersion: fields.cardVersion,
+          depthPrompt: fields.depthPrompt,
+          nickname: fields.nickname,
+          source: fields.source,
+          creationDate: fields.creationDate,
+          modificationDate: fields.modificationDate,
+          starred: fields.starred,
+          extensions: fields.extensions,
+          residualData: fields.residualData,
+          regexScripts: fields.regexScripts,
+          spec: fields.spec,
+        });
+        // Tags are the data block's overlay plane, not a card field.
+        expect(read.data.tags ?? []).toEqual(fields.tags);
+      }),
+    );
   });
 });
 

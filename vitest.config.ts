@@ -50,6 +50,9 @@ const COMPOSED_REAL_SETUP = "tests/support/node/composed-real.ts";
 // before its own first test and re-checks it at close: a suite that writes the real tree (repo law
 // forbids it) reds naming the file instead of passing unseen.
 const WORKING_TREE_GUARD = "@orb/tooling/floor/testing/working-tree-guard";
+// A property test's settings are a runner-wide contract, so the one preset installs here rather than in each
+// suite (tooling/src/floor/testing/fast-check-setup.ts). Every project inherits it through `extends: true`.
+const PROPERTY_SETUP = "@orb/tooling/floor/testing/fast-check-setup";
 // Every project also runs inside a run-owned OS temp folder, removed at close and swept when its owner died.
 const RUN_TEMP_ROOT = "@orb/tooling/floor/testing/run-temp-root-setup";
 
@@ -90,6 +93,7 @@ export function vitestConfig(): ViteUserConfig {
     plugins: [MANIFESTS_CACHE_KEY],
     test: {
       globalSetup: [RUN_TEMP_ROOT, WORKING_TREE_GUARD],
+      setupFiles: [PROPERTY_SETUP],
       testTimeout: TEST_TIMEOUT_MS,
       slowTestThreshold: Math.round(TEST_TIMEOUT_MS * SLOW_TEST_BUDGET_FRACTION),
       hookTimeout: budget(10_000),

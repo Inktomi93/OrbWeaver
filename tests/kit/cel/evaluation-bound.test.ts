@@ -3,12 +3,19 @@
 // wall-clock budget, because a timing verdict qualifies only on a named hardware class (D308); each case reads the
 // meter the evaluation spent. Each slow case below held the thread for seconds without the charge it pins: a node's
 // cost, a value's deep size, the matcher's closure and class tests, the duration cap.
+//
+// The last two cases GENERATE their programs and patterns (Spine-Testing §11): the hand-picked cases above cover the
+// input classes four security passes found one at a time, and the properties state the two invariants over the space
+// instead. A failing generated case prints its seed and counterexample; pin the counterexample as that property's
+// `examples` entry rather than changing the preset's seed.
 // @subject packages/kit/src/cel/index.ts
 // @subject packages/kit/src/cel/linear-match.ts
 
 import type { CelBindings, CelMeter, CelProgram } from "@orb/kit/cel";
 import { CEL_EVAL_ERROR_CODES, CelEvalError, createCelMeter, evalCel, isCelParseError, parseCel } from "@orb/kit/cel";
 import { expect, test } from "@orb/testkit/node";
+import { celPrograms, safePatternAndSubject } from "@orb/testkit/node/arbitraries";
+import fc from "fast-check";
 
 // The list the nested comprehensions walk: 200 elements, as a chat binding or a split string can hold.
 const LIST = Array.from({ length: 200 }, (_, index) => index);
@@ -293,4 +300,63 @@ test("evaluations that share one meter share its deadline", () => {
   expect(refusal(() => evalCel(compiled("1 + 1"), {}, shared))).toMatchObject({ code: COST_EXCEEDED, message: expect.stringMatching(/time limit/) });
   expect(shared.elapsedMs).toBeGreaterThan(shared.deadlineMs);
   expect(evalCel(compiled("1 + 1"), {}, createCelMeter(steppingClock(100)))).toBe(2);
+});
+
+// ── Generated programs ──────────────────────────────────────────────────────────────────────────────────
+// The invariant, over any generated program and activation: the meter's state and the outcome agree. A value or a
+// plain evaluation failure leaves an UNSPENT meter; a cost refusal leaves a SPENT one — so no operand CEL lets
+// absorb an error can turn a refused step into an answer. That is the bound; a type error is a legitimate
+// outcome, so this case does not assert "does not throw".
+
+test("a generated program either answers inside the meter's limit or is refused by the spent meter", () => {
+  const seen = { completed: 0, refused: 0 };
+  fc.assert(
+    fc.property(celPrograms, ({ source, bindings }) => {
+      const program = parseCel(source);
+      if (isCelParseError(program)) {
+        throw new Error(`the generator wrote an unparseable program (${program.message}): ${source}`);
+      }
+      const meter = frozenMeter();
+      let failure: CelEvalError | undefined;
+      try {
+        evalCel(program, bindings, meter);
+      } catch (err) {
+        if (!(err instanceof CelEvalError)) {
+          throw new Error(`a generated program escaped as ${String(err)}: ${source}`, { cause: err });
+        }
+        failure = err;
+      }
+      const refusedByMeter = failure?.code === COST_EXCEEDED;
+      seen.refused += refusedByMeter ? 1 : 0;
+      seen.completed += refusedByMeter ? 0 : 1;
+      // The meter's state and the outcome agree: only a cost refusal leaves the meter past its limit, and every
+      // other outcome — a value or a plain evaluation failure — leaves it inside.
+      expect(meter.spent > meter.limit).toBe(refusedByMeter);
+    }),
+  );
+  // Non-vacuity: the search reaches both sides of the boundary. A generator that only wrote small programs would
+  // prove the easy half alone.
+  expect(seen.refused).toBeGreaterThan(0);
+  expect(seen.completed).toBeGreaterThan(0);
+});
+
+// The same `matches` a program reaches, compiled once: the answer must be the native engine's, and the walk over a
+// doubled subject may add only the same per-position work again plus the fixed parse and compile. A matcher that
+// re-scanned earlier positions, or tested every class member at every position, would spend the square and fail.
+const MATCHES = compiled("s.matches(p)");
+
+function spentMatching(subject: string, pattern: string): number {
+  const meter = frozenMeter();
+  evalCel(MATCHES, { s: subject, p: pattern }, meter);
+  return meter.spent;
+}
+
+test("a generated pattern answers as the native engine does, and its spend stays linear in the subject", () => {
+  fc.assert(
+    fc.property(safePatternAndSubject, ({ pattern, subject }) => {
+      expect(evalCel(MATCHES, { s: subject, p: pattern }, frozenMeter())).toBe(new RegExp(pattern).test(subject));
+      const fixed = spentMatching("", pattern);
+      expect(spentMatching(subject + subject, pattern)).toBeLessThanOrEqual(2 * spentMatching(subject, pattern) + 2 * fixed);
+    }),
+  );
 });
