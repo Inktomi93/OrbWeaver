@@ -4,4 +4,4 @@
 
 export { BuddyHatchPrompt } from "./anchors/hatch-prompt-dialog.tsx";
 export { makeDenSection } from "./lib/den-section.tsx";
-export { familiarGroup, familiarSections } from "./lib/familiar-settings.tsx";
+export { familiarGroup, familiarSections } from "./lib/familiar-group.tsx";

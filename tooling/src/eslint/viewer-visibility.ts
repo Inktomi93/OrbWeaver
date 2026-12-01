@@ -189,7 +189,9 @@ export const viewerVisibilityParameterRule: OrbRule = {
       if (parent?.type !== T.CallExpression) {
         return false;
       }
-      const index = parent.arguments.findIndex((argument) => argument === identifier);
+      // Widened so the probe is any node: `indexOf` on the narrower argument union would refuse an identifier typed as a plain node.
+      const passed: readonly TSESTree.Node[] = parent.arguments;
+      const index = passed.indexOf(identifier);
       const signature = index === -1 ? undefined : checker.getResolvedSignature(toTs.get(parent));
       const parameter = signature === undefined ? undefined : runningParameter(signature, index, checker);
       if (parameter === undefined) {

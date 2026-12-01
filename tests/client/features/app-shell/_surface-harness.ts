@@ -2,11 +2,13 @@
 // input, so an uncaptured request fails the owning test; every other procedure is answered by the corpus root's own server.
 
 import type { AppearanceSettings } from "@orb/contracts/settings/appearance";
+import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import type { ServedHold, TrpcRecorder } from "@orb/testkit/ct";
 import { createShellAmbientReads, defineTrpcRoutes, routeTrpc, serveCorpusProcedures, trpcHold } from "@orb/testkit/ct";
 import type { CorpusPlayback } from "@orb/testkit/iso";
 import { createCorpusReadResponder } from "@orb/testkit/iso";
 import type { createCorpusHarness } from "@orb/testkit/node/composed";
+import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 
 /**
@@ -15,6 +17,10 @@ import type { Page } from "@playwright/test";
  */
 const SERVED = [
   "buddy.status",
+  "buddy.hatchModels",
+  "buddy.companion",
+  "buddy.grants",
+  "buddy.context",
   "character.list",
   "character.count",
   "chat.listChats",
@@ -84,6 +90,8 @@ export async function routeSurfaceReads(
   scenario: SurfaceReadScenario = {},
 ): Promise<TrpcRecorder> {
   const { appearance, pluginDialog } = scenario;
+  // The Den draws a moving pet and cocoon, so the DOM never goes quiet; every audit here judges still geometry, and the sprite stops under reduced motion.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const caller = await root.internalCallerFor(root.ownerId);
   if (appearance !== undefined) {
     await caller.settings.updateUserSettingsSection({ section: "appearance", patch: appearance });
@@ -111,4 +119,36 @@ export async function routeSurfaceReads(
     ...(scenario.hold === undefined ? {} : serveCorpusProcedures(caller, [scenario.hold.path], () => scenario.hold?.gate)),
   });
   return routeTrpc(page, routes);
+}
+
+/**
+ * The Familiar settings group shows only to a viewer whose familiar is hatched, and its census witnesses are that familiar's
+ * switches. Hatch the root's owner through the production verbs for that one group and take the familiar and its model down
+ * after, so the other audits on the shared root still meet the unhatched owner the Den's hatch offer is judged against.
+ */
+export async function hatchFamiliarFor(root: Awaited<ReturnType<typeof createCorpusHarness>>, group: ConfigGroupId): Promise<AsyncDisposable | undefined> {
+  if (group !== "buddy") {
+    return undefined;
+  }
+  const caller = await root.internalCallerFor(root.ownerId);
+  const model = await caller.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    label: "Familiar model",
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
+      features: { detectServer: false },
+    },
+  });
+  await caller.buddy.hatch({ grants: [], connectionId: model.id });
+  return {
+    [Symbol.asyncDispose]: async (): Promise<void> => {
+      await caller.buddy.delete();
+      await caller.connection.remove({ connectionId: model.id });
+    },
+  };
 }

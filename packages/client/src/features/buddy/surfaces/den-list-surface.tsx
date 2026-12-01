@@ -41,7 +41,6 @@ import {
   DEN_CHAT_ROW_LINE,
   DEN_LIST_HATCH_ACTION,
   DEN_LIST_LOADING_NAME,
-  DEN_LIST_NAME,
   DEN_LIST_SKIP,
   DEN_LIST_UNHATCHED_BESIDE_DESCRIPTION,
   DEN_LIST_UNHATCHED_DESCRIPTION,
@@ -50,6 +49,7 @@ import {
   DEN_OPEN_SETTINGS,
   DEN_REVIEW_ROW_LINE,
   DEN_SEARCH_NAME,
+  DEN_SECTION_LABEL,
   denDraftsWaiting,
   denReviewProposalName,
   SESSION_DELETE_DESCRIPTION,
@@ -199,7 +199,7 @@ export function DenListSurface(): ReactElement {
   return (
     <ListPage
       body="bounded"
-      label={DEN_LIST_NAME}
+      label={DEN_SECTION_LABEL}
       ref={surfaceRef}
       {...(phone
         ? {
@@ -217,7 +217,7 @@ export function DenListSurface(): ReactElement {
       search={<Input aria-label={DEN_SEARCH_NAME} onValueChange={setDenSearchQuery} placeholder={placeholder} value={search} />}
       skipTo={DEN_LIST_SKIP}
     >
-      <LibrarySurfaceShell errorLabel={DEN_LIST_NAME} loadingLabel={DEN_LIST_LOADING_NAME} resetKeys={[]}>
+      <LibrarySurfaceShell errorLabel={DEN_SECTION_LABEL} loadingLabel={DEN_LIST_LOADING_NAME} resetKeys={[]}>
         <DenListBody search={search} listRootRef={surfaceRef} />
       </LibrarySurfaceShell>
     </ListPage>

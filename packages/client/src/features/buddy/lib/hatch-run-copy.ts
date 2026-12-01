@@ -16,7 +16,6 @@ export const HATCH_IMAGE_NO_ROLE = "Drawing a familiar needs an Image generation
 export const HATCH_IMAGE_BLOCKED = "Your Image generation model is set but cannot run right now.";
 export const HATCH_IMAGE_NO_ROLE_NEXT = "Set one in Model roles, then come back.";
 export const HATCH_IMAGE_BLOCKED_NEXT = "Fix it in Model roles, then come back.";
-export const HATCH_OPEN_ROLES = "Open Model roles";
 export const HATCH_DRAFT_ACTION = "Write the four lines for me";
 /** Under the description field: the one input the button beside it works from, apart from the four lines it fills. */
 export const HATCH_BRIEF_DESCRIPTION = `A few words about it. “${HATCH_DRAFT_ACTION}” turns them into the four lines below. Skip it to write the four lines yourself.`;

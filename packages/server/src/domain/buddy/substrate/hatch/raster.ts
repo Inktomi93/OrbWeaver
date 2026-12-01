@@ -229,7 +229,7 @@ export function columnProfile(image: Rgba): Float64Array {
   const profile = new Float64Array(image.width);
   for (let y = 0; y < image.height; y += 1) {
     for (let x = 0; x < image.width; x += 1) {
-      profile[x] = (profile[x] ?? 0) + (image.data[(y * image.width + x) * CHANNELS + ALPHA] ?? 0);
+      profile[x] = (profile[x] ?? 0) + alphaAt(image, x, y);
     }
   }
   return profile;

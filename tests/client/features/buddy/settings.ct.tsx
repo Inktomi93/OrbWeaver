@@ -3,7 +3,7 @@
 // memory list (a waiting fact reads apart from a kept one; Keep keeps it, Forget deletes it), the memory switch, the familiar's
 // own switch and the off state it leaves, the context size and its clamp, the grants editor, the hatch form's grants, and the
 // deletes of a session and of the familiar, each behind a confirm that Cancel leaves undone.
-// @subject packages/client/src/features/buddy/lib/familiar-settings.tsx
+// @subject packages/client/src/features/buddy/lib/familiar-group.tsx
 
 import { spawn } from "node:child_process";
 import { connectionSummary, DIALOG_VERBS, deleteConfirmTitle, ROW_DELETE_NAME, rowActionsName } from "@orb/client/lib";

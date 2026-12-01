@@ -5,8 +5,9 @@
 import { PRIMARY_NAV_NAME } from "../../../packages/client/src/lib/rail-names.ts";
 import { nonEmpty } from "../iso/non-empty.ts";
 import { channelName } from "../node/appearance-channel-name.ts";
-import { expect, test } from "../node/ct-corpus.ts";
-import { createShellAmbientReads } from "../node/ct-shell-reads.ts";
+import { createCorpusHarness } from "../node/corpus.ts";
+import { test as corpusTest, expect } from "../node/ct-corpus.ts";
+import { createShellMountReads } from "../node/ct-shell-reads.ts";
 import { routeTrpc } from "../node/route-trpc.ts";
 import type { ShellAmbientStory } from "./ct-shell-reads-stories.tsx";
 import { setRootFontScale } from "./root-property.ts";
@@ -25,8 +26,16 @@ const NOTCH_INSET = 47;
 const HOME_INDICATOR_INSET = 34;
 const CLEAN_MEDIA = { media: "screen", reducedMotion: "no-preference", colorScheme: "no-preference", forcedColors: "none", contrast: "no-preference" } as const;
 
-test.beforeEach(async ({ corpus, corpusViewer, page }) => {
-  await routeTrpc(page, createShellAmbientReads(corpus, corpusViewer.userId));
+const test = corpusTest.extend<{ readonly shellReads: undefined }>({
+  shellReads: [
+    async ({ corpus, corpusViewer, page }, use) => {
+      await using root = await createCorpusHarness();
+      const caller = await root.internalCallerFor(corpusViewer.userId);
+      await routeTrpc(page, createShellMountReads(corpus, corpusViewer.userId, caller));
+      await use(undefined);
+    },
+    { auto: true },
+  ],
 });
 
 test.afterEach(async ({ page }) => {

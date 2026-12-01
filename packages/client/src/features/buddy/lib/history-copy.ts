@@ -9,7 +9,7 @@ export const HISTORY_OLDER_ERROR_LABEL = "older versions";
 export const HISTORY_DIFF_ERROR_LABEL = "what that version changed";
 export const HISTORY_LIST_NAME = "Versions of this session";
 export const HISTORY_LOAD_MORE = "Show older versions";
-export const HISTORY_NO_FILES = "No files changed";
+const HISTORY_NO_FILES = "No files changed";
 export const HISTORY_DIFF_EMPTY = "This version changed no files.";
 export const HISTORY_BINARY_LINE = "Not text, so it has no line-by-line view.";
 

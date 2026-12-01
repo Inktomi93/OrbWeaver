@@ -1,6 +1,7 @@
 // @subject packages/server/src/foundation/env/record/index.ts
 // The install posture and the machine's name are parse inputs: the record, not the machine running the test, decides
 // the install kind, the fix a bind refusal names and whether the machine's name joins the Host allowlist.
+import { BIND_HOST_KEY } from "@orb/contracts/identity";
 import { allowedHostsInput, bindPostureInput, installKind, resolveBindPosture } from "@orb/server/foundation/env/record";
 import { expect, test } from "@orb/testkit/node";
 import { createTestEnv } from "@orb/testkit/node/helpers";
@@ -19,7 +20,7 @@ test.for([
 
   const refusal = resolveBindPosture({ ...bindPostureInput(record), bindHost: PUBLIC_HOST }).refusal;
   expect(refusal).not.toBeNull();
-  expect(() => createTestEnv({ ["BIND_HOST"]: PUBLIC_HOST }, host)).toThrow(refusal ?? "");
+  expect(() => createTestEnv({ [BIND_HOST_KEY]: PUBLIC_HOST }, host)).toThrow(refusal ?? "");
 });
 
 test("the image's own declaration is a container install on a machine with no runtime marker", () => {

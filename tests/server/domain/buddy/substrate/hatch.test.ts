@@ -21,7 +21,7 @@ import { chooseKey, chromaMatte, clampAlpha, HatchSheetError, keyTintedPixels, m
 import { packHatchRun } from "#server/domain/buddy/substrate/hatch/pipeline.ts";
 import { cutPoses } from "#server/domain/buddy/substrate/hatch/poses.ts";
 import type { Rgba } from "#server/domain/buddy/substrate/hatch/raster.ts";
-import { cropRgba, flipRgba, maskBox, pasteRgba, resizeRgba, visibleMask } from "#server/domain/buddy/substrate/hatch/raster.ts";
+import { alphaAt, cropRgba, flipRgba, maskBox, pasteRgba, resizeRgba, visibleMask } from "#server/domain/buddy/substrate/hatch/raster.ts";
 import { CELL_PADDING, mirrorFrames, registerRow } from "#server/domain/buddy/substrate/hatch/register.ts";
 import type { Pose, Rect } from "../hatch-sprites.ts";
 import { BODY, canvas, drawPet, fillEllipse, fillRect, MAGENTA, MARKER, makeSheet, OUTLINE, rowPoses, SLOT } from "../hatch-sprites.ts";
@@ -63,10 +63,9 @@ test("the alpha clamp removes the haze and snaps near-opaque pixels, and keeps a
   fillRect(image, [10, 10, 29, 29], [120, 120, 120, 252]);
   fillRect(image, [9, 10, 9, 29], [20, 20, 20, 100]);
   expect(clampAlpha(image)).toBe(40 * 40 - 20 * 20 - 20);
-  const alphaAt = (x: number, y: number): number => image.data[(y * 40 + x) * 4 + 3] ?? -1;
-  expect(alphaAt(15, 15)).toBe(255);
-  expect(alphaAt(9, 15)).toBe(100);
-  expect(alphaAt(0, 0)).toBe(0);
+  expect(alphaAt(image, 15, 15)).toBe(255);
+  expect(alphaAt(image, 9, 15)).toBe(100);
+  expect(alphaAt(image, 0, 0)).toBe(0);
   expect(Array.from(image.data.subarray(0, 4))).toStrictEqual([0, 0, 0, 0]);
 });
 

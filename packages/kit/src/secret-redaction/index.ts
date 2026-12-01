@@ -105,10 +105,10 @@ const SECRET_SHAPES = new RegExp(
   [
     String.raw`(?<![A-Za-z0-9_-])(?<jwt>eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})`,
     // `sk-` also opens `sk-ant-` (Anthropic) and `sk-or-` (OpenRouter).
-    String.raw`(?<![A-Za-z0-9_-])(?<sk>sk-[A-Za-z0-9_-]{20,})`,
-    String.raw`(?<![A-Za-z0-9_-])(?<prefixed>(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])|gh[pos]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[a-z]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{30,}|glpat-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,})`,
+    "(?<![A-Za-z0-9_-])(?<sk>sk-[A-Za-z0-9_-]{20,})",
+    "(?<![A-Za-z0-9_-])(?<prefixed>(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])|gh[pos]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[a-z]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{30,}|glpat-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,})",
     String.raw`(?<![A-Za-z0-9])(?<bearer>Bearer\s+)${NOT_MARKER}[A-Za-z0-9._~+/=-]{8,}`,
-    String.raw`(?<![A-Za-z0-9])(?<long>[A-Za-z0-9]{${String(LONG_TOKEN_MIN)},})(?![A-Za-z0-9])`,
+    `(?<![A-Za-z0-9])(?<long>[A-Za-z0-9]{${String(LONG_TOKEN_MIN)},})(?![A-Za-z0-9])`,
   ].join("|"),
   "g",
 );

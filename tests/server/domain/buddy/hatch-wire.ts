@@ -34,7 +34,7 @@ export interface RowReply {
   readonly meanwhile?: () => Promise<unknown>;
 }
 
-export async function png(image: Rgba): Promise<Uint8Array> {
+async function png(image: Rgba): Promise<Uint8Array> {
   return new Uint8Array(
     await sharp(image.data, { raw: { width: image.width, height: image.height, channels: 4 } })
       .png()

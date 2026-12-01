@@ -3,7 +3,7 @@ import type { CharacterId, PersonaId, UserId } from "#ids";
 import type { ProcessMacroOptions } from "#macro";
 import { globalMacroRegistry, macroTextReadsRetrieval, processMacros } from "#macro";
 import type { MessageKind, ParticipantKind, ParticipantRole, RoomStanding } from "#message-author";
-import { participantOf, standingOf } from "#message-author";
+import { participantOf, standingIs } from "#message-author";
 import type { MessageRole } from "#message-role";
 
 // Pure regex-script executor, usable from both client and server. The server runs it inside its own node:vm
@@ -95,7 +95,7 @@ function selectorMatches(selector: RegexAuthorSelector, row: RegexRowStamps, roo
     case "participant":
       return participantOf(row) === selector.participant;
     case "standing":
-      return standingOf(row, room) === selector.standing;
+      return standingIs(row, room, selector.standing);
     case "kind":
       return row.kind === selector.kind;
     case "character":

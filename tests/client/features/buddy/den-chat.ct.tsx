@@ -32,8 +32,8 @@ import {
   DEN_CHAT_LOG_NAME,
   DEN_CHAT_PROMPT_NAME,
   DEN_CHAT_SEND_NAME,
-  DEN_LIST_NAME,
   DEN_PROMPT_NAME,
+  DEN_SECTION_LABEL,
   denCommandName,
   denDraftsWaiting,
   denOpenSettingName,
@@ -311,7 +311,7 @@ test("a draft waits in the chat and the list's chat row says so, and answering i
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
   const card = page.getByRole("group", { name: ENTER_SENDS, exact: true });
-  const chatRow = page.getByRole("region", { name: DEN_LIST_NAME, exact: true }).getByRole("button", { name: DEN_CHAT_LOG_NAME, exact: true });
+  const chatRow = page.getByRole("region", { name: DEN_SECTION_LABEL, exact: true }).getByRole("button", { name: DEN_CHAT_LOG_NAME, exact: true });
 
   // The list's chat row says a draft waits; the chat holds its card.
   await expect(chatRow).toContainText(denDraftsWaiting(1));

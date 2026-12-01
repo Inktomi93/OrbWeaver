@@ -8,6 +8,7 @@ import type { AppShellContentFocusStory } from "./_content-focus-stories.tsx";
 const STORY = "tests/client/features/app-shell/surfaces/_content-focus-stories/AppShellContentFocusStory";
 const SERVED = [
   "sessions.me",
+  "buddy.status",
   "chat.listChats",
   "character.list",
   "rosterPreset.list",

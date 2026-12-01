@@ -1,6 +1,6 @@
 // @subject packages/server/src/entry/http/app.ts
 import process from "node:process";
-import { AUTH_FALLBACK_KEY, AUTH_FALLBACK_TRUSTED_PEERS_KEY, AUTH_MODE_KEY, OWNER_HANDLES_KEY } from "@orb/contracts/identity";
+import { AUTH_FALLBACK_KEY, AUTH_FALLBACK_TRUSTED_PEERS_KEY, AUTH_MODE_KEY, BIND_HOST_KEY, OWNER_HANDLES_KEY } from "@orb/contracts/identity";
 import { DEBUG_TOKEN_ENV } from "@orb/server/foundation/env/record";
 import { expect, test } from "@orb/testkit/node";
 import { budget } from "@orb/tooling/floor/host/load-budget";
@@ -50,7 +50,7 @@ test.for([
       [AUTH_MODE_KEY]: "single-user",
       [AUTH_FALLBACK_KEY]: "owner",
       [AUTH_FALLBACK_TRUSTED_PEERS_KEY]: "",
-      ["BIND_HOST"]: "127.0.0.1",
+      [BIND_HOST_KEY]: "127.0.0.1",
       ["ORB_CONTAINER"]: "false",
       [OWNER_HANDLES_KEY]: "production-debug-owner",
       [DEBUG_TOKEN_ENV]: configuredToken ? DEBUG_TOKEN : undefined,

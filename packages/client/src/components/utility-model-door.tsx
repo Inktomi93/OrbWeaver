@@ -4,13 +4,13 @@
 import { Button } from "@orb/ui/button";
 import { ExternalLink, Icon } from "@orb/ui/icons";
 import type { ReactElement } from "react";
-import { MODEL_ROLES_PATH, RERANK_ROLE_DOOR, UTILITY_ROLE_DOOR } from "#lib";
+import { MODEL_ROLES_OPEN_NAME, RERANK_ROLE_DOOR, UTILITY_ROLE_DOOR } from "#lib";
 import { openConfigTo } from "#state";
 
 function RoleModelDoor({ door }: { readonly door: typeof UTILITY_ROLE_DOOR | typeof RERANK_ROLE_DOOR }): ReactElement {
   return (
     <Button variant="ghost" onClick={(): void => openConfigTo(door.group, door.sub, door.setting)} size="sm" type="button">
-      {`Open ${MODEL_ROLES_PATH.leaf}`}
+      {MODEL_ROLES_OPEN_NAME}
       <Icon icon={ExternalLink} size="xs" />
     </Button>
   );

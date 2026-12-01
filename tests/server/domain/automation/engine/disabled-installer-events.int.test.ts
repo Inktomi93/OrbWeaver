@@ -55,7 +55,7 @@ h.events.on("messageCommitted", async (fact) => {
 // The delivery's own standing read: the fan-out reads the member's visibility row, which selects more columns.
 const DELIVERY_STANDING_READ = /^select "role" from "chat_participants"/u;
 // The installer's account read the delivery's standing check makes right after its role read.
-const DELIVERY_ENABLED_READ = /^select "id", "handle", "external_id", "email", "role", "enabled" from "users"/u;
+const DELIVERY_ENABLED_READ = /^select "id", "handle", "external_id", "external_issuer", "email", "role", "enabled", "kind" from "users"/u;
 // The guest's own storage read, which a running guest makes after its delivery passed every standing check.
 const GUEST_STORAGE_READ = /from "plugin_kv"/u;
 

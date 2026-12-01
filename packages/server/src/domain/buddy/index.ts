@@ -12,7 +12,7 @@ export type {
   BuddyViewRefusal,
 } from "./contract/fork.ts";
 export { BUDDY_DIFF_BASES, BUDDY_FILE_CHANGES, BUDDY_FORK_SOURCE_KINDS, BUDDY_MERGE_FROM } from "./contract/fork.ts";
-export type { BuddyHistoryEntry, BuddyHistoryPage, BuddySnapshotFileDiff } from "./contract/history.ts";
+export type { BuddyHistoryPage, BuddySnapshotFileDiff } from "./contract/history.ts";
 export type { BuddyContextView, BuddyTranscriptEntry } from "./contract/loop.ts";
 export { BUDDY_HOST_COMMANDS } from "./contract/loop.ts";
 export type { BuddyBudgetView, BuddySessionFile } from "./contract/pane.ts";

@@ -101,7 +101,7 @@ export function makeDenSection(approval: DenApprovalSlot): SectionDefinition {
       </DenListAnchor>
     ),
     useListHeader: useDenListHeader,
-    listSearchPlaceholder: "Search sessions…",
+    listSearchPlaceholder: "Search familiar sessions…",
     selection: denSectionSelection,
     useSelectionTitle: useDenSelectionTitle,
     content: (): ReactElement => <DenContentSurface approval={approval} />,

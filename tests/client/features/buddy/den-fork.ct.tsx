@@ -9,7 +9,7 @@
 // @subject packages/client/src/features/buddy/components/den-hatch-run.tsx
 
 import { spawn } from "node:child_process";
-import { MODEL_ROLES_DOOR } from "@orb/client/lib";
+import { MODEL_ROLES_DOOR, MODEL_ROLES_OPEN_NAME } from "@orb/client/lib";
 import { BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_GRID, BUDDY_PET_DEFAULT, BUDDY_PET_PACKS } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import { modelIdSchema } from "@orb/contracts/inference";
@@ -49,7 +49,6 @@ import {
   FORK_SUBMIT,
   MERGE_BINARY_LINE,
   MERGE_CHOICE_WORDS,
-  MERGE_CLOSE,
   MERGE_CONFLICTS_TITLE,
   MERGE_CURRENT_TITLE,
   MERGE_HANDED_HEADING,
@@ -57,7 +56,8 @@ import {
   MERGE_SUBMIT,
   mergeFileGroupName,
 } from "#client/features/buddy/lib/fork-copy.ts";
-import { HATCH_BRIEF_FIELD, HATCH_CANONICAL_DRAW, HATCH_IMAGE_NO_ROLE, HATCH_OPEN_ROLES } from "#client/features/buddy/lib/hatch-run-copy.ts";
+import { HATCH_BRIEF_FIELD, HATCH_CANONICAL_DRAW, HATCH_IMAGE_NO_ROLE } from "#client/features/buddy/lib/hatch-run-copy.ts";
+import { DIALOG_VERBS } from "#client/lib/dialog-verbs.ts";
 import { LOCK } from "../../../server/domain/buddy/hatch-wire.ts";
 import type { CorpusPlayback } from "./_buddy-world.ts";
 import { DEN_PROCEDURES, denViewport, serveDenDoors, sessionRow } from "./_buddy-world.ts";
@@ -261,7 +261,7 @@ test("Merge upstream says a current session is current, and shows the result of 
   await page.getByRole("button", { name: DEN_MERGE_ACTION, exact: true }).click();
   const current = page.getByRole("dialog", { name: MERGE_CURRENT_TITLE, exact: true });
   await expect(current.getByText(denMergeCurrent(PLUGIN_NAME, "1.0.0"), { exact: true })).toBeVisible();
-  await current.getByRole("button", { name: MERGE_CLOSE, exact: true }).click();
+  await current.getByRole("button", { name: DIALOG_VERBS.done, exact: true }).click();
   await expect(current).toHaveCount(0);
 
   // Upstream moves on a file the fork never touched, so the merge needs no choice.
@@ -426,7 +426,7 @@ test("with no Image generation model the hatch run says why before its fields, h
   const field = dialog.getByRole("textbox", { name: HATCH_BRIEF_FIELD, exact: true });
   const [reasonBox, fieldBox] = await Promise.all([dialog.getByText(HATCH_IMAGE_NO_ROLE, { exact: true }).boundingBox(), field.boundingBox()]);
   expect(reasonBox?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(fieldBox?.y ?? Number.NEGATIVE_INFINITY);
-  await dialog.getByRole("button", { name: HATCH_OPEN_ROLES, exact: true }).click();
+  await dialog.getByRole("button", { name: MODEL_ROLES_OPEN_NAME, exact: true }).click();
   await expect(page.locator('[data-slot="config-target-readout"]')).toHaveAttribute(
     "data-config-target",
     [MODEL_ROLES_DOOR.group, MODEL_ROLES_DOOR.sub, ""].join("/"),
@@ -446,7 +446,7 @@ test("with no Image generation model and no run begun, the hatch run is only the
 
   const dialog = await openDrawTab(page);
   await expect(dialog.getByText(HATCH_IMAGE_NO_ROLE, { exact: true })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: HATCH_OPEN_ROLES, exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: MODEL_ROLES_OPEN_NAME, exact: true })).toBeVisible();
   // Nothing in the form can be used, so none of it is drawn.
   await expect(dialog.getByRole("textbox", { name: HATCH_BRIEF_FIELD, exact: true })).toHaveCount(0);
 });

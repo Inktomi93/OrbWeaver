@@ -183,6 +183,9 @@ const CONNECTIONS_TRAIL = "Settings → Connections";
  *  leaf a door can land on (`openConfigTo("connections", "model-roles")`). */
 export const MODEL_ROLES_PATH = { trail: CONNECTIONS_TRAIL, leaf: "Model roles" } as const;
 
+/** The name of a door that opens Model roles. */
+export const MODEL_ROLES_OPEN_NAME = `Open ${MODEL_ROLES_PATH.leaf}`;
+
 /** {@link MODEL_ROLES_PATH} as one run of prose. */
 export const MODEL_ROLES_PATH_TEXT = `${MODEL_ROLES_PATH.trail} → ${MODEL_ROLES_PATH.leaf}`;
 

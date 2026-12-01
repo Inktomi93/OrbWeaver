@@ -23,7 +23,7 @@ import {
   WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
-import { DEN_CHAT_LOG_NAME, DEN_FEED_ACTION, DEN_FOOD_LABEL, DEN_LIST_NAME } from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_CHAT_LOG_NAME, DEN_FEED_ACTION, DEN_FOOD_LABEL, DEN_SECTION_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
 
 export type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 export type Harness = Awaited<ReturnType<typeof createServerHarness>>;
@@ -232,12 +232,12 @@ export async function showFamiliarPane(page: Page): Promise<void> {
 
 /** A session's row in the Den's list; the session on show is the row that is `aria-current`. */
 export function sessionRow(page: Page, name: string): Locator {
-  return page.getByRole("region", { name: DEN_LIST_NAME, exact: true }).getByRole("button", { name, exact: true });
+  return page.getByRole("region", { name: DEN_SECTION_LABEL, exact: true }).getByRole("button", { name, exact: true });
 }
 
 /** Open the chat with the familiar through its row in the Den's list, as a user does. */
 export async function openChatRow(page: Page): Promise<void> {
-  await page.getByRole("region", { name: DEN_LIST_NAME, exact: true }).getByRole("button", { name: DEN_CHAT_LOG_NAME, exact: true }).click();
+  await page.getByRole("region", { name: DEN_SECTION_LABEL, exact: true }).getByRole("button", { name: DEN_CHAT_LOG_NAME, exact: true }).click();
 }
 
 /** A food the default pet does not favour: its treat is the plain `fed`. */

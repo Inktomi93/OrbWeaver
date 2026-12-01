@@ -9,7 +9,7 @@ import { auditSurface, formatDensityFindings, formatTypeRampFindings } from "@or
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
-import { routeSurfaceReads } from "./_surface-harness.ts";
+import { hatchFamiliarFor, routeSurfaceReads } from "./_surface-harness.ts";
 import { groupScenario, modalScenario, sectionScenario } from "./_surface-scenarios.ts";
 import type { ConfigGroupStory, ModalShellStory, SectionShellStory } from "./_surface-stories.tsx";
 
@@ -23,6 +23,8 @@ const DEFAULTS = appearanceSettingsSchema.parse({});
 const APPEARANCE = { fontScale: FONT_SCALE, readingBodyScale: DEFAULTS.readingBodyScale };
 
 let root: Awaited<ReturnType<typeof createCorpusHarness>>;
+// The shared root, read at call time, so a loop body never captures the binding the hooks assign.
+const familiarFor = (group: Parameters<typeof hatchFamiliarFor>[1]): ReturnType<typeof hatchFamiliarFor> => hatchFamiliarFor(root, group);
 test.beforeAll(async () => {
   root = await createCorpusHarness();
 });
@@ -63,6 +65,7 @@ for (const modal of MODAL_SLOT_IDS) {
 
 for (const group of CONFIG_GROUP_IDS) {
   test(`settings group ${group} paints every text run on the scaled ramp`, async ({ mount, page }) => {
+    await using _familiar = await familiarFor(group);
     await mount<typeof ConfigGroupStory>(`${STORIES}/ConfigGroupStory`, { group, appearance: APPEARANCE });
     const report = await auditSurface({ ...groupScenario(page, group), checks: ["density", "typeRamp"] });
     expect(formatDensityFindings(report.density)).toBe("");

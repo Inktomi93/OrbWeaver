@@ -1,5 +1,5 @@
 // The only way a run gets its population. Exact files, never a pattern: a whole-tree mutation run cannot be spelled.
-// A file may carry a line range (`file.ts:12-20`, or `file.ts:12` for one line), so a rerun covers only the lines whose
+// A file may carry a line range (`<path>:12-20`, or `<path>:12` for one line), so a rerun covers only the lines whose
 // survivors it checks. Tests default to the mirror directory, because a kit file reaches most of the suite through the
 // server graph; `--with` adds suites to the mirror and `--tests` replaces it.
 import { existsSync, statSync } from "node:fs";
@@ -16,7 +16,7 @@ const TESTS_FLAG = "--tests";
 const WITH_FLAG = "--with";
 const TEST_FLAGS: readonly string[] = [TESTS_FLAG, WITH_FLAG];
 const SANDBOX_RUNTIME = "vitest";
-/** `file.ts:12` or `file.ts:12-20`: the lines of the file a run mutates. Stryker's own range is `from-to`, so one line doubles. */
+/** `<path>:12` or `<path>:12-20`: the lines of the file a run mutates. Stryker's own range is `from-to`, so one line doubles. */
 const LINE_RANGE = /^(?<path>.+?):(?<from>\d+)(?:-(?<to>\d+))?$/u;
 
 const USAGE = [

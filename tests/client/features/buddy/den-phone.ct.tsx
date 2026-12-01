@@ -22,7 +22,6 @@ import {
   DEN_FAMILIAR_TAB,
   DEN_HATCH_ACTION,
   DEN_LIST_HATCH_ACTION,
-  DEN_LIST_NAME,
   DEN_LIST_UNHATCHED_TITLE,
   DEN_MEMORIES_TAB,
   DEN_NEW_SESSION_ACTION,
@@ -107,7 +106,7 @@ async function nestedFrames(page: Page): Promise<readonly string[]> {
 async function openDenOnPhone(page: Page): Promise<void> {
   await page.getByRole("button", { name: YOU_TAB_LABEL, exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: DEN_SECTION_LABEL, exact: true }).click();
-  await expect(page.getByRole("region", { name: DEN_LIST_NAME, exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: DEN_SECTION_LABEL, exact: true })).toBeVisible();
 }
 
 // The familiar's pane is the phone's detail sheet, opened from the top bar.

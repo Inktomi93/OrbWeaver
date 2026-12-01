@@ -740,8 +740,10 @@ const MODULE_LOADER_SYNTAX = [
 ];
 
 // What a role means is encoded once, in the identity contracts (Spine-Identity-and-Auth.md invariant 6); every other
-// package source asks them through `orb/no-role-comparison`.
-const ROLE_MEANING_HOME = homes("packages/contracts/src/identity/index.ts");
+// package source asks them through `orb/no-role-comparison`. The kit's message-author door is `ParticipantRole`'s own
+// home (`ROLE_HOMES` in `tooling/src/eslint/role-comparison.ts`) and holds its one standing predicate, as kit cannot
+// import the contracts.
+const ROLE_MEANING_HOME = homes("packages/contracts/src/identity/index.ts", "packages/kit/src/message-author/index.ts");
 // The account role chip: its label, its tone and whether it shows beside the handle. That is a view field, the data
 // projection class of D121 clause (A)(2), and a client display read is never an authorization (D121 clause A).
 const ROLE_DISPLAY_HOME = homes("packages/client/src/components/user-role-status.ts");

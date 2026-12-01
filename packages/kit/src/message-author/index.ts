@@ -68,3 +68,8 @@ export function roomStandingOf(seats: readonly StandingSeat[]): RoomStanding {
 export function standingOf(row: Pick<RowAttribution, "authorUserId">, room: RoomStanding): ParticipantRole | null {
   return row.authorUserId === null ? null : (room.seatedRoles[row.authorUserId] ?? null);
 }
+
+/** Whether a row's author holds `standing` in the room as it is now. A row no seated human wrote holds none. */
+export function standingIs(row: Pick<RowAttribution, "authorUserId">, room: RoomStanding, standing: ParticipantRole): boolean {
+  return standingOf(row, room) === standing;
+}

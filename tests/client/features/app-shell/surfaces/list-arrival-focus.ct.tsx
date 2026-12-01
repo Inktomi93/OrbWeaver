@@ -47,7 +47,7 @@ const ARRIVALS = {
   databank: { label: SECTION_LABELS.databank, lands: "band" },
   presets: { label: SECTION_LABELS.presets, lands: "band" },
   refinery: { label: SECTION_LABELS.refinery, lands: "content" },
-  den: { label: SECTION_LABELS.den, lands: "content" },
+  den: { label: SECTION_LABELS.den, lands: "list" },
 } as const satisfies Record<SectionId, Arrival>;
 
 // The sections whose LIST band carries New, a search field and rows.

@@ -31,7 +31,7 @@ import type { ReactElement } from "react";
 import { useId, useState } from "react";
 import { QueryBoundary, useImageModel } from "#components";
 import { QueryErrorState, SkeletonRows, useInvalidation, useSuspenseQuery, useTRPC } from "#data";
-import { MODEL_ROLES_DOOR, rethrowUnlessTrpcFailure } from "#lib";
+import { MODEL_ROLES_DOOR, MODEL_ROLES_OPEN_NAME, rethrowUnlessTrpcFailure } from "#lib";
 import { openConfigTo } from "#state";
 import {
   useApproveHatchCanonical,
@@ -61,7 +61,6 @@ import {
   HATCH_LOCK_DESCRIPTION,
   HATCH_LOCK_FIELDS,
   HATCH_LOCK_HEADING,
-  HATCH_OPEN_ROLES,
   HATCH_PACK_ACTION,
   HATCH_PACK_REFUSED,
   HATCH_PACKED,
@@ -392,7 +391,7 @@ function ImageGate({ wait }: { readonly wait: NonNullable<ImageWait> }): ReactEl
       </Text>
       <Text voice="quiet">{wait.next}</Text>
       <Button type="button" variant="outline" size="sm" onClick={(): void => openConfigTo(MODEL_ROLES_DOOR.group, MODEL_ROLES_DOOR.sub)}>
-        {HATCH_OPEN_ROLES}
+        {MODEL_ROLES_OPEN_NAME}
       </Button>
     </Stack>
   );

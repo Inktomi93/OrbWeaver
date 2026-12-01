@@ -24,7 +24,7 @@ export async function seedRpgGame(
   root: ServerProducerRoot,
   params: Parameters<RpgService["createGame"]>[0],
 ): Promise<Awaited<ReturnType<RpgService["createGame"]>>> {
-  return await root.services.rpg.createGame(params);
+  await root.services.rpg.createGame(params);
 }
 
 /** Run the checkpoint write; the id it returns names the checkpoint. */
