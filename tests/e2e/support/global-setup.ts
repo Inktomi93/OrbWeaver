@@ -25,6 +25,7 @@
 import { execFileSync } from "node:child_process";
 import process from "node:process";
 import { authMeSchema, viewerViewSchema } from "@orb/contracts/identity";
+import { BUDDY_HATCH_PROMPT_NEVER } from "@orb/contracts/settings";
 import type { CharacterId } from "@orb/kit/ids";
 import { loginLocal } from "./actors.ts";
 import { startFixtureProvider } from "./fixture-provider.ts";
@@ -154,6 +155,9 @@ async function seedMode(mode: ModeProject, fixtureBaseUrl?: string): Promise<voi
   const characterId = await ensureCharacter(mode.baseUrl);
   await ensureChat(mode.baseUrl, characterId);
   await pinChatConnection(mode.baseUrl, fixtureBaseUrl);
+  // An unhatched owner is met by the hatch prompt, a modal over the shell that hides the rail from every spec that does not
+  // hatch. The specs that do set their own count (`support/buddy.ts`), as the corpus accounts are answered in `corpus-actors.ts`.
+  await createTrpcClient(mode.baseUrl).settings.updateUserSettingsSection.mutate({ section: "buddy", patch: { hatchPrompt: BUDDY_HATCH_PROMPT_NEVER } });
   if (mode.seedMultiUser) {
     seedMultiUser(mode);
   }
