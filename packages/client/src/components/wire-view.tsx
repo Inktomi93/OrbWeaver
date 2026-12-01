@@ -35,7 +35,7 @@ export interface WireMessage {
 }
 
 /** The transcript rows and the one heading they render under; `null` when the source recorded none. */
-export interface WireMessages {
+interface WireMessages {
   readonly heading: string;
   /** Names the rows' copy control and region, so two logs on one surface name their own. */
   readonly what: string;
@@ -50,7 +50,7 @@ export interface WireTool {
 }
 
 /** The request's remaining knobs, or the honest note a snapshot without them shows. */
-export interface WireParams {
+interface WireParams {
   readonly values: Readonly<Record<string, unknown>>;
   /** The line shown when `values` is empty — the source's own words for why it recorded none. */
   readonly empty: string;

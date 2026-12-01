@@ -23,7 +23,7 @@ import { EFFECTIVE_KNOBS, effectiveKnobReadingSchema } from "../preset/index.ts"
 /** How many records one build read returns unless the caller asks for another count. */
 export const BUDDY_TRACE_READ_DEFAULT = 500;
 /** The most one read returns; the ring holds more than one build's worth. */
-export const BUDDY_TRACE_READ_MAX = 1000;
+const BUDDY_TRACE_READ_MAX = 1000;
 
 const chars = z.int().nonnegative();
 
@@ -93,7 +93,7 @@ const buddyRefusalRecordSchema = z.strictObject({
   detail: z.string(),
 });
 
-export const buddyTraceRecordSchema = z.discriminatedUnion("kind", [buddyStepRecordSchema, buddyCommandRecordSchema, buddyRefusalRecordSchema]);
+const buddyTraceRecordSchema = z.discriminatedUnion("kind", [buddyStepRecordSchema, buddyCommandRecordSchema, buddyRefusalRecordSchema]);
 export type BuddyTraceRecord = z.infer<typeof buddyTraceRecordSchema>;
 export type BuddyStepRecord = z.infer<typeof buddyStepRecordSchema>;
 export type BuddyCommandRecord = z.infer<typeof buddyCommandRecordSchema>;
@@ -101,7 +101,7 @@ export type BuddyRefusalRecord = z.infer<typeof buddyRefusalRecordSchema>;
 
 /** The reply half of one step, projected from the wire-capture outcome row. `null` on a step whose outcome the ring
  *  no longer holds (a restart, a capped ring), which is an absence and not a turn that produced nothing. */
-export const buddyStepOutcomeSchema = z.strictObject({
+const buddyStepOutcomeSchema = z.strictObject({
   at: z.int(),
   model: modelIdSchema.nullable(),
   /** Engine lifecycle: a returned but refused generation is still `completed`. */
@@ -121,13 +121,13 @@ export const buddyStepOutcomeSchema = z.strictObject({
 export type BuddyStepOutcome = z.infer<typeof buddyStepOutcomeSchema>;
 
 /** A step's provider request: the capture body as the model received it, or the honest absence capture-off leaves. */
-export const buddyStepRequestSchema = z.discriminatedUnion("kind", [
+const buddyStepRequestSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("captured"), capture: wireCaptureSchema }),
   z.strictObject({ kind: z.literal("not-captured") }),
 ]);
 /** One step as the read joins it: the loop's record, its commands and refusals, its request and its reply. Any arm
  *  may be absent — a step known only from a capture has no record, and the reverse holds with capture off. */
-export const buddyStepTraceSchema = z.strictObject({
+const buddyStepTraceSchema = z.strictObject({
   step: buddyStepRefSchema,
   record: buddyStepRecordSchema.nullable(),
   commands: z.array(buddyCommandRecordSchema).readonly(),
