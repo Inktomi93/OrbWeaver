@@ -1314,6 +1314,12 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/features/buddy/lib/den-model.ts":
       "denPose, denBondProgress and denStatScale: the pet's pose and the bond and stat meters the habitat reads",
   },
+  "tests/client/features/buddy/lib/den-transcript.dom.test.ts": {
+    "packages/client/src/features/buddy/lib/den-transcript.ts":
+      "denTranscript and denActivityLabel: the feature-private transcript model the console draws, which no door forwards",
+    "packages/client/src/features/buddy/lib/den-model.ts":
+      "BuddyTranscriptEntry and DenEnding: the stored-session entry shape and the build's ending the transcript model folds",
+  },
   "tests/client/features/buddy/lib/den-rooms.dom.test.ts": {
     "packages/client/src/features/buddy/lib/den-rooms.ts": "denRoomSlots, DEN_FIXED_SLOTS and denRoomFor: each room's slot plan and the room the Den picks",
   },

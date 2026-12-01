@@ -1,7 +1,7 @@
 // @subject packages/inference/src/backends/agent-sdk/wire-read.ts
 // @subject packages/inference/src/backends/agent-sdk/runner.ts
 // @subject packages/inference/src/backends/agent-sdk/catalog.ts
-import type { ChatDeltaEvent } from "@orb/contracts/chat";
+import type { ModelDelta } from "@orb/contracts/inference";
 import { ANTHROPIC_API_KEY_ENV } from "@orb/contracts/preset";
 import { FIRST_PARTY_API_PROVIDER } from "@orb/contracts/providers";
 import type { ToolCallInput } from "@orb/inference";
@@ -148,7 +148,7 @@ test("native SDK metadata projects actual events and deltas without changing pai
   const caller = await root.internalCallerFor(root.ownerId);
   const room = (await caller.chat.startChat({ characterIds: [], opening: "none" })).chat;
   const events: string[] = [];
-  const deltas: ChatDeltaEvent[] = [];
+  const deltas: ModelDelta[] = [];
   const result = await root.app.runtime.executor.runChatTurn(
     toChatRequest({
       signal: new AbortController().signal,
@@ -167,7 +167,8 @@ test("native SDK metadata projects actual events and deltas without changing pai
   expect(result.events).toContainEqual(expect.objectContaining({ kind: "compaction", trigger: "auto", preTokens: 3, postTokens: 2 }));
   expect(result.events).toContainEqual(expect.objectContaining({ kind: "refusal", retried: true, fallbackModel: `${MODEL}-fallback` }));
   expect(result.rateLimit).toMatchObject({ status: "allowed", utilization: 0.1, isUsingOverage: false });
-  expect(deltas).toEqual([{ chatId: room.id, kind: "text", text: "native delta" }]);
+  // The turn's callback sees the bare delta; the engine stamps the room key once, on the bus event it emits.
+  expect(deltas).toEqual([{ kind: "text", text: "native delta" }]);
 });
 
 test.each([
@@ -186,7 +187,7 @@ test.each([
   const caller = await root.internalCallerFor(root.ownerId);
   const room = (await caller.chat.startChat({ characterIds: [], opening: "none" })).chat;
   const events: string[] = [];
-  const deltas: ChatDeltaEvent[] = [];
+  const deltas: ModelDelta[] = [];
   const observed: (number | null)[] = [];
   await expect(
     root.app.runtime.executor.runChatTurn(

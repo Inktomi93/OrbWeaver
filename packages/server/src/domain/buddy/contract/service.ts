@@ -31,6 +31,7 @@ import type {
   ConnectionDraftCheck,
   JudgeBuddyModelOp,
   ListOwnConnectionIdsOp,
+  ModelDelta,
   ReleaseBuddyRoleOp,
 } from "@orb/contracts/inference";
 import type { EmitNotification } from "@orb/contracts/notifications";
@@ -51,7 +52,7 @@ import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
 import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
-import type { AssetId, BuddyBranchId, BuddySnapshotId, IdSource, PluginId, UserConnectionId, UserId } from "@orb/kit/ids";
+import type { AssetId, BuddyBranchId, BuddySnapshotId, IdSource, PluginId, UserConnectionId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import type { Clock, IanaTimeZone, ScheduleOp } from "@orb/kit/time";
 import type { WorkbenchMounts, WorkbenchRunResult } from "@orb/workbench";
@@ -156,6 +157,9 @@ export interface BuddyContext {
   readonly releaseBuddyRole: ReleaseBuddyRoleOp;
   /** The workloads domain's purge of one owner's rows of one kind: a deleted buddy's builds go with it (D362). */
   readonly purgeOwnerWorkloads: PurgeOwnerWorkloadsOp;
+  /** One live model increment for a running build's workload row: a `stream` frame on the workloads bus, never
+   *  recorded in its replay ring, so the Den paints a step while the model is still generating. */
+  readonly emitWorkloadStream: (workloadId: WorkloadId, delta: ModelDelta) => void;
   /** The binding write's judge of the hatch form's model, asked before the hatch provisions anything. */
   readonly judgeBuddyModel: JudgeBuddyModelOp;
   /** The caller's own connections, for the hatch picker to judge one by one. */

@@ -12,10 +12,13 @@ import type { BuddyBuildResult } from "@orb/contracts/workloads";
 import { buddyBuildWorkloadParams } from "@orb/contracts/workloads";
 import type { WorkloadContribution } from "#domain/workloads";
 import type { BuddyBuildRunParams } from "./contract/params.ts";
+import type { BuddyContext } from "./contract/service.ts";
 
 interface BuddyWorkloadDeps {
   readonly runBuild: (run: BuddyBuildRunParams) => Promise<BuddyBuildResult>;
   readonly admitBuild: (ownerUserId: BuddyBuildRunParams["ownerUserId"] | null) => Promise<string | null>;
+  /** The workload bus's live arm, the run's own row named by its id. */
+  readonly emitStream: BuddyContext["emitWorkloadStream"];
 }
 
 export function createBuddyWorkloadContribution(deps: BuddyWorkloadDeps): WorkloadContribution<"buddy-build"> {
@@ -28,6 +31,15 @@ export function createBuddyWorkloadContribution(deps: BuddyWorkloadDeps): Worklo
     ownerPrivate: true,
     admit: async ({ ownerId }) => await deps.admitBuild(ownerId),
     // The kind runs singular only, so the acting user is the row's owner.
-    run: async (ctx, params, report, signal) => await deps.runBuild({ workloadId: ctx.workloadId, ownerUserId: ctx.userId, params, report, signal }),
+    run: async (ctx, params, report, signal) =>
+      await deps.runBuild({
+        workloadId: ctx.workloadId,
+        ownerUserId: ctx.userId,
+        params,
+        report,
+        signal,
+        // The live arm is the run's own row, so the loop only ever names a delta.
+        emitStream: (delta) => deps.emitStream(ctx.workloadId, delta),
+      }),
   };
 }

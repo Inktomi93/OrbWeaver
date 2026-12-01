@@ -1,0 +1,231 @@
+// The Den console's transcript (4439): the user's line and the familiar's reply are messages, and EVERY run of reasoning
+// and tool calls between two messages is ONE activity row. Its collapsed line counts only finished work, in one fixed
+// order; while nothing has finished it names the first running item; expanding it shows each thought, each call with its
+// status, its exact arguments and the full stored answer, never the JSON the answer arrived in.
+
+import { mintToolCallId } from "@orb/contracts/chat";
+import { nonEmpty } from "@orb/testkit/iso";
+import { expect, test } from "@orb/testkit/node";
+import { DEN_COMPACTED_LINE, DEN_STDERR_SOURCE, DEN_STDOUT_SOURCE } from "#client/features/buddy/lib/buddy-copy.ts";
+import type { BuddyTranscriptEntry, DenEnding } from "#client/features/buddy/lib/den-model.ts";
+import type { DenActivityItem, DenActivityRow, DenTranscriptRow } from "#client/features/buddy/lib/den-transcript.ts";
+import { denActivityLabel, denTranscript } from "#client/features/buddy/lib/den-transcript.ts";
+
+const ENDED: DenEnding = { state: "finished", failedCheck: null, limitEstimate: null, error: null };
+
+function assistant(seq: number, text: string, reasoning = "", calls: readonly { name: string; args: Record<string, unknown> }[] = []): BuddyTranscriptEntry {
+  return {
+    kind: "assistant",
+    seq,
+    text,
+    reasoning,
+    calls: calls.map((call) => ({ toolCallId: mintToolCallId(`call-${String(seq)}-${call.name}`), name: call.name, arguments: JSON.stringify(call.args) })),
+    usage: { tokensIn: null, tokensOut: null, costUsd: null },
+    restatement: false,
+  };
+}
+
+function tool(
+  seq: number,
+  toolCallId: string,
+  call: { name: string; args: Record<string, unknown>; result: string; isError?: boolean; checks?: readonly { exitCode: number; output: string }[] },
+): BuddyTranscriptEntry {
+  return {
+    kind: "tool",
+    seq,
+    toolCallId: mintToolCallId(toolCallId),
+    name: call.name,
+    arguments: JSON.stringify(call.args),
+    result: call.result,
+    isError: call.isError ?? false,
+    seen: [],
+    asked: [],
+    ran: [],
+    checks: call.checks ?? [],
+  };
+}
+
+function rowsOf(entries: readonly BuddyTranscriptEntry[]): readonly DenTranscriptRow[] {
+  return denTranscript(entries, ENDED);
+}
+
+function activity(row: DenTranscriptRow | undefined): DenActivityRow {
+  if (row?.kind !== "activity") {
+    throw new Error(`expected an activity row, found ${row?.kind ?? "no row"}`);
+  }
+  return row;
+}
+
+type CallItem = Extract<DenActivityItem, { readonly kind: "call" }>;
+
+function callOf(item: DenActivityItem | undefined): CallItem {
+  if (item?.kind !== "call") {
+    throw new Error(`expected a call item, found ${item?.kind ?? "no item"}`);
+  }
+  return item;
+}
+
+test("one run of thoughts and calls between two messages is one activity row, and the reply is its own message", () => {
+  const step = assistant(1, "Wrote both parts.", "First the header, then the body.", [
+    { name: "write", args: { path: "src/a.js", content: "// a\n" } },
+    { name: "bash", args: { script: "check" } },
+  ]);
+  const write = tool(2, "call-1-write", {
+    name: "write",
+    args: { path: "src/a.js", content: "// a\n" },
+    result: JSON.stringify({ path: "/work/src/a.js", characters: 5 }),
+  });
+  const bash = tool(3, "call-1-bash", { name: "bash", args: { script: "check" }, result: JSON.stringify({ exitCode: 0, stdout: "ok", stderr: "" }) });
+  const rows = rowsOf([{ kind: "user", seq: 0, text: "Build it" }, step, write, bash, assistant(4, "Done.")]);
+
+  expect(rows.map((row) => row.kind)).toEqual(["message", "activity", "message", "activity", "message"]);
+  // The step's thinking is a finished thought INSIDE the first run, never a top-level line of its own.
+  expect(activity(rows[1]).items).toMatchObject([{ kind: "thought", text: "First the header, then the body.", running: false }]);
+  expect(activity(rows[1]).label).toBe("1 thought");
+  // Both calls of the step are finished inside ONE row, and that row counts them.
+  const calls = activity(rows[3]);
+  expect(calls.items.filter((entry) => entry.kind === "call")).toHaveLength(2);
+  expect(calls.label).toBe("1 command, 1 edit");
+  expect(calls.live).toBe(false);
+});
+
+test("the collapsed line counts only finished work, in one fixed order, singular at one", () => {
+  const finished = (name: string): DenActivityItem => ({
+    kind: "call",
+    toolCallId: name,
+    name,
+    arguments: [],
+    ended: { status: "ok", result: [] },
+  });
+  expect(denActivityLabel([finished("bash"), finished("bash"), finished("bash"), finished("write"), finished("read")])).toBe("3 commands, 1 edit, 1 read");
+  // The order is the owner's, whatever order the work landed in.
+  expect(denActivityLabel([finished("read"), finished("edit"), finished("bash")])).toBe("1 command, 1 edit, 1 read");
+  expect(
+    denActivityLabel([
+      { kind: "thought", text: "a", running: false },
+      { kind: "thought", text: "b", running: false },
+    ]),
+  ).toBe("2 thoughts");
+  expect(denActivityLabel([{ kind: "line", text: "Checks passed.", level: "info" }])).toBe("");
+});
+
+test("while nothing has finished the line names the first running item, and a finished count outranks it", () => {
+  const runningThought: DenActivityItem = { kind: "thought", text: "thinking", running: true };
+  const runningCommand: DenActivityItem = { kind: "call", toolCallId: "a", name: "bash", arguments: [], ended: null };
+  const runningCode: DenActivityItem = { kind: "call", toolCallId: "b", name: "execute", arguments: [], ended: null };
+  const runningOther: DenActivityItem = { kind: "call", toolCallId: "c", name: "ask_user", arguments: [], ended: null };
+
+  expect(denActivityLabel([runningThought])).toBe("Thinking…");
+  expect(denActivityLabel([runningCommand])).toBe("Running command…");
+  expect(denActivityLabel([runningCode])).toBe("Preparing code…");
+  expect(denActivityLabel([runningOther])).toBe("Running ask_user…");
+  // A finished count is the label even while something after it still runs; the row says it is live another way.
+  expect(denActivityLabel([{ kind: "thought", text: "a", running: false }, runningCommand])).toBe("1 thought");
+});
+
+test("a call's status is ok, failed or refused from what its entry stored", () => {
+  const confirmed = "call-1-bash";
+  const entry = (result: string, isError = false): BuddyTranscriptEntry => tool(2, confirmed, { name: "bash", args: { script: "run" }, result, isError });
+  const runOf = (steps: readonly BuddyTranscriptEntry[]): readonly DenActivityItem[] =>
+    activity(rowsOf([assistant(1, "", "", [{ name: "bash", args: { script: "run" } }]), ...steps])[0]).items;
+  const statusOf = (steps: readonly BuddyTranscriptEntry[]): string | undefined => {
+    const found = runOf(steps)[0];
+    return found?.kind === "call" ? found.ended?.status : undefined;
+  };
+
+  expect(statusOf([entry(JSON.stringify({ exitCode: 0, stdout: "", stderr: "" }))])).toBe("ok");
+  expect(statusOf([entry(JSON.stringify({ exitCode: 1, stdout: "", stderr: "boom" }))])).toBe("failed");
+  // A tool that ran and refused its own work answered its own words: it failed.
+  expect(statusOf([entry("write: /etc/passwd is not a path inside /work", true)])).toBe("failed");
+  // The loop's own answer to a call it would not run is the registry's `{ error }` shape.
+  expect(statusOf([entry(JSON.stringify({ error: "refused: the workspace limit" }), true)])).toBe("refused");
+  // A call whose entry has not landed yet is still at work, with no status at all.
+  expect(runOf([])[0]).toMatchObject({ kind: "call", ended: null });
+});
+
+test("expanding a call shows its exact command, its full stored output and never the JSON it arrived in", () => {
+  const script = "printf 'one\\ntwo\\n'";
+  const result = JSON.stringify({ exitCode: 2, stdout: "one\ntwo\n", stderr: "src/a.ts:1: bad" });
+  const rows = rowsOf([assistant(1, "", "", [{ name: "bash", args: { script } }]), tool(2, "call-1-bash", { name: "bash", args: { script }, result })]);
+  const call = callOf(activity(rows[0]).items[0]);
+
+  expect(call.arguments).toEqual([{ label: "command", text: script }]);
+  expect(call.ended?.result).toEqual([
+    { label: "exit", text: "2" },
+    { label: DEN_STDOUT_SOURCE, text: "one\ntwo" },
+    { label: DEN_STDERR_SOURCE, text: "src/a.ts:1: bad" },
+  ]);
+  const printed = [...call.arguments, ...(call.ended?.result ?? [])].map((part) => part.text);
+  expect(printed).not.toContain(result);
+  expect(nonEmpty(printed).some((text) => text.includes('"exitCode"'))).toBe(false);
+});
+
+test("an edit's arguments print under their own names, and its stored answer is not a JSON dump", () => {
+  const args = { path: "src/a.ts", oldText: "one", newText: "two" };
+  const result = JSON.stringify({ path: "/work/src/a.ts" });
+  const rows = rowsOf([assistant(1, "", "", [{ name: "edit", args }]), tool(2, "call-1-edit", { name: "edit", args, result })]);
+  const call = callOf(activity(rows[0]).items[0]);
+  expect(call.arguments).toEqual([
+    { label: "path", text: "src/a.ts" },
+    { label: "oldText", text: "one" },
+    { label: "newText", text: "two" },
+  ]);
+  expect(call.ended?.result).toEqual([{ label: "path", text: "/work/src/a.ts" }]);
+});
+
+test("a check a call ran prints inside the run, and a compaction is its own host row", () => {
+  const rows = rowsOf([
+    assistant(1, "", "", [{ name: "bash", args: { script: "check" } }]),
+    tool(2, "call-1-bash", {
+      name: "bash",
+      args: { script: "check" },
+      result: JSON.stringify({ exitCode: 0, stdout: "", stderr: "" }),
+      checks: [{ exitCode: 1, output: "bad" }],
+    }),
+    {
+      kind: "compaction",
+      seq: 3,
+      summary: "notes",
+      openState: "",
+      throughSeq: 2,
+      manual: false,
+      usage: { tokensIn: null, tokensOut: null, costUsd: null },
+    },
+  ]);
+  expect(rows.map((row) => row.kind)).toEqual(["activity", "note"]);
+  expect(activity(rows[0]).items.at(-1)).toEqual({ kind: "line", text: "Checks failed (exit 1).", level: "warn" });
+  expect(rows[1]).toMatchObject({ kind: "note", text: DEN_COMPACTED_LINE });
+});
+
+test("a live step's reasoning opens the run and its text a message, and neither outlives the stored entry", () => {
+  const live = denTranscript([{ kind: "user", seq: 0, text: "Build it" }], ENDED, { reasoning: "Reading the manifest.", text: "" });
+  expect(live.map((row) => row.kind)).toEqual(["message", "activity"]);
+  expect(activity(live[1]).label).toBe("Thinking…");
+  expect(activity(live[1]).live).toBe(true);
+
+  const speaking = denTranscript([], ENDED, { reasoning: "Reading.", text: "Writing it" });
+  expect(speaking.map((row) => row.kind)).toEqual(["activity", "message"]);
+  // The thought finished before the text began, so the run counts it while the reply is still arriving.
+  expect(activity(speaking[0]).label).toBe("1 thought");
+  expect(speaking[1]).toMatchObject({ kind: "message", speaker: "familiar", text: "Writing it", live: true });
+
+  // The stored step replaces both: the tail is empty once its entry lands.
+  const settled = denTranscript([assistant(1, "Writing it", "Reading.")], ENDED);
+  expect(settled.map((row) => row.kind)).toEqual(["activity", "message"]);
+  expect(settled).toMatchObject([
+    { kind: "activity", live: false },
+    { kind: "message", live: false },
+  ]);
+});
+
+test("how the build ended closes the transcript after the last run", () => {
+  const rows = denTranscript([assistant(1, "", "thinking")], {
+    state: "failed-checks",
+    failedCheck: { exitCode: 1, output: "src/a.ts:1: bad" },
+    limitEstimate: null,
+    error: null,
+  });
+  expect(rows.map((row) => row.kind)).toEqual(["activity", "note"]);
+  expect(rows[1]).toMatchObject({ kind: "note", level: "error", detail: "src/a.ts:1: bad" });
+  expect(activity(rows[0]).items[0]?.kind).toBe("thought");
+});

@@ -13,12 +13,13 @@ import type { Principal } from "@orb/contracts/identity";
 import type { EndpointFeatures } from "@orb/contracts/inference";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
+import type { WorkloadEvent } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { MS_PER_MINUTE, UTC_TIME_ZONE } from "@orb/kit/time";
 import { estimateTokens } from "@orb/kit/tokens";
-import { appendedBy, finiteReplies, present } from "@orb/testkit/iso";
+import { appendedBy, finiteReplies, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -820,4 +821,30 @@ test("a build reports progress after each stored step and call, so the Den's liv
   expect(progress.map((snapshot) => snapshot.message)).toEqual(["step 1", "step 1", "step 1", "step 2"]);
   const landed = USAGE.promptTokens + USAGE.completionTokens;
   expect(progress.map((snapshot) => snapshot.current)).toEqual([0, landed, landed, 2 * landed]);
+});
+
+test("a step's model output is a live stream frame on the run's room, never a token the replay ring keeps", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("stream", [done("Streamed reply.")]);
+  await using buddy = await loopBuddy(replies, 32_000);
+  const { id } = await buddy.root.services.buddy.send({ principal: buddy.principal, sessionId: buddy.sessionId, text: "Say hi." });
+
+  // Subscribe before the run: a stream frame is live only, so what it says is observable only as it happens.
+  const seen: WorkloadEvent[] = [];
+  const drain = (async (): Promise<void> => {
+    for await (const event of buddy.root.app.workloadEvents.subscribeWorkloadEvents(id, new AbortController().signal)) {
+      seen.push(event);
+    }
+  })();
+  void drain.catch(() => undefined);
+
+  await runQueued(buddy.root, buddy.principal, id);
+
+  const deltas = seen.flatMap((event) => (event.type === "stream" ? [event.delta] : []));
+  expect(deltas.map((delta) => delta.text).join("")).toContain("Streamed reply.");
+  expect(nonEmpty(seen).every((event) => event.workloadId === id)).toBe(true);
+  // The ring a reconnecting client replays holds the run's lifecycle, never a token: the stored entry is what replaces it.
+  expect(nonEmpty(buddy.root.app.workloadEvents.getRecentWorkloadEvents(id)).some((event) => event.type === "stream")).toBe(false);
 });

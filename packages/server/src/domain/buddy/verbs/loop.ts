@@ -34,7 +34,7 @@
 import type { BuddyEvent, BuddyLimitStop } from "@orb/contracts/buddy";
 import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
-import type { BUDDY_TASK } from "@orb/contracts/inference";
+import type { BUDDY_TASK, ModelDeltaSink } from "@orb/contracts/inference";
 import type { NotificationType } from "@orb/contracts/notifications";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
@@ -159,6 +159,9 @@ interface LoopTurn {
   readonly signal: AbortSignal;
   /** The build's companion block, or empty outside a build. */
   readonly preamble: string;
+  /** The build's live arm: each step's text and reasoning as the model generates it, never from a compaction turn. A
+   *  turn outside a build (the manual compact) has none. */
+  readonly emitStream?: ModelDeltaSink | undefined;
 }
 
 // A step asks the house carry policy for the tool-chain rung; the wire reads the same intent, so a prefix-bound model
@@ -171,14 +174,25 @@ function stepCarry(turn: LoopTurn): CarryReasoning {
   return resolveCarryReasoning(STEP_INTENT, generationOf(turn.resolved), []);
 }
 
-function turnInput(turn: LoopTurn, params: UserIntent, history: ChatTurnInput["history"], tools: ChatTurnInput["tools"]): ChatTurnInput {
+// What a turn sends beside the connection and preamble its own turn owns: the sampling intent, the copy, the tools, and
+// the live arm only a STEP passes — a compaction's summary is model text with no stored entry for it to become, so
+// streaming it would flash words on the Den that then vanish.
+interface TurnContent {
+  readonly params: UserIntent;
+  readonly history: ChatTurnInput["history"];
+  readonly tools: ChatTurnInput["tools"];
+  readonly onDelta?: ModelDeltaSink | undefined;
+}
+
+function turnInput(turn: LoopTurn, content: TurnContent): ChatTurnInput {
   return {
     connection: turn.resolved,
-    params,
+    params: content.params,
     systemPrompt: { static: buddySystemPrompt(turn.smallWindow), dynamic: turn.preamble },
     signal: turn.signal,
-    history,
-    ...(tools === undefined ? {} : { tools }),
+    history: content.history,
+    ...(content.tools === undefined ? {} : { tools: content.tools }),
+    ...(content.onDelta === undefined ? {} : { onDelta: content.onDelta }),
   };
 }
 
@@ -201,7 +215,11 @@ async function compactSession(turn: LoopTurn, owned: OwnedSession, size: number,
       run: async (correction) => {
         const instruction = correction === undefined ? COMPACTION_INSTRUCTION : `${COMPACTION_INSTRUCTION}\n\n${correction}`;
         const result = await ctx.runChatTurn({
-          ...turnInput(turn, COMPACTION_PARAMS, [...history, { role: "user", content: [{ type: "text", text: instruction }] }], undefined),
+          ...turnInput(turn, {
+            params: COMPACTION_PARAMS,
+            history: [...history, { role: "user", content: [{ type: "text", text: instruction }] }],
+            tools: undefined,
+          }),
           responseFormat: COMPACTION_FORMAT,
         });
         usage = addUsage(usage, usageOf(result));
@@ -435,7 +453,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { off
             afterRound,
           },
         };
-  const result = await ctx.runChatTurn(turnInput(turn, STEP_INTENT, copy.history, tools));
+  const result = await ctx.runChatTurn(turnInput(turn, { params: STEP_INTENT, history: copy.history, tools, onDelta: turn.emitStream }));
   const calls = result.toolCalls ?? [];
   const usage = usageOf(result);
   await appendLoopEntries(
@@ -877,7 +895,15 @@ function roundGateOf(ctx: BuddyContext, loop: LoopRun, record: () => Promise<rea
 async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Promise<BuddyBuildResult> {
   const { owned, run, live, resolved, metered, smallWindow } = loop;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
-  const turn: LoopTurn = { ctx, principal: live.principal, resolved, smallWindow, signal: run.signal, preamble: build.preamble };
+  const turn: LoopTurn = {
+    ctx,
+    principal: live.principal,
+    resolved,
+    smallWindow,
+    signal: run.signal,
+    preamble: build.preamble,
+    emitStream: run.emitStream,
+  };
   const offer = strictTools(ctx);
   const record = async (): Promise<readonly BuddyLoopEntry[]> => (await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq);
   // The report a step makes once its entries are stored: the Den's progress event re-reads the transcript, so a report

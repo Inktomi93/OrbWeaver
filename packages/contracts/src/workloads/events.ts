@@ -16,6 +16,7 @@
 // table of identical rows. A future member is handled by that split with no site to update.
 
 import type { WorkloadId } from "@orb/kit/ids";
+import type { ModelDelta } from "#inference";
 import type { WorkloadKind } from "./axes.ts";
 import type { WorkloadProgress } from "./execution.ts";
 import type { WorkloadResultByKind } from "./result.ts";
@@ -53,6 +54,10 @@ type WorkloadSucceededEvent = {
 export type WorkloadEvent =
   | (WorkloadEventRow & { readonly type: "started" })
   | (WorkloadEventRow & { readonly type: "progress"; readonly progress: WorkloadProgress })
+  // LIVE ONLY: one increment of a run's model output as it is generated. The bus never records it in the replay ring
+  // (a ring that replayed every token would duplicate a whole step to the next subscriber), so it is the one member a
+  // reconnecting client cannot recover — the run's durable progress is what a reconnect reads instead.
+  | (WorkloadEventRow & { readonly type: "stream"; readonly delta: ModelDelta })
   | (WorkloadEventRow & { readonly type: "status" })
   | WorkloadSucceededEvent
   | (WorkloadEventRow & { readonly type: "failed"; readonly error: WorkloadError })

@@ -10,7 +10,7 @@
 //     TYPE-LEVEL UNREPRESENTABLE (no member declares a field to carry one).
 
 import type { CharacterId, ChatId, ChatTurnId, MessageId, MessageVariantId, PersonaId, RegexScriptId, UserId, WorldEntryId } from "@orb/kit/ids";
-import type { ChatApi, EffortLevel, ProviderId } from "#inference";
+import type { ChatApi, EffortLevel, ModelDelta, ProviderId } from "#inference";
 import type { WiBusEvent } from "#world-info";
 import { WARNING_CODE } from "../inference/warnings.ts";
 import type { AdjustedKnob, BannedPhraseCause } from "./adjusted-knobs.ts";
@@ -22,14 +22,14 @@ import type { ReactionEmoji } from "./reactions.ts";
 // THE CHAT STREAM DELTA + THE CHAT BUS UNION
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════
 
-/** A stream delta wrapped inside a `ChatBusEvent` of `type: "delta"`.
+/** A {@link ModelDelta} wrapped inside a `ChatBusEvent` of `type: "delta"`.
  *
- *  THIS TYPE IS ALSO THE PROVIDER-LEVEL CHUNK (`infra/providers/contract/events` re-exports it; every backend
- *  runner constructs one). It therefore carries only what a backend can truthfully know — chat id, channel,
- *  text. The D16 classification anchor (`messages.seq`) is NOT here and must never be: a provider has no
+ *  The room's correlation key is the ONE thing the bus adds to the provider-level chunk: a backend has no room to
+ *  name, and every plain chat turn passes both a chat id and a sink, so the engine stamps the id once at its emit
+ *  site. The D16 classification anchor (`messages.seq`) is NOT here and must never be: a provider has no
  *  concept of a canon slot, so a `seq` on this type could only be fabricated. The anchor rides the BUS member
  *  instead (`ChatBusEvent`'s `delta` arm → `slotSeq`), stamped by the ONE domain emit site that knows it. */
-export type ChatDeltaEvent = { chatId: ChatId; kind: "text"; text: string } | { chatId: ChatId; kind: "reasoning"; text: string };
+export type ChatDeltaEvent = ModelDelta & { readonly chatId: ChatId };
 
 /** One part of a history turn's content on the PROVIDER-SEND path (D45). A turn is ALWAYS a content-part
  *  array; a text-only turn is a one-element `[{ type:"text" }]` (no `if(hasImage)` branch — the no-special-case

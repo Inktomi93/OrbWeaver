@@ -798,6 +798,9 @@ test("the console prints each check run, and a build stopped on failing checks c
 
   await expect(page.getByText(BUILD_STATE_WORDS["failed-checks"], { exact: true })).toBeVisible();
   const log = page.getByRole("log", { name: DEN_LOG_NAME, exact: true });
+  // Every step of the build ran between the ask and no reply, so the whole session is ONE run: its checks and their
+  // verdicts sit inside that row's disclosure, which opens on the work the build really did.
+  await log.getByRole("button", { expanded: false }).click();
   await expect(log.getByText(DEN_CHECK_PASSED_LINE)).toHaveCount(1);
   await expect(log.getByText(denCheckFailedLine(failed?.exitCode ?? 0))).toHaveCount(failingRun);
   await expect(log).toContainText(DEN_FAILED_CHECKS_LINE);

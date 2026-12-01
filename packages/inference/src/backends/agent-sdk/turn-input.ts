@@ -11,7 +11,7 @@
 import { mintToolCallId } from "@orb/contracts/chat";
 import { parseJsonText } from "@orb/kit/json";
 import type { AgentSdkChatRequest, AgentSeedBlock, AgentSeedTurn, AgentToolServer, ChatHistoryMessage, ChatToolOffer, ChatTurnInput } from "#contract";
-import { AGENT_CONTINUATION_PROMPT_STUB, AGENT_PROMPT_TAIL_JOINER, deltaSubscriptionOf } from "#contract";
+import { AGENT_CONTINUATION_PROMPT_STUB, AGENT_PROMPT_TAIL_JOINER } from "#contract";
 import type { AgentToolSpec } from "#src/contract/agent-sdk-backend.ts";
 import { createAgentToolServer } from "./index.ts";
 import { MCP_NAMESPACE, MCP_SERVER_VERSION } from "./translate.ts";
@@ -395,7 +395,8 @@ export function toAgentSdkChatRequest(input: ChatTurnInput): AgentSdkChatRequest
     // for a continuation row, but a stated seed must never vanish at this projection in silence.
     ...(input.prefillReasoning !== undefined ? { prefillReasoning: input.prefillReasoning } : {}),
     ...(input.onEvent !== undefined ? { onEvent: input.onEvent } : {}),
-    ...deltaSubscriptionOf(input),
+    chatId: input.chatId,
+    onDelta: input.onDelta,
     seed: split.seed,
     prompt: split.prompt,
     signal: input.signal,

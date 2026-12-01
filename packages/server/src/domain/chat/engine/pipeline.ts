@@ -24,7 +24,6 @@ import type {
   AssembleContext,
   AssembledPrompt,
   AssemblePersona,
-  ChatDeltaEvent,
   ChatInjection,
   ChatReasoningPart,
   ChatSource,
@@ -33,7 +32,7 @@ import type {
   ToolCallRecord,
   TurnKind,
 } from "@orb/contracts/chat";
-import type { AttachmentQuality, GenerationUsage } from "@orb/contracts/inference";
+import type { AttachmentQuality, GenerationUsage, ModelDelta } from "@orb/contracts/inference";
 import {
   acceptsAssistantPrefill,
   acceptsImageInput,
@@ -178,8 +177,9 @@ interface RunTurnPipelineArgs {
   /** The per-speaker two-axis SHAPE, set by the group round driver. Absent falls back to the
    *  single-speaker core's pinned default (per-speaker/merged/no fold). */
   readonly shape?: TurnSpeakerShape | undefined;
-  /** Fans one streamed delta out. Fire-and-forget — not on the durable-await path. */
-  readonly onDelta: (delta: ChatDeltaEvent) => void;
+  /** Fans one streamed delta out. Fire-and-forget — not on the durable-await path. The room's chat id is stamped by
+   *  the one emit site that owns it (`engine.ts`), never here: a pipeline has no room of its own. */
+  readonly onDelta: (delta: ModelDelta) => void;
   readonly signal: AbortSignal;
   /** Null means tool-use unwired (the byte-identical no-op). */
   readonly tools: ChatToolOps | null;
@@ -496,14 +496,14 @@ async function reduceStream(
         clock.onAnswerDelta();
         text += chunk.text;
         streamed.text = text;
-        args.onDelta({ chatId: args.chatId, kind: "text", text: chunk.text });
+        args.onDelta({ kind: "text", text: chunk.text });
         break;
       case "reasoning":
         clock.onReasoningDelta();
         reasoning += chunk.text;
         streamed.reasoning = reasoning;
         streamed.reasoningMs = clock.elapsedMs();
-        args.onDelta({ chatId: args.chatId, kind: "reasoning", text: chunk.text });
+        args.onDelta({ kind: "reasoning", text: chunk.text });
         break;
       case "warning": {
         const { kind: _kind, ...warning } = chunk;

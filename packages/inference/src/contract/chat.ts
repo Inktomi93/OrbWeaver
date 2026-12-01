@@ -2,12 +2,13 @@
 // the runtime handed it and calls the executor; it never sees sessions, seed frames, child env or transport
 // spelling. Discriminated on `api` (the protocol axis) — never on a wire or a provider id.
 
-import type { ChatContentPart, ChatDeltaEvent, ChatSource, TextSignature, VariantProviderMetadata } from "@orb/contracts/chat";
+import type { ChatContentPart, ChatSource, TextSignature, VariantProviderMetadata } from "@orb/contracts/chat";
 import type {
   AttachmentQuality,
   BUDDY_TASK,
   ChatApi,
   ChatUsage,
+  ModelDeltaSink,
   NormalizedFinishReason,
   ProviderGenerationId,
   ResolvedWarning,
@@ -171,21 +172,17 @@ export interface ChatRequestBase {
   readonly onEvent?: ((event: ChatEvent) => void) | undefined;
 }
 
-/** Delta delivery is chat-scoped: a callback can only exist beside the real entity id every
- *  {@link ChatDeltaEvent} carries. The callback-free arm may still carry an id for session lineage and
- *  wire capture. Backends also check this pair at runtime because untyped callers can bypass the TS contract. */
-export type ChatDeltaSubscription =
-  | { readonly chatId: ChatId; readonly onDelta: (event: ChatDeltaEvent) => void }
-  | { readonly chatId?: ChatId | undefined; readonly onDelta?: undefined };
+/** Delta delivery is a plain sink: the caller's callback receives each `ModelDelta` the backend generates, and a
+ *  caller with no sink passes none. The chat room's correlation key rides beside it, never inside the chunk — the ONE
+ *  bus emit site that knows the room stamps it (`ChatDeltaEvent`) — so a turn with no room in it (a buddy build step)
+ *  streams the same text a chat turn does. `chatId` stays on the request for wire capture and agent-sdk session
+ *  lineage. */
+export interface ChatDeltaSubscription {
+  readonly chatId?: ChatId | undefined;
+  readonly onDelta?: ModelDeltaSink | undefined;
+}
 
 type ChatRequestCommon = ChatRequestBase & ChatDeltaSubscription;
-
-/** Re-pack a request's delta pair as ONE of its two legal shapes. A projection that copies `chatId` and
- *  `onDelta` field by field loses the correlation the union carries; this keeps a callback only ever beside the
- *  chat id every delta names. */
-export function deltaSubscriptionOf(input: ChatDeltaSubscription): ChatDeltaSubscription {
-  return input.onDelta === undefined ? { chatId: input.chatId } : { chatId: input.chatId, onDelta: input.onDelta };
-}
 
 /** The array-shaped wires share one arm body: an assembled history + the OpenAI-spec tool channel. */
 type HistoryChatRequest = ChatRequestCommon & {

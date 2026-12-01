@@ -1558,6 +1558,10 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     runChatTurn: (input) => executor.runChatTurn(toChatRequest(input)),
     startWorkload: (params) => workloads.start(params),
     purgeOwnerWorkloads: (ownerId, kind) => workloads.purgeOwnerWorkloads(ownerId, kind),
+    // Live-only: the bus never records a `stream` frame, so a reconnect reads the run's durable progress instead.
+    emitWorkloadStream: (workloadId, delta) => {
+      workloadEvents.emitWorkloadEvent({ type: "stream", workloadId, at: now(), delta });
+    },
     resolvePrincipal: resolveHostPrincipal,
     recordLedgerSpend: createStatsBatchWiring(idSource, now).recordLedgerSpend,
     // The buddy reaches connections only through these two views. Neither dials, looks a host name up or reads a key, so

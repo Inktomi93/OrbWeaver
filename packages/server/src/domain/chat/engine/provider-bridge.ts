@@ -1,5 +1,5 @@
 // Preserve streamed text and every runner event while adapting push delivery to chat's pull stream.
-import type { ChatDeltaEvent, ChatEvent, ChatRequest, ChatResult, ChatRunnerEvent, ChatTurnInput, ProviderExecutor } from "@orb/inference";
+import type { ChatEvent, ChatRequest, ChatResult, ChatRunnerEvent, ChatTurnInput, ModelDeltaSink, ProviderExecutor } from "@orb/inference";
 import { toChatRequest } from "@orb/inference";
 import type { PromptCacheMinDepthOp } from "../contract/engine-context.ts";
 import type { TurnRequest, TurnStreamChunk } from "../contract/results.ts";
@@ -66,11 +66,7 @@ const FRESH_RESPONSE_BY_KIND: Readonly<Record<TurnRequest["kind"], boolean>> = {
  *  the history and the tools reach a backend (Agent SDK seed frames + an MCP server, or a history array + a
  *  `tools[]` declaration) is `@orb/inference`'s `toChatRequest` (D177). What
  *  stays is this seam's own concern — the deployment's cache-depth FLOOR, layered onto SHAPE's depth. */
-function chatTurnInputOf(args: {
-  readonly req: TurnRequest;
-  readonly onDelta: (delta: ChatDeltaEvent) => void;
-  readonly promptCacheMinDepth: number;
-}): ChatTurnInput {
+function chatTurnInputOf(args: { readonly req: TurnRequest; readonly onDelta: ModelDeltaSink; readonly promptCacheMinDepth: number }): ChatTurnInput {
   const { req, onDelta } = args;
   return {
     // The WHOLE resolved connection rides the request (§8.4-3): provider row, credential, folded features,
@@ -250,7 +246,7 @@ export function createRunChatTurnBridge(deps: {
 }): (req: TurnRequest) => AsyncIterable<TurnStreamChunk> {
   return async function* runChatTurn(req: TurnRequest): AsyncIterable<TurnStreamChunk> {
     const pump = createChunkPump<TurnStreamChunk>();
-    const onDelta = (delta: ChatDeltaEvent): void => {
+    const onDelta: ModelDeltaSink = (delta) => {
       pump.push({ kind: delta.kind, text: delta.text });
     };
 
