@@ -47,11 +47,11 @@ import {
   DEN_CONTEXT_LABEL,
   DEN_DEFAULT_PET_NAME,
   DEN_FAILED_CHECKS_LINE,
+  DEN_FAMILIAR_LOADING_NAME,
   DEN_HATCH_ACTION,
   DEN_HATCH_NEEDS_MODEL,
   DEN_HATCH_TITLE,
   DEN_LIST_HATCH_ACTION,
-  DEN_LOADING_LINE,
   DEN_LOG_NAME,
   DEN_MOOD_LINE,
   DEN_NO_SESSION_TITLE,
@@ -506,18 +506,19 @@ test("a hatch whose companion read is still in flight names the load in the pane
   await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
 
   const pane = familiarPane(page);
-  // `status` takes its name from its author, not its contents, so the line is read as text inside the pane. Both guarded
-  // regions (the band, the Familiar tab) read the companion, so both name the wait.
-  await expect(pane.getByText(DEN_LOADING_LINE).first()).toBeVisible();
-  // Nothing unnamed stands in for the familiar: no skeleton bars, no busy region, and no name to show yet.
-  await expect(pane.locator('[data-slot="skeleton"]')).toHaveCount(0);
-  await expect(pane.locator("[aria-busy=true]")).toHaveCount(0);
+  // The wait is NAMED and shaped: a status region carrying the familiar's own loading words, then the portrait/stat
+  // forms it will settle into. `role=status` takes its name from its author, so the words are read as text inside it.
+  const wait = pane.getByRole("status", { name: DEN_FAMILIAR_LOADING_NAME });
+  await expect(wait).toBeVisible();
+  await expect(wait.getByText(DEN_FAMILIAR_LOADING_NAME)).toBeVisible();
+  // The forms are shape-matched inside that named region, and the familiar's own name is not there yet.
+  await expect(wait.locator('[data-slot="skeleton"]').first()).toBeVisible();
   await expect(pane.getByRole("heading", { level: 2, name: PET_NAME, exact: true })).toHaveCount(0);
 
   // The read settles LATE, never not at all: the moment the server answers, the band names the familiar.
   companionRead.release(await caller.buddy.companion());
   await expect(pane.getByRole("heading", { level: 2, name: PET_NAME, exact: true })).toBeVisible();
-  await expect(pane.getByText(DEN_LOADING_LINE)).toHaveCount(0);
+  await expect(pane.getByRole("status", { name: DEN_FAMILIAR_LOADING_NAME })).toHaveCount(0);
 });
 
 test("a hatched familiar's name reaches its pane, so the post-hatch read settles rather than hanging", async ({ corpus, mount, page }) => {
@@ -541,7 +542,7 @@ test("a hatched familiar's name reaches its pane, so the post-hatch read settles
 
   const pane = familiarPane(page);
   await expect(pane.getByRole("heading", { level: 2, name: PET_NAME, exact: true })).toBeVisible();
-  await expect(pane.getByText(DEN_LOADING_LINE)).toHaveCount(0);
+  await expect(pane.getByRole("status", { name: DEN_FAMILIAR_LOADING_NAME })).toHaveCount(0);
 });
 
 test("the soul switch is on by default, so an unnamed buddy takes the name its model writes", async ({ corpus, mount, page }) => {

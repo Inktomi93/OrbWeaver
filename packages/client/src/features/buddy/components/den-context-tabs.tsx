@@ -10,6 +10,7 @@ import { BUDDY_STATS } from "@orb/contracts/buddy";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Row, Stack } from "@orb/ui/layout";
 import { Skeleton } from "@orb/ui/skeleton";
+import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { ContextTabBody, QueryBoundary } from "#components";
 import { QueryErrorState } from "#data";
@@ -40,12 +41,15 @@ function Guarded({
   );
 }
 
-// The band's pending form: one portrait block where the scene stands, then the name, line and bond it settles under.
+// The band's pending form: one portrait block where the scene stands, then the name, line and bond it settles under. The
+// wait is said in words as well as shaped (4447): a person right after a hatch is looking for their familiar, and bars
+// alone never tell them it is coming.
 function DenBandLoading(): ReactElement {
   return (
     <Stack aria-busy={true} aria-label={DEN_BAND_LOADING_NAME} data-slot="den-band-pending" gap="block" role="status">
       <Skeleton className="aspect-portrait" variant="portrait" width="full" />
       <Stack gap="tight">
+        <Text voice="gloss">{DEN_BAND_LOADING_NAME}</Text>
         <Skeleton height="lineLabel" width="half" />
         <Skeleton height="lineMicro" width="full" />
         <Skeleton height="lineMicro" width="threeQuarters" />
@@ -59,10 +63,12 @@ function DenBandLoading(): ReactElement {
   );
 }
 
-// The Familiar tab's pending form: its care row, the stats meters and the lines beneath them.
+// The Familiar tab's pending form: its care row, the stats meters and the lines beneath them, with the wait said in
+// words first so the tab is never a wall of bars with no name on it (4447).
 function DenFamiliarLoading(): ReactElement {
   return (
     <Stack aria-busy={true} aria-label={DEN_FAMILIAR_LOADING_NAME} data-slot="den-familiar-pending" gap="section" role="status">
+      <Text voice="gloss">{DEN_FAMILIAR_LOADING_NAME}</Text>
       <Row gap="field" wrap={true}>
         <Skeleton height="chip" width="third" />
         <Skeleton height="chip" width="third" />
