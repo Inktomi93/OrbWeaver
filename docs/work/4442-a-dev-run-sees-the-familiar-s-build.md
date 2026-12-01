@@ -21,7 +21,7 @@ The owner cannot get into the familiar's guts while it builds: the client's new 
 
 ## Done when
 
-A live dev build appends one record per loop step, per workbench command (with exit and the output log id) and per sandbox refusal (with its code) to the ring; the owner-only read returns them and a non-owner is refused; `__orb.buddy()` reads the same records from a dev-client e2e run; a server test proves the ring caps and keeps order, and a workbench refusal case proves the code is named rather than swallowed.
+A live dev build appends one record per loop step, per workbench command (with exit and the output log id) and per sandbox refusal (with its code) to the ring; the owner-only read returns them and a non-owner is refused; `__orb.buddy()` reads the same records from a dev-client e2e run; a server test proves the ring caps and keeps order, and a workbench refusal case proves the code is named rather than swallowed. Each step record carries the run-and-step id 4443's request inspector keys on, so the trace and the model's-eye request are one view of one step.
 
 ## Evidence
 
