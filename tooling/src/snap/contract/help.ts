@@ -113,7 +113,9 @@ mid-chain runs mid-chain; --map/--aria/--contrast/--expect-* observe the settled
   --panel <name>=<docked|overlay|collapsed>   drive the shell's panel layout — also the docked↔collapsed
                             FLIP transition (use-shell-track-flip.ts + shell.css's shell-main-flip)
   --panels <preset>         reach a NAMED panel configuration in one flag (see Panel state below)
-  --watch <totalMs> [--every <ms>]  poll evals and optional screenshots over time
+  --watch <totalMs> [--every <ms>]  poll evals and optional screenshots over time; on a session the
+                            client's silence clock is the call's base PLUS this window, so a watch
+                            longer than two minutes is slow work, never a wedged daemon
   --stream-settle <seconds> fixed post-drive settle for a streaming surface
   --idle                   bounded network-idle settle instead of the default fixed mount settle
   Add @N to a page-targeted flag with --pages N, for example --click@1.
@@ -180,14 +182,20 @@ Sessions:
                           Implies --isolated and --fresh. With --stage-auth local the fixture owner and
                           member are seeded into the clone. A later plain --isolated run on the same
                           commit reuses the clone and prints a WARNING.
-  --stage-connection <local|NAME>
+  --stage-connection <local|NAME|PROVIDER:MODEL>
                           after the stage is up, bind its owner's chat role to a working connection, the
-                          one step a live turn needs on a clone. local is the box's generation engine; its
-                          host and port join the stage's private-endpoint allowlist when that refuses it.
+                          one step a live turn needs on a clone; a familiar its owner has hatched is
+                          re-pointed at the same row's buddy role. Every seeded row declares tool calls and
+                          allows background work, so the familiar's build loop can run on it. local is the
+                          box's generation engine; its host and port join the stage's private-endpoint
+                          allowlist when that refuses it.
                           NAME is a repository env key (OPENROUTER_API_KEY, OPENROUTER_PROBE_KEY,
                           ANTHROPIC_API_KEY, ANTHROPIC_PROBE_KEY), read from the environment or the main
                           checkout's .env and stored as the owner's credential for Sonnet 5. GEMINI_PROBE_KEY
                           binds the owner's image role to gemini-3-pro-image instead, and leaves chat alone.
+                          PROVIDER:MODEL names any builtin provider whose key the environment holds (openai,
+                          deepseek, literouter, nanogpt, openrouter, anthropic, google) and the model that
+                          provider serves; it binds chat, because a router has no model a tool may pick.
                           Pass the name, never the key; no output names its value. Implies --isolated.
   --isolated | --dirty    warm isolated stage from HEAD or working tree
   --ref <sha|branch|tag>  pin the isolated stage to a commit instead of HEAD (survives a merge train)
