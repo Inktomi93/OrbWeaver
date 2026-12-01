@@ -30,6 +30,8 @@ export const HATCH_MODEL_UNSET = "Pick a connection";
 export const HATCH_MODEL_SUBJECT = "your familiar's work";
 export const HATCH_MODEL_NONE = "None of your connections has a model that makes tool calls. Add one, then pick it here.";
 export const HATCH_ADD_CONNECTION = "Add a connection";
+export const HATCH_MODEL_PICK_NEXT = "Pick one from the list above.";
+export const HATCH_MODEL_PICK_ACTION = "Choose a model";
 export const HATCH_SOUL_LABEL = "Let your familiar write its own personality";
 export const HATCH_SOUL_DESCRIPTION =
   "One model call on the model you pick, at the hatch only. Turned off, your familiar gets a personality from its temperament and no model is called.";

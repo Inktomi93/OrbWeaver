@@ -82,6 +82,7 @@ import {
   hatchCallsOwed,
   hatchMoodWarning,
 } from "../lib/hatch-run-copy.ts";
+import { HatchRequirement } from "./den-hatch-requirement.tsx";
 
 const EMPTY_LOCK: BuddyHatchLock = { identity: "", expression: "", style: "", view: "" };
 const BRIEF_ROWS = 3;
@@ -385,15 +386,12 @@ function RowsStep({ run, wait }: { readonly run: BuddyHatchRunView; readonly wai
 // The reason the pictures wait, as the run's lead line, with its next step and the door to Model roles beneath it.
 function ImageGate({ wait }: { readonly wait: NonNullable<ImageWait> }): ReactElement {
   return (
-    <Stack gap="tight" align="start" data-slot="den-hatch-gate">
-      <Text voice="lead" tone="warning" id={wait.id}>
-        {wait.reason}
-      </Text>
-      <Text voice="quiet">{wait.next}</Text>
-      <Button type="button" variant="outline" size="sm" onClick={(): void => openConfigTo(MODEL_ROLES_DOOR.group, MODEL_ROLES_DOOR.sub)}>
-        {MODEL_ROLES_OPEN_NAME}
-      </Button>
-    </Stack>
+    <HatchRequirement
+      reason={wait.reason}
+      next={wait.next}
+      id={wait.id}
+      action={{ label: MODEL_ROLES_OPEN_NAME, onOpen: (): void => openConfigTo(MODEL_ROLES_DOOR.group, MODEL_ROLES_DOOR.sub) }}
+    />
   );
 }
 

@@ -43,6 +43,7 @@ import { HATCH_GRANTS_DEFAULT, HATCH_TEMPERAMENT_EMOTE, HATCH_TEMPERAMENTS } fro
 import type { GrantSet } from "./den-grants.tsx";
 import { GrantsChecklist } from "./den-grants.tsx";
 import { HatchPreview } from "./den-hatch-own.tsx";
+import { HatchRequirement } from "./den-hatch-requirement.tsx";
 import { DenPetPicker } from "./den-pet-picker.tsx";
 
 const PACK = BUDDY_PET_PACKS[BUDDY_PET_DEFAULT.pack];
@@ -51,9 +52,24 @@ function isTemperament(value: unknown): value is BuddyTemperament {
   return BUDDY_TEMPERAMENTS.some((temperament) => temperament === value);
 }
 
+/** What to do about a missing model: the line saying how, and the one button that does it. */
+export interface HatchModelDoor {
+  readonly next: string;
+  readonly label: string;
+  readonly onOpen: () => void;
+}
+
 /** `connectionId` is the model the buddy is born with; Hatch waits, and says why, until there is one. `model` is the step
- *  that picks it, drawn first: it is the one required step. */
-export function DenHatch({ connectionId, model }: { readonly connectionId: UserConnectionId | null; readonly model: ReactNode }): ReactElement {
+ *  that picks it, drawn first: it is the one required step, and `modelDoor` is the way to it from the notice beside Hatch. */
+export function DenHatch({
+  connectionId,
+  model,
+  modelDoor,
+}: {
+  readonly connectionId: UserConnectionId | null;
+  readonly model: ReactNode;
+  readonly modelDoor: HatchModelDoor;
+}): ReactElement {
   const trpc = useTRPC();
   const hatch = useHatchBuddy({ trpc, invalidation: useInvalidation() });
   const phase = useHatchRevealPhase();
@@ -138,9 +154,7 @@ export function DenHatch({ connectionId, model }: { readonly connectionId: UserC
 
       <SettingSwitchRow label={HATCH_SOUL_LABEL} description={HATCH_SOUL_DESCRIPTION} checked={soul} onChange={setSoul} />
       {connectionId === null ? (
-        <Text voice="quiet" id={needsModel}>
-          {DEN_HATCH_NEEDS_MODEL}
-        </Text>
+        <HatchRequirement reason={DEN_HATCH_NEEDS_MODEL} next={modelDoor.next} id={needsModel} action={{ label: modelDoor.label, onOpen: modelDoor.onOpen }} />
       ) : null}
       {refusal === null ? null : (
         <Text voice="gloss" role="alert" cap="prose" tone="warning">
