@@ -25,4 +25,4 @@ With the switch off the harness boots the prod bundle and `__orb` is absent; wit
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Run `E2E_DEV_CLIENT=1 E2E_PORT_OFFSET=20 pnpm e2e tests/e2e/dev-client.spec.ts --project=single-user`: stack booted server :8816, vite :5201; both cases passed (39.6s) — the bridge was present, the settled shell had a non-empty query cache with `snap().queries.total` agreeing, and a console error raised after the baseline read appeared in `consoleErrors()`. The same spec without the switch built the bundle, served it from the server, asserted the bridge absent and skipped the interrogations (1 passed, 1 skipped, 16.0s). Unit: `pnpm test tests/e2e/support/dev-client.int.test.ts` passes, probing the real config for both states (baseURL and webServer url move together; only single-user carries the flag). Typecheck tsconfig.node.json, Biome, ESLint and depcruise pass.

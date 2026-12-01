@@ -94,8 +94,9 @@ export interface ModeProject extends Target {
   readonly servedClient?: string;
   /** Whether the specs drive the client's vite dev server (the document that installs `__orb`) instead of the
    *  server's bundle. Single-user only: the other modes' auth callbacks are registered at the server origin, so
-   *  their document must be the server's. The server still gets `servedClient` — it boots under
-   *  `NODE_ENV=production` and refuses to start without a bundle. */
+   *  their document must be the server's. A dev-client mode also omits `servedClient` and `CLIENT_DIST_DIR`:
+   *  the stack's dev supervisor starts vite only when it has no bundle to serve, and a pinned bundle would make
+   *  the server the front door while the specs waited on vite. */
   readonly devClient: boolean;
 }
 
@@ -302,7 +303,7 @@ export const SINGLE_USER: ModeProject = {
   name: "single-user",
   baseUrl: DEV_TARGET_ALLOWED || DEV_CLIENT ? SINGLE_VITE_ORIGIN : `http://127.0.0.1:${SINGLE_BACKEND_PORT}`,
   backendUrl: `http://127.0.0.1:${SINGLE_BACKEND_PORT}`,
-  ...(DEV_TARGET_ALLOWED ? {} : { servedClient: E2E_CLIENT_DIR }),
+  ...(DEV_TARGET_ALLOWED || DEV_CLIENT ? {} : { servedClient: E2E_CLIENT_DIR }),
   devClient: DEV_TARGET_ALLOWED || DEV_CLIENT,
   // Every spec EXCEPT the mode-specific ones (`*.local.spec.ts` / `*.forward.spec.ts` / `*.oidc.spec.ts`).
   testMatch: new RegExp(`(?<!\\.(?:local|forward|oidc))${E2E_TEST_END_PATTERN}`, "u"),
@@ -326,7 +327,9 @@ export const SINGLE_USER: ModeProject = {
       : {
           PORT: SINGLE_BACKEND_PORT,
           RATE_LIMIT_AUTHED: E2E_RATE_LIMIT_AUTHED,
-          CLIENT_DIST_DIR: E2E_CLIENT_DIR,
+          // The dev supervisor starts vite ONLY when it has no bundle to serve; leaving `CLIENT_DIST_DIR` off is
+          // what makes the front door the vite document (and the client's dev bridge) instead of a built copy.
+          ...(DEV_CLIENT ? {} : { CLIENT_DIST_DIR: E2E_CLIENT_DIR }),
           VITE_PORT: SINGLE_VITE_PORT,
           VITE_API_TARGET: `http://127.0.0.1:${SINGLE_BACKEND_PORT}`,
           // The whole data root, so the generated secrets and every cache land under .cache too.

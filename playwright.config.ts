@@ -94,9 +94,8 @@ const STACK_UP = "node tooling/src/stack/cli.ts up-fg";
 // Every mode's server serves the ONE built client in E2E_CLIENT_DIR, so no cold run compiles modules on demand.
 // Playwright starts the webServers in order, each ready before the next begins: the first mode that serves a
 // client builds it and the rest reuse it. A plain production build: specs wait on production-visible signals.
-// The `E2E_DEV_CLIENT` front door (modes.ts) does NOT skip this: the server boots under `NODE_ENV=production`
-// and refuses to start without a bundle (entry/http/spa.ts). The switch moves the DOCUMENT the specs drive to
-// the stack's vite origin; the server's own copy stays what a stray absolute navigation lands on.
+// The `E2E_DEV_CLIENT` front door (modes.ts) is the exception: that mode sets no `servedClient`, so no build runs
+// and the stack's dev supervisor starts vite, which serves the document the specs drive.
 const CLIENT_BUILD = `pnpm --filter @orb/client exec vite build --configLoader native --outDir ${E2E_CLIENT_DIR}`;
 const clientBuilder = bootedModes.find((mode) => mode.servedClient !== undefined);
 const webServers = bootedModes.map((mode) => ({

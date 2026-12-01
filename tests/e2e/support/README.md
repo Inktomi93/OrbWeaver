@@ -64,8 +64,8 @@ instead of the server's bundle, so the document is the dev build and carries `__
 switch is on, and reads the query cache and the console-error ring through it.
 
 Only single-user moves. The other auth modes keep the server's bundle because OIDC's callback is registered at
-the server origin (see `playwright.config.ts`). The bundle is still built: the server boots under
-`NODE_ENV=production` and refuses to start without one — the switch moves the document, not the server.
+the server origin (see `playwright.config.ts`). No bundle is built for a dev-client run: the stack's dev
+supervisor starts vite only when it has none to serve, so leaving `CLIENT_DIST_DIR` off IS the switch.
 
 ## Provider tapes
 
