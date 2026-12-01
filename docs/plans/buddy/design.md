@@ -1,7 +1,7 @@
 ---
 kind: plan
 status: active
-updated: 2026-11-30
+updated: 2026-12-01
 rank: 20
 ---
 
@@ -166,7 +166,7 @@ The trust model. The familiar reads untrusted text, so it is treated as a prompt
 1. The familiar's principal is D60's agent principal: a `users` row with `kind` `agent` and `ownerUserId` set to its user, under the `users_agent_shape` check in `packages/db/src/schema/users.ts`. The buddy row references that agent row, and the grant set, including the settings grant, hangs off it.
 2. The agent never signs in, and no session `Principal` is ever built for it. Its actions pass `canAgent` over the closed `AGENT_ACTIONS` union (see Coupled sites). The sessions guard that admits only `users.kind = 'human'` stays. Under the familiar's-user-only rule, no chat surface seats the familiar, so the agent case of `chat_participants_kind_shape` stays unused.
 3. Foundation item 4223, "The buddy is a D60 agent principal built on the existing agent schema", builds this.
-4. The user approves the agent principal's grants at hatch and can change them. The `test-run` grant allows a dev run that reads the user's own data under its declared read caps and sends it to the user's own familiar provider, and the grant's consent text says so. The plugin host's existing capability and authority checks apply to it. A plugin it builds can request at most what the user approves on that plugin's own screen.
+4. The user approves the agent principal's grants at hatch and can change them. `HATCH_GRANTS_DEFAULT` starts the hatch with `workspace-write`, `build`, `test-run` and `propose` ticked; `settings` starts unticked. The `test-run` grant allows a dev run that reads the user's own data under its declared read caps and sends it to the user's own familiar provider, and the grant's consent text says so. The hatch checklist is the control: the user unticks its "Run and test what it builds" row before hatching, and the Den's Settings edits the same set, applied by "Save what it may do". The owner rejected an unticked start: it would make a cold default grant a read of the user's data. A run reaches only the provider chosen on the same form, and only a run judges the plugin's behavior (D363). The plugin host's existing capability and authority checks apply to it. A plugin it builds can request at most what the user approves on that plugin's own screen.
 5. The familiar never approves. It cannot install, enable, widen grants, create automation rules or change settings. It proposes and the user decides.
 6. The host renders every approval screen from the bundle or the diff, never from the familiar's summary: what the plugin can read, which hosts it can reach, which providers it adds, which automation it creates. The familiar's explanation sits beside that, never in its place. The plugin's screen shows the capabilities and the scope the bundle requests and offers Install or Install and enable. Install and enable grants exactly what the installed bundle declares, read back from the install and never from the caller, through the plugin domain's own approve-and-run consent verb. A plugin that does not start stays installed and off, and the user hears why.
 7. Credentials never pass through the familiar. A provider plugin declares that it needs a key, and the host shows its own credential form.

@@ -8,11 +8,12 @@ import type { AgentAction } from "@orb/contracts/identity";
 import type { NotificationType } from "@orb/contracts/notifications";
 import { ACTIVE_WORKLOAD_STATUSES, BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId, UserConnectionId } from "@orb/kit/ids";
+import { TOOLS_DECLARED_CAPABILITY } from "@orb/tooling/floor/http/local-engine";
 import { expect } from "@playwright/test";
 import { DEV_TARGET_ALLOWED } from "./modes.ts";
 import { WAIT_STREAM_MS } from "./timeouts.ts";
 import type { TrpcClientOutput } from "./trpc.ts";
-import { engineConnectionInput, getUserSettings, TOOLS_DECLARED_CAPABILITY, trpc, updateSettingsSection } from "./trpc.ts";
+import { engineConnectionInput, getUserSettings, trpc, updateSettingsSection } from "./trpc.ts";
 
 /** What every scratch row a buddy spec creates starts with, so a crashed run's leftovers are recognizable. */
 export const BUDDY_SCRATCH_PREFIX = "cb-e2e-";
