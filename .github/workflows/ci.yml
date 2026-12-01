@@ -74,15 +74,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The whole component suite ran 39 of its 60 minutes on one runner, so each shard runs on its own.
+  # The whole component suite outgrows one runner's 60 minutes, and three shards left the slowest near the limit, so it runs in four.
   ct:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
-    name: ct (${{ matrix.shard }}/3)
+        shard: [1, 2, 3, 4]
+    name: ct (${{ matrix.shard }}/4)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,7 +93,7 @@ jobs:
       - run: pnpm --filter @orb/showcase-plugins build
       # A hosted runner is several times slower than a developer's machine, and a test that waits on a guess can lose there.
       # One retry lets the job pass; the summary still names each test that needed it as flaky, and local runs keep no retry.
-      - run: pnpm test:ct --workers=2 --retries=1 --shard=${{ matrix.shard }}/3
+      - run: pnpm test:ct --workers=2 --retries=1 --shard=${{ matrix.shard }}/4
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
