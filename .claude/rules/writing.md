@@ -85,3 +85,4 @@ by a tool, or denser than prose.
 16. Reports and commit messages lead with the outcome and stay short.
 17. Skills hold procedure, never plan state or dated history. Plan order and dependencies live in `docs/plans/`.
 18. A plan folder holds only `design.md` and `tasks.md`. Put findings and lane output in work items or reports.
+19. A work item minted from a live session quotes the owner's words and names the session (`deja:<session-id>`) in its What. The session is the item's only source and no check can recover it.

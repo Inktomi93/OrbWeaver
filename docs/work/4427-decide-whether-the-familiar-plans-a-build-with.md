@@ -13,7 +13,7 @@ plan: buddy
 
 ## What
 
-`BUDDY_ASK_TOOL`'s prompt (`substrate/prompt.ts`) tells the familiar to ask only when the request leaves open what the plugin does and to pick a sensible default for every detail, so "make me minesweeper" builds at once with no design questions. The owner expected a short design exchange first (size, look, rules). Rule whether a build opens with a brief plan the user confirms or adjusts, always or only above some size, and change the prompt and the Den to match.
+`BUDDY_ASK_TOOL`'s prompt (`substrate/prompt.ts`) tells the familiar to ask only when the request leaves open what the plugin does and to pick a sensible default for every detail, so "make me minesweeper" builds at once with no design questions. The owner expected a short design exchange first (size, look, rules). Rule whether a build opens with a brief plan the user confirms or adjusts, always or only above some size, and change the prompt and the Den to match. The owner's words, from the first real build on an OpenRouter Sonnet connection (`deja:4ad6bae7-12b6-4c5f-a3b7-8a5ccdf736a9`): "it didnt ask me any design questions and then it all just showed up at once".
 
 ## Why
 

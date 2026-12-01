@@ -13,7 +13,7 @@ plan: buddy
 
 ## What
 
-On the owner's install (v0.7.1) the inbox appears as a slash command, and the same row also shows the inbox's unread count. A command entry is an action to run, and a live count belongs on the bell; the two mixed read as odd. Find where the inbox is listed as a command, decide whether it belongs among commands at all (a palette 'Open inbox' row is fine, a chat slash command is not), and keep the unread count on the bell only.
+On the owner's install (v0.7.1) the inbox appears as a slash command, and the same row also shows the inbox's unread count. A command entry is an action to run, and a live count belongs on the bell; the two mixed read as odd. The list under review is the DEN's own composer, not the app-wide palette: a snap drive of the Den reads its command list as `/build /talk /inbox /compact /new /help` (run slot `reports/runs/snap/main-2143211-2026-12-01T19-59-41-986Z`), and the owner's report came from the same screen (`deja:4ad6bae7-12b6-4c5f-a3b7-8a5ccdf736a9`). Find where that list is built, decide whether the inbox belongs among commands at all (a palette 'Open inbox' row is fine, a chat slash command is not), and keep the unread count on the bell only.
 
 ## Why
 
