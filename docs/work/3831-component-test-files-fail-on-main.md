@@ -1,12 +1,11 @@
 ---
 kind: bug
-status: doing
+status: open
 updated: 2026-12-01
 priority: P2
 challenge: A
 scores: 2,3,1,3,2
 area: client
-lane: wt/agent-af28ea34a72292b0f
 plan: test-foundation
 ---
 
