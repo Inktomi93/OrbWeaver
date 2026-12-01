@@ -22,7 +22,7 @@
 # TUNNEL_TOKEN_FILE instead (cloudflared reads either).
 services:
   cloudflared:
-    image: cloudflare/cloudflared:2026.10.1@sha256:a15a3b50b8dabd57ac2090e9484c0247dba9dfa1f0df4d298d4317f9d69eb2d5
+    image: cloudflare/cloudflared:2026.11.0@sha256:b94b96edf2c9c4360f8879c8580cfaa99077f19c849ec595ca2f711b27d4f344
     command: ["tunnel", "run"]              # the image's entrypoint is `cloudflared --no-autoupdate`
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN to your tunnel token}
