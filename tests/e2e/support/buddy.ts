@@ -1,5 +1,6 @@
-// The buddy's e2e machinery over the API: the calls a live buddy spec seeds and reads through, and the rig that turns the
-// instance switch on, authors a tool-calling connection to the live engine, and takes all of it down again.
+// The buddy's e2e machinery: the calls a buddy spec seeds and reads through, the rig that turns the instance switch on,
+// authors a tool-calling connection (to the live engine, or to a recorded provider tape), and takes all of it down again,
+// and the Den's doors and rows as a spec walks them on either shell regime.
 //
 // Everything a spec asserts here is host-owned: a status, a notice row, a workload row, a transcript entry. Nothing reads
 // the model's prose for meaning.
@@ -9,14 +10,23 @@ import type { NotificationType } from "@orb/contracts/notifications";
 import { ACTIVE_WORKLOAD_STATUSES, BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId, UserConnectionId } from "@orb/kit/ids";
 import { TOOLS_DECLARED_CAPABILITY } from "@orb/tooling/floor/http/local-engine";
+import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { DEN_RAIL_NAMES, DEN_RAIL_STATE_PREFIX, DEN_SECTION_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
+import { contentRegionName } from "#client/lib/context-pane-names.ts";
+import { waitForAppReady } from "./chat-room.ts";
 import { DEV_TARGET_ALLOWED } from "./modes.ts";
-import { WAIT_STREAM_MS } from "./timeouts.ts";
+import { openRailSection } from "./shell-nav.ts";
+import { WAIT_STREAM_MS, WAIT_SURFACE_MS } from "./timeouts.ts";
 import type { TrpcClientOutput } from "./trpc.ts";
-import { engineConnectionInput, getUserSettings, trpc, updateSettingsSection } from "./trpc.ts";
+import { engineConnectionInput, getUserSettings, tapeConnectionInput, trpc, updateSettingsSection } from "./trpc.ts";
 
 /** What every scratch row a buddy spec creates starts with, so a crashed run's leftovers are recognizable. */
 export const BUDDY_SCRATCH_PREFIX = "cb-e2e-";
+
+/** The Den rail entry's name in any state: the bare label, or the label and the state it carries (working, asking,
+ *  asleep, or a count waiting for approval). A phone's You sheet names the bare label. */
+const DEN_RAIL_NAME = new RegExp(`^(?:${RegExp.escape(DEN_RAIL_NAMES.idle)}|${RegExp.escape(DEN_RAIL_STATE_PREFIX)}.+)$`, "u");
 
 const BUDDY_NOTICE_PREFIX = "buddy-";
 
@@ -118,14 +128,28 @@ export interface BuddyRig extends AsyncDisposable {
   readonly connectionLabel: string;
 }
 
+/** A loopback tape peer (`support/tape-provider.ts`) the rig plays the buddy's model from instead of the live engine. */
+export interface BuddyRigTape {
+  readonly baseUrl: string;
+  readonly model: string;
+}
+
 /**
- * Turn the instance buddy switch on as the admin, author a connection to the live engine that declares tool calls, and
- * hatch a buddy on it with `grants` approved, or, with `hatch: false`, leave the user unhatched and make the hatch prompt
- * ask again. The hatch binds the buddy role itself and the delete releases
+ * Turn the instance buddy switch on as the admin, author a connection that declares tool calls — to the live engine, or
+ * to `tape` — and hatch a buddy on it with `grants` approved, or, with `hatch: false`, leave the user unhatched and make
+ * the hatch prompt ask again. The hatch binds the buddy role itself and the delete releases
  * it, so disposing restores the bindings by deleting the buddy. A buddy already hatched at the start is a crashed run's
  * leftover and is deleted, except on the operator's own dev stack, where it is real and the rig refuses.
+ *
+ * A tape hatch makes no model call of its own (the rig never asks for a soul), so every request the tape sees belongs to
+ * a turn the spec itself sent.
  */
-export async function buddyRig(options: { readonly hatch: boolean; readonly grants?: readonly AgentAction[] }): Promise<BuddyRig> {
+export async function buddyRig(options: {
+  readonly hatch: boolean;
+  readonly grants?: readonly AgentAction[];
+  /** Play the buddy's model from this peer rather than the local engine, so a routine run needs no model at all. */
+  readonly tape?: BuddyRigTape;
+}): Promise<BuddyRig> {
   await using construction = new AsyncDisposableStack();
   const priorSwitch = (await trpc.settings.getAppSettingsWithOverrides.query()).overrides.buddyEnabled;
   await trpc.settings.updateAppSettings.mutate({ partial: { buddyEnabled: true } });
@@ -141,11 +165,13 @@ export async function buddyRig(options: { readonly hatch: boolean; readonly gran
   }
   await dismissBuddyNotices();
 
-  const label = `${BUDDY_SCRATCH_PREFIX}engine`;
+  const tape = options.tape;
+  const label = `${BUDDY_SCRATCH_PREFIX}${tape === undefined ? "engine" : "tape"}`;
   for (const stale of (await trpc.connection.list.query()).filter((row) => row.label === label)) {
     await trpc.connection.remove.mutate({ connectionId: stale.id });
   }
-  const connection = await trpc.connection.create.mutate({ ...(await engineConnectionInput(trpc)), label, declared: TOOLS_DECLARED_CAPABILITY });
+  const input = tape === undefined ? { ...(await engineConnectionInput(trpc)), label, declared: TOOLS_DECLARED_CAPABILITY } : tapeConnectionInput(tape, label);
+  const connection = await trpc.connection.create.mutate(input);
   construction.defer(async () => {
     await trpc.connection.remove.mutate({ connectionId: connection.id });
   });
@@ -168,4 +194,49 @@ export async function buddyRig(options: { readonly hatch: boolean; readonly gran
   }
   const stack = construction.move();
   return { connectionId: connection.id, connectionLabel: label, [Symbol.asyncDispose]: () => stack.disposeAsync() };
+}
+
+/** The Den's content region: the session's console, or its Changes. */
+export function denOf(page: Page): Locator {
+  return page.getByRole("main", { name: contentRegionName(DEN_SECTION_LABEL), exact: true });
+}
+
+/** The Den's list, which a phone opens the section ON and where a session is picked. A collapsed (or phone-hidden)
+ *  list is not mounted, so a caller reads it only when it is there. */
+function denListOf(page: Page): Locator {
+  return page.getByRole("region", { name: DEN_SECTION_LABEL, exact: true });
+}
+
+/**
+ * Open the Den and, with `sessionName`, the console of that session. Reaching the section is a rail entry on a desktop
+ * and a You-sheet row on a phone, and a phone opens the Den on its LIST where a desktop may draw both panes at once — so
+ * the session row is picked wherever the list is drawn, and the content region is read only once that pick has landed
+ * (a phone's folded console is inert, and inert content is not in the accessibility tree until it is the screen).
+ */
+export async function openDen(page: Page, sessionName?: string): Promise<Locator> {
+  await page.goto("/");
+  await waitForAppReady(page);
+  await openRailSection(page, DEN_RAIL_NAME);
+  const list = denListOf(page);
+  const den = denOf(page);
+  await expect(list.or(den).first()).toBeVisible({ timeout: WAIT_SURFACE_MS });
+  if (sessionName !== undefined && (await list.isVisible())) {
+    await list.getByRole("button", { name: sessionName, exact: true }).first().click();
+  }
+  await expect(den).toBeVisible({ timeout: WAIT_SURFACE_MS });
+  return den;
+}
+
+/**
+ * The collapsed lines of the Den log's activity rows, in the order they are drawn. A row is a disclosure, so its body is
+ * a button and that button's accessible name IS its label (`ListRow`'s accessible-name contract); a message or a host
+ * note is neither, which is what makes "the work between two messages" countable from the outside.
+ */
+export function denActivityLabels(log: Locator): Promise<readonly string[]> {
+  return log.getByRole("button").evaluateAll((nodes) =>
+    nodes.flatMap((node) => {
+      const label = node.getAttribute("aria-label");
+      return label === null ? [] : [label];
+    }),
+  );
 }

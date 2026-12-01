@@ -19,15 +19,13 @@ import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { noticeToast, SECTION_LABELS } from "@orb/testkit/ct";
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import {
   DEN_HATCH_ACTION,
   DEN_HATCH_TITLE,
   DEN_LOG_NAME,
   DEN_NEW_SESSION_ACTION,
   DEN_PROMPT_NAME,
-  DEN_RAIL_NAMES,
-  DEN_RAIL_STATE_PREFIX,
   DEN_SEND_NAME,
   DEN_VIEW_WORDS,
   denReviewProposalName,
@@ -46,8 +44,7 @@ import { rowCopy } from "#client/features/notifications/lib/notification-row-cop
 import { ANSWER_BUDDY_QUESTION_NAME, NOTIFICATIONS_BELL_NAME } from "#client/features/notifications/lib/notifications-copy.ts";
 import { BUDDY_DIFF_BASE_LINE, BUDDY_FILES_HEADING, buddyProposalTitle } from "#client/features/plugin/lib/buddy-approval-copy.ts";
 import { BUDDY_FILE_CHANGE_LABEL } from "#client/lib/buddy-names.ts";
-import { contentRegionName, contextPaneLabel } from "#client/lib/context-pane-names.ts";
-import { PRIMARY_NAV_NAME } from "#client/lib/rail-names.ts";
+import { contextPaneLabel } from "#client/lib/context-pane-names.ts";
 import type { BuddyNoticeType } from "./support/buddy.ts";
 import {
   activeBuddyBuilds,
@@ -57,7 +54,9 @@ import {
   buddyNotice,
   buddyOutcome,
   buddyRig,
+  denOf,
   latestBuddyBuild,
+  openDen,
   sendToBuddy,
   startBuddySession,
 } from "./support/buddy.ts";
@@ -93,8 +92,7 @@ const FAILING_CHECK_PROMPT = [
 // already a snapshot, so the steps end on `build`; a `git commit` there would only answer "nothing to commit".
 const PLUGIN_PROMPT = `Build a tiny plugin with the id ${BUDDY_SCRATCH_PREFIX}plugin that logs "ready" when it activates and asks for no capabilities. Read /skills/getting-started.md and /skills/manifest.md, write ${PLUGIN_MANIFEST_ENTRY} and main.ts in /work, run the check command until it passes, then run the build command. Then tell me it is ready.`;
 
-// The rail entry in any state: the bare label, or the label and a state (what it is doing, or the count waiting).
-const DEN_RAIL_NAME = new RegExp(`^(?:${RegExp.escape(DEN_RAIL_NAMES.idle)}|${RegExp.escape(DEN_RAIL_STATE_PREFIX)}.+)$`, "u");
+// The bell in any state: the control's name, then whatever unread count it carries.
 const BELL_NAME = new RegExp(`^${RegExp.escape(NOTIFICATIONS_BELL_NAME)}`, "u");
 
 /** The words the inbox row and the toast of a buddy notice about `sessionId` print, from the production mapper. */
@@ -106,19 +104,6 @@ async function noticeCopy(type: BuddyNoticeType, sessionId: BuddyBranchId): Prom
 async function openApp(page: Page): Promise<void> {
   await page.goto("/");
   await waitForAppReady(page);
-}
-
-function denOf(page: Page): Locator {
-  return page.getByRole("main", { name: contentRegionName(SECTION_LABELS.den), exact: true });
-}
-
-/** Open the Den through its rail entry, whatever the buddy is doing, and wait for its surface. */
-async function openDen(page: Page): Promise<Locator> {
-  await openApp(page);
-  await page.getByRole("navigation", { name: PRIMARY_NAV_NAME }).getByRole("button", { name: DEN_RAIL_NAME }).click();
-  const den = denOf(page);
-  await expect(den).toBeVisible({ timeout: WAIT_SURFACE_MS });
-  return den;
 }
 
 /** The question the buddy's last ask carries, read from the stored call's structured arguments. */

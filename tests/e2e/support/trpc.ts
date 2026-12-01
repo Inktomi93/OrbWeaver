@@ -293,21 +293,28 @@ const TAPE_CONNECTION_LABEL = "e2e provider tape";
 /** The provider a tape connection is authored under; wire captures are filed under the same id. */
 export const TAPE_PROVIDER_ID = "custom-openai";
 
-/** Bind `chat` to a tape peer (`tape-provider.ts`) through a custom endpoint connection. The returned restore
- *  re-points the role and removes the row; it runs in the spec's finally.
- *  @remarks Only `chat`: background summarize work (the avatar indexer) runs on its own clock, so a tape bound
- *  to it would see requests no journey step sends. */
-export async function pinChatToTape(peer: { readonly baseUrl: string; readonly model: string }): Promise<() => Promise<void>> {
-  const prior = await getChatBinding();
-  const connection = await trpc.connection.create.mutate({
-    label: TAPE_CONNECTION_LABEL,
+/** The row a tape peer (`tape-provider.ts`) is reached through: a custom endpoint naming the peer's model, with the tool
+ *  calls the recorded upstream makes declared, and background work allowed so a role bound to it may be a
+ *  `spend: "background"` task. `label` is the caller's own scratch name when it hatches a buddy on the row. */
+export function tapeConnectionInput(peer: { readonly baseUrl: string; readonly model: string }, label: string = TAPE_CONNECTION_LABEL): NewConnection {
+  return {
+    label,
     providerId: TAPE_PROVIDER_ID,
     credentialId: null,
     baseUrl: peer.baseUrl,
     model: peer.model,
     declared: TOOLS_DECLARED_CAPABILITY,
     allowBackground: true,
-  });
+  };
+}
+
+/** Bind `chat` to a tape peer (`tape-provider.ts`) through a custom endpoint connection. The returned restore
+ *  re-points the role and removes the row; it runs in the spec's finally.
+ *  @remarks Only `chat`: background summarize work (the avatar indexer) runs on its own clock, so a tape bound
+ *  to it would see requests no journey step sends. */
+export async function pinChatToTape(peer: { readonly baseUrl: string; readonly model: string }): Promise<() => Promise<void>> {
+  const prior = await getChatBinding();
+  const connection = await trpc.connection.create.mutate(tapeConnectionInput(peer));
   await setChatBinding(connection.id);
   return async (): Promise<void> => {
     await setChatBinding(prior === null ? null : prior.connectionId);

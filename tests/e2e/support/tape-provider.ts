@@ -1,5 +1,10 @@
 // A loopback OpenAI-compatible peer that plays a recorded provider tape, one step per chat request, in journey order.
 // With E2E_TAPE_RECORD=1 it forwards each request to the upstream provider instead and writes the tape at disposal.
+//
+// A journey names its steps in advance, except one whose request COUNT is the model's to decide (a buddy build runs until
+// the model stops calling tools): that journey declares `"discovered"`, the recorder names each request as it arrives, and
+// the recorded tape's own steps rule the replay. Counting such a journey's requests by hand would either refuse a step
+// the model chose to take or leave recorded steps unplayed, and both are the recorder's job to judge, not the author's.
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { isPlainObject } from "@orb/kit/guards";
@@ -43,6 +48,15 @@ export interface TapeProvider extends AsyncDisposable {
   readonly baseUrl: string;
   /** The model id the tape was recorded from; the connection must name the same one. */
   readonly model: string;
+}
+
+/** A journey's steps, as `startTapeProvider` takes them: every request it sends named in order, or `"discovered"` for a
+ *  journey whose request count the model decides (see the header). */
+export type TapeStepPlan = readonly string[] | "discovered";
+
+/** The name a recorded request carries when the journey did not name it: its own place in the tape. */
+function discoveredStepName(index: number): string {
+  return `step-${String(index + 1)}`;
 }
 
 interface StepPlayer {
@@ -117,7 +131,7 @@ function framesOf(text: string): readonly string[] {
     .filter((payload) => payload !== SSE_DONE && payload.length > 0);
 }
 
-function recordPlayer(name: string, steps: readonly string[], failures: string[]): StepPlayer {
+function recordPlayer(name: string, plan: TapeStepPlan, failures: string[]): StepPlayer {
   const key = E2E_TAPE_RECORD_KEY;
   if (key === undefined || key === "") {
     throw new Error(`recording provider tape "${name}" needs ${E2E_TAPE_UPSTREAM_API_KEY_ENV} in the environment`);
@@ -126,11 +140,17 @@ function recordPlayer(name: string, steps: readonly string[], failures: string[]
   const toolCallIds = new Map<string, string>();
   return {
     serve: async (index, body, res): Promise<void> => {
-      const step = steps[index];
-      if (step === undefined) {
-        failures.push(`recording provider tape "${name}": the journey declares ${String(steps.length)} steps and sent request ${String(index + 1)}`);
-        refuse(res, failures.at(-1) ?? "");
-        return;
+      let step: string;
+      if (plan === "discovered") {
+        step = discoveredStepName(index);
+      } else {
+        const declared = plan[index];
+        if (declared === undefined) {
+          failures.push(`recording provider tape "${name}": the journey declares ${String(plan.length)} steps and sent request ${String(index + 1)}`);
+          refuse(res, failures.at(-1) ?? "");
+          return;
+        }
+        step = declared;
       }
       const upstream = await fetch(`${RECORD_UPSTREAM}${CHAT_PATH}`, {
         method: "POST",
@@ -158,8 +178,12 @@ function recordPlayer(name: string, steps: readonly string[], failures: string[]
         return;
       }
       const sent = recorded.filter((step): step is ProviderTapeStep => step !== undefined);
-      if (sent.length !== steps.length) {
-        failures.push(`recording provider tape "${name}": the journey declares ${String(steps.length)} steps and sent ${String(sent.length)}`);
+      if (plan === "discovered" ? sent.length === 0 : sent.length !== plan.length) {
+        failures.push(
+          plan === "discovered"
+            ? `recording provider tape "${name}": the journey sent no request, so there is no step to write`
+            : `recording provider tape "${name}": the journey declares ${String(plan.length)} steps and sent ${String(sent.length)}`,
+        );
         return;
       }
       const tape = { model: TAPE_RECORD_MODEL, steps: sent };
@@ -173,21 +197,24 @@ function recordPlayer(name: string, steps: readonly string[], failures: string[]
   };
 }
 
-/** Serve `name` for a journey that sends exactly `steps`, in order. A refused or unplayed step fails at disposal.
- *  A journey that declares no steps needs no tape file: any request it sends fails the case. */
-export function startTapeProvider(name: string, steps: readonly string[]): Promise<TapeProvider> {
+/** Serve `name` for a journey whose requests `plan` names in order, or — with `"discovered"` — for a journey whose
+ *  request count the model decides. A refused or unplayed step fails at disposal. A declared journey with no steps needs
+ *  no tape file: any request it sends fails the case. */
+export function startTapeProvider(name: string, plan: TapeStepPlan): Promise<TapeProvider> {
   const failures: string[] = [];
   let model = TAPE_RECORD_MODEL;
   let player: StepPlayer;
-  if (steps.length === 0) {
+  if (plan !== "discovered" && plan.length === 0) {
     player = replayPlayer(name, { model, steps: [] }, failures);
   } else if (E2E_TAPE_RECORDING) {
-    player = recordPlayer(name, steps, failures);
+    player = recordPlayer(name, plan, failures);
   } else {
     const tape = readProviderTape(name);
-    const recordedSteps = tape.steps.map((step) => step.step);
-    if (recordedSteps.join("\n") !== steps.join("\n")) {
-      throw new Error(`provider tape "${name}" holds steps [${recordedSteps.join(", ")}]; the journey declares [${steps.join(", ")}]: re-record it`);
+    if (plan !== "discovered") {
+      const recordedSteps = tape.steps.map((step) => step.step);
+      if (recordedSteps.join("\n") !== plan.join("\n")) {
+        throw new Error(`provider tape "${name}" holds steps [${recordedSteps.join(", ")}]; the journey declares [${plan.join(", ")}]: re-record it`);
+      }
     }
     model = tape.model;
     player = replayPlayer(name, tape, failures);

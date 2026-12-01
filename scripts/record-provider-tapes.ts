@@ -8,7 +8,7 @@ import { PROVIDER_TAPE_DIR, PROVIDER_TAPE_RECORD_DIR, PROVIDER_TAPE_RECORD_ENV }
 import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 
 const root = resolve(import.meta.dirname, "..");
-const TAPE_SPECS = ["guided-generations.spec.ts", "rpg-lite-loop.spec.ts"];
+const TAPE_SPECS = ["guided-generations.spec.ts", "rpg-lite-loop.spec.ts", "buddy-journey.spec.ts"];
 
 // A tape an earlier run left behind would be promoted beside this run's own.
 rmSync(PROVIDER_TAPE_RECORD_DIR, { recursive: true, force: true });
