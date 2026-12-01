@@ -1,11 +1,12 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-12-01
 priority: P2
 challenge: A
 scores: 2,2,2,2,3
 area: buddy
+lane: bridge-guest
 plan: buddy
 ---
 
