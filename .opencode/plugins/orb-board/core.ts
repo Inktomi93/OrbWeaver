@@ -71,6 +71,7 @@ interface Matched {
   area: string | null;
   plan: string | null;
   challenge: string | null;
+  override: string | null;
 }
 
 async function matches(doc: Doc, filter: BoardFilter): Promise<{ items: Matched[] } | { deny: string }> {
@@ -78,7 +79,7 @@ async function matches(doc: Doc, filter: BoardFilter): Promise<{ items: Matched[
   return ran.ok ? { items: JSON.parse(ran.text) as Matched[] } : { deny: ran.text };
 }
 
-const FIELD_KEYS = ["status", "lane", "blocked", "priority", "area", "plan", "challenge"] as const satisfies readonly (keyof BoardFields)[];
+const FIELD_KEYS = ["status", "lane", "blocked", "priority", "area", "plan", "challenge", "override"] as const satisfies readonly (keyof BoardFields)[];
 const ID_WIDTH = 4;
 const padId = (id: number): string => String(id).padStart(ID_WIDTH, "0");
 const sameIds = (left: readonly number[], right: readonly number[]): boolean =>

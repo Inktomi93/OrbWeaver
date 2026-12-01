@@ -187,8 +187,8 @@ The `orb-board` tools (`board_item`, `board_set`, `board_bulk` and the rest) run
 | Count the board | `pnpm doc stats [--days <n>] [--json]`: counts by status, priority, plan, challenge and lane, the oldest open P1 and P2 items, item age and landings per day |
 | Change a plan design | `pnpm doc edit-plan <slug> [--goal <t>] [--shape <t>] [--rejected <t>] [--coupled <t>] [--test-plan <t>] [--rank <n>]` |
 | See what needs action | `pnpm doc drift [--summary [--full]]`; `--summary` counts each drift kind |
-| Mint one item | `pnpm doc item "<title>" --kind bug\|work\|decision\|tooling --challenge <rank> --what <t> --why <t> --done <t> [--priority P0..P3] [--area a] [--plan slug] [--lane x \| --blocked <reason>] [--commit] [--json] [--no-dup-check]`; it prints the new ids on one line and warns of a similar title |
-| Mint a batch | `pnpm doc item --from <file.json\|-> [--commit] [--json] [--no-dup-check]`; a JSON array with required keys `title`, `kind`, `challenge`, `what`, `why`, `done` and optional keys `priority`, `area`, `plan`, `lane`, `blocked` |
+| Mint one item | `pnpm doc item "<title>" --kind bug\|work\|decision\|tooling --scores r,u,ri,p,c --what <t> --why <t> --done <t> [--challenge <rank>] [--priority P0..P3] [--area a] [--plan slug] [--lane x \| --blocked <reason>] [--commit] [--json] [--no-dup-check]`; the rank is the band the five axes earn, and `--challenge` may only sit above it with `--override`; it prints the new ids on one line and warns of a similar title |
+| Mint a batch | `pnpm doc item --from <file.json\|-> [--commit] [--json] [--no-dup-check]`; a JSON array with required keys `title`, `kind`, `scores`, `what`, `why`, `done` and optional keys `challenge`, `override`, `priority`, `area`, `plan`, `lane`, `blocked` |
 | Dry-run a mint | `pnpm doc item … --check` (also with `--from`): judges every text rule, writes nothing, hints each fix; quote a path or identifier in backticks |
 | Change state or fields | `pnpm doc set <id…> [open\|doing\|blocked] [--kind k] [--title <t> (one id)] [--lane x] [--blocked <reason>] [--priority P] [--challenge <rank>] [--area a] [--plan s] [--reviewed x] [--evidence sha] [--commit]` |
 | Clear a field | `--<field> -` or `--<field> none` |
@@ -209,9 +209,10 @@ The `orb-board` tools (`board_item`, `board_set`, `board_bulk` and the rest) run
 - `--blocked` takes `owner`, `on <id>`, `wake path <repo path>` or `wake gone <repo path>`.
 - `--lane` takes the exact branch name.
 - A mint, a batch entry and an edit refuse a blank What, Why or Done when and the template prompt. `set doing` and `--lane` refuse an item that holds template text.
-- `--challenge` is required on a mint and on every batch entry. `docs/law/challenge-rating.md` names the ranks and scores each one.
-- `set doing` and `--lane` refuse an item with no rank unless the same `set` carries `--challenge`.
-- `pnpm doc drift` lists every open, doing or blocked item with no rank, with the command that ranks it.
+- `--scores` is required on a mint and on every batch entry: five axes in `reach,unknowns,risk,proof,coupling` order, and the rank is the band their total earns. `docs/law/challenge-rating.md` names the axes and the bands.
+- `--challenge` may sit above that band only with a recorded `--override S|SS|SSS`; a rank the axes do not earn is refused by the check.
+- `set doing` and `--lane` refuse an item with no rank unless the same `set` carries the axes that earn one (`--scores`).
+- `pnpm doc drift` counts every open, doing or blocked item with a rank but no axes, and every one with neither, with the command that fixes it.
 - Item text refuses dates, counts, issue numbers and banned words. `.claude/rules/writing.md` owns the list.
 - A landing refuses while a doc cites the item. Fix the citer first.
 - `--commit` also commits every other uncommitted change under `docs/work/`, plus generated indexes.

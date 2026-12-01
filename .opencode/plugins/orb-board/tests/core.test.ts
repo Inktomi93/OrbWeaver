@@ -34,7 +34,7 @@ const refusal = "doc set — NOTHING WRITTEN; 1 refusal(s):\n  999: no such item
 
 test("board_item mints through --from - with the batch on standard input", async () => {
   const doc = fake(() => ok("minted 1 item"));
-  const items = [{ title: "T", kind: "bug", what: "w", why: "y", done: "d", challenge: "B" }];
+  const items = [{ title: "T", kind: "bug", what: "w", why: "y", done: "d", scores: [2, 1, 1, 1, 1] }];
   const answer = await serve(doc, "board_item", { items, check: true });
   assert.deepEqual(answer, { result: "minted 1 item" });
   assert.deepEqual(doc.calls, [{ argv: ["item", "--from", "-", "--check"], stdin: JSON.stringify(items) }]);
@@ -50,6 +50,8 @@ test("board_set spells the five axes as one --scores and lets the CLI derive the
   const doc = fake(() => ok());
   await serve(doc, "board_set", { ids: [12], scores: [3, 2, 0, 1, 3] });
   assert.deepEqual(doc.calls[0]?.argv, ["set", "12", "--scores", "3,2,0,1,3"]);
+  await serve(doc, "board_set", { ids: [12], scores: [3, 2, 0, 1, 3], challenge: "SSS", override: "SSS" });
+  assert.deepEqual(doc.calls[1]?.argv, ["set", "12", "--challenge", "SSS", "--override", "SSS", "--scores", "3,2,0,1,3"]);
 });
 
 test("board_show spells an id array positionally and a range as --ids", async () => {
@@ -207,7 +209,7 @@ test("board_search, board_stats, board_item and board_land pass --json when aske
   await serve(doc, "board_search", { text: "pane", json: true });
   await serve(doc, "board_stats", { days: 2, json: true });
   const minted = await serve(doc, "board_item", {
-    items: [{ title: "T", kind: "work", what: "w", why: "y", done: "d", challenge: "D" }],
+    items: [{ title: "T", kind: "work", what: "w", why: "y", done: "d", scores: [0, 0, 0, 0, 0] }],
     json: true,
   });
   await serve(doc, "board_land", { mode: "merged", json: true });

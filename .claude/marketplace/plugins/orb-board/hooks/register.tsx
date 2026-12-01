@@ -60,6 +60,7 @@ function setArgv(ids: readonly number[], fields: BoardFields, on?: boolean, scor
     ...field("area"),
     ...field("plan"),
     ...field("challenge"),
+    ...field("override"),
     ...(scores === undefined ? [] : ["--scores", scores.join(",")]),
     ...commitFlag(on),
   ];
@@ -193,7 +194,8 @@ const FIELDS = {
   priority: nullable("P0..P3; null clears it."),
   area: nullable("Area; null clears it."),
   plan: nullable("Plan slug; null clears it."),
-  challenge: nullable("Challenge rank D..SSS; null clears it."),
+  challenge: nullable("Challenge rank D..SSS; must equal the band the axes earn or the override. Null clears it."),
+  override: nullable("S, SS or SSS: raises the band the axes earn, and needs the axes. Null clears it."),
 } as const satisfies Schema<Input<"board_bulk">["set"]>["properties"];
 
 const PLAN_SECTIONS = {
@@ -208,7 +210,7 @@ const TOOLS = [
   {
     name: "board_item",
     description:
-      "Mint one or more work items in one all-or-nothing write (pnpm doc item --from -). Every item needs title, kind, what, why, done and challenge. check: true judges every text rule and writes nothing, with a fix hint per refusal. A title like an item on the board warns; noDupCheck skips it.",
+      "Mint one or more work items in one all-or-nothing write (pnpm doc item --from -). Every item needs title, kind, scores, what, why and done; challenge and override are optional. check: true judges every text rule and writes nothing, with a fix hint per refusal. A title like an item on the board warns; noDupCheck skips it.",
     inputSchema: {
       type: "object",
       properties: {
@@ -223,14 +225,16 @@ const TOOLS = [
               what: str("What section: the change, in a sentence."),
               why: str("Why section: the symptom or the ruling behind it."),
               done: str("Done when section: the observable bar a verifier can check."),
-              challenge: str("Challenge rank D..SSS, scored by docs/law/challenge-rating.md."),
+              scores: SCORES_SCHEMA,
+              challenge: str("Optional rank D..SSS; must equal the band the axes earn, or the override."),
+              override: str("Optional S, SS or SSS: raises the band the axes earn."),
               priority: str("P0..P3."),
               area: str("Area."),
               plan: str("Plan slug."),
               lane: str("Exact lane branch name; makes the item doing."),
               blocked: str("Blocker; makes the item blocked."),
             },
-            required: ["title", "kind", "what", "why", "done", "challenge"],
+            required: ["title", "kind", "what", "why", "done", "scores"],
           },
         },
         commit: COMMIT_SCHEMA,
@@ -477,6 +481,7 @@ interface Matched {
   area: string | null;
   plan: string | null;
   challenge: string | null;
+  override: string | null;
 }
 
 async function matches($: EngineInterface, filter: BoardFilter): Promise<{ items: Matched[] } | { deny: string }> {
@@ -484,7 +489,7 @@ async function matches($: EngineInterface, filter: BoardFilter): Promise<{ items
   return ran.ok ? { items: JSON.parse(ran.text) as Matched[] } : { deny: ran.text };
 }
 
-const FIELD_KEYS = ["status", "lane", "blocked", "priority", "area", "plan", "challenge"] as const satisfies readonly (keyof BoardFields)[];
+const FIELD_KEYS = ["status", "lane", "blocked", "priority", "area", "plan", "challenge", "override"] as const satisfies readonly (keyof BoardFields)[];
 const padId = (id: number): string => String(id).padStart(ID_WIDTH, "0");
 const sameIds = (left: readonly number[], right: readonly number[]): boolean =>
   [...left].sort((a, b) => a - b).join() === [...right].sort((a, b) => a - b).join();

@@ -120,6 +120,10 @@ test("each tool maps its input onto the CLI argv it names, and returns the CLI's
       ["set", "12", "14", "doing", "--lane", "wt/x", "--plan", "-", "--commit"],
     ],
     [{ tool: "mcp__orb-board__board_set", ids: [12], scores: [3, 2, 0, 1, 3] }, ["set", "12", "--scores", "3,2,0,1,3"]],
+    [
+      { tool: "mcp__orb-board__board_set", ids: [12], scores: [3, 2, 0, 1, 3], challenge: "SSS", override: "SSS" },
+      ["set", "12", "--challenge", "SSS", "--override", "SSS", "--scores", "3,2,0,1,3"],
+    ],
     [{ tool: "mcp__orb-board__board_show", ids: [12, 14] }, ["show", "12", "14"]],
     [{ tool: "mcp__orb-board__board_show", ids: "4218-4228,4230", brief: true }, ["show", "--ids", "4218-4228,4230", "--brief"]],
     [{ tool: "mcp__orb-board__board_show", ids: [12], sections: ["what", "done"] }, ["show", "12", "--sections", "what,done"]],
@@ -154,7 +158,7 @@ test("each tool maps its input onto the CLI argv it names, and returns the CLI's
     expect(done.deny, input.tool).toBeUndefined();
   }
   ran.length = 0;
-  const item = { title: "A", kind: "work", what: "W.", why: "Y.", done: "D.", challenge: "C", plan: "p" };
+  const item = { title: "A", kind: "work", what: "W.", why: "Y.", done: "D.", scores: [1, 0, 1, 1, 0], challenge: "C", plan: "p" };
   expect((await $.tool.call({ tool: "mcp__orb-board__board_item", items: [item, { ...item, title: "B" }], commit: true })).result).toBe(
     "doc item — wrote 1 file(s)",
   );

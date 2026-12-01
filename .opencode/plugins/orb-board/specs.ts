@@ -46,7 +46,8 @@ const FIELDS = {
   priority: nullable("P0..P3; null clears it."),
   area: nullable("Area; null clears it."),
   plan: nullable("Plan slug; null clears it."),
-  challenge: nullable("Challenge rank D..SSS; null clears it."),
+  challenge: nullable("Challenge rank D..SSS; must equal the band the axes earn or the override. Null clears it."),
+  override: nullable("S, SS or SSS: raises the band the axes earn, and needs the axes. Null clears it."),
 } as const;
 
 const PLAN_SECTIONS = {
@@ -74,7 +75,7 @@ export const TOOLS = [
     namespace: "board",
     write: true,
     description:
-      "Mint one or more work items in one all-or-nothing write (pnpm doc item --from -). Every item needs title, kind, what, why, done and challenge. check: true judges every text rule and writes nothing, with a fix hint per refusal. A title like an item on the board warns; noDupCheck skips it.",
+      "Mint one or more work items in one all-or-nothing write (pnpm doc item --from -). Every item needs title, kind, scores, what, why and done; challenge and override are optional. check: true judges every text rule and writes nothing, with a fix hint per refusal. A title like an item on the board warns; noDupCheck skips it.",
     input: {
       type: "object",
       properties: {
@@ -89,14 +90,16 @@ export const TOOLS = [
               what: str("What section: the change, in a sentence."),
               why: str("Why section: the symptom or the ruling behind it."),
               done: str("Done when section: the observable bar a verifier can check."),
-              challenge: str("Challenge rank D..SSS, scored by docs/law/challenge-rating.md."),
+              scores: SCORES_SCHEMA,
+              challenge: str("Optional rank D..SSS; must equal the band the axes earn, or the override."),
+              override: str("Optional S, SS or SSS: raises the band the axes earn."),
               priority: str("P0..P3."),
               area: str("Area."),
               plan: str("Plan slug."),
               lane: str("Exact lane branch name; makes the item doing."),
               blocked: str("Blocker; makes the item blocked."),
             },
-            required: ["title", "kind", "what", "why", "done", "challenge"],
+            required: ["title", "kind", "what", "why", "done", "scores"],
           },
         },
         commit: COMMIT_SCHEMA,

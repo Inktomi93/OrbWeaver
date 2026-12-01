@@ -6,9 +6,9 @@ Model tools and a `/board` pane over the work board. Each tool runs `tooling/src
 
 | Tool | Runs |
 | - | - |
-| `board_item` | `pnpm doc item --from -` with the items as JSON on standard input; `check: true` adds `--check` (judge every text rule, write nothing, a fix hint per refusal); `noDupCheck: true` adds `--no-dup-check` |
+| `board_item` | `pnpm doc item --from -` with the items as JSON on standard input; each entry needs `scores` (the rank is the band they earn) and may carry `challenge` above it with a matching `override`; `check: true` adds `--check` (judge every text rule, write nothing, a fix hint per refusal); `noDupCheck: true` adds `--no-dup-check` |
 | `board_edit` | `pnpm doc set <id> --title --kind`, then `pnpm doc edit <id> --what --why --done --evidence` |
-| `board_set` | `pnpm doc set <ids> [state] --lane --blocked --priority --area --plan --challenge`, or `--scores reach,unknowns,risk,proof,coupling` (the CLI derives the rank); `null` clears a field |
+| `board_set` | `pnpm doc set <ids> [state] --lane --blocked --priority --area --plan --challenge --override`, or `--scores reach,unknowns,risk,proof,coupling` (the CLI derives the rank); `null` clears a field |
 | `board_land` | `pnpm doc land <ids> --stage`, `--evidence <sha>`, or `land --merged [--head-merge]` |
 | `board_show` | `pnpm doc show <ids>`; `ids` is an array or a range string (`4218-4228,4230`, as `--ids`); `brief: true` adds `--brief`; `sections` adds `--sections what,done` |
 | `board_search` | `pnpm doc search [words] [filters]`; `ids` adds `--ids` |

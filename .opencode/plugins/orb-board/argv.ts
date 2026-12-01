@@ -71,6 +71,7 @@ export function setArgv(
     ...field("area"),
     ...field("plan"),
     ...field("challenge"),
+    ...field("override"),
     ...(settings.scores === undefined ? [] : ["--scores", settings.scores.join(",")]),
     ...commitFlag(settings.commit),
   ];

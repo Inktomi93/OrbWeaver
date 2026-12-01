@@ -30,16 +30,20 @@ export interface BoardFields {
   area?: string | null;
   plan?: string | null;
   challenge?: string | null;
+  override?: string | null;
 }
 
-/** One item to mint, as an `item --from` batch entry spells it. */
+/** One item to mint, as an `item --from` batch entry spells it. The five axes are the rank's source; a
+ *  `challenge` may only sit above their band with a matching `override`. */
 export interface BoardItemEntry {
   title: string;
   kind: string;
   what: string;
   why: string;
   done: string;
-  challenge: string;
+  scores: number[];
+  challenge?: string;
+  override?: string;
   priority?: string;
   area?: string;
   plan?: string;
