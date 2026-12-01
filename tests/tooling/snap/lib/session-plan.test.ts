@@ -20,8 +20,10 @@ import {
   inheritSessionBinding,
   livePageSlug,
   resolveSessionLimits,
+  SESSION_CEILINGS_MS,
   SESSION_ONLY_FLAGS,
   sessionAccess,
+  sessionCallSilenceMs,
   sessionCallTarget,
   sessionIdleMs,
   sessionLogPath,
@@ -402,6 +404,15 @@ test("every refusal names the fact and the remedy", () => {
   expect(stageDead).toContain("2026-09-02T18:29:00.000Z");
   expect(stageDead).toContain("--goto settings");
   expect(stageDead).toContain("--stage-sweep");
+});
+
+test("a call's silence clock covers its own --watch window", () => {
+  // A watch is work the client itself forwards, so it is slow, not wedged — the clock that judges it must outlast
+  // the window by the base ceiling (#4448).
+  expect(sessionCallSilenceMs(0)).toBe(SESSION_CEILINGS_MS.callSilence);
+  expect(sessionCallSilenceMs(210_000)).toBe(SESSION_CEILINGS_MS.callSilence + 210_000);
+  // The invariant the bug violated: whatever the watch asked for, the clock judging it is longer.
+  expect(sessionCallSilenceMs(1_000_000)).toBeGreaterThan(1_000_000);
 });
 
 test("a live page's default artifact base is the file's basename or the route's slug", () => {

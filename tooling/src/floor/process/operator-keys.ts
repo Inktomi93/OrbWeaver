@@ -11,9 +11,39 @@ import { processEnvValue } from "./process-env.ts";
 /** The env file an operator keeps keys in, at the main checkout's root. */
 export const MAIN_ENV_FILE = ".env";
 
-/** The provider keys an operator exports or keeps in the main checkout's `.env`, by name. */
-export const PROVIDER_KEY_NAMES = ["OPENROUTER_API_KEY", "OPENROUTER_PROBE_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_PROBE_KEY", "GEMINI_PROBE_KEY"] as const;
-export type ProviderKeyName = (typeof PROVIDER_KEY_NAMES)[number];
+/** The env name(s) an operator keeps a builtin hosted provider's key under, in the order a reader tries them. A
+ *  provider with `auth: apiKey` and no entry here is not reachable from an operator key at all. */
+export const PROVIDER_KEY_NAMES_BY_PROVIDER = {
+  openrouter: ["OPENROUTER_API_KEY", "OPENROUTER_PROBE_KEY"],
+  anthropic: ["ANTHROPIC_API_KEY", "ANTHROPIC_PROBE_KEY"],
+  google: ["GEMINI_PROBE_KEY"],
+  openai: ["OPENAI_API_KEY", "OPENAI_PROBE_KEY"],
+  deepseek: ["DEEPSEEK_API_KEY", "DEEPSEEK_PROBE_KEY"],
+  literouter: ["LITEROUTER_API_KEY", "LITEROUTER_PROBE_KEY"],
+  nanogpt: ["NANOGPT_API_KEY", "NANOGPT_PROBE_KEY"],
+} as const;
+
+/** The provider keys an operator exports or keeps in the main checkout's `.env`, by name — one flat list derived
+ *  from the per-provider table, so a name is never written twice. */
+export const PROVIDER_KEY_NAMES: readonly ProviderKeyName[] = Object.values(PROVIDER_KEY_NAMES_BY_PROVIDER).flat();
+export type ProviderKeyName = (typeof PROVIDER_KEY_NAMES_BY_PROVIDER)[keyof typeof PROVIDER_KEY_NAMES_BY_PROVIDER][number];
+
+/** The env names a reader tries for a provider, in order; empty for one no operator key reaches. */
+export function operatorKeyNamesForProvider(providerId: string): readonly ProviderKeyName[] {
+  return Object.hasOwn(PROVIDER_KEY_NAMES_BY_PROVIDER, providerId)
+    ? PROVIDER_KEY_NAMES_BY_PROVIDER[providerId as keyof typeof PROVIDER_KEY_NAMES_BY_PROVIDER]
+    : [];
+}
+
+/** The provider a key name seals, or null for a name no provider lists. */
+export function providerIdForKeyName(name: string): string | null {
+  for (const [providerId, names] of Object.entries(PROVIDER_KEY_NAMES_BY_PROVIDER)) {
+    if ((names as readonly string[]).includes(name)) {
+      return providerId;
+    }
+  }
+  return null;
+}
 
 // The server's env parse reads a key in any letter case and from its `<NAME>_FILE` path, so each is a spelling of the key.
 const PROVIDER_KEY_SPELLINGS: ReadonlySet<string> = new Set(PROVIDER_KEY_NAMES.flatMap((name) => [envNameKey(name), envNameKey(secretFileEnvName(name))]));

@@ -13,6 +13,15 @@ export const LOCAL_ENGINE_PROVIDER = "vllm";
 /** The generation engine every stack adopts. `/v1` is spelled out so the row is what a user would type. */
 export const LOCAL_ENGINE_BASE_URL = `http://127.0.0.1:${String(ENGINE_PORTS.generate)}/v1`;
 
+/** A connection that says it makes tool calls the way a user would. The familiar's build loop is every step a tool
+ *  call, and its hatch refuses a row that does not say so; an engine's `/models` list cannot state it, so the row
+ *  does. The window is deliberately not declared: a Custom connection's pass-through detection reads it from the
+ *  model's own server. This is the ONE home — snap's stage seed and the e2e harness's tape connection both author
+ *  their row from it. */
+export const TOOLS_DECLARED_CAPABILITY: NonNullable<Parameters<OrbApi["connection"]["create"]["mutate"]>[0]["declared"]> = {
+  generation: { tools: { parallel: true } },
+};
+
 type ModelListing = Awaited<ReturnType<OrbApi["connection"]["draftCatalogModels"]["mutate"]>>;
 
 export interface LocalEngineModelRequest {

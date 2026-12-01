@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
-import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { appendedBy, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { createServerHarness, SECRET_BOX_TEST_KEY, servePhysicalPeer } from "@orb/testkit/node/composed";
@@ -14,6 +14,7 @@ import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "../../../../tooling/src/floor/cli/exit-contract.ts";
 import { installOutputSink } from "../../../../tooling/src/floor/cli/log.ts";
 import { stageBandPorts } from "../../../../tooling/src/floor/host/ports.ts";
+import { TOOLS_DECLARED_CAPABILITY } from "../../../../tooling/src/floor/http/local-engine.ts";
 import { connectOrb, stageRefusalReason } from "../../../../tooling/src/floor/http/stage-trpc.ts";
 import { withProcessEnv } from "../../../../tooling/src/floor/process/process-env.ts";
 import { PRIVATE_MASK } from "../../../../tooling/src/snap/contract/disk-safe-argv.ts";
@@ -26,7 +27,7 @@ import { currentSnapStageProvenance } from "../../../../tooling/src/snap/lib/run
 import { STAGE_ROOT_REL } from "../../../../tooling/src/snap/lib/stage-plan.ts";
 import { configureStage } from "../../../../tooling/src/snap/ops/guards.ts";
 import { parseSnapArgs } from "../../../../tooling/src/snap/ops/parse.ts";
-import { seedStageConnection } from "../../../../tooling/src/snap/ops/stage-connection.ts";
+import { resolveStageConnectionSeed, seedStageConnection } from "../../../../tooling/src/snap/ops/stage-connection.ts";
 import { writeRow } from "../../../../tooling/src/snap/ops/stage-marker.ts";
 
 const KEY_NAME = "OPENROUTER_PROBE_KEY";
@@ -71,10 +72,11 @@ test("a named key becomes the owner's chat connection, and its value reaches onl
   const connections = await api.connection.list.query();
   const boundConnectionId = chatConnectionId(await api.connection.listBindings.query());
   const chat = connections.find((connection) => connection.id === boundConnectionId);
-  const expected = { label: `${STAGE_CONNECTION_LABEL_PREFIX} ${KEY_NAME}`, ...STAGE_HOSTED_CONNECTIONS[KEY_NAME] };
+  const canned = STAGE_HOSTED_CONNECTIONS[KEY_NAME];
+  const expected = { label: `${STAGE_CONNECTION_LABEL_PREFIX} ${KEY_NAME}`, providerId: canned.providerId, model: canned.model, tasks: [canned.task] };
   expect([earlier, seeded]).toEqual([expected, expected]);
   expect(chat).toMatchObject({ label: expected.label, providerId: expected.providerId, model: expected.model });
-  expect(seeded.task).toBe(CHAT_TASK);
+  expect(seeded.tasks).toEqual([CHAT_TASK]);
   expect(connections.filter((connection) => connection.label === seeded.label)).toHaveLength(1);
   const credentials = await api.credentials.list.query();
   expect(credentials.filter((credential) => credential.label === seeded.label)).toHaveLength(1);
@@ -119,9 +121,10 @@ test("a Gemini key binds the owner's image role, leaves chat alone, and its valu
 
   const seeded = await seedStageConnection(api, { kind: "key", name: GEMINI_KEY_NAME, key: privateText(SENTINEL) });
 
-  const expected = { label: `${STAGE_CONNECTION_LABEL_PREFIX} ${GEMINI_KEY_NAME}`, ...STAGE_HOSTED_CONNECTIONS[GEMINI_KEY_NAME] };
+  const canned = STAGE_HOSTED_CONNECTIONS[GEMINI_KEY_NAME];
+  const expected = { label: `${STAGE_CONNECTION_LABEL_PREFIX} ${GEMINI_KEY_NAME}`, providerId: canned.providerId, model: canned.model, tasks: [canned.task] };
   expect(seeded).toEqual(expected);
-  expect(seeded.task).toBe(IMAGE_TASK);
+  expect(seeded.tasks).toEqual([IMAGE_TASK]);
   const bindings = await api.connection.listBindings.query();
   const imageConnectionId = bindings.find((row) => row.task === IMAGE_TASK)?.binding?.connectionId ?? null;
   const image = (await api.connection.list.query()).find((connection) => connection.id === imageConnectionId);
@@ -157,6 +160,26 @@ test("a key typed where its name belongs never reaches run.json or a refusal lin
   expect(pasted.stageConnection).toBeNull();
   expect(JSON.stringify(pasted)).not.toContain(SENTINEL);
   expect(diskSafeArgv(["/", "--stage-connection", SENTINEL])).toEqual(["/", "--stage-connection", PRIVATE_MASK]);
+
+  // A pasted value can itself hold a colon; the refusal names the grammar, never the half that may be a key.
+  const colonKey = parseSnapArgs(["/", "--stage-connection", `${SENTINEL}:tail`]);
+  expect(colonKey.stageConnection).toBeNull();
+  expect(colonKey.errors).toEqual([expect.stringContaining("not a builtin provider")]);
+  expect(colonKey.errors.join("\n")).not.toContain(SENTINEL);
+  expect(diskSafeArgv(["/", "--stage-connection", `${SENTINEL}:tail`])).toEqual(["/", "--stage-connection", PRIVATE_MASK]);
+
+  // A provider:model pair is provenance once judged; a pair no operator key can seed is not.
+  const pair = parseSnapArgs(["/", "--stage-connection", "openai:gpt-5.2"]);
+  expect([pair.errors, pair.stageConnection]).toEqual([[], "openai:gpt-5.2"]);
+  expect(diskSafeArgv(["/", "--stage-connection", "openai:gpt-5.2"])).toEqual(["/", "--stage-connection", "openai:gpt-5.2"]);
+  const oauth = parseSnapArgs(["/", "--stage-connection", "claude-sub:claude-sonnet-5"]);
+  expect(oauth.errors).toEqual([expect.stringContaining("sign-in")]);
+  expect(oauth.stageConnection).toBeNull();
+  expect(diskSafeArgv(["/", "--stage-connection", "claude-sub:claude-sonnet-5"])).toEqual(["/", "--stage-connection", PRIVATE_MASK]);
+  // A key name the fixed choices do not cover is told to name its model, never echoed as a failure.
+  const keyOnly = parseSnapArgs(["/", "--stage-connection", "OPENAI_PROBE_KEY"]);
+  expect(keyOnly.errors).toEqual([expect.stringContaining("name its model as openai:<model>")]);
+  expect(diskSafeArgv(["/", "--stage-connection", "OPENAI_PROBE_KEY"])).toEqual(["/", "--stage-connection", "OPENAI_PROBE_KEY"]);
 
   // A seed lands in the stage this run boots, so pointing the run at an existing stack refuses.
   expect(parseSnapArgs(["/", "--base", `http://${LOOPBACK}:1`, "--stage-connection", KEY_NAME]).errors).toEqual([
@@ -252,4 +275,92 @@ test("the local engine is admitted at its own host and port on a stage whose all
   const boundConnectionId = chatConnectionId(await api.connection.listBindings.query());
   const chat = (await api.connection.list.query()).find((connection) => connection.id === boundConnectionId);
   expect(chat).toMatchObject({ label: seeded.label, providerId: "vllm", baseUrl, model: ENGINE_MODEL });
+});
+
+test("the local engine seeds a row that declares tools and can hatch the familiar", async () => {
+  await using engine = await servePhysicalPeer((request) =>
+    Promise.resolve(
+      new URL(request.url).pathname.endsWith("/models")
+        ? Response.json({ object: "list", data: [{ id: ENGINE_MODEL, object: "model" }] })
+        : new Response(null, { status: 404 }),
+    ),
+  );
+  await using root = await createServerHarness({
+    env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner" },
+    physicalPeer: () => LOOPBACK,
+    providerFetch: fetch,
+  });
+  const api = connectOrb(`http://${LOOPBACK}:${String((await root.listen()).port)}`);
+  const seed: StageConnectionSeed = { kind: "local", baseUrl: `${engine.origin}/v1` };
+
+  const seeded = await seedStageConnection(api, seed);
+  const connection = (await api.connection.list.query()).find((row) => row.label === seeded.label);
+  if (connection === undefined) {
+    throw new Error("the seed bound no connection");
+  }
+  expect(connection).toMatchObject({ declared: TOOLS_DECLARED_CAPABILITY, allowBackground: true });
+  expect(seeded.tasks).toEqual([CHAT_TASK]);
+  // The hatch judges the same row: it declares tool calls and funds background work, so it is pickable.
+  expect(await api.buddy.hatchModels.query()).toContain(connection.id);
+  await api.buddy.hatch.mutate({ grants: [], connectionId: connection.id });
+  expect((await api.buddy.status.query()).hatched).toBe(true);
+
+  // A later seed finds the hatch's buddy role and re-points it at the row, so the familiar runs on this model.
+  const rebound = await seedStageConnection(api, seed);
+  expect(rebound.tasks).toEqual([CHAT_TASK, BUDDY_TASK]);
+  const buddy = (await api.connection.listBindings.query()).find((row) => row.task === BUDDY_TASK)?.binding?.connectionId ?? null;
+  expect(buddy).toBe(connection.id);
+});
+
+test("a cloud key seeds a row that declares tools and can hatch the familiar", async () => {
+  await using root = await createServerHarness({
+    env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner" },
+    physicalPeer: () => LOOPBACK,
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+    networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+    providerFetch: () => Promise.resolve(Response.json({ data: { label: "stgkey", usage: 0, limit: null } })),
+  });
+  const api = connectOrb(`http://${LOOPBACK}:${String((await root.listen()).port)}`);
+
+  const seeded = await seedStageConnection(api, { kind: "key", name: KEY_NAME, key: privateText(SENTINEL) });
+  const connection = (await api.connection.list.query()).find((row) => row.label === seeded.label);
+  if (connection === undefined) {
+    throw new Error("the seed bound no connection");
+  }
+  expect(connection).toMatchObject({ declared: TOOLS_DECLARED_CAPABILITY, allowBackground: true });
+  expect(seeded.tasks).toEqual([CHAT_TASK]);
+  expect(await api.buddy.hatchModels.query()).toContain(connection.id);
+  await api.buddy.hatch.mutate({ grants: [], connectionId: connection.id });
+  const buddy = (await api.connection.listBindings.query()).find((row) => row.task === BUDDY_TASK)?.binding?.connectionId ?? null;
+  expect(buddy).toBe(connection.id);
+});
+
+test("a provider:model choice reads its provider's env key and seeds that model", async () => {
+  await using root = await createServerHarness({
+    env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner" },
+    physicalPeer: () => LOOPBACK,
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+    networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+    providerFetch: () => Promise.resolve(Response.json({ object: "list", data: [] })),
+  });
+  const api = connectOrb(`http://${LOOPBACK}:${String((await root.listen()).port)}`);
+
+  // google has ONE operator key name, so this reads the same name in any environment.
+  const seed = await withProcessEnv("GEMINI_PROBE_KEY", SENTINEL, async () => resolveStageConnectionSeed("google:gemini-3-pro"));
+  if (seed.kind !== "provider-model") {
+    throw new Error(`expected a provider:model seed, got ${seed.kind}`);
+  }
+  expect([seed.providerId, seed.model, seed.keyName, seed.key.reveal()]).toEqual(["google", "gemini-3-pro", "GEMINI_PROBE_KEY", SENTINEL]);
+
+  const seeded = await seedStageConnection(api, seed);
+  expect(seeded).toEqual({ label: `${STAGE_CONNECTION_LABEL_PREFIX} google:gemini-3-pro`, providerId: "google", model: "gemini-3-pro", tasks: [CHAT_TASK] });
+  const bindings = await api.connection.listBindings.query();
+  const connection = (await api.connection.list.query()).find((row) => row.id === chatConnectionId(bindings));
+  expect(connection).toMatchObject({
+    label: seeded.label,
+    providerId: "google",
+    model: "gemini-3-pro",
+    declared: TOOLS_DECLARED_CAPABILITY,
+    allowBackground: true,
+  });
 });

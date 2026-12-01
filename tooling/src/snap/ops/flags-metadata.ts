@@ -170,7 +170,8 @@ const NON_ARM_FLAG_SUMMARIES: Readonly<Record<string, NonArmFlagMeta>> = {
   },
   "--stage-connection": {
     group: "Where",
-    summary: "bind the stage owner's chat role to the local engine or a connection seeded from a repository env key, named by NAME; implies --isolated",
+    summary:
+      "bind the stage owner's chat role, and a hatched familiar's buddy role, to the local engine, a connection seeded from a repository env key named by NAME, or a provider:model pair from one; implies --isolated",
   },
   "--stage-owner": { group: "Where", summary: "names the checkout for a checkout-wide or cross-checkout --stage-down" },
   "--band": { group: "Where", summary: "with --stage-down, release only that band of your own stages; refuses a band with a live session" },

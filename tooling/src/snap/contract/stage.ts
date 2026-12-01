@@ -456,8 +456,9 @@ export interface StageArgs {
   /** `--stage-db <path>`: clone this db, its -wal/-shm and the assets/ beside its db/ into the stage. Implies
    *  --isolated and --fresh; with `--stage-auth local` the fixture humans are seeded into the clone. */
   stageDb: string | null;
-  /** `--stage-connection <local|ENV_KEY>`: after the stage is up, bind its owner's chat role to the local engine or to a
-   *  connection whose credential is the named key's value. Implies --isolated. */
+  /** `--stage-connection <local|ENV_KEY|PROVIDER:MODEL>`: after the stage is up, bind its owner's chat role, and a
+   *  hatched familiar's buddy role, to the local engine, to a connection whose credential is the named key's value, or
+   *  to a provider:model pair seeded from that provider's key. Implies --isolated. */
   stageConnection: StageConnectionChoice | null;
   /** Tear down the active stage (stop its stack + remove the worktree) and exit — ignores the route. */
   stageDown: boolean;
