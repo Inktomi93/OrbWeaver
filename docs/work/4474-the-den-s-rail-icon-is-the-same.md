@@ -1,11 +1,12 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-12-01
 priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: ui
+lane: den-copy-and-rows
 plan: buddy
 ---
 

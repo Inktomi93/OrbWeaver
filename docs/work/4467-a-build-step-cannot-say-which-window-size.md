@@ -1,11 +1,12 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-12-01
 priority: P1
 challenge: A
 scores: 2,2,2,2,2
 area: buddy
+lane: window-and-echo
 plan: buddy
 ---
 
