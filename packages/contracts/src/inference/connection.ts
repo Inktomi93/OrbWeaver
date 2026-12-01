@@ -169,6 +169,9 @@ export const CONNECTION_OP_CODES = {
   buddyOff: "connection_buddy_off",
   /** The buddy role is bound before its user hatched a buddy (D362: no role binding before the hatch). */
   buddyNotHatched: "connection_buddy_not_hatched",
+  /** The buddy role's model has no context window that its server or the connection states, so the resolver's fallback
+   *  guess would size the familiar's whole run. */
+  windowEstimated: "connection_window_estimated",
   /** The embedder does not make vectors as wide as its connection states; the write that would rebuild the index
    *  on it is undone. The refusal's detail carries {@link EmbedWidthRefusalDetail}. */
   embedWidthUnmakeable: "connection_embed_width_unmakeable",

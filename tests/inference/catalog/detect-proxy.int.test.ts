@@ -68,6 +68,25 @@ const OLLAMA_SHOW = {
 };
 const OLLAMA_RENDER = { ["_debug_info"]: { ["rendered_template"]: "{% for message in messages %}<|im_start|>" } };
 
+/** LM Studio's v0 REST list, as lmstudio.ai documents it: every row names its own object, load state and runtime
+ *  format, and the window the model supports. Its `vlm` type is the image input an OpenAI-shaped list never states. */
+const LM_STUDIO_MODELS = {
+  object: "list",
+  data: [
+    {
+      id: MODEL,
+      object: "model",
+      type: "vlm",
+      publisher: "lmstudio-community",
+      arch: "qwen2_vl",
+      ["compatibility_type"]: "gguf",
+      quantization: "Q4_K_M",
+      state: "not-loaded",
+      ["max_context_length"]: 32_768,
+    },
+  ],
+};
+
 type Route = () => Response;
 type Routes = Readonly<Record<string, Route>>;
 
@@ -102,7 +121,7 @@ interface Resolution {
 interface ResolveOptions {
   readonly model?: string;
   /** The registered row the connection is authored under; a local server's own row detects too. */
-  readonly providerId?: "custom-openai" | "llama-cpp" | "koboldcpp" | "ollama" | typeof VLLM_PROVIDER_ID;
+  readonly providerId?: "custom-openai" | "llama-cpp" | "koboldcpp" | "lm-studio" | "ollama" | typeof VLLM_PROVIDER_ID;
 }
 
 /** Resolve one detecting endpoint row for chat against `routes`, and read what it asked, its folded features and window
@@ -277,6 +296,27 @@ test("an ollama row behind llama-swap names the proxy and takes the window its o
   });
 });
 
+test("an lm-studio row behind llama-swap names the proxy and takes the window and kind its own server states", async () => {
+  const lmStudio = BUILTIN_PROVIDERS.find((row) => row.id === "lm-studio");
+  const { asked, capability, features, window } = await resolveAt(
+    {
+      ...LLAMA_SWAP_ROOT,
+      "/running": () => Response.json(running("ready")),
+      [`${UPSTREAM}/v1/models`]: () => Response.json(LLAMA_CPP_MODELS),
+      [`${UPSTREAM}/api/v0/models`]: () => Response.json(LM_STUDIO_MODELS),
+    },
+    { providerId: "lm-studio" },
+  );
+
+  expect(asked).toContain("/running");
+  expect(asked).toContain(`${UPSTREAM}/api/v0/models`);
+  // The window its own v0 list states, which the proxy's relabelled list leaves out.
+  expect(window).toStrictEqual({ size: LM_STUDIO_MODELS.data[0]?.["max_context_length"], estimated: false });
+  expect(features?.["modelInfoApi"]).toBe(lmStudio?.features?.modelInfoApi);
+  // Its `vlm` type: the image input no OpenAI-shaped list states.
+  expect(capability?.kind === "generation" ? capability.generation.input : undefined).toContain("image");
+});
+
 test("a connection's declared sampler envelope and antislop survive detection behind llama-swap, and the turn still sends both", async () => {
   const recorded: RecordedRequest[] = [];
   using chat = openAiServer(recorded, () => ({}));
@@ -363,6 +403,23 @@ test("behind llama-swap a loaded model whose server names none of the known ones
   expect(asked).toContain(`${UPSTREAM}/v1/models`);
   expect(features).toBeDefined();
   expect(features?.["modelInfoApi"]).toBeUndefined();
+});
+
+test("LM Studio is named by its v0 REST list, which states the window the OpenAI-shaped list leaves out", async () => {
+  const lmStudio = BUILTIN_PROVIDERS.find((row) => row.id === "lm-studio");
+  const { asked, capability, features, snapshot, window } = await resolveAt(
+    {
+      "/v1/models": () => Response.json(LLAMA_CPP_MODELS),
+      "/api/v0/models": () => Response.json(LM_STUDIO_MODELS),
+    },
+    { providerId: "lm-studio" },
+  );
+
+  expect(snapshot).toMatchObject({ value: { server: "lm-studio" } });
+  expect(asked).toContain("/api/v0/models");
+  expect(window).toStrictEqual({ size: LM_STUDIO_MODELS.data[0]?.["max_context_length"], estimated: false });
+  expect(features?.["modelInfoApi"]).toBe(lmStudio?.features?.modelInfoApi);
+  expect(capability?.kind === "generation" ? capability.generation.input : undefined).toContain("image");
 });
 
 test("Ollama is named by its root's own line, and a bare version body alone names no server", async () => {

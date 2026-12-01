@@ -153,7 +153,7 @@ const endpointModelSchema = z
 export type EndpointModel = z.infer<typeof endpointModelSchema>;
 
 /** The local servers a detecting row can identify, each named by the id of the built-in row that reads it. */
-const DETECTED_SERVERS = ["koboldcpp", "llama-cpp", "ollama", VLLM_PROVIDER_ID] as const;
+const DETECTED_SERVERS = ["koboldcpp", "llama-cpp", "lm-studio", "ollama", VLLM_PROVIDER_ID] as const;
 
 /** The model proxies a detecting row can identify. A proxy is never the server it fronts: the server behind it is a
  *  per-model fact, read at the proxy's own path for that model. */

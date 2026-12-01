@@ -44,7 +44,8 @@ export type RuleOwnedBy = (ruleId: AutomationRuleId, userId: UserId) => Promise<
 export type ReleaseBuddyRoleOp = (userId: UserId) => Promise<void>;
 
 /** Judge a connection for the buddy role by the binding write's own rules: the caller's own row, a model that serves
- *  the role (tool calls included) and allows background work. Answered by connection, asked by the buddy's hatch
+ *  the role (tool calls included), allows background work, and has a context window its connection or server states —
+ *  a guessed one would size every step the familiar runs. Answered by connection, asked by the buddy's hatch
  *  before it provisions anything. */
 export type JudgeBuddyModelOp = (principal: Principal, connectionId: UserConnectionId) => Promise<void>;
 

@@ -90,7 +90,9 @@ async function sdkBuddy(script: Omit<SdkRoundsScript, "usage">): Promise<SdkBudd
     baseUrl: null,
     model: MODEL,
     allowBackground: true,
-    declared: declaredCapabilitySchema.parse({ kind: "generation", generation: { input: ["text"], tools: { parallel: false } } }),
+    // The window the fold used to only guess for this scripted id: stated here so the role's window rule holds, and 8192
+    // so the rounds below still run in small-window mode.
+    declared: declaredCapabilitySchema.parse({ kind: "generation", generation: { input: ["text"], context: { window: 8192 }, tools: { parallel: false } } }),
   });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
   const sessionId = (await caller.buddy.startSession({ name: "rounds" })).id;
