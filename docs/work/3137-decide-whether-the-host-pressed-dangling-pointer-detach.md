@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: S
+scores: 2,2,3,1,2
 area: rpg
 plan: typed-enforcers
 ---

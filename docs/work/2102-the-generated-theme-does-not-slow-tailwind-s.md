@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: A
+scores: 3,3,1,3,1
 area: tooling
 plan: cross-surface-consistency
 ---

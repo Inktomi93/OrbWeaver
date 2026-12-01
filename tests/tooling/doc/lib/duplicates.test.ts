@@ -15,6 +15,7 @@ function item(id: number, title: string): WorkItem {
     updated: "2026-09-23",
     priority: null,
     challenge: "C",
+    scores: null,
     area: null,
     lane: null,
     blocked: null,

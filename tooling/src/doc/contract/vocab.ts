@@ -24,6 +24,8 @@ export const STATS_OLDEST_SHOWN = 3;
 
 /** An item's challenge rank, easiest first. `docs/law/challenge-rating.md` scores what earns each one. */
 export const CHALLENGE_RANKS = ["D", "C", "B", "A", "S", "SS", "SSS"] as const;
+/** The five axes a rank is scored from, in the order `--scores` spells them. */
+export const CHALLENGE_AXES = ["reach", "unknowns", "risk", "proof", "coupling"] as const;
 /** The rubric `challenge` refusals and the help text point at. */
 export const CHALLENGE_RUBRIC = "docs/law/challenge-rating.md";
 

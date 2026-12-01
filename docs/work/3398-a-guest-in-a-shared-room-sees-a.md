@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: B
+scores: 2,2,0,2,2
 ---
 
 # A guest in a shared room sees a styled reply at the same tier

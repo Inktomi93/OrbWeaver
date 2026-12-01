@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P2
 challenge: A
+scores: 3,2,2,1,3
 area: rpg
 ---
 

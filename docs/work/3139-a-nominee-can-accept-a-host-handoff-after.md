@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: SSS
+scores: 2,3,3,1,1
 area: chat
 plan: typed-enforcers
 ---

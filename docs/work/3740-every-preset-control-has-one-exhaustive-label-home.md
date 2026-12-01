@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P2
 challenge: C
+scores: 2,1,1,0,1
 area: preset
 plan: typed-enforcers
 ---

@@ -1,8 +1,9 @@
 // The board's analysis view as a pure function: counts of the live items, their age from git history, and the
 // landings per day. `ops/board.ts` gathers the items, the plan order and the history; this file only counts and
 // renders. A landing is an item file git shows deleted that is not on the tree now; its day is the commit's.
-import type { ItemState, PlanState, WorkItem } from "../contract/types.ts";
-import { CHALLENGE_RANKS, STATS_OLDEST_SHOWN } from "../contract/vocab.ts";
+import type { ChallengeAxis, ChallengeScores, ItemState, PlanState, WorkItem } from "../contract/types.ts";
+import { CHALLENGE_AXES, CHALLENGE_RANKS, STATS_OLDEST_SHOWN } from "../contract/vocab.ts";
+import { parseScores } from "./items.ts";
 import { padId } from "./names.ts";
 import { planOrder } from "./plan-order.ts";
 
@@ -39,6 +40,10 @@ export interface BoardStats {
   readonly byChallenge: readonly Count[];
   readonly byLane: readonly Count[];
   readonly unranked: number;
+  /** Live items whose frontmatter carries the five axis scores. */
+  readonly unscored: number;
+  /** The mean of each axis over the scored items, to one decimal; null when nothing is scored. */
+  readonly byAxis: readonly { readonly key: ChallengeAxis; readonly average: number | null }[];
   readonly oldestOpen: readonly { readonly priority: string; readonly items: readonly AgedItem[] }[];
   readonly age: { readonly oldest: AgedItem | null; readonly medianDays: number | null };
   readonly landings: { readonly days: number; readonly total: number; readonly perDay: readonly { readonly date: string; readonly count: number }[] };
@@ -140,6 +145,14 @@ export function computeStats({ items, plans, history, today, days }: StatsInput)
       [],
     ),
     unranked: live.filter((item) => !CHALLENGE_RANKS.some((rank) => rank === item.challenge)).length,
+    unscored: live.filter((item) => item.scores === null).length,
+    byAxis: CHALLENGE_AXES.map((key, index) => {
+      const axes = live
+        .flatMap((item) => (item.scores === null ? [] : [parseScores(item.scores)]))
+        .filter((scores): scores is ChallengeScores => scores !== null);
+      const average = axes.length === 0 ? null : Math.round((axes.reduce((sum, scores) => sum + (scores[index] ?? 0), 0) / axes.length) * 10) / 10;
+      return { key, average };
+    }),
     oldestOpen: OLDEST_PRIORITIES.map((priority) => ({
       priority,
       items: open
@@ -183,6 +196,8 @@ export function statsLines(stats: BoardStats): readonly string[] {
     ...countLines("by challenge", stats.byChallenge),
     ...countLines("by lane", stats.byLane),
     `unranked ${String(stats.unranked)}`,
+    `scores ${String(stats.live - stats.unscored)} scored, ${String(stats.unscored)} unscored`,
+    `axes  ${stats.byAxis.map(({ key, average }) => `${key} ${average === null ? "none" : average.toFixed(1)}`).join(" · ")}`,
     ...oldest,
     "age from git history",
     stats.age.oldest === null ? "  no items" : `  oldest ${agedLine(stats.age.oldest).trim()}`,

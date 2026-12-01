@@ -4,6 +4,7 @@ status: blocked
 updated: 2026-12-01
 priority: P3
 challenge: B
+scores: 2,3,0,1,1
 area: testing
 blocked: wake gone docs/plans/unwired-code/design.md
 plan: restoration-register

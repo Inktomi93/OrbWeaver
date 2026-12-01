@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: A
+scores: 3,0,2,1,3
 area: stats
 plan: stats-and-spend
 ---

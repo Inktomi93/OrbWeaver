@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: B
+scores: 3,2,0,1,1
 plan: checked-law
 ---
 

@@ -115,7 +115,7 @@ async function bulk(doc: Doc, e: BoardToolInputs["board_bulk"]): Promise<Answer>
   if (ids.length === 0) {
     return { result: "board_bulk: no item matches the filter; nothing would change." };
   }
-  const argv = setArgv(ids, e.set, e.commit);
+  const argv = setArgv(ids, e.set, { commit: e.commit });
   if (e.apply !== true) {
     return { result: dryRun(found.items, e.set, argv) };
   }
@@ -184,8 +184,8 @@ export async function serve(doc: Doc, name: BoardToolName, e: BoardToolInputs[Bo
     case "board_edit":
       return boardEdit(doc, e as BoardToolInputs["board_edit"]);
     case "board_set": {
-      const { ids, commit, ...fields } = e as BoardToolInputs["board_set"];
-      return answer(await doc.run(setArgv(ids, fields, commit)));
+      const { ids, commit, scores, ...fields } = e as BoardToolInputs["board_set"];
+      return answer(await doc.run(setArgv(ids, fields, { ...(scores === undefined ? {} : { scores }), commit })));
     }
     case "board_land":
       return answer(await doc.run(landArgv(e as BoardToolInputs["board_land"])));

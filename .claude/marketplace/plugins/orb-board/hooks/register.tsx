@@ -44,8 +44,8 @@ function searchArgv(filter: BoardFilter, json: boolean): string[] {
   return ["search", ...(filter.text === undefined ? [] : [filter.text]), ...filterArgs(filter), ...(json ? ["--json"] : [])];
 }
 
-/** `set <ids> [state] --field value…`; a null field is cleared. */
-function setArgv(ids: readonly number[], fields: BoardFields, on?: boolean): string[] {
+/** `set <ids> [state] --field value…`; a null field is cleared. `scores` spells the five axes in one `--scores`. */
+function setArgv(ids: readonly number[], fields: BoardFields, on?: boolean, scores?: readonly number[]): string[] {
   const field = (name: keyof BoardFields & string): string[] => {
     const value = fields[name];
     return value === undefined ? [] : [`--${name}`, value ?? CLEAR];
@@ -60,6 +60,7 @@ function setArgv(ids: readonly number[], fields: BoardFields, on?: boolean): str
     ...field("area"),
     ...field("plan"),
     ...field("challenge"),
+    ...(scores === undefined ? [] : ["--scores", scores.join(",")]),
     ...commitFlag(on),
   ];
 }
@@ -164,6 +165,14 @@ const COMMIT_SCHEMA: Json = {
   description:
     "Pass --commit: commit this write plus every other uncommitted docs/work change. The CLI refuses it during a merge, with a staged landing, or with an uncommitted doc outside docs/work.",
 };
+const SCORES_SCHEMA: Json = {
+  type: "array",
+  minItems: 5,
+  maxItems: 5,
+  items: { type: "integer", minimum: 0, maximum: 3 },
+  description:
+    "The five axes in order (reach, unknowns, risk, proof, coupling), 0..3. The CLI derives the challenge rank from their band; a challenge named above that band is the override. Pass --scores.",
+};
 
 const FILTER = {
   text: str("Words that must all appear in the item file, any letter case (search only)."),
@@ -251,10 +260,10 @@ const TOOLS = [
   },
   {
     name: "board_set",
-    description: "Move many items at once: state, lane, blocker, priority, area, plan or challenge (pnpm doc set <ids>).",
+    description: "Move many items at once: state, lane, blocker, priority, area, plan, challenge, or the five axis scores that earn it (pnpm doc set <ids>).",
     inputSchema: {
       type: "object",
-      properties: { ids: idList("Item ids."), ...FIELDS, commit: COMMIT_SCHEMA },
+      properties: { ids: idList("Item ids."), ...FIELDS, scores: SCORES_SCHEMA, commit: COMMIT_SCHEMA },
       required: ["ids"],
     } satisfies Schema<Input<"board_set">>,
   },
@@ -599,8 +608,8 @@ async function serve($: EngineInterface, short: ToolShortName, e: McpToolInputs[
     case "board_edit":
       return boardEdit($, e as Input<"board_edit">);
     case "board_set": {
-      const { ids, commit, ...fields } = e as Input<"board_set">;
-      return answer(await doc($, setArgv(ids, fields, commit)));
+      const { ids, commit, scores, ...fields } = e as Input<"board_set">;
+      return answer(await doc($, setArgv(ids, fields, commit, scores)));
     }
     case "board_land":
       return answer(await doc($, landArgv(e as Input<"board_land">)));

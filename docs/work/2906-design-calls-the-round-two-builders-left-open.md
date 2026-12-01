@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: SS
+scores: 3,3,1,2,3
 area: client
 plan: cross-surface-consistency
 ---

@@ -3,7 +3,7 @@
 // which is what lets the orchestrator batch `set 12 14 17 done` without walking a lifecycle. Also the
 // `item --from` batch file's schema and the messages a landing and a `--commit` board write commit with.
 import { z } from "zod";
-import type { Blocker, ChallengeRank, ItemKind, ItemPatch, ItemSectionFlag, ItemState, NewItemInput, WorkItem } from "../contract/types.ts";
+import type { Blocker, ChallengeRank, ChallengeScores, ItemKind, ItemPatch, ItemSectionFlag, ItemState, NewItemInput, WorkItem } from "../contract/types.ts";
 import { CHALLENGE_RANKS, CHALLENGE_RUBRIC, DATE_RE, DOC_TOOL_TREES, ITEM_KINDS, ITEM_STATES } from "../contract/vocab.ts";
 import { splitDocument, titleOf, withFields, withTitle } from "./frontmatter-write.ts";
 import { basenameOf, padId, parseNumberedName } from "./names.ts";
@@ -34,6 +34,48 @@ export function isItemState(value: string | undefined): value is ItemState {
 
 export function isChallengeRank(value: string | undefined): value is ChallengeRank {
   return CHALLENGE_RANKS.some((rank) => rank === value);
+}
+
+/** The five axis scores as written: five integers 0..3, in {@link CHALLENGE_AXES} order. */
+const SCORES_RE = /^([0-3]),([0-3]),([0-3]),([0-3]),([0-3])$/u;
+export const SCORES_GRAMMAR = "five integers 0..3, comma-separated (reach,unknowns,risk,proof,coupling)";
+
+export function parseScores(value: string): ChallengeScores | null {
+  const match = SCORES_RE.exec(value);
+  return match === null ? null : [Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4]), Number(match[5])];
+}
+
+export const formatScores = (scores: ChallengeScores): string => scores.join(",");
+
+/** The highest total each rank covers, from `docs/law/challenge-rating.md`. */
+const BAND_D = 2;
+const BAND_C = 5;
+const BAND_B = 8;
+const BAND_A = 11;
+const BAND_S = 15;
+const BANDS: readonly (readonly [number, ChallengeRank])[] = [
+  [BAND_D, "D"],
+  [BAND_C, "C"],
+  [BAND_B, "B"],
+  [BAND_A, "A"],
+  [BAND_S, "S"],
+];
+
+/** The rank a score total earns before any override. */
+export function bandForTotal(total: number): ChallengeRank {
+  for (const [max, rank] of BANDS) {
+    if (total <= max) {
+      return rank;
+    }
+  }
+  return "S";
+}
+
+export const bandForScores = (scores: ChallengeScores): ChallengeRank => bandForTotal(scores.reduce((sum, score) => sum + score, 0));
+
+/** A rank's place on the scale, or -1 for a value off it. */
+export function rankIndex(rank: string): number {
+  return CHALLENGE_RANKS.indexOf(rank as ChallengeRank);
 }
 
 /** The scale and its rubric, as every `challenge` refusal states them. */
@@ -87,6 +129,7 @@ export function parseItem(path: string, source: string): WorkItem | null {
     updated: fields["updated"] ?? "",
     priority: field("priority"),
     challenge: field("challenge"),
+    scores: field("scores"),
     area: field("area"),
     lane: field("lane"),
     blocked: field("blocked"),
@@ -103,6 +146,14 @@ function fieldGrammarProblems(item: WorkItem): readonly string[] {
   }
   if (item.challenge !== null && !isChallengeRank(item.challenge)) {
     problems.push(`challenge must be one of ${CHALLENGE_SCALE}, found ${item.challenge}`);
+  }
+  if (item.scores !== null) {
+    const scores = parseScores(item.scores);
+    if (scores === null) {
+      problems.push(`scores must be ${SCORES_GRAMMAR}, found ${item.scores}`);
+    } else if (item.challenge !== null && rankIndex(item.challenge) >= 0 && rankIndex(item.challenge) < rankIndex(bandForScores(scores))) {
+      problems.push(`challenge ${item.challenge} is below the band ${bandForScores(scores)} its scores earn — raise the rank, or fix the scores`);
+    }
   }
   if (item.area !== null && !AREA_RE.test(item.area)) {
     problems.push(`area must be one lowercase token, found ${item.area}`);
@@ -174,7 +225,7 @@ export function applyPatch(source: string, item: WorkItem, patch: ItemPatch, tod
       next["evidence"] = null;
     }
   }
-  for (const key of ["priority", "challenge", "area", "lane", "blocked", "plan", "evidence", "reviewed"] as const) {
+  for (const key of ["priority", "challenge", "scores", "area", "lane", "blocked", "plan", "evidence", "reviewed"] as const) {
     const value = patch[key];
     if (value !== undefined) {
       next[key] = value;

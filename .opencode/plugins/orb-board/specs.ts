@@ -18,6 +18,15 @@ const COMMIT_SCHEMA = {
     "Pass --commit: commit this write plus every other uncommitted docs/work change. The CLI refuses it during a merge, with a staged landing, or with an uncommitted doc outside docs/work.",
 } as const;
 
+const SCORES_SCHEMA = {
+  type: "array",
+  minItems: 5,
+  maxItems: 5,
+  items: { type: "integer", minimum: 0, maximum: 3 },
+  description:
+    "The five axes in order (reach, unknowns, risk, proof, coupling), 0..3. The CLI derives the challenge rank from their band; a challenge named above that band is the override. Pass --scores.",
+} as const;
+
 const FILTER = {
   text: str("Words that must all appear in the item file, any letter case (search only)."),
   status: strings("States to keep: open, doing, blocked."),
@@ -122,8 +131,8 @@ export const TOOLS = [
     name: "set",
     namespace: "board",
     write: true,
-    description: "Move many items at once: state, lane, blocker, priority, area, plan or challenge (pnpm doc set <ids>).",
-    input: { type: "object", properties: { ids: idList("Item ids."), ...FIELDS, commit: COMMIT_SCHEMA }, required: ["ids"] },
+    description: "Move many items at once: state, lane, blocker, priority, area, plan, challenge, or the five axis scores that earn it (pnpm doc set <ids>).",
+    input: { type: "object", properties: { ids: idList("Item ids."), ...FIELDS, scores: SCORES_SCHEMA, commit: COMMIT_SCHEMA }, required: ["ids"] },
   },
   {
     name: "land",

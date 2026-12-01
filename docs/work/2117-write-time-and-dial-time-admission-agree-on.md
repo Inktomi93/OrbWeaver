@@ -4,6 +4,7 @@ status: blocked
 updated: 2026-12-01
 priority: P3
 challenge: SS
+scores: 2,2,3,1,1
 area: security
 blocked: owner
 plan: authorization-and-visibility

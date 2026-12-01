@@ -19,7 +19,7 @@ import { ADR_SECTION_FLAGS, ITEM_EDIT_FLAGS, ITEM_SECTION_FLAGS, PLAN_SECTION_FL
 import { CHALLENGE_RANKS, CHALLENGE_RUBRIC, ITEM_STATES, OVERVIEW_GROUPS, STATS_DEFAULT_DAYS } from "../contract/vocab.ts";
 import { parseIdSpec } from "./id-spec.ts";
 import { parseRank } from "./indexes.ts";
-import { CHALLENGE_SCALE, isChallengeRank, isItemKind, isItemState } from "./items.ts";
+import { bandForScores, CHALLENGE_SCALE, formatScores, isChallengeRank, isItemKind, isItemState, parseScores, rankIndex, SCORES_GRAMMAR } from "./items.ts";
 import { isSlug } from "./names.ts";
 
 const ID_RE = /^\d+$/u;
@@ -46,7 +46,8 @@ const VERB_USAGE = {
   status: ["  status <status> <path…> [--by <path>] [--kind <k>] [--blocked <reason> (status parked, a plan)]"],
   set: [
     "  set <id…> [open|doing|blocked|done] [--kind k] [--title <t> (one id)] [--lane x] [--blocked <reason>] [--priority P] [--challenge r]",
-    "       [--area a] [--plan s] [--reviewed x] [--evidence sha] [--commit]      (--<field> - or --<field> none clears a field)",
+    "       [--scores r,u,ri,p,c] [--area a] [--plan s] [--reviewed x] [--evidence sha] [--commit]      (--<field> - or --<field> none clears a field)",
+    `                                      (--scores records the five rubric axes and derives the rank their band earns; --challenge may sit above it, never below; the rubric is ${CHALLENGE_RUBRIC})`,
     `                                      (doing and --lane need a challenge rank on the item or in the same set; the rubric is ${CHALLENGE_RUBRIC})`,
   ],
   edit: ["  edit <id> [--what <text>] [--why <text>] [--done <text>] [--evidence <text>] [--commit]      replace those sections of one item"],
@@ -390,7 +391,7 @@ const PATCH_FLAGS: readonly (readonly [string, PatchKey])[] = [
   ["--reviewed", "reviewed"],
   ["--evidence", "evidence"],
 ];
-const SET_FLAGS = [...PATCH_FLAGS.map(([flag]) => flag), CHALLENGE_FLAG, "--kind", "--title"];
+const SET_FLAGS = [...PATCH_FLAGS.map(([flag]) => flag), CHALLENGE_FLAG, "--scores", "--kind", "--title"];
 /** The values that clear a field, so neither can name a plan, a lane or a reviewer. */
 const CLEAR_VALUES: readonly string[] = ["-", "none"];
 
@@ -406,6 +407,31 @@ function parsePatch(args: readonly string[]): ItemPatch {
   }
   const challenge = flagValue(args, CHALLENGE_FLAG);
   return challenge === null ? out : { ...out, challenge: CLEAR_VALUES.includes(challenge) ? null : challengeValue(challenge) };
+}
+
+/** `--scores r,u,ri,p,c` sets the five axes and derives the rank their band earns; a named `--challenge` may stand
+ *  above that band (an override) but never below it. `--scores -` clears the axes and leaves the rank alone. */
+function applyScoresFlag(args: readonly string[], patch: ItemPatch): ItemPatch {
+  const raw = flagValue(args, "--scores");
+  if (raw === null) {
+    return patch;
+  }
+  if (CLEAR_VALUES.includes(raw)) {
+    return { ...patch, scores: null };
+  }
+  const scores = parseScores(raw);
+  if (scores === null) {
+    throw new UsageError(`--scores takes ${SCORES_GRAMMAR}, not ${raw}`);
+  }
+  const band = bandForScores(scores);
+  const challenge = patch.challenge;
+  if (challenge === undefined || challenge === null) {
+    return { ...patch, scores: formatScores(scores), challenge: band };
+  }
+  if (rankIndex(challenge) < rankIndex(band)) {
+    throw new UsageError(`--challenge ${challenge} is below the band ${band} these scores earn (${raw}); name ${band} or higher, or fix the scores`);
+  }
+  return { ...patch, scores: formatScores(scores) };
 }
 
 /** `--kind` and `--title`, which change what an item is rather than where it stands. */
@@ -435,7 +461,11 @@ function parseSet(args: readonly string[]): DocCommand {
     throw new UsageError(`set: ${last} is not a state — states: ${ITEM_STATES.join(" ")}\n${usageFor("set")}`);
   }
   const idList = ids(state === undefined ? tokens : tokens.slice(0, -1), "set");
-  const patch: ItemPatch = { ...(state === undefined ? {} : { state }), ...parseIdentity(args, idList.length), ...parsePatch(args) };
+  const patch: ItemPatch = applyScoresFlag(args, {
+    ...(state === undefined ? {} : { state }),
+    ...parseIdentity(args, idList.length),
+    ...parsePatch(args),
+  });
   if (Object.keys(patch).length === 0) {
     throw new UsageError(`set names a state or at least one field\n${USAGE}`);
   }

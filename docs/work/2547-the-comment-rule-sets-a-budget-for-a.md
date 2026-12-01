@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P2
 challenge: B
+scores: 1,2,0,3,1
 area: tooling
 plan: checked-law
 ---

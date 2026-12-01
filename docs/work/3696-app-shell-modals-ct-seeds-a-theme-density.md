@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P2
 challenge: B
+scores: 1,3,0,2,1
 area: client
 plan: test-foundation
 ---

@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: A
+scores: 3,1,2,2,3
 area: preset
 plan: cross-surface-consistency
 ---

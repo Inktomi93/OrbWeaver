@@ -17,6 +17,8 @@ The scale is `CHALLENGE_RANKS` in `tooling/src/doc/contract/vocab.ts`, easiest f
 3. Add the scores and read the rank from the band table.
 4. Apply the overrides. An override only raises a rank, never lowers it.
 5. Write the rank with `pnpm doc set <id> --challenge <rank>`, or mint the item with `--challenge <rank>`.
+   `pnpm doc set <id> --scores r,u,ri,p,c` records the five axes in that order and derives the rank their band earns;
+   name `--challenge` beside it only for an override above that band. A rank below the band is refused.
 
 Rate the work the Done when line asks for, not the item's state. A blocked item keeps the rank of the work that waits.
 

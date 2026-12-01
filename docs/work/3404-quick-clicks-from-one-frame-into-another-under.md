@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: A
+scores: 2,2,1,2,2
 ---
 
 # Quick clicks from one frame into another under a loaded main thread can stop a legitimate card

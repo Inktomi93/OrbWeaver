@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P2
 challenge: A
+scores: 3,3,1,1,2
 area: tooling
 plan: unwired-code
 ---

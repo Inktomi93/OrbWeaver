@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: C
+scores: 0,1,0,3,1
 area: ui
 plan: cross-surface-consistency
 ---

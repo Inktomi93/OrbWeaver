@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: B
+scores: 3,2,0,0,3
 area: tests
 plan: typed-enforcers
 ---

@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: SSS
+scores: 3,3,1,2,2
 area: regex
 plan: chat-html-and-presets
 ---

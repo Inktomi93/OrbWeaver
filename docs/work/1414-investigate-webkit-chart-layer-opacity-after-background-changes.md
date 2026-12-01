@@ -4,6 +4,7 @@ status: blocked
 updated: 2026-12-01
 priority: P3
 challenge: A
+scores: 2,3,1,3,1
 area: ui
 blocked: owner
 plan: surface-walk

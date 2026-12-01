@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: B
+scores: 1,2,1,2,1
 area: themes
 plan: cross-surface-consistency
 ---

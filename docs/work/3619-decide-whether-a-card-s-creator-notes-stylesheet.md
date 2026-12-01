@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: B
+scores: 1,3,1,0,1
 area: security
 plan: chat-html-and-presets
 ---

@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: S
+scores: 3,2,3,1,3
 area: tooling
 plan: typed-enforcers
 ---

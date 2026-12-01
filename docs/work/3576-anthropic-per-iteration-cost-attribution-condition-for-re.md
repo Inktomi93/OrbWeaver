@@ -3,6 +3,7 @@ kind: work
 status: open
 updated: 2026-12-01
 challenge: B
+scores: 2,1,2,1,1
 area: inference
 ---
 

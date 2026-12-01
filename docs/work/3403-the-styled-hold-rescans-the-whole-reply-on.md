@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: A
+scores: 1,3,0,3,2
 ---
 
 # The styled hold rescans the whole reply on every streamed chunk

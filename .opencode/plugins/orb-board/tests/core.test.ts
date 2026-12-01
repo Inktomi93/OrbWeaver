@@ -46,6 +46,12 @@ test("board_set clears a field with '-' and keeps a missing field off the comman
   assert.deepEqual(doc.calls[0]?.argv, ["set", "12", "14", "doing", "--lane", "-"]);
 });
 
+test("board_set spells the five axes as one --scores and lets the CLI derive the rank", async () => {
+  const doc = fake(() => ok());
+  await serve(doc, "board_set", { ids: [12], scores: [3, 2, 0, 1, 3] });
+  assert.deepEqual(doc.calls[0]?.argv, ["set", "12", "--scores", "3,2,0,1,3"]);
+});
+
 test("board_show spells an id array positionally and a range as --ids", async () => {
   const doc = fake(() => ok("x"));
   await serve(doc, "board_show", { ids: [1, 2], brief: true });

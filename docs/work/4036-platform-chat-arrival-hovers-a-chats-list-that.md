@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: B
+scores: 1,2,0,3,1
 area: testing
 plan: test-foundation
 ---

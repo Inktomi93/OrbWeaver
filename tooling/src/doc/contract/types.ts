@@ -1,10 +1,13 @@
 // doc's shapes: the governed-tree snapshot the pure rules judge, the work item,
 // and the closed command union the cli dispatches on. A new verb is a new arm here plus its handler.
-import type { CHALLENGE_RANKS, DRIFT_KINDS, DRIFT_MODES, ITEM_KINDS, ITEM_STATES, OVERVIEW_GROUPS } from "./vocab.ts";
+import type { CHALLENGE_AXES, CHALLENGE_RANKS, DRIFT_KINDS, DRIFT_MODES, ITEM_KINDS, ITEM_STATES, OVERVIEW_GROUPS } from "./vocab.ts";
 
 export type ItemKind = (typeof ITEM_KINDS)[number];
 export type ItemState = (typeof ITEM_STATES)[number];
 export type ChallengeRank = (typeof CHALLENGE_RANKS)[number];
+/** One score per axis, in {@link CHALLENGE_AXES} order: five integers from 0 to 3. */
+export type ChallengeScores = readonly [number, number, number, number, number];
+export type ChallengeAxis = (typeof CHALLENGE_AXES)[number];
 export type OverviewGroup = (typeof OVERVIEW_GROUPS)[number];
 export type DriftKind = (typeof DRIFT_KINDS)[number];
 
@@ -156,6 +159,8 @@ export interface WorkItem {
   readonly priority: string | null;
   /** As written: `lib/items.ts#itemShapeProblems` refuses a value outside {@link CHALLENGE_RANKS}. */
   readonly challenge: string | null;
+  /** The five axis scores as written (`3,2,0,1,3`), or null. The rank must earn at least their band. */
+  readonly scores: string | null;
   readonly area: string | null;
   /** The EXACT branch name the lane works on; `drift` matches it against the live worktrees. */
   readonly lane: string | null;
@@ -173,6 +178,8 @@ export interface ItemPatch {
   readonly title?: string;
   readonly priority?: string | null;
   readonly challenge?: ChallengeRank | null;
+  /** The five axis scores, canonically spelled; `null` clears them and leaves the rank alone. */
+  readonly scores?: string | null;
   readonly area?: string | null;
   readonly lane?: string | null;
   readonly blocked?: string | null;

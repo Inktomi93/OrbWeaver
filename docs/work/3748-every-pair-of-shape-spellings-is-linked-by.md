@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P2
 challenge: S
+scores: 3,3,1,2,3
 area: contracts
 plan: typed-enforcers
 ---

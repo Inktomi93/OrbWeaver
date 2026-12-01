@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: SS
+scores: 2,3,1,2,1
 area: chat
 plan: chat-html-and-presets
 ---

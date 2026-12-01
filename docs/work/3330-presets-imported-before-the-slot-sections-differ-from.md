@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: D
+scores: 0,0,0,0,0
 area: docs
 plan: import-robustness
 ---

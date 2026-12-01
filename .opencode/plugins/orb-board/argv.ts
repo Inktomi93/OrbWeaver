@@ -51,8 +51,12 @@ export function filterArgs(filter: BoardFilter): string[] {
 export function searchArgv(filter: BoardFilter, json: boolean): string[] {
   return ["search", ...(filter.text === undefined ? [] : [filter.text]), ...filterArgs(filter), ...(json ? ["--json"] : [])];
 }
-/** `set <ids> [state] --field value…`; a null field is cleared. */
-export function setArgv(ids: readonly number[], fields: BoardFields, on?: boolean): string[] {
+/** `set <ids> [state] --field value…`; a null field is cleared. `scores` spells the five axes in one `--scores`. */
+export function setArgv(
+  ids: readonly number[],
+  fields: BoardFields,
+  settings: { readonly scores?: readonly number[]; readonly commit?: boolean } = {},
+): string[] {
   const field = (name: keyof BoardFields & string): string[] => {
     const value = fields[name];
     return value === undefined ? [] : [`--${name}`, value ?? CLEAR];
@@ -67,7 +71,8 @@ export function setArgv(ids: readonly number[], fields: BoardFields, on?: boolea
     ...field("area"),
     ...field("plan"),
     ...field("challenge"),
-    ...commitFlag(on),
+    ...(settings.scores === undefined ? [] : ["--scores", settings.scores.join(",")]),
+    ...commitFlag(settings.commit),
   ];
 }
 

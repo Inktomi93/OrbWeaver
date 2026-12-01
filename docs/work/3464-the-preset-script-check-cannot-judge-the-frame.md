@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P2
 challenge: C
+scores: 1,1,0,2,1
 area: chat
 plan: test-foundation
 ---

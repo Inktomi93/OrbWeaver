@@ -233,6 +233,44 @@ test("drift lists every open, doing or blocked item with no rank and the command
   expect(lines[0]).toContain("pnpm doc set 2 --challenge <rank>");
 });
 
+test("--scores writes the five axes and derives the band; a named rank may sit above it, never below", async ({ plantedTree }) => {
+  const root = await plantedTree({ "docs/Mission.md": MISSION });
+  const base = { kind: "work", priority: null, area: null, plan: null, lane: null } as const;
+  newItems([written({ ...base, title: "A", challenge: "C" })], root, TODAY);
+
+  const derived = setCommand(["set", "1", "--scores", "3,2,0,1,3"]);
+  expect(derived.patch).toEqual({ challenge: "A", scores: "3,2,0,1,3" });
+  expect(setItems(derived.ids, derived.patch, root, TODAY).refusals).toEqual([]);
+  expect(read(root, ITEM)).toContain("\nchallenge: A\n");
+  expect(read(root, ITEM)).toContain("\nscores: 3,2,0,1,3\n");
+
+  // An override rank above the band stands: the axes earn B, the ruling earns SSS.
+  const override = setCommand(["set", "1", "--scores", "2,1,1,2,1", "--challenge", "SSS"]);
+  expect(override.patch).toEqual({ challenge: "SSS", scores: "2,1,1,2,1" });
+  expect(setItems(override.ids, override.patch, root, TODAY).refusals).toEqual([]);
+  expect(read(root, ITEM)).toContain("\nchallenge: SSS\n");
+
+  // A rank below the band is refused at the flag and by the check.
+  expect(() => parseDocCommand(["set", "1", "--scores", "3,3,3,3,3", "--challenge", "D"])).toThrow(/below the band S/u);
+  writeFileSync(join(root, ITEM), read(root, ITEM).replace("challenge: SSS\n", "challenge: D\n"));
+  expect(docLayerProblems(root).some((problem) => problem.includes("below the band B"))).toBe(true);
+  expect(setItems([1], { challenge: "SSS" }, root, TODAY).refusals).toEqual([]);
+
+  // Malformed scores are refused at the flag, naming the grammar.
+  for (const bad of ["3,2,0,1", "4,2,0,1,3", "3,2,0,1,3,0", "3, 2, 0, 1, 3"]) {
+    expect(() => parseDocCommand(["set", "1", "--scores", bad])).toThrow(UsageError);
+    expect(() => parseDocCommand(["set", "1", "--scores", bad])).toThrow(/five integers/u);
+  }
+
+  // Clearing the axes leaves the rank alone.
+  const cleared = setCommand(["set", "1", "--scores", "-"]);
+  expect(cleared.patch).toEqual({ scores: null });
+  expect(setItems(cleared.ids, cleared.patch, root, TODAY).refusals).toEqual([]);
+  expect(read(root, ITEM)).not.toContain("scores:");
+  expect(read(root, ITEM)).toContain("\nchallenge: SSS\n");
+  expect(docLayerProblems(root)).toEqual([]);
+});
+
 test("overview parses --by challenge, --challenge lists and --plan into one filter", () => {
   expect(parseDocCommand(["overview", "--by", "challenge", "--challenge", "SS,B", "--challenge", "D", "--plan", "p", "--status", "open"])).toEqual({
     kind: "overview",

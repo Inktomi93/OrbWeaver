@@ -4,6 +4,7 @@ status: blocked
 updated: 2026-12-01
 priority: P2
 challenge: SSS
+scores: 1,2,1,2,1
 area: chat
 blocked: owner
 ---

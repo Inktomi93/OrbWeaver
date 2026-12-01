@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: SSS
+scores: 1,1,0,0,1
 area: chat
 plan: authorization-and-visibility
 ---

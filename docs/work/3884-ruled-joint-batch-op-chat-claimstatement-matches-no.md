@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P3
 challenge: C
+scores: 1,2,0,0,0
 area: tooling
 ---
 

@@ -72,7 +72,7 @@ declare module "claude-code" {
       evidence?: string;
       commit?: boolean;
     };
-    "mcp__orb-board__board_set": BoardFields & { ids: number[]; commit?: boolean };
+    "mcp__orb-board__board_set": BoardFields & { ids: number[]; commit?: boolean; scores?: number[] };
     "mcp__orb-board__board_land": { mode: LandMode; ids?: number[]; evidence?: string; headMerge?: boolean };
     "mcp__orb-board__board_show": { ids: IdSpec; brief?: boolean; sections?: string[] };
     "mcp__orb-board__board_search": BoardFilter;

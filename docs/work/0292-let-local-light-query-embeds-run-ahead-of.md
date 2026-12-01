@@ -4,6 +4,7 @@ status: blocked
 updated: 2026-12-01
 priority: P3
 challenge: A
+scores: 2,2,1,3,1
 area: inference
 blocked: owner
 plan: inference-flow

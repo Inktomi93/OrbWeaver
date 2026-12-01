@@ -75,7 +75,7 @@ export interface BoardEditInput {
   commit?: boolean;
 }
 
-export type BoardSetInput = BoardFields & { ids: number[]; commit?: boolean };
+export type BoardSetInput = BoardFields & { ids: number[]; commit?: boolean; scores?: number[] };
 export interface BoardLandInput {
   mode: LandMode;
   ids?: number[];

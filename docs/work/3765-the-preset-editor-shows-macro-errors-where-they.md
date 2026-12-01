@@ -4,6 +4,7 @@ status: open
 updated: 2026-12-01
 priority: P2
 challenge: B
+scores: 2,2,1,2,1
 area: preset
 plan: chat-html-and-presets
 ---

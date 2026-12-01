@@ -4,6 +4,7 @@ status: blocked
 updated: 2026-12-01
 priority: P3
 challenge: B
+scores: 2,1,0,2,2
 area: client
 blocked: on 2336
 plan: cross-surface-consistency
