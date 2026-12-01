@@ -21,7 +21,6 @@ import { parseJsonText } from "@orb/kit/json";
 import { noticeToast, SECTION_LABELS } from "@orb/testkit/ct";
 import type { Locator, Page } from "@playwright/test";
 import {
-  BUILD_STATE_WORDS,
   DEN_HATCH_ACTION,
   DEN_HATCH_TITLE,
   DEN_LOG_NAME,
@@ -44,7 +43,7 @@ import { rowCopy } from "#client/features/notifications/lib/notification-row-cop
 import { ANSWER_BUDDY_QUESTION_NAME, NOTIFICATIONS_BELL_NAME } from "#client/features/notifications/lib/notifications-copy.ts";
 import { BUDDY_DIFF_BASE_LINE, BUDDY_FILES_HEADING, buddyProposalTitle } from "#client/features/plugin/lib/buddy-approval-copy.ts";
 import { BUDDY_FILE_CHANGE_LABEL } from "#client/lib/buddy-names.ts";
-import { contentRegionName } from "#client/lib/context-pane-names.ts";
+import { contentRegionName, contextPaneLabel } from "#client/lib/context-pane-names.ts";
 import { PRIMARY_NAV_NAME } from "#client/lib/rail-names.ts";
 import type { BuddyNoticeType } from "./support/buddy.ts";
 import {
@@ -203,11 +202,11 @@ test("a build that spends its limit stops, the Den says so, and raising the limi
 
   const den = await openDen(page);
   await den.getByRole("radio", { name: DEN_VIEW_WORDS.changes, exact: true }).click();
-  await expect(den.getByText(BUILD_STATE_WORDS.capped, { exact: true })).toBeVisible({ timeout: WAIT_SURFACE_MS });
-  // The status says the stop and, when the build weighed one, the estimate, exactly as the Workshop composes it.
+  // Changes states the stop and, when the build weighed one, the estimate, exactly as the Workshop composes it; the
+  // chip word for the state lives on the session's list row, not in the content.
   const stoppedEstimate = (await latestBuddyBuild(session.id))?.result?.limitEstimate ?? null;
   const cappedLine = den.getByText(workshopCappedStatus(stoppedEstimate), { exact: true });
-  await expect(cappedLine).toBeVisible();
+  await expect(cappedLine).toBeVisible({ timeout: WAIT_SURFACE_MS });
 
   // The number field's input is a text box (it takes a formatted number, so it is no spinbutton); the form is named.
   const limit = den.getByRole("form", { name: WORKSHOP_BUDGET_HEADING, exact: true });
@@ -263,7 +262,11 @@ test("a build that writes a plugin raises the waiting notice, lands in the Den i
   expect(await toastShown, "the waiting change raised a toast").toBe(true);
 
   const den = await openDen(page);
-  await den.getByRole("button", { name: denReviewProposalName(session.name), exact: true }).click();
+  // The waiting change is a row in the Den's LIST panel; picking it opens that session's Changes with the approval in view.
+  await page
+    .getByRole("region", { name: SECTION_LABELS.den, exact: true })
+    .getByRole("button", { name: denReviewProposalName(session.name), exact: true })
+    .click();
 
   const title = buddyProposalTitle(plugin?.review.manifest.name ?? "", plugin?.review.manifest.version ?? "", plugin?.review.installed?.version ?? null);
   const review = den.getByRole("group", { name: title, exact: true });
@@ -309,7 +312,9 @@ test("hatching through the Den form with the soul switch on gives the buddy a na
   const { name } = await trpc.buddy.companion.query();
   expect(name).toBeTruthy();
 
-  // The name plate belongs to a session's perch; a fresh hatch has no session, so the Den shows its empty state until one starts.
+  // The familiar's name plate lives in the Den's details pane; a fresh hatch has no session, so the content shows its
+  // empty state until one starts.
   await den.getByRole("button", { name: DEN_NEW_SESSION_ACTION, exact: true }).click();
-  await expect(den.getByRole("heading", { level: 2, name: name ?? "", exact: true })).toBeVisible({ timeout: WAIT_SURFACE_MS });
+  const details = page.getByRole("complementary", { name: contextPaneLabel(SECTION_LABELS.den), exact: true });
+  await expect(details.getByRole("heading", { level: 2, name: name ?? "", exact: true })).toBeVisible({ timeout: WAIT_SURFACE_MS });
 });

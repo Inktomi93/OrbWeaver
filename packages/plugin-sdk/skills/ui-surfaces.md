@@ -50,6 +50,22 @@ An invalid spec is refused at registration and logged; the plugin still activate
 | `page` | a full page of its own |
 | `dialog` | mounts nowhere by itself; `ui.openDialog` opens it after the person acts |
 
+## Choosing an anchor
+
+Pick by how the person reaches the plugin, not by where it is easiest to draw.
+
+- A standalone app, game, dashboard or tool the person opens on its own → `page`. It gets its own row under **Plugin
+  pages**, so it is found with no chat open. Minesweeper, a dice table with a screen, a counter, a dashboard: `page`.
+- A helper that lives inside a conversation → `chat-flank`, or `chat-settings-section` for a section of the room's own
+  settings.
+- Detail for one tool call → `tool-card`; something small under every message → `message-footer`.
+- The plugin's own settings → `settings`.
+- A confirm or edit flow opened from a control → `dialog`.
+
+Never put a standalone tool only on `chat-flank`: with no chat open, nothing shows it and the person believes it is
+missing. When torn between `page` and `chat-flank`, ask whether the person would look for it outside a chat. If yes, it
+is a `page`.
+
 ## Tiers
 
 `PluginSurfaceTier` says who computes the tree:

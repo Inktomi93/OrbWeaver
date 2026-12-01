@@ -232,12 +232,15 @@ function callSummary(name: string, argumentsJson: string): string {
 }
 
 // A tool call's result as the build log prints it. A bash call answers JSON with the output inside an escaped string, so
-// its exit code and each stream print as their own lines, with the output's real line breaks; any other result prints as it is.
+// its exit code and each stream print as their own lines, with the output's real line breaks. A call the loop refuses
+// without running it answers in the tool registry's `{ error }` shape, so its reason prints as one line rather than the
+// JSON it arrived in; any other result prints as it is.
 function resultLines(entry: ToolEntry): LogLine[] {
   const level = entry.isError ? "error" : "info";
   const bash = buddyBashResultSchema.safeParse(parseJsonText(entry.result));
   if (!bash.success) {
-    return [{ text: entry.result, level, fold: true }];
+    const refusal = jsonObjectOf(parseJsonText(entry.result))?.["error"];
+    return typeof refusal === "string" ? [{ text: refusal, level: "warn" }] : [{ text: entry.result, level, fold: true }];
   }
   const { exitCode, stdout, stderr } = bash.data;
   return [

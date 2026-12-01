@@ -634,6 +634,11 @@ test("a build stopped at the workspace limit says so, and raising the limit resu
   await page.getByRole("button", { name: DEN_RAISE_LIMIT_ACTION, exact: true }).click();
   await expect(page.getByRole("radio", { name: DEN_VIEW_WORDS.changes, exact: true })).toBeChecked();
   await expect(page.getByRole("status").filter({ hasText: WORKSHOP_CAPPED_LINE })).toContainText(estimate);
+  // The call the gate refused before it ran answers in the registry's `{ error }` shape; the log prints its reason, not
+  // the JSON it arrived in.
+  const buildLog = page.getByRole("log", { name: WORKSHOP_LOG_NAME, exact: true });
+  await expect(buildLog).toContainText("refused: the workspace limit");
+  await expect(buildLog).not.toContainText(`{"error"`);
   await expect(page.getByRole("meter", { name: WORKSHOP_BUDGET_TOKENS_LABEL, exact: true })).toBeVisible();
   // The scripted connection has no cost, so the editor offers its token half and no money half.
   const limit = page.getByRole("textbox", { name: WORKSHOP_LIMIT_TOKENS_NAME, exact: true });
