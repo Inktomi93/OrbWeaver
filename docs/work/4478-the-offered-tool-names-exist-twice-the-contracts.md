@@ -1,11 +1,12 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-12-01
 priority: P2
 challenge: B
 scores: 1,1,1,2,2
 area: server
+lane: hatch-ct-repair
 plan: buddy
 ---
 
