@@ -67,6 +67,9 @@ export type { LoadTransformersKernel, LocalLightKernelModule } from "./contract/
 export type { ProviderRegistry } from "./contract/registry.ts";
 export type { ResolveArgs, ResolveOutcome } from "./contract/task-resolution.ts";
 export type { BindingStore, ConnectionStore, InferenceDeps, ProviderSnapshot, ProviderStore, SnapshotStore } from "./deps.ts";
+// The label half of the funnel's answer: `resolveChat` says what a turn sends, and this says which rung produced
+// each value. The preset deck and a build step's trace both read it, so neither can drift from the other.
+export { effectiveKnobReadings } from "./funnel/effective-knobs.ts";
 export { resolveCachePolicy } from "./funnel/resolve-cache.ts";
 // `resolveCarryReasoning` is exported BESIDE the whole funnel because the chat engine needs exactly one of
 // its answers BEFORE the first wire call: the `conversation` rung materializes prior thinking at the

@@ -16,6 +16,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, builtinProvider } from "@orb/contracts/inference";
+import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { WorkloadRowAnyKind } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId, WorkloadId } from "@orb/kit/ids";
@@ -803,4 +804,64 @@ test("with capture on, each step's provider request and reply carry its own buil
   });
   expect(answeredOfA.outcome).toMatchObject({ disposition: "completed", contentChars: 2, toolCalls: [] });
   expect(answeredOfA.request).toMatchObject({ kind: "captured", capture: { buddyStep: { runId: first.id, step: 2 } } });
+});
+
+test("a step's record names the window it ran in and who stated it: a declared window clamps a request, and a window withdrawn under a bound role reads as the floor's guess", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("step-window", [bash("echo one"), done("A."), bash("echo two"), done("B.")]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member, admin } = build;
+  // The declared member asks past its 32k window, so its record carries the clamp reason beside the request.
+  await member.caller.buddy.setContextSize({ tokens: 40_000 });
+  const declared = await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Declared." });
+
+  // A second role accepts a stated 32k window, then the connection withdraws it before the build runs. The role is
+  // still bound, and the next read falls to the generation kind's floor: the step must record the guess, not the 32k
+  // the binding was made on.
+  const floored = await build.another();
+  const windowed = await root.services.connection.create({
+    principal: floored.principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
+      features: { detectServer: false },
+    },
+  });
+  await floored.caller.connection.setBinding({ task: BUDDY_TASK, connectionId: windowed.id });
+  await floored.caller.connection.update({
+    connectionId: windowed.id,
+    patch: {
+      declared: { kind: "generation", generation: { input: ["text"], tools: { parallel: false } }, features: { detectServer: false } },
+    },
+  });
+  const guessed = await runBuild(root, floored.principal, { sessionId: floored.sessionId, text: "Floored." });
+
+  const declaredStep = present((await admin.buddy.trace({ workloadId: declared.id })).steps[0]);
+  const flooredStep = present((await admin.buddy.trace({ workloadId: guessed.id })).steps[0]);
+  expect(present(declaredStep.record).context).toStrictEqual({
+    window: 32_000,
+    windowSource: "override",
+    size: 32_000,
+    requested: 40_000,
+    clampReason: "the assigned model's window is 32000 tokens",
+    smallWindow: false,
+  });
+  expect(present(flooredStep.record).context).toStrictEqual({
+    window: 8192,
+    windowSource: "guessed",
+    size: 8192,
+    requested: null,
+    clampReason: null,
+    smallWindow: true,
+  });
+  // The step sends no sampler of its own; the one scalar the wire carries for an unset cap is the engine floor, and
+  // the record says where it came from instead of showing it as the model's own.
+  expect(present(declaredStep.record).knobs).toStrictEqual({ maxOutputTokens: { value: DEFAULT_MAX_OUTPUT_TOKENS, provenance: "floor" } });
 });

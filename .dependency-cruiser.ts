@@ -480,6 +480,10 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/catalog/keys.ts": "endpointDetectKey: the store key a detecting row's server answer sits under, which detect suites read back",
   "packages/inference/src/backends/http/abort-wait.ts":
     "RESOLUTION_ABORTED_MESSAGE: the refusal a cancelled connection resolve throws, which tells it from a later call's abort",
+  "packages/inference/src/backends/http/sanitize.ts":
+    "resolvedScrubSet: the credential scrub set the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted",
+  "packages/inference/src/backends/v4/fetch.ts":
+    "wrapFetch: the V4 transport's capture tap, whose echo gate only a scripted stream can drive and which no inference door forwards",
   "packages/server/src/domain/credentials/contract/errors.ts": "CREDENTIALS_OP_CODES: the refusal codes credentials suites assert",
   "packages/server/src/domain/settings/contract/errors.ts": "SETTINGS_OP_CODES: the refusal codes settings suites assert",
   "packages/server/src/domain/settings/contract/keys.ts":

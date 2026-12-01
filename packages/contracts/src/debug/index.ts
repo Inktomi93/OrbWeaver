@@ -23,6 +23,11 @@ export const wireCaptureSchema = z.strictObject({
   model: modelIdSchema,
   at: z.number(),
   body: z.record(z.string(), z.unknown()),
+  /** What the PROVIDER says it forwarded, when this connection asked it to echo a body back (OpenRouter's
+   *  `debug.echo_upstream_body` request option): the same fields plus whatever the provider's routing and caching
+   *  rewrote. Absent when the connection did not ask, and when a provider echoes nothing. Scrubbed by the same value
+   *  pass as `body`. */
+  upstreamBody: z.record(z.string(), z.unknown()).optional(),
   /** The provider's response headers, lower-cased and secret-scrubbed. Absent on a transport failure and on agent-sdk. */
   responseHeaders: z.record(z.string(), z.string()).optional(),
   /** The reply as literal wire text, head-capped; present only with `WIRE_CAPTURE_REPLY=on`. */
