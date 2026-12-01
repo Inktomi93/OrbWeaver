@@ -663,18 +663,20 @@ test("the familiar's tools ask for strict input where the connection carries it,
 });
 
 test("a reported prompt already counts the prompt and tools, so a step that fits by it is sent, not refused", async () => {
+  // A fixed size, not one derived from the prompt's own byte length: the instruction text moves whenever a line is added,
+  // and the boundary this case proves is about the reported prompt, never about how long the prompt happens to be.
+  const size = 32_000;
   const measured = await (async (): Promise<number> => {
     using replies = finiteReplies("measure", [done("Hi.")]);
-    await using probe = await loopBuddy(replies, 8000);
+    await using probe = await loopBuddy(replies, size);
     builtResult(await runBuild(probe.root, probe.principal, { sessionId: probe.sessionId, text: "Say hi." }));
     const first = probe.sent[0] ?? { messages: [] };
     return estimateTokens(systemOf(first)) + estimateTokens(JSON.stringify(first.tools));
   })();
-  // The prompt and tools take 15 percent of a small size, and the first step reports a prompt just under the compaction point:
-  // counted once it fits under the reply reserve, counted twice it would not.
-  const size = Math.ceil(measured / 0.15);
-  expect(size).toBeLessThan(SMALL_WINDOW_TOKENS);
+  // The first step reports a prompt just under the compaction point: counted once it fits under the reply reserve,
+  // counted a second time with the prompt and tools it would not.
   const reported = Math.floor(size * 0.78);
+  expect(measured).toBeGreaterThan(0);
   expect(reported).toBeLessThan(size * COMPACT_AT_SHARE);
   expect(reported + measured).toBeGreaterThan(size * (1 - REPLY_RESERVE_SHARE));
   using replies = finiteReplies("reported", [bash("echo hi", { promptTokens: reported, completionTokens: 10 }), done("Done.")]);
