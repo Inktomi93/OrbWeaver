@@ -1,0 +1,16 @@
+{
+  // A harness plugin is checked on its own, like the Claude mod it mirrors: it is not a workspace package, so the
+  // repo's typecheck worlds do not reach it.
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023"],
+    "types": ["node"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["*.ts", "hooks", "tests"]
+}

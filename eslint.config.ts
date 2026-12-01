@@ -1037,6 +1037,12 @@ const NATIVE_CONFIG: FlatConfig.Config[] = [
     files: [".claude/**", "tooling/**", "tests/**", "scripts/**"],
     rules: { "regexp/no-super-linear-backtracking": "off" },
   },
+  {
+    // The OpenTUI JSX pragma is a compiler directive carried in a docblock (`/** @jsxImportSource @opentui/solid */`);
+    // tsdoc reads `@opentui/solid` as a malformed tag. Only a TUI part's first line is affected.
+    files: [".opencode/plugins/**/*.tsx"],
+    rules: { "tsdoc/syntax": "off" },
+  },
   { files: SOURCE, languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: ROOT } } },
   {
     files: SOURCE,

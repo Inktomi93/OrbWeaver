@@ -1,0 +1,19 @@
+{
+  "name": "orb-guard-opencode",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The orbweaver shell guard for OpenCode: refuses a chained cd, a lane git write in main's checkout, REPL script hazards, and the Claude mod's other rules, each with the right form named.",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "test": "node --test tests/"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.12.2"
+  }
+}

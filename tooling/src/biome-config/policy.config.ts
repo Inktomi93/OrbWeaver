@@ -905,7 +905,7 @@ export const BIOME_POLICY = {
       },
     },
     {
-      includes: ["tests/**", ".claude/marketplace/plugins/*/tests/**"],
+      includes: ["tests/**", ".claude/marketplace/plugins/*/tests/**", ".opencode/plugins/*/tests/**"],
       linter: {
         rules: {
           style: {
@@ -934,6 +934,34 @@ export const BIOME_POLICY = {
         rules: {
           suspicious: {
             noConsole: "off",
+          },
+        },
+      },
+    },
+    {
+      // An OpenCode plugin part is a default export by contract: the host finds the server, TUI and RPC parts through
+      // the package's `exports`, and `Plugin.define` is what a part is. OpenTUI's JSX is a terminal renderer, not DOM,
+      // so `<box>` and `<text>` carry `fg`, `wrapMode` and flexbox attributes that Biome's DOM table cannot know.
+      includes: [".opencode/plugins/**"],
+      linter: {
+        rules: {
+          style: {
+            noDefaultExport: "off",
+          },
+          suspicious: {
+            noUnknownAttribute: "off",
+          },
+        },
+      },
+    },
+    {
+      // The effective tool name is the host's wire vocabulary: the namespace and the short name joined with an
+      // underscore (`board_item`). This map is keyed by that name, not by a local idiom.
+      includes: [".opencode/plugins/orb-board/inputs.ts"],
+      linter: {
+        rules: {
+          style: {
+            useNamingConvention: namingRule({ selector: { kind: "typeProperty" }, match: "[_$]*(.+?)[_$]*", formats: ["camelCase", "snake_case"] }),
           },
         },
       },

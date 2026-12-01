@@ -1,0 +1,29 @@
+{
+  "name": "orb-board-opencode",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The orbweaver work board as OpenCode tools, a /board panel and an RPC: every read and write is one call of the pnpm doc CLI.",
+  "exports": {
+    ".": "./index.ts",
+    "./rpc": "./rpc.ts",
+    "./tui": "./tui.tsx"
+  },
+  "scripts": {
+    "test": "node --test tests/"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.3.0"
+  },
+  "devDependencies": {
+    "@opentui/core": "0.8.4",
+    "@opentui/solid": "0.8.4",
+    "@types/node": "24.12.2",
+    "solid-js": "1.9.17"
+  },
+  "peerDependencies": {
+    "@opentui/core": ">=0.8.4",
+    "@opentui/solid": ">=0.8.4",
+    "solid-js": ">=1.9.0"
+  }
+}

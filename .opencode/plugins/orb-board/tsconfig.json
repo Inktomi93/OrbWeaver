@@ -1,0 +1,19 @@
+{
+  // A harness plugin is checked on its own, like the Claude mod beside .claude/marketplace: it is not a workspace
+  // package, so the repo's typecheck worlds do not reach it.
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["node"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "jsx": "preserve",
+    "jsxImportSource": "@opentui/solid"
+  },
+  "include": ["*.ts", "*.tsx", "tests"]
+}
