@@ -53,6 +53,7 @@ export function googleProviderFor(call: GoogleCall): GoogleProvider {
             capture: {
               sink: deps.captureWire,
               chatId: call.chatId,
+              buddyStep: call.buddyStep,
               api: call.api,
               wire: connection.wire,
               providerId: connection.providerId,

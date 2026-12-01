@@ -20,6 +20,7 @@ export { pluginCommandViewSchema } from "./command-view.ts";
 export type { PluginHostRefusalCode, PluginLlmFailureKind } from "./errors.ts";
 export {
   HostVersionError,
+  PLUGIN_CAPABILITY_ERROR_NAME,
   PLUGIN_CHANNEL_FULL_CODE,
   PLUGIN_HOST_REFUSAL_CODES,
   PLUGIN_LLM_FAILURE_KINDS,

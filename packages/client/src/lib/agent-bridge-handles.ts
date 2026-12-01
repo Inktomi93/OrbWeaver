@@ -1,6 +1,7 @@
 // Composition-owned handles injected into the dev-only agent bridge. Kept separate from the install door
 // so the exhaustive bridge inventory can remain readable without pushing agent-bridge.ts past the client cap.
 
+import type { BuddyTraceRead } from "@orb/contracts/buddy";
 import type { RpgRuleset } from "@orb/contracts/rpg";
 import type { ChatId } from "@orb/kit/ids";
 import type { CssMergeTraceSnapshot } from "@orb/ui/lib";
@@ -59,6 +60,16 @@ export interface OrbCssHandle {
   readonly reset: () => void;
 }
 
+/** Loud outcome of a `__orb.buddy(...)` read — a refusal names its reason, never a throw. */
+export type OrbBuddyTraceResult = { readonly ok: true; readonly trace: BuddyTraceRead } | { readonly ok: false; readonly reason: string };
+
+/** One build's trace through the OWNER-only production read: its loop steps, its workbench commands and refusals, and
+ *  each step's provider request and reply (4442/4443). A build with the wire capture off answers every request arm
+ *  `not-captured`, which is the honest absence and not an empty request. The id arrives from page JavaScript, so it is
+ *  `unknown` here and is parsed where the read is built: a wrong-branded, malformed or non-string id refuses with a
+ *  sentence instead of reaching the transport. */
+export type OrbBuddyTraceReader = (workloadId: unknown, limit?: number) => Promise<OrbBuddyTraceResult>;
+
 export interface OrbAgentHandles {
   readonly nav: OrbNavHandle;
   readonly seed: OrbSeedHandle;
@@ -66,6 +77,7 @@ export interface OrbAgentHandles {
   readonly pluginLog: OrbPluginLogReader;
   readonly pluginUi: OrbPluginUiReader;
   readonly automationFires: (filter?: OrbAutomationFiresFilter) => Promise<unknown>;
+  readonly buddy: OrbBuddyTraceReader;
   readonly css: OrbCssHandle;
   readonly durableLocalUserId: () => string | null;
 }

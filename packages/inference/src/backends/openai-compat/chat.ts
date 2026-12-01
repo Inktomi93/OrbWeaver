@@ -720,6 +720,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           label,
           api: req.api,
           chatId: req.chatId,
+          buddyStep: req.buddyStep,
           plan,
           prefillAllowed,
           prefillReasoning: req.prefillReasoning,

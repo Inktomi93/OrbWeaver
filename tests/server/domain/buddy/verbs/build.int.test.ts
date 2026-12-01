@@ -7,7 +7,9 @@
 // workspace's token limit and at its money limit, and a raised limit continues the same build; it stops after a run of
 // failed checks, on a cancel and at the instance switch; the queue holds one active build per user and runs
 // builds one at a time; a rerun after a restart continues the build it began; a cancel ends a build's open js guest
-// through the plugin broker; and another user's build is invisible to an admin.
+// through the plugin broker; and another user's build is invisible to an admin. The build's own trace (4442/4443) is
+// read here too: its steps, the command each ran, a refusal's code, and — with the wire capture on — the request and
+// reply each step carried, keyed by the one ref both halves share.
 
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -36,9 +38,10 @@ import {
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import { bootGrantFor } from "@orb/testkit/node/helpers";
+import { HOST_REFUSED_EXIT } from "@orb/workbench";
 import { BUDDY_MESSAGES } from "#server/domain/buddy/contract/errors.ts";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
-import { PLUGIN_INVOCATION_ENDED_PARKED } from "#server/infra/plugin-host/process-protocol.ts";
+import { PLUGIN_INVOCATION_ENDED, PLUGIN_INVOCATION_ENDED_PARKED } from "#server/infra/plugin-host/process-protocol.ts";
 import { createPluginProcessEdge, frameField } from "../../../infra/plugin-host/process-runtime.fixtures.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued } from "./build-run.ts";
@@ -94,14 +97,16 @@ const localModel: Bind = async (root, principal) =>
     },
   });
 
-// What a case may swap in under the root: the buddy database a case reads back, and the plugin process edge.
+// What a case may swap in under the root: the buddy database a case reads back, the plugin process edge, and the wire
+// capture seam a case reads a build's provider requests through.
 interface RootSeams {
   readonly buddyDb?: OwnedBuddyDb["db"];
   readonly pluginSpawn?: PluginSpawn;
+  readonly wireCapture?: boolean;
 }
 
 async function buildRoot(providerFetch: typeof fetch, bind: Bind = localModel, env: HarnessEnv = {}, seams: RootSeams = {}): Promise<BuildRoot> {
-  const { buddyDb, pluginSpawn = spawn } = seams;
+  const { buddyDb, pluginSpawn = spawn, wireCapture } = seams;
   await using construction = new AsyncDisposableStack();
   const root = construction.use(
     await createServerHarness({
@@ -112,6 +117,7 @@ async function buildRoot(providerFetch: typeof fetch, bind: Bind = localModel, e
       networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
       env,
       ...(buddyDb === undefined ? {} : { buddyDb }),
+      ...(wireCapture === undefined ? {} : { wireCapture }),
     }),
   );
   const admin = await root.internalCallerFor(root.ownerId);
@@ -488,6 +494,7 @@ test("a cancel during a build's js run reaches its guest through the plugin brok
     logLines: ["[info] started"],
     error: PLUGIN_INVOCATION_ENDED_PARKED,
     errorKind: "runtime",
+    errorName: PLUGIN_INVOCATION_ENDED,
   });
 });
 
@@ -698,4 +705,102 @@ test("a buddy's test run draws on its own broker share, so its user's plugin ans
   // the user's one Worker, and this ping would wait out the rest of that hold.
   const [stepAsked = 0, nextAsked = 0] = asks;
   expect(pingMs).toBeLessThan((nextAsked - stepAsked - SCRIPT_STARTED_MS) / 2);
+});
+
+test("a build's trace names its steps, the command each ran, a refusal's own code and an honest absent request, and only the owner reads it", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("trace", [bash("echo one"), bash("logs 1"), done("Done.")]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+  // Below the small-window threshold the loop loads only `check` and `git`, so a `logs` call is refused as not loaded.
+  await member.caller.buddy.setContextSize({ tokens: 8000 });
+  const row = await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Work." });
+  expect(builtResult(row)).toMatchObject({ end: "replied", reply: "Done.", steps: 3 });
+
+  const trace = await build.admin.buddy.trace({ workloadId: row.id });
+  expect(trace.runId).toBe(row.id);
+  expect(trace.steps.map((entry) => entry.step)).toStrictEqual([
+    { runId: row.id, step: 1 },
+    { runId: row.id, step: 2 },
+    { runId: row.id, step: 3 },
+  ]);
+  const [first, second, third] = [present(trace.steps[0]), present(trace.steps[1]), present(trace.steps[2])];
+  expect(first.record).toMatchObject({
+    kind: "step",
+    step: { runId: row.id, step: 1 },
+    calls: ["bash"],
+    replyChars: 0,
+    reasoningChars: 0,
+    tokensIn: USAGE.promptTokens,
+    tokensOut: USAGE.completionTokens,
+  });
+  expect(first.record?.tools).toContain("bash");
+  expect(first.commands).toHaveLength(1);
+  expect(first.commands[0]).toMatchObject({ step: { runId: row.id, step: 1 }, exitCode: 0, logId: expect.any(String) });
+  expect(first.refusals).toStrictEqual([]);
+
+  // A refused command the model was told about is one row, under the vocabulary the line itself uses.
+  expect(second.refusals).toHaveLength(1);
+  expect(second.refusals[0]).toMatchObject({ code: "not-loaded", command: "logs", step: { runId: row.id, step: 2 } });
+  expect(second.commands[0]).toMatchObject({ exitCode: HOST_REFUSED_EXIT });
+
+  expect(third.record).toMatchObject({ calls: [], replyChars: "Done.".length });
+  // Newest first across the build. A step's record lands when the model's answer does, and the calls that answer carries
+  // run after it, so a step's own rows read: the record, then the commands and refusals its calls met.
+  expect(trace.records.map((record) => record.kind)).toStrictEqual(["step", "command", "refusal", "step", "command", "step"]);
+
+  // This root runs with the wire capture off: every step says so, rather than showing a request that never happened —
+  // and the build's own records exist without any provider body beside them.
+  for (const entry of trace.steps) {
+    expect(entry.request).toStrictEqual({ kind: "not-captured" });
+    expect(entry.outcome).toBeNull();
+  }
+
+  // The read is the OWNER's: the member who ran the build is refused at the router and at the verb behind it.
+  await expect(member.caller.buddy.trace({ workloadId: row.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect(() => root.services.buddy.trace({ principal: member.principal, workloadId: row.id })).toThrow("requires owner privilege");
+});
+
+test("with capture on, each step's provider request and reply carry its own build ref, so two builds' reads never mix", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("trace-wire", [bash("echo a"), done("A."), bash("echo b"), done("B.")]);
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { wireCapture: true });
+  const { root, member } = build;
+  const other = await build.another();
+  const first = await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Build A." });
+  const second = await runBuild(root, other.principal, { sessionId: other.sessionId, text: "Build B." });
+
+  // Both builds' entries sit in ONE process-wide ring; each read names only its own build's steps.
+  const ofA = await build.admin.buddy.trace({ workloadId: first.id });
+  const ofB = await build.admin.buddy.trace({ workloadId: second.id });
+  expect(ofA.steps.map((entry) => entry.step)).toStrictEqual([
+    { runId: first.id, step: 1 },
+    { runId: first.id, step: 2 },
+  ]);
+  expect(ofB.steps.map((entry) => entry.step)).toStrictEqual([
+    { runId: second.id, step: 1 },
+    { runId: second.id, step: 2 },
+  ]);
+
+  const [askedOfA, answeredOfA] = [present(ofA.steps[0]), present(ofA.steps[1])];
+  // The wire entry carries the SAME ref the step's record does, and no chat id: one id value for one step, never two.
+  expect(askedOfA.request).toMatchObject({ kind: "captured", capture: { buddyStep: { runId: first.id, step: 1 } } });
+  const capture = askedOfA.request.kind === "captured" ? askedOfA.request.capture : null;
+  expect(present(capture).chatId).toBeUndefined();
+  expect(present(capture).body).toMatchObject({ model: CORPUS_TEXT_MODEL });
+  expect(askedOfA.record?.calls).toStrictEqual(["bash"]);
+  // The request's tools and sampling are the body's own, and the reply side is the outcome's: what the step offered, what
+  // the model answered with, and how much of it — never the reply's literal bytes unless the reply tap is on.
+  expect(present(capture).body["tools"]).toBeInstanceOf(Array);
+  expect(askedOfA.outcome).toMatchObject({
+    disposition: "completed",
+    contentChars: 0,
+    toolCalls: [{ name: "bash", args: JSON.stringify({ script: "echo a" }) }],
+  });
+  expect(answeredOfA.outcome).toMatchObject({ disposition: "completed", contentChars: 2, toolCalls: [] });
+  expect(answeredOfA.request).toMatchObject({ kind: "captured", capture: { buddyStep: { runId: first.id, step: 2 } } });
 });

@@ -6,6 +6,7 @@ import type { ChatContentPart, ChatSource, TextSignature, VariantProviderMetadat
 import type {
   AttachmentQuality,
   BUDDY_TASK,
+  BuddyStepRef,
   ChatApi,
   ChatUsage,
   ModelDeltaSink,
@@ -163,6 +164,9 @@ export interface ChatRequestBase {
   /** A chat turn, or a buddy loop step on the buddy role. The executor funds the turn as the connection's own task, so
    *  a buddy step on a row without background consent runs nothing. */
   readonly connection: Resolved<ChatTurnTask>;
+  /** The buddy build step this turn runs for; absent on a chat turn, which has a `chatId` instead. Every backend stamps
+   *  it on the wire capture, so a build's request carries the same ref its own trace record does (4443). */
+  readonly buddyStep?: BuddyStepRef | undefined;
   readonly params: UserIntent;
   /** How the turn's reasoning resolves ({@link ChatPosture}); absent is a delivered chat turn. */
   readonly posture?: ChatPosture | undefined;

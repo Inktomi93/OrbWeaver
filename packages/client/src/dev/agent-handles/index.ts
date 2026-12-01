@@ -29,6 +29,7 @@ import type { ContributorRegistry } from "#lib";
 import { installAgentDebugHandle } from "#src/lib/agent-bridge.ts";
 import type { ConfigSectionContribution } from "#state";
 import { activeChatId, activeDurableLocalUserId } from "#state";
+import { buildAgentBuddy } from "../agent-buddy/index.ts";
 import { buildAgentNav } from "../agent-nav/index.ts";
 import { buildAgentPlugin, buildAgentPluginUi } from "../agent-plugin/index.ts";
 import { buildAgentRpg } from "../agent-rpg/index.ts";
@@ -54,6 +55,7 @@ export function installAgentHandles(
     pluginLog: buildAgentPlugin(trpcClient),
     pluginUi: buildAgentPluginUi(trpcClient, trpcProxy, queryClient, activeChatId),
     automationFires: readAutomationFires,
+    buddy: buildAgentBuddy(trpcClient),
     css: { read: cssMergeTrace.read, reset: cssMergeTrace.reset },
     durableLocalUserId: activeDurableLocalUserId,
   });

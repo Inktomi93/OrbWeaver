@@ -7,6 +7,8 @@ import type { LookupText } from "@orb/kit/ids";
 /** Provider filters remain raw query strings, including names that match no captured provider. */
 export interface WireCaptureFilter {
   readonly chatId?: WireCapture["chatId"];
+  /** One buddy build step's entries; `runId` alone is a whole build. */
+  readonly buddyStep?: WireCapture["buddyStep"];
   readonly providerId?: LookupText<ProviderId> | undefined;
   readonly limit?: number | undefined;
 }
@@ -26,7 +28,10 @@ export interface WireWarning extends Pick<ResolvedWarning, "message"> {
  * Tokens sum all model calls; the output ceiling applies per call, so modelCalls is their denominator.
  */
 export interface WireOutcome extends Readonly<Pick<GenerationUsageLeg, "tokensOut" | "maxOutputTokens" | "modelCalls" | "stopReason" | "terminalReason">> {
-  readonly chatId: NonNullable<WireCapture["chatId"]>;
+  /** The room the turn ran in. Absent on a buddy build step, which has no chat and carries `buddyStep` instead. */
+  readonly chatId?: NonNullable<WireCapture["chatId"]> | undefined;
+  /** The buddy build step the turn ran for (4443). */
+  readonly buddyStep?: WireCapture["buddyStep"];
   readonly at: WireCapture["at"];
   readonly model: WireCapture["model"] | null;
   /** Engine lifecycle, not provider termination: a returned but refused generation is still completed. */

@@ -143,6 +143,13 @@ export interface BuddyChatParams {
   readonly text: string;
 }
 
+/** One build's trace read: the build row's workload id, and how many records to return. */
+export interface BuddyTraceParams {
+  readonly principal: Principal;
+  readonly workloadId: WorkloadId;
+  readonly limit?: number | undefined;
+}
+
 /** One run of a build, as the `buddy-build` workload hands it over. */
 export interface BuddyBuildRunParams {
   /** The workload row the build runs as; a rerun after a restart carries the same id. */

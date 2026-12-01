@@ -13,6 +13,7 @@ export type { DetachedSupervision, RequestTrace, SerializedSpan, SpanAttrs, Trac
 export type { WireOutcome } from "./contract/wire-capture.ts";
 export { registerDebugRoutes } from "./debug/routes.ts";
 export {
+  buddyTurnOutcome,
   createWireCaptureSpill,
   isWireCaptureEnabled,
   isWireReplyCaptureEnabled,

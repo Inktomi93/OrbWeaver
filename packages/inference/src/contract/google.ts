@@ -1,3 +1,4 @@
+import type { BuddyStepRef } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import type { InferenceDeps } from "../deps.ts";
 import type { ProviderBackend } from "./backend.ts";
@@ -21,6 +22,8 @@ export interface GoogleCall {
   readonly label: string;
   readonly api: string;
   readonly chatId?: ChatId | undefined;
+  /** The buddy build step this call serves; every send copies it onto the capture entry. */
+  readonly buddyStep?: BuddyStepRef | undefined;
 }
 
 export type GoogleBackend = {

@@ -345,6 +345,7 @@ function emitCapture(args: WrapFetchArgs, body: Record<string, unknown> | null, 
   }
   args.capture.sink({
     chatId: args.capture.chatId,
+    buddyStep: args.capture.buddyStep,
     api: args.capture.api,
     wire: args.capture.wire,
     providerId: args.capture.providerId,

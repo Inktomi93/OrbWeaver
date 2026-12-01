@@ -11,6 +11,7 @@ export type {
   WorkbenchMounts,
   WorkbenchOutputLog,
   WorkbenchPlugin,
+  WorkbenchRefusal,
   WorkbenchRunResult,
 } from "./contract/index.ts";
 export { GIT_NO_OP_FLAGS, GIT_SUBCOMMANDS, HOST_COMMANDS } from "./contract/index.ts";

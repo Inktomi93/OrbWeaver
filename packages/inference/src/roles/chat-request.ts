@@ -60,6 +60,7 @@ function toArrayWireChatRequest(input: ChatTurnInput, api: Exclude<ChatApi, "age
     ...(input.speakerNames !== undefined ? { speakerNames: input.speakerNames } : {}),
     ...(input.onEvent !== undefined ? { onEvent: input.onEvent } : {}),
     chatId: input.chatId,
+    buddyStep: input.buddyStep,
     onDelta: input.onDelta,
     signal: input.signal,
   };

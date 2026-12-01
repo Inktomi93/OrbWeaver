@@ -8,6 +8,7 @@ import type {
 } from "@ai-sdk/provider";
 import type { ChatSource, TextSignature } from "@orb/contracts/chat";
 import type {
+  BuddyStepRef,
   CostDetails,
   EndpointFeatures,
   GenerationCapability,
@@ -51,6 +52,8 @@ export interface WrapFetchArgs {
     | {
         readonly sink: WireCaptureSink;
         readonly chatId: ChatId | undefined;
+        /** The buddy build step this send belongs to, stamped on the capture entry; `undefined` on a chat turn. */
+        readonly buddyStep: BuddyStepRef | undefined;
         readonly api: string;
         readonly wire: Wire;
         readonly providerId: ProviderId;

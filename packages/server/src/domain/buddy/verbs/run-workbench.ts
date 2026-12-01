@@ -20,11 +20,12 @@
 // absent like an unknown log id.
 
 import type { Principal } from "@orb/contracts/identity";
+import type { BuddyStepRef } from "@orb/contracts/inference";
 import { DomainNotFoundError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { CommandOutput } from "@orb/kit/output-compression";
-import type { HostCommand, WorkbenchAnswer, WorkbenchOutputLog, WorkbenchPlugin, WorkbenchRunResult } from "@orb/workbench";
+import type { HostCommand, WorkbenchAnswer, WorkbenchOutputLog, WorkbenchPlugin, WorkbenchRefusal, WorkbenchRunResult } from "@orb/workbench";
 import { HOST_REFUSED_EXIT, runWorkbench } from "@orb/workbench";
 import { getLog } from "#foundation/observability";
 import type { RunBuddyWorkbenchParams } from "../contract/params.ts";
@@ -75,10 +76,13 @@ function sessionPlugin(ctx: BuddyContext, principal: Principal, agentUserId: Use
   };
 }
 
-/** How one script runs: the host commands a small-window run loads, and the caller giving up. */
+/** How one script runs: the host commands a small-window run loads, the caller giving up, and — inside a build — the
+ *  step whose trace the run's command and refusals belong to. */
 interface ScriptOptions {
   readonly loaded?: ReadonlySet<HostCommand> | undefined;
   readonly signal: AbortSignal;
+  /** The build step this script is the model's command for. Absent for the `runWorkbench` verb, which no step asked. */
+  readonly step?: BuddyStepRef | undefined;
 }
 
 type StoppedRun = Extract<WorkbenchRunResult, { readonly kind: "stopped" }>;
@@ -101,7 +105,7 @@ export async function runSessionScript(
   ctx: BuddyContext,
   run: WorkspaceOwner & { readonly principal: Principal; readonly session: BuddySession },
   script: string,
-  { loaded, signal }: ScriptOptions,
+  { loaded, signal, step }: ScriptOptions,
 ): Promise<WorkbenchRunResult> {
   const { ownerUserId, agentUserId, session } = run;
   const seed = await selectSnapshotFiles(ctx.buddyDb, ownerUserId, session.headSnapshotId);
@@ -115,6 +119,15 @@ export async function runSessionScript(
     output: sessionOutputLog(ctx, { ownerUserId, agentUserId }, session.id),
     plugin: sessionPlugin(ctx, run.principal, agentUserId),
     logFault: (error) => getLog(ctx.logger).error({ err: error, sessionId: session.id }, "buddy: a workbench host command failed; the script saw it refused"),
+    // Every refusal the host or the plugin's guest sandbox makes lands on the step that asked for the script, under the
+    // same ref the step's own record and its wire capture carry. A run no step asked for (the verb below) keeps none.
+    ...(step === undefined
+      ? {}
+      : {
+          onRefusal: (refusal: WorkbenchRefusal): void => {
+            ctx.recordTrace({ kind: "refusal", step, code: refusal.code, command: refusal.command, detail: refusal.detail });
+          },
+        }),
     signal,
     work: seed,
     mounts: await ctx.readMounts(),
@@ -125,6 +138,16 @@ export async function runSessionScript(
     logStop(ctx, session.id, result);
     return result;
   }
+  // One command per script the model ran: its exit code and the log id `logs <id>` reads its full output by. Written on
+  // both finished arms, so a run whose closing write a cap refused records the refusal exit it actually ended on.
+  // The workbench's log port speaks plain strings; the id it hands back is the one this session's recorder minted, and
+  // this is the boundary where it re-enters typed as the build-log id the trace record carries.
+  const finished = (answer: Extract<WorkbenchRunResult, { readonly kind: "finished" }>): typeof answer => {
+    if (step !== undefined) {
+      ctx.recordTrace({ kind: "command", step, exitCode: answer.exitCode, logId: buildLogId.parse(answer.logId) });
+    }
+    return answer;
+  };
   try {
     await history.commitIfChanged(applyChanges(seed, result.changes.written, result.changes.removed), { message: RUN_COMMIT_MESSAGE, kind: "run" });
   } catch (error) {
@@ -134,15 +157,15 @@ export async function runSessionScript(
     }
     // Past a workspace cap the run keeps no change and says why, as a run without the write grant does.
     const line = `${refusal}\n`;
-    return {
+    return finished({
       ...result,
       stderr: `${result.stderr}${line}`,
       shown: { ...result.shown, stderr: `${result.shown.stderr}${line}` },
       exitCode: HOST_REFUSED_EXIT,
       changes: { written: new Map(), removed: [] },
-    };
+    });
   }
-  return result;
+  return finished(result);
 }
 
 export function createRunWorkbench(ctx: BuddyContext): BuddyService["runWorkbench"] {

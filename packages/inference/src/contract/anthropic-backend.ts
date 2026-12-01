@@ -1,3 +1,4 @@
+import type { BuddyStepRef } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -38,6 +39,8 @@ export interface AnthropicCall {
   readonly label: string;
   readonly api: string;
   readonly chatId?: ChatId | undefined;
+  /** The buddy build step this call serves; every send copies it onto the capture entry. */
+  readonly buddyStep?: BuddyStepRef | undefined;
   /** The planned `output_config.format` schema. The SDK re-sanitizes that schema on its own (it drops `minItems` and
    *  `pattern`, which Anthropic takes, and turns `oneOf` into `anyOf`), so the planned one is put back after it. */
   readonly plannedSchema?: Record<string, unknown> | undefined;

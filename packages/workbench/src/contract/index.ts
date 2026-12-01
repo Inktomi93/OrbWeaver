@@ -26,6 +26,19 @@ export interface WorkbenchAnswer {
   readonly exitCode: number;
 }
 
+/** One refusal a run met, as a caller's trace keeps it (4442): the command the host or the plugin's guest sandbox
+ *  refused, the reason's stable code, and the line the model read. `command` is null when no command asked for it — the
+ *  run's own stop, or the closing write its workspace caps refused. */
+export interface WorkbenchRefusal {
+  readonly command: HostCommand | null;
+  /** Composed from the vocabulary the refusal line already uses, so the record and the line agree: `agent:<refusal>`,
+   *  `not-loaded`, `host-fault`, `malformed:<part>`, `guest:<errorName>`, `stopped:<limit>`, `crashed:<cause>`. */
+  readonly code: string;
+  /** The refusal line, without its newline. It names a grant or a part of the request, never a value the request
+   *  carried. */
+  readonly detail: string;
+}
+
 /**
  * The plugin host as `run` and `logs plugin` reach it (D363, D364). The host owns the install funnel and the broker.
  * @remarks `trial` loads the bundle as a dev install for the buddy's user that nothing else sees, answers what it
@@ -107,6 +120,10 @@ export interface WorkbenchRunInput {
   /** Report a host fault the run contains: a grant check or host command that threw, which the script sees only as a
    *  refused command. */
   readonly logFault: (error: unknown) => void;
+  /** Every refusal the run meets, as it meets it: a host command's (a missing grant, an unloaded command, a malformed
+   *  request, a host fault), a guest script's refused capability, the run's own stop, or the closing write a workspace
+   *  cap refused. For a caller that keeps a build's trace; absent costs nothing. */
+  readonly onRefusal?: ((refusal: WorkbenchRefusal) => void) | undefined;
   /** The caller giving up: the child is ended at once and the run stops as `cancelled`, committing nothing. */
   readonly signal: AbortSignal;
   /** The `/work` snapshot the run starts from. */

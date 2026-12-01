@@ -13,13 +13,13 @@ import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import type { AgentAction, AgentRefusal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import type { PluginTrialCall, SnippetResult } from "@orb/contracts/plugin";
-import { PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ENTRY } from "@orb/contracts/plugin";
+import { PLUGIN_CAPABILITY_ERROR_NAME, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ENTRY } from "@orb/contracts/plugin";
 import type { UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createSeededIds, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { requireShowcaseBundle } from "@orb/testkit/node/composed";
-import type { HostCommand, WorkbenchGit, WorkbenchRunResult } from "@orb/workbench";
+import type { HostCommand, WorkbenchGit, WorkbenchRefusal, WorkbenchRunResult } from "@orb/workbench";
 import { compileWorkspace, GIT_NO_OP_FLAGS, runWorkbench } from "@orb/workbench";
 import { unzipSync } from "fflate";
 import { ABSENT_INTERPRETERS, BUILD_OUTPUT_DIRECTORY, HOST_COMMAND_ACTION, HOST_COMMAND_NAMES } from "#workbench/commands.ts";
@@ -576,26 +576,45 @@ function refusalCases(): readonly {
   readonly script: string;
   readonly input: Partial<WorkbenchRunInput>;
 }[] {
+  return [
+    ...hostRefusalCases(),
+    // An argument past the host's bound, which the child refuses before it frames the request: the host never sees it,
+    // so it has no trace code and reaches no caller's port.
+    { refusal: { cause: "malformed", part: "size" }, command: "logs", script: `logs /work/secret.txt${padding(ARG_CHARS_MAX)}`, input: {} },
+  ];
+}
+
+/** One refusal the HOST decides, with the code a build trace keeps for it (4442). */
+interface HostRefusalCase {
+  readonly refusal: HostRefusal;
+  readonly command: HostCommand;
+  readonly code: string;
+  readonly script: string;
+  readonly input: Partial<WorkbenchRunInput>;
+}
+
+/** The refusals the HOST itself decides; the child's own frame-bound refusal is not one of them. */
+function hostRefusalCases(): readonly HostRefusalCase[] {
   const action = HOST_COMMAND_ACTION.logs;
-  const fromGrant = Object.values(AGENT_REFUSAL_CASES).map((refusal) => ({
-    refusal: { cause: "agent", refusal, action } as const,
+  const fromGrant: readonly HostRefusalCase[] = Object.values(AGENT_REFUSAL_CASES).map((refusal) => ({
+    refusal: { cause: "agent", refusal, action },
     command: "logs",
+    code: `agent:${refusal}`,
     script: "logs /work/secret.txt",
-    input: { grants: () => Promise.resolve({ allowed: false, refusal } as const) },
+    input: { grants: () => Promise.resolve({ allowed: false, refusal }) },
   }));
   return [
     ...fromGrant,
-    { refusal: { cause: "not-loaded" }, command: "logs", script: "logs /work/secret.txt", input: { loaded: new Set<HostCommand>() } },
+    { refusal: { cause: "not-loaded" }, command: "logs", code: "not-loaded", script: "logs /work/secret.txt", input: { loaded: new Set<HostCommand>() } },
     {
       refusal: { cause: "host-fault" },
       command: "logs",
+      code: "host-fault",
       script: "logs /work/secret.txt",
       input: { grants: () => Promise.reject(new Error(`the grant store at ${REPO} is unreachable`)) },
     },
     // A trial kind `run` does not take.
-    { refusal: { cause: "malformed", part: "args" }, command: "run", script: "run bogus /work/secret.txt sk-or-v1-abc", input: {} },
-    // An argument past the host's bound, which the child refuses before it frames the request.
-    { refusal: { cause: "malformed", part: "size" }, command: "logs", script: `logs /work/secret.txt${padding(ARG_CHARS_MAX)}`, input: {} },
+    { refusal: { cause: "malformed", part: "args" }, command: "run", code: "malformed:args", script: "run bogus /work/secret.txt sk-or-v1-abc", input: {} },
   ];
 }
 
@@ -618,6 +637,65 @@ test("each refused host command prints its own reason and next step, names the g
   // A missing grant names the grant. No refusal sends the model to the ask tool: the user's reply gives no grant.
   expect(printed[0]).toContain(HOST_COMMAND_ACTION.logs);
   expect(printed.filter((line) => line.includes(BUDDY_ASK_TOOL))).toStrictEqual([]);
+});
+
+test("a caller's port hears every refusal the host decides, with its code and the line the model read", {
+  tags: ["slow"],
+  timeout: 60_000,
+}, async () => {
+  for (const { refusal, command, code, script, input } of hostRefusalCases()) {
+    const heard: WorkbenchRefusal[] = [];
+    const result = finished(await run(script, { ...input, onRefusal: (entry) => heard.push(entry) }));
+    expect(heard, refusal.cause).toStrictEqual([{ command, code, detail: result.stderr }]);
+  }
+});
+
+test("a caller's port hears the run's own end and the closing write a missing grant refused", { tags: ["slow"], timeout: 30_000 }, async () => {
+  const stops: WorkbenchRefusal[] = [];
+  const stopped = await run("sleep 30", { deadlineMs: 500, onRefusal: (entry) => stops.push(entry) });
+  expect(stopped).toMatchObject({ kind: "stopped", limit: "deadline" });
+  expect(stops).toStrictEqual([{ command: null, code: "stopped:deadline", detail: "the run passed its 500 ms deadline" }]);
+
+  // The run's files are kept only under `workspace-write`; without it the run still answers, and its answer says why.
+  const kept: WorkbenchRefusal[] = [];
+  const writeRefusal: HostRefusal = { cause: "agent", refusal: "not-granted", action: "workspace-write" };
+  const refused = finished(
+    await run("echo kept > kept.txt", {
+      grants: (_principal, action) => Promise.resolve(action === "workspace-write" ? { allowed: false, refusal: "not-granted" as const } : { allowed: true }),
+      onRefusal: (entry) => kept.push(entry),
+    }),
+  );
+  const line = hostRefusalText("/work changes", writeRefusal);
+  expect(kept).toStrictEqual([{ command: null, code: "agent:not-granted", detail: line }]);
+  expect(refused.stderr).toBe(line);
+  expect(refused.exitCode).toBe(HOST_REFUSED_EXIT);
+  expect(refused.changes.written.size).toBe(0);
+  expect(refused.changes.removed).toStrictEqual([]);
+});
+
+test("the port hears a refused guest capability under the guest's error name, and a script's own throw not at all", { tags: ["slow"] }, async () => {
+  const refusedCapability: SnippetResult = {
+    logLines: [],
+    error: "plugin capability not granted: net",
+    errorKind: "runtime",
+    errorName: PLUGIN_CAPABILITY_ERROR_NAME,
+  };
+  const heard: WorkbenchRefusal[] = [];
+  const refused = finished(
+    await run("js x.js", { runGuestScript: () => Promise.resolve(refusedCapability), work: files({ "x.js": "" }), onRefusal: (entry) => heard.push(entry) }),
+  );
+  expect(refused.exitCode).toBe(1);
+  expect(heard).toStrictEqual([{ command: "js", code: `guest:${PLUGIN_CAPABILITY_ERROR_NAME}`, detail: "js: plugin capability not granted: net" }]);
+
+  // A syntax error or a plain throw is the script's own bug: the model reads it, but it is not the sandbox saying no.
+  const scriptBug: SnippetResult = { logLines: [], error: "x is not defined", errorKind: "runtime", errorName: "ReferenceError", errorLine: 2 };
+  const unrecorded: WorkbenchRefusal[] = [];
+  const crashed = finished(
+    await run("js x.js", { runGuestScript: () => Promise.resolve(scriptBug), work: files({ "x.js": "" }), onRefusal: (entry) => unrecorded.push(entry) }),
+  );
+  expect(crashed.exitCode).toBe(1);
+  expect(crashed.stderr).toBe("js: x is not defined (line 2)\n");
+  expect(unrecorded).toStrictEqual([]);
 });
 
 // Each host command request an honest script can push past the host's bounds, which the host would read as a forged

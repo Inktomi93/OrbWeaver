@@ -355,6 +355,7 @@ function captureAgentSdkWire(
 ): void {
   deps.captureWire?.({
     chatId: req.chatId,
+    buddyStep: req.buddyStep,
     api: req.api,
     wire: req.connection.wire,
     providerId: req.connection.providerId,

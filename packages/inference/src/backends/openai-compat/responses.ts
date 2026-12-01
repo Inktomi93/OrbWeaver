@@ -200,6 +200,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     replyImages: knobs.replyImages,
     warnings,
     ...(req.chatId !== undefined ? { chatId: req.chatId } : {}),
+    ...(req.buddyStep !== undefined ? { buddyStep: req.buddyStep } : {}),
   };
 
   // The idle window is PER ATTEMPT (a pre-commit retry redials): the same discipline as `chat.ts`.

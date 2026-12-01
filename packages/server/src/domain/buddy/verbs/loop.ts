@@ -34,7 +34,7 @@
 import type { BuddyEvent, BuddyLimitStop } from "@orb/contracts/buddy";
 import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
-import type { BUDDY_TASK, ModelDeltaSink } from "@orb/contracts/inference";
+import type { BUDDY_TASK, BuddyStepRef, ModelDeltaSink } from "@orb/contracts/inference";
 import type { NotificationType } from "@orb/contracts/notifications";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
@@ -182,6 +182,8 @@ interface TurnContent {
   readonly history: ChatTurnInput["history"];
   readonly tools: ChatTurnInput["tools"];
   readonly onDelta?: ModelDeltaSink | undefined;
+  /** The build step this turn runs for; absent on a compaction turn, which belongs to no step. */
+  readonly buddyStep?: BuddyStepRef | undefined;
 }
 
 function turnInput(turn: LoopTurn, content: TurnContent): ChatTurnInput {
@@ -193,6 +195,7 @@ function turnInput(turn: LoopTurn, content: TurnContent): ChatTurnInput {
     history: content.history,
     ...(content.tools === undefined ? {} : { tools: content.tools }),
     ...(content.onDelta === undefined ? {} : { onDelta: content.onDelta }),
+    ...(content.buddyStep === undefined ? {} : { buddyStep: content.buddyStep }),
   };
 }
 
@@ -329,6 +332,9 @@ type RoundGate = (calls: readonly ToolEntryWrite[], estimate: { readonly sent: n
 /** The tools a step offers, the gate asked before each of their calls and between the rounds a backend runs, and the
  *  progress report a caller-owned call makes once its entry is stored, so the Den reads the step as it grows. */
 interface StepTools {
+  /** The build step these tools run for: the ref the step's trace record, its commands, its refusals and its wire
+   *  capture all carry, so one step's rows join by one value (4442/4443). */
+  readonly step: BuddyStepRef;
   readonly offer: BuddyToolOffer;
   readonly gate: RoundGate;
   readonly report: () => Promise<void>;
@@ -385,8 +391,11 @@ async function compactFirst(turn: LoopTurn, owned: OwnedSession, offer: BuddyToo
   return refused;
 }
 
-async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { offer, gate, report }: StepTools): Promise<StepOutcome> {
+async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { step, offer, gate, report }: StepTools): Promise<StepOutcome> {
   const { ctx } = turn;
+  // Every host command this step runs carries the same ref the step's own record and its wire capture carry, so a
+  // command's trace row and the request that asked for it are one step's (4442/4443).
+  live.stepTrace = step;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const view = await contextViewOf(ctx.db, owned.owner.agentUserId, turn.resolved);
   const refusedCompaction = await compactFirst(turn, owned, offer, view.size);
@@ -453,9 +462,23 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { off
             afterRound,
           },
         };
-  const result = await ctx.runChatTurn(turnInput(turn, { params: STEP_INTENT, history: copy.history, tools, onDelta: turn.emitStream }));
+  const result = await ctx.runChatTurn(turnInput(turn, { params: STEP_INTENT, history: copy.history, tools, onDelta: turn.emitStream, buddyStep: step }));
   const calls = result.toolCalls ?? [];
   const usage = usageOf(result);
+  // The step's trace: what it offered, what the model answered with, and how big. Metadata only — the reply's text is
+  // the session record's, and its literal bytes ride a reply-tapped capture. Written before the store so a step whose
+  // write fails is still the one row that explains it.
+  ctx.recordTrace({
+    kind: "step",
+    step,
+    tools: definitions?.map((definition) => definition.name) ?? [],
+    calls: [...backendCalls.map((entry) => entry.name), ...calls.map((call) => call.name)],
+    replyChars: result.reply.length,
+    reasoningChars: result.reasoning.length,
+    finishReason: result.finishReason,
+    tokensIn: usage.tokensIn,
+    tokensOut: usage.tokensOut,
+  });
   await appendLoopEntries(
     ctx.buddyDb,
     { owner: owned.owner, branchId: owned.session.id },
@@ -521,6 +544,13 @@ function failingChecks(checks: readonly WorkbenchCheckRun[]): readonly Workbench
   return checks.slice(checks.findLastIndex((check) => check.exitCode === 0) + 1);
 }
 
+// The steps a build's record holds: one per assistant entry. This ONE definition is the count the build's end reports,
+// the count its stop marker names (`${workloadId}:${steps}`) and the number the loop's next step is built from, so a
+// step's trace ref and the build's end can never disagree.
+function assistantSteps(record: readonly BuddyLoopEntry[]): number {
+  return record.filter((entry) => entry.kind === "assistant").length;
+}
+
 // What the build has done so far, read from its own entries, and the estimate a limit stop inside a step weighed.
 function buildResult(record: readonly BuddyLoopEntry[], metered: boolean, { end, estimate }: StepStop): BuddyBuildResult {
   const steps = record.filter((entry) => entry.kind === "assistant");
@@ -540,7 +570,7 @@ function stopBefore(record: readonly BuddyLoopEntry[]): BuildStop | undefined {
   if (failedCheckRun(record) !== undefined) {
     return { end: "failed-checks" };
   }
-  return record.filter((entry) => entry.kind === "assistant").length >= LOOP_STEPS_MAX ? { end: "step-limit" } : undefined;
+  return assistantSteps(record) >= LOOP_STEPS_MAX ? { end: "step-limit" } : undefined;
 }
 
 // The build's row, begun with its opening entries on the first run. A rerun after a restart finds it and answers only
@@ -694,6 +724,7 @@ export function createRunBuild(
       sessionId: owned.session.id,
       loaded: view.smallWindow ? new Set([...SMALL_WINDOW_CORE_COMMANDS, ...asked]) : undefined,
       stepSeen: [],
+      stepTrace: undefined,
       call: { seen: [], asked: [], ran: [], checks: [] },
     };
     runs.set(owned.session.id, live);
@@ -912,7 +943,8 @@ async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Pro
     const progress = buildResult(await record(), metered, { end: "replied" });
     run.report({ message: `step ${String(progress.steps)}`, current: progress.spend.tokens });
   };
-  const tools: StepTools = { offer, gate: roundGateOf(ctx, loop, record), report };
+  // Everything a step's tools share across the build; each step adds its own ref, which is the only part that changes.
+  const tools: Omit<StepTools, "step"> = { offer, gate: roundGateOf(ctx, loop, record), report };
   for (;;) {
     await requireCallerAgent(ctx, live.principal.userId);
     const before = await record();
@@ -920,7 +952,12 @@ async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Pro
     if (stop !== undefined) {
       return await endedOn(loop, stop, build.workloadId, buildResult(before, metered, stop));
     }
-    const end = await stepEnd(turn, owned, live, tools);
+    // The build row's workload id, not the run's: a build a raised limit resumes is the same build, so its trace and its
+    // wire captures stay under the id its row was written with.
+    const end = await stepEnd(turn, owned, live, {
+      ...tools,
+      step: { runId: build.workloadId, step: assistantSteps(before) + 1 },
+    });
     if (end !== undefined) {
       return await endedOn(loop, end, build.workloadId, buildResult(await record(), metered, end));
     }

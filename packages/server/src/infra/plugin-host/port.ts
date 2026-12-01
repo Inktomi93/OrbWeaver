@@ -378,6 +378,7 @@ export function createLocalPluginHost(seams: LocalPluginHostSeams): {
           logLines: outcome.logs,
           error: cpuWindowEnded ? `plugin host: the run passed its ${PLUGIN_SNIPPET_LIMITS.cpuDeadlineMs}ms CPU window` : outcome.error.message,
           errorKind,
+          errorName: outcome.error.name,
           ...(outcome.error.line === undefined ? {} : { errorLine: outcome.error.line }),
         };
       } finally {

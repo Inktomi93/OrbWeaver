@@ -24,6 +24,7 @@ export const ORB_RING_NAMES = [
   "perf",
   "plugin-log",
   "plugin-ui",
+  "buddy-trace",
   "automation-fires",
   "console-errors",
   "theme-fallbacks",
@@ -301,6 +302,11 @@ export interface OrbDebugHandle {
    *  `{chatId?, ruleId?, limit?}` narrow. The debug gate admits the dev admin session (or `x-debug-token`);
    *  a refused read answers `{ok:false, reason}` with the HTTP status, never a throw. */
   readonly automationFires: OrbAgentHandles["automationFires"];
+  /** ONE build's trace through the production, OWNER-only `buddy.trace` read: its loop steps, the workbench commands
+   *  it ran and every refusal it met, joined with the provider request and reply each step's wire entry carries
+   *  (4442/4443). `buddy(workloadId, limit?)` answers `{ok:true, trace}` or `{ok:false, reason}`; a build with the wire
+   *  capture off reports each step's request `not-captured`, never an empty request body. */
+  readonly buddy: OrbAgentHandles["buddy"];
   /** The durable-local namespace's bound identity (`state/durable-local.ts`) — `null` before the viewer
    *  read binds it (the pre-adoption legacy world). The lens a test or this bridge asserts the
    *  per-user localStorage scoping through, without reaching into `localStorage` by hand. */

@@ -17,6 +17,7 @@ import { isUtf8 } from "node:buffer";
 import { BUDDY_ASK_TOOL, buddyAskArgumentsSchema } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
+import type { BuddyStepRef } from "@orb/contracts/inference";
 import type { AgentToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import type { HostCommand, WorkbenchCheckRun } from "@orb/workbench";
@@ -46,6 +47,9 @@ export interface LiveRun {
   readonly loaded: Set<HostCommand> | undefined;
   /** What this step's earlier calls showed the model, before the step is stored. */
   readonly stepSeen: string[];
+  /** The build step this run is on, which its trace records and its wire captures both carry (4442/4443). The loop sets
+   *  it as each step begins; `undefined` outside a step, where no record is the step's. */
+  stepTrace: BuddyStepRef | undefined;
   /** The current call's shown text, asked commands and check runs, which the loop stores on the call's record. */
   call: { readonly seen: string[]; readonly asked: HostCommand[]; readonly ran: HostCommand[]; readonly checks: WorkbenchCheckRun[] };
 }
@@ -130,7 +134,11 @@ async function runBash(
   { script, signal }: { readonly script: string; readonly signal: AbortSignal },
 ): Promise<ToolHandlerResult> {
   const { live } = head;
-  const result = await runScript(ctx, { ...live.owner, principal: live.principal, session: head.session }, script, { loaded: live.loaded, signal });
+  const result = await runScript(ctx, { ...live.owner, principal: live.principal, session: head.session }, script, {
+    loaded: live.loaded,
+    signal,
+    ...(live.stepTrace === undefined ? {} : { step: live.stepTrace }),
+  });
   if (result.kind === "stopped") {
     return { ok: false, error: `the run stopped (${result.limit}): ${result.detail}` };
   }

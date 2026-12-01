@@ -78,6 +78,7 @@ function fetchArgs(call: ModelCall, shapeBody: WrapFetchArgs["shapeBody"]): Wrap
           capture: {
             sink: deps.captureWire,
             chatId: call.chatId,
+            buddyStep: call.buddyStep,
             api: call.api,
             wire: connection.wire,
             providerId: connection.providerId,

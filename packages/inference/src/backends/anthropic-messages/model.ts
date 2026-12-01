@@ -82,6 +82,7 @@ export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
             capture: {
               sink: deps.captureWire,
               chatId: call.chatId,
+              buddyStep: call.buddyStep,
               api: call.api,
               wire: connection.wire,
               providerId: connection.providerId,

@@ -69,7 +69,9 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
       };
       const onDelta = req.onDelta;
       try {
-        const model = googleProviderFor({ connection, deps, label, api: req.api, chatId: req.chatId }).chat(googleModelId(connection.model));
+        const model = googleProviderFor({ connection, deps, label, api: req.api, chatId: req.chatId, buddyStep: req.buddyStep }).chat(
+          googleModelId(connection.model),
+        );
         const result = await model.doStream({ ...options, includeRawChunks: true, prompt: plan.prompt, abortSignal: idle.signal });
         response.rateLimit = rateLimitFromHeaders(result.response?.headers, deps.now());
         live.onResponse();
