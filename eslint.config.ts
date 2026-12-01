@@ -1038,8 +1038,13 @@ const NATIVE_CONFIG: FlatConfig.Config[] = [
     rules: { "regexp/no-super-linear-backtracking": "off" },
   },
   {
-    // The OpenTUI JSX pragma is a compiler directive carried in a docblock (`/** @jsxImportSource @opentui/solid */`);
-    // tsdoc reads `@opentui/solid` as a malformed tag. Only a TUI part's first line is affected.
+    // The OpenCode guard's hooks are a vendored copy of the Claude mod's rule modules (CI cannot read ~/.claude).
+    // The plugin's own suite and tsc check them; this repo's house style is not applied to the copy.
+    ignores: [".opencode/plugins/orb-guard/hooks/**"],
+  },
+  {
+    // The OpenTUI JSX pragma is a compiler directive carried in a docblock; tsdoc reads its import source as a
+    // malformed tag. Only a TUI part's first line is affected.
     files: [".opencode/plugins/**/*.tsx"],
     rules: { "tsdoc/syntax": "off" },
   },

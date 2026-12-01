@@ -3,9 +3,9 @@
 // false-positive control beside it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classifyScript } from "/home/inktomi/.claude/skills/orb-guard/hooks/repl.ts";
-import type { Ctx } from "/home/inktomi/.claude/skills/orb-guard/hooks/rules.ts";
-import { classify } from "/home/inktomi/.claude/skills/orb-guard/hooks/rules.ts";
+import { classifyScript } from "../hooks/repl.ts";
+import type { Ctx } from "../hooks/rules.ts";
+import { classify } from "../hooks/rules.ts";
 
 const main: Ctx = { background: false, timeout: 1, inMain: true };
 const lane: Ctx = { agentId: "lane-1", background: false, timeout: 1 };

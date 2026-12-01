@@ -22,18 +22,23 @@ with its real exit code), and an `ask` verdict is refused with the reason, becau
 a person. OpenCode's shell carries no timeout, so the mod's Claude-only "send it again with `timeout: 600000`" rule is
 skipped.
 
-## One home for the rules
+## One home for the rules, two copies
 
-`index.ts` imports the rule modules from the Claude mod by absolute path:
+CI cannot read `~/.claude`, so this plugin carries a **vendored copy** of the Claude mod's rule modules in
+`hooks/` (`rules.ts`, `repl.ts`, `repo.ts`, `shell.ts`). Both copies are checked: this one by the plugin's own suite
+and `tsc`, the mod's by `claude plugin test`. The copy is excluded from the repo's Biome and ESLint populations (see
+the policy comment) so it can stay byte-identical to the mod.
 
-```ts
-import { classify } from "/home/inktomi/.claude/skills/orb-guard/hooks/rules.ts"
+To resync after changing a rule in `~/.claude/skills/orb-guard/hooks`:
+
+```bash
+cp ~/.claude/skills/orb-guard/hooks/{rules,repl,repo,shell}.ts .opencode/plugins/orb-guard/hooks/
+node --test .opencode/plugins/orb-guard/tests/
 ```
 
-Change a rule there, and both guards get it. This adapter owns only what OpenCode spells differently: the `shell`
-tool's `command` and `workdir`, Code Mode's `code`, `session.parentID` as the lane, and the `.git` pointer file that
-names main's root from a worktree. A guard that faults allows the call (fail open, as the mod does); only a rule's own
-refusal blocks it.
+The adapter owns only what OpenCode spells differently: the `shell` tool's `command` and `workdir`, Code Mode's
+`code`, `session.parentID` as the lane, and the `.git` pointer file that names main's root from a worktree. A guard
+that faults allows the call (fail open, as the mod does); only a rule's own refusal blocks it.
 
 ## Lanes
 

@@ -1,17 +1,15 @@
-// orb-guard for OpenCode: the same rules as the Claude mod, judged at OpenCode's tool boundary. A refused command or
-// code-mode script never runs; the model receives the refusal with the form to use instead.
-//
-// The rules have one home: the Claude mod's modules under ~/.claude/skills/orb-guard/hooks, read here by absolute
-// path so the two guards cannot drift. This adapter owns only what OpenCode spells differently: the shell tool's
-// `command` and `workdir`, Code Mode's `code`, a child session as the lane, and a `.git` pointer file for a worktree.
+// The rules are a vendored copy of the Claude mod's modules under ~/.claude/skills/orb-guard/hooks: CI cannot read
+// that directory, so this plugin carries its own copy and both suites keep it honest (see README). This adapter owns
+// only what OpenCode spells differently: the shell tool's `command` and `workdir`, Code Mode's `code`, a child session
+// as the lane, and the `.git` pointer file that names main's root from a worktree.
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Plugin } from "@opencode/plugin";
-import { classifyScript } from "/home/inktomi/.claude/skills/orb-guard/hooks/repl.ts";
-import type { Repo, Script } from "/home/inktomi/.claude/skills/orb-guard/hooks/repo.ts";
-import { addSpawned, runsOf } from "/home/inktomi/.claude/skills/orb-guard/hooks/repo.ts";
-import { classify } from "/home/inktomi/.claude/skills/orb-guard/hooks/rules.ts";
-import { resolvePath } from "/home/inktomi/.claude/skills/orb-guard/hooks/shell.ts";
+import { classifyScript } from "./hooks/repl.ts";
+import type { Repo, Script } from "./hooks/repo.ts";
+import { addSpawned, runsOf } from "./hooks/repo.ts";
+import { classify } from "./hooks/rules.ts";
+import { resolvePath } from "./hooks/shell.ts";
 
 /** OpenCode runs a shell command through its `shell` tool; Code Mode runs a script through `execute`. */
 const SHELL_TOOLS: ReadonlySet<string> = new Set(["shell", "bash"]);
