@@ -52,17 +52,19 @@ const reporters: ReporterDescription[] = [
   ["html", { outputFolder: `${E2E_REPORT_PREFIX}-report`, open: "never" }],
 ];
 
-// One Playwright project per mode. Every project shares the browser/use defaults; each pins its own baseURL
-// (its server origin) + `E2E_BASE_URL` (via the webServer env) so the support tRPC + actor clients hit THAT
+// One Playwright project per mode, plus the buddy's phone lane on the single-user stack. Every project shares the
+// browser/use defaults; each pins its own baseURL (its mode's origin) so the support tRPC + actor clients hit THAT
 // mode's stack.
-const projects = BROWSER_PROJECTS.map(({ name, mode, device, chatStyle }) => {
+const projects = BROWSER_PROJECTS.map(({ name, mode, device, chatStyle, testMatch }) => {
   const descriptor = devices[device];
   if (descriptor === undefined) {
     throw new Error(`Unknown Playwright device: ${device}`);
   }
   return {
     name,
-    testMatch: mode.testMatch,
+    // The project's own match wins where it has one (the phone lane narrows to the buddy journeys); otherwise the
+    // mode's match decides, so a new project cannot silently widen what a mode's specs cover.
+    testMatch: testMatch ?? mode.testMatch,
     // `devClient` rides into the project metadata because a spec and the surface flow must read the SAME
     // front-door fact the boot configuration published; re-deriving it from the runner's env would let a
     // worker disagree with the webServer it is talking to.

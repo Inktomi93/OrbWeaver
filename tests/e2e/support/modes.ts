@@ -584,9 +584,29 @@ export const CORPUS_PROJECT_CELLS = [SINGLE_USER, LOCAL].flatMap((mode) =>
   ),
 );
 
-export const BROWSER_PROJECTS =
+// The buddy's phone lane: one extra Playwright project on the SAME single-user stack, a Pixel 7 rather than a desktop
+// Chrome, narrowed to the buddy journeys. It is not a corpus cell (those carry a chat style and clone fixtures) and it
+// is not a second auth mode (one webServer per mode): it exists because a build's console, prompt and review are the
+// places a phone fold bites, and the desktop project is the only place they were ever driven.
+export const BUDDY_PHONE_PROJECT = "buddy-phone";
+const BUDDY_PHONE_DEVICE = "Pixel 7";
+/** The specs the phone lane drives: the buddy's live journey and its routine (taped) twin. */
+const BUDDY_PHONE_TESTS = /(?:live-)?buddy[^/]*\.spec\.ts$/u;
+/** The project descriptors: the mode's own desktop project, plus the phone lane on the single-user stack. */
+interface BrowserProject {
+  readonly name: string;
+  readonly mode: ModeProject;
+  readonly device: string;
+  readonly chatStyle: string | undefined;
+  readonly testMatch?: RegExp;
+}
+
+export const BROWSER_PROJECTS: readonly BrowserProject[] =
   SELECTED_CORPUS_FIXTURE === undefined
-    ? MODE_PROJECTS.map((mode) => ({ name: mode.name, mode, device: "Desktop Chrome", chatStyle: undefined }))
+    ? [
+        ...MODE_PROJECTS.map((mode): BrowserProject => ({ name: mode.name, mode, device: "Desktop Chrome", chatStyle: undefined })),
+        { name: BUDDY_PHONE_PROJECT, mode: SINGLE_USER, device: BUDDY_PHONE_DEVICE, chatStyle: undefined, testMatch: BUDDY_PHONE_TESTS },
+      ]
     : CORPUS_PROJECT_CELLS;
 
 const PROJECT_OPTION = "--project";

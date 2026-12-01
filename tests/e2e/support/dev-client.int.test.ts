@@ -20,6 +20,7 @@ const CASE = { tags: ["slow"], timeout: EXECUTION_MS * 2 } satisfies TestOptions
 const CONFIG_PROBE = `import config from "./playwright.config.ts";
 const projects = config.projects.map((project) => ({
   name: project.name,
+  authMode: project.metadata?.authMode,
   baseURL: project.use?.baseURL,
   devClient: project.metadata?.devClient === true,
   webServerUrl: config.webServer.find((server) => server.env.AUTH_MODE === project.metadata?.authMode)?.url,
@@ -27,7 +28,15 @@ const projects = config.projects.map((project) => ({
 process.stdout.write(JSON.stringify(projects));
 `;
 
-const projectsSchema = z.array(z.object({ name: z.string(), baseURL: z.string(), devClient: z.boolean(), webServerUrl: z.string().optional() }));
+const projectsSchema = z.array(
+  z.object({
+    name: z.string(),
+    authMode: z.string().optional(),
+    baseURL: z.string(),
+    devClient: z.boolean(),
+    webServerUrl: z.string().optional(),
+  }),
+);
 
 const SERVER_ORIGIN = `http://127.0.0.1:${String(E2E_RUN_PORTS.stacks.singleUser.server)}`;
 const VITE_ORIGIN = `http://127.0.0.1:${String(E2E_RUN_PORTS.stacks.singleUser.vite)}`;
@@ -76,6 +85,9 @@ test.for(CASES)("the $label run drives the client from $baseURL and gates readin
   expect(singleUser?.baseURL).toBe(selected.baseURL);
   expect(singleUser?.webServerUrl).toBe(selected.baseURL);
   expect(singleUser?.devClient).toBe(selected.devClient !== undefined);
-  // The switch is single-user's alone: every other mode keeps the server's bundle as its document.
-  expect(projects.filter((project) => project.devClient).map((project) => project.name)).toEqual(selected.devClient === undefined ? [] : ["single-user"]);
+  // The switch is single-user's alone, phone lane included: the set of auth MODES it moves is one, however many
+  // projects ride on that mode; every other mode keeps the server's bundle as its document.
+  const devClientModes = projects.filter((project) => project.devClient).map((project) => project.authMode);
+  expect(new Set(devClientModes)).toEqual(new Set(selected.devClient === undefined ? [] : ["single-user"]));
+  expect(projects.some((project) => project.authMode === "single-user")).toBe(true);
 });
