@@ -29,13 +29,13 @@ import {
   DEN_PROMPT_NAME,
   DEN_SECTION_LABEL,
   denReviewProposalName,
-  HATCH_MODEL_LABEL,
   HATCH_SOUL_LABEL,
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import { COCOON_HUSK_FRAME, cocoonPlayMs } from "#client/features/buddy/lib/den-cocoon.ts";
 import { YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
 import type { Caller, CorpusPlayback } from "./_buddy-world.ts";
 import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, hatchedUser, runBuild, serveDenDoors, step, toolModelFor } from "./_buddy-world.ts";
+import { hatchThroughPopup } from "./_hatch-drive.ts";
 import type { BuddyShellStory, DenStory } from "./_shell-stories.tsx";
 
 const SHELL_STORY = "tests/client/features/buddy/_shell-stories/BuddyShellStory";
@@ -307,10 +307,12 @@ test.describe("the cocoon", () => {
   }
 
   async function hatch(page: Page, model: string): Promise<void> {
-    await page.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true }).click();
-    await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
-    await page.getByRole("option", { name: model }).click();
-    await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+    await hatchThroughPopup(page, {
+      model,
+      choices: async (popup): Promise<void> => {
+        await popup.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true }).click();
+      },
+    });
   }
 
   test("before the hatch it breathes, a tap wiggles it once, and the hatch plays once to the husk the Den keeps", async ({ corpus, mount, page }) => {

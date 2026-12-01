@@ -101,6 +101,7 @@ import { HATCH_IMAGE_NO_ROLE } from "#client/features/buddy/lib/hatch-run-copy.t
 import { PLUGIN_INSTALL_NAME } from "#client/features/plugin/lib/plugin-copy.ts";
 import type { CorpusPlayback } from "./_buddy-world.ts";
 import { DEN_PROCEDURES, denViewport, giveTreat, serveDenDoors, sessionRow, USAGE } from "./_buddy-world.ts";
+import { openHatchChoices, openHatchPopup } from "./_hatch-drive.ts";
 import type { DenStory } from "./_shell-stories.tsx";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -285,19 +286,6 @@ async function serveDen(page: Page, corpus: CorpusPlayback, caller: Caller, over
   await serveDenDoors({ page, corpus }, caller, PROCEDURES, overrides);
 }
 
-/** Open the hatch popup through the Den's one Hatch control: the hatch is chosen in the popup, never on the Den. */
-async function openHatchPopup(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
-  const popup = page.getByRole("dialog", { name: HATCH_POPUP_TITLE, exact: true });
-  await expect(popup).toBeVisible();
-  return popup;
-}
-
-/** Open the popup's folded choices: a hatch is a surprise until the user asks to choose. */
-async function openMoreChoices(popup: Locator): Promise<void> {
-  await popup.getByRole("button", { name: HATCH_MORE_CHOICES_ACTION, exact: true }).click();
-}
-
 test("before the hatch the Den offers the cocoon and one Hatch that opens the popup, where a missing tool-call model waits and opens the add-connection flow", async ({
   corpus,
   mount,
@@ -355,7 +343,7 @@ test("every pet tile shows its whole picture inside its art box in every categor
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
   const popup = await openHatchPopup(page);
-  await openMoreChoices(popup);
+  await openHatchChoices(popup);
   // Surprise me is not a pick: the pack's grid shows no tile as chosen until the user picks one.
   const pets = popup.getByRole("radiogroup", { name: HATCH_PET_LABEL, exact: true });
   await expect(pets.getByRole("radio", { checked: true })).toHaveCount(0);
@@ -431,7 +419,7 @@ test("the hatch offers only models that make tool calls, a model that refuses ba
   const top = async (locator: Locator): Promise<number> => (await locator.boundingBox())?.y ?? Number.POSITIVE_INFINITY;
   const more = popup.getByRole("button", { name: HATCH_MORE_CHOICES_ACTION, exact: true });
   expect(await top(picker)).toBeLessThan(await top(more));
-  await openMoreChoices(popup);
+  await openHatchChoices(popup);
   const optional = [
     popup.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }),
     popup.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }),
@@ -468,7 +456,7 @@ test("a picked model hatches the buddy with the picked name, temperament and pet
   await mount<typeof DenStory>(STORY, {});
 
   const popup = await openHatchPopup(page);
-  await openMoreChoices(popup);
+  await openHatchChoices(popup);
   await popup.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }).fill(PET_NAME);
   await popup.getByRole("radio", { name: HATCH_TEMPERAMENT_WORDS.curious.label, exact: true }).click();
   await popup.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: PICK.category, exact: true }).click();
@@ -510,7 +498,7 @@ test("a hatch whose companion read is still in flight names the load in the pane
   await mount<typeof DenStory>(STORY, {});
 
   const popup = await openHatchPopup(page);
-  await openMoreChoices(popup);
+  await openHatchChoices(popup);
   await popup.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }).fill(PET_NAME);
   await popup.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
   await page.getByRole("option", { name: model.summary }).click();
@@ -544,7 +532,7 @@ test("a hatched familiar's name reaches its pane, so the post-hatch read settles
   await mount<typeof DenStory>(STORY, {});
 
   const popup = await openHatchPopup(page);
-  await openMoreChoices(popup);
+  await openHatchChoices(popup);
   await popup.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }).fill(PET_NAME);
   await popup.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
   await page.getByRole("option", { name: model.summary }).click();
@@ -566,7 +554,7 @@ test("the soul switch is on by default, so an unnamed buddy takes the name its m
   await mount<typeof DenStory>(STORY, {});
 
   const popup = await openHatchPopup(page);
-  await openMoreChoices(popup);
+  await openHatchChoices(popup);
   await expect(popup.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true })).toBeChecked();
   await popup.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
   await page.getByRole("option", { name: model.summary }).click();
@@ -587,7 +575,7 @@ test("with the soul switch off the hatch calls no model and the buddy keeps no n
   await mount<typeof DenStory>(STORY, {});
 
   const popup = await openHatchPopup(page);
-  await openMoreChoices(popup);
+  await openHatchChoices(popup);
   const soul = popup.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true });
   await soul.click();
   await expect(soul).not.toBeChecked();

@@ -20,6 +20,7 @@ import type {
   BuddyProposalKind,
   BuddyProposalValues,
   BuddySettingsSection,
+  BuddyToolName,
   BuddyTraceInput,
   BuddyTraceRead,
 } from "@orb/contracts/buddy";
@@ -73,7 +74,7 @@ import type {
   WrittenBuddyDraft,
 } from "./fork.ts";
 import type { BuddyHistoryPage, BuddySnapshotFileDiff } from "./history.ts";
-import type { BuddyContextView, BuddyToolName, BuddyTranscriptEntry } from "./loop.ts";
+import type { BuddyContextView, BuddyTranscriptEntry } from "./loop.ts";
 import type { BuddyBudgetView, BuddySessionFile } from "./pane.ts";
 import type {
   ApplyBuddyDraftsParams,

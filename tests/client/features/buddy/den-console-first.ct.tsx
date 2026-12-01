@@ -26,9 +26,6 @@ import {
   DEN_VIEW_WORDS,
   denChoiceName,
   denReviewProposalName,
-  HATCH_CONFIRM_ACTION,
-  HATCH_MODEL_LABEL,
-  HATCH_MORE_CHOICES_ACTION,
   HATCH_SOUL_LABEL,
   WORKSHOP_LOG_EMPTY,
   WORKSHOP_LOG_NAME,
@@ -36,6 +33,7 @@ import {
 import { YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
 import type { Caller, CorpusPlayback, CorpusProviderCompletion } from "./_buddy-world.ts";
 import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, hatchedUser, runBuild, serveDenDoors, step, toolModelFor } from "./_buddy-world.ts";
+import { hatchThroughPopup } from "./_hatch-drive.ts";
 import type { BuddyShellStory, DenStory } from "./_shell-stories.tsx";
 
 const DEN_STORY = "tests/client/features/buddy/_shell-stories/DenStory";
@@ -257,12 +255,16 @@ async function watchHatch(page: Page): Promise<void> {
 // that opens it (the content's Hatch on desktop, the list's Hatch on a phone). The soul switch is one of the folded
 // choices, so the disclosure opens first — a hatch with it off never calls the model, which is what these cases watch.
 async function hatchFromForm(page: Page, model: string): Promise<void> {
-  await page.getByRole("button", { name: HATCH_MORE_CHOICES_ACTION, exact: true }).click();
-  await page.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true }).click();
-  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
-  await page.getByRole("option", { name: model }).click();
-  await watchHatch(page);
-  await page.getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true }).click();
+  await hatchThroughPopup(page, {
+    model,
+    opened: true,
+    choices: async (popup): Promise<void> => {
+      await popup.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true }).click();
+    },
+    before: async (): Promise<void> => {
+      await watchHatch(page);
+    },
+  });
 }
 
 test.describe("hatching on a desktop", () => {

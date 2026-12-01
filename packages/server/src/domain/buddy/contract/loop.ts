@@ -2,7 +2,7 @@
 // the numbers its context size sets. The record is what happened; every trim, nudge and compaction cut applies only
 // to the copy one step sends.
 
-import { BUDDY_ASK_TOOL, BUDDY_INSTANCE_SETTINGS_TOOL } from "@orb/contracts/buddy";
+import { BUDDY_INSTANCE_SETTINGS_TOOL } from "@orb/contracts/buddy";
 import type { ChatReasoningPart, ToolCallId } from "@orb/contracts/chat";
 import type { GlobalAction } from "@orb/contracts/identity";
 import type { CarryReasoning } from "@orb/contracts/preset";
@@ -14,10 +14,6 @@ import { HOST_COMMANDS } from "@orb/workbench";
 /** The host commands a transcript's tool entry may name as asked: the workbench's tuple, held here so only the buddy
  *  domain and the compose root import the workbench (D363). */
 export const BUDDY_HOST_COMMANDS: typeof HOST_COMMANDS = HOST_COMMANDS;
-
-/** The tools the buddy is offered, in offer order (D363). The registry holds them on the agent partition. */
-export const BUDDY_TOOL_NAMES = ["bash", "write", "edit", BUDDY_ASK_TOOL] as const;
-export type BuddyToolName = (typeof BUDDY_TOOL_NAMES)[number];
 
 /** The chat tools a turn offers only when its human holds the global action. A turn for anyone else is never offered
  *  the tool, so a call to it by name answers "unknown tool" from the registry and runs nothing. */
