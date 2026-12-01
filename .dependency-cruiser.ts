@@ -1169,6 +1169,10 @@ const PACKAGE_TEST_REACHES = {
       "wrapDbClient: the client wrapper createDb takes, proven through native close; the raw queries it traces are persistence-tier reads",
     "packages/server/src/foundation/observability/tracing.ts": "getTraceByRequestId: the trace ring read that shows the wrapped client's spans",
   },
+  "tests/client/dev/agent-buddy/trace-read.dom.test.ts": {
+    "packages/client/src/dev/agent-buddy/index.ts":
+      "buildAgentBuddy: the dev bridge's `__orb.buddy(workloadId, limit?)` read is assembled at the app root and has no public door by design (the lib barrel omits the dev leaves), so its own test enters the module directly to prove the id parse, the refusal answer and the branded id the port receives",
+  },
   "tests/client/features/auth/components/pending-join-fixtures.ts": {
     "packages/contracts/src/chat/roster.ts":
       "JOIN_UNAVAILABLE_CODE and ACCOUNT_EXISTS_CODE: the refusal codes the pending-join story answers with, which no contracts door forwards",
