@@ -6,7 +6,7 @@ priority: P2
 challenge: B
 scores: 2,1,1,2,2
 area: client
-lane: dispatch
+lane: den-fixes
 plan: buddy
 ---
 

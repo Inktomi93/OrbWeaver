@@ -6,7 +6,7 @@ priority: P3
 challenge: B
 scores: 1,1,1,2,1
 area: buddy
-lane: dispatch
+lane: board-followups
 plan: buddy
 ---
 

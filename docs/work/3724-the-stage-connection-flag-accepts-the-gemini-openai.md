@@ -6,7 +6,7 @@ priority: P3
 challenge: B
 scores: 1,1,2,3,0
 area: tooling
-lane: dispatch
+lane: board-followups
 ---
 
 # The stage connection flag accepts the Gemini, OpenAI and DeepSeek keys

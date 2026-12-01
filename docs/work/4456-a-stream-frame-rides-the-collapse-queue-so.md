@@ -6,7 +6,7 @@ priority: P2
 challenge: A
 scores: 2,2,3,2,2
 area: server
-lane: dispatch
+lane: buddy-wounds
 plan: buddy
 ---
 
