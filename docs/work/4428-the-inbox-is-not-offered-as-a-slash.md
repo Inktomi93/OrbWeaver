@@ -6,6 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,1,2,0
 area: client
+plan: buddy
 ---
 
 # The inbox is not offered as a slash command beside its unread count
