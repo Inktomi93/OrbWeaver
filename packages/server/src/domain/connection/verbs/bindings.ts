@@ -1,9 +1,10 @@
 // verbs: listBindings · setBinding · useForEverything · releaseBuddyRole · judgeBuddyModel — the `connection_bindings` WRITER. The rule a CHECK
 // cannot express ("a binding may only point at a connection its derived owner holds") is enforced HERE: the
-// row must be the caller's, and the actor (a rule, a plugin) must be the caller's too. Two more write-time
+// row must be the caller's, and the actor (a rule, a plugin) must be the caller's too. Three more write-time
 // refusals the pane surfaces INLINE (§5.3a): a `spend: "background"` task on a row whose `allowBackground` is
-// off (`canFund`, F5 — resolve re-checks because the flag can flip after the binding is written), and a task
-// the row's kind cannot serve (`connectionTasks`). (§10-4) re-pointing `embed`/`imageEmbed` re-raises
+// off (`canFund`, F5 — resolve re-checks because the flag can flip after the binding is written), a task
+// the row's kind cannot serve (`connectionTasks`), and — for the buddy role alone, whose window sizes every
+// familiar step — a model with no window the connection or its server states (`windowEstimated`). (§10-4) re-pointing `embed`/`imageEmbed` re-raises
 // the purge+reindex trigger. Any embedder width is admitted that the embedder makes; a stated width it does not make
 // undoes the write and refuses it. A write that can move the owner's index runs in the owner's write queue.
 // The buddy role (D362, D364) belongs only to a user who hatched a buddy while the instance switch is on: before that
@@ -173,7 +174,33 @@ async function requireBindableRow(ctx: ConnectionContext, params: SetBindingPara
     throw new ConnectionNotFoundError(params.connectionId);
   }
   await requireServable(ctx, row, params.task);
+  if (params.task === BUDDY_TASK) {
+    await requireStatedWindow(ctx, params.principal, row);
+  }
   return row;
+}
+
+/** The buddy role runs the familiar at the model's window, so a window the resolver only GUESSED sizes every step: the
+ *  loop compacts after each read at the fallback and ends `step-limit` having built nothing. The connection states one
+ *  (its Context window) or the model's server does; until then the role is refused, naming the size it would have run
+ *  at. The facts read is `cachedFacts`: a write must not dial, load or wake the model it judges. */
+async function requireStatedWindow(ctx: ConnectionContext, principal: Principal, row: UserConnection): Promise<void> {
+  const { resolved } = await ctx.runtime.resolve({
+    principal,
+    task: BUDDY_TASK,
+    connectionId: row.id,
+    signal: new AbortController().signal,
+    cachedFacts: true,
+  });
+  // A kind the role cannot drive is `requireServable`'s refusal, said in its own words.
+  if (resolved.capability.kind !== "generation" || resolved.capability.generation.context.windowEstimated !== true) {
+    return;
+  }
+  const { window } = resolved.capability.generation.context;
+  throw new DomainOperationError(
+    CONNECTION_OP_CODES.windowEstimated,
+    `"${row.label}" states no context window: its server reports none and the connection sets none, so the familiar would run on a guessed ${String(window)} tokens and compact after every read. Set its Context window under Advanced, or pick a model whose server states one.`,
+  );
 }
 
 /** A vector role's write: it may move the owner's embed space, so it settles before the next same-owner write runs. */

@@ -1,5 +1,6 @@
-// The buddy connection role (D362, D364) through the connection door: it requires tool calls and background consent,
-// and until its user hatches a buddy while the instance switch is on, no connection read or write names it.
+// The buddy connection role (D362, D364) through the connection door: it requires tool calls, background consent and a
+// context window the model's server or the connection states (a guess would size the familiar's whole run), and until
+// its user hatches a buddy while the instance switch is on, no connection read or write names it.
 
 import type { RoutableTask } from "@orb/contracts/inference";
 import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
@@ -24,7 +25,8 @@ async function hatched(root: ServerTestHarness, userId: UserId): Promise<Caller>
   return caller;
 }
 
-/** A generation row on a scripted server whose model states its tool calls (or states it has none). */
+/** A generation row on a scripted server whose model states its tool calls (or states it has none), with the context
+ *  window the buddy role requires — a row without one is what the window test below refuses. */
 async function generationRow(caller: Caller, args: { readonly tools: boolean; readonly allowBackground: boolean }): ReturnType<Caller["connection"]["create"]> {
   return await caller.connection.create({
     providerId: TEST_PROVIDER_ID,
@@ -32,7 +34,11 @@ async function generationRow(caller: Caller, args: { readonly tools: boolean; re
     baseUrl: TEST_BASE_URL,
     model: args.tools ? "tool-model" : "prose-model",
     allowBackground: args.allowBackground,
-    declared: { kind: "generation", features: { detectServer: false }, generation: args.tools ? { tools: { parallel: false } } : {} },
+    declared: {
+      kind: "generation",
+      features: { detectServer: false },
+      generation: { context: { window: 32_000 }, ...(args.tools ? { tools: { parallel: false } } : {}) },
+    },
   });
 }
 
@@ -117,6 +123,48 @@ test("a connection that withholds background consent cannot take the buddy role"
   await caller.connection.update({ connectionId: row.id, patch: { allowBackground: true } });
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: row.id });
   expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)).toMatchObject({ binding: { connectionId: row.id } });
+});
+
+test("a connection with no stated context window cannot take the buddy role, at the hatch or the bind", async () => {
+  await using root = await createServerHarness();
+  const member = await root.actor();
+  await setBuddySwitch(root, true);
+  const caller = await root.internalCallerFor(member.id);
+  // The row a person adds for a local model that states nothing: the fold keeps the resolver's 8192-token guess.
+  const guessed = await caller.connection.create({
+    providerId: TEST_PROVIDER_ID,
+    credentialId: null,
+    baseUrl: TEST_BASE_URL,
+    model: "tool-model",
+    allowBackground: true,
+    declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false } } },
+  });
+
+  await expect(caller.buddy.hatch({ grants: [], connectionId: guessed.id })).rejects.toMatchObject({
+    code: "BAD_REQUEST",
+    cause: { code: CONNECTION_OP_CODES.windowEstimated },
+    message: expect.stringMatching(/8192/u),
+  });
+  // The refusal writes nothing, and the hatch's own offer still lists the row: the fix is on the connection, not another model.
+  expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+  expect(await caller.buddy.hatchModels()).toStrictEqual([guessed.id]);
+
+  // The bind door after a hatch refuses it in the same words.
+  const stated = await buddyModel(caller);
+  await caller.buddy.hatch({ grants: [], connectionId: stated });
+  await expect(caller.connection.setBinding({ task: BUDDY_TASK, connectionId: guessed.id })).rejects.toMatchObject({
+    code: "BAD_REQUEST",
+    cause: { code: CONNECTION_OP_CODES.windowEstimated },
+    message: expect.stringMatching(/8192/u),
+  });
+
+  // The connection's own window is the door: the same row declares one and binds.
+  await caller.connection.update({
+    connectionId: guessed.id,
+    patch: { declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false }, context: { window: 32_000 } } } },
+  });
+  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: guessed.id });
+  expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)).toMatchObject({ binding: { connectionId: guessed.id } });
 });
 
 test("the instance switch off refuses a buddy binding and hides the role, while clearing it stays open", async () => {

@@ -680,13 +680,15 @@ interface OllamaServer extends Disposable {
   readonly execute: typeof fetch;
 }
 
-/** Answer exactly `turns` chat calls in order, and each metadata read once. A call out of order or past the end throws,
- *  and a turn or read never asked for fails disposal. Declare it with `using` before the root that spends it. */
+/** Answer exactly `turns` chat calls in order, its model list every time, and each other metadata read once. A call out
+ *  of order or past the end throws, and a turn or read never asked for fails disposal. The identity probes every
+ *  detecting row dials first are answered the way a real Ollama answers them: its root line, and a 404 for the other
+ *  servers' routes (a 404 is an answer, not an unreachable host), so detection names the row this connection already is.
+ *  Declare it with `using` before the root that spends it. */
 function ollamaServer(recorded: RecordedRequest[], turns: readonly OllamaTurn[], trained: number | null = 32_768): OllamaServer {
   using construction = new DisposableStack();
   const nextTurn = construction.use(finiteReplies("ollama", turns)).take;
   const reads = new Map<string, JsonValue>([
-    ["/v1/models", { data: [{ id: "qwen2.5:0.5b" }] }],
     ["/api/version", { version: "0.15.5" }],
     ["/api/ps", { models: [] }],
     [
@@ -698,18 +700,42 @@ function ollamaServer(recorded: RecordedRequest[], turns: readonly OllamaTurn[],
       },
     ],
   ]);
+  let lists = 0;
   construction.defer(() => {
     if (reads.size > 0) {
       throw new Error(`the ollama script left ${[...reads.keys()].join(", ")} unread`);
     }
+    if (lists === 0) {
+      throw new Error("the ollama script was never asked for its model list");
+    }
   });
+  /** Everything that does not spend a turn: each model-list read (the detector and the warm both dial it), Ollama's
+   *  root line, the other servers' routes answered as a real Ollama answers them (a 404 is an answer, not an
+   *  unreachable host), and each metadata read once. `undefined` for a path that is not scripted here. */
+  const fixedAnswer = (path: string): Response | undefined => {
+    if (path === "/v1/models") {
+      lists += 1;
+      return Response.json({ data: [{ id: "qwen2.5:0.5b" }] });
+    }
+    if (path === "/api/extra/version" || path === "/props") {
+      return new Response("404 page not found", { status: 404 });
+    }
+    if (path === "/") {
+      return new Response("Ollama is running");
+    }
+    const read = reads.get(path);
+    if (read === undefined) {
+      return undefined;
+    }
+    reads.delete(path);
+    return Response.json(read);
+  };
   const execute: typeof fetch = async (input, init): Promise<Response> => {
     const request = new Request(input, init);
     const path = new URL(request.url).pathname;
-    const read = reads.get(path);
-    if (read !== undefined) {
-      reads.delete(path);
-      return Response.json(read);
+    const answered = fixedAnswer(path);
+    if (answered !== undefined) {
+      return answered;
     }
     if (path !== "/api/chat") {
       throw new Error(`the physical Ollama script has no reply for ${path}`);
@@ -717,11 +743,12 @@ function ollamaServer(recorded: RecordedRequest[], turns: readonly OllamaTurn[],
     const turn = nextTurn();
     const captured = await recordRequest(request);
     const { body } = captured;
+    const renderProbe = turn === "render";
     const renderOnly = body["_debug_render_only"] === true;
-    if (turn === "render" || renderOnly) {
-      if (turn !== "render" || !renderOnly) {
-        throw new Error("the physical Ollama script's next turn does not match the chat call: a render probe and a generation are scripted apart");
-      }
+    if (renderProbe !== renderOnly) {
+      throw new Error("the physical Ollama script's next turn does not match the chat call: a render probe and a generation are scripted apart");
+    }
+    if (renderProbe) {
       return Response.json({ ["_debug_info"]: { ["rendered_template"]: "a closed prompt" } });
     }
     recorded.push(captured);

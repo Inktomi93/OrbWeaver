@@ -220,6 +220,11 @@ export const BUILTIN_PROVIDER_ROWS = [
     auth: "endpoint",
     apis: ["chat-completions"],
     features: {
+      // A connection's LM Studio row is often the server behind llama-swap, whose list leaves the window out: the
+      // proxy's `/v1/models` is OpenAI-shaped. Probing names the proxy, and the resolver reads the model's own
+      // `/api/v0/models` at its upstream for the window and kind it states.
+      detectServer: true,
+      modelInfoApi: "lm-studio",
       prefill: "none",
       samplerKeys: { repetitionPenalty: "repeat_penalty" },
       structuredMode: "hosted-common",

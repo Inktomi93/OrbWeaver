@@ -2,7 +2,8 @@
 // shape another server or a proxy could also answer is never identification. A model proxy is asked first and named
 // as itself, never as the server it fronts: the server behind it is a per-model fact, read at the proxy's path for
 // one model, and only from a model the proxy reports already loaded, because its pass-through loads the model.
-// KoboldCpp serves a `/props`, so it is asked before llama.cpp. vLLM serves no native identity route, so it is known
+// KoboldCpp serves a `/props`, so it is asked before llama.cpp. LM Studio's v0 REST list stamps each row with its
+// own load state and runtime format, which only it sends. vLLM serves no native identity route, so it is known
 // last by its model list's cards. The answer names the built-in row that reads that server.
 
 import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
@@ -38,11 +39,19 @@ const vllmModelsSchema = z.looseObject({
 const llamaSwapModelsSchema = z.looseObject({ data: z.array(z.looseObject({ ["owned_by"]: z.literal(LLAMA_SWAP_OWNER) })).min(1) });
 /** llama-swap's `/running`: each upstream it has started, by model id, with its state. */
 const llamaSwapRunningSchema = z.looseObject({ running: z.array(z.looseObject({ model: z.string(), state: z.string() })) });
+/** LM Studio's v0 REST list: every row is its own `"object": "model"` carrying the load state and runtime format, and
+ *  the envelope is its own `"list"`. `max_context_length` is deliberately not required — the window is a fact the
+ *  reader takes, not part of what names the server. */
+const lmStudioModelsSchema = z.looseObject({
+  object: z.literal("list"),
+  data: z.array(z.looseObject({ object: z.literal("model"), compatibility_type: z.string(), state: z.string() })).min(1),
+});
 
 const PROBES = [
   { server: "koboldcpp", path: "/api/extra/version", schema: koboldVersionSchema },
   { server: "llama-cpp", path: "/props", schema: llamaCppPropsSchema },
   { server: "ollama", path: "/", body: "text", schema: ollamaRootSchema },
+  { server: "lm-studio", path: "/api/v0/models", schema: lmStudioModelsSchema },
   { server: VLLM_PROVIDER_ID, path: MODEL_LIST_PATH, schema: vllmModelsSchema },
 ] as const satisfies readonly DetectionProbe[];
 

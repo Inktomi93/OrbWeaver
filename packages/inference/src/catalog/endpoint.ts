@@ -90,6 +90,8 @@ export async function fetchEndpointModels(args: EndpointFetchArgs): Promise<Endp
       return await withLlamaCppInfo(args, raw, rows);
     case "koboldcpp":
       return await withKoboldCppInfo(args, rows);
+    case "lm-studio":
+      return await withLmStudioInfo(args, rows);
     default:
       return assertNever(args.modelInfoApi, "model info api");
   }
@@ -638,7 +640,6 @@ function withStated(row: EndpointModel, facts: Partial<EndpointModel>): Endpoint
 }
 
 // ── Ollama ───────────────────────────────────────────────────────────────────────────────────────────
-
 const ollamaPsSchema = z.looseObject({
   models: z.array(z.looseObject({ name: z.string(), model: z.string().optional(), context_length: z.number().int().positive().optional() })),
 });
@@ -1175,6 +1176,8 @@ async function listedModelFacts(args: EndpointFetchArgs, row: EndpointModel): Pr
       return { probed: true };
     case "ollama":
       return await ollamaLateFacts(args, row);
+    case "lm-studio":
+      return await lmStudioModelFacts(args, row);
     case "llama-cpp": {
       const props = await nativeRead(args, () => nativeReader(args)("/props").then((json) => llamaCppPropsSchema.parse(json)));
       return await llamaCppProbedFacts(args, row, props !== null && props.role !== LLAMA_CPP_ROUTER_ROLE);
@@ -1184,6 +1187,65 @@ async function listedModelFacts(args: EndpointFetchArgs, row: EndpointModel): Pr
     default:
       return assertNever(args.modelInfoApi, "model info api");
   }
+}
+
+// ── LM Studio ────────────────────────────────────────────────────────────────────────────────────────
+
+/** The v0 REST list's rows: `type` says which route answers a model, and `max_context_length` is the window it
+ *  supports. `type` is a plain string so a value LM Studio adds later states no kind instead of failing the read. */
+const lmStudioRowsSchema = z.looseObject({
+  data: z.array(
+    z.looseObject({
+      id: z.string(),
+      type: z.string().optional(),
+      max_context_length: z.number().int().positive().nullable().optional(),
+    }),
+  ),
+});
+type LmStudioRow = z.infer<typeof lmStudioRowsSchema>["data"][number];
+
+/** LM Studio's v0 REST list, read beside `/v1/models`, which is OpenAI-shaped and states no window: what each model
+ *  is and the window it supports. Behind llama-swap it is the only route that states either, because the proxy
+ *  relabels every model with its own list. */
+async function withLmStudioInfo(args: EndpointFetchArgs, rows: readonly EndpointModel[]): Promise<EndpointModel[]> {
+  const read = nativeReader(args);
+  const listed = await nativeRead(args, () => read("/api/v0/models").then((json) => lmStudioRowsSchema.parse(json).data));
+  const byId = new Map((listed ?? []).map((row) => [row.id, row]));
+  const out: EndpointModel[] = [];
+  for (const row of rows) {
+    const stated = withStated(row, lmStudioFacts(byId.get(row.id)));
+    out.push(isProbeModel(args, row.id) ? withStated(stated, await lmStudioModelFacts(args, stated)) : stated);
+  }
+  return out;
+}
+
+/** What one v0 row states, as the fold's facts. A `decision` model answers neither chat route we send and no kind
+ *  covers it, so its kind stays unstated rather than claimed as a chat model. */
+function lmStudioFacts(info: LmStudioRow | undefined): Partial<EndpointModel> {
+  if (info === undefined) {
+    return {};
+  }
+  const kind = lmStudioKind(info.type);
+  return {
+    contextLength: info.max_context_length ?? null,
+    ...(kind === undefined ? {} : { kind }),
+    ...(info.type === "vlm" ? { input: modalitiesOf({ vision: true }) } : {}),
+  };
+}
+
+/** The kind a model's `type` states: an `embeddings` row is the embedder route's, an `llm` or `vlm` row the chat
+ *  route's. `decision` is a model that picks and answers neither route we send, so no kind covers it. */
+function lmStudioKind(type: LmStudioRow["type"]): ModelKind | undefined {
+  if (type === "embeddings") {
+    return "embedding";
+  }
+  return type === "llm" || type === "vlm" ? "generation" : undefined;
+}
+
+/** The fact only an LM Studio embedder answers: its width, measured on the embeddings route this list does not cover. */
+async function lmStudioModelFacts(args: EndpointFetchArgs, row: EndpointModel): Promise<Partial<EndpointModel>> {
+  const width = row.kind === "embedding" ? await nativeRead(args, () => measuredWidth(args, row.id)) : undefined;
+  return { embeddingDims: width ?? undefined, probed: true };
 }
 
 export type { EndpointFetchArgs } from "../contract/catalog.ts";
