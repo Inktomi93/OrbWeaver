@@ -1,22 +1,22 @@
 // The Den console's transcript (D362, D364, item 4439): the session as the two things a reader follows — messages and the
 // work between them. A user's line and the familiar's reply are message rows; EVERY run of reasoning and tool calls
 // between two messages is ONE collapsible activity row, whose collapsed line counts the FINISHED work in one fixed order
-// (`3 commands, 1 edit, 2 thoughts, 1 tool`) and whose expanded body holds each thought, each call with its status, the
+// (`3 commands, 1 edit, 2 thoughts, 4 reads`) and whose expanded body holds each thought, each call with its status, the
 // exact command or arguments and the full stored answer. Host chrome that is not the model's work — a compaction, the
 // step after it, a build's ending — prints as its own row and closes the run it interrupted.
 //
 // The counts are DERIVED from the stored entries and never stored: a step's assistant entry opens a run with its
 // reasoning as a finished thought and its calls as running items, each tool entry that lands finishes its call (and
-// appends the checks that call ran), and the label is recomputed from what has landed. A live step (the `stream` frames
-// of 4437) hangs off the same run as its running thought plus a trailing message, and both vanish the moment the step's
-// own entry lands, which the caller marks by passing an empty tail.
+// appends the checks that call ran), and the label is recomputed from what has landed. An ask is answered, not running:
+// its call finishes when the answer lands, before its question prints as a message. A live step (the `stream` frames of
+// 4437) hangs off the same run as its running thought plus a trailing message, and both vanish the moment the step's own
+// entry lands, which the caller marks by passing an empty tail. A running line names the unit of work, never the tool id.
 //
 // NO ROW PRINTS THE STORED JSON. `arguments` and `result` are decoded into named parts — the shell's script as the
 // command itself, a write's or edit's fields under their own names, a bash answer's streams under the names the
 // Workshop already prints them with — so a reader never sees `{"exitCode":…}` in the Den.
 
-import type { BuddyToolName } from "@orb/contracts/buddy";
-import { BUDDY_ASK_TOOL, BUDDY_TOOL_NAMES, buddyBashResultSchema } from "@orb/contracts/buddy";
+import { buddyBashResultSchema } from "@orb/contracts/buddy";
 import { jsonObjectOf, parseJsonText } from "@orb/kit/json";
 import type { DenCallStatus } from "./buddy-copy.ts";
 import {
@@ -32,12 +32,15 @@ import {
   DEN_FAILED_CHECKS_LINE,
   DEN_RESTATEMENT_LINE,
   DEN_RESTATEMENT_SOURCE,
+  DEN_RUNNING_CODE,
   DEN_RUNNING_COMMAND,
+  DEN_RUNNING_EDIT,
+  DEN_RUNNING_READ,
   DEN_RUNNING_THOUGHT,
+  DEN_RUNNING_TOOL,
   DEN_STDERR_SOURCE,
   DEN_STDOUT_SOURCE,
   denCheckFailedLine,
-  denRunningTool,
   WORKSHOP_CAPPED_LINE,
   WORKSHOP_UNREACHABLE_LINE,
   workshopLimitEstimateLine,
@@ -122,24 +125,35 @@ export const NO_LIVE_TAIL: DenLiveTail = { text: "", reasoning: "" };
 type ToolEntry = Extract<BuddyTranscriptEntry, { readonly kind: "tool" }>;
 type CallItem = Extract<DenActivityItem, { readonly kind: "call" }>;
 
-// Which unit a finished call counts as, keyed by the tools the buddy is offered (D363): a new offered tool must name
-// its unit here or this Record fails the build. A name outside the tuple — a chat tool's, a plugin's own — is a tool.
+// Which unit a finished call counts as. The shell is a command, a read is a read, a write or an edit is an edit, and
+// every other tool — the ask, a settings draft, a plugin's own tool — is a tool.
 type DenActivityUnit = (typeof DEN_ACTIVITY_UNITS)[number];
 
-const BUDDY_CALL_UNITS = {
-  bash: "command",
-  write: "edit",
-  edit: "edit",
-  [BUDDY_ASK_TOOL]: "tool",
-} as const satisfies Record<BuddyToolName, DenActivityUnit>;
-
-function isBuddyTool(name: string): name is BuddyToolName {
-  return (BUDDY_TOOL_NAMES as readonly string[]).includes(name);
-}
-
 function callUnit(name: string): DenActivityUnit {
-  return isBuddyTool(name) ? BUDDY_CALL_UNITS[name] : "tool";
+  switch (name) {
+    case "bash":
+    case "shell":
+      return "command";
+    case "read":
+      return "read";
+    case "edit":
+    case "write":
+    case "patch":
+      return "edit";
+    default:
+      return "tool";
+  }
 }
+
+// The status word for each unit, so a live line names the work and never the tool id. Total over the units: a new unit
+// fails `tsc` here until it has a word.
+const RUNNING_WORD: Readonly<Record<DenActivityUnit, string>> = {
+  command: DEN_RUNNING_COMMAND,
+  edit: DEN_RUNNING_EDIT,
+  thought: DEN_RUNNING_THOUGHT,
+  read: DEN_RUNNING_READ,
+  tool: DEN_RUNNING_TOOL,
+};
 
 function isRunning(item: DenActivityItem): boolean {
   switch (item.kind) {
@@ -155,23 +169,22 @@ function isRunning(item: DenActivityItem): boolean {
 // The status word for the item a run is waiting on.
 function runningLabel(item: DenActivityItem): string {
   if (item.kind === "thought") {
-    return DEN_RUNNING_THOUGHT;
+    return RUNNING_WORD.thought;
   }
   if (item.kind !== "call") {
     return "";
   }
-  switch (item.name) {
-    case "bash":
-      return DEN_RUNNING_COMMAND;
-    default:
-      return denRunningTool(item.name);
+  // Code mode is preparing the commands it will run, not running one.
+  if (item.name === "execute" || item.name === "code") {
+    return DEN_RUNNING_CODE;
   }
+  return RUNNING_WORD[callUnit(item.name)];
 }
 
 /** The collapsed line of an activity row: the finished work counted in one fixed order, or — while nothing in the run
  *  has finished — the first running item's status, so a turn with no message yet still says what it is doing. */
 export function denActivityLabel(items: readonly DenActivityItem[]): string {
-  const counted: Record<DenActivityUnit, number> = { command: 0, edit: 0, thought: 0, tool: 0 };
+  const counted: Record<DenActivityUnit, number> = { command: 0, edit: 0, thought: 0, read: 0, tool: 0 };
   let running: DenActivityItem | undefined;
   for (const item of items) {
     if (isRunning(item)) {
@@ -357,17 +370,18 @@ function absorbAssistant(draft: DenDraft, entry: Extract<BuddyTranscriptEntry, {
 }
 
 function absorbTool(draft: DenDraft, entry: ToolEntry): void {
+  const ended: DenCallEnding = { status: callStatus(entry), result: callResult(entry) };
+  // An ask is answered, not running: finish its call before the question closes the run, so the row never stays live.
+  if (!finishCall(draft, entry.toolCallId, ended)) {
+    // The step that asked for this call is not in the transcript the pane read (a compacted or a pruned session): the
+    // call still happened, so it opens the run it belongs to.
+    openRun(draft).push({ kind: "call", toolCallId: entry.toolCallId, name: entry.name, arguments: callArguments(entry.arguments), ended });
+  }
   const question = askedQuestion(entry);
   if (question !== undefined) {
     // A question the familiar asked is its own message, never a call folded into the run.
     pushRow(draft, { kind: "message", key: `m${String(entry.seq)}`, speaker: "familiar", text: question, prose: true, live: false });
     return;
-  }
-  const ended: DenCallEnding = { status: callStatus(entry), result: callResult(entry) };
-  if (!finishCall(draft, entry.toolCallId, ended)) {
-    // The step that asked for this call is not in the transcript the pane read (a compacted or a pruned session): the
-    // call still happened, so it opens the run it belongs to.
-    openRun(draft).push({ kind: "call", toolCallId: entry.toolCallId, name: entry.name, arguments: callArguments(entry.arguments), ended });
   }
   for (const check of entry.checks) {
     openRun(draft).push({

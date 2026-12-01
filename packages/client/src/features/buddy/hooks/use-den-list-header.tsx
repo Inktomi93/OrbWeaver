@@ -1,6 +1,6 @@
-// The Den's LIST band, on the band anatomy Chats set: its title, how many sessions there are, a primary New that starts
-// a session, and Fork beside it as a ghost icon, a second way to a new session. Before the hatch, and while the familiar
-// is off, the band carries no actions: the list teaches.
+// The Den's LIST band, on the band anatomy Chats set: its title, how many sessions there are, a primary that starts a
+// session under the same words as the content's own start, and Fork beside it as a ghost icon, a second way to a new
+// session. Before the hatch, and while the familiar is off, the band carries no actions: the list teaches.
 
 import { Button } from "@orb/ui/button";
 import { GitFork, Icon, Plus } from "@orb/ui/icons";
@@ -8,7 +8,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "@orb/ui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { useInvalidation, useTRPC } from "#data";
 import type { ListPaneHeaderView } from "#lib";
-import { BAND_NEW_LABEL, rethrowUnlessTrpcFailure } from "#lib";
+import { rethrowUnlessTrpcFailure } from "#lib";
 import { selectBuddySession } from "#state";
 import { DenFork } from "../components/den-fork.tsx";
 import { DEN_NEW_SESSION_ACTION, DEN_SECTION_LABEL, newSessionName } from "../lib/buddy-copy.ts";
@@ -61,7 +61,7 @@ export function useDenListHeader(): ListPaneHeaderView {
         inline: (
           <Button loading={start.isPending} onClick={startSession} size="sm">
             <Icon icon={Plus} size="sm" />
-            {BAND_NEW_LABEL}
+            {DEN_NEW_SESSION_ACTION}
           </Button>
         ),
         menu: [newSession],

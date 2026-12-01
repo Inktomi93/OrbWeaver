@@ -526,7 +526,7 @@ export const buddyBashResultSchema = z.strictObject({ exitCode: z.number(), stdo
 /** How many answer choices an ask may offer, when it offers any. */
 export const BUDDY_ASK_CHOICES = { min: 2, max: 4 } as const;
 /** The longest label one answer choice carries: a tap sends it as the user's reply. */
-const BUDDY_ASK_CHOICE_MAX = 80;
+export const BUDDY_ASK_CHOICE_MAX = 80;
 
 const askChoiceSchema = z.strictObject({
   label: z

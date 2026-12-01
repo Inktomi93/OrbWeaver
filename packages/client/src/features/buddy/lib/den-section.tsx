@@ -12,7 +12,7 @@
 
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
-import { Bug, Icon, Settings } from "@orb/ui/icons";
+import { Icon, PawPrint, Settings } from "@orb/ui/icons";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@orb/ui/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
@@ -91,7 +91,7 @@ const DEN_TABS: readonly ContextTabDef<DenContextState>[] = [
 export function makeDenSection(approval: DenApprovalSlot): SectionDefinition {
   return {
     id: "den",
-    rail: { label: DEN_SECTION_LABEL, icon: Bug, group: "authoring", mobile: "sheet", useStatus: useDenRailStatus },
+    rail: { label: DEN_SECTION_LABEL, icon: PawPrint, group: "authoring", mobile: "sheet", useStatus: useDenRailStatus },
     // The familiar's pane is the product here, as the readout is in Presets: both side panes start docked.
     panelDefaults: { list: "docked", context: "docked" },
     placeholder: { title: DEN_PLACEHOLDER_TITLE, description: DEN_PLACEHOLDER_DESCRIPTION },

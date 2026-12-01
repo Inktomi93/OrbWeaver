@@ -5,7 +5,7 @@
 // reactions switch and the sleep timer claim user settings keys; `buddy.hatchPrompt` is the hatch prompt's own record.
 
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
-import { Bug } from "@orb/ui/icons";
+import { PawPrint } from "@orb/ui/icons";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode } from "react";
 import type { ConfigGroupDefinition, ConfigSectionContribution, SettingsKeyClaim, SettingsViewerView } from "#state";
@@ -26,7 +26,7 @@ export const familiarGroup: ConfigGroupDefinition = {
   id: "buddy",
   shelf: "user",
   label: FAMILIAR_SETTINGS_GROUP_LABEL,
-  icon: Bug,
+  icon: PawPrint,
   description: "Your familiar's switches: whether it runs, what it may do, what it remembers, its room and when it sleeps.",
   body: { kind: "sections" },
   when: hatched,

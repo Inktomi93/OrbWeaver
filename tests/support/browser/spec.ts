@@ -12,7 +12,7 @@ export { expectCacheProse } from "./cache-prose.ts";
 export { frameTextInsetPx, hostLengthPx } from "./card-frame-inset.ts";
 export { computedStyle, fontSizeAgainstStep } from "./computed-style.ts";
 export { REREAD_FINDING, STRANDED_FOCUS_FINDING } from "./delete-aftermath.ts";
-export { formatDensityFindings } from "./density-census.ts";
+export { densityFindings, formatDensityFindings } from "./density-census.ts";
 export type { DisclosureWalkHooks } from "./disclosure-walk.ts";
 export { usesProgrammaticScroll, walkDisclosures } from "./disclosure-walk.ts";
 export { enlargedTextFindings, enlargedTextGeometry, LAYOUT_SUBPIXEL_PX } from "./enlarged-text-geometry.ts";
