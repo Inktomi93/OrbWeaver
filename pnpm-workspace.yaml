@@ -41,7 +41,7 @@ catalog:
   # hand-rolled quoting pass would be a second, narrower home for the same problem. Already in the lockfile
   # as a transitive dependency of several dev tools; pinned exact so a transitive bump cannot silently
   # change our own Windows escaping.
-  cross-spawn: 7.0.6
+  cross-spawn: 7.1.0
   "@types/cross-spawn": ^6.0.6
   knip: ^6.42.1
   yaml: 2.9.1
