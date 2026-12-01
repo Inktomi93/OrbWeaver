@@ -3,7 +3,8 @@
 // "Don't ask again" never asks again and leaves the Den on the rail, an instance switched off never asks, and "Hatch my
 // buddy" opens the Den, whose hatch is the opt-in. Layer: CT, because the subject is what the shell shows a viewer and
 // where its answers land. Red: a prompt that asks again in the same visit, ignores the stored answer or the switch, or
-// whose hatch lands anywhere but the Den's hatch.
+// whose hatch lands anywhere but the Den's hatch. The Den's Hatch only opens the hatch popup there, so the control that
+// waits for a model is the popup's own Hatch, never the trigger.
 // @subject packages/client/src/features/buddy/anchors/hatch-prompt-dialog.tsx
 
 import { connectionSummary } from "@orb/client/lib";
@@ -21,11 +22,12 @@ import {
   DEN_HATCH_NEEDS_MODEL,
   DEN_HATCH_TITLE,
   DEN_SECTION_LABEL,
-  HATCH_MODEL_LABEL,
+  HATCH_CONFIRM_ACTION,
   HATCH_PROMPT_HATCH,
   HATCH_PROMPT_NEVER,
   HATCH_PROMPT_NOT_NOW,
 } from "#client/features/buddy/lib/buddy-copy.ts";
+import { hatchThroughPopup, openHatchPopup } from "./_hatch-drive.ts";
 import type { BuddyShellStory } from "./_shell-stories.tsx";
 
 type Caller = Awaited<ReturnType<Awaited<ReturnType<typeof createCorpusHarness>>["internalCallerFor"]>>;
@@ -197,7 +199,13 @@ test("Hatch my buddy opens the Den's hatch, which hatches on the model picked th
     baseUrl: TEST_BASE_URL,
     model: "corpus-buddy-tools-v1",
     allowBackground: true,
-    declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false } } },
+    // The hatch judges the model it is born with: tool calls and background work for the role, and a stated window so the
+    // loop does not compact on a guessed one.
+    declared: {
+      kind: "generation",
+      features: { detectServer: false },
+      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
+    },
   });
   await serveShell(page, corpus, caller);
   await visit(page, () => mount<typeof BuddyShellStory>(STORY, {}));
@@ -205,13 +213,12 @@ test("Hatch my buddy opens the Den's hatch, which hatches on the model picked th
   await expect(prompt(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: DEN_SECTION_LABEL, exact: true })).toHaveAttribute("aria-current", "page");
 
-  // Hatch waits and says why until a model is picked in the hatch form.
-  const hatch = page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true });
+  // The popup's Hatch waits and says why until a model is picked; the Den's trigger only opens the popup.
+  const popup = await openHatchPopup(page);
+  const hatch = popup.getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true });
   await expect(hatch).toBeDisabled();
   await expect(hatch).toHaveAccessibleDescription(DEN_HATCH_NEEDS_MODEL);
-  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
-  await page.getByRole("option", { name: connectionSummary(tooled) }).click();
-  await hatch.click();
+  await hatchThroughPopup(page, { model: connectionSummary(tooled), opened: true });
   await expect.poll(async () => (await caller.buddy.status()).hatched).toBe(true);
   // Hatching is its own answer; the stored count stays as it was.
   expect(await storedAnswer(caller)).toBe(0);

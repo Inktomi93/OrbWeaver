@@ -56,7 +56,6 @@ import {
   GRANTS_NOTE,
   GRANTS_SAVE,
   GRANTS_SAVE_NOTE,
-  HATCH_MODEL_LABEL,
   HATCH_SOUL_LABEL,
   MEMORY_EMPTY_DESCRIPTION,
   MEMORY_EMPTY_TITLE,
@@ -73,6 +72,7 @@ import { AUTOSAVE_SAVED_TEXT } from "#client/forms/editor/autosave-status-names.
 import { PRIMARY_NAV_NAME } from "#client/lib/rail-names.ts";
 import type { CorpusPlayback } from "./_buddy-world.ts";
 import { DEN_PROCEDURES, denViewport, serveDenDoors, sessionRow, showFamiliarPane, USAGE } from "./_buddy-world.ts";
+import { hatchThroughPopup, openHatchChoices, openHatchPopup } from "./_hatch-drive.ts";
 import type { DenStory } from "./_shell-stories.tsx";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -558,9 +558,7 @@ test("a soul the familiar's model wrote at the hatch shows on the name plate and
   await serveDen({ page, corpus }, caller);
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
-  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
-  await page.getByRole("option", { name: model }).click();
-  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  await hatchThroughPopup(page, { model });
   await page.getByRole("main").getByRole("button", { name: DEN_NEW_SESSION_ACTION, exact: true }).click();
 
   await expect(page.locator(PLATE)).toHaveText(written);
@@ -599,19 +597,21 @@ test("the hatch form's grants start on the build set, and what the user ticks is
   await mount<typeof DenStory>(STORY, {});
   const box = (action: AgentAction): ReturnType<Page["getByRole"]> => page.getByRole("checkbox", { name: BUDDY_GRANT_WORDS[action].label, exact: true });
 
-  // The starting ticks are the actions a familiar needs to build and run a plugin; a settings change starts unticked.
-  await expect(box("workspace-write")).toBeChecked();
-  await expect(box("build")).toBeChecked();
-  await expect(box("test-run")).toBeChecked();
-  await expect(box("propose")).toBeChecked();
-  await expect(box("settings")).not.toBeChecked();
-  await box("test-run").click();
-  await box("propose").click();
-
-  await page.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true }).click();
-  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
-  await page.getByRole("option", { name: model }).click();
-  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  // The starting ticks are the actions a familiar needs to build and run a plugin; a settings change starts unticked. The
+  // grants are one of the popup's folded choices, so they are read and moved after More choices opens.
+  await hatchThroughPopup(page, {
+    model,
+    choices: async (): Promise<void> => {
+      await expect(box("workspace-write")).toBeChecked();
+      await expect(box("build")).toBeChecked();
+      await expect(box("test-run")).toBeChecked();
+      await expect(box("propose")).toBeChecked();
+      await expect(box("settings")).not.toBeChecked();
+      await box("test-run").click();
+      await box("propose").click();
+      await page.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true }).click();
+    },
+  });
 
   await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
   expect(await caller.buddy.grants()).toStrictEqual(["workspace-write", "build"]);
@@ -635,22 +635,26 @@ test("the grants go with the hatch: a refused hatch keeps the form and the user'
   await mount<typeof DenStory>(STORY, {});
   const box = (action: AgentAction): ReturnType<Page["getByRole"]> => page.getByRole("checkbox", { name: BUDDY_GRANT_WORDS[action].label, exact: true });
 
-  await box("settings").click();
-  await page.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true }).click();
-  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
-  await page.getByRole("option", { name: model }).click();
-  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  await hatchThroughPopup(page, {
+    model,
+    choices: async (): Promise<void> => {
+      await box("settings").click();
+      await page.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true }).click();
+    },
+  });
 
-  // Nothing hatched, so the form stays with the ticks still in hand.
+  // Nothing hatched, so the form stays with the ticks still in hand: reopening the popup shows them.
   await expect(page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true })).toBeEnabled();
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
   await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toHaveCount(0);
+  const popup = await openHatchPopup(page);
+  await openHatchChoices(popup);
   await expect(box("settings")).toBeChecked();
   await expect(box("build")).toBeChecked();
 
   // Hatch again once the server answers: the familiar is born with the same ticks and the Den opens.
   failing = false;
-  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  await hatchThroughPopup(page, { model, opened: true });
   await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
   expect(await caller.buddy.grants()).toStrictEqual(["workspace-write", "build", "test-run", "propose", "settings"]);
 });
@@ -674,6 +678,10 @@ for (const regime of REGIMES) {
         await page.getByRole("button", { name: DEN_LIST_HATCH_ACTION, exact: true }).click();
       }
       await expect(page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true })).toBeVisible();
+      // The grants are the popup's folded choice, so the shot opens it and the disclosure they live under.
+      const popup = await openHatchPopup(page);
+      await openHatchChoices(popup);
+      await expect(page.getByRole("checkbox", { name: BUDDY_GRANT_WORDS["workspace-write"].label, exact: true })).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`cb-ui-a-hatch-${regime.name}.png`), fullPage: true });
       await hatch.unmount();
 

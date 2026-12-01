@@ -2,10 +2,10 @@
 // and the notice each end raises stay production. A build's replies are spent in order, so the seeder sends its builds
 // in the order below.
 
-import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL, BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
-import { BUDDY_FAILED_CHECKS_MAX, BUDDY_TOOL_NAMES } from "../../../packages/server/src/domain/buddy/contract/loop.ts";
+import { BUDDY_FAILED_CHECKS_MAX } from "../../../packages/server/src/domain/buddy/contract/loop.ts";
 import type { CorpusProviderCompletion } from "./corpus-provider.ts";
 import type { CorpusWireSpend } from "./corpus-wire-spend.ts";
 import { refuseUnspentSteps } from "./corpus-wire-spend.ts";

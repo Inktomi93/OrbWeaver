@@ -6,6 +6,7 @@
 
 import { spawn } from "node:child_process";
 import { ruleRefusalReason } from "@orb/contracts/automation";
+import { BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema, pluginToolWireName } from "@orb/contracts/plugin";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -25,7 +26,6 @@ import {
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { strToU8, zipSync } from "fflate";
 import { z } from "zod";
-import { BUDDY_TOOL_NAMES } from "#server/domain/buddy/contract/loop.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "./build-run.ts";
 

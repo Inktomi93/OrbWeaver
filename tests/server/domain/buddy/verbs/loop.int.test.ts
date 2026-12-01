@@ -8,7 +8,7 @@
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { automationTriggerFor } from "@orb/contracts/automation";
-import { BUDDY_ASK_TOOL, BUDDY_RULE_PROPOSALS_DIR } from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL, BUDDY_RULE_PROPOSALS_DIR, BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { EndpointFeatures } from "@orb/contracts/inference";
 import { BUDDY_TASK } from "@orb/contracts/inference";
@@ -34,14 +34,7 @@ import {
 import { GIT_SUBCOMMANDS } from "@orb/workbench";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import {
-  BUDDY_HOST_COMMANDS,
-  BUDDY_TOOL_NAMES,
-  COMPACT_AT_SHARE,
-  REPLY_RESERVE_SHARE,
-  SMALL_WINDOW_TOKENS,
-  TRIM_START_SHARE,
-} from "#server/domain/buddy/contract/loop.ts";
+import { BUDDY_HOST_COMMANDS, COMPACT_AT_SHARE, REPLY_RESERVE_SHARE, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "#server/domain/buddy/contract/loop.ts";
 import { PROPOSAL_ANSWERS_LABEL, proposalAnswerLine } from "#server/domain/buddy/substrate/companion.ts";
 import {
   BATCH_NUDGE_LINE,

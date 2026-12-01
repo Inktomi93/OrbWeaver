@@ -34,7 +34,7 @@
 // later in the same batch.
 
 import type { BuddyEvent, BuddyLimitStop } from "@orb/contracts/buddy";
-import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL, BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK, BuddyStepRef, ModelDeltaSink } from "@orb/contracts/inference";
 import type { NotificationType } from "@orb/contracts/notifications";
@@ -51,15 +51,7 @@ import type { WorkbenchCheckRun } from "@orb/workbench";
 import { getLog, traceStructuredRetry } from "#foundation/observability";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES, BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
 import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
-import {
-  BUDDY_CARRY,
-  BUDDY_FAILED_CHECKS_MAX,
-  BUDDY_TOOL_NAMES,
-  COMPACT_AT_SHARE,
-  LOOP_STEPS_MAX,
-  REPLY_RESERVE_SHARE,
-  SMALL_WINDOW_CORE_COMMANDS,
-} from "../contract/loop.ts";
+import { BUDDY_CARRY, BUDDY_FAILED_CHECKS_MAX, COMPACT_AT_SHARE, LOOP_STEPS_MAX, REPLY_RESERVE_SHARE, SMALL_WINDOW_CORE_COMMANDS } from "../contract/loop.ts";
 import type {
   BuddyBuildRunParams,
   BuddyContextParams,

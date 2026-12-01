@@ -1,8 +1,9 @@
 // @subject packages/client/src/features/buddy/components/den-hatch-run.tsx
-// The hatch run's steps in the Den's hatch form, served by a real root whose image and text models are scripted at their
-// HTTP edge: the four lines drafted, edited and kept with the picture count shown before the first picture; the picture
-// approved as shown before any animation opens; a failed animation named and drawn again alone; running left mirrored;
-// and the sheet hatched into the drawings.
+// The hatch run's steps in the hatch popup's Draw my own look, served by a real root whose image and text models are
+// scripted at their HTTP edge: the four lines drafted, edited and kept with the picture count shown before the first
+// picture; the picture approved as shown before any animation opens; a failed animation named and drawn again alone;
+// running left mirrored; and the sheet hatched into the drawings. The run is the popup's, never the Den's, so every case
+// opens the popup and chooses that look first.
 
 import { spawn } from "node:child_process";
 import type { BUDDY_HATCH_MIRRORS } from "@orb/contracts/buddy";
@@ -11,8 +12,8 @@ import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
-import { DEN_HATCH_ACTION, DEN_NO_SESSION_TITLE, HATCH_MODEL_LABEL, HATCH_PET_TABS_NAME } from "#client/features/buddy/lib/buddy-copy.ts";
-import { DRAW_PET_OWN_TAB, drawnPetLabel } from "#client/features/buddy/lib/fork-copy.ts";
+import { DEN_NO_SESSION_TITLE } from "#client/features/buddy/lib/buddy-copy.ts";
+import { drawnPetLabel } from "#client/features/buddy/lib/fork-copy.ts";
 import {
   HATCH_BRIEF_FIELD,
   HATCH_CANONICAL_ALT,
@@ -38,6 +39,7 @@ import type { RowReply } from "../../../server/domain/buddy/hatch-wire.ts";
 import { HATCH_IMAGE_MODEL, hatchWire, LOCK, LOCK_DRAFT_REPLIES, PAINTED } from "../../../server/domain/buddy/hatch-wire.ts";
 import type { CorpusPlayback } from "./_buddy-world.ts";
 import { DEN_PROCEDURES, denViewport, serveDenDoors } from "./_buddy-world.ts";
+import { chooseDrawnHatch, hatchThroughPopup, openHatchPopup } from "./_hatch-drive.ts";
 import type { DenStory } from "./_shell-stories.tsx";
 
 const STORY = "tests/client/features/buddy/_shell-stories/DenStory";
@@ -106,8 +108,8 @@ async function serveHatch(page: Page, corpus: CorpusPlayback, caller: Caller): P
   await denViewport(page, WIDTH);
 }
 
-async function openOwnTab(page: Page): Promise<void> {
-  await page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: DRAW_PET_OWN_TAB, exact: true }).click();
+async function openDrawnHatch(page: Page): Promise<void> {
+  await chooseDrawnHatch(await openHatchPopup(page));
 }
 
 const rowOf = (page: Page, row: keyof typeof HATCH_ROW_NAMES): ReturnType<Page["locator"]> =>
@@ -133,7 +135,7 @@ test("the four lines are drafted, edited and kept, and the count of pictures sho
   await caller.connection.setBinding({ task: "summarize", connectionId: text.id });
   await serveHatch(page, corpus, caller);
   await mount<typeof DenStory>(STORY, {});
-  await openOwnTab(page);
+  await openDrawnHatch(page);
 
   const drafter = page.getByRole("button", { name: HATCH_DRAFT_ACTION, exact: true });
   await expect(drafter).toBeDisabled();
@@ -166,7 +168,7 @@ test("the picture is approved as shown, and only then do the animations open", a
   await caller.buddy.startHatch({ lock: LOCK, symmetric: false });
   await serveHatch(page, corpus, caller);
   await mount<typeof DenStory>(STORY, {});
-  await openOwnTab(page);
+  await openDrawnHatch(page);
 
   await expect(page.getByText(hatchCallsOwed(1 + BUDDY_OWN_SHEET_ROWS.length), { exact: true })).toBeVisible();
   await page.getByRole("button", { name: HATCH_CANONICAL_DRAW, exact: true }).click();
@@ -213,22 +215,24 @@ test("a failed animation is named and drawn again alone, running left is mirrore
   });
   await serveHatch(page, corpus, caller);
   await mount<typeof DenStory>(STORY, {});
-  await openOwnTab(page);
+  await openDrawnHatch(page);
 
-  // Every row is drawn but the one a symmetric design mirrors, which costs no picture.
+  // Every row is drawn but the one a symmetric design mirrors, which costs no picture. The sheet's own Hatch packs it, so
+  // it is read inside the run, apart from the popup footer's Hatch.
+  const pack = page.locator('[data-slot="den-hatch-rows"]').getByRole("button", { name: HATCH_PACK_ACTION, exact: true });
   await expect(page.getByText(hatchCallsOwed(0), { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: HATCH_PACK_ACTION, exact: true })).toBeDisabled();
+  await expect(pack).toBeDisabled();
   await rowOf(page, MIRRORED_ROW).getByRole("button", { name: HATCH_ROW_MIRROR, exact: true }).click();
-  await expect(page.getByRole("button", { name: HATCH_PACK_ACTION, exact: true })).toBeEnabled();
+  await expect(pack).toBeEnabled();
 
-  await page.getByRole("button", { name: HATCH_PACK_ACTION, exact: true }).click();
+  await pack.click();
   await expect(page.getByText(HATCH_PACK_REFUSED, { exact: true })).toBeVisible({ timeout: PACK_TIMEOUT_MS });
   await expect(rowOf(page, "waving").getByText(HATCH_ROW_PROBLEMS["background-kept"], { exact: true })).toBeVisible();
 
   await rowOf(page, "waving").getByRole("button", { name: HATCH_ROW_REDRAW, exact: true }).click();
   await expect(rowOf(page, "waving").getByText(HATCH_ROW_PROBLEMS["background-kept"], { exact: true })).toHaveCount(0);
   expect(wire.edits).toStrictEqual([...DRAWN_ROWS, "waving"]);
-  await page.getByRole("button", { name: HATCH_PACK_ACTION, exact: true }).click();
+  await pack.click();
   await expect(page.getByText(HATCH_PACKED, { exact: true })).toBeVisible({ timeout: PACK_TIMEOUT_MS });
   const drawing = page.getByRole("radio", { name: drawnPetLabel(1), exact: true });
   await expect(drawing).toBeVisible();
@@ -236,9 +240,7 @@ test("a failed animation is named and drawn again alone, running left is mirrore
   // The packed sheet is one more pick: picked, the familiar hatches wearing it.
   await drawing.click();
   await expect(drawing).toBeChecked();
-  await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
-  await page.getByRole("option", { name: BUILDER_LABEL }).click();
-  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  await hatchThroughPopup(page, { model: BUILDER_LABEL, opened: true });
   await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
   const [packed] = await caller.buddy.drawnPets();
   expect((await caller.buddy.companion()).pet).toStrictEqual({ pack: BUDDY_OWN_PET_PACK, sheetAssetId: present(packed).sheetAssetId });

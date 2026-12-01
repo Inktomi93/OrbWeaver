@@ -10,13 +10,13 @@
 // the restatement adapts the post-compaction card in `.claude/hooks/session-onboard.sh`. They are the buddy's own
 // text, so an edit to either hook does not change them.
 
+import type { BuddyToolName } from "@orb/contracts/buddy";
 import { BUDDY_ASK_CHOICES, BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { GitSubcommand, HostCommand } from "@orb/workbench";
 import { GIT_NO_OP_FLAGS, GIT_SUBCOMMANDS, HOST_REFUSED_EXIT } from "@orb/workbench";
 import { z } from "zod";
-import type { BuddyToolName } from "../contract/loop.ts";
 import { SMALL_WINDOW_CORE_COMMANDS } from "../contract/loop.ts";
 
 const CHOICES = `${String(BUDDY_ASK_CHOICES.min)} to ${String(BUDDY_ASK_CHOICES.max)}`;
