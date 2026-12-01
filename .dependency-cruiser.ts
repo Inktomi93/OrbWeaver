@@ -711,6 +711,7 @@ const TEST_CONSTANT_HOMES = {
     "TAG_NAME_FIELD_NAME and its siblings: the names of controls a shared component mounts for several features",
   "packages/client/src/components/model-run-confirm-copy.ts":
     "MODEL_RUN_ESTIMATE_FAILED: the notice title a paid run raises when its call count cannot be read, which the schedule save case reads",
+  "packages/client/src/components/wire-view-names.ts": "WIRE_TOOLS_HEADING: the heading the shared wire view prints over the tools a request offered",
   "packages/client/src/features/chat/lib/transcript-copy.ts":
     "CHAT_PRINT_COVERAGE and the history pager's status line: the transcript copy a print or pager case reads",
   "packages/client/src/features/chat/lib/chat-surface-names.ts":

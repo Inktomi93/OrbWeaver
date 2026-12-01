@@ -16,6 +16,7 @@ import { BUDDY_PROPOSAL_DEFS, BUDDY_PROPOSAL_KINDS, buddyProposalKindOf, isBuddy
 import type { AgentAction } from "@orb/contracts/identity";
 import type { PluginTrialCall } from "@orb/contracts/plugin";
 import { PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
+import type { BuddyBuildLogId } from "@orb/kit/ids";
 import type { CommandOutput } from "@orb/kit/output-compression";
 import { compressCommandOutput } from "@orb/kit/output-compression";
 import { checkAnswer, compileWork } from "./check-command.ts";
@@ -49,7 +50,7 @@ import { SandboxGrantError } from "./sandbox-grants.ts";
 const INTERPRETER_TIME_SLACK_MS = 60_000;
 
 /** The line the model's copy ends with when it differs from the full output: where `logs` reads the rest. */
-export function fullOutputFooter(logId: string): string {
+export function fullOutputFooter(logId: BuddyBuildLogId): string {
   return `[full output: logs ${logId}]\n`;
 }
 

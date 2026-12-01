@@ -142,6 +142,7 @@ export const WIRE_NO_PROMPT_TITLE = "No prompt was captured for this reply";
 export const WIRE_NO_PROMPT_DESCRIPTION =
   "Only generated replies record the prompt they sent. A message you typed, an imported turn, or a seeded greeting never ran one. Raw provider bytes aren't stored. Whoever runs this server can turn on wire capture in its startup settings to keep them in memory for debugging; they are lost when the server restarts.";
 export const WIRE_STATIC_PREFIX_HEADING = "Static prefix";
+export const WIRE_DYNAMIC_PREFIX_HEADING = "Dynamic suffix";
 export const WIRE_AUTHORED_TEXT_HEADING = "Authored text, before transforms";
 
 /** The character gallery's empty state and its add door. */

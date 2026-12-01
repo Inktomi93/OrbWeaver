@@ -19,12 +19,11 @@
 // would refuse — the affordance itself doesn't advertise a plane they can't have. The server gate is the
 // AUTHORITY; this one is UX (never the reverse).
 //
-// THE FOUR RECORDED INPUTS, NOT JUST THE PROMPT (#1032, the viewgap WIRE batch). `VariantWireView` serves
-// `promptSnapshot` + `params` + `macroDraws` + `rawContent`/`macroFreezes`, and this dialog used to destructure
-// only the first two — so the three fields that answer "why did it say THAT" for a NONDETERMINISTIC turn were
-// stamped per variant, host-gated, and never rendered anywhere. Together they are the whole nondeterministic
-// input set (draws ∪ freezes ∪ params ∪ prompt): running the volatile registry over `rawContent` with the
-// recorded draws + freezes reproduces the stored body byte-exactly.
+// THE FOUR RECORDED INPUTS, NOT JUST THE PROMPT. `VariantWireView` serves `promptSnapshot` + `params` +
+// `macroDraws` + `rawContent`/`macroFreezes`: the three fields that answer "why did it say THAT" for a
+// NONDETERMINISTIC turn — stamped per variant and host-gated — render here beside the prompt. Together they
+// are the whole nondeterministic input set (draws ∪ freezes ∪ params ∪ prompt): running the volatile registry
+// over `rawContent` with the recorded draws + freezes reproduces the stored body byte-exactly.
 //
 // THE PROVENANCE BLOCK IS NOT INSIDE THE PROMPT ARM, DELIBERATELY. `rawContent`/`macroFreezes` are about the
 // stored CONTENT, not about a prompt, and the documented reason the freeze record exists at all is the
@@ -32,6 +31,11 @@
 // can still carry freezes. Rendering them only beside a non-null prompt would hide them on exactly the case
 // they were minted for, so the empty-prompt arm keeps its honest "nothing was captured" answer and the
 // provenance sections render beneath it either way.
+//
+// THE WIRE IS SHARED, THE PROVENANCE IS THIS FILE'S. The prompt halves, the in-history injections, the tool
+// definitions and the send settings are drawn by `WireViewer` (`packages/client/src/components/wire-view.tsx`),
+// the one renderer a live build capture adapts to as well. The macro draws, the freezes, the authored text and the
+// macro slice are the chat's own provenance arms and stay here.
 //
 // The read is mounted only while `open` (a suspending child under a `QueryBoundary`) — never eager per row — and immutable once committed
 // (`staleTime: Infinity`): an edit mints a new variant and a swipe appends one, so a variant's stamped prompt
@@ -43,14 +47,20 @@ import type { ChatId, MessageVariantId } from "@orb/kit/ids";
 import { EmptyState } from "@orb/ui/empty-state";
 import { Icon, ScrollText } from "@orb/ui/icons";
 import { Section, Stack } from "@orb/ui/layout";
-import type { LogLine } from "@orb/ui/log-viewer";
 import { LogViewer } from "@orb/ui/log-viewer";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import { MutedLine, QueryBoundary, ViewerDialog } from "#components";
+import type { WireView } from "#components";
+import { QueryBoundary, ViewerDialog, WireSlabSection, WireViewer } from "#components";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery, useTRPC } from "#data";
 import { sentInjectionLabel, testId, trpcErrorCode } from "#lib";
-import { WIRE_AUTHORED_TEXT_HEADING, WIRE_NO_PROMPT_DESCRIPTION, WIRE_NO_PROMPT_TITLE, WIRE_STATIC_PREFIX_HEADING } from "../lib/chat-surface-names.ts";
+import {
+  WIRE_AUTHORED_TEXT_HEADING,
+  WIRE_DYNAMIC_PREFIX_HEADING,
+  WIRE_NO_PROMPT_DESCRIPTION,
+  WIRE_NO_PROMPT_TITLE,
+  WIRE_STATIC_PREFIX_HEADING,
+} from "../lib/chat-surface-names.ts";
 import { VARIANT_WIRE_GONE_TITLE, VARIANT_WIRE_READ } from "../lib/message-action-names.ts";
 import { MacroSliceDetail } from "./macro-slice-detail.tsx";
 
@@ -67,43 +77,43 @@ function isNotFound(error: unknown): boolean {
   return trpcErrorCode(error) === "NOT_FOUND";
 }
 
-/** Split a prompt half into `LogViewer` lines. An EMPTY half is a real answer ("this half was empty"), not a
- *  blank panel — the viewer says so rather than rendering nothing. */
-function toLines(text: string): readonly LogLine[] {
-  return text === "" ? ["(empty)"] : text.split("\n");
-}
+// What each prompt half holds; the shared slab draws them with their bytes.
+const STATIC_HALF_GLOSS = "The cache-stable half: the preset's fixed sections: prose, cards and always-on world info.";
+const DYNAMIC_HALF_GLOSS = "The per-turn half: memory and databank recall, guided steering, trigger-gated sections and keyword-matched world info.";
 
-/** One labelled slab of the sent prompt. `LogViewer` carries the mono panel + its own copy affordance, so a
- *  host can lift the text out without a second control per section. */
-function WireSection({ heading, gloss, text }: { readonly heading: string; readonly gloss: string; readonly text: string }): ReactElement {
-  return (
-    <Section heading={<Text voice="kicker">{heading}</Text>}>
-      <Stack gap="field">
-        <Text data-slot="wire-section-gloss" voice="gloss">
-          {gloss}
-        </Text>
-        <LogViewer lines={toLines(text)} maxHeight="scrollMd" what={heading} />
-      </Stack>
-    </Section>
-  );
-}
-
-/** The in-history injections the turn spliced (`afterHistory`) — the preset's, the chat's and the world info seated beside
- *  them, in the order the prompt placed them: where each came from, its role and depth, and the bytes, one line each.
- *  Renders nothing when the turn spliced none (an absent section, not an empty shell). */
-function InjectionsSection({ prompt }: { readonly prompt: VariantWireView["prompt"] }): ReactElement | null {
-  if (prompt === null || prompt.afterHistory.length === 0) {
-    return null;
-  }
-  return (
-    <Section heading={<Text voice="kicker">{`In-history injections (${prompt.afterHistory.length})`}</Text>}>
-      <LogViewer
-        lines={prompt.afterHistory.map((i) => `[${sentInjectionLabel(i)} · ${i.role} @ depth ${i.depth}] ${i.content}`)}
-        maxHeight="scrollSm"
-        what="in-history injections"
-      />
-    </Section>
-  );
+/** A stored snapshot as the shared wire view reads it. The snapshot records the prompt as two halves plus the
+ *  injections the turn spliced into history — never a message array — so its halves are slabs and its injections the
+ *  transcript rows. */
+function wireViewOfVariant({
+  prompt,
+  params,
+}: {
+  readonly prompt: NonNullable<VariantWireView["prompt"]>;
+  readonly params: VariantWireView["params"];
+}): WireView {
+  return {
+    slabs: [
+      { heading: WIRE_STATIC_PREFIX_HEADING, gloss: STATIC_HALF_GLOSS, text: prompt.static },
+      { heading: WIRE_DYNAMIC_PREFIX_HEADING, gloss: DYNAMIC_HALF_GLOSS, text: prompt.dynamic },
+    ],
+    messages:
+      prompt.afterHistory.length === 0
+        ? null
+        : {
+            heading: `In-history injections (${String(prompt.afterHistory.length)})`,
+            what: "in-history injections",
+            rows: prompt.afterHistory.map((injection) => ({
+              label: sentInjectionLabel(injection),
+              role: injection.role,
+              depth: injection.depth,
+              content: injection.content,
+            })),
+          },
+    tools: [],
+    // A reply stamped before effective settings were recorded carries `{}`, which must read as "not recorded", never
+    // as "ran under no settings".
+    params: params === null ? null : { values: params, empty: "Not recorded for this reply." },
+  };
 }
 
 /** The per-turn RANDOM-PICK draws (`macroDraws`) — macro → input → the value that was drawn, frozen at
@@ -155,10 +165,13 @@ function WireProvenance({ wire }: { readonly wire: VariantWireView }): ReactElem
       <MacroDrawsSection draws={macroDraws} />
       <MacroFreezesSection freezes={macroFreezes} />
       {rawContent === null ? null : (
-        <WireSection
-          heading={WIRE_AUTHORED_TEXT_HEADING}
-          gloss="What this reply said before the receive transforms and the freeze rewrote it. Absent means no distinct pre-transform text is recorded. Never that the two were identical."
-          text={rawContent}
+        <WireSlabSection
+          slab={{
+            heading: WIRE_AUTHORED_TEXT_HEADING,
+            gloss:
+              "What this reply said before the receive transforms and the freeze rewrote it. Absent means no distinct pre-transform text is recorded. Never that the two were identical.",
+            text: rawContent,
+          }}
         />
       )}
     </>
@@ -184,28 +197,8 @@ function WireBody({ wire }: { readonly wire: VariantWireView }): ReactElement {
         The prompt text this reply was generated from, as recorded when it was sent. Not a re-render. It holds the system prose and the in-history injections;
         the chat history rows are not stored here. Host-only: it carries every member's content, the room's hidden spans, and each character's full card.
       </Text>
-      <WireSection
-        heading={WIRE_STATIC_PREFIX_HEADING}
-        gloss="The cache-stable half: the preset's fixed sections: prose, cards and always-on world info."
-        text={prompt.static}
-      />
-      <WireSection
-        heading="Dynamic suffix"
-        gloss="The per-turn half: memory and databank recall, guided steering, trigger-gated sections and keyword-matched world info."
-        text={prompt.dynamic}
-      />
-      <InjectionsSection prompt={prompt} />
       {prompt.sendHistory ? null : <Text voice="gloss">History was DISABLED for this turn. The model saw no transcript.</Text>}
-      {params === null ? null : (
-        <Section heading={<Text voice="kicker">Send settings</Text>}>
-          {Object.keys(params).length === 0 ? (
-            // Replies recorded before the effective settings were stamped carry `{}`, which would read as "ran under no settings".
-            <MutedLine>Not recorded for this reply.</MutedLine>
-          ) : (
-            <LogViewer lines={JSON.stringify(params, null, 2).split("\n")} maxHeight="scrollSm" what="settings this send ran under" />
-          )}
-        </Section>
-      )}
+      <WireViewer view={wireViewOfVariant({ prompt, params })} />
       <MacroSliceDetail macros={wire.macros ?? undefined} />
       <WireProvenance wire={wire} />
     </Stack>

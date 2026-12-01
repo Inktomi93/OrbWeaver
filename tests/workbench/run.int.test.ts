@@ -14,7 +14,7 @@ import type { AgentAction, AgentRefusal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import type { PluginTrialCall, SnippetResult } from "@orb/contracts/plugin";
 import { PLUGIN_CAPABILITY_ERROR_NAME, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ENTRY } from "@orb/contracts/plugin";
-import type { UserId } from "@orb/kit/ids";
+import type { BuddyBuildLogId, UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createSeededIds, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -60,7 +60,11 @@ const noHistory = (): Promise<never> => Promise.reject(new Error("this case reac
 // The session history is the server's; these cases reach none of it.
 const refusingGit: WorkbenchGit = { commit: noHistory, log: noHistory, branch: noHistory, checkout: noHistory };
 // The session's output log is the server's; these cases record each run's output and read no earlier one.
-const recordingLog: WorkbenchRunInput["output"] = { previous: () => Promise.resolve(undefined), record: () => Promise.resolve("log"), read: noHistory };
+const recordingLog: WorkbenchRunInput["output"] = {
+  previous: () => Promise.resolve(undefined),
+  record: () => Promise.resolve(castId<BuddyBuildLogId>("log")),
+  read: noHistory,
+};
 // The plugin host is the server's; these cases reach none of it unless they script it.
 const refusingPlugin: WorkbenchRunInput["plugin"] = { trial: noHistory, log: noHistory };
 

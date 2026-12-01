@@ -15,7 +15,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import type { AgentAction, AgentVerdict } from "@orb/contracts/identity";
-import type { UserId } from "@orb/kit/ids";
+import type { BuddyBuildLogId, UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -49,7 +49,7 @@ async function run(script: string, overrides: Partial<WorkbenchRunInput> = {}): 
     reach: () => Promise.resolve(new Set()),
     runGuestScript: () => Promise.reject(new Error("this case runs no guest script")),
     git: refusingGit,
-    output: { previous: () => Promise.resolve(undefined), record: () => Promise.resolve("log"), read: noHistory },
+    output: { previous: () => Promise.resolve(undefined), record: () => Promise.resolve(castId<BuddyBuildLogId>("log")), read: noHistory },
     plugin: { trial: noHistory, log: noHistory },
     logFault: () => undefined,
     work: new Map([["notes.txt", encoder.encode("seed\n")]]),

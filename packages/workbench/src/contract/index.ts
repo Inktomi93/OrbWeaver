@@ -2,7 +2,7 @@
 import type { BuddyHumanReach } from "@orb/contracts/buddy";
 import type { AgentAction, AgentVerdict } from "@orb/contracts/identity";
 import type { PluginTrialCall, SnippetResult } from "@orb/contracts/plugin";
-import type { UserId } from "@orb/kit/ids";
+import type { BuddyBuildLogId, UserId } from "@orb/kit/ids";
 import type { CommandOutput } from "@orb/kit/output-compression";
 
 /** Workspace files by normalized POSIX path relative to the mount root, such as `src/main.ts`. */
@@ -102,7 +102,7 @@ export interface WorkbenchOutputLog {
   /** The output of the session's previous run of `script`, or `undefined` when there is none. */
   readonly previous: (script: string) => Promise<CommandOutput | undefined>;
   /** Store a finished run's full output; answers the id `logs` reads it by. */
-  readonly record: (script: string, output: CommandOutput) => Promise<string>;
+  readonly record: (script: string, output: CommandOutput) => Promise<BuddyBuildLogId>;
   /** A stored run's full output, or `undefined` for an id this session does not hold. */
   readonly read: (id: string) => Promise<CommandOutput | undefined>;
 }
@@ -182,7 +182,7 @@ export type WorkbenchRunResult =
        *  `logs`, since the model may edit against what it read. */
       readonly shown: { readonly stdout: string; readonly stderr: string };
       /** The id `logs` reads this run's full output by. */
-      readonly logId: string;
+      readonly logId: BuddyBuildLogId;
       /** The host commands the script called that this run had not loaded, in first-call order. */
       readonly asked: readonly HostCommand[];
       /** The host commands that did their work in this run: `run` only when its bundle reached the plugin host. */
