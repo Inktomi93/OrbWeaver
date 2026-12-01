@@ -1,7 +1,7 @@
 ---
 kind: tooling
 status: open
-updated: 2026-11-21
+updated: 2026-12-01
 priority: P2
 area: tooling
 ---
@@ -22,4 +22,4 @@ Find whether the mod engine lets orb-guard hook the REPL tool; if it does, a REP
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+OpenCode half is built and live: the shared rules (orb-guard hooks/repl.ts) and the .opencode/plugins/orb-guard adapter at e49fe81c5c; .cwd, cd-in-$, eval, git add -A for a lane and an unchecked commit are each refused by tests, and eval is refused live in Code Mode. sqlite3 text names the copy-then-read-only route. Owed: the Claude REPL hook fires only if the mod engine raises tool.call for REPL; the engine's tool table (declared by augmentation) and the docs say it does, but no Claude session has been observed raising it. Probe owed before this item closes.
