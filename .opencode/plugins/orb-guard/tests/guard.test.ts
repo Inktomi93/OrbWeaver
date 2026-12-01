@@ -82,6 +82,9 @@ test("a REPL .cwd, a cd inside $, and eval are refused with the next form", () =
   const evalCall = classifyScript('eval("git commit -am x")', {});
   assert.equal(evalCall.kind, "deny");
   assert.equal(evalCall.kind === "deny" ? evalCall.rule : null, "repl-eval");
+
+  // The control: `eval` in a string or a comment is text, not a call.
+  assert.equal(classifyScript('const note = "eval(1)";\n// eval(2)\nconst x = 1', {}).kind, "pass");
 });
 
 test("git add -A is denied for a lane and only a note for the main session", () => {
