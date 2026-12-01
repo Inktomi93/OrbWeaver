@@ -1,11 +1,12 @@
 ---
 kind: tooling
-status: open
+status: doing
 updated: 2026-12-01
 priority: P3
 challenge: B
 scores: 1,1,2,3,0
 area: tooling
+lane: dispatch
 ---
 
 # The stage connection flag accepts the Gemini, OpenAI and DeepSeek keys
