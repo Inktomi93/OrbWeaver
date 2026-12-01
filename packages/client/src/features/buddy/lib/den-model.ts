@@ -54,6 +54,8 @@ import {
   DEN_COMPACTION_SOURCE,
   DEN_FAILED_CHECKS_LINE,
   DEN_MOOD_LINE,
+  DEN_RESTATEMENT_LINE,
+  DEN_RESTATEMENT_SOURCE,
   DEN_STAT_WORDS,
   DEN_STDERR_SOURCE,
   DEN_STDOUT_SOURCE,
@@ -149,6 +151,11 @@ function spokenLine(entry: BuddyTranscriptEntry): LogLine[] {
     case "user":
       return [{ text: entry.text, speaker: YOU }];
     case "assistant":
+      // The step after a compaction restates the model's own notes for the next send; the Workshop keeps them folded
+      // for a reader diagnosing the run, and `denLines` draws the console's one host line instead.
+      if (entry.restatement) {
+        return [{ text: entry.text, speaker: BUDDY, source: DEN_RESTATEMENT_SOURCE, level: "info", fold: true }];
+      }
       return entry.text === "" ? [] : [{ text: entry.text, speaker: BUDDY, prose: true }];
     case "compaction":
       return [{ text: DEN_COMPACTED_LINE, speaker: HOST, source: DEN_COMPACTION_SOURCE, level: "info" }];
@@ -211,10 +218,19 @@ function endingLines({ state, failedCheck, limitEstimate, error }: DenEnding): L
   }
 }
 
+// One entry's console line: the host's own line for the step after a compaction, whose reply is the model restating its
+// notes to itself; every other entry goes through the speakers the build log shares.
+function consoleLine(entry: BuddyTranscriptEntry): LogLine[] {
+  if (entry.kind === "assistant" && entry.restatement) {
+    return [{ text: DEN_RESTATEMENT_LINE, speaker: HOST, source: DEN_RESTATEMENT_SOURCE, level: "info" }];
+  }
+  return entry.kind === "tool" ? [...spokenLine(entry), ...checkRunLines(entry)] : spokenLine(entry);
+}
+
 /** The Den's console: what the user said, what the buddy replied or asked, each check run, where the host compacted the
  *  session, and how the newest build ended when it stopped at the limit or on failing checks. */
 export function denLines(entries: readonly BuddyTranscriptEntry[], ending: DenEnding): readonly LogLine[] {
-  return [...entries.flatMap((entry) => (entry.kind === "tool" ? [...spokenLine(entry), ...checkRunLines(entry)] : spokenLine(entry))), ...endingLines(ending)];
+  return [...entries.flatMap(consoleLine), ...endingLines(ending)];
 }
 
 // The part of a tool call's arguments a log line shows: the file it touched, or the first line of the script it ran.

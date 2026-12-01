@@ -47,13 +47,12 @@ export function HatchPreview({ own, creature }: { readonly own: OwnPetPick; read
     }
   }, [hatching]);
   const cocoonPiece = <DenCocoon stage={REVEAL_STAGE[phase]} onPlayed={hatchPlayed} />;
-  let familiar: ReactElement;
+  // With no pick the room holds only the cocoon: the surprise is the point, so the familiar is not previewed before it opens.
+  let familiar: ReactElement | null = null;
   if (own.pick !== null) {
     familiar = <Sprite pack={denPetLook(own.pick, pack).pack} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${DRAW_PET_RESULT_LABEL}`} size="lg" />;
   } else if (creature !== undefined) {
     familiar = <Sprite pack={creature.sprite} pose="idle" label={`${HATCH_PREVIEW_LABEL}: ${creature.name}`} size="pixel" zoom={2} />;
-  } else {
-    return null;
   }
   return (
     <Stack ref={habitat} data-slot="hatch-habitat">

@@ -31,6 +31,7 @@ import {
   DEN_SEND_NAME,
   DEN_VIEW_WORDS,
   denReviewProposalName,
+  HATCH_CUSTOMIZE_ACTION,
   HATCH_MODEL_LABEL,
   HATCH_PROMPT_HATCH,
   HATCH_SOUL_LABEL,
@@ -296,6 +297,8 @@ test("hatching through the Den form with the soul switch on gives the buddy a na
   await meet.getByRole("button", { name: HATCH_PROMPT_HATCH, exact: true }).click();
   const den = denOf(page);
   await expect(den.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible({ timeout: WAIT_SURFACE_MS });
+  // The soul switch is one of the folded choices: a hatch is a surprise unless the user asks to choose.
+  await den.getByRole("button", { name: HATCH_CUSTOMIZE_ACTION, exact: true }).click();
 
   await den.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
   const listbox = page.getByRole("listbox");

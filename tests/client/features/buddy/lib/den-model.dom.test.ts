@@ -4,8 +4,9 @@
 
 import { BUDDY_BOND_TIER_XP } from "@orb/contracts/buddy";
 import { expect, test } from "@orb/testkit/node";
-import type { BuildState } from "#client/features/buddy/lib/den-model.ts";
-import { BUILD_STATE_POSE, buildWaitsToContinue, denBondProgress, denPose, denStatScale } from "#client/features/buddy/lib/den-model.ts";
+import { DEN_RESTATEMENT_LINE } from "#client/features/buddy/lib/buddy-copy.ts";
+import type { BuddyTranscriptEntry, BuildState, DenEnding } from "#client/features/buddy/lib/den-model.ts";
+import { BUILD_STATE_POSE, buildWaitsToContinue, denBondProgress, denLines, denPose, denStatScale } from "#client/features/buddy/lib/den-model.ts";
 
 const AWAKE = { mood: "curious", pose: "thinking", asleep: false } as const;
 const STATS = { lore: 1, wit: 2, warmth: 3, mischief: 4, focus: 5 };
@@ -58,4 +59,22 @@ test("the stat scale holds its floor while the stats are small, then follows the
   expect(floor).toBeGreaterThan(STATS.focus);
   expect(denStatScale(STATS)).toBe(floor);
   expect(denStatScale({ ...STATS, wit: floor + 7 })).toBe(floor + 7);
+});
+
+const ENDED: DenEnding = { state: "finished", failedCheck: null, limitEstimate: null, error: null };
+
+test("the console says the familiar reoriented after a compaction instead of printing the model's own notes", () => {
+  const restated: BuddyTranscriptEntry = {
+    kind: "assistant",
+    seq: 1,
+    text: "Goal: build a plugin.\nOpen state: nothing written yet.\nNext step: write main.ts.",
+    reasoning: "",
+    calls: [],
+    usage: { tokensIn: null, tokensOut: null, costUsd: null },
+    restatement: true,
+  };
+  expect(denLines([restated], ENDED).map((line) => (typeof line === "string" ? line : line.text))).toEqual([DEN_RESTATEMENT_LINE]);
+  // The control: an ordinary reply still prints its own words.
+  const reply: BuddyTranscriptEntry = { ...restated, restatement: false, text: "Ready." };
+  expect(denLines([reply], ENDED).map((line) => (typeof line === "string" ? line : line.text))).toEqual(["Ready."]);
 });

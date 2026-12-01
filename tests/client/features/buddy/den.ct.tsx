@@ -42,6 +42,7 @@ import {
   DEN_BUILD_FAILED_LINE,
   DEN_BUSY_NOTE,
   DEN_CHECK_PASSED_LINE,
+  DEN_COCOON_NUDGE_NAME,
   DEN_CONTEXT_LABEL,
   DEN_DEFAULT_PET_NAME,
   DEN_FAILED_CHECKS_LINE,
@@ -65,6 +66,7 @@ import {
   denContextReadout,
   denReviewProposalName,
   HATCH_ADD_CONNECTION,
+  HATCH_CUSTOMIZE_ACTION,
   HATCH_MODEL_LABEL,
   HATCH_MODEL_NONE,
   HATCH_MODEL_PICK_ACTION,
@@ -272,6 +274,11 @@ async function serveDen(page: Page, corpus: CorpusPlayback, caller: Caller, over
   await serveDenDoors({ page, corpus }, caller, PROCEDURES, overrides);
 }
 
+/** Open the folded choice controls: a hatch is a surprise until the user asks to choose its look and name. */
+async function openHatchChoices(page: Page): Promise<void> {
+  await page.getByRole("button", { name: HATCH_CUSTOMIZE_ACTION, exact: true }).click();
+}
+
 test("before the hatch the Den is only its offer, and with no model that makes tool calls its Hatch waits and opens the add-connection flow", async ({
   corpus,
   mount,
@@ -290,11 +297,12 @@ test("before the hatch the Den is only its offer, and with no model that makes t
 
   await expect(page.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: DEN_PROMPT_NAME, exact: true })).toHaveCount(0);
-  // Nothing of the buddy exists yet: the only picture is the preview of the default pick.
+  // Nothing of the buddy exists yet: the cocoon is the only picture, and its familiar is the hatch's surprise.
   await expect(page.getByRole("img", { name: DEN_DEFAULT_PET_NAME, exact: true })).toHaveCount(0);
-  const fallback = PACK.creatures[BUDDY_PET_DEFAULT.creature];
-  await expect(page.getByRole("img", { name: `${HATCH_PREVIEW_LABEL}: ${fallback?.name ?? ""}`, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: DEN_COCOON_NUDGE_NAME, exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: new RegExp(`^${RegExp.escape(HATCH_PREVIEW_LABEL)}: `, "u") })).toHaveCount(0);
 
+  await openHatchChoices(page);
   await page.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }).fill(PET_NAME);
   const curious = page.getByRole("radio", { name: HATCH_TEMPERAMENT_WORDS.curious.label, exact: true });
   // A temperament is a choice its words name: no picture area, only its emote beside the name.
@@ -343,6 +351,7 @@ test("every pet tile shows its whole picture inside its art box, in every catego
   await serveDen(page, corpus, caller);
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
+  await openHatchChoices(page);
 
   const tabs = page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true });
   let tiles = 0;
@@ -379,8 +388,11 @@ test("the hatch offers only models that make tool calls, a model that refuses ba
 
   const picker = page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true });
   await expect(picker).toBeVisible();
-  // The one required step comes before the optional ones, so it is never scrolled past.
+  // The one required step comes before the folded choices, so it is never scrolled past.
   const top = async (locator: Locator): Promise<number> => (await locator.boundingBox())?.y ?? Number.POSITIVE_INFINITY;
+  const customize = page.getByRole("button", { name: HATCH_CUSTOMIZE_ACTION, exact: true });
+  expect(await top(picker)).toBeLessThan(await top(customize));
+  await openHatchChoices(page);
   const optional = [
     page.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }),
     page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }),
@@ -416,6 +428,7 @@ test("a picked model hatches the buddy with the picked name, temperament and pet
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
 
+  await openHatchChoices(page);
   await page.getByRole("textbox", { name: HATCH_NAME_LABEL, exact: true }).fill(PET_NAME);
   await page.getByRole("radio", { name: HATCH_TEMPERAMENT_WORDS.curious.label, exact: true }).click();
   await page.getByRole("tablist", { name: HATCH_PET_TABS_NAME, exact: true }).getByRole("tab", { name: PICK.category, exact: true }).click();
@@ -444,6 +457,7 @@ test("the soul switch is on by default, so an unnamed buddy takes the name its m
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
 
+  await openHatchChoices(page);
   await expect(page.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true })).toBeChecked();
   await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
   await page.getByRole("option", { name: model.summary }).click();
@@ -463,6 +477,7 @@ test("with the soul switch off the hatch calls no model and the buddy keeps no n
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
 
+  await openHatchChoices(page);
   const soul = page.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true });
   await soul.click();
   await expect(soul).not.toBeChecked();

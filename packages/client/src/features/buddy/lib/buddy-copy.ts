@@ -36,8 +36,11 @@ export const HATCH_SOUL_LABEL = "Let your familiar write its own personality";
 export const HATCH_SOUL_DESCRIPTION =
   "One model call on the model you pick, at the hatch only. Turned off, your familiar gets a personality from its temperament and no model is called.";
 export const DEN_HATCH_DESCRIPTION =
-  "Your familiar is a small companion that writes sandboxed plugins on the model you assign it. It proposes every change and installs nothing until you approve it. Nothing of it exists until you hatch it, and only you can see it.";
+  "Something is waiting in the cocoon: a small familiar that builds sandboxed plugins for you on the model you give it. It proposes every change and installs nothing until you approve it, and only you can see it.";
 export const DEN_HATCH_ACTION = "Hatch your familiar";
+export const HATCH_SURPRISE_NOTE = "It picks its own look, and it names itself. You can change both whenever you like.";
+/** The folded-away choice controls: the hatch is a surprise unless the user asks to choose. */
+export const HATCH_CUSTOMIZE_ACTION = "Choose its look and name";
 export const DEN_HATCH_FAILED = "Couldn't hatch your familiar.";
 
 // The hatch prompt: the one thing of the buddy a user sees unasked (D362). Its title and body are the catalog's `buddy.meet` row.
@@ -123,8 +126,11 @@ export function denUnknownCommandLine(text: string): string {
   return `No command "${text}". Try /help.`;
 }
 export const DEN_COMPACTED_LINE = "Compacted this session. Its record is kept; only what is sent to the model got shorter.";
+/** The console's line for the step after a compaction, whose reply is the model restating its own notes, not the user's. */
+export const DEN_RESTATEMENT_LINE = "Picked up where it left off after compaction.";
 export const DEN_COMPACT_FAILED = "Couldn't compact this session.";
 export const DEN_COMPACTION_SOURCE = "compaction";
+export const DEN_RESTATEMENT_SOURCE = "restatement";
 /** The source a check run's console line names. */
 export const DEN_CHECK_SOURCE = "check";
 /** The build log's lines for what a bash call printed, named by the stream. */
