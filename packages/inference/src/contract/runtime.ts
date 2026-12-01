@@ -157,7 +157,7 @@ const DETECTED_SERVERS = ["koboldcpp", "llama-cpp", "ollama", VLLM_PROVIDER_ID] 
 
 /** The model proxies a detecting row can identify. A proxy is never the server it fronts: the server behind it is a
  *  per-model fact, read at the proxy's own path for that model. */
-export const DETECTED_PROXIES = ["llama-swap"] as const;
+const DETECTED_PROXIES = ["llama-swap"] as const;
 
 /** A detecting row's cached server probe: the server it identified as, or `null` for a server that answered
  *  and is none of the known local servers; a proxy is named apart, with no server of its own. */

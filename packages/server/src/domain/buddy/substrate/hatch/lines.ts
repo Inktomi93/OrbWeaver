@@ -150,7 +150,7 @@ function throughBands(mask: Mask, lines: Mask, lineRows: readonly boolean[], len
 }
 
 /** The pixels of thin, long, horizontal strokes in `mask`. */
-export function horizontalLines(mask: Mask, thickness: number, bridge: number, length: number): Mask {
+function horizontalLines(mask: Mask, thickness: number, bridge: number, length: number): Mask {
   const thin = and(mask, not(transposeMask(longRuns(transposeMask(mask), thickness))));
   const reach = Math.floor(thickness / HALF);
   const band = smear(thin, reach);

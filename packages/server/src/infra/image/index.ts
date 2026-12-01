@@ -20,7 +20,7 @@ import sharp from "sharp";
 
 import type { ImageAdapter, ImageFormat, RawRgba } from "./contract.ts";
 
-export type { ImageAdapter, RawRgba } from "./contract.ts";
+export type { ImageAdapter } from "./contract.ts";
 
 const DEFAULT_FORMAT: ImageFormat = "webp";
 const DEFAULT_QUALITY = 80;

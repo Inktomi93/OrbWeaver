@@ -788,7 +788,7 @@ export type BuddyHatchLock = z.infer<typeof buddyHatchLockSchema>;
 
 /** The words a lock field should not lean on: personality, which a model draws as a literal face. A warning the
  *  lock step shows, never a refusal. */
-export const BUDDY_HATCH_PERSONALITY_WORDS = [
+const BUDDY_HATCH_PERSONALITY_WORDS = [
   "aloof",
   "cheerful",
   "cheery",

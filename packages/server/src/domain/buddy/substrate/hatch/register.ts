@@ -19,7 +19,7 @@ const HALF = 2;
 
 /** A pose-tolerant size for a row: the square root of its median visible area. A raised limb changes a box a lot and an
  *  area hardly at all. */
-export function linearSize(cuts: readonly { readonly mass: number }[]): number {
+function linearSize(cuts: readonly { readonly mass: number }[]): number {
   const masses = cuts.map((item) => item.mass).toSorted((a, b) => a - b);
   const middle = Math.floor(masses.length / HALF);
   const median = masses.length % HALF === 1 ? (masses[middle] ?? 0) : ((masses[middle - 1] ?? 0) + (masses[middle] ?? 0)) / HALF;

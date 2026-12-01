@@ -118,10 +118,10 @@ test("a runaway display script is stopped: the row shows its own text, one notic
 const BANNER_FIND = String.raw`(?:\n*)?<banner>([\s\S]*?)?</banner>(?:\n*)?`;
 const REFUSED_SHAPES = [
   { shape: "+)?", findRegex: String.raw`<hp>(\d+)?</hp>`, replaceString: "HP $1", text: "<hp>42</hp>", drawn: "HP 42" },
-  { shape: "+)*", findRegex: String.raw`<scene>((?:[^<]+)*)</scene>`, replaceString: "SCENE $1", text: "<scene>The docks</scene>", drawn: "SCENE The docks" },
+  { shape: "+)*", findRegex: "<scene>((?:[^<]+)*)</scene>", replaceString: "SCENE $1", text: "<scene>The docks</scene>", drawn: "SCENE The docks" },
   { shape: "*)*", findRegex: String.raw`<mood>((?:\w*)*)</mood>`, replaceString: "MOOD $1", text: "<mood>calm</mood>", drawn: "MOOD calm" },
   { shape: "}){", findRegex: String.raw`<code>((?:\d{2}){2})</code>`, replaceString: "CODE $1", text: "<code>1234</code>", drawn: "CODE 1234" },
-  { shape: "?)+", findRegex: String.raw`<flag>((?:on|off)?)+</flag>`, replaceString: "FLAG SET", text: "<flag>on</flag>", drawn: "FLAG SET" },
+  { shape: "?)+", findRegex: "<flag>((?:on|off)?)+</flag>", replaceString: "FLAG SET", text: "<flag>on</flag>", drawn: "FLAG SET" },
   { shape: "*?)?", findRegex: String.raw`<hud>([\s\S]*?)?</hud>`, replaceString: "HUD $1", text: "<hud>Day 3</hud>", drawn: "HUD Day 3" },
   {
     shape: "three stacks: *)? +)? *)?",

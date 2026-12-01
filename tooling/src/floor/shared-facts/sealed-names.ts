@@ -2,7 +2,7 @@
 // graph reads it without the lint rule's parser (D357).
 
 /** cmdk's `cmdk-*` attributes, Base UI's `data-base-ui-*` hooks and `base-ui-*` ids, Radix's `data-radix-*`. */
-export const SEALED_ATTRIBUTE = String.raw`cmdk-[a-z]|data-base-ui-|base-ui-[a-z]|data-radix-`;
+export const SEALED_ATTRIBUTE = "cmdk-[a-z]|data-base-ui-|base-ui-[a-z]|data-radix-";
 /** CodeMirror's `.cm-*` classes. */
 export const SEALED_CLASS = "cm-[a-z]";
 

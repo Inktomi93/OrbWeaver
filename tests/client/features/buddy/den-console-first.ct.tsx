@@ -20,7 +20,6 @@ import {
   DEN_DEFAULT_PET_NAME,
   DEN_HATCH_ACTION,
   DEN_LIST_HATCH_ACTION,
-  DEN_LIST_NAME,
   DEN_LOG_NAME,
   DEN_NO_SESSION_TITLE,
   DEN_SECTION_LABEL,
@@ -94,7 +93,7 @@ async function serveShell(page: Page, corpus: CorpusPlayback, caller: Caller): P
 async function openDenOnPhone(page: Page): Promise<void> {
   await page.getByRole("button", { name: YOU_TAB_LABEL, exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: DEN_SECTION_LABEL, exact: true }).click();
-  await expect(page.getByRole("region", { name: DEN_LIST_NAME, exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: DEN_SECTION_LABEL, exact: true })).toBeVisible();
 }
 
 const approvalOf = (page: Page): Locator => page.locator('[data-slot="workshop-approval"]');

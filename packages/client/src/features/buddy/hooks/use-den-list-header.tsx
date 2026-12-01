@@ -11,7 +11,7 @@ import type { ListPaneHeaderView } from "#lib";
 import { BAND_NEW_LABEL, rethrowUnlessTrpcFailure } from "#lib";
 import { selectBuddySession } from "#state";
 import { DenFork } from "../components/den-fork.tsx";
-import { DEN_LIST_NAME, DEN_NEW_SESSION_ACTION, newSessionName } from "../lib/buddy-copy.ts";
+import { DEN_NEW_SESSION_ACTION, DEN_SECTION_LABEL, newSessionName } from "../lib/buddy-copy.ts";
 import { denForkRequests } from "../lib/den-fork-requests.ts";
 import { DEN_FORK_ACTION } from "../lib/fork-copy.ts";
 import { useStartBuddySession } from "./use-buddy-mutations.ts";
@@ -29,11 +29,11 @@ export function useDenListHeader(): ListPaneHeaderView {
       .catch(rethrowUnlessTrpcFailure);
   };
   if (sessions.data === undefined) {
-    return { title: DEN_LIST_NAME };
+    return { title: DEN_SECTION_LABEL };
   }
   const newSession = { id: "den-start", label: DEN_NEW_SESSION_ACTION, icon: Plus, onSelect: startSession };
   return {
-    title: DEN_LIST_NAME,
+    title: DEN_SECTION_LABEL,
     count: sessions.data.length,
     actions: [
       {

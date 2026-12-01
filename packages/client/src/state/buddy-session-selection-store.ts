@@ -8,7 +8,7 @@ import { createDrillSelectionStore } from "./create-drill-selection-store.ts";
 import { setActiveSection, setOpenOverlayPanel, setPanelMode } from "./shell-store.ts";
 
 /** What the Den's content shows: a session, the chat with the familiar (no session), or the hatch. */
-export type DenSubject = { readonly kind: "session"; readonly sessionId: BuddyBranchId } | { readonly kind: "chat" } | { readonly kind: "hatch" };
+type DenSubject = { readonly kind: "session"; readonly sessionId: BuddyBranchId } | { readonly kind: "chat" } | { readonly kind: "hatch" };
 
 /** A session's two views: its terminal, and its Changes (files, spend, the build's end and the approval). */
 const DEN_SESSION_VIEWS = ["console", "changes"] as const;

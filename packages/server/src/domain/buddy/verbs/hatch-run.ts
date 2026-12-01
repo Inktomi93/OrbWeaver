@@ -87,7 +87,7 @@ function rowView(run: HatchRunRecord, row: BuddyOwnSheetRow): BuddyHatchRowView 
 }
 
 /** The run as the drawing steps read it, with the image calls it still needs. */
-export function hatchRunView(run: HatchRunRecord): BuddyHatchRunView {
+function hatchRunView(run: HatchRunRecord): BuddyHatchRunView {
   const rows = Object.fromEntries(BUDDY_OWN_SHEET_ROWS.map((row) => [row, rowView(run, row)])) as Record<BuddyOwnSheetRow, BuddyHatchRowView>;
   // A symmetric design mirrors its mirror rows for free, so they cost no call.
   const rowCalls = BUDDY_OWN_SHEET_ROWS.filter((row) => rows[row].kind === "missing" && !(run.symmetric && mirrorOf(row) !== undefined)).length;

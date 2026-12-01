@@ -7,7 +7,7 @@ import type { Rgba } from "./raster.ts";
 import { ALPHA, CHANNELS, COLOR_CHANNELS, OPAQUE } from "./raster.ts";
 
 /** How many colours a drawn familiar's sheet keeps. */
-export const HATCH_PALETTE_SIZE = 32;
+const HATCH_PALETTE_SIZE = 32;
 // The canonical's opaque pixels the cut samples, at an even stride.
 const PALETTE_SAMPLE_PIXELS = 60_000;
 const HALF = 2;

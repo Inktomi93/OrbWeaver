@@ -483,7 +483,9 @@ export class MessageDoors implements DoorCrossings {
       const at = outer(use);
       const up = at.parent;
       const typedAt = typedHolder(up);
-      const argumentAt = isCallExpression(up) ? up.arguments.findIndex((argument) => argument === at) : -1;
+      // Widened to nodes so `indexOf` takes the probe: the call's argument union is narrower than the node it is looked up by.
+      const passed: readonly Node[] = isCallExpression(up) ? up.arguments : [];
+      const argumentAt = passed.indexOf(at);
       if (typedAt !== undefined) {
         views.push(yield* checker.getTypeAtLocation.gen(typedAt));
       } else if (isCallExpression(up) && argumentAt >= 0) {

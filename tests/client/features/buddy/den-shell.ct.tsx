@@ -15,10 +15,10 @@ import type { Locator, Page } from "@playwright/test";
 import {
   DEN_CHAT_LOG_NAME,
   DEN_FAMILIAR_TAB,
-  DEN_LIST_NAME,
   DEN_LOG_NAME,
   DEN_MEMORIES_TAB,
   DEN_PROMPT_NAME,
+  DEN_SECTION_LABEL,
   DEN_VIEW_WORDS,
   denReviewProposalName,
   WORKSHOP_LOG_NAME,
@@ -73,7 +73,7 @@ test("on a desktop the list, the terminal and the familiar's pane sit side by si
   await using _root = await denWith(page, corpus, []);
   await denViewport(page, DESKTOP);
   await mount<typeof DenStory>(STORY, {});
-  const list = page.getByRole("region", { name: DEN_LIST_NAME, exact: true });
+  const list = page.getByRole("region", { name: DEN_SECTION_LABEL, exact: true });
   const prompt = page.getByRole("textbox", { name: DEN_PROMPT_NAME, exact: true });
   await expect(list).toBeVisible();
   await expect(prompt).toBeVisible();

@@ -10,7 +10,7 @@ import { ALPHA, binarizeAlpha, blankHidden, CHANNELS, COLOR_CHANNELS, countMask,
 
 // An image model's RGBA output carries a haze of alpha 1-4 over its background and 250-254 inside the sprite. Both bands
 // are invisible, but the low one makes every cell "non-empty" and joins every pose into one shape.
-export const ALPHA_FLOOR = 8;
+const ALPHA_FLOOR = 8;
 const ALPHA_CEIL = 250;
 // A sheet is mostly background: less transparency than this means its alpha channel is not a matte.
 const MIN_TRANSPARENT_FRACTION = 0.2;
@@ -76,7 +76,7 @@ export function clampAlpha(image: Rgba): number {
 }
 
 /** Whether the picture's own alpha is a matte: enough of it is transparent. */
-export function hasUsableAlpha(image: Rgba): boolean {
+function hasUsableAlpha(image: Rgba): boolean {
   const transparent = image.width * image.height - countMask(visibleMask(image, ALPHA_FLOOR));
   return transparent >= MIN_TRANSPARENT_FRACTION * image.width * image.height;
 }

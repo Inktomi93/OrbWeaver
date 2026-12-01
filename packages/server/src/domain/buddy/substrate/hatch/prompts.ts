@@ -46,7 +46,7 @@ const RUNNING_RULES = (side: string): readonly string[] => [
 ];
 
 /** Each row's text, keyed by the atlas's own rows so a new row fails the typecheck here. */
-export const HATCH_ROW_TEXT = {
+const HATCH_ROW_TEXT = {
   idle: {
     action: "A calm, low-distraction resting loop. The pose barely changes; only breathing, one blink and a very small head tilt.",
     beats: [
