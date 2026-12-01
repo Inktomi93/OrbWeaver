@@ -26,7 +26,9 @@ import {
   DEN_VIEW_WORDS,
   denChoiceName,
   denReviewProposalName,
+  HATCH_CONFIRM_ACTION,
   HATCH_MODEL_LABEL,
+  HATCH_MORE_CHOICES_ACTION,
   HATCH_SOUL_LABEL,
   WORKSHOP_LOG_EMPTY,
   WORKSHOP_LOG_NAME,
@@ -251,13 +253,16 @@ async function watchHatch(page: Page): Promise<void> {
   );
 }
 
-// The hatch form's own steps, then Hatch with the frame watcher armed.
+// The popup's own steps, then Hatch with the frame watcher armed. The popup is already open: the caller owns the control
+// that opens it (the content's Hatch on desktop, the list's Hatch on a phone). The soul switch is one of the folded
+// choices, so the disclosure opens first — a hatch with it off never calls the model, which is what these cases watch.
 async function hatchFromForm(page: Page, model: string): Promise<void> {
+  await page.getByRole("button", { name: HATCH_MORE_CHOICES_ACTION, exact: true }).click();
   await page.getByRole("switch", { name: HATCH_SOUL_LABEL, exact: true }).click();
   await page.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
   await page.getByRole("option", { name: model }).click();
   await watchHatch(page);
-  await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
+  await page.getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true }).click();
 }
 
 test.describe("hatching on a desktop", () => {
@@ -276,6 +281,7 @@ test.describe("hatching on a desktop", () => {
     await serveDenDoors({ page, corpus }, caller, served, sessions.routes);
     await denViewport(page, 1100);
     await mount<typeof DenStory>(DEN_STORY, {});
+    await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
     await hatchFromForm(page, model);
     await sessions.requested;
     // Two painted frames with the read still held: the husk is on screen, never a frame without the cocoon.
@@ -305,6 +311,8 @@ for (const width of PHONES) {
       await mount<typeof BuddyShellStory>(SHELL_STORY, {});
       await openDenOnPhone(page);
       await page.getByRole("button", { name: DEN_LIST_HATCH_ACTION, exact: true }).click();
+      // The list's door opens the hatch form in the content; the form's own Hatch opens the popup.
+      await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
       await hatchFromForm(page, model);
       // The phone's content is the session's place; the familiar itself lives in the detail sheet.
       await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeInViewport();
