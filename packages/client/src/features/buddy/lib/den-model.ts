@@ -47,13 +47,10 @@ import {
   BUDDY_YOU,
   BUILD_STATE_WORDS,
   DEN_BOND_TIER_WORDS,
-  DEN_BUILD_FAILED_DETAIL_HINT,
-  DEN_BUILD_FAILED_LINE,
   DEN_CHECK_PASSED_LINE,
   DEN_CHECK_SOURCE,
   DEN_COMPACTED_LINE,
   DEN_COMPACTION_SOURCE,
-  DEN_FAILED_CHECKS_LINE,
   DEN_MOOD_LINE,
   DEN_RESTATEMENT_LINE,
   DEN_RESTATEMENT_SOURCE,
@@ -65,9 +62,6 @@ import {
   denCheckFailedLine,
   denResultPreview,
   HATCH_TEMPERAMENT_WORDS,
-  WORKSHOP_CAPPED_LINE,
-  WORKSHOP_UNREACHABLE_LINE,
-  workshopLimitEstimateLine,
   workshopSpend,
 } from "./buddy-copy.ts";
 
@@ -91,7 +85,9 @@ function askOf(entry: ToolEntry): ReturnType<typeof buddyAskArgumentsSchema.pars
   return args.success ? args.data : undefined;
 }
 
-const askedQuestion = (entry: ToolEntry): string | undefined => askOf(entry)?.question;
+/** The question a successful ask offered, which the console prints as the familiar's own message; `undefined` for any
+ *  other call and for a refused ask. */
+export const askedQuestion = (entry: ToolEntry): string | undefined => askOf(entry)?.question;
 
 /** One answer the buddy offered with its question. */
 export interface DenChoice {
@@ -230,48 +226,6 @@ export interface DenEnding {
   readonly error: string | null;
 }
 
-// The console's closing lines for each build state: a build stopped on failing checks prints the checker's last output
-// verbatim, one stopped at the workspace limit says the limit stopped it and on what estimate when it stopped inside a
-// step, one whose model was out of reach says so, and one that broke says so with the reason the server gave. Every
-// other state closes on its own lines.
-function endingLines({ state, failedCheck, limitEstimate, error }: DenEnding): LogLine[] {
-  switch (state) {
-    case "failed-checks":
-      return failedCheck === null
-        ? [{ text: DEN_FAILED_CHECKS_LINE, speaker: HOST, level: "error" }]
-        : [
-            { text: DEN_FAILED_CHECKS_LINE, speaker: HOST, level: "error" },
-            { text: failedCheck.output, speaker: HOST, source: DEN_CHECK_SOURCE, level: "error", fold: true },
-          ];
-    case "capped":
-      return limitEstimate === null
-        ? [{ text: WORKSHOP_CAPPED_LINE, speaker: HOST, level: "warn" }]
-        : [
-            { text: WORKSHOP_CAPPED_LINE, speaker: HOST, level: "warn" },
-            { text: workshopLimitEstimateLine(limitEstimate), speaker: HOST, level: "warn" },
-          ];
-    case "provider-failed":
-      return [{ text: WORKSHOP_UNREACHABLE_LINE, speaker: HOST, level: "warn" }];
-    case "failed":
-      // The server's own reason names hosts, models and codes: it waits under Details in Changes.
-      return error === null
-        ? [{ text: DEN_BUILD_FAILED_LINE, speaker: HOST, level: "error" }]
-        : [
-            { text: DEN_BUILD_FAILED_LINE, speaker: HOST, level: "error" },
-            { text: DEN_BUILD_FAILED_DETAIL_HINT, speaker: HOST, level: "error" },
-          ];
-    case "idle":
-    case "queued":
-    case "building":
-    case "proposal":
-    case "finished":
-    case "step-limit":
-    case "stopped":
-    case "asking":
-      return [];
-  }
-}
-
 // One entry's console lines: a tool call's summary and the first line of its answer, the step's folded thinking above
 // its reply, the ask's question, and each check run. The step after a compaction is host-summarised by its one line.
 function consoleLine(entry: BuddyTranscriptEntry): LogLine[] {
@@ -286,11 +240,10 @@ function consoleLine(entry: BuddyTranscriptEntry): LogLine[] {
   return spokenLine(entry);
 }
 
-/** The Den's console: what the user said, the familiar's folded thinking and its replies and questions, each tool call
- *  with the first line it printed, each check run, where the host compacted the session, and how the newest build ended
- *  when it stopped at the limit or on failing checks. */
-export function denLines(entries: readonly BuddyTranscriptEntry[], ending: DenEnding): readonly LogLine[] {
-  return [...entries.flatMap(consoleLine), ...endingLines(ending)];
+/** The chat's log: what the user said, the familiar's folded thinking and its replies and questions, each tool call with
+ *  the first line it printed, and each check run. The Den's console reads {@link denTranscript} instead. */
+export function denLines(entries: readonly BuddyTranscriptEntry[]): readonly LogLine[] {
+  return entries.flatMap(consoleLine);
 }
 
 // The part of a tool call's arguments a log line shows: the file it touched, or the first line of the script it ran.

@@ -21,8 +21,9 @@ import { useBusRoom } from "#data";
 import type { WorkloadProgressView } from "../lib/workloads-model.ts";
 import { toProgressView } from "../lib/workloads-model.ts";
 
-/** Every NON-progress lifecycle event — the `progress` arm is split off into `onProgress` below. */
-type WorkloadLifecycleEvent = Exclude<WorkloadEvent, { readonly type: "progress" }>;
+/** Every NON-progress, NON-stream lifecycle event — `progress` is split off into `onProgress` below, and a `stream` frame
+ *  is a step's model output as it is generated, which only the Den's own build tail reads (`useBuddyBuildStream`). */
+type WorkloadLifecycleEvent = Exclude<WorkloadEvent, { readonly type: "progress" } | { readonly type: "stream" }>;
 
 export interface WorkloadSubscriptionHandlers {
   readonly workloadId: WorkloadId;
@@ -50,6 +51,11 @@ export function useWorkloadSubscription({ workloadId, onProgress, onEvent, onErr
     onEvent: ({ event }) => {
       if (event.type === "progress") {
         onProgress(toProgressView(event.progress));
+        return;
+      }
+      // Live-only tokens: no consumer of this adapter paints a running step's text, and a row's durable truth is its
+      // progress snapshot, so a stream frame is dropped here rather than widening every lifecycle handler.
+      if (event.type === "stream") {
         return;
       }
       onEvent(event);

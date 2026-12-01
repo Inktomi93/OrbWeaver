@@ -271,7 +271,7 @@ interface StreamOnceArgs {
 
 async function streamOnce(args: StreamOnceArgs): Promise<StreamDrain> {
   const { call, req, markCommitted } = args;
-  const deltaTarget = req.chatId === undefined || req.onDelta === undefined ? undefined : { chatId: req.chatId, onDelta: req.onDelta };
+  const onDelta = req.onDelta;
   const idle = turnAbortSignal(req.signal, req.connection.features.requestTimeoutMs, args.scheduleTimeout);
   let first = true;
   const commit = (): void => {
@@ -289,11 +289,11 @@ async function streamOnce(args: StreamOnceArgs): Promise<StreamDrain> {
       onPart: idle.reset,
       onText: (text): void => {
         commit();
-        deltaTarget?.onDelta({ chatId: deltaTarget.chatId, kind: "text", text });
+        onDelta?.({ kind: "text", text });
       },
       onReasoning: (text): void => {
         commit();
-        deltaTarget?.onDelta({ chatId: deltaTarget.chatId, kind: "reasoning", text });
+        onDelta?.({ kind: "reasoning", text });
       },
     });
   } finally {

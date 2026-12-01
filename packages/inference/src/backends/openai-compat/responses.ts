@@ -186,7 +186,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     templateThinking: templateThinkingFor(req.params, generation, req.terminalToolsAttached === true, req.posture),
   };
   const baseOptions = responsesOptions(req, turnKnobs, promptCache, warnings);
-  const deltaTarget = req.chatId === undefined || req.onDelta === undefined ? undefined : { chatId: req.chatId, onDelta: req.onDelta };
+  const onDelta = req.onDelta;
   const call: ModelCall = {
     connection,
     deps: deps.transport,
@@ -226,11 +226,11 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
         onPart: idle.reset,
         onText: (text): void => {
           commit();
-          deltaTarget?.onDelta({ chatId: deltaTarget.chatId, kind: "text", text });
+          onDelta?.({ kind: "text", text });
         },
         onReasoning: (text): void => {
           commit();
-          deltaTarget?.onDelta({ chatId: deltaTarget.chatId, kind: "reasoning", text });
+          onDelta?.({ kind: "reasoning", text });
         },
       });
     } finally {

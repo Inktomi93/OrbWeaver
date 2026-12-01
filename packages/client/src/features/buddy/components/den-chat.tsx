@@ -23,19 +23,15 @@ import {
   DEN_CHAT_PROMPT_PLACEHOLDER,
   DEN_CHAT_SEND_NAME,
 } from "../lib/buddy-copy.ts";
-import type { DenEnding } from "../lib/den-model.ts";
 import { denLines, settingLinksOf } from "../lib/den-model.ts";
 import { DenDrafts } from "./den-drafts.tsx";
 import { DenSettingLinks } from "./den-setting-links.tsx";
 import { DenProse, DenTerminal } from "./den-terminal.tsx";
 
-// A chat has no build, so its log has no ending to close on.
-const NO_BUILD: DenEnding = { state: "idle", failedCheck: null, limitEstimate: null, error: null };
-
 function ChatLog(): ReactElement {
   const trpc = useTRPC();
   const { data: transcript } = useSuspenseQuery(trpc.buddy.chatTranscript.queryOptions());
-  const lines = denLines(transcript, NO_BUILD);
+  const lines = denLines(transcript);
   return lines.length === 0 ? (
     <MutedLine>{DEN_CHAT_LOG_EMPTY}</MutedLine>
   ) : (

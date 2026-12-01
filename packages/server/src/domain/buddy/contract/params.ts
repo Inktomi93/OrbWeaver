@@ -4,6 +4,7 @@
 
 import type { BuddyHatchForm, BuddyHatchLock, BuddyHatchMirrorRow, BuddyLimit, BuddyOwnSheetRow, BuddyPet, BuddyProposalKind } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
+import type { ModelDeltaSink } from "@orb/contracts/inference";
 import type { BUDDY_BUILD_WORKLOAD_KIND, ReportProgress, WorkloadParamsByKind } from "@orb/contracts/workloads";
 import type { AssetId, BuddyBranchId, BuddyDraftId, BuddyMemoryId, BuddySnapshotId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
@@ -151,6 +152,9 @@ export interface BuddyBuildRunParams {
   readonly params: WorkloadParamsByKind[typeof BUDDY_BUILD_WORKLOAD_KIND];
   readonly report: ReportProgress;
   readonly signal: AbortSignal;
+  /** One increment of a step's model output, live to the Den and never stored: the step's own entry lands when the
+   *  call returns and a reconnect reads that. */
+  readonly emitStream: ModelDeltaSink;
 }
 
 export interface BuddyContextParams {

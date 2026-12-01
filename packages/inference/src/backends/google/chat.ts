@@ -67,7 +67,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
         firstDeltaAt ??= deps.now();
         markCommitted();
       };
-      const target = req.chatId !== undefined && req.onDelta !== undefined ? { chatId: req.chatId, onDelta: req.onDelta } : undefined;
+      const onDelta = req.onDelta;
       try {
         const model = googleProviderFor({ connection, deps, label, api: req.api, chatId: req.chatId }).chat(googleModelId(connection.model));
         const result = await model.doStream({ ...options, includeRawChunks: true, prompt: plan.prompt, abortSignal: idle.signal });
@@ -81,11 +81,11 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
           onPart: idle.reset,
           onText: (text) => {
             commit();
-            target?.onDelta({ chatId: target.chatId, kind: "text", text });
+            onDelta?.({ kind: "text", text });
           },
           onReasoning: (text) => {
             commit();
-            target?.onDelta({ chatId: target.chatId, kind: "reasoning", text });
+            onDelta?.({ kind: "reasoning", text });
           },
           onImage: commit,
         });

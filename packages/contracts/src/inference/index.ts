@@ -20,6 +20,7 @@ export * from "./kinds.ts";
 export * from "./local-light-config.ts";
 export * from "./media-quality.ts";
 export * from "./modalities.ts";
+export * from "./model-delta.ts";
 export * from "./model-schema.ts";
 export type {
   BindBuddyRoleOp,

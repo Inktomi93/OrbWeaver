@@ -5,8 +5,8 @@
 // text and reasoning, stops passing deltas on once either passes the cap, and aborts the turn's own signal, which is
 // the engine's one in-turn stop. `failure` hands the engine's catch the named refusal in place of the provider's
 // abort error. A continue counts from the stored body it extends.
-import type { ChatDeltaEvent } from "@orb/contracts/chat";
 import { MESSAGE_TEXT_MAX_CHARS } from "@orb/contracts/chat";
+import type { ModelDelta } from "@orb/contracts/inference";
 import type { TurnPersist } from "../contract/results.ts";
 import { messageTooLongError } from "../persistence/canon-write.ts";
 
@@ -14,7 +14,7 @@ export interface StreamCap {
   /** The turn's signal with this stop composed onto it. */
   readonly signal: AbortSignal;
   /** `onDelta` that counts each delta first and passes on none once the reply is over the cap. */
-  readonly guard: (onDelta: (delta: ChatDeltaEvent) => void) => (delta: ChatDeltaEvent) => void;
+  readonly guard: (onDelta: (delta: ModelDelta) => void) => (delta: ModelDelta) => void;
   /** The refusal to surface for `err`: the cap's own error once it fired, else `err` unchanged. */
   readonly failure: (err: unknown) => unknown;
 }
@@ -30,7 +30,7 @@ export function createStreamCap(turnSignal: AbortSignal, persist: TurnPersist, t
   const extended = persist.mode === "continue" ? target : null;
   let content = extended?.content.length ?? 0;
   let reasoning = extended?.reasoning?.length ?? 0;
-  const admit = (delta: ChatDeltaEvent): boolean => {
+  const admit = (delta: ModelDelta): boolean => {
     if (stop.signal.aborted) {
       return false;
     }

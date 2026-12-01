@@ -2121,7 +2121,9 @@ async function executeTurn(ctx: EngineContext, deps: OwnedEngineDeps, prep: Turn
         signal: prep.signal,
       },
       onDelta: streamCap.guard((delta) => {
-        deltaTail = deltaTail.then(() => deps.emit({ type: "delta", chatId: prep.chatId, turnId: announcedTurnId, slotSeq, delta }));
+        deltaTail = deltaTail.then(() =>
+          deps.emit({ type: "delta", chatId: prep.chatId, turnId: announcedTurnId, slotSeq, delta: { ...delta, chatId: prep.chatId } }),
+        );
       }),
     } satisfies Parameters<typeof runTurnPipeline>[0];
     const firstPass = await runTurnPipeline(pipelineArgs);

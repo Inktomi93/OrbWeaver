@@ -1,8 +1,8 @@
 // Real owned resolution and execution; only raw provider protocols vary by wire.
-import type { ChatDeltaEvent } from "@orb/contracts/chat";
+
 import { wireCapturesResponseSchema } from "@orb/contracts/debug";
 import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
-import type { Capability, ChatApi, GenerationCapability, Task, Wire } from "@orb/contracts/inference";
+import type { Capability, ChatApi, GenerationCapability, ModelDelta, Task, Wire } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
@@ -293,6 +293,8 @@ function modelForWire(wire: Wire): string {
 
 export interface ChatArmResult {
   readonly deltas: readonly string[];
+  /** Every delta verbatim: the provider-level chunk, which names no room. */
+  readonly rawDeltas: readonly ModelDelta[];
   readonly events: readonly ChatEvent[];
   readonly captured: readonly Record<string, unknown>[];
   readonly turn: Awaited<ReturnType<ProviderExecutor["runChatTurn"]>>;
@@ -307,8 +309,8 @@ export interface ChatArmOptions {
   readonly capability?: Capability | undefined;
   /** Give the connection row shipped pricing, so the `estimated` cost arm has an input. */
   readonly pricing?: boolean | undefined;
-  /** BB-004 negative arm only: remove the typed chat id immediately before the executor call, simulating an
-   *  untyped consumer that bypassed the callback/id contract. The callback must then stay silent. */
+  /** A request whose typed chat id is removed immediately before the executor call, as an untyped consumer would:
+   *  delta delivery is a plain sink, so every delta still arrives and none of them names a room. */
   readonly omitChatIdAtRuntime?: true | undefined;
   /** Tools the agent-sdk turn carries (its terminal-tool channel). Ignored on the hosted wires. */
   readonly terminalTools?: readonly WireTool[] | undefined;
@@ -330,6 +332,7 @@ export interface ChatArmOptions {
 interface ChatEventSink {
   readonly chatId: ChatId;
   readonly deltas: string[];
+  readonly rawDeltas: ModelDelta[];
   readonly events: ChatEvent[];
 }
 
@@ -352,7 +355,8 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
     params: options.params ?? {},
     systemPrompt: { static: "You are a conformance fixture.", dynamic: "" },
     chatId: sink.chatId,
-    onDelta: (event: ChatDeltaEvent): void => {
+    onDelta: (event: ModelDelta): void => {
+      sink.rawDeltas.push(event);
       if (event.kind === "text") {
         sink.deltas.push(event.text);
       }
@@ -414,7 +418,7 @@ export async function driveChat(cell: Wire | ChatRoute, options: ChatArmOptions)
         },
   );
   const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
-  const sink: ChatEventSink = { chatId, deltas: [], events: [] };
+  const sink: ChatEventSink = { chatId, deltas: [], rawDeltas: [], events: [] };
   const request = await chatRequestFor(root, route, options, sink);
   const executor = root.app.runtime.executor;
   const turn =
@@ -435,7 +439,14 @@ export async function driveChat(cell: Wire | ChatRoute, options: ChatArmOptions)
   if (!capture.enabled) {
     throw new Error("the real root's wire capture was not installed");
   }
-  return { deltas: sink.deltas, events: sink.events, captured: capture.captures.map((entry) => entry.body), turn, receipts: root.observability.logLines(1000) };
+  return {
+    deltas: sink.deltas,
+    rawDeltas: sink.rawDeltas,
+    events: sink.events,
+    captured: capture.captures.map((entry) => entry.body),
+    turn,
+    receipts: root.observability.logLines(1000),
+  };
 }
 
 const CONFORMANCE_RESPONSE_FORMAT: ResponseFormat = {

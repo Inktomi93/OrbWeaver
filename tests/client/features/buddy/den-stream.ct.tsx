@@ -138,7 +138,9 @@ test("a running build's console shows a step while the next step's model call is
 
   const log = page.getByRole("log", { name: DEN_LOG_NAME, exact: true });
   await expect(log).toContainText(FIRST_REPLY);
-  await expect(log).toContainText(`write ${FIRST_PATH}`);
+  // The step's write is a finished call, so the run between the two messages counts it — the console names the work in
+  // the row's collapsed line rather than printing the call's path as a line of its own.
+  await expect(log).toContainText("1 edit");
   await expect(log).not.toContainText(SECOND_REPLY);
 
   releaseStepTwo.resolve();

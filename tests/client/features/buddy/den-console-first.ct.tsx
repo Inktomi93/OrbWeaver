@@ -159,10 +159,10 @@ test.describe("on a desktop", () => {
     const choices = page.getByRole("group", { name: DEN_CHOICES_NAME, exact: true });
     await expect(choices.getByRole("button", { name: denChoiceName(SEVERAL, true), exact: true })).toBeVisible();
     await expect(choices).toBeInViewport({ ratio: 1 });
-    // The log keeps its newest line, the question, in view inside its own scroll height.
-    const newest = page.getByRole("log", { name: DEN_LOG_NAME, exact: true }).locator('[data-slot="log-viewer-line"]').last();
-    await expect(newest).toContainText(QUESTION);
-    await expect(newest).toBeInViewport();
+    // The log keeps its newest message, the question, in view inside its own scroll height.
+    const question = page.getByRole("log", { name: DEN_LOG_NAME, exact: true }).getByText(QUESTION);
+    await expect(question).toBeVisible();
+    await expect(question).toBeInViewport();
     expect(await scrollsItsLines(page.getByRole("log", { name: DEN_LOG_NAME, exact: true }))).toBe(true);
     await page.screenshot({ path: test.info().outputPath("cb-den-question-desktop.png") });
   });
@@ -210,10 +210,10 @@ for (const width of PHONES) {
       const choices = page.getByRole("group", { name: DEN_CHOICES_NAME, exact: true });
       await expect(choices.getByRole("button", { name: denChoiceName(SEVERAL, true), exact: true })).toBeVisible();
       await expect(choices).toBeInViewport({ ratio: 1 });
-      // The log keeps its newest line, the question, in view inside its own scroll height.
-      const newest = page.getByRole("log", { name: DEN_LOG_NAME, exact: true }).locator('[data-slot="log-viewer-line"]').last();
-      await expect(newest).toContainText(QUESTION);
-      await expect(newest).toBeInViewport();
+      // The log keeps its newest message, the question, in view inside its own scroll height.
+      const question = page.getByRole("log", { name: DEN_LOG_NAME, exact: true }).getByText(QUESTION);
+      await expect(question).toBeVisible();
+      await expect(question).toBeInViewport();
       expect(await scrollsItsLines(page.getByRole("log", { name: DEN_LOG_NAME, exact: true }))).toBe(true);
       await page.screenshot({ path: test.info().outputPath(`cb-den-question-phone-${String(width)}.png`) });
     });

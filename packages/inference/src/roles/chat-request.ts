@@ -8,7 +8,6 @@
 import type { ChatApi } from "@orb/contracts/inference";
 import { toAgentSdkChatRequest } from "../backends/agent-sdk/turn-input.ts";
 import type { ChatRequest, ChatToolDefinition, ChatTurnInput, ChatTurnTools, ToolChoice, WireTool } from "../contract/chat.ts";
-import { deltaSubscriptionOf } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
 
 /** A turn that offers tools lets the MODEL decide (`auto`). It is the only choice a chat turn makes: a forced
@@ -60,7 +59,8 @@ function toArrayWireChatRequest(input: ChatTurnInput, api: Exclude<ChatApi, "age
     ...(input.prefillReasoning !== undefined ? { prefillReasoning: input.prefillReasoning } : {}),
     ...(input.speakerNames !== undefined ? { speakerNames: input.speakerNames } : {}),
     ...(input.onEvent !== undefined ? { onEvent: input.onEvent } : {}),
-    ...deltaSubscriptionOf(input),
+    chatId: input.chatId,
+    onDelta: input.onDelta,
     signal: input.signal,
   };
 }

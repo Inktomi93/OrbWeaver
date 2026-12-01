@@ -73,6 +73,7 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
         react,
       ),
       admitBuild: createAdmitBuild(ctx),
+      emitStream: (workloadId, delta) => ctx.emitWorkloadStream(workloadId, delta),
     }),
   };
 }

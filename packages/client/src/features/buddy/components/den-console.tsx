@@ -10,7 +10,6 @@ import { Button } from "@orb/ui/button";
 import { Send } from "@orb/ui/icons";
 import { Input } from "@orb/ui/input";
 import { Row } from "@orb/ui/layout";
-import { LogViewer } from "@orb/ui/log-viewer";
 import { ScrollArea } from "@orb/ui/scroll-area";
 import { Text } from "@orb/ui/text";
 import type { ReactElement, ReactNode, SubmitEvent } from "react";
@@ -19,6 +18,7 @@ import { MutedLine } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
 import { openDenChat, revealDenList, showDenSessionView } from "#state";
+import { useBuddyBuildStream } from "../hooks/use-buddy-build-stream.ts";
 import { useCompactBuddySession, useSendToBuddy } from "../hooks/use-buddy-mutations.ts";
 import { useDenSessionBuild } from "../hooks/use-den-session.ts";
 import type { DenCommand } from "../lib/buddy-copy.ts";
@@ -40,8 +40,10 @@ import {
   denUnknownCommandLine,
 } from "../lib/buddy-copy.ts";
 import type { DenEnding } from "../lib/den-model.ts";
-import { denLines, openChoices } from "../lib/den-model.ts";
-import { DenProse, DenTerminal } from "./den-terminal.tsx";
+import { openChoices } from "../lib/den-model.ts";
+import { denTranscript } from "../lib/den-transcript.ts";
+import { DenTerminal } from "./den-terminal.tsx";
+import { DenTranscript } from "./den-transcript.tsx";
 import { DenWorkingLoader } from "./den-working-loader.tsx";
 
 const COMMANDS = Object.keys(DEN_COMMANDS) as DenCommand[];
@@ -75,7 +77,10 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const busyId = useId();
-  const lines = denLines(transcript, ending);
+  // The step the model is generating right now (4437): its text and reasoning arrive as live frames and print under the
+  // stored transcript; the moment the step's own entry lands, the tail is empty and the stored rows say the same thing.
+  const live = useBuddyBuildStream(busy ? (build?.id ?? null) : null, sessionId);
+  const rows = denTranscript(transcript, ending, live);
   // A build that holds the session means the ask is already answered, so its choices are gone before the transcript shows the reply.
   const choices = busy ? [] : openChoices(transcript);
 
@@ -201,13 +206,7 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
       label={DEN_LOG_NAME}
       slot="den-console"
       lead={lead}
-      log={
-        lines.length === 0 ? (
-          <MutedLine>{DEN_LOG_EMPTY}</MutedLine>
-        ) : (
-          <LogViewer lines={lines} what={DEN_LOG_NAME} frame="none" fill={true} prose={(text): ReactElement => <DenProse text={text} />} />
-        )
-      }
+      log={rows.length === 0 ? <MutedLine>{DEN_LOG_EMPTY}</MutedLine> : <DenTranscript rows={rows} label={DEN_LOG_NAME} />}
       writing={
         <>
           {answers}

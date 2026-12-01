@@ -30,7 +30,12 @@ function createProgressBus(emitter: EventEmitter): WorkloadProgressBus {
       throw new DomainOperationError("workload_event_no_id", "a WorkloadEvent must carry a non-empty workloadId (the subscription filters on it)");
     }
     busClock = Math.max(busClock, event.at);
-    replay.record(event.workloadId, event);
+    // A `stream` frame is LIVE ONLY: it names one generation increment, and the ring would replay a whole step's
+    // tokens to the next subscriber. Skipping the record keeps the ring the run's lifecycle (what a reconnect reads);
+    // the clock still advances so the TTL stays in event time.
+    if (event.type !== "stream") {
+      replay.record(event.workloadId, event);
+    }
     emitted.add(event);
     emitter.emit(WORKLOAD_EVENT_CHANNEL, event);
   }

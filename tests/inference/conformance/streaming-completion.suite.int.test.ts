@@ -4,6 +4,7 @@ import type { Wire } from "@orb/contracts/inference";
 
 import { NORMALIZED_FINISH_REASONS } from "@orb/contracts/inference";
 
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
 
 import type { ChatScript } from "./runtime.fixtures.ts";
@@ -41,10 +42,16 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
     expect(error?.retryable, "truncated-stream retryability").toBe(true);
   });
 
-  cellTest(route, "chat", "an untyped callback request without a ChatId emits no fabricated delta (BB-004)", async () => {
-    const { deltas, turn } = await driveChat(route, { script: terminatedScript(wire), omitChatIdAtRuntime: true });
-    expect(deltas, "callback invocations without identity").toEqual([]);
-    // Delta delivery is suppressed; the provider result remains truthful and complete.
+  cellTest(route, "chat", "a delta sink needs no chat room: a turn whose id an untyped consumer dropped still streams (4437)", async () => {
+    const { deltas, rawDeltas, turn } = await driveChat(route, { script: terminatedScript(wire), omitChatIdAtRuntime: true });
+    // The buddy's build step is exactly this turn: no room in it, and its text still reaches the caller's sink.
+    expect(deltas.join(""), "deltas without a room").toBe(REPLY);
+    // The provider-level chunk names no room; the one bus emit site that has one stamps it for a chat turn.
+    expect(
+      nonEmpty(rawDeltas).every((delta) => !("chatId" in delta)),
+      "a delta names no room",
+    ).toBe(true);
+    // The provider result remains truthful and complete.
     expect(turn.reply).toBe(REPLY);
   });
 }

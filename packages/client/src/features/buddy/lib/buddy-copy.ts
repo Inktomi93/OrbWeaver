@@ -161,6 +161,27 @@ export const DEN_CHECK_PASSED_LINE = "Checks passed.";
 export function denCheckFailedLine(exitCode: number): string {
   return `Checks failed (exit ${String(exitCode)}).`;
 }
+
+/** The units an activity row's collapsed line counts, in the one order it counts them (item 4439). */
+export const DEN_ACTIVITY_UNITS = ["command", "edit", "thought", "read", "tool"] as const;
+/** A stored tool call's verdict, as an expanded row names it. */
+export const DEN_CALL_STATUS_WORDS = { ok: "ok", failed: "failed", refused: "refused" } as const;
+export type DenCallStatus = keyof typeof DEN_CALL_STATUS_WORDS;
+/** What an activity row says while nothing in it has finished: the first running item's own status. */
+export const DEN_RUNNING_THOUGHT = "Thinking…";
+export const DEN_RUNNING_COMMAND = "Running command…";
+/** Code-mode work: the call is preparing the commands it will run. */
+export const DEN_RUNNING_CODE = "Preparing code…";
+export function denRunningTool(name: string): string {
+  return `Running ${name}…`;
+}
+/** The word a row wears while something in it is still at work. */
+export const DEN_ACTIVITY_LIVE = "working";
+/** The names an expanded call prints its own arguments and its answer under. */
+export const DEN_CALL_SCRIPT = "command";
+export const DEN_CALL_EXIT = "exit";
+/** An answer that is not a JSON object: the tool's own words. */
+export const DEN_CALL_RESULT = "result";
 export const DEN_FAILED_CHECKS_LINE = "The checks kept failing, so your Familiar stopped. Their last output:";
 /** What a build that broke says before the reason the server gave it. */
 export const DEN_BUILD_FAILED_LINE = "This build failed.";

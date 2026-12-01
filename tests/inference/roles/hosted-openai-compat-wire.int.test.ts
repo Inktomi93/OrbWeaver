@@ -1,8 +1,7 @@
 // @subject packages/contracts/src/inference/builtin-providers.ts
 // The hosted OpenAI-compatible rows chat with only a key: each stream ends with its usage, NanoGPT carries the
 // chosen effort out and its reasoning back, and each service's own error bodies reach a named failure.
-import type { ChatDeltaEvent } from "@orb/contracts/chat";
-import type { SamplerKnob } from "@orb/contracts/inference";
+import type { ModelDelta, SamplerKnob } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, DEFAULT_SAMPLER_KEYS, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import type { ProviderErrorKind } from "@orb/inference";
 import { MS_PER_SECOND } from "@orb/kit/time";
@@ -66,13 +65,13 @@ function errorReply(status: number, body: Record<string, unknown>, headers: Reco
   return () => Response.json(body, { status, headers });
 }
 
-function kindAndText(event: ChatDeltaEvent): { readonly kind: ChatDeltaEvent["kind"]; readonly text: string | undefined } {
+function kindAndText(event: ModelDelta): { readonly kind: ModelDelta["kind"]; readonly text: string | undefined } {
   return { kind: event.kind, text: "text" in event ? event.text : undefined };
 }
 
 interface Turn {
   readonly recorded: readonly RecordedRequest[];
-  readonly deltas: readonly ChatDeltaEvent[];
+  readonly deltas: readonly ModelDelta[];
   readonly turn: Awaited<ReturnType<Awaited<ReturnType<typeof createRuntimeRoot>>["app"]["runtime"]["executor"]["runChatTurn"]>>;
 }
 
@@ -81,7 +80,7 @@ async function chatTurn(providerId: HostedRow, reply: () => Response, effort?: "
   using server = scriptedResponses([reply], recorded);
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const connection = await wireConnection(root, { task: "chat", providerId, model: "vendor/chat-model", capability: EFFORT_CAPABILITY });
-  const deltas: ChatDeltaEvent[] = [];
+  const deltas: ModelDelta[] = [];
   const turn = await root.app.runtime.executor.runChatTurn({
     api: "chat-completions",
     connection,

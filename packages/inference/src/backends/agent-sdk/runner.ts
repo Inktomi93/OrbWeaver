@@ -1147,16 +1147,16 @@ function handleStreamEvent(acc: TurnAccumulator, message: Narrow<"stream_event">
     return;
   }
   const delta = raw.delta;
-  const { chatId, onDelta } = acc.ctx;
-  if (chatId === undefined || onDelta === undefined) {
+  const { onDelta } = acc.ctx;
+  if (onDelta === undefined) {
     return;
   }
   if (delta.type === "text_delta") {
-    onDelta({ chatId, kind: "text", text: delta.text });
+    onDelta({ kind: "text", text: delta.text });
     return;
   }
   if (delta.type === "thinking_delta") {
     // Stream-time only — handleAssistant is the canonical accumulation source.
-    onDelta({ chatId, kind: "reasoning", text: delta.thinking });
+    onDelta({ kind: "reasoning", text: delta.thinking });
   }
 }
