@@ -5,6 +5,7 @@ updated: 2026-12-01
 priority: P3
 challenge: SSS
 scores: 2,1,1,2,1
+override: SSS
 area: regex
 ---
 

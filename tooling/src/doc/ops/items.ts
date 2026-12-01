@@ -201,6 +201,8 @@ function itemSource(input: NewItemInput, date: string): string {
   for (const [key, value] of [
     ["priority", input.priority],
     ["challenge", input.challenge],
+    ["scores", input.scores],
+    ["override", input.override],
     ["area", input.area],
     ["plan", input.plan],
     ["lane", input.lane],

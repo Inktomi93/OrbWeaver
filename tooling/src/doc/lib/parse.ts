@@ -4,11 +4,13 @@
 import { UsageError } from "../../floor/cli/run-tool.ts";
 import type {
   ChallengeRank,
+  ChallengeScores,
   DocCommand,
   ItemContent,
   ItemEditFlag,
   ItemPatch,
   MintOutput,
+  OverrideRank,
   OverviewFilter,
   OverviewGroup,
   OverviewState,
@@ -19,7 +21,18 @@ import { ADR_SECTION_FLAGS, ITEM_EDIT_FLAGS, ITEM_SECTION_FLAGS, PLAN_SECTION_FL
 import { CHALLENGE_RANKS, CHALLENGE_RUBRIC, ITEM_STATES, OVERVIEW_GROUPS, STATS_DEFAULT_DAYS } from "../contract/vocab.ts";
 import { parseIdSpec } from "./id-spec.ts";
 import { parseRank } from "./indexes.ts";
-import { bandForScores, CHALLENGE_SCALE, formatScores, isChallengeRank, isItemKind, isItemState, parseScores, rankIndex, SCORES_GRAMMAR } from "./items.ts";
+import {
+  bandForScores,
+  CHALLENGE_SCALE,
+  formatScores,
+  isChallengeRank,
+  isItemKind,
+  isItemState,
+  isOverrideRank,
+  parseScores,
+  rankForScores,
+  SCORES_GRAMMAR,
+} from "./items.ts";
 import { isSlug } from "./names.ts";
 
 const ID_RE = /^\d+$/u;
@@ -225,10 +238,24 @@ const FROM_FLAG = "--from";
 const COMMIT_FLAG = "--commit";
 const STAGE_FLAG = "--stage";
 const CHALLENGE_FLAG = "--challenge";
+const SCORES_FLAG = "--scores";
+const OVERRIDE_FLAG = "--override";
 const JSON_FLAG = "--json";
 const CHECK_FLAG = "--check";
 const NO_DUP_FLAG = "--no-dup-check";
-const ITEM_FLAGS = ["--kind", "--priority", CHALLENGE_FLAG, "--area", "--plan", "--lane", "--blocked", ...contentFlagNames(ITEM_CONTENT_FLAGS), FROM_FLAG];
+const ITEM_FLAGS = [
+  "--kind",
+  "--priority",
+  CHALLENGE_FLAG,
+  SCORES_FLAG,
+  OVERRIDE_FLAG,
+  "--area",
+  "--plan",
+  "--lane",
+  "--blocked",
+  ...contentFlagNames(ITEM_CONTENT_FLAGS),
+  FROM_FLAG,
+];
 /** The mint's switches: none takes a value. */
 const MINT_SWITCHES = [COMMIT_FLAG, CHECK_FLAG, NO_DUP_FLAG, JSON_FLAG];
 
@@ -288,13 +315,16 @@ function parseItem(args: readonly string[]): DocCommand {
   if (!isItemKind(itemKind)) {
     throw new UsageError("--kind must be bug, work, decision or tooling");
   }
+  const rank = rankFlags(args, challengeValue(flagValue(args, CHALLENGE_FLAG)));
   return {
     kind: "item",
     input: {
       title,
       kind: itemKind,
       priority: flagValue(args, "--priority"),
-      challenge: challengeValue(flagValue(args, CHALLENGE_FLAG)),
+      challenge: rank.challenge ?? null,
+      scores: rank.scores ?? null,
+      override: rank.override ?? null,
       area: flagValue(args, "--area"),
       plan: flagValue(args, "--plan"),
       lane: flagValue(args, "--lane"),
@@ -381,7 +411,7 @@ function parsePath(args: readonly string[]): DocCommand {
   return { kind: "path", ids: namedIds(args, "path") };
 }
 
-type PatchKey = Exclude<keyof ItemPatch, "state" | "kind" | "title" | "challenge">;
+type PatchKey = Exclude<keyof ItemPatch, "state" | "kind" | "title" | "challenge" | "scores" | "override">;
 const PATCH_FLAGS: readonly (readonly [string, PatchKey])[] = [
   ["--lane", "lane"],
   ["--blocked", "blocked"],
@@ -391,7 +421,7 @@ const PATCH_FLAGS: readonly (readonly [string, PatchKey])[] = [
   ["--reviewed", "reviewed"],
   ["--evidence", "evidence"],
 ];
-const SET_FLAGS = [...PATCH_FLAGS.map(([flag]) => flag), CHALLENGE_FLAG, "--scores", "--kind", "--title"];
+const SET_FLAGS = [...PATCH_FLAGS.map(([flag]) => flag), CHALLENGE_FLAG, SCORES_FLAG, OVERRIDE_FLAG, "--kind", "--title"];
 /** The values that clear a field, so neither can name a plan, a lane or a reviewer. */
 const CLEAR_VALUES: readonly string[] = ["-", "none"];
 
@@ -409,29 +439,56 @@ function parsePatch(args: readonly string[]): ItemPatch {
   return challenge === null ? out : { ...out, challenge: CLEAR_VALUES.includes(challenge) ? null : challengeValue(challenge) };
 }
 
-/** `--scores r,u,ri,p,c` sets the five axes and derives the rank their band earns; a named `--challenge` may stand
- *  above that band (an override) but never below it. `--scores -` clears the axes and leaves the rank alone. */
-function applyScoresFlag(args: readonly string[], patch: ItemPatch): ItemPatch {
-  const raw = flagValue(args, "--scores");
-  if (raw === null) {
-    return patch;
+/** The override flag's value, refused off S|SS|SSS; null when absent or cleared. */
+function overrideFlag(args: readonly string[]): OverrideRank | null {
+  const raw = flagValue(args, OVERRIDE_FLAG);
+  if (raw === null || CLEAR_VALUES.includes(raw)) {
+    return null;
   }
-  if (CLEAR_VALUES.includes(raw)) {
-    return { ...patch, scores: null };
+  if (!isOverrideRank(raw)) {
+    throw new UsageError(`${OVERRIDE_FLAG} takes S, SS or SSS, not ${raw}`);
   }
-  const scores = parseScores(raw);
-  if (scores === null) {
-    throw new UsageError(`--scores takes ${SCORES_GRAMMAR}, not ${raw}`);
-  }
+  return raw;
+}
+
+/** The patch a parsed tuple and override make; a named rank must equal what they earn. */
+function scoresRank(
+  scores: ChallengeScores,
+  override: OverrideRank | null,
+  named: ChallengeRank | null | undefined,
+): Pick<ItemPatch, "challenge" | "scores" | "override"> {
   const band = bandForScores(scores);
-  const challenge = patch.challenge;
-  if (challenge === undefined || challenge === null) {
-    return { ...patch, scores: formatScores(scores), challenge: band };
+  const expected = override === null ? band : rankForScores(scores, override);
+  if (expected === null) {
+    throw new UsageError(`${OVERRIDE_FLAG} ${override ?? ""} does not raise the band ${band} these scores earn — an override only raises`);
   }
-  if (rankIndex(challenge) < rankIndex(band)) {
-    throw new UsageError(`--challenge ${challenge} is below the band ${band} these scores earn (${raw}); name ${band} or higher, or fix the scores`);
+  if (named !== undefined && named !== null && named !== expected) {
+    throw new UsageError(`${CHALLENGE_FLAG} ${named} is not ${expected}, the rank these scores${override === null ? "" : ` and override ${override}`} earn`);
   }
-  return { ...patch, scores: formatScores(scores) };
+  return { challenge: named ?? expected, scores: formatScores(scores), override };
+}
+
+/** `--scores r,u,ri,p,c` sets the five axes; the rank becomes the band they earn, or the `--override` that raises it.
+ *  A named `--challenge` must equal that result. `--scores -` clears the axes and the override with them. */
+function rankFlags(args: readonly string[], named: ChallengeRank | null | undefined): Pick<ItemPatch, "challenge" | "scores" | "override"> {
+  const rawScores = flagValue(args, SCORES_FLAG);
+  const rawOverride = flagValue(args, OVERRIDE_FLAG);
+  const override = overrideFlag(args);
+  if (rawScores === null) {
+    // Alone, an override is judged against the axes the item already carries: `setItems` checks the final shape.
+    if (rawOverride === null) {
+      return named === undefined ? {} : { challenge: named };
+    }
+    return named === undefined ? { override } : { challenge: named, override };
+  }
+  if (CLEAR_VALUES.includes(rawScores)) {
+    return { scores: null, override: null };
+  }
+  const scores = parseScores(rawScores);
+  if (scores === null) {
+    throw new UsageError(`${SCORES_FLAG} takes ${SCORES_GRAMMAR}, not ${rawScores}`);
+  }
+  return scoresRank(scores, override, named);
 }
 
 /** `--kind` and `--title`, which change what an item is rather than where it stands. */
@@ -461,11 +518,8 @@ function parseSet(args: readonly string[]): DocCommand {
     throw new UsageError(`set: ${last} is not a state — states: ${ITEM_STATES.join(" ")}\n${usageFor("set")}`);
   }
   const idList = ids(state === undefined ? tokens : tokens.slice(0, -1), "set");
-  const patch: ItemPatch = applyScoresFlag(args, {
-    ...(state === undefined ? {} : { state }),
-    ...parseIdentity(args, idList.length),
-    ...parsePatch(args),
-  });
+  const base: ItemPatch = { ...(state === undefined ? {} : { state }), ...parseIdentity(args, idList.length), ...parsePatch(args) };
+  const patch: ItemPatch = { ...base, ...rankFlags(args, base.challenge) };
   if (Object.keys(patch).length === 0) {
     throw new UsageError(`set names a state or at least one field\n${USAGE}`);
   }

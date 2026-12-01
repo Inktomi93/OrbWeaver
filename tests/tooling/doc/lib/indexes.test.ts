@@ -16,6 +16,7 @@ function item(overrides: Partial<WorkItem>): WorkItem {
     priority: null,
     challenge: null,
     scores: null,
+    override: null,
     area: null,
     lane: null,
     blocked: null,

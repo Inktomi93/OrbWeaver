@@ -12,7 +12,17 @@ export const ITEM_STATES = ["open", "doing", "blocked", "done"] as const;
 export const OVERVIEW_GROUPS = ["plan", "area", "priority", "challenge", "lane"] as const;
 
 /** The checks `pnpm doc drift` runs, in report order; `lib/drift.ts` holds one check per kind. */
-export const DRIFT_KINDS = ["stale-doing", "unlanded", "blocker-done", "woken", "finished-plans", "woken-plans", "template-text", "unranked"] as const;
+export const DRIFT_KINDS = [
+  "stale-doing",
+  "unlanded",
+  "blocker-done",
+  "woken",
+  "finished-plans",
+  "woken-plans",
+  "template-text",
+  "unranked",
+  "unscored",
+] as const;
 
 /** What `pnpm doc drift` prints: the lines, a count per kind, or the counts and then the lines. */
 export const DRIFT_MODES = ["full", "summary", "summary-full"] as const;
@@ -26,6 +36,8 @@ export const STATS_OLDEST_SHOWN = 3;
 export const CHALLENGE_RANKS = ["D", "C", "B", "A", "S", "SS", "SSS"] as const;
 /** The five axes a rank is scored from, in the order `--scores` spells them. */
 export const CHALLENGE_AXES = ["reach", "unknowns", "risk", "proof", "coupling"] as const;
+/** The ranks an override may raise an item to; the law's three override conditions. */
+export const OVERRIDE_RANKS = ["S", "SS", "SSS"] as const;
 /** The rubric `challenge` refusals and the help text point at. */
 export const CHALLENGE_RUBRIC = "docs/law/challenge-rating.md";
 

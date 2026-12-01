@@ -3,8 +3,19 @@
 // which is what lets the orchestrator batch `set 12 14 17 done` without walking a lifecycle. Also the
 // `item --from` batch file's schema and the messages a landing and a `--commit` board write commit with.
 import { z } from "zod";
-import type { Blocker, ChallengeRank, ChallengeScores, ItemKind, ItemPatch, ItemSectionFlag, ItemState, NewItemInput, WorkItem } from "../contract/types.ts";
-import { CHALLENGE_RANKS, CHALLENGE_RUBRIC, DATE_RE, DOC_TOOL_TREES, ITEM_KINDS, ITEM_STATES } from "../contract/vocab.ts";
+import type {
+  Blocker,
+  ChallengeRank,
+  ChallengeScores,
+  ItemKind,
+  ItemPatch,
+  ItemSectionFlag,
+  ItemState,
+  NewItemInput,
+  OverrideRank,
+  WorkItem,
+} from "../contract/types.ts";
+import { CHALLENGE_RANKS, CHALLENGE_RUBRIC, DATE_RE, DOC_TOOL_TREES, ITEM_KINDS, ITEM_STATES, OVERRIDE_RANKS } from "../contract/vocab.ts";
 import { splitDocument, titleOf, withFields, withTitle } from "./frontmatter-write.ts";
 import { basenameOf, padId, parseNumberedName } from "./names.ts";
 
@@ -47,6 +58,10 @@ export function parseScores(value: string): ChallengeScores | null {
 
 export const formatScores = (scores: ChallengeScores): string => scores.join(",");
 
+export function isOverrideRank(value: string | undefined): value is OverrideRank {
+  return OVERRIDE_RANKS.some((rank) => rank === value);
+}
+
 /** The highest total each rank covers, from `docs/law/challenge-rating.md`. */
 const BAND_D = 2;
 const BAND_C = 5;
@@ -62,7 +77,7 @@ const BANDS: readonly (readonly [number, ChallengeRank])[] = [
 ];
 
 /** The rank a score total earns before any override. */
-export function bandForTotal(total: number): ChallengeRank {
+function bandForTotal(total: number): ChallengeRank {
   for (const [max, rank] of BANDS) {
     if (total <= max) {
       return rank;
@@ -73,8 +88,17 @@ export function bandForTotal(total: number): ChallengeRank {
 
 export const bandForScores = (scores: ChallengeScores): ChallengeRank => bandForTotal(scores.reduce((sum, score) => sum + score, 0));
 
+/** The rank a tuple earns with an optional override, or null when the override does not sit above the band. */
+export function rankForScores(scores: ChallengeScores, override: OverrideRank | null): ChallengeRank | null {
+  const band = bandForScores(scores);
+  if (override === null) {
+    return band;
+  }
+  return rankIndex(override) > rankIndex(band) ? override : null;
+}
+
 /** A rank's place on the scale, or -1 for a value off it. */
-export function rankIndex(rank: string): number {
+function rankIndex(rank: string): number {
   return CHALLENGE_RANKS.indexOf(rank as ChallengeRank);
 }
 
@@ -130,6 +154,7 @@ export function parseItem(path: string, source: string): WorkItem | null {
     priority: field("priority"),
     challenge: field("challenge"),
     scores: field("scores"),
+    override: field("override"),
     area: field("area"),
     lane: field("lane"),
     blocked: field("blocked"),
@@ -139,21 +164,48 @@ export function parseItem(path: string, source: string): WorkItem | null {
   };
 }
 
-function fieldGrammarProblems(item: WorkItem): readonly string[] {
+/** The rank, its axes and its recorded override: the rank must be exactly what the scores and override earn. */
+function rankProblems(item: WorkItem): readonly string[] {
   const problems: string[] = [];
+  if (item.override !== null && !isOverrideRank(item.override)) {
+    problems.push(`override must be one of ${OVERRIDE_RANKS.join("|")}, found ${item.override}`);
+  }
+  if (item.scores === null) {
+    if (item.override !== null && isOverrideRank(item.override)) {
+      problems.push("an override needs the scores it raises: pnpm doc set <id> --scores <reach,unknowns,risk,proof,coupling> --override <S|SS|SSS>");
+    }
+    return problems;
+  }
+  const scores = parseScores(item.scores);
+  if (scores === null) {
+    problems.push(`scores must be ${SCORES_GRAMMAR}, found ${item.scores}`);
+    return problems;
+  }
+  if (item.override === null) {
+    if (item.challenge !== null && rankIndex(item.challenge) >= 0 && item.challenge !== bandForScores(scores)) {
+      problems.push(`challenge ${item.challenge} is not ${bandForScores(scores)}, the band its scores earn — name an override to raise it`);
+    }
+    return problems;
+  }
+  if (!isOverrideRank(item.override)) {
+    return problems;
+  }
+  const expected = rankForScores(scores, item.override);
+  if (expected === null) {
+    problems.push(`override ${item.override} does not raise the band ${bandForScores(scores)} its scores earn — an override only raises`);
+  } else if (item.challenge !== null && item.challenge !== expected) {
+    problems.push(`challenge ${item.challenge} is not ${expected}, the rank these scores and that override earn`);
+  }
+  return problems;
+}
+
+function fieldGrammarProblems(item: WorkItem): readonly string[] {
+  const problems = [...rankProblems(item)];
   if (item.priority !== null && !PRIORITY_RE.test(item.priority)) {
     problems.push(`priority must be P0..P3, found ${item.priority}`);
   }
   if (item.challenge !== null && !isChallengeRank(item.challenge)) {
     problems.push(`challenge must be one of ${CHALLENGE_SCALE}, found ${item.challenge}`);
-  }
-  if (item.scores !== null) {
-    const scores = parseScores(item.scores);
-    if (scores === null) {
-      problems.push(`scores must be ${SCORES_GRAMMAR}, found ${item.scores}`);
-    } else if (item.challenge !== null && rankIndex(item.challenge) >= 0 && rankIndex(item.challenge) < rankIndex(bandForScores(scores))) {
-      problems.push(`challenge ${item.challenge} is below the band ${bandForScores(scores)} its scores earn — raise the rank, or fix the scores`);
-    }
   }
   if (item.area !== null && !AREA_RE.test(item.area)) {
     problems.push(`area must be one lowercase token, found ${item.area}`);
@@ -199,10 +251,14 @@ function stateProblem(item: WorkItem, known: ReadonlySet<number>): string | null
  *  grammar, or an `on <id>` blocker naming no item. `known` is every item id on the tree. A live item with
  *  no challenge rank is a problem only when `refuseUnranked` is on (`UNRANKED_ITEMS_FAIL_CHECK`); until then
  *  `drift` reports it. */
-export function itemShapeProblems(item: WorkItem, known: ReadonlySet<number>, refuseUnranked: boolean): readonly string[] {
+export function itemShapeProblems(item: WorkItem, known: ReadonlySet<number>, refuseUnranked: boolean, refuseUnscored = false): readonly string[] {
   const state = stateProblem(item, known);
   const unranked = refuseUnranked && isUnranked(item) ? [`has no challenge rank — ${challengeRankCommand(item.id)}`] : [];
-  return [...fieldGrammarProblems(item), ...(state === null ? [] : [state]), ...unranked].map((what) => `${item.path}: ${what}`);
+  const unscored =
+    refuseUnscored && item.state !== "done" && item.challenge !== null && item.scores === null
+      ? [`has a rank but no axes — pnpm doc set ${String(item.id)} --scores <reach,unknowns,risk,proof,coupling>`]
+      : [];
+  return [...fieldGrammarProblems(item), ...(state === null ? [] : [state]), ...unranked, ...unscored].map((what) => `${item.path}: ${what}`);
 }
 
 /** The item file with a transition applied as a whole-block rewrite. A state change clears the companions
@@ -225,7 +281,7 @@ export function applyPatch(source: string, item: WorkItem, patch: ItemPatch, tod
       next["evidence"] = null;
     }
   }
-  for (const key of ["priority", "challenge", "scores", "area", "lane", "blocked", "plan", "evidence", "reviewed"] as const) {
+  for (const key of ["priority", "challenge", "scores", "override", "area", "lane", "blocked", "plan", "evidence", "reviewed"] as const) {
     const value = patch[key];
     if (value !== undefined) {
       next[key] = value;
@@ -242,6 +298,10 @@ export function nextItemId(items: readonly WorkItem[], floor = 0): number {
 
 const optionalField = z.string().nullable().optional();
 const requiredText = z.string();
+/** One score's ceiling and how many axes a tuple carries: the rubric's 0..3 over five axes. */
+const SCORE_MAX = 3;
+const SCORE_COUNT = 5;
+const SCORES_ENTRY = z.array(z.number().int().min(0).max(SCORE_MAX)).length(SCORE_COUNT);
 
 /** One entry of an `item --from` file: the `item` flags, spelled without their dashes. Strict, so a
  *  misspelled key is a refusal instead of a silently dropped section. The authored sections are required
@@ -252,6 +312,8 @@ const BATCH_ENTRY = z.strictObject({
   kind: z.enum(ITEM_KINDS),
   priority: optionalField,
   challenge: z.enum(CHALLENGE_RANKS).nullable().optional(),
+  scores: SCORES_ENTRY.nullable().optional(),
+  override: z.enum(OVERRIDE_RANKS).nullable().optional(),
   area: optionalField,
   plan: optionalField,
   lane: optionalField,
@@ -261,6 +323,31 @@ const BATCH_ENTRY = z.strictObject({
   done: requiredText,
 } satisfies Record<ItemSectionFlag, typeof requiredText> & Record<string, z.ZodType>);
 const BATCH = z.array(BATCH_ENTRY).min(1);
+type BatchEntry = z.infer<typeof BATCH_ENTRY>;
+
+/** A validated entry's score array as the tuple the rules take, or null when it carries none. */
+function tupleOf(values: readonly number[] | null | undefined): ChallengeScores | null {
+  return values === undefined || values === null ? null : [values[0] ?? 0, values[1] ?? 0, values[2] ?? 0, values[3] ?? 0, values[4] ?? 0];
+}
+
+/** One validated batch entry as a mint input; `scores` with an `override` derive the rank when it is absent. */
+function batchInput(entry: BatchEntry): NewItemInput {
+  const scores = tupleOf(entry.scores);
+  const override = entry.override ?? null;
+  return {
+    title: entry.title,
+    kind: entry.kind,
+    priority: entry.priority ?? null,
+    challenge: entry.challenge ?? (scores === null ? null : rankForScores(scores, override)),
+    scores: scores === null ? null : formatScores(scores),
+    override,
+    area: entry.area ?? null,
+    plan: entry.plan ?? null,
+    lane: entry.lane ?? null,
+    blocked: entry.blocked ?? null,
+    content: { what: entry.what, why: entry.why, done: entry.done },
+  };
+}
 
 /** The items an `item --from` file names, or the one line saying why the file is not a batch. */
 export function parseItemBatch(json: unknown): { readonly items: readonly NewItemInput[] } | { readonly error: string } {
@@ -268,19 +355,7 @@ export function parseItemBatch(json: unknown): { readonly items: readonly NewIte
   if (!parsed.success) {
     return { error: z.prettifyError(parsed.error) };
   }
-  return {
-    items: parsed.data.map((entry) => ({
-      title: entry.title,
-      kind: entry.kind,
-      priority: entry.priority ?? null,
-      challenge: entry.challenge ?? null,
-      area: entry.area ?? null,
-      plan: entry.plan ?? null,
-      lane: entry.lane ?? null,
-      blocked: entry.blocked ?? null,
-      content: { what: entry.what, why: entry.why, done: entry.done },
-    })),
-  };
+  return { items: parsed.data.map(batchInput) };
 }
 
 /** The `pnpm doc edit` command that writes the named sections of one item. */

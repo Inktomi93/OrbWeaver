@@ -10,15 +10,48 @@ export const WRITTEN_CONTENT = {
 
 /** A mint refuses an item with no rank, so a test that does not care which rank it gets takes this one. */
 const DEFAULT_RANK = "C" satisfies ChallengeRank;
-
-/** `input` as a mint takes it: the written default fills each section and the rank the test does not set. */
-export function written(
-  input: Omit<NewItemInput, "content" | "challenge"> & { readonly challenge?: NewItemInput["challenge"]; readonly content?: Partial<ItemContent> },
-): NewItemInput {
-  return { challenge: DEFAULT_RANK, ...input, content: { ...WRITTEN_CONTENT, ...input.content } };
+/** One tuple per band, so a minted fixture carries axes that justify its rank and `drift` stays quiet. */
+function scoresFor(rank: ChallengeRank): string {
+  switch (rank) {
+    case "D":
+      return "0,0,0,0,0";
+    case "C":
+      return "1,0,1,1,0";
+    case "B":
+      return "2,1,1,1,1";
+    case "A":
+      return "2,2,2,2,1";
+    case "S":
+      return "3,3,2,2,2";
+    case "SS":
+    case "SSS":
+      return "1,0,1,1,0";
+  }
 }
 
-const BARE_ITEM = { kind: "work", status: "open", updated: "2026-09-23", challenge: DEFAULT_RANK } as const;
+/** `input` as a mint takes it: the written default fills each section, and a rank it did not set arrives with axes
+ *  that earn it (SS and SSS arrive as overrides above a C band). */
+export function written(
+  input: Omit<NewItemInput, "content" | "challenge" | "scores" | "override"> & {
+    readonly challenge?: NewItemInput["challenge"];
+    readonly scores?: NewItemInput["scores"];
+    readonly override?: NewItemInput["override"];
+    readonly content?: Partial<ItemContent>;
+  },
+): NewItemInput {
+  const challenge = input.challenge === undefined ? DEFAULT_RANK : input.challenge;
+  let scores = input.scores;
+  if (scores === undefined) {
+    scores = challenge === null ? null : scoresFor(challenge);
+  }
+  let override = input.override;
+  if (override === undefined) {
+    override = challenge === "SS" || challenge === "SSS" ? challenge : null;
+  }
+  return { ...input, challenge, scores, override, content: { ...WRITTEN_CONTENT, ...input.content } };
+}
+
+const BARE_ITEM = { kind: "work", status: "open", updated: "2026-09-23", challenge: DEFAULT_RANK, scores: scoresFor(DEFAULT_RANK) } as const;
 
 /** An item file as the template leaves it: every section at its prompt, ranked so only the prompts refuse it. */
 export function bareItemSource(title: string): string {

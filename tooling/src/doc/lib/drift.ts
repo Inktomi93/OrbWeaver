@@ -89,6 +89,13 @@ function templateText(facts: DriftFacts): readonly string[] {
 
 /** A live item with no challenge rank cannot go to a lane. The docs check refuses one only once
  *  `UNRANKED_ITEMS_FAIL_CHECK` (`lib/rules.ts`) is on, so until then this line is the report. */
+/** A live item with a rank but no axes: the rank was guessed, or set before the sweep scored the board. */
+function unscored(facts: DriftFacts): readonly string[] {
+  return facts.items
+    .filter((item) => item.state !== "done" && item.challenge !== null && item.scores === null)
+    .map((item) => `${String(item.id)} has a rank but no axes — pnpm doc set ${String(item.id)} --scores <reach,unknowns,risk,proof,coupling>`);
+}
+
 function unranked(facts: DriftFacts): readonly string[] {
   return facts.items.filter(isUnranked).map((item) => `${String(item.id)} has no challenge rank — ${challengeRankCommand(item.id)}`);
 }
@@ -104,6 +111,7 @@ export function driftByKind(facts: DriftFacts): readonly { readonly kind: DriftK
     "woken-plans": wokenPlans,
     "template-text": templateText,
     unranked,
+    unscored,
   };
   return DRIFT_KINDS.map((kind) => ({ kind, lines: checks[kind](facts) }));
 }

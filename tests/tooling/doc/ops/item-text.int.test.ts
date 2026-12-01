@@ -20,7 +20,16 @@ function read(root: string, path: string): string {
 test("a mint refuses a blank section and a section left at its prompt, names each flag, and writes nothing", async ({ plantedTree }) => {
   const root = await plantedTree({});
   const outcome = newItems(
-    [{ title: "A", ...OPEN, challenge: "C", content: { what: templatePrompt("What"), why: "   ", done: `  ${templatePrompt("Done when")}\n` } }],
+    [
+      {
+        title: "A",
+        ...OPEN,
+        challenge: "C",
+        scores: null,
+        override: null,
+        content: { what: templatePrompt("What"), why: "   ", done: `  ${templatePrompt("Done when")}\n` },
+      },
+    ],
     root,
     TODAY,
   );

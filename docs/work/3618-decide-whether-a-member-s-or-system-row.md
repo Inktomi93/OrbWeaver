@@ -5,6 +5,7 @@ updated: 2026-12-01
 priority: P2
 challenge: SS
 scores: 2,2,2,1,1
+override: SS
 area: security
 blocked: owner
 plan: chat-html-and-presets

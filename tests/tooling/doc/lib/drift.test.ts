@@ -25,7 +25,8 @@ function item(overrides: Partial<WorkItem>): WorkItem {
     updated: "2026-09-23",
     priority: null,
     challenge: "C",
-    scores: null,
+    scores: "1,0,1,1,0",
+    override: null,
     area: null,
     lane: null,
     blocked: null,
@@ -176,6 +177,7 @@ test("the summary names every drift kind with its count of lines, a clean kind a
     "woken-plans 0",
     "template-text 1",
     "unranked 1",
+    "unscored 0",
     "drift — 4 line(s)",
   ]);
   expect(driftByKind(mixed).flatMap(({ lines }) => lines)).toEqual(driftLines(mixed));

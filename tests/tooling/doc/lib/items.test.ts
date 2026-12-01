@@ -18,6 +18,7 @@ test("an item file parses to its fields, with absent fields as null", () => {
     priority: "P1",
     challenge: null,
     scores: null,
+    override: null,
     area: null,
     lane: "cb-x",
     blocked: null,

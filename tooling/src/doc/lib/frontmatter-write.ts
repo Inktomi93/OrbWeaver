@@ -16,6 +16,7 @@ const KEY_ORDER: readonly string[] = [
   "priority",
   "challenge",
   "scores",
+  "override",
   "area",
   "lane",
   "blocked",

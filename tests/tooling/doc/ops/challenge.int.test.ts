@@ -239,22 +239,24 @@ test("--scores writes the five axes and derives the band; a named rank may sit a
   newItems([written({ ...base, title: "A", challenge: "C" })], root, TODAY);
 
   const derived = setCommand(["set", "1", "--scores", "3,2,0,1,3"]);
-  expect(derived.patch).toEqual({ challenge: "A", scores: "3,2,0,1,3" });
+  expect(derived.patch).toEqual({ challenge: "A", scores: "3,2,0,1,3", override: null });
   expect(setItems(derived.ids, derived.patch, root, TODAY).refusals).toEqual([]);
   expect(read(root, ITEM)).toContain("\nchallenge: A\n");
   expect(read(root, ITEM)).toContain("\nscores: 3,2,0,1,3\n");
 
   // An override rank above the band stands: the axes earn B, the ruling earns SSS.
-  const override = setCommand(["set", "1", "--scores", "2,1,1,2,1", "--challenge", "SSS"]);
-  expect(override.patch).toEqual({ challenge: "SSS", scores: "2,1,1,2,1" });
+  const override = setCommand(["set", "1", "--scores", "2,1,1,2,1", "--challenge", "SSS", "--override", "SSS"]);
+  expect(override.patch).toEqual({ challenge: "SSS", scores: "2,1,1,2,1", override: "SSS" });
   expect(setItems(override.ids, override.patch, root, TODAY).refusals).toEqual([]);
   expect(read(root, ITEM)).toContain("\nchallenge: SSS\n");
 
-  // A rank below the band is refused at the flag and by the check.
-  expect(() => parseDocCommand(["set", "1", "--scores", "3,3,3,3,3", "--challenge", "D"])).toThrow(/below the band S/u);
-  writeFileSync(join(root, ITEM), read(root, ITEM).replace("challenge: SSS\n", "challenge: D\n"));
-  expect(docLayerProblems(root).some((problem) => problem.includes("below the band B"))).toBe(true);
-  expect(setItems([1], { challenge: "SSS" }, root, TODAY).refusals).toEqual([]);
+  // The check refuses a rank that is neither the band nor the recorded override.
+  expect(() => parseDocCommand(["set", "1", "--scores", "3,3,3,3,3", "--challenge", "D"])).toThrow(/is not S/u);
+  const restated = setCommand(["set", "1", "--scores", "3,3,3,3,3"]);
+  expect(setItems(restated.ids, restated.patch, root, TODAY).refusals).toEqual([]);
+  writeFileSync(join(root, ITEM), read(root, ITEM).replace("challenge: S\n", "challenge: D\n"));
+  expect(docLayerProblems(root).some((problem) => problem.includes("is not S, the band"))).toBe(true);
+  expect(setItems([1], { challenge: "S" }, root, TODAY).refusals).toEqual([]);
 
   // Malformed scores are refused at the flag, naming the grammar.
   for (const bad of ["3,2,0,1", "4,2,0,1,3", "3,2,0,1,3,0", "3, 2, 0, 1, 3"]) {
@@ -264,10 +266,10 @@ test("--scores writes the five axes and derives the band; a named rank may sit a
 
   // Clearing the axes leaves the rank alone.
   const cleared = setCommand(["set", "1", "--scores", "-"]);
-  expect(cleared.patch).toEqual({ scores: null });
+  expect(cleared.patch).toEqual({ scores: null, override: null });
   expect(setItems(cleared.ids, cleared.patch, root, TODAY).refusals).toEqual([]);
   expect(read(root, ITEM)).not.toContain("scores:");
-  expect(read(root, ITEM)).toContain("\nchallenge: SSS\n");
+  expect(read(root, ITEM)).toContain("\nchallenge: S\n");
   expect(docLayerProblems(root)).toEqual([]);
 });
 

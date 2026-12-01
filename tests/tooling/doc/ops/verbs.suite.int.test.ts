@@ -78,7 +78,7 @@ test("item mints under docs/work with the next id, joins its plan's tasks.md, an
   const second = newItems([written({ title: "Then this", kind: "work", priority: null, area: null, plan: null, lane: "cb-x" })], root, TODAY);
   expect(second.written).toContain("docs/work/0002-then-this.md");
   expect(read(root, "docs/work/0002-then-this.md")).toContain(
-    "---\nkind: work\nstatus: doing\nupdated: 2026-09-23\nchallenge: C\nlane: cb-x\n---\n\n# Then this\n\n## What\n",
+    "---\nkind: work\nstatus: doing\nupdated: 2026-09-23\nchallenge: C\nscores: 1,0,1,1,0\nlane: cb-x\n---\n\n# Then this\n\n## What\n",
   );
   expect(read(root, "docs/plans/p/tasks.md")).toContain("- [ ] [0001](../../work/0001-fix-it.md) P1 Fix it `p`\n");
   expect(read(root, "docs/work/README.md")).toContain("## Doing\n\n- [0002](0002-then-this.md) triage Then this (cb-x)\n");
@@ -97,7 +97,7 @@ test("set transitions N items in one write, judges the final shape, and refuses 
   expect(read(root, "docs/work/0001-a.md")).toContain("status: open\n");
   const both = setItems([1, 2], { state: "blocked", blocked: "on 2" }, root, "2026-09-24");
   expect(both.written).toEqual(["docs/work/0001-a.md", "docs/work/0002-b.md", "docs/work/README.md"]);
-  expect(read(root, "docs/work/0002-b.md")).toContain("status: blocked\nupdated: 2026-09-24\nchallenge: C\nblocked: on 2\n");
+  expect(read(root, "docs/work/0002-b.md")).toContain("status: blocked\nupdated: 2026-09-24\nchallenge: C\nscores: 1,0,1,1,0\nblocked: on 2\n");
   expect(setItems([9], { state: "open" }, root, TODAY).refusals[0]).toContain("9: no such item");
 });
 
@@ -211,7 +211,7 @@ test("a single item is judged by the docs check before it is written: a banned w
   const root = await plantedTree({});
   const outcome = newItems([written({ title: "Tighten the belt", kind: "work", ...OPEN })], root, TODAY);
   expect(outcome.written).toEqual([]);
-  expect(outcome.refusals).toEqual(['docs/work/0001-tighten-the-belt.md:8: banned word "belt" ("belt")']);
+  expect(outcome.refusals).toEqual(['docs/work/0001-tighten-the-belt.md:9: banned word "belt" ("belt")']);
   expect(existsSync(join(root, "docs/work/0001-tighten-the-belt.md"))).toBe(false);
 });
 
@@ -224,7 +224,7 @@ test("item refuses an item naming two states, a blocker on no item, and a dead p
     "docs/work/0001-waits.md: blocked on 99, which is not an item under docs/work/",
   ]);
   expect(newItems([written({ title: "Cites", kind: "work", ...OPEN, content: { what: "Edit `tooling/src/gone.ts`." } })], root, TODAY).refusals).toEqual([
-    "docs/work/0001-cites.md:12: path does not exist: tooling/src/gone.ts",
+    "docs/work/0001-cites.md:13: path does not exist: tooling/src/gone.ts",
   ]);
   expect(existsSync(join(root, "docs/work"))).toBe(false);
 });
@@ -269,7 +269,9 @@ test("set changes an item's kind and clears its plan, which drops the plan's tas
   newItems([written({ title: "Parked", kind: "decision", ...OPEN, plan: "p" })], root, TODAY);
   const outcome = setItems([1], { kind: "work", plan: null }, root, "2026-09-24");
   expect(outcome.refusals).toEqual([]);
-  expect(read(root, "docs/work/0001-parked.md")).toContain("---\nkind: work\nstatus: open\nupdated: 2026-09-24\nchallenge: C\n---\n\n# Parked\n");
+  expect(read(root, "docs/work/0001-parked.md")).toContain(
+    "---\nkind: work\nstatus: open\nupdated: 2026-09-24\nchallenge: C\nscores: 1,0,1,1,0\n---\n\n# Parked\n",
+  );
   expect(existsSync(join(root, "docs/plans/p/tasks.md"))).toBe(false);
 });
 
@@ -306,7 +308,7 @@ test("set refuses an edit that introduces a finding, but not one that keeps a fi
   writeFileSync(join(root, path), read(root, path).replace(WRITTEN_CONTENT.what, "This used to work."));
   const renamed = setItems([1], { title: "Tighten the belt" }, root, TODAY);
   expect(renamed.written).toEqual([]);
-  expect(renamed.refusals).toEqual(['docs/work/0001-tighten-the-belt.md:8: banned word "belt" ("belt")']);
+  expect(renamed.refusals).toEqual(['docs/work/0001-tighten-the-belt.md:9: banned word "belt" ("belt")']);
   expect(existsSync(join(root, path))).toBe(true);
   expect(setItems([1], { title: "   " }, root, TODAY).refusals).toEqual(['"   ": a title needs at least one word']);
   const moved = setItems([1], { state: "doing", lane: "cb-x" }, root, TODAY);

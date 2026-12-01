@@ -5,6 +5,7 @@ updated: 2026-12-01
 priority: P2
 challenge: SSS
 scores: 1,2,1,2,1
+override: SSS
 area: chat
 blocked: owner
 ---

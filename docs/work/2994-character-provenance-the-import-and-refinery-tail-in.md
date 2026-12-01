@@ -5,6 +5,7 @@ updated: 2026-12-01
 priority: P3
 challenge: SSS
 scores: 1,2,1,0,1
+override: SSS
 area: client
 plan: cross-surface-consistency
 ---

@@ -5,6 +5,7 @@ updated: 2026-12-01
 priority: P3
 challenge: SSS
 scores: 2,3,2,1,2
+override: SSS
 area: world-info
 plan: authorization-and-visibility
 ---

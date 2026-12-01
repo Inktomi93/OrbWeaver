@@ -16,6 +16,7 @@ function item(id: number, title: string): WorkItem {
     priority: null,
     challenge: "C",
     scores: null,
+    override: null,
     area: null,
     lane: null,
     blocked: null,

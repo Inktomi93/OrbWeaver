@@ -1,6 +1,6 @@
 // doc's shapes: the governed-tree snapshot the pure rules judge, the work item,
 // and the closed command union the cli dispatches on. A new verb is a new arm here plus its handler.
-import type { CHALLENGE_AXES, CHALLENGE_RANKS, DRIFT_KINDS, DRIFT_MODES, ITEM_KINDS, ITEM_STATES, OVERVIEW_GROUPS } from "./vocab.ts";
+import type { CHALLENGE_AXES, CHALLENGE_RANKS, DRIFT_KINDS, DRIFT_MODES, ITEM_KINDS, ITEM_STATES, OVERRIDE_RANKS, OVERVIEW_GROUPS } from "./vocab.ts";
 
 export type ItemKind = (typeof ITEM_KINDS)[number];
 export type ItemState = (typeof ITEM_STATES)[number];
@@ -8,6 +8,7 @@ export type ChallengeRank = (typeof CHALLENGE_RANKS)[number];
 /** One score per axis, in {@link CHALLENGE_AXES} order: five integers from 0 to 3. */
 export type ChallengeScores = readonly [number, number, number, number, number];
 export type ChallengeAxis = (typeof CHALLENGE_AXES)[number];
+export type OverrideRank = (typeof OVERRIDE_RANKS)[number];
 export type OverviewGroup = (typeof OVERVIEW_GROUPS)[number];
 export type DriftKind = (typeof DRIFT_KINDS)[number];
 
@@ -118,6 +119,10 @@ export interface NewItemInput {
   readonly lane: string | null;
   readonly blocked?: string | null;
   readonly challenge: ChallengeRank | null;
+  /** The five axis scores as written; a mint with scores derives the rank they earn. */
+  readonly scores: string | null;
+  /** The rank an override raises the band to; refused unless it sits above the band. */
+  readonly override: ChallengeRank | null;
   readonly content: ItemContent;
 }
 
@@ -161,6 +166,8 @@ export interface WorkItem {
   readonly challenge: string | null;
   /** The five axis scores as written (`3,2,0,1,3`), or null. The rank must earn at least their band. */
   readonly scores: string | null;
+  /** The override rank that raised the band, or null: when set, `challenge` must equal it and sit above the band. */
+  readonly override: string | null;
   readonly area: string | null;
   /** The EXACT branch name the lane works on; `drift` matches it against the live worktrees. */
   readonly lane: string | null;
@@ -180,6 +187,8 @@ export interface ItemPatch {
   readonly challenge?: ChallengeRank | null;
   /** The five axis scores, canonically spelled; `null` clears them and leaves the rank alone. */
   readonly scores?: string | null;
+  /** The override that raises the band; cleared alone it leaves a rank above the band, which the check refuses. */
+  readonly override?: ChallengeRank | null;
   readonly area?: string | null;
   readonly lane?: string | null;
   readonly blocked?: string | null;

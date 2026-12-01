@@ -5,6 +5,7 @@ updated: 2026-12-01
 priority: P3
 challenge: SS
 scores: 2,3,3,2,2
+override: SS
 area: chat
 plan: chat-html-and-presets
 ---
