@@ -4,6 +4,7 @@
 import type { UserId } from "@orb/kit/ids";
 import type { CorpusPlayback } from "../iso/corpus.ts";
 import { createCorpusReadResponder } from "../iso/corpus-read-responder.ts";
+import { serveCorpusProcedures } from "./ct-corpus-procedures.ts";
 import type { TrpcProcedurePath, TrpcRoutes } from "./route-trpc.ts";
 
 /** Every procedure the shell reads or writes when it mounts on Home, found by mounting it against the corpus server. */
@@ -53,4 +54,12 @@ export function createShellAmbientReads(corpus: CorpusPlayback, viewerUserId: Us
     "plugin.listCommands": createCorpusReadResponder("plugin.listCommands", viewerUserId, [commands]),
     "automation.listRulePresets": createCorpusReadResponder("automation.listRulePresets", viewerUserId, [ruleCatalog]),
   };
+}
+
+/**
+ * The ambient reads plus the one read a mounted shell sends that no corpus capture holds: the settings viewer's `buddy.status`,
+ * answered by `caller`, a corpus root's own caller, so the shell sees the account's real familiar state.
+ */
+export function createShellMountReads(corpus: CorpusPlayback, viewerUserId: UserId, caller: object): TrpcRoutes<ShellAmbientPath | "buddy.status"> {
+  return { ...createShellAmbientReads(corpus, viewerUserId), ...serveCorpusProcedures(caller, ["buddy.status"]) };
 }

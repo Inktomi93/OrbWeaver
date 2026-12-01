@@ -19,7 +19,7 @@ import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
 import { IMAGE_EDIT_INSTRUCTION_NAME, IMAGE_EDIT_NAME, IMAGINE_PROMPT_NAME } from "#client/features/imagery/lib/imagine-names.ts";
 import { PRESET_RENAME_NAME } from "#client/features/preset/lib/preset-names.ts";
-import { routeSurfaceReads } from "./_surface-harness.ts";
+import { hatchFamiliarFor, routeSurfaceReads } from "./_surface-harness.ts";
 import { groupScenario, modalScenario, sectionScenario } from "./_surface-scenarios.ts";
 import type {
   ConfigGroupStory,
@@ -36,6 +36,8 @@ const STORIES = "tests/client/features/app-shell/_surface-stories";
 const MISSING_BOUNDARY = "[query-boundary]";
 
 let root: Awaited<ReturnType<typeof createCorpusHarness>>;
+// The shared root, read at call time, so a loop body never captures the binding the hooks assign.
+const familiarFor = (group: Parameters<typeof hatchFamiliarFor>[1]): ReturnType<typeof hatchFamiliarFor> => hatchFamiliarFor(root, group);
 test.beforeAll(async () => {
   root = await createCorpusHarness();
 });
@@ -167,6 +169,7 @@ test.describe("scaled new-chat footer", () => {
 
 for (const group of CONFIG_GROUP_IDS) {
   test(`settings group ${group} reads clean`, async ({ mount, page }) => {
+    await using _familiar = await familiarFor(group);
     const boundary = watchMissingBoundary(page);
     await mount<typeof ConfigGroupStory>(`${STORIES}/ConfigGroupStory`, { group });
     const report = await auditSurface({ ...groupScenario(page, group), checks: ["density"] });

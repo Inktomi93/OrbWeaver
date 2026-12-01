@@ -17,7 +17,13 @@ for (const [name, label] of [
     // The active cell is marked after its first layout and its fill and ink ease in; a pixel read mid-ease is a blend.
     await page.evaluate(async () => {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      await Promise.all(document.getAnimations().map((animation) => animation.finished));
+      // A scroll-driven animation (the tab list's edge fade) has no end, so only the document's own timeline is awaited.
+      await Promise.all(
+        document
+          .getAnimations()
+          .filter((animation) => animation.timeline === document.timeline)
+          .map((animation) => animation.finished),
+      );
     });
     // The perimeter ring `pixelContrast` reads includes the selection rail and the cell's bottom bar, which are not the
     // tint; the ink sits on the box's own fill, read from its upper strip, clear of the glyphs and both edges.

@@ -8,7 +8,7 @@ import { auditSurface, readSurfaceDesignAudit } from "@orb/testkit/browser/spec"
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
-import { routeSurfaceReads } from "./_surface-harness.ts";
+import { hatchFamiliarFor, routeSurfaceReads } from "./_surface-harness.ts";
 import { groupScenario, sectionScenario } from "./_surface-scenarios.ts";
 import type { ConfigGroupStory, SectionShellStory } from "./_surface-stories.tsx";
 
@@ -16,6 +16,8 @@ const STORIES = "tests/client/features/app-shell/_surface-stories";
 const RULE = "line-length";
 
 let root: Awaited<ReturnType<typeof createCorpusHarness>>;
+// The shared root, read at call time, so a loop body never captures the binding the hooks assign.
+const familiarFor = (group: Parameters<typeof hatchFamiliarFor>[1]): ReturnType<typeof hatchFamiliarFor> => hatchFamiliarFor(root, group);
 test.beforeAll(async () => {
   root = await createCorpusHarness();
 });
@@ -62,6 +64,7 @@ for (const section of SECTION_IDS) {
 
 for (const group of CONFIG_GROUP_IDS) {
   test(`settings group ${group} sets no prose line past its measure`, async ({ mount, page }) => {
+    await using _familiar = await familiarFor(group);
     await mount<typeof ConfigGroupStory>(`${STORIES}/ConfigGroupStory`, { group });
     const census = await lineLengthCensus(page, groupScenario(page, group));
     expect(census.judged).toBeGreaterThan(0);

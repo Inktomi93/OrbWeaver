@@ -8,6 +8,7 @@ export const SETTINGS_VIEWER_PROCEDURES = ["sessions.me", "buddy.status"] as con
 /** Every procedure a section, its context pane, the palette or the You sheet sends past Home's captures. */
 export const SECTION_PROCEDURES = [
   ...SETTINGS_VIEWER_PROCEDURES,
+  "buddy.hatchModels",
   "notifications.markAllRead",
   "chat.listChats",
   "chat.countChats",

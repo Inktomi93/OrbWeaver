@@ -52,8 +52,8 @@ interface BuildScript {
   readonly replies: readonly CorpusProviderCompletion[];
 }
 
-// The cap build spends one reply: the limit sits one token past what its session already spent, so its first step
-// reaches it and the next step is refused before any model call.
+// The cap build spends no reply: the limit sits one token past what its session already spent, so the loop stops before
+// its first step crosses it and no model call is made.
 const BUILDS: readonly BuildScript[] = [
   { cue: CORPUS_BUDDY_LANDED_CUE, replies: [reply("Hello from the ledger.")] },
   {
@@ -64,7 +64,7 @@ const BUILDS: readonly BuildScript[] = [
     ],
   },
   { cue: CORPUS_BUDDY_UNREACHABLE_CUE, replies: [refused] },
-  { cue: CORPUS_BUDDY_CAPPED_CUE, replies: [bash("echo ledger")] },
+  { cue: CORPUS_BUDDY_CAPPED_CUE, replies: [] },
   {
     cue: CORPUS_BUDDY_PROPOSAL_CUE,
     replies: [
