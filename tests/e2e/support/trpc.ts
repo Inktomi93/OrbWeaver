@@ -289,19 +289,10 @@ export async function pinChatToLocalEngine(): Promise<{ readonly connectionId: U
   return prior;
 }
 
-/**
- * The window the box's engine serves. A vllm row's `/v1/models` lists the model id and no window, so a row that declares
- * none inherits the resolver's 8192-token guess; the familiar then sizes its context to 8192 and compacts after every
- * skill read, looping without writing (proved: the same model built a dice plugin in fifteen steps once the window was
- * declared). A user adding this row sets the same number in the connection's Context window fact.
- */
-export const LOCAL_ENGINE_CONTEXT_WINDOW = 32_768;
-
 /** A connection that says it makes tool calls the way a user would: a declared capability. The recorded upstream calls
- *  tools, and so does the buddy's model, which its hatch refuses without; the window keeps a build's context real. */
-export const TOOLS_DECLARED_CAPABILITY = {
-  generation: { tools: { parallel: true }, context: { window: LOCAL_ENGINE_CONTEXT_WINDOW } },
-} as const satisfies NewConnection["declared"];
+ *  tools, and so does the buddy's model, which its hatch refuses without. The window is deliberately not declared: the
+ *  local engine is a Custom connection, and the pass-through detection reads the window from the model's own server. */
+export const TOOLS_DECLARED_CAPABILITY = { generation: { tools: { parallel: true } } } as const satisfies NewConnection["declared"];
 const TAPE_CONNECTION_LABEL = "e2e provider tape";
 /** The provider a tape connection is authored under; wire captures are filed under the same id. */
 export const TAPE_PROVIDER_ID = "custom-openai";

@@ -71,18 +71,20 @@ interface Resolution {
 
 interface ResolveOptions {
   readonly model?: string;
+  /** The registered row the connection is authored under; a local server's own row detects too. */
+  readonly providerId?: "custom-openai" | typeof VLLM_PROVIDER_ID;
 }
 
-/** Resolve one detecting Custom row for chat against `routes`, and read what it asked, its folded features and window
+/** Resolve one detecting endpoint row for chat against `routes`, and read what it asked, its folded features and window
  *  (or none when the resolve refused) and the detect answer it stored for the URL. The row declares its kind only, so
  *  any window comes from the server. */
-async function resolveAt(routes: Routes, { model = MODEL }: ResolveOptions = {}): Promise<Resolution> {
+async function resolveAt(routes: Routes, { model = MODEL, providerId = "custom-openai" }: ResolveOptions = {}): Promise<Resolution> {
   const scripted = edge(routes);
   await using root = await createServerHarness({ providerFetch: scripted.fetch });
   const principal = await root.principalFor(root.ownerId);
   const row = await root.services.connection.create({
     principal,
-    providerId: "custom-openai",
+    providerId,
     credentialId: null,
     baseUrl: BASE_URL,
     model,
@@ -140,6 +142,25 @@ test("behind llama-swap a loaded vLLM model states the window its own server run
   expect(window).toStrictEqual({ size: VLLM_MODELS.data[0]?.["max_model_len"], estimated: false });
   // Read twice from the model's own server: once to name it, once for its list.
   expect(asked.filter((path) => path === `${UPSTREAM}/v1/models`)).toHaveLength(2);
+});
+
+test("a vllm row behind llama-swap names the proxy and takes the server's window and structured facts", async () => {
+  const vllm = BUILTIN_PROVIDERS.find((row) => row.id === VLLM_PROVIDER_ID);
+  const { asked, window, features } = await resolveAt(
+    {
+      ...LLAMA_SWAP_ROOT,
+      "/running": () => Response.json(running("ready")),
+      [`${UPSTREAM}/v1/models`]: () => Response.json(VLLM_MODELS),
+    },
+    { providerId: VLLM_PROVIDER_ID },
+  );
+
+  expect(asked).toContain("/running");
+  expect(window).toStrictEqual({ size: VLLM_MODELS.data[0]?.["max_model_len"], estimated: false });
+  // The server's own abilities, not the row's guess: the structured decoding and strict tools it really serves.
+  expect(features?.["strictJson"]).toBe(vllm?.features?.strictJson);
+  expect(features?.["structuredMode"]).toBe(vllm?.features?.structuredMode);
+  expect(features?.["prefill"]).toBe(vllm?.features?.prefill);
 });
 
 test("behind llama-swap a model that stops after it was named is never asked for its list, and its window stays unstated", async () => {

@@ -186,6 +186,10 @@ export const BUILTIN_PROVIDER_ROWS = [
     auth: "endpoint",
     apis: ["chat-completions"],
     features: {
+      // A vLLM server is often put behind llama-swap, which lists its models under `owned_by: "llama-swap"` and leaves
+      // the window out. Probing names the proxy, and the resolver then reads the model's own server at its upstream for
+      // the window it really runs, instead of falling back to the guessed one.
+      detectServer: true,
       prefill: "continue-final-message",
       strictJson: "default-on",
       structuredMode: "guided-decoding",
