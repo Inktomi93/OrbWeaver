@@ -5,6 +5,7 @@ import type { ReporterDescription } from "@playwright/test";
 import { defineConfig, devices } from "@playwright/test";
 import {
   BROWSER_PROJECTS,
+  DEV_CLIENT_METADATA,
   DEV_TARGET_ALLOWED,
   E2E_CLIENT_DIR,
   E2E_REPORT_PREFIX,
@@ -28,7 +29,9 @@ import {
 //   • forward-header — SSO trusted-proxy signed-JWT (ports 8798/5182); the actor mints the JWT in-test.
 //   • oidc         — the app as an OIDC client of an HTTPS mock issuer (ports 8795/5184, issuer 8794).
 // Every mode's specs run on the SERVER origin, which serves the one client build the first booted webServer makes.
-// (The vite port of each pair is still booted by the stack; nothing reads it.) See modes.ts.
+// (The vite port of each pair is still booted by the stack; nothing reads it.) See modes.ts. The ONE exception is
+// `E2E_DEV_CLIENT=1`, which moves single-user's specs to that stack's vite origin so the document installs the
+// development agent bridge (`__orb`) a bridge-interrogation run reads.
 // A spec targets its mode by the Playwright PROJECT name (a project-scoped `test.describe` / the runner's
 // `--project=<name>`); the default `pnpm e2e` runs every project.
 //
@@ -60,7 +63,10 @@ const projects = BROWSER_PROJECTS.map(({ name, mode, device, chatStyle }) => {
   return {
     name,
     testMatch: mode.testMatch,
-    metadata: { chatStyle, authMode: mode.name },
+    // `devClient` rides into the project metadata because a spec and the surface flow must read the SAME
+    // front-door fact the boot configuration published; re-deriving it from the runner's env would let a
+    // worker disagree with the webServer it is talking to.
+    metadata: { chatStyle, authMode: mode.name, [DEV_CLIENT_METADATA]: mode.devClient },
     use: { ...descriptor, baseURL: mode.baseUrl, launchOptions: nativeBrowserLaunchOptions(descriptor.defaultBrowserType) },
   };
 });
@@ -88,6 +94,9 @@ const STACK_UP = "node tooling/src/stack/cli.ts up-fg";
 // Every mode's server serves the ONE built client in E2E_CLIENT_DIR, so no cold run compiles modules on demand.
 // Playwright starts the webServers in order, each ready before the next begins: the first mode that serves a
 // client builds it and the rest reuse it. A plain production build: specs wait on production-visible signals.
+// The `E2E_DEV_CLIENT` front door (modes.ts) does NOT skip this: the server boots under `NODE_ENV=production`
+// and refuses to start without a bundle (entry/http/spa.ts). The switch moves the DOCUMENT the specs drive to
+// the stack's vite origin; the server's own copy stays what a stray absolute navigation lands on.
 const CLIENT_BUILD = `pnpm --filter @orb/client exec vite build --configLoader native --outDir ${E2E_CLIENT_DIR}`;
 const clientBuilder = bootedModes.find((mode) => mode.servedClient !== undefined);
 const webServers = bootedModes.map((mode) => ({

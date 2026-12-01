@@ -54,6 +54,19 @@ Every mode stack, the OIDC issuer and the fixture provider bind fixed base ports
 for example `10` or `20`) to shift all of them together; `modes.ts` reads it into `E2E_RUN_PORTS`, which specs use
 instead of the registry's base rows. An offset that would land on a reserved row or a stage band is refused.
 
+## Dev front door (`E2E_DEV_CLIENT=1`)
+
+The shipped bundle never installs the client's agent bridge (`__orb`), and `surface-flow.ts` proves that on
+every checkpoint. A run that must ask what the app actually rendered or threw — the buddy UAT reading the Den
+mid-build — sets `E2E_DEV_CLIENT=1`: the single-user project's specs then drive the stack's own vite origin
+instead of the server's bundle, so the document is the dev build and carries `__orb` (`consoleErrors`,
+`queries`, `renders`, `snap`, `nav`). `dev-client.spec.ts` asserts the bridge is present exactly when the
+switch is on, and reads the query cache and the console-error ring through it.
+
+Only single-user moves. The other auth modes keep the server's bundle because OIDC's callback is registered at
+the server origin (see `playwright.config.ts`). The bundle is still built: the server boots under
+`NODE_ENV=production` and refuses to start without one — the switch moves the document, not the server.
+
 ## Provider tapes
 
 A spec that needs model turns plays a recorded provider tape instead of a live engine. `tape-provider.ts` serves the tape on loopback, and `pinChatToTape` (`trpc.ts`) binds `chat` to it through a custom endpoint connection. It never binds `summarize`: background summarize work runs on its own clock and would send requests no journey step names. The tapes live in `tests/support/node/provider-tapes/`.

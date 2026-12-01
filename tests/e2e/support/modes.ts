@@ -92,6 +92,11 @@ export interface ModeProject extends Target {
   /** The built client the SERVER origin serves (`CLIENT_DIST_DIR`), so no module compiles on demand. The config
    *  builds it before the first booted mode. Unset only for the dev-target drive, whose origin is the operator's vite. */
   readonly servedClient?: string;
+  /** Whether the specs drive the client's vite dev server (the document that installs `__orb`) instead of the
+   *  server's bundle. Single-user only: the other modes' auth callbacks are registered at the server origin, so
+   *  their document must be the server's. The server still gets `servedClient` — it boots under
+   *  `NODE_ENV=production` and refuses to start without a bundle. */
+  readonly devClient: boolean;
 }
 
 const SESSION_SECRET = "orbweaver-e2e-multimode-session-secret-insecure";
@@ -215,6 +220,35 @@ export const LOCAL_MEMBER = { handle: "member", password: "member-dev-pass" } as
 // playwright.config.ts). That is the supervised-live-drive escape hatch, and it waives the target guard. ──
 /** Is the single-user project deliberately aimed at the operator's dev stack (`E2E_ALLOW_DEV_TARGET=1`)? Read by `playwright.config.ts` (reuse the running stack instead of booting one) and by `global-setup.ts` (waive the target guard). */
 export const DEV_TARGET_ALLOWED = devTargetAllowed(process.env);
+
+/**
+ * `E2E_DEV_CLIENT=1` moves the single-user project's front door from the server's built bundle to the
+ * stack's own vite dev server, so the document is the client's dev build and installs the agent bridge
+ * (`__orb`: the console-error ring, the query cache, the render heatmap, the bus). A spec that must ask
+ * what the app ACTUALLY rendered or threw mid-flow — the buddy UAT reading the Den while a build runs —
+ * has no other way to see it: the shipped bundle never installs the bridge (tests/e2e/support/surface-flow.ts).
+ *
+ * Prod stays the default. The shipped bundle is what most suites must prove, and the bridge's presence is
+ * itself a difference from what ships, so a run opts in and says so.
+ */
+export const DEV_CLIENT_ENV = "E2E_DEV_CLIENT";
+const DEV_CLIENT = devClientEnabled(process.env);
+
+/** The one rule for the `E2E_DEV_CLIENT` switch: only the literal `"1"` opts in. Pure over a raw env bag so a
+ *  probe test can judge it without importing this module's boot state. */
+export function devClientEnabled(rawEnv: Readonly<Record<string, string | undefined>>): boolean {
+  return rawEnv[DEV_CLIENT_ENV] === "1";
+}
+
+/** The Playwright project-metadata key carrying {@link ModeProject.devClient}, so a spec and the surface flow
+ *  read the same fact the config published instead of re-deriving it from the runner's env. */
+export const DEV_CLIENT_METADATA = "devClient";
+
+/** Does this Playwright project drive the dev front door? Read from the project metadata the boot configuration
+ *  published, so a worker and the surface flow agree with the webServer the spec is talking to. */
+export function devClientProject(metadata: Readonly<Record<string, unknown>>): boolean {
+  return metadata[DEV_CLIENT_METADATA] === true;
+}
 const corpusDirectory = process.env["E2E_CORPUS_FIXTURE"];
 const localCorpusDirectory = process.env["E2E_CORPUS_LOCAL_FIXTURE"];
 if (localCorpusDirectory !== undefined && corpusDirectory === undefined) {
@@ -261,11 +295,15 @@ function isolatedDataEnv(mode: string): Readonly<Record<string, string>> {
 const E2E_RATE_LIMIT_AUTHED = "1200";
 const SINGLE_BACKEND_PORT = String(DEV_TARGET_ALLOWED ? DEV_PORTS.server : E2E_RUN_PORTS.stacks.singleUser.server);
 const SINGLE_VITE_PORT = String(DEV_TARGET_ALLOWED ? DEV_PORTS.vite : E2E_RUN_PORTS.stacks.singleUser.vite);
+// The operator's dev stack is reached at `localhost` (its own binding); a harness stack is reached at the loopback
+// address every other harness origin uses.
+const SINGLE_VITE_ORIGIN = `http://${DEV_TARGET_ALLOWED ? "localhost" : "127.0.0.1"}:${SINGLE_VITE_PORT}`;
 export const SINGLE_USER: ModeProject = {
   name: "single-user",
-  baseUrl: DEV_TARGET_ALLOWED ? `http://localhost:${SINGLE_VITE_PORT}` : `http://127.0.0.1:${SINGLE_BACKEND_PORT}`,
+  baseUrl: DEV_TARGET_ALLOWED || DEV_CLIENT ? SINGLE_VITE_ORIGIN : `http://127.0.0.1:${SINGLE_BACKEND_PORT}`,
   backendUrl: `http://127.0.0.1:${SINGLE_BACKEND_PORT}`,
   ...(DEV_TARGET_ALLOWED ? {} : { servedClient: E2E_CLIENT_DIR }),
+  devClient: DEV_TARGET_ALLOWED || DEV_CLIENT,
   // Every spec EXCEPT the mode-specific ones (`*.local.spec.ts` / `*.forward.spec.ts` / `*.oidc.spec.ts`).
   testMatch: new RegExp(`(?<!\\.(?:local|forward|oidc))${E2E_TEST_END_PATTERN}`, "u"),
   webServerEnv: {
@@ -339,6 +377,9 @@ const LOCAL: ModeProject = {
   baseUrl: `http://127.0.0.1:${LOCAL_BACKEND_PORT}`,
   backendUrl: `http://127.0.0.1:${LOCAL_BACKEND_PORT}`,
   servedClient: E2E_CLIENT_DIR,
+  // Single-user is the mode the bridge-interrogation runs drive; a second front door per mode would need its
+  // own proof, so the rest stay on the server's bundle.
+  devClient: false,
   // A corpus run takes only the corpus-prefixed local specs: the others seed through global-setup or drive live engines.
   testMatch: new RegExp(`${SELECTED_CORPUS_FIXTURE === undefined ? "" : "/corpus-[^/]*"}\\.local${E2E_TEST_END_PATTERN}`, "u"),
   webServerEnv: {
@@ -407,6 +448,7 @@ const FORWARD_HEADER: ModeProject = {
   baseUrl: `http://127.0.0.1:${FWD_BACKEND_PORT}`,
   backendUrl: `http://127.0.0.1:${FWD_BACKEND_PORT}`,
   servedClient: E2E_CLIENT_DIR,
+  devClient: false,
   testMatch: new RegExp(`\\.forward${E2E_TEST_END_PATTERN}`, "u"),
   webServerEnv: {
     AUTH_MODE: "forward-header",
@@ -474,6 +516,9 @@ export const OIDC_MODE: ModeProject = {
   backendUrl: OIDC_ORIGIN,
   testMatch: new RegExp(`\\.oidc${E2E_TEST_END_PATTERN}`, "u"),
   servedClient: E2E_CLIENT_DIR,
+  // The issuer returns the browser to the callback the SERVER derived from the request Host (see above), so a
+  // vite front door would strand the session on an origin whose document is the built bundle: never the bridge.
+  devClient: false,
   webServerEnv: {
     AUTH_MODE: "oidc",
     SESSION_SECRET,

@@ -9,6 +9,7 @@ import { MEDIA_QUERIES } from "@orb/ui/tokens";
 import type { Page, TestInfo } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { DETAILS_PANEL_NOUN, LIST_PANEL_NOUN, panelEdgeName } from "#client/lib/context-pane-names.ts";
+import { devClientProject } from "./modes.ts";
 import type { TrpcClient } from "./trpc-client.ts";
 
 export interface SurfaceFlowInput {
@@ -84,7 +85,13 @@ export function createSurfaceFlow(input: SurfaceFlowInput): SurfaceFlow {
     desktopShell,
     checkpoint: async (request, groups = []): Promise<void> => {
       await surfaceCheckpoint(input.info, request, groups, { pass: input.pass, layoutStability: input.layoutStability, textGeometry });
-      expect(await input.page.evaluate(() => "__orb" in globalThis), "The ready production client must not install the development agent bridge").toBe(false);
+      const devClient = devClientProject(input.info.project.metadata);
+      expect(
+        await input.page.evaluate(() => "__orb" in globalThis),
+        devClient
+          ? "The dev front door's client must install the agent bridge this run interrogates through"
+          : "The ready production client must not install the development agent bridge",
+      ).toBe(devClient);
       await topology();
     },
     action: async (name, operation): Promise<SurfaceActionWindow> => await surfaceAction(input.info, { name, page: input.page, ...operation }),
