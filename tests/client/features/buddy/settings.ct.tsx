@@ -599,11 +599,12 @@ test("the hatch form's grants start on the build set, and what the user ticks is
   await mount<typeof DenStory>(STORY, {});
   const box = (action: AgentAction): ReturnType<Page["getByRole"]> => page.getByRole("checkbox", { name: BUDDY_GRANT_WORDS[action].label, exact: true });
 
-  // The starting ticks are the actions a familiar needs to build; consent-bearing ones start unticked.
+  // The starting ticks are the actions a familiar needs to build and run a plugin; a settings change starts unticked.
   await expect(box("workspace-write")).toBeChecked();
   await expect(box("build")).toBeChecked();
+  await expect(box("test-run")).toBeChecked();
   await expect(box("propose")).toBeChecked();
-  await expect(box("test-run")).not.toBeChecked();
+  await expect(box("settings")).not.toBeChecked();
   await box("test-run").click();
   await box("propose").click();
 
@@ -613,7 +614,7 @@ test("the hatch form's grants start on the build set, and what the user ticks is
   await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
 
   await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
-  expect(await caller.buddy.grants()).toStrictEqual(["workspace-write", "build", "test-run"]);
+  expect(await caller.buddy.grants()).toStrictEqual(["workspace-write", "build"]);
 });
 
 test("the grants go with the hatch: a refused hatch keeps the form and the user's ticks, and the next one hatches with them", async ({
@@ -651,7 +652,7 @@ test("the grants go with the hatch: a refused hatch keeps the form and the user'
   failing = false;
   await page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true }).click();
   await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
-  expect(await caller.buddy.grants()).toStrictEqual(["workspace-write", "build", "propose", "settings"]);
+  expect(await caller.buddy.grants()).toStrictEqual(["workspace-write", "build", "test-run", "propose", "settings"]);
 });
 
 for (const regime of REGIMES) {

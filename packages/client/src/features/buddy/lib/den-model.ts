@@ -409,9 +409,10 @@ export const DEN_STAT_LABELS = DEN_STAT_WORDS satisfies Record<BuddyStat, string
 export const DEN_BOND_TIER_LABELS = DEN_BOND_TIER_WORDS satisfies Record<BuddyBondTier, string>;
 export const HATCH_TEMPERAMENTS = HATCH_TEMPERAMENT_WORDS satisfies Record<BuddyTemperament, { readonly label: string; readonly description: string }>;
 
-/** What the hatch form starts with ticked: the actions a buddy needs to write, check and propose a plugin. Test runs and
- *  settings changes carry the user's data or settings, so they start unticked and the user opts in. */
-export const HATCH_GRANTS_DEFAULT: readonly AgentAction[] = ["workspace-write", "build", "propose"];
+/** What the hatch form starts with ticked: the actions a buddy needs to write, check, run and propose a plugin. A test
+ *  run reaches the provider the user picks on this same form, so it starts ticked beside the build (D363: only a run
+ *  judges a plugin's behavior); settings changes reach the user's configuration, so they start unticked. */
+export const HATCH_GRANTS_DEFAULT: readonly AgentAction[] = ["workspace-write", "build", "test-run", "propose"];
 
 /** The emote each temperament's choice shows in the hatch: its picture of the buddy's character. */
 export const HATCH_TEMPERAMENT_EMOTE = {
