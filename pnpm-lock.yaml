@@ -464,6 +464,9 @@ catalogs:
     eslint-plugin-tsdoc:
       specifier: ^0.5.4
       version: 0.5.4
+    fast-check:
+      specifier: 4.11.0
+      version: 4.11.0
     fflate:
       specifier: ^0.8.3
       version: 0.8.3
@@ -869,6 +872,9 @@ importers:
       eslint-plugin-tsdoc:
         specifier: 'catalog:'
         version: 0.5.4(@typescript/typescript6@6.0.2)(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)
+      fast-check:
+        specifier: 'catalog:'
+        version: 4.11.0
       fflate:
         specifier: 'catalog:'
         version: 0.8.3
@@ -1486,6 +1492,9 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(patch_hash=7fed0f58cc7396877c157b3e7f32ba35beadf723cee3175d4ae976c3b510ad6a)(@cloudflare/workers-types@4.20230518.0(patch_hash=84712127cebc1c798fbe0b3a91954ae0648dba4ff6bd10994ef7b30c0c84706e))(@electric-sql/pglite@0.2.12(patch_hash=b1a4a35613fc4fff630206561c35ddb2f84f78e2217345e7b77fb85f4a437ee1))(@opentelemetry/api@1.10.0)(gel@2.2.1(patch_hash=69e883490655f8be9f58154f04fb0544de7d66a02b53280b0e16bb632e482dc6))(mysql2@3.24.6(@types/node@26.6.5))
+      fast-check:
+        specifier: 'catalog:'
+        version: 4.11.0
       fflate:
         specifier: 'catalog:'
         version: 0.8.3
@@ -1568,6 +1577,9 @@ importers:
       cross-spawn:
         specifier: 'catalog:'
         version: 7.1.0
+      fast-check:
+        specifier: 'catalog:'
+        version: 4.11.0
       fflate:
         specifier: 'catalog:'
         version: 0.8.3
@@ -6019,6 +6031,10 @@ packages:
   extend@3.0.2:
     resolution: {integrity: sha512-fjquC59cD7CyW6urNXK0FBufkZcoiGG80wTuPujX590cB5Ttln20E2UB4S/WARVqhXffZl2LNgS+gQdPIIim/g==}
 
+  fast-check@4.11.0:
+    resolution: {integrity: sha512-V4Uc238rhQOdQlc+Gz7JG6SGBtrWnWL8d/6RyiBeCMcNKMhF6DZ0KkAVHJSyNV5r4lA0PmIpZ6iRpTVoz4qjoA==}
+    engines: {node: '>=12.17.0'}
+
   fast-copy@4.2.0:
     resolution: {integrity: sha512-WSlnvPXaMdUjFdgxPkovE4e5aslybVod4TNKrEKKyoA8GoHZzbDLlhDXZOvqjtFgjtOHd9TYCstkUcGXy1+SEA==}
 
@@ -7908,6 +7924,9 @@ packages:
   puppeteer-core@25.15.0:
     resolution: {integrity: sha512-DEk7S2tlBDp4+iXdnHjFmMofoqVftlz1JO4eyE+oBSiQIfIVTYq8hWF1EsjmRvD49chxGX3oKQT5hX2dnIIDdg==}
     engines: {node: '>=22.12.0'}
+
+  pure-rand@8.4.2:
+    resolution: {integrity: sha512-vvuOGgcuPJAirlHvuQw1TrOiw7ptaIXXmIbNuiNOY6lNGJJH49PQ1Kj4nd783nPdQhQdicgOjVI2yI/9BD6/Ng==}
 
   pvtsutils@1.3.6:
     resolution: {integrity: sha512-PLgQXQ6H2FWCaeRak8vvk1GW462lMxB5s3Jm673N82zI4vqtVUPuZdffdZbPDFRoU8kAhItWFtPCWiPpp4/EDg==}
@@ -13282,6 +13301,10 @@ snapshots:
 
   extend@3.0.2: {}
 
+  fast-check@4.11.0:
+    dependencies:
+      pure-rand: 8.4.2
+
   fast-copy@4.2.0: {}
 
   fast-deep-equal@3.1.3: {}
@@ -15384,6 +15407,8 @@ snapshots:
       - proxy-agent
       - utf-8-validate
       - yauzl
+
+  pure-rand@8.4.2: {}
 
   pvtsutils@1.3.6:
     dependencies:

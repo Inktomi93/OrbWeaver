@@ -146,6 +146,7 @@
     "eslint-plugin-react-you-might-not-need-an-effect": "catalog:",
     "eslint-plugin-regexp": "catalog:",
     "eslint-plugin-tsdoc": "catalog:",
+    "fast-check": "catalog:",
     "fflate": "catalog:",
     "gel": "catalog:",
     "hono": "catalog:",

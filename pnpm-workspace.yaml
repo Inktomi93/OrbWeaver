@@ -78,6 +78,10 @@ catalog:
   "@vitest/coverage-v8": 5.0.5
   # The V8-to-istanbul converter `@vitest/coverage-v8` runs, pinned to the version it resolves; `pnpm unwired coverage` converts browser and server coverage with it.
   ast-v8-to-istanbul: 1.0.7
+  # fast-check: the property-test generator behind the two seeded properties (Spine-Testing §11). Pinned exact:
+  # the preset pins one seed and the failure report is what a counterexample is replayed from, so a minor that
+  # changes archetype frequencies or the report shape silently changes every pinned seed's history.
+  fast-check: 4.11.0
   # Pin the native runner so installation and execution use the same Chromium revision.
   "@playwright/test": 1.64.1
   # --- rendered instruments ---
