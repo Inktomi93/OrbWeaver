@@ -56,6 +56,8 @@ const bodySchema = z.discriminatedUnion("kind", [
       isError: z.boolean(),
       seen: z.array(z.string()).readonly(),
       asked: z.array(z.enum(HOST_COMMANDS)).readonly(),
+      // Entries stored before the field existed hold none: they read as runs that never reached the plugin host.
+      ran: z.array(z.enum(HOST_COMMANDS)).readonly().default([]),
       checks: z.array(z.object({ exitCode: z.int(), output: z.string() }).strip()).readonly(),
     })
     .strip(),

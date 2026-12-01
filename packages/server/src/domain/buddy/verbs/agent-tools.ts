@@ -47,7 +47,7 @@ export interface LiveRun {
   /** What this step's earlier calls showed the model, before the step is stored. */
   readonly stepSeen: string[];
   /** The current call's shown text, asked commands and check runs, which the loop stores on the call's record. */
-  call: { readonly seen: string[]; readonly asked: HostCommand[]; readonly checks: WorkbenchCheckRun[] };
+  call: { readonly seen: string[]; readonly asked: HostCommand[]; readonly ran: HostCommand[]; readonly checks: WorkbenchCheckRun[] };
 }
 
 /** The live runs by run key: a session's id, since one loop runs per session at a time. */
@@ -136,6 +136,7 @@ async function runBash(
   }
   live.call.seen.push(result.shown.stdout, result.shown.stderr);
   live.call.asked.push(...result.asked);
+  live.call.ran.push(...result.ran);
   live.call.checks.push(...result.checks);
   for (const command of result.asked) {
     live.loaded?.add(command);

@@ -143,7 +143,7 @@ export async function superviseBashChild(
 ): Promise<WorkbenchRunResult> {
   const ended = new AbortController();
   let settled: RunEnd | undefined;
-  const seen: HostCommandsSeen = { ranLogs: false, asked: new Set(), checks: [] };
+  const seen: HostCommandsSeen = { ranLogs: false, asked: new Set(), ran: new Set(), checks: [] };
   // A stop also ends the open host command, so a checker or a dev install it started goes with the run.
   const stop = (end: StoppedRun): void => {
     settled ??= end;
@@ -253,7 +253,13 @@ export async function superviseBashChild(
   }
   const { readWork, ...finished } = settled;
   const run = await keptChanges(input, finished);
-  return { ...run, asked: [...seen.asked], checks: seen.checks, ...(await shownOutput(input.output, seed.script, run, readWork || seen.ranLogs)) };
+  return {
+    ...run,
+    asked: [...seen.asked],
+    ran: [...seen.ran],
+    checks: seen.checks,
+    ...(await shownOutput(input.output, seed.script, run, readWork || seen.ranLogs)),
+  };
 }
 
 type FinishedRun = Omit<Extract<RunEnd, { readonly kind: "finished" }>, "readWork">;
@@ -284,6 +290,7 @@ async function keptChanges(input: Pick<HostCommandInput, "principal" | "grants">
 interface HostCommandsSeen {
   ranLogs: boolean;
   readonly asked: Set<HostCommand>;
+  readonly ran: Set<HostCommand>;
   readonly checks: WorkbenchCheckRun[];
 }
 
@@ -351,6 +358,7 @@ async function runCompileCommand(
     const written = [...compiled.outputs.keys()].map((path) => `${path}\n`).join("");
     return { stdout: `build: wrote\n${written}`, stderr: "", exitCode: 0, files: [...compiled.outputs] };
   }
+  seen.ran.add("run");
   return await input.plugin.trial(builtBundle(files, compiled.outputs), call, signal);
 }
 
@@ -407,7 +415,7 @@ function trialCall(args: readonly string[]): PluginTrialCall | undefined {
 
 // How the run ended, before its output is logged and shown.
 type RunEnd =
-  | (Omit<Extract<WorkbenchRunResult, { readonly kind: "finished" }>, "shown" | "logId" | "asked" | "checks"> & { readonly readWork: boolean })
+  | (Omit<Extract<WorkbenchRunResult, { readonly kind: "finished" }>, "shown" | "logId" | "asked" | "ran" | "checks"> & { readonly readWork: boolean })
   | StoppedRun;
 
 type StoppedRun = Extract<WorkbenchRunResult, { readonly kind: "stopped" }>;

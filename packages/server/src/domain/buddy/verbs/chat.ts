@@ -72,6 +72,7 @@ async function executeChatCall(
     isError: record.isError,
     seen: [],
     asked: [],
+    ran: [],
     checks: [],
   };
 }

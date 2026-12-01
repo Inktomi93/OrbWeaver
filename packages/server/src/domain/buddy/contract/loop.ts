@@ -70,6 +70,8 @@ export type BuddyLoopEntry =
       readonly seen: readonly string[];
       /** The host commands a small-window run asked for that it had not loaded. */
       readonly asked: readonly HostCommand[];
+      /** The host commands that did their work in the call's run; `run` only when its bundle reached the plugin host. */
+      readonly ran: readonly HostCommand[];
       /** Each `check` the call's run made, as the workbench reports it: what the failed-rounds stop counts. */
       readonly checks: readonly WorkbenchCheckRun[];
     }

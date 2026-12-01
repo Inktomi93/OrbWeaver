@@ -40,6 +40,7 @@ import {
   BUDDY_INSTALL_ENABLE_NAME,
   BUDDY_ISSUES_HEADING,
   BUDDY_ITEMS_HEADING,
+  BUDDY_NOT_TEST_RUN,
   BUDDY_PROPOSALS_EMPTY,
   BUDDY_PROPOSALS_POINTER,
   BUDDY_REVIEW_IN_DEN,
@@ -134,6 +135,15 @@ function ProposalItems({ approval }: { readonly approval: Approval }): ReactElem
   );
 }
 
+// A plugin the session never ran has nothing showing it works, which the user approves knowing.
+function NotTestRun({ testRun }: { readonly testRun: boolean }): ReactElement | null {
+  return testRun ? null : (
+    <Text cap="prose" role="note" tone="warning" voice="gloss">
+      {BUDDY_NOT_TEST_RUN}
+    </Text>
+  );
+}
+
 function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): ReactElement | null {
   const trpc = useTRPC();
   const { data: approval } = useSuspenseQuery(trpc.buddy.reviewSession.queryOptions({ sessionId }));
@@ -199,6 +209,7 @@ function ProposalReview({ sessionId }: { readonly sessionId: BuddyBranchId }): R
       </Stack>
       <ProposalItems approval={approval} />
       <ReviewIssues issues={approval.issues} />
+      <NotTestRun testRun={plugin.testRun} />
       <BuddySays text={approval.buddySays} />
       <Text cap="prose" prose={true} voice="gloss">
         {buddyApproveLine(installedVersion)}

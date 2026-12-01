@@ -237,7 +237,7 @@ async function executeCall(
   call: Pick<ToolCallInput, "toolCallId" | "name" | "arguments">,
   signal: AbortSignal,
 ): Promise<ToolEntryWrite> {
-  live.call = { seen: [], asked: [], checks: [] };
+  live.call = { seen: [], asked: [], ran: [], checks: [] };
   const record = await offer.execute(call, {
     area: "workspace",
     principal: live.principal,
@@ -257,6 +257,7 @@ async function executeCall(
     isError: record.isError,
     seen: live.call.seen,
     asked: live.call.asked,
+    ran: live.call.ran,
     checks: live.call.checks,
   };
 }
@@ -272,6 +273,7 @@ function unrunCall(call: Pick<ToolCallInput, "toolCallId" | "name" | "arguments"
     isError: true,
     seen: [],
     asked: [],
+    ran: [],
     checks: [],
   };
 }
@@ -666,7 +668,7 @@ export function createRunBuild(
       sessionId: owned.session.id,
       loaded: view.smallWindow ? new Set([...SMALL_WINDOW_CORE_COMMANDS, ...asked]) : undefined,
       stepSeen: [],
-      call: { seen: [], asked: [], checks: [] },
+      call: { seen: [], asked: [], ran: [], checks: [] },
     };
     runs.set(owned.session.id, live);
     const built = { ownerUserId: owned.owner.ownerUserId, workloadId: run.params.resumes ?? run.workloadId };

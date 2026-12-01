@@ -121,6 +121,8 @@ export interface BuddyPluginApproval {
   /** Why neither install door takes this bundle, or `null` when they do: the bundle reuses the id of an installed plugin
    *  under another name, so approving it would replace that plugin, its grants and its data. */
   readonly refusal: string | null;
+  /** Whether the session ever ran this plugin in the plugin host (`run`). Without it nothing shows the plugin works, so the screen says so. */
+  readonly testRun: boolean;
 }
 
 /** One reviewed item and the digest it held on the screen: the hex SHA-256 of a proposal file's bytes, or the

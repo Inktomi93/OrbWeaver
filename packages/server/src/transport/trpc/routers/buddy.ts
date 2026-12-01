@@ -172,6 +172,7 @@ const approvalSchema = z.strictObject({
         .array(z.strictObject({ path: z.string(), change: z.enum(BUDDY_FILE_CHANGES), before: z.string().nullable(), after: z.string().nullable() }))
         .readonly(),
       refusal: z.string().nullable(),
+      testRun: z.boolean(),
     })
     .nullable(),
   proposals: z.array(proposalCardSchema).readonly(),
@@ -221,6 +222,7 @@ const loopEntrySchema = z.discriminatedUnion("kind", [
     isError: z.boolean(),
     seen: z.array(z.string()).readonly(),
     asked: z.array(z.enum(BUDDY_HOST_COMMANDS)).readonly(),
+    ran: z.array(z.enum(BUDDY_HOST_COMMANDS)).readonly(),
     checks: z.array(z.strictObject({ exitCode: z.int(), output: z.string() })).readonly(),
   }),
   z.strictObject({

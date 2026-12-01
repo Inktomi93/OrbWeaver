@@ -168,6 +168,8 @@ export type WorkbenchRunResult =
       readonly logId: string;
       /** The host commands the script called that this run had not loaded, in first-call order. */
       readonly asked: readonly HostCommand[];
+      /** The host commands that did their work in this run: `run` only when its bundle reached the plugin host. */
+      readonly ran: readonly HostCommand[];
       /** Each compile the host ran for this run (`check`, `build` and `run`), in order, with the checker's full output. */
       readonly checks: readonly WorkbenchCheckRun[];
     }
