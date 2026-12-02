@@ -7,9 +7,11 @@
 
 import { spawn } from "node:child_process";
 import { connectionSummary, DIALOG_VERBS, deleteConfirmTitle, ROW_DELETE_NAME, rowActionsName } from "@orb/client/lib";
+import { configSettingLabel, configSubcategory } from "@orb/client/state";
 import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import { AGENT_ACTIONS } from "@orb/contracts/identity";
+import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { MS_PER_DAY } from "@orb/kit/time";
 import type { TrpcRecorder } from "@orb/testkit/ct";
@@ -93,6 +95,7 @@ const PREFERENCE = { kind: "preference", text: "Prefers dark themes for every pl
 const PROJECT = { kind: "project", text: "Is building a weather note plugin." } as const satisfies { readonly kind: BuddyMemoryKind; readonly text: string };
 const PROCEDURES = [
   ...DEN_PROCEDURES,
+  "preset.list",
   "buddy.hatch",
   "buddy.hatchModels",
   "buddy.feed",
@@ -108,6 +111,12 @@ const REGIMES = [
   { name: "desktop", width: WIDTH, viewport: { width: 1280, height: 900 } },
   { name: "phone", width: 342, viewport: { width: 390, height: 844 } },
 ] as const;
+
+// The familiar's own preset picker, named by the same catalog leaf the Den's surface reads, never a copied string.
+const FAMILIAR_PRESET = configSettingLabel(configSubcategory(CONFIG_CATALOG.buddy, "model"), "preset");
+const LOOP_DEFAULTS = "Loop defaults";
+const SAME_AS_CHAT = "Same as chat";
+const NAMED_PRESET = "Terse";
 
 test.use({ viewport: { width: 1280, height: 900 } });
 
@@ -226,6 +235,16 @@ const openMemories = async (page: Page): Promise<void> => {
 const backToDen = async (page: Page): Promise<void> => {
   await page.getByRole("navigation", { name: PRIMARY_NAV_NAME, exact: true }).getByRole("button", { name: DEN_SECTION_LABEL, exact: true }).click();
 };
+
+/** Pick `option` from the familiar's preset picker: the list is scoped to its own trigger's name, and the pick waits
+ *  for the list to close, so a closed popup still in its exit cannot answer the next pick. */
+async function pickPreset(page: Page, option: string): Promise<void> {
+  const list = page.getByRole("listbox", { name: FAMILIAR_PRESET, exact: true });
+  await page.getByRole("combobox", { name: FAMILIAR_PRESET, exact: true }).click();
+  await expect(list).toBeVisible();
+  await list.getByRole("option", { name: option, exact: true }).click();
+  await expect(list).toHaveCount(0);
+}
 
 test("the memory list shows a waiting fact apart from a kept one, Keep keeps it and Forget deletes it", async ({ corpus, mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-memories", [reply("Made the weather note."), reply("Made it dark."), facts([PREFERENCE, PROJECT])]);
@@ -412,6 +431,48 @@ test("the context size saves what the user asked, shows the clamp past the model
   await page.getByRole("button", { name: CONTEXT_SIZE_DEFAULT, exact: true }).click();
   await expect(page.getByRole("button", { name: CONTEXT_SIZE_DEFAULT, exact: true })).toHaveCount(0);
   expect(await caller.buddy.context({})).toMatchObject({ requested: null, size: MODEL_WINDOW, clampReason: null });
+});
+
+test("the familiar's preset picker stores Same as chat, a named preset, and its own loop defaults", async ({ corpus, mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-preset-choice", []);
+  await using root = await buddyCorpusHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  const named = await caller.preset.create({ name: NAMED_PRESET, kind: "chat" });
+  await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+  await openFamiliarSettings(page);
+
+  // Each pick lands as the same stored shape a chat role writes: the active preset, this preset, then the loop's own.
+  await pickPreset(page, SAME_AS_CHAT);
+  await expect.poll(async () => (await caller.settings.getUserSettings()).config.buddy.preset).toEqual({ kind: "same-as-chat" });
+  await pickPreset(page, named.name);
+  await expect.poll(async () => (await caller.settings.getUserSettings()).config.buddy.preset).toEqual({ kind: "preset", presetId: named.id });
+  await pickPreset(page, LOOP_DEFAULTS);
+  await expect.poll(async () => (await caller.settings.getUserSettings()).config.buddy.preset).toBeNull();
+});
+
+test("a deleted preset reads as the familiar's own loop defaults, and a pick from there stores", async ({ corpus, mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-preset-deleted", []);
+  await using root = await buddyCorpusHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  const doomed = await caller.preset.create({ name: "Gone", kind: "chat" });
+  const live = await caller.preset.create({ name: "Still here", kind: "chat" });
+  await caller.settings.updateUserSettingsSection({ section: "buddy", patch: { preset: { kind: "preset", presetId: doomed.id } } });
+  await caller.preset.remove({ id: doomed.id, scriptIds: [] });
+  await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+  await openFamiliarSettings(page);
+
+  // The stored choice names a preset no longer on the list, so the familiar's surface says its own defaults arm.
+  const trigger = page.getByRole("combobox", { name: FAMILIAR_PRESET, exact: true });
+  await expect(trigger).toContainText(LOOP_DEFAULTS);
+  await expect(trigger).not.toContainText(doomed.name);
+
+  // The fallback is a live state: a pick from it stores the new choice.
+  await pickPreset(page, live.name);
+  await expect.poll(async () => (await caller.settings.getUserSettings()).config.buddy.preset).toEqual({ kind: "preset", presetId: live.id });
 });
 
 test("the grants editor shows what is stored, and Save replaces the whole set", async ({ corpus, mount, page }) => {
