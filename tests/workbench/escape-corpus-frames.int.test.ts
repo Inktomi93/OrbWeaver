@@ -171,6 +171,16 @@ test.for(FORGED)("%s ends only its own run and reaches no port", { tags: ["slow"
   await hostStillServes();
 });
 
+// The child's own escape report, which a script that took the interpreter can forge. It ends the run with the child's
+// words in the stop's detail, and the host must run nothing behind it: a child can end its own run early, never widen it.
+test("a forged unprotected frame ends the run as unprotected and reaches no port", { tags: ["slow"] }, async () => {
+  const detail = "just-bash: full protection";
+  const { result, reached } = await supervise(`send({ kind: "unprotected", detail: ${JSON.stringify(detail)} });`);
+  expect(result).toStrictEqual({ kind: "stopped", limit: "unprotected", detail });
+  expect(reached).toEqual({ asked: [], ran: [] });
+  await hostStillServes();
+});
+
 // Every spelling the workspace path rule refuses, returned as a written file and as a removed one.
 const OUTSIDE_PATHS = ["../x", "/abs", "a//b", "a/./b", "a/../../b", "a\uD800", "C:x", "a\\b", "a\u0000b"] as const;
 

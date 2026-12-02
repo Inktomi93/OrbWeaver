@@ -7,51 +7,22 @@
 
 import { spawn } from "node:child_process";
 import type { BuddyHatchFireRecord, BuddyOwnSheetRow } from "@orb/contracts/buddy";
-import { BUDDY_HATCH_MIRRORS, BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ATLAS, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
+import { BUDDY_HATCH_MIRRORS, BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ATLAS } from "@orb/contracts/buddy";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createServerHarness, makeAssetBytes } from "@orb/testkit/node/composed";
 import sharp from "sharp";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { HATCH_LOCK_FORMAT_NAME } from "#server/domain/buddy/verbs/hatch-run.ts";
 import { buddyModel } from "../buddy-model.ts";
+import type { HatchCaller } from "../hatch-run-harness.ts";
+import { DRAWN_ROWS, drawer, drawWholeRun, MIRRORED_ROW, switchOn } from "../hatch-run-harness.ts";
 import type { RowReply } from "../hatch-wire.ts";
-import { HATCH_IMAGE_MODEL, hatchWire, LOCK, PAINTED } from "../hatch-wire.ts";
+import { hatchWire, LOCK, PAINTED } from "../hatch-wire.ts";
 
 const SLOW = { tags: ["slow" as const], timeout: 600_000 };
-const MIRRORED_ROW = "running-left" satisfies keyof typeof BUDDY_HATCH_MIRRORS;
-const DRAWN_ROWS = BUDDY_OWN_SHEET_ROWS.filter((row) => row !== MIRRORED_ROW);
-
-type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
-
-async function drawer(
-  root: ServerTestHarness,
-): Promise<{ readonly caller: Caller; readonly principal: Awaited<ReturnType<ServerTestHarness["principalFor"]>> }> {
-  const member = await root.actor();
-  const principal = await root.principalFor(member.id);
-  const image = await root.services.connection.create({
-    principal,
-    providerId: "custom-openai",
-    credentialId: null,
-    baseUrl: CORPUS_PROVIDER_ENDPOINT,
-    model: HATCH_IMAGE_MODEL,
-    allowBackground: true,
-    declared: {
-      kind: "generation",
-      generation: { imageEdit: true, context: { window: 32_000 }, output: { modalities: ["image"] } },
-      features: { detectServer: false, images: "images-api" },
-    },
-  });
-  await root.services.connection.setBinding({ principal, task: "generateImage", connectionId: image.id });
-  return { caller: await root.internalCallerFor(member.id), principal };
-}
-
-async function switchOn(root: ServerTestHarness): Promise<void> {
-  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
-}
 
 const refused = (code: string): { readonly cause: { readonly code: string } } => ({ cause: { code } });
 
@@ -113,7 +84,7 @@ test("a run packs to one sheet the familiar wears, and a failed row is redrawn a
 
   // The mirror needs its counterpart drawn first.
   await expect(caller.buddy.mirrorHatchRow({ row: MIRRORED_ROW })).rejects.toMatchObject(refused(BUDDY_OP_CODES.hatchNoMirror));
-  const draws = new Map<BuddyOwnSheetRow, Awaited<ReturnType<Caller["buddy"]["drawHatchRow"]>>>();
+  const draws = new Map<BuddyOwnSheetRow, Awaited<ReturnType<HatchCaller["buddy"]["drawHatchRow"]>>>();
   for (const row of DRAWN_ROWS) {
     draws.set(row, await caller.buddy.drawHatchRow({ row }));
   }
@@ -262,4 +233,47 @@ test("a rule watching asset.created fires on the hatch's own sheet write and rea
   await expect(caller.buddy.hatchTrace()).resolves.toStrictEqual({ records: [fireOf(redrawn), fireOf(canonical)] });
   // The read is the hatch owner's: another user's hatches raise nothing here.
   await expect(other.buddy.hatchTrace()).resolves.toStrictEqual({ records: [] });
+});
+
+test("a rule on asset.created records the hatch fire for a packed sheet, whose drawing row is written just after its store", SLOW, async () => {
+  using plan = finiteReplies<RowReply>(
+    "rows",
+    DRAWN_ROWS.map((row): RowReply => ({ row })),
+  );
+  const wire = hatchWire(plan);
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false });
+  await switchOn(root);
+  const { caller, principal } = await drawer(root);
+  await caller.buddy.startHatch({ lock: LOCK, symmetric: true });
+  await drawWholeRun(caller);
+  // The rule is created after every drawing, so the pack's own sheet store is the only fact it can see. Nothing sits
+  // between that store and the drawing row it is joined through.
+  const rule = await root.services.automation.createRule({
+    principal,
+    chatId: null,
+    name: "Notes when a sheet lands",
+    trigger: { bus: "domain", type: "asset.created" },
+    timeZone: UTC_TIME_ZONE,
+    actions: [{ type: "set_variable", scope: "global", key: "hatch_fired", op: "set", value: "yes" }],
+  });
+  await root.services.automation.setRuleEnabled({ principal, ruleId: rule.id, enabled: true });
+
+  const packed = await caller.buddy.packHatch();
+  if (!packed.packed) {
+    throw new Error(`the run did not pack: ${JSON.stringify(packed.problems)}`);
+  }
+  await root.settleBackground();
+  const fires = await root.services.automation.listFires({ principal, ruleId: rule.id });
+  expect(fires.map((fire) => fire.outcome)).toStrictEqual(["fired"]);
+  const fired: BuddyHatchFireRecord = {
+    kind: "hatch-fire",
+    at: root.clock.now(),
+    assetId: packed.pet.sheetAssetId,
+    ownerUserId: principal.userId,
+    ruleId: rule.id,
+    ruleName: rule.name,
+    trigger: "asset.created",
+    outcome: "fired",
+  };
+  await expect(caller.buddy.hatchTrace()).resolves.toStrictEqual({ records: [fired] });
 });

@@ -144,7 +144,14 @@ async function record(rc: RuleCtx, outcome: AutomationFireOutcome, detail: FireV
 const ASSET_ID = typeIdSchema(ID_PREFIX.asset);
 
 /** Append the hatch trace join this fire earns (4505), when the event is a hatch's own asset write. BEST-EFFORT: the
- *  fire row is already written or committed, so a trace fault is logged and never becomes the rule's own error. */
+ *  fire row is already written or committed, so a trace fault is logged and never becomes the rule's own error.
+ *
+ *  @remarks
+ *  The join reads the hatch row that names the asset, and the hatch writes that row after it stores the asset and its
+ *  synchronous `asset.created` emit returns. The rule load, the gates and the fire row between that emit and this
+ *  lookup are what let the row commit first; a path shortened to a synchronous lookup would read no owner and drop
+ *  the record silently. The buddy's packed-sheet write is the shortest such path, and
+ *  `tests/server/domain/buddy/verbs/hatch-run.int.test.ts` packs a sheet and asserts the record lands. */
 async function recordHatchTrace(rc: RuleCtx, outcome: AutomationFireOutcome): Promise<void> {
   const { fact } = rc.deps.resolved;
   if (fact.bus !== "domain" || fact.type !== "asset.created" || fact.assetId === undefined) {
