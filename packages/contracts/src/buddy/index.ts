@@ -31,8 +31,16 @@ import type { SpritePack } from "@orb/kit/sprite-atlas";
 import { defineSpritePack, parseSpriteAtlas } from "@orb/kit/sprite-atlas";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "@orb/kit/time";
 import { z } from "zod";
-import type { ChatTriggerType, DomainTriggerType } from "../automation/index.ts";
-import { automationRuleEditableSchema, CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES } from "../automation/index.ts";
+import type { AutomationAction, AutomationTrigger, ChatTriggerType, DomainTriggerType } from "../automation/index.ts";
+import {
+  automationActionViewSchema,
+  automationRuleEditableSchema,
+  automationTriggerViewSchema,
+  CHAT_TRIGGER_TYPES,
+  DOMAIN_TRIGGER_TYPES,
+  rulePresetIdSchema,
+  rulePresetKnobValuesSchema,
+} from "../automation/index.ts";
 import type { AgentAction, GlobalAction } from "../identity/index.ts";
 import { agentActionSchema } from "../identity/index.ts";
 import type { ConnectionDraft } from "../inference/index.ts";
@@ -76,12 +84,183 @@ export const BUDDY_OFFERED_TRIGGERS: readonly TriggerType[] = [...CHAT_TRIGGER_T
   (type) => !(TRIGGERS_WITHOUT_CASCADE_DEPTH as readonly TriggerType[]).includes(type),
 );
 
-/** One proposed rule: the editor's authored fields plus its scope. Its zone comes from the approving browser, and its
- *  origin from the approval path, so neither is the buddy's to write. */
-export const buddyRuleProposalSchema = automationRuleEditableSchema
-  .extend({ chatId: typeIdSchema(ID_PREFIX.chat).nullable() })
-  .refine((rule) => BUDDY_OFFERED_TRIGGERS.includes(rule.trigger.type), { error: "the familiar is not offered this trigger", path: ["trigger"] });
+/** One proposed rule. Its zone comes from the approving browser, and its origin from the approval path, so neither is
+ *  the buddy's to write. THREE MODES, one per thing a rule file can ask for:
+ *
+ *   • `create` — a full new rule, the shape every file written before modes existed already had (an absent `mode`
+ *     reads as `create`, so no stored proposal file needs a migration);
+ *   • `edit` — replace an existing rule's editable fields. It names the row and its FINGERPRINT, the same
+ *     stable projection the editor's autosave keeps, so the door refuses a row that changed after it was read;
+ *   • `preset` — mint one of the shipped RULE PRESETS through its own verb, which derives the scope and keeps the
+ *     mint lineage. Bare "preset" in this app means a generation preset, so every string here says "rule". */
+const offeredRuleTrigger = (rule: { readonly trigger: { readonly type: TriggerType } }): boolean => BUDDY_OFFERED_TRIGGERS.includes(rule.trigger.type);
+
+const buddyRuleCreateProposalSchema = automationRuleEditableSchema
+  .extend({ mode: z.literal("create").default("create"), chatId: typeIdSchema(ID_PREFIX.chat).nullable() })
+  .refine(offeredRuleTrigger, { error: "the familiar is not offered this trigger", path: ["trigger"] });
+
+const buddyRuleEditProposalSchema = z
+  .strictObject({
+    mode: z.literal("edit"),
+    ruleId: typeIdSchema(ID_PREFIX.automationRule),
+    /** {@link automationRuleFingerprint} of the row this edit was written against. */
+    fingerprint: z.string().min(1),
+    chatId: typeIdSchema(ID_PREFIX.chat).nullable(),
+    ...automationRuleEditableSchema.shape,
+  })
+  .refine(offeredRuleTrigger, { error: "the familiar is not offered this trigger", path: ["trigger"] });
+
+const buddyRulePresetProposalSchema = z.strictObject({
+  mode: z.literal("preset"),
+  presetId: rulePresetIdSchema,
+  /** NULL for a library-wide rule preset; the mint refuses a chat that disagrees with the preset's own scope. */
+  chatId: typeIdSchema(ID_PREFIX.chat).nullable(),
+  knobs: rulePresetKnobValuesSchema.optional(),
+});
+
+/** Every mode a rule proposal file may name. `delete` is not one: deleting a rule stays the user's own act in the
+ *  editor, so the buddy can propose creating, tuning or minting, never removal. */
+export const BUDDY_RULE_PROPOSAL_MODES = ["create", "edit", "preset"] as const;
+export type BuddyRuleProposalMode = (typeof BUDDY_RULE_PROPOSAL_MODES)[number];
+
+/** One mode's file schema, `tsc`-exhaustive over {@link BUDDY_RULE_PROPOSAL_MODES}: a mode without a schema fails `tsc`.
+ *  The exported map widens the key to the raw string a stored file may carry, so an unknown mode is refused by name. */
+const RULE_PROPOSAL_MODE_SCHEMAS = {
+  create: buddyRuleCreateProposalSchema,
+  edit: buddyRuleEditProposalSchema,
+  preset: buddyRulePresetProposalSchema,
+} as const satisfies Record<BuddyRuleProposalMode, z.ZodType<BuddyRuleProposal>>;
+
+export const BUDDY_RULE_PROPOSAL_MODE_SCHEMAS: Readonly<Record<string, z.ZodType<BuddyRuleProposal>>> = RULE_PROPOSAL_MODE_SCHEMAS;
+
+/** One rule proposal file, in whichever mode it names. The union is the TYPE; {@link parseBuddyRuleProposal} is the
+ *  parse, because a stored file with no `mode` is a `create` and a discriminated union cannot default its key. */
+export const buddyRuleProposalSchema = z.union([buddyRuleCreateProposalSchema, buddyRuleEditProposalSchema, buddyRulePresetProposalSchema]);
 export type BuddyRuleProposal = z.output<typeof buddyRuleProposalSchema>;
+export type BuddyRuleCreateProposal = z.output<typeof buddyRuleCreateProposalSchema>;
+export type BuddyRuleEditProposal = z.output<typeof buddyRuleEditProposalSchema>;
+export type BuddyRulePresetProposal = z.output<typeof buddyRulePresetProposalSchema>;
+
+/** One rule a rule preset will mint, as its own verb plans it. The card shows the set; the approval mints it. */
+export interface BuddyRulePresetPreviewRule {
+  readonly name: string;
+  readonly description: string;
+  readonly trigger: AutomationTrigger;
+  readonly predicateCel: string | null;
+  readonly actions: readonly AutomationAction[];
+  readonly cooldownSeconds: number;
+  readonly maxFiresPerHour: number;
+}
+
+const buddyRulePresetPreviewRuleSchema = z.strictObject({
+  name: z.string(),
+  description: z.string(),
+  trigger: automationTriggerViewSchema,
+  predicateCel: z.string().nullable(),
+  actions: z.array(automationActionViewSchema).readonly(),
+  cooldownSeconds: z.number(),
+  maxFiresPerHour: z.number(),
+}) satisfies z.ZodType<BuddyRulePresetPreviewRule>;
+
+/** A rule preset proposal's card view. The common card fields are the preset's own words and its first planned
+ *  rule's trigger/arms; `rules` carries the WHOLE planned set, which is what the approval mints. */
+export interface BuddyRulePresetProposalView extends BuddyRulePresetProposal {
+  readonly name: string;
+  readonly description: string;
+  readonly trigger: AutomationTrigger;
+  readonly actions: readonly AutomationAction[];
+  readonly rules: readonly BuddyRulePresetPreviewRule[];
+}
+
+const buddyRulePresetProposalViewSchema = z.strictObject({
+  mode: z.literal("preset"),
+  presetId: rulePresetIdSchema,
+  chatId: typeIdSchema(ID_PREFIX.chat).nullable(),
+  knobs: rulePresetKnobValuesSchema.optional(),
+  name: z.string(),
+  description: z.string(),
+  trigger: automationTriggerViewSchema,
+  actions: z.array(automationActionViewSchema).readonly(),
+  rules: z.array(buddyRulePresetPreviewRuleSchema).readonly(),
+}) satisfies z.ZodType<BuddyRulePresetProposalView>;
+
+/** What the approval card shows for a rule proposal. Every mode carries the fields the card renders — the scope, the
+ *  name and description, the trigger and the arms — so the one card renders all three without knowing the mode. */
+export type BuddyRuleProposalView = BuddyRuleCreateProposal | BuddyRuleEditProposal | BuddyRulePresetProposalView;
+
+export const buddyRuleProposalViewSchema = z.union([
+  buddyRuleCreateProposalSchema,
+  buddyRuleEditProposalSchema,
+  buddyRulePresetProposalViewSchema,
+]) satisfies z.ZodType<BuddyRuleProposalView>;
+
+/** Every field a rule proposal may carry. The editable half is DERIVED from `automationRuleEditableSchema`, so a
+ *  field added there is described without a second spelling. */
+const RULE_PROPOSAL_FIELD_SCHEMAS = {
+  ...automationRuleEditableSchema.shape,
+  mode: z.enum(BUDDY_RULE_PROPOSAL_MODES),
+  chatId: typeIdSchema(ID_PREFIX.chat).nullable(),
+  ruleId: typeIdSchema(ID_PREFIX.automationRule),
+  fingerprint: z.string(),
+  presetId: rulePresetIdSchema,
+  knobs: rulePresetKnobValuesSchema,
+};
+
+export type BuddyRuleProposalField = keyof typeof RULE_PROPOSAL_FIELD_SCHEMAS;
+
+/** One proposal field's schema, for `describe_rule`'s per-field answer, looked up by the name the model sends. */
+export const buddyRuleProposalFieldSchemas: Readonly<Record<string, z.ZodType>> = RULE_PROPOSAL_FIELD_SCHEMAS;
+
+/** One line per proposal field, in the host's words: `describe_rule`'s index, and the reason a field cannot reach the
+ *  proposal shape without saying what it is for. `satisfies` fails `tsc` when a field is added without its line. */
+export const BUDDY_RULE_PROPOSAL_FIELD_TEACHING = {
+  name: "the rule's name, 1..120 characters",
+  description: "one line on what the rule is for, or null",
+  trigger: 'what starts the rule: a bus and a type, carrying that trigger\'s own fields; ask for field "trigger" to see every trigger',
+  predicateCel: 'a CEL condition over the event and the room, or null; ask for field "predicateCel" for the roots',
+  actions: "1..8 actions, each naming its type and that type's arguments; ask for field \"actions\" for every arm's arguments",
+  matchAutomationEvents: "whether the rule's own actions may trigger it again (default false)",
+  cooldownSeconds: "the minimum seconds between fires (default 0)",
+  maxFiresPerHour: "the most fires in any hour (default 30, at most 240)",
+  mode: '"create" for a new rule (an absent mode means create), "edit" to tune an existing rule, "preset" to mint a shipped rule preset; there is no delete',
+  chatId: "the chat the rule watches, or null for the library-wide lane",
+  ruleId: "the row an edit names, as find_rules lists it",
+  fingerprint: "the row's fingerprint as you read it; a row that moved since is refused stale",
+  presetId: "the rule preset to mint, as list_rule_presets lists it",
+  knobs: "a rule preset's overrides, keyed by the knobKeys list_rule_presets gives",
+} as const satisfies Record<BuddyRuleProposalField, string>;
+
+/** The field index `describe_rule` answers when no field is named. */
+export const buddyRuleProposalFields = (): readonly { readonly field: string; readonly meaning: string }[] =>
+  Object.entries(BUDDY_RULE_PROPOSAL_FIELD_TEACHING).map(([field, meaning]) => ({ field, meaning }));
+
+/** The mode a rule proposal file names: an absent one is a `create`; a non-string one is no mode at all. */
+function ruleProposalModeOf(json: unknown): string | null {
+  if (typeof json !== "object" || json === null || Array.isArray(json)) {
+    return null;
+  }
+  const mode: unknown = Reflect.get(json, "mode");
+  if (mode === undefined) {
+    return "create";
+  }
+  return typeof mode === "string" ? mode : null;
+}
+
+/** Parse a rule proposal file by its own mode, so a `delete` (or any other unknown mode) is refused BY NAME with the
+ *  one sentence that says where deletion lives, rather than as an opaque three-branch union mismatch. */
+export function parseBuddyRuleProposal(path: string, json: unknown): BuddyProposalFileParse<BuddyRuleProposal> {
+  const mode = ruleProposalModeOf(json);
+  const schema: z.ZodType<BuddyRuleProposal> | undefined = mode === null ? undefined : BUDDY_RULE_PROPOSAL_MODE_SCHEMAS[mode];
+  if (schema === undefined) {
+    const named = mode === null ? "no mode" : `mode ${JSON.stringify(mode)}`;
+    return {
+      ok: false,
+      issues: [`${path}: a rule proposal can create, tune or mint one rule preset — ${named} is none of them; deleting a rule is your own act in the editor`],
+    };
+  }
+  const parsed = schema.safeParse(json);
+  return parsed.success ? { ok: true, value: parsed.data } : { ok: false, issues: zodIssues(path, parsed.error) };
+}
 
 /**
  * The user settings a buddy may propose, by section. Left out on purpose (the security note names each class): the
@@ -327,11 +506,6 @@ function parseInstanceSettingsFile(path: string, json: unknown, reach: BuddyHuma
   return issues.length > 0 ? { ok: false, issues } : { ok: true, value: changes };
 }
 
-function parseRuleFile(path: string, json: unknown): BuddyProposalFileParse<BuddyRuleProposal> {
-  const parsed = buddyRuleProposalSchema.safeParse(json);
-  return parsed.success ? { ok: true, value: parsed.data } : { ok: false, issues: zodIssues(path, parsed.error) };
-}
-
 function parseConnectionFile(path: string, json: unknown): BuddyProposalFileParse<ConnectionDraft> {
   const parsed = connectionDraftSchema.safeParse(json);
   return parsed.success ? { ok: true, value: parsed.data } : { ok: false, issues: zodIssues(path, parsed.error) };
@@ -379,7 +553,7 @@ export const BUDDY_PROPOSAL_DEFS: { readonly [K in BuddyProposalKind]: BuddyProp
   rule: {
     action: "propose",
     matches: (path) => isProposalFileIn(BUDDY_RULE_PROPOSALS_DIR, path),
-    parse: (path, json) => admitted("rule", path, parseRuleFile(path, json)),
+    parse: (path, json) => admitted("rule", path, parseBuddyRuleProposal(path, json)),
     max: BUDDY_RULE_PROPOSALS_MAX,
   },
   settings: {

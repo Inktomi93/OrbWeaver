@@ -1,25 +1,14 @@
 import type { AutomationRuleCreateInput, AutomationRuleEditable, AutomationRuleUpdateInput } from "@orb/contracts/automation";
-import { automationRuleEditableSchema } from "@orb/contracts/automation";
+import { automationRuleEditableOf, automationRuleFingerprint } from "@orb/contracts/automation";
 import type { AutomationRuleCreationId, AutomationRuleId, ChatId } from "@orb/kit/ids";
-import { stableStringify } from "@orb/kit/stable-stringify";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { Trpc } from "#data";
 
 type Rule = inferOutput<Trpc["automation"]["listRules"]>[number];
 
-/** Project a server row, excluding lifecycle/provenance data from ordinary authored updates. */
-export function editableRule(row: Rule): AutomationRuleEditable {
-  return automationRuleEditableSchema.parse({
-    name: row.name,
-    description: row.description,
-    trigger: row.trigger,
-    predicateCel: row.predicateCel,
-    actions: row.actions,
-    matchAutomationEvents: row.matchAutomationEvents,
-    cooldownSeconds: row.cooldownSeconds,
-    maxFiresPerHour: row.maxFiresPerHour,
-  });
-}
+/** Project a server row onto the fields an ordinary authored update replaces. The projection and its fingerprint
+ *  live in `@orb/contracts/automation`, where a buddy tune proposal reads the same row the same way. */
+export const editableRule = automationRuleEditableOf;
 
 /** One logical editor queue retains birth identity through ambiguous failures and later deletion. */
 export function createRuleSaveSession(deps: {
@@ -40,7 +29,7 @@ export function createRuleSaveSession(deps: {
   let chain = Promise.resolve();
   const save = (body: AutomationRuleEditable): Promise<void> => {
     const snapshot = structuredClone(body);
-    const fingerprint = stableStringify(snapshot);
+    const fingerprint = automationRuleFingerprint(snapshot);
     const run = chain.then(async () => {
       deps.assertOwner();
       if (target === null) {
@@ -52,14 +41,14 @@ export function createRuleSaveSession(deps: {
         deps.assertOwner();
         target = recovered.id;
         deps.acknowledge(recovered, birthZone);
-        confirmed = stableStringify(editableRule(recovered));
+        confirmed = automationRuleFingerprint(recovered);
       }
       if (confirmed !== fingerprint) {
         deps.assertOwner();
         const editZone = deps.timeZone();
         const updated = await deps.update({ ...snapshot, timeZone: editZone, ruleId: target });
         deps.assertOwner();
-        confirmed = stableStringify(editableRule(updated));
+        confirmed = automationRuleFingerprint(updated);
         deps.acknowledge(updated, editZone);
       }
     });
@@ -70,7 +59,7 @@ export function createRuleSaveSession(deps: {
     save,
     observe: (row: Rule): void => {
       if (row.id === target) {
-        confirmed = stableStringify(editableRule(row));
+        confirmed = automationRuleFingerprint(row);
       }
     },
   };

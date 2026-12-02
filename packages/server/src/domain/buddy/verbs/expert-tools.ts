@@ -1,30 +1,65 @@
 // verbs: the chat area's expert tools (D364), registered at compose on the tool-use registry's agent partition, area
 // `chat`. They answer from the live registries (the settings schema, the settings catalog's places and teaching copy,
-// the rule proposal schema, the rule mint's own condition check) and never touch a workspace, so they run in a chat
-// turn with no session.
+// the rule proposal schema, the rule vocabulary and its teaching, the rule mint's own condition check) and never touch a
+// workspace, so they run in a chat turn with no session.
+//
+// THE RULE TOOLS TEACH THE ENGINE, NOT THE FILE. `describe_rule` answers from `@orb/contracts/automation`'s teaching
+// tables — every trigger's fact shape and readable fields, every action's arguments and what it needs or spends, the
+// CEL roots and the no-room rule, the budget fields — the same tables the resolver and the write edge enforce from, so
+// the two cannot drift. `find_rules` and `explain_rule` read the caller's own rules through the doors the rules surface
+// uses, and `list_rule_presets` reads the shipped catalogue by what each preset does.
+//
+// EVERY ANSWER IS PAGED TO FIT ONE TOOL RESULT. The record clips a tool result at TOOL_RESULT_CHARS_MAX, and a clipped
+// JSON answer is not JSON, so `describe_rule` returns the field index and ONE field's schema per call (the whole
+// proposal schema and every fact shape together do not fit), and `list_rule_presets` lists knob KEYS with one preset's
+// knob descriptors read by id. `find_rules` and `explain_rule` check their own size and say so rather than let a long
+// list or a rule with huge templates arrive as half a JSON document.
 //
 // SECURITY: every answer is for the human the buddy acts for, read through that human's own doors, and the agent
 // principal never gains a role of its own. A role-gated place in the catalog shows only when the kernel allows the
 // human its action, asked on every call of the human's principal as read at that call, so a role change applies at
 // the buddy's next step; a place hidden by role answers as a place that does not exist. A setting's stored value is
 // shown only for a setting the buddy may propose, so the excluded classes the security note names stay out of the
-// model's context. A draft goes through `writeDraft`, which re-reads the kind's grant and stores only what the kind's
-// parse admits; the user applies it, never the buddy. An instance setting drafts only through its own tool, which a
-// turn whose human is not an admin is never offered, and its draft parses for the human's role as read at that call.
+// model's context. A rule reads only from a chat the human HOSTS (the list door is host-gated) or from their own
+// owner-global lane, so a rule in somebody else's chat is not this caller's to see or tune. A draft goes through
+// `writeDraft`, which re-reads the kind's grant and stores only what the kind's parse admits; the user applies it,
+// never the buddy. An instance setting drafts only through its own tool, which a turn whose human is not an admin is
+// never offered, and its draft parses for the human's role as read at that call.
 
+import type { AutomationActionType, ChatTriggerType, DomainTriggerType, RulePresetView } from "@orb/contracts/automation";
+import {
+  AUTOMATION_ACTION_TYPES,
+  AUTOMATION_CEL_ROOTS,
+  AUTOMATION_TRIGGER_FACT_SHAPE,
+  armLabel,
+  automationBudgetTeaching,
+  automationRuleEditableOf,
+  automationRuleFingerprint,
+  automationTriggerFor,
+  CHAT_KEYED_CEL_ROOTS,
+  CHAT_TRIGGER_TYPES,
+  DOMAIN_TRIGGER_TYPES,
+  RULE_ACTION_TEACHING,
+  RULE_TRIGGER_TEACHING,
+  ruleActsLine,
+  ruleScopeLabel,
+  triggerLabel,
+} from "@orb/contracts/automation";
 import type { BuddyProposalKind, BuddySettingReference } from "@orb/contracts/buddy";
 import {
   BUDDY_INSTANCE_SETTINGS_TOOL,
   BUDDY_LINK_SETTING_TOOL,
   BUDDY_OFFERED_TRIGGERS,
-  buddyRuleProposalSchema,
+  buddyRuleProposalFieldSchemas,
+  buddyRuleProposalFields,
   buddySettingsReference,
   buddySettingsSectionSchema,
 } from "@orb/contracts/buddy";
 import { CONFIG_CATALOG, catalogServedGaps } from "@orb/contracts/settings-catalog";
 import type { AgentToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
 import { z } from "zod";
-import type { BuddyContext, BuddyService, RegisterAgentTool } from "../contract/service.ts";
+import { TOOL_RESULT_CHARS_MAX } from "../contract/loop.ts";
+import type { BuddyContext, BuddyHostedRule, BuddyService, RegisterAgentTool } from "../contract/service.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import type { AllowsGlobal } from "../substrate/catalog.ts";
 import { visiblePane, visiblePanes, visiblePlace, visiblePlaceOf } from "../substrate/catalog.ts";
@@ -43,11 +78,24 @@ const explainSettingArgs = z.strictObject({
   key: z.string().describe("The setting's key in that section, such as enterSends."),
 });
 const describeRuleArgs = z.strictObject({
-  field: z.string().optional().describe("One field of a rule proposal, such as trigger; leave it out for the whole shape."),
+  field: z.string().optional().describe("One field of a rule proposal, such as trigger; leave it out for the whole shape and the engine's teaching."),
 });
 const checkConditionArgs = z.strictObject({
   condition: z.string().min(1).describe("The rule's CEL condition."),
   global: z.boolean().describe("True for a rule with no chat, which may not read a room's state."),
+});
+const findRulesArgs = z.strictObject({
+  query: z.string().optional().describe("Only rules whose name, description or chat title contains this text; leave it out to list every rule."),
+});
+// A rule reference the model read from find_rules: a raw string, never a branded id. A tool's args schema is projected
+// with `projectJsonSchema` for the model, and every id schema here carries a `.transform()` that projection throws on
+// (`packages/contracts/src/rpg/tools.ts` states the law for this surface). The handler only matches the string against
+// the rows the caller may see, so an invented reference answers as a rule that does not exist.
+const explainRuleArgs = z.strictObject({
+  ruleRef: z.string().describe("The rule's id, as find_rules lists it."),
+});
+const listRulePresetsArgs = z.strictObject({
+  presetRef: z.string().optional().describe("One rule preset's id, as list_rule_presets lists it; leave it out to list every rule preset."),
 });
 const listPaneArgs = z.strictObject({
   group: z.string().optional().describe("A settings pane such as chat-behavior; leave it out to list every pane."),
@@ -64,6 +112,99 @@ const draftProposalArgs = z.strictObject({
 const draftInstanceSettingsArgs = z.strictObject({
   json: z.string().describe('The draft as JSON text: {"changes":[{"key":"corpusAutoindex","value":false}]}. A value of null clears the override.'),
 });
+
+/** One trigger in the host's words, with what its fact carries and whether the familiar may propose it. */
+function triggerTeaching(type: ChatTriggerType | DomainTriggerType): Record<string, unknown> {
+  return {
+    trigger: automationTriggerFor(type),
+    meaning: triggerLabel(type),
+    offered: BUDDY_OFFERED_TRIGGERS.includes(type),
+    factShape: AUTOMATION_TRIGGER_FACT_SHAPE[type],
+    fields: RULE_TRIGGER_TEACHING[type].fields,
+  };
+}
+
+const triggerCatalogue = (): readonly Record<string, unknown>[] => [...CHAT_TRIGGER_TYPES, ...DOMAIN_TRIGGER_TYPES].map((type) => triggerTeaching(type));
+
+/** One action in the host's words, and what it needs or spends. Its ARGUMENTS ride in the `actions` field's JSON
+ *  schema, which is the shape a proposal is parsed against; spelling them again here would duplicate that shape. */
+function actionTeaching(type: AutomationActionType): Record<string, unknown> {
+  return {
+    type,
+    meaning: armLabel(type),
+    needsChat: RULE_ACTION_TEACHING[type].needsChat,
+    spends: RULE_ACTION_TEACHING[type].spends,
+  };
+}
+
+const actionCatalogue = (): readonly Record<string, unknown>[] => AUTOMATION_ACTION_TYPES.map((type) => actionTeaching(type));
+
+/** The predicate's vocabulary and the one scope rule a global condition lives under. */
+function celTeaching(): Record<string, unknown> {
+  return {
+    roots: AUTOMATION_CEL_ROOTS,
+    globalRule: `A rule with chatId null watches the library, so its condition may not name ${CHAT_KEYED_CEL_ROOTS.join(", ")} — only event, global and now. An optional event field is absent rather than defaulted, so guard every read with has().`,
+    templates: "An action's text fields are templates; {{expr::<condition>}} evaluates at fire time with no event in scope.",
+  };
+}
+
+// The engine's teaching, PAGED: the record clips a tool result at TOOL_RESULT_CHARS_MAX and a clipped JSON answer is
+// not JSON, so the whole proposal schema and every trigger's fact shape cannot ride in one answer. No field named is
+// the index a model reads first; naming a field adds its schema and, for the three that carry a closed vocabulary,
+// that vocabulary. Each page is sized to clear the cap with room to spare.
+function describeRule(args: z.infer<typeof describeRuleArgs>): ToolHandlerResult {
+  if (args.field === undefined) {
+    return {
+      ok: true,
+      value: {
+        fields: buddyRuleProposalFields(),
+        howToAsk:
+          'Ask for one field to read its schema: "trigger" lists every trigger with the fields its event carries, "actions" every action with its arguments, "predicateCel" the condition roots.',
+        cel: celTeaching(),
+        budgets: automationBudgetTeaching(),
+      },
+    };
+  }
+  const schema = Object.hasOwn(buddyRuleProposalFieldSchemas, args.field) ? buddyRuleProposalFieldSchemas[args.field] : undefined;
+  if (schema === undefined) {
+    return { ok: false, error: `describe_rule: a rule proposal has no field ${args.field}` };
+  }
+  return {
+    ok: true,
+    value: {
+      field: args.field,
+      schema: jsonSchemaOf(schema),
+      ...(args.field === "trigger" ? { triggers: triggerCatalogue() } : {}),
+      ...(args.field === "actions" ? { actions: actionCatalogue() } : {}),
+      ...(args.field === "predicateCel" ? { cel: celTeaching() } : {}),
+    },
+  };
+}
+
+// A rule as the lists show it: the words it is named in, where it watches, and the fingerprint an edit must name.
+function listedRule(hosted: BuddyHostedRule): Record<string, unknown> {
+  const { rule } = hosted;
+  return {
+    id: rule.id,
+    name: rule.name,
+    chatId: rule.chatId,
+    chatTitle: hosted.chatTitle,
+    scope: ruleScopeLabel(rule.chatId),
+    enabled: rule.enabled,
+    autoDisabled: rule.autoDisabled,
+    origin: rule.origin,
+    trigger: triggerLabel(rule.trigger.type),
+    actions: rule.actionsCorrupt ? [] : rule.actions.map((action) => armLabel(action.type)),
+    actionsCorrupt: rule.actionsCorrupt,
+    fingerprint: rule.actionsCorrupt ? null : automationRuleFingerprint(rule),
+  };
+}
+
+// Whether a listed rule answers a find_rules query: its name, its description or the room it lives in.
+function matchesQuery(hosted: BuddyHostedRule, query: string): boolean {
+  const needle = query.toLowerCase();
+  return [hosted.rule.name, hosted.rule.description ?? "", hosted.chatTitle ?? ""].some((text) => text.toLowerCase().includes(needle));
+}
 
 // The kernel's answer for the human the buddy acts for, as their principal reads now rather than when the turn began.
 async function allowsFor(ctx: BuddyContext, exec: AgentToolExecutionData<"chat">): Promise<AllowsGlobal> {
@@ -102,6 +243,84 @@ async function explainSetting(ctx: BuddyContext, exec: AgentToolExecutionData<"c
   };
 }
 
+// One rule as its own tune reads it: the row's words and state, then the EXACT editable projection an edit proposal
+// carries, so a tune starts from the values the write will replace rather than from a guess. A rule whose projection
+// cannot ride in one answer (the record clips at TOOL_RESULT_CHARS_MAX) is still read by its row, and says plainly that
+// the user tunes it in the editor — half a rule is not a tune.
+async function explainRule(ctx: BuddyContext, exec: AgentToolExecutionData<"chat">, ruleId: string): Promise<ToolHandlerResult> {
+  const hosted = (await ctx.expertOps.listRules(exec.principal)).find((candidate) => candidate.rule.id === ruleId);
+  if (hosted === undefined) {
+    return { ok: false, error: `explain_rule: there is no rule ${ruleId} in a chat you host; find_rules lists the rules you can tune` };
+  }
+  const { rule } = hosted;
+  const row = {
+    ...listedRule(hosted),
+    description: rule.description,
+    position: rule.position,
+    acts: rule.actionsCorrupt ? null : ruleActsLine(rule),
+    cooldownSeconds: rule.cooldownSeconds,
+    maxFiresPerHour: rule.maxFiresPerHour,
+    matchAutomationEvents: rule.matchAutomationEvents,
+    suggestOnRefusal: rule.suggestOnRefusal,
+    timeZone: rule.timeZone,
+    lastError: rule.lastError,
+    lastFiredAt: rule.lastFiredAt,
+    createdAt: rule.createdAt,
+    rulePresetId: rule.rulePresetId,
+    rulePresetKnobs: rule.rulePresetKnobs,
+  };
+  if (rule.actionsCorrupt) {
+    return {
+      ok: true,
+      value: { ...row, tunable: false, why: "this rule's stored actions cannot be read, so it cannot be tuned; the user edits it in the rule editor" },
+    };
+  }
+  const full = {
+    ...row,
+    tunable: true,
+    editable: automationRuleEditableOf(rule),
+    howToTune:
+      'Draft mode "edit" with this id as ruleId, this fingerprint, this chatId and the editable fields you mean to change; the fingerprint is read again when the user approves, and a row that moved since is refused stale.',
+  };
+  return {
+    ok: true,
+    value:
+      JSON.stringify(full).length <= TOOL_RESULT_CHARS_MAX
+        ? full
+        : { ...row, tunable: false, why: "this rule's editable fields are longer than one tool answer can carry; the user tunes it in the rule editor" },
+  };
+}
+
+// One catalogue row: the preset's words, its scope, what it spends, and the KEYS its knobs are addressed by. The knob
+// descriptors themselves are what a single-preset answer carries — the whole catalogue's would not fit in one tool
+// result (the record clips at TOOL_RESULT_CHARS_MAX, and a clipped JSON answer is not JSON).
+const presetSummary = (preset: RulePresetView): Record<string, unknown> => ({
+  id: preset.id,
+  scope: preset.scope,
+  title: preset.title,
+  summary: preset.summary,
+  ruleCount: preset.ruleCount,
+  spends: preset.spends,
+  knobKeys: preset.knobs.map((knob) => knob.key),
+});
+
+function listRulePresets(presets: readonly RulePresetView[], presetRef: string | undefined): ToolHandlerResult {
+  if (presetRef === undefined) {
+    return {
+      ok: true,
+      value: {
+        rulePresets: presets.map((row) => presetSummary(row)),
+        howToPropose:
+          'Propose one with mode "preset": name its presetId and its chatId (null for a library-wide rule preset, or the chat a one-chat rule preset should watch). Overrides go in "knobs", keyed by knobKeys; list_rule_presets with one presetRef reads every knob in full.',
+      },
+    };
+  }
+  const preset = presets.find((candidate) => candidate.id === presetRef);
+  return preset === undefined
+    ? { ok: false, error: `list_rule_presets: there is no rule preset ${presetRef}; list_rule_presets with no presetRef lists them` }
+    : { ok: true, value: preset };
+}
+
 function listPane(allows: AllowsGlobal, group: string | undefined): ToolHandlerResult {
   if (group === undefined) {
     return { ok: true, value: visiblePanes(allows) };
@@ -119,16 +338,6 @@ function linkSetting(allows: AllowsGlobal, args: z.infer<typeof linkSettingArgs>
     return { ok: false, error: `link_setting: there is no place ${named} in Settings; list_pane lists them` };
   }
   return { ok: true, value: { link: place.address, label: place.label, ...(place.teach === null ? {} : { teach: place.teach }) } };
-}
-
-function describeRule(args: z.infer<typeof describeRuleArgs>): ToolHandlerResult {
-  if (args.field === undefined) {
-    return { ok: true, value: { schema: jsonSchemaOf(buddyRuleProposalSchema), offeredTriggers: BUDDY_OFFERED_TRIGGERS } };
-  }
-  const field: unknown = Object.entries(buddyRuleProposalSchema.shape).find(([name]) => name === args.field)?.[1];
-  return field instanceof z.ZodType
-    ? { ok: true, value: { field: args.field, schema: jsonSchemaOf(field) } }
-    : { ok: false, error: `describe_rule: a rule proposal has no field ${args.field}` };
 }
 
 /** The draft write, injected by the service so this verb never imports another verb. */
@@ -178,11 +387,56 @@ export function createRegisterChatTools(ctx: BuddyContext, writeDraft: WriteDraf
       name: "describe_rule",
       source: "agent",
       area: "chat",
-      description: "Describe the shape of an automation rule proposal, or one of its fields, and the triggers a rule may watch.",
+      description:
+        'Describe the rule engine: the proposal\'s fields with what each is for, the condition vocabulary and what the budget fields mean. Name a field to read its schema; "trigger" also lists every trigger with the fields its event carries, "actions" every action with its arguments and whether it needs a chat or spends money, "predicateCel" the condition roots.',
       argsSchema: describeRuleArgs,
       handler: async (args, exec) => {
         await requireCallerAgent(ctx, exec.principal.userId);
         return describeRule(args);
+      },
+    });
+    register({
+      name: "find_rules",
+      source: "agent",
+      area: "chat",
+      description:
+        "List the automation rules the user hosts, each in the host's own words with where it watches and its fingerprint. The fingerprint is what an edit proposal must name; explain_rule reads one rule in full.",
+      argsSchema: findRulesArgs,
+      handler: async ({ query }, exec) => {
+        await requireCallerAgent(ctx, exec.principal.userId);
+        const hosted = await ctx.expertOps.listRules(exec.principal);
+        const matching = query === undefined ? hosted : hosted.filter((candidate) => matchesQuery(candidate, query));
+        const rows = matching.map((candidate) => listedRule(candidate));
+        // The record clips a tool result at TOOL_RESULT_CHARS_MAX and a clipped JSON answer is not JSON. The shipped
+        // answers are sized to clear the cap; this list is the user's own, so a list that cannot fit is REFUSED with
+        // the way to narrow it, never handed over as half a list the model would read as the whole.
+        return JSON.stringify(rows).length <= TOOL_RESULT_CHARS_MAX
+          ? { ok: true, value: rows }
+          : { ok: false, error: `find_rules: ${String(matching.length)} rules do not fit in one answer; narrow with query` };
+      },
+    });
+    register({
+      name: "explain_rule",
+      source: "agent",
+      area: "chat",
+      description:
+        "Read one automation rule in full: its words, state and budgets, where it watches, its fingerprint, and the EXACT editable values an edit proposal replaces. Use it before tuning a rule; a rule whose fields cannot fit in one answer says so and stays the user's to edit.",
+      argsSchema: explainRuleArgs,
+      handler: async ({ ruleRef }, exec) => {
+        await requireCallerAgent(ctx, exec.principal.userId);
+        return await explainRule(ctx, exec, ruleRef);
+      },
+    });
+    register({
+      name: "list_rule_presets",
+      source: "agent",
+      area: "chat",
+      description:
+        "List the shipped rule presets, each by what it does, its scope, what it spends and its knob keys; name one id to read its knobs in full. A rule preset is a tested automation pattern the user can add instead of a hand-written rule; proposing one keeps its scope and lineage.",
+      argsSchema: listRulePresetsArgs,
+      handler: async ({ presetRef }, exec) => {
+        await requireCallerAgent(ctx, exec.principal.userId);
+        return listRulePresets(ctx.expertOps.listRulePresets(), presetRef);
       },
     });
     register({
@@ -202,7 +456,7 @@ export function createRegisterChatTools(ctx: BuddyContext, writeDraft: WriteDraf
       source: "agent",
       area: "chat",
       description:
-        "Draft a rule or a settings change for the user to approve. The host checks it; a draft that passes waits on the user's approval screen, and nothing changes until they approve it.",
+        'Draft a rule or a settings change for the user to approve. A rule draft names a mode: "create" for a new rule, "edit" to tune an existing one (name its ruleId and the fingerprint find_rules gave), or "preset" to mint a shipped rule preset. The host checks it; a draft that passes waits on the user\'s approval screen, and nothing changes until they approve it.',
       argsSchema: draftProposalArgs,
       handler: async ({ kind, json }, exec) => {
         let value: unknown;

@@ -2,13 +2,13 @@
 // @subject tests/support/node/factories/plugin.ts
 
 import { spawn } from "node:child_process";
-import { triggerFactSchema } from "@orb/contracts/automation";
 import { assets, characters, documents, imageryGenerations } from "@orb/db";
 import { createIdSource, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { jsonValueSchema } from "@orb/kit/json";
 import { estimateTokens } from "@orb/kit/tokens";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { triggerFactSchema } from "../../../packages/contracts/src/automation/cel.ts";
 import { PUBLIC_PEER_ADDRESS } from "../iso/network.ts";
 import { seedCorpusActors } from "./corpus-actors.ts";
 import {

@@ -24,7 +24,7 @@ import {
   buddyLimitSchema,
   buddyMemoryViewSchema,
   buddyPetSchema,
-  buddyRuleProposalSchema,
+  buddyRuleProposalViewSchema,
   buddySettingsSectionSchema,
   buddyTraceInputSchema,
   buddyTraceReadSchema,
@@ -149,7 +149,7 @@ const proposalsPinSchema = z.strictObject({
 
 // One schema per proposal kind's card view; a kind added to BUDDY_PROPOSAL_KINDS fails tsc here until it has one.
 const proposalViewSchemas = {
-  rule: buddyRuleProposalSchema,
+  rule: buddyRuleProposalViewSchema,
   settings: z.array(z.strictObject({ section: buddySettingsSectionSchema, key: z.string(), before: jsonValueSchema, after: jsonValueSchema })).readonly(),
   connection: connectionDraftCheckSchema.options[0],
   instanceSettings: z.array(z.strictObject({ key: appSettingsSchema.keyof(), before: jsonValueSchema, after: jsonValueSchema })).readonly(),
