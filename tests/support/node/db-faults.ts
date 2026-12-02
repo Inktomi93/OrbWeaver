@@ -39,6 +39,10 @@ export interface DbFault extends AsyncDisposable {
 
 const TRIGGER_KEY_LENGTH = 16;
 
+/** The one connection member a fault plants through. Both handles satisfy it: the main database and the buddy's own
+ *  file (D363), whichever schema each one carries. */
+type FaultDb = Pick<Db, "run">;
+
 // The trigger name is a pure function of the refusal, so two armed refusals never share a name.
 function messageKey(message: string): string {
   return createHash("sha256").update(message).digest("hex").slice(0, TRIGGER_KEY_LENGTH);
@@ -55,7 +59,7 @@ function liftOnce(lift: () => Promise<unknown>): DbFault {
 
 /** Plant a trigger that runs `body` around every matching write, until lifted. It injects a fault, never seeded state:
  *  a write refusal is `refuseWrites`; a trigger that corrupts a neighbouring table after a write is planted here. */
-export async function plantTrigger(db: Db, spec: TriggerSpec): Promise<DbFault> {
+export async function plantTrigger(db: FaultDb, spec: TriggerSpec): Promise<DbFault> {
   const table = getTableName(spec.table);
   const trigger = sql.identifier(spec.name);
   const of =
@@ -73,7 +77,7 @@ export async function plantTrigger(db: Db, spec: TriggerSpec): Promise<DbFault> 
 }
 
 /** Arm a `BEFORE <event>` trigger that aborts every matching statement with `message`. */
-export function refuseWrites(db: Db, spec: WriteRefusalSpec): Promise<DbFault> {
+export function refuseWrites(db: FaultDb, spec: WriteRefusalSpec): Promise<DbFault> {
   return plantTrigger(db, {
     table: spec.table,
     event: spec.event,
@@ -86,7 +90,7 @@ export function refuseWrites(db: Db, spec: WriteRefusalSpec): Promise<DbFault> {
 }
 
 /** Rename `table` away so every statement on it fails with `no such table`, until lifted. */
-export async function withheldTable(db: Db, table: SQLiteTable): Promise<DbFault> {
+export async function withheldTable(db: FaultDb, table: SQLiteTable): Promise<DbFault> {
   const name = getTableName(table);
   const withheld = `withheld_${name}`;
   await db.run(sql`ALTER TABLE ${sql.identifier(name)} RENAME TO ${sql.identifier(withheld)}`);

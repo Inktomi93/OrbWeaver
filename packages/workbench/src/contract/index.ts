@@ -28,11 +28,12 @@ export interface WorkbenchAnswer {
 
 /** One refusal a run met, as a caller's trace keeps it (4442): the command the host or the plugin's guest sandbox
  *  refused, the reason's stable code, and the line the model read. `command` is null when no command asked for it — the
- *  run's own stop, or the closing write its workspace caps refused. */
+ *  run's own stop, the closing write its workspace caps refused, or the output log that faulted. */
 export interface WorkbenchRefusal {
   readonly command: HostCommand | null;
   /** Composed from the vocabulary the refusal line already uses, so the record and the line agree: `agent:<refusal>`,
-   *  `not-loaded`, `host-fault`, `malformed:<part>`, `guest:<errorName>`, `stopped:<limit>`, `crashed:<cause>`. */
+   *  `not-loaded`, `host-fault`, `malformed:<part>`, `guest:<errorName>`, `stopped:<limit>`, `crashed:<cause>`.
+   *  `host-fault` covers the output log a finished run could not write. */
   readonly code: string;
   /** The refusal line, without its newline. It names a grant or a part of the request, never a value the request
    *  carried. */
@@ -60,6 +61,12 @@ export const GIT_NO_OP_FLAGS = {
   log: ["--oneline"],
   status: ["-s", "--short"],
 } as const satisfies Partial<Record<GitSubcommand, readonly string[]>>;
+
+/** Whether `message` can label a snapshot: present, and not blank once trimmed. The child's `git commit` and the host's
+ *  request check both read this one rule, so the two ends cannot disagree about what a legal label is. */
+export function isCommitMessage(message: string | undefined): message is string {
+  return message !== undefined && message.trim() !== "";
+}
 
 /** What the host's history answers for one `git` subcommand. A checkout also returns the snapshot's files. */
 export interface GitAnswer {
@@ -118,7 +125,7 @@ export interface WorkbenchRunInput {
   readonly output: WorkbenchOutputLog;
   readonly plugin: WorkbenchPlugin;
   /** Report a host fault the run contains: a grant check or host command that threw, which the script sees only as a
-   *  refused command. */
+   *  refused command, or the output log a finished run could not write, which costs the log and never the run. */
   readonly logFault: (error: unknown) => void;
   /** Every refusal the run meets, as it meets it: a host command's (a missing grant, an unloaded command, a malformed
    *  request, a host fault), a guest script's refused capability, the run's own stop, or the closing write a workspace
@@ -184,8 +191,9 @@ export type WorkbenchRunResult =
       /** The model's copy of stdout and stderr: compressed, or the full text when {@link verbatim}, since the model may
        *  edit against what it read. Whether that copy fits is the caller's own room to decide. */
       readonly shown: { readonly stdout: string; readonly stderr: string };
-      /** The id `logs` reads this run's full output by. */
-      readonly logId: BuddyBuildLogId;
+      /** The id `logs` reads this run's full output by; absent when the output log could not store it, which costs the
+       *  log and never the run's finished work. */
+      readonly logId?: BuddyBuildLogId;
       /** The host commands the script called that this run had not loaded, in first-call order. */
       readonly asked: readonly HostCommand[];
       /** The host commands that did their work in this run: `run` only when its bundle reached the plugin host. */

@@ -234,6 +234,27 @@ test("a frame cut short and then silence is stopped at the host's deadline", { t
   await hostStillServes();
 });
 
+// One rule, both ends: the child refuses a blank snapshot label before it asks the host, and the host refuses the same
+// blank label from a forged frame, so neither can store a snapshot named with nothing.
+test("a blank commit message is refused by the child and by the host, and neither reaches the history", { tags: ["slow"] }, async () => {
+  const blank = "   ";
+  const reached: Reached = { asked: [], ran: [] };
+  const child = await runWorkbench({
+    ...recordingHost(reached),
+    work: new Map([["a.txt", new Uint8Array([1])]]),
+    script: `echo changed > a.txt; git add -A; git commit -m '${blank}'; echo exit=$?`,
+  });
+  expect(child).toMatchObject({ kind: "finished", stdout: "exit=2\n", stderr: 'git: usage: git commit -m "<message>"\n' });
+  expect(reached.ran).toEqual([]);
+
+  const forged = await supervise(
+    forwardReply(`{ kind: "host-command", id: 0, command: "git", args: ["commit", ${JSON.stringify(blank)}], files: [["a.txt", new Uint8Array([1])]] }`),
+  );
+  expect(forged.result).toMatchObject({ kind: "finished", stdout: "", exitCode: HOST_REFUSED_EXIT });
+  expect(forged.reached.ran).toEqual([]);
+  await hostStillServes();
+});
+
 // The observer reads the host's reply to its forged request off stdin and returns it as its stdout, so the case sees
 // what the script would have seen.
 const forwardReply = (request: string): string => `const reader = new FrameReader(2 ** 32 - 1);

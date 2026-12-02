@@ -17,7 +17,7 @@ import { compileWorkspace } from "@orb/workbench";
 import { vi } from "vitest";
 import { compileWork } from "#workbench/check-command.ts";
 import { BUILD_OUTPUT_DIRECTORY } from "#workbench/commands.ts";
-import { CHECK_DEADLINE_MS, CHECK_HEAP_MB, WORK_PATH_CHARS_MAX } from "#workbench/limits.ts";
+import { CHECK_DEADLINE_MS, CHECK_HEAP_MB, WORK_BYTES_MAX, WORK_PATH_CHARS_MAX } from "#workbench/limits.ts";
 import type { Sandbox } from "#workbench/sandbox.ts";
 import type { SandboxKind } from "#workbench/sandbox-grants.ts";
 import { SandboxGrantError } from "#workbench/sandbox-grants.ts";
@@ -256,4 +256,20 @@ test("a checker that dies at its heap limit answers the heap refusal", async () 
   );
 
   expect(await compileScripted(checker)).toStrictEqual(stoppedWith(`stopped at its ${String(CHECK_HEAP_MB)} MiB heap limit`));
+});
+
+test("a checker that names more output than /work holds is refused by the host, not left to the child's write", async () => {
+  // The cap is the workbench's own /work byte rule: the host refuses the verdict before the build output reaches the
+  // bash child, so the refusal is the host's named line rather than the child's parse of an oversized frame.
+  const pastCap = { diagnostics: [], artifacts: [{ runtime: "main", path: OUTPUT, bytes: new Uint8Array(WORK_BYTES_MAX + 1) }], obsolete: [] } as const;
+  const checker = scriptedCheck((emit, _refuse, close) => {
+    emit(pastCap);
+    close();
+  });
+
+  const outcome = await compileScripted(checker);
+  expect([outcome.kind, outcome.kind === "failed" ? outcome.answer.stderr : undefined]).toStrictEqual([
+    "failed",
+    "check: the checker named more output than /work holds\n",
+  ]);
 });

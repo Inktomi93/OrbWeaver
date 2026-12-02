@@ -6,7 +6,7 @@
 // that reaches the history crosses to the host, and the host validates what it receives as untrusted input.
 import type { Command, ExecResult, InMemoryFs } from "just-bash";
 import { defineCommand } from "just-bash";
-import { GIT_NO_OP_FLAGS, GIT_SUBCOMMANDS } from "./contract/index.ts";
+import { GIT_NO_OP_FLAGS, GIT_SUBCOMMANDS, isCommitMessage } from "./contract/index.ts";
 import type { FileEntry } from "./protocol.ts";
 
 // The flags a subcommand takes and ignores; none for any other subcommand.
@@ -188,7 +188,7 @@ export function gitCommand(deps: GitDeps): Command {
 
   const commit = async (args: readonly string[]): Promise<ExecResult> => {
     const message = args[0] === "-m" ? args[1] : undefined;
-    if (message === undefined || message.trim() === "" || args.length !== 2) {
+    if (!isCommitMessage(message) || args.length !== 2) {
       return fail('usage: git commit -m "<message>"', USAGE_EXIT);
     }
     if (changedPaths(head, index).length === 0) {

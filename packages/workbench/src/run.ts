@@ -9,9 +9,10 @@
 //
 // The model's copy of a finished run's output is compressed here, once, on the run's final stdout and stderr; a host
 // command's answer reaches the script raw, so a pipe such as `check | grep` sees the checker's own text (D366). The
-// full output goes to the session's output log first. A run that read a /work file or ran `logs` is shown in full and
-// says so through `verbatim`, because the model may edit against what it read: a caller with its own prompt room must
-// refuse such a read rather than clip it (4496).
+// full output goes to the session's output log first. A log that faults costs the log, never the run: the run reports
+// the fault and still hands back what it finished, because the caller's closing commit runs on this result. A run that
+// read a /work file or ran `logs` is shown in full and says so through `verbatim`, because the model may edit against
+// what it read: a caller with its own prompt room must refuse such a read rather than clip it (4496).
 
 import { BUDDY_PROPOSAL_DEFS, BUDDY_PROPOSAL_KINDS, buddyProposalKindOf, isBuddyProposalPath, parseBuddyProposals } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
@@ -33,6 +34,7 @@ import type {
   WorkbenchRunResult,
   WorkspaceFiles,
 } from "./contract/index.ts";
+import { isCommitMessage } from "./contract/index.ts";
 import type { HostRefusal, HostResult } from "./host-result.ts";
 import { hostRefusalText, refusedAnswer } from "./host-result.ts";
 import { runJsCommand } from "./js-command.ts";
@@ -271,7 +273,7 @@ export async function superviseBashChild(
     ran: [...seen.ran],
     checks: seen.checks,
     verbatim,
-    ...(await shownOutput(input.output, seed.script, run, verbatim)),
+    ...(await loggedOutput(input, seed.script, run, verbatim)),
   };
 }
 
@@ -487,6 +489,27 @@ type StoppedRun = Extract<WorkbenchRunResult, { readonly kind: "stopped" }>;
 
 const crashed = (cause: WorkbenchCrash, detail: string): StoppedRun => ({ kind: "stopped", limit: "crashed", cause, detail });
 
+// The output log is observability: a fault in it costs the log, never a finished run's work. The caller's closing
+// commit runs on this result, so a throw here would lose a run whose changes are already authorized. The fault goes to
+// the host log and to the run's own record, and the model's copy is the full output: no stored log exists to compress
+// against or to point `logs` at.
+const LOG_FAULT_DETAIL = "the run's full output was not logged";
+
+async function loggedOutput(
+  input: Pick<WorkbenchRunInput, "output" | "logFault" | "onRefusal">,
+  script: string,
+  full: CommandOutput,
+  verbatim: boolean,
+): Promise<Pick<Extract<WorkbenchRunResult, { readonly kind: "finished" }>, "shown" | "logId">> {
+  try {
+    return await shownOutput(input.output, script, full, verbatim);
+  } catch (error) {
+    input.logFault(error);
+    input.onRefusal?.({ command: null, code: "host-fault", detail: LOG_FAULT_DETAIL });
+    return { shown: { stdout: full.stdout, stderr: full.stderr } };
+  }
+}
+
 // The previous run is read before this one is recorded, so a run never repeats itself.
 async function shownOutput(
   log: WorkbenchOutputLog,
@@ -565,7 +588,7 @@ async function gitCommit(
     return malformed(input, request.command, "request");
   }
   const message = rest[0];
-  return message === undefined || rest.length !== 1 ? malformed(input, request.command, "args") : await toAnswer(input.git.commit(files, message, signal));
+  return isCommitMessage(message) && rest.length === 1 ? await toAnswer(input.git.commit(files, message, signal)) : malformed(input, request.command, "args");
 }
 
 function malformed(input: Pick<WorkbenchRunInput, "onRefusal">, command: HostCommand, part: MalformedPart): HostResult {
