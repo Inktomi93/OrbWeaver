@@ -27,8 +27,9 @@ import {
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { COMPACTION_FORMAT } from "#server/domain/buddy/substrate/prompt.ts";
 import { buddyModel } from "../buddy-model.ts";
-import { builtResult, runBuild, runQueued } from "./build-run.ts";
+import { builtResult, compactionSummaryOf, runBuild, runQueued } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 
@@ -288,6 +289,26 @@ test("a build stopped at a money limit reads as reached, as the connection's cos
   await caller.buddy.setLimit({ sessionId, limit: { tokens: null, usd: 2 * STEP_USD - 1 } });
   expect(builtResult(await runBuild(root, principal, { sessionId, text: "Go." }))).toMatchObject({ end: "capped", steps: 2 });
   await expect(caller.buddy.companion()).resolves.toMatchObject({ stopped: { sessionId, kind: "reached" } });
+});
+
+test("a refused compaction charges every attempt that answered, even though the session stays uncompacted", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // A summary missing its next step is refused, so the turn retries; both attempts answered and are metered. The
+  // session is left uncompacted, and the refusal is not a refund of what the provider answered.
+  const { nextStep: _dropped, ...withoutNextStep } = compactionSummaryOf("unused");
+  const partial = priced(step([{ name: COMPACTION_FORMAT.name, args: withoutNextStep }], ""), STEP_USD);
+  using replies = finiteReplies("refused-compaction-charge", [priced(bash("echo hi"), STEP_USD), priced(done("Done."), STEP_USD), partial, partial]);
+  await using root = await limitHarness(replies, "hosted");
+  const { principal, caller } = await limitUser(root, "hosted");
+  const sessionId = (await caller.buddy.startSession({ name: "refused" })).id;
+
+  expect(builtResult(await runBuild(root, principal, { sessionId, text: "Say hi." }))).toMatchObject({ end: "replied", steps: 2 });
+  await expect(caller.buddy.compact({ sessionId })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.compactionRefused } });
+
+  // The build's two steps and both answered compaction attempts, on the owner's ledger.
+  expect((await root.services.stats.overview(principal.userId))?.costUsd).toBe(4 * STEP_USD);
 });
 
 test("a landed build's line from the familiar's own model charges the owner's cost and never the workspace's money", {
