@@ -9,7 +9,16 @@
 // @subject packages/client/src/features/buddy/surfaces/den-content-surface.tsx
 
 import { spawn } from "node:child_process";
-import { ADD_CONNECTION_DOOR, bindRefusal, connectionSummary, contextPaneLabel, DIALOG_VERBS, MODEL_ROLES_DOOR, MODEL_ROLES_OPEN_NAME } from "@orb/client/lib";
+import {
+  ADD_CONNECTION_DOOR,
+  bindRefusal,
+  connectionSummary,
+  contextPaneLabel,
+  DIALOG_VERBS,
+  MODEL_ROLES_DOOR,
+  MODEL_ROLES_OPEN_NAME,
+  settingGloss,
+} from "@orb/client/lib";
 import { BUDDY_PET_DEFAULT, BUDDY_PET_PACKS, BUDDY_TEMPERAMENTS } from "@orb/contracts/buddy";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
@@ -62,7 +71,7 @@ import {
   DEN_RAISE_LIMIT_ACTION,
   DEN_SECTION_LABEL,
   DEN_SEND_NAME,
-  DEN_SLEEPS_ON_ITS_OWN,
+  DEN_SLEEP_MINUTES_LABEL,
   DEN_STAT_WORDS,
   DEN_VIEW_WORDS,
   denBashExitLine,
@@ -805,8 +814,14 @@ test("the sleep row writes the idle timer, turns it to never, and brings the cou
   const idle = async (): Promise<unknown> => (await caller.settings.getUserSettings()).config.buddy.idleMinutes;
   await page.getByRole("button", { name: DEN_OPEN_SETTINGS, exact: true }).click();
 
-  const sleeps = page.getByRole("switch", { name: DEN_SLEEPS_ON_ITS_OWN, exact: true });
-  const minutes = page.getByRole("textbox", { name: IDLE_MINUTES_LABEL, exact: true });
+  // The house row under the Den's own teach scope: its catalog leaf, its teaching copy, its action cell.
+  const row = page.locator('[data-slot="den-sleep"] [data-slot="setting-row"]');
+  await expect(row).toHaveAttribute("data-setting", "idle-minutes");
+  await expect(row.locator('[data-slot="field-description"]')).toHaveText(settingGloss(CONFIG_CATALOG.buddy.sleep.settings["idle-minutes"].teach.summary));
+  await expect(row.locator('[data-slot="setting-row-actions"]')).toHaveCount(1);
+
+  const sleeps = page.getByRole("switch", { name: IDLE_MINUTES_LABEL, exact: true });
+  const minutes = page.getByRole("textbox", { name: DEN_SLEEP_MINUTES_LABEL, exact: true });
   await expect(sleeps).toBeChecked();
   await expect(minutes).toHaveValue(String(BUDDY_IDLE_MINUTES_DEFAULT));
   await minutes.fill(String(SHORT_IDLE));

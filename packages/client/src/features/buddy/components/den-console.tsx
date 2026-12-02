@@ -1,8 +1,9 @@
 // The Den's console: the session's spoken record, the command chips, and the prompt. A typed line that is exactly a
 // command runs that command; anything else is a message to the familiar. A command the Den does not know prints its
 // refusal under the prompt and sends nothing. The log fills the pane and keeps its newest line in view; an open
-// question's choices sit pinned with the prompt under it. /build opens the Changes tab, /inbox the Den's list, where
-// what waits sits on top, and /talk the chat with the familiar.
+// question's choices sit pinned with the prompt under it. /build opens the Changes tab and /talk the chat with the
+// familiar. The Den's LIST is not a console command at all (4428): an action to run is different from a live count, so
+// the list is the bell's door and the command palette's "Open inbox" row, and the count rides the bell and the rail.
 //
 // The session's wait on the user is ONE derivation (`denQuestion`, 4508): a stored ask a running build still holds is
 // OPEN, and its choices and the prompt are the answer; a server waiting with no stored step — the agent-sdk wire stores a
@@ -11,7 +12,6 @@
 // next build instead of sending a bare label as an answer.
 
 import type { BuddyBranchId } from "@orb/kit/ids";
-import { Badge } from "@orb/ui/badge";
 import { Button } from "@orb/ui/button";
 import { Send } from "@orb/ui/icons";
 import { Input } from "@orb/ui/input";
@@ -23,7 +23,7 @@ import { useId, useState } from "react";
 import { MutedLine } from "#components";
 import { useInvalidation, useSuspenseQuery, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
-import { openDenChat, revealDenList, showDenSessionView } from "#state";
+import { openDenChat, showDenSessionView } from "#state";
 import { useBuddyBuildStream } from "../hooks/use-buddy-build-stream.ts";
 import { useCompactBuddySession, useSendToBuddy } from "../hooks/use-buddy-mutations.ts";
 import { useDenSessionBuild } from "../hooks/use-den-session.ts";
@@ -44,7 +44,6 @@ import {
   DEN_SEND_NAME,
   denChoiceName,
   denCommandName,
-  denInboxCountName,
   denUnknownCommandLine,
 } from "../lib/buddy-copy.ts";
 import type { DenEnding, DenQuestion } from "../lib/den-model.ts";
@@ -62,8 +61,6 @@ function commandOf(text: string): DenCommand | undefined {
 
 export interface DenConsoleProps {
   readonly sessionId: BuddyBranchId;
-  /** What waits for the user across every session: the /inbox chip's count. */
-  readonly waiting: number;
   readonly onNewSession: () => void;
   /** What heads the log: a fork's merge banner. */
   readonly lead?: ReactNode;
@@ -111,9 +108,6 @@ function commandRunner(deps: {
       case "build":
         showDenSessionView("changes");
         return;
-      case "inbox":
-        revealDenList();
-        return;
       case "talk":
         openDenChat();
         return;
@@ -131,9 +125,9 @@ function commandRunner(deps: {
   };
 }
 
-/** The console's command chips: one line that scrolls sideways, each chip labelled with what it runs. Kept beside the
+/** The console's command chips: one row that never wraps, each chip labelled with what it runs. Kept beside the
  *  console so a per-chip label's ternaries are not part of the console's own complexity. */
-function CommandChips({ waiting, busy, run }: { readonly waiting: number; readonly busy: boolean; readonly run: (command: DenCommand) => void }): ReactElement {
+function CommandChips({ busy, run }: { readonly busy: boolean; readonly run: (command: DenCommand) => void }): ReactElement {
   return (
     <Row role="group" aria-label={DEN_COMMANDS_NAME} gap="field" wrap={false} paddingBlock="tight">
       {COMMANDS.map((command) => (
@@ -143,16 +137,11 @@ function CommandChips({ waiting, busy, run }: { readonly waiting: number; readon
           shape="pill"
           variant="outline"
           tone="neutral"
-          aria-label={command === "inbox" ? `${denCommandName(command)}, ${denInboxCountName(waiting)}` : denCommandName(command)}
+          aria-label={denCommandName(command)}
           disabled={command === "compact" && busy}
           onClick={(): void => run(command)}
         >
           <Text voice="code">{DEN_COMMANDS[command].command}</Text>
-          {command === "inbox" && waiting > 0 ? (
-            <Badge size="sm" tone="primary" variant="solid">
-              {waiting}
-            </Badge>
-          ) : null}
         </Button>
       ))}
     </Row>
@@ -204,7 +193,7 @@ function endingOf(build: ReturnType<typeof useDenSessionBuild>["build"], state: 
   };
 }
 
-export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsoleProps): ReactElement {
+export function DenConsole({ sessionId, onNewSession, lead }: DenConsoleProps): ReactElement {
   const { build, state, busy, asking, held } = useDenSessionBuild(sessionId);
   const ending = endingOf(build, state);
   const trpc = useTRPC();
@@ -261,7 +250,7 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
   // The chips keep one line that scrolls sideways, its edges fading while they hide a chip, so the prompt stays put.
   const chipRail = (
     <ScrollArea scrollFade="x">
-      <CommandChips waiting={waiting} busy={busy} run={run} />
+      <CommandChips busy={busy} run={run} />
     </ScrollArea>
   );
   const prompt = (

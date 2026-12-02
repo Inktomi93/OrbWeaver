@@ -16,6 +16,7 @@ import { finiteReplies } from "@orb/testkit/iso";
 import type { Locator, Page } from "@playwright/test";
 import {
   DEN_CHOICES_NAME,
+  DEN_COMMANDS,
   DEN_COMMANDS_NAME,
   DEN_DEFAULT_PET_NAME,
   DEN_HATCH_ACTION,
@@ -351,7 +352,7 @@ for (const width of PHONES) {
 test.describe("on the narrowest phone", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: PHONES[0], height: PHONE_HEIGHT } });
 
-  test("the console's command chips keep one line that scrolls sideways, its far edge faded while chips hide past it", async ({ corpus, mount, page }) => {
+  test("the console's command chips keep one line, and the set fits the narrowest phone with no fade", async ({ corpus, mount, page }) => {
     await page.emulateMedia(MEDIA);
     await using root = await buddyCorpusHarness(() => {
       throw new Error("no build runs here");
@@ -364,15 +365,15 @@ test.describe("on the narrowest phone", () => {
     await page.getByRole("button", { name: SESSION, exact: true }).click();
     const chips = page.getByRole("group", { name: DEN_COMMANDS_NAME, exact: true }).getByRole("button");
     await expect(chips.first()).toBeVisible();
-    // The positive control: more than one chip, so one shared line is a claim about several.
-    expect(await chips.count()).toBeGreaterThan(1);
+    // The positive control: the rail shows every command, so one shared line is a claim about several.
+    await expect(chips).toHaveCount(Object.keys(DEN_COMMANDS).length);
     const tops = await chips.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top));
     expect(new Set(tops).size).toBe(1);
-    const last = chips.last();
-    await expect(last).not.toBeInViewport({ ratio: 1 });
-    // The fade is the scroller's own mark that a chip hides past its far edge.
-    expect(await last.evaluate((node) => node.closest("[data-fade-end]") !== null)).toBe(true);
-    await last.scrollIntoViewIfNeeded();
-    await expect(last).toBeInViewport({ ratio: 1 });
+    // The five fit at 360: every chip is wholly in view, and the rail's far edge fades nothing (the overflow case
+    // is the ScrollArea's own suite; a sixth command that overflows fails here on purpose).
+    for (const chip of await chips.all()) {
+      await expect(chip).toBeInViewport({ ratio: 1 });
+    }
+    expect(await chips.last().evaluate((node) => node.closest("[data-fade-end]") !== null)).toBe(false);
   });
 });

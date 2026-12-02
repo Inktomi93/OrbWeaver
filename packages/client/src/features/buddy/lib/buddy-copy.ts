@@ -117,7 +117,6 @@ export const DEN_COMMANDS_NAME = "Commands";
 export const DEN_COMMANDS = {
   build: { command: "/build", does: "open Changes" },
   talk: { command: "/talk", does: "chat with your familiar outside a workspace" },
-  inbox: { command: "/inbox", does: "show what waits for your approval" },
   compact: { command: "/compact", does: "compact this session" },
   new: { command: "/new", does: "start a session" },
   help: { command: "/help", does: "list the commands" },
@@ -128,8 +127,11 @@ export function denCommandName(command: DenCommand): string {
   return `${DEN_COMMANDS[command].command}: ${DEN_COMMANDS[command].does}`;
 }
 
-export const DEN_HELP_LINE =
-  "/build opens Changes · /talk opens the chat · /inbox shows what waits for your approval · /compact shortens this session · /new starts a session";
+export const DEN_HELP_LINE = "/build opens Changes · /talk opens the chat · /compact shortens this session · /new starts a session";
+
+/** The command palette's door to the Den's list: an ACTION, never a console command, and it carries no count (4428). */
+export const DEN_PALETTE_INBOX_LABEL = "Open inbox";
+export const DEN_PALETTE_INBOX_DESCRIBE = "Show what waits for your approval";
 
 /** What the Den prints for a command it does not know. */
 export function denUnknownCommandLine(text: string): string {
@@ -377,8 +379,8 @@ export const BUILD_STATE_WORDS = {
 export const WORKSHOP_BUILDING_LINE = "Your familiar is working on this build";
 export const WORKSHOP_QUEUED_LINE = "This build waits for a free worker";
 
-/** The sleep row's switch; off is "never", where only the server's inactivity ceiling puts the buddy to sleep. */
-export const DEN_SLEEPS_ON_ITS_OWN = "Sleeps on its own when idle";
+/** The minutes field under the sleep switch: the leaf's label names the row's switch, so the count says what it sets. */
+export const DEN_SLEEP_MINUTES_LABEL = "Idle minutes before it sleeps";
 
 // The Den's settings view: the buddy's own switch, its context size, what it may do, what it remembers, and its removal.
 export const BUDDY_ON_LABEL = "Your familiar is on";
