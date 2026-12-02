@@ -283,6 +283,7 @@ export type ArmArgs = Pick<
   | "mask"
   | "fullPage"
   | "eval"
+  | "evalBudgetMs"
   | "cascade"
   | "contrast"
   | "contrastPixel"

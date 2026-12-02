@@ -198,3 +198,15 @@ test("an export keeps the bare call ceiling and a call that navigates owns the n
   expect(navigating.errors).toEqual([]);
   expect(sessionCallBudget(navigating)).toBe(sessionCallWatchdogBaseMs(true));
 });
+
+// #4383 — A SLOW VERB IS NOT A HANG. An eval that awaits an image generation blocks the page for 15-60s, and
+// the bare 5s floor killed it and reloaded the page under it. The call now DECLARES the wait it expects.
+test("a declared eval budget is the live call's watchdog base, and an undeclared eval keeps the floor", () => {
+  const declared = parseSnapArgs(["--eval", "()=>generate()", "--eval-budget", "90000"]);
+  expect(declared.errors).toEqual([]);
+  expect(sessionCallBudget(declared)).toBe(90_000);
+  // No declaration, no extension: a hung eval is still stopped by the ordinary ceiling.
+  const undeclared = parseSnapArgs(["--eval", "()=>generate()"]);
+  expect(undeclared.errors).toEqual([]);
+  expect(sessionCallBudget(undeclared)).toBe(sessionCallWatchdogBaseMs(false));
+});

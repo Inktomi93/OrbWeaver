@@ -415,6 +415,15 @@ test("a call's silence clock covers its own --watch window", () => {
   expect(sessionCallSilenceMs(1_000_000)).toBeGreaterThan(1_000_000);
 });
 
+test("a call's silence clock also covers the eval budget the caller declared", () => {
+  // A 60s generation eval is silence the CALLER named in argv, so the client must not call the daemon wedged
+  // partway through it — the same rule --watch already follows, for the other declared wait.
+  expect(sessionCallSilenceMs(0, 65_000)).toBe(SESSION_CEILINGS_MS.callSilence + 65_000);
+  expect(sessionCallSilenceMs(30_000, 65_000)).toBe(SESSION_CEILINGS_MS.callSilence + 30_000 + 65_000);
+  // An undeclared budget adds nothing: the mute ceiling alone still judges a call that says nothing.
+  expect(sessionCallSilenceMs(0, 0)).toBe(SESSION_CEILINGS_MS.callSilence);
+});
+
 test("a live page's default artifact base is the file's basename or the route's slug", () => {
   expect(livePageSlug("file:///tmp/orb-x/page.html")).toBe("page");
   expect(livePageSlug("http://localhost:5173/chats/abc?x=1")).toBe("chats_abc_x_1");

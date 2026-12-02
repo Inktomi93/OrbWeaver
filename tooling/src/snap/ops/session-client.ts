@@ -254,7 +254,7 @@ function deadDetail(root: string, row: SessionRow): string {
   return abandoned === undefined ? `socket ${row.socket}` : `run slot ${row.slotDir} still in flight since ${abandoned.startedAt}`;
 }
 
-async function forwardRequest(kind: SessionRequestKind, ctx: SessionCallContext, boot: boolean, watchMs: number): Promise<number> {
+async function forwardRequest(kind: SessionRequestKind, ctx: SessionCallContext, boot: boolean, silenceMs: number): Promise<number> {
   const { name, home, root, forwarded } = ctx;
   const slot = activeRunSlot();
   if (slot === null) {
@@ -292,7 +292,7 @@ async function forwardRequest(kind: SessionRequestKind, ctx: SessionCallContext,
         }
         printEvent(event);
       },
-      sessionCallSilenceMs(watchMs),
+      silenceMs,
     );
   } catch (error) {
     const row = readRow(home, name);
@@ -364,5 +364,5 @@ export async function runSessionCall(opts: Args, argv: readonly string[]): Promi
     }
     boot = true;
   }
-  return await forwardRequest(exporting ? "export" : "call", ctx, boot, opts.watchMs);
+  return await forwardRequest(exporting ? "export" : "call", ctx, boot, sessionCallSilenceMs(opts.watchMs, opts.evalBudgetMs));
 }

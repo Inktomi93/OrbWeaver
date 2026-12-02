@@ -6,6 +6,12 @@
 // and run here, on the SETTLED surface. So this arm's `run` sees only the trailing set — the mid-chain
 // results are already on the outcome by the time the capture pass starts, and appending keeps the report
 // in argv order.
+//
+// A SLOW SERVER IS NOT A HANG, BUT NOTHING HERE CAN TELL THEM APART. An eval that awaits an image generation
+// blocks the page for 15-60s, and the session call's ordinary floor kills it (then reloads, destroying the
+// page context). So the CALL declares the wait with `--eval-budget <ms>`, which is the number the daemon's
+// watchdog and the client's silence ceiling both read. Undeclared stays at the floor on purpose: a hung eval
+// is what that watchdog exists to stop, and only the author knows which one this is.
 import { errorMessage } from "@orb/kit/error-message";
 import type { Page } from "@playwright/test";
 import { aggregateScope } from "../../../floor/artifacts/artifact-scope.ts";
@@ -73,12 +79,22 @@ export const EVAL_ARM = {
         }
       },
     },
+    {
+      flag: "--eval-budget",
+      kind: "required-value",
+      pageTargetable: false,
+      group: "Look",
+      summary: "how long this call's --eval may wait on the page before the session watchdog calls it a hang",
+      handler: (a, rest): void => {
+        a.evalBudgetMs = Number(rest.shift() ?? "");
+      },
+    },
   ],
   level: "call",
   needs: (): ArmNeeds => ({}),
-  sessionCallBaseMs: (): null => null,
-  defaults: (): Pick<ArmArgs, "eval"> => ({ eval: [] }),
-  help: "  --eval <expression>     in-page JSON result (repeatable)",
+  sessionCallBaseMs: (opts): number | null => opts.evalBudgetMs,
+  defaults: (): Pick<ArmArgs, "eval" | "evalBudgetMs"> => ({ eval: [], evalBudgetMs: null }),
+  help: "  --eval <expression>     in-page JSON result (repeatable)\n  --eval-budget <ms>      how long a session call's --eval may wait on the page (a generation runs\n                          15-60s, capped by the host's absolute ceiling); undeclared keeps the call\n                          floor, so a hung eval still dies there",
   result: {
     schema: "snap-arm-eval-v1",
     source: "Playwright page.evaluate",

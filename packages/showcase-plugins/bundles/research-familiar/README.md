@@ -1,9 +1,9 @@
-# Research Familiar
+# Reference Desk
 
 **Archetype: event reactor.** Watches the room, reaches the network, writes lore. Start here if your idea
 begins with "when someone says/does X, then…".
 
-Write `((lookup: Aurora borealis))` in a room and the familiar searches your indexed corpus first, falls back
+Write `((lookup: Aurora borealis))` in a room and the desk searches your indexed corpus first, falls back
 to Wikipedia, and files a short result as a world-info entry so every later turn in that room can use it.
 Library search may use your configured hosted embedding provider and charge your credential; the host caps it
 at 120 queries an hour for this plugin.
@@ -14,7 +14,7 @@ at 120 queries an hour for this plugin.
 cp -r packages/showcase-plugins/bundles/research-familiar /tmp/my-plugin
 # change `id` and `name` in manifest.json, edit main.ts, build the checked JavaScript, then pack and install:
 pnpm --filter @orb/showcase-plugins build
-pnpm plugin:pack research-familiar ./out    # → ./out/research-familiar-1.3.0.zip
+pnpm plugin:pack research-familiar ./out    # → ./out/research-familiar-1.4.0.zip
 ```
 
 Settings → Plugins → drop the zip → tick the capabilities → turn it on. Keep the same `id` and it upgrades
@@ -23,13 +23,13 @@ independent second plugin — which is what you want while experimenting.
 
 ## Turning it on
 
-Open Settings → Plugins → Research Familiar → Choose world book. Select one of your owned books in the configuration dialog.
+Open Settings → Plugins → Reference Desk → Choose world book. Select one of your owned books in the configuration dialog.
 
 The picker writes `familiar_book_id` in your own global-variable namespace. The guest receives your selected id, not your book catalog.
 
 Attach the selected book to each room where you want lookup results. Selection is configuration, not room write consent.
 
-The familiar checks actual room attachment before searching or writing. A missing destination or required permission produces a private installer notice once.
+The desk checks actual room attachment before searching or writing. A missing destination or required permission produces a private installer notice once.
 
 Allow `notify` and `chat.read` to receive notices. With `storage.kv`, notice memory survives reactivation. A missing Wikipedia article remains quiet.
 
