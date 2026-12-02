@@ -354,3 +354,40 @@ test("on the Agent SDK a step that would start past the context size after compa
   // The refused step never ran: no assistant entry follows the compaction.
   expect(transcript.at(-1)).toMatchObject({ kind: "compaction", manual: false });
 });
+
+test("on the Agent SDK a step the runtime refuses as past its window compacts once and the resend runs", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const refusedText = "Now build it.";
+  await using buddy = await buddyOn(
+    { sdkSpawn: createSdkProcessSpawner(new URL("./buddy-sdk-child.ts", import.meta.url), [SDK_MODEL, "overflow", refusedText]) },
+    async (root, principal) => {
+      const credential = await root.services.credentials.add({ principal, provider: "claude-sub", key: "controlled-buddy-oauth-token" });
+      return await root.services.connection.create({
+        principal,
+        providerId: "claude-sub",
+        credentialId: credential.id,
+        baseUrl: null,
+        model: SDK_MODEL,
+        allowBackground: true,
+        declared: {
+          kind: "generation",
+          generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false }, output: { structured: true } },
+        },
+      });
+    },
+  );
+  const send = (text: string): ReturnType<typeof runBuild> => runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text });
+
+  // A first step stores the assistant entry the refused step's compaction needs.
+  expect(builtResult(await send("Look around."))).toMatchObject({ end: "replied", reply: "Looked." });
+  // The runtime answers the next send with its `prompt_too_long` terminal reason: the loop compacts the record and sends
+  // again, so the build replies instead of ending as the provider's failure.
+  expect(builtResult(await send(refusedText))).toMatchObject({ end: "replied", reply: "Made it." });
+
+  const transcript = await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId });
+  // One compaction, then the restatement the compacted send asks for, then the step the resend ran.
+  expect(transcript.map((entry) => entry.kind)).toStrictEqual(["user", "assistant", "user", "compaction", "assistant", "assistant"]);
+  expect(transcript.filter((entry) => entry.kind === "compaction")).toHaveLength(1);
+});

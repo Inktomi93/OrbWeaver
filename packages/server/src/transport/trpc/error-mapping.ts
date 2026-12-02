@@ -146,6 +146,9 @@ function providerWireArm(kind: ProviderErrorKind): ProviderWireArm {
       return { code: "FORBIDDEN", copy: "This connection isn't allowed to serve that request." };
     case "invalid":
       return { code: "BAD_REQUEST", copy: CARRY_THE_ERRORS_OWN_MESSAGE };
+    case "context_overflow":
+      // The prompt, not the request's shape: the host's own copy says the one thing the user can do about it.
+      return { code: "BAD_REQUEST", copy: "This conversation is past the model's context window. Shorten it or start a new one, then try again." };
     case "model_unavailable":
       // NOT `NOT_FOUND`: every client that discriminates reads NOT_FOUND as "the entity you named was
       // deleted" (`features/preset/lib/resolve-failure.ts` prints exactly that), and a model the provider

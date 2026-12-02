@@ -234,7 +234,7 @@ function pushHistoryRow(builder: PlanBuilder, row: ChatHistoryMessage, options: 
   const text = chatHistoryText(row.content);
   if (row.role === "tool") {
     for (const message of toolMessages(row, builder.callNames)) {
-      pushRow(builder, message, { role: "tool", toolExchange: true, text });
+      pushRow(builder, message, { role: "tool", toolExchange: row.toolExchange === true, text });
     }
     return;
   }
@@ -252,8 +252,7 @@ function pushHistoryRow(builder: PlanBuilder, row: ChatHistoryMessage, options: 
     rememberToolCalls(builder, row);
     const message = assistantMessage(row, options, builder.includeAssistantMedia);
     if (message !== null) {
-      const toolExchange = row.content.some((part) => part.type === "tool-call");
-      pushRow(builder, message, { role: "assistant", toolExchange, text }, row);
+      pushRow(builder, message, { role: "assistant", toolExchange: row.toolExchange === true, text }, row);
     }
     return;
   }

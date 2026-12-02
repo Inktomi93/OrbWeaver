@@ -123,7 +123,10 @@ const TOOL_DEPTH_TRANSPARENT_ROLE = "system";
  *  is not that deep. Depth 0 is the newest role group; each role SWITCH walking backwards opens the next. The
  *  ONE counter of the depth axis: SHAPE (`chat/assembly/shape.ts`) computes the depth it hands the runner with
  *  it, and the placer below resolves that depth with it, so the two cannot count differently. */
-export function rowIndexAtCacheDepth(rows: readonly { readonly role: HistoryRole; readonly toolExchange?: boolean }[], wanted: number): number | undefined {
+export function rowIndexAtCacheDepth(
+  rows: readonly { readonly role: HistoryRole; readonly toolExchange?: boolean | undefined }[],
+  wanted: number,
+): number | undefined {
   let depth = 0;
   let previousRole = "";
   let found: number | undefined;
@@ -147,7 +150,10 @@ export function rowIndexAtCacheDepth(rows: readonly { readonly role: HistoryRole
 /** The shallowest depth whose newest row sits at or before `index`: the depth that pins row `index` itself when
  *  it ends its role group, else the nearest group that ends above it. Undefined when no depth does (a negative
  *  `index`, or a history too short). */
-export function cacheDepthCovering(rows: readonly { readonly role: HistoryRole; readonly toolExchange?: boolean }[], index: number): number | undefined {
+export function cacheDepthCovering(
+  rows: readonly { readonly role: HistoryRole; readonly toolExchange?: boolean | undefined }[],
+  index: number,
+): number | undefined {
   let covering: number | undefined;
   let at: number | undefined = index < 0 ? undefined : rows.length;
   for (let depth = 0; at !== undefined && covering === undefined; depth += 1) {

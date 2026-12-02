@@ -39,6 +39,9 @@ export const PROVIDER_ERROR_KINDS = [
   "server",
   // The reply reached its output cap before writing any text; a capped reply WITH text is returned truncated.
   "max_output",
+  // The provider refused the prompt as past the model's context window. Distinct from `invalid`: the host can fix it
+  // by sending less (a compaction), where a malformed request is the host's own shape bug.
+  "context_overflow",
   "aborted",
   "unknown",
 ] as const;

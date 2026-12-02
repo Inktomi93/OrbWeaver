@@ -100,6 +100,7 @@ type PluginLlmFailureKind =
   | "model_unavailable"
   | "server"
   | "max_output"
+  | "context_overflow"
   | "aborted"
   | "unknown";
 

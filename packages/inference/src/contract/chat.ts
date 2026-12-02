@@ -44,6 +44,12 @@ export interface ChatHistoryMessage {
   readonly content: readonly ChatContentPart[];
   readonly name?: string | undefined;
   readonly wireMeta?: WireMeta | undefined;
+  /** Part of a WITHIN-TURN tool exchange: a `tool` result the backend is about to append, or the assistant row
+   *  carrying its calls. Such a row postdates the cache depth's computation, so the depth axis treats it as
+   *  transparent; a STORED exchange (a prior step's call and result) is ordinary conversation and stays unflagged,
+   *  because the depth was computed over it. Producers that materialize a row after the depth are computed set
+   *  this; everyone else leaves it unset and the row counts. */
+  readonly toolExchange?: boolean | undefined;
 }
 
 /** One wire-projected tool (registry → `tools[]`). `parameters` is the JSON-Schema projection cached at registration. */

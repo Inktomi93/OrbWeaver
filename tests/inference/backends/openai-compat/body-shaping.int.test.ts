@@ -490,8 +490,9 @@ test("an OpenRouter cache breakpoint rides its row's last text part, and a tool 
   const withToolExchange: ChatHistoryMessage[] = [
     { role: "user", content: [{ type: "text", text: "One." }] },
     { role: "assistant", content: [{ type: "text", text: "Two." }] },
-    { role: "assistant", content: [{ type: "tool-call", toolCallId: toolCallIdSchema.parse("c1"), name: "look", arguments: "{}" }] },
-    { role: "tool", content: [{ type: "tool-result", toolCallId: toolCallIdSchema.parse("c1"), content: "{}" }] },
+    // A within-turn exchange: it postdates the depth's computation, so it is transparent to it.
+    { role: "assistant", toolExchange: true, content: [{ type: "tool-call", toolCallId: toolCallIdSchema.parse("c1"), name: "look", arguments: "{}" }] },
+    { role: "tool", toolExchange: true, content: [{ type: "tool-result", toolCallId: toolCallIdSchema.parse("c1"), content: "{}" }] },
     { role: "user", content: [{ type: "text", text: "Three." }] },
   ];
   // A tool exchange is transparent to depth, so the breakpoint lands on the last conversational row before it.

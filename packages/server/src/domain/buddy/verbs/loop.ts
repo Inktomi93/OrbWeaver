@@ -36,14 +36,14 @@
 import type { BuddyEvent, BuddyLimitStop } from "@orb/contracts/buddy";
 import { BUDDY_ASK_TOOL, BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
-import type { BUDDY_TASK, BuddyStepRef, ModelDeltaSink } from "@orb/contracts/inference";
+import type { BUDDY_TASK, BuddyStepRef, GenerationCapability, ModelDeltaSink } from "@orb/contracts/inference";
 import { contextLimitSource } from "@orb/contracts/inference";
 import type { NotificationType } from "@orb/contracts/notifications";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
-import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
+import { DEFAULT_MAX_OUTPUT_TOKENS, SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { BuddyBuildResult, BuddyFailedCheck, ReportProgress, WorkloadRef } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
-import type { ChatTurnInput, ProviderErrorKind, Resolved, ToolCallInput } from "@orb/inference";
+import type { ChatResult, ChatTurnInput, ProviderErrorKind, Resolved, ToolCallInput } from "@orb/inference";
 import {
   effectiveKnobReadings,
   generationOf,
@@ -60,8 +60,16 @@ import { estimateTokens } from "@orb/kit/tokens";
 import type { WorkbenchCheckRun } from "@orb/workbench";
 import { getLog, traceStructuredRetry } from "#foundation/observability";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES, BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
-import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
-import { BUDDY_CARRY, BUDDY_FAILED_CHECKS_MAX, COMPACT_AT_SHARE, LOOP_STEPS_MAX, REPLY_RESERVE_SHARE, SMALL_WINDOW_CORE_COMMANDS } from "../contract/loop.ts";
+import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyStepUsage, BuddyTranscriptEntry } from "../contract/loop.ts";
+import {
+  BUDDY_CARRY,
+  BUDDY_FAILED_CHECKS_MAX,
+  COMPACT_AT_SHARE,
+  clipToolResult,
+  LOOP_STEPS_MAX,
+  reportedTokens,
+  SMALL_WINDOW_CORE_COMMANDS,
+} from "../contract/loop.ts";
 import type {
   BuddyBuildRunParams,
   BuddyContextParams,
@@ -87,7 +95,7 @@ import { requireCallerAgent } from "../substrate/agent.ts";
 import { ceilingDueIn, companionVoice, preambleText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
 import { addUsage, loopConnection, NO_USAGE, usageOf } from "../substrate/connection.ts";
-import { compactionCopy, recordUsages, sendCopy, sendingTokens, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
+import { compactionCopy, promptRoomOf, recordUsages, sendCopy, sendingTokens, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
 import { limitStopOf } from "../substrate/limits.ts";
 import { buddySystemPrompt, COMPACTION_FORMAT, COMPACTION_INSTRUCTION, compactionSummarySchema, compactionSummaryText } from "../substrate/prompt.ts";
 import { holdsInstallOf } from "../substrate/proposals.ts";
@@ -170,7 +178,7 @@ interface LoopTurn {
 
 // A step asks the house carry policy for the tool-chain rung; the wire reads the same intent, so a prefix-bound model
 // gets `drop_block` exactly when the copy carries reasoning.
-const STEP_INTENT: UserIntent = { carryReasoning: BUDDY_CARRY };
+const STEP_INTENT: UserIntent = { carryReasoning: BUDDY_CARRY, maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS };
 // A compaction turn carries no reasoning and no tool blocks (`compactionCopy`), at the familiar's structured-read posture.
 const COMPACTION_PARAMS = resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_compaction);
 
@@ -185,6 +193,9 @@ interface TurnContent {
   readonly params: UserIntent;
   readonly history: ChatTurnInput["history"];
   readonly tools: ChatTurnInput["tools"];
+  /** The depth this copy's history pins its prompt-cache breakpoint at; absent on a compaction turn, whose copy
+   *  is rewritten (`compactionCopy`) and owns no stable prefix. */
+  readonly cacheBreakpointDepth?: number | undefined;
   readonly onDelta?: ModelDeltaSink | undefined;
   /** The build step this turn runs for; absent on a compaction turn, which belongs to no step. */
   readonly buddyStep?: BuddyStepRef | undefined;
@@ -197,6 +208,7 @@ function turnInput(turn: LoopTurn, content: TurnContent): ChatTurnInput {
     systemPrompt: { static: buddySystemPrompt(turn.smallWindow), dynamic: turn.preamble },
     signal: turn.signal,
     history: content.history,
+    ...(content.cacheBreakpointDepth === undefined ? {} : { cacheBreakpointDepth: content.cacheBreakpointDepth }),
     ...(content.tools === undefined ? {} : { tools: content.tools }),
     ...(content.onDelta === undefined ? {} : { onDelta: content.onDelta }),
     ...(content.buddyStep === undefined ? {} : { buddyStep: content.buddyStep }),
@@ -274,13 +286,15 @@ async function executeCall(
     runKey: live.sessionId,
     signal,
   });
+  const clipped = clipToolResult(record.result ?? "");
   return {
     kind: "tool",
     toolCallId: call.toolCallId,
     name: call.name,
     arguments: call.arguments,
-    result: record.result ?? "",
+    result: clipped.text,
     isError: record.isError,
+    ...(clipped.clipped === undefined ? {} : { clipped: clipped.clipped }),
     seen: live.call.seen,
     asked: live.call.asked,
     ran: live.call.ran,
@@ -304,8 +318,10 @@ function unrunCall(call: Pick<ToolCallInput, "toolCallId" | "name" | "arguments"
   };
 }
 
-// A call the record shows with no answer: the loop stopped between a step and its calls. The wire needs an answer for
-// each call, so the next run records one before it sends anything.
+// A call the record shows with no answer: the loop stopped between a step and its calls, so nothing recorded whether a
+// call ran. "unknown" is the honest word, ahead of its own answer: the command may have done its work before the loop
+// died, and a resume must not tell the model it never did. The wire needs an answer for each call, so the next run
+// records this one before it sends anything.
 function unansweredCalls(entries: readonly BuddyLoopEntry[]): BuddyLoopEntryWrite[] {
   const lastStep = entries.findLastIndex((entry) => entry.kind === "assistant");
   const step = entries[lastStep];
@@ -313,7 +329,9 @@ function unansweredCalls(entries: readonly BuddyLoopEntry[]): BuddyLoopEntryWrit
     return [];
   }
   const answered = new Set(entries.slice(lastStep + 1).flatMap((entry) => (entry.kind === "tool" ? [entry.toolCallId] : [])));
-  return step.calls.filter((call) => !answered.has(call.toolCallId)).map((call) => unrunCall(call, "not run: the loop stopped before this call ran"));
+  return step.calls
+    .filter((call) => !answered.has(call.toolCallId))
+    .map((call) => unrunCall(call, "unknown: the loop stopped before this call's result was recorded; it may have run"));
 }
 
 interface StepOutcome {
@@ -381,18 +399,113 @@ async function limitStop(turn: LoopTurn, owned: OwnedSession, record: readonly B
 }
 
 // Compacts the session when its fill passes the compaction point, unless the limit has no room for that send: a
-// compaction sends the whole stored record, tool output included, and is spend like any step.
-async function compactFirst(turn: LoopTurn, owned: OwnedSession, offer: BuddyToolOffer, size: number): Promise<StepOutcome | undefined> {
+// compaction sends the whole stored record, tool output included, and is spend like any step. The point never sits
+// above the prompt room a send is refused past — a fill between the two could otherwise neither send nor compact.
+async function compactFirst(
+  turn: LoopTurn,
+  owned: OwnedSession,
+  offer: BuddyToolOffer,
+  prompt: { readonly size: number; readonly room: number },
+): Promise<StepOutcome | undefined> {
   const before = await selectLoopEntries(turn.ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id });
   const filling = sendingTokens(before, stepPrefix(turn.smallWindow, turn.preamble, offer.definitions));
-  if (!compactable(before) || filling <= size * COMPACT_AT_SHARE) {
+  if (!compactable(before) || filling <= Math.min(prompt.size * COMPACT_AT_SHARE, prompt.room)) {
     return undefined;
   }
   const refused = await limitStop(turn, owned, before, filling);
   if (refused === undefined) {
-    await compactSession(turn, owned, size, false);
+    await compactSession(turn, owned, prompt.size, false);
   }
   return refused;
+}
+
+// The one provider refusal the record can answer: the prompt went past the model's window, and a compaction sends less
+// of it. A record with no step past its last compaction cannot shrink, so that overflow ends the build as
+// `provider-failed` (`providerFailed`), never as a compaction every later step would repeat.
+async function recoverOverflow(
+  turn: LoopTurn,
+  owned: OwnedSession,
+  refused: { readonly size: number; readonly entries: readonly BuddyLoopEntry[]; readonly err: unknown },
+): Promise<StepOutcome | undefined> {
+  if (!(refused.err instanceof ProviderError) || refused.err.kind !== "context_overflow" || !compactable(refused.entries)) {
+    return undefined;
+  }
+  await compactSession(turn, owned, refused.size, false);
+  return { continues: true };
+}
+
+// One step's record, written before its spend and reported after both: the trace row that names what it offered and
+// what the run answered with, and the assistant entry with every call plus a tool entry per call. The trace is metadata
+// only — the reply's text is the session record's, and its literal bytes ride a reply-tapped capture — and it is written
+// before the store so a step whose write fails is still the one row that explains it.
+async function storeStep(
+  turn: LoopTurn,
+  owned: OwnedSession,
+  written: {
+    readonly step: BuddyStepRef;
+    readonly view: Omit<BuddyContextView, "fill">;
+    readonly generation: GenerationCapability;
+    readonly definitions: BuddyToolOffer["definitions"] | undefined;
+    readonly copy: ReturnType<typeof sendCopy>;
+    readonly result: ChatResult;
+    readonly usage: BuddyStepUsage;
+    readonly backendCalls: readonly ToolEntryWrite[];
+  },
+): Promise<void> {
+  const { step, view, generation, definitions, copy, result, usage, backendCalls } = written;
+  const calls = result.toolCalls ?? [];
+  turn.ctx.recordTrace({
+    kind: "step",
+    step,
+    tools: definitions?.map((definition) => definition.name) ?? [],
+    calls: [...backendCalls.map((entry) => entry.name), ...calls.map((call) => call.name)],
+    replyChars: result.reply.length,
+    reasoningChars: result.reasoning.length,
+    finishReason: result.finishReason,
+    tokensIn: usage.tokensIn,
+    tokensOut: usage.tokensOut,
+    // What this step was told it had, and who said so (4467): the loop's own view, and the window's source read off
+    // the capability BEFORE `windowForPreset` — a guessed route folds its window down to the user's number and drops
+    // `windowEstimated`, so the windowed copy would report a guess as stated.
+    context: {
+      window: view.window,
+      windowSource: contextLimitSource(generation),
+      size: view.size,
+      requested: view.requested,
+      clampReason: view.clampReason,
+      smallWindow: view.smallWindow,
+    },
+    // The samplers and effort the turn sends, labelled beside the funnel. `resolveChat` is the very call the runner
+    // makes from this same connection with this same intent, so the record cannot disagree with the wire; it is pure
+    // but for a throwaway turn id.
+    knobs: effectiveKnobReadings(STEP_INTENT, generation, resolveChat(STEP_INTENT, generation, { wire: turn.resolved.wire })),
+  });
+  await appendLoopEntries(
+    turn.ctx.buddyDb,
+    { owner: owned.owner, branchId: owned.session.id },
+    [
+      {
+        kind: "assistant",
+        text: result.reply,
+        reasoning: result.reasoningParts ?? [],
+        calls: [
+          ...backendCalls.map(({ toolCallId, name, arguments: args }) => ({ toolCallId, name, arguments: args })),
+          ...calls.map((call) => ({
+            toolCallId: call.toolCallId,
+            name: call.name,
+            arguments: call.arguments,
+            ...(call.thoughtSignature === undefined ? {} : { thoughtSignature: call.thoughtSignature }),
+            ...(call.openrouter === undefined ? {} : { openrouter: call.openrouter }),
+          })),
+        ],
+        usage,
+        restatement: copy.restatement,
+      },
+      ...backendCalls.filter((entry) => !asksUser(entry)),
+      ...backendCalls.filter(asksUser),
+    ],
+    turn.ctx.now(),
+  );
 }
 
 async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { step, offer, gate, report }: StepTools): Promise<StepOutcome> {
@@ -402,7 +515,11 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   live.stepTrace = step;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const view = await contextViewOf(ctx.db, owned.owner.agentUserId, turn.resolved);
-  const refusedCompaction = await compactFirst(turn, owned, offer, view.size);
+  const generation = generationOf(turn.resolved);
+  // What the request may hold beside the reply cap it sends, from the one helper: the room the refusal and the
+  // compaction point below both read.
+  const room = promptRoomOf(view.size, generation, STEP_INTENT.maxOutputTokens);
+  const refusedCompaction = await compactFirst(turn, owned, offer, { size: view.size, room });
   if (refusedCompaction !== undefined) {
     return refusedCompaction;
   }
@@ -417,7 +534,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   if (refused !== undefined) {
     return refused;
   }
-  if (sending > view.size * (1 - REPLY_RESERVE_SHARE)) {
+  if (sending > room) {
     throw new DomainOperationError(
       BUDDY_OP_CODES.contextOver,
       `the session needs about ${String(sending)} tokens even after compaction, past its ${String(view.size)}-token context size; raise the size or start a new session`,
@@ -466,65 +583,29 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
             afterRound,
           },
         };
-  const result = await ctx.runChatTurn(turnInput(turn, { params: STEP_INTENT, history: copy.history, tools, onDelta: turn.emitStream, buddyStep: step }));
+  let result: ChatResult;
+  try {
+    result = await ctx.runChatTurn(
+      turnInput(turn, {
+        params: STEP_INTENT,
+        history: copy.history,
+        cacheBreakpointDepth: copy.cacheBreakpointDepth,
+        tools,
+        onDelta: turn.emitStream,
+        buddyStep: step,
+      }),
+    );
+  } catch (err) {
+    // A provider refusal the record can answer recovers here; every other throw is the build's.
+    const recovered = await recoverOverflow(turn, owned, { size: view.size, entries, err });
+    if (recovered === undefined) {
+      throw err;
+    }
+    return recovered;
+  }
   const calls = result.toolCalls ?? [];
   const usage = usageOf(result);
-  // The step's trace: what it offered, what the model answered with, and how big. Metadata only — the reply's text is
-  // the session record's, and its literal bytes ride a reply-tapped capture. Written before the store so a step whose
-  // write fails is still the one row that explains it.
-  const generation = generationOf(turn.resolved);
-  ctx.recordTrace({
-    kind: "step",
-    step,
-    tools: definitions?.map((definition) => definition.name) ?? [],
-    calls: [...backendCalls.map((entry) => entry.name), ...calls.map((call) => call.name)],
-    replyChars: result.reply.length,
-    reasoningChars: result.reasoning.length,
-    finishReason: result.finishReason,
-    tokensIn: usage.tokensIn,
-    tokensOut: usage.tokensOut,
-    // What this step was told it had, and who said so (4467): the loop's own view, and the window's source read off
-    // the capability BEFORE `windowForPreset` — a guessed route folds its window down to the user's number and drops
-    // `windowEstimated`, so the windowed copy would report a guess as stated.
-    context: {
-      window: view.window,
-      windowSource: contextLimitSource(generation),
-      size: view.size,
-      requested: view.requested,
-      clampReason: view.clampReason,
-      smallWindow: view.smallWindow,
-    },
-    // The samplers and effort the turn sends, labelled beside the funnel. `resolveChat` is the very call the runner
-    // makes from this same connection with this same intent, so the record cannot disagree with the wire; it is pure
-    // but for a throwaway turn id.
-    knobs: effectiveKnobReadings(STEP_INTENT, generation, resolveChat(STEP_INTENT, generation, { wire: turn.resolved.wire })),
-  });
-  await appendLoopEntries(
-    ctx.buddyDb,
-    { owner: owned.owner, branchId: owned.session.id },
-    [
-      {
-        kind: "assistant",
-        text: result.reply,
-        reasoning: result.reasoningParts ?? [],
-        calls: [
-          ...backendCalls.map(({ toolCallId, name, arguments: args }) => ({ toolCallId, name, arguments: args })),
-          ...calls.map((call) => ({
-            toolCallId: call.toolCallId,
-            name: call.name,
-            arguments: call.arguments,
-            ...(call.thoughtSignature === undefined ? {} : { thoughtSignature: call.thoughtSignature }),
-            ...(call.openrouter === undefined ? {} : { openrouter: call.openrouter }),
-          })),
-        ],
-        usage,
-        restatement: copy.restatement,
-      },
-      ...backendCalls.filter((entry) => !asksUser(entry)),
-      ...backendCalls.filter(asksUser),
-    ],
-    ctx.now(),
-  );
+  await storeStep(turn, owned, { step, view, generation, definitions, copy, result, usage, backendCalls });
   await chargeSpend(ctx, owned.owner.ownerUserId, usage, turn.resolved.provider.metered);
   // The step's entries are stored and its spend charged, so its progress lands on the Den at once. A progress event
   // re-reads the transcript; a report before the write would show the step one beat late.
@@ -532,7 +613,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   // The budget now holds the step's reported usage, so the gate weighs only what the next step would send: what this
   // step reported, as the check before a step reads it, plus the calls run since.
   estimate.sent = 0;
-  estimate.copy = (usage.tokensIn ?? 0) + (usage.tokensOut ?? 0);
+  estimate.copy = reportedTokens(usage);
   live.stepSeen.length = 0;
   let asked = backendCalls.some(asksUser);
   const ran = [...backendCalls];
@@ -874,8 +955,9 @@ type StepStop = BuildStop | { readonly end: "replied"; readonly limit?: undefine
 
 // Whether a provider error ends a build as `provider-failed`, read from the error's typed kind and never its message:
 // the provider down, overloaded or stalled, or refusing the connection's credentials, account or model, which the user
-// fixes on the connection. A request the provider refused as malformed (a context past the window included) is the
-// host's own fault, and a refusal of the content is the model's answer; both stay a failed build.
+// fixes on the connection. A prompt past the window is also the provider's refusal, but the record can fix it: the step
+// compacts and sends again (`runStep`), and an overflow that reaches this far has nothing left to compact. A request the
+// provider refused as malformed, and a refusal of the content, stay a failed build.
 function providerFailed(kind: ProviderErrorKind): boolean {
   switch (kind) {
     case "server":
@@ -883,6 +965,7 @@ function providerFailed(kind: ProviderErrorKind): boolean {
     case "auth_failed":
     case "billing":
     case "model_unavailable":
+    case "context_overflow":
       return true;
     case "invalid":
     case "moderation":

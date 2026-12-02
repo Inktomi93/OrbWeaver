@@ -100,6 +100,7 @@ export function classifyTerminalReason(reason: TerminalReason): ErrorClassificat
     case "rapid_refill_breaker":
       return { kind: "rate_limit", retryable: true };
     case "prompt_too_long":
+      return { kind: "context_overflow", retryable: false };
     case "image_error":
       return { kind: "invalid", retryable: false };
     // Deferral requested against a runtime/config that can't honor it — a retry won't make the feature

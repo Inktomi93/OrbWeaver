@@ -13,12 +13,13 @@ import type { Principal } from "@orb/contracts/identity";
 import type { EndpointFeatures } from "@orb/contracts/inference";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
+import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { WorkloadEvent } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { MS_PER_MINUTE, UTC_TIME_ZONE } from "@orb/kit/time";
-import { estimateTokens } from "@orb/kit/tokens";
+import { estimateTokens, windowInputRoom } from "@orb/kit/tokens";
 import { appendedBy, finiteReplies, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -34,7 +35,7 @@ import {
 import { GIT_SUBCOMMANDS } from "@orb/workbench";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { BUDDY_HOST_COMMANDS, COMPACT_AT_SHARE, REPLY_RESERVE_SHARE, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "#server/domain/buddy/contract/loop.ts";
+import { BUDDY_HOST_COMMANDS, SMALL_WINDOW_TOKENS, TOOL_RESULT_CHARS_MAX, TRIM_START_SHARE } from "#server/domain/buddy/contract/loop.ts";
 import { PROPOSAL_ANSWERS_LABEL, proposalAnswerLine } from "#server/domain/buddy/substrate/companion.ts";
 import {
   BATCH_NUDGE_LINE,
@@ -52,11 +53,22 @@ type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<ty
 
 const requestSchema = z.object({
   messages: z.array(z.looseObject({ role: z.string(), content: z.unknown() })),
+  ["max_tokens"]: z.number().optional(),
   tools: z
     .array(z.object({ function: z.object({ name: z.string(), description: z.string(), parameters: z.unknown(), strict: z.boolean().optional() }) }))
     .optional(),
 });
 type SentRequest = z.infer<typeof requestSchema>;
+
+/** The smallest window whose prompt room, beside the sent reply cap, holds `room` tokens. */
+function windowForRoom(room: number): number {
+  for (let size = DEFAULT_MAX_OUTPUT_TOKENS; size < DEFAULT_MAX_OUTPUT_TOKENS + 1_000_000; size += 1) {
+    if (windowInputRoom(size, DEFAULT_MAX_OUTPUT_TOKENS) >= room) {
+      return size;
+    }
+  }
+  throw new Error(`no window gives a ${String(room)}-token prompt room`);
+}
 
 const USAGE = { promptTokens: 100, completionTokens: 10 };
 
@@ -67,6 +79,14 @@ const bash = (script: string, usage = USAGE): CorpusProviderCompletion => step([
 const done = (text: string): CorpusProviderCompletion => step([], text);
 // The corpus connection declares no native structured output, so a compaction answers as its forced tool call.
 const summarize = (nextStep: string): CorpusProviderCompletion => step([{ name: COMPACTION_FORMAT.name, args: compactionSummaryOf(nextStep) }]);
+// The provider's own 400 when the prompt is past the model's window, in Anthropic's words: the classifier reads the body
+// for the context-overflow kind, which is the one refusal the loop can answer by sending less.
+const tooLong = (): CorpusProviderCompletion => ({
+  text: "",
+  toolCalls: [],
+  refusal: 400,
+  refusalMessage: "prompt is too long: 208001 tokens > 200000 maximum",
+});
 
 function textOf(content: unknown): string {
   if (typeof content === "string") {
@@ -555,9 +575,12 @@ test("a step whose tool definitions would take it past the context size is refus
     const first = probe.sent[0] ?? { messages: [] };
     return { system: estimateTokens(systemOf(first)), tools: estimateTokens(JSON.stringify(first.tools)) };
   })();
-  // A size whose sendable share holds the prompt, the voice and the turn, with room for only half the tool definitions.
-  const size = Math.ceil((measured.system + measured.tools / 2) / (1 - REPLY_RESERVE_SHARE));
+  // A size whose prompt room holds the prompt, the voice and the turn, with room for only half the tool definitions.
+  const size = windowForRoom(measured.system + measured.tools / 2);
   expect(size).toBeLessThan(SMALL_WINDOW_TOKENS);
+  const room = windowInputRoom(size, DEFAULT_MAX_OUTPUT_TOKENS);
+  expect(room).toBeLessThan(measured.system + measured.tools);
+  expect(room).toBeGreaterThan(measured.system);
   using replies = finiteReplies("tools over", []);
   await using buddy = await loopBuddy(replies, size);
 
@@ -568,12 +591,91 @@ test("a step whose tool definitions would take it past the context size is refus
   expect(buddy.sent).toStrictEqual([]);
 });
 
-// The share the prompt and tools take of the small size the compaction case picks: a free choice that leaves the
-// opening message most of the room.
-const PREFIX_SHARE = 0.22;
-// A fifth of the room between the compaction point and the reply reserve: the step the compaction case's shares sit
-// apart by.
-const SHARE_STEP = (1 - REPLY_RESERVE_SHARE - COMPACT_AT_SHARE) / 5;
+test("a small window reserves the reply cap the request actually sends", { tags: ["slow"], timeout: 120_000 }, async () => {
+  const size = 8000;
+  using replies = finiteReplies("reserve", [done("Hi.")]);
+  await using buddy = await loopBuddy(replies, size);
+
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
+
+  const first = present(buddy.sent[0]);
+  const cap = present(first.max_tokens);
+  // The wire is told the cap the prompt room was computed beside, not left to the vendor's default.
+  expect(cap).toBe(DEFAULT_MAX_OUTPUT_TOKENS);
+  const prompt = estimateTokens(systemOf(first)) + estimateTokens(JSON.stringify(first.tools)) + estimateTokens("Say hi.");
+  // The room the send was allowed in is the shared rule over that cap, and the prompt it let through still leaves the
+  // whole cap free inside the context size: the reserve covers what the request sends.
+  expect(prompt).toBeLessThanOrEqual(windowInputRoom(size, cap));
+  expect(prompt + cap).toBeLessThanOrEqual(size);
+});
+
+test("a huge tool result is clipped before it can reach a send, and the record names the clip", { tags: ["slow"], timeout: 120_000 }, async () => {
+  // A tiny script, a result far past the small window's prompt room: the run reads its own /work file, so the model's
+  // copy is the full output rather than the compressed one.
+  using replies = finiteReplies("huge", [bash("seq 1 9000 > big.txt; cat big.txt"), done("Counted.")]);
+  await using buddy = await loopBuddy(replies, 8000);
+
+  // The step that reads the result fits, though the whole result alone is past the window's room.
+  const result = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Print a lot." }));
+  expect(result).toMatchObject({ end: "replied", reply: "Counted.", steps: 2 });
+  const tool = present((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).find((entry) => entry.kind === "tool"));
+  const whole = present(tool.clipped);
+  // The whole result alone is past the room that would have refused the step after it; the head the record keeps is not.
+  expect(estimateTokens("x".repeat(whole))).toBeGreaterThan(windowInputRoom(8000, DEFAULT_MAX_OUTPUT_TOKENS));
+  expect(whole).toBeGreaterThan(TOOL_RESULT_CHARS_MAX);
+  expect(tool.result.length).toBeLessThan(whole);
+  expect(tool.result).toContain("…[clipped:");
+  // The model read that head on the next send: the request is smaller than the result alone, and names the clip.
+  const next = JSON.stringify(buddy.sent[1]);
+  expect(next).toContain("…[clipped:");
+  expect(next.length).toBeLessThan(whole);
+});
+
+test("a prompt the provider refuses as past its window compacts once and sends the compacted copy again", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("too long", [bash("echo hi"), tooLong(), summarize("settle the greeting."), done("Restated."), done("Made it.")]);
+  await using buddy = await loopBuddy(replies, 32_000);
+
+  // The refusal never failed the build: the record was compacted and the send retried on the summary.
+  expect(builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }))).toMatchObject({
+    end: "replied",
+    reply: "Made it.",
+  });
+
+  const transcript = await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId });
+  // One compaction, then the restatement the compacted send asks for, then the step that finished.
+  expect(transcript.map((entry) => entry.kind)).toStrictEqual(["user", "assistant", "tool", "compaction", "assistant", "assistant"]);
+  expect(transcript.filter((entry) => entry.kind === "compaction")).toHaveLength(1);
+  // Five model sends: the first step, the refused step, the compaction, the restatement, and the step after it.
+  expect(buddy.sent).toHaveLength(5);
+  expect(JSON.stringify(buddy.sent[3])).toContain("settle the greeting.");
+});
+
+test("a second overflow with nothing left to compact ends the build as provider-failed", { tags: ["slow"], timeout: 120_000 }, async () => {
+  using replies = finiteReplies("too long twice", [bash("echo hi"), tooLong(), summarize("settle the greeting."), tooLong()]);
+  await using buddy = await loopBuddy(replies, 32_000);
+
+  // The first refusal compacts; the resend meets the same refusal with no step past the compaction to summarize, so the
+  // build ends as the provider's failure rather than compacting a record that is already only the summary.
+  expect(builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }))).toMatchObject({
+    end: "provider-failed",
+  });
+  expect((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).map((entry) => entry.kind)).toStrictEqual([
+    "user",
+    "assistant",
+    "tool",
+    "compaction",
+  ]);
+  expect(buddy.sent).toHaveLength(4);
+});
+
+// The size the compaction case runs at: small-window, so the loop sends the compact prompt and the core commands.
+const COMPACT_CASE_SIZE = 15_000;
+// The margin a send leaves under the prompt room: the first step runs, and the step that joins its call no longer fits.
+// The call's own payload is sized past this margin, so the step it adds is what carries the record over the room.
+const ROOM_MARGIN = 600;
 
 test("before any step reports, compaction and the meter count the prompt and tools a step sends, and a lone first message never compacts", {
   tags: ["slow"],
@@ -587,16 +689,16 @@ test("before any step reports, compaction and the meter count the prompt and too
     const tools = estimateTokens(JSON.stringify(first.tools));
     return { prefix: estimateTokens(systemOf(first)) + tools, tools };
   })();
-  // The prompt and tools take a fixed share of a small size, and the opening message fills it to just under the
-  // compaction point: past it once the first step's call joins, though under the size check, while the message alone
-  // never reaches it.
-  const size = Math.ceil(measured.prefix / PREFIX_SHARE);
+  const size = COMPACT_CASE_SIZE;
+  const room = windowInputRoom(size, DEFAULT_MAX_OUTPUT_TOKENS);
   expect(size).toBeLessThan(SMALL_WINDOW_TOKENS);
-  const openingShare = COMPACT_AT_SHARE - PREFIX_SHARE - SHARE_STEP;
-  const opening = "word ".repeat(Math.floor((size * openingShare * 4) / "word ".length));
+  expect(measured.prefix, "the fixed prompt and tools fit the room the opening is measured against").toBeLessThan(room);
+  // The opening fills the room to just under it: past it once the first step's call joins, while the message alone never
+  // reaches it and the send itself stays on the near side.
+  const opening = "word ".repeat(Math.max(1, Math.floor(((room - measured.prefix - ROOM_MARGIN) * 4) / "word ".length)));
   // A server that reports no usage, so every fill is the record's own estimate.
   using replies = finiteReplies("unreported", [
-    { text: "", toolCalls: [{ name: "bash", argumentsJson: JSON.stringify({ script: "echo hi" }) }] },
+    { text: "", toolCalls: [{ name: "bash", argumentsJson: JSON.stringify({ script: `echo ${"x".repeat(3000)}` }) }] },
     summarize("finish the greeting."),
     { text: "Goal: greet. Next step: none.", toolCalls: [] },
     { text: "Done.", toolCalls: [] },
@@ -612,12 +714,11 @@ test("before any step reports, compaction and the meter count the prompt and too
   // The meter counts the tool definitions the next step sends beside the compacted history.
   expect((await buddy.caller.buddy.context({ sessionId: buddy.sessionId })).fill).toBeGreaterThan(measured.tools);
 
-  // A reported prompt already holds the prompt and tools: this report stays under the compaction point, where adding
-  // the prefix on top would pass it.
-  const reportedShare = COMPACT_AT_SHARE - PREFIX_SHARE + 2 * SHARE_STEP;
-  expect(reportedShare + PREFIX_SHARE).toBeGreaterThan(COMPACT_AT_SHARE);
+  // A reported prompt already holds the prompt and tools: this report stays under the room, where adding the prefix
+  // on top would pass it.
   const controlKinds = await (async (): Promise<readonly string[]> => {
-    using reported = finiteReplies("reported", [bash("echo hi", { promptTokens: Math.floor(size * reportedShare), completionTokens: 10 }), done("Done.")]);
+    using reported = finiteReplies("reported", [bash("echo hi", { promptTokens: room - ROOM_MARGIN, completionTokens: 10 }), done("Done.")]);
+    expect(room - ROOM_MARGIN + measured.prefix, "the naive prefix add would pass the room the report stays under").toBeGreaterThan(room);
     await using control = await loopBuddy(reported, size);
     builtResult(await runBuild(control.root, control.principal, { sessionId: control.sessionId, text: opening }));
     return (await control.caller.buddy.transcript({ sessionId: control.sessionId })).map((entry) => entry.kind);
@@ -659,7 +760,8 @@ test("the familiar's tools ask for strict input where the connection carries it,
 test("a reported prompt already counts the prompt and tools, so a step that fits by it is sent, not refused", async () => {
   // A fixed size, not one derived from the prompt's own byte length: the instruction text moves whenever a line is added,
   // and the boundary this case proves is about the reported prompt, never about how long the prompt happens to be.
-  const size = 32_000;
+  const size = 20_000;
+  const room = windowInputRoom(size, DEFAULT_MAX_OUTPUT_TOKENS);
   const measured = await (async (): Promise<number> => {
     using replies = finiteReplies("measure", [done("Hi.")]);
     await using probe = await loopBuddy(replies, size);
@@ -667,12 +769,13 @@ test("a reported prompt already counts the prompt and tools, so a step that fits
     const first = probe.sent[0] ?? { messages: [] };
     return estimateTokens(systemOf(first)) + estimateTokens(JSON.stringify(first.tools));
   })();
-  // The first step reports a prompt just under the compaction point: counted once it fits under the reply reserve,
-  // counted a second time with the prompt and tools it would not.
-  const reported = Math.floor(size * 0.78);
+  // The first step reports a prompt just under the room: counted once it fits, counted a second time with the prompt
+  // and tools it would not.
+  const reported = room - 100;
   expect(measured).toBeGreaterThan(0);
-  expect(reported).toBeLessThan(size * COMPACT_AT_SHARE);
-  expect(reported + measured).toBeGreaterThan(size * (1 - REPLY_RESERVE_SHARE));
+  expect(reported).toBeLessThan(room);
+  expect(reported + 10, "the report plus its reply stays inside the room").toBeLessThan(room);
+  expect(reported + measured, "the naive prefix add would pass the room the report fits").toBeGreaterThan(room);
   using replies = finiteReplies("reported", [bash("echo hi", { promptTokens: reported, completionTokens: 10 }), done("Done.")]);
   await using buddy = await loopBuddy(replies, size);
 
@@ -722,8 +825,14 @@ test("every loop door refuses before hatch and with the switch off, and another 
 // A step's send is the last step's reported prompt and reply plus what the calls since stored, so a limit stop weighs
 // the stored tool output, not only the last report. Each case runs a build against a limit the last report alone fits
 // and the next send does not.
-const LIMIT_OUTPUT = "x".repeat(16_000);
-const echoBig = (usage = USAGE): CorpusProviderCompletion => bash(`echo ${LIMIT_OUTPUT}`, usage);
+// Four calls, because one stored result is clipped to TOOL_RESULT_CHARS_MAX: the step's stored output is what the calls
+// since the report add up to, and each call contributes its cap.
+const echoBig = (usage = USAGE): CorpusProviderCompletion =>
+  step(
+    [1, 2001, 4001, 6001].map((base) => ({ name: "bash", args: { script: `seq ${String(base)} ${String(base + 1999)}` } })),
+    "",
+    usage,
+  );
 
 test("a step is refused before it runs when the tool output stored since the last report would take the build past its limit", {
   tags: ["slow"],
@@ -746,8 +855,8 @@ test("a step is refused before it runs when the tool output stored since the las
 });
 
 test("a compaction is refused when the stored record it would send takes the build past its limit", { tags: ["slow"], timeout: 120_000 }, async () => {
-  // The last report (15,010) is under the compaction point of a 20,000 window, and the output stored since takes the
-  // fill past it, so the next step compacts first: a send of the whole fill.
+  // The last report (15,010) is under the compaction point of a 20,000 window, and the four calls' stored output since
+  // takes the fill past it, so the next step compacts first: a send of the whole fill.
   const reported = { promptTokens: 15_000, completionTokens: 10 };
   const limit = 2 * (reported.promptTokens + reported.completionTokens) + 1000;
   using replies = finiteReplies("limit-compaction", [
@@ -763,7 +872,14 @@ test("a compaction is refused when the stored record it would send takes the bui
 
   expect(stopped).toMatchObject({ end: "capped", steps: 1 });
   expect(stopped.spend.tokens).toBeLessThanOrEqual(limit);
-  expect((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).map((entry) => entry.kind)).toStrictEqual(["user", "assistant", "tool"]);
+  expect((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).map((entry) => entry.kind)).toStrictEqual([
+    "user",
+    "assistant",
+    "tool",
+    "tool",
+    "tool",
+    "tool",
+  ]);
   // The control: with room, the same record compacts.
   const resumed = present(await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: 200_000, usd: null } }));
   builtResult(await runQueued(buddy.root, buddy.principal, resumed.id));

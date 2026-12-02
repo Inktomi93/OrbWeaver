@@ -507,6 +507,52 @@ test("a cancel during a build's js run reaches its guest through the plugin brok
   expect(first.commands).toStrictEqual([]);
 });
 
+test("a call whose answer a killed run never stored resumes as unknown, never as one that did not run", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("interrupted", [bash("echo hi"), done("Carried on.")]);
+  // The buddy database rejects the call's answer write: the step's row is committed and its answer never is, the record
+  // a process killed between the two leaves behind.
+  using dying = await freshBuddyDb((client) => {
+    let fired = false;
+    return {
+      get closed(): boolean {
+        return client.closed;
+      },
+      execute: async (statement) => {
+        const answer = typeof statement !== "string" && (statement.args ?? []).some((arg) => typeof arg === "string" && arg.includes('"kind":"tool"'));
+        if (answer && !fired) {
+          fired = true;
+          throw new Error("the process died before the call's answer was stored");
+        }
+        return await client.execute(statement);
+      },
+      batch: (statements) => client.batch(statements),
+      migrate: (statements) => client.migrate(statements),
+      close: (): void => {
+        client.close();
+      },
+    };
+  });
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { buddyDb: dying.db });
+  const { root, member } = build;
+
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." });
+  expect(await runQueued(root, member.principal, id)).toMatchObject({ status: "failed" });
+  // The step's row is stored and its call's answer never is: the record says the call was made, not how it went.
+  expect(await kindsOf(member)).toStrictEqual(["user", "assistant"]);
+
+  // The next build answers the open call before it sends, with the unknown word: the command may have done its work.
+  const { id: next } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Carry on." });
+  expect(await runQueued(root, member.principal, next)).toMatchObject({ status: "succeeded" });
+  const transcript = await member.caller.buddy.transcript({ sessionId: member.sessionId });
+  const tool = present(transcript.find((entry) => entry.kind === "tool"));
+  expect(tool).toMatchObject({ isError: true, name: "bash" });
+  expect(tool.result).toContain("may have run");
+  expect(tool.result).not.toContain("did not run");
+});
+
 test("a build that dies mid-run is continued by its rerun: no second message, and spend read from its own entries", {
   tags: ["slow"],
   timeout: 120_000,
@@ -953,7 +999,7 @@ test("a step's record names the window it ran in and who stated it: a declared w
     clampReason: null,
     smallWindow: true,
   });
-  // The step sends no sampler of its own; the one scalar the wire carries for an unset cap is the engine floor, and
-  // the record says where it came from instead of showing it as the model's own.
-  expect(present(declaredStep.record).knobs).toStrictEqual({ maxOutputTokens: { value: DEFAULT_MAX_OUTPUT_TOKENS, provenance: "floor" } });
+  // The step states the app's reply cap itself, so the cap the reserve is derived from and the one the wire carries are
+  // the same number: the record names it as the request's own, never a floor the engine chose.
+  expect(present(declaredStep.record).knobs).toStrictEqual({ maxOutputTokens: { value: DEFAULT_MAX_OUTPUT_TOKENS, provenance: "explicit" } });
 });

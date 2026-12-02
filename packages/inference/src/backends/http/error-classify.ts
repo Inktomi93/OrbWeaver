@@ -96,12 +96,29 @@ export function classifyHttpStatus(status: number | undefined): ErrorClassificat
   return { kind: "unknown", retryable: false };
 }
 
+/** The statuses a vendor answers a too-long prompt with: a malformed-looking request is how most APIs spell it. */
+const CONTEXT_OVERFLOW_STATUSES: ReadonlySet<number> = new Set([HTTP_BAD_REQUEST, HTTP_PAYLOAD_TOO_LARGE, HTTP_UNPROCESSABLE]);
+
+/** The vendors' words for a prompt past the model's context window. Sources: Anthropic's "prompt is too long: N tokens
+ *  \> M maximum", OpenAI's "maximum context length is N tokens", vLLM's and llama.cpp's "context length" refusals,
+ *  Google's "input token count ... exceeds". A 400 that names none of them stays `invalid`: the classifier reads the
+ *  body only as data, never as the message it reports. */
+const CONTEXT_OVERFLOW_BODY =
+  /prompt is too long|max(?:imum)? context length|context (?:length|window)|input (?:is )?too long|too many (?:input )?tokens|reduce the length of the messages/iu;
+
+// File-local: the reflected body as text, a string as given and a parsed object re-serialized.
+function bodyText(body: unknown): string {
+  if (typeof body === "string") {
+    return body;
+  }
+  return isRecord(body) ? JSON.stringify(body) : "";
+}
+
 /**
  * Fallback classifier for when no HTTP status is present (connection failures, aborts, in-band SSE errors
  * with no code). Universal patterns every undici/node-fetch runner sees. `null` when nothing matches so the
  * caller can decide on the `unknown` floor.
- */
-function classifyTransportName(name: string, message: string): ErrorClassification | null {
+ */ function classifyTransportName(name: string, message: string): ErrorClassification | null {
   // ABORT WINS, and it is tested FIRST (belt to `abort-flatten.ts`'s braces): an error NAMED an abort is a
   // cancellation whatever its message says, so it can never be retried. Order matters — the transient regex
   // reads the MESSAGE too, and an abort whose message contains "connection"/"timeout" (the whole
@@ -268,7 +285,15 @@ function classifyHttpError(error: unknown): ErrorClassification & { status: numb
     return { kind: "moderation", retryable: false, status };
   }
   if (status !== undefined) {
-    return { ...classifyHttpStatus(status), status };
+    const table = classifyHttpStatus(status);
+    if (
+      table.kind === "invalid" &&
+      CONTEXT_OVERFLOW_STATUSES.has(status) &&
+      CONTEXT_OVERFLOW_BODY.test(bodyText(isRecord(error) ? readBody(error) : undefined))
+    ) {
+      return { kind: "context_overflow", retryable: false, status };
+    }
+    return { ...table, status };
   }
   const unreachable = classifyUnreachable(error);
   if (unreachable !== null) {

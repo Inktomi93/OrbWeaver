@@ -9,6 +9,7 @@ import { buddyLoopEntries, buddyMemoryCalls } from "@orb/db/buddy-schema";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
 import { and, eq, max } from "drizzle-orm";
 import type { BuddyStepUsage } from "../contract/loop.ts";
+import { reportedTokens } from "../contract/loop.ts";
 import type { WorkspaceOwner } from "./workspace.ts";
 
 interface CallScope {
@@ -26,7 +27,7 @@ export async function recordMemoryCall(
     ...owner,
     branchId,
     throughSeq,
-    tokens: (usage.tokensIn ?? 0) + (usage.tokensOut ?? 0),
+    tokens: reportedTokens(usage),
     costUsd: usage.costUsd ?? 0,
     createdAt: at,
   });
