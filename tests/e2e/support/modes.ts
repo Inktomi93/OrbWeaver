@@ -192,6 +192,25 @@ export const E2E_LOCAL_ENGINE_LABEL = "e2e local engine";
 export const E2E_LOCAL_ENGINE_FALLBACK_MODEL = "Qwen/Qwen3-VL-8B-Instruct";
 
 /**
+ * The lane the harness's local-engine row names at setup, from the run's own environment; empty when the run names none.
+ * `E2E_BUDDY_SCORECARD_MODEL` when it names a BARE id (a `provider:model` value is the scorecard's hosted arm and says
+ * nothing about the local engine), else `E2E_LOCAL_ENGINE_MODEL`.
+ *
+ * WHY THE SETUP NAMES IT AND NEVER DISCOVERS IT. Seeding that row from the engine's own list takes the list's first id,
+ * and on llama-swap a `/v1/models` proxy request SELECTS that lane and unloads whichever model another run holds — a
+ * discovery at boot is a boot that can spoil a concurrent run on the box. So a live boot must name its lane (the setup
+ * refuses one that does not, `global-setup.ts`), and a named row is written without dialing at all. A spec that measures
+ * a model names the same id as its own arm, so the setup and the case agree.
+ */
+export function setupEngineModel(): string {
+  const scorecard = process.env["E2E_BUDDY_SCORECARD_MODEL"]?.trim() ?? "";
+  if (scorecard !== "" && !scorecard.includes(":")) {
+    return scorecard;
+  }
+  return process.env["E2E_LOCAL_ENGINE_MODEL"]?.trim() ?? "";
+}
+
+/**
  * The F12 private-endpoint admission every mode stack boots with, DECLARED rather than inherited (the
  * `OWNER_HANDLES` posture two blocks up, for the same reason).
  *

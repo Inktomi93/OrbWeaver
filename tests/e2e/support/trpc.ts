@@ -325,8 +325,13 @@ export async function pinChatToTape(peer: { readonly baseUrl: string; readonly m
 /** The row to author for the local engine, with its model resolved the way the PANE resolves one (§7.4): ask the
  *  endpoint's own `/v1/models` server-side, take the first id it lists, else write the declared fallback with no model
  *  check — the product's typed-id arm, not a fabrication. A fleet that is down must not abort the non-live suite, which
- *  only needs the row and its binding to exist; a `@live` spec against a down fleet fails on its own turn. */
-export async function engineConnectionInput(client: TrpcClient, pinnedModel?: string): Promise<NewConnection> {
+ *  only needs the row and its binding to exist; a `@live` spec against a down fleet fails on its own turn.
+ *
+ *  `readFacts: false` writes a PINNED row without dialing. A `/v1/models` request through llama-swap's proxy selects the
+ *  lane it names first and unloads a concurrent run's model, so the setup — which seeds this row on every live boot and
+ *  knows the lane from the run's env (`setupEngineModel`) — must not make it. The role bindings that follow read held
+ *  facts, where a cold row answers by the provider's declared kind, so the seed needs no probe. */
+export async function engineConnectionInput(client: TrpcClient, pinnedModel?: string, options: { readonly readFacts?: boolean } = {}): Promise<NewConnection> {
   // A pin is the scorecard's door (4548): the same cases measured on another lane of the one engine. It is not checked
   // against the listing, because llama-swap answers `/v1/models` with one lane while accepting other lanes by name. A
   // lane it does not LIST has no window the engine states, though, and the hatch refuses a guessed one — so pin an id
@@ -334,8 +339,11 @@ export async function engineConnectionInput(client: TrpcClient, pinnedModel?: st
   if (pinnedModel !== undefined) {
     // The catalog call is not discovery here — it is the FACT the hatch reads. A binding write resolves the role with
     // `cachedFacts` (`bindings.ts::requireStatedWindow`: a write must not dial the model it judges), so a pinned row
-    // that skipped the call was refused as a guessed window even for a model the engine states one for.
-    await client.connection.draftCatalogModels.mutate({ providerId: LOCAL_ENGINE_PROVIDER, baseUrl: LOCAL_ENGINE_BASE_URL });
+    // that skipped the call was refused as a guessed window even for a model the engine states one for. A caller that
+    // must not dial at all (the e2e setup) opts out and lets the hatch's own facts read answer.
+    if (options.readFacts !== false) {
+      await client.connection.draftCatalogModels.mutate({ providerId: LOCAL_ENGINE_PROVIDER, baseUrl: LOCAL_ENGINE_BASE_URL });
+    }
     return {
       label: E2E_LOCAL_ENGINE_LABEL,
       providerId: LOCAL_ENGINE_PROVIDER,

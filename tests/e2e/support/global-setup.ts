@@ -39,6 +39,7 @@ import {
   SELECTED_CORPUS_FIXTURE,
   SELECTED_LOCAL_CORPUS_FIXTURE,
   selectedModeProjects,
+  setupEngineModel,
 } from "./modes.ts";
 import { probeTarget, targetRefusal } from "./target-guard.ts";
 // `trpc.ts` is bound to the single-user origin at runtime, while this module seeds each mode by its OWN origin, so it
@@ -125,7 +126,21 @@ async function pinChatConnection(baseUrl: string, fixtureBaseUrl?: string): Prom
     return;
   }
   const existing = (await createTrpcClient(baseUrl).connection.list.query()).find((connection) => connection.label === E2E_LOCAL_ENGINE_LABEL);
-  const row = existing ?? (await createTrpcClient(baseUrl).connection.create.mutate(await engineConnectionInput(createTrpcClient(baseUrl))));
+  let row = existing;
+  if (row === undefined) {
+    // The lane this boot binds, named by the run (`setupEngineModel`) and never taken from the engine's list: on
+    // llama-swap that listing is a proxy request that selects a lane and unloads a concurrent run's model.
+    const model = setupEngineModel();
+    if (model === "" && process.env["E2E_LIVE"] === "1") {
+      throw new Error(
+        "e2e: a live boot names the local engine's model — set E2E_BUDDY_SCORECARD_MODEL to that lane (a bare id, no provider:) or E2E_LOCAL_ENGINE_MODEL. The setup never takes the engine list's first id, because that request unloads whichever model another run holds.",
+      );
+    }
+    const client = createTrpcClient(baseUrl);
+    row = await client.connection.create.mutate(
+      await engineConnectionInput(client, model === "" ? undefined : model, model === "" ? {} : { readFacts: false }),
+    );
+  }
   for (const task of ["chat", "summarize"] as const) {
     await createTrpcClient(baseUrl).connection.setBinding.mutate({ task, connectionId: row.id });
   }
