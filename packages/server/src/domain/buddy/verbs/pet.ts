@@ -26,12 +26,10 @@ export function createPetVerbs(ctx: BuddyContext): Pick<BuddyService, "setPet" |
       if (!ctx.getEffectiveConfig().buddyEnabled) {
         throw new DomainOperationError(BUDDY_OP_CODES.disabled, BUDDY_MESSAGES.instanceOff);
       }
-      // Every sheet, newest first. A drawing's number counts the ones drawn before it, so it needs the whole history, not
-      // only the newest page.
+      // Every sheet, newest first. A drawing's number is the place it was drawn in, stored when it was listed, so
+      // deleting an earlier drawing leaves every later drawing's number alone.
       const sheets = await selectDrawnSheets(ctx.db, principal.userId);
-      return sheets
-        .slice(0, BUDDY_DRAWN_PETS_MAX)
-        .map(({ assetId }, index) => ({ pack: BUDDY_OWN_PET_PACK, sheetAssetId: assetId, number: sheets.length - index }));
+      return sheets.slice(0, BUDDY_DRAWN_PETS_MAX).map(({ assetId, number }) => ({ pack: BUDDY_OWN_PET_PACK, sheetAssetId: assetId, number }));
     },
   };
 }

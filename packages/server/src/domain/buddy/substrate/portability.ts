@@ -119,6 +119,12 @@ export function sessionPartRefusal(part: PortableBuddySession): string | undefin
   if (ordinal !== undefined) {
     return `build ordinal ${ordinal} appears twice`;
   }
+  // A build's outcome and its end are both or neither (`buddy_builds_ended_check`); refused here, so a crafted part
+  // reads as a refused backup rather than a failed query out of the insert.
+  const unpaired = part.builds.find((build) => (build.outcome === null) !== (build.endedAt === null));
+  if (unpaired !== undefined) {
+    return unpaired.outcome === null ? `build ${unpaired.workloadId} has an end and no outcome` : `build ${unpaired.workloadId} has an outcome and no end`;
+  }
   return memoryCallsRefusal(part);
 }
 

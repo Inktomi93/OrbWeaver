@@ -1,29 +1,48 @@
-// A buddy backup part is read at its restore time (D362): a stamp past that time refuses the part, so a file cannot date
-// a reaction line or a fact ahead of every real one, and a stamp at that time reads. The facts, the chat and loop
-// records, the snapshots and the blobs stop at their named caps: a part at a cap reads, and one past it is refused.
-// Red: a stamp schema with no upper bound, or an array with no cap, reads the part past it.
+// A buddy backup part is read at its restore time (D362): a stamp past that time by more than the clock-skew
+// tolerance refuses the part, so a file cannot date a reaction line or a fact ahead of every real one, while a box
+// whose clock runs minutes fast still restores. Every array stops at its named cap: a part at a cap reads, and one
+// past it is refused. The export's `fitBuddyPart` clips to the same caps, keeping the newest rows, so the part it
+// writes is one its own restore accepts.
+// Red: a stamp schema with no upper bound, an array with no cap, or a clip that keeps the oldest rows.
 // @subject packages/server/src/primitives/serde/buddy/index.ts
 
-import { BUDDY_BUILD_OUTCOMES, BUDDY_EVENTS, BUDDY_MEMORY_KINDS, BUDDY_MOODS, BUDDY_REACTION_SOURCES, BUDDY_TEMPERAMENT_DEFAULT } from "@orb/contracts/buddy";
+import {
+  BUDDY_BUILD_OUTCOMES,
+  BUDDY_EVENTS,
+  BUDDY_MEMORY_KINDS,
+  BUDDY_MOODS,
+  BUDDY_PROPOSAL_KINDS,
+  BUDDY_REACTION_SOURCES,
+  BUDDY_TEMPERAMENT_DEFAULT,
+  BUDDY_WORKSPACE_CAPS,
+} from "@orb/contracts/buddy";
 import { handleSchema } from "@orb/contracts/identity";
 import type { PortableParseFailure } from "@orb/contracts/portability";
 import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
-import { createSeededIds, FROZEN_AT_MS } from "@orb/testkit/iso";
+import { createSeededIds, FROZEN_AT_MS, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
-import type { PortableBuddyCompanion } from "#server/primitives/serde/buddy/index.ts";
+import type { PortableBuddyAgent, PortableBuddyCompanion, PortableBuddySession } from "#server/primitives/serde/buddy/index.ts";
 import {
   BUDDY_BACKUP_BLOBS_MAX,
+  BUDDY_BACKUP_BUILDS_MAX,
+  BUDDY_BACKUP_CLOCK_SKEW_MS,
+  BUDDY_BACKUP_DRAFTS_MAX,
+  BUDDY_BACKUP_DRAWN_SHEETS_MAX,
   BUDDY_BACKUP_ENTRIES_MAX,
+  BUDDY_BACKUP_LOGS_MAX,
   BUDDY_BACKUP_MEMORIES_MAX,
+  BUDDY_BACKUP_MEMORY_CALLS_MAX,
   BUDDY_BACKUP_SNAPSHOTS_MAX,
   buildBuddyPart,
+  fitBuddyPart,
   parseBuddyPart,
 } from "#server/primitives/serde/buddy/index.ts";
 
 const MALFORMED: PortableParseFailure = "malformed";
 const RESTORED_AT = FROZEN_AT_MS;
-const LATER = RESTORED_AT + 1;
+const AT_SKEW = RESTORED_AT + BUDDY_BACKUP_CLOCK_SKEW_MS;
+const LATER = AT_SKEW + 1;
 
 const ids = createIdSource(createSeededIds().next);
 const header = {
@@ -141,29 +160,166 @@ const STAMP_CASES: readonly (readonly [string, (at: number) => Wire])[] = [
   ["a loop entry", (at): Wire => ({ ...sessionPart, snapshots: [snapshot(RESTORED_AT)], entries: [entry(at)] })],
 ];
 
-test.for(STAMP_CASES)("a part whose %s is stamped at the restore time reads, and one stamped past it is refused", ([, at]) => {
+test.for(STAMP_CASES)("a part whose %s is stamped within the clock-skew tolerance reads, and one past it is refused", ([, at]) => {
   expect(parseBuddyPart(bytesOf(at(RESTORED_AT)), RESTORED_AT)).toMatchObject({ ok: true });
+  expect(parseBuddyPart(bytesOf(at(AT_SKEW)), RESTORED_AT)).toMatchObject({ ok: true });
   expect(parseBuddyPart(bytesOf(at(LATER)), RESTORED_AT)).toStrictEqual({ ok: false, reason: MALFORMED });
 });
 
+const draft = (at: number): Wire => ({ id: ids.typeId(ID_PREFIX.buddyDraft), kind: BUDDY_PROPOSAL_KINDS[0], value: {}, createdAt: at });
+const drawnSheet = (at: number): Wire => ({ assetId: ids.typeId(ID_PREFIX.asset), createdAt: at });
+const buildLog = (at: number): Wire => ({
+  id: ids.typeId(ID_PREFIX.buddyBuildLog),
+  command: "echo hi",
+  stdout: "",
+  stderr: "",
+  exitCode: 0,
+  createdAt: at,
+});
+const memoryCall = (at: number): Wire => ({ throughSeq: 1, tokens: 1, costUsd: 0, createdAt: at });
+
 // Each capped record, as the part that carries `count` of it.
 const CAP_CASES: readonly (readonly [string, number, (count: number) => Wire])[] = [
+  ["drafts", BUDDY_BACKUP_DRAFTS_MAX, (count): Wire => ({ ...agentPart, drafts: Array.from({ length: count }, () => draft(RESTORED_AT)) })],
   ["facts", BUDDY_BACKUP_MEMORIES_MAX, (count): Wire => ({ ...agentPart, memories: Array.from({ length: count }, () => memory(RESTORED_AT, null)) })],
   ["chat entries", BUDDY_BACKUP_ENTRIES_MAX, (count): Wire => ({ ...agentPart, chatEntries: Array.from({ length: count }, () => entry(RESTORED_AT)) })],
+  [
+    "drawn sheets",
+    BUDDY_BACKUP_DRAWN_SHEETS_MAX,
+    (count): Wire => ({ ...agentPart, drawnSheets: Array.from({ length: count }, () => drawnSheet(RESTORED_AT)) }),
+  ],
+  ["snapshots", BUDDY_BACKUP_SNAPSHOTS_MAX, (count): Wire => ({ ...sessionPart, snapshots: Array.from({ length: count }, () => snapshot(RESTORED_AT)) })],
+  ["builds", BUDDY_BACKUP_BUILDS_MAX, (count): Wire => ({ ...sessionPart, builds: Array.from({ length: count }, () => build(RESTORED_AT)) })],
+  ["build logs", BUDDY_BACKUP_LOGS_MAX, (count): Wire => ({ ...sessionPart, logs: Array.from({ length: count }, () => buildLog(RESTORED_AT)) })],
   [
     "loop entries",
     BUDDY_BACKUP_ENTRIES_MAX,
     (count): Wire => ({ ...sessionPart, snapshots: [snapshot(RESTORED_AT)], entries: Array.from({ length: count }, () => entry(RESTORED_AT)) }),
   ],
-  ["snapshots", BUDDY_BACKUP_SNAPSHOTS_MAX, (count): Wire => ({ ...sessionPart, snapshots: Array.from({ length: count }, () => snapshot(RESTORED_AT)) })],
   [
-    "blobs",
-    BUDDY_BACKUP_BLOBS_MAX,
-    (count): Wire => ({ ...sessionPart, snapshots: [snapshot(RESTORED_AT)], blobs: Array.from({ length: count }, () => blob(RESTORED_AT)) }),
+    "memory calls",
+    BUDDY_BACKUP_MEMORY_CALLS_MAX,
+    (count): Wire => ({
+      ...sessionPart,
+      snapshots: [snapshot(RESTORED_AT)],
+      entries: [entry(RESTORED_AT)],
+      memoryCalls: Array.from({ length: count }, () => memoryCall(RESTORED_AT)),
+    }),
   ],
 ];
 
 test.for(CAP_CASES)("a part carrying %s up to their cap reads, and one past it is refused", ([, cap, carrying]) => {
   expect(parseBuddyPart(bytesOf(carrying(cap)), RESTORED_AT)).toMatchObject({ ok: true });
   expect(parseBuddyPart(bytesOf(carrying(cap + 1)), RESTORED_AT)).toStrictEqual({ ok: false, reason: MALFORMED });
+});
+
+// A session's snapshot graph and the blobs it names cannot be clipped without dropping a parent, a head or a file, so
+// their caps are the owner's workspace limits: production refuses to grow a workspace past either, so a legitimate box
+// always writes a part its own restore accepts. Those two shapes are production-sized, so the pin is the alignment.
+test("the snapshot and blob caps are the workspace limits a session's graph can never pass", () => {
+  expect(BUDDY_BACKUP_SNAPSHOTS_MAX).toBe(BUDDY_WORKSPACE_CAPS.snapshots);
+  expect(BUDDY_BACKUP_BLOBS_MAX).toBe(BUDDY_WORKSPACE_CAPS["file-entries"]);
+});
+
+const AGENT_PART: PortableBuddyAgent = {
+  part: "agent",
+  ...header,
+  companion: null,
+  contextTokens: null,
+  drafts: [],
+  chatEntries: [],
+  memories: [],
+  reactions: [],
+  drawnSheets: [],
+};
+// The session's head, which its part must carry for `sessionPartRefusal` to call the graph whole.
+const SESSION_HEAD: PortableBuddySession["snapshots"][number] = {
+  id: headId,
+  parentId: null,
+  mergeParentId: null,
+  message: "start",
+  kind: "start",
+  author: "owner",
+  sourcePluginId: null,
+  sourceVersion: null,
+  createdAt: RESTORED_AT,
+  files: {},
+};
+const SESSION_PART: PortableBuddySession = {
+  part: "session",
+  ...header,
+  companion: null,
+  branch: {
+    id: ids.typeId(ID_PREFIX.buddyBranch),
+    name: "kept",
+    headSnapshotId: headId,
+    installedSnapshotId: null,
+    createdAt: RESTORED_AT,
+    updatedAt: RESTORED_AT,
+  },
+  snapshots: [SESSION_HEAD],
+  blobs: [],
+  builds: [],
+  logs: [],
+  entries: [],
+  limit: null,
+  memoryCalls: [],
+};
+// The ids count from 0, so the test can name the rows the clip keeps.
+const numberedDraft = (index: number): PortableBuddyAgent["drafts"][number] => ({
+  id: ids.typeId(ID_PREFIX.buddyDraft),
+  kind: BUDDY_PROPOSAL_KINDS[0],
+  value: { index },
+  createdAt: RESTORED_AT,
+});
+// The export reads drawings newest first, so index 0 is the newest and its stamp the latest.
+const numberedDrawing = (index: number): PortableBuddyAgent["drawnSheets"][number] => ({
+  assetId: ids.typeId(ID_PREFIX.asset),
+  createdAt: RESTORED_AT - index,
+});
+const numberedBuild = (index: number): PortableBuddySession["builds"][number] => ({
+  workloadId: ids.typeId(ID_PREFIX.workload),
+  startSeq: 0,
+  ordinal: index,
+  preamble: "",
+  outcome: BUDDY_BUILD_OUTCOMES[0],
+  endedAt: RESTORED_AT,
+  createdAt: RESTORED_AT,
+});
+const numberedEntry = (index: number): PortableBuddySession["entries"][number] => ({
+  seq: index + 1,
+  body: { kind: "user", text: "Hi." },
+  createdAt: RESTORED_AT,
+});
+const numberedCall = (index: number): PortableBuddySession["memoryCalls"][number] => ({ throughSeq: index + 1, tokens: 1, costUsd: 0, createdAt: RESTORED_AT });
+
+test("the export's clip keeps the newest rows and leaves every memory call naming an entry the part still holds", () => {
+  const fitted = fitBuddyPart({
+    ...SESSION_PART,
+    builds: Array.from({ length: BUDDY_BACKUP_BUILDS_MAX + 1 }, (_row, index) => numberedBuild(index)),
+    entries: Array.from({ length: BUDDY_BACKUP_ENTRIES_MAX + 1 }, (_row, index) => numberedEntry(index)),
+    memoryCalls: Array.from({ length: BUDDY_BACKUP_MEMORY_CALLS_MAX + 1 }, (_row, index) => numberedCall(index)),
+  });
+  expect(fitted.builds).toHaveLength(BUDDY_BACKUP_BUILDS_MAX);
+  expect(fitted.entries).toHaveLength(BUDDY_BACKUP_ENTRIES_MAX);
+  expect(fitted.memoryCalls).toHaveLength(BUDDY_BACKUP_MEMORY_CALLS_MAX);
+  // The newest rows stay: the first one clipped away is the first one made.
+  expect(fitted.builds[0]?.ordinal).toBe(1);
+  expect(fitted.entries[0]?.seq).toBe(2);
+  // The last entry stays the session's last, so every memory call still names an entry the part holds.
+  const lastSeq = Math.max(0, ...fitted.entries.map((loopEntry) => loopEntry.seq));
+  expect(nonEmpty(fitted.memoryCalls).every((call) => call.throughSeq <= lastSeq)).toBe(true);
+
+  const agent = fitBuddyPart({
+    ...AGENT_PART,
+    drafts: Array.from({ length: BUDDY_BACKUP_DRAFTS_MAX + 1 }, (_row, index) => numberedDraft(index)),
+    drawnSheets: Array.from({ length: BUDDY_BACKUP_DRAWN_SHEETS_MAX + 1 }, (_row, index) => numberedDrawing(index)),
+  });
+  expect(agent.drafts).toHaveLength(BUDDY_BACKUP_DRAFTS_MAX);
+  // The drafts are oldest first: the one clipped away is the first made.
+  expect(agent.drafts[0]?.value).toMatchObject({ index: 1 });
+  // The drawings are newest first: the newest stays and the oldest clipped away is the one past the cap.
+  expect(agent.drawnSheets).toHaveLength(BUDDY_BACKUP_DRAWN_SHEETS_MAX);
+  expect(agent.drawnSheets[0]?.createdAt).toBe(RESTORED_AT);
+  expect(agent.drawnSheets.at(-1)?.createdAt).toBe(RESTORED_AT - (BUDDY_BACKUP_DRAWN_SHEETS_MAX - 1));
 });

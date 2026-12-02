@@ -139,8 +139,9 @@ export const automationRules = sqliteTable(
     // The last skip reason (host debug surface).
     lastError: nulFreeText("last_error"),
     lastFiredAt: integer("last_fired_at"),
-    createdAt: stampColumn("created_at"),
-    updatedAt: stampColumn("updated_at"),
+    // Rule 9: 0040 rebuilt this table, so its stamps carry no stored default from here on.
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
   },
   (t) => [
     // The dispatch hot path: enabled rules of a chat for one trigger.
