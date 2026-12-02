@@ -41,6 +41,28 @@ const GOOGLE_KEY_HEADER = "x-goog-api-key";
 const CHAT_TASK = "chat";
 const IMAGE_TASK = "generateImage";
 const LOOPBACK = "127.0.0.1";
+/** The window a vLLM engine stamps on the model card it serves from `GET /v1/models`. */
+const ENGINE_WINDOW = 32_768;
+
+/** The model list a real vLLM answers with: the card fields `detectServer` identifies it by, and the window it runs the
+ *  model at. A seed reads both — the model id it binds and the window it declares on the row. */
+function vllmListing(): Response {
+  return Response.json({
+    object: "list",
+    data: [
+      {
+        id: ENGINE_MODEL,
+        object: "model",
+        created: 0,
+        ["owned_by"]: "vllm",
+        root: `/models/${ENGINE_MODEL}`,
+        parent: null,
+        ["max_model_len"]: ENGINE_WINDOW,
+        permission: [],
+      },
+    ],
+  });
+}
 
 function chatConnectionId(
   bindings: readonly { readonly task: string; readonly binding: { readonly connectionId: UserConnectionId | null } | null }[],
@@ -247,11 +269,7 @@ test("a seeding run's printed lines and stage provenance hold no key, when it bi
 
 test("the local engine is admitted at its own host and port on a stage whose allowlist refuses it", async () => {
   await using engine = await servePhysicalPeer((request) =>
-    Promise.resolve(
-      new URL(request.url).pathname.endsWith("/models")
-        ? Response.json({ object: "list", data: [{ id: ENGINE_MODEL, object: "model" }] })
-        : new Response(null, { status: 404 }),
-    ),
+    Promise.resolve(new URL(request.url).pathname.endsWith("/models") ? vllmListing() : new Response(null, { status: 404 })),
   );
   // A multi-user deployment's allowlist floor is empty, so a loopback engine is refused until the owner admits it.
   await using root = await createServerHarness({
@@ -279,11 +297,7 @@ test("the local engine is admitted at its own host and port on a stage whose all
 
 test("the local engine seeds a row that declares tools and can hatch the familiar", async () => {
   await using engine = await servePhysicalPeer((request) =>
-    Promise.resolve(
-      new URL(request.url).pathname.endsWith("/models")
-        ? Response.json({ object: "list", data: [{ id: ENGINE_MODEL, object: "model" }] })
-        : new Response(null, { status: 404 }),
-    ),
+    Promise.resolve(new URL(request.url).pathname.endsWith("/models") ? vllmListing() : new Response(null, { status: 404 })),
   );
   await using root = await createServerHarness({
     env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner" },
@@ -299,6 +313,8 @@ test("the local engine seeds a row that declares tools and can hatch the familia
     throw new Error("the seed bound no connection");
   }
   expect(connection).toMatchObject({ declared: TOOLS_DECLARED_CAPABILITY, allowBackground: true });
+  // The row states the window the engine's own list answered with, so the hatch judges a size instead of a guess.
+  expect(connection.declared?.generation?.context?.window).toBe(ENGINE_WINDOW);
   expect(seeded.tasks).toEqual([CHAT_TASK]);
   // The hatch judges the same row: it declares tool calls and funds background work, so it is pickable.
   expect(await api.buddy.hatchModels.query()).toContain(connection.id);
@@ -310,6 +326,38 @@ test("the local engine seeds a row that declares tools and can hatch the familia
   expect(rebound.tasks).toEqual([CHAT_TASK, BUDDY_TASK]);
   const buddy = (await api.connection.listBindings.query()).find((row) => row.task === BUDDY_TASK)?.binding?.connectionId ?? null;
   expect(buddy).toBe(connection.id);
+});
+
+test("a local engine whose list states no window seeds a row the hatch still refuses as guessed", async () => {
+  await using engine = await servePhysicalPeer((request) =>
+    Promise.resolve(
+      new URL(request.url).pathname.endsWith("/models")
+        ? Response.json({ object: "list", data: [{ id: ENGINE_MODEL, object: "model" }] })
+        : new Response(null, { status: 404 }),
+    ),
+  );
+  await using root = await createServerHarness({
+    env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner" },
+    physicalPeer: () => LOOPBACK,
+    providerFetch: fetch,
+  });
+  const api = connectOrb(`http://${LOOPBACK}:${String((await root.listen()).port)}`);
+
+  const seeded = await seedStageConnection(api, { kind: "local", baseUrl: `${engine.origin}/v1` });
+  const connection = (await api.connection.list.query()).find((row) => row.label === seeded.label);
+  if (connection === undefined) {
+    throw new Error("the seed bound no connection");
+  }
+  // The seed stated only what the engine answered: an engine that states no window leaves the row on the guess.
+  expect(connection.declared?.generation?.context).toBeUndefined();
+  // The positive control: the row is servable and offered, so the hatch reaches its window judge rather than a miss.
+  expect(await api.buddy.hatchModels.query()).toContain(connection.id);
+  const refusal = await api.buddy.hatch.mutate({ grants: [], connectionId: connection.id }).then(
+    () => null,
+    (error: unknown) => stageRefusalReason(error),
+  );
+  expect(refusal).toBe(CONNECTION_OP_CODES.windowEstimated);
+  expect((await api.buddy.status.query()).hatched).toBe(false);
 });
 
 test("a cloud key seeds a row that declares tools and can hatch the familiar", async () => {
