@@ -103,7 +103,8 @@ export const buddies = sqliteTable(
     mood: text("mood", { enum: BUDDY_MOODS }).notNull().default("content"),
     /** When the last host event set the mood, or `null` before the first. */
     moodAt: integer("mood_at"),
-    /** The user's last visit (their last greeting), or `null` before the first. */
+    /** The user's last activity with the familiar (a chat, a feed, a play, a build), or `null` before the first.
+     *  Reading the Den never stamps it: only an action the user took moves the sleep anchor. */
     lastSeenAt: integer("last_seen_at"),
     /** Whether the user lets the buddy remember their work together; off until they turn it on. */
     memoryOn: integer("memory_on", { mode: "boolean" }).notNull().default(false),

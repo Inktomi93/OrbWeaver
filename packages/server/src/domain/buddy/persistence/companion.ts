@@ -1,7 +1,7 @@
 // domain/buddy/persistence/companion — the companion's row (D366): the hatch form's choices, the stats and bond the
-// host events grow, the mood the last event set and the user's last visit. One row per agent principal, written by the
-// first hatch only; it cascades with the agent row. Mood decay and sleep are never stored: they are read off `moodAt`
-// and `lastSeenAt` when the companion is shown.
+// host events grow, the mood the last event set and the user's last activity. One row per agent principal, written by
+// the first hatch only; it cascades with the agent row. Mood decay and sleep are never stored: they are read off
+// `moodAt` and `lastSeenAt` when the companion is shown.
 
 import type { BuddyEvent, BuddyMood, BuddyPet, BuddyStat, BuddyStats, BuddyTemperament } from "@orb/contracts/buddy";
 import { BUDDY_EVENT_DEFS, BUDDY_OWN_PET_PACK, BUDDY_STAT_MAX } from "@orb/contracts/buddy";
@@ -128,12 +128,7 @@ async function applyCompanionEvent(
     .where(eq(buddies.agentUserId, agentUserId));
 }
 
-/** Let the familiar's mood settle to its baseline now, ending any hold; nothing else of it moves. */
-export async function settleMood(db: Db, agentUserId: UserId): Promise<void> {
-  await db.update(buddies).set({ moodAt: null }).where(eq(buddies.agentUserId, agentUserId));
-}
-
-/** Stamp the user's visit, and answer the one before it. */
+/** Stamp the user's last activity, and answer the one before it. Only an action the user took stamps — never a read. */
 export async function stampSeen(db: Db, agentUserId: UserId, at: number): Promise<number | null | undefined> {
   const before = await db.select({ lastSeenAt: buddies.lastSeenAt }).from(buddies).where(eq(buddies.agentUserId, agentUserId)).limit(1);
   await db.update(buddies).set({ lastSeenAt: at }).where(eq(buddies.agentUserId, agentUserId));

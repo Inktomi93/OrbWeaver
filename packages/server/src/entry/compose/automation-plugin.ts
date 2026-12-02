@@ -75,6 +75,7 @@ import { createAutomationOps } from "./automation-watcher.ts";
 import type { ChatComposeResult } from "./chat.ts";
 import { minter } from "./minter.ts";
 import { loadPluginCharacters, loadPluginMessages } from "./plugin-chat-reads.ts";
+import { createVisibleRoomsReader } from "./visible-rooms.ts";
 
 /** What the automation+plugin seam needs from the composition root. */
 
@@ -277,6 +278,7 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
     newSuggestionId,
     can,
     ops: automationOps,
+    resolveVisibleRooms: createVisibleRoomsReader(db),
     listRuleTools: automationRuntime.listRuleTools,
     enabled: automationEnabled,
     suggestions: automationSuggestions,

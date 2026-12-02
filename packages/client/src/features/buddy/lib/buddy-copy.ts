@@ -233,6 +233,14 @@ export const DEN_RULE_FIRES_LIST_NAME = "Rule fires";
 export const DEN_FIRES_LOADING_NAME = "Loading your familiar's rule fires";
 export const DEN_FIRES_EMPTY_TITLE = "No rule has fired yet";
 export const DEN_FIRES_EMPTY_DESCRIPTION = "When a rule your familiar made fires, this tab shows the rule, what it did and how it ended.";
+/** A fire row's room line: the room a chat-scoped rule watches (4576). */
+export function denFireRoomLine(roomName: string): string {
+  return `In ${roomName}`;
+}
+/** A fire row for a rule that watches every chat: it has no one room to name. */
+export const DEN_FIRE_GLOBAL_ROOM = "No room — this rule watches every chat";
+/** A fire row whose rule watched a room its owner can no longer open. */
+export const DEN_FIRE_LEFT_ROOM = "In a chat you've left";
 export const DEN_AWAY_HEADING = "While you were away";
 export const DEN_VIEWS_NAME = "Session view";
 export const DEN_VIEW_WORDS = { console: "Console", changes: "Changes" } as const satisfies Record<DenSessionView, string>;

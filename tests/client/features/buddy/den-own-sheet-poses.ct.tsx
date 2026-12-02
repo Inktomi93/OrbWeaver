@@ -1,6 +1,7 @@
 // The Den plays a made-your-own sheet from the row each pose owns: asleep sleeps from the sleeping row, a treat eats from
 // the eating row, and a resting familiar's sitting quirk sits from the sitting row, both facing poses sharing it. Each
-// case names the sprite's pose and the row its background sits on, and proves the drawn sheet is the pack in use.
+// case names the sprite's pose and the row its background sits on, and proves the drawn sheet is the pack in use. The
+// asleep case also proves the visit greeting is a read: opening the Den leaves the sleeping row asleep.
 // @subject packages/client/src/features/buddy/lib/den-pet.ts
 // @subject packages/client/src/features/buddy/lib/den-model.ts
 // @subject packages/contracts/src/buddy/index.ts
@@ -9,8 +10,7 @@ import type { BuddyPose } from "@orb/contracts/buddy";
 import { BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ATLAS, BUDDY_OWN_SHEET_GRID, BUDDY_OWN_SHEET_POSES, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { MS_PER_MINUTE } from "@orb/kit/time";
-import type { HeldCorpusProcedure } from "@orb/testkit/ct";
-import { holdCorpusProcedure } from "@orb/testkit/ct";
+import type { TrpcRecorder } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { makeSizedImageBytes, seedAsset } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
@@ -58,8 +58,8 @@ function expectSheet(page: Page, hash: string): Promise<void> {
 interface OwnSheetDen extends AsyncDisposable {
   readonly caller: Caller;
   readonly hash: string;
-  /** The held visit greeting: a greeting stamps the buddy seen, so it stays held while the asleep read must stay asleep. */
-  readonly greet: HeldCorpusProcedure<"buddy.greet"> | undefined;
+  /** The served doors' recorder: the asleep case waits for the visit greeting to land before it reads the pose. */
+  readonly recorder: TrpcRecorder;
 }
 
 // A hatched owner whose familiar wears a drawn sheet of the pose grid's size, seeded on the root.
@@ -80,32 +80,35 @@ async function denWithSheet(page: Page, corpus: CorpusPlayback, asleep = false):
   await caller.buddy.startSession({ name: "Own rows" });
   if (asleep) {
     await caller.settings.updateUserSettingsSection({ section: "buddy", patch: { idleMinutes: 1 } });
-    // Past the shorter of the user's idle timer and the admin's ceiling, so the first companion read is asleep.
+    // Past the user's idle timer, so the first companion read is asleep.
     root.clock.advance(2 * MS_PER_MINUTE);
   }
-  const greet = asleep ? holdCorpusProcedure(caller, "buddy.greet") : undefined;
-  await serveDenDoors({ page, corpus }, caller, DOORS, greet?.routes ?? {});
+  const recorder = await serveDenDoors({ page, corpus }, caller, DOORS);
   return {
     caller,
     hash: stored.hash,
-    greet,
+    recorder,
     [Symbol.asyncDispose]: async (): Promise<void> => {
       await root[Symbol.asyncDispose]();
     },
   };
 }
 
-test("asleep, the drawn sheet sleeps from its sleeping row", async ({ corpus, mount, page }) => {
+test("asleep, the drawn sheet sleeps from its sleeping row, and opening the Den moves no companion write", async ({ corpus, mount, page }) => {
   await using den = await denWithSheet(page, corpus, true);
+  // Positive control: the familiar is asleep before the Den opens, so a greeting that stamped the visit would wake it.
+  expect((await den.caller.buddy.companion()).asleep).toBe(true);
   await denViewport(page, WIDTH);
   await mount<typeof DenStory>(STORY, {});
+  // The mount fires the visit's greeting; wait for it to land, so the pose and the state below are read after it. The
+  // dev shell may mount the band twice, so the count is "at least one" — every greeting is a read.
+  await expect.poll(() => den.recorder.count("buddy.greet")).toBeGreaterThanOrEqual(1);
   await expectPose(page, "sleeping");
-  // The read the surface painted from says asleep, so the sleeping row is the state, not a frame of some care.
-  await expect.poll(async () => (await den.caller.buddy.companion()).asleep).toBe(true);
+  // The read the surface painted from still says asleep after the greeting: the visit moved no sleep anchor, so the
+  // sleeping row is the state, not a frame of some care.
+  expect((await den.caller.buddy.companion()).asleep).toBe(true);
   await expectRow(page, "sleeping");
   await expectSheet(page, den.hash);
-  // Let the greeting land so the root closes settled, as a visit wakes the familiar.
-  den.greet?.release();
 });
 
 test("a treat eats from the drawn sheet's eating row", async ({ corpus, mount, page }) => {

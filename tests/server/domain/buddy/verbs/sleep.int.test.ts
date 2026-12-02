@@ -84,9 +84,10 @@ test("the inactivity ceiling cancels a stuck build once its user is away past it
   await reached;
   await expect.poll(() => root.timers.armed()).toContain(CEILING_MS);
 
-  // The user comes back before the ceiling: when the first deadline passes, the watch arms the rest of the new one.
+  // The user comes back before the ceiling — a play is an activity, so it stamps the return: when the first deadline
+  // passes, the watch arms the rest of the new one.
   root.timers.advance(BACK_AFTER_MS);
-  await caller.buddy.greet();
+  await caller.buddy.play();
   root.timers.advance(CEILING_MS - BACK_AFTER_MS);
   await expect.poll(() => root.timers.armed()).toContain(BACK_AFTER_MS);
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: false });

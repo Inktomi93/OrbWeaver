@@ -253,9 +253,36 @@ function watchToast(page: Page, copy: string): Promise<boolean> {
     );
 }
 
-/** Wait for the session's build to end, then read the notice of `type` it raised. A build that ended another way fails with what it did. */
+/** The outcome a case reports when its build is still running at the wait budget — a slow live engine, never a model
+ *  verdict. `buddy-journey`'s tape rule is the same posture: a case with no verdict is skipped under a name, not failed. */
+const BUDDY_BUILD_STILL_RUNNING = "buddy-build-still-running";
+
+/**
+ * Wait for the session's build to end, then read the notice of `type` it raised.
+ *
+ * NO CASE BUDGET IS PROPORTIONAL TO THE BUILD'S CAP: a live build is bounded by `LOOP_STEPS_MAX` model steps, each
+ * with the provider's own deadline, so a legitimate build can outlast any whole-case allowance. A build still alive at
+ * this budget is therefore reported under its own name and skips the case — a red here must mean the model did not do
+ * the thing, and the familiar's own transcript rides the skip reason so a still-running run still leaves a cause.
+ */
 async function noticeAfterBuild(type: BuddyNoticeType, sessionId: BuddyBranchId): Promise<void> {
-  await expect.poll(async () => (await activeBuddyBuilds()).length, { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() }).toBe(0);
+  const ended = await expect
+    .poll(async () => (await activeBuddyBuilds()).length, { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() })
+    .toBe(0)
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!ended) {
+    // A build that has since ended was not slow: the poll failed for some other reason, and that is the failure to
+    // report. A liveness read that throws here propagates as itself.
+    if ((await activeBuddyBuilds()).length === 0) {
+      throw new Error(`the build ended, but its liveness read never settled to zero within ${String(WAIT_BUDDY_BUILD_MS)}ms`);
+    }
+    const why = `${BUDDY_BUILD_STILL_RUNNING}: the build was still running at the ${String(WAIT_BUDDY_BUILD_MS)}ms budget; ${await whatTheFamiliarDid()}`;
+    test.info().annotations.push({ type: BUDDY_BUILD_STILL_RUNNING, description: why });
+    test.skip(true, why);
+  }
   expect(await buddyNotice(type, sessionId), `no ${type} notice; the build left: ${await buddyOutcome(sessionId)}`).toBeDefined();
 }
 

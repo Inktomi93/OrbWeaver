@@ -5,11 +5,12 @@
 // familiar's favourite, which draws a bigger reaction while every other food still gives the plain treat's, with
 // nothing ever taken away. Playing with its toy grows Mischief, so ordinary play can make Mischief its strongest stat
 // and the Den's own room follows it to the playroom. A return past the idle timer tells one warm story of what the
-// familiar did and lets its mood settle, moving no stat, bond or line; a quick return tells none.
+// familiar did and moves no stat, bond or line; the mood settles by its own decay, never by the read; a quick return
+// tells none.
 
 import { spawn } from "node:child_process";
 import type { BuddyCompanionView, BuddyFood, BuddyStat } from "@orb/contracts/buddy";
-import { BUDDY_EVENT_DEFS, BUDDY_FOODS, BUDDY_MOOD_HOLD_MS, BUDDY_STAT_ROOM, BUDDY_STATS, buddyDenRoomOf } from "@orb/contracts/buddy";
+import { BUDDY_EVENT_DEFS, BUDDY_FOODS, BUDDY_MOOD_DECAY_MS, BUDDY_MOOD_HOLD_MS, BUDDY_STAT_ROOM, BUDDY_STATS, buddyDenRoomOf } from "@orb/contracts/buddy";
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -144,19 +145,22 @@ async function fedThenAway(root: ServerTestHarness, awayMinutes: number): Promis
   return { caller, left };
 }
 
-test("a return past the idle timer tells one warm story and lets the mood settle, and moves no stat, bond or line", async () => {
+test("a return past the idle timer tells one warm story and moves no stat, bond or line; the mood is left to its own decay", async () => {
   await using root = await careRoot();
   const { caller, left } = await fedThenAway(root, IDLE_MINUTES + 1);
-  // Positive control: the treat's mood still shows at the return, so a settle is the greeting's own doing.
+  // Positive control: the treat's mood still shows at the return, so a settle would have been visible.
   expect(left.mood).not.toBe("content");
   const top = Math.max(...BUDDY_STATS.map((stat) => left.stats[stat]));
   const [strongest] = BUDDY_STATS.filter((stat) => left.stats[stat] === top);
   const { story } = await caller.buddy.greet();
   expect(AWAY_STORIES[strongest ?? "focus"]).toContain(story);
   const back = await caller.buddy.companion();
-  expect(back).toMatchObject({ mood: "content", stats: left.stats, bond: left.bond, reactions: left.reactions });
-  // A second visit in the same stay tells nothing again.
-  await expect(caller.buddy.greet()).resolves.toMatchObject({ story: null });
+  // The read moves nothing: the mood still shows at its own decay (15 minutes), never at the greeting.
+  expect(back).toMatchObject({ mood: left.mood, stats: left.stats, bond: left.bond, reactions: left.reactions });
+  // A second greet reads the same last activity, so it tells the same story: opening the Den writes nothing.
+  await expect(caller.buddy.greet()).resolves.toMatchObject({ story });
+  root.clock.advance(BUDDY_MOOD_DECAY_MS);
+  expect((await caller.buddy.companion()).mood).toBe("content");
 });
 
 test("a quick return tells no story and leaves the mood the treat set", async () => {

@@ -12,7 +12,7 @@ import type { ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService, RecordHostEvent } from "../contract/service.ts";
 import { holdsOpenBuild, selectBuildsEndedSince } from "../persistence/builds.ts";
 import type { CompanionRow } from "../persistence/companion.ts";
-import { selectCompanion, settleMood, stampSeen } from "../persistence/companion.ts";
+import { selectCompanion, stampSeen } from "../persistence/companion.ts";
 import { stoppedBuildOf, workspaceBudget } from "../persistence/limits.ts";
 import { holdsProposal } from "../persistence/proposal.ts";
 import { selectReactions } from "../persistence/reactions.ts";
@@ -87,8 +87,12 @@ export function createCompanionVerbs(ctx: BuddyContext, runs: LiveRuns, react: R
     greet: async ({ principal }: ListBuddySessionsParams): Promise<BuddyGreeting> => {
       const { agentUserId, row } = await requireCompanion(ctx, principal.userId);
       const now = ctx.now();
-      const since = (await stampSeen(ctx.db, agentUserId, now)) ?? null;
-      // A return past the idle timer tells one story and lets the mood settle; no stat, bond or event moves for an absence.
+      // A greeting is a READ: opening the Den, or leaving it open, never moves `lastSeenAt`. Only something the user
+      // does (a chat, a feed, a play, a build) stamps activity, so a familiar that has been idle stays asleep while
+      // its pane is on show and its greeting cannot displace the pose it is greeting about.
+      const since = row.lastSeenAt;
+      // A return past the idle timer tells one story; no stat, bond or event moves for an absence. The mood settles by
+      // its own decay, never by a read.
       const away =
         since !== null &&
         asleepAt({
@@ -98,9 +102,6 @@ export function createCompanionVerbs(ctx: BuddyContext, runs: LiveRuns, react: R
           ceilingMinutes: ctx.getEffectiveConfig().buddyIdleCeilingMinutes,
           now,
         });
-      if (away) {
-        await settleMood(ctx.db, agentUserId);
-      }
       const ended = await selectBuildsEndedSince(ctx.buddyDb, principal.userId, since);
       const sessions = await selectSessions(ctx.buddyDb, principal.userId);
       const waiting = await Promise.all(sessions.map((session) => holdsProposal(ctx.buddyDb, principal.userId, session, holdsInstallOf(ctx, principal))));
