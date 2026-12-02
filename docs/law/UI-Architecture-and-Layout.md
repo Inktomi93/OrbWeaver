@@ -140,8 +140,6 @@ packages/client/
 
 ### 3. Tokens — DTCG single source, derived theme
 
-The highest-leverage enforcement move, engine-agnostic:
-
 - Design values live ONCE in **W3C DTCG `packages/ui/src/tokens/tokens.json`** (`$value`/`$type`).
 - **Style Dictionary v5** codegen (`packages/ui/tokens.build.ts`) emits BOTH the Tailwind v4 `@theme` block (`packages/ui/src/styles/theme.css`) AND the typed TS map (`packages/ui/src/tokens/index.ts`) — committed, generated, DO-NOT-EDIT artifacts.
 - The Tailwind theme is therefore **DERIVED, never hand-authored**; "add a token" has one home.
@@ -311,7 +309,7 @@ These are product rules. D333 ends custom static UI enforcement; native tests an
 7. **Perceived performance.** Optimistic send, shape-matched skeletons, streaming text as the arrival motion. Never a centered spinner; never layout shift on data arrival.
 8. **Empty, loading, error are designed states** — every surface ships all three (the `QueryBoundary` battery forces the slots).
 9. **Chrome is quiet; content is loud.** Micro-caps muted section labels; mono data accents; the accent color on ≤10% of any viewport. If a screenshot's loudest element is chrome, the hierarchy is inverted.
-10. **Same action, same home** — this rule is the ONE HOME of the more-than-one-door IA class. One store action / verb per action regardless of entry point; identical label + icon everywhere (icon home = the registry). No two rail or topbar controls share a glyph: one glyph is one verb. The class is held by review, not by a check — a topbar control paints its glyph inside a body the registry does not own, so no static pass sees both — and a CT that mounts both controls of a pair (`tests/client/features/buddy/den-rail-icon.ct.tsx` for the Den's entry against the bug report) is the per-pair proof. The structural half: one tRPC mutation invoked from more than one component inside a SINGLE rail section is the same verb wearing N doors on a plane the user sees whole — D333 ends custom multi-door enforcement and reviewed grants; keep the action and label consistent across controls. Cite THIS rule for the class; `client-architecture-state-and-gates.md` §13 is the event/sync spine, not this rule's home.
+10. **Same action, same home** — this rule is the ONE HOME of the more-than-one-door IA class. One store action per verb regardless of entry point; identical label + icon everywhere (icon home = the registry). No two rail or topbar controls share a glyph: one glyph is one verb. The class is held by review, not by a check — a topbar control paints its glyph inside a body the registry does not own, so no static pass sees both — and a CT that mounts both controls of a pair (`tests/client/features/buddy/den-rail-icon.ct.tsx`) is the per-pair proof. The structural half: one tRPC mutation invoked from more than one component inside a SINGLE rail section is the same verb wearing N doors. D333 ends custom multi-door enforcement and reviewed grants; keep the action and label consistent across controls.
 
 **Voice table:** section labels = `Text` micro-caps (10.5px equiv token, weight 600, tracked) · data accents (scores, counts, timestamps, kbd) = mono · labels and chips sentence-case · one ellipsis character `…`, never three dots, and a search placeholder ends in it · a section's list-search placeholder is `listSearchPlaceholder` on its entry in `packages/client/src/state/section-registry.ts`, distinct per `SectionId` (asserted in `tests/client/state/registry-definitions.dom.test.ts`); every other placeholder is owned by its feature · caps is a label voice and prose never borrows it: a clause that needs both splits into a caps label and a sentence-case gloss, and `Text` has no case axis. The Weave glyph appears at most ONCE per screen, only in empty states / loading / corpus.
 
@@ -347,7 +345,7 @@ The client targets **React 19 + the React Compiler** (the compiler runs full-com
 
 ### 4b. Responsive doctrine — the FOUR axes (code once; desktop · widescreen · mobile from one build)
 
-"Mobile just works" is NOT one technique — it's the RIGHT tool per axis instead of a `max-width` ladder. **The code-once guarantee: a feature author writes ONLY axis 1; axes 2–4 live once in the shell/token/primitive layer.**
+The code-once guarantee: a feature author writes ONLY axis 1; axes 2–4 live once in the shell/token/primitive layer, the right tool per axis instead of a `max-width` ladder.
 
 | Axis | What varies | Tool | Where it's written |
 | - | - | - | - |

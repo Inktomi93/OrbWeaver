@@ -4,7 +4,7 @@ status: open
 updated: 2026-12-02
 priority: P3
 challenge: A
-scores: 1,1,2,1,2
+scores: 1,1,2,3,2
 area: server
 plan: buddy
 ---

@@ -12,7 +12,7 @@ A build runs on the server while the user's tab is idle or closed, on a model th
 
 ## Decision
 
-A buddy build is a durable, capped, unattended job. It parks at the user's approval and reports through notifications. Built: the role and its spend, the job with its workspace limit and broker share, and the chat area.
+A buddy build is a durable, capped, unattended job.
 
 **The role and its spend.**
 
