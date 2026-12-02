@@ -436,8 +436,6 @@ async function recoverOverflow(
 // what the run answered with, and the assistant entry with every call plus a tool entry per call. The trace is metadata
 // only — the reply's text is the session record's, and its literal bytes ride a reply-tapped capture — and it is written
 // before the store so a step whose write fails is still the one row that explains it.
-/** A finished call that asked the person: the ask holds the turn, so its entry lands after the step's others (4463). */
-const asksUser = (entry: ToolEntryWrite): boolean => entry.name === BUDDY_ASK_TOOL && !entry.isError;
 
 async function storeStep(
   turn: LoopTurn,
@@ -502,8 +500,9 @@ async function storeStep(
         usage,
         restatement: copy.restatement,
       },
-      ...backendCalls.filter((entry) => !asksUser(entry)),
-      ...backendCalls.filter(asksUser),
+      // The round's calls land in the order the backend ran them: a call after an ask is the model saying it wants the
+      // answer before that call runs, so the record keeps the batch's own order (4463, D370).
+      ...backendCalls,
     ],
     turn.ctx.now(),
   );
@@ -623,8 +622,9 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   estimate.copy = reportedTokens(usage);
   live.stepSeen.length = 0;
   const ran = [...backendCalls];
-  // The ask runs last: it holds the turn until its answer lands, so the step's other calls finish first (4463).
-  for (const call of [...calls.filter((c) => c.name !== BUDDY_ASK_TOOL), ...calls.filter((c) => c.name === BUDDY_ASK_TOOL)]) {
+  // The batch runs in the order the model wrote it: a call after an ask is the model saying it wants the answer before
+  // that call runs, so the ask waits where it stands (4463, D370) — never moved to the end of the batch.
+  for (const call of calls) {
     const entry = await gatedCall(call, ran);
     ran.push(entry);
     await appendLoopEntries(ctx.buddyDb, { owner: owned.owner, branchId: owned.session.id }, [entry], ctx.now());
