@@ -672,8 +672,8 @@ export const BUDDY_NAME_MAX = 40;
 /** The longest personality line a buddy's soul carries. */
 export const BUDDY_PERSONALITY_MAX = 300;
 
-/** The buddy's structured ask (D363): the call ends its turn, and the host and the Den read the ask from the call's
- *  arguments, never from prose. */
+/** The buddy's structured ask (D363, D370): the call holds its turn until the user answers, and the host and the Den
+ *  read the ask from the call's arguments, never from prose; the answer is the call's own result. */
 export const BUDDY_ASK_TOOL = "ask_user";
 /** The tools the buddy is offered, in offer order (D363): the workspace tools and the structured ask. A client that
  *  reads a stored tool entry names its categories from this tuple, so a new tool must be placed here and in every
