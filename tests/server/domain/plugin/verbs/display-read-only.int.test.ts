@@ -1,6 +1,7 @@
 // A display transform runs on every render, so its host calls read and never write or spend: from a display call the
-// bridge refuses a write and a spend with the capability refusal, while the same calls succeed from a command, and a
-// read succeeds from either.
+// bridge refuses a write, a spend and a surface publish with a refusal that names the DISPLAY PHASE, while the same
+// calls succeed from a command, and a read succeeds from either. The `ui.surface` grant is held throughout; the
+// capability is named only when it is absent.
 // @subject packages/server/src/infra/plugin-host/bridge-rpc.ts
 // @subject packages/server/src/domain/plugin/activation/activate.ts
 
@@ -17,15 +18,17 @@ import { createServerHarness, makePluginBundle, seedInstalledPlugin, seedPluginG
 const NET_HOST = "display.example.test";
 const PAGE_URL = `https://${NET_HOST}/page`;
 const LEDGER_KEY = "ledger";
+const SURFACE_ID = "probe_page";
 const OK = "ok:";
 // One call per effect class. Each display row and each command reports `ok:` and the call's result as JSON, or the
 // rejection's name and message.
-const EFFECTS = ["read", "write", "spend"] as const;
+const EFFECTS = ["read", "write", "spend", "state"] as const;
 type Effect = (typeof EFFECTS)[number];
 const CALLS = {
   read: `h.storage.get(${JSON.stringify(LEDGER_KEY)})`,
   write: `h.storage.set(${JSON.stringify(LEDGER_KEY)}, "written by " + from)`,
   spend: `h.net.fetch(${JSON.stringify(PAGE_URL)})`,
+  state: `h.ui.setState(${JSON.stringify(SURFACE_ID)}, { from })`,
 } as const satisfies Record<Effect, string>;
 const GUEST = `const h = orb.host(1);
 const calls = { ${EFFECTS.map((effect) => `${effect}: (from) => ${CALLS[effect]}`).join(", ")} };
@@ -49,6 +52,8 @@ function manifest(): PluginManifest {
 interface Probe {
   readonly display: (effect: Effect) => Promise<string>;
   readonly command: (effect: Effect) => Promise<string | undefined>;
+  /** The plugin's own published state for the probe surface, read through the owner-scoped verb. */
+  readonly surface: () => Promise<Record<string, unknown> | null>;
   /** Plugin egress requests that left the box, in arrival order. */
   readonly reached: readonly string[];
 }
@@ -69,11 +74,12 @@ async function installProbe(root: ServerTestHarness, reached: readonly string[])
       await rpc.plugin.invokeUiCommand({ pluginId, name: effect, args: "{}", chatId: null });
       return (await root.services.plugin.getLog({ caller: owner, pluginId })).slice(before).at(-1)?.message;
     },
+    surface: () => root.services.plugin.getSurfaceState({ caller: owner, pluginId, surfaceId: SURFACE_ID }),
     reached,
   };
 }
 
-test("a display call reads, and its write and spend are refused while a command's succeed", { tags: ["slow"] }, async () => {
+test("a display call reads, and its write, spend and surface publish are refused by phase while a command's succeed", { tags: ["slow"] }, async () => {
   const reached: string[] = [];
   const network: typeof fetch = (input, init) => {
     reached.push(new Request(input, init).url);
@@ -89,13 +95,24 @@ test("a display call reads, and its write and spend are refused while a command'
   expect(await probe.display("read")).toBe(nothingStored);
   expect((await probe.display("write")).startsWith(OK)).toBe(false);
   expect((await probe.display("spend")).startsWith(OK)).toBe(false);
-  // The refused write stored nothing, and the refused fetch never left the box.
+  // A surface publish is a write. The plugin holds `ui.surface`, so the refusal names the display phase, not a
+  // capability the manifest already has.
+  const refusedPublish = await probe.display("state");
+  expect(refusedPublish.startsWith(OK)).toBe(false);
+  expect(refusedPublish).toContain("display phase");
+  expect(await probe.surface()).toBeNull();
+  // The refused write and publish stored nothing, and the refused fetch never left the box.
   expect(await probe.command("read")).toBe(nothingStored);
   expect(probe.reached).toEqual([]);
 
-  // Control: the same write and spend from a command succeed, their effects land, and a display call reads the write.
+  // Control: the same write, spend and publish from a command succeed, their effects land, and a display call reads
+  // the write while it still may not publish.
   expect(await probe.command("write")).toBe(nothingStored);
   expect((await probe.command("spend"))?.startsWith(OK)).toBe(true);
+  expect(await probe.command("state")).toBe(nothingStored);
   expect(probe.reached).toEqual([PAGE_URL]);
+  expect(await probe.surface()).toStrictEqual({ from: "command" });
+  expect((await probe.display("state")).startsWith(OK)).toBe(false);
+  expect(await probe.surface()).toStrictEqual({ from: "command" });
   expect(await probe.display("read")).toBe(`${OK}${JSON.stringify("written by command")}`);
 });

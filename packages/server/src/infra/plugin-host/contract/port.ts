@@ -104,8 +104,9 @@ export interface CreateLogicalInstanceInputIn extends CreateInstanceInputIn {
   readonly reloadMainJs?: () => Promise<string>;
   /** The installer, whose share of the broker's Workers this plugin's runtime draws on. */
   readonly owner: UserId;
-  /** Every host call the instance makes, at activation and on each invoke, holds its grants for reads only, as a
-   *  display call does; a buddy's dev run is the one caller. */
+  /** Every host call the instance makes, at activation and on each invoke, runs as a trial call: grants answer for
+   *  reads, and `ui.setState` may publish the plugin's own surface state; every other write and spend is refused. A
+   *  buddy's dev run is the one caller. */
   readonly readsOnly?: true;
 }
 
@@ -126,7 +127,8 @@ export interface LocalSnippetInput {
 export interface ProcessPluginHost extends AsyncDisposable {
   readonly createInstance: (input: CreateLogicalInstanceInputIn) => Promise<CreateInstanceOutcomeOut>;
   /** `phase` `display` runs a query's call: its bridge admits reads only, and it leaves an owed strike for the next
-   *  write-path call to pay. `cascadeDepth` is how many cascade levels deep the call runs; only a delivery a plugin's
+   *  write-path call to pay. A reads-only binding turns every call into a trial, which also publishes the plugin's own
+   *  surface state. `cascadeDepth` is how many cascade levels deep the call runs; only a delivery a plugin's
    *  own command caused passes one, and every other call runs at 0. `scope.automationDepth` is the rule-cascade depth
    *  the app holds every child write the call causes to, plus one. `signal` is the caller giving up: while the call
    *  waits for a runtime it withdraws the request, and once the call is sent the runtime's Worker ends that invocation,
