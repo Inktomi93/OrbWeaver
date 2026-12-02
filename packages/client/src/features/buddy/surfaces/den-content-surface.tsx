@@ -83,11 +83,8 @@ function SessionView({
   readonly onNewSession: () => void;
   readonly approval: DenApprovalSlot;
 }): ReactElement {
-  const trpc = useTRPC();
   const sessions = useDenSessions();
   const view = useDenSessionView();
-  const { data: proposals } = useSuspenseQuery(trpc.buddy.listProposals.queryOptions());
-  const { data: drafts } = useSuspenseQuery(trpc.buddy.reviewDrafts.queryOptions());
   const fork = sessions.find((entry) => entry.id === sessionId)?.fork ?? null;
   if (view === "changes") {
     return <SessionChanges sessionId={sessionId} approval={approval} />;
@@ -96,7 +93,6 @@ function SessionView({
     <DenConsole
       key={sessionId}
       sessionId={sessionId}
-      waiting={proposals.length + drafts.drafts.length}
       onNewSession={onNewSession}
       lead={
         <Stack gap="row">

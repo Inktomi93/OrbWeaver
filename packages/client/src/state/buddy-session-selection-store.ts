@@ -87,8 +87,11 @@ export function openDenChat(): void {
   store.select({ kind: "chat" });
 }
 
-/** Bring the Den's list into view, where what waits for the user sits on top: the console's /inbox. */
-export function revealDenList(): void {
+/** Open the Den on its list, where what waits for the user sits on top: the command palette's "Open inbox" row.
+ *  The section first (it clears the overlay request), then both regime channels: the request opens the list where
+ *  a dock cannot resolve, and the mode override docks it where one can. */
+export function openDenInbox(): void {
+  setActiveSection("den");
   setOpenOverlayPanel("list");
   setPanelMode("list", "docked");
 }

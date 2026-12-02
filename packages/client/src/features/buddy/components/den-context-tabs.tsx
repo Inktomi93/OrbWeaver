@@ -22,7 +22,8 @@ import { DEN_STAGE } from "../lib/den-rooms.ts";
 import { DenMemories } from "./den-memories.tsx";
 import { DenBand, DenFamiliarTab } from "./den-perch.tsx";
 
-// The scene's host: the room frame below sets the box the settled scene keeps, and the shimmer lies over it.
+// The scene's host: `relative` is the ONE positioning string a feature keeps — it paints nothing and only opens the
+// containing block the shimmer's `placed="fill"` resolves against (UI-Density-Law §4.3; 4522).
 const SCENE_HOST = "relative";
 
 function Guarded({

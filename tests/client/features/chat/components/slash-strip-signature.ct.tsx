@@ -1,6 +1,7 @@
 // @subject packages/ui/src/primitives/option-strip/option-strip.tsx
 // The composer's slash strip on a phone: a command signature longer than the row ends in an ellipsis inside the row, never
-// cut at the viewport edge, and every offer stays inside the strip's own box.
+// cut at the viewport edge, and every offer stays inside the strip's own box. The inbox is not a slash command (4428):
+// its door is the bell and the command palette's action row, so no offer here names it.
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { ROOM_PROCEDURES, routeAuthConfig, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
@@ -42,6 +43,9 @@ for (const width of PHONE_WIDTHS) {
       await test.info().attach("slash-labels", { body: JSON.stringify(read), contentType: "application/json" });
       // The control: at least one signature is wider than the row, so the checks below judge a real overflow.
       expect(read.some((label) => label.wider)).toBe(true);
+      // 4428: the offers are a real list, and none of them names the inbox.
+      const offered = (await strip.textContent()) ?? "";
+      expect(offered.toLowerCase()).not.toContain("inbox");
       for (const label of read) {
         expect(label.right).toBeLessThanOrEqual(label.edge + 1);
         expect(label.ellipsis).toBe(true);

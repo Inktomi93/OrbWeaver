@@ -3,5 +3,6 @@
 // plugin feature's, handed in at compose.
 
 export { BuddyHatchPrompt } from "./anchors/hatch-prompt-dialog.tsx";
+export { denPaletteSource } from "./lib/den-palette-source.ts";
 export { makeDenSection } from "./lib/den-section.tsx";
 export { familiarGroup, familiarSections } from "./lib/familiar-group.tsx";

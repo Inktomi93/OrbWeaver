@@ -44,7 +44,7 @@ export {
   openBuddySession,
   openDenChat,
   openDenHatch,
-  revealDenList,
+  openDenInbox,
   reviewBuddySession,
   selectBuddySession,
   selectDenSubjectFromList,

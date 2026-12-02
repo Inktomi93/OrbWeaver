@@ -9,6 +9,7 @@ import {
   automationRulesSection,
   automationSuggestionSource,
 } from "#features/automation";
+import { denPaletteSource } from "#features/buddy";
 import { characterCreateChrome, characterImportChrome, characterSlashCommands } from "#features/character";
 import { chatMembersChrome, chatMemoryChrome, chatMessageReactionsSurface, chatSlashCommands, makeChatControlsContribution } from "#features/chat";
 import { configPaletteSource } from "#features/config";
@@ -140,6 +141,7 @@ export const slashCommands = createContributorRegistry<SlashCommandContribution>
 // contributor family, the door does not grow when a person installs a plugin (the per-plugin fan lives inside
 // the source's `useRows` off the caller's own `plugin.listCommands`). The Corpus modes ride here too (D271).
 export const commandPaletteSources = createContributorRegistry<CommandPaletteSource>("command-palette-sources", [
+  denPaletteSource,
   pluginCommandPaletteSource,
   configPaletteSource,
   corpusModePaletteSource,

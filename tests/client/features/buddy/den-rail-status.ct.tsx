@@ -1,7 +1,9 @@
 // The Den's rail entry wears what the buddy is doing (D362) through the production app root over a corpus root, with the
 // buddy's model scripted at the HTTP edge: idle wears nothing, a running build breathes and reduced motion stills it, a
 // question wears the attention mark and its notification's Answer opens the question in the Den, and a sleeping buddy
-// is named and wears nothing. On a phone the Den folds into the You sheet, so the You tab carries the question.
+// is named and wears nothing. The waiting count is the rail's and the bell's: the console lists no inbox command, and
+// the palette's "Open inbox" row is an action with no count (4428). On a phone the Den folds into the You sheet, so the
+// You tab carries the question.
 // Layer: CT, because the subject is what the rail shows and says for each server state. Red: a state the rail draws
 // with the wrong mark or name, a pulse that keeps running under reduced motion, or an Answer that lands off the question.
 // @subject packages/client/src/features/buddy/hooks/use-den-rail-status.ts
@@ -10,8 +12,18 @@ import { spawn } from "node:child_process";
 import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import { AGENT_ACTIONS } from "@orb/contracts/identity";
 import { MS_PER_MINUTE } from "@orb/kit/time";
+import { dispatchCommandKey } from "@orb/testkit/browser/spec";
 import type { TrpcRoutes } from "@orb/testkit/ct";
-import { absenceWindow, createShellAmbientReads, routeOrbSocket, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import {
+  absenceWindow,
+  createShellAmbientReads,
+  routeOrbSocket,
+  routeTrpc,
+  SECTION_LABELS,
+  SECTION_PROCEDURES,
+  serveCorpusProcedures,
+  trpcError,
+} from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import {
@@ -26,7 +38,17 @@ import {
   WORKLOAD_DEADLINE_MS,
 } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
-import { DEN_RAIL_NAMES, DEN_SECTION_LABEL, denCommandName, denInboxCountName, denRailWaitingName } from "#client/features/buddy/lib/buddy-copy.ts";
+import {
+  DEN_COMMANDS_NAME,
+  DEN_HELP_LINE,
+  DEN_NEW_SESSION_ACTION,
+  DEN_PALETTE_INBOX_LABEL,
+  DEN_PROMPT_NAME,
+  DEN_RAIL_NAMES,
+  DEN_SECTION_LABEL,
+  denRailWaitingName,
+} from "#client/features/buddy/lib/buddy-copy.ts";
+import { COMMAND_MODAL_TITLE } from "#client/features/chat/lib/command-palette-names.ts";
 import { ANSWER_BUDDY_QUESTION_NAME, NOTIFICATIONS_BELL_NAME } from "#client/features/notifications/lib/notifications-copy.ts";
 import { YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
 import { answerAndFinish, questionOpen, USAGE } from "./_buddy-world.ts";
@@ -253,7 +275,7 @@ test("a draft waiting for the user wears the attention mark on the rail with its
   expect(await markOf(entry)).toEqual({ iterations: "1", name: "none" });
 });
 
-test("the console's /inbox chip counts a waiting draft, as the rail and the inbox do", async ({ corpus, mount, page }) => {
+test("the inbox is a palette action, not a console command, and its count stays on the rail", async ({ corpus, mount, page }) => {
   await using root = await hatchedOwner(noModelCall);
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.buddy.setGrants({ actions: [...AGENT_ACTIONS] });
@@ -267,7 +289,26 @@ test("the console's /inbox chip counts a waiting draft, as the rail and the inbo
   await denEntry(page, denRailWaitingName(1)).click();
   // The draft is the only thing waiting: no session holds a proposal, so a count of one is the draft's.
   expect(await caller.buddy.listProposals()).toEqual([]);
-  await expect(page.getByRole("button", { name: `${denCommandName("inbox")}, ${denInboxCountName(1)}`, exact: true })).toBeVisible();
+
+  // No console command lists the inbox, and /help names none.
+  const chips = page.getByRole("group", { name: DEN_COMMANDS_NAME, exact: true }).getByRole("button");
+  await expect(chips.filter({ hasText: "/inbox" })).toHaveCount(0);
+  await page.getByRole("textbox", { name: DEN_PROMPT_NAME, exact: true }).fill("/help");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(DEN_HELP_LINE, { exact: true })).toBeVisible();
+  expect(DEN_HELP_LINE).not.toContain("/inbox");
+
+  // From another section, the palette's "Open inbox" row is the door, and it carries no count even while one waits.
+  await page.locator(".shell-rail").getByRole("button", { name: SECTION_LABELS.chats, exact: true }).click();
+  expect(await dispatchCommandKey(page, { ctrlKey: true })).toBe(true);
+  const palette = page.getByRole("dialog", { name: COMMAND_MODAL_TITLE, exact: true });
+  const row = palette.getByRole("option", { name: DEN_PALETTE_INBOX_LABEL, exact: true });
+  await expect(row).toBeVisible();
+  await expect(row).toHaveText(DEN_PALETTE_INBOX_LABEL);
+  await row.click();
+  // The row opens the Den on its list: its entry is current and the list band's own start action shows.
+  await expect(denEntry(page, denRailWaitingName(1))).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("button", { name: DEN_NEW_SESSION_ACTION, exact: true })).toBeVisible();
 });
 
 test("a switched-off buddy's rail entry never asks for its waiting items", async ({ corpus, mount, page }) => {
