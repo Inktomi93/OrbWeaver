@@ -11,16 +11,16 @@
 import type { BuddyEvent, BuddyMood, BuddyPet, BuddyReactionSource, BuddyStats } from "@orb/contracts/buddy";
 import { BUDDY_EVENT_DEFS, BUDDY_REACTION_FORMAT_NAME, BUDDY_REACTION_LINE_MAX, buddyPackLines } from "@orb/contracts/buddy";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import { ProviderError, runStructuredTurn, StructuredOutputError } from "@orb/inference";
+import { ProviderError, StructuredOutputError } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { z } from "zod";
-import { traceStructuredRetry } from "#foundation/observability";
 import type { BuddyStepUsage } from "../contract/loop.ts";
 import type { BuddyContext } from "../contract/service.ts";
 import { dominantStat } from "./companion.ts";
 import type { BuddyConnection } from "./connection.ts";
-import { addUsage, NO_USAGE, usageOf } from "./connection.ts";
+import { usageOf } from "./connection.ts";
 import { AWAY_STORIES, HELD_LINES, REACTION_LINES } from "./reaction-pools.ts";
+import { runSideTurn } from "./side-turn.ts";
 import { soulLine } from "./soul.ts";
 
 /** How each host event reacts. `bypassesCooldown`: a failure always speaks. `prompt`: the host's description of the
@@ -124,30 +124,23 @@ export async function askReactionLine(
   ctx: Pick<BuddyContext, "runChatTurn">,
   input: { readonly resolved: BuddyConnection; readonly voice: string; readonly happened: string; readonly signal: AbortSignal },
 ): Promise<ReactionAnswer> {
-  let usage = NO_USAGE;
-  try {
-    const payload = await runStructuredTurn({
-      payloadSchema: reactionSchema,
-      onRetry: traceStructuredRetry("buddy-reaction"),
-      run: async (correction) => {
-        const result = await ctx.runChatTurn({
-          connection: input.resolved,
-          params: {},
-          systemPrompt: { static: REACTION_PROMPT, dynamic: input.voice },
-          signal: input.signal,
-          history: [{ role: "user", content: [{ type: "text", text: correction === undefined ? input.happened : `${input.happened}\n\n${correction}` }] }],
-          responseFormat: REACTION_FORMAT,
-        });
-        usage = addUsage(usage, usageOf(result));
-        return result.reply;
-      },
+  const answer = await runSideTurn({ traceName: "buddy-reaction", payloadSchema: reactionSchema, prompt: input.happened }, async (prompt) => {
+    const result = await ctx.runChatTurn({
+      connection: input.resolved,
+      params: {},
+      systemPrompt: { static: REACTION_PROMPT, dynamic: input.voice },
+      signal: input.signal,
+      history: [{ role: "user", content: [{ type: "text", text: prompt }] }],
+      responseFormat: REACTION_FORMAT,
     });
-    const line = reactionLine(payload.line, "model");
-    return { usage, line: line === "" ? undefined : line };
-  } catch (error) {
-    if (error instanceof StructuredOutputError || error instanceof ProviderError) {
-      return { usage, line: undefined };
+    return { text: result.reply, usage: usageOf(result) };
+  });
+  if (!answer.ok) {
+    if (answer.error instanceof StructuredOutputError || answer.error instanceof ProviderError) {
+      return { usage: answer.usage, line: undefined };
     }
-    throw error;
+    throw answer.error;
   }
+  const line = reactionLine(answer.payload.line, "model");
+  return { usage: answer.usage, line: line === "" ? undefined : line };
 }

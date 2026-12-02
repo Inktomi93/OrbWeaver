@@ -10,7 +10,7 @@
 // usage is on its own record. It runs inside the request, one tool round after another, up to a fixed number of rounds;
 // the last round is offered no tools, so the turn always ends on a reply. The caller's request signal is the turn's
 // cancel: it threads through the connection, every round and every tool call, and an aborted turn ends as
-// `BUDDY_OP_CODES.turnCancelled` instead of spending another round on a client that has gone. The buddy's voice is
+// `BUDDY_OP_CODES.cancelled` instead of spending another round on a client that has gone. The buddy's voice is
 // written per turn: the chat area is one running thread with no chat to hang a stored block on, and its mood moves with
 // every turn it talks.
 //
@@ -19,9 +19,7 @@
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatTurnInput, ToolCallInput } from "@orb/inference";
 import { generationOf, resolveCarryReasoning } from "@orb/inference";
-import { DomainOperationError } from "@orb/kit/errors";
 import { estimateTokens } from "@orb/kit/tokens";
-import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BUDDY_CARRY, BUDDY_ROLE_GATED_CHAT_TOOLS, REPLY_RESERVE_SHARE } from "../contract/loop.ts";
 import type { BuddyChatParams, ListBuddySessionsParams } from "../contract/params.ts";
@@ -32,6 +30,7 @@ import { contextViewOf } from "../persistence/settings.ts";
 import { chargeSpend } from "../persistence/spend.ts";
 import type { WorkspaceOwner } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
+import { throwIfCancelled } from "../substrate/cancellation.ts";
 import { companionVoice, voiceText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
 import { loopConnection, usageOf } from "../substrate/connection.ts";
@@ -184,11 +183,7 @@ export function createChatVerbs(ctx: BuddyContext, react: RecordHostEvent): Pick
       } catch (err) {
         // The caller's request is the turn's only cancel. Every later round would answer a client that has gone, so a
         // turn stopped by it ends here and says so, rather than surfacing the provider's abort as an unmodelled fault.
-        if (signal.aborted) {
-          const cancelled = new DomainOperationError(BUDDY_OP_CODES.turnCancelled, BUDDY_MESSAGES.cancelled);
-          cancelled.cause = err;
-          throw cancelled;
-        }
+        throwIfCancelled(signal, err);
         throw err;
       }
     },

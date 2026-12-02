@@ -31,6 +31,7 @@ export {
 export { recordMemoryLog } from "./memory-log.ts";
 export { createRequestObservability } from "./middleware.ts";
 export { createObservabilityRings } from "./rings.ts";
+export type { StructuredLane } from "./structured-retry.ts";
 export { traceStructuredRetry } from "./structured-retry.ts";
 export {
   addSpanEvent,

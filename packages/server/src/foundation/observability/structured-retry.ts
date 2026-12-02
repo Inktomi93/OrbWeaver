@@ -37,7 +37,7 @@ const STRUCTURED_LANES = [
   "buddy-reaction",
   "buddy-compaction",
 ] as const;
-type StructuredLane = (typeof STRUCTURED_LANES)[number];
+export type StructuredLane = (typeof STRUCTURED_LANES)[number];
 
 /** Build the `onRetry` closure for a structured lane. Annotates the ACTIVE span; with none (a lane driven
  *  outside any request/workload root) it is a silent no-op, exactly as every other `addSpanEvent` call is. */

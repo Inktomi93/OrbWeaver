@@ -287,7 +287,7 @@ export const buddyRouter = t.router({
   hatch: authedProcedure
     .input(buddyHatchFormSchema)
     .output(z.void())
-    .mutation(({ ctx, input }) => ctx.services.buddy.hatch({ principal: ctx.auth, form: input })),
+    .mutation(({ ctx, input, signal }) => ctx.services.buddy.hatch({ principal: ctx.auth, form: input, signal: procedureSignal(signal) })),
   hatchModels: authedProcedure
     .output(z.array(typeIdSchema(ID_PREFIX.userConnection)).readonly())
     .query(({ ctx }) => ctx.services.buddy.hatchModels({ principal: ctx.auth })),
@@ -401,11 +401,19 @@ export const buddyRouter = t.router({
   reviewSession: authedProcedure
     .input(sessionInputSchema)
     .output(approvalSchema)
-    .query(({ ctx, input }) => ctx.services.buddy.reviewSession({ principal: ctx.auth, sessionId: input.sessionId })),
+    .query(({ ctx, input, signal }) => ctx.services.buddy.reviewSession({ principal: ctx.auth, sessionId: input.sessionId, signal: procedureSignal(signal) })),
   installSession: authedProcedure
     .input(sessionInputSchema.extend({ pin: approvalPinSchema, enable: z.boolean() }))
     .output(strictTwin(pluginViewSchema))
-    .mutation(({ ctx, input }) => ctx.services.buddy.installSession({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin, enable: input.enable })),
+    .mutation(({ ctx, input, signal }) =>
+      ctx.services.buddy.installSession({
+        principal: ctx.auth,
+        sessionId: input.sessionId,
+        pin: input.pin,
+        enable: input.enable,
+        signal: procedureSignal(signal),
+      }),
+    ),
   reviewDrafts: authedProcedure.output(draftsReviewSchema).query(({ ctx }) => ctx.services.buddy.reviewDrafts({ principal: ctx.auth })),
   applyDrafts: authedProcedure
     .input(automationRuleTimeZoneSchema.extend({ draftIds: z.array(typeIdSchema(ID_PREFIX.buddyDraft)).min(1) }))
@@ -418,13 +426,28 @@ export const buddyRouter = t.router({
   applyProposals: authedProcedure
     .input(automationRuleTimeZoneSchema.extend({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), pin: proposalsPinSchema, items: z.array(z.string()).min(1) }))
     .output(appliedSchema)
-    .mutation(({ ctx, input }) =>
-      ctx.services.buddy.applyProposals({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin, items: input.items, timeZone: input.timeZone }),
+    .mutation(({ ctx, input, signal }) =>
+      ctx.services.buddy.applyProposals({
+        principal: ctx.auth,
+        sessionId: input.sessionId,
+        pin: input.pin,
+        items: input.items,
+        timeZone: input.timeZone,
+        signal: procedureSignal(signal),
+      }),
     ),
   discardProposals: authedProcedure
     .input(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch), pin: proposalsPinSchema, items: z.array(z.string()).min(1) }))
     .output(z.void())
-    .mutation(({ ctx, input }) => ctx.services.buddy.discardProposals({ principal: ctx.auth, sessionId: input.sessionId, pin: input.pin, items: input.items })),
+    .mutation(({ ctx, input, signal }) =>
+      ctx.services.buddy.discardProposals({
+        principal: ctx.auth,
+        sessionId: input.sessionId,
+        pin: input.pin,
+        items: input.items,
+        signal: procedureSignal(signal),
+      }),
+    ),
   context: authedProcedure
     .input(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch).optional() }))
     .output(contextViewSchema)
@@ -502,5 +525,11 @@ export const buddyRouter = t.router({
   budget: authedProcedure
     .input(z.strictObject({ sessionId: typeIdSchema(ID_PREFIX.buddyBranch).optional() }))
     .output(budgetViewSchema)
-    .query(({ ctx, input }) => ctx.services.buddy.budget({ principal: ctx.auth, ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }) })),
+    .query(({ ctx, input, signal }) =>
+      ctx.services.buddy.budget({
+        principal: ctx.auth,
+        ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
+        signal: procedureSignal(signal),
+      }),
+    ),
 });

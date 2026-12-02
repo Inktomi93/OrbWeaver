@@ -21,11 +21,10 @@ import { BUDDY_HATCH_MIRRORS, BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ROWS, buddyHat
 import type { Principal } from "@orb/contracts/identity";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import { resolveSideGenSampling, runStructuredTurn, StructuredOutputError } from "@orb/inference";
+import { resolveSideGenSampling, StructuredOutputError } from "@orb/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { AssetId } from "@orb/kit/ids";
 import { projectJsonSchema } from "@orb/kit/json-schema";
-import { traceStructuredRetry } from "#foundation/observability";
 import { BUDDY_OP_CODES } from "../contract/errors.ts";
 import type {
   ApproveBuddyHatchParams,
@@ -40,9 +39,11 @@ import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import { writePet } from "../persistence/companion.ts";
 import type { HatchRunRecord } from "../persistence/hatch.ts";
 import { approveCanonical, insertDrawnSheet, replaceHatchRun, selectHatchRun, writeCanonical, writeHatchRow } from "../persistence/hatch.ts";
+import { NO_USAGE } from "../substrate/connection.ts";
 import { CANONICAL_KEY, HATCH_KEYS, HatchSheetError } from "../substrate/hatch/matte.ts";
 import { extractRow, packHatchRun, prepareCanonical, referenceOnKey, rowLayout } from "../substrate/hatch/pipeline.ts";
 import { canonicalPrompt, rowPrompt } from "../substrate/hatch/prompts.ts";
+import { runSideTurn } from "../substrate/side-turn.ts";
 
 type HatchVerbs = Pick<
   BuddyService,
@@ -185,28 +186,22 @@ async function draftLock(ctx: BuddyContext, { principal, brief, signal }: DraftB
   if ((await rc.resolved("structured", signal)) === null) {
     throw new DomainOperationError(BUDDY_OP_CODES.hatchNoDraft, "no model is set to draft the lock");
   }
-  const lock = await runStructuredTurn({
-    payloadSchema: buddyHatchLockSchema,
-    onRetry: traceStructuredRetry("buddy-hatch-lock"),
-    run: async (correction) => {
-      const result = await rc.structured([{ systemPrompt: LOCK_PROMPT, userPrompt: correction === undefined ? brief : `${brief}\n\n${correction}` }], {
-        ...resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_hatch_lock),
-        responseFormat: LOCK_FORMAT,
-        signal,
-      });
-      return result.items[0]?.text ?? "";
-    },
-  }).catch((error: unknown) => {
-    if (error instanceof StructuredOutputError) {
-      return null;
-    }
-    throw error;
+  const answer = await runSideTurn({ traceName: "buddy-hatch-lock", payloadSchema: buddyHatchLockSchema, prompt: brief }, async (prompt) => {
+    const result = await rc.structured([{ systemPrompt: LOCK_PROMPT, userPrompt: prompt }], {
+      ...resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_hatch_lock),
+      responseFormat: LOCK_FORMAT,
+      signal,
+    });
+    return { text: result.items[0]?.text ?? "", usage: result.items[0]?.usage ?? NO_USAGE };
   });
-  if (lock === null) {
-    // The reply quotes the model's own output, so none of it rides the refusal.
-    throw new DomainOperationError(BUDDY_OP_CODES.hatchNoDraft, "the model answered no lock");
+  if (!answer.ok) {
+    if (answer.error instanceof StructuredOutputError) {
+      // The reply quotes the model's own output, so none of it rides the refusal.
+      throw new DomainOperationError(BUDDY_OP_CODES.hatchNoDraft, "the model answered no lock");
+    }
+    throw answer.error;
   }
-  return lock;
+  return answer.payload;
 }
 
 async function drawCanonical(ctx: BuddyContext, { principal, signal }: DrawBuddyHatchParams): Promise<BuddyHatchRunView> {

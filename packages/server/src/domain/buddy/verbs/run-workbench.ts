@@ -208,7 +208,8 @@ export function createRunWorkbench(ctx: BuddyContext): BuddyService["runWorkbenc
     if (session === undefined) {
       throw new DomainNotFoundError(notFoundIdRef("buddy_branch", sessionId));
     }
-    // The verb's params carry no signal and its run ends at the workbench's own deadline, so nothing above can give up.
+    // No procedure reaches this verb: the buddy's loop runs its bash through `runSessionScript` with the build's own
+    // signal, and this door is the harness's. It therefore owns its lifetime, which the workbench's deadline ends.
     return await runSessionScript(ctx, { ownerUserId, agentUserId, principal, session }, script, { signal: new AbortController().signal });
   };
 }

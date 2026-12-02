@@ -15,27 +15,32 @@ import { NoConnectionError } from "@orb/inference";
 import { DomainNotFoundError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import type { BuddyBudgetConnection, BuddyBudgetView, BuddyBuildBudget } from "../contract/pane.ts";
-import type { BuddyContextParams, ListBuddySessionsParams } from "../contract/params.ts";
+import type { BuddyBudgetParams, ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import { selectLatestSessionBuild } from "../persistence/builds.ts";
 import { workspaceBudget } from "../persistence/limits.ts";
 import { selectLoopEntries } from "../persistence/loop.ts";
 import { selectSession } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
+import { throwIfCancelled } from "../substrate/cancellation.ts";
 import { recordUsages, spendOf } from "../substrate/context.ts";
 
 // The buddy role's bound connection, or `null` when the role has no model. Any other failure is a real one. A
-// connection with no cost shows no rates: money is never shown for it.
-async function boundConnection(ctx: BuddyContext, principal: Principal): Promise<BuddyBudgetConnection | null> {
+// connection with no cost shows no rates: money is never shown for it. The caller's cancel stops the resolve and ends
+// the read as a cancel, never as "no model".
+async function boundConnection(ctx: BuddyContext, principal: Principal, signal: AbortSignal): Promise<BuddyBudgetConnection | null> {
+  let resolved: Awaited<ReturnType<BuddyContext["resolveBuddyConnection"]>>;
   try {
-    const { connectionId, model, provider, features } = await ctx.resolveBuddyConnection(principal, new AbortController().signal);
-    return { connectionId, model, metered: provider.metered, pricing: provider.metered ? (features.pricing ?? null) : null };
+    resolved = await ctx.resolveBuddyConnection(principal, signal);
   } catch (err) {
+    throwIfCancelled(signal, err);
     if (err instanceof NoConnectionError) {
       return null;
     }
     throw err;
   }
+  const { connectionId, model, provider, features } = resolved;
+  return { connectionId, model, metered: provider.metered, pricing: provider.metered ? (features.pricing ?? null) : null };
 }
 
 async function sessionBuild(
@@ -62,13 +67,13 @@ export function createPaneReadVerbs(ctx: BuddyContext): Pick<BuddyService, "test
   return {
     testRunBudgets: async ({ principal }: ListBuddySessionsParams): Promise<PluginOwnerBudgets> =>
       ctx.ownerBudgets(await requireCallerAgent(ctx, principal.userId)),
-    budget: async ({ principal, sessionId }: BuddyContextParams): Promise<BuddyBudgetView> => {
+    budget: async ({ principal, sessionId, signal }: BuddyBudgetParams): Promise<BuddyBudgetView> => {
       await requireCallerAgent(ctx, principal.userId);
       const session = sessionId === undefined ? undefined : await selectSession(ctx.buddyDb, principal.userId, sessionId);
       if (sessionId !== undefined && session === undefined) {
         throw new DomainNotFoundError(notFoundIdRef("buddy_branch", sessionId));
       }
-      const connection = await boundConnection(ctx, principal);
+      const connection = await boundConnection(ctx, principal, signal);
       // With no model bound nothing says the connection has no cost, so money shows as it would on a metered one.
       const metered = connection?.metered ?? true;
       return {
