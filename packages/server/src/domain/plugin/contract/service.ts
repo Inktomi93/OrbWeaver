@@ -542,7 +542,9 @@ export interface PluginService {
    *  Writes nothing. Its caller is the buddy's approval screen (D364). */
   readonly reviewBundle: (params: ReviewBundleParams) => Promise<PluginBundleReview>;
   /** A buddy's dev run of bundle bytes for the caller: parse through the install funnel, activate a reads-only instance
-   *  no registrar sees, run the one call, dispose it on every path. Writes nothing and reaches no network (D364). */
+   *  no registrar sees, run the one call, dispose it on every path. Writes no durable row and reaches no network
+   *  (D364): the one state it may publish is the plugin's own in-memory surface plane, keyed to an id minted for the
+   *  run and cleared on dispose. */
   readonly trialRun: (params: TrialRunParams) => Promise<PluginTrialOutcome>;
   /** The log of the caller's own plugin with this slug, as {@link getLog} reads it; `null` when the caller holds none. */
   readonly getLogBySlug: (params: GetLogBySlugParams) => Promise<readonly PluginLogView[] | null>;

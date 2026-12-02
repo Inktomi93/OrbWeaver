@@ -47,8 +47,9 @@ export interface BridgeAuthority {
   readonly grants: ReadonlySet<PluginCapability>;
   readonly chat: InvocationChat | null;
   /** Rehydration may rediscover registrations, but may not repeat an effect from the original activation. A display
-   *  call holds its grants for reads only. */
-  readonly phase: "activation" | "rehydration" | "invocation" | "display" | "snippet" | "lifecycle";
+   *  call holds its grants for reads only; a trial call (a reads-only binding) also publishes the plugin's own
+   *  surface state. */
+  readonly phase: "activation" | "rehydration" | "invocation" | "display" | "trial" | "snippet" | "lifecycle";
   /** How many pubsub deliveries deep the command runs: 0 unless a delivery started it. */
   readonly cascadeDepth: number;
   /** The rule-cascade depth the command runs at, chat or not; every child write it causes carries this + 1. */
@@ -149,7 +150,8 @@ type BridgeReach = "installer" | "sandbox";
 
 /** What a host call does, read off its handler: `read` changes nothing; `write` mutates stored state or raises an
  *  effect another party sees; `spend` calls a model or the network, or consumes a budget or a rate floor. A display
- *  transform runs on every render, so its calls may only read. */
+ *  transform runs on every render, so its calls may only read. A trial run adds the ONE write that publishes the
+ *  plugin's own surface state, which the trial clears on dispose. */
 const BRIDGE_EFFECTS = ["read", "write", "spend"] as const;
 type BridgeEffect = (typeof BRIDGE_EFFECTS)[number];
 
@@ -209,6 +211,11 @@ const REHYDRATION_READ_OPERATIONS: ReadonlySet<PluginBridgeOperation> = new Set<
   "character.getCardData",
   "character.findCardData",
 ]);
+
+// The ONE write a trial may make. `ui.setState` publishes the plugin's own in-memory surface state, keyed to the
+// trial's minted id and cleared with it, so a page can carry its opening state without touching a stored row, another
+// party's data, the network or a budget. Every other write and spend a trial meets is refused by its phase.
+const TRIAL_WRITE_OPERATIONS: ReadonlySet<PluginBridgeOperation> = new Set<PluginBridgeOperation>(["ui.setState"]);
 
 function egressInApp(): never {
   throw new Error("plugin broker: egress runs in the app process; the broker has no network");
@@ -401,12 +408,20 @@ function requireChatAuthority(authority: BridgeAuthority, operation: PluginBridg
   return chat;
 }
 
+/** The wall each authority phase adds above the grant. The grant is checked first by the caller, so a call the
+ *  manifest does not cover names the capability while a granted call the phase refuses names the phase. */
 function authorizePhase(authority: BridgeAuthority, operation: PluginBridgeOperation): void {
   if (authority.phase === "lifecycle") {
     throw new Error(`plugin broker: ${operation} is unavailable during lifecycle teardown`);
   }
   if (authority.phase === "rehydration" && !REHYDRATION_READ_OPERATIONS.has(operation)) {
     throw new Error(`plugin broker: ${operation} is unavailable while rebuilding a sleeping runtime`);
+  }
+  if (authority.phase === "display" && BRIDGE_OPERATION_REACH[operation].effect !== "read") {
+    throw new Error(`plugin broker: ${operation} is unavailable in the display phase, which may only read`);
+  }
+  if (authority.phase === "trial" && BRIDGE_OPERATION_REACH[operation].effect !== "read" && !TRIAL_WRITE_OPERATIONS.has(operation)) {
+    throw new Error(`plugin broker: ${operation} is unavailable in a trial run, which may only read or publish its own surface state`);
   }
 }
 
@@ -468,13 +483,13 @@ function authorizeUiState(authority: BridgeAuthority, args: readonly unknown[]):
 
 /** Re-check the membrane's grant and room authority in the app process before invoking a domain closure. */
 export function authorizeBridgeCall(authority: BridgeAuthority, operation: PluginBridgeOperation, args: readonly unknown[]): void {
-  authorizePhase(authority, operation);
+  // The grant is checked before the phase: a call the manifest does not cover must name the capability, while a
+  // granted call the phase refuses must name the phase.
   const capability = bridgeCapability(operation, args);
-  // A display call holds a grant only for the table's reads, so it meets the same refusal an ungranted call does.
-  const granted = authority.grants.has(capability) && (authority.phase !== "display" || BRIDGE_OPERATION_REACH[operation].effect === "read");
-  if (!granted) {
+  if (!authority.grants.has(capability)) {
     throw new Error(`plugin broker: ${operation} lacks capability ${capability}`);
   }
+  authorizePhase(authority, operation);
   const chat = CHAT_SCOPED.has(operation) ? requireChatAuthority(authority, operation, args) : null;
   if (chat !== null && DIRECT_CHAT_WRITES.has(operation) && !chat.canWrite) {
     throw new Error(`plugin broker: ${operation} requires host authority on the admitted chat`);

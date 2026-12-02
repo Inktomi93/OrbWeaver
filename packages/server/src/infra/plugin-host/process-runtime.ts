@@ -161,7 +161,8 @@ type Binding = BindingLifetime & {
    *  bridge. */
   readonly netEgress: PluginNetEgress | null;
   readonly grants: ReadonlySet<PluginCapability>;
-  /** Every activation and invoke authority holds its grants for reads only (`CreateLogicalInstanceInputIn.readsOnly`). */
+  /** Every activation, invoke and display authority runs as a trial and holds its grants for reads plus its own
+   *  surface state (`CreateLogicalInstanceInputIn.readsOnly`). */
   readonly readsOnly: boolean;
   readonly authorities: Map<string, BridgeAuthority>;
   /** For each command still running, the first host refusal one of its calls met: the installer was disabled, or the
@@ -1378,9 +1379,10 @@ function requireRegistrationGrant(grants: ReadonlySet<PluginCapability>, capabil
   }
 }
 
-// A reads-only binding's activation and invokes run as a display call does; its rebuild and dispose keep their own.
+// A reads-only binding's activation, invokes and display queries run as a trial call: reads answer, and the plugin
+// may publish its own surface state; every other write and spend is refused. Its rebuild and dispose keep their own.
 function heldPhase(binding: Pick<Binding, "readsOnly">, phase: BridgeAuthority["phase"]): BridgeAuthority["phase"] {
-  return binding.readsOnly && (phase === "activation" || phase === "invocation") ? "display" : phase;
+  return binding.readsOnly && (phase === "activation" || phase === "invocation" || phase === "display") ? "trial" : phase;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

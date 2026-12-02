@@ -7,11 +7,13 @@
 // every path: a clean run, a failed activation, a handler throw, a call the host ended and a caller that gave up.
 //
 // SECURITY: nothing a dev run does may change the user's data, reach the network or spend, because no consent screen
-// stood in front of it (D364: nothing installs while the user is away). Three walls hold that. The instance is
-// reads-only, so its activation and its call hold every grant for reads alone, as a display call does. The bridge
-// carries no plugin identity, so storage, notifications, `llm.quiet` and `net.fetch` refuse by name, as for a snippet.
-// The instance takes no net hosts and no chat. What a declared read cap reads reaches the buddy's context; that is the
-// user's own data under the `test-run` grant the user gave the buddy.
+// stood in front of it (D364: nothing installs while the user is away). The instance is reads-only, so its activation
+// and its call run as trial calls: every grant answers for reads, and the ONE write a trial admits is `ui.setState`
+// into the plugin's own in-memory surface-state plane, so a page can publish its opening state. That plane is keyed by
+// an id minted for the run (never persisted) and cleared on every path below; the phase refuses every other write and
+// spend, so storage, notifications, `llm.quiet` and `net.fetch` stay shut. The instance takes no net hosts and no chat.
+// What a declared read cap reads reaches the buddy's context; that is the user's own data under the `test-run` grant
+// the user gave the buddy.
 //
 // getLogBySlug answers `null` for a slug the caller holds no plugin under, whoever else holds one.
 
@@ -61,33 +63,40 @@ export function createTrialRun(ctx: PluginContext): PluginService["trialRun"] {
       return { kind: "refused", error: "the tool's arguments are not JSON" };
     }
     const { manifest, mainJs } = parsed;
-    const created = await ctx.host.createInstance({
-      mainJs,
-      reloadMainJs: () => Promise.resolve(mainJs),
-      owner,
-      grants: manifest.capabilities,
-      bridge: buildPluginBridge(ctx.ops, caller.userId, null, ctx.belts),
-      chat: null,
-      label: manifest.id,
-      readsOnly: true,
-    });
-    if (!created.ok) {
-      return { kind: "activation-failed", error: created.error, log: created.log };
-    }
-    const { instance } = created;
+    // The trial's identity is minted, never persisted: it keys the plugin's own surface-state plane so a page can
+    // publish its opening state, and the plane is cleared on every path out of this run.
+    const trialId = ctx.newPluginId();
     try {
-      const registrations = registrationsOf(instance);
-      const answer = call.kind === "activate" || signal.aborted ? undefined : await callOnce(ctx, instance, call, signal);
-      return { kind: "ran", registrations, log: ctx.host.readLog(instance), ...(answer === undefined ? {} : { call: answer }) };
+      const created = await ctx.host.createInstance({
+        mainJs,
+        reloadMainJs: () => Promise.resolve(mainJs),
+        owner,
+        grants: manifest.capabilities,
+        bridge: buildPluginBridge(ctx.ops, caller.userId, { id: trialId, name: manifest.name, slug: manifest.id }, ctx.belts),
+        chat: null,
+        label: manifest.id,
+        readsOnly: true,
+      });
+      if (!created.ok) {
+        return { kind: "activation-failed", error: created.error, log: created.log };
+      }
+      const { instance } = created;
+      try {
+        const registrations = registrationsOf(instance);
+        const answer = call.kind === "activate" || signal.aborted ? undefined : await callOnce(ctx, instance, call, signal);
+        return { kind: "ran", registrations, log: ctx.host.readLog(instance), ...(answer === undefined ? {} : { call: answer }) };
+      } finally {
+        ctx.host.dispose(instance);
+      }
     } finally {
-      ctx.host.dispose(instance);
+      ctx.surfaceState.clearForPlugin(trialId);
     }
   };
 }
 
 type TrialAnswer = NonNullable<Extract<PluginTrialOutcome, { readonly kind: "ran" }>["call"]>;
 
-// One tool or command handler, run once in the display phase; a throw, an end the host forced and a cancel are its answer.
+// One tool or command handler, run once; a throw, an end the host forced and a cancel are its answer.
 async function callOnce(
   ctx: PluginContext,
   instance: PluginInstance,
@@ -102,6 +111,8 @@ async function callOnce(
   // A command's one argument is the object a human run passes, with no typed values and an empty rest.
   const argsJson = call.kind === "tool" ? call.args : JSON.stringify({ args: "", values: {} });
   try {
+    // `display` leaves a refused run's owed strike unpaid (a trial is not a write path); the binding's reads-only
+    // authority turns the call into a trial either way.
     return { ok: true, value: await ctx.host.invoke(instance, handler, argsJson, { chat: null, automationDepth: 0 }, signal, "display") };
   } catch (error) {
     return { ok: false, error: errorText(error) };
