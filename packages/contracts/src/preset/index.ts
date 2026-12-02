@@ -247,6 +247,7 @@ const SIDE_GEN_KINDS = [
   "buddy_soul",
   "buddy_compaction",
   "buddy_hatch_lock",
+  "buddy_reaction",
 ] as const satisfies readonly string[];
 export type SideGenKind = (typeof SIDE_GEN_KINDS)[number];
 
@@ -325,6 +326,9 @@ export const SIDE_GEN_POSTURES = {
   buddy_compaction: { temperature: 0.2 },
   // The hatch lock restates the user's brief as countable facts: cold, so it adds no features the user did not ask for.
   buddy_hatch_lock: { temperature: 0.3, effort: NO_REASONING },
+  // A reaction is a creative spoken line about a host event: warm enough to vary between events, under the soul's
+  // invention because the event, not the model, supplies the moment.
+  buddy_reaction: { temperature: 0.8 },
 } as const satisfies Record<SideGenKind, SideGenPosture>;
 
 // The user-INTENT effort vocabulary (adds `none` = thinking-disabled) — derived from connection's

@@ -10,8 +10,9 @@
 
 import type { BuddyEvent, BuddyMood, BuddyPet, BuddyReactionSource, BuddyStats } from "@orb/contracts/buddy";
 import { BUDDY_EVENT_DEFS, BUDDY_REACTION_FORMAT_NAME, BUDDY_REACTION_LINE_MAX, buddyPackLines } from "@orb/contracts/buddy";
+import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import { ProviderError, StructuredOutputError } from "@orb/inference";
+import { ProviderError, resolveSideGenSampling, StructuredOutputError } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { z } from "zod";
 import type { BuddyStepUsage } from "../contract/loop.ts";
@@ -127,7 +128,7 @@ export async function askReactionLine(
   const answer = await runSideTurn({ traceName: "buddy-reaction", payloadSchema: reactionSchema, prompt: input.happened }, async (prompt) => {
     const result = await ctx.runChatTurn({
       connection: input.resolved,
-      params: {},
+      params: resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_reaction),
       systemPrompt: { static: REACTION_PROMPT, dynamic: input.voice },
       signal: input.signal,
       history: [{ role: "user", content: [{ type: "text", text: prompt }] }],

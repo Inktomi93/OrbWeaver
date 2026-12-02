@@ -117,7 +117,7 @@ export const BUDDY_TOOL_DESCRIPTIONS: Readonly<Record<BuddyToolName, string>> = 
     "- To replace a whole file, use write.",
   ].join("\n"),
   [BUDDY_ASK_TOOL]: [
-    "Ask the user one question and end your turn. Their reply starts your next turn.",
+    "Ask the user one question. The call holds your turn and returns their answer as its result; this same build continues.",
     "",
     "Usage:",
     `- Ask before you build when the request leaves open what the plugin does: which game, which command, what it posts. Offer ${CHOICES} choices.`,

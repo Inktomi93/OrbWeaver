@@ -258,6 +258,9 @@ test("the loop offers bash, write and edit from the registry, shows the model th
     spend: { tokens: 9 * (USAGE.promptTokens + USAGE.completionTokens), costUsd: null },
   });
   expect(buddy.sent[0]?.tools?.map((tool) => tool.function.name)).toStrictEqual(["bash", "write", "edit", "ask_user"]);
+  // What the offered call says it does (D370): it holds the turn, and its answer is the call's result.
+  const askTool = buddy.sent[0]?.tools?.find((tool) => tool.function.name === BUDDY_ASK_TOOL);
+  expect(askTool?.function.description).toContain("holds your turn");
   // The system prompt names where skills load from and carries none of their text.
   const skills = await readFile(new URL("../../../../../packages/plugin-sdk/skills/getting-started.md", import.meta.url), "utf8");
   const skillLine = skills.split("\n").find((line) => line.length > 60) ?? "";
@@ -409,7 +412,7 @@ test("the context size clamps to the window with a reason, a small size turns sm
   // An empty session is already as full as the prompt and tools its first step sends: the static prompt and every
   // buddy tool definition, strict, with no record and no build preamble (the empty fallback). Pinned because a
   // request cannot show the fallback: a small window sends only its core commands, and the estimate counts them all.
-  expect(fresh.fill).toBe(2618);
+  expect(fresh.fill).toBe(2628);
   await buddy.bind(8000);
   expect(await buddy.caller.buddy.context({})).toMatchObject({ size: 8000, window: 8000, requested: 10_000, clampReason: expect.stringMatching(/8000/u) });
   await buddy.caller.buddy.setContextSize({ tokens: null });

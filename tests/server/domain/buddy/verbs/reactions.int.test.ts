@@ -19,6 +19,7 @@ import {
   BUDDY_REACTION_HISTORY_MAX,
   buddyFavouriteFood,
 } from "@orb/contracts/buddy";
+import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import type { FiniteReplies } from "@orb/testkit/iso";
 import { finiteReplies, present } from "@orb/testkit/iso";
@@ -68,7 +69,10 @@ const slow = (reply: Reply): Slow => ({ slow: reply });
 /** A sentence as it rides a JSON request body, so a substring assertion reads the text the model is handed. */
 const escaped = (text: string): string => JSON.stringify(text).slice(1, -1);
 
-const bodySchema = z.object({ ["tool_choice"]: z.union([z.string(), z.object({ function: z.object({ name: z.string() }) })]).optional() });
+const bodySchema = z.object({
+  ["tool_choice"]: z.union([z.string(), z.object({ function: z.object({ name: z.string() }) })]).optional(),
+  temperature: z.number().optional(),
+});
 const forcedToolOf = (body: string): string | null => {
   const choice = bodySchema.parse(JSON.parse(body)).tool_choice;
   return choice === undefined || typeof choice === "string" ? null : choice.function.name;
@@ -231,6 +235,8 @@ test("a landed build's line is the familiar's own model's, cleaned, never metere
   expect(edge.sent[1]).toContain(
     escaped(`A build you ran for your user just finished, and it is ready for them to review. The build ran in the session named "${SESSION}".`),
   );
+  // The call samples at the reaction's own posture, not whatever the connection defaults to.
+  expect(bodySchema.parse(JSON.parse(edge.sent[1] ?? "{}")).temperature).toBe(SIDE_GEN_POSTURES.buddy_reaction.temperature);
   const line = `wags We did it! ${SECRET_SHAPE_MARKER}`;
   const companion = await familiar.caller.buddy.companion();
   expect(companion.reaction).toMatchObject({ event: "landed", source: "model", line });
