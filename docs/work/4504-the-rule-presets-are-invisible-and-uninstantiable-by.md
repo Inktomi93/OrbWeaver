@@ -27,4 +27,4 @@ The familiar can list the presets by what they do and propose one; approval mint
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Vocabulary ruling already stated in the rule-preset picker's own header, now carried by `docs/law/vocabulary-map.md`: an automation pattern is a **rule preset** wherever it is named; bare "preset" is the generation config and, inside the Den, the familiar's own turn preset (`buddy.preset`). Every string this item adds says "rule", because a buddy turn can hold both at once and a reader cannot tell them apart otherwise.
