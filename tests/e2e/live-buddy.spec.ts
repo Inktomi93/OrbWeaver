@@ -12,15 +12,21 @@
 //   E2E_LIVE=1 pnpm e2e tests/e2e/live-buddy.spec.ts
 // Skipped without E2E_LIVE=1 (`playwright.config.ts` drops `@live`).
 
+import type { AutomationActionType } from "@orb/contracts/automation";
+import { ruleActsLine } from "@orb/contracts/automation";
 import { BUDDY_ASK_TOOL, buddyAskArgumentsSchema } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
 import { PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
-import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
-import type { BuddyBranchId } from "@orb/kit/ids";
+import type { CatalogGroup } from "@orb/contracts/settings-catalog";
+import { CONFIG_CATALOG, catalogLeavesOf } from "@orb/contracts/settings-catalog";
+import type { AutomationRuleId, BuddyBranchId, CharacterHandle, ChatId } from "@orb/kit/ids";
+import { castId, ID_PREFIX } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
+import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { noticeToast, SECTION_LABELS } from "@orb/testkit/ct";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import {
+  DEN_CHAT_LOG_NAME,
   DEN_HATCH_ACTION,
   DEN_HATCH_TITLE,
   DEN_LOG_NAME,
@@ -42,10 +48,12 @@ import {
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import { rowCopy } from "#client/features/notifications/lib/notification-row-copy.ts";
 import { ANSWER_BUDDY_QUESTION_NAME, NOTIFICATIONS_BELL_NAME } from "#client/features/notifications/lib/notifications-copy.ts";
-import { BUDDY_DIFF_BASE_LINE, BUDDY_FILES_HEADING, buddyProposalTitle } from "#client/features/plugin/lib/buddy-approval-copy.ts";
+import { BUDDY_DIFF_BASE_LINE, BUDDY_FILES_HEADING, BUDDY_INSTALL_ENABLE_NAME, buddyProposalTitle } from "#client/features/plugin/lib/buddy-approval-copy.ts";
+import { buddyCardApplyName } from "#client/lib/buddy-card-names.ts";
 import { BUDDY_FILE_CHANGE_LABEL } from "#client/lib/buddy-names.ts";
 import { contextPaneLabel } from "#client/lib/context-pane-names.ts";
-import type { BuddyNoticeType } from "./support/buddy.ts";
+import { CONTROL_MODE_WORD } from "#client/lib/injection-copy.ts";
+import type { BuddyNoticeType, BuddyRig } from "./support/buddy.ts";
 import {
   activeBuddyBuilds,
   BUDDY_SCRATCH_PREFIX,
@@ -57,13 +65,26 @@ import {
   denOf,
   latestBuddyBuild,
   openDen,
+  scorecardArm,
   sendToBuddy,
   startBuddySession,
 } from "./support/buddy.ts";
-import { waitForAppReady } from "./support/chat-room.ts";
+import { openChatByTitle, waitForAppReady } from "./support/chat-room.ts";
 import { expect, test } from "./support/corpus-test.ts";
-import { CASE_BUDDY_BUILD_MS, CASE_BUDDY_TWO_BUILDS_MS, WAIT_BUDDY_BUILD_MS, WAIT_LIVE_TURN_MS, WAIT_SURFACE_MS, WAIT_UI_MS } from "./support/timeouts.ts";
-import { trpc } from "./support/trpc.ts";
+import { BUDDY_PHONE_PROJECT, E2E_RUN_TOKEN } from "./support/modes.ts";
+import { runIds, runName } from "./support/run-names.ts";
+import {
+  CASE_BUDDY_BUILD_MS,
+  CASE_BUDDY_TWO_BUILDS_MS,
+  CASE_LIVE_FOLLOW_UP_MS,
+  WAIT_BUDDY_BUILD_MS,
+  WAIT_LIVE_TURN_MS,
+  WAIT_ROUND_TRIP_MS,
+  WAIT_SURFACE_MS,
+  WAIT_UI_MS,
+} from "./support/timeouts.ts";
+import type { TrpcClientOutput } from "./support/trpc.ts";
+import { deleteChat, getUserSettings, mintFreshCharacter, removeCharacter, startGroupChat, trpc, updateSettingsSection } from "./support/trpc.ts";
 
 // What a buddy that writes needs approved: its files, its checks and its test runs. A buddy that only reads and asks needs none.
 const BUILD_GRANTS: readonly AgentAction[] = ["workspace-write", "build", "test-run"];
@@ -90,7 +111,9 @@ const FAILING_CHECK_PROMPT = [
 ].join(" ");
 // A plugin waits for approval only once its build output is current. Every write and every run that changes /work is
 // already a snapshot, so the steps end on `build`; a `git commit` there would only answer "nothing to commit".
-const PLUGIN_PROMPT = `Build a tiny plugin with the id ${BUDDY_SCRATCH_PREFIX}plugin that logs "ready" when it activates and asks for no capabilities. Read /skills/getting-started.md and /skills/manifest.md, write ${PLUGIN_MANIFEST_ENTRY} and main.ts in /work, run the check command until it passes, then run the build command. Then tell me it is ready.`;
+const pluginPrompt = (id: string): string =>
+  `Build a tiny plugin with the id ${id} that logs "ready" when it activates and asks for no capabilities. Read /skills/getting-started.md and /skills/manifest.md, write ${PLUGIN_MANIFEST_ENTRY} and main.ts in /work, run the check command until it passes, then run the build command. Then tell me it is ready.`;
+const PLUGIN_PROMPT = pluginPrompt(`${BUDDY_SCRATCH_PREFIX}plugin`);
 
 // The bell in any state: the control's name, then whatever unread count it carries.
 const BELL_NAME = new RegExp(`^${RegExp.escape(NOTIFICATIONS_BELL_NAME)}`, "u");
@@ -105,6 +128,103 @@ async function openApp(page: Page): Promise<void> {
   await page.goto("/");
   await waitForAppReady(page);
 }
+
+// ── 4548: the per-model scorecard ───────────────────────────────────────────────────────────────────
+// The fixed task set is the three cases that follow the five above, each with a host-fact verdict. A case stamps ONE
+// row once its facts hold, so a run's own output carries its scoreboard: `<model> | <task> | pass`. A case that fails
+// stamps nothing, and that absence is its row: the task did not pass on that model. The arm comes from
+// `E2E_BUDDY_SCORECARD_MODEL` (`scorecardArm` in support/buddy.ts), so a model or prompt change is measured by
+// re-running the same three cases under the new id and comparing the receipt with the last one.
+const SCORECARD_ANNOTATION = "buddy-scorecard";
+
+/** The fixed task set, as the one tuple every row's task name is derived from. */
+const SCORECARD_TASKS = ["find-and-change-a-setting", "author-a-rule-that-fires", "build-a-plugin-that-installs-and-runs"] as const;
+
+/** One fixed task of the scorecard's set. */
+type ScorecardTask = (typeof SCORECARD_TASKS)[number];
+
+const PHONE_SKIP = "the scorecard measures models, not devices; the phone lane's live journey is the five cases above";
+
+function stampScorecard(rig: BuddyRig, task: ScorecardTask): void {
+  test.info().annotations.push({ type: SCORECARD_ANNOTATION, description: `${rig.model} | ${task} | pass` });
+}
+
+/** The words the settings page shows for a setting, which title its approval card — the same catalog walk the card
+ *  does (`userSettingLabel` in buddy-proposal-card.tsx), so the name asserted here is the name it renders. */
+function settingLabel(section: string, key: string): string {
+  const found = catalogLeavesOf(CONFIG_CATALOG, { section, key })[0];
+  const groups: Readonly<Record<string, CatalogGroup>> = CONFIG_CATALOG;
+  const leaf = found === undefined ? undefined : groups[found.group]?.[found.sub]?.settings?.[found.setting];
+  if (leaf === undefined) {
+    throw new Error(`the settings catalog holds no row for ${section}.${key}`);
+  }
+  return leaf.label;
+}
+
+type DraftCard = TrpcClientOutput<"buddy.reviewDrafts">["drafts"][number];
+type SettingsCard = Extract<DraftCard, { readonly kind: "settings" }>;
+type RuleCard = Extract<DraftCard, { readonly kind: "rule" }>;
+
+/** The waiting settings draft that would set `section.key` to `value`, or `undefined` while none is waiting. */
+async function waitingSettingsDraft(section: string, key: string, value: boolean): Promise<SettingsCard | undefined> {
+  const { drafts } = await trpc.buddy.reviewDrafts.query();
+  return drafts.find(
+    (card): card is SettingsCard =>
+      card.kind === "settings" && card.view.some((change) => change.section === section && change.key === key && change.after === value),
+  );
+}
+
+/** The waiting rule draft for `chatId` that carries `arm`, or `undefined` while none is waiting. */
+async function waitingRuleDraft(chatId: ChatId, arm: AutomationActionType): Promise<RuleCard | undefined> {
+  const { drafts } = await trpc.buddy.reviewDrafts.query();
+  return drafts.find(
+    (card): card is RuleCard => card.kind === "rule" && card.view.chatId === chatId && card.view.actions.some((action) => action.type === arm),
+  );
+}
+
+/** What the HOST recorded of the familiar's chat turn: the tool calls it made and the drafts now waiting. A live case
+ *  that times out says this, never only that a predicate stayed false. The familiar's prose is not read: it is the
+ *  thing under test, and only a host fact may decide the case. */
+async function whatTheFamiliarDid(): Promise<string> {
+  const { drafts, issues } = await trpc.buddy.reviewDrafts.query();
+  const transcript = await trpc.buddy.chatTranscript.query();
+  const calls = transcript.flatMap((entry) => {
+    if (entry.kind === "assistant") {
+      return entry.calls.map((call) => `${call.name}(${call.arguments.slice(0, 300)})`);
+    }
+    // A failed call's own answer is the only place the host says why it refused: a live case that times out prints it.
+    return entry.kind === "tool" ? [`${entry.name}${entry.isError ? ` REFUSED: ${entry.result.slice(0, 800)}` : ""}`] : [];
+  });
+  const waiting = drafts.map((card) => `${card.kind} ${JSON.stringify(card.view).slice(0, 400)}`);
+  return `waiting drafts: ${waiting.length === 0 ? "none" : waiting.join(" | ")}; issues: ${issues.join(" | ") || "none"}; calls: ${calls.join(" | ") || "none"}`;
+}
+
+/** Open the Den's chat area — where every chat-area draft waits — and return the card titled `title`. */
+async function openDenDraft(page: Page, title: string): Promise<Locator> {
+  const den = await openDen(page);
+  await page.getByRole("region", { name: SECTION_LABELS.den, exact: true }).getByRole("button", { name: DEN_CHAT_LOG_NAME, exact: true }).click();
+  const card = den.getByRole("group", { name: title, exact: true });
+  await expect(card).toBeVisible({ timeout: WAIT_SURFACE_MS });
+  return card;
+}
+
+/** The live chat turn that must leave a waiting settings draft: one named setting, asked for by what it does. */
+const SETTING_PROMPT = [
+  "Turn on the setting that makes my chats offer me a few numbered choices at the end of a reply, so I can click one.",
+  "Find it in my own settings and draft the change for me to approve.",
+  "Draft the change; do not only tell me where the setting is, and do not ask me which setting I mean.",
+].join(" ");
+
+/** The live chat turn that must leave a waiting rule draft: one room, one intent. The room already holds a rule so the
+ *  familiar can learn the room's id from `find_rules`, and the existing rule is named so a tune cannot pass for a new one.
+ *  The deck is `openerChips`'s own shipped preset, named the way the rules page names it: the model may mint that preset
+ *  or hand-write the same rule, and the case accepts either. */
+const rulePrompt = (room: string): string =>
+  [
+    `In my room named "${room}" I want a rule: every time I open that room, show a few quick-reply chips — "Continue.", "Time skip — later that day.", "New scene." — that seed my composer, so I can edit one before sending it.`,
+    "That room already has a rule in it; leave that rule alone.",
+    "Find the room's rules so you have the room's id, then draft the rule for me to approve. Draft it now; do not just describe it.",
+  ].join(" ");
 
 /** The question the buddy's newest ask call carries, read from the call's structured arguments. An open question has no
  *  tool entry yet (D370): the call is the record of it. */
@@ -275,6 +395,216 @@ test("a build that writes a plugin raises the waiting notice, lands in the Den i
   expect(added).toBeDefined();
   const firstLine = added?.after?.split("\n").find((line) => line.trim() !== "") ?? "";
   await expect(review).toContainText(firstLine.trim());
+});
+
+// ── The scorecard's three fixed tasks (4548) ───────────────────────────────────────────────────────
+// Every case waits on a host fact and never reads model prose: the setting's stored value, the rule's stored row and
+// its fire rows, the plugin's own row and its log ring. A model that talks about the change instead of making it leaves
+// no host fact and the case fails, which is exactly what its scorecard row must say.
+
+/** The task 4546 measures: a setting found by what it does, drafted, and applied from the Den. */
+test("the familiar finds a setting by its effect and the draft it leaves, applied in the Den, changes the stored value", { tag: "@live" }, async ({ page }) => {
+  test.skip(test.info().project.name === BUDDY_PHONE_PROJECT, PHONE_SKIP);
+  test.setTimeout(CASE_LIVE_FOLLOW_UP_MS);
+  const { config } = await getUserSettings();
+  const prior = config.chat.offerChoices;
+  // The case's subject is a FLIP, so it starts from the other value: a shared dev database may hold either.
+  await updateSettingsSection("chat", { offerChoices: false });
+  try {
+    await using rig = await buddyRig({ hatch: true, grants: ["settings"], ...scorecardArm() });
+    await trpc.buddy.chat.mutate({ text: SETTING_PROMPT });
+
+    await expect
+      .poll(async () => (await waitingSettingsDraft("chat", "offerChoices", true)) !== undefined, { timeout: WAIT_LIVE_TURN_MS, intervals: slowPoll() })
+      .toBe(true);
+    const label = settingLabel("chat", "offerChoices");
+    const card = await openDenDraft(page, label);
+    await card.getByRole("button", { name: buddyCardApplyName(label), exact: true }).click();
+
+    await expect.poll(async () => (await getUserSettings()).config.chat.offerChoices, { timeout: WAIT_ROUND_TRIP_MS, intervals: slowPoll() }).toBe(true);
+    stampScorecard(rig, "find-and-change-a-setting");
+  } finally {
+    await updateSettingsSection("chat", { offerChoices: prior });
+  }
+});
+
+/** The task 4547 measures: a NEW opener rule for one room, authored through the familiar, applied, fired there, and
+ *  stopped by the kill switch. The room starts with an enabled user rule of its own — the familiar's `find_rules` can
+ *  only learn a room's id from a rule it hosts — and that rule is the positive control: it fires on the same opens the
+ *  buddy's rule does, so after the kill switch a silent open is proved to have reached the engine. */
+test("the familiar authors an opener rule for a room, it fires there, and the kill switch stops it while the room's own rule stays on", {
+  tag: "@live",
+}, async ({ page }) => {
+  test.skip(test.info().project.name === BUDDY_PHONE_PROJECT, PHONE_SKIP);
+  test.setTimeout(CASE_LIVE_FOLLOW_UP_MS);
+  const ids = runIds();
+  const room = runName("deck-room");
+  const characterId = await mintFreshCharacter(castId<CharacterHandle>(runName("deck")), "Card Keeper", "The keeper sets a worn deck on the table.");
+  let chatId: ChatId | undefined;
+  try {
+    const chat = await startGroupChat({ characterIds: [characterId], title: room });
+    chatId = chat.id;
+    const seeded = await trpc.automation.createRule.mutate({
+      chatId: chat.id,
+      creationRequestId: ids.typeId(ID_PREFIX.automationRuleCreation),
+      timeZone: UTC_TIME_ZONE,
+      name: "Note the visit",
+      description: "A rule this case plants so the familiar can learn the room's id from find_rules.",
+      trigger: { bus: "chat", type: "chatOpened" },
+      actions: [{ type: "set_variable", scope: "chat", key: "visits", op: "set", value: "1" }],
+    });
+    // A rule is born switched off; this one is the case's control, so it is on before the buddy's exists.
+    await trpc.automation.setRuleEnabled.mutate({ ruleId: seeded.id, enabled: true });
+
+    await using rig = await buddyRig({ hatch: true, grants: ["propose"], ...scorecardArm() });
+    await trpc.buddy.chat.mutate({ text: rulePrompt(room) });
+    const drafted = await expect
+      .poll(async () => (await waitingRuleDraft(chat.id, "surface_quick_reply")) !== undefined, { timeout: WAIT_LIVE_TURN_MS, intervals: slowPoll() })
+      .toBe(true)
+      .then(
+        () => true,
+        () => false,
+      );
+    if (!drafted) {
+      // A live case that fails must say what the host saw, never only that false was not true.
+      throw new Error(`e2e: no quick-reply rule draft for ${chat.id}. ${await whatTheFamiliarDid()}`);
+    }
+    const draft = await waitingRuleDraft(chat.id, "surface_quick_reply");
+    if (draft === undefined) {
+      throw new Error("e2e: the waiting rule draft disappeared between the poll and the read");
+    }
+    const title = ruleActsLine(draft.view);
+    const card = await openDenDraft(page, title);
+    await card.getByRole("button", { name: buddyCardApplyName(title), exact: true }).click();
+
+    // The apply mints the rule and switches it on; the room now holds the user's rule and the familiar's.
+    await expect
+      .poll(async () => (await trpc.automation.listRules.query({ chatId: chat.id })).filter((rule) => rule.origin === "buddy").length, {
+        timeout: WAIT_ROUND_TRIP_MS,
+        intervals: slowPoll(),
+      })
+      .toBe(1);
+    const rules = await trpc.automation.listRules.query({ chatId: chat.id });
+    const authored = rules.find((rule) => rule.origin === "buddy");
+    if (authored === undefined) {
+      throw new Error("e2e: the applied rule is not in the room's rule list");
+    }
+    expect(authored.enabled, "applying the card is what switches the rule on").toBe(true);
+    expect(authored.trigger.type).toBe("chatOpened");
+    expect(rules.find((rule) => rule.id === seeded.id)?.enabled).toBe(true);
+
+    const firedCount = async (ruleId: AutomationRuleId): Promise<number> =>
+      (await trpc.automation.listFires.query({ ruleId })).filter((fire) => fire.outcome === "fired").length;
+
+    // Open the room: the chat stream's attach is the `chatOpened` the tap drives, and both rules fire on it.
+    await openChatByTitle(page, room);
+    await expect.poll(async () => await firedCount(seeded.id), { timeout: WAIT_LIVE_TURN_MS, intervals: slowPoll() }).toBeGreaterThan(0);
+    await expect.poll(async () => await firedCount(authored.id), { timeout: WAIT_LIVE_TURN_MS, intervals: slowPoll() }).toBeGreaterThan(0);
+
+    // The chips are the rule's OWN choices, rendered as the band names them: the mode word, then the label.
+    const quickReply = authored.actions.find((action) => action.type === "surface_quick_reply");
+    const chips = quickReply?.type === "surface_quick_reply" ? quickReply.choices : [];
+    const first = chips[0];
+    if (first === undefined) {
+      throw new Error("e2e: the applied rule carries no quick-reply choices");
+    }
+    const chipName = (choice: typeof first): string => `${CONTROL_MODE_WORD[choice.mode]} ${choice.label}`;
+    const chip = page.getByRole("button", { name: chipName(first), exact: true });
+    const chipsShown = async (): Promise<boolean> =>
+      await expect(chip)
+        .toBeVisible({ timeout: WAIT_UI_MS })
+        .then(
+          () => true,
+          () => false,
+        );
+    // The automation room is live-only and attaches a beat after the chat stream's own attach can fire the rule, so a
+    // first open is allowed to land before the band is subscribed; each re-open is another real attach and another fire.
+    let shown = await chipsShown();
+    for (let attempt = 0; attempt < 2 && !shown; attempt += 1) {
+      await openChatByTitle(page, room);
+      shown = await chipsShown();
+    }
+    expect(shown, "the rule's own chips surfaced in the room").toBe(true);
+    for (const choice of chips.slice(1)) {
+      await expect(page.getByRole("button", { name: chipName(choice), exact: true })).toBeVisible({ timeout: WAIT_UI_MS });
+    }
+
+    // The kill switch turns off exactly the familiar's rules: the room's own rule stays on.
+    const buddyFiresBefore = await firedCount(authored.id);
+    expect((await trpc.automation.disableBuddyRules.mutate()).disabled).toBeGreaterThan(0);
+    const afterKill = await trpc.automation.listRules.query({ chatId: chat.id });
+    expect(afterKill.find((rule) => rule.id === authored.id)?.enabled).toBe(false);
+    expect(afterKill.find((rule) => rule.id === seeded.id)?.enabled).toBe(true);
+
+    // Re-open once more. The control rule's fire is the proof this attach reached the engine, so the familiar's
+    // unchanged count is a real silence, not an open that never happened.
+    const controlBefore = await firedCount(seeded.id);
+    await openChatByTitle(page, room);
+    await expect.poll(async () => await firedCount(seeded.id), { timeout: WAIT_LIVE_TURN_MS, intervals: slowPoll() }).toBeGreaterThan(controlBefore);
+    expect(await firedCount(authored.id)).toBe(buddyFiresBefore);
+    stampScorecard(rig, "author-a-rule-that-fires");
+  } finally {
+    if (chatId !== undefined) {
+      await deleteChat(chatId);
+    }
+    await removeCharacter(characterId);
+  }
+});
+
+/** The task 4548 measures: a plugin the familiar builds, installed and enabled from the Den's review, that then
+ *  activates and writes its own activation line into its log ring. */
+test("a plugin the familiar builds installs and enables from its Den review, then activates and logs", { tag: "@live" }, async ({ page }) => {
+  test.skip(test.info().project.name === BUDDY_PHONE_PROJECT, PHONE_SKIP);
+  test.setTimeout(CASE_BUDDY_BUILD_MS);
+  // A plugin's id is its install key, and the manifest check admits `[a-z0-9][a-z0-9-]{1,19}` — twenty characters at
+  // most. The run token keeps it apart from every earlier run's row; a `runName` would not fit.
+  const slug = `e2e-${E2E_RUN_TOKEN}`;
+  await using rig = await buddyRig({ hatch: true, grants: BUILD_GRANTS, ...scorecardArm() });
+  const session = await startBuddySession(`${BUDDY_SCRATCH_PREFIX}install`);
+  await sendToBuddy(session.id, pluginPrompt(slug));
+
+  await noticeAfterBuild("buddy-proposal-waiting", session.id);
+  const { plugin } = await trpc.buddy.reviewSession.query({ sessionId: session.id });
+  expect(plugin, "the build left a plugin review").not.toBeNull();
+
+  const den = await openDen(page);
+  await page
+    .getByRole("region", { name: SECTION_LABELS.den, exact: true })
+    .getByRole("button", { name: denReviewProposalName(session.name), exact: true })
+    .click();
+  const title = buddyProposalTitle(plugin?.review.manifest.name ?? "", plugin?.review.manifest.version ?? "", plugin?.review.installed?.version ?? null);
+  const review = den.getByRole("group", { name: title, exact: true });
+  await expect(review).toBeVisible({ timeout: WAIT_SURFACE_MS });
+
+  // The review's manifest id is the host's record of what the builder wrote — the id the install mints the row under.
+  // The prompt's id is only a wish: a model may name the plugin its own way, so the row is looked up by the review's.
+  const builtId = plugin?.review.manifest.id ?? "";
+  if (builtId === "") {
+    throw new Error("e2e: the plugin review names no manifest id");
+  }
+
+  const installResponse = page.waitForResponse((answer) => answer.url().includes("/api/trpc/buddy.installSession"));
+  await review.getByRole("button", { name: BUDDY_INSTALL_ENABLE_NAME, exact: true }).click();
+  const response = await installResponse;
+  // A refusal is the install's answer too: a live case that only waits for a row would hide the host's reason.
+  if (!response.ok()) {
+    throw new Error(`e2e: the Den's install was refused: ${String(response.status())} ${(await response.text()).slice(0, 800)}`);
+  }
+
+  const rowOf = async (): Promise<TrpcClientOutput<"plugin.list">[number] | undefined> =>
+    (await trpc.plugin.list.query()).find((candidate) => candidate.slug === builtId);
+  await expect.poll(async () => (await rowOf())?.status ?? null, { timeout: WAIT_SURFACE_MS, intervals: slowPoll() }).toBe("enabled");
+  const row = await rowOf();
+  if (row === undefined) {
+    throw new Error("e2e: the install left no plugin row for the built id");
+  }
+  await expect
+    .poll(async () => (await trpc.plugin.getLog.query({ pluginId: row.id })).some((entry) => entry.message.includes("ready")), {
+      timeout: WAIT_UI_MS,
+      intervals: slowPoll(),
+    })
+    .toBe(true);
+  stampScorecard(rig, "build-a-plugin-that-installs-and-runs");
 });
 
 test("hatching through the Den's hatch popup with the soul switch on gives the buddy a name the Den shows", { tag: "@live" }, async ({ page }) => {

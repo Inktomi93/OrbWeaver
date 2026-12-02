@@ -326,7 +326,25 @@ export async function pinChatToTape(peer: { readonly baseUrl: string; readonly m
  *  endpoint's own `/v1/models` server-side, take the first id it lists, else write the declared fallback with no model
  *  check — the product's typed-id arm, not a fabrication. A fleet that is down must not abort the non-live suite, which
  *  only needs the row and its binding to exist; a `@live` spec against a down fleet fails on its own turn. */
-export async function engineConnectionInput(client: TrpcClient): Promise<NewConnection> {
+export async function engineConnectionInput(client: TrpcClient, pinnedModel?: string): Promise<NewConnection> {
+  // A pin is the scorecard's door (4548): the same cases measured on another lane of the one engine. It is not checked
+  // against the listing, because llama-swap answers `/v1/models` with one lane while accepting other lanes by name. A
+  // lane it does not LIST has no window the engine states, though, and the hatch refuses a guessed one — so pin an id
+  // the listing names, or leave the id out and let the rig resolve that lane.
+  if (pinnedModel !== undefined) {
+    // The catalog call is not discovery here — it is the FACT the hatch reads. A binding write resolves the role with
+    // `cachedFacts` (`bindings.ts::requireStatedWindow`: a write must not dial the model it judges), so a pinned row
+    // that skipped the call was refused as a guessed window even for a model the engine states one for.
+    await client.connection.draftCatalogModels.mutate({ providerId: LOCAL_ENGINE_PROVIDER, baseUrl: LOCAL_ENGINE_BASE_URL });
+    return {
+      label: E2E_LOCAL_ENGINE_LABEL,
+      providerId: LOCAL_ENGINE_PROVIDER,
+      credentialId: null,
+      baseUrl: LOCAL_ENGINE_BASE_URL,
+      model: pinnedModel,
+      allowBackground: true,
+    };
+  }
   const { model, listed } = await resolveLocalEngineModel(client, {
     baseUrl: LOCAL_ENGINE_BASE_URL,
     fallbackModel: E2E_LOCAL_ENGINE_FALLBACK_MODEL,
