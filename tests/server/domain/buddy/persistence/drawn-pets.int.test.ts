@@ -14,6 +14,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, makeAssetBytes, seedAsset } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
+import { insertDrawnSheet } from "#server/domain/buddy/persistence/hatch.ts";
 
 const DRAW_GAP_MS = 1000;
 
@@ -83,6 +84,34 @@ test("deleting an earlier drawing's image leaves every later drawing's number wh
   expect(await caller.buddy.drawnPets()).toStrictEqual([
     { pack: BUDDY_OWN_PET_PACK, sheetAssetId: present(drawn[2]), number: 3 },
     { pack: BUDDY_OWN_PET_PACK, sheetAssetId: present(drawn[1]), number: 2 },
+  ]);
+});
+
+test("a new drawing takes the number after the highest, so a deleted drawing's place stays a gap", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  await using root = await createServerHarness({ startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const account = await root.actor();
+  const caller = await root.internalCallerFor(account.id);
+  const first = await ownedPicture(root, account.id);
+  const second = await ownedPicture(root, account.id);
+  await insertDrawnSheet(root.db, account.id, first, root.clock.now());
+  root.clock.advance(DRAW_GAP_MS);
+  await insertDrawnSheet(root.db, account.id, second, root.clock.now());
+  expect((await caller.buddy.drawnPets()).map(({ number }) => number)).toStrictEqual([2, 1]);
+
+  // The user deletes the oldest drawing's image, so its row cascades away and leaves a hole at 1. The next drawing takes
+  // the number after the highest (3), never the hole: a count-based allocator would hand it 2 and collide with the one
+  // already there.
+  await root.db.delete(assets).where(eq(assets.id, first));
+  root.clock.advance(DRAW_GAP_MS);
+  const third = await ownedPicture(root, account.id);
+  await insertDrawnSheet(root.db, account.id, third, root.clock.now());
+  expect(await caller.buddy.drawnPets()).toStrictEqual([
+    { pack: BUDDY_OWN_PET_PACK, sheetAssetId: third, number: 3 },
+    { pack: BUDDY_OWN_PET_PACK, sheetAssetId: second, number: 2 },
   ]);
 });
 
