@@ -13,7 +13,7 @@ refuseDirectInvocation(import.meta.url, "pnpm snap <route> --expect-named-wait <
 /** One home each: the skeleton's slot is `@orb/ui/skeleton`'s, the live region's roles are the app's
  *  loading announcements, and a heading is how a settled subject names itself (the familiar's name is a
  *  level-2 heading in its pane). */
-export const NAMED_WAIT_SELECTORS = {
+const NAMED_WAIT_SELECTORS = {
   skeleton: '[data-slot="skeleton"]',
   live: '[role="status"], [role="alert"], [aria-live]',
   heading: "h1, h2, h3, h4, h5, h6",

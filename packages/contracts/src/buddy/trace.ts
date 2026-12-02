@@ -37,13 +37,13 @@ const chars = z.int().nonnegative();
 /** What one step's turn asked the route for, before any backend spells it: `on` when the funnel resolved a level or a
  *  budget, `off` when the preset chose reasoning off, `unset` when nothing was stated and the model states no default.
  *  A zero `reasoningChars` under `on` is the route's answer; under `off` or `unset` nothing was asked. */
-export const BUDDY_REASONING_ASKS = ["on", "off", "unset"] as const;
-export type BuddyReasoningAsk = (typeof BUDDY_REASONING_ASKS)[number];
+const BUDDY_REASONING_ASKS = ["on", "off", "unset"] as const;
+type BuddyReasoningAsk = (typeof BUDDY_REASONING_ASKS)[number];
 const buddyReasoningAskSchema = z.enum(BUDDY_REASONING_ASKS) satisfies z.ZodType<BuddyReasoningAsk>;
 
 /** Why the loop compacted a session: the fill passed the compaction point before a step, or a provider refused the
  *  prompt as past the model's window. A manual compaction names no build, so it records no trace row. */
-export const BUDDY_COMPACTION_TRIGGERS = ["pre-turn", "overflow-recovery"] as const;
+const BUDDY_COMPACTION_TRIGGERS = ["pre-turn", "overflow-recovery"] as const;
 export type BuddyCompactionTrigger = (typeof BUDDY_COMPACTION_TRIGGERS)[number];
 const buddyCompactionTriggerSchema = z.enum(BUDDY_COMPACTION_TRIGGERS) satisfies z.ZodType<BuddyCompactionTrigger>;
 

@@ -36,7 +36,7 @@ type Entry<K extends BuddyLoopEntry["kind"]> = Extract<BuddyLoopEntry, { readonl
 /** The reply room this turn's request asks for: the intent's output cap materialized to the shared default, held
  *  under the model's stated ceiling because the wire clamps `max_tokens` there. The prompt room below is derived
  *  from this ONE number, so what the fit holds back and what the request sends cannot be two different caps. */
-export function outputReserveOf(generation: GenerationCapability, maxOutputTokens: number | undefined): number {
+function outputReserveOf(generation: GenerationCapability, maxOutputTokens: number | undefined): number {
   const reserve = maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
   const ceiling = outputCeilingOf(generation);
   return ceiling === undefined ? reserve : Math.min(reserve, ceiling);

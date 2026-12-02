@@ -96,7 +96,7 @@ function askOf(entry: ToolEntry): ReturnType<typeof buddyAskArgumentsSchema.pars
 export const askedQuestion = (entry: ToolEntry): string | undefined => askOf(entry)?.question;
 
 /** One answer the buddy offered with its question. */
-export interface DenChoice {
+interface DenChoice {
   readonly label: string;
   readonly recommended: boolean;
 }
