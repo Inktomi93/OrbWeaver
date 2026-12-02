@@ -495,6 +495,10 @@ const TEST_CONSTANT_HOMES = {
     "HATCH_LOCK_FORMAT_NAME: the response format the lock draft names, which the run suite's model edge answers",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
   "packages/inference/src/catalog/keys.ts": "endpointDetectKey: the store key a detecting row's server answer sits under, which detect suites read back",
+  "packages/inference/src/catalog/detect.ts":
+    "detectServer and proxyModelReady: the detection probes and the proxy readiness a suite drives through a scripted fetch, which no inference door forwards",
+  "packages/inference/src/contract/runtime.ts":
+    "DetectedServer: the answer shape a detection suite's fixtures and assertions name, which the inference door does not re-export",
   "packages/inference/src/backends/http/abort-wait.ts":
     "RESOLUTION_ABORTED_MESSAGE: the refusal a cancelled connection resolve throws, which tells it from a later call's abort",
   "packages/inference/src/backends/http/sanitize.ts":
