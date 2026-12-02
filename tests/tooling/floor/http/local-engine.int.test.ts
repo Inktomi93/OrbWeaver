@@ -13,6 +13,8 @@ import { connectOrb, stageRefusalReason } from "../../../../tooling/src/floor/ht
 const ENGINE_MODEL = "local-engine-listed-model";
 const FALLBACK_MODEL = "local-engine-fallback-model";
 const LOOPBACK = "127.0.0.1";
+/** The window a vLLM engine states on its model card. */
+const ENGINE_WINDOW = 32_768;
 
 test("the shared endpoint is the box's generation engine under the vllm provider", () => {
   expect([LOCAL_ENGINE_PROVIDER, LOCAL_ENGINE_BASE_URL]).toEqual(["vllm", `http://${LOOPBACK}:${String(ENGINE_PORTS.generate)}/v1`]);
@@ -42,7 +44,7 @@ test("a listed model is taken, and admission adds the engine's own host and port
 
   const resolved = await resolveLocalEngineModel(api, { baseUrl, fallbackModel: FALLBACK_MODEL, admit: true });
 
-  expect(resolved).toEqual({ model: ENGINE_MODEL, listed: true });
+  expect(resolved).toEqual({ model: ENGINE_MODEL, listed: true, contextLength: null });
   const after = (await api.settings.getAppSettingsWithOverrides.query()).resolved.privateEndpointAllowlist;
   expect(after).toEqual([...before, new URL(engine.origin).host]);
 });
@@ -72,9 +74,26 @@ test("an engine that is down yields the declared fallback unchecked, or an error
   const api = connectOrb(`http://${LOOPBACK}:${String((await root.listen()).port)}`);
 
   const fallback = await resolveLocalEngineModel(api, { baseUrl: downBaseUrl, fallbackModel: FALLBACK_MODEL, admit: true });
-  expect(fallback).toEqual({ model: FALLBACK_MODEL, listed: false });
+  expect(fallback).toEqual({ model: FALLBACK_MODEL, listed: false, contextLength: null });
 
   await expect(resolveLocalEngineModel(api, { baseUrl: downBaseUrl, fallbackModel: null, admit: true })).rejects.toThrow(
     `the local engine at ${downBaseUrl} lists no model: `,
   );
+});
+
+test("a listed model carries the context window the engine's own card states", async () => {
+  await using engine = await servePhysicalPeer((request) =>
+    Promise.resolve(
+      new URL(request.url).pathname.endsWith("/models")
+        ? Response.json({ object: "list", data: [{ id: ENGINE_MODEL, object: "model", ["owned_by"]: "vllm", ["max_model_len"]: ENGINE_WINDOW }] })
+        : new Response(null, { status: 404 }),
+    ),
+  );
+  await using root = await refusingStage();
+  const api = connectOrb(`http://${LOOPBACK}:${String((await root.listen()).port)}`);
+
+  const resolved = await resolveLocalEngineModel(api, { baseUrl: `${engine.origin}/v1`, fallbackModel: FALLBACK_MODEL, admit: true });
+
+  // The window the row will declare is the engine's, never a value the caller made up.
+  expect(resolved).toEqual({ model: ENGINE_MODEL, listed: true, contextLength: ENGINE_WINDOW });
 });

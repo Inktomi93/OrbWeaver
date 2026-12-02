@@ -1,13 +1,20 @@
 // `--stage-connection`: bind the stage owner's working roles to a connection through the product's own verbs, as the
 // owner fallback of a loopback call. A key is read by name and held private; it reaches the stage only as the body of
 // `credentials.add` or `credentials.replace` and is never printed or returned. Every seeded row declares tool calls and
-// allows background work, so the familiar's build loop can run on it; the buddy role is pointed at the row too when its
-// owner has hatched a familiar, because before that the hatch itself binds the model. The local engine is admitted the
+// allows background work, so the familiar's build loop can run on it, and the local engine's row also declares the
+// context window its own model list stated; the buddy role is pointed at the row too when its owner has hatched a
+// familiar, because before that the hatch itself binds the model. The local engine is admitted the
 // way the owner's Admit admits it: on the refusal, its exact host and port join the stage copy's private-endpoint
 // allowlist, because a cloned allowlist names the source box's hosts and a multi-user stage starts with none.
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
-import { LOCAL_ENGINE_BASE_URL, LOCAL_ENGINE_PROVIDER, resolveLocalEngineModel, TOOLS_DECLARED_CAPABILITY } from "../../floor/http/local-engine.ts";
+import {
+  LOCAL_ENGINE_BASE_URL,
+  LOCAL_ENGINE_PROVIDER,
+  localEngineDeclaration,
+  resolveLocalEngineModel,
+  TOOLS_DECLARED_CAPABILITY,
+} from "../../floor/http/local-engine.ts";
 import type { OrbApi } from "../../floor/http/stage-trpc.ts";
 import type { ProviderKeyName } from "../../floor/process/operator-keys.ts";
 import { MAIN_ENV_FILE, operatorKey, operatorKeyNamesForProvider, readMainEnv } from "../../floor/process/operator-keys.ts";
@@ -127,6 +134,16 @@ async function hostedDraft(api: OrbApi, request: HostedDraftRequest): Promise<Co
 
 // A refusal other than the private-address one is rethrown to configureStage, which prints it as a STAGE ERROR.
 async function localEngineDraft(api: OrbApi, baseUrl: string): Promise<ConnectionDraft> {
-  const { model } = await resolveLocalEngineModel(api, { baseUrl, fallbackModel: null, admit: true });
-  return { label: LOCAL_ENGINE_LABEL, providerId: LOCAL_ENGINE_PROVIDER, credentialId: null, baseUrl, model, modelCheck: "listed", ...SEEDED_DECLARATION };
+  const { model, contextLength } = await resolveLocalEngineModel(api, { baseUrl, fallbackModel: null, admit: true });
+  return {
+    label: LOCAL_ENGINE_LABEL,
+    providerId: LOCAL_ENGINE_PROVIDER,
+    credentialId: null,
+    baseUrl,
+    model,
+    modelCheck: "listed",
+    ...SEEDED_DECLARATION,
+    // The window the row states is the one the engine's own list just answered with, never a fabricated size.
+    declared: localEngineDeclaration(contextLength),
+  };
 }

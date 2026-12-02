@@ -9,6 +9,7 @@ import { brandedId, createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { cardTokenSize } from "@orb/server/domain/character";
 import { cardContentHash } from "@orb/server/primitives/serde/card";
 import { and, eq, getTableColumns, getTableName, sql } from "drizzle-orm";
+import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { FROZEN_AT_MS } from "../../iso/clock.ts";
 import { createSeededIds } from "../../iso/ids.ts";
 
@@ -56,13 +57,50 @@ export async function seedUser(db: Db, overrides: Partial<UserRow> = {}, source?
   return row;
 }
 
-/** A human user inserted in the `users` columns every shipped migration holds, for a database a suite cut before a later
- *  migration. {@link seedUser} inserts every live column, and a cut chain lacks the newer ones; the rest take their
- *  column defaults. */
-export async function seedPriorUser(db: Db, source: IdSource = ids): Promise<Pick<UserRow, "id" | "handle">> {
-  const { id, handle, handleKey: key, createdAt } = makeUser({}, source);
-  await db.run(sql`insert into users (id, handle, handle_key, created_at) values (${id}, ${handle}, ${key}, ${createdAt})`);
-  return { id, handle };
+/** A human user inserted in the `users` columns the DATABASE holds, for a database a suite cut before a later migration:
+ *  {@link seedUser} inserts every live column, and a cut chain lacks the newer ones. An override naming a column that
+ *  cut lacks is refused, never written as a row without it. */
+export async function seedPriorUser(db: Db, source: IdSource = ids, overrides: Partial<UserRow> = {}): Promise<UserRow> {
+  const row = makeUser(overrides, source);
+  await insertPresentColumns({ db, table: users, columns: getTableColumns(users), row, overrides: Object.keys(overrides) });
+  return row;
+}
+
+/** Insert `row` into `table` writing only the columns this database holds, so a migration case can seed a row into a
+ *  chain cut before a later column. An override naming a column the cut lacks is refused rather than silently seeded
+ *  without it. */
+async function insertPresentColumns(seed: PresentColumnsSeed): Promise<void> {
+  const { db, table, columns, row, overrides } = seed;
+  const present = new Set((await db.all<{ name: string }>(sql`SELECT name FROM pragma_table_info(${getTableName(table)})`)).map((column) => column.name));
+  const dropped = overrides.filter((key) => {
+    const column = columns[key];
+    return column !== undefined && !present.has(column.name);
+  });
+  if (dropped.length > 0) {
+    throw new Error(`this database's ${getTableName(table)} table has no column for the override ${dropped.join(", ")}`);
+  }
+  const written = Object.entries(row).flatMap(([key, value]) => {
+    const column = columns[key];
+    return column !== undefined && present.has(column.name) ? [{ name: column.name, value: value === null ? null : column.mapToDriverValue(value) }] : [];
+  });
+  await db.run(
+    sql`INSERT INTO ${table} (${sql.join(
+      written.map(({ name }) => sql.identifier(name)),
+      sql`, `,
+    )}) VALUES (${sql.join(
+      written.map(({ value }) => sql`${value}`),
+      sql`, `,
+    )})`,
+  );
+}
+
+interface PresentColumnsSeed {
+  readonly db: Db;
+  readonly table: SQLiteTable;
+  readonly columns: Readonly<Record<string, SQLiteColumn>>;
+  readonly row: object;
+  /** The keys the caller overrode: one the cut lacks is a fixture bug, not a column to skip. */
+  readonly overrides: readonly string[];
 }
 
 /** A card row stamped the way the create verb stamps it: `contentHash` and `tokenSize` derive from the
@@ -153,28 +191,7 @@ function makeChat(overrides: Partial<ChatRow>, source: IdSource): ChatRow {
  *  refuses an override for a column that chain lacks rather than seed a room without it. */
 export async function seedChatRow(db: Db, overrides: Partial<ChatRow> = {}, source: IdSource = ids): Promise<ChatRow> {
   const row = makeChat(overrides, source);
-  const present = new Set((await db.all<{ name: string }>(sql`SELECT name FROM pragma_table_info(${getTableName(chats)})`)).map((column) => column.name));
-  const columns = new Map(Object.entries(getTableColumns(chats)));
-  const dropped = Object.keys(overrides).filter((key) => {
-    const column = columns.get(key);
-    return column !== undefined && !present.has(column.name);
-  });
-  if (dropped.length > 0) {
-    throw new Error(`this database's chats table has no column for the override ${dropped.join(", ")}`);
-  }
-  const written = Object.entries(row).flatMap(([key, value]) => {
-    const column = columns.get(key);
-    return column !== undefined && present.has(column.name) ? [{ name: column.name, value: value === null ? null : column.mapToDriverValue(value) }] : [];
-  });
-  await db.run(
-    sql`INSERT INTO ${chats} (${sql.join(
-      written.map(({ name }) => sql.identifier(name)),
-      sql`, `,
-    )}) VALUES (${sql.join(
-      written.map(({ value }) => sql`${value}`),
-      sql`, `,
-    )})`,
-  );
+  await insertPresentColumns({ db, table: chats, columns: getTableColumns(chats), row, overrides: Object.keys(overrides) });
   return row;
 }
 
