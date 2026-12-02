@@ -1,6 +1,6 @@
 // The words a rule is named in: its trigger as a phrase, each action arm as the thing it does, where it watches, and the
-// one-line gloss. The rules surface and the buddy's approval cards read the same vocabulary, so it lives here and not in
-// a feature (`client-features-no-cross`).
+// one-line gloss. The rules surface, the buddy's approval cards and the buddy's chat tools read the same vocabulary, so
+// it lives beside the vocabulary it names rather than in a client feature.
 //
 // THE DISPATCHES ARE SWITCHES, NOT OBJECT LITERALS: the wire vocabularies are snake_case (`set_variable`) and dotted
 // (`character.updated`), and an object literal keyed by them fights `useNamingConvention`. Each switch is exhaustive over
@@ -9,9 +9,9 @@
 // `triggerLabel` takes a plain `string` on purpose: `FireView.triggerType` is a stored column typed `string`, not the
 // union, so a fire written before a vocabulary change must still render. An unknown value falls back to itself.
 
-import type { AutomationActionType, ChatTriggerType, DomainTriggerType } from "@orb/contracts/automation";
-import { CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES } from "@orb/contracts/automation";
 import type { ChatId } from "@orb/kit/ids";
+import type { AutomationActionType, ChatTriggerType, DomainTriggerType } from "./vocabulary.ts";
+import { CHAT_TRIGGER_TYPES, DOMAIN_TRIGGER_TYPES } from "./vocabulary.ts";
 
 /** The plain-English phrase for a CHAT-bus trigger — "when this rule looks", in the room's own terms. */
 function chatTriggerLabel(type: ChatTriggerType): string {

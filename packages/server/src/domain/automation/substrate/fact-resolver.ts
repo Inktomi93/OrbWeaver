@@ -19,51 +19,18 @@
 // plugin fan-out's opt-in gate — would then hand an automation-authored event to subscribers that opted OUT.
 // `resolveMessage` carries the full argument.
 //
-// `FACT_SHAPE` is the taxonomy filter: a mapped-type `Record` over BOTH trigger tuples (exhaustive-dispatch —
-// a new tuple member without a shape entry fails tsc). A non-taxonomy event (delta/warning/…) is not a key ⇒
-// `resolveTrigger` returns null (skip).
+// `AUTOMATION_TRIGGER_FACT_SHAPE` (in `@orb/contracts/automation`, beside its teaching) is the taxonomy filter: a mapped-type
+// `Record` over BOTH trigger tuples (exhaustive-dispatch — a new tuple member without a shape entry fails tsc). A
+// non-taxonomy event (delta/warning/…) is not a key ⇒ `resolveTrigger` returns null (skip).
 
-import type { AutomationTrigger, ChatTriggerType, DomainTriggerType, TriggerFact } from "@orb/contracts/automation";
-import { automationTriggerFor } from "@orb/contracts/automation";
+import type { AutomationTrigger, AutomationTriggerFactShape, TriggerFact } from "@orb/contracts/automation";
+import { AUTOMATION_TRIGGER_FACT_SHAPE, automationTriggerFor } from "@orb/contracts/automation";
 import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { DomainEvent } from "@orb/contracts/events";
 import type { ChatId, MessageId } from "@orb/kit/ids";
 import type { AutomationOps, ResolvedTrigger } from "../contract/ops.ts";
 
-/** How each trigger's fact is shaped (the table below). A homed tuple → derived union (no re-spelled literals). */
-const FACT_SHAPES = ["chatScope", "message", "turn", "worldInfo", "persona", "reaction", "character", "assetId", "personaId", "worldBookId"] as const;
-type FactShape = (typeof FACT_SHAPES)[number];
-
-const FACT_SHAPE = {
-  // chat bus
-  chatOpened: "chatScope",
-  chatCreated: "chatScope",
-  messageCommitted: "message",
-  messageEdited: "message",
-  variantSelected: "message",
-  messageHidden: "message",
-  messagesDeleted: "chatScope",
-  turnStarted: "turn",
-  turnCompleted: "turn",
-  turnAborted: "turn",
-  worldInfoActivated: "worldInfo",
-  personaSwitched: "persona",
-  // B6/MR0. NOT the `message` shape, deliberately: that shape re-reads canon for the reacted-to slot, and the
-  // reaction's own facts (which emoji, added or removed) live on the event and are the only things a
-  // reaction rule can actually select on. A rule that also wants the reacted-to PROSE has `message.id` here
-  // to reach it with — a widening, not a today-cost on every toggle.
-  reactionsChanged: "reaction",
-  chatUpdated: "chatScope",
-  wiEntryAttached: "chatScope",
-  wiEntryDetached: "chatScope",
-  // domain bus
-  "character.updated": "character",
-  "asset.created": "assetId",
-  "persona.updated": "personaId",
-  "world-info.updated": "worldBookId",
-} as const satisfies Record<ChatTriggerType | DomainTriggerType, FactShape>;
-
-type TriggerType = keyof typeof FACT_SHAPE;
+type TriggerType = keyof typeof AUTOMATION_TRIGGER_FACT_SHAPE;
 type BusEvent = ChatBusEvent | DomainEvent;
 
 /** The event's `chatId` when it has one (every ChatBusEvent + the agents/rpg domain mirrors), else null. */
@@ -205,7 +172,7 @@ function resolveScalar(event: BusEvent): ResolvedTrigger {
 
 /** Resolve a bus event into `{ fact, automationDepth }`, or `null` for a non-taxonomy event (skip). */
 export function resolveTrigger(ops: AutomationOps, event: BusEvent): Promise<ResolvedTrigger | null> {
-  const shape = FACT_SHAPE[event.type as TriggerType] as FactShape | undefined;
+  const shape = AUTOMATION_TRIGGER_FACT_SHAPE[event.type as TriggerType] as AutomationTriggerFactShape | undefined;
   if (shape === undefined) {
     return Promise.resolve(null);
   }

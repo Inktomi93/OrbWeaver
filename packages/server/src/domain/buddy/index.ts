@@ -2,6 +2,7 @@
 // user owns; its sessions live in the buddy database (D363, D365).
 
 export { BUDDY_SNAPSHOT_AUTHORS } from "#primitives/serde/buddy";
+export { BUDDY_OP_CODES } from "./contract/errors.ts";
 export type {
   BuddyApplied,
   BuddyApproval,
@@ -17,7 +18,7 @@ export type { BuddyContextView, BuddyTranscriptEntry } from "./contract/loop.ts"
 export { BUDDY_HOST_COMMANDS } from "./contract/loop.ts";
 export type { BuddyBudgetView, BuddySessionFile } from "./contract/pane.ts";
 export type { BuddyPortabilityService } from "./contract/portability.ts";
-export type { BuddyExpertOps, BuddyProposalOps, BuddyService } from "./contract/service.ts";
+export type { BuddyExpertOps, BuddyHostedRule, BuddyProposalOps, BuddyService } from "./contract/service.ts";
 export { BUDDY_ACTIVITIES } from "./contract/service.ts";
 export type { BuddySession } from "./contract/workspace.ts";
 export { createBuddyService } from "./service.ts";

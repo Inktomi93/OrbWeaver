@@ -10,6 +10,7 @@
 // lookup at the resolver. Reds: a chat tool, or a kind's card view or apply, reaching a credential verb, a connection's
 // probe or model list, or the network.
 
+import type { AutomationRuleCreateInput } from "@orb/contracts/automation";
 import { automationTriggerFor } from "@orb/contracts/automation";
 import type { BuddyProposalKind } from "@orb/contracts/buddy";
 import { BUDDY_INSTANCE_SETTINGS_TOOL, BUDDY_LINK_SETTING_TOOL, BUDDY_PROPOSAL_KINDS } from "@orb/contracts/buddy";
@@ -17,7 +18,7 @@ import type { AgentAction } from "@orb/contracts/identity";
 import type { ToolHandlerResult } from "@orb/contracts/tool-use";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
-import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { createSeededIds, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
 import { vi } from "vitest";
@@ -25,6 +26,8 @@ import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 const GRANTS = [RUN_CHANGES.action, HOST_COMMAND_ACTION.check, "propose", "settings"] as const satisfies readonly AgentAction[];
+// The rule this test creates carries a real creation id; seeded, so the run is the same every time.
+const ids = createSeededIds();
 // A drafted server whose name spells data: a lookup of it would hand that data to the name's nameserver.
 const DRAFTED_HOST = "notes-7c2e.drafted.example";
 const SECRETS = { key: "sk-reach-canary-41d7", header: "hdr-reach-canary-0f3a", extra: "extra-reach-canary-9b62" } as const;
@@ -36,14 +39,18 @@ const RULE = {
   trigger: automationTriggerFor("character.updated"),
   predicateCel: 'global.edits != "3"',
   actions: [{ type: "set_variable", scope: "global", key: "edits", op: "inc" }],
-};
+} satisfies Omit<AutomationRuleCreateInput, "creationRequestId" | "timeZone">;
 
-// Each chat-area tool with arguments its real path admits. The first case asserts this table names every tool the
-// production registrar registers, so a new tool fails here until its reach is traced.
-const TOOL_ARGS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+// Each chat-area tool with arguments its real path admits; the rule reads take the row this test creates. The first
+// case asserts this table names every tool the production registrar registers, so a new tool fails here until its reach
+// is traced.
+const toolArgs = (ruleId: string): Readonly<Record<string, Readonly<Record<string, unknown>>>> => ({
   ["find_settings"]: {},
   ["explain_setting"]: { section: "chat", key: "enterSends" },
   ["describe_rule"]: {},
+  ["find_rules"]: {},
+  ["explain_rule"]: { ruleRef: ruleId },
+  ["list_rule_presets"]: {},
   ["check_condition"]: { condition: RULE.predicateCel, global: true },
   ["draft_proposal"]: { kind: "rule", json: JSON.stringify(RULE) },
   [BUDDY_INSTANCE_SETTINGS_TOOL]: { json: JSON.stringify({ changes: [{ key: "promptCacheMinDepth", value: 4 }] }) },
@@ -51,7 +58,7 @@ const TOOL_ARGS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   [BUDDY_LINK_SETTING_TOOL]: { group: "chat-behavior", sub: "message-handling", setting: "enter-sends" },
   ["connections"]: {},
   ["draft_connection"]: { draft: JSON.stringify(CONNECTION) },
-};
+});
 // The one kind the table drafts no value of: a settings change, through the general draft tool.
 const SETTINGS_DRAFT = { kind: "settings", json: JSON.stringify({ changes: [{ section: "chat", key: "enterSends", value: false }] }) };
 
@@ -96,6 +103,15 @@ test("no chat-area tool and no draft kind reaches a credential, a connection's t
   // The control: the human's own read holds the secrets the tools must leave out.
   expect(JSON.stringify(await caller.connection.list())).toContain(SECRETS.header);
 
+  // One rule of the caller's own, so explain_rule and find_rules answer rather than refuse; a tool that refused would
+  // prove nothing about its reach.
+  const created = await caller.automation.createRule({
+    ...RULE,
+    creationRequestId: ids.typeId(ID_PREFIX.automationRuleCreation),
+    timeZone: UTC_TIME_ZONE,
+  });
+  const ToolArgs = toolArgs(created.id);
+
   const tools = new Map<string, (args: unknown) => Promise<ToolHandlerResult>>();
   root.services.buddy.registerChatTools((def) => {
     tools.set(def.name, (args) =>
@@ -110,7 +126,7 @@ test("no chat-area tool and no draft kind reaches a credential, a connection's t
       }),
     );
   });
-  expect([...tools.keys()].toSorted()).toEqual(Object.keys(TOOL_ARGS).toSorted());
+  expect([...tools.keys()].toSorted()).toEqual(Object.keys(ToolArgs).toSorted());
 
   // Every verb of both composed services, spied in place: the buddy's closures call these same objects.
   const credentialsService = root.services.credentials;
@@ -126,7 +142,7 @@ test("no chat-area tool and no draft kind reaches a credential, a connection's t
   const sentBefore = sent.length;
   const lookedBefore = looked.length;
   const answers: string[] = [];
-  for (const [name, args] of Object.entries(TOOL_ARGS)) {
+  for (const [name, args] of Object.entries(ToolArgs)) {
     const run = tools.get(name);
     if (run === undefined) {
       throw new Error(`the registrar registers no ${name}`);

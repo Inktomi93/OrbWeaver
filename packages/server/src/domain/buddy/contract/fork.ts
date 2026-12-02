@@ -6,7 +6,7 @@ import type {
   BuddyInstanceSettingChange,
   BuddyMergeChoice,
   BuddyProposalKind,
-  BuddyRuleProposal,
+  BuddyRuleProposalView,
   BuddySettingsSection,
 } from "@orb/contracts/buddy";
 import type { ConnectionDraftCheck } from "@orb/contracts/inference";
@@ -159,7 +159,7 @@ export interface BuddyInstanceSettingChangeView {
 
 /** What a card shows for each proposal kind, built by the host from the parsed file, never from the buddy's words. */
 export interface BuddyProposalViews {
-  readonly rule: BuddyRuleProposal;
+  readonly rule: BuddyRuleProposalView;
   readonly settings: readonly BuddySettingChangeView[];
   readonly instanceSettings: readonly BuddyInstanceSettingChangeView[];
   /** The connection door's admitting judgement for the approving user, made again at each review: the provider's label,

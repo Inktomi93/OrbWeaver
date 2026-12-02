@@ -1,6 +1,8 @@
 // @subject packages/server/src/domain/buddy/verbs/approval.ts
 // @subject packages/server/src/domain/buddy/verbs/drafts.ts
 // @subject packages/server/src/entry/compose/buddy-proposal-ops.ts
+// @subject packages/server/src/domain/automation/verbs/check-rule-update.ts
+// @subject packages/server/src/domain/automation/verbs/check-rule-from-preset.ts
 // The user's approval of the buddy's rule and settings proposals (D364), through the composed root and the tRPC door.
 // The buddy writes its proposal files with a shell write, as the model does. Approving enables a rule; an approval is
 // pinned per item, so an edit to one file stales that file and no other; the kind's grant is re-read at approval; and
@@ -10,7 +12,7 @@
 // an older snapshot is refused for the plugin and for a file alike.
 
 import { createHash } from "node:crypto";
-import { automationTriggerFor } from "@orb/contracts/automation";
+import { automationRuleEditableOf, automationRuleFingerprint, automationTriggerFor } from "@orb/contracts/automation";
 import { BUDDY_EVENT_DEFS, BUDDY_PLUGIN_ITEM, BUDDY_REFUSAL_SUBJECT, BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
@@ -21,6 +23,7 @@ import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
+import { STALE_RULE_FINGERPRINT } from "#server/domain/automation/verbs/check-rule-update.ts";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
@@ -469,4 +472,110 @@ test("the install door refuses a pin whose snapshot is no longer the head, and o
   // The control: a review of the head now installs.
   const { pin: current } = present((await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId })).plugin);
   expect(await install(current)).toMatchObject({ slug: PLUGIN_MANIFEST.id });
+});
+
+// A tune's file: the row's editable fields with one budget changed, naming the row and the fingerprint it was read at.
+type OwnerRule = Awaited<ReturnType<Caller["automation"]["listOwnerRules"]>>[number];
+const tune = (row: OwnerRule, cooldownSeconds: number, fingerprint: string): object => ({
+  mode: "edit",
+  ruleId: row.id,
+  fingerprint,
+  chatId: row.chatId,
+  ...automationRuleEditableOf(row),
+  cooldownSeconds,
+});
+
+test("a tune names the row and the fingerprint it read: the card shows the new cooldown, the approval writes it, and a row that moved after the card is refused", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await buddy.run(writeFile(rulePath("count"), rule("Count edits")));
+  await apply(buddy, await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId }), [rulePath("count")]);
+  const [created] = await buddy.caller.automation.listOwnerRules();
+  const row = present(created);
+
+  await buddy.run(writeFile(rulePath("tune"), tune(row, 600, automationRuleFingerprint(row))));
+  const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+  expect(screen).toMatchObject({
+    issues: [],
+    proposals: [{ kind: "rule", path: rulePath("tune"), view: { mode: "edit", ruleId: row.id, name: "Count edits", cooldownSeconds: 600 } }],
+  });
+  expect((await apply(buddy, screen, [rulePath("tune")])).applied).toEqual([rulePath("tune")]);
+  expect((await buddy.caller.automation.listOwnerRules())[0]).toMatchObject({ name: "Count edits", cooldownSeconds: 600 });
+
+  // The row moves the way the user's own editor moves it after the card was built. The approval re-reads the row and
+  // refuses the tune it did not see, rather than writing over the user's edit.
+  const [tuned] = await buddy.caller.automation.listOwnerRules();
+  const moved = present(tuned);
+  await buddy.run(writeFile(rulePath("less"), tune(moved, 120, automationRuleFingerprint(moved))));
+  const fresh = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+  expect(fresh.proposals).toMatchObject([{ path: rulePath("less"), view: { cooldownSeconds: 120 } }]);
+  await buddy.caller.automation.updateRule({ ...automationRuleEditableOf(moved), cooldownSeconds: 30, ruleId: moved.id, timeZone: UTC_TIME_ZONE });
+  await expect(apply(buddy, fresh, [rulePath("less")])).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.approvalRefused, message: STALE_RULE_FINGERPRINT },
+  });
+  expect((await buddy.caller.automation.listOwnerRules())[0]).toMatchObject({ cooldownSeconds: 30 });
+});
+
+test("a tune written against a row that already moved never reaches a card, and deleting a rule is refused by name while the rule stands", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await buddy.run(writeFile(rulePath("count"), rule("Count edits")));
+  await apply(buddy, await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId }), [rulePath("count")]);
+  const [created] = await buddy.caller.automation.listOwnerRules();
+  const row = present(created);
+
+  await buddy.run(writeFile(rulePath("tune"), tune(row, 600, "a fingerprint from a row that does not read this way")));
+  const refused = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+  expect(refused.proposals).toEqual([]);
+  expect(refused.issues).toEqual([`${rulePath("tune")}: ${STALE_RULE_FINGERPRINT}`]);
+
+  await buddy.run(writeFile(rulePath("delete"), { mode: "delete", ruleId: row.id }));
+  const deleting = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+  expect(deleting.proposals).toEqual([]);
+  expect(deleting.issues).toContain(
+    `${rulePath("delete")}: a rule proposal can create, tune or mint one rule preset — mode "delete" is none of them; deleting a rule is your own act in the editor`,
+  );
+  expect((await buddy.caller.automation.listOwnerRules()).map((view) => view.id)).toEqual([row.id]);
+});
+
+test("a proposed rule preset mints exactly what the library's own mint writes, and its card shows the whole set", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await buddy.run(writeFile(rulePath("preset"), { mode: "preset", presetId: "livingLibrary", chatId: null }));
+
+  const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+  expect(screen.issues).toEqual([]);
+  expect(screen.proposals).toMatchObject([
+    {
+      kind: "rule",
+      path: rulePath("preset"),
+      view: {
+        mode: "preset",
+        presetId: "livingLibrary",
+        chatId: null,
+        name: "Living library",
+        rules: [{ name: "Living library", description: expect.any(String) }],
+      },
+    },
+  ]);
+  // The card's own words follow the first planned rule, and its arms are the WHOLE set's, so a spend on a later rule
+  // is never hidden by a free first one.
+  const card = present(screen.proposals[0]);
+  if (card.kind !== "rule" || card.view.mode !== "preset") {
+    throw new Error("the rule preset proposal is not a preset card");
+  }
+  expect(card.view.actions).toEqual(card.view.rules.flatMap((member) => member.actions));
+
+  expect((await apply(buddy, screen, [rulePath("preset")])).applied).toEqual([rulePath("preset")]);
+  const proposed = await buddy.caller.automation.listOwnerRules();
+  const direct = await buddy.caller.automation.createRuleFromPreset({ chatId: null, presetId: "livingLibrary", timeZone: UTC_TIME_ZONE });
+  const shapeOf = (row: (typeof proposed)[number]): object => ({
+    editable: automationRuleEditableOf(row),
+    rulePresetId: row.rulePresetId,
+    rulePresetKnobs: row.rulePresetKnobs,
+  });
+  expect(proposed.map(shapeOf)).toEqual(direct.map(shapeOf));
+  // The approval turns the minted rule on, the way the user's own Add does not.
+  expect(proposed.map((row) => row.enabled)).toEqual([true]);
+  expect(direct.map((row) => row.enabled)).toEqual([false]);
 });

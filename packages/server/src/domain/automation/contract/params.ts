@@ -5,9 +5,11 @@
 // shapes.
 
 import type {
+  AutomationAction,
   AutomationActionInput,
   AutomationRuleEditableInput,
   AutomationRuleReorder,
+  AutomationTrigger,
   RuleOrigin,
   RulePresetId,
   RulePresetKnobValues,
@@ -82,6 +84,38 @@ export interface CheckRuleParams extends AutomationActorParams, Omit<RuleEditabl
 export interface UpdateRuleParams extends AutomationActorParams, RuleEditableParams {
   readonly ruleId: AutomationRuleId;
 }
+
+/** A tune of an existing rule, judged without a write: the editable replacement, the row it names, the place the
+ *  proposer says it watches, and the fingerprint the proposer read. A row whose fingerprint no longer matches is
+ *  refused stale; a place that disagrees with the row is refused rather than shown on a card that would lie. */
+export interface CheckRuleUpdateParams extends AutomationActorParams, Omit<RuleEditableParams, "timeZone"> {
+  readonly ruleId: AutomationRuleId;
+  readonly chatId: ChatId | null;
+  readonly fingerprint: string;
+}
+
+/** A rule preset's mint, judged without a write: the preset, the lane and the caller's knob overrides. */
+export interface CheckRuleFromPresetParams extends AutomationActorParams {
+  readonly chatId: ChatId | null;
+  readonly presetId: RulePresetId;
+  readonly knobs?: RulePresetKnobValues;
+}
+
+/** One rule a rule preset would mint, as the mint's own planner and door see it. */
+export interface RulePresetPreviewRule {
+  readonly name: string;
+  readonly description: string;
+  readonly trigger: AutomationTrigger;
+  readonly predicateCel: string | null;
+  readonly actions: readonly AutomationAction[];
+  readonly cooldownSeconds: number;
+  readonly maxFiresPerHour: number;
+}
+
+/** What the preset mint's dry run answers: the planned set, or the door's own refusal message. */
+export type CheckRuleFromPresetResult =
+  | { readonly ok: true; readonly rules: readonly RulePresetPreviewRule[] }
+  | { readonly ok: false; readonly refusal: string };
 
 /** RULED F4's per-rule OPT-OUT: whether a RATE REFUSAL of this rule
  *  still offers the host the "run it now?" invitation. A targeted one-column flip, shaped on

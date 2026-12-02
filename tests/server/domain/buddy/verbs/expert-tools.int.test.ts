@@ -7,12 +7,22 @@
 // What the buddy sees of Settings is what its human's role sees, read again at each call, with no role of its own.
 
 import { spawn } from "node:child_process";
-import { BUDDY_REFUSAL_SUBJECT } from "@orb/contracts/buddy";
-import type { AgentAction, UserRole } from "@orb/contracts/identity";
+import {
+  AUTOMATION_ACTION_TYPES,
+  AUTOMATION_CEL_ROOTS,
+  AUTOMATION_RULE_NAME_MAX_CHARS,
+  automationTriggerFor,
+  CHAT_TRIGGER_TYPES,
+  DOMAIN_TRIGGER_TYPES,
+} from "@orb/contracts/automation";
+import { BUDDY_OFFERED_TRIGGERS, BUDDY_REFUSAL_SUBJECT, buddyRuleProposalFieldSchemas } from "@orb/contracts/buddy";
+import type { AgentAction, Principal, UserRole } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
-import { finiteReplies, present } from "@orb/testkit/iso";
+import { ID_PREFIX } from "@orb/kit/ids";
+import { UTC_TIME_ZONE } from "@orb/kit/time";
+import { createSeededIds, finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -23,7 +33,11 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  seedChatInvite,
+  seedInvitedChatParticipant,
 } from "@orb/testkit/node/composed";
+import { z } from "zod";
+import { TOOL_RESULT_CHARS_MAX } from "#server/domain/buddy/contract/loop.ts";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
 
@@ -35,6 +49,36 @@ interface ToolAnswer {
   readonly isError: boolean;
   readonly answer: unknown;
 }
+
+// A rule's creation request is a real TypeID its own schema admits; seeded, so a rerun is the same run.
+const ids = createSeededIds();
+
+// The rule tools' answers, parsed at the assertion rather than narrowed from `unknown`, so a missing or retyped member
+// fails here by its own name.
+const ruleIndexAnswer = z.object({
+  fields: z.array(z.object({ field: z.string(), meaning: z.string() })),
+  cel: z.object({ roots: z.array(z.object({ root: z.string() })), globalRule: z.string() }),
+  budgets: z.array(z.object({ field: z.string() })),
+});
+const triggerPageAnswer = z.object({
+  field: z.string(),
+  schema: z.unknown(),
+  triggers: z.array(
+    z.object({
+      trigger: z.object({ type: z.string() }),
+      meaning: z.string(),
+      offered: z.boolean(),
+      factShape: z.string(),
+      fields: z.array(z.string()),
+    }),
+  ),
+});
+const actionPageAnswer = z.object({
+  field: z.string(),
+  schema: z.unknown(),
+  actions: z.array(z.object({ type: z.string(), needsChat: z.boolean(), spends: z.boolean() })),
+});
+const rulePresetListAnswer = z.object({ rulePresets: z.array(z.record(z.string(), z.unknown())) });
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 type Replies = ReturnType<typeof finiteReplies<CorpusProviderCompletion>>;
@@ -76,6 +120,7 @@ type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 
 interface Member {
   readonly caller: Caller;
+  readonly principal: Principal;
   /** Sets the member's role through the owner's own admin door. */
   readonly setRole: (role: UserRole) => Promise<void>;
   /** Sends one chat turn; the answer of the turn's tool call, as the record stores it. */
@@ -114,7 +159,7 @@ async function memberOf(root: ServerTestHarness, grants: readonly AgentAction[] 
     const tool = present(record.flatMap((entry) => (entry.kind === "tool" ? [entry] : [])).at(-1));
     return { isError: tool.isError, answer: JSON.parse(tool.result) };
   };
-  return { caller, setRole, turn };
+  return { caller, principal, setRole, turn };
 }
 
 // A member with a hatched buddy holding `grants` sends one chat turn; the tool's answer as the record stores it.
@@ -168,16 +213,299 @@ test("explain_setting shows the value of a setting the buddy may propose and wit
   expect(excluded.answer.answer).not.toHaveProperty("value");
 });
 
-test("describe_rule answers a rule field's schema and refuses a field a rule proposal does not have", SLOW, async () => {
-  using replies3 = finiteReplies("expert-describe_rule", toolPlan("describe_rule", { field: "trigger" }));
-  using replies4 = finiteReplies("expert-describe_rule", toolPlan("describe_rule", { field: "notAField" }));
-  await using root3 = await chatRoot(replies3);
-  const field = await chatTurn(root3);
-  expect(field.answer).toMatchObject({ isError: false, answer: { field: "trigger", schema: expect.any(Object) } });
+// The paged teaching: the field index, then ONE field's schema and vocabulary per call. Every answer is parsed by the
+// turn helper, so a JSON answer the record had to clip (TOOL_RESULT_CHARS_MAX) would throw here — each turn also
+// proves its answer arrived whole, and the length assertions name the cap when one does not.
+test("describe_rule pages its teaching, every answer inside one tool result", SLOW, async () => {
+  using replies = finiteReplies("expert-describe-rule", [
+    ...toolPlan("describe_rule", {}),
+    ...toolPlan("describe_rule", { field: "trigger" }),
+    ...toolPlan("describe_rule", { field: "actions" }),
+    ...toolPlan("describe_rule", { field: "predicateCel" }),
+    ...toolPlan("describe_rule", { field: "notAField" }),
+    ...toolPlan("describe_rule", { field: "constructor" }),
+  ]);
+  await using root = await chatRoot(replies);
+  const member = await memberOf(root);
 
-  await using root4 = await chatRoot(replies4);
-  const missing = await chatTurn(root4);
-  expect(missing.answer).toEqual({ isError: true, answer: { error: "describe_rule: a rule proposal has no field notAField" } });
+  const index = await member.turn();
+  expect(index.isError).toBe(false);
+  const taught = ruleIndexAnswer.parse(index.answer);
+  expect(taught.fields.map((entry) => entry.field).sort()).toEqual(Object.keys(buddyRuleProposalFieldSchemas).sort());
+  for (const entry of taught.fields) {
+    expect(entry.meaning).not.toBe("");
+  }
+  expect(taught.cel.roots.map((entry) => entry.root)).toEqual(AUTOMATION_CEL_ROOTS.map((entry) => entry.root));
+  expect(taught.cel.globalRule).toContain("vars");
+  expect(taught.budgets.map((entry) => entry.field)).toEqual([
+    "cooldownSeconds",
+    "maxFiresPerHour",
+    "matchAutomationEvents",
+    "chatFiresPerHour",
+    "automationDepth",
+  ]);
+  expect(JSON.stringify(index.answer).length).toBeLessThanOrEqual(TOOL_RESULT_CHARS_MAX);
+
+  const triggerPage = await member.turn();
+  expect(triggerPage.isError).toBe(false);
+  const triggers = triggerPageAnswer.parse(triggerPage.answer);
+  expect(triggers).toMatchObject({ field: "trigger", schema: expect.any(Object) });
+  expect(triggers.triggers.map((entry) => entry.trigger.type)).toEqual([...CHAT_TRIGGER_TYPES, ...DOMAIN_TRIGGER_TYPES]);
+  for (const entry of triggers.triggers) {
+    expect(entry.meaning).not.toBe("");
+    expect(entry.factShape).not.toBe("");
+    expect(entry.fields).toContain("chatId");
+    expect(entry.offered).toBe(BUDDY_OFFERED_TRIGGERS.some((offered) => offered === entry.trigger.type));
+  }
+  // The reaction trigger's own facts are what a reaction rule can select on, and they are taught as such.
+  expect(present(triggers.triggers.find((entry) => entry.trigger.type === "reactionsChanged")).fields).toContain("reaction.emoji");
+  expect(JSON.stringify(triggerPage.answer).length).toBeLessThanOrEqual(TOOL_RESULT_CHARS_MAX);
+
+  const actionPage = await member.turn();
+  expect(actionPage.isError).toBe(false);
+  const actions = actionPageAnswer.parse(actionPage.answer);
+  expect(actions).toMatchObject({ field: "actions", schema: expect.any(Object) });
+  expect(actions.actions).toHaveLength(AUTOMATION_ACTION_TYPES.length);
+  expect(actions.actions).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ type: "trigger_turn", needsChat: true, spends: true }),
+      expect.objectContaining({ type: "set_variable", needsChat: false, spends: false }),
+    ]),
+  );
+  // The generated image's two modes are one arm's arguments, not two arms.
+  expect(actions.actions.filter((entry) => entry.type === "generate_image")).toHaveLength(1);
+  // The schema is the arm union itself: every action type's arguments are in it, so the catalogue need not repeat them.
+  const schemaText = JSON.stringify(actions.schema);
+  for (const type of AUTOMATION_ACTION_TYPES) {
+    expect(schemaText).toContain(JSON.stringify(type));
+  }
+  expect(JSON.stringify(actionPage.answer).length).toBeLessThanOrEqual(TOOL_RESULT_CHARS_MAX);
+
+  const celPage = await member.turn();
+  expect(celPage.isError).toBe(false);
+  expect(celPage.answer).toMatchObject({ field: "predicateCel", cel: { roots: AUTOMATION_CEL_ROOTS } });
+
+  expect(await member.turn()).toEqual({ isError: true, answer: { error: "describe_rule: a rule proposal has no field notAField" } });
+  // A field the object inherits from Object.prototype is no field of a rule: the answer never reads a built-in as a schema.
+  expect(await member.turn()).toEqual({ isError: true, answer: { error: "describe_rule: a rule proposal has no field constructor" } });
+});
+
+test(
+  "find_rules lists the user's rule in the host's words, explain_rule reads its exact editable values, and list_rule_presets pages its catalogue",
+  SLOW,
+  async () => {
+    // The scripted explain_rule call must name the row, so the rule is created before the provider edge is attached. A
+    // hatch never dials the provider, so the edge can wait until the turn.
+    let edge: ((input: string | URL | Request, init?: RequestInit) => Promise<Response>) | undefined;
+    await using root = await createServerHarness({
+      pluginSpawn: spawn,
+      providerFetch: async (input, init) => await present(edge)(input, init),
+      startJobs: false,
+    });
+    const member = await memberOf(root);
+    const created = await member.caller.automation.createRule({
+      name: "Count edits",
+      chatId: null,
+      trigger: automationTriggerFor("character.updated"),
+      actions: [{ type: "set_variable", scope: "global", key: "edits", op: "inc" }],
+      creationRequestId: ids.typeId(ID_PREFIX.automationRuleCreation),
+      timeZone: UTC_TIME_ZONE,
+    });
+
+    // eslint-disable-next-line no-restricted-syntax -- the scripted explain_rule call names the row, so the plan cannot precede the root that creates it; a reply plan owns no server resource, and no provider call runs at this root's shutdown, so judging it first changes nothing.
+    using replies = finiteReplies("expert-rule-reads", [
+      ...toolPlan("find_rules", {}),
+      ...toolPlan("list_rule_presets", {}),
+      ...toolPlan("list_rule_presets", { presetRef: "welcomeBackRecap" }),
+      ...toolPlan("explain_rule", { ruleRef: created.id }),
+    ]);
+    const provider = createCorpusProviderExecution({
+      modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+      embedding: CORPUS_EMBEDDING_VECTOR,
+      chatText: "",
+      structuredReplies: CORPUS_STRUCTURED_REPLIES,
+      images: [],
+      completion: () => replies.take(),
+    });
+    edge = async (input, init): Promise<Response> => await provider.execute(new Request(input, init));
+
+    const listed = await member.turn();
+    expect(listed.isError).toBe(false);
+    expect(listed.answer).toEqual([
+      expect.objectContaining({
+        id: created.id,
+        name: "Count edits",
+        chatId: null,
+        scope: "Every chat",
+        trigger: "when a library character is edited",
+        actions: ["set a variable"],
+        enabled: false,
+        fingerprint: expect.any(String),
+      }),
+    ]);
+
+    const presets = await member.turn();
+    expect(presets.isError).toBe(false);
+    expect(presets.answer).toMatchObject({
+      rulePresets: expect.arrayContaining([
+        expect.objectContaining({
+          id: "livingLibrary",
+          scope: "global",
+          title: "Living library",
+          summary: expect.any(String),
+          spends: true,
+          knobKeys: expect.any(Array),
+        }),
+        expect.objectContaining({ id: "welcomeBackRecap", knobKeys: expect.arrayContaining(["idleHours"]) }),
+      ]),
+    });
+    const rows = rulePresetListAnswer.parse(presets.answer).rulePresets;
+    for (const row of rows) {
+      expect(row).not.toHaveProperty("knobs");
+    }
+    expect(JSON.stringify(presets.answer).length).toBeLessThanOrEqual(TOOL_RESULT_CHARS_MAX);
+
+    const one = await member.turn();
+    expect(one.isError).toBe(false);
+    expect(one.answer).toMatchObject({
+      id: "welcomeBackRecap",
+      title: "Welcome-back recap",
+      knobs: expect.arrayContaining([expect.objectContaining({ key: "idleHours", kind: "number", default: 12 })]),
+    });
+
+    const explained = await member.turn();
+    expect(explained.isError).toBe(false);
+    expect(explained.answer).toMatchObject({
+      id: created.id,
+      name: "Count edits",
+      scope: "Every chat",
+      trigger: "when a library character is edited",
+      fingerprint: expect.any(String),
+      tunable: true,
+      // The exact projection an edit proposal replaces: a tune starts from these values, never from a guess.
+      editable: {
+        name: "Count edits",
+        trigger: { bus: "domain", type: "character.updated" },
+        actions: [expect.objectContaining({ type: "set_variable", scope: "global", key: "edits", op: "inc" })],
+        cooldownSeconds: 0,
+        maxFiresPerHour: 30,
+        matchAutomationEvents: false,
+      },
+    });
+    expect(JSON.stringify(explained.answer).length).toBeLessThanOrEqual(TOOL_RESULT_CHARS_MAX);
+  },
+);
+
+test("find_rules refuses a list too long for one tool result, naming the way to narrow it, and a query that fits still lists", SLOW, async () => {
+  using replies = finiteReplies("expert-find-rules-long", [...toolPlan("find_rules", {}), ...toolPlan("find_rules", { query: "first" })]);
+  await using root = await chatRoot(replies);
+  const member = await memberOf(root);
+  // Names at the schema's own limit: the list's longest row, twenty-five times, is past one tool result. One name is
+  // the only one its query matches, so the refusal's way out is exercised on the same door.
+  const name = "First of many ".padEnd(AUTOMATION_RULE_NAME_MAX_CHARS, "x");
+  for (let index = 0; index < 25; index += 1) {
+    await member.caller.automation.createRule({
+      name: index === 0 ? name : `Also of many ${String(index)}`.padEnd(AUTOMATION_RULE_NAME_MAX_CHARS, "y"),
+      chatId: null,
+      trigger: automationTriggerFor("character.updated"),
+      actions: [{ type: "set_variable", scope: "global", key: "edits", op: "inc" }],
+      creationRequestId: ids.typeId(ID_PREFIX.automationRuleCreation),
+      timeZone: UTC_TIME_ZONE,
+    });
+  }
+
+  expect(await member.turn()).toEqual({ isError: true, answer: { error: "find_rules: 25 rules do not fit in one answer; narrow with query" } });
+
+  // The control: the same door with a query that fits lists, so the refusal sends the model somewhere useful.
+  const narrowed = await member.turn();
+  expect(narrowed.isError).toBe(false);
+  expect(narrowed.answer).toMatchObject([{ name }]);
+});
+
+test("find_rules lists a chat the user hosts and never a room they merely belong to", SLOW, async () => {
+  using replies = finiteReplies("expert-find-rules-hosted", toolPlan("find_rules", {}));
+  await using root = await chatRoot(replies);
+  const user = await memberOf(root);
+  const host = await root.principalFor(root.ownerId);
+  const hostCaller = await root.internalCallerFor(root.ownerId);
+  // The server owner opens a room and invites the user in: the room appears in the user's chat list as a MEMBER, and
+  // its rules are the host's, not theirs. The read must skip it without failing.
+  const hostRoom = (await root.services.chat.startChat({ principal: host, characterIds: [], opening: "none" })).chat.id;
+  const invitation = await seedChatInvite(root, { principal: host, chatId: hostRoom, input: { invitedHandle: user.principal.handle } });
+  await seedInvitedChatParticipant(root, { principal: user.principal, inviteId: invitation.inviteId });
+  await hostCaller.automation.createRule({
+    name: "Owner's rule",
+    chatId: hostRoom,
+    trigger: automationTriggerFor("messageCommitted"),
+    actions: [{ type: "set_variable", scope: "chat", key: "owner", op: "inc" }],
+    creationRequestId: ids.typeId(ID_PREFIX.automationRuleCreation),
+    timeZone: UTC_TIME_ZONE,
+  });
+  // The control: a room the user opened themselves, whose rules they do host. Minting an invite claims the room
+  // (the husk→real transition), which is what puts the room in the user's own chat list.
+  const ownRoom = (await root.services.chat.startChat({ principal: user.principal, characterIds: [], opening: "none" })).chat.id;
+  await seedChatInvite(root, { principal: user.principal, chatId: ownRoom, input: { invitedHandle: host.handle } });
+  await user.caller.automation.createRule({
+    name: "Member's rule",
+    chatId: ownRoom,
+    trigger: automationTriggerFor("messageCommitted"),
+    actions: [{ type: "set_variable", scope: "chat", key: "member", op: "inc" }],
+    creationRequestId: ids.typeId(ID_PREFIX.automationRuleCreation),
+    timeZone: UTC_TIME_ZONE,
+  });
+
+  const listed = await user.turn();
+  expect(listed.isError).toBe(false);
+  // The controls: both rooms are in the user's library, and the user's own room really holds a rule the door serves.
+  const rooms = await root.services.chat.listChats({ principal: user.principal });
+  expect(rooms.items.map((room) => room.id)).toContain(ownRoom);
+  expect(await root.services.automation.listRules({ principal: user.principal, chatId: ownRoom })).toHaveLength(1);
+  expect(listed.answer).toEqual([expect.objectContaining({ name: "Member's rule", chatId: ownRoom })]);
+  expect(JSON.stringify(listed.answer)).not.toContain("Owner's rule");
+});
+
+test("explain_rule reads a rule too large to carry in one tool result by its row, and says the user tunes it in the editor", SLOW, async () => {
+  // The scripted call must name the row, so the rule is created before the provider edge is attached.
+  let edge: ((input: string | URL | Request, init?: RequestInit) => Promise<Response>) | undefined;
+  await using root = await createServerHarness({
+    pluginSpawn: spawn,
+    providerFetch: async (input, init) => await present(edge)(input, init),
+    startJobs: false,
+  });
+  const member = await memberOf(root);
+  const created = await member.caller.automation.createRule({
+    name: "Long prose",
+    chatId: null,
+    trigger: automationTriggerFor("character.updated"),
+    // A tune replaces every arm's value, so the projection carries them: eight at the 4,096-character value limit are
+    // past one tool result, and the answer must say so rather than arrive as half a rule.
+    actions: Array.from({ length: 8 }, () => ({ type: "set_variable", scope: "global", key: "edits", op: "set", value: "x".repeat(4096) })),
+    creationRequestId: ids.typeId(ID_PREFIX.automationRuleCreation),
+    timeZone: UTC_TIME_ZONE,
+  });
+  // eslint-disable-next-line no-restricted-syntax -- the scripted explain_rule call names the row, so the plan cannot precede the root that creates it; a reply plan owns no server resource, and no provider call runs at this root's shutdown, so judging it first changes nothing.
+  using replies = finiteReplies("expert-explain-rule-too-large", toolPlan("explain_rule", { ruleRef: created.id }));
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: () => replies.take(),
+  });
+  edge = async (input, init): Promise<Response> => await provider.execute(new Request(input, init));
+
+  const explained = await member.turn();
+  expect(explained.isError).toBe(false);
+  expect(explained.answer).toMatchObject({
+    id: created.id,
+    name: "Long prose",
+    fingerprint: expect.any(String),
+    tunable: false,
+    why: "this rule's editable fields are longer than one tool answer can carry; the user tunes it in the rule editor",
+  });
+  expect(explained.answer).not.toHaveProperty("editable");
+  expect(JSON.stringify(explained.answer).length).toBeLessThanOrEqual(TOOL_RESULT_CHARS_MAX);
 });
 
 test("check_condition refuses what saving the rule refuses, and passes what saving passes", SLOW, async () => {

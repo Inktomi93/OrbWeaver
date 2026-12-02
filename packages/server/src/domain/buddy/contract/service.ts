@@ -3,7 +3,7 @@
 // read arrive as injected ops; the agent gate is admin's `canAgent`, injected like `can`.
 
 import type { ReadOwnedAssetBytes, StoreAsset } from "@orb/contracts/assets";
-import type { CheckRuleCondition } from "@orb/contracts/automation";
+import type { CheckRuleCondition, RulePresetView, RuleView } from "@orb/contracts/automation";
 import type {
   BuddyCompanionView,
   BuddyDrawnPet,
@@ -282,12 +282,24 @@ export interface BuddyProposalOp<K extends BuddyProposalKind> {
   readonly apply: (caller: Principal, value: BuddyProposalValues[K], timeZone: IanaTimeZone) => Promise<void>;
 }
 
+/** One of the caller's rules as the hosted read finds it: the row, and the room it lives in (`null` for the
+ *  owner-global lane). `chatTitle` is the room's own name, so a rule list can say WHERE a rule watches. */
+export interface BuddyHostedRule {
+  readonly rule: RuleView;
+  readonly chatTitle: string | null;
+}
+
 /** What the expert tools read through the owning domains, for the human the buddy acts for. */
 export interface BuddyExpertOps {
   /** The caller's stored value of one setting the buddy may propose. */
   readonly readSetting: (caller: Principal, section: BuddySettingsSection, key: string) => Promise<JsonValue>;
   /** Why the rule mint would refuse this condition in this scope, or `null` when it passes. */
   readonly checkCondition: CheckRuleCondition;
+  /** Every rule the caller HOSTS — every hosted chat's rules and their owner-global lane — newest position last,
+   *  each with the room it watches. Read through the doors the rules surface itself uses, as the caller. */
+  readonly listRules: (caller: Principal) => Promise<readonly BuddyHostedRule[]>;
+  /** The shipped rule preset catalogue, as the automation pane's own picker reads it. */
+  readonly listRulePresets: () => readonly RulePresetView[];
 }
 
 /** One row per proposal kind; a kind added to `BUDDY_PROPOSAL_KINDS` fails `tsc` here until compose gives it ops. */

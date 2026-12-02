@@ -29,33 +29,14 @@
 
 import type { CreateRuleFromPresetParams, RuleView } from "@orb/contracts/automation";
 import { automationTriggerFor } from "@orb/contracts/automation";
-import { RuleValidationError } from "../contract/errors.ts";
 import type { PlannedRuleInsert, PlanRule } from "../contract/ops.ts";
 import type { ErasedRulePresetDef } from "../contract/presets.ts";
 import { RULE_PRESETS } from "../contract/presets.ts";
 import type { AutomationContext, AutomationService } from "../contract/service.ts";
 import { requireChatHost } from "../guard.ts";
 import { insertRules, selectRuleRowsByIds, toRuleView } from "../persistence/rules.ts";
-import { resolveRulePresetKnobs } from "../substrate/presets.ts";
+import { assertRulePresetScope, planRulePresetRules } from "../substrate/presets.ts";
 import { notifyRulesChanged } from "../substrate/rule-feed.ts";
-
-/** Refuse a preset/chat mismatch, in the host's own vocabulary. BOTH directions are refused, not just the
- *  obviously-wrong one: a chat preset with no chat has no room to act in, and a GLOBAL preset handed a chat
- *  is a caller who thinks they are adding a room rule and would get a library-wide one — silently honouring
- *  either would be a surprise about scope, which is the one thing a rule must never be. */
-function assertScopeMatches(preset: ErasedRulePresetDef, chatId: CreateRuleFromPresetParams["chatId"]): void {
-  if (preset.scope === "global" && chatId !== null) {
-    throw new RuleValidationError("preset_scope", `"${preset.title}" is a library-wide rule — it is added from Settings → Automation, not to one chat`);
-  }
-  if (preset.scope === "chat" && chatId === null) {
-    throw new RuleValidationError("preset_scope", `"${preset.title}" watches one chat — open the chat you want it in and add it there`);
-  }
-}
-
-/** The mint's title for rule `i` of `n`. */
-function ruleTitle(preset: ErasedRulePresetDef, index: number, count: number): string {
-  return count > 1 ? `${preset.title} (${index + 1}/${count})` : preset.title;
-}
 
 export function createCreateRuleFromPreset(ctx: AutomationContext, planRule: PlanRule): AutomationService["createRuleFromPreset"] {
   return async (params: CreateRuleFromPresetParams): Promise<RuleView[]> => {
@@ -66,38 +47,39 @@ export function createCreateRuleFromPreset(ctx: AutomationContext, planRule: Pla
     // may not read a room — so pairing it with the wrong chat is an authoring mistake, not a configuration.
     // Refusing it HERE, by name, is what keeps the failure legible: minting anyway would produce a cascade of
     // per-arm refusals from `createRule` that describe the symptom and never the cause.
-    assertScopeMatches(preset, params.chatId);
+    assertRulePresetScope(preset, params.chatId);
     const chatId = preset.scope === "global" ? null : params.chatId;
     // The scope's authority gate is per-SCOPE and the whole set shares one, so it runs ONCE — before any
     // planning, so a non-host is refused without a single validation read.
     if (chatId !== null) {
       await requireChatHost(ctx, params.principal, chatId);
     }
-    const knobs = resolveRulePresetKnobs(preset.knobs, params.knobs ?? {});
-    const rules = preset.rules(knobs);
+    // The set's ONE planner: scope asserted above, knobs resolved here, rules authored and titled. Its resolved
+    // knob bag is the provenance below; the dry run (`checkRuleFromPreset`) plans from the same function.
+    const set = planRulePresetRules(preset, params.knobs ?? {});
 
     // PASS 1 — plan every member, writing nothing. A member's refusal lands here, where there is nothing to
     // roll back.
     const planned: PlannedRuleInsert[] = [];
-    for (const [index, def] of rules.entries()) {
+    for (const rule of set.rules) {
       planned.push(
         await planRule({
           principal: params.principal,
           chatId,
-          name: ruleTitle(preset, index, rules.length),
-          description: preset.summary,
+          name: rule.name,
+          description: rule.description,
           // The BUS is derived from the type against the contracts tuples (`automationTriggerFor`) — a preset
           // def names a trigger type and cannot spell an inconsistent `{bus, type}` pair.
-          trigger: automationTriggerFor(def.triggerType),
-          predicateCel: def.predicate,
-          actions: def.arms,
-          cooldownSeconds: def.cooldownSeconds ?? 0,
-          ...(def.maxFiresPerHour !== undefined ? { maxFiresPerHour: def.maxFiresPerHour } : {}),
+          trigger: automationTriggerFor(rule.triggerType),
+          predicateCel: rule.predicateCel,
+          actions: rule.arms,
+          cooldownSeconds: rule.cooldownSeconds,
+          ...(rule.maxFiresPerHour !== undefined ? { maxFiresPerHour: rule.maxFiresPerHour } : {}),
           timeZone: params.timeZone,
           // The §3-S3 provenance stamp: EVERY rule of the set carries the preset id + the COMPLETE
           // resolved bag (not the caller's partial overrides), so a reader re-mints byte-identically
           // even after a descriptor DEFAULT later changes.
-          presetProvenance: { rulePresetId: params.presetId, knobs },
+          presetProvenance: { rulePresetId: params.presetId, knobs: set.knobs },
         }),
       );
     }

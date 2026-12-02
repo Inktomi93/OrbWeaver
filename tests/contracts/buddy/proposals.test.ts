@@ -11,14 +11,21 @@ import {
   BUDDY_INSTANCE_SETTINGS_PROPOSAL_PATH,
   BUDDY_OFFERED_TRIGGERS,
   BUDDY_REFUSAL_SUBJECT,
+  BUDDY_RULE_PROPOSAL_FIELD_TEACHING,
   BUDDY_RULE_PROPOSALS_DIR,
   BUDDY_SETTINGS_PROPOSAL_PATH,
+  buddyRuleProposalFieldSchemas,
   parseBuddyProposals,
 } from "@orb/contracts/buddy";
 import type { UserRole } from "@orb/contracts/identity";
 import { GLOBAL_ACTIONS, userRoleSatisfies } from "@orb/contracts/identity";
 import { PROMPT_CACHE_MIN_DEPTH_CEIL } from "@orb/contracts/settings";
+import { ID_PREFIX } from "@orb/kit/ids";
+import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+
+// A rule id is a real TypeID the proposal's own schema admits; a seeded generator keeps the file's ids reproducible.
+const ids = createSeededIds();
 
 // What the authorization kernel allows each role, through the role ladder's own encoding.
 const reachOf = (role: UserRole): BuddyHumanReach => new Set(GLOBAL_ACTIONS.filter((action) => userRoleSatisfies(role, action)));
@@ -72,12 +79,60 @@ test("a value the setting would heal into another value is refused, so the user 
   expect(proposals.issues).toEqual([`${BUDDY_SETTINGS_PROPOSAL_PATH}: chat.smoothStreamCps cannot hold -5`]);
 });
 
+test("every field a rule proposal may carry has one line of teaching, and only those fields are described", () => {
+  expect(Object.keys(BUDDY_RULE_PROPOSAL_FIELD_TEACHING).sort()).toEqual(Object.keys(buddyRuleProposalFieldSchemas).sort());
+  for (const meaning of Object.values(BUDDY_RULE_PROPOSAL_FIELD_TEACHING)) {
+    expect(meaning).not.toBe("");
+  }
+});
+
 test("a rule proposal is admitted on an offered trigger and every trigger with a cascade depth is offered", () => {
   expect(BUDDY_OFFERED_TRIGGERS).toEqual([...CHAT_TRIGGER_TYPES, ...DOMAIN_TRIGGER_TYPES]);
   const path = `${BUDDY_RULE_PROPOSALS_DIR}count.json`;
   const proposals = parseBuddyProposals(new Map([[path, JSON.stringify(RULE)]]), USER);
   expect(proposals.issues).toEqual([]);
-  expect(proposals.items.map((item) => [item.kind, item.path, item.kind === "rule" ? item.value.name : null])).toEqual([["rule", path, RULE.name]]);
+  expect(proposals.items.map((item) => [item.kind, item.path, item.kind === "rule" && item.value.mode !== "preset" ? item.value.name : null])).toEqual([
+    ["rule", path, RULE.name],
+  ]);
+});
+
+test("a rule file that names no mode is a create, and an edit and a preset each carry their own fields", () => {
+  const createPath = `${BUDDY_RULE_PROPOSALS_DIR}create.json`;
+  const editPath = `${BUDDY_RULE_PROPOSALS_DIR}edit.json`;
+  const presetPath = `${BUDDY_RULE_PROPOSALS_DIR}preset.json`;
+  const ruleId = ids.typeId(ID_PREFIX.automationRule);
+  const edit = { mode: "edit", ruleId, fingerprint: "read-at-this-text", ...RULE };
+  const preset = { mode: "preset", presetId: "welcomeBackRecap", chatId: null };
+  const proposals = parseBuddyProposals(
+    new Map([
+      [createPath, JSON.stringify(RULE)],
+      [editPath, JSON.stringify(edit)],
+      [presetPath, JSON.stringify(preset)],
+    ]),
+    USER,
+  );
+
+  expect(proposals.issues).toEqual([]);
+  const byPath = new Map(proposals.items.map((item) => [item.path, item.value]));
+  expect(byPath.get(createPath)).toMatchObject({ mode: "create", name: RULE.name });
+  expect(byPath.get(editPath)).toEqual(expect.objectContaining({ mode: "edit", ruleId, fingerprint: "read-at-this-text", name: RULE.name }));
+  expect(byPath.get(presetPath)).toEqual(expect.objectContaining({ mode: "preset", presetId: "welcomeBackRecap", chatId: null }));
+});
+
+test("deleting a rule is refused by the sentence that says it is the user's own act, whichever mode spelling names it", () => {
+  const ruleId = ids.typeId(ID_PREFIX.automationRule);
+  for (const [name, value] of [
+    ["delete", { mode: "delete", ruleId }],
+    ["remove", { mode: "remove", ruleId }],
+  ] as const) {
+    const path = `${BUDDY_RULE_PROPOSALS_DIR}${name}.json`;
+    expect(parseBuddyProposals(new Map([[path, JSON.stringify(value)]]), USER)).toEqual({
+      items: [],
+      issues: [
+        `${path}: a rule proposal can create, tune or mint one rule preset — mode ${JSON.stringify(name)} is none of them; deleting a rule is your own act in the editor`,
+      ],
+    });
+  }
 });
 
 test("a proposal file that is not JSON, or carries a field the rule editor has no place for, is named", () => {

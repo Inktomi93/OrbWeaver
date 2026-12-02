@@ -15,8 +15,8 @@
 // one-home reason: it was co-located with the per-rule log until B11 added a SECOND fire surface (the room
 // Activity log), at which point re-spelling the outcome vocabulary in two places would break §5.5.
 //
-// The trigger and arm phrases, the scope label and the rule gloss live in `#lib` (`packages/client/src/lib/rule-labels.ts`),
-// where the buddy's approval cards read them too.
+// The trigger and arm phrases, the scope label and the rule gloss live in `@orb/contracts/automation` and reach
+// this feature through `#lib`, where the buddy's approval cards read them too.
 
 import type {
   AutomationActionType,

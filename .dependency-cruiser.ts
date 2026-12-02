@@ -444,6 +444,8 @@ const TEST_CONSTANT_HOMES = {
     "CHUNK: the rows one rebuild page reads, which the rebuild yield suite sizes a library of several pages by",
   "packages/server/src/domain/automation/contract/analysis.ts":
     "ANALYSIS_PROTECT_TAIL: the newest rows a durable-write analysis route stays behind, which the lore route suite sizes its smallest settled span by",
+  "packages/server/src/domain/automation/verbs/check-rule-update.ts":
+    "STALE_RULE_FINGERPRINT: the refusal a tune names a row that moved since it was read with, which the buddy approval suite asserts",
   "packages/server/src/domain/admin/contract/errors.ts": "ADMIN_OP_CODES: the refusal codes admin and sessions suites assert",
   "packages/server/src/domain/buddy/contract/errors.ts": "BUDDY_OP_CODES: the switch-off refusal the buddy hatch suite asserts",
   "packages/server/src/domain/buddy/contract/loop.ts":
@@ -579,6 +581,7 @@ const TEST_CONSTANT_HOMES = {
     "LIFECYCLE_DOORS, NON_PORTABLE_CANON and PORTABLE_CANON_TABLES: the D329 portability registries their suites check",
   "packages/server/src/entry/contract/portability.ts": "NON_PORTABLE_CLASSES and the registry value shapes: the D329 portability vocabulary",
   "packages/server/src/primitives/regex/compile-probe.ts": "FIND_COMPILE_LIMIT_MS: the compile cost limit the write door's refusal names",
+  "packages/contracts/src/automation/cel.ts": "triggerFactSchema: the guest-marshalling parser a plugin host's observed fact is read with",
   "packages/contracts/src/chat/bus.ts": "CHAT_WARNING_CODES and PROVIDER_ADJUSTMENT_KINDS: the warning vocabularies",
   "packages/contracts/src/chat/content-classes.ts": "CONTENT_CLASS_POLICY: the content-class projection table",
   "packages/contracts/src/chat/impersonation.ts": "impersonateStreamDeltaSchema: the impersonation delta parser",
@@ -898,6 +901,10 @@ const SERVER_TEST_REACHES = {
   // A rule's image size must reach the provider as the preset's dimensions, which imagery owns.
   "tests/server/domain/automation/engine/dispatch.int.test.ts": {
     "domain/imagery": "SIZE_PRESETS: the dimensions a size preset puts on the provider request",
+  },
+  // The approval suite tunes a row that moved, and the stale refusal it asserts is the update door's own words.
+  "tests/server/domain/buddy/verbs/apply-proposals.int.test.ts": {
+    "domain/automation": "STALE_RULE_FINGERPRINT: the words a tune that names a moved row is refused with",
   },
   // A search that fails for an unrelated reason answers the wire with the fixed fault sentence, which the transport owns.
   "tests/server/domain/search/verbs/space-binding-lookup.int.test.ts": {

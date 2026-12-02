@@ -23,6 +23,7 @@ import {
   AUTOMATION_RULE_DEFAULT_MAX_FIRES_PER_HOUR,
   AUTOMATION_RULE_MAX_FIRES_PER_HOUR,
   automationActionsSchema,
+  CHAT_KEYED_CEL_ROOTS,
   noticeCooldownTooShort,
 } from "@orb/contracts/automation";
 import { MULTIMODAL_MODES } from "@orb/contracts/imagery";
@@ -234,8 +235,8 @@ function assertArmsScopeAdmissible(scope: RuleScope, actions: readonly Automatio
 
 /** The CEL roots that only a room can bind. The RULED chat-less env (§3-S3): these three stay REQUIRED on
  *  `AutomationCelEnv` — so every existing preset predicate and the cel-goldens vector are untouched — and a
- *  GLOBAL rule's predicate simply may not NAME them. */
-const CHAT_KEYED_CEL_ROOTS: readonly string[] = ["chat", "vars", "choice"];
+ *  GLOBAL rule's predicate simply may not NAME them. The list is derived from
+ *  `AUTOMATION_CEL_ROOTS` (its `needsChat` rows), which is the same table the familiarity is taught. */
 
 /** The predicate half of the matrix: walk the PARSED predicate for chat-keyed roots and refuse them on a
  *  chat-less rule.

@@ -2,83 +2,42 @@
 // (rider slice, so the `@orb/db` CHECKs can derive them), the global-variable plane, the action union,
 // the `TriggerFact` + CEL-env shapes and the `AutomationBusEvent` union. The trigger id IS the source event
 // discriminator — no third event vocabulary. Every tuple member is wired: a member enters a tuple only with its
-// emit sites and its fact shape. A rule op another server domain reads keeps its params here (D367).
+// emit sites and its fact shape. A rule op another server domain reads keeps its params here (D367). The closed
+// trigger/action tuples and their caps live in `./vocabulary.ts`, a leaf the label and teaching modules can name
+// at runtime without cycling back through this barrel.
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
-import type {
-  AssetId,
-  AutomationFireId,
-  AutomationRuleId,
-  AutomationSuggestionId,
-  CharacterId,
-  ChatId,
-  MessageId,
-  MessageVariantId,
-  PersonaId,
-  PluginId,
-  UserId,
-  WorldBookId,
-  WorldEntryId,
-} from "@orb/kit/ids";
-import { ID_PREFIX, sandboxWireIdSchema, typeIdSchema } from "@orb/kit/ids";
+import type { AutomationFireId, AutomationRuleId, AutomationSuggestionId, ChatId, MessageId, PluginId, UserId } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { JsonObject } from "@orb/kit/json";
 import { boundedJsonObjectSchema, jsonObjectSchema } from "@orb/kit/json";
-import { MESSAGE_ROLES } from "@orb/kit/message-role";
+import { stableStringify } from "@orb/kit/stable-stringify";
 import type { IanaTimeZone } from "@orb/kit/time";
 import { reportedTimeZoneSchema, UTC_TIME_ZONE } from "@orb/kit/time";
 import { ENTRY_POSITIONS } from "@orb/kit/world-info";
 import { z } from "zod";
-import type { ChatBusEvent } from "#chat";
 import { PROMPT_TRANSFORM_POINTS } from "#chat";
-import type { DomainEventType } from "#events";
 import type { Principal } from "#identity";
 import { generateImageActionArgsSchema } from "#imagery";
 import { AUTOMATION_NOTICE_COOLDOWN_SECONDS, NOTIFICATION_RECIPIENTS } from "#notifications";
 import type { TurnOrigin } from "../chat/bus.ts";
 import type { RoutableTask } from "../inference/tasks.ts";
+import type { AutomationCelEnv, TriggerFact } from "./cel.ts";
 import type { RulePresetId, RulePresetKnobValues, RulePresetView } from "./presets.ts";
 import { rulePresetIdSchema, rulePresetKnobOutputValuesSchema } from "./presets.ts";
+import type { AutomationActionType, ChatTriggerType, DomainTriggerType } from "./vocabulary.ts";
+import {
+  AUTOMATION_ACTION_TYPES,
+  AUTOMATION_RULE_DEFAULT_MAX_FIRES_PER_HOUR,
+  AUTOMATION_RULE_MAX_FIRES_PER_HOUR,
+  AUTOMATION_RULE_NAME_MAX_CHARS,
+  CHAT_TRIGGER_TYPES,
+  DOMAIN_TRIGGER_TYPES,
+} from "./vocabulary.ts";
 
-/** `ChatBusEvent` discriminators automation may trigger on — a subset of the frozen chat-bus union. Each
- *  member carries or reads back its cascade depth (`packages/server/src/domain/automation/substrate/fact-resolver.ts`). */
-
-export const CHAT_TRIGGER_TYPES = [
-  "chatOpened",
-  "messageCommitted",
-  "messageEdited",
-  "variantSelected",
-  "turnStarted",
-  "turnCompleted",
-  "turnAborted",
-  "worldInfoActivated",
-  "personaSwitched",
-  "chatCreated",
-  // A member reacted to a reply. The one trigger whose fact is a HUMAN's in-room signal rather than a turn or a
-  // config edit; its fact carries the emoji and the add/remove direction, so a predicate can select on both.
-  "reactionsChanged",
-  "messageHidden",
-  "messagesDeleted",
-  "chatUpdated",
-  "wiEntryAttached",
-  "wiEntryDetached",
-] as const satisfies readonly ChatBusEvent["type"][];
-export type ChatTriggerType = (typeof CHAT_TRIGGER_TYPES)[number];
-
-/** `DomainEvent` types automation may trigger on. The agents/rpg members are reserved — they enter
- *  service when their domains land their domain-event mirrors.
- *
- *  IT CARRIES ALL FOUR LIVE DOMAIN EVENTS. An event that exists on no bus is NOT vocabulary: the
- *  `crew.*`/`rpg.*` mirrors stay documented in `@orb/contracts/events`'s own header, never tupled here.
- *  Every member of this tuple is paired with the `automation_rules` bus↔type CHECK, which is
- *  tuple-DERIVED DDL — so any widening here is a generated-baseline edit (`db/schema/automation.ts`). */
-export const DOMAIN_TRIGGER_TYPES = [
-  "character.updated",
-  "asset.created",
-  // The entity→room freshness bridge's two events, also trigger vocabulary.
-  "persona.updated",
-  "world-info.updated",
-] as const satisfies readonly DomainEventType[];
-export type DomainTriggerType = (typeof DOMAIN_TRIGGER_TYPES)[number];
+// The closed trigger/action vocabulary and the caps it is described by live in `./vocabulary.ts`, a LEAF: the label
+// and teaching modules this barrel re-exports must name them at RUNTIME, and an import of this file from either
+// would be a cycle. Imported here for the schemas below, re-exported at the tail so consumers keep one door.
 
 // A rule's trigger: `{bus, type}` where `type` is a member of that bus's source union — no third
 //  vocabulary. The db pairs the two columns with a bus↔tuple CHECK derived from the same tuples.
@@ -155,11 +114,6 @@ const automationFireOutcomeSchema = z.enum(AUTOMATION_FIRE_OUTCOMES) satisfies z
  *  over-bound ask is a BAD_REQUEST rather than an unbounded log fetch. */
 export const AUTOMATION_FIRES_LIST_MAX_LIMIT = 200;
 
-/** Shared authoring/storage bounds; live admission remains the domain's responsibility. */
-export const AUTOMATION_RULE_NAME_MAX_CHARS = 120;
-export const AUTOMATION_RULE_MAX_FIRES_PER_HOUR = 240;
-export const AUTOMATION_RULE_DEFAULT_MAX_FIRES_PER_HOUR = 30;
-
 // ── the per-user global-variable plane ────────────────────────────────────────────────────────────
 // The KV substrate caps live here (the ONE home) — `@orb/db`'s CHECK-generating DDL imports them so the
 // SQL bound and the app-validation bound can never drift. `key` is char-capped; `value` is a string with
@@ -189,15 +143,6 @@ export function withoutNul<S extends z.ZodType<string, string>>(schema: S): S {
 }
 
 export const globalVariableKeySchema = withoutNul(z.string().min(1).max(GLOBAL_VARIABLE_KEY_MAX_CHARS));
-
-// ── the per-chat rate cap (loop safety) ──────────────────────────────────────────────────────────
-// The per-chat FIRE-RATE ceiling — the loop-safety belt that bounds a runaway automation (a rule that keeps
-// re-firing) from hammering a paid API. It is a FIXED ceiling with no stored override (owner ruling): the
-// dispatch rate gate and the atomic fire reservation both import THIS const. It is a rate cap, never a spend
-// ceiling — cost visibility stays, enterprise spend enforcement does not.
-
-/** The per-chat fire-rate ceiling: every chat's rules together admit at most this many fires per hour. */
-export const AUTOMATION_CHAT_MAX_FIRES_PER_HOUR = 120;
 
 /** The CEILING on the per-owner rate-cap belt.
  *
@@ -273,22 +218,7 @@ export type AutomationArmScope = (typeof AUTOMATION_ARM_SCOPES)[number];
 export const AUTOMATION_VARIABLE_SCOPES = ["chat", "global"] as const;
 export type AutomationVariableScope = (typeof AUTOMATION_VARIABLE_SCOPES)[number];
 
-export const AUTOMATION_ACTION_TYPES = [
-  "set_variable",
-  "transform_draft",
-  "insert_world_info_entry",
-  "surface_quick_reply",
-  "post_notification",
-  "trigger_turn",
-  "generate_image",
-  "set_chat_background",
-  // The quiet-analysis arm. Placed BEFORE `run_tool` deliberately: it is a first-party model-lane
-  // arm and `run_tool` stays the tuple's closing closed/open BOUNDARY member (the D146-a comment below).
-  // The tuple position is also the arm-vocabulary display order (`rule-copy.ts::ARM_LABELS` derives it).
-  "run_analysis",
-  "run_tool",
-] as const;
-export type AutomationActionType = (typeof AUTOMATION_ACTION_TYPES)[number];
+// The ordered action arms live in `./vocabulary.ts` (a leaf: the label module and the teaching name them at runtime).
 
 /** WHICH ARMS NEED A ROOM. The exhaustive `Record<AutomationActionType, AutomationArmScope>` the scope
  *  axis is decided by: a new arm fails `tsc` here until it declares, so "can this act happen with no chat?"
@@ -708,118 +638,8 @@ export const automationActionsSchema = z
   .transform((actions): AutomationActions => actions) satisfies z.ZodType<AutomationActions>;
 
 // ── TriggerFact + the CEL activation ────────────────────────────────────────────────────────────
-/** The per-event fact CEL binds as `event` AND the fact a plugin `events.on` handler receives across the
- *  QuickJS realm boundary. Fields are POPULATED PER TRIGGER TYPE; unpopulated
- *  fields are absent (CEL `has()` guards them; the guest reads them behind `in`/`?.`). All scalars/lists — no
- *  handles, no credentials, no branded ids (the resolver reads only the projections listed here — the D38
- *  re-read discipline applied to automation).
- *
- *  STRUCTURED-CLONE / JSON-Schema CLEAN by construction: every leaf is a plain string / number / null /
- *  string[] — no `.transform()`, no branded-id fields, no functions. A branded id would survive structured-
- *  clone as a bare string but LIE about its type across the realm boundary (the tool-schema-no-branded-
- *  transform lesson applies to guest-marshalled shapes too), so every id — chatId, message.id, characterId,
- *  assetId, worldInfo.entryIds — crosses as an UNBRANDED string. This zod schema IS the guest-marshalling
- *  contract (the membrane may `.parse` a fact before cloning it into the guest); the TS type is DERIVED from
- *  it, one home, the `automationActionSchema` / `pluginManifestSchema` posture — the interface can never drift
- *  from the runtime validator. */
-const triggerFactPayloadSchema = z.strictObject({
-  chatId: sandboxWireIdSchema<ChatId>().nullable(),
-  // messageCommitted / messageEdited / variantSelected / messageHidden
-  message: z
-    .strictObject({
-      id: sandboxWireIdSchema<MessageId>(),
-      role: z.enum(MESSAGE_ROLES),
-      authorUserId: sandboxWireIdSchema<UserId>().nullable(),
-      characterId: sandboxWireIdSchema<CharacterId>().nullable(),
-      seq: z.number(),
-      content: z.string(),
-    })
-    .optional(),
-  // turnStarted / turnCompleted / turnAborted
-  turn: z
-    .strictObject({
-      intent: z.string(),
-      api: z.string(),
-      // The provider REGISTRY id the turn ran on.
-      provider: z.string(),
-      model: z.string(),
-      speakerCharacterId: sandboxWireIdSchema<CharacterId>().nullable(),
-      abortReason: z.string().optional(), // turnAborted only
-      automationDepth: z.number(), // 0 = human-initiated (the cascade guard reads this)
-    })
-    .optional(),
-  // worldInfoActivated
-  worldInfo: z.strictObject({ entryIds: z.array(sandboxWireIdSchema<WorldEntryId>()).readonly() }).optional(),
-  /** reactionsChanged. NESTED because it carries four fields (the `message`/`turn` reason).
-   *
-   *  `added` is the DIRECTION — a removal fires the same trigger as an addition, and a rule that means
-   *  "somebody laughed at this" must be able to say `event.reaction.added`, or every un-react re-fires it.
-   *  `emoji` crosses as the raw token (never an enum): the vocabulary is open by design (the custom `:name:`
-   *  arm), so pinning it to today's tuple here would make the guest-marshalling contract lie the day it
-   *  widens. Ids cross UNBRANDED like every other id on this shape. The REACTOR is deliberately absent: a
-   *  seat id is roster data a predicate has no way to resolve, and the useful facts are what and where. */
-  reaction: z
-    .strictObject({
-      messageId: sandboxWireIdSchema<MessageId>(),
-      variantId: sandboxWireIdSchema<MessageVariantId>(),
-      emoji: z.string(),
-      added: z.boolean(),
-    })
-    .optional(),
-  // personaSwitched (the CHAT-bus member — a seat changed face mid-room). Distinct from the domain-bus
-  // `personaId` below, which reports that a persona's own CONTENT was edited; two events, two shapes.
-  persona: z.strictObject({ from: sandboxWireIdSchema<PersonaId>().nullable(), to: sandboxWireIdSchema<PersonaId>().nullable() }).optional(),
-  // domain-bus members
-  /** character.updated. NESTED because it carries TWO fields, which is the same reason `message`/`turn`/
-   *  `worldInfo` nest and `assetId` does not.
-   *
-   *  `contentChanged` is the source event's own discriminator (`@orb/contracts/events`'s
-   *  `CharacterUpdatedEvent`). Without it the domain-bus character trigger fires
-   *  identically on a real card edit and on a star/archive toggle, so a rule that reacts to library
-   *  content — the living-library preset is the catalogue's own case — degenerates into an edit-burst
-   *  chore, firing on flags nobody thinks of as an edit. Carrying it is what lets a predicate say
-   *  `event.character.contentChanged` and mean it. The field is REQUIRED inside the object (the source
-   *  event always carries it), so a predicate needs only the `has(event.character)` guard law 1 already
-   *  demands. */
-  character: z.strictObject({ id: sandboxWireIdSchema<CharacterId>(), contentChanged: z.boolean() }).optional(),
-  assetId: sandboxWireIdSchema<AssetId>().optional(), // asset.created
-  personaId: sandboxWireIdSchema<PersonaId>().optional(), // persona.updated — the persona whose CONTENT changed
-  worldBookId: sandboxWireIdSchema<WorldBookId>().optional(), // world-info.updated — the OWNING book of the changed row
-});
-export const triggerFactSchema = z.discriminatedUnion("bus", [
-  triggerFactPayloadSchema.extend({ bus: z.literal("chat"), type: z.enum(CHAT_TRIGGER_TYPES) }),
-  triggerFactPayloadSchema.extend({ bus: z.literal("domain"), type: z.enum(DOMAIN_TRIGGER_TYPES) }),
-]);
-export type TriggerFact = z.infer<typeof triggerFactSchema>;
-
-/** The CEL activation for a rule predicate (and for `{{expr::…}}`). All values are JSON-safe
- *  scalars/lists/maps; no functions beyond CEL's builtins; no handles. */
-export interface AutomationCelEnv {
-  /** The resolved TriggerFact — predicate-only; absent under `{{expr::…}}` (no event there). */
-  readonly event?: TriggerFact;
-  /** The chat's CURRENT runtime variables — the materialized delta-fold cache. Read-only to the PREDICATE/CEL
-   *  side, but the dispatch's `set_variable` arm WRITES THROUGH onto this shared map after a chat-scope mutation
-   *  (arms mutate the shared env, order IS semantics): the env is built + cached once per chat
-   *  per batch, so a DB-only write would be invisible to later arms + later same-chat rules in the batch. */
-  readonly vars: Record<string, string>;
-  /** ChoiceBlock config-plane picks, MERGED view (picks ∪ preset defaults). */
-  readonly choice: Record<string, string>;
-  /** The RULE AUTHOR's per-user global variables — never the triggering member's namespace. */
-  readonly global: Record<string, string>;
-  /** Narrow chat projections. Deliberately tiny; a predicate needing more is a Tier-2 job. */
-  readonly chat: { readonly id: ChatId | ""; readonly messageCount: number };
-  /** The injected clock, sampled ONCE per dispatch batch (determinism + no intra-batch skew). `hour` and
-   *  `dayOfWeek` (0 = Sunday) are the instant's reading on the rule's own clock, {@link AutomationCelEnv.timeZone}. */
-  readonly now: { readonly epochMs: number; readonly hour: number; readonly dayOfWeek: number };
-  /** The zone the rule's clock reads in: `now.hour`/`now.dayOfWeek` and the `{{time}}`/`{{date}}` macros.
-   *  Never bound into CEL. Per RULE, not per chat: the planes above are shared across a batch, the clock is not. */
-  readonly timeZone: IanaTimeZone;
-}
-
-/** One rule's clock: the batch instant read in the rule's own zone. */
-export type AutomationCelClock = Pick<AutomationCelEnv, "now" | "timeZone">;
-/** The rule-independent planes a dispatch builds once per (scope × author) and shares across a batch. */
-export type AutomationCelPlanes = Omit<AutomationCelEnv, keyof AutomationCelClock>;
+// `TriggerFact` and the CEL env live in `./cel.ts`, a LEAF the teaching names its roots from (see its header);
+// imported here for the views that carry them and re-exported at the tail.
 
 /** The zone a rule's clock reads in. A rule saved before rules carried a zone has none and keeps reading
  *  UTC until its next save stamps the saver's zone; nothing migrates it silently. Generic because the rule
@@ -989,7 +809,7 @@ export {
 export { AUTOMATION_PROSE_SLOTS } from "./prose.ts";
 
 // These projections police typed wire additions, not persisted action normalization or dynamic fire detail.
-const automationTriggerViewSchema = z.union(automationTriggerSchema.options.map((option) => option.strict())) satisfies z.ZodType<AutomationTrigger>;
+export const automationTriggerViewSchema = z.union(automationTriggerSchema.options.map((option) => option.strict())) satisfies z.ZodType<AutomationTrigger>;
 const [variableAction, draftAction, loreAction, quickReplyAction, noticeAction, turnAction, imageAction, backgroundAction, analysisAction, toolAction] =
   automationActionSchema.options;
 const analysisRoutes = analysisAction.shape.routes;
@@ -1031,6 +851,73 @@ export const automationRuleEditableSchema = z.strictObject({
   maxFiresPerHour: z.int().min(0).max(AUTOMATION_RULE_MAX_FIRES_PER_HOUR).default(AUTOMATION_RULE_DEFAULT_MAX_FIRES_PER_HOUR),
 });
 export type AutomationRuleEditable = z.infer<typeof automationRuleEditableSchema>;
+
+/** The editable half of a stored rule, as a row or a view holds it. The two fields the schema allows to be absent are
+ *  optional here too, so the editor's own saved projection and a stored row are both sources. */
+export interface AutomationRuleEditableSource {
+  readonly name: string;
+  readonly description?: string | null | undefined;
+  readonly trigger: AutomationTrigger;
+  readonly predicateCel?: string | null | undefined;
+  readonly actions: readonly AutomationAction[];
+  readonly matchAutomationEvents: boolean;
+  readonly cooldownSeconds: number;
+  readonly maxFiresPerHour: number;
+}
+
+/** Project a stored rule onto the fields an edit replaces, filling the schema's defaults exactly as the editor's
+ *  autosave does. ONE HOME: the editor's save session and the buddy's tune proposal compare the same projection.
+ *  The projection is EXPLICIT because the schema is strict — a row or a view carries far more than an edit writes. */
+export function automationRuleEditableOf(row: AutomationRuleEditableSource): AutomationRuleEditable {
+  return automationRuleEditableSchema.parse({
+    name: row.name,
+    description: row.description,
+    trigger: row.trigger,
+    predicateCel: row.predicateCel,
+    actions: row.actions,
+    matchAutomationEvents: row.matchAutomationEvents,
+    cooldownSeconds: row.cooldownSeconds,
+    maxFiresPerHour: row.maxFiresPerHour,
+  });
+}
+
+/** A stored rule's edit fingerprint — the string a tune proposal names and the door re-checks before writing. Stable
+ *  key order, so the same editable fields always produce the same digest.
+ *
+ *  A DIGEST, never the row itself: a fingerprint rides in every rule list row AND in every tune proposal file, and a
+ *  rule's own values can run to tens of kilobytes (an 8-kiB template is legal). Carrying the canonical text would push
+ *  one rule past the buddy's tool-result cap and make every long rule unreadable and untunable. Sixteen hex digits keep
+ *  a collision as unlikely as any accidental edit that would matter here; this guards a race, not a forgery, since the
+ *  writer's authority and the whole payload are checked again at the door. */
+export function automationRuleFingerprint(row: AutomationRuleEditableSource): string {
+  return fnv1a64(stableStringify(automationRuleEditableOf(row)));
+}
+
+// FNV-1a's 64-bit basis and prime, two unsigned 32-bit lanes. FNV's xor is written as ADDITION and its shift as
+// division, with `Math.imul` supplying the exact modulo-2^32 multiply: this repo bans bitwise operators, and the
+// mixing only has to keep a stale fingerprint from matching a changed projection. `@orb/kit/slug`'s `nameTag`
+// makes the same arithmetic stand-in for the same reason.
+const FNV_OFFSET_LOW = 0x84_22_23_25;
+const FNV_OFFSET_HIGH = 0xcb_f2_9c_e4;
+const FNV_PRIME = 0x01_00_01_93;
+const U32 = 4_294_967_296;
+/** 2^15 — the 64-bit fold's right shift of the low lane. */
+const FOLD_DIVISOR = 32_768;
+const HEX_RADIX = 16;
+const HEX_LANE = 8;
+
+/** FNV-1a over the text in two counters, low and high, with the low lane folded into the high so the pair mixes. */
+function fnv1a64(text: string): string {
+  let low = FNV_OFFSET_LOW;
+  let high = FNV_OFFSET_HIGH;
+  for (let index = 0; index < text.length; index += 1) {
+    const unit = text.charCodeAt(index);
+    low = (Math.imul(low + unit, FNV_PRIME) + U32) % U32;
+    high = (Math.imul(high + unit, FNV_PRIME) + U32) % U32;
+    high = (high + Math.floor(low / FOLD_DIVISOR)) % U32;
+  }
+  return low.toString(HEX_RADIX).padStart(HEX_LANE, "0") + high.toString(HEX_RADIX).padStart(HEX_LANE, "0");
+}
 
 // The machine codes a rule write is refused with. The wire reason is `automation_rule_<code>` ({@link ruleRefusalReason}),
 //  which the editor maps to field copy, so a new code fails `tsc` where the server throws it and where the editor reads it.
@@ -1358,3 +1245,29 @@ export type EmitAutomationEvent = (event: AutomationBusEvent) => void;
 
 /** Why the rule mint would refuse `predicateCel` on a rule of this scope (`global`: no chat), or `null` when it passes. */
 export type CheckRuleCondition = (params: { readonly global: boolean; readonly predicateCel: string }) => string | null;
+
+export type { AutomationCelClock, AutomationCelEnv, AutomationCelPlanes, TriggerFact } from "./cel.ts";
+// The host's words for a rule and the engine's teaching for it. Re-exported from the barrel last, so the modules
+// that name this one's vocabulary read these bindings inside functions, never at load.
+export { armLabel, armTitle, ruleActsLine, ruleGloss, ruleScopeLabel, triggerLabel } from "./rule-labels.ts";
+export type { AutomationTriggerFactShape } from "./teaching.ts";
+export {
+  AUTOMATION_CEL_ROOTS,
+  AUTOMATION_TRIGGER_FACT_SHAPE,
+  automationBudgetTeaching,
+  CHAT_KEYED_CEL_ROOTS,
+  RULE_ACTION_TEACHING,
+  RULE_TRIGGER_TEACHING,
+} from "./teaching.ts";
+export type { AutomationActionType, ChatTriggerType, DomainTriggerType } from "./vocabulary.ts";
+// The closed vocabulary and its caps, re-exported from the LEAF that the label and teaching modules — re-exported
+// just above — read at runtime. See `vocabulary.ts`'s header for why it must not import this file.
+export {
+  AUTOMATION_ACTION_TYPES,
+  AUTOMATION_CHAT_MAX_FIRES_PER_HOUR,
+  AUTOMATION_RULE_DEFAULT_MAX_FIRES_PER_HOUR,
+  AUTOMATION_RULE_MAX_FIRES_PER_HOUR,
+  AUTOMATION_RULE_NAME_MAX_CHARS,
+  CHAT_TRIGGER_TYPES,
+  DOMAIN_TRIGGER_TYPES,
+} from "./vocabulary.ts";

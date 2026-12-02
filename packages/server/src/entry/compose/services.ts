@@ -1580,7 +1580,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     checkConnectionDraft: (principal, draft) => connection.checkDraft({ principal, draft }),
     readConnectionCatalog: (principal) => connection.agentCatalog({ principal }),
     proposalOps: createBuddyProposalOps({ automation, settings, connection }),
-    expertOps: createBuddyExpertOps({ automation, settings }),
+    expertOps: createBuddyExpertOps({ automation, settings, chat: chatCompose.service }),
     // The build trace's two halves: the writer stamps from the root's clock (Spine-Testing §3), and the reader joins the
     // process-wide rings the root owns. Wired with the capture off, because a build's own records never need a provider
     // body — that is the arm 4442 exists for.

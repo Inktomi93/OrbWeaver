@@ -47,7 +47,10 @@ import type {
   SuggestionStore,
 } from "./ops.ts";
 import type {
+  CheckRuleFromPresetParams,
+  CheckRuleFromPresetResult,
   CheckRuleParams,
+  CheckRuleUpdateParams,
   ConfirmSuggestionParams,
   CreateRuleParams,
   DeleteGlobalVariableParams,
@@ -204,6 +207,12 @@ export interface AutomationService {
   /** Why `createRule` would refuse this rule for the caller, its scope's host gate included, or `null` when it would
    *  mint it. Writes nothing. */
   readonly checkRule: (params: CheckRuleParams) => Promise<string | null>;
+  /** Why `updateRule` would refuse this tune for the caller — authority, the row's fingerprint, then the update
+   *  door's own validation as the rule's AUTHOR — or `null` when it would write it. Writes nothing. */
+  readonly checkRuleUpdate: (params: CheckRuleUpdateParams) => Promise<string | null>;
+  /** Why `createRuleFromPreset` would refuse this mint, or the set it would mint. Writes nothing; plans through the
+   *  mint's own planner so a card can never show a set the mint would not write. */
+  readonly checkRuleFromPreset: (params: CheckRuleFromPresetParams) => Promise<CheckRuleFromPresetResult>;
 
   /** R7 — run ONE rule NOW (host-only): a fresh dispatch at cascade depth 0, the same gates a bus-driven
    *  fire runs EXCEPT the engine's fire-RATE cap (see the verb's header — the F4 invitation exists because

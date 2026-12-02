@@ -12,6 +12,9 @@
 // them about, and a silent clamp is the kind of quiet wrongness this codebase's gates exist to prevent.
 
 import type {
+  AutomationActionInput,
+  ChatTriggerType,
+  DomainTriggerType,
   RulePresetId,
   RulePresetKnobDescriptor,
   RulePresetKnobValue,
@@ -20,6 +23,7 @@ import type {
   RulePresetView,
 } from "@orb/contracts/automation";
 import { RULE_PRESET_ENTITY_NOUNS, RULE_PRESET_ENTITY_REF_SCHEMAS, SPEND_ARM_TYPES } from "@orb/contracts/automation";
+import type { ChatId } from "@orb/kit/ids";
 import { RuleValidationError } from "../contract/errors.ts";
 import type { ErasedRulePresetDef, RulePresetKnobSchema } from "../contract/presets.ts";
 import { RULE_PRESETS } from "../contract/presets.ts";
@@ -151,6 +155,62 @@ export function resolveRulePresetKnobs(knobs: RulePresetKnobSchema, overrides: R
     resolved[key] = resolveKnob(key, descriptor, overrides[key]);
   }
   return resolved;
+}
+
+/** Refuse a preset/chat mismatch, in the host's own vocabulary. BOTH directions are refused, not just the
+ *  obviously-wrong one: a chat preset with no chat has no room to act in, and a GLOBAL preset handed a chat
+ *  is a caller who thinks they are adding a room rule and would get a library-wide one — silently honouring
+ *  either would be a surprise about scope, which is the one thing a rule must never be. */
+export function assertRulePresetScope(preset: ErasedRulePresetDef, chatId: ChatId | null): void {
+  if (preset.scope === "global" && chatId !== null) {
+    throw new RuleValidationError("preset_scope", `"${preset.title}" is a library-wide rule — it is added from Settings → Automation, not to one chat`);
+  }
+  if (preset.scope === "chat" && chatId === null) {
+    throw new RuleValidationError("preset_scope", `"${preset.title}" watches one chat — open the chat you want it in and add it there`);
+  }
+}
+
+/** One rule a rule preset mints, as the mint authors it: the def's fields plus the title the set gives it. */
+export interface PlannedRulePresetRule {
+  readonly name: string;
+  readonly description: string;
+  readonly triggerType: ChatTriggerType | DomainTriggerType;
+  readonly predicateCel: string | null;
+  readonly arms: readonly AutomationActionInput[];
+  readonly cooldownSeconds: number;
+  readonly maxFiresPerHour?: number;
+}
+
+/** A planned set: the rules, and the COMPLETE resolved knob bag the mint stamps as provenance. */
+export interface PlannedRulePresetSet {
+  readonly knobs: RulePresetKnobValues;
+  readonly rules: readonly PlannedRulePresetRule[];
+}
+
+/** The mint's title for rule `i` of `n`. */
+function rulePresetTitle(preset: ErasedRulePresetDef, index: number, count: number): string {
+  return count > 1 ? `${preset.title} (${index + 1}/${count})` : preset.title;
+}
+
+/** Plan a preset's ordered rule set: resolve the caller's knob overrides against the preset's own descriptors, run
+ *  its builder, and title each rule. Writes nothing and validates nothing beyond the knobs — the scope assertion is
+ *  the caller's (it gates authority first), and the per-rule door is `planRule`/`validateRuleCreate`. ONE HOME for
+ *  the mint and its dry run, so a check can never show a set the mint would not write. */
+export function planRulePresetRules(preset: ErasedRulePresetDef, overrides: RulePresetKnobValues): PlannedRulePresetSet {
+  const knobs = resolveRulePresetKnobs(preset.knobs, overrides);
+  const rules = preset.rules(knobs);
+  return {
+    knobs,
+    rules: rules.map((def, index) => ({
+      name: rulePresetTitle(preset, index, rules.length),
+      description: preset.summary,
+      triggerType: def.triggerType,
+      predicateCel: def.predicate,
+      arms: def.arms,
+      cooldownSeconds: def.cooldownSeconds ?? 0,
+      ...(def.maxFiresPerHour === undefined ? {} : { maxFiresPerHour: def.maxFiresPerHour }),
+    })),
+  };
 }
 
 /** B10's saved-cast capture belt (build record §6.3) — resolve a caller's bag against a CHAT-scope
