@@ -1,11 +1,12 @@
 ---
 kind: tooling
-status: open
+status: doing
 updated: 2026-12-02
 priority: P2
 challenge: C
 scores: 1,1,0,1,1
 area: db
+lane: buddy-chain-guard
 plan: buddy
 ---
 
