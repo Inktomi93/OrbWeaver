@@ -65,6 +65,7 @@ function resolverOps(turnOrigin: TurnOrigin | null): AutomationOps {
     notifications: { emit: unread("notifications.emit") },
     imagery: { generatePicture: unread("imagery.generatePicture") },
     tools: { isToolDrivableBy: unread("tools.isToolDrivableBy"), runTool: unread("tools.runTool") },
+    recordHatchFire: unread("recordHatchFire"),
     summarizeQuiet: unread("summarizeQuiet"),
   };
 }
