@@ -222,6 +222,7 @@ const loopEntrySchema = z.discriminatedUnion("kind", [
     arguments: z.string(),
     result: z.string(),
     isError: z.boolean(),
+    clipped: z.int().optional(),
     seen: z.array(z.string()).readonly(),
     asked: z.array(z.enum(BUDDY_HOST_COMMANDS)).readonly(),
     ran: z.array(z.enum(BUDDY_HOST_COMMANDS)).readonly(),

@@ -586,6 +586,8 @@ function recordedToolPart(
 function toolResultFrame(record: ToolCallRecord): ChatHistoryMessage {
   return {
     role: "tool",
+    // Materialized after the depth was computed: the row is this turn's exchange, not conversation it covered.
+    toolExchange: true,
     content: [{ type: "tool-result", toolCallId: record.toolCallId, content: record.result ?? "", ...(record.isError ? { isError: true } : {}) }],
   };
 }
@@ -618,7 +620,7 @@ export function receivedToolExchangeMessages(input: {
     cursor = event.at;
   }
   parts.push(...receivedProse(input.content.slice(cursor), signatures));
-  return [{ role: "assistant", content: parts }, ...input.records.map(toolResultFrame)];
+  return [{ role: "assistant", toolExchange: true, content: parts }, ...input.records.map(toolResultFrame)];
 }
 
 function receivedProse(text: string, signatures: ContentSignatures): readonly ChatContentPart[] {
@@ -651,14 +653,15 @@ function replayProseBetween(source: ResolvedSpanParts, from: number, to: number,
 
 function pushToolCallFrame(output: ChatHistoryMessage[], row: ChatHistoryMessage, parts: readonly ChatContentPart[]): void {
   if (row.role === "assistant") {
-    output.push({ ...row, content: parts });
+    // The stored row's own prose stays counted (SHAPE saw it); the frame materialized here does not.
+    output.push({ ...row, toolExchange: true, content: parts });
     return;
   }
   const prose = parts.filter((part) => part.type !== "tool-call" && part.type !== "reasoning");
   if (prose.length > 0) {
     output.push({ ...row, content: prose });
   }
-  output.push({ role: "assistant", content: parts.filter((part) => part.type === "tool-call") });
+  output.push({ role: "assistant", toolExchange: true, content: parts.filter((part) => part.type === "tool-call") });
 }
 
 /** Old provenance has no ordinal. Bind it by full occurrence order only when that order is complete. */

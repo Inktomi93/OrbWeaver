@@ -14,11 +14,12 @@
 // NEVER READS MODEL PROSE. The turn acts only on tool calls and the finish of a turn.
 
 import type { UserIntent } from "@orb/contracts/preset";
+import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { ChatTurnInput, ToolCallInput } from "@orb/inference";
 import { generationOf, resolveCarryReasoning } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
-import { BUDDY_CARRY, BUDDY_ROLE_GATED_CHAT_TOOLS, REPLY_RESERVE_SHARE } from "../contract/loop.ts";
+import { BUDDY_CARRY, BUDDY_ROLE_GATED_CHAT_TOOLS, clipToolResult } from "../contract/loop.ts";
 import type { BuddyChatParams, ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyChatReply, BuddyContext, BuddyService, BuddyToolOffer, RecordHostEvent } from "../contract/service.ts";
 import { appendChatEntries, selectChatEntries } from "../persistence/chat.ts";
@@ -30,24 +31,23 @@ import { requireCallerAgent } from "../substrate/agent.ts";
 import { companionVoice, voiceText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
 import { loopConnection, usageOf } from "../substrate/connection.ts";
-import { sendCopy, sendingTokens, transcriptOf } from "../substrate/context.ts";
+import { promptRoomOf, sendCopy, sendingTokens, transcriptOf } from "../substrate/context.ts";
 import { BUDDY_CHAT_PROMPT } from "../substrate/prompt.ts";
 
 // The most model rounds one chat turn runs; the last is offered no tools.
 const CHAT_ROUNDS_MAX = 8;
 
-const CHAT_INTENT: UserIntent = { carryReasoning: BUDDY_CARRY };
+const CHAT_INTENT: UserIntent = { carryReasoning: BUDDY_CARRY, maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS };
 
 type ToolEntry = Extract<BuddyLoopEntryWrite, { kind: "tool" }>;
 
-// The newest part of the record that fits the context size beside the round's fixed prefix (its prompt, the voice and
+// The newest part of the record that fits the prompt room beside the round's fixed prefix (its prompt, the voice and
 // any tool definitions), cut at a user message so no tool result loses its call. The newest message always goes.
-function windowOf(entries: readonly BuddyLoopEntry[], size: number, prefix: number): readonly BuddyLoopEntry[] {
-  const budget = size * (1 - REPLY_RESERVE_SHARE);
+function windowOf(entries: readonly BuddyLoopEntry[], room: number, prefix: number): readonly BuddyLoopEntry[] {
   let start = entries.length;
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     if (entries[index]?.kind === "user") {
-      if (sendingTokens(entries.slice(index), prefix) > budget && start < entries.length) {
+      if (sendingTokens(entries.slice(index), prefix) > room && start < entries.length) {
         break;
       }
       start = index;
@@ -63,13 +63,15 @@ async function executeChatCall(
   signal: AbortSignal,
 ): Promise<ToolEntry> {
   const record = await offer.execute(call, { area: "chat", principal, chatId: null, turnId: null, membership: null, automationDepth: 0, signal });
+  const clipped = clipToolResult(record.result ?? "");
   return {
     kind: "tool",
     toolCallId: call.toolCallId,
     name: call.name,
     arguments: call.arguments,
-    result: record.result ?? "",
+    result: clipped.text,
     isError: record.isError,
+    ...(clipped.clipped === undefined ? {} : { clipped: clipped.clipped }),
     seen: [],
     asked: [],
     ran: [],
@@ -95,8 +97,9 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
   const definitions = offerTools && offer.definitions.length > 0 ? offer.definitions : undefined;
   const prefix =
     estimateTokens(BUDDY_CHAT_PROMPT) + estimateTokens(round.voice) + (definitions === undefined ? 0 : estimateTokens(JSON.stringify(definitions)));
-  const entries = windowOf(await selectChatEntries(ctx.buddyDb, owner.ownerUserId), round.size, prefix);
-  const copy = sendCopy(entries, round.size, resolveCarryReasoning(CHAT_INTENT, generationOf(round.resolved), []));
+  const generation = generationOf(round.resolved);
+  const entries = windowOf(await selectChatEntries(ctx.buddyDb, owner.ownerUserId), promptRoomOf(round.size, generation, CHAT_INTENT.maxOutputTokens), prefix);
+  const copy = sendCopy(entries, round.size, resolveCarryReasoning(CHAT_INTENT, generation, []));
   const backendCalls: ToolEntry[] = [];
   const tools: ChatTurnInput["tools"] =
     definitions !== undefined
@@ -118,6 +121,7 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
     systemPrompt: { static: BUDDY_CHAT_PROMPT, dynamic: round.voice },
     signal,
     history: copy.history,
+    cacheBreakpointDepth: copy.cacheBreakpointDepth,
     ...(tools === undefined ? {} : { tools }),
   });
   const calls = result.toolCalls ?? [];

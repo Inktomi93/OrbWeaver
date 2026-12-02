@@ -96,6 +96,7 @@ export const PLUGIN_LLM_FAILURE_KINDS = [
   "model_unavailable",
   "server",
   "max_output",
+  "context_overflow",
   "aborted",
   "unknown",
 ] as const;

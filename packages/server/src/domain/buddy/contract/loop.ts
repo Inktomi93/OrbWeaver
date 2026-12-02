@@ -26,6 +26,12 @@ export interface BuddyStepUsage {
   readonly costUsd: number | null;
 }
 
+/** The tokens one reported usage counts: the prompt the provider answered plus its reply. A null side counts as none,
+ *  as every reader of a spend total reads it. */
+export function reportedTokens(usage: BuddyStepUsage): number {
+  return (usage.tokensIn ?? 0) + (usage.tokensOut ?? 0);
+}
+
 /** One call as the step made it. */
 export interface BuddyToolCall {
   readonly toolCallId: ToolCallId;
@@ -59,9 +65,11 @@ export type BuddyLoopEntry =
       readonly toolCallId: ToolCallId;
       readonly name: string;
       readonly arguments: string;
-      /** The text the model read. */
+      /** The text the model read: the whole result, or its head when `clipped` names how long the whole one was. */
       readonly result: string;
       readonly isError: boolean;
+      /** The whole result's length when `result` is only its clipped head; `undefined` when the model read it all. */
+      readonly clipped?: number | undefined;
       /** The workspace text this call showed the model verbatim: what a later `edit` may name as old text. */
       readonly seen: readonly string[];
       /** The host commands a small-window run asked for that it had not loaded. */
@@ -116,8 +124,6 @@ export const SMALL_WINDOW_CORE_COMMANDS: readonly HostCommand[] = ["check", "git
 export const TRIM_START_SHARE = 0.5;
 /** Compaction runs when the fill passes this share of the context size. */
 export const COMPACT_AT_SHARE = 0.8;
-/** The share of the context size a step keeps free for the model's reply. */
-export const REPLY_RESERVE_SHARE = 0.15;
 /** Trimming never touches the newest steps, and it trims old steps in blocks of this many, so the sent history moves
  *  only at a block boundary. */
 export const KEEP_RECENT_STEPS = 2;
@@ -132,6 +138,24 @@ export const LOOP_STEPS_MAX = 40;
 export const BUDDY_FAILED_CHECKS_MAX = 3;
 /** The spend-ledger kind every buddy model call is charged under: a build's steps and a compaction alike. */
 export const BUDDY_SPEND_KIND = "buddy" satisfies SpendLedgerKind;
+/** The longest tool result the record keeps, and so the longest one any later step or compaction sends. A command may
+ *  print a megabyte (`OUTPUT_CHARS_MAX`), which is past any window: the cap is the host's, so one verbose run can never
+ *  decide a turn. The number clears the app's own structured answers whole — a provider listing runs to about four and a
+ *  half thousand characters, a section's settings reference to about two — so the cap only ever meets a command's output. */
+export const TOOL_RESULT_CHARS_MAX = 8192;
+
+/** A tool result under the cap unchanged; past it, the head the record keeps and a note naming what was cut. The entry
+ *  stores the whole result's length beside it, so the pane can say the model read a part. */
+export function clipToolResult(result: string): { readonly text: string; readonly clipped?: number } {
+  if (result.length <= TOOL_RESULT_CHARS_MAX) {
+    return { text: result };
+  }
+  const dropped = result.length - TOOL_RESULT_CHARS_MAX;
+  return {
+    text: `${result.slice(0, TOOL_RESULT_CHARS_MAX)}\n…[clipped: ${String(dropped)} of ${String(result.length)} characters dropped]`,
+    clipped: result.length,
+  };
+}
 
 /** What the pane reads: the user's size against the model's window, and the current fill. */
 export interface BuddyContextView {

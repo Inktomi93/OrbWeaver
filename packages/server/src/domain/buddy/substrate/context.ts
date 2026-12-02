@@ -20,16 +20,33 @@
 
 import type { ChatContentPart } from "@orb/contracts/chat";
 import type { GenerationCapability } from "@orb/contracts/inference";
-import { windowForPreset } from "@orb/contracts/inference";
+import { outputCeilingOf, windowForPreset } from "@orb/contracts/inference";
 import type { CarryReasoning } from "@orb/contracts/preset";
+import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { BuddyBuildSpend } from "@orb/contracts/workloads";
 import type { ChatHistoryMessage } from "@orb/inference";
-import { estimateTokens } from "@orb/kit/tokens";
+import { cacheDepthCovering } from "@orb/inference";
+import { estimateTokens, windowInputRoom } from "@orb/kit/tokens";
 import type { BuddyContextView, BuddyLoopEntry, BuddyStepUsage, BuddyTranscriptEntry } from "../contract/loop.ts";
-import { BATCH_NUDGE_AFTER, KEEP_RECENT_STEPS, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "../contract/loop.ts";
+import { BATCH_NUDGE_AFTER, KEEP_RECENT_STEPS, reportedTokens, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "../contract/loop.ts";
 import { BATCH_NUDGE_LINE, CONTINUE_LINE, compactionRowText, RESTATE_LINE } from "./prompt.ts";
 
 type Entry<K extends BuddyLoopEntry["kind"]> = Extract<BuddyLoopEntry, { readonly kind: K }>;
+
+/** The reply room this turn's request asks for: the intent's output cap materialized to the shared default, held
+ *  under the model's stated ceiling because the wire clamps `max_tokens` there. The prompt room below is derived
+ *  from this ONE number, so what the fit holds back and what the request sends cannot be two different caps. */
+export function outputReserveOf(generation: GenerationCapability, maxOutputTokens: number | undefined): number {
+  const reserve = maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
+  const ceiling = outputCeilingOf(generation);
+  return ceiling === undefined ? reserve : Math.min(reserve, ceiling);
+}
+
+/** The prompt room beside that reply: the context size over the reply cap, discounted by the shared estimator
+ *  headroom chat's history fit applies. */
+export function promptRoomOf(size: number, generation: GenerationCapability, maxOutputTokens: number | undefined): number {
+  return windowInputRoom(size, outputReserveOf(generation, maxOutputTokens));
+}
 
 /** The size the loop runs on. It clamps to the model's window by the rule a preset's Max context clamps by
  *  ({@link windowForPreset}), so the two caps share one rule; a changed model clamps it again on the next read. */
@@ -224,13 +241,13 @@ function singleLookupRun(rest: readonly BuddyLoopEntry[]): number {
   return run;
 }
 
-/** The copy one step sends, and whether it is the restatement step after a compaction (offered no tools). `carry` is
- *  the turn's resolved reasoning rung, the one the wire also reads. */
+/** The copy one step sends, whether it is the restatement step after a compaction (offered no tools), and the cache
+ *  depth that copy pins. `carry` is the turn's resolved reasoning rung, the one the wire also reads. */
 export function sendCopy(
   entries: readonly BuddyLoopEntry[],
   size: number,
   carry: CarryReasoning,
-): { readonly history: readonly ChatHistoryMessage[]; readonly restatement: boolean } {
+): { readonly history: readonly ChatHistoryMessage[]; readonly restatement: boolean; readonly cacheBreakpointDepth: number | undefined } {
   const { compaction, rest } = visibleEntries(entries);
   const steps = stepsOf(carriedEntries(rest, carry));
   const trimSteps =
@@ -243,15 +260,20 @@ export function sendCopy(
     ...(endsOnReply ? [CONTINUE_LINE] : []),
     ...(singleLookupRun(rest) >= BATCH_NUDGE_AFTER ? [BATCH_NUDGE_LINE] : []),
   ];
+  const history: readonly ChatHistoryMessage[] = [
+    ...(compaction === undefined
+      ? []
+      : [{ role: "user", content: [{ type: "text", text: compactionRowText(compaction.summary, compaction.openState) }] } as const]),
+    ...shaped.flatMap(rowsOf),
+    ...tail.map((text) => ({ role: "user", content: [{ type: "text", text }] }) as const),
+  ];
+  // The pin sits on the last row the record wrote, above this turn's synthetic tail. A tail line repeats byte for
+  // byte only until the next turn rewrites it, so pinning one is a guaranteed wasted cache write; the depth comes
+  // from the one counter SHAPE and the placer share, over these very rows (`toolExchange` marks what postdates it).
   return {
-    history: [
-      ...(compaction === undefined
-        ? []
-        : [{ role: "user", content: [{ type: "text", text: compactionRowText(compaction.summary, compaction.openState) }] } as const]),
-      ...shaped.flatMap(rowsOf),
-      ...tail.map((text) => ({ role: "user", content: [{ type: "text", text }] }) as const),
-    ],
+    history,
     restatement,
+    cacheBreakpointDepth: cacheDepthCovering(history, history.length - tail.length - 1),
   };
 }
 
@@ -283,7 +305,7 @@ export function compactionCopy(entries: readonly BuddyLoopEntry[], size: number)
 // A local connection has no money check: it still counts tokens, and its spend carries no money.
 export function spendOf(usages: readonly BuddyStepUsage[], metered: boolean): BuddyBuildSpend {
   return {
-    tokens: usages.reduce((sum, usage) => sum + (usage.tokensIn ?? 0) + (usage.tokensOut ?? 0), 0),
+    tokens: usages.reduce((sum, usage) => sum + reportedTokens(usage), 0),
     costUsd: metered ? usages.reduce((sum, usage) => sum + (usage.costUsd ?? 0), 0) : null,
   };
 }

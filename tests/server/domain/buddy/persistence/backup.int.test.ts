@@ -105,7 +105,9 @@ type ActorSpec = NonNullable<Parameters<ServerTestHarness["actor"]>[0]>;
 const SLOW = { tags: ["slow" as const], timeout: 180_000 };
 const USAGE = { promptTokens: 100, completionTokens: 10 };
 const GRANTS = ["workspace-write", "build", "test-run"] as const satisfies readonly AgentAction[];
-const CONTEXT_TOKENS = 4096;
+// A size the buddy can run a step in: below it the fixed prompt and the reply cap it sends leave no room (the same rule
+// chat's fit uses), so a size here is a setting a build really works under.
+const CONTEXT_TOKENS = 8192;
 const LOOPBACK = "127.0.0.1";
 // SHA-256 of "a": the one blob the hand-made parts carry, so a part's hash is a fact and not a call to the code under test.
 const HASH_OF_A = "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb";

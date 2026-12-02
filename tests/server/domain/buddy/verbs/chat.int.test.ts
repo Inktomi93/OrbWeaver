@@ -8,7 +8,8 @@
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
-import { estimateTokens } from "@orb/kit/tokens";
+import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
+import { estimateTokens, windowInputRoom } from "@orb/kit/tokens";
 import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -23,10 +24,19 @@ import {
 } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { z } from "zod";
-import { REPLY_RESERVE_SHARE } from "#server/domain/buddy/contract/loop.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 const USAGE = { promptTokens: 40, completionTokens: 8 };
+
+/** The smallest window whose prompt room, beside the sent reply cap, holds `room` tokens. */
+function windowForRoom(room: number): number {
+  for (let size = DEFAULT_MAX_OUTPUT_TOKENS; size < DEFAULT_MAX_OUTPUT_TOKENS + 1_000_000; size += 1) {
+    if (windowInputRoom(size, DEFAULT_MAX_OUTPUT_TOKENS) >= room) {
+      return size;
+    }
+  }
+  throw new Error(`no window gives a ${String(room)}-token prompt room`);
+}
 
 // A server with no grammar on its tool calls returns whatever name the model wrote. The corpus refuses an unoffered
 // name, so this one round answers as such a server does.
@@ -156,7 +166,9 @@ test("a chat turn budgets its prompt, voice and tools beside the history, so an 
   const system = estimateTokens(textOf(measured.messages.find((message) => message.role === "system")?.content));
   const prefix = system + estimateTokens(JSON.stringify(measured.tools));
   const oldExchange = estimateTokens(first.question) + estimateTokens(first.answer) + estimateTokens(second);
-  await bindWindow(root, principal, Math.ceil((oldExchange + prefix / 2) / (1 - REPLY_RESERVE_SHARE)));
+  // The second turn's prompt room: the old exchange plus half the fixed prefix, so the exchange only fits without it.
+  const room = Math.ceil(oldExchange + prefix / 2);
+  await bindWindow(root, principal, windowForRoom(room));
 
   await caller.buddy.chat({ text: second });
   expect(sent).toHaveLength(2);
