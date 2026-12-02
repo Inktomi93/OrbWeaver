@@ -8,15 +8,18 @@
 // failed checks, on a cancel and at the instance switch; the queue holds one active build per user and runs
 // builds one at a time; a rerun after a restart continues the build it began; a cancel ends a build's open js guest
 // through the plugin broker; and another user's build is invisible to an admin. The build's own trace (4442/4443) is
-// read here too: its steps, the command each ran, a refusal's code, and — with the wire capture on — the request and
-// reply each step carried, keyed by the one ref both halves share, the turn's warnings, and its other runner events.
+// read here too: its steps, the reasoning each asked for, the compaction that cut the record and why, the command each
+// ran, a refusal's code, and — with the wire capture on — the request and reply each step carried, keyed by the one ref
+// both halves share, the turn's warnings, and its other runner events.
 
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
+import type { BuddyStepRecord } from "@orb/contracts/buddy";
 import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, builtinProvider, WARNING_CODE } from "@orb/contracts/inference";
 import { PLUGIN_CAPABILITY_ERROR_NAME } from "@orb/contracts/plugin";
+import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { WorkloadRowAnyKind } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId, WorkloadId } from "@orb/kit/ids";
@@ -42,10 +45,11 @@ import { bootGrantFor } from "@orb/testkit/node/helpers";
 import { HOST_REFUSED_EXIT } from "@orb/workbench";
 import { BUDDY_MESSAGES } from "#server/domain/buddy/contract/errors.ts";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { COMPACTION_FORMAT } from "#server/domain/buddy/substrate/prompt.ts";
 import { PLUGIN_INVOCATION_ENDED, PLUGIN_INVOCATION_ENDED_PARKED } from "#server/infra/plugin-host/process-protocol.ts";
 import { createPluginProcessEdge, frameField } from "../../../infra/plugin-host/process-runtime.fixtures.ts";
 import { buddyModel } from "../buddy-model.ts";
-import { builtResult, runBuild, runQueued } from "./build-run.ts";
+import { builtResult, compactionSummaryOf, runBuild, runQueued } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
@@ -62,6 +66,16 @@ const bash = (script: string, usage = USAGE): CorpusProviderCompletion => step([
 const done = (text: string, usage = USAGE): CorpusProviderCompletion => step([], text, usage);
 // A build that fails its checks asks the familiar's own model for its line, answered on the forced tool or as JSON text.
 const reacted = (line: string): CorpusProviderCompletion => step([{ name: BUDDY_REACTION_FORMAT_NAME, args: { line } }], JSON.stringify({ line }));
+// The corpus connection declares no native structured output, so a compaction answers as its forced tool call.
+const summarize = (nextStep: string): CorpusProviderCompletion => step([{ name: COMPACTION_FORMAT.name, args: compactionSummaryOf(nextStep) }]);
+// The provider's own 400 when the prompt is past the model's window, in Anthropic's words: the classifier reads the body
+// for the context-overflow kind, the one refusal the loop can answer by sending less.
+const tooLong = (): CorpusProviderCompletion => ({
+  text: "",
+  toolCalls: [],
+  refusal: 400,
+  refusalMessage: "prompt is too long: 208001 tokens > 200000 maximum",
+});
 
 interface Member {
   readonly principal: Principal;
@@ -95,6 +109,28 @@ const localModel: Bind = async (root, principal) =>
       kind: "generation",
       generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
       features: { detectServer: false },
+    },
+  });
+
+// A route that states reasoning at a level, and the wire field that spells one: a turn's ask reaches the provider
+// instead of dying on a row with no reasoning control.
+const reasoningModel: Bind = async (root, principal) =>
+  await root.services.connection.create({
+    principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: {
+        input: ["text"],
+        context: { window: 32_000 },
+        tools: { parallel: false },
+        reasoning: { mode: "effort", enabled: true, effortLevels: ["low", "medium", "high"] },
+      },
+      features: { detectServer: false, effort: "reasoning_effort" },
     },
   });
 
@@ -136,7 +172,11 @@ async function buildRoot(providerFetch: typeof fetch, bind: Bind = localModel, e
   return { root, member, another, admin, [Symbol.asyncDispose]: () => stack.disposeAsync() };
 }
 
-function corpus(replies: { readonly take: () => CorpusProviderCompletion }, baseUrl?: string): ReturnType<typeof createCorpusProviderExecution> {
+function corpus(
+  replies: { readonly take: () => CorpusProviderCompletion },
+  baseUrl?: string,
+  sent?: string[],
+): ReturnType<typeof createCorpusProviderExecution> {
   return createCorpusProviderExecution({
     ...(baseUrl === undefined ? {} : { baseUrl }),
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
@@ -144,7 +184,10 @@ function corpus(replies: { readonly take: () => CorpusProviderCompletion }, base
     chatText: "",
     structuredReplies: CORPUS_STRUCTURED_REPLIES,
     images: [],
-    completion: () => replies.take(),
+    completion: (body) => {
+      sent?.push(body);
+      return replies.take();
+    },
   });
 }
 
@@ -819,6 +862,125 @@ test("a build's trace names its steps, the command each ran, a refusal's own cod
   // The read is the OWNER's: the member who ran the build is refused at the router and at the verb behind it.
   await expect(member.caller.buddy.trace({ workloadId: row.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
   expect(() => root.services.buddy.trace({ principal: member.principal, workloadId: row.id })).toThrow("requires owner privilege");
+});
+
+test("a step names whether its turn asked to reason, so a zero reasoning length reads as the route's answer or as no ask", {
+  tags: ["slow"],
+  timeout: 180_000,
+}, async () => {
+  // The scripted edge streams no reasoning on any route, so all three steps record `reasoningChars: 0`; only the named
+  // ask tells them apart. The declared row states a level and the wire field that spells it, and states no default of
+  // its own, so an unstated effort really leaves the model's default standing.
+  using replies = finiteReplies("reasoning-ask", [done("Unset."), done("Off."), done("On.")]);
+  await using build = await buildRoot(corpus(replies).execute, reasoningModel);
+  const { root, member, admin } = build;
+  const preset = async (effort: "none" | "high"): Promise<void> => {
+    const row = await root.services.preset.create({
+      userId: member.principal.userId,
+      name: `reasoning ${effort}`,
+      kind: "chat",
+      config: { ...DEFAULT_PROMPT_CONFIG, params: { effort } },
+    });
+    await member.caller.settings.updateUserSettingsSection({ section: "buddy", patch: { preset: { kind: "preset", presetId: row.id } } });
+  };
+  const recordOf = async (text: string): Promise<BuddyStepRecord> => {
+    const row = await runBuild(root, member.principal, { sessionId: member.sessionId, text });
+    expect(builtResult(row)).toMatchObject({ end: "replied" });
+    return present(present(present((await admin.buddy.trace({ workloadId: row.id })).steps[0]).record));
+  };
+
+  const unset = await recordOf("Say unset.");
+  await preset("none");
+  const off = await recordOf("Say off.");
+  await preset("high");
+  const on = await recordOf("Say on.");
+
+  expect([unset.reasoning, off.reasoning, on.reasoning]).toStrictEqual(["unset", "off", "on"]);
+  // The lengths agree while the asks do not, which is the whole point: zero under `on` is the route answering with none.
+  expect([unset.reasoningChars, off.reasoningChars, on.reasoningChars]).toStrictEqual([0, 0, 0]);
+  // The stated effort reached the funnel the record reads, so the two asked steps differ at the source and not only in
+  // the label beside them.
+  expect(off.knobs.effort).toStrictEqual({ value: "none", provenance: "explicit" });
+  expect(on.knobs.effort).toStrictEqual({ value: "high", provenance: "explicit" });
+  expect(unset.knobs.effort).toBeUndefined();
+});
+
+test("a compaction is one named record: it explains the prompt that fell, and the turn it folded is still what the next step reads", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("trace-compaction", [
+    bash(`echo ${"x".repeat(3000)}`, { promptTokens: 17_000, completionTokens: 10 }),
+    summarize("finish the greeting."),
+    done("Goal: say hi. Next step: finish."),
+    done("Finished."),
+  ]);
+  const sent: string[] = [];
+  await using build = await buildRoot(corpus(replies, undefined, sent).execute);
+  const { root, member, admin } = build;
+  await member.caller.buddy.setContextSize({ tokens: 20_000 });
+  const row = await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Say hi." });
+  expect(builtResult(row)).toMatchObject({ end: "replied", reply: "Finished." });
+
+  const trace = await admin.buddy.trace({ workloadId: row.id });
+  const recorded = trace.steps.flatMap((entry) => (entry.record === null ? [] : [{ step: entry.step, record: entry.record, compactions: entry.compactions }]));
+  expect(recorded.map((entry) => entry.record.tokensIn)).toStrictEqual([17_000, USAGE.promptTokens, USAGE.promptTokens]);
+  // A prompt that falls below the one before it is a cut, and every cut is on the step that needed the room: the steps
+  // whose `tokensIn` fell and the steps carrying a compaction are the same set, so no drop goes unannounced.
+  const falls = recorded.filter((entry, index) => {
+    const before = recorded[index - 1]?.record.tokensIn ?? null;
+    return index > 0 && before !== null && entry.record.tokensIn !== null && entry.record.tokensIn < before;
+  });
+  expect(falls.map((entry) => entry.step.step)).toStrictEqual([2]);
+  expect(recorded.filter((entry) => entry.compactions.length > 0).map((entry) => entry.step.step)).toStrictEqual(falls.map((entry) => entry.step.step));
+  expect(present(falls[0]).compactions).toHaveLength(1);
+  expect(present(falls[0]).compactions[0]).toStrictEqual({
+    kind: "compaction",
+    at: expect.any(Number),
+    step: { runId: row.id, step: 2 },
+    trigger: "pre-turn",
+    throughSeq: 3,
+    foldedTokens: expect.any(Number),
+    keptTokens: expect.any(Number),
+    tokensIn: USAGE.promptTokens,
+    tokensOut: USAGE.completionTokens,
+  });
+  // The cut replaced three entries with one row, so the record it folded was larger than what it kept.
+  const cut = present(present(falls[0]).compactions[0]);
+  expect(cut.foldedTokens).toBeGreaterThan(cut.keptTokens);
+  expect(recorded[0]?.compactions).toStrictEqual([]);
+
+  // D366: a compaction changes only what is sent. The summary covers every entry the model had — the user's request
+  // included — and the row that stands for them is what the step after the cut sends.
+  const transcript = await member.caller.buddy.transcript({ sessionId: member.sessionId });
+  const at = transcript.findIndex((entry) => entry.kind === "compaction");
+  expect(transcript.slice(0, at).map((entry) => entry.kind)).toStrictEqual(["user", "assistant", "tool"]);
+  expect(cut.throughSeq).toBe(present(transcript[at - 1]).seq);
+  expect(present(transcript[0])).toMatchObject({ kind: "user", text: "Say hi." });
+  expect(sent.some((body) => body.includes("Next step: finish the greeting."))).toBe(true);
+});
+
+test("a provider's window refusal compacts once, and the trace names the overflow that cut the record", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("trace-overflow", [bash("echo hi"), tooLong(), summarize("settle the greeting."), done("Restated."), done("Made it.")]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member, admin } = build;
+  const row = await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Say hi." });
+  expect(builtResult(row)).toMatchObject({ end: "replied", reply: "Made it." });
+
+  const trace = await admin.buddy.trace({ workloadId: row.id });
+  // The refused step is retried as the same number, so its compaction, its restatement and its record share one ref; the
+  // restatement then continues the build as step 3.
+  expect(trace.steps.map((entry) => entry.step.step)).toStrictEqual([1, 2, 3]);
+  expect(present(trace.steps[1]).compactions).toHaveLength(1);
+  expect(present(trace.steps[1]).compactions[0]).toMatchObject({
+    trigger: "overflow-recovery",
+    step: { runId: row.id, step: 2 },
+    throughSeq: 3,
+  });
+  expect(trace.steps[0]?.compactions).toStrictEqual([]);
 });
 
 test("a build's trace names the js guest call the sandbox refused and the frame the child that ran it ended on", {

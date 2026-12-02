@@ -1,6 +1,7 @@
-// domain/buddy/trace — the build trace (4442): ONE build's loop steps, its workbench commands, every refusal it met (the
-// host's and the closing write's), the plugin guest calls the sandbox refused, and the frame its bash child ended on,
-// joined with the provider request each step sent and the reply it got (4443). The ring is process-wide and owner-read.
+// domain/buddy/trace — the build trace (4442): ONE build's loop steps and compactions, its workbench commands, every
+// refusal it met (the host's and the closing write's), the plugin guest calls the sandbox refused, and the frame its
+// bash child ended on, joined with the provider request each step sent and the reply it got (4443). The ring is
+// process-wide and owner-read.
 //
 // WHY THE JOIN LIVES HERE: the rings are observability's (foundation), but what a step, a command and a refusal MEAN is
 // the buddy's. This module reads foundation rings downward, which is the tier order; nothing upward moves.
@@ -12,6 +13,7 @@
 
 import type {
   BuddyCommandRecord,
+  BuddyCompactionRecord,
   BuddyFrameRecord,
   BuddyGuestRecord,
   BuddyRefusalRecord,
@@ -41,6 +43,7 @@ export function recordBuddyTrace(ring: BoundedRing<BuddyTraceRecord>, at: number
   // every call site to.
   switch (record.kind) {
     case "step":
+    case "compaction":
     case "command":
       ring.push({ ...record, at });
       return;
@@ -96,8 +99,9 @@ interface StepWire {
   readonly outcomes: ReadonlyMap<number, WireOutcome>;
 }
 
-/** One step as the read shows it: its own record, its commands, refusals and refused guest calls in the order they
- *  happened, its child's ending frame, and the request and reply arms keyed by the same ref. */
+/** One step as the read shows it: its own record, the compactions that ran for it, its commands, refusals and refused
+ *  guest calls in the order they happened, its child's ending frame, and the request and reply arms keyed by the same
+ *  ref. */
 function stepTraceOf(records: readonly BuddyTraceRecord[], wire: StepWire, runId: WorkloadId, step: number): BuddyStepTrace {
   // `records` is newest-first, so a filter keeps that order and the first match is the newest record.
   const own = records.filter((record) => record.step.step === step);
@@ -107,6 +111,7 @@ function stepTraceOf(records: readonly BuddyTraceRecord[], wire: StepWire, runId
     step: { runId, step },
     record: own.find((record): record is BuddyStepRecord => record.kind === "step") ?? null,
     // Oldest-first, so a step's events read in the order they happened. `filter` is already a copy.
+    compactions: own.filter((record): record is BuddyCompactionRecord => record.kind === "compaction").reverse(),
     commands: own.filter((record): record is BuddyCommandRecord => record.kind === "command").reverse(),
     refusals: own.filter((record): record is BuddyRefusalRecord => record.kind === "refusal").reverse(),
     guests: own.filter((record): record is BuddyGuestRecord => record.kind === "guest").reverse(),

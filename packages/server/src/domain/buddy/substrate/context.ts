@@ -92,8 +92,10 @@ function entryText(entry: BuddyLoopEntry): string {
   }
 }
 
-/** The record's own size past the latest compaction, estimated. Only the trim decision reads it. */
-function recordTokens(entries: readonly BuddyLoopEntry[]): number {
+/** The record's own size past the latest compaction, estimated with `estimateTokens`: the record half of
+ *  {@link sendingTokens} (the fixed prefix is the caller's), which the trim decision and the compaction point weigh,
+ *  and the before/after sizes a compaction's trace row names. */
+export function recordTokensOf(entries: readonly BuddyLoopEntry[]): number {
   const { compaction, rest } = visibleEntries(entries);
   return [...(compaction === undefined ? [] : [compaction]), ...rest].reduce((sum, entry) => sum + estimateTokens(entryText(entry)), 0);
 }
@@ -105,7 +107,7 @@ function contextFill(entries: readonly BuddyLoopEntry[]): number {
   const lastIndex = rest.findLastIndex((entry) => entry.kind === "assistant" && entry.usage.tokensIn !== null);
   const last = rest[lastIndex];
   if (last?.kind !== "assistant" || last.usage.tokensIn === null) {
-    return recordTokens(entries);
+    return recordTokensOf(entries);
   }
   const since = rest.slice(lastIndex + 1).reduce((sum, entry) => sum + estimateTokens(entryText(entry)), 0);
   return last.usage.tokensIn + (last.usage.tokensOut ?? estimateTokens(entryText(last))) + since;
@@ -116,7 +118,7 @@ function contextFill(entries: readonly BuddyLoopEntry[]): number {
  *  estimate, before any step reported. */
 export function sendingTokens(entries: readonly BuddyLoopEntry[], prefix: number): number {
   const reported = visibleEntries(entries).rest.some((entry) => entry.kind === "assistant" && entry.usage.tokensIn !== null);
-  return reported ? contextFill(entries) : recordTokens(entries) + prefix;
+  return reported ? contextFill(entries) : recordTokensOf(entries) + prefix;
 }
 
 // The steps of a record: each assistant entry with the tool results that answer it. A user entry is its own step.
@@ -242,7 +244,7 @@ export function sendCopy(
   const { compaction, rest } = visibleEntries(entries);
   const steps = stepsOf(carriedEntries(rest, carry));
   const trimSteps =
-    recordTokens(entries) > size * TRIM_START_SHARE ? Math.max(0, Math.floor((steps.length - KEEP_RECENT_STEPS) / KEEP_RECENT_STEPS) * KEEP_RECENT_STEPS) : 0;
+    recordTokensOf(entries) > size * TRIM_START_SHARE ? Math.max(0, Math.floor((steps.length - KEEP_RECENT_STEPS) / KEEP_RECENT_STEPS) * KEEP_RECENT_STEPS) : 0;
   const shaped = steps.flatMap((step, index) => (index < trimSteps ? step.map(trimmed) : step));
   const restatement = compaction !== undefined && !rest.some((entry) => entry.kind === "assistant");
   const endsOnReply = rest.at(-1)?.kind === "assistant";
