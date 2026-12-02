@@ -183,15 +183,17 @@ async function requireBindableRow(ctx: ConnectionContext, params: SetBindingPara
 /** The buddy role runs the familiar at the model's window, so a window the resolver only GUESSED sizes every step: the
  *  loop compacts after each read at the fallback and ends `step-limit` having built nothing. The connection states one
  *  (its Context window, in Settings → Connections) or the model's server does; until then the role is refused, naming
- *  the size it would have run at. The facts read is `cachedFacts`: a write must not dial, load or wake the model it
- *  judges. */
+ *  the size it would have run at. The read is `listFacts`: it asks the server its model list, where a local engine's
+ *  own card states the window it runs, and runs no per-model probe, so a write never loads or wakes the model it
+ *  judges — and behind a proxy every model-server dial waits on the proxy reporting the model loaded. A held-only
+ *  read refuses a model whose card nothing had warmed yet, which is exactly the unlisted local model this judges. */
 async function requireStatedWindow(ctx: ConnectionContext, principal: Principal, row: UserConnection): Promise<void> {
   const { resolved } = await ctx.runtime.resolve({
     principal,
     task: BUDDY_TASK,
     connectionId: row.id,
     signal: new AbortController().signal,
-    cachedFacts: true,
+    listFacts: true,
   });
   // A kind the role cannot drive is `requireServable`'s refusal, said in its own words.
   if (resolved.capability.kind !== "generation" || resolved.capability.generation.context.windowEstimated !== true) {

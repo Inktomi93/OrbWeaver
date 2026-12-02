@@ -655,6 +655,50 @@ test("draft_proposal refuses a rule whose condition the rule door refuses, namin
   expect((await member.caller.buddy.reviewDrafts()).drafts).toMatchObject([{ kind: "rule", view: { predicateCel: 'global.edits != "3"' } }]);
 });
 
+test("describe_rule and list_rule_presets list the whole catalogue for an omitted, empty, blank or wildcard reference", SLOW, async () => {
+  const listingRefs = [{}, { field: "" }, { field: "   " }, { field: "all" }, { field: "*" }] as const;
+  const presetRefs = [{}, { presetRef: "" }, { presetRef: "   " }, { presetRef: "all" }, { presetRef: "*" }] as const;
+  using replies = finiteReplies("expert-listing-references", [
+    ...listingRefs.flatMap((args) => toolPlan("describe_rule", args)),
+    ...toolPlan("describe_rule", { field: "trigger" }),
+    ...presetRefs.flatMap((args) => toolPlan("list_rule_presets", args)),
+    ...toolPlan("list_rule_presets", { presetRef: "welcomeBackRecap" }),
+  ]);
+  await using root = await chatRoot(replies);
+  const member = await memberOf(root);
+
+  const indexes: unknown[] = [];
+  for (const _ of listingRefs) {
+    const answer = await member.turn();
+    expect(answer.isError).toBe(false);
+    indexes.push(ruleIndexAnswer.parse(answer.answer));
+  }
+  // Every explicit reference lists exactly as leaving the argument out does: one catalogue, not a refusal.
+  for (const index of indexes.slice(1)) {
+    expect(index).toEqual(indexes[0]);
+  }
+
+  // A real field still answers that field: the tolerance did not turn describe into list-only.
+  const field = await member.turn();
+  expect(field.isError).toBe(false);
+  expect(triggerPageAnswer.parse(field.answer)).toMatchObject({ field: "trigger", triggers: expect.any(Array) });
+
+  const catalogues: unknown[] = [];
+  for (const _ of presetRefs) {
+    const answer = await member.turn();
+    expect(answer.isError).toBe(false);
+    catalogues.push(rulePresetListAnswer.parse(answer.answer));
+  }
+  for (const catalogue of catalogues.slice(1)) {
+    expect(catalogue).toEqual(catalogues[0]);
+  }
+
+  // A real preset id still answers that preset alone.
+  const preset = await member.turn();
+  expect(preset.isError).toBe(false);
+  expect(preset.answer).toMatchObject({ id: "welcomeBackRecap", knobs: expect.arrayContaining([expect.objectContaining({ key: "idleHours" })]) });
+});
+
 test("a role change applies at the buddy's next step: an admin demoted mid-turn has the admin pane at one call and not the next", SLOW, async () => {
   const listAdmin = { text: "", toolCalls: [{ name: "list_pane", argumentsJson: JSON.stringify({ group: "admin" }) }], usage: USAGE };
   using replies = finiteReplies("expert-role-change", [listAdmin, listAdmin, { text: "Done.", toolCalls: [], usage: USAGE }]);

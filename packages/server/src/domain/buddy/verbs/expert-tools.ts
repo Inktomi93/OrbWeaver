@@ -71,6 +71,14 @@ const DRAFT_PROPOSAL_KINDS = ["rule", "settings"] as const satisfies readonly Bu
 // A schema as JSON Schema for the model; a part JSON Schema cannot state reads as any value.
 const jsonSchemaOf = (schema: z.ZodType): unknown => z.toJSONSchema(schema, { io: "input", unrepresentable: "any" });
 
+/** A listing tool's reference argument: a model fills an optional argument, so "all", a wildcard or a blank one asks
+ *  for the whole catalogue exactly as leaving it out does; any other text names one row. The row's own spelling is
+ *  kept, since a field or preset id is camelCase. */
+function listingRef(value: string | undefined): string | undefined {
+  const ref = value?.trim();
+  return ref === undefined || ref === "" || ref === "*" || ref.toLowerCase() === "all" ? undefined : ref;
+}
+
 const findSettingsArgs = z.strictObject({
   section: z.string().optional().describe("A settings section such as chat; leave it out to list every section."),
 });
@@ -79,7 +87,10 @@ const explainSettingArgs = z.strictObject({
   key: z.string().describe("The setting's key in that section, such as enterSends."),
 });
 const describeRuleArgs = z.strictObject({
-  field: z.string().optional().describe("One field of a rule proposal, such as trigger; leave it out for the whole shape and the engine's teaching."),
+  field: z
+    .string()
+    .optional()
+    .describe('One field of a rule proposal, such as trigger; leave it out, or say "all", for the whole shape and the engine\'s teaching.'),
 });
 const checkConditionArgs = z.strictObject({
   condition: z.string().min(1).describe("The rule's CEL condition."),
@@ -96,7 +107,7 @@ const explainRuleArgs = z.strictObject({
   ruleRef: z.string().describe("The rule's id, as find_rules lists it."),
 });
 const listRulePresetsArgs = z.strictObject({
-  presetRef: z.string().optional().describe("One rule preset's id, as list_rule_presets lists it; leave it out to list every rule preset."),
+  presetRef: z.string().optional().describe('One rule preset\'s id, as list_rule_presets lists it; leave it out, or say "all", to list every rule preset.'),
 });
 const listPaneArgs = z.strictObject({
   group: z.string().optional().describe("A settings pane such as chat-behavior; leave it out to list every pane."),
@@ -154,7 +165,8 @@ function celTeaching(): Record<string, unknown> {
 // the index a model reads first; naming a field adds its schema and, for the three that carry a closed vocabulary,
 // that vocabulary. Each page is sized to clear the cap with room to spare.
 function describeRule(args: z.infer<typeof describeRuleArgs>): ToolHandlerResult {
-  if (args.field === undefined) {
+  const field = listingRef(args.field);
+  if (field === undefined) {
     return {
       ok: true,
       value: {
@@ -166,18 +178,18 @@ function describeRule(args: z.infer<typeof describeRuleArgs>): ToolHandlerResult
       },
     };
   }
-  const schema = Object.hasOwn(buddyRuleProposalFieldSchemas, args.field) ? buddyRuleProposalFieldSchemas[args.field] : undefined;
+  const schema = Object.hasOwn(buddyRuleProposalFieldSchemas, field) ? buddyRuleProposalFieldSchemas[field] : undefined;
   if (schema === undefined) {
-    return { ok: false, error: `describe_rule: a rule proposal has no field ${args.field}` };
+    return { ok: false, error: `describe_rule: a rule proposal has no field ${field}` };
   }
   return {
     ok: true,
     value: {
-      field: args.field,
+      field,
       schema: jsonSchemaOf(schema),
-      ...(args.field === "trigger" ? { triggers: triggerCatalogue() } : {}),
-      ...(args.field === "actions" ? { actions: actionCatalogue() } : {}),
-      ...(args.field === "predicateCel" ? { cel: celTeaching() } : {}),
+      ...(field === "trigger" ? { triggers: triggerCatalogue() } : {}),
+      ...(field === "actions" ? { actions: actionCatalogue() } : {}),
+      ...(field === "predicateCel" ? { cel: celTeaching() } : {}),
     },
   };
 }
@@ -306,7 +318,8 @@ const presetSummary = (preset: RulePresetView): Record<string, unknown> => ({
 });
 
 function listRulePresets(presets: readonly RulePresetView[], presetRef: string | undefined): ToolHandlerResult {
-  if (presetRef === undefined) {
+  const ref = listingRef(presetRef);
+  if (ref === undefined) {
     return {
       ok: true,
       value: {
@@ -316,9 +329,9 @@ function listRulePresets(presets: readonly RulePresetView[], presetRef: string |
       },
     };
   }
-  const preset = presets.find((candidate) => candidate.id === presetRef);
+  const preset = presets.find((candidate) => candidate.id === ref);
   return preset === undefined
-    ? { ok: false, error: `list_rule_presets: there is no rule preset ${presetRef}; list_rule_presets with no presetRef lists them` }
+    ? { ok: false, error: `list_rule_presets: there is no rule preset ${ref}; list_rule_presets with no presetRef lists them` }
     : { ok: true, value: preset };
 }
 
