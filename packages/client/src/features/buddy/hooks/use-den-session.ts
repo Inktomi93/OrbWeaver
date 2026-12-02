@@ -34,6 +34,11 @@ export interface DenSessionBuild {
   /** A build holds the session: sending waits. */
   readonly busy: boolean;
   readonly proposalWaiting: boolean;
+  /** The server holds a turn on the user's answer, stored step or not. */
+  readonly asking: boolean;
+  /** A running build holds that turn: only a running build waits on an ask. A queued one has not asked yet, and a
+   *  cancelling one abandons the question it holds. */
+  readonly held: boolean;
 }
 
 export function useDenSessionBuild(sessionId: BuddyBranchId): DenSessionBuild {
@@ -43,5 +48,13 @@ export function useDenSessionBuild(sessionId: BuddyBranchId): DenSessionBuild {
   const build = sessionBuild(builds, sessionId);
   const proposalWaiting = proposals.some((entry) => entry.id === sessionId);
   const asking = useDenSessions().find((entry) => entry.id === sessionId)?.asking ?? false;
-  return { build, state: buildState(build, { proposal: proposalWaiting, asking }), busy: build !== null && isBuildActive(build), proposalWaiting };
+  const held = build?.status === "running";
+  return {
+    build,
+    state: buildState(build, { proposal: proposalWaiting, asking }),
+    busy: build !== null && isBuildActive(build),
+    proposalWaiting,
+    asking,
+    held,
+  };
 }

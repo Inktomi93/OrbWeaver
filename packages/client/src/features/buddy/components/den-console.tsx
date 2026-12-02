@@ -3,6 +3,12 @@
 // refusal under the prompt and sends nothing. The log fills the pane and keeps its newest line in view; an open
 // question's choices sit pinned with the prompt under it. /build opens the Changes tab, /inbox the Den's list, where
 // what waits sits on top, and /talk the chat with the familiar.
+//
+// The session's wait on the user is ONE derivation (`denQuestion`, 4508): a stored ask a running build still holds is
+// OPEN, and its choices and the prompt are the answer; a server waiting with no stored step — the agent-sdk wire stores a
+// step at its turn's end (D370) — is WAITING, and the console says so in words, because the question cannot print; a
+// stored ask no build holds is LAPSED, so its question stays in the log, its choices are gone, and the prompt starts the
+// next build instead of sending a bare label as an answer.
 
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Badge } from "@orb/ui/badge";
@@ -23,6 +29,8 @@ import { useCompactBuddySession, useSendToBuddy } from "../hooks/use-buddy-mutat
 import { useDenSessionBuild } from "../hooks/use-den-session.ts";
 import type { DenCommand } from "../lib/buddy-copy.ts";
 import {
+  DEN_ANSWER_WAITED_LINE,
+  DEN_ASK_CLOSED_LINE,
   DEN_BUSY_NOTE,
   DEN_CHOICES_NAME,
   DEN_COMMANDS,
@@ -39,8 +47,8 @@ import {
   denInboxCountName,
   denUnknownCommandLine,
 } from "../lib/buddy-copy.ts";
-import type { DenEnding } from "../lib/den-model.ts";
-import { openChoices } from "../lib/den-model.ts";
+import type { DenEnding, DenQuestion } from "../lib/den-model.ts";
+import { denQuestion } from "../lib/den-model.ts";
 import { denTranscript } from "../lib/den-transcript.ts";
 import { DenTerminal } from "./den-terminal.tsx";
 import { DenTranscript } from "./den-transcript.tsx";
@@ -61,8 +69,37 @@ export interface DenConsoleProps {
   readonly lead?: ReactNode;
 }
 
+// The line the console adds for a wait its own question cannot carry: the worded wait on the agent-sdk wire, or the closed
+// build whose question stayed unanswered (4508). An open question's choices and a quiet session add nothing.
+function DenQuestionNote({ question, waitId }: { readonly question: DenQuestion; readonly waitId: string }): ReactElement | null {
+  if (question.kind === "waiting") {
+    return (
+      <Text id={waitId} voice="gloss" ink="muted">
+        {DEN_ANSWER_WAITED_LINE}
+      </Text>
+    );
+  }
+  if (question.kind === "lapsed") {
+    return (
+      <Text voice="gloss" ink="muted">
+        {DEN_ASK_CLOSED_LINE}
+      </Text>
+    );
+  }
+  return null;
+}
+
+// What describes the prompt: the worded wait while the answer's question cannot print, the busy note while the build works
+// and nothing waits on the person, and nothing at rest.
+function promptDescription(question: DenQuestion, busy: boolean, responds: boolean, ids: { readonly wait: string; readonly busy: string }): string | undefined {
+  if (question.kind === "waiting") {
+    return ids.wait;
+  }
+  return busy && !responds ? ids.busy : undefined;
+}
+
 export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsoleProps): ReactElement {
-  const { build, state, busy } = useDenSessionBuild(sessionId);
+  const { build, state, busy, asking, held } = useDenSessionBuild(sessionId);
   const ending: DenEnding = {
     state,
     failedCheck: build?.result?.failedCheck ?? null,
@@ -77,15 +114,19 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const busyId = useId();
+  const answerId = useId();
   // The step the model is generating right now (4437): its text and reasoning arrive as live frames and print under the
   // stored transcript; the moment the step's own entry lands, the tail is empty and the stored rows say the same thing.
   const live = useBuddyBuildStream(busy ? (build?.id ?? null) : null, sessionId);
-  const rows = denTranscript(transcript, ending, live);
-  // The question's choices are read from the transcript: while the build holds the turn open its answer must be
-  // sendable, so the build's being active no longer hides them (4463).
-  const choices = openChoices(transcript);
-  // A question holds the build open; the prompt and its choices are the answer, so they stay enabled.
-  const asking = state === "asking";
+  // The session's one wait: the record's open ask while a running build holds it, the server's wait with no stored step,
+  // and a stored ask no build holds any more (4508).
+  const question = denQuestion(transcript, { asking, held });
+  const rows = denTranscript(transcript, ending, live, question);
+  // A question holds the build open; the prompt is its answer while the server waits, stored step or not (4463). A lapsed
+  // ask is no answer at all: the prompt starts the next build.
+  const responds = question.kind === "open" || question.kind === "waiting";
+  const describedBy = promptDescription(question, busy, responds, { wait: answerId, busy: busyId });
+  const choices = question.kind === "open" ? question.choices : [];
 
   const run = (command: DenCommand): void => {
     setNote(null);
@@ -177,9 +218,9 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
           value={draft}
           onValueChange={setDraft}
           autoComplete="off"
-          {...(busy && !asking ? { "aria-describedby": busyId } : {})}
+          {...(describedBy === undefined ? {} : { "aria-describedby": describedBy })}
         />
-        <Button type="submit" size="md" square={true} focal={false} aria-label={DEN_SEND_NAME} disabled={busy && !asking} loading={send.isPending}>
+        <Button type="submit" size="md" square={true} focal={false} aria-label={DEN_SEND_NAME} disabled={busy && !responds} loading={send.isPending}>
           <Send aria-hidden={true} />
         </Button>
       </Row>
@@ -222,8 +263,9 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
             </Row>
           ) : null}
           {chipRail}
+          <DenQuestionNote question={question} waitId={answerId} />
           {prompt}
-          {busy && !asking ? (
+          {busy && !responds ? (
             <Row gap="row" align="center">
               <DenWorkingLoader state={state} />
               <Text id={busyId} voice="gloss" ink="muted">

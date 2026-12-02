@@ -508,13 +508,15 @@ test("a hatch whose companion read is still in flight names the load in the pane
   await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
 
   const pane = familiarPane(page);
-  // Both guarded regions read the companion, so both name the wait in words, and every stand-in bar sits inside the
-  // named region whose settled shape it holds (4447, 4473).
+  // Both guarded regions read the companion, so both name the wait in visible words, and every stand-in bar sits inside
+  // the named region whose settled shape it holds (4447, 4473). Each region's line is asserted inside that region: bars
+  // under a name only a screen reader hears fail the case (4506).
   const bandPending = pane.getByRole("status", { name: DEN_BAND_LOADING_NAME, exact: true });
   const familiarPending = pane.getByRole("status", { name: DEN_FAMILIAR_LOADING_NAME, exact: true });
   await expect(bandPending).toBeVisible();
   await expect(familiarPending).toBeVisible();
-  await expect(pane.getByText(DEN_LOADING_LINE).first()).toBeVisible();
+  await expect(bandPending.getByText(DEN_LOADING_LINE, { exact: true })).toBeVisible();
+  await expect(familiarPending.getByText(DEN_FAMILIAR_LOADING_NAME, { exact: true })).toBeVisible();
   const bars = await pane.locator('[data-slot="skeleton"]').count();
   expect(bars).toBeGreaterThan(0);
   await expect(pane.getByRole("status").locator('[data-slot="skeleton"]')).toHaveCount(bars);
@@ -524,7 +526,8 @@ test("a hatch whose companion read is still in flight names the load in the pane
   // The read settles LATE, never not at all: the moment the server answers, the band names the familiar.
   companionRead.release(await caller.buddy.companion());
   await expect(pane.getByRole("heading", { level: 2, name: PET_NAME, exact: true })).toBeVisible();
-  await expect(pane.getByText(DEN_LOADING_LINE)).toHaveCount(0);
+  await expect(pane.getByText(DEN_LOADING_LINE, { exact: true })).toHaveCount(0);
+  await expect(pane.getByText(DEN_FAMILIAR_LOADING_NAME, { exact: true })).toHaveCount(0);
   await expect(bandPending).toHaveCount(0);
   await expect(familiarPending).toHaveCount(0);
 });
@@ -617,6 +620,59 @@ test("a pick the server refuses at the hatch is said beside Hatch, and nothing h
   await expect(page.getByRole("alert").filter({ hasText: HATCH_MODEL_SUBJECT })).toBeVisible();
   await expect(page.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible();
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+});
+
+test("a connection whose window is guessed says where to state it, and the same pick hatches once the connection states it", async ({
+  corpus,
+  mount,
+  page,
+}) => {
+  using replies = finiteReplies<ScriptedReply>("den-hatch-guessed-window", [{ structured: { name: "Moss", personality: "Quiet and kind." } }]);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, false);
+  // The row a person adds for their own server: it reports nothing, so the familiar would run on the 8192-token guess.
+  const guessed = await caller.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    label: "My server",
+    allowBackground: true,
+    declared: { kind: "generation", generation: { input: ["text"], tools: { parallel: false } }, features: { detectServer: false } },
+  });
+  await serveDen(page, corpus, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+
+  const popup = await openHatchPopup(page);
+  await popup.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await page.getByRole("option", { name: connectionSummary(guessed) }).click();
+  await popup.getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true }).click();
+  await expect(popup).toHaveCount(0);
+
+  // The refusal is said beside Hatch — inside the hatch itself, not a toast that passes in five seconds — naming the pick
+  // the popup is no longer showing and the field's home on the connection, and it leaves the row on offer.
+  const refusal = page.locator('[data-slot="den-hatch"]').getByRole("alert").filter({ hasText: "Settings → Connections" });
+  await expect(refusal).toBeVisible();
+  await expect(refusal).toContainText("My server");
+  await expect(refusal).toContainText("Context window");
+  expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+
+  // Stating the window on the connection is the whole fix, and the same pick hatches.
+  await caller.connection.update({
+    connectionId: guessed.id,
+    patch: {
+      declared: {
+        kind: "generation",
+        generation: { input: ["text"], tools: { parallel: false }, context: { window: 32_000 } },
+        features: { detectServer: false },
+      },
+    },
+  });
+  const again = await openHatchPopup(page);
+  await again.locator('[data-slot="dialog-footer"]').getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true }).click();
+  await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
+  expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)?.binding?.connectionId).toBe(guessed.id);
 });
 
 test("Surprise me hatches a random creature and temperament under the name its model writes", async ({ corpus, mount, page }) => {

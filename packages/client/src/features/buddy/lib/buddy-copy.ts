@@ -182,6 +182,12 @@ export const DEN_ACTIVITY_LIVE = "working";
 export const DEN_WAITING_ANSWER = "Waiting for your answer…";
 /** The marker a row wears while a question it holds is unanswered. */
 export const DEN_ACTIVITY_WAITING = "waiting";
+/** The console's line while the server waits on an answer whose step is not stored yet (the agent-sdk wire, D370): the
+ *  question cannot print, so the prompt takes the user's answer and the line says so (4508). */
+export const DEN_ANSWER_WAITED_LINE = "Your familiar is waiting on your answer. Type it here.";
+/** The console's line for a build that stopped at a question nobody answered: the question stays in the log, its choices
+ *  are gone, and a message starts the next build (4508). */
+export const DEN_ASK_CLOSED_LINE = "This build stopped at that question. Send a message to start the next one.";
 /** The names an expanded call prints its own arguments and its answer under. */
 export const DEN_CALL_SCRIPT = "command";
 export const DEN_CALL_EXIT = "exit";
