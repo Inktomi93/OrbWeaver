@@ -21,12 +21,13 @@ test("the kind migration keeps every stored workload and schedule, and admits th
   const finishedId = ids.typeId(ID_PREFIX.workload);
   const activeId = ids.typeId(ID_PREFIX.workload);
   const scheduleId = ids.typeId(ID_PREFIX.workloadSchedule);
-  // Database-subject input uses the preceding schema's actual defaults and CHECKs.
-  await db.run(sql`insert into workloads (id, kind, owner_id, funder_user_id, admission_system, status, mode) values
-    (${finishedId}, 'assets-gc', ${owner.id}, ${owner.id}, 0, 'succeeded', 'bulk'),
-    (${activeId}, 'assets-fsck', ${owner.id}, ${owner.id}, 0, 'running', 'bulk')`);
-  await db.run(sql`insert into workload_schedules (id, owner_id, kind, mode, cadence, next_run_at) values
-    (${scheduleId}, ${owner.id}, 'assets-gc', 'bulk', 'weekly', 1000)`);
+  // Database-subject input names every stamp: the shipped chain removed the SQL defaults so the host's clock
+  // supplies them (4373), and a replay starting from THIS schema must not lean on a default that no longer exists.
+  await db.run(sql`insert into workloads (id, kind, owner_id, funder_user_id, admission_system, status, mode, scheduled_at, created_at, updated_at) values
+    (${finishedId}, 'assets-gc', ${owner.id}, ${owner.id}, 0, 'succeeded', 'bulk', 1000, 1000, 1000),
+    (${activeId}, 'assets-fsck', ${owner.id}, ${owner.id}, 0, 'running', 'bulk', 1000, 1000, 1000)`);
+  await db.run(sql`insert into workload_schedules (id, owner_id, kind, mode, cadence, next_run_at, created_at, updated_at) values
+    (${scheduleId}, ${owner.id}, 'assets-gc', 'bulk', 'weekly', 1000, 1000, 1000)`);
   // Only the columns the chain this case starts from has: a later migration adds `transient`.
   const { transient: _addedLater, ...chainColumns } = getTableColumns(workloads);
   const stored = async (): Promise<readonly unknown[]> => [
@@ -35,8 +36,8 @@ test("the kind migration keeps every stored workload and schedule, and admits th
   ];
   const before = await stored();
   await expect(
-    db.run(sql`insert into workload_schedules (id, owner_id, kind, mode, cadence, next_run_at) values
-      (${ids.typeId(ID_PREFIX.workloadSchedule)}, ${owner.id}, ${REBUILD_KIND}, 'bulk', 'weekly', 1000)`),
+    db.run(sql`insert into workload_schedules (id, owner_id, kind, mode, cadence, next_run_at, created_at, updated_at) values
+      (${ids.typeId(ID_PREFIX.workloadSchedule)}, ${owner.id}, ${REBUILD_KIND}, 'bulk', 'weekly', 1000, 1000, 1000)`),
   ).rejects.toSatisfy((error) => isConstraintViolation(error)?.kind === "check");
 
   await runMigrations(db, SHIPPED_MIGRATIONS);
@@ -44,16 +45,19 @@ test("the kind migration keeps every stored workload and schedule, and admits th
   await expect(assertReferentialIntegrity(db)).resolves.toBeUndefined();
   expect(await stored()).toEqual(before);
   const rebuildId = ids.typeId(ID_PREFIX.workload);
-  await db.run(sql`insert into workloads (id, kind, owner_id, funder_user_id, admission_system, status, mode, admission_key) values
-    (${rebuildId}, ${REBUILD_KIND}, ${owner.id}, ${owner.id}, 0, 'queued', 'bulk', 'none')`);
-  await db.run(sql`insert into workload_schedules (id, owner_id, kind, mode, cadence, next_run_at) values
-    (${ids.typeId(ID_PREFIX.workloadSchedule)}, ${owner.id}, ${REBUILD_KIND}, 'bulk', 'weekly', 1000)`);
+  await db.run(sql`insert into workloads (id, kind, owner_id, funder_user_id, admission_system, status, mode, admission_key, scheduled_at, created_at, updated_at) values
+    (${rebuildId}, ${REBUILD_KIND}, ${owner.id}, ${owner.id}, 0, 'queued', 'bulk', 'none', 1000, 1000, 1000)`);
+  await db.run(sql`insert into workload_schedules (id, owner_id, kind, mode, cadence, next_run_at, created_at, updated_at) values
+    (${ids.typeId(ID_PREFIX.workloadSchedule)}, ${owner.id}, ${REBUILD_KIND}, 'bulk', 'weekly', 1000, 1000, 1000)`);
   // The single-active bulk lock survived the table rebuild: a second active run of the kind is refused.
   await expect(
-    db.run(sql`insert into workloads (id, kind, owner_id, funder_user_id, admission_system, status, mode, admission_key) values
-      (${ids.typeId(ID_PREFIX.workload)}, ${REBUILD_KIND}, ${owner.id}, ${owner.id}, 0, 'running', 'bulk', 'none')`),
+    db.run(sql`insert into workloads (id, kind, owner_id, funder_user_id, admission_system, status, mode, admission_key, scheduled_at, created_at, updated_at) values
+      (${ids.typeId(ID_PREFIX.workload)}, ${REBUILD_KIND}, ${owner.id}, ${owner.id}, 0, 'running', 'bulk', 'none', 1000, 1000, 1000)`),
   ).rejects.toSatisfy((error) => isConstraintViolation(error)?.kind === "unique");
-  await expect(db.run(sql`insert into workloads (id, kind, mode) values (${ids.typeId(ID_PREFIX.workload)}, 'not-a-kind', 'bulk')`)).rejects.toSatisfy(
-    (error) => isConstraintViolation(error)?.kind === "check",
-  );
+  // The stamps are named so this row reaches the KIND check rather than failing a NOT NULL first (4373 removed their
+  // SQL defaults, so the host supplies time and a fixture must too).
+  await expect(
+    db.run(sql`insert into workloads (id, kind, mode, scheduled_at, created_at, updated_at) values
+      (${ids.typeId(ID_PREFIX.workload)}, 'not-a-kind', 'bulk', 1000, 1000, 1000)`),
+  ).rejects.toSatisfy((error) => isConstraintViolation(error)?.kind === "check");
 });
