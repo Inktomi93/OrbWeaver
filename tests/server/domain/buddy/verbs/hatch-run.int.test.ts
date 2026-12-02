@@ -14,6 +14,7 @@ import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createServerHarness, makeAssetBytes } from "@orb/testkit/node/composed";
 import sharp from "sharp";
+import { vi } from "vitest";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { HATCH_LOCK_FORMAT_NAME } from "#server/domain/buddy/verbs/hatch-run.ts";
 import { buddyModel } from "../buddy-model.ts";
@@ -220,8 +221,10 @@ test("a rule watching asset.created fires on the hatch's own sheet write and rea
   expect(await fires()).toStrictEqual(["fired", "fired"]);
   await expect(caller.buddy.hatchTrace()).resolves.toStrictEqual({ records: [fireOf(redrawn), fireOf(canonical)] });
 
-  // A plain upload by the same user fires the same rule and writes no hatch record: the join is the HATCH's.
-  await root.services.assets.store({
+  // A plain upload by the same user fires the same rule and writes no hatch record: the join is the HATCH's. The miss
+  // is not silent (4539): the writer retries once on the next turn, then refuses the join by asset and rule in the log.
+  using warn = vi.spyOn(root.logger, "warn");
+  const uploaded = await root.services.assets.store({
     automationDepth: 0,
     principal,
     kind: "card",
@@ -231,6 +234,10 @@ test("a rule watching asset.created fires on the hatch's own sheet write and rea
   await root.settleBackground();
   expect(await fires()).toStrictEqual(["fired", "fired", "fired"]);
   await expect(caller.buddy.hatchTrace()).resolves.toStrictEqual({ records: [fireOf(redrawn), fireOf(canonical)] });
+  expect(warn).toHaveBeenCalledWith(
+    { assetId: uploaded.assetId, ruleId: rule.id },
+    "buddy: a hatch fire names no hatch owner after a second lookup; the trace row is refused",
+  );
   // The read is the hatch owner's: another user's hatches raise nothing here.
   await expect(other.buddy.hatchTrace()).resolves.toStrictEqual({ records: [] });
 });

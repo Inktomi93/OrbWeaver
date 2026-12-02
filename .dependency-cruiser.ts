@@ -1229,6 +1229,12 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/features/credentials/lib/connection-capability-fact-model.ts":
       "capabilityFactRows: the feature-private capability rows whose number facts the case compares with the contract's declared schema",
   },
+  "tests/client/features/credentials/lib/connection-capability-fact-model.test.ts": {
+    "packages/client/src/features/credentials/lib/connection-capability-fact-model.ts":
+      "capabilityFactRows: the feature-private capability rows whose override source the case reads; it proves the line names the current fold rather than a prior reading (4527), and no door forwards the model",
+    "packages/client/src/features/credentials/lib/connection-fact-model.ts":
+      "FactRow: the row type the capability model returns, which the case narrows to read the source line and no door forwards",
+  },
   "tests/client/features/user-admin/components/share-ip-certificate-failure.ct.tsx": {
     "packages/client/src/features/user-admin/lib/share-model.ts":
       "ipCertificateFailureGuidance: the per-code guidance the failed card shows, which only that card reads and no door forwards; the case asserts each code lands its own line",
