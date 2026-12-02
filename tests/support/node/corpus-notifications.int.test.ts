@@ -22,7 +22,7 @@ import { expect, test } from "./fixtures.ts";
 import { createServerHarness } from "./server.ts";
 import { requireShowcaseBundle } from "./showcase-bundle.ts";
 
-// Real plugin guest processes, a physical SSE replay and five buddy builds, one of which runs the compiler three times: measured 17 s on a loaded 24-core box.
+// Real plugin guest processes, a physical SSE replay and six buddy builds, one of which runs the compiler three times: measured 17 s on a loaded 24-core box.
 const CORPUS_BASE_MS = 40_000;
 
 test("native notification corpus retains real recipient lifecycle and bounded physical replay, live correction and withdrawal", {
@@ -158,6 +158,7 @@ test("native notification corpus retains real recipient lifecycle and bounded ph
     actionable: false,
     payload: { type: "buddy-model-unreachable", recipientUserId, sessionId: buildSession.id },
   });
+  expect(result.buddy.stepLimited).toMatchObject({ actionable: false, payload: { type: "buddy-step-limit", recipientUserId, sessionId: buildSession.id } });
   expect(result.buddy.capped).toMatchObject({ actionable: false, payload: { type: "buddy-cap-reached", recipientUserId, sessionId: buildSession.id } });
   expect(result.buddy.proposal).toMatchObject({
     actionable: false,

@@ -208,10 +208,12 @@ export const notificationEventSchema = z.discriminatedUnion("type", [
   // an installable change raises `buddy-proposal-waiting` and nothing else; any other clean end is `landed`. A build
   // that ends on the buddy's structured ask raises `buddy-needs-input`; the question stays in the session. A build
   // the model provider failed raises `buddy-model-unreachable`, never `buddy-build-failed`. A build a cut-off reply
-  // stopped raises `buddy-build-truncated`: the provider answered, so it is no unreachable model and no failure.
+  // stopped raises `buddy-build-truncated`: the provider answered, so it is no unreachable model and no failure. A
+  // build that used every step the loop allows raises `buddy-step-limit`: the ceiling stopped it, so it is no failure.
   z.object({ type: z.literal("buddy-proposal-waiting"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-build-landed"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-build-failed"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
+  z.object({ type: z.literal("buddy-step-limit"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-cap-reached"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-needs-input"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-model-unreachable"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
@@ -246,6 +248,7 @@ export const NOTIFICATION_TYPES = [
   "buddy-proposal-waiting",
   "buddy-build-landed",
   "buddy-build-failed",
+  "buddy-step-limit",
   "buddy-cap-reached",
   "buddy-needs-input",
   "buddy-model-unreachable",
@@ -282,6 +285,8 @@ export const NOTIFICATION_DELIVERY_DEFAULTS: Readonly<Record<NotificationType, N
   "buddy-proposal-waiting": "toast",
   "buddy-build-landed": "inbox",
   "buddy-build-failed": "inbox",
+  // A build stopped at its step ceiling waits on the user to continue it, like the cap and the cut reply.
+  "buddy-step-limit": "toast",
   "buddy-cap-reached": "toast",
   "buddy-needs-input": "toast",
   "buddy-model-unreachable": "toast",
@@ -368,6 +373,7 @@ const [
   buddyProposalWaitingEvent,
   buddyBuildLandedEvent,
   buddyBuildFailedEvent,
+  buddyStepLimitEvent,
   buddyCapReachedEvent,
   buddyNeedsInputEvent,
   buddyModelUnreachableEvent,
@@ -386,6 +392,7 @@ const notificationOutputSchema = z.discriminatedUnion("type", [
   buddyProposalWaitingEvent.strict(),
   buddyBuildLandedEvent.strict(),
   buddyBuildFailedEvent.strict(),
+  buddyStepLimitEvent.strict(),
   buddyCapReachedEvent.strict(),
   buddyNeedsInputEvent.strict(),
   buddyModelUnreachableEvent.strict(),
@@ -412,6 +419,7 @@ const [
   proposalOutput,
   landedOutput,
   failedOutput,
+  stepLimitOutput,
   capOutput,
   needsInputOutput,
   unreachableOutput,
@@ -429,6 +437,7 @@ export const inboxViewSchema = z.discriminatedUnion("type", [
   inboxViewFields.extend({ type: proposalOutput.shape.type, payload: proposalOutput }),
   inboxViewFields.extend({ type: landedOutput.shape.type, payload: landedOutput }),
   inboxViewFields.extend({ type: failedOutput.shape.type, payload: failedOutput }),
+  inboxViewFields.extend({ type: stepLimitOutput.shape.type, payload: stepLimitOutput }),
   inboxViewFields.extend({ type: capOutput.shape.type, payload: capOutput }),
   inboxViewFields.extend({ type: needsInputOutput.shape.type, payload: needsInputOutput }),
   inboxViewFields.extend({ type: unreachableOutput.shape.type, payload: unreachableOutput }),

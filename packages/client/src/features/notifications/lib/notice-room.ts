@@ -16,6 +16,7 @@ const NOTICE_ROOM: { readonly [K in NotificationType]: (payload: Extract<Notific
   "buddy-proposal-waiting": () => null,
   "buddy-build-landed": () => null,
   "buddy-build-failed": () => null,
+  "buddy-step-limit": () => null,
   "buddy-cap-reached": () => null,
   "buddy-needs-input": () => null,
   "buddy-model-unreachable": () => null,

@@ -15,8 +15,12 @@ export const NOTIFICATION_KIND_COPY: Readonly<Record<NotificationType, { readonl
   "buddy-proposal-waiting": { label: "Familiar plugins waiting for approval", summary: "Your familiar built a plugin change that waits for you to review it." },
   "buddy-build-landed": { label: "Familiar builds that finished", summary: "Your familiar finished a build that changed nothing to install." },
   "buddy-build-failed": {
-    label: "Familiar builds that stopped at a limit or a fault",
-    summary: "A build your familiar ran stopped at a limit or a fault. Open the build to see what stopped it.",
+    label: "Familiar builds that failed",
+    summary: "A build your familiar ran failed, either on its checks or with a fault. Open the build to see what stopped it.",
+  },
+  "buddy-step-limit": {
+    label: "Familiar builds that reached their step limit",
+    summary: "A build your familiar ran stopped at its step limit and waits for you. Continue it to go on.",
   },
   "buddy-cap-reached": {
     label: "Familiar builds that reached their limit",
@@ -56,6 +60,7 @@ export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationType, Notifica
   "buddy-proposal-waiting": "buddy",
   "buddy-build-landed": "buddy",
   "buddy-build-failed": "buddy",
+  "buddy-step-limit": "buddy",
   "buddy-cap-reached": "buddy",
   "buddy-needs-input": "buddy",
   "buddy-model-unreachable": "buddy",

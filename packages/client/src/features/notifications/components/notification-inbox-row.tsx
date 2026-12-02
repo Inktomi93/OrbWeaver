@@ -119,6 +119,7 @@ function OpenBuddyBuildButton({
   switch (payload.type) {
     case "buddy-build-landed":
     case "buddy-build-failed":
+    case "buddy-step-limit":
     case "buddy-cap-reached":
     case "buddy-model-unreachable":
     case "buddy-build-truncated":

@@ -47,6 +47,7 @@ const CARRIES_DECISION: Readonly<Record<NotificationType, boolean>> = {
   "buddy-proposal-waiting": false,
   "buddy-build-landed": false,
   "buddy-build-failed": false,
+  "buddy-step-limit": false,
   "buddy-cap-reached": false,
   "buddy-needs-input": false,
   "buddy-model-unreachable": false,
