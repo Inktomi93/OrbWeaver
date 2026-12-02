@@ -70,6 +70,11 @@ export interface MessageListHandle {
   readonly pinToIndex: (index: number) => void;
   /** Reveal and focus a mounted row; false keeps a caller request pending until virtualization renders it. */
   readonly revealIndex: (index: number) => boolean;
+  /**
+   * Focus a mounted row WITHOUT scrolling it or leaving tail-follow: the reader's place after the control they pressed
+   * went away (an answered question). False means the virtualizer has not rendered the row, so the caller may retry.
+   */
+  readonly focusIndex: (index: number) => boolean;
 }
 
 export interface MessageListProps<T> extends VariantProps<typeof messageListVariants> {
@@ -679,6 +684,15 @@ export function MessageList<T>({
         if (row === null || row === undefined) {
           return false;
         }
+        row.focus({ preventScroll: true });
+        return document.activeElement === row;
+      },
+      focusIndex: (index): boolean => {
+        const row = scrollRef.current?.querySelector<HTMLElement>(`[data-slot="${MESSAGE_LIST_ROW_SLOT}"][data-index="${index}"]`);
+        if (row === null || row === undefined) {
+          return false;
+        }
+        // Focus only: the viewport does not move and the tail keeps following, so the reader stays where they were.
         row.focus({ preventScroll: true });
         return document.activeElement === row;
       },

@@ -16,7 +16,7 @@ import { Stack } from "@orb/ui/layout";
 import { RadioGroupPicker, RadioGroupPickerItem } from "@orb/ui/radio-group";
 import { Sprite } from "@orb/ui/sprite";
 import { Heading, Text } from "@orb/ui/text";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode, RefObject } from "react";
 import { useId } from "react";
 import { FlowDialog, SettingSwitchRow } from "#components";
 import { DIALOG_VERBS } from "#lib";
@@ -75,13 +75,25 @@ export interface DenHatchPopupProps {
   /** Base UI's close motion end: the hatch the footer asked for runs once the popup is out of the way. */
   readonly onOpenChangeComplete: (open: boolean) => void;
   readonly onHatch: (connectionId: UserConnectionId) => void;
+  /** Where focus lands when the popup closes: the Den's Hatch, since no Base UI trigger exists to return it to. */
+  readonly finalFocus: RefObject<HTMLElement | null>;
   readonly form: HatchForm;
   readonly connectionId: UserConnectionId | null;
   readonly model: ReactNode;
   readonly modelDoor: HatchModelDoor;
 }
 
-export function DenHatchPopup({ open, onOpenChange, onOpenChangeComplete, onHatch, form, connectionId, model, modelDoor }: DenHatchPopupProps): ReactElement {
+export function DenHatchPopup({
+  open,
+  onOpenChange,
+  onOpenChangeComplete,
+  onHatch,
+  finalFocus,
+  form,
+  connectionId,
+  model,
+  modelDoor,
+}: DenHatchPopupProps): ReactElement {
   const ids = useId();
   const lookHeading = `${ids}-look`;
   const temperamentHeading = `${ids}-temperament`;
@@ -108,6 +120,7 @@ export function DenHatchPopup({ open, onOpenChange, onOpenChangeComplete, onHatc
       onOpenChange={onOpenChange}
       onOpenChangeComplete={onOpenChangeComplete}
       dismiss={{ at: "footer", label: DIALOG_VERBS.cancel }}
+      popupProps={{ finalFocus }}
       footer={
         <Button
           type="button"

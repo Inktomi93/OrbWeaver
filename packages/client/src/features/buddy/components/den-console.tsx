@@ -214,6 +214,8 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
   const compact = useCompactBuddySession({ trpc, invalidation });
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  // The question a tap just answered: its own log row takes focus once the button that had it goes away.
+  const [focusKey, setFocusKey] = useState<string | null>(null);
   const busyId = useId();
   const answerId = useId();
   // The step the model is generating right now (4437): its text and reasoning arrive as live frames and print under the
@@ -248,6 +250,10 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
   // A tapped choice is the user's reply, sent through the door the typed one takes; the draft in the prompt is theirs and stays.
   const answer = (label: string): void => {
     setNote(null);
+    // The pressed button is about to leave with the question, so focus goes to the question's own log row.
+    if (question.kind === "open") {
+      setFocusKey(`ask-${question.toolCallId}`);
+    }
     // useSendToBuddy carries its errorToast.
     send.mutateAsync({ sessionId, text: label }).catch(rethrowUnlessTrpcFailure);
   };
@@ -300,7 +306,13 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
       label={DEN_LOG_NAME}
       slot="den-console"
       lead={lead}
-      log={rows.length === 0 ? <MutedLine>{DEN_LOG_EMPTY}</MutedLine> : <DenTranscript rows={rows} label={DEN_LOG_NAME} />}
+      log={
+        rows.length === 0 ? (
+          <MutedLine>{DEN_LOG_EMPTY}</MutedLine>
+        ) : (
+          <DenTranscript focusKey={focusKey} label={DEN_LOG_NAME} onFocusSettled={(): void => setFocusKey(null)} rows={rows} />
+        )
+      }
       writing={
         <>
           {answers}

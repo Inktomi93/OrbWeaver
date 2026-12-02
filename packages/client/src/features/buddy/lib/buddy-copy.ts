@@ -299,7 +299,7 @@ export const WORKSHOP_UNREACHABLE_LINE = "Your familiar couldn't reach its model
 /** A reply cut off mid-step: its output cap ran out on the thinking, or the provider's stream ended inside a tool
  *  call. Neither is the buddy's doing, and the record it left is whole, so continuing it costs nothing. */
 export const WORKSHOP_TRUNCATED_LINE = "Your familiar's reply was cut off before it finished. Continue the build to go on.";
-export const WORKSHOP_LIMIT_TOKENS_NAME = "Token limit";
+export const WORKSHOP_LIMIT_TOKENS_NAME = "Token spend limit";
 export const WORKSHOP_LIMIT_USD_NAME = "Money limit in US dollars";
 export const WORKSHOP_LIMIT_NONE = "No limit";
 export const WORKSHOP_LIMIT_SAVE = "Save limit";
@@ -395,7 +395,7 @@ export const CONTEXT_SIZE_HEADING = "Context size";
 export const CONTEXT_SIZE_NAME = "Context size in tokens";
 export const CONTEXT_SIZE_DEFAULT = "Use the model's window";
 export const CONTEXT_SIZE_NOTE =
-  "How much of a session your familiar keeps in view. It starts at the model's window and cannot go past it. A smaller size makes your familiar compact sooner.";
+  "How much of a session your familiar keeps in view. This is the token setting that trims history: a smaller size makes your familiar compact sooner. It starts at the model's window and cannot go past it.";
 export const CONTEXT_SIZE_FAILED = "Couldn't change the context size.";
 
 /** The size in use against the model's window, said only when it is below the window: at the window the field's placeholder

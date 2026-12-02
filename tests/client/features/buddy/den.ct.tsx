@@ -404,6 +404,23 @@ test("every pet tile shows its whole picture inside its art box in every categor
   await expect(page.getByRole("button", { name: DEN_COCOON_NUDGE_NAME, exact: true })).toBeVisible();
 });
 
+test("closing the hatch popup gives focus back to the Den's Hatch", async ({ corpus, mount, page }) => {
+  using replies = finiteReplies("den-hatch-focus", []);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, false);
+  await serveDen(page, corpus, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+
+  // The Hatch opens the popup with no dialog trigger of its own, so Base UI has nowhere to return focus unless the popup
+  // names it: the close hands focus back to the control the reader pressed.
+  const hatch = page.getByRole("button", { name: DEN_HATCH_ACTION, exact: true });
+  const popup = await openHatchPopup(page);
+  await popup.getByRole("button", { name: DIALOG_VERBS.cancel, exact: true }).click();
+  await expect(popup).toHaveCount(0);
+  await expect(hatch).toBeFocused();
+});
+
 test("the hatch offers only models that make tool calls, a model that refuses background work disabled with its reason", async ({ corpus, mount, page }) => {
   using replies = finiteReplies("den-hatch-models", []);
   await using root = await buddyHarness(() => replies.take());
