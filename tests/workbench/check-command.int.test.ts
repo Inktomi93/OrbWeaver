@@ -3,12 +3,10 @@
 // stopped refusal; a checker that outlives its deadline is stopped at it; a checker that dies before answering is
 // answered instead of hanging; and a compile that finishes leaves no deadline armed and no abort listener behind.
 //
-// Three refusals have no door through a real child and are not exercised here. The verdict's output paths are computed
-// by the checker from fixed source names (`check-child.ts` passes `dist/main.js` and `dist/ui.js` from `outputFor`), so
-// no workspace can name one outside the build directory. The frames the child sends are encoded by `finishWithHost`, so
-// malformed-framing and malformed-verdict cannot be produced either. A grant refusal needs the install itself to be
-// broken. Reaching those needs a seam on `compileWork` (an injected `startSandbox` or a pure `outcomeOf` export), not a
-// test-side replacement of an internal module.
+// The child's launcher is injected at its seam, so a scripted sandbox drives the guards a real child cannot: a launch
+// whose grants are refused (a real child starts from this checkout's own install), malformed framing and a malformed or
+// second verdict (`check-child.ts` fixes both), a silent death, and the heap cap (a real 512 MiB exhaustion is no test).
+// The verdict's own paths are checked in `check-verdict.ts`, whose unit suite drives them directly.
 import { getEventListeners } from "node:events";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -17,8 +15,12 @@ import { PLUGIN_MAIN_ENTRY } from "@orb/contracts/plugin";
 import { expect, test } from "@orb/testkit/node";
 import { compileWorkspace } from "@orb/workbench";
 import { vi } from "vitest";
+import { compileWork } from "#workbench/check-command.ts";
 import { BUILD_OUTPUT_DIRECTORY } from "#workbench/commands.ts";
-import { CHECK_DEADLINE_MS, WORK_PATH_CHARS_MAX } from "#workbench/limits.ts";
+import { CHECK_DEADLINE_MS, CHECK_HEAP_MB, WORK_PATH_CHARS_MAX } from "#workbench/limits.ts";
+import type { Sandbox } from "#workbench/sandbox.ts";
+import type { SandboxKind } from "#workbench/sandbox-grants.ts";
+import { SandboxGrantError } from "#workbench/sandbox-grants.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const CHECK_STOPPED_EXIT = 124;
@@ -37,10 +39,13 @@ const sdkFiles = async (): Promise<Map<string, Uint8Array>> =>
     ),
   );
 
-const stoppedWithItsRun = {
-  kind: "failed",
-  answer: { stdout: "", stderr: "check: stopped with its run\n", exitCode: CHECK_STOPPED_EXIT },
-} as const;
+const stoppedWith = (reason: string) =>
+  ({
+    kind: "failed",
+    answer: { stdout: "", stderr: `check: ${reason}\n`, exitCode: CHECK_STOPPED_EXIT },
+  }) as const;
+
+const stoppedWithItsRun = stoppedWith("stopped with its run");
 
 test("a compile whose run is already aborted answers the stopped refusal and compiles nothing", { tags: ["slow"], timeout: 30_000 }, async () => {
   const controller = new AbortController();
@@ -121,4 +126,134 @@ test("a finished compile writes the build output under the build directory and l
   } finally {
     vi.useRealTimers();
   }
+});
+
+const OUTPUT = `${BUILD_OUTPUT_DIRECTORY}/${PLUGIN_MAIN_ENTRY}`;
+const PASSING_VERDICT = { diagnostics: [], artifacts: [{ runtime: "main", path: OUTPUT, bytes: new Uint8Array([1]) }], obsolete: [] } as const;
+
+// A checker child scripted through the host's own `Sandbox` seam: `send` runs `script` once the compile has registered
+// its listeners, `close` ends the child, and `kill` is counted because every guard that answers a stop must stop it.
+interface ScriptedCheck {
+  readonly start: (kind: SandboxKind) => Sandbox;
+  readonly kills: () => number;
+}
+
+function scriptedCheck(
+  script: (emit: (value: unknown) => void, refuse: (reason: string) => void, close: () => void) => void,
+  options: { readonly ranOutOfHeap?: boolean } = {},
+): ScriptedCheck {
+  let kills = 0;
+  const { promise: closed, resolve: markClosed } = Promise.withResolvers<void>();
+  const listeners = { emit: (_value: unknown): void => undefined, refuse: (_reason: string): void => undefined };
+  const sandbox: Sandbox = {
+    send: () => {
+      script(listeners.emit, listeners.refuse, markClosed);
+      return Promise.resolve();
+    },
+    listen: (onValue, onRefused) => {
+      listeners.emit = onValue;
+      listeners.refuse = onRefused;
+    },
+    kill: () => {
+      kills += 1;
+      markClosed();
+    },
+    closed,
+    ranOutOfHeap: () => options.ranOutOfHeap ?? false,
+  };
+  return { start: () => sandbox, kills: () => kills };
+}
+
+const compileScripted = async (checker: ScriptedCheck): ReturnType<typeof compileWork> =>
+  await compileWork([...WORK], new Map(), new AbortController().signal, checker.start);
+
+test("a scripted checker's passing verdict answers the compiled outcome it named", async () => {
+  const checker = scriptedCheck((emit, _refuse, close) => {
+    emit(PASSING_VERDICT);
+    close();
+  });
+
+  expect(await compileScripted(checker)).toStrictEqual({
+    kind: "compiled",
+    outputs: new Map([[OUTPUT, new Uint8Array([1])]]),
+    obsolete: [],
+    runtimes: ["main"],
+  });
+  expect(checker.kills()).toBe(0);
+});
+
+test("a checker launch whose grants are refused answers the refused line instead of propagating", async () => {
+  const refusal = new SandboxGrantError("the check child's read grants do not hold its own entry /elsewhere/check-child.ts");
+
+  const outcome = await compileWork([...WORK], new Map(), new AbortController().signal, () => {
+    throw refusal;
+  });
+
+  expect(outcome).toStrictEqual(stoppedWith(`refused: ${refusal.message}`));
+});
+
+test("a checker launch that fails for another reason propagates the fault", async () => {
+  const fault = new Error("the install layout is unreadable");
+
+  await expect(
+    compileWork([...WORK], new Map(), new AbortController().signal, () => {
+      throw fault;
+    }),
+  ).rejects.toThrow(fault);
+});
+
+test("a checker that breaks the message framing answers the framing refusal and is killed", async () => {
+  const checker = scriptedCheck((_emit, refuse, close) => {
+    refuse("a frame length header past the bound");
+    close();
+  });
+
+  expect(await compileScripted(checker)).toStrictEqual(stoppedWith("the checker broke the message framing: a frame length header past the bound"));
+  expect(checker.kills()).toBe(1);
+});
+
+test("a checker that sends a malformed verdict answers the malformed-verdict refusal and is killed", async () => {
+  const checker = scriptedCheck((emit, _refuse, close) => {
+    emit({ diagnostics: [], artifacts: [{ runtime: "main", path: OUTPUT, bytes: new Uint8Array([1]) }] });
+    close();
+  });
+
+  expect(await compileScripted(checker)).toStrictEqual(stoppedWith("the checker sent a malformed verdict"));
+  expect(checker.kills()).toBe(1);
+});
+
+test("a checker that sends a second verdict keeps the first and is killed", async () => {
+  const second = { ...PASSING_VERDICT, artifacts: [{ runtime: "main", path: OUTPUT, bytes: new Uint8Array([2]) }] } as const;
+  const checker = scriptedCheck((emit, _refuse, close) => {
+    emit(PASSING_VERDICT);
+    emit(second);
+    close();
+  });
+
+  expect(await compileScripted(checker)).toStrictEqual({
+    kind: "compiled",
+    outputs: new Map([[OUTPUT, new Uint8Array([1])]]),
+    obsolete: [],
+    runtimes: ["main"],
+  });
+  expect(checker.kills()).toBe(1);
+});
+
+test("a checker that dies without a frame answers the stopped refusal", async () => {
+  const checker = scriptedCheck((_emit, _refuse, close) => {
+    close();
+  });
+
+  expect(await compileScripted(checker)).toStrictEqual(stoppedWith("the checker stopped before it answered"));
+});
+
+test("a checker that dies at its heap limit answers the heap refusal", async () => {
+  const checker = scriptedCheck(
+    (_emit, _refuse, close) => {
+      close();
+    },
+    { ranOutOfHeap: true },
+  );
+
+  expect(await compileScripted(checker)).toStrictEqual(stoppedWith(`stopped at its ${String(CHECK_HEAP_MB)} MiB heap limit`));
 });

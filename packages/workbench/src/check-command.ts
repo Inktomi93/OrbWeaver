@@ -1,67 +1,32 @@
 // The compile behind `check`, `build`, `run` and the install check: /work against the SDK in a checker child process,
-// bounded by its own heap and deadline. A failed compile answers the compiler's diagnostics as they are.
-//
-// SECURITY: the verdict comes from a child that compiled model-written text, so every output path it names must be a
-// workspace path under the build output directory; any other path refuses the whole compile as malformed.
-import type { CheckVerdict } from "./check-protocol.ts";
+// bounded by its own heap and deadline. A failed compile answers the compiler's diagnostics as they are; the verdict's
+// output paths are checked in `check-verdict.ts`.
 import { checkVerdictSchema } from "./check-protocol.ts";
-import { BUILD_OUTPUT_DIRECTORY } from "./commands.ts";
+import type { CompileOutcome } from "./check-verdict.ts";
+import { outcomeOf, stopped } from "./check-verdict.ts";
 import type { WorkspaceFiles } from "./contract/index.ts";
 import type { HostResult } from "./host-result.ts";
 import { CHECK_DEADLINE_MS, CHECK_HEAP_MB } from "./limits.ts";
-import { workspacePath } from "./paths.ts";
 import type { FileEntry } from "./protocol.ts";
 import type { Sandbox } from "./sandbox.ts";
-import { startSandbox } from "./sandbox.ts";
+import type { SandboxKind } from "./sandbox-grants.ts";
 import { SandboxGrantError } from "./sandbox-grants.ts";
-
-const CHECK_FAILED_EXIT = 1;
-const CHECK_STOPPED_EXIT = 124;
-
-/** One compile of /work: its build output by workspace path and the outputs it makes stale, or the answer that says why
- *  there is none. */
-export type CompileOutcome =
-  | {
-      readonly kind: "compiled";
-      readonly outputs: WorkspaceFiles;
-      readonly obsolete: readonly string[];
-      readonly runtimes: readonly string[];
-    }
-  | { readonly kind: "failed"; readonly answer: HostResult };
-
-const stopped = (reason: string): CompileOutcome => ({
-  kind: "failed",
-  answer: { stdout: "", stderr: `check: ${reason}\n`, exitCode: CHECK_STOPPED_EXIT },
-});
-
-function underOutput(path: string): boolean {
-  return workspacePath(path) === path && path.startsWith(`${BUILD_OUTPUT_DIRECTORY}/`);
-}
-
-function outcomeOf(verdict: CheckVerdict): CompileOutcome {
-  const { diagnostics, artifacts, obsolete } = verdict;
-  if (diagnostics.length > 0) {
-    return { kind: "failed", answer: { stdout: "", stderr: `${diagnostics.join("\n")}\n`, exitCode: CHECK_FAILED_EXIT } };
-  }
-  if (![...artifacts.map(({ path }) => path), ...obsolete].every(underOutput)) {
-    return stopped("the checker named an output outside the build directory");
-  }
-  return {
-    kind: "compiled",
-    outputs: new Map(artifacts.map(({ path, bytes }) => [path, bytes])),
-    obsolete,
-    runtimes: artifacts.map(({ runtime }) => runtime),
-  };
-}
 
 /**
  * Compile `work` against `sdk` in a fresh checker child.
  * @param signal - ends the checker when whoever asked for the compile stops waiting
+ * @param start - starts the child; production passes {@link startSandbox}, so a test can script the launch and the
+ *   frames a real child cannot be made to send
  */
-export async function compileWork(work: readonly FileEntry[], sdk: WorkspaceFiles, signal: AbortSignal): Promise<CompileOutcome> {
+export async function compileWork(
+  work: readonly FileEntry[],
+  sdk: WorkspaceFiles,
+  signal: AbortSignal,
+  start: (kind: SandboxKind) => Sandbox,
+): Promise<CompileOutcome> {
   let sandbox: Sandbox;
   try {
-    sandbox = startSandbox("check");
+    sandbox = start("check");
   } catch (error) {
     if (error instanceof SandboxGrantError) {
       return stopped(`refused: ${error.message}`);
