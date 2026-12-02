@@ -13,15 +13,15 @@ plan: buddy
 
 ## What
 
-A chat turn's samplers come from that chat's resolved preset, folded into a `UserIntent`. The familiar's do not: the loop passes a constant `STEP_INTENT = { carryReasoning: BUDDY_CARRY }` (`packages/server/src/domain/buddy/verbs/loop.ts:173,469`), so the build's temperature, top-p, penalties, effort and stop are whatever the CONNECTION's capability and provider defaults say, with no preset in the path and no control anywhere in the Den or Workshop. The connection's page shows the capability's sampler ranges; the Den shows none. So the honest answer to 'whose preset is the familiar using' is neither the chat's nor its own — it is the connection's default, and nothing in the product says so. This is the muddle: decide and build one home. Either the buddy role holds its own preset (resolved like a chat's and edited where the familiar is edited), or the product states that a familiar samples on the connection's defaults and offers no knob. Whichever is ruled, 4467's step record must name the values and their source so the answer is legible per step.
+The ledger already answers this, and it makes the familiar the last violator. `0c8e88943e` (item 3804) stripped the per-send intent: the five send routes, impersonate, TurnPrep.intent and the engine plumbing no longer carry one, and the turn pipeline now folds the resolved preset's params (`engine/pipeline.ts:826` `foldGenerationParams(ctx.promptConfig.params, …)`) — those words are the ruling: "the preset is the only home for max context, max output and the compaction knobs". The TYPE survived (it is the resolved intent's shape, and `quiet-generate.ts:69` folds a preset into one for quiet generations), but no chat route builds one by hand any more. The familiar does: `loop.ts:173` defines a constant `STEP_INTENT = { carryReasoning: BUDDY_CARRY }` and passes it as the turn's params (`:469`), so its temperature, penalties, effort, max output and stops come from the connection's capability and provider defaults with no preset in the path and no control in the Den or Workshop. Fix it the way 3804 fixed chat: the familiar takes its knobs from a preset (bound to the buddy role, edited where the familiar is edited, resolved through the same fold), and the hand-built constant goes. 4467's step record then names the values and that home as their source.
 
 ## Why
 
-A tool-calling build wants cooler sampling than a prose chat, and today the person cannot tell whether their chat preset, the connection, or nothing at all is deciding how the familiar writes.
+The repo already ruled that generation knobs have one home, the preset; a constant intent in the buddy loop is a second home that nobody chose, and it is why the person cannot tell what the familiar is sampling at.
 
 ## Done when
 
-The ruling is recorded where buddy law lives (D364 amendment or a new ADR — the plan's design.md is at its byte cap); if the familiar gets a preset, it is bound like a chat's and the Den edits it, and a build's step record names the resolved values with that home as their source; if it does not, the Den says in one line that the familiar samples on the connection's defaults and links the connection; a test asserts the step record's sampler source matches the ruling in both directions.
+The familiar's turn takes its generation knobs from a preset resolved through the same fold chat uses; no hand-built intent remains in the buddy loop; the Den edits that preset where it edits the familiar, and a build's step record names the resolved values with the preset as their source. A test compares the knobs a build sends with the knobs the same preset gives a chat turn on the same connection and finds them equal for equal preset values.
 
 ## Evidence
 
