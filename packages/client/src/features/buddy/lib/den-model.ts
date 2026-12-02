@@ -76,13 +76,19 @@ const HOST = { label: BUDDY_HOST, tone: "info" } as const;
 
 type ToolEntry = Extract<BuddyTranscriptEntry, { readonly kind: "tool" }>;
 
-// An ask that ran, read from the call's structured arguments; `undefined` for any other call.
-function askOf(entry: ToolEntry): ReturnType<typeof buddyAskArgumentsSchema.parse> | undefined {
-  if (entry.name !== BUDDY_ASK_TOOL || entry.isError) {
+/** The question an ask call's own arguments state, whether or not its answer has landed; `undefined` for any other
+ *  call. The answer's entry arrives only once the user replied, so an open question is read from the call alone. */
+export function callAsk(call: { readonly name: string; readonly arguments: string }): ReturnType<typeof buddyAskArgumentsSchema.parse> | undefined {
+  if (call.name !== BUDDY_ASK_TOOL) {
     return undefined;
   }
-  const args = buddyAskArgumentsSchema.safeParse(parseJsonText(entry.arguments));
+  const args = buddyAskArgumentsSchema.safeParse(parseJsonText(call.arguments));
   return args.success ? args.data : undefined;
+}
+
+// An ask that ran, read from the call's structured arguments; `undefined` for any other call.
+function askOf(entry: ToolEntry): ReturnType<typeof buddyAskArgumentsSchema.parse> | undefined {
+  return entry.isError ? undefined : callAsk(entry);
 }
 
 /** The question a successful ask offered, which the console prints as the familiar's own message; `undefined` for any
@@ -95,11 +101,37 @@ export interface DenChoice {
   readonly recommended: boolean;
 }
 
-/** The choices of the session's open ask: its last entry is the ask, so nothing the user said answers it yet. An ask that
- *  offered none, a refused ask and a session past its ask have none. */
+/** The ask a session is waiting on: the newest assistant step's `ask_user` call that no tool entry answers (4463). A
+ *  compaction only shortens what a step sends, so it is not a thing that answers. `undefined` when nothing waits on the
+ *  user. */
+export function openAskOf(
+  entries: readonly BuddyTranscriptEntry[],
+): { readonly toolCallId: string; readonly ask: NonNullable<ReturnType<typeof callAsk>> } | undefined {
+  const stepAt = entries.findLastIndex((entry) => entry.kind === "assistant");
+  const step = entries[stepAt];
+  if (step?.kind !== "assistant") {
+    return undefined;
+  }
+  // A user's new message after the step is a build that moved on, which closes the question.
+  if (entries.slice(stepAt + 1).some((entry) => entry.kind === "user")) {
+    return undefined;
+  }
+  // Only an entry LANDED AFTER the step answers its calls, the same rule the server's unanswered-ask walk reads. An
+  // earlier step's tool entry can carry the same id (a stateless provider, a recorded corpus), and it answered that step's
+  // call, not this one.
+  const answered = new Set(entries.slice(stepAt + 1).flatMap((entry) => (entry.kind === "tool" ? [entry.toolCallId] : [])));
+  for (const call of step.calls) {
+    const ask = answered.has(call.toolCallId) ? undefined : callAsk(call);
+    if (ask !== undefined) {
+      return { toolCallId: call.toolCallId, ask };
+    }
+  }
+  return undefined;
+}
+
+/** The choices of the session's open ask. An ask that offered none, a refused ask and a session past its ask have none. */
 export function openChoices(entries: readonly BuddyTranscriptEntry[]): readonly DenChoice[] {
-  const last = entries.at(-1);
-  const ask = last?.kind === "tool" ? askOf(last) : undefined;
+  const ask = openAskOf(entries)?.ask;
   return (ask?.choices ?? []).map((choice) => ({ label: choice.label, recommended: choice.recommended === true }));
 }
 
@@ -334,16 +366,15 @@ export interface SessionWaits {
   readonly asking: boolean;
 }
 
-/** The state the Den shows for the session's newest build and what waits on the user. A build that ended on a question
- *  waits for the answer, not finished; a proposal to review outranks it, as the inbox does. */
+/** The state the Den shows for the session's newest build and what waits on the user. A question holds its build's turn
+ *  open, so it outranks every state the row reports, `running` included; a proposal to review is a finished build's
+ *  next step and outranks the rest, as the inbox does (4463). */
 export function buildState(build: BuddyBuildRow | null, waits: SessionWaits): BuildState {
-  if (build === null || build.status === "succeeded") {
-    if (waits.proposal) {
-      return "proposal";
-    }
-    if (waits.asking) {
-      return "asking";
-    }
+  if ((build === null || build.status === "succeeded") && waits.proposal) {
+    return "proposal";
+  }
+  if (waits.asking) {
+    return "asking";
   }
   if (build === null) {
     return "idle";
@@ -369,6 +400,9 @@ export function buildState(build: BuddyBuildRow | null, waits: SessionWaits): Bu
           return "step-limit";
         case "provider-failed":
           return "provider-failed";
+        // A build abandoned at its question and no longer asking is stopped, like one the user stopped.
+        case "asked":
+          return "stopped";
         case "replied":
         case undefined:
           return "finished";
@@ -582,18 +616,19 @@ export function sessionBuild(rows: readonly WorkloadRow[], sessionId: string): B
 /** The id a draft card's path names its stored draft by. */
 export const draftIdOf = (path: string): BuddyDraftId => typeIdSchema(ID_PREFIX.buddyDraft).parse(path);
 
-/** The greeting's news: a build that ended on a reply counts as finished unless its session now waits on an answer,
- *  which counts once as a question; a build the user stopped is no news. */
+/** The greeting's news: a build that ended on a reply counts as finished unless its session now waits on an answer;
+ *  a build abandoned at its question counts as that question while it is still open and as stopped once it is not; a
+ *  build the user stopped is no news. */
 export function denAwayNews(
   greeting: { readonly endedSince: readonly { readonly sessionId: BuddyBranchId; readonly outcome: BuddyBuildOutcome }[]; readonly proposalsWaiting: number },
   askingIds: ReadonlySet<BuddyBranchId>,
 ): DenAwayNews {
   const ended = greeting.endedSince.filter((build) => build.outcome !== "cancelled");
-  const replied = ended.filter((build) => build.outcome === "replied");
+  const asks = (build: { readonly sessionId: BuddyBranchId }): boolean => askingIds.has(build.sessionId);
   return {
-    finished: replied.filter((build) => !askingIds.has(build.sessionId)).length,
-    stopped: ended.length - replied.length,
-    asking: new Set(replied.flatMap((build) => (askingIds.has(build.sessionId) ? [build.sessionId] : []))).size,
+    finished: ended.filter((build) => build.outcome === "replied" && !asks(build)).length,
+    stopped: ended.filter((build) => (build.outcome === "asked" ? !asks(build) : build.outcome !== "replied")).length,
+    asking: new Set(ended.flatMap((build) => ((build.outcome === "replied" || build.outcome === "asked") && asks(build) ? [build.sessionId] : []))).size,
     waiting: greeting.proposalsWaiting,
   };
 }

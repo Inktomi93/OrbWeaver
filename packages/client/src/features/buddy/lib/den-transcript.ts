@@ -8,7 +8,8 @@
 // The counts are DERIVED from the stored entries and never stored: a step's assistant entry opens a run with its
 // reasoning as a finished thought and its calls as running items, each tool entry that lands finishes its call (and
 // appends the checks that call ran), and the label is recomputed from what has landed. An ask is answered, not running:
-// its call finishes when the answer lands, before its question prints as a message. A live step (the `stream` frames of
+// while no tool entry answers it the call is the session's WAIT, the question prints when the step lands, and the
+// answer finishes that call in the row the question already closed (4463). A live step (the `stream` frames of
 // 4437) hangs off the same run as its running thought plus a trailing message, and both vanish the moment the step's own
 // entry lands, which the caller marks by passing an empty tail. A running line names the unit of work, never the tool id.
 //
@@ -40,13 +41,14 @@ import {
   DEN_RUNNING_TOOL,
   DEN_STDERR_SOURCE,
   DEN_STDOUT_SOURCE,
+  DEN_WAITING_ANSWER,
   denCheckFailedLine,
   WORKSHOP_CAPPED_LINE,
   WORKSHOP_UNREACHABLE_LINE,
   workshopLimitEstimateLine,
 } from "./buddy-copy.ts";
 import type { BuddyTranscriptEntry, DenEnding } from "./den-model.ts";
-import { askedQuestion } from "./den-model.ts";
+import { askedQuestion, callAsk, openAskOf } from "./den-model.ts";
 
 /** How strongly a row reads: the host's own words, a warning, or a failure. */
 const DEN_LINE_LEVELS = ["info", "warn", "error"] as const;
@@ -76,6 +78,8 @@ export type DenActivityItem =
       readonly arguments: readonly DenCallPart[];
       /** `null` until the call's own entry lands: the row paints it as still at work. */
       readonly ended: DenCallEnding | null;
+      /** The ask opened its question and the user has not answered: not at work, waiting on the person (4463). */
+      readonly waiting: boolean;
     }
   /** A check the call before it ran, printed where it happened. */
   | { readonly kind: "line"; readonly text: string; readonly level: DenLineLevel };
@@ -108,6 +112,8 @@ export interface DenActivityRow {
   readonly label: string;
   /** Something in the run has not finished. */
   readonly live: boolean;
+  /** The run holds a question the user has not answered: the row reads as waiting on them, not at work. */
+  readonly waiting: boolean;
   readonly items: readonly DenActivityItem[];
 }
 
@@ -153,12 +159,16 @@ const RUNNING_WORD: Readonly<Record<DenActivityUnit, string>> = {
   tool: DEN_RUNNING_TOOL,
 };
 
+function isWaiting(item: DenActivityItem): boolean {
+  return item.kind === "call" && item.waiting;
+}
+
 function isRunning(item: DenActivityItem): boolean {
   switch (item.kind) {
     case "thought":
       return item.running;
     case "call":
-      return item.ended === null;
+      return item.ended === null && !item.waiting;
     case "line":
       return false;
   }
@@ -172,6 +182,10 @@ function runningLabel(item: DenActivityItem): string {
   if (item.kind !== "call") {
     return "";
   }
+  // A question is not a tool at work: the row says who it waits on.
+  if (item.waiting) {
+    return DEN_WAITING_ANSWER;
+  }
   // Code mode is preparing the commands it will run, not running one.
   if (item.name === "execute" || item.name === "code") {
     return DEN_RUNNING_CODE;
@@ -180,26 +194,37 @@ function runningLabel(item: DenActivityItem): string {
 }
 
 /** The collapsed line of an activity row: the finished work counted in one fixed order, or — while nothing in the run
- *  has finished — the first running item's status, so a turn with no message yet still says what it is doing. */
+ *  has finished — the first item still owed (a running call or thought, or the question the user must answer), so a
+ *  turn with no message yet still says what it is doing or waiting on. */
 export function denActivityLabel(items: readonly DenActivityItem[]): string {
   const counted: Record<DenActivityUnit, number> = { command: 0, edit: 0, thought: 0, tool: 0 };
-  let running: DenActivityItem | undefined;
+  let owed: DenActivityItem | undefined;
   for (const item of items) {
-    if (isRunning(item)) {
-      running ??= item;
-      continue;
-    }
-    if (item.kind === "thought") {
-      counted.thought += 1;
-    } else if (item.kind === "call") {
-      counted[callUnit(item.name)] += 1;
+    switch (item.kind) {
+      case "thought":
+        if (item.running) {
+          owed ??= item;
+        } else {
+          counted.thought += 1;
+        }
+        break;
+      // A call counts only once its own entry answers it; an unanswered ask is the wait, never finished work.
+      case "call":
+        if (item.ended === null) {
+          owed ??= item;
+        } else {
+          counted[callUnit(item.name)] += 1;
+        }
+        break;
+      case "line":
+        break;
     }
   }
   const parts = DEN_ACTIVITY_UNITS.filter((unit) => counted[unit] > 0).map((unit) => `${String(counted[unit])} ${unit}${counted[unit] === 1 ? "" : "s"}`);
   if (parts.length > 0) {
     return parts.join(", ");
   }
-  return running === undefined ? "" : runningLabel(running);
+  return owed === undefined ? "" : runningLabel(owed);
 }
 
 // A value out of a call's stored JSON, as one readable line: its own text when it is a string, else its JSON form (a
@@ -299,10 +324,13 @@ function endingNotes({ state, failedCheck, limitEstimate, error }: DenEnding): r
 }
 
 // The rows as they are built, and the run still open: only ever the last row, and the run a later entry finishes a call
-// in.
+// in. `openAskId` is the session's one unanswered ask (4463), and `printedAsks` are the questions already printed, so a
+// question is one message whether it prints when its step lands or when its answer does.
 interface DenDraft {
   readonly rows: DenTranscriptRow[];
   run: DenActivityItem[] | null;
+  readonly openAskId: string | undefined;
+  readonly printedAsks: Set<string>;
 }
 
 function openRun(draft: DenDraft): DenActivityItem[] {
@@ -323,6 +351,7 @@ function closeRun(draft: DenDraft): void {
     key: `run${String(draft.rows.length)}`,
     label: denActivityLabel(items),
     live: items.some(isRunning),
+    waiting: items.some(isWaiting),
     items,
   });
 }
@@ -333,19 +362,41 @@ function pushRow(draft: DenDraft, row: DenMessageRow | DenNoteRow): void {
   draft.rows.push(row);
 }
 
-// Finish the call the tool entry answers, in the run still open. False when that call is not in the transcript the pane
-// read (a pruned or compacted session), so the caller opens a run for the call itself.
-function finishCall(draft: DenDraft, toolCallId: string, ended: DenCallEnding): boolean {
+// Finish the call the tool entry answers: in the run still open, else in the row the question's own message closed
+// (4463). The row is handed back so the call's checks land beside it, and `commit` republishes a row the caller already
+// wrote — a closed row carries the label and markers it had then, and finishing its waiting call changes both. `null`
+// when the call is not in the transcript the pane read (a pruned or compacted session).
+interface FinishedCall {
+  readonly items: DenActivityItem[];
+  commit: () => void;
+}
+
+function finishCall(draft: DenDraft, toolCallId: string, ended: DenCallEnding): FinishedCall | null {
   const items = draft.run;
-  if (items === null) {
-    return false;
+  const waiting = items?.findIndex((item) => item.kind === "call" && item.toolCallId === toolCallId && item.ended === null) ?? -1;
+  if (items !== null && waiting >= 0) {
+    items[waiting] = { ...(items[waiting] as CallItem), ended, waiting: false };
+    return { items, commit: () => undefined };
   }
-  const waiting = items.findIndex((item) => item.kind === "call" && item.toolCallId === toolCallId && item.ended === null);
-  if (waiting < 0) {
-    return false;
+  for (let index = draft.rows.length - 1; index >= 0; index -= 1) {
+    const row = draft.rows[index];
+    if (row?.kind !== "activity") {
+      continue;
+    }
+    const at = row.items.findIndex((item) => item.kind === "call" && item.toolCallId === toolCallId && item.ended === null);
+    if (at < 0) {
+      continue;
+    }
+    const finished = [...row.items];
+    finished[at] = { ...(finished[at] as CallItem), ended, waiting: false };
+    return {
+      items: finished,
+      commit: (): void => {
+        draft.rows[index] = { ...row, items: finished, label: denActivityLabel(finished), live: finished.some(isRunning), waiting: finished.some(isWaiting) };
+      },
+    };
   }
-  items[waiting] = { ...(items[waiting] as CallItem), ended };
-  return true;
+  return null;
 }
 
 function absorbAssistant(draft: DenDraft, entry: Extract<BuddyTranscriptEntry, { readonly kind: "assistant" }>): void {
@@ -362,32 +413,49 @@ function absorbAssistant(draft: DenDraft, entry: Extract<BuddyTranscriptEntry, {
     // The reply ends the thinking that led to it; the calls it asks for open a run of their own after it.
     pushRow(draft, { kind: "message", key: `m${String(entry.seq)}`, speaker: "familiar", text: entry.text, prose: true, live: false });
   }
-  for (const call of entry.calls) {
-    openRun(draft).push({ kind: "call", toolCallId: call.toolCallId, name: call.name, arguments: callArguments(call.arguments), ended: null });
+  // The loop runs a step's ask after its other calls, holding the turn there, so the row lists it last and its question
+  // prints below them, closing the run (4463).
+  const calls = [...entry.calls.filter((call) => call.name !== BUDDY_ASK_TOOL), ...entry.calls.filter((call) => call.name === BUDDY_ASK_TOOL)];
+  for (const call of calls) {
+    // The session's open ask is answered, not running, and its question prints below its step's other calls (4463).
+    const waiting = call.toolCallId === draft.openAskId;
+    openRun(draft).push({ kind: "call", toolCallId: call.toolCallId, name: call.name, arguments: callArguments(call.arguments), ended: null, waiting });
+    const ask = waiting ? callAsk(call) : undefined;
+    if (ask !== undefined) {
+      draft.printedAsks.add(call.toolCallId);
+      pushRow(draft, { kind: "message", key: `ask-${call.toolCallId}`, speaker: "familiar", text: ask.question, prose: true, live: false });
+    }
   }
 }
 
 function absorbTool(draft: DenDraft, entry: ToolEntry): void {
   const ended: DenCallEnding = { status: callStatus(entry), result: callResult(entry) };
-  // An ask is answered, not running: finish its call before the question closes the run, so the row never stays live.
-  if (!finishCall(draft, entry.toolCallId, ended)) {
-    // The step that asked for this call is not in the transcript the pane read (a compacted or a pruned session): the
-    // call still happened, so it opens the run it belongs to.
-    openRun(draft).push({ kind: "call", toolCallId: entry.toolCallId, name: entry.name, arguments: callArguments(entry.arguments), ended });
+  // The answer finishes the ask's call where it sits, before the question closes the run: the row never stays live. A
+  // call whose step is not in the transcript the pane read opens the run it belongs to.
+  const landed = finishCall(draft, entry.toolCallId, ended);
+  const items = landed?.items ?? openRun(draft);
+  if (landed === null) {
+    items.push({ kind: "call", toolCallId: entry.toolCallId, name: entry.name, arguments: callArguments(entry.arguments), ended, waiting: false });
   }
   const question = askedQuestion(entry);
   if (question !== undefined) {
-    // A question the familiar asked is its own message, never a call folded into the run.
-    pushRow(draft, { kind: "message", key: `m${String(entry.seq)}`, speaker: "familiar", text: question, prose: true, live: false });
+    // A question the familiar asked is its own message, never a call folded into the run — and one the step already
+    // printed stays one message.
+    if (!draft.printedAsks.has(entry.toolCallId)) {
+      pushRow(draft, { kind: "message", key: `ask-${entry.toolCallId}`, speaker: "familiar", text: question, prose: true, live: false });
+    }
+    landed?.commit();
     return;
   }
+  // A check the call ran prints beside it, whether the call sits in the open run or in the row the question closed.
   for (const check of entry.checks) {
-    openRun(draft).push({
+    items.push({
       kind: "line",
       text: check.exitCode === 0 ? DEN_CHECK_PASSED_LINE : denCheckFailedLine(check.exitCode),
       level: check.exitCode === 0 ? "info" : "warn",
     });
   }
+  landed?.commit();
 }
 
 function absorbEntry(draft: DenDraft, entry: BuddyTranscriptEntry): void {
@@ -423,7 +491,7 @@ function absorbLive(draft: DenDraft, live: DenLiveTail): void {
  *  row, the host's own marks where they happened, the live tail of the step being generated, and how the newest build
  *  ended. */
 export function denTranscript(entries: readonly BuddyTranscriptEntry[], ending: DenEnding, live: DenLiveTail = NO_LIVE_TAIL): readonly DenTranscriptRow[] {
-  const draft: DenDraft = { rows: [], run: null };
+  const draft: DenDraft = { rows: [], run: null, openAskId: openAskOf(entries)?.toolCallId, printedAsks: new Set() };
   for (const entry of entries) {
     absorbEntry(draft, entry);
   }

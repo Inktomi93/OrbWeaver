@@ -47,7 +47,7 @@ import {
 } from "#server/domain/buddy/substrate/prompt.ts";
 import { HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 import { buddyModel } from "../buddy-model.ts";
-import { builtResult, compactionSummaryOf, runBuild, runQueued } from "./build-run.ts";
+import { builtResult, compactionSummaryOf, runBuild, runQueued, startBuild } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 
@@ -161,6 +161,11 @@ async function loopBuddy(replies: { readonly take: () => CorpusProviderCompletio
 async function fileText(buddy: LoopBuddy, path: string): Promise<string> {
   const run = await buddy.root.services.buddy.runWorkbench({ principal: buddy.principal, sessionId: buddy.sessionId, script: `cat ${path}` });
   return run.kind === "finished" ? run.stdout : `stopped: ${run.detail}`;
+}
+
+/** Wait until the buddy's question is published, so an answer sent now lands in the open ask (4463). */
+async function questionOpen(buddy: LoopBuddy): Promise<void> {
+  await expect.poll(async () => (await buddy.caller.notifications.list()).items[0]?.payload.type, { timeout: 30_000 }).toBe("buddy-needs-input");
 }
 
 test("the loop offers bash, write and edit from the registry, shows the model the compressed copy, and refuses an edit of unseen text", {
@@ -297,12 +302,15 @@ test("a small window's fixed prefix, its prompt and every tool definition, fits 
   expect(estimateTokens(buddySystemPrompt(true)) + estimateTokens(JSON.stringify(first.tools))).toBeLessThan(size * TRIM_START_SHARE);
 });
 
-test("the system prompt and the tool definitions are byte-identical across an ask and the reply that resumes it", async () => {
+test("the system prompt and the tool definitions are byte-identical across a build's question and the step its answer resumes", async () => {
   using replies = finiteReplies("resume", [step([{ name: BUDDY_ASK_TOOL, args: { question: "Which game is it for?" } }]), bash("ls"), done("Built.")]);
   await using buddy = await loopBuddy(replies, 32_000);
 
-  expect(builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Make me a plugin." })).end).toBe("replied");
-  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Blades in the Dark." }));
+  const build = await startBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Make me a plugin." });
+  await questionOpen(buddy);
+  // The answer resumes THAT build as the call's result; the model's next step is the same build's second request.
+  expect((await buddy.caller.buddy.send({ sessionId: buddy.sessionId, text: "Blades in the Dark." })).id).toBe(build.id);
+  expect(builtResult(await build.ran).end).toBe("replied");
 
   expect(buddy.sent).toHaveLength(3);
   expect(buddy.sent.filter((request) => !systemOf(request).startsWith(buddySystemPrompt(false)))).toStrictEqual([]);
@@ -735,6 +743,7 @@ test("the familiar's tools ask for strict input where the connection carries it,
     done("Hi again."),
     // Under the OpenAI strict grammar every key is required, so the model fills the optional choices with null.
     step([{ name: BUDDY_ASK_TOOL, args: { question: "Which city?", choices: null } }]),
+    done("Showing Lisbon."),
   ]);
   await using buddy = await loopBuddy(replies, 32_000);
   const send = async (text: string): Promise<void> => {
@@ -749,11 +758,18 @@ test("the familiar's tools ask for strict input where the connection carries it,
   await buddy.bind(32_000, { strictJson: "never" });
   await send("Say hi again.");
   expect(strictness(1)).toStrictEqual([undefined, undefined, undefined, undefined]);
-  // The OpenAI shape: strict only where asked, and the optional reshaped to accept null.
+  // The OpenAI shape: strict only where asked, and the optional reshaped to accept null. A null choices is no malformed
+  // call, so the ask opens and holds the turn; the answer resumes it on the same tools.
   await buddy.bind(32_000, { strictJson: "declared-only", structuredMode: "strict-compatible" });
-  await send("Ask me something.");
+  const build = await startBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Ask me something." });
+  await questionOpen(buddy);
+  expect((await buddy.caller.buddy.send({ sessionId: buddy.sessionId, text: "Lisbon." })).id).toBe(build.id);
+  builtResult(await build.ran);
   expect(strictness(2)).toStrictEqual([true, true, true, true]);
-  const asked = (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).at(-1);
+  expect(strictness(3)).toStrictEqual([true, true, true, true]);
+  const asked = (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).findLast(
+    (entry) => entry.kind === "tool" && entry.name === BUDDY_ASK_TOOL,
+  );
   expect(asked).toMatchObject({ kind: "tool", name: BUDDY_ASK_TOOL, isError: false });
 });
 

@@ -33,7 +33,7 @@ import type { SdkRoundsScript } from "../../connection/verbs/sdk-rounds-child.ts
 import { SDK_ROUNDS_HOLD_FILES, SDK_ROUNDS_STOPPED } from "../../connection/verbs/sdk-rounds-child.ts";
 import { MODEL, SDK_TOKEN } from "../../connection/verbs/sdk-wire.fixtures.ts";
 import { buddyModel } from "../buddy-model.ts";
-import { builtResult, runBuild } from "./build-run.ts";
+import { builtResult, runBuild, runQueued } from "./build-run.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 type Round = SdkRoundsScript["rounds"][number];
@@ -124,26 +124,46 @@ async function heldAfter(dir: string): Promise<void> {
 
 const SLOW = { tags: "slow", timeout: 120_000 } as const;
 
-test("an ask ends the SDK's rounds where it is made, and the build waits on its user", SLOW, async () => {
+test("an ask holds the SDK's round, and the answer resumes the same build into its next round", SLOW, async () => {
   await using buddy = await sdkBuddy({ rounds: [[{ name: BUDDY_ASK_TOOL, args: { question: "Which bar?" } }], [bash(AFTER)]] });
 
-  const result = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Rename my bar." }));
+  const { id } = await buddy.caller.buddy.send({ sessionId: buddy.sessionId, text: "Rename my bar." });
+  const ran = runQueued(buddy.root, buddy.principal, id);
+  // The notice is raised once the ask is published, so waiting on it is what makes the answer land in the open ask.
+  await expect
+    .poll(async () => (await buddy.caller.notifications.list()).items.map((item) => item.payload.type), { timeout: 30_000 })
+    .toStrictEqual(["buddy-needs-input"]);
+  // The session waits on its user while the build still runs: the SDK stores the step only when its turn ends, so the
+  // wait is read from the live run as well as the record.
+  expect((await buddy.caller.buddy.listSessions()).map((listed) => listed.asking)).toStrictEqual([true]);
+  expect((await buddy.caller.buddy.status()).activity).toBe("asking");
 
-  expect(result.end).toBe("replied");
-  expect(await toolRuns(buddy)).toStrictEqual([[BUDDY_ASK_TOOL, false]]);
-  expect(await stepReply(buddy)).toBe(`${SDK_ROUNDS_STOPPED}1`);
+  // The answer resumes THAT build: the same workload row, and the runtime's next round runs inside it.
+  expect((await buddy.caller.buddy.send({ sessionId: buddy.sessionId, text: "The Lantern" })).id).toBe(id);
+  expect(builtResult(await ran).end).toBe("replied");
+  expect(await toolRuns(buddy)).toStrictEqual([
+    [BUDDY_ASK_TOOL, false],
+    [AFTER, false],
+  ]);
+  expect(await stepReply(buddy)).toBe("ran 2 rounds");
 });
 
-test("an ask refuses the calls after it in its own batch", SLOW, async () => {
+test("an ask in a batch holds the calls after it until the answer lands", SLOW, async () => {
   await using buddy = await sdkBuddy({ rounds: [[{ name: BUDDY_ASK_TOOL, args: { question: "Which bar?" } }, bash(AFTER)]] });
 
-  const result = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Rename my bar." }));
+  const { id } = await buddy.caller.buddy.send({ sessionId: buddy.sessionId, text: "Rename my bar." });
+  const ran = runQueued(buddy.root, buddy.principal, id);
+  await expect
+    .poll(async () => (await buddy.caller.notifications.list()).items.map((item) => item.payload.type), { timeout: 30_000 })
+    .toStrictEqual(["buddy-needs-input"]);
+  // The runtime runs a round's calls one at a time, so the echo waits behind the open question and has not run.
+  expect(await toolRuns(buddy)).toStrictEqual([]);
 
-  expect(result.end).toBe("replied");
-  // The step stores its ask last, so the session ends on it; the echo, which cannot fail when it runs, was refused.
+  expect((await buddy.caller.buddy.send({ sessionId: buddy.sessionId, text: "The Lantern" })).id).toBe(id);
+  expect(builtResult(await ran).end).toBe("replied");
   expect(await toolRuns(buddy)).toStrictEqual([
-    [AFTER, true],
     [BUDDY_ASK_TOOL, false],
+    [AFTER, false],
   ]);
 });
 

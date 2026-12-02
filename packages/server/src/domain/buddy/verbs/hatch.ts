@@ -14,7 +14,7 @@ import { holdsOpenBuild } from "../persistence/builds.ts";
 import type { CompanionRow } from "../persistence/companion.ts";
 import { insertCompanion, selectCompanion, writeSoul } from "../persistence/companion.ts";
 import { replaceAgentGrants } from "../persistence/grants.ts";
-import { sessionAsks } from "../persistence/loop.ts";
+import { sessionWaits } from "../persistence/loop.ts";
 import { chargeSpend } from "../persistence/spend.ts";
 import { selectSessions } from "../persistence/workspace.ts";
 import { asleepAt, hatchedCompanion } from "../substrate/companion.ts";
@@ -136,16 +136,18 @@ export function createSetOn(ctx: BuddyContext): BuddyService["setOn"] {
   };
 }
 
-// What the hatched buddy of `ownerUserId` is doing. A question outranks sleep: the rail shows what waits on the user.
+// What the hatched buddy of `ownerUserId` is doing. A question outranks work and sleep: a build holding an ask is still
+// running, and the rail shows what waits on the user instead (4463). The wait is read through `sessionWaits`, so a
+// backend whose step is stored only at its turn's end still shows the question.
 async function activityOf(ctx: BuddyContext, runs: LiveRuns, ownerUserId: UserId, agentUserId: UserId): Promise<BuddyActivity> {
+  const sessions = await selectSessions(ctx.buddyDb, ownerUserId);
+  const asks = await Promise.all(sessions.map((session) => sessionWaits(ctx.buddyDb, runs, { ownerUserId, branchId: session.id })));
+  if (asks.some(Boolean)) {
+    return "asking";
+  }
   const running = [...runs.values()].some((run) => run.owner.ownerUserId === ownerUserId) || (await holdsOpenBuild(ctx.buddyDb, ownerUserId));
   if (running) {
     return "working";
-  }
-  const sessions = await selectSessions(ctx.buddyDb, ownerUserId);
-  const asks = await Promise.all(sessions.map((session) => sessionAsks(ctx.buddyDb, { ownerUserId, branchId: session.id })));
-  if (asks.some(Boolean)) {
-    return "asking";
   }
   const row = await selectCompanion(ctx.db, agentUserId);
   const asleep =

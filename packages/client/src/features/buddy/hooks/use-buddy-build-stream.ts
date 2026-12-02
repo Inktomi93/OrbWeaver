@@ -123,10 +123,12 @@ function buildRoom(workloadId: WorkloadId | null): Extract<StreamRoomRef, { chan
   return workloadId === null ? null : { channel: "workloads", workloadId };
 }
 
-/** What a progress event moves: the step's transcript and the session's own readouts. */
+/** What a progress event moves: the step's transcript, the session's own readouts, and the sessions themselves, whose
+ *  `asking` turns on the stored ask call (4463). */
 function stepReads(trpc: Trpc, sessionId: BuddyBranchId): readonly InvalidateQueryFilters[] {
   return [
     trpc.buddy.transcript.queryFilter({ sessionId }),
+    trpc.buddy.listSessions.queryFilter(),
     trpc.buddy.context.pathFilter(),
     trpc.buddy.budget.pathFilter(),
     trpc.buddy.sessionFiles.queryFilter({ sessionId }),

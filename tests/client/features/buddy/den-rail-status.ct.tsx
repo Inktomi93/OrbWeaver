@@ -29,7 +29,7 @@ import type { Locator, Page } from "@playwright/test";
 import { DEN_RAIL_NAMES, DEN_SECTION_LABEL, denCommandName, denInboxCountName, denRailWaitingName } from "#client/features/buddy/lib/buddy-copy.ts";
 import { ANSWER_BUDDY_QUESTION_NAME, NOTIFICATIONS_BELL_NAME } from "#client/features/notifications/lib/notifications-copy.ts";
 import { YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
-import { USAGE } from "./_buddy-world.ts";
+import { answerAndFinish, questionOpen, USAGE } from "./_buddy-world.ts";
 import type { BuddyShellStory } from "./_shell-stories.tsx";
 
 type Harness = Awaited<ReturnType<typeof createCorpusHarness>>;
@@ -48,6 +48,8 @@ const ASK_STEP: CorpusProviderCompletion = {
   toolCalls: [{ name: BUDDY_ASK_TOOL, argumentsJson: JSON.stringify({ question: QUESTION }) }],
   usage: USAGE,
 };
+// The step the answer resumes: an ask holds its build open (D370), so the run finishes only after the answer.
+const DONE_STEP: CorpusProviderCompletion = { text: "Done.", toolCalls: [], usage: USAGE };
 const SHELL_PROCEDURES = [
   "settings.updateUserSettingsSection",
   "notifications.list",
@@ -211,11 +213,14 @@ test("a running build breathes on the rail, and reduced motion stills it", async
 });
 
 test("a question wears the attention mark, and its notification's Answer opens the question in the Den", async ({ corpus, mount, page }) => {
-  using replies = finiteReplies("den-rail-ask", [ASK_STEP]);
+  using replies = finiteReplies("den-rail-ask", [ASK_STEP, DONE_STEP]);
   await using root = await hatchedOwner(() => replies.take());
   const caller = await root.internalCallerFor(root.ownerId);
-  const { workloadId } = await startBuild(caller);
-  await runBuild(root, workloadId);
+  const { sessionId, workloadId } = await startBuild(caller);
+  // The ask holds its build open (D370), so the run is not awaited: the question's own notice is the cue that it is
+  // open, and the answer at the end is what lets the run finish.
+  const running = runBuild(root, workloadId);
+  await questionOpen(caller, sessionId);
   await serveShell(page, corpus, caller);
   await mount<typeof BuddyShellStory>(STORY, {});
 
@@ -228,6 +233,7 @@ test("a question wears the attention mark, and its notification's Answer opens t
   await page.getByRole("button", { name: ANSWER_BUDDY_QUESTION_NAME, exact: true }).click();
   await expect(denEntry(page, DEN_RAIL_NAMES.asking)).toHaveAttribute("aria-current", "page");
   await expect(page.getByText(QUESTION, { exact: true })).toBeVisible();
+  await answerAndFinish(caller, sessionId, running, "Lisbon.");
 });
 
 test("a draft waiting for the user wears the attention mark on the rail with its count", async ({ corpus, mount, page }) => {
@@ -332,11 +338,12 @@ test.describe("on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
   test("the You tab carries the Den's question, and the sheet's Den row wears its mark", async ({ corpus, mount, page }) => {
-    using replies = finiteReplies("den-rail-ask-phone", [ASK_STEP]);
+    using replies = finiteReplies("den-rail-ask-phone", [ASK_STEP, DONE_STEP]);
     await using root = await hatchedOwner(() => replies.take());
     const caller = await root.internalCallerFor(root.ownerId);
-    const { workloadId } = await startBuild(caller);
-    await runBuild(root, workloadId);
+    const { sessionId, workloadId } = await startBuild(caller);
+    const running = runBuild(root, workloadId);
+    await questionOpen(caller, sessionId);
     await caller.notifications.markAllRead();
     await serveShell(page, corpus, caller);
     await mount<typeof BuddyShellStory>(STORY, {});
@@ -349,5 +356,6 @@ test.describe("on a phone", () => {
     const row = page.getByRole("dialog").getByRole("button", { name: DEN_SECTION_LABEL, exact: true });
     await expect(row).toBeVisible();
     await expect(page.getByRole("dialog").getByText(DEN_RAIL_NAMES.asking, { exact: true })).toBeAttached();
+    await answerAndFinish(caller, sessionId, running, "Lisbon.");
   });
 });

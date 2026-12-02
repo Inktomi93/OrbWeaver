@@ -19,7 +19,6 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
-  freshBuddyDb,
 } from "@orb/testkit/node/composed";
 import { count, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -33,7 +32,6 @@ const FAULT_LOG_LEVEL = "error" satisfies LogLevel;
 // The trigger's own abort message, which the logged fault carries.
 const REFUSED = "model lines refused";
 // The error type a stored entry that no longer parses throws, as the logged fault names it.
-const SPOILED_ENTRY_FAULT = '"type":"ZodError"';
 
 type Reply = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 // A step the model takes a whole cooldown to answer, as a real build's step takes minutes.
@@ -161,27 +159,6 @@ test("a landed build whose every landed line the database refuses still lands an
     faults: 2,
     reactions: [["build-started", "pool"]],
   });
-});
-
-test("a landed build whose record the end can no longer read still lands, and logs the reads it lost", SLOW, async () => {
-  using replies = finiteReplies("ask-read-fault", [{ slow: done("Done.") }]);
-  const edge = edgeOver(replies);
-  using held = await freshBuddyDb();
-  await using root = await createServerHarness({ ...edge.options, buddyDb: held.db, logLevel: FAULT_LOG_LEVEL });
-  const { caller, principal } = await hatched(root, edge);
-  const { id: sessionId } = await caller.buddy.startSession({ name: "lantern" });
-  // A real fault in the read that decides the end's line and notice: once the build's end is stored, the session's last
-  // entry no longer parses.
-  await held.db.run(sql`CREATE TRIGGER spoil_last_entry AFTER UPDATE OF outcome ON buddy_builds WHEN NEW.outcome IS NOT NULL BEGIN
-    UPDATE buddy_loop_entries SET body = '{}' WHERE branch_id = NEW.branch_id AND seq = (SELECT max(seq) FROM buddy_loop_entries WHERE branch_id = NEW.branch_id);
-  END`);
-
-  expect(builtResult(await runBuild(root, principal, { sessionId, text: "Build me a lantern." }))).toMatchObject({ end: "replied" });
-  expect(edge.sent).toHaveLength(1);
-  // Both reads that follow the stored end, the line's and the notice's, failed and were logged; neither ended the build.
-  expect(root.observability.logLines(LOG_SCAN_LIMIT).filter((line) => line.includes(SPOILED_ENTRY_FAULT))).toHaveLength(2);
-  expect(await buddyNotices(caller)).toStrictEqual([]);
-  await expect(caller.buddy.companion()).resolves.toMatchObject({ reactions: [{ event: "build-started" }] });
 });
 
 test("the table itself keeps no more than the history cap, dropping the oldest line", async () => {

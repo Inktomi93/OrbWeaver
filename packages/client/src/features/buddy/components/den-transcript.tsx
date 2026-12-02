@@ -2,8 +2,8 @@
 // the work between two of them as ONE disclosure row. The collapsed line is the finished count (`3 commands, 1 edit`);
 // opening it shows each thought, each call with its ok/failed/refused verdict, the exact command or arguments the call
 // ran with, and its whole stored answer — never the JSON the answer arrived in. The row carries a live mark while any of
-// its work is still out, and the tail of the list is the step being generated right now (4437), which disappears when its
-// own stored entry lands.
+// its work is still out, and a row holding an unanswered question says it waits for the user instead (4463); the tail of
+// the list is the step being generated right now (4437), which disappears when its own stored entry lands.
 //
 // The rows are the console's whole log, so they ride the house transcript primitive: MessageList owns the scroll, the
 // fill and the tail pin, and a disclosure row is a ListRow with an `expand` panel.
@@ -14,7 +14,15 @@ import { MessageList } from "@orb/ui/message-list";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { useState } from "react";
-import { BUDDY_NAME, BUDDY_YOU, DEN_ACTIVITY_LIVE, DEN_CALL_STATUS_WORDS, DEN_THINKING_SOURCE } from "../lib/buddy-copy.ts";
+import {
+  BUDDY_NAME,
+  BUDDY_YOU,
+  DEN_ACTIVITY_LIVE,
+  DEN_ACTIVITY_WAITING,
+  DEN_CALL_STATUS_WORDS,
+  DEN_THINKING_SOURCE,
+  DEN_WAITING_ANSWER,
+} from "../lib/buddy-copy.ts";
 import type { DenActivityItem, DenActivityRow, DenCallPart, DenTranscriptRow } from "../lib/den-transcript.ts";
 import { DenProse } from "./den-terminal.tsx";
 
@@ -93,18 +101,31 @@ function ActivityItemRow({ item }: { readonly item: DenActivityItem }): ReactEle
   }
 }
 
+// The row's trailing mark: the person it waits on outranks the live mark, and a finished row carries none.
+function rowMarkers(row: DenActivityRow): ReactElement | undefined {
+  if (row.waiting) {
+    return (
+      <Text as="span" voice="kicker" ink="muted">
+        {DEN_ACTIVITY_WAITING}
+      </Text>
+    );
+  }
+  if (!row.live) {
+    return undefined;
+  }
+  return (
+    <Text as="span" voice="kicker" ink="muted">
+      {DEN_ACTIVITY_LIVE}
+    </Text>
+  );
+}
+
 function ActivityRow({ row }: { readonly row: DenActivityRow }): ReactElement {
   const [open, setOpen] = useState(false);
   return (
     <ListRow
-      title={row.label}
-      markers={
-        row.live ? (
-          <Text as="span" voice="kicker" ink="muted">
-            {DEN_ACTIVITY_LIVE}
-          </Text>
-        ) : undefined
-      }
+      title={row.waiting ? DEN_WAITING_ANSWER : row.label}
+      markers={rowMarkers(row)}
       expand={{
         open,
         onOpenChange: setOpen,

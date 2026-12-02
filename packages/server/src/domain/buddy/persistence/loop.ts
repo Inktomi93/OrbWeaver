@@ -75,7 +75,7 @@ export function isReadableLoopEntryBody(body: unknown): boolean {
   return bodySchema.safeParse(body).success;
 }
 
-interface LoopScope {
+export interface LoopScope {
   readonly ownerUserId: UserId;
   readonly branchId: BuddyBranchId;
 }
@@ -90,29 +90,68 @@ export async function selectLoopEntries(db: BuddyDb, scope: LoopScope): Promise<
   return rows.map((row): BuddyLoopEntry => ({ ...parseLoopEntryBody(row.body), seq: row.seq }));
 }
 
-// The rows a backward walk for the last entry reads at a time. Only compaction entries are walked past, and a session
-// rarely holds more than one in a row.
+// The rows a backward walk for the newest assistant step reads at a time. Only compaction entries are walked past, and
+// a session rarely holds more than one in a row.
 const ASK_WALK_PAGE = 4;
 
-/** Whether the session's last entry other than a compaction is the buddy's structured ask that ran: the session waits on
- *  its user's reply. A compaction only shortens what a step sends, so it keeps the wait; a reply or a new build ends it. */
+/** Whether the session's newest assistant step holds the buddy's structured ask with no tool entry answering it: the
+ *  build that made the call is waiting on its user (4463). Read from the record, so a restart, another tab and the
+ *  rail all see the same wait. A compaction only shortens what a step sends, so the walk steps past it; a `user` entry
+ *  newer than any step is a new message, which closes the question. A backend that runs the tool rounds itself stores
+ *  its step only when the turn ends, so the live half in `verbs/agent-tools.ts` carries that wire's wait. */
 export async function sessionAsks(db: BuddyDb, scope: LoopScope): Promise<boolean> {
+  // Every tool entry the walk passes is newer than any step a later page holds, so the answers accumulate across pages:
+  // compaction entries can fill a whole page between a step and its answers.
+  const answered = new Set<string>();
   for (let offset = 0; ; offset += ASK_WALK_PAGE) {
-    const rows = await db
-      .select({ body: buddyLoopEntries.body })
-      .from(buddyLoopEntries)
-      .where(and(eq(buddyLoopEntries.ownerUserId, scope.ownerUserId), eq(buddyLoopEntries.branchId, scope.branchId)))
-      .orderBy(desc(buddyLoopEntries.seq))
-      .limit(ASK_WALK_PAGE)
-      .offset(offset);
-    const entry = rows.map((row) => parseLoopEntryBody(row.body)).find((parsed) => parsed.kind !== "compaction" && parsed.kind !== "compaction-refused");
-    if (entry !== undefined) {
-      return entry.kind === "tool" && entry.name === BUDDY_ASK_TOOL && !entry.isError;
+    const entries = await askWalkPage(db, scope, offset);
+    if (entries.length === 0) {
+      return false;
     }
-    if (rows.length < ASK_WALK_PAGE) {
+    const user = entries.findIndex((entry) => entry.kind === "user");
+    const step = entries.findIndex((entry) => entry.kind === "assistant");
+    // A user's new message newer than any step is a build that moved on, which closes the question.
+    if (user >= 0 && (step < 0 || user < step)) {
+      return false;
+    }
+    addAnswers(answered, entries.slice(0, step < 0 ? entries.length : step));
+    const asking = entries[step];
+    if (asking !== undefined) {
+      return asking.kind === "assistant" && asking.calls.some((call) => call.name === BUDDY_ASK_TOOL && !answered.has(call.toolCallId));
+    }
+    if (entries.length < ASK_WALK_PAGE) {
       return false;
     }
   }
+}
+
+// One page of the unanswered-ask walk, newest first.
+async function askWalkPage(db: BuddyDb, scope: LoopScope, offset: number): Promise<readonly BuddyLoopEntryWrite[]> {
+  const rows = await db
+    .select({ body: buddyLoopEntries.body })
+    .from(buddyLoopEntries)
+    .where(and(eq(buddyLoopEntries.ownerUserId, scope.ownerUserId), eq(buddyLoopEntries.branchId, scope.branchId)))
+    .orderBy(desc(buddyLoopEntries.seq))
+    .limit(ASK_WALK_PAGE)
+    .offset(offset);
+  return rows.map((row) => parseLoopEntryBody(row.body));
+}
+
+// The call ids `entries` answer: every tool entry among them.
+function addAnswers(answered: Set<string>, entries: readonly BuddyLoopEntryWrite[]): void {
+  for (const entry of entries) {
+    if (entry.kind === "tool") {
+      answered.add(entry.toolCallId);
+    }
+  }
+}
+
+/** Whether a session waits on its user's answer: the record's unanswered ask, or a running build holding a published
+ *  pending ask. The live half is not a duplicate of the walk — a backend that runs its own tool rounds stores its step
+ *  only when the turn ends, so the record cannot show that wire's question while the build waits on it. It reads the
+ *  one field it needs off the runs map, so persistence never depends on the live-run shape a verb owns. */
+export async function sessionWaits(db: BuddyDb, runs: ReadonlyMap<string, { readonly pendingAsk: unknown }>, scope: LoopScope): Promise<boolean> {
+  return runs.get(scope.branchId)?.pendingAsk !== undefined || (await sessionAsks(db, scope));
 }
 
 /** Append `entries` after the session's last one, in one batch. One loop runs per session at a time, so the next
