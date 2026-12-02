@@ -22,7 +22,7 @@ Twelve mutants: the run.int.test.ts suite compiles one honest project, so the se
 
 ## Done when
 
-pnpm test:mutation packages/workbench/src/check-command.ts --tests tests/workbench/run.int.test.ts kills the listed lines; a verdict naming an output outside dist/ refuses the whole compile as malformed and stores no output.
+The verdict validator is its own exported module and is unit-tested directly — a dist verdict passes, an output path outside the build directory refuses the whole compile, and a traversing path refuses — killing the listed sites; the child-level sites are recorded unreachable with the reason (check-child fixes the output dir and plugin-toolchain derives every artifact from fixed entries).
 
 ## Evidence
 

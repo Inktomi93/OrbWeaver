@@ -22,7 +22,7 @@ Twelve survivors/no-coverage: stop() replaces the outcome once, and the deadline
 
 ## Done when
 
-The listed lines are killed; a checker that never answers ends at its deadline with the stopped exit, and a normal compile leaves the timer and listener cleared.
+The reachable sites are killed (the deadline and the no-verdict fallback), and the once-only equivalences are recorded; the malformed-framing and heap guards move to the checker-seam item, where an injected verdict source can drive them.
 
 ## Evidence
 

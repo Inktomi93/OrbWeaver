@@ -22,7 +22,7 @@ Two no-coverage mutants: the catch is the only path that turns a denied checker 
 
 ## Done when
 
-The two lines are killed; the denied sandbox answers the refusal instead of throwing.
+startSandbox is injected into compileWork, so a scripted launch drives the grant catch and kills it; the three buildLaunch refusals stay proven where they are, and the injection is the only product shape added.
 
 ## Evidence
 
