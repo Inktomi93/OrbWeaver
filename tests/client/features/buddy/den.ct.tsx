@@ -6,6 +6,7 @@
 // opens the add-connection flow when there is none, sends the picked model and says a refused pick beside Hatch; the
 // habitat shows the companion the server works out, and a treat moves its mood and its warmth. The console prints each
 // check run, and a build stopped on failing checks or at the limit closes the console on the checker's output or the stop.
+// A hatch refused for a guessed window says where on the connection to state it, and hatches once it is stated.
 // @subject packages/client/src/features/buddy/surfaces/den-content-surface.tsx
 
 import { spawn } from "node:child_process";
@@ -609,6 +610,59 @@ test("a pick the server refuses at the hatch is said beside Hatch, and nothing h
   await expect(page.getByRole("alert").filter({ hasText: HATCH_MODEL_SUBJECT })).toBeVisible();
   await expect(page.getByRole("heading", { name: DEN_HATCH_TITLE, exact: true })).toBeVisible();
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+});
+
+test("a connection whose window is guessed says where to state it, and the same pick hatches once the connection states it", async ({
+  corpus,
+  mount,
+  page,
+}) => {
+  using replies = finiteReplies<ScriptedReply>("den-hatch-guessed-window", [{ structured: { name: "Moss", personality: "Quiet and kind." } }]);
+  await using root = await buddyHarness(() => replies.take());
+  const caller = await buddyUser(root, false);
+  // The row a person adds for their own server: it reports nothing, so the familiar would run on the 8192-token guess.
+  const guessed = await caller.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    label: "My server",
+    allowBackground: true,
+    declared: { kind: "generation", generation: { input: ["text"], tools: { parallel: false } }, features: { detectServer: false } },
+  });
+  await serveDen(page, corpus, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+
+  const popup = await openHatchPopup(page);
+  await popup.getByRole("combobox", { name: HATCH_MODEL_LABEL, exact: true }).click();
+  await page.getByRole("option", { name: connectionSummary(guessed) }).click();
+  await popup.getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true }).click();
+  await expect(popup).toHaveCount(0);
+
+  // The refusal is said beside Hatch — inside the hatch itself, not a toast that passes in five seconds — naming the pick
+  // the popup is no longer showing and the field's home on the connection, and it leaves the row on offer.
+  const refusal = page.locator('[data-slot="den-hatch"]').getByRole("alert").filter({ hasText: "Settings → Connections" });
+  await expect(refusal).toBeVisible();
+  await expect(refusal).toContainText("My server");
+  await expect(refusal).toContainText("Context window");
+  expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+
+  // Stating the window on the connection is the whole fix, and the same pick hatches.
+  await caller.connection.update({
+    connectionId: guessed.id,
+    patch: {
+      declared: {
+        kind: "generation",
+        generation: { input: ["text"], tools: { parallel: false }, context: { window: 32_000 } },
+        features: { detectServer: false },
+      },
+    },
+  });
+  const again = await openHatchPopup(page);
+  await again.locator('[data-slot="dialog-footer"]').getByRole("button", { name: HATCH_CONFIRM_ACTION, exact: true }).click();
+  await expect(page.getByRole("heading", { name: DEN_NO_SESSION_TITLE, exact: true })).toBeVisible();
+  expect((await caller.connection.listBindings()).find((view) => view.task === BUDDY_TASK)?.binding?.connectionId).toBe(guessed.id);
 });
 
 test("Surprise me hatches a random creature and temperament under the name its model writes", async ({ corpus, mount, page }) => {

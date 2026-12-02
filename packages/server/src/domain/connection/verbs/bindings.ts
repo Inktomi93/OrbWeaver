@@ -182,8 +182,9 @@ async function requireBindableRow(ctx: ConnectionContext, params: SetBindingPara
 
 /** The buddy role runs the familiar at the model's window, so a window the resolver only GUESSED sizes every step: the
  *  loop compacts after each read at the fallback and ends `step-limit` having built nothing. The connection states one
- *  (its Context window) or the model's server does; until then the role is refused, naming the size it would have run
- *  at. The facts read is `cachedFacts`: a write must not dial, load or wake the model it judges. */
+ *  (its Context window, in Settings → Connections) or the model's server does; until then the role is refused, naming
+ *  the size it would have run at. The facts read is `cachedFacts`: a write must not dial, load or wake the model it
+ *  judges. */
 async function requireStatedWindow(ctx: ConnectionContext, principal: Principal, row: UserConnection): Promise<void> {
   const { resolved } = await ctx.runtime.resolve({
     principal,
@@ -199,7 +200,7 @@ async function requireStatedWindow(ctx: ConnectionContext, principal: Principal,
   const { window } = resolved.capability.generation.context;
   throw new DomainOperationError(
     CONNECTION_OP_CODES.windowEstimated,
-    `"${row.label}" states no context window: its server reports none and the connection sets none, so the familiar would run on a guessed ${String(window)} tokens and compact after every read. Set its Context window under Advanced, or pick a model whose server states one.`,
+    `"${row.label}" states no context window: its server reports none and the connection sets none, so the familiar would run on a guessed ${String(window)} tokens and compact after every read. Set that connection's Context window in Settings → Connections; the picker has no field for it. Or pick a model whose server states one.`,
   );
 }
 

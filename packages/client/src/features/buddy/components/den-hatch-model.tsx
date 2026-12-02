@@ -13,7 +13,7 @@ import type { ReactElement } from "react";
 import { useId, useRef, useState } from "react";
 import { connectionItems } from "#components";
 import { useSuspenseQueries, useTRPC } from "#data";
-import { ADD_CONNECTION_DOOR } from "#lib";
+import { ADD_CONNECTION_DOOR, connectionSummary } from "#lib";
 import { openConfigTo } from "#state";
 import {
   HATCH_ADD_CONNECTION,
@@ -37,6 +37,8 @@ export function DenHatchWithModel(): ReactElement {
   const compatible = connections.filter((connection) => offered.includes(connection.id));
   const items = connectionItems({ connections, compatible, task: BUDDY_TASK, boundId: null });
   const [picked, setPicked] = useState<UserConnectionId | null>(null);
+  // The refused hatch says which pick it is about; the popup is closed by then, so the row is named here.
+  const pickedRow = compatible.find((connection) => connection.id === picked);
   const heading = useId();
   const pickerRef = useRef<HTMLButtonElement>(null);
   // With a usable connection the way forward is the picker above; with none it is a new connection.
@@ -67,5 +69,7 @@ export function DenHatchWithModel(): ReactElement {
         />
       </Stack>
     ) : null;
-  return <DenHatch connectionId={picked} model={model} modelDoor={modelDoor} />;
+  return (
+    <DenHatch connectionId={picked} model={model} modelDoor={modelDoor} pickedModel={pickedRow === undefined ? undefined : connectionSummary(pickedRow)} />
+  );
 }
