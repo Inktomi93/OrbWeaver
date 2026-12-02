@@ -14,7 +14,9 @@ plan: buddy
 
 ## What
 
-The build's live text and reasoning print under the stored transcript (`packages/client/src/features/buddy/components/den-console.tsx:80-83`, fed by `use-buddy-build-stream.ts`), and the only live-arrival case asserts that the CHANGES view paints no tail (`tests/client/features/buddy/den-stream.ct.tsx:216,347`). Nothing drives frames into the console's tail and reads them.
+The premise was stale: a live-arrival case for the console already existed by the time this was worked. What it proved was thinner than the item asks — it asserted the CHANGES view paints no tail (`tests/client/features/buddy/den-stream.ct.tsx:216,347`), not that the console paints one.
+
+Strengthened in place: the case now proves the live frames carry the stored reply text, print under the stored rows, and clear to exactly one stored row when the step's own entry lands.
 
 ## Why
 
