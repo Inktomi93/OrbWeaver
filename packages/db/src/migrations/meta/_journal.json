@@ -302,6 +302,13 @@
       "when": 1796183243313,
       "tag": "0042_rebuild-stamp-defaults-and-drawn-numbers",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1796187534800,
+      "tag": "0043_notifications-truncated",
+      "breakpoints": true
     }
   ]
 }

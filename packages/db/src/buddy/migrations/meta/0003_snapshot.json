@@ -1,0 +1,1022 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "6ae3cbd2-02c4-48e9-8237-ae2d32c1271b",
+  "prevId": "b8415309-c64f-48fa-bbcf-d9ea17b016f9",
+  "tables": {
+    "buddy_blobs": {
+      "name": "buddy_blobs",
+      "columns": {
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "agent_user_id": {
+          "name": "agent_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "hash": {
+          "name": "hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bytes": {
+          "name": "bytes",
+          "type": "blob",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "buddy_blobs_owner_user_id_hash_pk": {
+          "columns": ["owner_user_id", "hash"],
+          "name": "buddy_blobs_owner_user_id_hash_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "buddy_branches": {
+      "name": "buddy_branches",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "agent_user_id": {
+          "name": "agent_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "head_snapshot_id": {
+          "name": "head_snapshot_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "installed_snapshot_id": {
+          "name": "installed_snapshot_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "buddy_branches_owner_name_unique": {
+          "name": "buddy_branches_owner_name_unique",
+          "columns": ["owner_user_id", "name"],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "buddy_branches_head_snapshot_id_buddy_snapshots_id_fk": {
+          "name": "buddy_branches_head_snapshot_id_buddy_snapshots_id_fk",
+          "tableFrom": "buddy_branches",
+          "tableTo": "buddy_snapshots",
+          "columnsFrom": ["head_snapshot_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "buddy_branches_installed_snapshot_id_buddy_snapshots_id_fk": {
+          "name": "buddy_branches_installed_snapshot_id_buddy_snapshots_id_fk",
+          "tableFrom": "buddy_branches",
+          "tableTo": "buddy_snapshots",
+          "columnsFrom": ["installed_snapshot_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "buddy_build_logs": {
+      "name": "buddy_build_logs",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "agent_user_id": {
+          "name": "agent_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "command": {
+          "name": "command",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "stdout": {
+          "name": "stdout",
+          "type": "blob",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "stderr": {
+          "name": "stderr",
+          "type": "blob",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "exit_code": {
+          "name": "exit_code",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "buddy_build_logs_owner_idx": {
+          "name": "buddy_build_logs_owner_idx",
+          "columns": ["owner_user_id", "created_at"],
+          "isUnique": false
+        },
+        "buddy_build_logs_branch_idx": {
+          "name": "buddy_build_logs_branch_idx",
+          "columns": ["branch_id", "created_at"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "buddy_build_logs_branch_id_buddy_branches_id_fk": {
+          "name": "buddy_build_logs_branch_id_buddy_branches_id_fk",
+          "tableFrom": "buddy_build_logs",
+          "tableTo": "buddy_branches",
+          "columnsFrom": ["branch_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "buddy_builds": {
+      "name": "buddy_builds",
+      "columns": {
+        "workload_id": {
+          "name": "workload_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "agent_user_id": {
+          "name": "agent_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start_seq": {
+          "name": "start_seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ordinal": {
+          "name": "ordinal",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "preamble": {
+          "name": "preamble",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "buddy_builds_owner_idx": {
+          "name": "buddy_builds_owner_idx",
+          "columns": ["owner_user_id", "branch_id"],
+          "isUnique": false
+        },
+        "buddy_builds_branch_ordinal_unique": {
+          "name": "buddy_builds_branch_ordinal_unique",
+          "columns": ["branch_id", "ordinal"],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "buddy_builds_branch_id_buddy_branches_id_fk": {
+          "name": "buddy_builds_branch_id_buddy_branches_id_fk",
+          "tableFrom": "buddy_builds",
+          "tableTo": "buddy_branches",
+          "columnsFrom": ["branch_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "buddy_builds_outcome_check": {
+          "name": "buddy_builds_outcome_check",
+          "value": "outcome is null or outcome in ('replied', 'step-limit', 'capped', 'failed-checks', 'provider-failed', 'asked', 'truncated', 'failed', 'cancelled')"
+        },
+        "buddy_builds_ended_check": {
+          "name": "buddy_builds_ended_check",
+          "value": "(\"buddy_builds\".\"outcome\" is null) = (\"buddy_builds\".\"ended_at\" is null)"
+        }
+      }
+    },
+    "buddy_chat_entries": {
+      "name": "buddy_chat_entries",
+      "columns": {
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "agent_user_id": {
+          "name": "agent_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "seq": {
+          "name": "seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "buddy_chat_entries_owner_user_id_seq_pk": {
+          "columns": ["owner_user_id", "seq"],
+          "name": "buddy_chat_entries_owner_user_id_seq_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "buddy_drafts": {
+      "name": "buddy_drafts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "agent_user_id": {
+          "name": "agent_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "buddy_drafts_owner_idx": {
+          "name": "buddy_drafts_owner_idx",
+          "columns": ["owner_user_id", "created_at"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "buddy_drafts_kind_check": {
+          "name": "buddy_drafts_kind_check",
+          "value": "kind in ('rule', 'settings', 'connection', 'instanceSettings')"
+        }
+      }
+    },
+    "buddy_loop_entries": {
+      "name": "buddy_loop_entries",
+      "columns": {
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "agent_user_id": {
+          "name": "agent_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "seq": {
+          "name": "seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "buddy_loop_entries_owner_idx": {
+          "name": "buddy_loop_entries_owner_idx",
+          "columns": ["owner_user_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "buddy_loop_entries_branch_id_buddy_branches_id_fk": {
+          "name": "buddy_loop_entries_branch_id_buddy_branches_id_fk",
+          "tableFrom": "buddy_loop_entries",
+          "tableTo": "buddy_branches",
+          "columnsFrom": ["branch_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "buddy_loop_entries_branch_id_seq_pk": {
+          "columns": ["branch_id", "seq"],
+          "name": "buddy_loop_entries_branch_id_seq_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "buddy_memories": {
+      "name": "buddy_memories",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "agent_user_id": {
+          "name": "agent_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "use_count": {
+          "name": "use_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kept_at": {
+          "name": "kept_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "buddy_memories_owner_fact_unique": {
+          "name": "buddy_memories_owner_fact_unique",
+          "columns": ["owner_user_id", "kind", "text"],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "buddy_memories_kind_check": {
+          "name": "buddy_memories_kind_check",
+          "value": "kind in ('user', 'preference', 'decision', 'project')"
+        },
+        "buddy_memories_use_count_check": {
+          "name": "buddy_memories_use_count_check",
+          "value": "\"buddy_memories\".\"use_count\" >= 0"
+        }
+      }
+    },
+    "buddy_memory_calls": {
+      "name": "buddy_memory_calls",
+      "columns": {
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "agent_user_id": {
+          "name": "agent_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "through_seq": {
+          "name": "through_seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tokens": {
+          "name": "tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cost_usd": {
+          "name": "cost_usd",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "buddy_memory_calls_owner_idx": {
+          "name": "buddy_memory_calls_owner_idx",
+          "columns": ["owner_user_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "buddy_memory_calls_branch_id_buddy_branches_id_fk": {
+          "name": "buddy_memory_calls_branch_id_buddy_branches_id_fk",
+          "tableFrom": "buddy_memory_calls",
+          "tableTo": "buddy_branches",
+          "columnsFrom": ["branch_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "buddy_memory_calls_branch_id_through_seq_pk": {
+          "columns": ["branch_id", "through_seq"],
+          "name": "buddy_memory_calls_branch_id_through_seq_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "buddy_memory_calls_through_check": {
+          "name": "buddy_memory_calls_through_check",
+          "value": "\"buddy_memory_calls\".\"through_seq\" >= 0"
+        },
+        "buddy_memory_calls_spend_check": {
+          "name": "buddy_memory_calls_spend_check",
+          "value": "\"buddy_memory_calls\".\"tokens\" >= 0 and \"buddy_memory_calls\".\"cost_usd\" >= 0"
+        }
+      }
+    },
+    "buddy_session_limits": {
+      "name": "buddy_session_limits",
+      "columns": {
+        "branch_id": {
+          "name": "branch_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "agent_user_id": {
+          "name": "agent_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "token_limit": {
+          "name": "token_limit",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "usd_limit": {
+          "name": "usd_limit",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "buddy_session_limits_owner_idx": {
+          "name": "buddy_session_limits_owner_idx",
+          "columns": ["owner_user_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "buddy_session_limits_branch_id_buddy_branches_id_fk": {
+          "name": "buddy_session_limits_branch_id_buddy_branches_id_fk",
+          "tableFrom": "buddy_session_limits",
+          "tableTo": "buddy_branches",
+          "columnsFrom": ["branch_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "buddy_session_limits_token_limit_check": {
+          "name": "buddy_session_limits_token_limit_check",
+          "value": "\"buddy_session_limits\".\"token_limit\" is null or \"buddy_session_limits\".\"token_limit\" > 0"
+        },
+        "buddy_session_limits_usd_limit_check": {
+          "name": "buddy_session_limits_usd_limit_check",
+          "value": "\"buddy_session_limits\".\"usd_limit\" is null or \"buddy_session_limits\".\"usd_limit\" > 0"
+        },
+        "buddy_session_limits_set_check": {
+          "name": "buddy_session_limits_set_check",
+          "value": "\"buddy_session_limits\".\"token_limit\" is not null or \"buddy_session_limits\".\"usd_limit\" is not null"
+        }
+      }
+    },
+    "buddy_snapshot_files": {
+      "name": "buddy_snapshot_files",
+      "columns": {
+        "snapshot_id": {
+          "name": "snapshot_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "agent_user_id": {
+          "name": "agent_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "path": {
+          "name": "path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "blob_hash": {
+          "name": "blob_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "buddy_snapshot_files_blob_idx": {
+          "name": "buddy_snapshot_files_blob_idx",
+          "columns": ["owner_user_id", "blob_hash"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "buddy_snapshot_files_snapshot_id_buddy_snapshots_id_fk": {
+          "name": "buddy_snapshot_files_snapshot_id_buddy_snapshots_id_fk",
+          "tableFrom": "buddy_snapshot_files",
+          "tableTo": "buddy_snapshots",
+          "columnsFrom": ["snapshot_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "buddy_snapshot_files_owner_user_id_blob_hash_buddy_blobs_owner_user_id_hash_fk": {
+          "name": "buddy_snapshot_files_owner_user_id_blob_hash_buddy_blobs_owner_user_id_hash_fk",
+          "tableFrom": "buddy_snapshot_files",
+          "tableTo": "buddy_blobs",
+          "columnsFrom": ["owner_user_id", "blob_hash"],
+          "columnsTo": ["owner_user_id", "hash"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "buddy_snapshot_files_snapshot_id_path_pk": {
+          "columns": ["snapshot_id", "path"],
+          "name": "buddy_snapshot_files_snapshot_id_path_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "buddy_snapshots": {
+      "name": "buddy_snapshots",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "agent_user_id": {
+          "name": "agent_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "parent_id": {
+          "name": "parent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "merge_parent_id": {
+          "name": "merge_parent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "message": {
+          "name": "message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'build'"
+        },
+        "author_user_id": {
+          "name": "author_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_plugin_id": {
+          "name": "source_plugin_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "source_version": {
+          "name": "source_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "buddy_snapshots_owner_idx": {
+          "name": "buddy_snapshots_owner_idx",
+          "columns": ["owner_user_id"],
+          "isUnique": false
+        },
+        "buddy_snapshots_parent_idx": {
+          "name": "buddy_snapshots_parent_idx",
+          "columns": ["parent_id"],
+          "isUnique": false
+        },
+        "buddy_snapshots_merge_parent_idx": {
+          "name": "buddy_snapshots_merge_parent_idx",
+          "columns": ["merge_parent_id"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "buddy_snapshots_parent_id_buddy_snapshots_id_fk": {
+          "name": "buddy_snapshots_parent_id_buddy_snapshots_id_fk",
+          "tableFrom": "buddy_snapshots",
+          "tableTo": "buddy_snapshots",
+          "columnsFrom": ["parent_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "buddy_snapshots_merge_parent_id_buddy_snapshots_id_fk": {
+          "name": "buddy_snapshots_merge_parent_id_buddy_snapshots_id_fk",
+          "tableFrom": "buddy_snapshots",
+          "tableTo": "buddy_snapshots",
+          "columnsFrom": ["merge_parent_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "buddy_snapshots_kind_check": {
+          "name": "buddy_snapshots_kind_check",
+          "value": "kind in ('start', 'fork', 'import', 'build', 'run', 'apply', 'discard', 'merge', 'restore')"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}
