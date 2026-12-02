@@ -392,7 +392,7 @@ export interface BuddyService {
   readonly setOn: (params: SetBuddyOnParams) => Promise<void>;
   /** The companion as it reads now: mood, pose, sleep, stats, bond and the build waiting at its limit. */
   readonly companion: (params: ListBuddySessionsParams) => Promise<BuddyCompanionView>;
-  /** What happened since the user's last visit, and stamp this one. */
+  /** What happened since the user's last activity. A read: it never stamps the visit. */
   readonly greet: (params: ListBuddySessionsParams) => Promise<BuddyGreeting>;
   /** Feed the buddy one food: its favourite draws `fed-favourite`, any other food `fed`. */
   readonly feed: (params: ListBuddySessionsParams & BuddyFeedInput) => Promise<void>;

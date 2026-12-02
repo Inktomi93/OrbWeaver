@@ -44,7 +44,8 @@ export const useHatchBuddy = createEntityMutation<inferInput<Trpc["buddy"]["hatc
   errorToast: (error) => (connectionBindingRefusalOf(error, HATCH_MODEL_SUBJECT) === null ? serverReason(DEN_HATCH_FAILED)(error) : null),
 });
 
-/** Stamp the user's visit and read what happened while they were away. Opening the Den does it, not the user. */
+/** Read what happened while the user was away. Opening the Den does it, and the read writes nothing: the pose it greets
+ *  must not be displaced by the greeting. */
 export const useUpdateBuddySettings = createEntityMutation<SectionPatchVars<"buddy">, unknown>({
   options: (trpc) => trpc.settings.updateUserSettingsSection.mutationOptions(),
   busDriven: true, // updateUserSettingsSection emits settingsChanged; USER_BUS covers getUserSettings.
@@ -60,7 +61,8 @@ export const useMuteBuddy = createEntityMutation<SectionPatchVars<"buddy">, unkn
 
 export const useGreetBuddy = createEntityMutation<inferInput<Trpc["buddy"]["greet"]>, inferOutput<Trpc["buddy"]["greet"]>>({
   options: (trpc) => trpc.buddy.greet.mutationOptions(),
-  invalidates: (trpc) => [trpc.buddy.companion.queryFilter()],
+  // The greeting is a read: no companion row moves, so no reader needs reconciling.
+  invalidates: () => [],
   backgroundFailure: "buddyGreet",
 });
 

@@ -16,7 +16,8 @@ import type { IanaTimeZone } from "@orb/kit/time";
 import { reportedTimeZoneSchema, UTC_TIME_ZONE } from "@orb/kit/time";
 import { ENTRY_POSITIONS } from "@orb/kit/world-info";
 import { z } from "zod";
-import { PROMPT_TRANSFORM_POINTS } from "#chat";
+import type { VisibleRoomRef } from "#chat";
+import { PROMPT_TRANSFORM_POINTS, visibleRoomRefSchema } from "#chat";
 import type { Principal } from "#identity";
 import { generateImageActionArgsSchema } from "#imagery";
 import { AUTOMATION_NOTICE_COOLDOWN_SECONDS, NOTIFICATION_RECIPIENTS } from "#notifications";
@@ -1167,6 +1168,14 @@ export interface FireView {
   readonly firedAt: number;
 }
 
+/** Where a fire's rule watches (4576). A chat-scoped rule names its room only while its owner can still open it —
+ *  the room is chat's own naming shape, resolved through the owner's present memberships — and a room it can no
+ *  longer open says that instead of reading as an owner-global rule. Every fire row answers the question. */
+export type BuddyFireRoom =
+  | { readonly scope: "room"; readonly room: VisibleRoomRef }
+  | { readonly scope: "everyChat" }
+  | { readonly scope: "left"; readonly chatId: ChatId };
+
 /** One fire raised by a rule the caller's familiar authored (`listBuddyFires`) — the Den's read (4573). The
  *  rule's name and its stored arms ride ON the fire row because a clean `fired` row's own `detail` is silent:
  *  the effect a person reads is the rule's, so it is projected from the rule the fire joined, never inferred
@@ -1179,6 +1188,8 @@ export interface BuddyFireView extends FireView {
   /** The stored arm blob did not parse, so `actions` is empty because it is UNREADABLE (the `RuleView` flag's
    *  contract, one read over). A surface renders the difference instead of "does nothing". */
   readonly actionsCorrupt: boolean;
+  /** The room the rule watches, or the plain fact that it watches every chat. */
+  readonly room: BuddyFireRoom;
 }
 
 /** One arm's dry-run preview (`testRule`): the macro-rendered template, or the render error. Executes
@@ -1237,12 +1248,20 @@ export const fireViewSchema = z.strictObject({
   firedAt: z.number(),
 }) satisfies z.ZodType<FireView>;
 
-/** The familiar-rule fire row: the fire, its rule's name, and the arms that rule stores. */
+/** The room a fire's rule watches: its own (with chat's naming inputs), every chat, or one the owner has left. */
+export const buddyFireRoomSchema = z.discriminatedUnion("scope", [
+  z.strictObject({ scope: z.literal("room"), room: visibleRoomRefSchema }),
+  z.strictObject({ scope: z.literal("everyChat") }),
+  z.strictObject({ scope: z.literal("left"), chatId: typeIdSchema(ID_PREFIX.chat) }),
+]) satisfies z.ZodType<BuddyFireRoom>;
+
+/** The familiar-rule fire row: the fire, its rule's name, the arms that rule stores, and the room it watches. */
 export const buddyFireViewSchema = z.strictObject({
   ...fireViewSchema.shape,
   ruleName: z.string(),
   actions: z.array(automationActionViewSchema).readonly(),
   actionsCorrupt: z.boolean(),
+  room: buddyFireRoomSchema,
 }) satisfies z.ZodType<BuddyFireView>;
 
 const armPreviewFields = { type: z.enum(AUTOMATION_ACTION_TYPES) };

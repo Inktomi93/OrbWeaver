@@ -1305,7 +1305,7 @@ export interface BuddyCompanionView {
   readonly pose: BuddyPose;
   /** The pet's animation for the pose, by its name in the pack's atlas or its row on a made-your-own sheet. */
   readonly animation: string;
-  /** Worked out from the user's last visit and the running builds, never stored. A sleeping buddy shows the `sleeping` pose. */
+  /** Worked out from the user's last activity and the running builds, never stored. A sleeping buddy shows the `sleeping` pose. */
   readonly asleep: boolean;
   readonly stats: BuddyStats;
   readonly bond: { readonly xp: number; readonly tier: BuddyBondTier; readonly nextTierXp: number | null };
@@ -1344,9 +1344,9 @@ export const buddyCompanionViewSchema = z.strictObject({
   reactions: z.array(reactionViewSchema).readonly(),
 }) satisfies z.ZodType<BuddyCompanionView>;
 
-/** What happened while the user was away: the builds that ended since their last visit and the proposals waiting. */
+/** What happened while the user was away: the builds that ended since their last activity and the proposals waiting. */
 export interface BuddyGreeting {
-  /** Milliseconds since the last visit, or `null` on the first one. */
+  /** Milliseconds since the last activity, or `null` on the first one. */
   readonly awayMs: number | null;
   readonly endedSince: readonly { readonly sessionId: BuddyBranchId; readonly outcome: BuddyBuildOutcome; readonly endedAt: number }[];
   readonly proposalsWaiting: number;

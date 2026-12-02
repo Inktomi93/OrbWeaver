@@ -23,7 +23,7 @@ import type {
   TestRunResult,
   TriggerFact,
 } from "@orb/contracts/automation";
-import type { ChatBusEvent } from "@orb/contracts/chat";
+import type { ChatBusEvent, ResolveVisibleRoomsOp } from "@orb/contracts/chat";
 import type { DomainEvent } from "@orb/contracts/events";
 import type { Can, ResolveHostPrincipalOp, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { ExecutePluginSuggestion } from "@orb/contracts/plugin";
@@ -93,6 +93,9 @@ export interface AutomationContext {
   readonly can: Can;
   /** The injected cross-feature READ ops (chat projections) the fact resolver + CEL env consume. */
   readonly ops: AutomationOps;
+  /** Chat's leak-safe reverse-room read: of these room ids, the ones the caller can still open, with the naming
+   *  inputs the client's title chain consumes. `listBuddyFires` uses it to name a fire's room (4576). */
+  readonly resolveVisibleRooms: ResolveVisibleRoomsOp;
   readonly listRuleTools: ListRuleTools;
   /** The service-owned arm dispatcher shares this context's ordering engine. */
   readonly runArm: ArmDispatch;

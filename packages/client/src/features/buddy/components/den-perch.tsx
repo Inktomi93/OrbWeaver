@@ -146,8 +146,8 @@ export function DenSessionContext({ sessionId }: { readonly sessionId: BuddyBran
   );
 }
 
-// What happened while the user was away, read once per visit. The greeting stamps the visit, so a second call in the same
-// visit finds nothing; the first answer is the one the familiar says.
+// What happened while the user was away, read once per visit. The greeting is a pure read — it never stamps the visit —
+// so the first answer is the one the familiar says, held by the store while the pane stays up.
 // The band asks, since it shows whenever the familiar's pane does; the Familiar tab tells it.
 function useVisitGreeting(): void {
   const trpc = useTRPC();
@@ -260,8 +260,8 @@ function DenBandBody({ state, strip }: DenBandProps): ReactElement {
   );
 }
 
-// The full band is the one that greets: it shows whenever the familiar's pane does, and a second greeting in the same visit
-// would find nothing and blank the first's line.
+// The full band is the one that greets: it shows whenever the familiar's pane does, and the phone strip reads the pose only,
+// so the greeting's one line is stated once for both.
 function DenBandScene({ state }: { readonly state: BuildState }): ReactElement {
   useVisitGreeting();
   return <DenBandBody state={state} strip={false} />;

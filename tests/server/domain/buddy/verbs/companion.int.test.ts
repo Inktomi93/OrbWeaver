@@ -155,7 +155,7 @@ test("the hatch form applies once; chat and feed set the mood by priority and ho
   expect(BUDDY_MOOD_HOLD_MS).toBeLessThan(BUDDY_MOOD_DECAY_MS);
 });
 
-test("the buddy sleeps past its user's idle timer, and the greeting names what ended meanwhile and wakes it", {
+test("the buddy sleeps past its user's idle timer, and the greeting names what ended meanwhile without waking it", {
   tags: ["slow"],
   timeout: 120_000,
 }, async () => {
@@ -208,7 +208,7 @@ test("the buddy sleeps past its user's idle timer, and the greeting names what e
   root.clock.advance(2 * MS_PER_MINUTE);
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true, pose: "sleeping", animation: cozyRow("sleeping") });
 
-  // The greeting names the build that ended while the user was away, and wakes the buddy.
+  // The greeting names the build that ended while the user was away, and is a read: the buddy stays asleep.
   await expect(caller.buddy.greet()).resolves.toStrictEqual({
     awayMs: (BUDDY_IDLE_MINUTES_DEFAULT + 1) * MS_PER_MINUTE,
     endedSince: [{ sessionId, outcome: "replied", endedAt }],
@@ -217,9 +217,15 @@ test("the buddy sleeps past its user's idle timer, and the greeting names what e
     // Past the idle timer the familiar also tells what it did; the care suite checks which story.
     story: expect.any(String),
   });
-  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: false });
-  // A second visit names nothing new.
-  await expect(caller.buddy.greet()).resolves.toMatchObject({ awayMs: 0, endedSince: [] });
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true, pose: "sleeping" });
+  // A second greet reads the same last activity, so it names the same visit: opening the Den writes nothing.
+  await expect(caller.buddy.greet()).resolves.toStrictEqual({
+    awayMs: (BUDDY_IDLE_MINUTES_DEFAULT + 1) * MS_PER_MINUTE,
+    endedSince: [{ sessionId, outcome: "replied", endedAt }],
+    proposalsWaiting: 0,
+    stopped: null,
+    story: expect.any(String),
+  });
 });
 
 test("a Cozy creature, which has no colour variant, reads back as itself and plays its own sprite", async () => {
@@ -243,7 +249,8 @@ test("the user's own idle timer puts the buddy to sleep at that time, and never 
   });
   const caller = await root.internalCallerFor((await root.actor()).id);
   await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
-  await caller.buddy.greet();
+  // No activity has stamped the sleep anchor, so it reads from the hatch instant.
+  expect((await caller.buddy.companion()).asleep).toBe(false);
 
   // A timer the user set: asleep a moment past it, long before the ceiling.
   await caller.settings.updateUserSettingsSection({ section: "buddy", patch: { idleMinutes: timerMinutes } });
@@ -253,8 +260,9 @@ test("the user's own idle timer puts the buddy to sleep at that time, and never 
   root.clock.advance(1);
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true, pose: "sleeping" });
 
-  // "never": the user's timer no longer sleeps it, and the ceiling still does.
-  await caller.buddy.greet();
+  // "never": the user's timer no longer sleeps it, and the ceiling still does. A play is the return that moves the
+  // sleep anchor now; a greet is a read and would leave the buddy asleep.
+  await caller.buddy.play();
   await caller.settings.updateUserSettingsSection({ section: "buddy", patch: { idleMinutes: "never" } });
   root.clock.advance(ceilingMinutes * MS_PER_MINUTE);
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: false });

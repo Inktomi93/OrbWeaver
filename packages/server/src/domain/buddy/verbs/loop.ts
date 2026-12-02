@@ -847,7 +847,7 @@ async function recordEnd(
 
 // The admin's inactivity ceiling over a running build: once the user has been away past it, the build is cancelled
 // through its own signal, so it lets go of its model call and its Worker and the buddy can sleep. The watch re-reads
-// the user's last visit when it fires, so a user who came back in the meantime moves the deadline instead.
+// the user's last activity when it fires, so a user who did something in the meantime moves the deadline instead.
 function watchCeiling(ctx: BuddyContext, agentUserId: UserId, workload: AbortSignal): Disposable & { readonly signal: AbortSignal } {
   const stop = new AbortController();
   let disposed = false;
@@ -868,7 +868,7 @@ function watchCeiling(ctx: BuddyContext, agentUserId: UserId, workload: AbortSig
     }
     disarm = ctx.scheduleTimeout(watch, due);
   };
-  // A failed read of the last visit ends the build rather than leaving it unwatched.
+  // A failed read of the last activity ends the build rather than leaving it unwatched.
   const watch = (): void => {
     arm().catch((err: unknown) => {
       stop.abort(err);

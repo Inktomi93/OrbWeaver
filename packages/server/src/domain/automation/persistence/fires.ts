@@ -16,6 +16,10 @@ import { stampRuleFiredAfterReservationStatement } from "./rules.ts";
 
 const DEFAULT_FIRE_LIMIT = 50;
 
+/** One joined fire before its room is resolved: the view minus the room, plus the rule's own scope id the
+ *  `listBuddyFires` verb resolves through chat's present-membership read (4576). */
+export type BuddyFireRow = Omit<BuddyFireView, "room"> & { readonly chatId: ChatId | null };
+
 type FireRow = typeof automationFires.$inferSelect;
 
 /** The columns a fire write supplies (the app-minted id + the injected clock stamp `fired_at`). */
@@ -205,18 +209,19 @@ export async function listFiresForRule(db: Db, ruleId: AutomationRuleId, limit: 
  *  is the same one `disableBuddyRuleRows` turns those rules off with, so the read can never reach a fire of
  *  another author's rule. The rule's name and its stored arms ride along because a clean `fired` row's own
  *  `detail` says nothing about the effect. */
-export async function listFiresForBuddyRules(db: Db, ownerId: UserId, limit: number = DEFAULT_FIRE_LIMIT): Promise<BuddyFireView[]> {
+export async function listFiresForBuddyRules(db: Db, ownerId: UserId, limit: number = DEFAULT_FIRE_LIMIT): Promise<BuddyFireRow[]> {
   const origin: RuleOrigin = "buddy";
   const rows = await db
-    .select({ fire: automationFires, ruleName: automationRules.name, actions: automationRules.actions })
+    .select({ fire: automationFires, ruleName: automationRules.name, actions: automationRules.actions, chatId: automationRules.chatId })
     .from(automationFires)
     .innerJoin(automationRules, eq(automationRules.id, automationFires.ruleId))
     .where(and(eq(automationRules.ownerId, ownerId), eq(automationRules.origin, origin), ne(automationFires.outcome, "reserved")))
     .orderBy(desc(automationFires.firedAt))
     .limit(limit);
-  return rows.map(({ fire, ruleName, actions }) => {
+  return rows.map(({ fire, ruleName, actions, chatId }) => {
     const parsed = automationActionsSchema.safeParse(actions);
-    return { ...toFireView(fire), ruleName, actions: parsed.success ? parsed.data : [], actionsCorrupt: !parsed.success };
+    // The RULE's own scope id, never the fire's mirror: a rule edited across scopes must read as its rule reads now.
+    return { ...toFireView(fire), ruleName, actions: parsed.success ? parsed.data : [], actionsCorrupt: !parsed.success, chatId };
   });
 }
 
