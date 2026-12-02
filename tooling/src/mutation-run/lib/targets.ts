@@ -1,6 +1,9 @@
 // The files `pnpm test:mutation:targets` runs, one row each. Add or remove a target by adding or removing its row;
 // `--candidates` prints what the change history ranks and this list lacks. A row names `tests` only when the lookup in
 // ./target-tests.ts misses the tests that reach the file; those tests then replace the lookup.
+//
+// A row is a run that landed a verdict, never a plan: the buddy tree's planned order and its deliberate exclusions are
+// in docs/work/4585-mutation-coverage-of-the-buddy-tree-is-two.md. A target enters here when its run's report does.
 
 /** One file the hand-run mutation pass covers, and why it is worth the run. */
 export interface MutationTarget {
