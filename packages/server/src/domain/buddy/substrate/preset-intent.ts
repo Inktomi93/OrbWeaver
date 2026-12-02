@@ -1,9 +1,9 @@
-// domain/buddy/substrate/preset-intent — the one place a familiar's turn gets its generation knobs (4483). A build step
+// domain/buddy/substrate/preset-intent — the one place a familiar's turn gets its generation knobs. A build step
 // and a chat-area round both fold the user's `buddy.preset` through `foldGenerationParams` and `statedIntent` — the
 // first two calls chat's turn pipeline makes — so equal preset values sample a build and a chat turn identically, with
 // ONE substitution: the output cap a preset does not state. Chat leaves it unset and the runner sends the shared 2048,
 // which is right for a plain reply; a familiar step spends the cap on its reasoning and then writes a reply and a tool
-// call, so it materializes its own (4497). The preset's Max context is dropped: D366's session context size is that
+// call, so it materializes its own. The preset's Max context is dropped: D366's session context size is that
 // knob's home for a familiar, and a preset must not widen it behind the user's back.
 
 import type { GenerationCapability } from "@orb/contracts/inference";

@@ -95,7 +95,7 @@ export async function selectLoopEntries(db: BuddyDb, scope: LoopScope): Promise<
 const ASK_WALK_PAGE = 4;
 
 /** Whether the session's newest assistant step holds the buddy's structured ask with no tool entry answering it: the
- *  build that made the call is waiting on its user (4463). Read from the record, so a restart, another tab and the
+ *  build that made the call is waiting on its user. Read from the record, so a restart, another tab and the
  *  rail all see the same wait. A compaction only shortens what a step sends, so the walk steps past it; a `user` entry
  *  newer than any step is a new message, which closes the question. A backend that runs the tool rounds itself stores
  *  its step only when the turn ends, so the live half in `verbs/agent-tools.ts` carries that wire's wait. */

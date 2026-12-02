@@ -51,10 +51,10 @@ prompts.ts
 packages/contracts/src/buddy/own-sheet-states.json
   From the hatch skill's references/states-codex.json (derived from hatch-pet's animation-rows.md and
   codex-pet-contract.md): the nine states' per-frame durations and anchors. The sleeping, eating and sitting rows were
-  added here for #4393: their frame counts and times are the bundled Cozy Pixel Animals pack's own Sleep, Eat and Sit
+  added here for the buddy's own sheet: their frame counts and times are the bundled Cozy Pixel Animals pack's own Sleep, Eat and Sit
   animations (animals.json), and are not derived from the skill.
 
 prompts.ts (the sleeping, eating and sitting rows, and the Cozy Pixel look clause)
-  Written for this project for #4393: the bundled Cozy Pixel Animals pack's own animations and look, not a new set.
+  Written for this project for the buddy's own sheet: the bundled Cozy Pixel Animals pack's own animations and look, not a new set.
 
 The skill's look-direction procedure, its blind review and its partial-update proofs are not ported.

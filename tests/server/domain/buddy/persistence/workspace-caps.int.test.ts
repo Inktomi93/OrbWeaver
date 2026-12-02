@@ -13,6 +13,7 @@
 import type { BuddyWorkspaceCap } from "@orb/contracts/buddy";
 import { BUDDY_WORKSPACE_CAPS } from "@orb/contracts/buddy";
 import { buddyBlobs, buddyBranches, buddySnapshotFiles, buddySnapshots } from "@orb/db/buddy-schema";
+import { DomainConflictError } from "@orb/kit/errors";
 import type { BuddyBranchId, BuddySnapshotId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX, mintTypeId } from "@orb/kit/ids";
 import { createSeededIds, forEachNonEmpty } from "@orb/testkit/iso";
@@ -22,7 +23,8 @@ import { createServerHarness, freshBuddyDb } from "@orb/testkit/node/composed";
 import { failOnExportNote } from "@orb/testkit/node/helpers";
 import { HOST_REFUSED_EXIT } from "@orb/workbench";
 import { count, eq, sql } from "drizzle-orm";
-import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { commitSnapshots } from "#server/domain/buddy/persistence/workspace.ts";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
 
@@ -275,6 +277,41 @@ test("deleting a session frees the snapshots and stored bytes no other session r
   expect(await heldSnapshots(familiar)).toBe(own + 1);
   expect(await familiar.history()).toHaveLength(own + 1);
   expect({ snapshots: await heldSnapshots(neighbour), bytes: await heldBlobBytes(neighbour) }).toStrictEqual(neighbourHeld);
+});
+
+test("a commit against a branch the owner no longer holds is refused and stores no snapshot", CASE, async () => {
+  using held = await freshBuddyDb();
+  await using root = await createServerHarness({ buddyDb: held.db });
+  const familiar = await familiarOf(root, held.db);
+  // A second session keeps its own root, so the late commit's parent still reads: only its branch is gone.
+  const keeper = await familiar.caller.buddy.startSession({ name: "keeper" });
+  // The branch is gone, as a delete beside a run leaves it: the commit that runs after has nowhere to land.
+  await familiar.caller.buddy.deleteSession({ sessionId: familiar.sessionId });
+  const before = await heldSnapshots(familiar);
+
+  const late = {
+    id: mintTypeId(ID_PREFIX.buddySnapshot, SEEDED_IDS.next),
+    parentId: keeper.headSnapshotId,
+    message: "late",
+    kind: "build" as const,
+    authorUserId: familiar.agentUserId,
+    files: new Map<string, string>(),
+    blobs: new Map<string, Uint8Array>(),
+    at: 1,
+  };
+  const refused = await commitSnapshots(
+    familiar.db,
+    { ownerUserId: familiar.ownerUserId, agentUserId: familiar.agentUserId },
+    { id: familiar.sessionId, from: familiar.rootId },
+    [late],
+  ).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  expect(refused).toBeInstanceOf(DomainConflictError);
+  expect(refused).toMatchObject({ message: BUDDY_MESSAGES.building });
+  // No row landed unreferenced: the refused commit wrote nothing at all.
+  expect(await heldSnapshots(familiar)).toBe(before);
 });
 
 // `rows` seeded sessions, each headed at one seeded snapshot.

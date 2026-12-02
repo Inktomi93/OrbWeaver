@@ -143,7 +143,7 @@ export function createSetOn(ctx: BuddyContext): BuddyService["setOn"] {
 }
 
 // What the hatched buddy of `ownerUserId` is doing. A question outranks work and sleep: a build holding an ask is still
-// running, and the rail shows what waits on the user instead (4463). The wait is read through `sessionWaits`, so a
+// running, and the rail shows what waits on the user instead. The wait is read through `sessionWaits`, so a
 // backend whose step is stored only at its turn's end still shows the question.
 async function activityOf(ctx: BuddyContext, runs: LiveRuns, ownerUserId: UserId, agentUserId: UserId): Promise<BuddyActivity> {
   const sessions = await selectSessions(ctx.buddyDb, ownerUserId);

@@ -451,14 +451,16 @@ export function fitBuddyPart(part: PortableBuddyPart): PortableBuddyPart {
       drawnSheets: part.drawnSheets.slice(0, BUDDY_BACKUP_DRAWN_SHEETS_MAX).map(({ assetId, createdAt }) => ({ assetId, createdAt })),
     };
   }
+  const entries = part.entries.slice(-BUDDY_BACKUP_ENTRIES_MAX);
+  const kept = new Set(entries.map((entry) => entry.seq));
   return {
     ...part,
     builds: part.builds.slice(-BUDDY_BACKUP_BUILDS_MAX),
     logs: part.logs.slice(-BUDDY_BACKUP_LOGS_MAX),
-    // The newest record stays, and the last entry kept is still the session's last, so every memory call still names
-    // an entry the part holds.
-    entries: part.entries.slice(-BUDDY_BACKUP_ENTRIES_MAX),
-    memoryCalls: part.memoryCalls.slice(-BUDDY_BACKUP_MEMORY_CALLS_MAX),
+    // A memory call names the entry its extraction read: one whose entry the clip dropped goes with it, so a part this
+    // writes still passes its own restore.
+    entries,
+    memoryCalls: part.memoryCalls.filter((call) => kept.has(call.throughSeq)).slice(-BUDDY_BACKUP_MEMORY_CALLS_MAX),
   };
 }
 

@@ -1115,7 +1115,11 @@ async function livedIn(
     { ...fact, id: root.idSource.typeId(ID_PREFIX.buddyMemory), ...KEPT_FACT, keptAt: at },
     { ...fact, id: root.idSource.typeId(ID_PREFIX.buddyMemory), ...WAITING_FACT, keptAt: null },
   ]);
-  await db.insert(buddyMemoryCalls).values({ ...owner, branchId: session.id, throughSeq: 0, ...MEMORY_CALL, createdAt: at });
+  // A memory call names the entry its extraction read (`recordMemoryCall` stamps the newest entry's seq, and no
+  // extraction runs on an empty record), so the fixture writes the entry that call names rather than a through-0 no
+  // session can produce.
+  await db.insert(buddyLoopEntries).values({ ...owner, branchId: session.id, seq: 1, body: { kind: "user", text: "Hello." }, createdAt: at });
+  await db.insert(buddyMemoryCalls).values({ ...owner, branchId: session.id, throughSeq: 1, ...MEMORY_CALL, createdAt: at });
   return session.id;
 }
 
@@ -1471,6 +1475,19 @@ test("a session part whose limit the limit door refuses, or whose memory calls i
     ["a limit of no tokens", { ...part, limit: { value: { tokens: 0, usd: null }, updatedAt: 1 } }, "do not match"],
     ["one memory call twice", { ...part, memoryCalls: [call, call] }, "memory call through entry 0 appears twice"],
     ["a memory call past the record", { ...part, memoryCalls: [{ ...call, throughSeq: 1 }] }, "memory call through entry 1 reads past the session's record"],
+    // Entry 2 is in the record's range but no entry of the file answers it: a forged gap, which the rule refuses too.
+    [
+      "a memory call no entry answers",
+      {
+        ...part,
+        entries: [
+          { seq: 1, body: { kind: "user", text: "Hi." }, createdAt: 1 },
+          { seq: 3, body: { kind: "user", text: "Hi." }, createdAt: 1 },
+        ],
+        memoryCalls: [{ ...call, throughSeq: 2 }],
+      },
+      "memory call through entry 2 names no entry the session holds",
+    ],
     ["a negative spend", { ...part, memoryCalls: [{ ...call, tokens: -1 }] }, "do not match"],
   ] as const;
   for (const [label, forged, reason] of cases) {

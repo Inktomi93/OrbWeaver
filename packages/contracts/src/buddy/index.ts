@@ -1242,8 +1242,8 @@ const reactionViewSchema = z.strictObject({
 /** How a build ended, as the companion remembers it: the loop's own ends, a thrown build and a cancel.
  *  `provider-failed` is the model provider failing the build (unreachable, overloaded, refusing the connection's
  *  credentials), never the build's own code or request. `asked` is a build abandoned while its question was open, so a
- *  question left unanswered never reads as a reply (4463). `truncated` is a step stopped mid-write (its output cap, or
- *  a stream that ended inside a tool call), never a reply (4497, 4498). The tuple feeds the `buddy_builds.outcome`
+ *  question left unanswered never reads as a reply. `truncated` is a step stopped mid-write (its output cap, or
+ *  a stream that ended inside a tool call), never a reply. The tuple feeds the `buddy_builds.outcome`
  *  CHECK, so a new member needs a buddy migration on main. */
 export const BUDDY_BUILD_OUTCOMES = [
   "replied",
@@ -1450,7 +1450,7 @@ export interface BuddyExample {
 
 export const buddyExampleSchema = z.strictObject({ slug: z.string(), name: z.string() }) satisfies z.ZodType<BuddyExample>;
 
-// The build trace (4442/4443): one build's loop steps, workbench commands, refusals, refused plugin-guest calls and bash
+// The build trace: one build's loop steps, workbench commands, refusals, refused plugin-guest calls and bash
 // child endings, joined with the provider request and outcome each step's wire entry carries. Owner-only, never a chat
 // surface.
 export * from "./trace.ts";

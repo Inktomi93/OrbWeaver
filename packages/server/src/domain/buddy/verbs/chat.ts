@@ -90,7 +90,7 @@ interface ChatRound {
   readonly offer: BuddyToolOffer<"chat">;
   readonly size: number;
   readonly signal: AbortSignal;
-  /** The turn's generation intent, folded from the familiar's preset once per turn (4483) — the same fold a build step
+  /** The turn's generation intent, folded from the familiar's preset once per turn — the same fold a build step
    *  runs, so one preset samples the familiar's chat and its builds alike. */
   readonly params: UserIntent;
   /** The buddy's voice, written once when the turn begins so every round of the turn sends the same bytes. */

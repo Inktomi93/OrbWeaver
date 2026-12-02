@@ -8,6 +8,7 @@ import { isConstraintViolation } from "@orb/db/query";
 import { DomainConflictError, DomainNotFoundError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddySnapshotId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
+import { BUDDY_MESSAGES } from "../contract/errors.ts";
 import type { BuddyForkOrigin, BuddyListedSession } from "../contract/fork.ts";
 import type { BuddySessionFile } from "../contract/pane.ts";
 import type { BuddySessionParams, ListBuddySessionsParams, StartBuddySessionParams } from "../contract/params.ts";
@@ -111,6 +112,10 @@ export function createSessionVerbs(
     },
     deleteSession: async ({ principal, sessionId }: BuddySessionParams): Promise<void> => {
       await requireCallerAgent(ctx, principal.userId);
+      // A live build still commits onto its branch as it ends; deleting the branch first leaves that commit no home.
+      if (runs.has(sessionId)) {
+        throw new DomainConflictError(BUDDY_MESSAGES.building);
+      }
       if (!(await deleteSessionBranch(ctx.buddyDb, principal.userId, sessionId))) {
         throw new DomainNotFoundError(notFoundIdRef("buddy_branch", sessionId));
       }

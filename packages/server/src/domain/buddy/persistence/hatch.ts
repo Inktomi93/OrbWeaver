@@ -180,7 +180,7 @@ export async function selectDrawnSheets(
 
 /** The owner of the hatch that wrote `assetId`, or `undefined` when no hatch did. Three tables hold an image the hatch
  *  run stores: the packed sheets it listed, the rows a run drew, and the run's canonical. Checked in that order, since
- *  the pack is the hatch's own act (4505). */
+ *  the pack is the hatch's own act. */
 export async function selectHatchOwnerOfAsset(db: Db, assetId: AssetId): Promise<UserId | undefined> {
   const [listed] = await db
     .select({ ownerUserId: buddyDrawnSheets.ownerUserId })

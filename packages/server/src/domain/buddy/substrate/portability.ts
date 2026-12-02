@@ -136,7 +136,12 @@ function memoryCallsRefusal(part: PortableBuddySession): string | undefined {
   }
   const last = Math.max(0, ...part.entries.map((entry) => entry.seq));
   const past = part.memoryCalls.find((call) => call.throughSeq > last);
-  return past === undefined ? undefined : `memory call through entry ${String(past.throughSeq)} reads past the session's record`;
+  if (past !== undefined) {
+    return `memory call through entry ${String(past.throughSeq)} reads past the session's record`;
+  }
+  const held = new Set(part.entries.map((entry) => entry.seq));
+  const absent = part.memoryCalls.find((call) => !held.has(call.throughSeq));
+  return absent === undefined ? undefined : `memory call through entry ${String(absent.throughSeq)} names no entry the session holds`;
 }
 
 /** Why an agent part's owner-wide rows cannot be restored as they stand, or `undefined`. Draft values and chat bodies are

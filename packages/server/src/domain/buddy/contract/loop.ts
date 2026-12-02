@@ -133,7 +133,7 @@ export const BATCH_NUDGE_AFTER = 3;
 /** The reasoning rung a step asks the house carry policy for: the current tool chain's thinking rides back, because
  *  Anthropic requires it inside a tool-use turn; an earlier send's does not. */
 export const BUDDY_CARRY = "tool-chain" satisfies CarryReasoning;
-/** The output cap a familiar turn sends when its preset states none (4497). A step thinks and then writes its reply
+/** The output cap a familiar turn sends when its preset states none. A step thinks and then writes its reply
  *  and its tool call inside this ONE budget on a wire whose cap covers reasoning, so chat's shared 2048 leaves a
  *  thinking model nothing to answer with. Sized to the top of the documented reasoning allowance (the 32k an unstated
  *  effort resolves a budget-mode model to), so the reply and the call still fit after the thinking does.
@@ -178,7 +178,7 @@ export function clipToolResult(result: string): { readonly text: string; readonl
  *  and past that room the model reads an explicit refusal that names a range read instead. The comparison is the room
  *  left after the prefix, not the whole room: trimming may drop every older entry but never the newest step, and it can
  *  never drop the prefix either, so a result that fills the whole room is stored and then has no send that can carry it —
- *  the next step refuses with `contextOver` and the build dies, where a range-read refusal here keeps it going (4513).
+ *  the next step refuses with `contextOver` and the build dies, where a range-read refusal here keeps it going.
  *  `shown` is false for the refusal, so the loop keeps none of the text as seen and an `edit` may not name what the model
  *  never read. `room` is therefore the prompt room left after the caller's prefix, not the session's whole room. */
 export function storedToolResult(

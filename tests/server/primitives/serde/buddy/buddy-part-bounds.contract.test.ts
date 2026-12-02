@@ -19,7 +19,7 @@ import {
 import { handleSchema } from "@orb/contracts/identity";
 import type { PortableParseFailure } from "@orb/contracts/portability";
 import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
-import { createSeededIds, FROZEN_AT_MS, nonEmpty } from "@orb/testkit/iso";
+import { createSeededIds, FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import type { PortableBuddyAgent, PortableBuddyCompanion, PortableBuddySession } from "#server/primitives/serde/buddy/index.ts";
@@ -293,22 +293,21 @@ const numberedEntry = (index: number): PortableBuddySession["entries"][number] =
 });
 const numberedCall = (index: number): PortableBuddySession["memoryCalls"][number] => ({ throughSeq: index + 1, tokens: 1, costUsd: 0, createdAt: RESTORED_AT });
 
-test("the export's clip keeps the newest rows and leaves every memory call naming an entry the part still holds", () => {
+test("the export's clip keeps the newest rows and drops a memory call whose entry it clipped", () => {
   const fitted = fitBuddyPart({
     ...SESSION_PART,
     builds: Array.from({ length: BUDDY_BACKUP_BUILDS_MAX + 1 }, (_row, index) => numberedBuild(index)),
     entries: Array.from({ length: BUDDY_BACKUP_ENTRIES_MAX + 1 }, (_row, index) => numberedEntry(index)),
-    memoryCalls: Array.from({ length: BUDDY_BACKUP_MEMORY_CALLS_MAX + 1 }, (_row, index) => numberedCall(index)),
+    // The oldest call names the first entry, which the entry clip drops; the newer calls name entries it keeps.
+    memoryCalls: [numberedCall(0), numberedCall(1), numberedCall(BUDDY_BACKUP_ENTRIES_MAX)],
   });
   expect(fitted.builds).toHaveLength(BUDDY_BACKUP_BUILDS_MAX);
   expect(fitted.entries).toHaveLength(BUDDY_BACKUP_ENTRIES_MAX);
-  expect(fitted.memoryCalls).toHaveLength(BUDDY_BACKUP_MEMORY_CALLS_MAX);
   // The newest rows stay: the first one clipped away is the first one made.
   expect(fitted.builds[0]?.ordinal).toBe(1);
   expect(fitted.entries[0]?.seq).toBe(2);
-  // The last entry stays the session's last, so every memory call still names an entry the part holds.
-  const lastSeq = Math.max(0, ...fitted.entries.map((loopEntry) => loopEntry.seq));
-  expect(nonEmpty(fitted.memoryCalls).every((call) => call.throughSeq <= lastSeq)).toBe(true);
+  // A call whose entry the clip dropped goes with it, so the part it writes passes its own restore.
+  expect(fitted.memoryCalls.map((call) => call.throughSeq)).toStrictEqual([2, BUDDY_BACKUP_ENTRIES_MAX + 1]);
 
   const agent = fitBuddyPart({
     ...AGENT_PART,

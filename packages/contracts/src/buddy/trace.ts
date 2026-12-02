@@ -1,9 +1,9 @@
-// The build trace (4442) — what ONE build did, joined across the subsystems that never met while it ran: the loop's
+// The build trace — what ONE build did, joined across the subsystems that never met while it ran: the loop's
 // steps and compactions, the workbench's commands, the host's refusals, the plugin guest's refused calls and the bash
 // child's ending frame. The read is the OWNER's: the ring it comes from is process-wide, and its records name the
 // familiar's actions, never a user's content.
 //
-// THE HATCH ARM (4505) rides the same ring because the hatch is the one automation a familiar's own action can raise:
+// THE HATCH ARM rides the same ring because the hatch is the one automation a familiar's own action can raise:
 // the sheets it stores are assets, and an asset's creation is a domain trigger a rule can watch. A `hatch-fire` record
 // names the asset the hatch wrote, the rule the fire belongs to, and the terminal the dispatch reached; it carries no
 // step, because a hatch is not a build. The reader is the hatch's owner, never the instance owner.
@@ -13,7 +13,7 @@
 // `runId` is the build row's workload id, which a resumed build keeps, so a continue lands on the same build.
 //
 // THE REPLY SIDE IS A PROJECTION, not the outcome ring's raw row: the raw row carries the runner's event union, which
-// lives below this package. What a step read shows is what 4443 names — finish reason, tool calls with their
+// lives below this package. What a step read shows is what the wire entry names — finish reason, tool calls with their
 // arguments, reasoning and text lengths, and the provider's warnings. The text itself, and its literal reply bytes,
 // ride the request capture (`responseBody`) only when the reply tap is on.
 //
@@ -86,7 +86,7 @@ const buddyStepRecordSchema = z.strictObject({
   /** The context the step was told it had, and where each number came from. */
   context: buddyStepContextSchema,
   /** The prompt-cache depth this step's copy pinned — the one number `sendCopy` computed over the very rows the wire
-   *  received. Depth 0 is a real pin for a copy that ends on a stored tool row (4544), so it is spelled, never read as
+   *  received. Depth 0 is a real pin for a copy that ends on a stored tool row, so it is spelled, never read as
    *  "no pin"; absent when the copy pins nothing. The route places it where explicit markers are admitted. */
   cacheBreakpointDepth: z.int().nonnegative().optional(),
   /** Every scalar knob this step's turn resolved, with the rung that produced it. The same projection the preset
@@ -163,7 +163,7 @@ const buddyCompactionRecordSchema = z.strictObject({
   tokensOut: z.int().nullable(),
 });
 
-/** One rule fire a hatch's own sheet write caused (4505): the asset the hatch stored, the rule whose trigger matched
+/** One rule fire a hatch's own sheet write caused: the asset the hatch stored, the rule whose trigger matched
  *  its `asset.created`, and the terminal the dispatch reached. The asset id IS the join to the hatch run — a packed
  *  sheet, a drawn row or a canonical image, each stored by the hatch verb that owns it. No `step`: a hatch is not a
  *  build, and every step-keyed arm of this union stays absent. */

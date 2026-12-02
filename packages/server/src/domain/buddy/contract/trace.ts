@@ -1,6 +1,6 @@
-// contract/trace — the build trace's domain-side shapes (4442). The wire shapes it carries are `@orb/contracts/buddy`'s
+// contract/trace — the build trace's domain-side shapes. The wire shapes it carries are `@orb/contracts/buddy`'s
 // (`BuddyTraceRecord`, `BuddyTraceInput`, `BuddyTraceRead`); this file adds only what stays inside the domain: the record
-// a verb hands the sink before the sink stamps it, and the owner-scoped hatch read (4505).
+// a verb hands the sink before the sink stamps it, and the owner-scoped hatch read.
 
 import type { BuddyHatchTraceInput, BuddyTraceRecord } from "@orb/contracts/buddy";
 import type { UserId } from "@orb/kit/ids";
