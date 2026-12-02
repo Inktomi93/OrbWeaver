@@ -1,77 +1,47 @@
-// verb: register — compose-time only insertion into the one process-lifetime registry Map. Collision or
-// a bad name throws (boot-fatal, never last-write-wins). The JSON-schema projection is computed here,
-// once, and cached on the entry. The typed def is erased into a RegisteredTool whose fused run-closure
-// keeps parsed.data: A inside the generic scope (zero casts).
+// verb: register — compose-time admission into the FIRST-PARTY shelf (owner `null`) of the ONE process-lifetime
+// registry, through the shared wrapper in `substrate/register-tool.ts`. A collision or a bad name throws (boot-fatal, never
+// last-write-wins); the entry belongs to the process, not to a user.
 
-import { errorMessage } from "@orb/kit/error-message";
 import { DomainForbiddenError } from "@orb/kit/errors";
-import { projectJsonSchema } from "@orb/kit/json-schema";
-import { z } from "zod";
 import { ToolNameCollisionError } from "../contract/errors.ts";
 import type { ChatToolExecutionContext, ToolDefinition } from "../contract/params.ts";
 import { TOOL_NAME_RE } from "../contract/params.ts";
-import type { BuiltinRegisteredTool, RunOutcome, ToolRegistry } from "../contract/results.ts";
+import type { ToolRegistry } from "../contract/results.ts";
 import { toolRegistryKey } from "../substrate/partition.ts";
-
-// Fused so the typed pair never escapes: parse → gate → invoke.
-function eraseDefinition<A>(def: ToolDefinition<A>): BuiltinRegisteredTool {
-  // Function-calling args are ALWAYS an object; the MCP projection needs the raw shape (the SDK's tool()
-  // takes a shape, not JSON Schema). A non-object schema is a wiring bug — boot-fatal, like a bad name.
-  if (!(def.argsSchema instanceof z.ZodObject)) {
-    throw new ToolNameCollisionError(`${def.name} (invalid — argsSchema must be a z.object for the MCP projection)`);
-  }
-  return {
-    name: def.name,
-    description: def.description,
-    capability: def.capability,
-    source: def.source,
-    // A compose-time definition is a BUILD ARTIFACT — it belongs to the process, not to a user. `null` is
-    // therefore the honest owner, and it is also what makes a builtin un-direct-drivable by construction
-    // (`substrate/reachability.ts`): no `UserId` equals null.
-    owner: null,
-    parameters: projectJsonSchema(def.argsSchema),
-    argShape: def.argsSchema.shape,
-    run: async (parsedJson: unknown, exec: ChatToolExecutionContext, gate: () => void): Promise<RunOutcome> => {
-      const parsed = def.argsSchema.safeParse(parsedJson);
-      if (!parsed.success) {
-        // The zod issue summary IS the correction surface — the model reads it against its own schema.
-        const issues = parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ");
-        return { kind: "invalid", issues };
-      }
-      try {
-        gate();
-      } catch (err) {
-        if (err instanceof DomainForbiddenError) {
-          return { kind: "denied" };
-        }
-        throw err; // a non-policy throw from the gate is an infrastructure bug — propagate
-      }
-      let outcome: RunOutcome;
-      // owned by the "threw" RunOutcome arm, which serializeOutcome (execute-tool-calls.ts) turns into errorOutcome with isError true, so the tool-call record shows the model the failure. Ends if the threw arm stops reaching errorOutcome.
-      try {
-        const result = await def.handler(parsed.data, exec);
-        outcome = result.ok ? { kind: "result", ok: true, value: JSON.stringify(result.value) } : { kind: "result", ok: false, value: result.error };
-      } catch (err) {
-        outcome = { kind: "threw", message: errorMessage(err) };
-      }
-      return outcome;
-    },
-  };
-}
+import { registerTool } from "../substrate/register-tool.ts";
 
 export function createRegister(registry: ToolRegistry): <A>(def: ToolDefinition<A>) => void {
   return <A>(def: ToolDefinition<A>): void => {
-    if (!TOOL_NAME_RE.test(def.name)) {
-      throw new ToolNameCollisionError(`${def.name} (invalid — must match OpenAI∩MCP name charset ${TOOL_NAME_RE.source})`);
-    }
-    // The FIRST-PARTY partition (owner `null`) — one shelf for the whole process, so this collision check is
-    // still global over builtins. It cannot see a plugin entry, and does not need to: this verb is compose-time
-    // only, which runs before any activation, and the runtime registrar refuses a name a builtin already holds
-    // (`register-plugin-tool.ts`). The two partitions therefore never hold the same name.
-    const key = toolRegistryKey(null, def.name);
-    if (registry.shelves.has(key)) {
-      throw new ToolNameCollisionError(def.name);
-    }
-    registry.shelves.set(key, eraseDefinition(def));
+    registerTool<A, ChatToolExecutionContext, undefined>(
+      {
+        invalidName: `invalid — must match OpenAI∩MCP name charset ${TOOL_NAME_RE.source}`,
+        result: "json",
+        // The FIRST-PARTY partition (owner `null`) — one shelf for the whole process, so this collision check is
+        // still global over builtins. It cannot see a plugin entry, and does not need to: this verb is compose-time
+        // only, which runs before any activation, and the runtime registrar refuses a name a builtin already holds
+        // (`register-plugin-tool.ts`). The two partitions therefore never hold the same name.
+        taken: (name) => (registry.shelves.has(toolRegistryKey(null, name)) ? new ToolNameCollisionError(name) : null),
+        land: (tool) => registry.shelves.set(toolRegistryKey(null, tool.name), { ...tool, capability: def.capability, source: "builtin", owner: null }),
+      },
+      {
+        name: def.name,
+        description: def.description,
+        argsSchema: def.argsSchema,
+        // The declarative `can()` ceiling the execute path hands in as `gate`; a policy refusal is errors-as-data,
+        // while a non-policy throw from the gate is an infrastructure bug and propagates.
+        ceiling: (_exec, gate) => {
+          try {
+            gate();
+            return { admitted: undefined };
+          } catch (err) {
+            if (err instanceof DomainForbiddenError) {
+              return { refused: { kind: "denied" } };
+            }
+            throw err;
+          }
+        },
+        handler: (args, exec) => def.handler(args, exec),
+      },
+    );
   };
 }

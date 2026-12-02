@@ -1,7 +1,9 @@
 // verb: registerPluginTool — the RUNTIME registrar (D48 source (b)). A plugin's
 // activation hands a guest-registered tool here; it lands in the ONE process registry (never a parallel
-// plugin-tool map) and returns a deregistration handle the plugin's deactivation calls (no ghost tools).
-// Three deltas from the compose-time `register` the landed shape forced:
+// plugin-tool map) through the shared wrapper in `substrate/register-tool.ts`, and returns a deregistration handle the plugin's
+// deactivation calls (no ghost tools).
+//
+// The three deltas from the compose-time `register` the landed shape forced are this SET's, and stay here:
 //
 //   (a) COLLISION IS ACTIVATION-FATAL, not boot-fatal — a runtime source can't be boot-fatal (nothing runs
 //       at boot). A duplicate name throws `ToolNameCollisionError`, which the plugin activation catches and
@@ -11,7 +13,7 @@
 //   (b) The args schema is UNTRUSTED GUEST JSON Schema (a guest can't author zod). It is LIFTED to zod
 //       host-side via `@orb/kit/json-schema` `liftJsonSchema` (PL-B — conservative-or-refuse: an unsupported
 //       construct throws `JsonSchemaLiftError`, also activation-fatal), then the wire `parameters` is DERIVED
-//       back through the SAME `projectJsonSchema` — zod stays the ONE representation (D79), no second schema.
+//       back through the shared wrapper's `projectJsonSchema` — zod stays the ONE representation (D79).
 //   (c) The ceiling runs as the INSTALLING principal (PL-C), not the turn caller: a plugin tool invoked in a
 //       chat its installer is not a member of fails with errors-as-data (`denied`) — the model narrates, never
 //       a cross-tenant read. The injected authority operation loads the installer's present seat and asks the
@@ -19,17 +21,17 @@
 //       recheck the installer, independently of this invocation-time read/write scope.
 //
 // The guest handler returns a raw string that IS the tool result — it flows back verbatim (NOT
-// re-JSON-stringified), so a guest that returns `JSON.stringify(...)` yields exactly that JSON to the model.
+// re-JSON-stringified), which is this set's `text` result format.
 
 import type { InvocationChat } from "@orb/contracts/plugin";
 import type { PluginToolHandle } from "@orb/contracts/tool-use";
-import { errorMessage } from "@orb/kit/error-message";
-import { liftJsonSchema, projectJsonSchema } from "@orb/kit/json-schema";
+import { liftJsonSchema } from "@orb/kit/json-schema";
 import { ToolNameCollisionError } from "../contract/errors.ts";
 import type { PluginToolSpec, ToolExecutionContext } from "../contract/params.ts";
 import { TOOL_NAME_RE } from "../contract/params.ts";
-import type { PluginRegisteredTool, RunOutcome, ToolRegistry } from "../contract/results.ts";
+import type { PluginRegisteredTool, ToolRegistry } from "../contract/results.ts";
 import { toolRegistryKey } from "../substrate/partition.ts";
+import { registerTool } from "../substrate/register-tool.ts";
 
 /** Resolve the resident handler's invocation-chat scope, as the INSTALLING principal (PL-C). `"denied"` = the
  *  installer is not a present member of the exec chat (the tool call fails errors-as-data, never a cross-tenant
@@ -53,80 +55,76 @@ async function resolveInvocationChat(spec: PluginToolSpec, exec: ToolExecutionCo
 
 export function createRegisterPluginTool(registry: ToolRegistry): (spec: PluginToolSpec) => PluginToolHandle {
   return (spec: PluginToolSpec): PluginToolHandle => {
-    if (!TOOL_NAME_RE.test(spec.name)) {
-      // BACKSTOP, not the primary wall: `manifest.ts`'s `PLUGIN_SLUG_MAX`/`PLUGIN_TOOL_NAME_LOCAL_MAX`
-      // bound the mint's inputs so a plugin-sourced `spec.name` can never fail this test on LENGTH — a miss
-      // here means either boundary was bypassed, so the message states BOTH failure modes this regex can
-      // still catch (an over-length name, or a charset a bypassed boundary let through) rather than the
-      // single "charset" word a length miss would otherwise misname.
-      throw new ToolNameCollisionError(`${spec.name} (invalid — must match the registry name charset/length ${TOOL_NAME_RE.source})`);
-    }
-    // COLLISION IS PER INSTALLER, not per process. The same namespaced name legitimately exists once per
-    // installing user (two people install the same plugin; the seeded examples install for everyone), so the
-    // only fatal duplicate is one INSIDE this installer's own shelf — a plugin registering the same tool twice,
-    // or a second copy of the same slug, both of which are genuinely its own bug.
     const key = toolRegistryKey(spec.installer.userId, spec.name);
-    if (registry.shelves.has(key)) {
-      // TWO DIFFERENT PLUGINS CAN LAND HERE, not just one plugin registering twice: `pluginToolWireName`
-      // flattens `<slug>` + `<name>` with `-`→`_`, which is NOT injective (`("foo-bar","baz")` and
-      // `("foo","bar_baz")` both spell `plugin_foo_bar_baz`, and both halves are independently valid). This
-      // refusal IS the wall for that case — the second registration is rejected loudly and the incumbent is
-      // untouched, never silently overwritten — so the message says which shelf the name is already on.
-      throw new ToolNameCollisionError(
-        `${spec.name} (this installer already has a tool under this wire name — a second plugin whose slug/name flatten alike collides here)`,
-      );
-    }
-    // A contributor may never SHADOW a first-party tool for its installer: the driver-scoped lookup prefers the
-    // installer's own shelf, so admitting this would let a plugin silently take over a builtin's name for the
-    // one user who installed it — capability confusion, and the exact ambiguity that lets `lookupForDriver`
-    // stay a two-step with no precedence rule to reason about.
-    if (registry.shelves.has(toolRegistryKey(null, spec.name))) {
-      throw new ToolNameCollisionError(`${spec.name} (a first-party tool already holds this name)`);
-    }
-    // Untrusted guest JSON Schema → zod (throws JsonSchemaLiftError on an unsupported construct — activation-fatal).
-    const argsSchema = liftJsonSchema(spec.parameters);
-
-    const registered: PluginRegisteredTool = {
-      name: spec.name,
-      ...(spec.displayName === undefined ? {} : { displayName: spec.displayName }),
-      ...(spec.replayHistory === undefined ? {} : { replayHistory: spec.replayHistory }),
-      description: spec.description,
-      // The turn-caller ceiling is null (member floor); the real ceiling is the PL-C installer gate in `run`.
-      capability: null,
-      source: "plugin",
-      // D146-c — the host namespaced this tool from an identity the guest cannot forge, so the host also owns
-      // the answer to "whose contributor is this". Retained on the entry because DIRECT-DRIVE reachability
-      // (`substrate/reachability.ts`) is asked BEFORE any invocation exists, where the PL-C closure below
-      // cannot be consulted: PL-C answers "may the installer act in THIS room", never "may this OTHER user
-      // spend the installer's grant by naming their tool".
-      owner: spec.installer.userId,
-      parameters: projectJsonSchema(argsSchema),
-      argShape: argsSchema.shape,
-      run: async (parsedJson, exec): Promise<RunOutcome> => {
-        const parsed = argsSchema.safeParse(parsedJson);
-        if (!parsed.success) {
-          const issues = parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ");
-          return { kind: "invalid", issues };
-        }
+    registerTool<Record<string, unknown>, ToolExecutionContext, InvocationChat | null>(
+      {
+        // BACKSTOP, not the primary wall: `manifest.ts`'s `PLUGIN_SLUG_MAX`/`PLUGIN_TOOL_NAME_LOCAL_MAX`
+        // bound the mint's inputs so a plugin-sourced `spec.name` can never fail the wrapper's check on LENGTH — a miss
+        // here means either boundary was bypassed, so the message states BOTH failure modes the regex can
+        // still catch (an over-length name, or a charset a bypassed boundary let through) rather than the
+        // single "charset" word a length miss would otherwise misname.
+        invalidName: `invalid — must match the registry name charset/length ${TOOL_NAME_RE.source}`,
+        result: "text",
+        taken: (name) => {
+          // COLLISION IS PER INSTALLER, not per process. The same namespaced name legitimately exists once per
+          // installing user (two people install the same plugin; the seeded examples install for everyone), so the
+          // only fatal duplicate is one INSIDE this installer's own shelf — a plugin registering the same tool twice,
+          // or a second copy of the same slug, both of which are genuinely its own bug.
+          if (registry.shelves.has(toolRegistryKey(spec.installer.userId, name))) {
+            // TWO DIFFERENT PLUGINS CAN LAND HERE, not just one plugin registering twice: `pluginToolWireName`
+            // flattens `<slug>` + `<name>` with `-`→`_`, which is NOT injective (`("foo-bar","baz")` and
+            // `("foo","bar_baz")` both spell `plugin_foo_bar_baz`, and both halves are independently valid). This
+            // refusal IS the wall for that case — the second registration is rejected loudly and the incumbent is
+            // untouched, never silently overwritten — so the message says which shelf the name is already on.
+            return new ToolNameCollisionError(
+              `${name} (this installer already has a tool under this wire name — a second plugin whose slug/name flatten alike collides here)`,
+            );
+          }
+          // A contributor may never SHADOW a first-party tool for its installer: the driver-scoped lookup prefers the
+          // installer's own shelf, so admitting this would let a plugin silently take over a builtin's name for the
+          // one user who installed it — capability confusion, and the exact ambiguity that lets `lookupForDriver`
+          // stay a two-step with no precedence rule to reason about.
+          return registry.shelves.has(toolRegistryKey(null, name)) ? new ToolNameCollisionError(`${name} (a first-party tool already holds this name)`) : null;
+        },
+        land: (tool) => {
+          const registered: PluginRegisteredTool = {
+            ...tool,
+            ...(spec.displayName === undefined ? {} : { displayName: spec.displayName }),
+            ...(spec.replayHistory === undefined ? {} : { replayHistory: spec.replayHistory }),
+            // The turn-caller ceiling is null (member floor); the real ceiling is the PL-C installer gate in `run`.
+            capability: null,
+            source: "plugin",
+            // D146-c — the host namespaced this tool from an identity the guest cannot forge, so the host also owns
+            // the answer to "whose contributor is this". Retained on the entry because DIRECT-DRIVE reachability
+            // (`substrate/reachability.ts`) is asked BEFORE any invocation exists, where the PL-C closure below
+            // cannot be consulted: PL-C answers "may the installer act in THIS room", never "may this OTHER user
+            // spend the installer's grant by naming their tool".
+            owner: spec.installer.userId,
+          };
+          registry.shelves.set(key, registered);
+        },
+      },
+      {
+        name: spec.name,
+        description: spec.description,
+        // Untrusted guest JSON Schema → zod (throws JsonSchemaLiftError on an unsupported construct — activation-fatal).
+        argsSchema: liftJsonSchema(spec.parameters),
         // PL-C: the invocation ceiling runs as the INSTALLING principal — the installer must be a present
         // participant of the chat this tool runs in (a plugin never reads a room its owner can't see). The SAME
         // resolved authority sets the guest handler's invocation-chat scope (membership admits it, host unlocks
         // `canWrite`). The turn CALLER's membership is irrelevant to this ceiling by construction.
-        const chat = await resolveInvocationChat(spec, exec);
-        if (chat === "denied") {
-          return { kind: "denied" };
-        }
-        try {
+        ceiling: async (exec) => {
+          const chat = await resolveInvocationChat(spec, exec);
+          return chat === "denied" ? { refused: { kind: "denied" } } : { admitted: chat };
+        },
+        handler: async (args, exec, chat) => {
           // The lifted-schema-parsed args cross to the guest as JSON; its string return IS the result verbatim.
           // The invocation sits at its invoker's depth, chat or not, so every write the tool causes stamps one deeper.
-          const result = await spec.invoke(JSON.stringify(parsed.data), { chat, automationDepth: exec.automationDepth }, exec.signal);
-          return { kind: "result", ok: true, value: result };
-        } catch (err) {
-          return { kind: "threw", message: errorMessage(err) };
-        }
+          const result = await spec.invoke(JSON.stringify(args), { chat, automationDepth: exec.automationDepth }, exec.signal);
+          return { ok: true, value: result };
+        },
       },
-    };
-    registry.shelves.set(key, registered);
+    );
     return {
       unregister: (): void => {
         // Keyed, so a deactivation removes THIS installer's copy only — another user's copy of the same plugin

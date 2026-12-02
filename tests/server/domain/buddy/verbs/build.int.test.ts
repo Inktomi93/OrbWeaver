@@ -15,7 +15,7 @@ import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
-import { BUDDY_TASK, builtinProvider } from "@orb/contracts/inference";
+import { BUDDY_TASK, builtinProvider, WARNING_CODE } from "@orb/contracts/inference";
 import { PLUGIN_CAPABILITY_ERROR_NAME } from "@orb/contracts/plugin";
 import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { WorkloadRowAnyKind } from "@orb/contracts/workloads";
@@ -844,6 +844,25 @@ test("with capture on, each step's provider request and reply carry its own buil
   });
   expect(answeredOfA.outcome).toMatchObject({ disposition: "completed", contentChars: 2, toolCalls: [] });
   expect(answeredOfA.request).toMatchObject({ kind: "captured", capture: { buddyStep: { runId: first.id, step: 2 } } });
+});
+
+test("with capture on, a step's outcome carries the warnings its turn raised instead of an empty list", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("trace-warnings", [done("Done.")]);
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { wireCapture: true });
+  const row = await runBuild(build.root, build.member.principal, { sessionId: build.member.sessionId, text: "Say done." });
+  expect(builtResult(row)).toMatchObject({ end: "replied", reply: "Done." });
+
+  const [onlyStep] = (await build.admin.buddy.trace({ workloadId: row.id })).steps;
+  // Two knobs this turn could not send on the custom route, exactly as the runner reported them: the buddy's carry
+  // reasoning arrives with no thinking to carry, and the route cannot take app-authored cache markers. The step's
+  // outcome is where a build reads what its turn reported: an empty list here is the runner's warnings dropped on the floor.
+  expect(present(onlyStep).outcome?.warnings).toEqual([
+    { code: WARNING_CODE.samplingKnobDropped, message: expect.stringContaining("carryReasoning") },
+    { code: WARNING_CODE.cacheControlAdjusted, message: expect.any(String) },
+  ]);
 });
 
 test("a step's record names the window it ran in and who stated it: a declared window clamps a request, and a window withdrawn under a bound role reads as the floor's guess", {

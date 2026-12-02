@@ -444,7 +444,7 @@ export const buddyRouter = t.router({
   chat: authedProcedure
     .input(z.strictObject({ text: z.string().min(1) }))
     .output(z.strictObject({ reply: z.string() }))
-    .mutation(({ ctx, input }) => ctx.services.buddy.chat({ principal: ctx.auth, text: input.text })),
+    .mutation(({ ctx, input, signal }) => ctx.services.buddy.chat({ principal: ctx.auth, text: input.text, signal: procedureSignal(signal) })),
   chatTranscript: authedProcedure.output(z.array(loopEntrySchema).readonly()).query(({ ctx }) => ctx.services.buddy.chatTranscript({ principal: ctx.auth })),
   compact: authedProcedure
     .input(sessionInputSchema)

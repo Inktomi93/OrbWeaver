@@ -66,13 +66,13 @@
 import { appendFile, mkdir, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { WireCapture } from "@orb/contracts/debug";
-import type { ChatResult } from "@orb/inference";
+import type { ChatResult, ChatRunnerEvent } from "@orb/inference";
 import type { BoundedRing } from "@orb/kit/bounded-ring";
 import { createBoundedRing } from "@orb/kit/bounded-ring";
 import type { Env } from "#foundation/env/record";
 import { errnoCode } from "#primitives/errno";
 import type { Logger } from "../contract/logging.ts";
-import type { WireCaptureFilter, WireOutcome } from "../contract/wire-capture.ts";
+import type { WireCaptureFilter, WireOutcome, WireWarning } from "../contract/wire-capture.ts";
 import { getLog } from "../logger.ts";
 
 export type { WireCaptureFilter, WireOutcome } from "../contract/wire-capture.ts";
@@ -169,7 +169,9 @@ export function recordTurnOutcome(outcomeRing: BoundedRing<WireOutcome>, outcome
 /** One buddy build step's outcome, from the result its turn returned. A build has no chat, so the chat engine's two
  *  outcome call sites never run for it; compose records the step's own outcome here instead, under the SAME step ref
  *  the request capture carries, so a step's request and reply join. Counts the loop cannot know (how many model calls
- *  a turn took) stay null, never a synthesized zero. */
+ *  a turn took) stay null, never a synthesized zero. The turn's own warnings and events cross as the backend reported
+ *  them: a dropped sampling knob, a refused structured mode or a provider notice is exactly what this record exists to
+ *  explain, and a build re-spells none of them. */
 export function buddyTurnOutcome(input: {
   readonly step: NonNullable<WireCapture["buddyStep"]>;
   readonly at: WireCapture["at"];
@@ -177,6 +179,17 @@ export function buddyTurnOutcome(input: {
   readonly result: ChatResult;
 }): WireOutcome {
   const { result } = input;
+  const warnings: WireWarning[] = [];
+  const events: ChatRunnerEvent[] = [];
+  for (const event of result.events) {
+    // `warning` is the one member of the runner's event union that has a code of its own on the row; every other
+    // event rides `events` raw.
+    if (event.kind === "warning") {
+      warnings.push({ code: event.code, message: event.message });
+    } else {
+      events.push(event);
+    }
+  }
   return {
     buddyStep: input.step,
     at: input.at,
@@ -192,10 +205,8 @@ export function buddyTurnOutcome(input: {
     modelCalls: null,
     reasoningEffort: result.appliedEffort,
     toolCalls: (result.toolCalls ?? []).map((call) => ({ name: call.name, args: call.arguments })),
-    warnings: [],
-    // The runner's event union is the chat pipeline's; a build turn returns ChatEvents only, which this ring's row
-    // does not model. An empty list is the honest absence, never a fabricated event.
-    events: [],
+    warnings,
+    events,
   };
 }
 
