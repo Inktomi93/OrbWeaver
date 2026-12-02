@@ -73,9 +73,9 @@ import {
   createStoreGeneratedImage,
   createStoreInlineReplyImage,
 } from "#domain/assets";
-import type { AutomationService } from "#domain/automation";
+import type { AutomationOps, AutomationService } from "#domain/automation";
 import { createAutomationTeachingContributions, createRuleOwnedBy, startAutomationWatcher } from "#domain/automation";
-import { createBuddyBackup, createBuddyService, readBuddyTrace, recordBuddyTrace } from "#domain/buddy";
+import { createBuddyBackup, createBuddyService, createRecordHatchFire, readBuddyTrace, readHatchTrace, recordBuddyTrace } from "#domain/buddy";
 import { createCharacterImportOps, createFindSeedCharacter } from "#domain/character";
 import type { ChatAssemblyContext, MemoryRecallRecorder, SignupInviteOps } from "#domain/chat";
 import {
@@ -1337,6 +1337,11 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     });
   const runInstallerCharacterImport = createInstallerCharacterImport({ resolvePrincipal: resolveOwnerPrincipal, contextFor: installerImportContext });
 
+  // 4505 — the one automation a hatch's own action can raise, joined back to the hatch at the fire. The buddy domain
+  // owns both halves (the asset→hatch lookup and the record shape) and recovers its own query handle from the one
+  // composition holds; this binding only names the root database, ring and clock the buddy's own trace wiring names.
+  const recordHatchFire: AutomationOps["recordHatchFire"] = createRecordHatchFire({ db, rings: deps.rings, now });
+
   // ── automation + plugin (the automation-plugin seam) — built LAST of the domain services (both close over
   // chat/world-info/imagery/notifications + resolveOwnerPrincipal; plugin reuses automation's op objects).
   const automationPlugin = await buildAutomationPlugin({
@@ -1394,6 +1399,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       readOwnedAssetBytes: (principal, assetId) => assets.readOwnedAssetBytes(principal, assetId),
       importBytes: runInstallerCharacterImport,
     }),
+    // 4505 — each fire row's hatch join, over the root database and trace ring (see the binding above).
+    recordHatchFire,
   });
 
   pluginLifetime = automationPlugin;
@@ -1586,6 +1593,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     // body — that is the arm 4442 exists for.
     recordTrace: (record) => recordBuddyTrace(deps.rings.buddyTrace, now(), record),
     readTrace: (input) => readBuddyTrace(deps.rings, input),
+    readHatchTrace: (input) => readHatchTrace(deps.rings, input),
     agentTools: (names) => {
       const set = toolUse.resolveAgentTools("workspace", names);
       return {

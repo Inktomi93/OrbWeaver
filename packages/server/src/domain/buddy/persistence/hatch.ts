@@ -177,3 +177,27 @@ export async function selectDrawnSheets(
     .orderBy(desc(buddyDrawnSheets.number));
   return rows;
 }
+
+/** The owner of the hatch that wrote `assetId`, or `undefined` when no hatch did. Three tables hold an image the hatch
+ *  run stores: the packed sheets it listed, the rows a run drew, and the run's canonical. Checked in that order, since
+ *  the pack is the hatch's own act (4505). */
+export async function selectHatchOwnerOfAsset(db: Db, assetId: AssetId): Promise<UserId | undefined> {
+  const [listed] = await db
+    .select({ ownerUserId: buddyDrawnSheets.ownerUserId })
+    .from(buddyDrawnSheets)
+    .where(eq(buddyDrawnSheets.sheetAssetId, assetId))
+    .limit(1);
+  if (listed !== undefined) {
+    return listed.ownerUserId;
+  }
+  const [drawn] = await db.select({ ownerUserId: buddyHatchRows.ownerUserId }).from(buddyHatchRows).where(eq(buddyHatchRows.sheetAssetId, assetId)).limit(1);
+  if (drawn !== undefined) {
+    return drawn.ownerUserId;
+  }
+  const [canonical] = await db
+    .select({ ownerUserId: buddyHatchRuns.ownerUserId })
+    .from(buddyHatchRuns)
+    .where(eq(buddyHatchRuns.canonicalAssetId, assetId))
+    .limit(1);
+  return canonical?.ownerUserId;
+}

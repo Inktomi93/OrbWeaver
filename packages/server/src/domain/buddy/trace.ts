@@ -3,6 +3,10 @@
 // bash child ended on, joined with the provider request each step sent and the reply it got (4443). The ring is
 // process-wide and owner-read.
 //
+// THE HATCH ARM (4505): the same ring carries the fires a user's own hatch raised, each naming the hatch-written asset
+// it came from. That read is the HATCH's owner, not the instance owner — a hatch is any user's act, and the record
+// names their own asset — so it filters on `ownerUserId` instead of a workload id and joins no steps.
+//
 // WHY THE JOIN LIVES HERE: the rings are observability's (foundation), but what a step, a command and a refusal MEAN is
 // the buddy's. This module reads foundation rings downward, which is the tier order; nothing upward moves.
 //
@@ -12,10 +16,13 @@
 // `not-captured`, the same honest arm a stack running with `WIRE_CAPTURE` off answers.
 
 import type {
+  BuddyBuildTraceRecord,
   BuddyCommandRecord,
   BuddyCompactionRecord,
   BuddyFrameRecord,
   BuddyGuestRecord,
+  BuddyHatchFireRecord,
+  BuddyHatchTraceRead,
   BuddyRefusalRecord,
   BuddyStepOutcome,
   BuddyStepRecord,
@@ -30,7 +37,7 @@ import type { BuddyStepRef } from "@orb/contracts/inference";
 import type { BoundedRing } from "@orb/kit/bounded-ring";
 import type { WorkloadId } from "@orb/kit/ids";
 import type { ObservabilityRings, WireOutcome } from "#foundation/observability";
-import type { BuddyTraceRecordInput } from "./contract/trace.ts";
+import type { BuddyHatchTraceReadInput, BuddyTraceRecordInput } from "./contract/trace.ts";
 
 /** The rings one build read joins: the trace itself, plus the wire request and reply arms keyed by the same step ref. */
 export type BuddyTraceRings = Pick<ObservabilityRings, "buddyTrace" | "wireCaptures" | "turnOutcomes">;
@@ -45,6 +52,7 @@ export function recordBuddyTrace(ring: BoundedRing<BuddyTraceRecord>, at: number
     case "step":
     case "compaction":
     case "command":
+    case "hatch-fire":
       ring.push({ ...record, at });
       return;
     case "refusal":
@@ -64,11 +72,12 @@ function cappedDetail(detail: string): string {
   return detail.length > TRACE_DETAIL_MAX ? `${detail.slice(0, TRACE_DETAIL_MAX)}…` : detail;
 }
 
-/** One build's own rows, newest first, capped at `limit`. */
-function recordsOf(ring: BoundedRing<BuddyTraceRecord>, runId: WorkloadId, limit: number): BuddyTraceRecord[] {
-  const records: BuddyTraceRecord[] = [];
+/** One build's own rows, newest first, capped at `limit`. A `hatch-fire` names no build (4505), so a build read never
+ *  joins it — the ring carries both kinds for two different owner reads. */
+function recordsOf(ring: BoundedRing<BuddyTraceRecord>, runId: WorkloadId, limit: number): BuddyBuildTraceRecord[] {
+  const records: BuddyBuildTraceRecord[] = [];
   for (const record of ring.newestFirst()) {
-    if (record.step.runId !== runId) {
+    if (record.kind === "hatch-fire" || record.step.runId !== runId) {
       continue;
     }
     records.push(record);
@@ -102,7 +111,7 @@ interface StepWire {
 /** One step as the read shows it: its own record, the compactions that ran for it, its commands, refusals and refused
  *  guest calls in the order they happened, its child's ending frame, and the request and reply arms keyed by the same
  *  ref. */
-function stepTraceOf(records: readonly BuddyTraceRecord[], wire: StepWire, runId: WorkloadId, step: number): BuddyStepTrace {
+function stepTraceOf(records: readonly BuddyBuildTraceRecord[], wire: StepWire, runId: WorkloadId, step: number): BuddyStepTrace {
   // `records` is newest-first, so a filter keeps that order and the first match is the newest record.
   const own = records.filter((record) => record.step.step === step);
   const capture = wire.requests.get(step);
@@ -129,6 +138,23 @@ export function readBuddyTrace(rings: BuddyTraceRings, input: BuddyTraceInput): 
   const numbers = new Set<number>([...records.map((record) => record.step.step), ...wire.requests.keys(), ...wire.outcomes.keys()]);
   const steps = [...numbers].sort((left, right) => left - right).map((step) => stepTraceOf(records, wire, runId, step));
   return { runId, records, steps };
+}
+
+/** One hatch owner's fires, newest first, capped at `limit`. The ring is process-wide, so the owner filter IS the
+ *  scope: a caller never reads a record another user's hatch raised (4505). */
+export function readHatchTrace(rings: Pick<BuddyTraceRings, "buddyTrace">, input: BuddyHatchTraceReadInput): BuddyHatchTraceRead {
+  const limit = input.limit ?? BUDDY_TRACE_READ_DEFAULT;
+  const records: BuddyHatchFireRecord[] = [];
+  for (const record of rings.buddyTrace.newestFirst()) {
+    if (record.kind !== "hatch-fire" || record.ownerUserId !== input.ownerUserId) {
+      continue;
+    }
+    records.push(record);
+    if (records.length >= limit) {
+      break;
+    }
+  }
+  return { records };
 }
 
 /** The outcome row as the step read shows it: a projection, because `WireOutcome` carries the runner's event union,

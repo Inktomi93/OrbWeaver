@@ -20,8 +20,10 @@ import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, builtinProvider, WARNING_CODE } from "@orb/contracts/inference";
 import { PLUGIN_CAPABILITY_ERROR_NAME } from "@orb/contracts/plugin";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
+import type { LogLevel } from "@orb/contracts/settings";
 import type { WorkloadRowAnyKind } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
+import { notifications } from "@orb/db";
 import type { BuddyBranchId, WorkloadId } from "@orb/kit/ids";
 import { reclaimLocksOnBoot } from "@orb/server/entry/boot";
 import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
@@ -39,6 +41,7 @@ import {
   freshBuddyDb,
   guestRunner,
   installGuest,
+  refuseWrites,
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import { bootGrantFor } from "@orb/testkit/node/helpers";
@@ -140,10 +143,12 @@ interface RootSeams {
   readonly buddyDb?: OwnedBuddyDb["db"];
   readonly pluginSpawn?: PluginSpawn;
   readonly wireCapture?: boolean;
+  /** A case that reads the operator log raises the level from the test posture's `silent`. */
+  readonly logLevel?: LogLevel;
 }
 
 async function buildRoot(providerFetch: typeof fetch, bind: Bind = localModel, env: HarnessEnv = {}, seams: RootSeams = {}): Promise<BuildRoot> {
-  const { buddyDb, pluginSpawn = spawn, wireCapture } = seams;
+  const { buddyDb, pluginSpawn = spawn, wireCapture, logLevel } = seams;
   await using construction = new AsyncDisposableStack();
   const root = construction.use(
     await createServerHarness({
@@ -155,6 +160,7 @@ async function buildRoot(providerFetch: typeof fetch, bind: Bind = localModel, e
       env,
       ...(buddyDb === undefined ? {} : { buddyDb }),
       ...(wireCapture === undefined ? {} : { wireCapture }),
+      ...(logLevel === undefined ? {} : { logLevel }),
     }),
   );
   const admin = await root.internalCallerFor(root.ownerId);
@@ -627,6 +633,56 @@ test("a call whose answer a killed run never stored resumes as unknown, never as
   expect(tool).toMatchObject({ isError: true, name: "bash" });
   expect(tool.result).toContain("may have run");
   expect(tool.result).not.toContain("did not run");
+});
+
+test("a thrown build whose end notice also fails keeps its own error and logs the notice fault", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const noticeFailure = "the notice write is refused";
+  using replies = finiteReplies("failed-notice", [bash("echo hi"), done("Done.")]);
+  // The buddy database rejects the call's write, so the step throws and the build reaches its failure path.
+  using dying = await freshBuddyDb((client) => {
+    let fired = false;
+    return {
+      get closed(): boolean {
+        return client.closed;
+      },
+      execute: async (statement) => {
+        const answer = typeof statement !== "string" && (statement.args ?? []).some((arg) => typeof arg === "string" && arg.includes('"kind":"tool"'));
+        if (answer && !fired) {
+          fired = true;
+          throw new Error("the buddy database refused the build's call write");
+        }
+        return await client.execute(statement);
+      },
+      batch: (statements) => client.batch(statements),
+      migrate: (statements) => client.migrate(statements),
+      close: (): void => {
+        client.close();
+      },
+    };
+  });
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { buddyDb: dying.db, logLevel: "error" });
+  const { root, member } = build;
+  // The failure path's end notice cannot be stored: it must not replace the error that ended the build.
+  await using refused = await refuseWrites(root.db, { table: notifications, event: "INSERT", message: noticeFailure });
+
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." });
+  const failed = await runQueued(root, member.principal, id);
+  // The row carries the build's own failure (the refused loop-entry write), not the notice's refusal.
+  expect(failed).toMatchObject({ status: "failed" });
+  expect(failed.error ?? "").toContain("buddy_loop_entries");
+  expect(failed.error ?? "").not.toContain("notifications");
+  // The refused notice is on the operator log, with the failure path it belongs to.
+  const logs = root.observability.logLines(100);
+  expect(logs.some((line) => line.includes("a build's side effect failed") && line.includes('"end":"failed"') && line.includes("notifications"))).toBe(true);
+  // The fault covered the failed build only. Lifted, the next build's own end notice stores — the refusal was the
+  // trigger, never a write the path skips.
+  await refused.lift();
+  const { id: next } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Again." });
+  expect(await runQueued(root, member.principal, next)).toMatchObject({ status: "succeeded" });
+  expect((await member.caller.notifications.list()).items.map((item) => item.payload.type)).toStrictEqual(["buddy-build-landed"]);
 });
 
 test("a build that dies mid-run is continued by its rerun: no second message, and spend read from its own entries", {

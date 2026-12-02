@@ -108,6 +108,7 @@ import { limitStopOf } from "../substrate/limits.ts";
 import { presetIntent } from "../substrate/preset-intent.ts";
 import { buddySystemPrompt, COMPACTION_FORMAT, COMPACTION_INSTRUCTION, compactionSummarySchema, compactionSummaryText } from "../substrate/prompt.ts";
 import { holdsInstallOf } from "../substrate/proposals.ts";
+import { serialCalls } from "../substrate/serial-calls.ts";
 import type { LiveRun, LiveRuns } from "./agent-tools.ts";
 
 // The places of a dollar amount the open state prints.
@@ -643,12 +644,13 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
           offer: {
             definitions,
             turnLimit: LOOP_STEPS_MAX,
-            execute: async (call) => {
+            // One at a time: the round's records and the ask slot assume the order the model wrote (D370).
+            execute: serialCalls(async (call) => {
               const entry = await gatedCall(call, backendCalls);
               backendCalls.push(entry);
               live.stepSeen.push(...entry.seen);
               return { text: entry.result, isError: entry.isError };
-            },
+            }),
             afterRound,
           },
         };
@@ -980,7 +982,11 @@ export function createRunBuild(
         // A thrown build often threw from its model (a bad request, a refused step), so the line comes from the pool
         // rather than one more call to that model.
         await react(owned.owner, { event: "failed", record: built.workloadId });
-        await notifyEnd(ctx, principal, owned.session.id, "failed");
+        // The notice is the build's last side effect, never its ending: a refused notice must not replace the error
+        // that ended it, which the workload row and the caller report.
+        await spared(ctx, { end: "failed", record: built.workloadId }, async () => {
+          await notifyEnd(ctx, principal, owned.session.id, "failed");
+        });
       }
       throw err;
     } finally {

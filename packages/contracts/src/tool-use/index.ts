@@ -8,7 +8,7 @@ import type { ChatAuthority } from "../plugin/index.ts";
 
 /** Where a tool came from. `plugin` tools are registered at activation through `RegisterPluginToolOp`,
  *  namespaced `plugin_<slug>_<name>`; their ceiling resolves the INSTALLER's present role in the invocation chat.
- *  `agent` tools are a server agent loop's own (the buddy's `bash`, `write` and `edit`, D366): registered at compose,
+ *  `agent` tools are a server agent loop's own (the buddy's workspace and chat areas, D366): registered at compose,
  *  resolved only by that loop, and never offered on a chat turn. */
 const TOOL_SOURCES = ["builtin", "plugin", "agent"] as const;
 export type ToolSource = (typeof TOOL_SOURCES)[number];

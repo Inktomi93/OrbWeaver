@@ -3,6 +3,11 @@
 // child's ending frame. The read is the OWNER's: the ring it comes from is process-wide, and its records name the
 // familiar's actions, never a user's content.
 //
+// THE HATCH ARM (4505) rides the same ring because the hatch is the one automation a familiar's own action can raise:
+// the sheets it stores are assets, and an asset's creation is a domain trigger a rule can watch. A `hatch-fire` record
+// names the asset the hatch wrote, the rule the fire belongs to, and the terminal the dispatch reached; it carries no
+// step, because a hatch is not a build. The reader is the hatch's owner, never the instance owner.
+//
 // ONE KEY, TWO SUBSYSTEMS: every record and every wire capture carries the same `BuddyStepRef` (the build's workload
 // id + the step number), so a step's trace record and the exact provider request it sent are one view of one step.
 // `runId` is the build row's workload id, which a resumed build keeps, so a continue lands on the same build.
@@ -15,8 +20,9 @@
 // A STEP WITH NO CAPTURE SAYS SO. Capture is an opt-in (`WIRE_CAPTURE`), so the read's request arm is a discriminated
 // union: `not-captured` is an honest absence, never an empty body a reader would take for a request with no messages.
 
-import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { z } from "zod";
+import { AUTOMATION_FIRE_OUTCOMES, AUTOMATION_RULE_NAME_MAX_CHARS, DOMAIN_TRIGGER_TYPES } from "../automation/index.ts";
 import { wireCaptureSchema } from "../debug/index.ts";
 import { buddyStepRefSchema, LIMIT_SOURCES, modelIdSchema } from "../inference/index.ts";
 import { EFFECTIVE_KNOBS, effectiveKnobReadingSchema } from "../preset/index.ts";
@@ -153,6 +159,27 @@ const buddyCompactionRecordSchema = z.strictObject({
   tokensOut: z.int().nullable(),
 });
 
+/** One rule fire a hatch's own sheet write caused (4505): the asset the hatch stored, the rule whose trigger matched
+ *  its `asset.created`, and the terminal the dispatch reached. The asset id IS the join to the hatch run — a packed
+ *  sheet, a drawn row or a canonical image, each stored by the hatch verb that owns it. No `step`: a hatch is not a
+ *  build, and every step-keyed arm of this union stays absent. */
+const buddyHatchFireRecordSchema = z.strictObject({
+  kind: z.literal("hatch-fire"),
+  at: z.int(),
+  /** The hatch-written asset whose creation raised the fact. */
+  assetId: typeIdSchema(ID_PREFIX.asset),
+  /** The human whose hatch wrote the asset; the read returns only the caller's own records. */
+  ownerUserId: brandedId("UserId"),
+  ruleId: typeIdSchema(ID_PREFIX.automationRule),
+  /** The rule's name at the fire, so the read needs no second lookup that a rename would make lie. Capped at the
+   *  contract's own rule-name ceiling: a longer name could never have come from a rule. */
+  ruleName: z.string().max(AUTOMATION_RULE_NAME_MAX_CHARS),
+  /** The domain event the rule watched. */
+  trigger: z.enum(DOMAIN_TRIGGER_TYPES),
+  /** The terminal the dispatch recorded, in the fire log's own vocabulary. */
+  outcome: z.enum(AUTOMATION_FIRE_OUTCOMES),
+});
+
 const buddyTraceRecordSchema = z.discriminatedUnion("kind", [
   buddyStepRecordSchema,
   buddyCompactionRecordSchema,
@@ -160,6 +187,7 @@ const buddyTraceRecordSchema = z.discriminatedUnion("kind", [
   buddyRefusalRecordSchema,
   buddyGuestRecordSchema,
   buddyFrameRecordSchema,
+  buddyHatchFireRecordSchema,
 ]);
 export type BuddyTraceRecord = z.infer<typeof buddyTraceRecordSchema>;
 export type BuddyStepRecord = z.infer<typeof buddyStepRecordSchema>;
@@ -168,6 +196,13 @@ export type BuddyCommandRecord = z.infer<typeof buddyCommandRecordSchema>;
 export type BuddyRefusalRecord = z.infer<typeof buddyRefusalRecordSchema>;
 export type BuddyGuestRecord = z.infer<typeof buddyGuestRecordSchema>;
 export type BuddyFrameRecord = z.infer<typeof buddyFrameRecordSchema>;
+export type BuddyHatchFireRecord = z.infer<typeof buddyHatchFireRecordSchema>;
+/** Every record a build read joins: the step-keyed arms, never the hatch arm (whose record names no build). */
+export type BuddyBuildTraceRecord = Exclude<BuddyTraceRecord, BuddyHatchFireRecord>;
+
+/** What a fire caused by a hatch hands the trace writer: the owner and the timestamp are the buddy's to supply from
+ *  the asset and the root clock, so no caller states either. */
+export type BuddyHatchFire = Omit<BuddyHatchFireRecord, "kind" | "at" | "ownerUserId">;
 
 /** The reply half of one step, projected from the wire-capture outcome row. `null` on a step whose outcome the ring
  *  no longer holds (a restart, a capped ring), which is an absence and not a turn that produced nothing. */
@@ -226,3 +261,15 @@ export const buddyTraceInputSchema = z.strictObject({
   limit: z.int().positive().max(BUDDY_TRACE_READ_MAX).optional(),
 });
 export type BuddyTraceInput = z.infer<typeof buddyTraceInputSchema>;
+
+/** A hatch owner's read of the fires their own hatches raised: the records the ring still holds for them, newest
+ *  first. No workload and no owner argument — the caller's own id is the scope. */
+export const buddyHatchTraceReadSchema = z.strictObject({
+  records: z.array(buddyHatchFireRecordSchema).readonly(),
+});
+export type BuddyHatchTraceRead = z.infer<typeof buddyHatchTraceReadSchema>;
+
+export const buddyHatchTraceInputSchema = z.strictObject({
+  limit: z.int().positive().max(BUDDY_TRACE_READ_MAX).optional(),
+});
+export type BuddyHatchTraceInput = z.infer<typeof buddyHatchTraceInputSchema>;

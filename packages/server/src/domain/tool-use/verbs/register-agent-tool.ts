@@ -1,5 +1,6 @@
-// verbs: registerAgentTool, resolveAgentTools and listAgentToolNames — an agent's own tools, one partition per area (D366): the buddy's
-// workspace area holds `bash`, `write` and `edit`, and its chat area the expert tools. Registration is compose-time only,
+// verbs: registerAgentTool, resolveAgentTools and listAgentToolNames — an agent's own tools, one partition per area (D366). The
+// workspace area's members are the buddy's own registrations in `packages/server/src/domain/buddy/verbs/agent-tools.ts`, and its
+// chat area the expert tools. Registration is compose-time only,
 // through the shared wrapper in `substrate/register-tool.ts`, and boot-fatal on a bad or duplicate name. They live in the
 // registry's `agent` maps, which no driver-scoped lookup reads (their entry type is not a shelf entry), so a chat turn
 // or a rule can never resolve one. The agent resolve reads only the named area's map, so an agent can never resolve a

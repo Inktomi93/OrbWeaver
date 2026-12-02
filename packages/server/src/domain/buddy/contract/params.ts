@@ -159,6 +159,12 @@ export interface BuddyTraceParams {
   readonly limit?: number | undefined;
 }
 
+/** The caller's own hatch trace: the fires their hatches raised, newest first. The principal IS the scope. */
+export interface BuddyHatchTraceParams {
+  readonly principal: Principal;
+  readonly limit?: number | undefined;
+}
+
 /** One run of a build, as the `buddy-build` workload hands it over. */
 export interface BuddyBuildRunParams {
   /** The workload row the build runs as; a rerun after a restart carries the same id. */

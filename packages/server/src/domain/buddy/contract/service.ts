@@ -15,6 +15,7 @@ import type {
   BuddyHatchPackResult,
   BuddyHatchRowDraw,
   BuddyHatchRunView,
+  BuddyHatchTraceRead,
   BuddyIdleMinutes,
   BuddyMemoryView,
   BuddyProposalKind,
@@ -85,6 +86,7 @@ import type {
   BuddyChatParams,
   BuddyContextParams,
   BuddyHatchParams,
+  BuddyHatchTraceParams,
   BuddyHistoryParams,
   BuddyMemoryParams,
   BuddyReviewSessionParams,
@@ -116,7 +118,7 @@ import type {
   StartBuddySessionParams,
   WriteBuddyDraftParams,
 } from "./params.ts";
-import type { BuddyTraceRecordInput } from "./trace.ts";
+import type { BuddyHatchTraceReadInput, BuddyTraceRecordInput } from "./trace.ts";
 import type { BuddySession } from "./workspace.ts";
 
 /** The DI bundle the verbs close over, wired at the composition root. */
@@ -272,6 +274,9 @@ export interface BuddyContext {
   /** The build trace's read half: one build's rows joined with the wire entries keyed by its steps (4443). The
    *  composition root owns which rings this reads. */
   readonly readTrace: (input: BuddyTraceInput) => BuddyTraceRead;
+  /** The hatch trace's read half (4505): the fires this owner's hatches raised, newest first. The composition root
+   *  owns which rings this reads. */
+  readonly readHatchTrace: (input: BuddyHatchTraceReadInput) => BuddyHatchTraceRead;
 }
 
 /** One proposal kind's ops. `apply` runs as the user's own act through the door the user's own edit uses, so the
@@ -566,7 +571,12 @@ export interface BuddyService {
    *  in-memory rings and touches no store.
    *  @throws a `DomainForbiddenError` for a caller without the `owner` global action (D17). */
   readonly trace: (params: BuddyTraceParams) => BuddyTraceRead;
-  /** Compose-time only: register the loop's `bash`, `write` and `edit` on the registry's agent partition. */
+  /** The caller's own hatch trace (4505): every rule fire their hatches raised, newest first, each naming the
+   *  hatch-written asset and the fire's terminal. Scoped by the caller's own id, because a hatch is any user's act.
+   *  Synchronous by design: it reads the in-memory ring and touches no store. */
+  readonly hatchTrace: (params: BuddyHatchTraceParams) => BuddyHatchTraceRead;
+  /** Compose-time only: register the workspace area's tools on the registry's agent partition. The members are the
+   *  registrations in `packages/server/src/domain/buddy/verbs/agent-tools.ts`. */
   readonly registerAgentTools: (register: RegisterAgentTool<"workspace">) => void;
   /** Compose-time: register the chat area's expert tools (D364), which answer from the live registries and never touch a
    *  workspace. */

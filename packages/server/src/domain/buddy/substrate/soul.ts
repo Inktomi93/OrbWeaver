@@ -3,7 +3,8 @@
 //
 // SECURITY: the reply is the model's output, so it is read only as the structured object the request constrains, and
 // each string is cut to one line, scrubbed of secret shapes and capped before anything stores it. A reply no attempt
-// validates, or a provider that fails, leaves the canned soul the hatch already wrote.
+// validates, or a provider that fails, answers no soul and the canned one the hatch already wrote stays. Any other
+// error is the fault the caller rethrows — after charging what every attempt spent.
 
 import type { BuddyStats, BuddyTemperament } from "@orb/contracts/buddy";
 import { BUDDY_NAME_MAX, BUDDY_PERSONALITY_MAX, BUDDY_STATS } from "@orb/contracts/buddy";
@@ -76,14 +77,15 @@ export function soulLine(text: string, max: number): string {
   return fitted(redactSecretShapes(flat).replaceAll(/\s+/gu, " ").trim(), max);
 }
 
-/** What a soul request spent across its attempts, and the cleaned soul, or `undefined` when the canned soul stays. */
-export interface SoulAnswer {
-  readonly usage: BuddyStepUsage;
-  readonly soul: BuddySoul | undefined;
-}
+/** What a soul request spent and how it ended: the cleaned soul (or `undefined`, so the canned soul stays), or the
+ *  fault that ended it. A provider failure or a reply no attempt validates is an answer with no soul; every other
+ *  error is a fault, and `usage` carries what the attempts spent either way so the caller charges before it rethrows. */
+export type SoulAnswer =
+  | { readonly ok: true; readonly soul: BuddySoul | undefined; readonly usage: BuddyStepUsage }
+  | { readonly ok: false; readonly fault: unknown; readonly usage: BuddyStepUsage };
 
 /** Ask the buddy's model for its soul: a structured-output turn with the one bounded retry. A provider failure or a
- *  reply no attempt validates answers no soul; any other error is a fault and throws. */
+ *  reply no attempt validates answers no soul; any other error comes back as the fault. */
 export async function askSoul(
   ctx: Pick<BuddyContext, "runChatTurn">,
   input: {
@@ -105,11 +107,11 @@ export async function askSoul(
   });
   if (!answer.ok) {
     if (answer.error instanceof StructuredOutputError || answer.error instanceof ProviderError) {
-      return { usage: answer.usage, soul: undefined };
+      return { ok: true, soul: undefined, usage: answer.usage };
     }
-    throw answer.error;
+    return { ok: false, fault: answer.error, usage: answer.usage };
   }
   const name = soulLine(answer.payload.name, BUDDY_NAME_MAX);
   const personality = soulLine(answer.payload.personality, BUDDY_PERSONALITY_MAX);
-  return { usage: answer.usage, soul: name === "" || personality === "" ? undefined : { name, personality } };
+  return { ok: true, soul: name === "" || personality === "" ? undefined : { name, personality }, usage: answer.usage };
 }

@@ -462,6 +462,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/buddy/substrate/soul.ts": "soulLine and soulRequest: the soul line's cut and the request the soul suite reads back from the wire",
   "packages/server/src/domain/buddy/substrate/side-turn.ts":
     "runSideTurn: the one structured side turn, whose bounded retry, appended correction and summed usage the door suite drives with scripted attempts",
+  "packages/server/src/domain/buddy/substrate/serial-calls.ts":
+    "serialCalls: the one-at-a-time wrapper whose chain a rejecting call must not stall, which the suite holds open at a gate",
   "packages/server/src/domain/buddy/substrate/reactions.ts":
     "reactionPool and poolLine: the pool a reaction draws from and the pick its key makes, which the pool suite drives one mood, stat and pack at a time",
   "packages/server/src/domain/buddy/substrate/history-diff.ts":

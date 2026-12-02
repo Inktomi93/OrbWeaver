@@ -2,7 +2,7 @@
 // chat turn asks about the app, gets a setting explained or drafts one, on the buddy role's connection.
 //
 // SECURITY: a chat turn's tools resolve only through the chat area of the tool-use registry's agent partition, so no
-// chat message reaches `bash`, `write`, `edit`, check or build: a call the model names outside the area answers
+// chat message reaches `bash`, `write`, `edit`, `ask_user`, check or build: a call the model names outside the area answers
 // "unknown tool" from the registry and runs nothing. Building happens only in a workspace session, through `send`. A
 // role-gated chat tool is withheld from a turn whose human lacks its role, so it is neither offered nor resolvable.
 //
@@ -37,6 +37,7 @@ import { loopConnection, usageOf } from "../substrate/connection.ts";
 import { promptRoomOf, sendCopy, sendingTokens, transcriptOf } from "../substrate/context.ts";
 import { presetIntent } from "../substrate/preset-intent.ts";
 import { BUDDY_CHAT_PROMPT } from "../substrate/prompt.ts";
+import { serialCalls } from "../substrate/serial-calls.ts";
 
 // The most model rounds one chat turn runs; the last is offered no tools.
 const CHAT_ROUNDS_MAX = 8;
@@ -112,11 +113,12 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
           offer: {
             definitions,
             turnLimit: CHAT_ROUNDS_MAX,
-            execute: async (call) => {
+            // One at a time: the round's records assume the order the model wrote them, whatever the backend does.
+            execute: serialCalls(async (call) => {
               const entry = await executeChatCall(offer, principal, call, signal);
               backendCalls.push(entry);
               return { text: entry.result, isError: entry.isError };
-            },
+            }),
           },
         }
       : undefined;
