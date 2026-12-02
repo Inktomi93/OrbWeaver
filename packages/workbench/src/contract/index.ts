@@ -125,8 +125,9 @@ export interface WorkbenchRunInput {
   readonly output: WorkbenchOutputLog;
   readonly plugin: WorkbenchPlugin;
   /** Report a host fault the run contains: a grant check or host command that threw, which the script sees only as a
-   *  refused command, or the output log a finished run could not write, which costs the log and never the run. */
-  readonly logFault: (error: unknown) => void;
+   *  refused command (`"command"`), or the output log a finished run could not write, which costs the log and never the
+   *  run (`"log"`). The kind is named because the two say different things: a command failed, a log was contained. */
+  readonly logFault: (error: unknown, fault: "command" | "log") => void;
   /** Every refusal the run meets, as it meets it: a host command's (a missing grant, an unloaded command, a malformed
    *  request, a host fault), a guest script's refused capability, the run's own stop, or the closing write a workspace
    *  cap refused. For a caller that keeps a build's trace; absent costs nothing. */

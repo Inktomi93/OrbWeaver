@@ -177,7 +177,7 @@ export async function superviseBashChild(
       result = await hostCommand(request);
     } catch (error) {
       if (!ended.signal.aborted) {
-        input.logFault(error);
+        input.logFault(error, "command");
       }
       result = refusalAnswer(input, request.command, { cause: "host-fault" });
     }
@@ -504,7 +504,7 @@ async function loggedOutput(
   try {
     return await shownOutput(input.output, script, full, verbatim);
   } catch (error) {
-    input.logFault(error);
+    input.logFault(error, "log");
     input.onRefusal?.({ command: null, code: "host-fault", detail: LOG_FAULT_DETAIL });
     return { shown: { stdout: full.stdout, stderr: full.stderr } };
   }

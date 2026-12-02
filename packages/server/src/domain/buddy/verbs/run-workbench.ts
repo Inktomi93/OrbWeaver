@@ -143,7 +143,15 @@ export async function runSessionScript(
     git: history.git,
     output: sessionOutputLog(ctx, { ownerUserId, agentUserId }, session.id),
     plugin: sessionPlugin(ctx, run.principal, agentUserId),
-    logFault: (error) => getLog(ctx.logger).error({ err: error, sessionId: session.id }, "buddy: a workbench host fault was contained; the run kept its work"),
+    // The two faults say different things: a host command that threw was refused to the script and the run went on; a
+    // log write that threw costs the log and never the run's work. One callback, two sentences.
+    logFault: (error, fault) =>
+      getLog(ctx.logger).error(
+        { err: error, sessionId: session.id, fault },
+        fault === "command"
+          ? "buddy: a workbench host command failed; the script saw it refused"
+          : "buddy: a workbench host fault was contained; the run kept its work",
+      ),
     // Every refusal the host or the plugin guest made lands on the step that asked for the script, under the same ref
     // the step's own record and its wire capture carry; a run no step asked for (the verb below) keeps none.
     ...(step === undefined
