@@ -141,6 +141,8 @@ export interface BuddyChatParams {
   readonly principal: Principal;
   /** The user's message to the buddy in the chat area. */
   readonly text: string;
+  /** The caller's cancel: the turn ends with it instead of running every round for a request nobody reads. */
+  readonly signal: AbortSignal;
 }
 
 /** One build's trace read: the build row's workload id, and how many records to return. */

@@ -8,15 +8,20 @@
 //
 // A chat turn is never metered by a workspace limit (D364): it charges the spend ledger like any model call, and its
 // usage is on its own record. It runs inside the request, one tool round after another, up to a fixed number of rounds;
-// the last round is offered no tools, so the turn always ends on a reply. The buddy's voice is written per turn: the chat
-// area is one running thread with no chat to hang a stored block on, and its mood moves with every turn it talks.
+// the last round is offered no tools, so the turn always ends on a reply. The caller's request signal is the turn's
+// cancel: it threads through the connection, every round and every tool call, and an aborted turn ends as
+// `BUDDY_OP_CODES.turnCancelled` instead of spending another round on a client that has gone. The buddy's voice is
+// written per turn: the chat area is one running thread with no chat to hang a stored block on, and its mood moves with
+// every turn it talks.
 //
 // NEVER READS MODEL PROSE. The turn acts only on tool calls and the finish of a turn.
 
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatTurnInput, ToolCallInput } from "@orb/inference";
 import { generationOf, resolveCarryReasoning } from "@orb/inference";
+import { DomainOperationError } from "@orb/kit/errors";
 import { estimateTokens } from "@orb/kit/tokens";
+import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BUDDY_CARRY, BUDDY_ROLE_GATED_CHAT_TOOLS, REPLY_RESERVE_SHARE } from "../contract/loop.ts";
 import type { BuddyChatParams, ListBuddySessionsParams } from "../contract/params.ts";
@@ -156,25 +161,35 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
 
 export function createChatVerbs(ctx: BuddyContext, react: RecordHostEvent): Pick<BuddyService, "chat" | "chatTranscript"> {
   return {
-    chat: async ({ principal, text }: BuddyChatParams): Promise<BuddyChatReply> => {
-      const agentUserId = await requireCallerAgent(ctx, principal.userId);
-      const owner = { ownerUserId: principal.userId, agentUserId };
-      const signal = new AbortController().signal;
-      const resolved = await loopConnection(ctx, principal, signal);
-      const { size } = await contextViewOf(ctx.db, agentUserId, resolved);
-      const withheld = Object.entries(BUDDY_ROLE_GATED_CHAT_TOOLS).flatMap(([name, action]) => (ctx.allowsGlobal(principal, action) ? [] : [name]));
-      const companion = await selectCompanion(ctx.db, agentUserId);
-      const voice = companion === undefined ? "" : voiceText(companionVoice(companion, ctx.now()));
-      const round: ChatRound = { ctx, owner, principal, resolved, offer: ctx.chatTools(withheld), size, signal, voice };
-      const sentAt = ctx.now();
-      await stampSeen(ctx.db, agentUserId, sentAt);
-      await appendChatEntries(ctx.buddyDb, owner, [{ kind: "user", text }], sentAt);
-      for (let index = 1; ; index += 1) {
-        const { reply, called } = await runRound(round, index < CHAT_ROUNDS_MAX);
-        if (!called) {
-          await react(owner, { event: "talk", record: String(sentAt) });
-          return { reply };
+    chat: async ({ principal, text, signal }: BuddyChatParams): Promise<BuddyChatReply> => {
+      try {
+        const agentUserId = await requireCallerAgent(ctx, principal.userId);
+        const owner = { ownerUserId: principal.userId, agentUserId };
+        const resolved = await loopConnection(ctx, principal, signal);
+        const { size } = await contextViewOf(ctx.db, agentUserId, resolved);
+        const withheld = Object.entries(BUDDY_ROLE_GATED_CHAT_TOOLS).flatMap(([name, action]) => (ctx.allowsGlobal(principal, action) ? [] : [name]));
+        const companion = await selectCompanion(ctx.db, agentUserId);
+        const voice = companion === undefined ? "" : voiceText(companionVoice(companion, ctx.now()));
+        const round: ChatRound = { ctx, owner, principal, resolved, offer: ctx.chatTools(withheld), size, signal, voice };
+        const sentAt = ctx.now();
+        await stampSeen(ctx.db, agentUserId, sentAt);
+        await appendChatEntries(ctx.buddyDb, owner, [{ kind: "user", text }], sentAt);
+        for (let index = 1; ; index += 1) {
+          const { reply, called } = await runRound(round, index < CHAT_ROUNDS_MAX);
+          if (!called) {
+            await react(owner, { event: "talk", record: String(sentAt) });
+            return { reply };
+          }
         }
+      } catch (err) {
+        // The caller's request is the turn's only cancel. Every later round would answer a client that has gone, so a
+        // turn stopped by it ends here and says so, rather than surfacing the provider's abort as an unmodelled fault.
+        if (signal.aborted) {
+          const cancelled = new DomainOperationError(BUDDY_OP_CODES.turnCancelled, BUDDY_MESSAGES.cancelled);
+          cancelled.cause = err;
+          throw cancelled;
+        }
+        throw err;
       }
     },
     chatTranscript: async ({ principal }: ListBuddySessionsParams): Promise<readonly BuddyTranscriptEntry[]> => {

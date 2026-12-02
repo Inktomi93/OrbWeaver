@@ -23,6 +23,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { z } from "zod";
+import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { REPLY_RESERVE_SHARE } from "#server/domain/buddy/contract/loop.ts";
 import { buddyModel } from "../buddy-model.ts";
 
@@ -165,4 +166,52 @@ test("a chat turn budgets its prompt, voice and tools beside the history, so an 
     .messages.filter((message) => message.role !== "system")
     .map((message) => textOf(message.content));
   expect(history).toStrictEqual([second]);
+});
+
+test("a chat turn cancelled mid-round ends on the caller's signal and stores no reply", { tags: ["slow"], timeout: 120_000 }, async () => {
+  // The round never reaches a completion: the edge holds the request open, so the plan is spent before the abort.
+  using replies = finiteReplies("chat-cancel", []);
+  const entered = Promise.withResolvers<void>();
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: () => replies.take(),
+  });
+  // The model holds the round open until the caller aborts; a request that arrives already aborted refuses at once
+  // rather than waiting for a signal that will never fire again.
+  const abortReason = (): Error => new Error("the held round was aborted");
+  const edge: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith("/chat/completions")) {
+      entered.resolve();
+      return await new Promise<never>((_resolve, reject) => {
+        if (request.signal.aborted) {
+          reject(abortReason());
+          return;
+        }
+        request.signal.addEventListener("abort", () => reject(abortReason()), { once: true });
+      });
+    }
+    return await provider.execute(request);
+  };
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: edge, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+  await bindWindow(root, principal, 32_000);
+
+  const cancelled = new AbortController();
+  const turn = root.services.buddy.chat({ principal, text: "Thanks!", signal: cancelled.signal });
+  await entered.promise;
+  cancelled.abort(new Error("the client went away"));
+
+  // The turn ends as a cancel, not a provider fault, and the round it was in stores nothing: the record holds the
+  // message it was answering and no assistant entry.
+  await expect(turn).rejects.toMatchObject({ code: BUDDY_OP_CODES.turnCancelled });
+  expect((await caller.buddy.chatTranscript()).map((entry) => entry.kind)).toStrictEqual(["user"]);
 });

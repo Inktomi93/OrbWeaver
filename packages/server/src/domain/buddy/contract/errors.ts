@@ -43,6 +43,8 @@ export const BUDDY_OP_CODES = {
   workspaceFull: "buddy_workspace_full",
   /** A restore names the snapshot the session already holds, so there is nothing to restore. */
   nothingToRestore: "buddy_nothing_to_restore",
+  /** The chat-area turn was cancelled before it replied, so the run ended on the caller's signal. */
+  turnCancelled: "buddy_turn_cancelled",
   /** The user was away past the admin's inactivity ceiling, so the running build was cancelled and the buddy slept. */
   asleep: "buddy_asleep",
   /** A drawn pet sheet is not the size of the own-sheet pose grid, so some pose would play frames the sheet does not hold. */
@@ -71,6 +73,7 @@ export const BUDDY_MESSAGES = {
   instanceOff: "the familiar is turned off on this server",
   off: "your familiar is turned off; turn it on to use it",
   building: "your familiar is already building; wait for that build to end or stop it first",
+  cancelled: "the turn was cancelled before your familiar replied",
 } as const;
 
 /** The codes that mean no buddy acts for the user any more: the instance switch, a disabled account, no hatch, or the
