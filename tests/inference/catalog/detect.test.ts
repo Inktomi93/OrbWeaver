@@ -3,16 +3,21 @@
 // or redirect answer is never parsed; the root text is trimmed; each identity schema names only its own body, and a
 // model list is named only at one row or more; the deadline is disposed on every path. The composed suites
 // (detect.int, detect-proxy.int) prove the rows this answer reaches; these cases pin the boundary itself.
-import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+// The proxy's own lane list is a second boundary: it states a configured lane's window even where the OpenAI card
+// names no lane, and it is read with the same deadline and refusal rules.
+import { modelIdSchema, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ScheduleOp } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
-import { detectServer, proxyModelReady } from "#inference/catalog/detect.ts";
-import type { DetectedServer } from "#inference/contract/runtime.ts";
+import { detectServer, fetchProxyLane, proxyModelReady } from "#inference/catalog/detect.ts";
+import type { DetectedServer, EndpointModel } from "#inference/contract/runtime.ts";
 
 const BASE_URL = "http://8.8.8.8:9999/v1";
 const MODELS_PATH = "/v1/models";
+const LANE_LIST_PATH = "/models";
 const LM_STUDIO_PATH = "/api/v0/models";
 const SIGNAL = new AbortController().signal;
+const PINNED = modelIdSchema.parse("org/qwen3.8-flash-next:bf16");
+const ALIAS = modelIdSchema.parse("qwen3.8-flash-next-high");
 
 const KOBOLDCPP = { result: "KoboldCpp", version: "1.96.2" };
 const LLAMA_CPP = { ["build_info"]: "b6543-5f2c8e1" };
@@ -153,5 +158,72 @@ test("proxyModelReady disposes its deadline", async () => {
     "m",
   );
   expect(ready).toBe(true);
+  expect(schedule.cancels()).toBe(1);
+});
+
+const WINDOW = 262_144;
+
+/** The window the proxy's own lane list states for `model`, read at the root the base URL sits under. */
+async function lane(
+  routes: Readonly<Record<string, Route>>,
+  model: typeof PINNED | typeof ALIAS,
+  options: { readonly scheduleTimeout?: ScheduleOp } = {},
+): Promise<{ readonly found: EndpointModel | undefined; readonly asked: readonly Asked[] }> {
+  const scripted = edge(routes);
+  const found = await fetchProxyLane({
+    baseUrl: BASE_URL,
+    fetch: scripted.fetch,
+    scheduleTimeout: options.scheduleTimeout ?? NO_TIMER,
+    secret: null,
+    signal: SIGNAL,
+    model,
+  });
+  return { found, asked: scripted.asked };
+}
+
+function laneRow(extra: Readonly<Record<string, unknown>>): unknown {
+  return { object: "model", created: 1_796_234_490, ["owned_by"]: "llama-swap", ...extra };
+}
+
+const STATED_WINDOWS = [
+  ["its `context_length`", { id: PINNED, ["context_length"]: WINDOW }],
+  ["the later `context_window` spelling", { id: PINNED, ["context_window"]: WINDOW }],
+] as const;
+
+test.for(STATED_WINDOWS)("a configured lane states its window under %s", async ([, row]) => {
+  const { found, asked } = await lane({ [LANE_LIST_PATH]: () => Response.json({ data: [laneRow(row)] }) }, PINNED);
+  expect(found).toStrictEqual({ id: PINNED, contextLength: WINDOW });
+  // The lane list is the proxy's root route, not its OpenAI card.
+  expect(asked.map((entry) => entry.path)).toStrictEqual([LANE_LIST_PATH]);
+});
+
+test("a lane reached by an alias takes the connection's own id", async () => {
+  const row = { id: "qwen3.8-flash-next", ["context_length"]: WINDOW, meta: { llamaswap: { aliases: [ALIAS] } } };
+  const { found } = await lane({ [LANE_LIST_PATH]: () => Response.json({ data: [laneRow(row)] }) }, ALIAS);
+  expect(found).toStrictEqual({ id: ALIAS, contextLength: WINDOW });
+});
+
+const UNSTATED = [
+  ["states neither window", { id: PINNED }],
+  ["states a null window", { id: PINNED, ["context_length"]: null }],
+  ["names another lane only", { id: ALIAS, ["context_length"]: WINDOW }],
+] as const;
+
+test.for(UNSTATED)("a lane that %s is not a stated window", async ([, row]) => {
+  const { found } = await lane({ [LANE_LIST_PATH]: () => Response.json({ data: [laneRow(row)] }) }, PINNED);
+  expect(found).toBeUndefined();
+});
+
+test("a lane list that does not answer is not a stated window", async () => {
+  const { found } = await lane({}, PINNED);
+  expect(found).toBeUndefined();
+});
+
+test("fetchProxyLane disposes its deadline", async () => {
+  const schedule = recordingSchedule();
+  const { found } = await lane({ [LANE_LIST_PATH]: () => Response.json({ data: [laneRow({ id: PINNED, ["context_length"]: WINDOW })] }) }, PINNED, {
+    scheduleTimeout: schedule.scheduleTimeout,
+  });
+  expect(found).toStrictEqual({ id: PINNED, contextLength: WINDOW });
   expect(schedule.cancels()).toBe(1);
 });

@@ -5,14 +5,18 @@
 // KoboldCpp serves a `/props`, so it is asked before llama.cpp. LM Studio's v0 REST list stamps each row with its
 // own load state and runtime format, which only it sends. vLLM serves no native identity route, so it is known
 // last by its model list's cards. The answer names the built-in row that reads that server.
+// A llama-swap proxy also serves its own lane list (`/models`): every lane it is configured to serve, with the window
+// it states for each. That is listing metadata, so it answers for a lane it has not loaded without starting one; the
+// proxy's OpenAI card may name no lane, or name one without a window.
 
 import { VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import type { ModelId } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { z } from "zod";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { authHeaders, isRedirect, readCapped, SERVER_READ_TIMEOUT_MS, serverRootOf } from "../backends/http/fetch-json.ts";
 import type { DetectArgs } from "../contract/catalog.ts";
-import type { DetectedServer, DetectionProbe } from "../contract/runtime.ts";
+import type { DetectedServer, DetectionProbe, EndpointModel } from "../contract/runtime.ts";
 
 const KOBOLDCPP_RESULT = "KoboldCpp";
 /** Ollama's root route answers this text (`server/routes.go`); its `/api/version` is a bare `{version}` any server
@@ -39,6 +43,23 @@ const vllmModelsSchema = z.looseObject({
 const llamaSwapModelsSchema = z.looseObject({ data: z.array(z.looseObject({ ["owned_by"]: z.literal(LLAMA_SWAP_OWNER) })).min(1) });
 /** llama-swap's `/running`: each upstream it has started, by model id, with its state. */
 const llamaSwapRunningSchema = z.looseObject({ running: z.array(z.looseObject({ model: z.string(), state: z.string() })) });
+/** The proxy's own lane list (`/models`): a row per lane it is configured to serve, with the window it states for that
+ *  lane (`context_length`, and `context_window` from the release that added the spelling) and the aliases it routes to
+ *  it. A lane it has never loaded states neither window, and a malformed `meta` costs only the aliases. */
+const LANE_LIST_PATH = "/models";
+const llamaSwapLanesSchema = z.looseObject({
+  data: z.array(
+    z.looseObject({
+      id: z.string().min(1),
+      ["context_length"]: z.number().int().positive().nullable().optional(),
+      ["context_window"]: z.number().int().positive().nullable().optional(),
+      meta: z
+        .looseObject({ llamaswap: z.looseObject({ aliases: z.array(z.string()).optional() }).optional() })
+        .optional()
+        .catch(undefined),
+    }),
+  ),
+});
 /** LM Studio's v0 REST list: every row is its own `"object": "model"` carrying the load state and runtime format, and
  *  the envelope is its own `"list"`. `max_context_length` is deliberately not required — the window is a fact the
  *  reader takes, not part of what names the server. */
@@ -144,6 +165,30 @@ export async function proxyModelReady(args: DetectArgs, model: string): Promise<
   try {
     const running = llamaSwapRunningSchema.safeParse(await answer({ ...args, signal: deadline.signal }, "/running", undefined));
     return running.success && running.data.running.some((entry) => entry.model === model && entry.state === LLAMA_SWAP_READY);
+  } finally {
+    deadline.dispose();
+  }
+}
+
+/** The window llama-swap's own lane list states for `model`, as the list row a resolve reads, or `undefined` when the
+ *  proxy names no such lane or states no window for it — a lane it has never loaded, whose window it genuinely does
+ *  not know. A connection may name an alias, which the lane carries; the row takes the id the lane states for that
+ *  name, which is the id the resolve looks up. Unlike {@link whileLoaded}'s pass-through, this read starts no model. */
+export async function fetchProxyLane(args: DetectArgs & { readonly model: ModelId }): Promise<EndpointModel | undefined> {
+  const deadline = deadlineSignal(args.signal, SERVER_READ_TIMEOUT_MS, args.scheduleTimeout);
+  try {
+    const lanes = llamaSwapLanesSchema.safeParse(await answer({ ...args, signal: deadline.signal }, LANE_LIST_PATH, undefined));
+    if (!lanes.success) {
+      return;
+    }
+    const lane = lanes.data.data.find((row) => row.id === args.model || row.meta?.llamaswap?.aliases?.includes(args.model) === true);
+    const window = lane?.context_length ?? lane?.context_window;
+    if (lane === undefined || window === undefined) {
+      return;
+    }
+    // Both branches are the proxy's own spelling of the name the connection carries: its id, or the alias it routes it by.
+    const stated = lane.id === args.model ? lane.id : lane.meta?.llamaswap?.aliases?.find((alias) => alias === args.model);
+    return stated === undefined ? undefined : { id: stated, contextLength: window };
   } finally {
     deadline.dispose();
   }

@@ -16,13 +16,13 @@ import type {
   UserConnection,
 } from "@orb/contracts/inference";
 import { agentSdkModelSchema, connectionTasks, modelCatalogEntrySchema } from "@orb/contracts/inference";
-import type { UserId } from "@orb/kit/ids";
+import type { ModelId, UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { fetchAnthropicModels } from "./backends/anthropic-messages/index.ts";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "./backends/http/sanitize.ts";
 import { passageCounterFor, tokenTargetOf } from "./backends/openai-compat/tokens.ts";
-import { detectServer, ProxyModelNotLoaded, proxyModelReady, proxyUpstreamBase, proxyUpstreamUrl, whileLoaded } from "./catalog/detect.ts";
+import { detectServer, fetchProxyLane, ProxyModelNotLoaded, proxyModelReady, proxyUpstreamBase, proxyUpstreamUrl, whileLoaded } from "./catalog/detect.ts";
 import { fetchEndpointModels, probeListedModel, sameModelId } from "./catalog/endpoint.ts";
 import { fetchGoogleModels } from "./catalog/google.ts";
 import { ENDPOINT_CATALOG_PREFIX, endpointCatalogKey, endpointCatalogPrefix, endpointDetectKey } from "./catalog/keys.ts";
@@ -30,7 +30,7 @@ import { builtinCatalog, createCatalogListing } from "./catalog/listing.ts";
 import { createMirror } from "./catalog/mirror.ts";
 import { fetchOpenRouterCatalog } from "./catalog/openrouter.ts";
 import type { CapabilityRead, InferenceRuntime } from "./contract/api.ts";
-import type { EndpointFetchArgs, Mirror, MirrorDeps } from "./contract/catalog.ts";
+import type { DetectArgs, EndpointFetchArgs, Mirror, MirrorDeps } from "./contract/catalog.ts";
 import { ProviderError } from "./contract/errors.ts";
 import type { DetectedServer, EndpointModel, MirrorWarm, SpawnIdentity } from "./contract/runtime.ts";
 import { detectedServerSchema, endpointModelsSchema } from "./contract/runtime.ts";
@@ -134,6 +134,48 @@ function urlDropped(baseUrl: string | undefined, url: string): boolean {
 }
 function detectStorePrefixes(baseUrl: string | undefined): readonly string[] {
   return baseUrl === undefined ? [ENDPOINT_CATALOG_PREFIX] : [endpointCatalogPrefix(baseUrl), `${ENDPOINT_CATALOG_PREFIX}${proxyUpstreamUrl(baseUrl, "")}`];
+}
+
+/** Whether the warmed list already states this model's window. */
+function statesWindow(rows: readonly EndpointModel[], modelInfoApi: ModelInfoApi | undefined, model: ModelId): boolean {
+  return rows.some((row) => sameModelId(modelInfoApi, row.id, model) && row.contextLength !== null);
+}
+
+/** The warmed list with the proxy's stated window filled into this model's row, or the lane's row appended when the
+ *  list names none for it. */
+function withStatedLane(rows: readonly EndpointModel[], lane: EndpointModel, modelInfoApi: ModelInfoApi | undefined, model: ModelId): EndpointModel[] {
+  const namesModel = (row: EndpointModel): boolean => sameModelId(modelInfoApi, row.id, model);
+  return rows.some(namesModel) ? rows.map((row) => (namesModel(row) ? { ...row, contextLength: lane.contextLength } : row)) : [...rows, lane];
+}
+
+/**
+ * A lane the proxy's OpenAI card leaves out is still a lane the engine serves: its own lane list names every configured
+ * lane and states each window, without starting one. Fills that window into the warmed list, for a proxy only — any
+ * other server's root is not a lane list. A list that already states the window keeps it: the model server's own card
+ * is the closer fact, and a read served from memory still owes the one it lacks.
+ */
+async function fillStatedLane(args: {
+  readonly warm: MirrorWarm<EndpointModel[]>;
+  readonly detected: DetectedServer | null;
+  readonly probe: DetectArgs;
+  readonly model: ModelId;
+  readonly modelInfoApi: ModelInfoApi | undefined;
+  readonly mirror: Mirror<EndpointModel[]>;
+  readonly warn: (message: string) => void;
+}): Promise<void> {
+  if (!args.warm.ok || args.detected?.proxy === undefined || statesWindow(args.warm.value, args.modelInfoApi, args.model)) {
+    return;
+  }
+  let lane: EndpointModel | undefined;
+  try {
+    lane = await fetchProxyLane({ ...args.probe, model: args.model });
+  } catch (error) {
+    args.warn(`the engine's lane list did not answer: ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
+  if (lane !== undefined) {
+    await args.mirror.amend((rows) => withStatedLane(rows, lane, args.modelInfoApi, args.model));
+  }
 }
 
 export async function createInferenceRuntime(deps: InferenceDeps): Promise<InferenceRuntime> {
@@ -338,6 +380,22 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       return;
     }
     const warm = await mirror.warm(async () => ({ complete: await fetchRows() }), secrets);
+    await fillStatedLane({
+      warm,
+      detected: detectedServer(baseUrl).get(),
+      probe: {
+        fetch: fetchImpl,
+        baseUrl,
+        secret,
+        headers: connection.transport?.headers,
+        scheduleTimeout: deps.scheduleTimeout,
+        signal: sharedWarmSignal(),
+      },
+      model: connection.model,
+      modelInfoApi,
+      mirror,
+      warn,
+    });
     // A list warmed for another model on this server, or without probes, carries none of this model's own.
     if (warm.ok && probing && provider.wire === "openai-compat") {
       await probeUnprobedModel(mirror, endpointArgs, connection.model);

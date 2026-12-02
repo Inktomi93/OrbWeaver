@@ -185,8 +185,9 @@ async function requireBindableRow(ctx: ConnectionContext, params: SetBindingPara
  *  (its Context window, in Settings → Connections) or the model's server does; until then the role is refused, naming
  *  the size it would have run at. The read is `listFacts`: it asks the server its model list, where a local engine's
  *  own card states the window it runs, and runs no per-model probe, so a write never loads or wakes the model it
- *  judges — and behind a proxy every model-server dial waits on the proxy reporting the model loaded. A held-only
- *  read refuses a model whose card nothing had warmed yet, which is exactly the unlisted local model this judges. */
+ *  judges — and behind a proxy every model-server dial waits on the proxy reporting the model loaded. A lane that
+ *  card leaves out, because the engine has not loaded it, is read from the engine's own lane list, which states it
+ *  without starting anything; a lane no source states keeps the refusal. */
 async function requireStatedWindow(ctx: ConnectionContext, principal: Principal, row: UserConnection): Promise<void> {
   const { resolved } = await ctx.runtime.resolve({
     principal,

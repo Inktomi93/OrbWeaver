@@ -1,8 +1,12 @@
 // A local model the engine's proxy list leaves out still hatches when the model's own `/v1/models` card states its
 // window: the hatch reads the model's server the way a list read does, and behind a proxy it only does so while the
 // proxy reports the model loaded. A card that states no window keeps the refusal; a listed model keeps hatching (4572).
+// A lane the engine is configured to serve but has not loaded is not in that card at all: it hatches on the window the
+// engine's own lane list (`/models`) states for it, a listing read that starts no model, and a lane no source states a
+// window for keeps the refusal (4575).
 import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -39,6 +43,21 @@ function upstreamCard(window: number | null): unknown {
         permission: [{ id: "modelperm-8f4f8ddd55ea5a4b", object: "model_permission", created: 1_796_230_977, organization: "*", group: null }],
       },
     ],
+  };
+}
+/** The engine's own lane list (`/models`): every lane it is configured to serve, with the window it states for that
+ *  lane and the extra names (aliases) it routes to it. A lane it has never loaded states no window. */
+function laneList(lanes: readonly { readonly id: string; readonly window: number | null; readonly aliases?: readonly string[] }[]): unknown {
+  return {
+    data: lanes.map((lane) => ({
+      id: lane.id,
+      object: "model",
+      created: 1_796_234_490,
+      ["owned_by"]: "llama-swap",
+      description: "a configured lane",
+      ...(lane.window === null ? {} : { ["context_length"]: lane.window, ["context_window"]: lane.window }),
+      ...(lane.aliases === undefined ? {} : { meta: { llamaswap: { aliases: lane.aliases } } }),
+    })),
   };
 }
 function running(state: string): unknown {
@@ -172,4 +191,73 @@ test("a model the proxy's own list carries still hatches on the window its card 
 
   expect(ok).toBe(true);
   expect(buddyBinding).toBe(connectionId);
+});
+
+test("a configured lane the OpenAI card leaves out hatches on the window the engine's own lane list states", async () => {
+  const routes: Record<string, Route> = {
+    "/v1/models": () => Response.json(proxyModels([PROXY_LISTED])),
+    "/running": () => Response.json(running("starting")),
+    "/models": () => Response.json(laneList([{ id: PINNED, window: WINDOW }])),
+  };
+  const scripted = edge(routes);
+  await using root = await createServerHarness(scriptedEdge(scripted));
+  await switchedOn(root);
+  const connectionId = await rowOnColdEngine(root);
+
+  const { hatched: ok, buddyBinding } = await hatched(root, connectionId);
+
+  expect(ok).toBe(true);
+  expect(buddyBinding).toBe(connectionId);
+  // The role runs at the lane's stated window, not merely at some stated one.
+  const explanation = await root.services.connection.explain({
+    principal: await root.principalFor(root.ownerId),
+    connectionId,
+    task: BUDDY_TASK,
+    signal: new AbortController().signal,
+  });
+  expect(explanation.capability).toMatchObject({ kind: "generation", generation: { context: { window: WINDOW } } });
+  // Positive control beside the hatch: the window came from the engine's lane list, and the lane was never started.
+  expect(scripted.asked).toContain("/models");
+  expect(nonEmpty(scripted.asked).some((path) => path.startsWith("/upstream/"))).toBe(false);
+});
+
+test("a lane the engine routes under an alias hatches on the window it states for that lane", async () => {
+  const routes: Record<string, Route> = {
+    "/v1/models": () => Response.json(proxyModels([PROXY_LISTED])),
+    "/running": () => Response.json(running("starting")),
+    "/models": () => Response.json(laneList([{ id: "qwen3.8-flash-next", window: WINDOW, aliases: [PINNED] }])),
+  };
+  const scripted = edge(routes);
+  await using root = await createServerHarness(scriptedEdge(scripted));
+  await switchedOn(root);
+  const connectionId = await rowOnColdEngine(root);
+
+  const { hatched: ok, buddyBinding } = await hatched(root, connectionId);
+
+  expect(ok).toBe(true);
+  expect(buddyBinding).toBe(connectionId);
+  // Positive control beside the hatch: the lane was named only through the alias the list carries.
+  expect(scripted.asked).toContain("/models");
+});
+
+test("a configured lane no lane list states a window for keeps the refusal, naming the guess", async () => {
+  const routes: Record<string, Route> = {
+    "/v1/models": () => Response.json(proxyModels([PROXY_LISTED])),
+    "/running": () => Response.json(running("starting")),
+    "/models": () => Response.json(laneList([{ id: PINNED, window: null }])),
+  };
+  const scripted = edge(routes);
+  await using root = await createServerHarness(scriptedEdge(scripted));
+  await switchedOn(root);
+  const connectionId = await rowOnColdEngine(root);
+  const caller = await root.internalCallerFor(root.ownerId);
+
+  await expect(caller.buddy.hatch({ grants: [], connectionId })).rejects.toMatchObject({
+    code: "BAD_REQUEST",
+    cause: { code: CONNECTION_OP_CODES.windowEstimated },
+  });
+  expect(await caller.buddy.status()).toMatchObject({ hatched: false });
+  // Positive control beside the refusal: the lane list was read and stated no window, so the refusal is about its content.
+  expect(scripted.asked).toContain("/models");
+  expect(nonEmpty(scripted.asked).some((path) => path.startsWith("/upstream/"))).toBe(false);
 });
