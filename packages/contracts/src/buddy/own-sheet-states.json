@@ -7,5 +7,8 @@
   "failed": { "durations_ms": [140, 140, 140, 140, 140, 140, 140, 240], "anchor": "baseline" },
   "waiting": { "durations_ms": [150, 150, 150, 150, 150, 260], "anchor": "baseline" },
   "running": { "durations_ms": [120, 120, 120, 120, 120, 220], "anchor": "baseline" },
-  "review": { "durations_ms": [150, 150, 150, 150, 150, 280], "anchor": "baseline" }
+  "review": { "durations_ms": [150, 150, 150, 150, 150, 280], "anchor": "baseline" },
+  "sleeping": { "durations_ms": [260, 260, 260, 260, 260, 260], "anchor": "baseline" },
+  "eating": { "durations_ms": [130, 130, 130, 130, 130, 130], "anchor": "baseline" },
+  "sitting": { "durations_ms": [200, 200, 200, 200], "anchor": "baseline" }
 }

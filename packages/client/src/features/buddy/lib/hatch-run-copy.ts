@@ -61,6 +61,9 @@ export const HATCH_ROW_NAMES = {
   waiting: "Waiting",
   running: "Working",
   review: "Reviewing",
+  sleeping: "Sleeping",
+  eating: "Eating",
+  sitting: "Sitting",
 } as const satisfies Record<BuddyOwnSheetRow, string>;
 export const HATCH_ROW_DRAW = "Draw";
 export const HATCH_ROW_REDRAW = "Draw again";

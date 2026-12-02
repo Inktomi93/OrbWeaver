@@ -3,7 +3,7 @@
 // that row's first frame, and reduced motion holds the first frame. Playwright's clock drives the frame timers.
 
 import { expect, test } from "@orb/testkit/ct-corpus";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { SpriteStory } from "./_sprite-stories.tsx";
 import type { SpriteStoryPose } from "./sprite-story-pack.ts";
 import { SPRITE_STORY_PACK } from "./sprite-story-pack.ts";
@@ -15,9 +15,14 @@ const NEXT: SpriteStoryPose = "failed";
 const MEDIA = { colorScheme: "dark", contrast: "no-preference", forcedColors: "none" } as const;
 
 /** The background row offset the sprite must show for a pose, from the pack's own atlas. */
-function rowOffset(pose: SpriteStoryPose): string {
+function rowOffset(pose: SpriteStoryPose): number {
   const { rows } = SPRITE_STORY_PACK.atlas;
-  return `${String((SPRITE_STORY_PACK.rows[pose].row * 100) / (rows - 1))}%`;
+  return (SPRITE_STORY_PACK.rows[pose].row * 100) / (rows - 1);
+}
+
+/** The sprite's computed row offset: the browser serializes the percentage to a fixed number of decimals. */
+async function shownRow(sprite: Locator): Promise<number> {
+  return Number.parseFloat(await sprite.evaluate((node) => getComputedStyle(node).backgroundPositionY));
 }
 
 /** How long a pose's first frame shows. */
@@ -40,7 +45,7 @@ test("the sprite is a named image that steps its pose's frames, and a new pose r
   const sprite = page.getByRole("img", { name: LABEL, exact: true });
   await expect(sprite).toHaveAttribute("data-pose", FIRST);
   await expect(sprite).toHaveAttribute("data-frame", "0");
-  await expect(sprite).toHaveCSS("background-position-y", rowOffset(FIRST));
+  await expect.poll(async () => shownRow(sprite)).toBeCloseTo(rowOffset(FIRST), 3);
 
   await page.clock.runFor(firstFrameMs(FIRST));
   await expect(sprite).toHaveAttribute("data-frame", "1");
@@ -50,7 +55,7 @@ test("the sprite is a named image that steps its pose's frames, and a new pose r
   await page.getByRole("button", { name: NEXT, exact: true }).click();
   await expect(sprite).toHaveAttribute("data-pose", NEXT);
   await expect(sprite).toHaveAttribute("data-frame", "0");
-  await expect(sprite).toHaveCSS("background-position-y", rowOffset(NEXT));
+  await expect.poll(async () => shownRow(sprite)).toBeCloseTo(rowOffset(NEXT), 3);
   await page.clock.runFor(firstFrameMs(NEXT));
   await expect(sprite).toHaveAttribute("data-frame", "1");
 });

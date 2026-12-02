@@ -489,6 +489,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/buddy/substrate/hatch/atlas.ts": "packAtlas and validateAtlas: the hatch packer and its validation",
   "packages/server/src/domain/buddy/substrate/hatch/pipeline.ts":
     "packHatchRun and rowLayout: the whole measuring run, and the grid and size a row is drawn on, which the run suite's image edge draws to",
+  "packages/server/src/domain/buddy/substrate/hatch/prompts.ts":
+    "canonicalPrompt and rowPrompt: the two instructions a run sends, which the prompt suite holds to the pack's own look",
   "packages/server/src/domain/buddy/verbs/hatch-run.ts":
     "HATCH_LOCK_FORMAT_NAME: the response format the lock draft names, which the run suite's model edge answers",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
@@ -1374,6 +1376,10 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/features/buddy/lib/den-model.ts":
       "DEN_QUIRKS, DEN_QUIRK_EVERY_MS and DEN_POSE_STEP_MS: each tier's quirks and the rest and step clocks the pet plays them on",
     "packages/client/src/features/buddy/lib/den-rooms.ts": "DEN_FIXED_SLOTS: the familiar's own place a wander leaves and returns to",
+  },
+  "tests/client/features/buddy/den-own-sheet-poses.ct.tsx": {
+    "packages/client/src/features/buddy/lib/den-model.ts":
+      "DEN_QUIRKS, DEN_QUIRK_EVERY_MS and DEN_POSE_STEP_MS: the sitting quirk a rest plays and the rest and step clocks the case advances",
   },
   "tests/client/features/chat/lib/display-row.test.ts": {
     "packages/client/src/features/chat/lib/display-row.ts": "displayDepthsOf and roomStandingOf: the depth and seat inputs every row's display call reads",
