@@ -195,6 +195,7 @@ const BUDDY_BUILD_END_COPY: { readonly [End in WorkloadResultByKind["buddy-build
   capped: "stopped at its cap",
   "failed-checks": "stopped after failed checks",
   "provider-failed": "stopped when its model could not be reached",
+  truncated: "stopped when its reply was cut off",
   asked: "waited for your answer",
 };
 

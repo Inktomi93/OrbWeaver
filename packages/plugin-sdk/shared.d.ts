@@ -99,6 +99,7 @@ type PluginLlmFailureKind =
   | "invalid"
   | "model_unavailable"
   | "server"
+  | "truncated"
   | "max_output"
   | "context_overflow"
   | "aborted"

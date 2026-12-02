@@ -11,7 +11,7 @@ import { automationTriggerFor } from "@orb/contracts/automation";
 import { BUDDY_ASK_TOOL, BUDDY_RULE_PROPOSALS_DIR, BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { EndpointFeatures } from "@orb/contracts/inference";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, builtinProvider, modelIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { WorkloadEvent } from "@orb/contracts/workloads";
@@ -20,7 +20,7 @@ import type { BuddyBranchId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { MS_PER_MINUTE, UTC_TIME_ZONE } from "@orb/kit/time";
 import { estimateTokens, windowInputRoom } from "@orb/kit/tokens";
-import { appendedBy, finiteReplies, nonEmpty, present } from "@orb/testkit/iso";
+import { appendedBy, finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -31,11 +31,21 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
+import type { AnthropicStreamEvent } from "@orb/testkit/node/helpers";
+import { messageEnd, messageStart, textBlock } from "@orb/testkit/node/helpers";
 import { GIT_SUBCOMMANDS } from "@orb/workbench";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { BUDDY_HOST_COMMANDS, SMALL_WINDOW_TOKENS, TOOL_RESULT_CHARS_MAX, TRIM_START_SHARE } from "#server/domain/buddy/contract/loop.ts";
+import {
+  BUDDY_DEFAULT_MAX_OUTPUT_TOKENS,
+  BUDDY_HOST_COMMANDS,
+  buddyOutputCap,
+  SMALL_WINDOW_TOKENS,
+  TOOL_RESULT_CHARS_MAX,
+  TRIM_START_SHARE,
+} from "#server/domain/buddy/contract/loop.ts";
 import { PROPOSAL_ANSWERS_LABEL, proposalAnswerLine } from "#server/domain/buddy/substrate/companion.ts";
 import {
   BATCH_NUDGE_LINE,
@@ -63,10 +73,16 @@ type SentRequest = z.infer<typeof requestSchema>;
 /** A bash call's result as the workbench returned it: the run's stdout, which a build's next send carries. */
 const bashResultSchema = z.object({ stdout: z.string() });
 
-/** The smallest window whose prompt room, beside the sent reply cap, holds `room` tokens. */
+/** The exact text `seq 1 lines` writes: the digits one per line, a newline after each. */
+function seqText(lines: number): string {
+  return `${Array.from({ length: lines }, (_, index) => String(index + 1)).join("\n")}\n`;
+}
+
+/** The smallest window whose prompt room, beside the reply cap that same window earns, holds `room` tokens. The cap
+ *  moves with the window (`buddyOutputCap`), so the room is a fixed point, not a constant reserve. */
 function windowForRoom(room: number): number {
-  for (let size = DEFAULT_MAX_OUTPUT_TOKENS; size < DEFAULT_MAX_OUTPUT_TOKENS + 1_000_000; size += 1) {
-    if (windowInputRoom(size, DEFAULT_MAX_OUTPUT_TOKENS) >= room) {
+  for (let size = 1; size < 1_000_000; size += 1) {
+    if (windowInputRoom(size, buddyOutputCap(undefined, size)) >= room) {
       return size;
     }
   }
@@ -106,6 +122,16 @@ const toolTexts = (request: SentRequest): string[] => request.messages.filter((m
 /** The endpoint features a case sets on its scripted model: whether and how strict tool input rides. */
 type StrictFeatures = Partial<Pick<EndpointFeatures, "strictJson" | "structuredMode">>;
 
+/** An Anthropic-wire script: the events one request answers with, consumed in order. That wire is where a cut reaches
+ *  our reducer — `message_stop` is the only place its client enqueues a finish part, so a stream that stops before it
+ *  ends with none, which is the truncated turn 4498 measured on Sonnet. */
+interface AnthropicWire {
+  readonly events: { readonly take: () => readonly AnthropicStreamEvent[] };
+}
+
+const ANTHROPIC_MODEL = modelIdSchema.parse("claude-opus-5");
+const ANTHROPIC_BASE_URL = present(builtinProvider("anthropic")?.baseUrl);
+
 interface LoopBuddy {
   readonly root: ServerTestHarness;
   readonly principal: Principal;
@@ -117,11 +143,17 @@ interface LoopBuddy {
   readonly bindFor: (principal: Principal, window: number) => Promise<void>;
 }
 
-/** A hatched buddy with its role bound to a scripted generation model of `window` tokens that makes tool calls. */
-async function loopBuddy(replies: { readonly take: () => CorpusProviderCompletion }, window: number): Promise<LoopBuddy & AsyncDisposable> {
+/** A hatched buddy with its role bound to a scripted generation model of `window` tokens that makes tool calls. The
+ *  optional `wire` binds a built-in Anthropic row instead, where a stream cut before `message_stop` is scriptable; the
+ *  window then comes from the catalog, and `replies` is never asked for a completion (pass an empty plan). */
+async function loopBuddy(
+  replies: { readonly take: () => CorpusProviderCompletion },
+  window: number,
+  wire?: AnthropicWire,
+): Promise<LoopBuddy & AsyncDisposable> {
   const sent: SentRequest[] = [];
   const provider = createCorpusProviderExecution({
-    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL, ANTHROPIC_MODEL],
     embedding: CORPUS_EMBEDDING_VECTOR,
     chatText: "",
     structuredReplies: CORPUS_STRUCTURED_REPLIES,
@@ -130,15 +162,40 @@ async function loopBuddy(replies: { readonly take: () => CorpusProviderCompletio
       sent.push(requestSchema.parse(JSON.parse(body)));
       return replies.take();
     },
+    ...(wire === undefined ? {} : { baseUrl: ANTHROPIC_BASE_URL, anthropicMessages: () => wire.events.take() }),
   });
   await using construction = new AsyncDisposableStack();
-  const root = construction.use(await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false }));
+  const root = construction.use(
+    await createServerHarness({
+      pluginSpawn: spawn,
+      providerFetch: provider.execute,
+      startJobs: false,
+      // A built-in row's host resolves through the network seam before the request, and its key is sealed at rest, so
+      // the Anthropic wire needs the resolver and the box the other suites give a chat root.
+      ...(wire === undefined ? {} : { secretBoxKey: SECRET_BOX_TEST_KEY, networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) } }),
+    }),
+  );
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
   await caller.buddy.hatch({ grants: ["workspace-write", "build", "test-run"], connectionId: await buddyModel(caller) });
   const principal = await root.principalFor(member.id);
   const bindFor = async (owner: Principal, size: number, features: StrictFeatures = {}): Promise<void> => {
+    const ownerCaller = await root.internalCallerFor(owner.userId);
+    if (wire !== undefined) {
+      // `providerFetch` answers every request locally, so the key is the corpus's and the row's own base URL stands.
+      const credential = await root.services.credentials.add({ principal: owner, provider: "anthropic", key: "controlled-corpus-key" });
+      const row = await root.services.connection.create({
+        principal: owner,
+        providerId: "anthropic",
+        credentialId: credential.id,
+        baseUrl: null,
+        model: ANTHROPIC_MODEL,
+        allowBackground: true,
+      });
+      await ownerCaller.connection.setBinding({ task: BUDDY_TASK, connectionId: row.id });
+      return;
+    }
     const row = await root.services.connection.create({
       principal: owner,
       providerId: "custom-openai",
@@ -152,7 +209,7 @@ async function loopBuddy(replies: { readonly take: () => CorpusProviderCompletio
         features: { detectServer: false, ...features },
       },
     });
-    await (await root.internalCallerFor(owner.userId)).connection.setBinding({ task: BUDDY_TASK, connectionId: row.id });
+    await ownerCaller.connection.setBinding({ task: BUDDY_TASK, connectionId: row.id });
   };
   const bind = (size: number, features?: StrictFeatures): Promise<void> => bindFor(principal, size, features);
   await bind(window);
@@ -589,7 +646,7 @@ test("a step whose tool definitions would take it past the context size is refus
   // A size whose prompt room holds the prompt, the voice and the turn, with room for only half the tool definitions.
   const size = windowForRoom(measured.system + measured.tools / 2);
   expect(size).toBeLessThan(SMALL_WINDOW_TOKENS);
-  const room = windowInputRoom(size, DEFAULT_MAX_OUTPUT_TOKENS);
+  const room = windowInputRoom(size, buddyOutputCap(undefined, size));
   expect(room).toBeLessThan(measured.system + measured.tools);
   expect(room).toBeGreaterThan(measured.system);
   using replies = finiteReplies("tools over", []);
@@ -611,8 +668,10 @@ test("a small window reserves the reply cap the request actually sends", { tags:
 
   const first = present(buddy.sent[0]);
   const cap = present(first.max_tokens);
-  // The wire is told the cap the prompt room was computed beside, not left to the vendor's default.
-  expect(cap).toBe(DEFAULT_MAX_OUTPUT_TOKENS);
+  // The wire is told the cap the prompt room was computed beside, not left to the vendor's default — and on a small
+  // window that is already more than chat's shared 2048, because a familiar step thinks before it answers (4497).
+  expect(cap).toBe(buddyOutputCap(undefined, size));
+  expect(cap).toBeGreaterThan(DEFAULT_MAX_OUTPUT_TOKENS);
   const prompt = estimateTokens(systemOf(first)) + estimateTokens(JSON.stringify(first.tools)) + estimateTokens("Say hi.");
   // The room the send was allowed in is the shared rule over that cap, and the prompt it let through still leaves the
   // whole cap free inside the context size: the reserve covers what the request sends.
@@ -697,6 +756,51 @@ test("a /work read past the step's prompt room is refused with a range read and 
   expect(file.endsWith("9000\n")).toBe(true);
 });
 
+test("a /work read that fills the room left after the prefix is refused at store time, not left to fail the next send", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // 4513: the room a result may fill is the room left after the step's fixed prefix, not the whole room. A read inside
+  // that band used to be stored whole, and the very next send then held prefix plus read and was refused `contextOver`:
+  // a dead end. Sized from the prefix the case measures, the read below lands in exactly that band.
+  const size = 8000;
+  const room = windowInputRoom(size, buddyOutputCap(undefined, size));
+  const prefix = await (async (): Promise<number> => {
+    using probeReplies = finiteReplies("measure prefix", [done("Hi.")]);
+    await using probe = await loopBuddy(probeReplies, size);
+    builtResult(await runBuild(probe.root, probe.principal, { sessionId: probe.sessionId, text: "Say hi." }));
+    const first = probe.sent[0] ?? { messages: [] };
+    return estimateTokens(systemOf(first)) + estimateTokens(JSON.stringify(first.tools));
+  })();
+  expect(prefix).toBeGreaterThan(0);
+  // Aim at the middle of the band, so the JSON envelope around the run's stdout cannot push the read out of it.
+  const target = room - Math.floor(prefix / 2);
+  // `seq 1 lines` writes the digits and their newlines exactly, so the case can walk to the first count that reaches the
+  // target. Four characters a line underestimates: every line here is at least "1\n".
+  let lines = Math.floor((target * 4) / 5);
+  while (estimateTokens(seqText(lines)) < target) {
+    lines += 1;
+  }
+  expect(estimateTokens(seqText(lines)), "the read is past the room left after the prefix").toBeGreaterThan(room - prefix);
+  expect(estimateTokens(seqText(lines)), "the read still fits the whole room").toBeLessThanOrEqual(room);
+
+  using replies = finiteReplies("banded read", [bash(`seq 1 ${String(lines)} > big.txt; cat big.txt`), done("Counted.")]);
+  await using buddy = await loopBuddy(replies, size);
+
+  // The old gate stored the read and the send after it died; the build now completes because the read is refused here.
+  expect(builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Print a lot." }))).toMatchObject({
+    end: "replied",
+    reply: "Counted.",
+    steps: 2,
+  });
+  const tool = present((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).find((entry) => entry.kind === "tool"));
+  expect(tool.isError).toBe(true);
+  expect(tool.clipped).toBeUndefined();
+  expect(tool.seen).toStrictEqual([]);
+  expect(tool.result).toContain("past this step's");
+  expect(JSON.stringify(buddy.sent[1])).toContain("sed -n '1,200p'");
+});
+
 test("a prompt the provider refuses as past its window compacts once and sends the compacted copy again", {
   tags: ["slow"],
   timeout: 120_000,
@@ -742,6 +846,80 @@ test("a second overflow with nothing left to compact ends the build as provider-
   expect(buddy.sent).toHaveLength(4);
 });
 
+test("a step the model stopped for its output cap ends as a truncation, named in the ledger and the inbox", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // A real cap: `length` and no text. Before 4497 the loop read that empty step as the buddy's reply, so the ledger
+  // claimed a reply the build never made; the named end says the model was cut off and the user continues it.
+  using replies = finiteReplies("length", [{ text: "", toolCalls: [], finishReason: "length" }]);
+  await using buddy = await loopBuddy(replies, 65_536);
+
+  const cut = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Write the whole file." }));
+  expect(cut).toMatchObject({ end: "truncated", reply: "", steps: 1 });
+  // The ledger the Den and the Workshop read names the cut, and the inbox raises the cut-off notice — never the model
+  // being unreachable, never a failed build.
+  const ended = (await buddy.caller.buddy.greet()).endedSince.filter((row) => row.sessionId === buddy.sessionId);
+  expect(ended.map((row) => row.outcome)).toStrictEqual(["truncated"]);
+  expect((await buddy.caller.notifications.list()).items.map((item) => item.payload.type)).toContain("buddy-build-truncated");
+});
+
+test("a roomy window sends the familiar's own output cap, leaving a thinking model room to reply", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // The cap a preset does not state used to be chat's shared 2048, which a thinking model can spend before it writes a
+  // word (4497). The familiar states its own, and the reserve the fit holds back is that same number.
+  const size = 131_072;
+  using replies = finiteReplies("cap", [done("Hi.")]);
+  await using buddy = await loopBuddy(replies, size);
+
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
+
+  const first = present(buddy.sent[0]);
+  const cap = present(first.max_tokens);
+  expect(cap).toBe(BUDDY_DEFAULT_MAX_OUTPUT_TOKENS);
+  expect(cap).toBeGreaterThan(DEFAULT_MAX_OUTPUT_TOKENS);
+  expect(cap).toBe(buddyOutputCap(undefined, size));
+  const prompt = estimateTokens(systemOf(first)) + estimateTokens(JSON.stringify(first.tools)) + estimateTokens("Say hi.");
+  expect(prompt + cap).toBeLessThanOrEqual(size);
+});
+
+test("a stream cut mid-turn is retaken once, and the retake answers", { tags: ["slow"], timeout: 120_000 }, async () => {
+  // The Sonnet shape 4498 measured: the text streams and the connection closes before `message_stop`, so the turn has no
+  // finish part. The reducer fails it `truncated` and the loop resends the untouched request rather than ending a build
+  // nothing refused. `replies` is the openai plan, unused on this wire.
+  using replies = finiteReplies("openai replies", []);
+  using events = finiteReplies<readonly AnthropicStreamEvent[]>("anthropic cut then answer", [
+    [messageStart(ANTHROPIC_MODEL), ...textBlock(1, "half a sen")],
+    [messageStart(ANTHROPIC_MODEL), ...textBlock(1, "Recovered."), ...messageEnd({ stopReason: "end_turn" })],
+  ]);
+  await using buddy = await loopBuddy(replies, 200_000, { events });
+
+  const result = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
+  expect(result).toMatchObject({ end: "replied", reply: "Recovered." });
+  // Two requests for the one step: the cut and its single retake. The plan's disposal fails the case if a third is asked.
+});
+
+test("a stream cut mid-turn twice ends as a truncation, never a provider failure", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // One retake, then the cut stands: the build ends on the named truncation so the user continues it, where the old
+  // `server` kind ended it `provider-failed` and blamed a provider that had answered twice (4498).
+  using replies = finiteReplies("openai replies", []);
+  using events = finiteReplies<readonly AnthropicStreamEvent[]>("anthropic cut twice", [
+    [messageStart(ANTHROPIC_MODEL), ...textBlock(1, "half a sen")],
+    [messageStart(ANTHROPIC_MODEL), ...textBlock(1, "half a sen")],
+  ]);
+  await using buddy = await loopBuddy(replies, 200_000, { events });
+
+  const cut = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
+  expect(cut).toMatchObject({ end: "truncated" });
+  const ended = (await buddy.caller.buddy.greet()).endedSince.filter((row) => row.sessionId === buddy.sessionId);
+  expect(ended.map((row) => row.outcome)).toStrictEqual(["truncated"]);
+});
+
 // The size the compaction case runs at: small-window, so the loop sends the compact prompt and the core commands.
 const COMPACT_CASE_SIZE = 15_000;
 // The margin a send leaves under the prompt room: the first step runs, and the step that joins its call no longer fits.
@@ -761,7 +939,7 @@ test("before any step reports, compaction and the meter count the prompt and too
     return { prefix: estimateTokens(systemOf(first)) + tools, tools };
   })();
   const size = COMPACT_CASE_SIZE;
-  const room = windowInputRoom(size, DEFAULT_MAX_OUTPUT_TOKENS);
+  const room = windowInputRoom(size, buddyOutputCap(undefined, size));
   expect(size).toBeLessThan(SMALL_WINDOW_TOKENS);
   expect(measured.prefix, "the fixed prompt and tools fit the room the opening is measured against").toBeLessThan(room);
   // The opening fills the room to just under it: past it once the first step's call joins, while the message alone never
@@ -840,7 +1018,7 @@ test("a reported prompt already counts the prompt and tools, so a step that fits
   // A fixed size, not one derived from the prompt's own byte length: the instruction text moves whenever a line is added,
   // and the boundary this case proves is about the reported prompt, never about how long the prompt happens to be.
   const size = 20_000;
-  const room = windowInputRoom(size, DEFAULT_MAX_OUTPUT_TOKENS);
+  const room = windowInputRoom(size, buddyOutputCap(undefined, size));
   const measured = await (async (): Promise<number> => {
     using replies = finiteReplies("measure", [done("Hi.")]);
     await using probe = await loopBuddy(replies, size);

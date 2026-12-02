@@ -497,7 +497,7 @@ async function consumeTurnStream(stream: AsyncIterable<SDKMessage>, ctx: TurnStr
     return finishTurnWithError(
       acc,
       new ProviderError({
-        kind: "server",
+        kind: "truncated",
         retryable: true,
         message: "agent-sdk: the message stream ended without a result frame (truncated turn)",
         model: ctx.model,

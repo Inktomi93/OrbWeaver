@@ -483,7 +483,7 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
     reader.releaseLock();
   }
   if (acc.finish === undefined || isSynthesizedFinish(acc.finish, acc.usage)) {
-    throw new ProviderError({ kind: "server", retryable: true, message: `${callbacks.label}: the stream ended without a finish part (truncated turn)` });
+    throw new ProviderError({ kind: "truncated", retryable: true, message: `${callbacks.label}: the stream ended without a finish part (truncated turn)` });
   }
   // A tool-input triple that never reached its mandatory terminal `tool-call` part (see the arm in
   // `applyContentPart`) would leave the turn with the prose around a call that does not exist. The `tool-call`
@@ -493,7 +493,7 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
     const [id, name] = unfinished;
     const which = name === undefined ? `tool-call id "${id}"` : `"${name}" (tool-call id "${id}")`;
     throw new ProviderError({
-      kind: "server",
+      kind: "truncated",
       retryable: true,
       message: `${callbacks.label}: the stream sent tool-input deltas for ${which} but no terminal tool-call part (provider contract violation)`,
     });

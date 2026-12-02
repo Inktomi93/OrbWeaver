@@ -166,6 +166,9 @@ export interface CorpusProviderCompletion {
   readonly text: string;
   readonly toolCalls: readonly NonNullable<CorpusProviderScript["toolCall"]>[];
   readonly usage?: TerminalFrameOptions["usage"];
+  /** The terminal frame's reason. Defaults to what the reply carries — `tool_calls` when it calls, `stop` otherwise.
+   *  A case pins `length` to script a step whose output cap ran out mid-turn (4497). */
+  readonly finishReason?: string;
   /** An HTTP status the provider answers with instead of a reply, as a provider that refuses the request does. */
   readonly refusal?: number;
   /** The refusal body's `error.message`: the vendor's own words, for a case that classifies them. */
@@ -276,6 +279,16 @@ function refusalResponse(status: number, message: string | undefined): Response 
   });
 }
 
+/** The text chunks a plain reply streams piece by piece: only when the case scripted them and the request asked for
+ *  neither a completion nor a structured answer. */
+function scriptedChunksOf(
+  script: CorpusProviderScript,
+  completion: CorpusProviderCompletion | undefined,
+  fields: ProviderRequest,
+): readonly string[] | undefined {
+  return completion === undefined && fields.response_format?.json_schema === undefined ? script.chatChunks : undefined;
+}
+
 function chatReply(script: CorpusProviderScript, fields: ProviderRequest, requestBody: string): Response {
   const completion = script.completion?.(requestBody);
   if (completion?.refusal !== undefined) {
@@ -285,24 +298,24 @@ function chatReply(script: CorpusProviderScript, fields: ProviderRequest, reques
   const calls = completionCalls(script, fields, completion);
   if (fields.stream === true) {
     const usage = completion?.usage ?? script.usage;
+    // The terminal frame's reason: the script's own, or the shape the reply took.
+    const finishReason = completion?.finishReason ?? (calls.length === 0 ? "stop" : "tool_calls");
     const tools = calls.map((call, index) => ({
       index,
       id: `corpus-tool-call-${index}`,
       type: "function",
       function: { name: call.name, arguments: call.argumentsJson },
     }));
-    const scriptedChunks = completion === undefined && fields.response_format?.json_schema === undefined ? script.chatChunks : undefined;
+    const scriptedChunks = scriptedChunksOf(script, completion, fields);
     const deltas =
       calls.length === 0
         ? (scriptedChunks ?? [text]).map((chunk) => `{"content":${JSON.stringify(chunk)}}`)
         : [`{"content":${JSON.stringify(text)},"tool_calls":${JSON.stringify(tools)}}`];
     const frames = deltas.map((delta) => `data: {"choices":[{"delta":${delta}}]}\n\n`).join("");
-    return new Response(
-      `${frames}${terminalSseLine({ finishReason: calls.length === 0 ? "stop" : "tool_calls", ...(usage === undefined ? {} : { usage }) })}\n\ndata: [DONE]\n\n`,
-      {
-        headers: { "content-type": "text/event-stream" },
-      },
-    );
+    const terminal = `${terminalSseLine({ finishReason, ...(usage === undefined ? {} : { usage }) })}\n\n`;
+    return new Response(`${frames}${terminal}data: [DONE]\n\n`, {
+      headers: { "content-type": "text/event-stream" },
+    });
   }
   if (calls.length > 0) {
     throw new Error("corpus tool execution requires the actual streaming chat request");

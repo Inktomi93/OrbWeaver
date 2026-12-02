@@ -65,6 +65,7 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
   const { build, state, busy } = useDenSessionBuild(sessionId);
   const ending: DenEnding = {
     state,
+    end: build?.result?.end ?? null,
     failedCheck: build?.result?.failedCheck ?? null,
     limitEstimate: build?.result?.limitEstimate ?? null,
     error: build?.error ?? null,

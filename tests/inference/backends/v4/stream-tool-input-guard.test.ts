@@ -1,6 +1,10 @@
 // @subject packages/inference/src/backends/v4/stream.ts
 // The V4 fold drops a tool-input triple by contract — the terminal `tool-call` part is mandatory — so a stream
-// that sends the deltas and no call must fail loudly instead of committing a prose-only turn.
+// that sends the deltas and no call must fail loudly instead of committing a prose-only turn. The KIND is the
+// contract the caller acts on, not just the message: a stream cut inside a tool call is `truncated`, so the loop
+// retries it and records the cut, where `server` blamed the provider and ended the build `provider-failed` (4498).
+
+import { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { drainStream } from "#inference/backends/v4/stream.ts";
 
@@ -22,6 +26,19 @@ const TOOL_INPUT_TRIPLE = [
 
 const TERMINAL_CALL = { type: "tool-call", toolCallId: "call-1", toolName: "lookup", input: '{"q":"x"}' } as const;
 
+/** The error a drain rejects with, narrowed to the typed kind the caller reads. A non-ProviderError is a premise failure. */
+async function drainFailure(parts: readonly StreamPart[]): Promise<ProviderError> {
+  try {
+    await drain(parts);
+  } catch (error) {
+    if (error instanceof ProviderError) {
+      return error;
+    }
+    throw new Error(`expected a ProviderError, got ${String(error)}`, { cause: error });
+  }
+  throw new Error("expected the drain to reject");
+}
+
 function drain(parts: readonly StreamPart[]): ReturnType<typeof drainStream> {
   const stream = new ReadableStream<StreamPart>({
     start(controller) {
@@ -35,9 +52,10 @@ function drain(parts: readonly StreamPart[]): ReturnType<typeof drainStream> {
 }
 
 test("a tool-input triple with no terminal tool-call fails loudly", async () => {
-  await expect(drain([...TOOL_INPUT_TRIPLE, FINISH])).rejects.toThrow(
-    /sent tool-input deltas for "lookup" \(tool-call id "call-1"\) but no terminal tool-call part/u,
-  );
+  const failure = await drainFailure([...TOOL_INPUT_TRIPLE, FINISH]);
+  expect(failure.kind).toBe("truncated");
+  expect(failure.retryable).toBe(true);
+  expect(failure.message).toMatch(/sent tool-input deltas for "lookup" \(tool-call id "call-1"\) but no terminal tool-call part/u);
 });
 
 test("the same triple with its terminal tool-call resolves to the call", async () => {
@@ -46,21 +64,21 @@ test("the same triple with its terminal tool-call resolves to the call", async (
 });
 
 test("argument deltas for an id the stream never opened fail loudly too", async () => {
-  await expect(drain([{ type: "tool-input-delta", id: "call-2", delta: "{}" }, FINISH])).rejects.toThrow(
-    /sent tool-input deltas for tool-call id "call-2" but no terminal tool-call part/u,
-  );
+  const failure = await drainFailure([{ type: "tool-input-delta", id: "call-2", delta: "{}" }, FINISH]);
+  expect(failure.kind).toBe("truncated");
+  expect(failure.message).toMatch(/sent tool-input deltas for tool-call id "call-2" but no terminal tool-call part/u);
 });
 
 // Two calls to the SAME tool are two ids. A name-keyed check would accept the second triple's deltas on the
 // strength of the first call, and the truncated call would vanish without a trace.
 test("a second call to an already-completed tool name still needs its own terminal call", async () => {
-  await expect(
-    drain([
-      ...TOOL_INPUT_TRIPLE,
-      TERMINAL_CALL,
-      { type: "tool-input-start", id: "call-2", toolName: "lookup" },
-      { type: "tool-input-delta", id: "call-2", delta: '{"q":"y"}' },
-      FINISH,
-    ]),
-  ).rejects.toThrow(/sent tool-input deltas for "lookup" \(tool-call id "call-2"\) but no terminal tool-call part/u);
+  const failure = await drainFailure([
+    ...TOOL_INPUT_TRIPLE,
+    TERMINAL_CALL,
+    { type: "tool-input-start", id: "call-2", toolName: "lookup" },
+    { type: "tool-input-delta", id: "call-2", delta: '{"q":"y"}' },
+    FINISH,
+  ]);
+  expect(failure.kind).toBe("truncated");
+  expect(failure.message).toMatch(/sent tool-input deltas for "lookup" \(tool-call id "call-2"\) but no terminal tool-call part/u);
 });

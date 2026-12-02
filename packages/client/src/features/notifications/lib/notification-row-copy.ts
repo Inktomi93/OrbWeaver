@@ -34,6 +34,7 @@ const ROW_COPY: {
   "buddy-cap-reached": () => "A familiar build reached its cap and is waiting for you",
   "buddy-needs-input": () => "Your familiar has a question for you",
   "buddy-model-unreachable": () => "A familiar build couldn't reach its model. Check the connection",
+  "buddy-build-truncated": () => "A familiar build was cut off and is waiting for you to continue it",
 };
 
 export function rowCopy(payload: NotificationEvent): string {

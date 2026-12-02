@@ -536,7 +536,10 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   const copy = sendCopy(entries, view.size, stepCarry(turn));
   // A restatement step offers no tools; every other step sends their definitions beside the prompt.
   const definitions = copy.restatement ? undefined : offer.definitions;
-  const sending = sendingTokens(entries, stepPrefix(turn.smallWindow, turn.preamble, definitions));
+  // The step's fixed part: the system prompt, the build's preamble and the tool definitions. Trimming can drop older
+  // entries but never any of this, so a tool result is admitted against the room LEFT after it (4513).
+  const prefix = stepPrefix(turn.smallWindow, turn.preamble, definitions);
+  const sending = sendingTokens(entries, prefix);
   // The send is the last report plus the output stored since, so it also covers the step after a compaction, whose
   // own spend is charged by now.
   const refused = await limitStop(turn, owned, entries, sending);
@@ -563,7 +566,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   const gatedCall = async (call: Pick<ToolCallInput, "toolCallId" | "name" | "arguments">, prior: readonly ToolEntryWrite[]): Promise<ToolEntryWrite> => {
     const stop = await gate(prior, { sent: estimate.sent, next: nextSend(prior) });
     if (stop === null) {
-      const entry = await executeCall(offer, live, call, { signal: turn.signal, room });
+      const entry = await executeCall(offer, live, call, { signal: turn.signal, room: room - prefix });
       // A question the build died under never opened, and its failed entry would read as one the user closed. The
       // signal's own reason is the end the build reached, so the record keeps the ask unanswered (4463).
       if (turn.signal.aborted && call.name === BUDDY_ASK_TOOL && entry.isError) {
@@ -598,25 +601,35 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
             afterRound,
           },
         };
-  let result: ChatResult;
-  try {
-    result = await ctx.runChatTurn(
+  const send = (onDelta: ModelDeltaSink | undefined): Promise<ChatResult> =>
+    ctx.runChatTurn(
       turnInput(turn, {
         params: turn.params,
         history: copy.history,
         cacheBreakpointDepth: copy.cacheBreakpointDepth,
         tools,
-        onDelta: turn.emitStream,
+        onDelta,
         buddyStep: step,
       }),
     );
+  let result: ChatResult;
+  try {
+    result = await send(turn.emitStream);
   } catch (err) {
-    // A provider refusal the record can answer recovers here; every other throw is the build's.
+    // A provider refusal the record can answer recovers here; every other throw is the build's — except one cut
+    // stream, which the step retakes.
     const recovered = await recoverOverflow(turn, owned, { size: view.size, entries, err });
-    if (recovered === undefined) {
+    if (recovered !== undefined) {
+      return recovered;
+    }
+    // A stream that ended mid-turn is resent ONCE, and only when no call of this step ran: the retry then repeats an
+    // untouched request, where one whose calls ran would run their side effects again. The budget needs no second
+    // check — the limit was weighed before this send, and a thrown turn charges nothing — and the retry's deltas are
+    // dropped, because the console already printed the first attempt's partial text.
+    if (!retakeable(err, backendCalls)) {
       throw err;
     }
-    return recovered;
+    result = await send(undefined);
   }
   const calls = result.toolCalls ?? [];
   const usage = usageOf(result);
@@ -643,6 +656,12 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   const stop = gated.last?.stop;
   if (stop !== undefined) {
     return { continues: false, stop };
+  }
+  // A step the model stopped writing mid-turn is no reply: its cap ran out on the thinking, or on a call whose
+  // arguments never completed, and `length` is the one normalized reason that says so (4497). The build ends on the
+  // named truncation and the user continues it, where the same record claimed a reply — often an empty one — before.
+  if (stoppedForCap(calls, result.finishReason)) {
+    return { continues: false, stop: { end: "truncated" } };
   }
   // A step that called anything goes on: the model reads its results — an answered question included — on the next
   // step. Only a step with no calls is the buddy's reply.
@@ -738,6 +757,8 @@ const END_EVENT = {
   "step-limit": { event: "failed", why: "It ran out of steps before it finished." },
   // The provider failing is not the buddy's failure, so it sets no mood of its own.
   "provider-failed": null,
+  // Nor is a reply its model stopped writing: the cut is the host's cap or the wire's, never the buddy's doing.
+  truncated: null,
   // A build abandoned at its question told the user when the question opened; its end says nothing new.
   asked: null,
 } as const satisfies Record<BuddyBuildResult["end"], { readonly event: BuddyEvent; readonly why: string | null } | null>;
@@ -851,9 +872,10 @@ export function createRunBuild(
     const resolved = await loopConnection(ctx, principal, run.signal);
     const { metered } = resolved.provider;
     // The build's sampling intent: the familiar's preset through the one fold a chat turn uses, bound once per build
-    // because the generation capability its gate reads is fixed for the run (4483).
-    const params = presetIntent(await ctx.resolveBuddyPresetParams(principal.userId), generationOf(resolved));
+    // because the generation capability its gate reads is fixed for the run (4483). The session it runs on sizes the
+    // reply cap, so the cap the request sends and the reserve the fit holds back are one number.
     const view = await contextViewOf(ctx.db, owned.owner.agentUserId, resolved);
+    const params = presetIntent(await ctx.resolveBuddyPresetParams(principal.userId), generationOf(resolved), view.size);
     const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
     const asked = (await selectLoopEntries(ctx.buddyDb, scope)).flatMap((entry) => (entry.kind === "tool" ? entry.asked : []));
     const built = { ownerUserId: owned.owner.ownerUserId, workloadId: run.params.resumes ?? run.workloadId };
@@ -918,14 +940,16 @@ export function createRunBuild(
 
 // The kind each end of a build raises (D364). A build that leaves a plugin change to install raises the proposal
 // instead of `landed`; a thrown build is `failed`, and a build the provider failed says its model could not be reached,
-// never that it broke. A build abandoned at its question raised `buddy-needs-input` when the question opened, so its
-// end raises nothing new.
+// never that it broke. A build a cut-off reply stopped says that and nothing more: its model answered, so neither the
+// provider nor the build failed. A build abandoned at its question raised `buddy-needs-input` when the question opened,
+// so its end raises nothing new.
 const END_KIND = {
   replied: "buddy-build-landed",
   capped: "buddy-cap-reached",
   "failed-checks": "buddy-build-failed",
   "step-limit": "buddy-build-failed",
   "provider-failed": "buddy-model-unreachable",
+  truncated: "buddy-build-truncated",
   asked: "buddy-needs-input",
   failed: "buddy-build-failed",
 } as const satisfies Record<BuddyBuildResult["end"] | "failed", NotificationType>;
@@ -985,28 +1009,46 @@ interface BuildStop {
 /** How a step ended the build: a stop, or the buddy's reply. */
 type StepStop = BuildStop | { readonly end: "replied"; readonly limit?: undefined; readonly estimate?: undefined };
 
-// Whether a provider error ends a build as `provider-failed`, read from the error's typed kind and never its message:
-// the provider down, overloaded or stalled, or refusing the connection's credentials, account or model, which the user
-// fixes on the connection. A prompt past the window is also the provider's refusal, but the record can fix it: the step
-// compacts and sends again (`runStep`), and an overflow that reaches this far has nothing left to compact. A request the
-// provider refused as malformed, and a refusal of the content, stay a failed build.
-function providerFailed(kind: ProviderErrorKind): boolean {
+// Whether a thrown turn is the one cut stream a step retakes: the reducer's `truncated` kind, the user did not cancel,
+// and no call of this step ran — a retake then repeats an untouched request rather than replaying a call's side effects.
+// `stepEnd` reads the cancel itself; here a cancelled turn is left to it so the end stays the signal's own.
+function retakeable(err: unknown, ran: readonly ToolEntryWrite[]): boolean {
+  return err instanceof ProviderError && err.kind === "truncated" && ran.length === 0;
+}
+
+// A step the model stopped writing mid-turn is no reply: its cap ran out on the thinking, or on a call whose arguments
+// never completed, and `length` is the one normalized reason that says so (4497). A step that called anything is not
+// this case — it continues — so only a stepless reply turns into the named cut.
+function stoppedForCap(calls: readonly ToolCallInput[], finishReason: ChatResult["finishReason"]): boolean {
+  return calls.length === 0 && finishReason === "length";
+}
+
+// The end a provider error reaches, read from the error's typed kind and never its message. `truncated` is the stream
+// itself ending mid-turn, and `max_output` is the model spending its whole output cap without writing anything: both are
+// a reply that does not exist, so the build ends `truncated`, never claiming one and never blaming the provider.
+// `provider-failed` is the provider down, overloaded or stalled, or refusing the connection's credentials, account or
+// model, which the user fixes on the connection. A prompt past the window is also the provider's refusal, but the record
+// can fix it: the step compacts and sends again (`runStep`), and an overflow that reaches this far has nothing left to
+// compact. A request the provider refused as malformed, and a refusal of the content, stay a failed build, so `null`.
+function providerEnd(kind: ProviderErrorKind): Extract<BuildStop["end"], "provider-failed" | "truncated"> | null {
   switch (kind) {
+    case "truncated":
+    case "max_output":
+      return "truncated";
     case "server":
     case "rate_limit":
     case "auth_failed":
     case "billing":
     case "model_unavailable":
     case "context_overflow":
-      return true;
+      return "provider-failed";
     case "invalid":
     case "moderation":
     case "refused":
     case "forbidden":
-    case "max_output":
     case "aborted":
     case "unknown":
-      return false;
+      return null;
   }
 }
 
@@ -1020,10 +1062,11 @@ async function stepEnd(turn: LoopTurn, owned: OwnedSession, live: LiveRun, tools
     }
     return outcome.continues ? undefined : { end: "replied" };
   } catch (err) {
-    if (!turn.signal.aborted && err instanceof ProviderError && providerFailed(err.kind)) {
-      return { end: "provider-failed" };
+    const end = !turn.signal.aborted && err instanceof ProviderError ? providerEnd(err.kind) : null;
+    if (end === null) {
+      throw err;
     }
-    throw err;
+    return { end };
   }
 }
 

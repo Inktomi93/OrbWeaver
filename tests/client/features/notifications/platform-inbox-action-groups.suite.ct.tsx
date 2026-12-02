@@ -132,6 +132,7 @@ function actionMarker(page: Page, item: InboxView): Locator {
     case "buddy-cap-reached":
     case "buddy-needs-input":
     case "buddy-model-unreachable":
+    case "buddy-build-truncated":
       return page.getByRole("button", { name: OPEN_BUDDY_BUILD_NAME, exact: true });
     case "automation-notice":
     case "deferred-turn-dropped":

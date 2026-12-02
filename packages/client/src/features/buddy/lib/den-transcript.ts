@@ -44,6 +44,7 @@ import {
   DEN_WAITING_ANSWER,
   denCheckFailedLine,
   WORKSHOP_CAPPED_LINE,
+  WORKSHOP_TRUNCATED_LINE,
   WORKSHOP_UNREACHABLE_LINE,
   workshopLimitEstimateLine,
 } from "./buddy-copy.ts";
@@ -289,7 +290,7 @@ function callStatus(entry: ToolEntry): DenCallStatus {
 // folded under the line, one stopped at the workspace limit says the limit stopped it (and on what estimate when it
 // stopped inside a step), one whose model was out of reach says so, and one that broke says so with the reason the
 // server gave under Details in Changes. Every other state closes on its own lines.
-function endingNotes({ state, failedCheck, limitEstimate, error }: DenEnding): readonly DenNoteRow[] {
+function endingNotes({ state, end, failedCheck, limitEstimate, error }: DenEnding): readonly DenNoteRow[] {
   switch (state) {
     case "failed-checks":
       return failedCheck === null
@@ -304,6 +305,9 @@ function endingNotes({ state, failedCheck, limitEstimate, error }: DenEnding): r
           ];
     case "provider-failed":
       return [{ kind: "note", key: "end-provider-failed", text: WORKSHOP_UNREACHABLE_LINE, level: "warn" }];
+    // A cut-off reply is `stopped` (the chip's own word) and closes on the cut, never on an empty line.
+    case "stopped":
+      return end === "truncated" ? [{ kind: "note", key: "end-truncated", text: WORKSHOP_TRUNCATED_LINE, level: "warn" }] : [];
     case "failed":
       return error === null
         ? [{ kind: "note", key: "end-failed", text: DEN_BUILD_FAILED_LINE, level: "error" }]
@@ -317,7 +321,6 @@ function endingNotes({ state, failedCheck, limitEstimate, error }: DenEnding): r
     case "proposal":
     case "finished":
     case "step-limit":
-    case "stopped":
     case "asking":
       return [];
   }

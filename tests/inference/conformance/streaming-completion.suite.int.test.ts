@@ -38,7 +38,8 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
     // resolution — which is the arm that ships a blank message as canon.
     const { error, value } = await settledProviderError(() => driveChat(route, { script: { ...terminatedScript(wire), stop: null } }));
     expect(value, "resolved a truncated stream instead of failing closed").toBeUndefined();
-    expect(error?.kind, "truncated-stream error kind").toBe("server");
+    // The kind names the cut on every wire, so a caller can retake the turn rather than blame the provider (4498).
+    expect(error?.kind, "truncated-stream error kind").toBe("truncated");
     expect(error?.retryable, "truncated-stream retryability").toBe(true);
   });
 
