@@ -14,7 +14,10 @@ export const NOTIFICATION_KIND_COPY: Readonly<Record<NotificationType, { readonl
   "plugins-awaiting-consent": { label: "Plugins waiting for permission", summary: "Installed plugins are waiting for you to allow what they ask for." },
   "buddy-proposal-waiting": { label: "Familiar plugins waiting for approval", summary: "Your familiar built a plugin change that waits for you to review it." },
   "buddy-build-landed": { label: "Familiar builds that finished", summary: "Your familiar finished a build that changed nothing to install." },
-  "buddy-build-failed": { label: "Familiar builds that failed", summary: "A build your familiar ran stopped with an error." },
+  "buddy-build-failed": {
+    label: "Familiar builds that stopped at a limit or a fault",
+    summary: "A build your familiar ran stopped at a limit or a fault. Open the build to see what stopped it.",
+  },
   "buddy-cap-reached": {
     label: "Familiar builds that reached their limit",
     summary: "A build your familiar ran stopped at its workspace limit and waits for you.",

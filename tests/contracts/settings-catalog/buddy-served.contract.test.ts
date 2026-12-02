@@ -8,12 +8,55 @@ import type { CatalogGroup } from "@orb/contracts/settings-catalog";
 import { CONFIG_CATALOG, catalogServedGaps } from "@orb/contracts/settings-catalog";
 import { expect, test } from "@orb/testkit/node";
 
-const SERVED = buddySettingsReference().filter((entry) => entry.proposable);
+const REFERENCE = buddySettingsReference();
+const SERVED = REFERENCE.filter((entry) => entry.proposable);
 const WORLD_INFO = CONFIG_CATALOG["chat-behavior"]["world-info"];
 
 test("each setting the buddy may propose has one catalog leaf, and that leaf teaches", () => {
   expect(SERVED.length).toBeGreaterThan(0);
   expect(catalogServedGaps(CONFIG_CATALOG, SERVED)).toEqual([]);
+});
+
+// The settings the buddy lists today that no catalog leaf teaches. They are recorded, not accepted: each needs either a
+// leaf or removal from the listed reference, and the lane report holds that decision for every line. This exact list is
+// the ratchet: a newly listed setting with no leaf adds a line here and fails until it is served or removed.
+const UNTAUGHT_LISTED = [
+  "seeds.defaultPersonaId",
+  "seeds.currentPersonaId",
+  "seeds.welcomeAssistantCharacterId",
+  "seeds.defaultPresetId",
+  "seeds.summarizePreset",
+  "memory.enabled",
+  "databank.chunk",
+  "databank.retrieval",
+  "databank.slotTokenBudget",
+  "notifications.delivery",
+  "onboarding.defaultCharactersSeeded",
+  "onboarding.defaultPersonaSeeded",
+  "onboarding.defaultBackgroundsSeeded",
+  "onboarding.examplePluginsSeeded",
+  "onboarding.seededPluginVersions",
+  "onboarding.distributedPluginsApplied",
+  "workloads.dupThreshold",
+  "workloads.computeThemesK",
+  "workloads.maxPairs",
+  "workloads.hubFraction",
+  "buddy.hatchPrompt",
+  "profile.hiddenChatPluginIds",
+  "profile.sidecarChatPluginSurfaces",
+  "profile.flankCollapsed",
+  "appearance.backgroundImageKind",
+  "appearance.backgroundAssetId",
+  "appearance.backgroundAssetHash",
+  "appearance.backgroundAssetMime",
+  "appearance.backgroundLibrary",
+] as const;
+
+test("the listed settings no catalog leaf teaches are exactly the recorded list, so a new one fails here", () => {
+  expect(REFERENCE.length).toBeGreaterThan(0);
+  expect(catalogServedGaps(CONFIG_CATALOG, REFERENCE)).toEqual(
+    UNTAUGHT_LISTED.map((name) => `${name} is explained to the buddy and no catalog leaf writes it`),
+  );
 });
 
 test("a served setting no leaf writes is a gap that names it", () => {

@@ -12,6 +12,7 @@ import {
   DEN_STDERR_SOURCE,
   DEN_STDOUT_SOURCE,
   DEN_WAITING_ANSWER,
+  WORKSHOP_STEP_LIMIT_LINE,
   WORKSHOP_TRUNCATED_LINE,
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import type { BuddyTranscriptEntry, DenEnding } from "#client/features/buddy/lib/den-model.ts";
@@ -381,6 +382,19 @@ test("how the build ended closes the transcript after the last run", () => {
   expect(rows.map((row) => row.kind)).toEqual(["activity", "note"]);
   expect(rows[1]).toMatchObject({ kind: "note", level: "error", detail: "src/a.ts:1: bad" });
   expect(activity(rows[0]).items[0]?.kind).toBe("thought");
+});
+
+test("a build stopped at the step ceiling closes the console on the ceiling it reached", () => {
+  const rows = denTranscript([assistant(1, "", "thinking")], {
+    state: "step-limit",
+    end: "step-limit",
+    failedCheck: null,
+    limitEstimate: null,
+    error: null,
+  });
+  expect(rows.map((row) => row.kind)).toEqual(["activity", "note"]);
+  expect(rows[1]).toMatchObject({ kind: "note", level: "warn", text: WORKSHOP_STEP_LIMIT_LINE });
+  expect(WORKSHOP_STEP_LIMIT_LINE).not.toMatch(/\b(error|failed)\b/iu);
 });
 
 test("a cut-off reply closes the console on the cut, and a stop with no cut invents no line", () => {
