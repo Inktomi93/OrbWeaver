@@ -16,6 +16,7 @@ import type { PluginTrialCall, SnippetResult } from "@orb/contracts/plugin";
 import { PLUGIN_CAPABILITY_ERROR_NAME, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, PLUGIN_UI_ENTRY } from "@orb/contracts/plugin";
 import type { BuddyBuildLogId, UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
+import type { CommandOutput } from "@orb/kit/output-compression";
 import { createSeededIds, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { requireShowcaseBundle } from "@orb/testkit/node/composed";
@@ -139,6 +140,47 @@ test("a run says whether its shown copy is the full output: a /work read is verb
   // without reading one, and its copy is the compressed form.
   expect(finished(await run("cat notes.txt"))).toMatchObject({ verbatim: true, shown: { stdout: "seed\n" } });
   expect(finished(await run("echo hello"))).toMatchObject({ verbatim: false, shown: { stdout: "hello\n" } });
+});
+
+// The output log is observability: a fault in it costs the log, never a finished run's work. The caller's closing
+// commit runs on this result, so each port that can throw gets its own case.
+const LOG_FAULT = new Error("the build-log store is unreachable");
+const THROWING_LOG_PORTS = {
+  previous: { ...recordingLog, previous: (): Promise<CommandOutput | undefined> => Promise.reject(LOG_FAULT) },
+  record: { ...recordingLog, record: (): Promise<BuddyBuildLogId> => Promise.reject(LOG_FAULT) },
+} satisfies Record<string, WorkbenchRunInput["output"]>;
+
+test("the positive control: the output log stores a run and answers the id logs reads it by", { tags: ["slow"] }, async () => {
+  const recorded: string[] = [];
+  const output: WorkbenchRunInput["output"] = {
+    ...recordingLog,
+    record: (script) => {
+      recorded.push(script);
+      return Promise.resolve(castId<BuddyBuildLogId>("log"));
+    },
+  };
+  expect(finished(await run("echo stored", { output })).logId).toBe("log");
+  expect(recorded).toStrictEqual(["echo stored"]);
+});
+
+test.for(Object.entries(THROWING_LOG_PORTS))("a %s port that throws keeps the run's changes and reports the fault", { tags: ["slow"] }, async ([, output]) => {
+  const faults: unknown[] = [];
+  const refusals: WorkbenchRefusal[] = [];
+  const result = finished(
+    await run("echo kept > kept.txt", {
+      output,
+      logFault: (error) => {
+        faults.push(error);
+      },
+      onRefusal: (entry) => refusals.push(entry),
+    }),
+  );
+
+  expect(textOf(result.changes.written)).toStrictEqual({ "kept.txt": "kept\n" });
+  expect(result.shown).toStrictEqual({ stdout: "", stderr: "" });
+  expect(result.logId).toBeUndefined();
+  expect(faults).toStrictEqual([LOG_FAULT]);
+  expect(refusals).toStrictEqual([{ command: null, code: "host-fault", detail: "the run's full output was not logged" }]);
 });
 
 // A refused redirection rejects the whole script, so nothing after it runs; every other refusal lets the script go on

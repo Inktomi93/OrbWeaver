@@ -2,11 +2,13 @@
 // and its build output lands under the build directory. The host reads every field here; the child chose all of them.
 //
 // SECURITY: the verdict comes from a child that compiled model-written text, so every output path it names must be a
-// workspace path under the build output directory; any other path refuses the whole compile as malformed.
+// workspace path under the build output directory, and the output's total bytes must fit the /work cap the child itself
+// enforces; any other verdict refuses the whole compile as malformed.
 import type { CheckVerdict } from "./check-protocol.ts";
 import { BUILD_OUTPUT_DIRECTORY } from "./commands.ts";
 import type { WorkspaceFiles } from "./contract/index.ts";
 import type { HostResult } from "./host-result.ts";
+import { WORK_BYTES_MAX } from "./limits.ts";
 import { workspacePath } from "./paths.ts";
 
 const CHECK_FAILED_EXIT = 1;
@@ -42,6 +44,11 @@ export function outcomeOf(verdict: CheckVerdict): CompileOutcome {
   }
   if (![...artifacts.map(({ path }) => path), ...obsolete].every(underOutput)) {
     return stopped("the checker named an output outside the build directory");
+  }
+  // The output lands in /work, whose byte cap the child enforces when it writes it (`bash-child.ts`). Summing here
+  // refuses an over-cap verdict at the host, with the workbench's own reason, before the build's files reach the child.
+  if (artifacts.reduce((sum, { bytes }) => sum + bytes.byteLength, 0) > WORK_BYTES_MAX) {
+    return stopped("the checker named more output than /work holds");
   }
   return {
     kind: "compiled",

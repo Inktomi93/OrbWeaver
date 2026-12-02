@@ -6,6 +6,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { CheckVerdict } from "#workbench/check-protocol.ts";
 import { outcomeOf } from "#workbench/check-verdict.ts";
 import { BUILD_OUTPUT_DIRECTORY } from "#workbench/commands.ts";
+import { WORK_BYTES_MAX } from "#workbench/limits.ts";
 
 const MAIN_OUTPUT = `${BUILD_OUTPUT_DIRECTORY}/main.js`;
 const UI_OUTPUT = `${BUILD_OUTPUT_DIRECTORY}/ui.js`;
@@ -74,4 +75,32 @@ test.for(["main.js", "../main.js", "/dist/main.js", BUILD_OUTPUT_DIRECTORY, `${B
 
 test("an obsolete path outside the build directory refuses the whole compile", () => {
   expect(outcomeOf(verdict({ obsolete: ["stale.js"] }))).toStrictEqual(outsideRefusal);
+});
+
+const OVER_CAP_LINE = "check: the checker named more output than /work holds\n";
+
+test("an artifact set past the /work byte cap refuses the compile as more output than the workspace holds", () => {
+  const onePast = outcomeOf(verdict({ artifacts: [{ runtime: "main", path: MAIN_OUTPUT, bytes: new Uint8Array(WORK_BYTES_MAX + 1) }] }));
+  expect([onePast.kind, onePast.kind === "failed" ? onePast.answer.stderr : undefined]).toStrictEqual(["failed", OVER_CAP_LINE]);
+
+  // The cap is the set's total, as the child's own /work rule counts it: each artifact under the cap, the set over it.
+  const half = new Uint8Array(Math.floor(WORK_BYTES_MAX / 2) + 1);
+  const summed = outcomeOf(
+    verdict({
+      artifacts: [
+        { runtime: "main", path: MAIN_OUTPUT, bytes: half },
+        { runtime: "ui", path: UI_OUTPUT, bytes: half },
+      ],
+    }),
+  );
+  expect([summed.kind, summed.kind === "failed" ? summed.answer.stderr : undefined]).toStrictEqual(["failed", OVER_CAP_LINE]);
+});
+
+test("the positive control: an artifact set exactly at the /work byte cap compiles", () => {
+  const atCap = outcomeOf(verdict({ artifacts: [{ runtime: "main", path: MAIN_OUTPUT, bytes: new Uint8Array(WORK_BYTES_MAX) }] }));
+  expect(atCap.kind).toBe("compiled");
+  expect(atCap.kind === "compiled" ? [[...atCap.outputs.keys()], atCap.outputs.get(MAIN_OUTPUT)?.byteLength] : []).toStrictEqual([
+    [MAIN_OUTPUT],
+    WORK_BYTES_MAX,
+  ]);
 });

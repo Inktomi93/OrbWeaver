@@ -6,6 +6,7 @@
 // script becomes the marker. A run that read a /work file or ran `logs` is shown in full, since the model may edit
 // against it. `logs` reads only the caller's own session, and another session's or user's id reads as absent.
 
+import type { BuddyBuildLogId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { REPEATED_OUTPUT_MARKER } from "@orb/kit/output-compression";
 import { expect, test } from "@orb/testkit/node";
@@ -20,6 +21,15 @@ import { buddyModel } from "../buddy-model.ts";
 
 type Finished = Extract<WorkbenchRunResult, { readonly kind: "finished" }>;
 type RunScript = (script: string) => Promise<Finished>;
+
+// Every case here runs against a healthy store, so each finished run has a log to point `logs` at. The id is optional
+// on the result because a faulting store costs the log (and never the run), so this is where that assumption is checked.
+function loggedId(result: Finished): BuddyBuildLogId {
+  if (result.logId === undefined) {
+    throw new Error("the run's full output was not logged");
+  }
+  return result.logId;
+}
 
 interface Buddy {
   /** A run in the buddy's first session. */
@@ -64,9 +74,9 @@ test("a run's model copy is compressed, and logs returns the full output byte fo
 
   const noisy = await run(NOISY);
   expect(noisy.stdout).toBe(NOISY_STDOUT);
-  expect(noisy.shown).toStrictEqual({ stdout: `same [repeated 5 times]\nred\na\u0000b\n${fullOutputFooter(noisy.logId)}`, stderr: "" });
+  expect(noisy.shown).toStrictEqual({ stdout: `same [repeated 5 times]\nred\na\u0000b\n${fullOutputFooter(loggedId(noisy))}`, stderr: "" });
 
-  const read = await run(`logs ${noisy.logId}`);
+  const read = await run(`logs ${loggedId(noisy)}`);
   expect(read).toMatchObject({ exitCode: 0, stdout: NOISY_STDOUT, stderr: "" });
   // A run that ran `logs` is shown in full: the model reads the log as it was.
   expect(read.shown).toStrictEqual({ stdout: NOISY_STDOUT, stderr: "" });
@@ -82,7 +92,7 @@ test("a repeat of the session's previous run of a script gets the marker, and an
   expect((await run("echo once")).shown).toStrictEqual({ stdout: "once\n", stderr: "" });
   const repeat = await run("echo once");
   expect(repeat.stdout).toBe("once\n");
-  expect(repeat.shown).toStrictEqual({ stdout: `${REPEATED_OUTPUT_MARKER}\n${fullOutputFooter(repeat.logId)}`, stderr: "" });
+  expect(repeat.shown).toStrictEqual({ stdout: `${REPEATED_OUTPUT_MARKER}\n${fullOutputFooter(loggedId(repeat))}`, stderr: "" });
   expect((await other("echo once")).shown).toStrictEqual({ stdout: "once\n", stderr: "" });
   // A different script with the same output is not a repeat.
   expect((await run("echo once # again")).shown).toStrictEqual({ stdout: "once\n", stderr: "" });
@@ -96,7 +106,7 @@ test("a run that reads a /work file is shown in full, never collapsed or marked 
 
   // The control: the same lines from no file read collapse.
   const control = await run(lines);
-  expect(control.shown.stdout).toBe(`same [repeated 5 times]\n${fullOutputFooter(control.logId)}`);
+  expect(control.shown.stdout).toBe(`same [repeated 5 times]\n${fullOutputFooter(loggedId(control))}`);
   for (const script of ["cat src.txt", "cat src.txt"]) {
     const read = await run(script);
     expect(read.shown).toStrictEqual({ stdout: "same\nsame\nsame\nsame\nsame\n", stderr: "" });
@@ -110,7 +120,7 @@ test("logs reads only the caller's own session: another session's, another user'
   await using root = await rootWithBuddies();
   const owner = await buddyOf(root, [HOST_COMMAND_ACTION.logs]);
   const stranger = await buddyOf(root, [HOST_COMMAND_ACTION.logs]);
-  const { logId } = await owner.run("echo private");
+  const logId = loggedId(await owner.run("echo private"));
 
   expect(await owner.run(`logs ${logId}`)).toMatchObject({ exitCode: 0, stdout: "private\n" });
   const absent = (id: string): string => `logs: this session holds no run output ${JSON.stringify(id)}\n`;
@@ -128,7 +138,7 @@ test("logs reads only the caller's own session: another session's, another user'
 test("logs is refused and reads nothing when the buddy lacks its grant", { tags: ["slow"], timeout: 60_000 }, async () => {
   await using root = await rootWithBuddies();
   const { run } = await buddyOf(root, []);
-  const { logId } = await run("echo kept");
+  const logId = loggedId(await run("echo kept"));
 
   expect(await run(`logs ${logId}; echo exit=$?`)).toMatchObject({
     stdout: `exit=${String(HOST_REFUSED_EXIT)}\n`,

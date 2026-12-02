@@ -143,7 +143,7 @@ export async function runSessionScript(
     git: history.git,
     output: sessionOutputLog(ctx, { ownerUserId, agentUserId }, session.id),
     plugin: sessionPlugin(ctx, run.principal, agentUserId),
-    logFault: (error) => getLog(ctx.logger).error({ err: error, sessionId: session.id }, "buddy: a workbench host command failed; the script saw it refused"),
+    logFault: (error) => getLog(ctx.logger).error({ err: error, sessionId: session.id }, "buddy: a workbench host fault was contained; the run kept its work"),
     // Every refusal the host or the plugin guest made lands on the step that asked for the script, under the same ref
     // the step's own record and its wire capture carry; a run no step asked for (the verb below) keeps none.
     ...(step === undefined
@@ -173,9 +173,10 @@ export async function runSessionScript(
     return result;
   }
   // One command per script the model ran: its exit code and the log id `logs <id>` reads its full output by. Written on
-  // both finished arms, so a run whose closing write a cap refused records the refusal exit it actually ended on.
+  // both finished arms, so a run whose closing write a cap refused records the refusal exit it actually ended on. A run
+  // whose output log faulted has no id to read it by, and the port already recorded the fault as the step's refusal.
   const finished = (answer: Extract<WorkbenchRunResult, { readonly kind: "finished" }>): typeof answer => {
-    if (step !== undefined) {
+    if (step !== undefined && answer.logId !== undefined) {
       ctx.recordTrace({ kind: "command", step, exitCode: answer.exitCode, logId: answer.logId });
     }
     return answer;
