@@ -6,7 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: tests
-lane: mutation-followup
+lane: mutation-followup-2
 plan: buddy
 ---
 
