@@ -382,7 +382,9 @@ async function runHostCommand(input: HostCommandInput, request: HostCommandReque
 /**
  * `check`, `build` and `run`: one compile of the /work the child sent, then what the command does with it. `build`
  * answers the build output for the child to lay over `.orb-plugin/build`, and `run` hands the bundle it makes to the
- * plugin host. Every compile counts in the run's `checks`, so a failing one is a failed round.
+ * plugin host. Only `check` and `build` ask the source for its verdict, so only their compile is a check the
+ * failed-rounds stop counts; a `run` compiles as a dev trial's precondition, and a refusal there is what the model
+ * probed for, never the build's red.
  */
 async function runCompileCommand(
   input: HostCommandInput,
@@ -406,7 +408,9 @@ async function runCompileCommand(
   const compiled = await compileWork([...files], input.mounts.sdk, signal);
   const compileAnswer = checkAnswer(compiled);
   const checked = proposals === undefined ? compileAnswer : joinAnswers(compileAnswer, proposals);
-  seen.checks.push({ exitCode: checked.exitCode, output: `${checked.stdout}${checked.stderr}` });
+  if (request.command !== "run") {
+    seen.checks.push({ exitCode: checked.exitCode, output: `${checked.stdout}${checked.stderr}` });
+  }
   if (compiled.kind === "failed" || request.command === "check") {
     return checked;
   }
