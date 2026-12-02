@@ -13,8 +13,8 @@ const EXIT_BOOT_FAILURE = 1;
 // (node-flags.ts says how), so the entry refuses before the lifecycle graph loads, and so before boot starts the plugin
 // broker or any other child. Every launcher passes them; this catches a hand-written start, an operator's own container
 // `command:` and a launcher that drifted. The flags count from either place Node reads them: the command line or the
-// NODE_OPTIONS it started with, which nothing has loaded `.env` over yet.
-const missingFlags = missingServerNodeFlags(process.execArgv, launchNodeOptions());
+// NODE_OPTIONS captured when the launch reader loads, before anything loads `.env` over the variable.
+const missingFlags = missingServerNodeFlags(process.execArgv, launchNodeOptions);
 if (missingFlags.length > 0) {
   process.stderr.write(`${nodeFlagsRefusal(missingFlags)}\n`);
   process.exit(EXIT_BOOT_FAILURE);

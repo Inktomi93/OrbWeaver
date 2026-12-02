@@ -1,7 +1,7 @@
 ---
 kind: law
 status: active
-updated: 2026-11-30
+updated: 2026-12-02
 ---
 
 # Container deployment security: the deployed surface and its review
@@ -40,6 +40,7 @@ Each row names the code that holds the control and the test that pins it.
 | Open-bind refusal | The entrypoint refuses `single-user` with trusted peers on a non-loopback host bind. The app refuses `single-user` on a non-loopback listener unless trusted peers are declared. | `docker/entrypoint.sh`; `packages/server/src/foundation/env/bind.ts` | `tests/tooling/container-security-config.int.test.ts`; [restoration register](../plans/restoration-register/design.md) |
 | Owner fallback | The owner fallback admits a loopback peer or a declared trusted peer, and never a request that carries a forwarding header. | `packages/server/src/infra/auth/dispatch.ts` | [restoration register](../plans/restoration-register/design.md) |
 | Process identity | The entrypoint starts as root only to own the data dir. It then drops to the numeric `PUID`/`PGID` with `setpriv --clear-groups --no-new-privs`, so any non-root numeric `PUID` boots on the read-only rootfs. Before that it refuses to boot, with exit 1, unless `PUID` and `PGID` are both non-zero decimal numbers: a name such as `root` or an id of 0 never reaches the drop. The app, the plugin watchdog and the broker run with no effective capabilities, `no_new_privs` and Docker's default seccomp filter. PID 1 is `tini` as root. | `docker/entrypoint.sh`; `docker-compose.yaml` | `tests/tooling/container-security-config.int.test.ts` |
+| Health probe | The image's `HEALTHCHECK` runs `node --disable-sigusr1 -e` against `/healthz`. The probe is a Node process under the app's user, so it carries the same inspector lock as the app. | `Dockerfile` | `tests/tooling/container-security-config.int.test.ts` |
 | Root filesystem | The root filesystem is read-only. `/tmp` and `/app/.cache` are tmpfs, and `/app/data` is the one volume. | `docker-compose.yaml` | `tests/tooling/container-security-config.int.test.ts` |
 | Data permissions | The entrypoint sets `umask 077`, so every file the app writes is `600` and every directory `700`. On every boot it closes the data root to group and other, which covers older files beneath it. Generated secrets are `600`. | `docker/entrypoint.sh` | `tests/tooling/container-security-config.int.test.ts` |
 | Headers | Every app response carries the app CSP, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy` and `Cross-Origin-Resource-Policy: same-origin`. The card-frame and plugin-frame documents carry their own, tighter policy instead. A plugin-frame asset served to its sandboxed frame gets `Cross-Origin-Resource-Policy: cross-origin`. `Cross-Origin-Opener-Policy` and `Origin-Agent-Cluster` go out on a loopback or HTTPS origin only. The app sends no HSTS; the TLS edge sets it. | `packages/server/src/entry/http/security-headers.ts` | [restoration register](../plans/restoration-register/design.md) |

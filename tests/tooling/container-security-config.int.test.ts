@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import process from "node:process";
+import { SERVER_NODE_FLAGS } from "@orb/server/entry/node-flags";
 import { CLOUDFLARED_PIN } from "@orb/server/infra/relay";
 import { expect, test } from "@orb/testkit/tooling";
 import { parse } from "yaml";
@@ -450,6 +451,17 @@ test("the runtime drops the base image's npm, which neither the entrypoint nor t
   for (const source of [...launch, read(repoRoot, "docker/entrypoint.sh")]) {
     expect(source).not.toMatch(/\b(?:npm|npx|corepack)\b/u);
   }
+});
+
+test("the image's health probe carries the app's Node flags, so the probe cannot open an inspector either", ({ repoRoot }) => {
+  const runtime = read(repoRoot, "Dockerfile").split(/^FROM .* AS runtime$/mu)[1] ?? "";
+  const probe = /^HEALTHCHECK[^\n]*\n\s*CMD (\[.+\])$/mu.exec(runtime)?.[1];
+  if (probe === undefined) {
+    throw new Error("test: the runtime has no exec-form health probe");
+  }
+  const argv = z.array(z.string()).parse(JSON.parse(probe));
+  expect(argv.slice(0, 1 + SERVER_NODE_FLAGS.length)).toStrictEqual(["node", ...SERVER_NODE_FLAGS]);
+  expect(argv).toContain("-e");
 });
 
 test("compose publishes on loopback by default, ships a credentialed login mode, and keeps secrets out of the tracked env file", ({ repoRoot }) => {
