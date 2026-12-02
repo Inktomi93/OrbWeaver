@@ -1,0 +1,32 @@
+---
+kind: bug
+status: open
+updated: 2026-12-02
+priority: P2
+challenge: A
+scores: 2,2,2,2,2
+area: tests
+plan: buddy
+---
+
+# Live lanes share one exclusive model group with no slot, so one lane's warm spoils another's run
+
+## What
+
+llama-swap serves one exclusive group: requesting a model evicts whatever is resident. The live rig, unpinned, resolves the root `/v1/models` list's first id — on this box `qwen3.8-27b` — so a sibling lane that warms the 'first' model silently swaps a running lane out.
+
+Measured twice today: the scorecard's local case 3 ran a 300-second build budget against **no model** (`calls: none`) after a sibling requested 27b (llama-swap log: 27b health check 14:48:31, flash-next reloaded 14:49:58-14:54), and the earlier rerun lost its lane between cases the same way.
+
+Every other shared resource here has a host-wide slot (`host-slots.ts`: CT runners, mutation, browsers); the engine does not.
+
+## Why
+
+A live run that measures nothing looks exactly like a model that failed, which is the one thing the host-fact rule exists to prevent. Two lanes running live is normal, so the spoilage is not an edge case.
+
+## Done when
+
+A live lane takes an engine slot (the existing host-slot mechanism, or a model pin plus a lease) before it may warm or request a model, the rig never resolves a model from the root list when the caller names one, and a case that loses its lane mid-run fails as 'spoiled by a swap' rather than as a model verdict.
+
+## Evidence
+
+Filled at landing: what ran and where its output is.
