@@ -26,4 +26,10 @@ A fire carries the workload and step that triggered it, appears on the build's t
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+REFUTED by the tree, with the sites named. No build step can fire an automation, so there is no fire→step join to make.
+
+The trigger vocabulary is closed: `DOMAIN_TRIGGER_TYPES` is exactly four (`packages/contracts/src/automation/index.ts:74-80` — character.updated, asset.created, persona.updated, world-info.updated) and every chat trigger needs a room and a chatId (`:45-64`). A build has `chatId: null`, and its tools are `["bash", "write", "edit", "ask_user"]` (`packages/contracts/src/buddy/index.ts:507`) confined to the buddy workspace; `run` reaches only a reads-only trial run. So the four domain events are unreachable from a build step, and no chat event exists for it.
+
+The proposed seam was therefore dead surface: a `buddyStep` on the trigger payload that nothing sets, plus a test that emits the event by hand to prove a join no producer reaches. Declined rather than shipped (no phantom edge cases; `pnpm unwired` would flag the member).
+
+Replaced by the capability question minted alongside: what would have to exist is a build action that writes a character/asset/persona/world-info row, or a buddy bus event added to the trigger tuples — and the step ref travels with that capability, not ahead of it.
