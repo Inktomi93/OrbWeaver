@@ -2,7 +2,7 @@
 // about its user and their work, one fact of a closed kind each, ranked by use and dropped once unused.
 //
 // NEVER READS MODEL PROSE. A fact comes only from a structured-output reply that the payload schema admits
-// (`runStructuredTurn`, D79); a reply it refuses writes nothing. The source is what the user asked and what the buddy
+// (`runSideTurn`, D79); a reply it refuses writes nothing. The source is what the user asked and what the buddy
 // answered, never a tool result, so text the buddy only read cannot speak as the user.
 //
 // SECURITY: every fact passes `redactSecretShapes` before it is written, so a key or credential the user pasted into
@@ -12,17 +12,17 @@ import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import { BUDDY_MEMORY_KINDS, BUDDY_MEMORY_TEXT_MAX } from "@orb/contracts/buddy";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import { resolveSideGenSampling, runStructuredTurn } from "@orb/inference";
+import { resolveSideGenSampling } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { redactSecretShapes, SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import { MS_PER_DAY, MS_PER_MINUTE } from "@orb/kit/time";
 import { estimateTokens } from "@orb/kit/tokens";
 import { z } from "zod";
-import { traceStructuredRetry } from "#foundation/observability";
 import type { BuddyLoopEntry, BuddyStepUsage } from "../contract/loop.ts";
 import type { BuddyContext } from "../contract/service.ts";
 import type { BuddyConnection } from "./connection.ts";
-import { addUsage, NO_USAGE, usageOf } from "./connection.ts";
+import { usageOf } from "./connection.ts";
+import { runSideTurn } from "./side-turn.ts";
 
 /** How long a session waits after its last build ends before its facts are drawn: past an ordinary pause between a
  *  reply and the user's next message, so the extraction reads a finished piece of work, not one still going. */
@@ -133,30 +133,22 @@ export async function extractFacts(
   ctx: Pick<BuddyContext, "runChatTurn">,
   input: { readonly resolved: BuddyConnection; readonly source: string; readonly signal: AbortSignal },
 ): Promise<Extraction> {
-  let usage = NO_USAGE;
   let answered = false;
-  try {
-    const payload = await runStructuredTurn({
-      payloadSchema: factsPayloadSchema,
-      onRetry: traceStructuredRetry("buddy-memory"),
-      run: async (correction) => {
-        const result = await ctx.runChatTurn({
-          connection: input.resolved,
-          params: resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_memory),
-          systemPrompt: { static: EXTRACTION_INSTRUCTION, dynamic: "" },
-          signal: input.signal,
-          history: [{ role: "user", content: [{ type: "text", text: correction === undefined ? input.source : `${input.source}\n\n${correction}` }] }],
-          responseFormat: RESPONSE_FORMAT,
-        });
-        answered = true;
-        usage = addUsage(usage, usageOf(result));
-        return result.reply;
-      },
+  const answer = await runSideTurn({ traceName: "buddy-memory", payloadSchema: factsPayloadSchema, prompt: input.source }, async (prompt) => {
+    const result = await ctx.runChatTurn({
+      connection: input.resolved,
+      params: resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_memory),
+      systemPrompt: { static: EXTRACTION_INSTRUCTION, dynamic: "" },
+      signal: input.signal,
+      history: [{ role: "user", content: [{ type: "text", text: prompt }] }],
+      responseFormat: RESPONSE_FORMAT,
     });
-    return { usage, answered, outcome: { facts: payload.facts } };
-  } catch (error) {
-    return { usage, answered, outcome: { error } };
-  }
+    answered = true;
+    return { text: result.reply, usage: usageOf(result) };
+  });
+  return answer.ok
+    ? { usage: answer.usage, answered, outcome: { facts: answer.payload.facts } }
+    : { usage: answer.usage, answered, outcome: { error: answer.error } };
 }
 
 /** The kept facts recall shows, best first, cut to `budgetTokens`. `ranked` arrives in rank order. */

@@ -96,6 +96,8 @@ async function extractSession(ctx: BuddyContext, owner: WorkspaceOwner, sessionI
     return;
   }
   const principal = await ctx.resolvePrincipal(owner.ownerUserId);
+  // The extraction is armed by a build's end and runs detached from any request, so no caller holds a signal to thread:
+  // it owns its own lifetime, and the one attempt it makes ends at the provider's own deadline.
   const signal = new AbortController().signal;
   const resolved = await loopConnection(ctx, principal, signal);
   const { metered } = resolved.provider;

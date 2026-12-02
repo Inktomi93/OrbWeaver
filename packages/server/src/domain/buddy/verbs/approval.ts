@@ -58,6 +58,7 @@ import type {
 } from "../contract/fork.ts";
 import type {
   ApplyBuddyProposalsParams,
+  BuddyReviewSessionParams,
   BuddySessionParams,
   DiscardBuddyProposalsParams,
   InstallBuddySessionParams,
@@ -80,6 +81,7 @@ import {
 } from "../persistence/workspace.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { isBundleEntry, manifestIdentityOf, manifestNameOf, storedBundle, zipBundle } from "../substrate/bundle.ts";
+import { throwIfCancelled } from "../substrate/cancellation.ts";
 import { filesDigest, forkHistory } from "../substrate/fork.ts";
 import { applyItem, approvalRefused, cardBuilders, cardOf, holdsInstallOf, humanReach, requireKindGrants } from "../substrate/proposals.ts";
 import { blobHash, sameFiles } from "../substrate/workspace.ts";
@@ -90,15 +92,21 @@ const notBundle = (detail: string): DomainOperationError => new DomainOperationE
 const stale = (detail: string): DomainOperationError => new DomainOperationError(BUDDY_OP_CODES.approvalStale, detail);
 
 /** The head's bundle entries: its own `main.js` as it stands, or else its build output while that output is current. */
-async function installable(ctx: BuddyContext, head: Files): Promise<Files> {
+async function installable(ctx: BuddyContext, head: Files, signal: AbortSignal): Promise<Files> {
   if (!head.has(PLUGIN_MANIFEST_ENTRY)) {
     throw notBundle(`holds no ${PLUGIN_MANIFEST_ENTRY} to install; build the plugin first`);
   }
   if (head.has(PLUGIN_MAIN_ENTRY)) {
     return new Map([...head].filter(([path]) => isBundleEntry(path)));
   }
-  // The install is the user's request, which nothing cancels; the checker's own deadline bounds the compile.
-  const compiled = await compileWorkspace(head, (await ctx.readMounts()).sdk, new AbortController().signal);
+  // The caller's request owns the compile: the checker's deadline still bounds it, and a caller who left stops it.
+  let compiled: Awaited<ReturnType<typeof compileWorkspace>>;
+  try {
+    compiled = await compileWorkspace(head, (await ctx.readMounts()).sdk, signal);
+  } catch (err) {
+    throwIfCancelled(signal, err);
+    throw err;
+  }
   if (compiled.kind === "failed") {
     throw notBundle(`does not compile, so it has no build to install:\n${compiled.answer.stderr}${compiled.answer.stdout}`);
   }
@@ -222,11 +230,11 @@ function proposalTexts(files: Files): { readonly texts: ReadonlyMap<string, stri
 }
 
 /** The plugin half of a review, or `null` for a head with no manifest. */
-async function pluginApproval(ctx: BuddyContext, params: BuddySessionParams, session: BuddySession, head: Files): Promise<BuddyPluginApproval | null> {
+async function pluginApproval(ctx: BuddyContext, params: BuddyReviewSessionParams, session: BuddySession, head: Files): Promise<BuddyPluginApproval | null> {
   if (!head.has(PLUGIN_MANIFEST_ENTRY)) {
     return null;
   }
-  const entries = await installable(ctx, head);
+  const entries = await installable(ctx, head, params.signal);
   const review: PluginBundleReview = await ctx.reviewPluginBundle(params.principal, zipBundle(entries));
   const row = await installedRow(ctx, params.principal, entries);
   const base = await diffBase(ctx, params, session.headSnapshotId, row);
@@ -250,8 +258,8 @@ async function checkedItems(ctx: BuddyContext, params: DiscardBuddyProposalsPara
       throw stale(`${path} is not on the screen you reviewed; review it again`);
     }
     if (path === BUDDY_PLUGIN_ITEM) {
-      const entries = await installable(ctx, pinned);
-      if (bundleDigest(entries) !== item.digest || bundleDigest(await installable(ctx, head)) !== item.digest) {
+      const entries = await installable(ctx, pinned, params.signal);
+      if (bundleDigest(entries) !== item.digest || bundleDigest(await installable(ctx, head, params.signal)) !== item.digest) {
         throw stale("this session's plugin is not the one you reviewed; review it again");
       }
       await requireInstallAsReviewed(ctx, params.principal, entries, params.pin.installedDigest);
@@ -327,7 +335,7 @@ export function createApprovalVerbs(
   react: RecordHostEvent,
 ): Pick<BuddyService, "reviewSession" | "listProposals" | "installSession" | "applyProposals" | "discardProposals"> {
   return {
-    reviewSession: async (params: BuddySessionParams): Promise<BuddyApproval> => {
+    reviewSession: async (params: BuddyReviewSessionParams): Promise<BuddyApproval> => {
       const session = await callerSession(ctx, params.principal, params.sessionId);
       const head = await selectSnapshotFiles(ctx.buddyDb, params.principal.userId, session.headSnapshotId);
       const { texts, issues: textIssues } = proposalTexts(head);
@@ -371,12 +379,12 @@ export function createApprovalVerbs(
       return sessions.filter((_, index) => flags[index] === true);
     },
 
-    installSession: async ({ principal, sessionId, pin, enable }: InstallBuddySessionParams): Promise<PluginView> => {
+    installSession: async ({ principal, sessionId, pin, enable, signal }: InstallBuddySessionParams): Promise<PluginView> => {
       const session = await callerSession(ctx, principal, sessionId);
       if (session.headSnapshotId !== pin.snapshotId) {
         throw stale("your familiar changed this session after you reviewed it; review it again");
       }
-      const entries = await installable(ctx, await selectSnapshotFiles(ctx.buddyDb, principal.userId, pin.snapshotId));
+      const entries = await installable(ctx, await selectSnapshotFiles(ctx.buddyDb, principal.userId, pin.snapshotId), signal);
       if (bundleDigest(entries) !== pin.digest) {
         throw stale("this session's plugin is not the one you reviewed; review it again");
       }
@@ -422,7 +430,7 @@ export function createApprovalVerbs(
 
       let plugin: PluginView | null = null;
       if (checked.some((item) => item.path === BUDDY_PLUGIN_ITEM)) {
-        plugin = await ctx.installPluginBundle(principal, zipBundle(await installable(ctx, pinned)));
+        plugin = await ctx.installPluginBundle(principal, zipBundle(await installable(ctx, pinned, params.signal)));
         await markInstalled(ctx.buddyDb, ownerUserId, { branchId: session.id, snapshotId: params.pin.snapshotId, at: ctx.now() });
       }
       const applied: string[] = [];

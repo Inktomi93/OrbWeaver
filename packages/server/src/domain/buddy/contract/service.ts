@@ -80,11 +80,13 @@ import type {
   ApplyBuddyDraftsParams,
   ApplyBuddyProposalsParams,
   ApproveBuddyHatchParams,
+  BuddyBudgetParams,
   BuddyChatParams,
   BuddyContextParams,
   BuddyHatchParams,
   BuddyHistoryParams,
   BuddyMemoryParams,
+  BuddyReviewSessionParams,
   BuddySendParams,
   BuddySessionParams,
   BuddySnapshotDiffParams,
@@ -450,7 +452,7 @@ export interface BuddyService {
   /** The approval screen of the session's head: the bundle as the install funnel reads it, the diff from its base and
    *  the buddy's last reply beside them, with the pin an approval names.
    *  @throws a `DomainOperationError` with `BUDDY_OP_CODES.notBundle` as {@link installSession} does. */
-  readonly reviewSession: (params: BuddySessionParams) => Promise<BuddyApproval>;
+  readonly reviewSession: (params: BuddyReviewSessionParams) => Promise<BuddyApproval>;
   /** The caller's sessions whose head holds a plugin change they have not installed. Builds no bundle. */
   readonly listProposals: (params: ListBuddySessionsParams) => Promise<readonly BuddySession[]>;
   /** Install the reviewed head as the caller's plugin through the plugin domain's install and consent verbs. The
@@ -541,7 +543,7 @@ export interface BuddyService {
   /** The house default caps, the buddy role's bound connection with its own pricing, and the named session's latest
    *  build against its caps. Never refuses for want of a model: the connection reads `null` until one is bound.
    *  @throws a `DomainNotFoundError` for a session that is not the caller's. */
-  readonly budget: (params: BuddyContextParams) => Promise<BuddyBudgetView>;
+  readonly budget: (params: BuddyBudgetParams) => Promise<BuddyBudgetView>;
   /** One build's trace: its loop steps, the commands it ran and every refusal it met, joined with the provider request
    *  and reply each step's wire entry carries (4442/4443). A build with the wire capture off answers its own records
    *  with every request arm `not-captured` — an absence, never an empty request. Synchronous by design: it reads the

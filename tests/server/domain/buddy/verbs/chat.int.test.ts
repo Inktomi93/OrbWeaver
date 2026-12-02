@@ -212,6 +212,6 @@ test("a chat turn cancelled mid-round ends on the caller's signal and stores no 
 
   // The turn ends as a cancel, not a provider fault, and the round it was in stores nothing: the record holds the
   // message it was answering and no assistant entry.
-  await expect(turn).rejects.toMatchObject({ code: BUDDY_OP_CODES.turnCancelled });
+  await expect(turn).rejects.toMatchObject({ code: BUDDY_OP_CODES.cancelled });
   expect((await caller.buddy.chatTranscript()).map((entry) => entry.kind)).toStrictEqual(["user"]);
 });

@@ -9,15 +9,15 @@ import type { BuddyStats, BuddyTemperament } from "@orb/contracts/buddy";
 import { BUDDY_NAME_MAX, BUDDY_PERSONALITY_MAX, BUDDY_STATS } from "@orb/contracts/buddy";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import { ProviderError, resolveSideGenSampling, runStructuredTurn, StructuredOutputError } from "@orb/inference";
+import { ProviderError, resolveSideGenSampling, StructuredOutputError } from "@orb/inference";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import { redactSecretShapes } from "@orb/kit/secret-redaction";
 import { z } from "zod";
-import { traceStructuredRetry } from "#foundation/observability";
 import type { BuddyStepUsage } from "../contract/loop.ts";
 import type { BuddyContext } from "../contract/service.ts";
 import type { BuddyConnection } from "./connection.ts";
-import { addUsage, NO_USAGE, usageOf } from "./connection.ts";
+import { usageOf } from "./connection.ts";
+import { runSideTurn } from "./side-turn.ts";
 
 /** A soul as the voice reads it: a name, and one personality line. */
 export interface BuddySoul {
@@ -92,32 +92,24 @@ export async function askSoul(
     readonly signal: AbortSignal;
   },
 ): Promise<SoulAnswer> {
-  const request = soulRequest(input.companion);
-  let usage = NO_USAGE;
-  try {
-    const payload = await runStructuredTurn({
-      payloadSchema: soulSchema,
-      onRetry: traceStructuredRetry("buddy-soul"),
-      run: async (correction) => {
-        const result = await ctx.runChatTurn({
-          connection: input.resolved,
-          params: resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_soul),
-          systemPrompt: { static: SOUL_PROMPT, dynamic: "" },
-          signal: input.signal,
-          history: [{ role: "user", content: [{ type: "text", text: correction === undefined ? request : `${request}\n\n${correction}` }] }],
-          responseFormat: SOUL_FORMAT,
-        });
-        usage = addUsage(usage, usageOf(result));
-        return result.reply;
-      },
+  const answer = await runSideTurn({ traceName: "buddy-soul", payloadSchema: soulSchema, prompt: soulRequest(input.companion) }, async (prompt) => {
+    const result = await ctx.runChatTurn({
+      connection: input.resolved,
+      params: resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_soul),
+      systemPrompt: { static: SOUL_PROMPT, dynamic: "" },
+      signal: input.signal,
+      history: [{ role: "user", content: [{ type: "text", text: prompt }] }],
+      responseFormat: SOUL_FORMAT,
     });
-    const name = soulLine(payload.name, BUDDY_NAME_MAX);
-    const personality = soulLine(payload.personality, BUDDY_PERSONALITY_MAX);
-    return { usage, soul: name === "" || personality === "" ? undefined : { name, personality } };
-  } catch (error) {
-    if (error instanceof StructuredOutputError || error instanceof ProviderError) {
-      return { usage, soul: undefined };
+    return { text: result.reply, usage: usageOf(result) };
+  });
+  if (!answer.ok) {
+    if (answer.error instanceof StructuredOutputError || answer.error instanceof ProviderError) {
+      return { usage: answer.usage, soul: undefined };
     }
-    throw error;
+    throw answer.error;
   }
+  const name = soulLine(answer.payload.name, BUDDY_NAME_MAX);
+  const personality = soulLine(answer.payload.personality, BUDDY_PERSONALITY_MAX);
+  return { usage: answer.usage, soul: name === "" || personality === "" ? undefined : { name, personality } };
 }

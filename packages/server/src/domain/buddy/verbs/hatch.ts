@@ -18,13 +18,15 @@ import { sessionAsks } from "../persistence/loop.ts";
 import { chargeSpend } from "../persistence/spend.ts";
 import { selectSessions } from "../persistence/workspace.ts";
 import { asleepAt, hatchedCompanion } from "../substrate/companion.ts";
+import type { BuddyConnection } from "../substrate/connection.ts";
 import { loopConnection } from "../substrate/connection.ts";
 import { requirePetSheet } from "../substrate/pet-sheet.ts";
+import type { SoulAnswer } from "../substrate/soul.ts";
 import { askSoul } from "../substrate/soul.ts";
 import type { LiveRuns } from "./agent-tools.ts";
 
 export function createHatch(ctx: BuddyContext): BuddyService["hatch"] {
-  return async ({ principal, form }: HatchBuddyParams) => {
+  return async ({ principal, form, signal }: HatchBuddyParams) => {
     if (!ctx.getEffectiveConfig().buddyEnabled) {
       throw new DomainOperationError(BUDDY_OP_CODES.disabled, BUDDY_MESSAGES.instanceOff);
     }
@@ -58,7 +60,7 @@ export function createHatch(ctx: BuddyContext): BuddyService["hatch"] {
     }
     // A soul is the first hatch's alone: a later hatch keeps the companion, its soul included.
     if (form.soul === true && held === null) {
-      await hatchSoul(ctx, principal, agentUserId, companion);
+      await hatchSoul({ ctx, principal, agentUserId, companion, signal });
     }
   };
 }
@@ -95,11 +97,28 @@ export function createHatchModels(ctx: BuddyContext): BuddyService["hatchModels"
 }
 
 // The buddy's model writes its soul over the canned one the hatch stored, on the connection the hatch just bound. What
-// the request spent is charged whether or not a soul came back; no soul leaves the canned one.
-async function hatchSoul(ctx: BuddyContext, principal: Principal, agentUserId: UserId, companion: Pick<CompanionRow, "temperament" | "stats">): Promise<void> {
-  const signal = new AbortController().signal;
-  const resolved = await loopConnection(ctx, principal, signal);
-  const answer = await askSoul(ctx, { resolved, companion, signal });
+// the request spent is charged whether or not a soul came back; no soul leaves the canned one. The caller's cancel ends
+// the generation: the hatch has already written the companion, so an aborted soul is the canned one, never a lost hatch.
+async function hatchSoul(input: {
+  readonly ctx: BuddyContext;
+  readonly principal: Principal;
+  readonly agentUserId: UserId;
+  readonly companion: Pick<CompanionRow, "temperament" | "stats">;
+  readonly signal: AbortSignal;
+}): Promise<void> {
+  const { ctx, principal, agentUserId, companion, signal } = input;
+  let resolved: BuddyConnection;
+  let answer: SoulAnswer;
+  try {
+    resolved = await loopConnection(ctx, principal, signal);
+    answer = await askSoul(ctx, { resolved, companion, signal });
+  } catch (err) {
+    // The caller's cancel ends the soul attempt, not the hatch: the companion is already written with its canned soul.
+    if (signal.aborted) {
+      return;
+    }
+    throw err;
+  }
   await chargeSpend(ctx, principal.userId, answer.usage, resolved.provider.metered);
   if (answer.soul !== undefined) {
     await writeSoul(ctx.db, agentUserId, answer.soul);

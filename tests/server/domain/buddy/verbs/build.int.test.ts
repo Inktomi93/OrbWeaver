@@ -9,7 +9,7 @@
 // builds one at a time; a rerun after a restart continues the build it began; a cancel ends a build's open js guest
 // through the plugin broker; and another user's build is invisible to an admin. The build's own trace (4442/4443) is
 // read here too: its steps, the command each ran, a refusal's code, and — with the wire capture on — the request and
-// reply each step carried, keyed by the one ref both halves share.
+// reply each step carried, keyed by the one ref both halves share, the turn's warnings, and its other runner events.
 
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -862,6 +862,39 @@ test("with capture on, a step's outcome carries the warnings its turn raised ins
   expect(present(onlyStep).outcome?.warnings).toEqual([
     { code: WARNING_CODE.samplingKnobDropped, message: expect.stringContaining("carryReasoning") },
     { code: WARNING_CODE.cacheControlAdjusted, message: expect.any(String) },
+  ]);
+});
+
+test("with capture on, a step's outcome keeps the turn's non-warning events out of its warnings", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("trace-events", [done("Done.")]);
+  const providerFetch = corpus(replies).execute;
+  // Every completion states a rate-limit pair past the canary threshold, so the openai-compat wire reports a
+  // `rate_limit` runner event: not a warning, and the one arm this split exists for.
+  const withCanary: typeof fetch = async (input, init) => {
+    const response = await providerFetch(new Request(input, init));
+    const headers = new Headers(response.headers);
+    headers.set("x-ratelimit-limit-requests", "100");
+    headers.set("x-ratelimit-remaining-requests", "1");
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  };
+  await using build = await buildRoot(withCanary, localModel, {}, { wireCapture: true });
+  const row = await runBuild(build.root, build.member.principal, { sessionId: build.member.sessionId, text: "Say done." });
+  expect(builtResult(row)).toMatchObject({ end: "replied", reply: "Done." });
+
+  const [onlyStep] = (await build.admin.buddy.trace({ workloadId: row.id })).steps;
+  // The canary is not a warning, so the step's warning arm holds the turn's dropped knobs and nothing else.
+  expect(present(onlyStep).outcome?.warnings.map((warning) => warning.code)).toStrictEqual([
+    WARNING_CODE.samplingKnobDropped,
+    WARNING_CODE.cacheControlAdjusted,
+  ]);
+  // The trace joins its outcome arm by this step's ref, and that row carries the canary as an event.
+  const outcomes = build.root.rings.turnOutcomes.recent().filter((outcome) => outcome.buddyStep?.runId === row.id && outcome.buddyStep.step === 1);
+  expect(outcomes).toHaveLength(1);
+  expect(present(outcomes[0]).events).toEqual([
+    expect.objectContaining({ kind: "rate_limit", status: "allowed_warning", rateLimitType: "requests", utilization: expect.closeTo(0.99, 5) }),
   ]);
 });
 

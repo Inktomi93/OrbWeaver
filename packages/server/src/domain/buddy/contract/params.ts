@@ -15,6 +15,8 @@ export interface HatchBuddyParams {
   /** The model the buddy is born with, the actions it may take, and the choices that apply at the first hatch only: a
    *  later hatch replaces the grants and keeps the companion it finds. */
   readonly form: BuddyHatchForm;
+  /** The caller's cancel: the soul generation stops with it and the canned soul the hatch wrote stays. */
+  readonly signal: AbortSignal;
 }
 
 export interface SetBuddyOnParams {
@@ -107,6 +109,11 @@ export interface BuddySessionParams {
   readonly sessionId: BuddyBranchId;
 }
 
+/** The approval screen's read: a head with no `main.js` is compiled, so the caller's signal can stop it. */
+export interface BuddyReviewSessionParams extends BuddySessionParams {
+  readonly signal: AbortSignal;
+}
+
 export interface BuddyHistoryParams extends BuddySessionParams {
   /** The snapshot the page starts at, as the previous page's `next` names it; the session's head when absent. */
   readonly from?: BuddySnapshotId;
@@ -172,6 +179,11 @@ export interface BuddyContextParams {
   readonly sessionId?: BuddyBranchId;
 }
 
+/** The pane's cap readout: resolving the buddy's connection is the caller's request, so its signal can stop it. */
+export interface BuddyBudgetParams extends BuddyContextParams {
+  readonly signal: AbortSignal;
+}
+
 export interface SetBuddyContextSizeParams {
   readonly principal: Principal;
   /** Tokens, or `null` for the assigned model's window. */
@@ -190,6 +202,8 @@ export interface InstallBuddySessionParams extends BuddySessionParams {
   readonly pin: BuddyApprovalPin;
   /** The caller chose Install and enable: the plugin also starts, on the reach the screen showed. */
   readonly enable: boolean;
+  /** The caller's cancel: a head compiled for the install stops with it. */
+  readonly signal: AbortSignal;
 }
 
 export interface DiscardBuddyProposalsParams extends BuddySessionParams {
@@ -197,6 +211,8 @@ export interface DiscardBuddyProposalsParams extends BuddySessionParams {
   readonly pin: BuddyProposalsPin;
   /** The proposal file paths to turn down: one for a card tap. */
   readonly items: readonly string[];
+  /** The caller's cancel: a pinned bundle compiled to check the digest stops with it. */
+  readonly signal: AbortSignal;
 }
 
 export interface ApplyBuddyProposalsParams extends DiscardBuddyProposalsParams {
