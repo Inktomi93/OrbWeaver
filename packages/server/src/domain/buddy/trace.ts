@@ -1,6 +1,6 @@
-// domain/buddy/trace — the build trace (4442): ONE build's loop steps, its workbench commands, and every refusal it met
-// (the host's, the plugin guest sandbox's, and the run's own stop), joined with the provider request each step sent and
-// the reply it got (4443). The ring is process-wide and owner-read.
+// domain/buddy/trace — the build trace (4442): ONE build's loop steps, its workbench commands, every refusal it met (the
+// host's and the closing write's), the plugin guest calls the sandbox refused, and the frame its bash child ended on,
+// joined with the provider request each step sent and the reply it got (4443). The ring is process-wide and owner-read.
 //
 // WHY THE JOIN LIVES HERE: the rings are observability's (foundation), but what a step, a command and a refusal MEAN is
 // the buddy's. This module reads foundation rings downward, which is the tier order; nothing upward moves.
@@ -12,6 +12,8 @@
 
 import type {
   BuddyCommandRecord,
+  BuddyFrameRecord,
+  BuddyGuestRecord,
   BuddyRefusalRecord,
   BuddyStepOutcome,
   BuddyStepRecord,
@@ -34,16 +36,29 @@ export type BuddyTraceRings = Pick<ObservabilityRings, "buddyTrace" | "wireCaptu
 /** Append ONE record, stamped with the caller's clock. Ungated: a build's trace is wanted with the wire capture off,
  *  which is the arm that proves the loop's own records exist with no provider body beside them. */
 export function recordBuddyTrace(ring: BoundedRing<BuddyTraceRecord>, at: number, record: BuddyTraceRecordInput): void {
-  // The spread comes first so a hand-built row can never override the stamp.
-  ring.push(record.kind === "refusal" ? { ...record, at, detail: cappedDetail(record.detail) } : { ...record, at });
+  // The spread comes first so a hand-built row can never override the stamp. A refusal's, a guest refusal's and a
+  // child's ending's detail are the only open-ended strings here; the sink bounds them once rather than trusting
+  // every call site to.
+  switch (record.kind) {
+    case "step":
+    case "command":
+      ring.push({ ...record, at });
+      return;
+    case "refusal":
+    case "guest":
+      ring.push({ ...record, at, detail: cappedDetail(record.detail) });
+      return;
+    case "frame":
+      ring.push({ ...record, at, detail: record.detail === null ? null : cappedDetail(record.detail) });
+  }
 }
 
-/** A ring row is metadata, not a log line: the refusal detail is the only open-ended string the domain writes, so the
- *  sink bounds it once rather than trusting every call site to. */
-const REFUSAL_DETAIL_MAX = 2000;
+/** A ring row is metadata, not a log line: the details are the only open-ended strings the domain writes, so the sink
+ *  bounds them once rather than trusting every call site to. */
+const TRACE_DETAIL_MAX = 2000;
 
 function cappedDetail(detail: string): string {
-  return detail.length > REFUSAL_DETAIL_MAX ? `${detail.slice(0, REFUSAL_DETAIL_MAX)}…` : detail;
+  return detail.length > TRACE_DETAIL_MAX ? `${detail.slice(0, TRACE_DETAIL_MAX)}…` : detail;
 }
 
 /** One build's own rows, newest first, capped at `limit`. */
@@ -81,8 +96,8 @@ interface StepWire {
   readonly outcomes: ReadonlyMap<number, WireOutcome>;
 }
 
-/** One step as the read shows it: its own record, its commands and refusals in the order they happened, and the request
- *  and reply arms keyed by the same ref. */
+/** One step as the read shows it: its own record, its commands, refusals and refused guest calls in the order they
+ *  happened, its child's ending frame, and the request and reply arms keyed by the same ref. */
 function stepTraceOf(records: readonly BuddyTraceRecord[], wire: StepWire, runId: WorkloadId, step: number): BuddyStepTrace {
   // `records` is newest-first, so a filter keeps that order and the first match is the newest record.
   const own = records.filter((record) => record.step.step === step);
@@ -91,9 +106,11 @@ function stepTraceOf(records: readonly BuddyTraceRecord[], wire: StepWire, runId
   return {
     step: { runId, step },
     record: own.find((record): record is BuddyStepRecord => record.kind === "step") ?? null,
-    // Oldest-first, so a step's commands and refusals read in the order they happened. `filter` is already a copy.
+    // Oldest-first, so a step's events read in the order they happened. `filter` is already a copy.
     commands: own.filter((record): record is BuddyCommandRecord => record.kind === "command").reverse(),
     refusals: own.filter((record): record is BuddyRefusalRecord => record.kind === "refusal").reverse(),
+    guests: own.filter((record): record is BuddyGuestRecord => record.kind === "guest").reverse(),
+    frames: own.filter((record): record is BuddyFrameRecord => record.kind === "frame").reverse(),
     request: capture === undefined ? { kind: "not-captured" } : { kind: "captured", capture },
     outcome: outcome === undefined ? null : projectOutcome(outcome),
   };

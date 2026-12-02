@@ -18,6 +18,10 @@
 // `run` reaches the plugin domain's dev run for the buddy's user and `logs plugin` that user's own installed plugin's
 // log; both draw on the agent principal's share of the Workers, and a slug the user holds no plugin under reads as
 // absent like an unknown log id.
+//
+// A run a step asked for records what ONLY the workbench sees, keyed by that step: its host commands' refusals, the
+// plugin guest's refused calls, and the frame its bash child ended on. One fact, one kind, so a read never shows the
+// same event twice.
 
 import type { Principal } from "@orb/contracts/identity";
 import type { BuddyStepRef } from "@orb/contracts/inference";
@@ -30,6 +34,7 @@ import { HOST_REFUSED_EXIT, runWorkbench } from "@orb/workbench";
 import { getLog } from "#foundation/observability";
 import type { RunBuddyWorkbenchParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
+import type { BuddyTraceRecordInput } from "../contract/trace.ts";
 import type { BuddySession } from "../contract/workspace.ts";
 import { insertBuildLog, selectBuildLog, selectLatestBuildLog } from "../persistence/build-logs.ts";
 import { selectAgentGrants } from "../persistence/grants.ts";
@@ -77,7 +82,7 @@ function sessionPlugin(ctx: BuddyContext, principal: Principal, agentUserId: Use
 }
 
 /** How one script runs: the host commands a small-window run loads, the caller giving up, and — inside a build — the
- *  step whose trace the run's command and refusals belong to. */
+ *  step whose trace the run's command, refusals, guest and ending belong to. */
 interface ScriptOptions {
   readonly loaded?: ReadonlySet<HostCommand> | undefined;
   readonly signal: AbortSignal;
@@ -100,6 +105,26 @@ function logStop(ctx: BuddyContext, sessionId: BuddyBranchId, stopped: StoppedRu
   }
 }
 
+/** One refusal the run reported, as the record its own code says it is: a guest sandbox refusal, or a host command's.
+ *  The run's own stop is not here — it is recorded once, from the result it ends in, so a child's ending has one
+ *  home. */
+function traceRecordOf(step: BuddyStepRef, refusal: WorkbenchRefusal): BuddyTraceRecordInput | undefined {
+  if (refusal.code.startsWith("guest:")) {
+    return { kind: "guest", step, call: refusal.command ?? "script", code: refusal.code, detail: refusal.detail };
+  }
+  if (refusal.code.startsWith("stopped:") || refusal.code.startsWith("crashed:")) {
+    return undefined;
+  }
+  return { kind: "refusal", step, code: refusal.code, command: refusal.command, detail: refusal.detail };
+}
+
+/** The frame the bash child ended a run on: its own `finished`, or the limit or protocol break that stopped it. */
+function childEndingOf(result: WorkbenchRunResult): { readonly frame: string; readonly detail: string | null } {
+  return result.kind === "finished"
+    ? { frame: "finished", detail: null }
+    : { frame: result.limit === "crashed" ? result.cause : result.limit, detail: result.detail };
+}
+
 /** One script on a session the caller already owns: the buddy loop's `bash` tool and the verb below both run here. */
 export async function runSessionScript(
   ctx: BuddyContext,
@@ -119,13 +144,16 @@ export async function runSessionScript(
     output: sessionOutputLog(ctx, { ownerUserId, agentUserId }, session.id),
     plugin: sessionPlugin(ctx, run.principal, agentUserId),
     logFault: (error) => getLog(ctx.logger).error({ err: error, sessionId: session.id }, "buddy: a workbench host command failed; the script saw it refused"),
-    // Every refusal the host or the plugin's guest sandbox makes lands on the step that asked for the script, under the
-    // same ref the step's own record and its wire capture carry. A run no step asked for (the verb below) keeps none.
+    // Every refusal the host or the plugin guest made lands on the step that asked for the script, under the same ref
+    // the step's own record and its wire capture carry; a run no step asked for (the verb below) keeps none.
     ...(step === undefined
       ? {}
       : {
           onRefusal: (refusal: WorkbenchRefusal): void => {
-            ctx.recordTrace({ kind: "refusal", step, code: refusal.code, command: refusal.command, detail: refusal.detail });
+            const record = traceRecordOf(step, refusal);
+            if (record !== undefined) {
+              ctx.recordTrace(record);
+            }
           },
         }),
     signal,
@@ -134,6 +162,12 @@ export async function runSessionScript(
     script,
     ...(loaded === undefined ? {} : { loaded }),
   });
+  // One frame per run: the child's own `finished`, or the limit or protocol break that ended it first. The workbench
+  // reports a stop through `onRefusal` too, where the classifier drops it, so a run's ending has exactly one record.
+  if (step !== undefined) {
+    const ending = childEndingOf(result);
+    ctx.recordTrace({ kind: "frame", step, frame: ending.frame, detail: ending.detail });
+  }
   if (result.kind !== "finished") {
     logStop(ctx, session.id, result);
     return result;
