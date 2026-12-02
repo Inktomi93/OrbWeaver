@@ -37,6 +37,7 @@ import type { Evidence, SynthesizedCapability } from "../contract/capability.ts"
 import { assertNever } from "../contract/errors.ts";
 
 import type { ModelFamily } from "../contract/runtime.ts";
+import type { ExplanationTrace } from "./explain.ts";
 import { applyFamilyFloor } from "./sources/family-floor.ts";
 
 type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
@@ -151,14 +152,22 @@ function budgetOverEffortMode(base: GenerationCapability, advertised: Generation
   return { ...advertised, reasoning: rest };
 }
 
-function synthesizeGeneration(family: ModelFamily, evidence: Evidence): SynthesizedCapability {
+function synthesizeGeneration(family: ModelFamily, evidence: Evidence, trace?: ExplanationTrace): SynthesizedCapability {
   let capability = GENERATION_FLOOR;
+  trace?.floor(capability);
   const declared = evidence.declared?.generation;
   const byTier = patchesByTier(evidence, (row) => row.generation, evidence.advertised as GenerationPatch | undefined, declared);
   const patches = inFoldOrder(byTier);
   for (const tier of FOLD_ORDER) {
+    // A tier with no advertised patch is the model list answering NO ROW for this model, which a guessed floor
+    // below it must be able to name.
+    if (tier === "advertised" && byTier.advertised.length === 0) {
+      trace?.catalogMiss();
+    }
     for (const patch of byTier[tier]) {
-      capability = mergeGeneration(capability, tier === "advertised" ? budgetOverEffortMode(capability, patch) : patch);
+      const applied = tier === "advertised" ? budgetOverEffortMode(capability, patch) : patch;
+      capability = mergeGeneration(capability, applied);
+      trace?.patch(tier, capability, applied);
     }
   }
   // The window is ESTIMATED unless the tier whose window won the fold stated it rather than assumed it: a
@@ -179,8 +188,12 @@ function synthesizeGeneration(family: ModelFamily, evidence: Evidence): Synthesi
     capability,
     patches.map((patch) => patch.turns),
   );
+  const floored = applyFamilyFloor(family, capability);
+  trace?.stageGeneration("family-floor", capability, floored);
+  const gated = withDeclaredNoTools(floored, declared);
+  trace?.stageGeneration("declared", floored, gated);
   return {
-    capability: { kind: "generation", generation: withDeclaredNoTools(applyFamilyFloor(family, capability), declared) },
+    capability: { kind: "generation", generation: gated },
     warnings: declaredOverridesMeasured(declared, byTier.measured),
   };
 }
@@ -197,7 +210,6 @@ function withDeclaredLimits(capability: GenerationCapability, declared: Generati
     output: declared?.output?.maxTokens === undefined ? output : { ...output, maxTokensDeclared: true },
   };
 }
-
 /** The `turns` cells still on the floor's guess: a cell is STATED when any tier's patch names it (a patch that
  *  opens `turns` is filled from the floor, so the merged block alone cannot tell). */
 function withTurnsProvenance(capability: GenerationCapability, patches: readonly (GenerationPatch["turns"] | undefined)[]): GenerationCapability {
@@ -258,10 +270,10 @@ function synthesizeRerank(evidence: Evidence): SynthesizedCapability {
   };
 }
 
-export function synthesizeCapability(kind: ModelKind, family: ModelFamily, evidence: Evidence): SynthesizedCapability {
+export function synthesizeCapability(kind: ModelKind, family: ModelFamily, evidence: Evidence, trace?: ExplanationTrace): SynthesizedCapability {
   switch (kind) {
     case "generation":
-      return synthesizeGeneration(family, evidence);
+      return synthesizeGeneration(family, evidence, trace);
     case "embedding":
       return synthesizeEmbedding(evidence);
     case "rerank":

@@ -68,10 +68,10 @@ const GENERATION_LEAVES: readonly FactLeaf[] = [
   // its modalities (D292) clears the mark, so the row reads reported only when something reported it.
   { path: INPUT_PATH, name: "takes", edit: { kind: "list" }, estimatedBy: "generation.modalitiesEstimated" },
   { path: "generation.output.modalities", name: "gives back", edit: { kind: "list" } },
-  { path: "generation.reasoning.enabled", name: "thinking", edit: { kind: "boolean" } },
-  { path: "generation.reasoning.mode", name: "thinking dial", edit: { kind: "enum", options: REASONING_MODES } },
-  { path: "generation.output.structured", name: "structured output", edit: { kind: "boolean" }, unset: NOT_STATED },
-  { path: "generation.tools", name: "tool calls", edit: { kind: "choice", choices: TOOL_CALL_CHOICES }, unset: NOT_STATED },
+  { path: "generation.reasoning.enabled", name: FACT_NAMES.thinking, edit: { kind: "boolean" } },
+  { path: "generation.reasoning.mode", name: FACT_NAMES.thinkingDial, edit: { kind: "enum", options: REASONING_MODES } },
+  { path: "generation.output.structured", name: FACT_NAMES.structuredOutput, edit: { kind: "boolean" }, unset: NOT_STATED },
+  { path: "generation.tools", name: FACT_NAMES.toolCalls, edit: { kind: "choice", choices: TOOL_CALL_CHOICES }, unset: NOT_STATED },
 ];
 
 /** The vector-width fact's path; the editor returns focus to its row after an embedder-change confirm. */

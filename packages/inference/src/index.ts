@@ -5,6 +5,7 @@
 // runtime rows once at boot; every later read is in-memory.
 import type {
   AgentSdkModel,
+  CapabilityExplanation,
   ModelCatalogEntry,
   ModelInfoApi,
   ModelKind,
@@ -48,6 +49,7 @@ import {
   modelInfoApiOf,
   modelTasks,
   resolveTask,
+  resolveTaskExplanation,
   resolveTaskWithBaseline,
 } from "./resolve/resolve-task.ts";
 import { createProviderDiagnostics } from "./roles/diagnostics.ts";
@@ -475,6 +477,10 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
           tasks: await modelTasks(ctx, connection, { cachedFacts: true }),
           ...(detected === provider ? {} : { detectedProviderId: detected.id }),
         };
+      },
+      explain: async ({ connectionId, task, principal, signal }): Promise<CapabilityExplanation> => {
+        await ownedConnection(connectionId, principal.userId);
+        return (await resolveTaskExplanation(ctx, { task, principal, connectionId, signal })).explanation;
       },
     },
     funnel: {

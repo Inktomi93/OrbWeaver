@@ -1,0 +1,221 @@
+// @subject packages/inference/src/capability/explain.ts
+// `resolveExplain` is the resolver's OWN record: each fact carries the sources it tried in application order with
+// the value each left and which one won, and the winner equals what a turn actually sends. A declared window keeps
+// the floor it replaced in the record; a model list with no row for the model is a named miss, not a bare number.
+
+import type { CapabilityExplanation, ExplainedFact } from "@orb/contracts/inference";
+import { expect, test } from "@orb/testkit/node";
+import { seedRecallRoom } from "@orb/testkit/node/composed";
+import type { RecordedRequest } from "@orb/testkit/node/helpers";
+import { recordRequest } from "@orb/testkit/node/helpers";
+import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
+
+const HOSTED_MODEL = "vendor/explain-model";
+const HOSTED_WINDOW = 750_000;
+const FLOOR_WINDOW = 8192;
+const FLOOR_MAX_OUTPUT = 4096;
+const OLLAMA_MODEL = "qwen-explain:latest";
+const DECLARED_WINDOW = 32_768;
+const DECLARED_MAX_OUTPUT = 1234;
+const TEMPERATURE = 0.3;
+const USER_LINE = { role: "user" as const, content: [{ type: "text" as const, text: "Hello." }] };
+
+const HOSTED_ROW = {
+  id: HOSTED_MODEL,
+  name: "Explain witness",
+  ["context_length"]: HOSTED_WINDOW,
+  architecture: { ["input_modalities"]: ["text"], ["output_modalities"]: ["text"] },
+  pricing: { prompt: "0.000001", completion: "0.000002" },
+  ["supported_parameters"]: ["temperature"],
+};
+
+/** The hosted catalog answers `rows` on the chat list and nothing on the modality-scoped side lists. */
+function catalog(rows: readonly Record<string, unknown>[]): typeof fetch {
+  return (input, init) => {
+    const url = new URL(new Request(input, init).url);
+    return Promise.resolve(Response.json({ object: "list", data: url.searchParams.has("output_modalities") ? [] : rows }));
+  };
+}
+
+/** An Ollama server that lists one model and streams one reply; its chat body is kept for the equality assertions. */
+function ollamaWire(recorded: RecordedRequest[]): typeof fetch {
+  return async (input, init) => {
+    const request = new Request(input, init);
+    const path = new URL(request.url).pathname;
+    if (path === "/api/tags") {
+      return Response.json({ models: [{ name: OLLAMA_MODEL, model: OLLAMA_MODEL }] });
+    }
+    if (path === "/v1/models") {
+      return Response.json({ data: [{ id: OLLAMA_MODEL, object: "model" }] });
+    }
+    if (path !== "/api/chat") {
+      return new Response("not found", { status: 404 });
+    }
+    const captured = await recordRequest(request);
+    if (captured.body["_debug_render_only"] === true) {
+      return Response.json({ ["_debug_info"]: { ["rendered_template"]: "a closed prompt" } });
+    }
+    recorded.push(captured);
+    const done = {
+      model: "m",
+      message: { role: "assistant", content: "" },
+      done: true,
+      ["done_reason"]: "stop",
+      ["prompt_eval_count"]: 10,
+      ["eval_count"]: 3,
+    };
+    const lines = [{ model: "m", message: { role: "assistant", content: "ok" }, done: false }, done].map((line) => JSON.stringify(line)).join("\n");
+    return new Response(`${lines}\n`, { headers: { "content-type": "application/x-ndjson" } });
+  };
+}
+
+function factOf<K extends ExplainedFact["fact"]>(explanation: CapabilityExplanation, fact: K): Extract<ExplainedFact, { readonly fact: K }> {
+  const found = explanation.facts.find((candidate): candidate is Extract<ExplainedFact, { readonly fact: K }> => candidate.fact === fact);
+  if (found === undefined) {
+    throw new Error(`the explanation carries no ${fact} fact`);
+  }
+  return found;
+}
+
+/** Exactly one attempt won, and it is the last one that stated a value (a trailing miss never wins). */
+function expectOneWinner(fact: ExplainedFact): void {
+  const winners = fact.attempts.filter((attempt) => attempt.won);
+  expect(winners).toHaveLength(1);
+  expect(winners[0]).toBe(fact.attempts.findLast((attempt) => attempt.outcome === "stated"));
+}
+
+test("a declared window keeps the floor it replaced, and the winning values are the ones a turn sends", async () => {
+  const recorded: RecordedRequest[] = [];
+  await using root = await createRuntimeRoot({ providerFetch: ollamaWire(recorded) });
+  const principal = await root.principalFor(root.ownerId);
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "ollama",
+    model: OLLAMA_MODEL,
+    baseUrl: "http://127.0.0.1:8703/v1",
+    credentialId: null,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      features: { detectServer: false },
+      generation: {
+        reasoning: { mode: "none", enabled: false },
+        context: { window: DECLARED_WINDOW },
+        sampling: { temperature: { min: 0, max: 1 } },
+        output: { maxTokens: { min: 1, max: DECLARED_MAX_OUTPUT } },
+      },
+    },
+  });
+  const explanation = await root.services.connection.explain({
+    principal,
+    connectionId: connection.id,
+    task: "chat",
+    signal: new AbortController().signal,
+  });
+
+  const windowFact = factOf(explanation, "window");
+  expect(windowFact.value).toMatchObject({ window: DECLARED_WINDOW, estimated: false, declared: true, sendsWindow: true });
+  // The built-in floor and the server's own estimated floor both tried first and lost; the declaration is last.
+  expect(windowFact.attempts.map((attempt) => attempt.source)).toEqual(["kind-floor", "advertised", "declared"]);
+  expect(windowFact.attempts[0]).toMatchObject({ source: "kind-floor", value: FLOOR_WINDOW, won: false });
+  expect(windowFact.attempts[1]?.source).toBe("advertised");
+  expect(windowFact.attempts[1]?.won).toBe(false);
+  expect(windowFact.attempts[1]?.value).toBeLessThan(DECLARED_WINDOW);
+  expect(windowFact.attempts.at(-1)).toMatchObject({ source: "declared", value: DECLARED_WINDOW, won: true });
+
+  const outputFact = factOf(explanation, "maxOutput");
+  expect(outputFact.value).toMatchObject({ max: DECLARED_MAX_OUTPUT, estimated: false, declared: true });
+  expect(outputFact.attempts[0]).toMatchObject({ source: "kind-floor", value: FLOOR_MAX_OUTPUT, won: false });
+  expect(outputFact.attempts.at(-1)).toMatchObject({ source: "declared", value: DECLARED_MAX_OUTPUT, won: true });
+  expectOneWinner(outputFact);
+  const samplers = factOf(explanation, "samplers");
+  expect(samplers.value["temperature"]).toEqual({ min: 0, max: 1 });
+  expectOneWinner(samplers);
+  for (const fact of explanation.facts) {
+    expectOneWinner(fact);
+  }
+
+  // What the resolver says is what the turn sends: the same window as `num_ctx`, the declared sampler on the
+  // wire, and a request for more output than the model allows clamped to the resolved cap as `num_predict`.
+  const { resolved } = await root.app.runtime.resolve({
+    signal: new AbortController().signal,
+    principal,
+    task: "chat",
+    connectionId: connection.id,
+    cachedFacts: true,
+  });
+  expect(resolved.capability.kind).toBe("generation");
+  // The ollama row's chat route is the OpenAI-compatible wire, translated to `/api/chat` by the native switch.
+  if (resolved.api !== "chat-completions") {
+    throw new Error(`the ollama row resolved to ${String(resolved.api)}`);
+  }
+  await root.app.runtime.executor.runChatTurn({
+    api: resolved.api,
+    connection: { ...resolved, task: "chat" },
+    signal: new AbortController().signal,
+    chatId: await seedRecallRoom(await root.internalCallerFor(root.ownerId)),
+    params: { temperature: TEMPERATURE, maxOutputTokens: 999_999 },
+    systemPrompt: { static: "You are a fixture.", dynamic: "" },
+    history: [USER_LINE],
+    onDelta: (): void => undefined,
+  });
+  expect(recorded[0]?.body["options"]).toMatchObject({
+    ["num_ctx"]: windowFact.value.window,
+    ["num_predict"]: outputFact.value.max,
+    temperature: TEMPERATURE,
+  });
+});
+
+test("a hosted model list's window is the advertised source, above the floor it replaced", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: catalog([HOSTED_ROW]) });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: RUNTIME_KEY });
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "openrouter",
+    credentialId: credential.id,
+    baseUrl: null,
+    model: HOSTED_MODEL,
+  });
+  const explanation = await root.services.connection.explain({
+    principal,
+    connectionId: connection.id,
+    task: "chat",
+    signal: new AbortController().signal,
+  });
+  const windowFact = factOf(explanation, "window");
+  expect(windowFact.value).toMatchObject({ window: HOSTED_WINDOW, estimated: false });
+  expect(windowFact.attempts.map((attempt) => attempt.source)).toEqual(["kind-floor", "advertised"]);
+  expect(windowFact.attempts[0]).toMatchObject({ value: FLOOR_WINDOW, won: false });
+  expect(windowFact.attempts.at(-1)).toMatchObject({ source: "advertised", value: HOSTED_WINDOW, won: true });
+  expect(explanation.task).toBe("chat");
+  expect(explanation.model).toBe(HOSTED_MODEL);
+  expect(explanation.capability).toMatchObject({ kind: "generation" });
+});
+
+test("a model list with no row for the model names the miss instead of showing a bare floor", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: catalog([{ ...HOSTED_ROW, id: "vendor/other-model" }]) });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: RUNTIME_KEY });
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "openrouter",
+    credentialId: credential.id,
+    baseUrl: null,
+    model: HOSTED_MODEL,
+  });
+  const explanation = await root.services.connection.explain({
+    principal,
+    connectionId: connection.id,
+    task: "chat",
+    signal: new AbortController().signal,
+  });
+  const windowFact = factOf(explanation, "window");
+  expect(windowFact.value).toMatchObject({ window: FLOOR_WINDOW, estimated: true });
+  expect(windowFact.attempts.map((attempt) => ({ source: attempt.source, outcome: attempt.outcome, value: attempt.value }))).toEqual([
+    { source: "kind-floor", outcome: "stated", value: FLOOR_WINDOW },
+    { source: "advertised", outcome: "catalog-miss", value: null },
+  ]);
+  expect(windowFact.attempts[0]?.won).toBe(true);
+  expect(windowFact.attempts[1]?.won).toBe(false);
+});

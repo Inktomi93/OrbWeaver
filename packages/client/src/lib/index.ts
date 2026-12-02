@@ -328,6 +328,7 @@ export {
   PROVIDER_DIALECT_LABELS,
   PROVIDER_TASK_LABELS,
   PROVIDER_WIRE_LABELS,
+  samplerKnobWords,
 } from "./provider-labels.ts";
 export { PRIMARY_NAV_NAME, YOU_TAB_LABEL } from "./rail-names.ts";
 export {

@@ -35,6 +35,7 @@ const READS = [
   "connection.create",
   "connection.update",
   "connection.capabilities",
+  "connection.resolveExplain",
   "connection.get",
   "connection.embedSpaceChangePreview",
   "search.spaceStatus",

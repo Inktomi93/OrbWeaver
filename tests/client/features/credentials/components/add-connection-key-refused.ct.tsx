@@ -36,6 +36,7 @@ const SERVED = [
   "credentials.add",
   "connection.create",
   "connection.capabilities",
+  "connection.resolveExplain",
 ] as const;
 const ADD = { name: ADD_CONNECTION_NAME, exact: true } as const;
 const KEY = "synthetic-refused-key";

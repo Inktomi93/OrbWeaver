@@ -30,6 +30,7 @@ const READS = [
   "connection.catalogModels",
   "connection.get",
   "connection.capabilities",
+  "connection.resolveExplain",
 ] as const;
 const EMBEDDER_LABEL = "Own embedder";
 const VLLM_LABEL = "Own vLLM box";

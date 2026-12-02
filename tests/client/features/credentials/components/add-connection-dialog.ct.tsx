@@ -307,6 +307,7 @@ test("a saved first connection hands focus to the Add connection button that rep
       "credentials.storageStatus",
       "connection.draftCatalogModels",
       "connection.capabilities",
+      "connection.resolveExplain",
     ]),
     "connection.list": (input) => {
       if (!created) {

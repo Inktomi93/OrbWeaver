@@ -28,6 +28,7 @@ const SERVED = [
   "connection.draftCatalogModels",
   "connection.create",
   "connection.capabilities",
+  "connection.resolveExplain",
   "connection.update",
   "connection.setBinding",
   "credentials.list",

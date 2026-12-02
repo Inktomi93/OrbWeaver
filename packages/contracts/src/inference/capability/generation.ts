@@ -204,7 +204,7 @@ export const samplerOrderSchema = z
 //  rejects together (current Claude models refuse `temperature` + `top_p` in one request): the funnel keeps
 //  the first-listed and drops the other with `sampling_knob_conflict`. `samplerOrder` is the stages the server
 //  can order, in the server's own default order.
-const samplingCapabilitySchema = z
+export const samplingCapabilitySchema = z
   .object({
     ...samplingRangeShape,
     seed: z.boolean().optional(),
@@ -239,7 +239,7 @@ function ridesBody(knob: SamplerKnob): knob is Exclude<SamplerKnob, V4SamplerKno
  *  Derived from {@link SAMPLER_KNOBS}, so a new knob rides the body without a second list to keep. */
 export const BODY_SAMPLER_KNOBS: readonly Exclude<SamplerKnob, V4SamplerKnob>[] = SAMPLER_KNOBS.filter(ridesBody);
 
-const reasoningCapabilitySchema = z
+export const reasoningCapabilitySchema = z
   .object({
     mode: reasoningModeSchema,
     /** The on/off axis (NOT `effort:'none'`). */
@@ -332,6 +332,35 @@ export const ESTIMABLE_TURNS = [
 ] as const satisfies readonly (keyof TurnsCapability)[];
 export type EstimableTurn = (typeof ESTIMABLE_TURNS)[number];
 
+/** Present ⇒ offers `tools[]`, subject to the stated turn conditions. `silencesProse` = MEASURED: attaching tools suppresses the assistant's
+ *  prose on this (model × wire) — local vLLM's Qwen3-VL wrote 0 chars on 36/36 tool-attached turns. Absent
+ *  `silencesProse` ⇒ the wire CO-EMITS (the hosted 6/6). Read through `coEmitsProseWithTools`.
+ *
+ *  `requiredChoice: false` / `namedChoice: false` = a forced tool choice of that form (`required`, or a named
+ *  function — Anthropic's `any` / `tool`) does not reach the model as forced: Anthropic answers both with a
+ *  400, llama.cpp runs a named choice as `auto`, Ollama and KoboldCpp take neither. A wire downgrades that
+ *  form to `auto` loudly, and the structured vehicle avoids the named tool. Absent ⇒ ACCEPTED, deliberately not
+ *  fail-closed: `required` is measured and load-bearing on the vLLM and OpenRouter routes. Read through
+ *  `acceptsRequiredToolChoice` / `acceptsNamedToolChoice`.
+ *
+ *  `noneChoice: false` = a `none` choice does not reach the model either (Ollama, and KoboldCpp, whose chat route
+ *  reads it as no constraint), so a turn that asks for none offers no tools there. `parallelControl: false` = a
+ *  request's `parallel_tool_calls: false` reaches no model on this server, so it is dropped by name. Absent ⇒
+ *  honoured, like the forced forms. Read through `acceptsNoneToolChoice` / `honoursParallelControl`. */
+export const toolsCapabilitySchema = z
+  .object({
+    parallel: z.boolean(),
+    silencesProse: z.boolean().optional(),
+    requiredChoice: z.boolean().optional(),
+    namedChoice: z.boolean().optional(),
+    noneChoice: z.boolean().optional(),
+    parallelControl: z.boolean().optional(),
+    /** Tool calls on this route require an explicitly disabled reasoning turn. */
+    requiresReasoningOff: z.boolean().optional(),
+  })
+  .strip();
+export type ToolsCapability = z.infer<typeof toolsCapabilitySchema>;
+
 export const generationCapabilitySchema = z
   .object({
     reasoning: reasoningCapabilitySchema,
@@ -349,34 +378,8 @@ export const generationCapabilitySchema = z
     /** What a chat turn may CARRY. `image` gates the multimodal send, `video` likewise; `audio`/`file`
      *  are captured truth no consumer sends yet. */
     input: z.array(modalitySchema),
-    /** Present ⇒ offers `tools[]`, subject to the stated turn conditions. `silencesProse` = MEASURED: attaching tools suppresses the assistant's
-     *  prose on this (model × wire) — local vLLM's Qwen3-VL wrote 0 chars on 36/36 tool-attached turns. Absent
-     *  `silencesProse` ⇒ the wire CO-EMITS (the hosted 6/6). Read through `coEmitsProseWithTools`.
-     *
-     *  `requiredChoice: false` / `namedChoice: false` = a forced tool choice of that form (`required`, or a named
-     *  function — Anthropic's `any` / `tool`) does not reach the model as forced: Anthropic answers both with a
-     *  400, llama.cpp runs a named choice as `auto`, Ollama and KoboldCpp take neither. A wire downgrades that
-     *  form to `auto` loudly, and the structured vehicle avoids the named tool. Absent ⇒ ACCEPTED, deliberately not
-     *  fail-closed: `required` is measured and load-bearing on the vLLM and OpenRouter routes. Read through
-     *  `acceptsRequiredToolChoice` / `acceptsNamedToolChoice`.
-     *
-     *  `noneChoice: false` = a `none` choice does not reach the model either (Ollama, and KoboldCpp, whose chat route
-     *  reads it as no constraint), so a turn that asks for none offers no tools there. `parallelControl: false` = a
-     *  request's `parallel_tool_calls: false` reaches no model on this server, so it is dropped by name. Absent ⇒
-     *  honoured, like the forced forms. Read through `acceptsNoneToolChoice` / `honoursParallelControl`. */
-    tools: z
-      .object({
-        parallel: z.boolean(),
-        silencesProse: z.boolean().optional(),
-        requiredChoice: z.boolean().optional(),
-        namedChoice: z.boolean().optional(),
-        noneChoice: z.boolean().optional(),
-        parallelControl: z.boolean().optional(),
-        /** Tool calls on this route require an explicitly disabled reasoning turn. */
-        requiresReasoningOff: z.boolean().optional(),
-      })
-      .strip()
-      .optional(),
+    /** Present ⇒ offers `tools[]`, subject to the stated turn conditions (the shape and its docs: {@link toolsCapabilitySchema}). */
+    tools: toolsCapabilitySchema.optional(),
     output: z
       .object({
         maxTokens: rangeSchema,

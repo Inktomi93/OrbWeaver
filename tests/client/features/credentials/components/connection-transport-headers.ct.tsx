@@ -20,6 +20,7 @@ const READS = [
   "connection.catalogModels",
   "connection.get",
   "connection.capabilities",
+  "connection.resolveExplain",
 ] as const;
 const LABEL = "Gateway box";
 const EXTRA_HEADERS_NAME = "Extra headers";

@@ -20,6 +20,7 @@ import {
   createResolve,
   createResolveChatCacheContext,
   createResolveChatCapability,
+  createResolveExplain,
   createTokenizeWords,
 } from "./verbs/resolve.ts";
 
@@ -34,6 +35,7 @@ export function createConnectionService(input: DbAssemblyInput<ConnectionContext
     resolveChatCapability: createResolveChatCapability(ctx),
     resolveChatCacheContext: createResolveChatCacheContext(ctx),
     capabilities: createCapabilities(ctx),
+    explain: createResolveExplain(ctx),
     tokenizeWords: createTokenizeWords(ctx),
     previewEmbedSpaceChange: createPreviewEmbedSpaceChange(ctx),
     ...createConnections(ctx, ownerWrites),

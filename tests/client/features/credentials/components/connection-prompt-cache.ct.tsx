@@ -55,6 +55,7 @@ const CACHE_READS = [
   "connection.catalogModels",
   "connection.get",
   "connection.capabilities",
+  "connection.resolveExplain",
   "connection.update",
   "connection.embedSpaceChangePreview",
 ] as const;

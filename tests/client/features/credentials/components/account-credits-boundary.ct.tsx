@@ -31,6 +31,7 @@ const READS = [
   "connection.catalogModels",
   "connection.get",
   "connection.capabilities",
+  "connection.resolveExplain",
 ] as const;
 
 test.use({ viewport: { width: 1280, height: 900 } });

@@ -1,7 +1,7 @@
 // The words the connection editor, the add dialog and the saved-key rows print and a spec locates them by. A
 // leaf with no runtime import (its one import is a type), so a spec of another feature reads them without the component graph.
 
-import type { ProviderId } from "@orb/contracts/inference";
+import type { FactSource, ProviderId } from "@orb/contracts/inference";
 
 /** The Connections config group's label: its rail entry and its heading. */
 export const CONNECTIONS_GROUP_LABEL = "Connections";
@@ -174,7 +174,15 @@ export function removeKeyTitle(subject: string): string {
 export const ACCOUNT_BALANCE_READ_LABEL = "the balance";
 
 /** The connection facts a test reaches by name; each is the fact row's own name. */
-export const FACT_NAMES = { contextWindow: "context window", maxOutput: "max output" } as const;
+export const FACT_NAMES = {
+  contextWindow: "context window",
+  maxOutput: "max output",
+  samplers: "samplers",
+  toolCalls: "tool calls",
+  structuredOutput: "structured output",
+  thinking: "thinking",
+  thinkingDial: "thinking dial",
+} as const;
 
 /** A count fact's line under its Override field. */
 export const FACT_COUNT_HINT = "A number of tokens, like 128000, 128k or 1m. What you type here is what we believe about this server.";
@@ -185,6 +193,33 @@ export const FACT_COUNT_INVALID = "Type a whole number above zero, like 128000, 
 export const FACT_NUMBER_INVALID = "Type a number, like 8 or 0.5.";
 export const FACT_WHOLE_INVALID = "Type a whole number above zero, like 8.";
 export const FACT_POSITIVE_INVALID = "Type a number above zero, like 0.5.";
+
+/** The read-only block on a connection's page: the resolver's own answer for one task. */
+export const CONNECTION_EXPLAIN_LABEL = "What a turn sends";
+export const CONNECTION_EXPLAIN_GLOSS =
+  "The resolver's own answer for this connection and task: the window and reply cap a turn runs under, and the tool, structured and thinking facts it is built from — each with the source that decided it.";
+/** The task picker's accessible name. */
+export const CONNECTION_EXPLAIN_TASK_NAME = "Task this answer is for";
+/** Where a fact's winning value came from. Keyed by the resolver's own stage names, never re-worded per provider. */
+export const CONNECTION_EXPLAIN_SOURCES: Readonly<Record<FactSource, string>> = {
+  "kind-floor": "the built-in default for every model",
+  curated: "what we ship for this model",
+  advertised: "the model catalog or the server's model list",
+  measured: "what we measured on this model",
+  declared: "you declared it on this connection",
+  "family-floor": "the model family's floor",
+  "endpoint-posture": "the own-server rule",
+  "server-tool-choice": "what the server says it forces",
+  "trained-window": "the model's trained maximum",
+  "served-window": "the window the server runs",
+  route: "the route a turn takes",
+};
+/** A guessed limit names the size it would run at, never just that it is a guess. */
+export function connectionExplainGuess(kind: "window" | "output", reads: string): string {
+  return kind === "window" ? `Guessed, so the history fit runs at ${reads}.` : `Guessed, so we assume a reply cap of ${reads}.`;
+}
+/** The one miss a fact can name in place of a source: the list was read and has no row for this model. */
+export const CONNECTION_EXPLAIN_CATALOG_MISS = "The model catalog lists no row for this model, so this number is a guess.";
 
 /** A fact row's controls, named for the fact: the override door, the typed value, its save and its reset. */
 export function factOverrideName(fact: string): string {

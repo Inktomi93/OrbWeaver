@@ -3,7 +3,7 @@
 // thing decided here is the PROJECTION: `resolveChatCapability` hands back the credential-free
 // `ResolvedConnectionView`, never the `Resolved` a backend consumes.
 
-import type { CapabilityTarget, ResolveChatCapabilityParams, ResolvedConnectionView, TokenizeResult } from "@orb/contracts/inference";
+import type { CapabilityExplanation, CapabilityTarget, ResolveChatCapabilityParams, ResolvedConnectionView, TokenizeResult } from "@orb/contracts/inference";
 import type { ResolveOutcome } from "@orb/inference";
 import { cachePolicyContextOf, NoConnectionError, resolveCachePolicy, responseReplaySupportedFor } from "@orb/inference";
 import { ConnectionNotFoundError, RoleModelUnsetError } from "../contract/errors.ts";
@@ -100,5 +100,22 @@ export function createCapabilities(ctx: ConnectionContext): ConnectionService["c
       tasks: read.tasks,
       ...(read.detectedProviderId === undefined ? {} : { detectedProviderId: read.detectedProviderId }),
     };
+  };
+}
+
+/** The resolver's own per-fact record for one task. The OWNER BELT runs here, before the runtime read, on the
+ *  same rule `createCapabilities` follows: the runtime's own belt throws a `ProviderError` that is not this
+ *  domain's curated 404, and `ConnectionNotFoundError` is what a client keys on. */
+export function createResolveExplain(ctx: ConnectionContext): ConnectionService["explain"] {
+  return async (params): Promise<CapabilityExplanation> => {
+    if ((await fetchOwnedConnection(ctx.db, params.principal.userId, params.connectionId)) === null) {
+      throw new ConnectionNotFoundError(params.connectionId);
+    }
+    return ctx.runtime.capabilities.explain({
+      connectionId: params.connectionId,
+      task: params.task,
+      principal: params.principal,
+      signal: params.signal,
+    });
   };
 }

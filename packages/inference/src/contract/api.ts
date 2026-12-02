@@ -2,6 +2,7 @@ import type { Principal } from "@orb/contracts/identity";
 import type {
   CachePolicyContext,
   Capability,
+  CapabilityExplanation,
   EmbeddingCapability,
   ModelCatalogEntry,
   ModelKind,
@@ -70,6 +71,15 @@ export interface InferenceRuntime {
       readonly signal: AbortSignal;
       readonly listFacts?: boolean | undefined;
     }) => Promise<CapabilityRead>;
+    /** The resolver's own record for one task: the final capability plus, per fact, every source it tried in
+     *  order with the value that source left and which one won. The SAME resolve a turn takes, not a second
+     *  derivation — the fold and its post-synthesis floors feed the record as they run. */
+    readonly explain: (args: {
+      readonly connectionId: UserConnection["id"];
+      readonly task: Task;
+      readonly principal: Principal;
+      readonly signal: AbortSignal;
+    }) => Promise<CapabilityExplanation>;
   };
   readonly funnel: {
     readonly embed: (opts: EmbedOptions, capability: EmbeddingCapability) => ResolvedEmbedKnobs;

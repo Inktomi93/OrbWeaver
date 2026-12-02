@@ -17,7 +17,9 @@
 import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type {
   Capability,
+  CapabilityExplanation,
   EndpointFeatures,
+  FactSource,
   ModelInfoApi,
   ModelKind,
   ProviderDef,
@@ -31,6 +33,7 @@ import type { ModelId } from "@orb/kit/ids";
 import { googleModelId } from "../backends/google/model.ts";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "../backends/http/abort-wait.ts";
 import { resolveEmbedDtype } from "../backends/local-light/model-cache.ts";
+import { ExplanationTrace } from "../capability/explain.ts";
 import { detectModelFamily } from "../capability/families.ts";
 import type { RouteFacts } from "../capability/floor.ts";
 import {
@@ -447,6 +450,7 @@ function connectionCapability(
     readonly kind: ModelKind;
     readonly baselineKind?: ModelKind | undefined;
   },
+  explanation?: ExplanationTrace,
 ): Pick<Resolved, "api" | "model" | "factsModel" | "features" | "capability"> & {
   readonly baseline: Capability | undefined;
   readonly warnings: readonly ResolvedWarning[];
@@ -473,7 +477,7 @@ function connectionCapability(
     advertised: advertisedFor(ctx, { provider: behaved, registered: provider, connection, model, kind }),
     curated: curatedRows(rowQuery),
   };
-  const synthesized = synthesizeCapability(kind, family, evidence);
+  const synthesized = synthesizeCapability(kind, family, evidence, explanation);
   // The trained maximum rides the server's catalog entry. With no entry (a cold mirror the warm could not
   // fill, a model the list does not carry, a native read that failed) it is unknown, so the window stays as
   // declared or folded: there is no number to clamp to.
@@ -497,25 +501,29 @@ function connectionCapability(
     prefill: features.prefill,
     antislop: features.antislop === true,
   };
-  const postured = (synthesizedCapability: Capability, inputStated: boolean, windowDeclared: boolean): Capability =>
-    markRouteFacts(
-      markSettableWindow(
-        clampToServedWindow(
-          clampToTrainedWindow(
-            applyServerToolChoice(applyEndpointPosture(behaved, synthesizedCapability, inputStated, rowsStateInput), entry?.toolChoice),
-            entry?.contextTrained,
-          ),
-          servedWindowOf(features, entry, windowDeclared),
-        ),
-        features.nativeChat === "ollama",
-        entry?.contextTrained,
-      ),
-      route,
+  const postured = (synthesizedCapability: Capability, inputStated: boolean, windowDeclared: boolean, trace?: ExplanationTrace): Capability => {
+    const step = (source: FactSource, before: Capability, after: Capability): Capability => {
+      trace?.stage(source, before, after);
+      return after;
+    };
+    const posturedCapability = step(
+      "endpoint-posture",
+      synthesizedCapability,
+      applyEndpointPosture(behaved, synthesizedCapability, inputStated, rowsStateInput),
     );
+    const toolChoices = step("server-tool-choice", posturedCapability, applyServerToolChoice(posturedCapability, entry?.toolChoice));
+    const trained = step("trained-window", toolChoices, clampToTrainedWindow(toolChoices, entry?.contextTrained));
+    const served = step("served-window", trained, clampToServedWindow(trained, servedWindowOf(features, entry, windowDeclared)));
+    // `markSettableWindow` states what a PRESET may set (`settable`) rather than deciding the window itself, so it
+    // appends nothing: the fact's final marks carry it, and the number's source stays the stage that set it.
+    const settable = markSettableWindow(served, features.nativeChat === "ollama", entry?.contextTrained);
+    return step("route", settable, markRouteFacts(settable, route));
+  };
   const capability = postured(
     synthesized.capability,
     declared?.generation?.input !== undefined || advertisedInput,
     declared?.generation?.context?.window !== undefined,
+    explanation,
   );
   const baseline =
     baselineKind === undefined
@@ -572,9 +580,19 @@ interface CapabilityResolveOutcome extends ResolveOutcome {
   readonly baseline: Capability;
 }
 
-async function resolveTaskFold(ctx: ResolverContext, args: ResolveArgs, includeBaseline: false): Promise<ResolveOutcome>;
-async function resolveTaskFold(ctx: ResolverContext, args: ResolveArgs, includeBaseline: true): Promise<CapabilityResolveOutcome>;
-async function resolveTaskFold(ctx: ResolverContext, args: ResolveArgs, includeBaseline: boolean): Promise<ResolveOutcome | CapabilityResolveOutcome> {
+async function resolveTaskFold(ctx: ResolverContext, args: ResolveArgs, includeBaseline: false, explanation?: ExplanationTrace): Promise<ResolveOutcome>;
+async function resolveTaskFold(
+  ctx: ResolverContext,
+  args: ResolveArgs,
+  includeBaseline: true,
+  explanation?: ExplanationTrace,
+): Promise<CapabilityResolveOutcome>;
+async function resolveTaskFold(
+  ctx: ResolverContext,
+  args: ResolveArgs,
+  includeBaseline: boolean,
+  explanation?: ExplanationTrace,
+): Promise<ResolveOutcome | CapabilityResolveOutcome> {
   const connection = await connectionFor(ctx, args);
   // Read as the connection's owner, so a row saved on a plugin provider stops resolving once none of that
   // owner's enabled installs contributes it (D147) — the same answer as an unregistered id.
@@ -605,7 +623,7 @@ async function resolveTaskFold(ctx: ResolverContext, args: ResolveArgs, includeB
     capability: foldedCapability,
     baseline: foldedBaseline,
     warnings: synthesisWarnings,
-  } = connectionCapability(ctx, { provider, behaved, connection, kind, baselineKind });
+  } = connectionCapability(ctx, { provider, behaved, connection, kind, baselineKind }, explanation);
   const capability = withLocalLightEmbedDtype(foldedCapability, provider, connection.declared?.embedding?.dtype, ctx.deps.localLight?.embedDtype);
   const baseline = foldedBaseline === undefined ? undefined : withLocalLightEmbedDtype(foldedBaseline, provider, undefined, ctx.deps.localLight?.embedDtype);
   const requirement = withWireRequirement(requirementMet(capability, taskDef(args.task).requires), args.task, provider, features);
@@ -657,6 +675,28 @@ export async function resolveTask(ctx: ResolverContext, args: ResolveArgs): Prom
 export async function resolveTaskWithBaseline(ctx: ResolverContext, args: ResolveArgs): Promise<CapabilityResolveOutcome> {
   requireActiveSignal(args.signal);
   return await abortableWait(resolveTaskFold(ctx, args, true), args.signal, RESOLUTION_ABORTED_MESSAGE);
+}
+
+/** The SAME resolve, carrying the resolver's own per-fact record: the fold and every post-synthesis floor feed one
+ *  trace as they run, so the explanation cannot drift from the capability it explains. */
+export interface ExplanationResolveOutcome extends ResolveOutcome {
+  readonly explanation: CapabilityExplanation;
+}
+
+export async function resolveTaskExplanation(ctx: ResolverContext, args: ResolveArgs): Promise<ExplanationResolveOutcome> {
+  requireActiveSignal(args.signal);
+  const trace = new ExplanationTrace();
+  const outcome = await abortableWait(resolveTaskFold(ctx, args, false, trace), args.signal, RESOLUTION_ABORTED_MESSAGE);
+  return {
+    ...outcome,
+    explanation: {
+      task: outcome.resolved.task,
+      model: outcome.resolved.model,
+      api: outcome.resolved.api,
+      capability: outcome.resolved.capability,
+      facts: trace.finish(outcome.resolved.capability),
+    },
+  };
 }
 
 export type { ResolverContext } from "../contract/task-resolution.ts";

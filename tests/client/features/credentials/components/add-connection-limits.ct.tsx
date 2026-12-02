@@ -146,7 +146,7 @@ async function mountList(
   const { capabilities, update } = holds;
   const calls = await routeTrpc(page, {
     ...serveCorpusProcedures(caller, [...SECTION_PROCEDURES, ...READS]),
-    ...serveCorpusProcedures(caller, ["connection.capabilities"], capabilities === undefined ? undefined : () => capabilities),
+    ...serveCorpusProcedures(caller, ["connection.capabilities", "connection.resolveExplain"], capabilities === undefined ? undefined : () => capabilities),
     ...serveCorpusProcedures(caller, ["connection.update"], update === undefined ? undefined : () => update),
   });
   await mount<typeof ConnectionLimitsStory>(STORY, props);

@@ -25,6 +25,7 @@ const SERVED = [
   "connection.catalogModels",
   "connection.get",
   "connection.capabilities",
+  "connection.resolveExplain",
   "connection.embedSpaceChangePreview",
   // The editor records its own model check once the catalog answers.
   "connection.update",
