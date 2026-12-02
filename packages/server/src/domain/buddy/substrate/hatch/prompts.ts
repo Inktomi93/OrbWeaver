@@ -164,12 +164,65 @@ const HATCH_ROW_TEXT = {
     ],
     expression: "One eye narrowed more than the other, pupils looking down; mouth a short level line.",
   },
+  sleeping: {
+    action: "A sleep loop lying down: the familiar settles on the ground, closes its eyes and breathes slowly, and never stands.",
+    beats: [
+      "lying on the ground with the limbs tucked close, eyes open and half lowered",
+      "eyes fully closed, the body settled a little lower",
+      "breathing in: the body rises very slightly",
+      "breathing out: the body settles back",
+      "the same settled sleep, one ear, tuft or tail relaxing",
+      "almost the same as frame 1",
+    ],
+    requirements: [
+      "The familiar is lying on the ground in every frame: no standing pose and no lifted head toward the viewer.",
+      "The eyes are closed from frame 2 on; only the breathing, the tail and an ear or tuft move.",
+      "The body is exactly as large as in Image 1: lying down changes its shape, not its scale.",
+    ],
+    expression: "Eyes closed into calm downward curves; mouth a small relaxed line.",
+  },
+  eating: {
+    action: "A short meal: the familiar lowers its head to the ground, chews, swallows and lifts its head again, with no bowl or plate.",
+    beats: [
+      "head lowered to the ground, mouth closed, front limbs planted",
+      "mouth open against the ground, a small bite taken",
+      "head still low, cheeks full, one chew",
+      "another chew, the head rising a little",
+      "head up, eyes closed, swallowing",
+      "almost the same lowered pose as frame 1",
+    ],
+    requirements: [
+      "No food, bowl, plate, crumbs or floor is drawn: the meal is shown by the head and mouth only.",
+      "The feet or base stay planted; only the head, the mouth and a small body dip change.",
+      "The familiar is exactly as large as in Image 1.",
+    ],
+    expression: "Eyes half closed and content with the pupils lowered; mouth open in a small chew.",
+  },
+  sitting: {
+    action: "Sitting back on its haunches: the front limbs leave the ground, the body rests on the hindquarters, and it looks around calmly.",
+    beats: [
+      "the hindquarters lower to the ground and the front limbs lift, chest up",
+      "settled on the haunches, front limbs hanging, eyes open",
+      "the head tilts a little to one side, one front limb shifted",
+      "back to the settled sit of frame 1",
+    ],
+    requirements: [
+      "The hindquarters stay on the ground in every frame, and the front limbs are off the ground.",
+      "The familiar is exactly as large as in Image 1: sitting changes the pose, not the scale.",
+      "No chair, cushion, floor line or shadow is drawn.",
+    ],
+    expression: "Eyes open and calm, pupils centred; mouth a small closed line.",
+  },
 } as const satisfies Readonly<Record<BuddyOwnSheetRow, RowText>>;
 
 const PET_NAME = "the familiar";
 const HEX = 16;
 const HEX_DIGITS = 2;
 const EXCLUSIONS = "No floor, platform, horizon, text, numbers, labels, borders, boxes, shadows, glows, motion lines, dust or loose effects.";
+
+// The bundled pets' look, in their own words, so a hatched familiar stands beside them rather than in a second style.
+const COZY_LOOK =
+  "Cozy Pixel Animals pixel art: chunky whole-square pixels, a small shared palette, flat colour fills, one clean dark outline and simple two-tone shading. No anti-aliasing, gradients or soft shadows.";
 
 // The chroma sentence carries the two things a keyed sheet needed repaired afterwards: key-coloured pockets between
 // limbs painted another shade, and key-coloured light on the character.
@@ -187,6 +240,7 @@ export function canonicalPrompt(lock: BuddyHatchLock, key: HatchKey): string {
     `Character: ${lock.identity}`,
     `Face: ${lock.expression}`,
     `Style: ${lock.style}`,
+    `Look: ${COZY_LOOK}`,
     `Framing: ${lock.view}. The whole body is visible with clear empty space on every side. A compact silhouette that stays readable when shrunk to ${String(width)} by ${String(height)} pixels.`,
     backgroundClause(key),
     "No scenery, text, borders, shadows, glows, loose effects or extra objects.",
@@ -228,6 +282,7 @@ export function rowPrompt(lock: BuddyHatchLock, row: BuddyOwnSheetRow, layout: S
     `Every pose shows the same ${PET_NAME} as Image 1: ${lock.identity}`,
     `Face in this animation: ${text.expression ?? lock.expression}`,
     `Style: ${lock.style}`,
+    `Look: ${COZY_LOOK}`,
     "Keep the body proportions, markings, colours, outline and drawing style identical to Image 1 in every pose.",
     "",
     SCALE_CLAUSE[BUDDY_OWN_SHEET_STATES[row].anchor],

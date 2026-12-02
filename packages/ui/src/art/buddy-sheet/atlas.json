@@ -5,9 +5,9 @@
     "height": 208
   },
   "columns": 8,
-  "rows": 9,
+  "rows": 12,
   "width": 1536,
-  "height": 1872,
+  "height": 2496,
   "states": [
     {
       "name": "idle",
@@ -78,6 +78,30 @@
       "row": 8,
       "frames": 6,
       "durations_ms": [160, 160, 160, 160, 160, 280],
+      "kind": "standard",
+      "vertical_anchor": "baseline"
+    },
+    {
+      "name": "sleeping",
+      "row": 9,
+      "frames": 6,
+      "durations_ms": [260, 260, 260, 260, 260, 260],
+      "kind": "standard",
+      "vertical_anchor": "baseline"
+    },
+    {
+      "name": "eating",
+      "row": 10,
+      "frames": 6,
+      "durations_ms": [130, 130, 130, 130, 130, 130],
+      "kind": "standard",
+      "vertical_anchor": "baseline"
+    },
+    {
+      "name": "sitting",
+      "row": 11,
+      "frames": 4,
+      "durations_ms": [200, 200, 200, 200],
       "kind": "standard",
       "vertical_anchor": "baseline"
     }

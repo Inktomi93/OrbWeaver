@@ -1,5 +1,7 @@
 // A drawn pet sheet of the pose grid's size plays every pose: the grid a sheet is checked against is the placeholder atlas's
 // own, row for row, so each pose's row lies inside a sheet of that size and plays no more frames than it has columns.
+// The grid derives its row count and height from BUDDY_OWN_SHEET_ROWS, so a row added there without the atlas growing to
+// hold it fails here rather than at a drawing's expense.
 // @subject packages/ui/src/art/buddy-sheet/index.ts
 
 import { BUDDY_OWN_SHEET_GRID, BUDDY_OWN_SHEET_POSES, BUDDY_OWN_SHEET_ROWS, BUDDY_POSES } from "@orb/contracts/buddy";

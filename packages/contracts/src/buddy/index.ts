@@ -780,7 +780,20 @@ export const BUDDY_MOOD_DEFS = {
 } as const satisfies Record<BuddyMood, { readonly priority: number; readonly pose: BuddyPose }>;
 
 /** A made-your-own sheet follows the `codex-pet-v1` atlas contract: one row per state, in this order. */
-export const BUDDY_OWN_SHEET_ROWS = ["idle", "running-right", "running-left", "waving", "jumping", "failed", "waiting", "running", "review"] as const;
+export const BUDDY_OWN_SHEET_ROWS = [
+  "idle",
+  "running-right",
+  "running-left",
+  "waving",
+  "jumping",
+  "failed",
+  "waiting",
+  "running",
+  "review",
+  "sleeping",
+  "eating",
+  "sitting",
+] as const;
 export type BuddyOwnSheetRow = (typeof BUDDY_OWN_SHEET_ROWS)[number];
 
 /** The `codex-pet-v1` grid a made-your-own sheet is drawn to. */
@@ -812,8 +825,7 @@ export const BUDDY_OWN_SHEET_ATLAS = parseSpriteAtlas({
   })),
 });
 
-/** Each pose's row on a made-your-own sheet. The `codex-pet-v1` grid has no sleeping or eating row, so those poses hold
- *  `idle`. */
+/** Each pose's row on a made-your-own sheet. The sheet has one front-facing sitting row, so both sitting poses play it. */
 export const BUDDY_OWN_SHEET_POSES = {
   idle: "idle",
   working: "running",
@@ -822,15 +834,15 @@ export const BUDDY_OWN_SHEET_POSES = {
   proud: "waving",
   hurt: "failed",
   sulking: "review",
-  sleeping: "idle",
-  eating: "idle",
+  sleeping: "sleeping",
+  eating: "eating",
   running: "running",
   "walking-left": "running-left",
   "walking-right": "running-right",
   "running-left": "running-left",
   "running-right": "running-right",
-  "sitting-left": "waiting",
-  "sitting-right": "waiting",
+  "sitting-left": "sitting",
+  "sitting-right": "sitting",
 } as const satisfies Record<BuddyPose, BuddyOwnSheetRow>;
 
 /** Reaction lines a pet pack adds to the host pools for the events it names, said in its creatures' manner. */
