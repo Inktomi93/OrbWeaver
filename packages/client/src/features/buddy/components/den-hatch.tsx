@@ -23,15 +23,18 @@ import { DenHatchPopup } from "./den-hatch-popup.tsx";
 const PACK = BUDDY_PET_PACKS[BUDDY_PET_DEFAULT.pack];
 
 /** `connectionId` is the model the buddy is born with; the popup's Hatch waits, and says why, until there is one. `model`
- *  is the step that picks it, drawn first in the popup, and `modelDoor` is the way to it from the notice beside Hatch. */
+ *  is the step that picks it, drawn first in the popup, `modelDoor` is the way to it from the notice beside Hatch, and
+ *  `pickedModel` names the pick a refusal is about, because the popup is gone when the line prints. */
 export function DenHatch({
   connectionId,
   model,
   modelDoor,
+  pickedModel,
 }: {
   readonly connectionId: UserConnectionId | null;
   readonly model: ReactNode;
   readonly modelDoor: HatchModelDoor;
+  readonly pickedModel?: string | undefined;
 }): ReactElement {
   const trpc = useTRPC();
   const hatch = useHatchBuddy({ trpc, invalidation: useInvalidation() });
@@ -42,8 +45,9 @@ export function DenHatch({
   // a popup on its way out. A close that asked for no hatch leaves this null.
   const pending = useRef<UserConnectionId | null>(null);
   const picked = form.creature === null ? undefined : PACK.creatures[form.creature];
-  // A refused pick (the connection is gone, cannot make tool calls, or refuses background work) is said beside Hatch.
-  const refusal = hatch.error === null ? null : connectionBindingRefusalOf(hatch.error, HATCH_MODEL_SUBJECT);
+  // A refused pick (the connection is gone, cannot make tool calls, refuses background work, or states no window) is said
+  // beside Hatch.
+  const refusal = hatch.error === null ? null : connectionBindingRefusalOf(hatch.error, HATCH_MODEL_SUBJECT, pickedModel);
   const request = (connection: UserConnectionId): void => {
     pending.current = connection;
     setOpen(false);

@@ -140,10 +140,15 @@ test("a connection with no stated context window cannot take the buddy role, at 
     declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false } } },
   });
 
+  // The hatch refuses before it provisions anything, and writes nothing. The way out names where the field lives: the
+  // connection's Context window in Settings → Connections, never an Advanced section the hatch does not have.
   await expect(caller.buddy.hatch({ grants: [], connectionId: guessed.id })).rejects.toMatchObject({
     code: "BAD_REQUEST",
     cause: { code: CONNECTION_OP_CODES.windowEstimated },
-    message: expect.stringMatching(/8192/u),
+    message: expect.stringMatching(/guessed 8192 tokens[\s\S]*Context window[\s\S]*Settings → Connections/u),
+  });
+  await expect(caller.buddy.hatch({ grants: [], connectionId: guessed.id })).rejects.not.toMatchObject({
+    message: expect.stringMatching(/Advanced/u),
   });
   // The refusal writes nothing, and the hatch's own offer still lists the row: the fix is on the connection, not another model.
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
