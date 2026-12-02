@@ -34,8 +34,8 @@ paths:
 ## settings (`domain/settings/**`)
 
 - `packages/server/src/domain/settings/substrate/merge.ts`'s `deepMergePlain` recurses on untagged plain objects, so `{}` is a
-  no-op; `null` is the only merge-expressible clear. A tagged object (`kind`) is one variant and replaces whole, so a later arm
-  cannot inherit the stored arm's fields and heal through the strict parse. Test a clear-via-patch end to end.
+  no-op; `null` is the only merge-expressible clear. A tagged object (`kind`) is one variant and replaces whole, so a later variant
+  cannot inherit the stored variant's fields and heal through the strict parse. Test a clear-via-patch end to end.
 - Stamp `USER_SETTINGS_SCHEMA_VERSION` (`@orb/contracts/settings`) on a versioned
   fixture, never a version literal, or the v1→v2 lift drops the override.
 - A settings latch can revert to defaults silently; gate a latch-only seeder with a

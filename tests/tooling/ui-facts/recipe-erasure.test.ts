@@ -109,10 +109,11 @@ const INSET_SPENT: Readonly<Record<string, ArmsByTable>> = {
   "shape > artDecoration": { [MESSAGE_BUBBLE]: ["bubble"] },
 };
 
-/** The later axis is the narrower statement of the same fact: a state over a resting style, a step over a voice, a shape's own default. */
+/** The later axis is the narrower statement of the same fact: a state over a resting style, a step over a voice, a shape's own default, a pixel frame over the box's edge, a display face over a voice's family. */
 const REFINES: Readonly<Record<string, ArmsByTable>> = {
   "artDecoration > artPane": { [STACK]: ["portraitEnd", "portraitStart"] },
   "artDecoration > cap": { [STACK]: ["portraitEnd", "portraitStart"] },
+  "artDecoration > frame": { [CARD]: ["portraitEnd", "portraitStart"] },
   "artDecoration > padding": { [CARD]: ["portraitEnd", "portraitStart"] },
   "artDecoration > share": { [MESSAGE_BUBBLE]: ["portraitEnd", "portraitStart"] },
   "artDim > arrival": { [STACK]: ["lift", "rest"] },
@@ -123,6 +124,7 @@ const REFINES: Readonly<Record<string, ArmsByTable>> = {
   "divider > dividerTone": { [ROW]: ["between", "bottom", "end", "start", "top"], [STACK]: ["between", "bottom", "end", "start", "top"] },
   "divider > tone": { [ROW]: ["between", "bottom", "end", "start", "top"], [STACK]: ["between", "bottom", "end", "start", "top"] },
   "dividerTone > tone": { [ROW]: ["sidebar"], [STACK]: ["sidebar"] },
+  "elevated > frame": { [CARD]: ["true"] },
   "elevated > nested": { [CARD]: ["true"] },
   "ground > ink": { [STACK]: ["background", "bubble", "card", "popover", "readingBand", "systemBubble", "userBubble"] },
   "height > minHeight": { [ROW]: ["rail"] },
@@ -136,9 +138,11 @@ const REFINES: Readonly<Record<string, ArmsByTable>> = {
   "layout > typeStep": { [INPUT]: ["field", "inline"] },
   "layout > width": { [INPUT]: ["field", "inline"] },
   "lines > whitespace": { [TEXT]: ["2"] },
+  "nested > frame": { [CARD]: ["true"] },
   "padding > paddingInline": { [ROW]: ["block", "section"], [STACK]: ["block", "section"] },
   "pinned > layer": { [ROW]: ["header", "headerOutside"] },
   "pinned > paddingBlockShort": { [ROW]: ["dialogFooter"] },
+  "rail > frame": { [CARD]: ["primary"] },
   "rail > nested": { [CARD]: ["primary"] },
   "receded > arrival": { [STACK]: ["false", "true"] },
   "receded > artDim": { [STACK]: ["true"] },
@@ -150,6 +154,7 @@ const REFINES: Readonly<Record<string, ArmsByTable>> = {
   "shape > cardCorners": { [BUTTON]: ["control", "pill"] },
   "shape > corners": { [MESSAGE_BUBBLE]: ["bubble", "island"] },
   "shape > elevated": { [CARD]: ["row"] },
+  "shape > frame": { [CARD]: ["row"] },
   "shape > nested": { [CARD]: ["row"] },
   "shape > padding": { [MESSAGE_BUBBLE]: ["bubble", "island"], [THEME_PREVIEW]: ["inset", "island", "row"] },
   "shape > share": { [MESSAGE_BUBBLE]: ["bubble"] },
@@ -178,11 +183,32 @@ const REFINES: Readonly<Record<string, ArmsByTable>> = {
   "truncate > grow": { [TEXT]: ["fill"] },
   "truncate > width": { [TEXT]: ["inline"] },
   "underline > selection": { [BUTTON]: ["dotted"] },
+  "variant > frame": { [CARD]: ["soft", "surface"] },
   "variant > ink": { [BUTTON]: ["ghost", "link", "outline", "solid"], [TOGGLE]: ["ghost", "outline"] },
   "variant > painted": { [PICTURE_BUTTON]: ["ghost", "link", "outline", "solid"] },
   "variant > reserveEdge": { [BUTTON]: ["outline"] },
   "variant > selection": { [BUTTON]: ["ghost", "link", "outline", "solid"] },
   "variant > width": { [SKELETON]: ["text"] },
+  "voice > face": {
+    [TEXT]: [
+      "code",
+      "credit",
+      "datum",
+      "datumMono",
+      "focal",
+      "gloss",
+      "hero",
+      "interactiveKicker",
+      "kicker",
+      "label",
+      "lead",
+      "masthead",
+      "monogram",
+      "promoted",
+      "quiet",
+      "reading",
+    ],
+  },
   "voice > ink": {
     [TEXT]: [
       "code",

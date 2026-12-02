@@ -139,7 +139,7 @@ export interface ChatComposeInput {
   readonly idSource: IdSource;
   /** The root's logger; the memory log and the best-effort audit write go through it. */
   readonly logger: Logger;
-  /** A user's Utility-role preset params (`side-gen-params.ts`), for the arbiter and the memory build. */
+  /** A user's Utility-role preset params (`role-preset-params.ts`), for the arbiter and the memory build. */
   readonly resolveUtilityPresetParams: ChatAssemblyContext["resolveUtilityPresetParams"];
   readonly mediaProcessing: Pick<ImageRefAssets, "frameCount" | "prepareVideo">;
   /** Optional — absent wires `ChatContext.tools` to null (byte-identical no-op). */
