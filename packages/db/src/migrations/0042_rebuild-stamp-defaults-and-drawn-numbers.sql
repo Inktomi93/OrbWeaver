@@ -64,7 +64,7 @@ CREATE TABLE `__new_buddy_drawn_sheets` (
 	FOREIGN KEY (`sheet_asset_id`) REFERENCES `assets`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-INSERT INTO `__new_buddy_drawn_sheets`("owner_user_id", "sheet_asset_id", "number", "created_at") SELECT "owner_user_id", "sheet_asset_id", (SELECT COUNT(*) FROM `buddy_drawn_sheets` AS earlier WHERE earlier.owner_user_id = buddy_drawn_sheets.owner_user_id AND (earlier.created_at < buddy_drawn_sheets.created_at OR (earlier.created_at = buddy_drawn_sheets.created_at AND earlier.sheet_asset_id < buddy_drawn_sheets.sheet_asset_id))) + 1, "created_at" FROM `buddy_drawn_sheets`;--> statement-breakpoint
+INSERT INTO `__new_buddy_drawn_sheets`("owner_user_id", "sheet_asset_id", "number", "created_at") SELECT "owner_user_id", "sheet_asset_id", (SELECT COUNT(*) FROM `buddy_drawn_sheets` AS earlier WHERE earlier.owner_user_id = buddy_drawn_sheets.owner_user_id AND (earlier.created_at < buddy_drawn_sheets.created_at OR (earlier.created_at = buddy_drawn_sheets.created_at AND earlier.rowid < buddy_drawn_sheets.rowid))) + 1, "created_at" FROM `buddy_drawn_sheets`;--> statement-breakpoint
 DROP TABLE `buddy_drawn_sheets`;--> statement-breakpoint
 ALTER TABLE `__new_buddy_drawn_sheets` RENAME TO `buddy_drawn_sheets`;--> statement-breakpoint
 CREATE INDEX `buddy_drawn_sheets_sheet_asset_idx` ON `buddy_drawn_sheets` (`sheet_asset_id`);--> statement-breakpoint
