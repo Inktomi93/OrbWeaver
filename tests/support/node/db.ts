@@ -99,9 +99,13 @@ export async function latestSchemaSnapshot(chainDir: string = SHIPPED_MIGRATIONS
   return schemaSnapshotSchema.parse(JSON.parse(await readFile(join(chainDir, "meta", `${number}${SNAPSHOT_SUFFIX}`), "utf8")));
 }
 
-/** The statements drizzle-kit generates from `snapshot` to the live schema: none when the snapshot already holds it. */
-export async function schemaStatementsSince(snapshot: SchemaSnapshot): Promise<readonly string[]> {
-  return await generateSQLiteMigration(snapshot, await generateSQLiteDrizzleJson(schema));
+/** A schema module as drizzle-kit's snapshot API takes it: every table of one database, passed whole. */
+type LiveSchema = Parameters<typeof generateSQLiteDrizzleJson>[0];
+
+/** The statements drizzle-kit generates from `snapshot` to `liveSchema`: none when the snapshot already holds it.
+ *  Defaults to the main schema; the buddy database has its own chain and its own schema (D363). */
+export async function schemaStatementsSince(snapshot: SchemaSnapshot, liveSchema: LiveSchema = schema): Promise<readonly string[]> {
+  return await generateSQLiteMigration(snapshot, await generateSQLiteDrizzleJson(liveSchema));
 }
 
 /** A temporary copy of the chain under `chainDir` that stops before `tag`, so a forward-migration test can build
