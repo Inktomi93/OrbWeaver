@@ -8,8 +8,9 @@
 // Each row names the rule that acted, read from the `listRules` the "This chat" tab holds under the same key, and
 // the name opens that rule's editor above the list; a fire whose rule is gone says so.
 //
-// The row renders the SAME badge/trigger/detail as the per-rule log, from the SHARED `fireOutcomeView` +
-// `fireDetailLine` in `lib/rule-copy.ts` (§5.5 one-home). `caps` is `null`: the room log spans every rule, so
+// The row renders the SAME badge/trigger/detail as the per-rule log, from the SHARED `fireOutcomeView` (`#lib`,
+// the client door 4573's Den row also draws it from) + `fireDetailLine` (`lib/rule-copy.ts`) (§5.5 one-home).
+// `caps` is `null`: the room log spans every rule, so
 // it holds no single rule's rate caps — `fireDetailLine(null)` renders the generic budget line rather than a
 // wrong number. THE SEAM FOR B6: when the reactions plane lands, its "reactions-while-away digest" pairs into
 // this same readout (spec §7 B11 "Rides the B6 wave") — a second source merged BELOW, not a second surface.
@@ -24,10 +25,10 @@ import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 import { MutedLine } from "#components";
 import { useSuspenseQuery, useTRPC } from "#data";
-import { testId, timeLib, triggerLabel } from "#lib";
+import { fireOutcomeView, testId, timeLib, triggerLabel } from "#lib";
 import { activeDurableLocalUserId, ruleDraftOwnerCurrent } from "#state";
 import { ACTIVITY_DELETED_RULE_TEXT } from "../lib/automation-names.ts";
-import { fireDetailLine, fireOutcomeView } from "../lib/rule-copy.ts";
+import { fireDetailLine } from "../lib/rule-copy.ts";
 import { RuleEditor } from "./rule-editor.tsx";
 
 /** The recent tail the tab requests — a room spans several rules, so a slightly deeper page than the

@@ -24,6 +24,7 @@ import {
   automationRuleTimeZoneSchema,
   automationRuleToolsSchema,
   automationRuleUpdateSchema,
+  buddyFireViewSchema,
   fireViewSchema,
   ownerBudgetViewSchema,
   rulePresetIdSchema,
@@ -171,6 +172,19 @@ export const automationRouter = t.router({
       ctx.services.automation.listChatActivity({
         principal: ctx.auth,
         chatId: input.chatId,
+        ...(input.limit === undefined ? {} : { limit: input.limit }),
+      }),
+    ),
+
+  // 4573 — the Den's fire read (4573): the fires the caller's OWN familiar-authored rules raised, across every
+  // room and the library, newest first. Owner-scoped and id-less, the `listOwnerRules` posture: the scope is
+  // `ctx.auth.userId`, so there is no other author's lane to name and nothing for a gate to refuse.
+  listBuddyFires: authedProcedure
+    .output(z.array(buddyFireViewSchema))
+    .input(z.strictObject({ limit: z.int().min(1).max(AUTOMATION_FIRES_LIST_MAX_LIMIT).optional() }))
+    .query(({ ctx, input }) =>
+      ctx.services.automation.listBuddyFires({
+        principal: ctx.auth,
         ...(input.limit === undefined ? {} : { limit: input.limit }),
       }),
     ),

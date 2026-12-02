@@ -23,7 +23,8 @@ export function makeChatContextContributors(channel: ReadChannel): ContributorRe
     ...makeRpgContextTabs(channel),
     // B11 — the room ACTIVITY tab (host-only), automation's second CONTEXT-strip graft: a ready def (no injected
     // read channel — its body reads through `useTRPC`), sibling of Members/"This chat"/Preview. automation owns
-    // it because `client-features-no-cross` forbids chat from importing the fire-outcome copy it renders.
+    // it because the tab IS automation's read (`automation.listChatActivity`) and its per-arm detail copy
+    // (`fireDetailLine`) is automation's, which `client-features-no-cross` forbids chat to import.
     automationActivityTab,
   ]);
 }

@@ -27,6 +27,7 @@ import {
   DEN_NEW_SESSION_ACTION,
   DEN_NO_SESSION_TITLE,
   DEN_PROMPT_NAME,
+  DEN_RULE_FIRES_TAB,
   DEN_SECTION_LABEL,
   denReviewProposalName,
   HATCH_SOUL_LABEL,
@@ -202,7 +203,7 @@ for (const width of PHONES) {
         .evaluate((stage) => Number.parseFloat(getComputedStyle(stage).getPropertyValue("--pixel-unit")));
       expect(Number.isInteger(unit)).toBe(true);
       expect(unit).toBeGreaterThanOrEqual(1);
-      for (const label of [DEN_FAMILIAR_TAB, DEN_MEMORIES_TAB]) {
+      for (const label of [DEN_FAMILIAR_TAB, DEN_MEMORIES_TAB, DEN_RULE_FIRES_TAB]) {
         await page.getByRole("tab", { name: label, exact: true }).click();
         await expect(page.getByRole("tab", { name: label, exact: true })).toHaveAttribute("aria-selected", "true");
         expect(await nestedFrames(page)).toEqual([]);

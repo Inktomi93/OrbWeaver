@@ -4,8 +4,8 @@
 // the same `insertFire`. Autonomous arms first write the storage-only `reserved` state; every ordinary read
 // filters it before projection. `detail` is any JSON object (`FireView["detail"]`).
 
-import type { AutomationFireOutcome, FireView } from "@orb/contracts/automation";
-import { AUTOMATION_CHAT_MAX_FIRES_PER_HOUR, AUTOMATION_OWNER_BUDGET_DEFAULTS } from "@orb/contracts/automation";
+import type { AutomationFireOutcome, BuddyFireView, FireView, RuleOrigin } from "@orb/contracts/automation";
+import { AUTOMATION_CHAT_MAX_FIRES_PER_HOUR, AUTOMATION_OWNER_BUDGET_DEFAULTS, automationActionsSchema } from "@orb/contracts/automation";
 import type { Db } from "@orb/db";
 import { automationFires, automationRules } from "@orb/db";
 import type { AwaitableBatchStmt } from "@orb/db/query";
@@ -197,6 +197,27 @@ export async function listFiresForRule(db: Db, ruleId: AutomationRuleId, limit: 
     .orderBy(desc(automationFires.firedAt))
     .limit(limit);
   return rows.map(toFireView);
+}
+
+/** 4573 — the caller's OWN familiar-authored rules' recent fires, newest first: the Den's read. THE JOIN IS
+ *  LOAD-BEARING, for the reason `countOwnerGlobalBudgetAdmissionsSince` states: `automation_fires` carries no
+ *  author and no origin, so the rule row is the only place a fire's author is written down. The owner predicate
+ *  is the same one `disableBuddyRuleRows` turns those rules off with, so the read can never reach a fire of
+ *  another author's rule. The rule's name and its stored arms ride along because a clean `fired` row's own
+ *  `detail` says nothing about the effect. */
+export async function listFiresForBuddyRules(db: Db, ownerId: UserId, limit: number = DEFAULT_FIRE_LIMIT): Promise<BuddyFireView[]> {
+  const origin: RuleOrigin = "buddy";
+  const rows = await db
+    .select({ fire: automationFires, ruleName: automationRules.name, actions: automationRules.actions })
+    .from(automationFires)
+    .innerJoin(automationRules, eq(automationRules.id, automationFires.ruleId))
+    .where(and(eq(automationRules.ownerId, ownerId), eq(automationRules.origin, origin), ne(automationFires.outcome, "reserved")))
+    .orderBy(desc(automationFires.firedAt))
+    .limit(limit);
+  return rows.map(({ fire, ruleName, actions }) => {
+    const parsed = automationActionsSchema.safeParse(actions);
+    return { ...toFireView(fire), ruleName, actions: parsed.success ? parsed.data : [], actionsCorrupt: !parsed.success };
+  });
 }
 
 /** B11 — a CHAT's recent fire log across ALL its rules, newest first (the room Activity read). Reads the

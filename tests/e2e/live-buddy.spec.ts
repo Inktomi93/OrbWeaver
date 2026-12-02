@@ -32,6 +32,8 @@ import {
   DEN_LOG_NAME,
   DEN_NEW_SESSION_ACTION,
   DEN_PROMPT_NAME,
+  DEN_RULE_FIRES_LIST_NAME,
+  DEN_RULE_FIRES_TAB,
   DEN_SEND_NAME,
   DEN_VIEW_WORDS,
   denReviewProposalName,
@@ -528,6 +530,16 @@ test("the familiar authors an opener rule for a room, it fires there, and the ki
     for (const choice of chips.slice(1)) {
       await expect(page.getByRole("button", { name: chipName(choice), exact: true })).toBeVisible({ timeout: WAIT_UI_MS });
     }
+
+    // 4573 — the same fire, where the familiar lives. The Den reads the host's durable ledger, never the
+    // transcript, so the row names the rule at its stored name and says its effect from the rule's own arms.
+    await openDen(page);
+    await page.locator('[data-slot="context-bracket"]').getByRole("tab", { name: DEN_RULE_FIRES_TAB, exact: true }).click();
+    const fireList = page.getByRole("list", { name: DEN_RULE_FIRES_LIST_NAME, exact: true });
+    const fireRow = fireList.getByRole("listitem").filter({ hasText: authored.name }).first();
+    await expect(fireRow).toBeVisible({ timeout: WAIT_SURFACE_MS });
+    await expect(fireRow.getByText("Fired", { exact: true })).toBeVisible();
+    await expect(fireRow).toContainText(ruleActsLine(authored));
 
     // The kill switch turns off exactly the familiar's rules: the room's own rule stays on.
     const buddyFiresBefore = await firedCount(authored.id);

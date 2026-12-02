@@ -1,6 +1,7 @@
-// The familiar's CONTEXT pane bodies: its band and its two tabs, Familiar and Memories. The pane is about the familiar,
-// whichever session is on show; a session's own work is its Changes in the content. Each tab draws `ContextTabBody` at
-// its root, with its boundary inside, so loading and failure take the inset the settled tab does.
+// The familiar's CONTEXT pane bodies: its band and its three tabs, Familiar, Memories and Rule fires. The pane
+// is about the familiar, whichever session is on show; a session's own work is its Changes in the content. Each
+// tab draws `ContextTabBody` at its root, with its boundary inside, so loading and failure take the inset the
+// settled tab does.
 //
 // The companion read starts when the pane mounts — after a hatch, that is AFTER the app is ready — so a pending pane
 // loads in the shape it settles into and names what it loads in words: the band is its room's own frame under a shimmer,
@@ -16,9 +17,17 @@ import { Skeleton } from "@orb/ui/skeleton";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { ContextTabBody, QueryBoundary } from "#components";
-import { QueryErrorState } from "#data";
-import { BUDDY_SETTINGS_ERROR_LABEL, DEN_BAND_LOADING_NAME, DEN_FAMILIAR_LOADING_NAME, DEN_LOADING_LINE } from "../lib/buddy-copy.ts";
+import { QueryErrorState, SkeletonRows } from "#data";
+import {
+  BUDDY_SETTINGS_ERROR_LABEL,
+  DEN_BAND_LOADING_NAME,
+  DEN_FAMILIAR_LOADING_NAME,
+  DEN_FIRES_ERROR_LABEL,
+  DEN_FIRES_LOADING_NAME,
+  DEN_LOADING_LINE,
+} from "../lib/buddy-copy.ts";
 import { DEN_STAGE } from "../lib/den-rooms.ts";
+import { DenFires } from "./den-fires.tsx";
 import { DenMemories } from "./den-memories.tsx";
 import { DenBand, DenFamiliarTab } from "./den-perch.tsx";
 
@@ -30,18 +39,20 @@ function Guarded({
   resetKeys,
   fallback,
   reserveKey,
+  errorLabel = BUDDY_SETTINGS_ERROR_LABEL,
   children,
 }: {
   readonly resetKeys: readonly unknown[];
   readonly fallback: ReactElement;
   readonly reserveKey: string;
+  readonly errorLabel?: string;
   readonly children: ReactElement;
 }): ReactElement {
   return (
     <QueryBoundary
       resetKeys={resetKeys}
       fallback={fallback}
-      renderError={(_error, retry): ReactElement => <QueryErrorState label={BUDDY_SETTINGS_ERROR_LABEL} onRetry={retry} />}
+      renderError={(_error, retry): ReactElement => <QueryErrorState label={errorLabel} onRetry={retry} />}
       reserveKey={reserveKey}
     >
       {children}
@@ -124,6 +135,28 @@ export function DenMemoriesBody(): ReactElement {
   return (
     <ContextTabBody kind="sections">
       <DenMemories />
+    </ContextTabBody>
+  );
+}
+
+// The Rule fires tab's pending form: its wait in its own line slot over the rows' shapes, so the tab settles
+// into the same inset and the hatch payoff is never a silent stack of bars.
+function DenFiresLoading(): ReactElement {
+  return (
+    <Stack aria-busy={true} aria-label={DEN_FIRES_LOADING_NAME} data-slot="den-fires-pending" gap="section" role="status">
+      <Text voice="gloss">{DEN_FIRES_LOADING_NAME}</Text>
+      <SkeletonRows count={3} shape="line" />
+    </Stack>
+  );
+}
+
+/** 4573 — the familiar-authored rules' fires, read from the host's durable ledger. */
+export function DenFiresBody(): ReactElement {
+  return (
+    <ContextTabBody kind="sections">
+      <Guarded resetKeys={[]} fallback={<DenFiresLoading />} reserveKey="den.fires" errorLabel={DEN_FIRES_ERROR_LABEL}>
+        <DenFires />
+      </Guarded>
     </ContextTabBody>
   );
 }

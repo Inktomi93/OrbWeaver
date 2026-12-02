@@ -1,10 +1,10 @@
 // The Den rail section (client-architecture-lockdown.md §6a): the familiar's own room, open to its user only, on the
 // shell's three panes. LIST finds: what waits on top, the chat with the familiar, then the sessions. CONTENT does: the
 // terminal of the session or chat on show, or a session's Changes. CONTEXT is the familiar itself: its band (the scene,
-// its line, its bond) over its Familiar and Memories tabs, with a header action to its switches in Settings > Familiar.
-// Before the hatch the rail entry stays and the content is only the hatch (D362); a section has no visibility predicate,
-// so with the familiar switched off the entry stays too, and the content says so and points at its switch. The rail
-// entry wears what the familiar is doing (`useDenRailStatus`).
+// its line, its bond) over its Familiar, Memories and Rule fires tabs, with a header action to its switches in Settings
+// > Familiar. Before the hatch the rail entry stays and the content is only the hatch (D362); a section has no
+// visibility predicate, so with the familiar switched off the entry stays too, and the content says so and points at
+// its switch. The rail entry wears what the familiar is doing (`useDenRailStatus`).
 //
 // `makeDenSection(approval)` is the factory posture `makeCharactersSection` set: the door hands in the plugin feature's
 // approval screen, so a session's Changes renders the one approval the Settings list points at and this feature imports
@@ -22,7 +22,7 @@ import { defineContextTabs } from "#lib";
 import type { SectionDefinition } from "#state";
 import { denSectionSelection, openConfigTo, useDenSubject, useHatchRevealPhase } from "#state";
 import { DenListAnchor } from "../anchors/den-list-anchor.tsx";
-import { DenBandBody, DenFamiliarBody, DenMemoriesBody } from "../components/den-context-tabs.tsx";
+import { DenBandBody, DenFamiliarBody, DenFiresBody, DenMemoriesBody } from "../components/den-context-tabs.tsx";
 import { useDenListHeader } from "../hooks/use-den-list-header.tsx";
 import { useDenRailStatus } from "../hooks/use-den-rail-status.ts";
 import type { DenApprovalSlot } from "../surfaces/den-content-surface.tsx";
@@ -36,6 +36,7 @@ import {
   DEN_OPEN_SETTINGS,
   DEN_PLACEHOLDER_DESCRIPTION,
   DEN_PLACEHOLDER_TITLE,
+  DEN_RULE_FIRES_TAB,
   DEN_SECTION_LABEL,
 } from "./buddy-copy.ts";
 
@@ -86,6 +87,9 @@ function useDenSelectionTitle(): ScreenTitle | null {
 const DEN_TABS: readonly ContextTabDef<DenContextState>[] = [
   { id: "den.familiar", label: DEN_FAMILIAR_TAB, body: (): ReactElement => <DenFamiliarBody /> },
   { id: "den.memories", label: DEN_MEMORIES_TAB, body: (): ReactElement => <DenMemoriesBody /> },
+  // 4573 — what a rule the familiar made actually did, from the host's fire ledger. Owner-scoped across rooms, so
+  // it belongs to the familiar and needs no session on show.
+  { id: "den.fires", label: DEN_RULE_FIRES_TAB, body: (): ReactElement => <DenFiresBody /> },
 ];
 
 export function makeDenSection(approval: DenApprovalSlot): SectionDefinition {

@@ -149,6 +149,13 @@ export interface ListChatActivityParams extends AutomationActorParams {
  *  construction rather than by a gate. */
 export type ListOwnerRulesParams = AutomationActorParams;
 
+/** 4573 — the Den's fire read: the caller's OWN familiar-authored rules' recent fires, across every room and
+ *  the library. Takes no id at all, the `listOwnerRules` posture: the scope IS `principal.userId`, so there is
+ *  no other author's lane to ask for and nothing for a gate to refuse. */
+export interface ListBuddyFiresParams extends AutomationActorParams {
+  readonly limit?: number;
+}
+
 export type ListRuleToolsParams = AutomationActorParams;
 
 /** C5 — read the caller's own owner-global fire-rate cap. Same single-owned posture as above. */
