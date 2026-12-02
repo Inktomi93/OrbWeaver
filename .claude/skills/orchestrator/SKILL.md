@@ -243,8 +243,11 @@ Scoped lane green does not prove the combined tree, including a fast-forward wit
 - Freeze the batch before the barrier. A merge or edit changes the tested tree and invalidates affected evidence.
 
 - A merge that combines shared-interface edits needs typechecking. Pre-push covers it; run a separate typecheck only for earlier feedback.
+
 - A merge touching `packages/server/src/transport/trpc/routers/**` runs the affected native integration tests first. Legacy test files outside the repository are reference-only.
+
 - The sweep does not cover a room's resume read. A merge touching a room's `authorizeAttach` or replay verb also runs that room's recipient-scope test, for example `tests/server/domain/notifications/verbs/durable-resume.int.test.ts`.
+
 - A merge restarts the dev server and clears the in-memory recorders. Never merge while a live drive depends on them.
 
 ## The barrier
