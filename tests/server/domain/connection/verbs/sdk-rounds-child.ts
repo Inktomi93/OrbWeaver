@@ -16,6 +16,8 @@ import { parseSdkStdinMessage, writeSdkControlReply } from "../../../../support/
 export const sdkRoundsScriptSchema = z.object({
   rounds: z.array(z.array(z.object({ name: z.string(), args: z.record(z.string(), z.unknown()) }))),
   hold: z.object({ afterCall: z.int(), dir: z.string() }).optional(),
+  /** End the turn's stream after this round, writing no result frame, as the runtime's cut turn does. */
+  truncateAfterRound: z.int().optional(),
   usage: z.object({ input: z.int(), output: z.int() }),
 });
 export type SdkRoundsScript = z.infer<typeof sdkRoundsScriptSchema>;
@@ -131,6 +133,10 @@ async function turn(wire: Wire): Promise<void> {
     if (await askHooks(wire, index + 1, calls)) {
       finish(wire, `${SDK_ROUNDS_STOPPED}${String(index + 1)}`, true);
       return;
+    }
+    // The runtime's stream dies here: the calls above ran, and no result frame ever names the turn's end.
+    if (wire.script.truncateAfterRound === index + 1) {
+      process.exit(0);
     }
   }
   finish(wire, `ran ${String(wire.script.rounds.length)} rounds`, false);

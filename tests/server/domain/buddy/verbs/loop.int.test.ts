@@ -22,7 +22,7 @@ import { MS_PER_MINUTE, UTC_TIME_ZONE } from "@orb/kit/time";
 import { estimateTokens, windowInputRoom } from "@orb/kit/tokens";
 import { appendedBy, finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import type { OwnedBuddyDb, ServerTestHarness } from "@orb/testkit/node/composed";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -31,6 +31,7 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  freshBuddyDb,
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import type { AnthropicStreamEvent } from "@orb/testkit/node/helpers";
@@ -46,6 +47,7 @@ import {
   TOOL_RESULT_CHARS_MAX,
   TRIM_START_SHARE,
 } from "#server/domain/buddy/contract/loop.ts";
+import { selectBuild } from "#server/domain/buddy/persistence/builds.ts";
 import { PROPOSAL_ANSWERS_LABEL, proposalAnswerLine } from "#server/domain/buddy/substrate/companion.ts";
 import {
   BATCH_NUDGE_LINE,
@@ -150,6 +152,7 @@ async function loopBuddy(
   replies: { readonly take: () => CorpusProviderCompletion },
   window: number,
   wire?: AnthropicWire,
+  buddyDb?: OwnedBuddyDb["db"],
 ): Promise<LoopBuddy & AsyncDisposable> {
   const sent: SentRequest[] = [];
   const provider = createCorpusProviderExecution({
@@ -170,6 +173,7 @@ async function loopBuddy(
       pluginSpawn: spawn,
       providerFetch: provider.execute,
       startJobs: false,
+      ...(buddyDb === undefined ? {} : { buddyDb }),
       // A built-in row's host resolves through the network seam before the request, and its key is sealed at rest, so
       // the Anthropic wire needs the resolver and the box the other suites give a chat root.
       ...(wire === undefined ? {} : { secretBoxKey: SECRET_BOX_TEST_KEY, networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) } }),
@@ -337,7 +341,7 @@ test("a small window loads only the core commands and a locked command loads for
 });
 
 test("a build offers every buddy tool, and the bash tool teaches every host command and git subcommand", async () => {
-  using replies = finiteReplies("tools", [done("Hi.")]);
+  using replies = finiteReplies("tools", [bash("echo 'console.log(1 + 1)' | js"), done("Hi.")]);
   await using buddy = await loopBuddy(replies, 32_000);
 
   builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Hello." }));
@@ -347,6 +351,10 @@ test("a build offers every buddy tool, and the bash tool teaches every host comm
   const shell = tools.find((tool) => tool.function.name === BUDDY_TOOL_NAMES[0])?.function.description ?? "";
   expect(BUDDY_HOST_COMMANDS.filter((command) => !new RegExp(`\`${command}[\` ]`, "u").test(shell))).toStrictEqual([]);
   expect(GIT_SUBCOMMANDS.filter((subcommand) => !shell.includes(`\`git ${subcommand}`))).toStrictEqual([]);
+  // A window wide enough to hold every command loads them all: the script's own host command runs with no ask first.
+  const ran = (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).find((entry) => entry.kind === "tool");
+  expect(ran?.kind === "tool" ? JSON.parse(ran.result) : null).toMatchObject({ exitCode: 0, stdout: "2\n" });
+  expect(ran?.kind === "tool" ? ran.asked : []).toStrictEqual([]);
 });
 
 test("a small window's fixed prefix, its prompt and every tool definition, fits under the point where trimming starts", async () => {
@@ -444,6 +452,17 @@ test("compaction keeps the record, records the host's open state over the model'
   const stored = transcript.find((entry) => entry.kind === "compaction");
   expect(stored).toMatchObject({ throughSeq: 3, manual: false, openState: expect.stringContaining(`Head snapshot: ${String(head)}`) });
   expect(stored?.kind === "compaction" ? stored.openState : fake).not.toContain(fake);
+  // Every line the host writes reads from its own rows, and nothing else is there: a step with no check leaves the
+  // check line at its empty case, a workspace with no limit says so, and the spend is the step's own reported usage.
+  expect((stored?.kind === "compaction" ? stored.openState : "").split("\n")).toStrictEqual([
+    `Session: loop (${String(buddy.sessionId)})`,
+    `Head snapshot: ${String(head)}`,
+    expect.stringMatching(/^Latest bash run: (none yet|exit 0, full output: logs \S+)$/u),
+    "Checks: none run yet",
+    "Pending approvals: none",
+    `Spent so far: ${String(17_000 + 10)} tokens`,
+    "Workspace limit: none set",
+  ]);
 
   const sentBefore = buddy.sent.length;
   await buddy.caller.buddy.compact({ sessionId: buddy.sessionId });
@@ -554,7 +573,16 @@ test("a compaction's open state names the waiting approval, the failing checks a
     step([{ name: "write", args: { path: proposal, content: "{}" } }]),
     step([{ name: "write", args: { path: PLUGIN_MANIFEST_ENTRY, content: JSON.stringify(manifest) } }]),
     step([{ name: "write", args: { path: PLUGIN_MAIN_ENTRY, content: "// greets\n" } }]),
-    step([{ name: "write", args: { path: "main.ts", content: "const count: number = 'many';\n" } }]),
+    step([
+      {
+        name: "write",
+        args: {
+          path: "main.ts",
+          content:
+            'const one: number = "one";\nconst two: string = 2;\nconst three: boolean = 3;\nconst four: number = "four";\nconst five: string = 5;\nconst six: boolean = 6;\nconst seven: number = "seven";\n',
+        },
+      },
+    ]),
     bash("check", full),
     summarize("fix main.ts."),
     done("Goal: a greeting. Next step: fix main.ts."),
@@ -581,8 +609,46 @@ test("a compaction's open state names the waiting approval, the failing checks a
   expect(openState).toContain(String(limitTokens));
   // The five steps before the compaction: four at the scripted usage and the check step at the full one.
   expect(openState).toContain(String(4 * (USAGE.promptTokens + USAGE.completionTokens) + full.promptTokens + full.completionTokens));
+  // Every line is the host's own, in its own order: the run's log pointer, the failing run's count and head, the
+  // waiting change, the spend and the limit. The check's output is cut to its first eight lines, so the approvals
+  // line follows the block exactly.
+  const stateLines = openState.split("\n");
+  const head = (await buddy.caller.buddy.listSessions())[0]?.headSnapshotId;
+  expect(stateLines[0]).toBe(`Session: loop (${String(buddy.sessionId)})`);
+  expect(stateLines[1]).toBe(`Head snapshot: ${String(head)}`);
+  expect(stateLines[2]).toMatch(/^Latest bash run: exit 1, full output: logs \S+$/u);
+  expect(stateLines[3]).toBe(`Failing checks: ${String(failing.length)} in a row; the latest, exit ${String(failing.at(-1)?.exitCode)}:`);
+  const checked = (failing.at(-1)?.output ?? "").split("\n");
+  expect(checked.length).toBeGreaterThan(8);
+  expect(stateLines.slice(4, 12)).toStrictEqual(checked.slice(0, 8));
+  expect(stateLines[12]).toBe(`Pending approvals, waiting for the user: ${proposal}, the change to plugin ${pluginId}`);
+  expect(stateLines[13]).toBe(`Spent so far: ${String(4 * (USAGE.promptTokens + USAGE.completionTokens) + full.promptTokens + full.completionTokens)} tokens`);
+  expect(stateLines[14]).toBe(`Workspace limit: ${String(limitTokens)} tokens`);
+  expect(stateLines).toHaveLength(15);
   // The restatement step reads the same open state the record holds.
   expect(textOf(buddy.sent[6]?.messages.find((message) => message.role === "user")?.content)).toContain(proposal);
+});
+
+test("a compaction of a session that ran no shell says there is no bash run at all", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // A write saves files but runs no command, so there is no run row for the open state to point at. The line must say
+  // so; the run template with its exit and log pointer is for a session that ran one.
+  using replies = finiteReplies("no run", [
+    step([{ name: "write", args: { path: "notes.md", content: "ok\n" } }]),
+    done("Wrote it."),
+    summarize("nothing to fix."),
+  ]);
+  await using buddy = await loopBuddy(replies, 32_000);
+
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Write notes." }));
+  await buddy.caller.buddy.compact({ sessionId: buddy.sessionId });
+
+  const transcript = await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId });
+  const compaction = transcript.find((entry) => entry.kind === "compaction");
+  const openState = compaction?.kind === "compaction" ? compaction.openState : "";
+  expect(openState.split("\n")[2]).toBe("Latest bash run: none yet");
 });
 
 test("the build after the user applies one proposal and turns another down names both answers, and the next build does not repeat them", {
@@ -630,6 +696,66 @@ test("the build after the user applies one proposal and turns another down names
   expect(systemOf(buddy.sent[third] ?? { messages: [] })).not.toContain(PROPOSAL_ANSWERS_LABEL);
 });
 
+test("the fill counts each build's own preamble, so a turn that gained an answer reads fuller", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const kept = `${BUDDY_RULE_PROPOSALS_DIR}count.json`;
+  const rule = JSON.stringify({
+    name: "Count edits",
+    chatId: null,
+    trigger: automationTriggerFor("character.updated"),
+    actions: [{ type: "set_variable", scope: "global", key: "edits", op: "inc" }],
+  });
+  // No step reports usage, so the fill is the record's own estimate beside the fixed part of a send, and the build's
+  // preamble is part of that part.
+  const bare = (text: string, calls: readonly { readonly name: string; readonly args: Record<string, unknown> }[] = []): CorpusProviderCompletion => ({
+    text,
+    toolCalls: calls.map((call) => ({ name: call.name, argumentsJson: JSON.stringify(call.args) })),
+  });
+  const said = "Noted.";
+  using held = await freshBuddyDb();
+  using replies = finiteReplies("prefix-preamble", [
+    bare("", [{ name: "write", args: { path: kept, content: rule } }]),
+    bare("Counted."),
+    bare(said),
+    bare(said),
+  ]);
+  await using buddy = await loopBuddy(replies, 20_000, undefined, held.db);
+  await buddy.caller.buddy.setGrants({ actions: ["workspace-write", "build", "test-run", "propose"] });
+  const one = await buddy.caller.buddy.send({ sessionId: buddy.sessionId, text: "Count my edits." });
+  builtResult(await runQueued(buddy.root, buddy.principal, one.id));
+  const filled = present((await buddy.caller.buddy.context({ sessionId: buddy.sessionId })).fill);
+
+  buddy.root.clock.advance(MS_PER_MINUTE);
+  const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+  await buddy.caller.buddy.applyProposals({ sessionId: buddy.sessionId, pin: screen.pin, items: [kept], timeZone: UTC_TIME_ZONE });
+  // Positive control: the answer took effect, so the next build's companion block names it.
+  expect((await buddy.caller.automation.listOwnerRules()).map((row) => row.name)).toStrictEqual(["Count edits"]);
+
+  buddy.root.clock.advance(MS_PER_MINUTE);
+  const answered = buddy.sent.length;
+  const two = await buddy.caller.buddy.send({ sessionId: buddy.sessionId, text: "And now?" });
+  builtResult(await runQueued(buddy.root, buddy.principal, two.id));
+  const gained = present((await buddy.caller.buddy.context({ sessionId: buddy.sessionId })).fill);
+  // The answer this build gained is in its companion block, so its preamble is not the one before it.
+  expect(systemOf(present(buddy.sent[answered]))).toContain(proposalAnswerLine("applied", kept));
+
+  buddy.root.clock.advance(MS_PER_MINUTE);
+  const three = await buddy.caller.buddy.send({ sessionId: buddy.sessionId, text: "And now?" });
+  builtResult(await runQueued(buddy.root, buddy.principal, three.id));
+  const settled = present((await buddy.caller.buddy.context({ sessionId: buddy.sessionId })).fill);
+
+  const pa = estimateTokens(present(await selectBuild(held.db, buddy.principal.userId, one.id)).preamble);
+  const pb = estimateTokens(present(await selectBuild(held.db, buddy.principal.userId, two.id)).preamble);
+  const pc = estimateTokens(present(await selectBuild(held.db, buddy.principal.userId, three.id)).preamble);
+  // Three readings over steps that each add the same entries beside the same fixed part: the second difference of the
+  // fills is the second difference of the three preambles alone. A prefix that SUBTRACTS the preamble flips its sign.
+  const preambles = pc - pb - (pb - pa);
+  expect(preambles).not.toBe(0);
+  expect(settled - gained - (gained - filled)).toBe(preambles);
+});
+
 test("a step that would start past the context size even after compaction is refused with its reason", { tags: ["slow"], timeout: 120_000 }, async () => {
   using replies = finiteReplies("over", [bash("echo hi", { promptTokens: 19_000, completionTokens: 10 }), summarize("x ".repeat(60_000))]);
   await using buddy = await loopBuddy(replies, 20_000);
@@ -665,6 +791,31 @@ test("a step whose tool definitions would take it past the context size is refus
     error: expect.stringContaining("even after compaction"),
   });
   expect(buddy.sent).toStrictEqual([]);
+});
+
+test("a send whose estimate exactly fills the prompt room is sent, not refused at the boundary", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("room-boundary", [bash("echo hi"), done("Sized."), done("Next.")]);
+  await using buddy = await loopBuddy(replies, 20_000);
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Size it." }));
+  // Both steps reported the scripted usage, so the fill is the last report alone: the prompt and reply it named, and
+  // nothing since then.
+  const filled = present((await buddy.caller.buddy.context({ sessionId: buddy.sessionId })).fill);
+  expect(filled).toBe(USAGE.promptTokens + USAGE.completionTokens);
+
+  const text = "Next.";
+  // The next send is that report plus the one entry that arrived since it. A window whose prompt room is exactly that
+  // send must send it: the refusal is for a send PAST the room, and a comparison that refuses at equality fails here.
+  const sending = filled + estimateTokens(text);
+  const size = windowForRoom(sending);
+  expect(windowInputRoom(size, buddyOutputCap(undefined, size))).toBe(sending);
+  await buddy.caller.buddy.setContextSize({ tokens: size });
+
+  const result = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text }));
+
+  expect(result).toMatchObject({ end: "replied", reply: "Next." });
 });
 
 test("a small window reserves the reply cap the request actually sends", { tags: ["slow"], timeout: 120_000 }, async () => {
@@ -809,6 +960,84 @@ test("a /work read that fills the room left after the prefix is refused at store
   expect(JSON.stringify(buddy.sent[1])).toContain("sed -n '1,200p'");
 });
 
+test("an edit may not name text the model was never shown, even when the file already holds it", { tags: ["slow"], timeout: 120_000 }, async () => {
+  // `printf` sends its text to the file and nothing to stdout, so no call has shown it. The edit that follows names it and
+  // must be refused: the shown corpus is exactly what the calls showed, never an entry a live array or a whole run starts
+  // with. The file's sentence is Stryker's own sentinel, so a bogus entry a mutant plants cannot pass this as a real show.
+  using replies = finiteReplies("unshown edit", [
+    step([
+      { name: "bash", args: { script: "printf 'Stryker was here' > f.txt" } },
+      { name: "edit", args: { path: "f.txt", oldText: "Stryker", newText: "Nobody" } },
+    ]),
+    done("Refused it."),
+  ]);
+  await using buddy = await loopBuddy(replies, 32_000);
+
+  expect(builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Edit f.txt." }))).toMatchObject({ end: "replied" });
+  const calls = (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).flatMap((entry) => (entry.kind === "tool" ? [entry] : []));
+  // The create ran; the edit was refused and left the file alone.
+  expect(calls.map((call) => call.isError)).toStrictEqual([false, true]);
+  expect(await fileText(buddy, "f.txt")).toBe("Stryker was here");
+});
+
+test("a read in the same step counts as shown for the edit after it, on a wire that stores each call", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // On this wire each call is stored before the next, so the step's record shows the read's text to the edit beside it.
+  // The file is created silently first, so only the read in the second call can have shown it. The other wire, where a
+  // step is stored only when its turn ends, is proved in loop-rounds: the live step carries it there.
+  using replies = finiteReplies("same step seen", [
+    bash("printf 'MARKER' > f.txt"),
+    step([
+      { name: "bash", args: { script: "cat f.txt" } },
+      { name: "edit", args: { path: "f.txt", oldText: "MARKER", newText: "FIXED" } },
+    ]),
+    done("Fixed it."),
+  ]);
+  await using buddy = await loopBuddy(replies, 32_000);
+
+  expect(builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Mark it." }))).toMatchObject({
+    end: "replied",
+    reply: "Fixed it.",
+  });
+  const calls = (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).flatMap((entry) => (entry.kind === "tool" ? [entry] : []));
+  expect(calls.map((call) => call.isError)).toStrictEqual([false, false, false]);
+  expect(await fileText(buddy, "f.txt")).toBe("FIXED");
+});
+
+test("the workspace limit weighs a call's result before the call that follows it in the same round", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // One round holds both calls, and the read's whole result is stored (a /work read is verbatim), so the second call's own
+  // send weighs what the first left. A gate that forgets the calls already run in the round weighs the second alone and
+  // lets it through. The limit is far above the first call's gate and far below the second's.
+  const limit = 1000;
+  using replies = finiteReplies("batch weight", [
+    step([
+      { name: "bash", args: { script: "seq 1 3000 > big.txt; cat big.txt" } },
+      { name: "bash", args: { script: "printf B > b.txt" } },
+    ]),
+  ]);
+  await using buddy = await loopBuddy(replies, 32_000);
+  await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: limit, usd: null } });
+
+  expect(builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Read it." }))).toMatchObject({
+    end: "capped",
+    steps: 1,
+  });
+  const calls = (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).flatMap((entry) => (entry.kind === "tool" ? [entry] : []));
+  expect(calls.map((call) => call.isError)).toStrictEqual([false, true]);
+  // Positive control: the read was stored whole, and its own weight is past the limit the second call is refused against.
+  const read = present(calls[0]);
+  expect(read.clipped).toBeUndefined();
+  expect(estimateTokens(read.result)).toBeGreaterThan(limit);
+  // The refused call ran nothing: no file and nothing shown.
+  expect(await fileText(buddy, "b.txt")).toBe("");
+  expect(present(calls[1])).toMatchObject({ seen: [], asked: [], ran: [], checks: [] });
+});
+
 test("a prompt the provider refuses as past its window compacts once and sends the compacted copy again", {
   tags: ["slow"],
   timeout: 120_000,
@@ -817,15 +1046,19 @@ test("a prompt the provider refuses as past its window compacts once and sends t
   await using buddy = await loopBuddy(replies, 32_000);
 
   // The refusal never failed the build: the record was compacted and the send retried on the summary.
-  expect(builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }))).toMatchObject({
-    end: "replied",
-    reply: "Made it.",
-  });
+  const row = await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." });
+  expect(builtResult(row)).toMatchObject({ end: "replied", reply: "Made it." });
 
   const transcript = await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId });
   // One compaction, then the restatement the compacted send asks for, then the step that finished.
   expect(transcript.map((entry) => entry.kind)).toStrictEqual(["user", "assistant", "tool", "compaction", "assistant", "assistant"]);
   expect(transcript.filter((entry) => entry.kind === "compaction")).toHaveLength(1);
+  // The restatement step offered no tools, and its record says so as an empty list — not a list the reader must take
+  // on faith, and not the fallback's own sentinel. The first step's record is the control: tools are listed there.
+  const trace = await (await buddy.root.internalCallerFor(buddy.root.ownerId)).buddy.trace({ workloadId: row.id });
+  const listed = trace.steps.map((entry) => entry.record?.tools);
+  expect(listed[0]).toContain("bash");
+  expect(listed.filter((tools) => tools !== undefined && tools.length === 0)).toStrictEqual([[]]);
   // Five model sends: the first step, the refused step, the compaction, the restatement, and the step after it.
   expect(buddy.sent).toHaveLength(5);
   expect(JSON.stringify(buddy.sent[3])).toContain("settle the greeting.");

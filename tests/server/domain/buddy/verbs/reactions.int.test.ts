@@ -33,6 +33,7 @@ import {
   createServerHarness,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
+import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued } from "./build-run.ts";
 
@@ -64,6 +65,8 @@ const shell = (script: string): Reply => step([{ name: "bash", args: { script } 
 const ask = (question: string): Reply => step([{ name: BUDDY_ASK_TOOL, args: { question } }]);
 const said = (value: unknown): Payload => ({ payload: JSON.stringify(value) });
 const slow = (reply: Reply): Slow => ({ slow: reply });
+/** A sentence as it rides a JSON request body, so a substring assertion reads the text the model is handed. */
+const escaped = (text: string): string => JSON.stringify(text).slice(1, -1);
 
 const bodySchema = z.object({ ["tool_choice"]: z.union([z.string(), z.object({ function: z.object({ name: z.string() }) })]).optional() });
 const forcedToolOf = (body: string): string | null => {
@@ -223,8 +226,11 @@ test("a landed build's line is the familiar's own model's, cleaned, never metere
   await familiar.caller.buddy.setLimit({ sessionId: familiar.sessionId, limit });
   builtResult(await runBuild(root, familiar.principal, { sessionId: familiar.sessionId, text: "Build me a lantern." }));
   expect(edge.sent).toHaveLength(2);
-  // The familiar's model is told what happened from the host's own records: the session its user named.
-  expect(edge.sent[1]).toContain(SESSION);
+  // The familiar's model is told what happened from the host's own records: the landed prompt, then exactly the session
+  // its user named — and no word of a reason a landed build does not have.
+  expect(edge.sent[1]).toContain(
+    escaped(`A build you ran for your user just finished, and it is ready for them to review. The build ran in the session named "${SESSION}".`),
+  );
   const line = `wags We did it! ${SECRET_SHAPE_MARKER}`;
   const companion = await familiar.caller.buddy.companion();
   expect(companion.reaction).toMatchObject({ event: "landed", source: "model", line });
@@ -260,6 +266,30 @@ test("a build that fails speaks inside the cooldown, from the pool, with no seco
   const reactions = await reactionsOf(familiar);
   expect(reactions.map((reaction) => reaction.event)).toStrictEqual(["failed", "fed"]);
   expect(reactions[0]?.source).toBe("pool");
+});
+
+test("a build that ran out of checks asks for its line with the reason and the session it ran in", SLOW, async () => {
+  using replies = finiteReplies("reaction-failed-checks", [
+    step([{ name: "write", args: { path: "main.ts", content: 'const count: number = "three";\nexport { count };\n' } }]),
+    ...Array.from({ length: BUDDY_FAILED_CHECKS_MAX }, () => shell("check")),
+    said({ line: "That did not build." }),
+  ]);
+  const edge = edgeOver(replies);
+  await using root = await createServerHarness(edge.options);
+  const familiar = await hatched(root, edge);
+
+  const result = builtResult(await runBuild(root, familiar.principal, { sessionId: familiar.sessionId, text: "Build me a lantern." }));
+
+  expect(result).toMatchObject({ end: "failed-checks", steps: 1 + BUDDY_FAILED_CHECKS_MAX });
+  // The reason and where it ran come from END_EVENT and the session row, never from the model's prose.
+  const failedAsk = edge.sent.filter((body) => body.includes("just failed."));
+  expect(failedAsk).toHaveLength(1);
+  expect(failedAsk[0] ?? "").toContain(
+    escaped(`A build you ran for your user just failed. Its checks kept failing after every fix. The build ran in the session named "${SESSION}".`),
+  );
+  const reactions = await reactionsOf(familiar);
+  expect(reactions.map((reaction) => reaction.event)).toStrictEqual(["failed", "build-started"]);
+  expect(reactions[0]).toMatchObject({ event: "failed", source: "model", line: "That did not build." });
 });
 
 test("a landed build whose familiar's model refuses its line says the pool's line", SLOW, async () => {
@@ -298,8 +328,8 @@ test("a build holding its question says no line of a landed build; the answer th
   await expect(reactionsOf(familiar)).resolves.toMatchObject([{ event: "landed", source: "model", line: "Lisbon it is!" }, { event: "build-started" }]);
 });
 
-test("a build that stops at its limit again before the same step says its line once; its next event still speaks", SLOW, async () => {
-  using replies = finiteReplies("reaction-dedupe", [shell("echo one"), slow(shell("echo two")), done("Done."), said({ line: "Lit!" })]);
+test("a build that stops at its limit again before the same step says its line once; a stop at another step speaks", SLOW, async () => {
+  using replies = finiteReplies("reaction-dedupe", [shell("echo one"), slow(shell("echo two")), shell("echo three"), done("Done."), said({ line: "Lit!" })]);
   const edge = edgeOver(replies);
   await using root = await createServerHarness(edge.options);
   const familiar = await hatched(root, edge);
@@ -317,8 +347,46 @@ test("a build that stops at its limit again before the same step says its line o
   expect(builtResult(await runQueued(root, familiar.principal, present(again).id))).toMatchObject({ end: "capped", steps: 2 });
   await expect(eventsOf(familiar)).resolves.toStrictEqual(["limit-warning", "build-started"]);
 
-  // The control: raised past the step, the same build lands, and that is a new event.
+  // A limit one step wider carries the build on and stops it at the third step: a different stop, so its own line.
+  root.clock.advance(BUDDY_REACTION_COOLDOWN_MS);
+  const wider = await familiar.caller.buddy.setLimit({ sessionId: familiar.sessionId, limit: { tokens: 4 * STEP_TOKENS - 1, usd: null } });
+  expect(builtResult(await runQueued(root, familiar.principal, present(wider).id))).toMatchObject({ end: "capped", steps: 3 });
+  await expect(eventsOf(familiar)).resolves.toStrictEqual(["limit-warning", "limit-warning", "build-started"]);
+
+  // The control: past the cooldown, raised past the step, the same build lands, and that is a new event.
+  root.clock.advance(BUDDY_REACTION_COOLDOWN_MS);
   const raised = await familiar.caller.buddy.setLimit({ sessionId: familiar.sessionId, limit: { tokens: 10 * STEP_TOKENS, usd: null } });
   expect(builtResult(await runQueued(root, familiar.principal, present(raised).id))).toMatchObject({ end: "replied" });
-  await expect(reactionsOf(familiar)).resolves.toMatchObject([{ event: "landed", line: "Lit!" }, { event: "limit-warning" }, { event: "build-started" }]);
+  await expect(reactionsOf(familiar)).resolves.toMatchObject([
+    { event: "landed", line: "Lit!" },
+    { event: "limit-warning" },
+    { event: "limit-warning" },
+    { event: "build-started" },
+  ]);
+});
+
+test("a build stopped at the limit itself says the capped line, never the warning's", SLOW, async () => {
+  using replies = finiteReplies("reaction-reached", [slow(shell("echo one"))]);
+  const provider = edgeOver(replies);
+  const inner = present(provider.options?.providerFetch);
+  let tighten: (() => Promise<unknown>) | undefined;
+  const fetchEdge: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const response = await inner(request);
+    // The step that just answered takes the workspace to its limit: the stop before its next send is the limit itself.
+    if (request.method === "POST" && request.url.endsWith("/chat/completions") && tighten !== undefined) {
+      const call = tighten;
+      tighten = undefined;
+      await call();
+    }
+    return response;
+  };
+  await using root = await createServerHarness({ ...provider.options, providerFetch: fetchEdge });
+  const familiar = await hatched(root, provider);
+  tighten = (): Promise<unknown> => familiar.caller.buddy.setLimit({ sessionId: familiar.sessionId, limit: { tokens: 1, usd: null } });
+
+  const { id } = await familiar.caller.buddy.send({ sessionId: familiar.sessionId, text: "Count." });
+
+  expect(builtResult(await runQueued(root, familiar.principal, id))).toMatchObject({ end: "capped", steps: 1 });
+  await expect(eventsOf(familiar)).resolves.toStrictEqual(["capped", "build-started"]);
 });
