@@ -32,7 +32,7 @@ import {
 import type { AgentAction } from "@orb/contracts/identity";
 import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { isConfigGroupId } from "@orb/contracts/settings-catalog";
-import type { BuddyFailedCheck, WorkloadStatus } from "@orb/contracts/workloads";
+import type { BuddyBuildResult, BuddyFailedCheck, WorkloadStatus } from "@orb/contracts/workloads";
 import type { BuddyBranchId, BuddyDraftId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { jsonObjectOf, parseJsonText } from "@orb/kit/json";
@@ -251,6 +251,8 @@ function callLine(entry: ToolEntry): LogLine[] {
 /** How the session's newest build ended, as far as the console closes on it. */
 export interface DenEnding {
   readonly state: BuildState;
+  /** The build's own end, where `state` collapses several: a cut-off reply shows as `stopped` and closes on the cut. */
+  readonly end: BuddyBuildResult["end"] | null;
   readonly failedCheck: BuddyFailedCheck | null;
   /** The estimate a limit stop inside a step weighed, as the build's result keeps it. */
   readonly limitEstimate: number | null;
@@ -400,6 +402,10 @@ export function buildState(build: BuddyBuildRow | null, waits: SessionWaits): Bu
           return "step-limit";
         case "provider-failed":
           return "provider-failed";
+        // A build its model stopped writing waits for the user to continue it, like the other stops that are not its
+        // own doing; the console names the cut from the row's own end (`DenEnding.end`).
+        case "truncated":
+          return "stopped";
         // A build abandoned at its question and no longer asking is stopped, like one the user stopped.
         case "asked":
           return "stopped";

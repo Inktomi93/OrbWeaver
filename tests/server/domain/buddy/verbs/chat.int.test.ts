@@ -8,7 +8,6 @@
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
-import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import { estimateTokens, windowInputRoom } from "@orb/kit/tokens";
 import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -25,14 +24,16 @@ import {
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { buddyOutputCap } from "#server/domain/buddy/contract/loop.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 const USAGE = { promptTokens: 40, completionTokens: 8 };
 
-/** The smallest window whose prompt room, beside the sent reply cap, holds `room` tokens. */
+/** The smallest window whose prompt room, beside the reply cap that same window earns, holds `room` tokens. The cap
+ *  moves with the window (`buddyOutputCap`), so the room is a fixed point, not a constant reserve. */
 function windowForRoom(room: number): number {
-  for (let size = DEFAULT_MAX_OUTPUT_TOKENS; size < DEFAULT_MAX_OUTPUT_TOKENS + 1_000_000; size += 1) {
-    if (windowInputRoom(size, DEFAULT_MAX_OUTPUT_TOKENS) >= room) {
+  for (let size = 1; size < 1_000_000; size += 1) {
+    if (windowInputRoom(size, buddyOutputCap(undefined, size)) >= room) {
       return size;
     }
   }

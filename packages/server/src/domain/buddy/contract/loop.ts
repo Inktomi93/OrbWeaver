@@ -8,7 +8,7 @@ import type { GlobalAction } from "@orb/contracts/identity";
 import type { CarryReasoning } from "@orb/contracts/preset";
 import type { SpendLedgerKind } from "@orb/contracts/stats";
 import type { ToolCallInput } from "@orb/inference";
-import { estimateTokens } from "@orb/kit/tokens";
+import { estimateTokens, windowReplyCeiling } from "@orb/kit/tokens";
 import type { HostCommand, WorkbenchCheckRun } from "@orb/workbench";
 import { HOST_COMMANDS } from "@orb/workbench";
 
@@ -133,6 +133,20 @@ export const BATCH_NUDGE_AFTER = 3;
 /** The reasoning rung a step asks the house carry policy for: the current tool chain's thinking rides back, because
  *  Anthropic requires it inside a tool-use turn; an earlier send's does not. */
 export const BUDDY_CARRY = "tool-chain" satisfies CarryReasoning;
+/** The output cap a familiar turn sends when its preset states none (4497). A step thinks and then writes its reply
+ *  and its tool call inside this ONE budget on a wire whose cap covers reasoning, so chat's shared 2048 leaves a
+ *  thinking model nothing to answer with. Sized to the top of the documented reasoning allowance (the 32k an unstated
+ *  effort resolves a budget-mode model to), so the reply and the call still fit after the thinking does.
+ *  `presetIntent` holds it to the reply's share of the session, and the funnel holds it to the model's own ceiling. */
+export const BUDDY_DEFAULT_MAX_OUTPUT_TOKENS = 32_768;
+
+/** The familiar's output cap for a session of `size` tokens: its own default when the preset states none, held under
+ *  the share of the session one reply may take. The reserve this number becomes is subtracted from the session's prompt
+ *  room (`substrate/context.ts`), so a small session must not hand its whole window to the reply. A preset's stated cap
+ *  passes through untouched: that number is the user's, and the funnel holds it to the model's own ceiling. */
+export function buddyOutputCap(stated: number | undefined, size: number): number {
+  return stated ?? Math.min(BUDDY_DEFAULT_MAX_OUTPUT_TOKENS, windowReplyCeiling(size));
+}
 /** The most model steps one build runs before it stops and reports. */
 export const LOOP_STEPS_MAX = 40;
 /** A build stops after this many check runs in a row fail, and shows the last one's output (D364). */
@@ -159,11 +173,14 @@ export function clipToolResult(result: string): { readonly text: string; readonl
 }
 
 /** What the record keeps of one tool result. An ordinary result takes the clip. A verbatim read — the workbench says the
- *  script read a /work file or ran `logs` — is never a head: under this step's prompt room it is stored whole, since the
- *  model may `edit` against any of it, and past the room the model reads an explicit refusal that names a range read
- *  instead. The comparison is the room, not the room left after the copy, because trimming may drop every older entry
- *  but never the newest step: a result larger than the room can never be sent at all. `shown` is false for the refusal,
- *  so the loop keeps none of the text as seen and an `edit` may not name what the model never read. */
+ *  script read a /work file or ran `logs` — is never a head: it is stored whole under the room LEFT after this step's
+ *  fixed prefix (the system prompt, the preamble and the tool definitions), since the model may `edit` against any of it,
+ *  and past that room the model reads an explicit refusal that names a range read instead. The comparison is the room
+ *  left after the prefix, not the whole room: trimming may drop every older entry but never the newest step, and it can
+ *  never drop the prefix either, so a result that fills the whole room is stored and then has no send that can carry it —
+ *  the next step refuses with `contextOver` and the build dies, where a range-read refusal here keeps it going (4513).
+ *  `shown` is false for the refusal, so the loop keeps none of the text as seen and an `edit` may not name what the model
+ *  never read. `room` is therefore the prompt room left after the caller's prefix, not the session's whole room. */
 export function storedToolResult(
   result: string,
   { verbatim, room }: { readonly verbatim: boolean; readonly room: number },

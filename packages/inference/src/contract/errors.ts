@@ -37,6 +37,10 @@ export const PROVIDER_ERROR_KINDS = [
   "invalid",
   "model_unavailable",
   "server",
+  // The stream ENDED mid-turn: no finish part arrived, or a tool call's arguments never reached their terminal
+  // `tool-call` part. A recoverable transport cut, not a provider that refused the request — the caller may resend
+  // the same request once. Distinct from `max_output`, which is a reply the model finished writing under its cap.
+  "truncated",
   // The reply reached its output cap before writing any text; a capped reply WITH text is returned truncated.
   "max_output",
   // The provider refused the prompt as past the model's context window. Distinct from `invalid`: the host can fix it

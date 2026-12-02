@@ -24,6 +24,10 @@ export const NOTIFICATION_KIND_COPY: Readonly<Record<NotificationType, { readonl
     label: "Familiar builds that could not reach their model",
     summary: "A build your familiar ran stopped because its model could not be reached. Check the connection, then continue.",
   },
+  "buddy-build-truncated": {
+    label: "Familiar builds that were cut off",
+    summary: "A build your familiar ran stopped when its reply was cut off mid-step. Continue it when you are ready.",
+  },
 };
 
 /** The words each delivery wears in the pane's Select and in the teaching copy. */
@@ -52,6 +56,7 @@ export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationType, Notifica
   "buddy-cap-reached": "buddy",
   "buddy-needs-input": "buddy",
   "buddy-model-unreachable": "buddy",
+  "buddy-build-truncated": "buddy",
 };
 
 const GROUP_COPY: Readonly<Record<NotificationDeliveryGroupId, { readonly label: string; readonly summary: string }>> = {

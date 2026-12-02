@@ -17,7 +17,6 @@ import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME } from "@orb/con
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, builtinProvider, WARNING_CODE } from "@orb/contracts/inference";
 import { PLUGIN_CAPABILITY_ERROR_NAME } from "@orb/contracts/plugin";
-import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { WorkloadRowAnyKind } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId, WorkloadId } from "@orb/kit/ids";
@@ -999,7 +998,8 @@ test("a step's record names the window it ran in and who stated it: a declared w
     clampReason: null,
     smallWindow: true,
   });
-  // The step states the app's reply cap itself, so the cap the reserve is derived from and the one the wire carries are
-  // the same number: the record names it as the request's own, never a floor the engine chose.
-  expect(present(declaredStep.record).knobs).toStrictEqual({ maxOutputTokens: { value: DEFAULT_MAX_OUTPUT_TOKENS, provenance: "explicit" } });
+  // The step states the reply cap itself — its own default held to this window's reply share, which is 16000 on a
+  // 32k window — so the cap the reserve is derived from and the one the wire carries are the same number: the record
+  // names it as the request's own, never a floor the engine chose.
+  expect(present(declaredStep.record).knobs).toStrictEqual({ maxOutputTokens: { value: 16_000, provenance: "explicit" } });
 });

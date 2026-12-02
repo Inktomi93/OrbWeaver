@@ -121,6 +121,7 @@ function OpenBuddyBuildButton({
     case "buddy-build-failed":
     case "buddy-cap-reached":
     case "buddy-model-unreachable":
+    case "buddy-build-truncated":
       return (
         <Button aria-label={OPEN_BUDDY_BUILD_NAME} type="button" disabled={disabled} size="sm" onClick={(): void => onOpen(payload.sessionId, "changes")}>
           {OPEN_BUDDY_BUILD_LABEL}

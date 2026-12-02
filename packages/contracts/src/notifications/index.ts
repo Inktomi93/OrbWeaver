@@ -207,13 +207,15 @@ export const notificationEventSchema = z.discriminatedUnion("type", [
   // deleted session leaves a row that opens onto NOT_FOUND and carries none of its contents. A build that leaves
   // an installable change raises `buddy-proposal-waiting` and nothing else; any other clean end is `landed`. A build
   // that ends on the buddy's structured ask raises `buddy-needs-input`; the question stays in the session. A build
-  // the model provider failed raises `buddy-model-unreachable`, never `buddy-build-failed`.
+  // the model provider failed raises `buddy-model-unreachable`, never `buddy-build-failed`. A build a cut-off reply
+  // stopped raises `buddy-build-truncated`: the provider answered, so it is no unreachable model and no failure.
   z.object({ type: z.literal("buddy-proposal-waiting"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-build-landed"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-build-failed"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-cap-reached"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-needs-input"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
   z.object({ type: z.literal("buddy-model-unreachable"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
+  z.object({ type: z.literal("buddy-build-truncated"), recipientUserId: recipientUserIdSchema, sessionId: buddySessionIdSchema }).strip(),
 ]);
 
 export type NotificationEvent = z.infer<typeof notificationEventSchema>;
@@ -247,6 +249,7 @@ export const NOTIFICATION_TYPES = [
   "buddy-cap-reached",
   "buddy-needs-input",
   "buddy-model-unreachable",
+  "buddy-build-truncated",
 ] as const satisfies readonly NotificationType[];
 
 // ── how a kind reaches its recipient ──────────────────────────────────────────────────────
@@ -282,6 +285,8 @@ export const NOTIFICATION_DELIVERY_DEFAULTS: Readonly<Record<NotificationType, N
   "buddy-cap-reached": "toast",
   "buddy-needs-input": "toast",
   "buddy-model-unreachable": "toast",
+  // A cut-off build waits on the user to continue it, like the other stops that are not the buddy's fault.
+  "buddy-build-truncated": "toast",
 };
 
 /** The kinds a user has chosen for; a kind absent here follows {@link NOTIFICATION_DELIVERY_DEFAULTS}. */
@@ -366,6 +371,7 @@ const [
   buddyCapReachedEvent,
   buddyNeedsInputEvent,
   buddyModelUnreachableEvent,
+  buddyBuildTruncatedEvent,
 ] = notificationEventSchema.options;
 const [ruleNoticeSource, pluginNoticeSource] = automationNoticeEvent.shape.source.options;
 const notificationOutputSchema = z.discriminatedUnion("type", [
@@ -383,6 +389,7 @@ const notificationOutputSchema = z.discriminatedUnion("type", [
   buddyCapReachedEvent.strict(),
   buddyNeedsInputEvent.strict(),
   buddyModelUnreachableEvent.strict(),
+  buddyBuildTruncatedEvent.strict(),
 ]) satisfies z.ZodType<NotificationEvent>;
 
 const inboxViewFields = z.strictObject({
@@ -408,6 +415,7 @@ const [
   capOutput,
   needsInputOutput,
   unreachableOutput,
+  truncatedOutput,
 ] = notificationOutputSchema.options;
 export const inboxViewSchema = z.discriminatedUnion("type", [
   inboxViewFields.extend({ type: inviteOutput.shape.type, payload: inviteOutput }),
@@ -424,6 +432,7 @@ export const inboxViewSchema = z.discriminatedUnion("type", [
   inboxViewFields.extend({ type: capOutput.shape.type, payload: capOutput }),
   inboxViewFields.extend({ type: needsInputOutput.shape.type, payload: needsInputOutput }),
   inboxViewFields.extend({ type: unreachableOutput.shape.type, payload: unreachableOutput }),
+  inboxViewFields.extend({ type: truncatedOutput.shape.type, payload: truncatedOutput }),
 ]) satisfies z.ZodType<InboxView>;
 
 /** The `notifications.presence` ask CEILING, enforced at the transport trust boundary (the

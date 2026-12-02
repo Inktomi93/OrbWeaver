@@ -53,6 +53,7 @@ import {
   WORKSHOP_TEST_RUNS_HEADING,
   WORKSHOP_TEST_RUNS_NOTE,
   WORKSHOP_TEST_WORKERS_LABEL,
+  WORKSHOP_TRUNCATED_LINE,
   WORKSHOP_UNREACHABLE_LINE,
   workshopBuildSpendLine,
   workshopCappedStatus,
@@ -204,7 +205,9 @@ function BuildControls({ build, state }: { readonly build: BuddyBuildRow; readon
   const stop = useStopBuddyBuild({ trpc, invalidation });
   const send = useSendToBuddy({ trpc, invalidation });
   const active = isBuildActive(build);
-  const continues = buildWaitsToContinue(state);
+  // A build whose reply was cut off waits on the user like a step-limited one: the record is whole, so continuing runs
+  // the next step. The state alone cannot say it — the Den shows the cut as `stopped` — so the row's own end does.
+  const continues = buildWaitsToContinue(state) || build.result?.end === "truncated";
   if (!(active || continues)) {
     return null;
   }
@@ -368,6 +371,11 @@ export function WorkshopPanel({ sessionId, build, state, approval, reviewing, on
           {state === "provider-failed" ? (
             <Text voice="gloss" tone="warning" role="status">
               {WORKSHOP_UNREACHABLE_LINE}
+            </Text>
+          ) : null}
+          {build?.result?.end === "truncated" ? (
+            <Text voice="gloss" tone="warning" role="status">
+              {WORKSHOP_TRUNCATED_LINE}
             </Text>
           ) : null}
           {state === "failed" ? (

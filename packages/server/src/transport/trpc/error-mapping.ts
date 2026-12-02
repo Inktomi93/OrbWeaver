@@ -157,6 +157,10 @@ function providerWireArm(kind: ProviderErrorKind): ProviderWireArm {
       return { code: "PRECONDITION_FAILED", copy: "The provider doesn't serve that model. Pick another under Settings → Connections." };
     case "server":
       return { code: "SERVICE_UNAVAILABLE", copy: "The provider failed to answer. Try again in a moment." };
+    case "truncated":
+      // Not a refusal: the reply stopped mid-turn. The same request may succeed on a second try, so the copy says so
+      // without sending the user to a connection that is fine.
+      return { code: "SERVICE_UNAVAILABLE", copy: "The provider's reply was cut off before it finished. Try again." };
     case "max_output":
       // Only a capped reply with no text fails: one that wrote text returns truncated. So the cap went to thinking.
       return {
