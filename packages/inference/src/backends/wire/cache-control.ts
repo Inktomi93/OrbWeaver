@@ -92,12 +92,13 @@ export function effectiveProviderRouting<T extends OpenRouterRouting>(
 // A system row consumes no depth: a system injection is not a conversational turn. SHAPE counts with the same
 // rule, so a system row it delivers moves neither number.
 //
-// Depth 0 is the volatile tail whatever its role, because that is what `computeHistoryBreakpoint` counts
-// (`stableCount = withTail.length - 1` — the tail is index 0 even when it is an `assistantPrefill` row).
-// Re-anchoring it on the last real conversational message would shift every depth by one group against its
-// own producer. The prefill is never a target anyway: `computeHistoryBreakpoint` returns `undefined` below
-// depth 1, and the admin depth floor and the connection's `promptCache.historyDepth` can only raise the
-// depth, so the placer is never asked for depth 0.
+// Depth 0 is the newest role group whatever its role. For a CHAT turn it is the volatile tail, because that is what
+// `computeHistoryBreakpoint` counts (`stableCount = withTail.length - 1` — the tail is index 0 even when it is an
+// `assistantPrefill` row), and re-anchoring it on the last real conversational message would shift every depth by
+// one group against its own producer; its prefill is never a target (`computeHistoryBreakpoint` returns `undefined`
+// below depth 1). A BUILD copy is different: `sendCopy` pins the last row the RECORD wrote, which is a stored row
+// rather than a volatile tail, and a record that ends on a stored tool row covers depth 0 — so 0 is a PLACEABLE
+// depth the placer must honour for that shape, never a depth it can assume it is not asked for (4544).
 
 /** One delivered wire row as the breakpoint placer sees it. */
 interface CacheBreakpointRow {

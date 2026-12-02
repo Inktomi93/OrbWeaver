@@ -202,6 +202,12 @@ type BridgeReadOperation = {
   [O in PluginBridgeOperation]: (typeof BRIDGE_OPERATION_REACH)[O]["effect"] extends "read" ? O : never;
 }[PluginBridgeOperation];
 
+/** The operations whose effect is a WRITE, derived from the table exactly as the read set is: a `spend`, `stored`
+ *  or `installer` member handed to the trial set is not a `BridgeWriteOperation` and fails `tsc`. */
+type BridgeWriteOperation = {
+  [O in PluginBridgeOperation]: (typeof BRIDGE_OPERATION_REACH)[O]["effect"] extends "write" ? O : never;
+}[PluginBridgeOperation];
+
 // The reads a rebuilding runtime may repeat. Each member must be a `read` row of the table above, which tsc holds.
 const REHYDRATION_READ_OPERATIONS: ReadonlySet<PluginBridgeOperation> = new Set<BridgeReadOperation>([
   "variables.get",
@@ -215,7 +221,7 @@ const REHYDRATION_READ_OPERATIONS: ReadonlySet<PluginBridgeOperation> = new Set<
 // The ONE write a trial may make. `ui.setState` publishes the plugin's own in-memory surface state, keyed to the
 // trial's minted id and cleared with it, so a page can carry its opening state without touching a stored row, another
 // party's data, the network or a budget. Every other write and spend a trial meets is refused by its phase.
-const TRIAL_WRITE_OPERATIONS: ReadonlySet<PluginBridgeOperation> = new Set<PluginBridgeOperation>(["ui.setState"]);
+const TRIAL_WRITE_OPERATIONS: ReadonlySet<PluginBridgeOperation> = new Set<BridgeWriteOperation>(["ui.setState"]);
 
 function egressInApp(): never {
   throw new Error("plugin broker: egress runs in the app process; the broker has no network");

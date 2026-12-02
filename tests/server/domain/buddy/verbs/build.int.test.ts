@@ -924,6 +924,9 @@ test("a build's trace names its steps, the command each ran, a refusal's own cod
     tokensOut: USAGE.completionTokens,
   });
   expect(first.record?.tools).toContain("bash");
+  // The copy's pin rides the record even when it is 0 (4544): every step here ends on a stored row the next step
+  // resends, so depth 0 is the depth the wire is asked to place — not a value to read as "no pin".
+  expect(trace.steps.map((entry) => entry.record?.cacheBreakpointDepth)).toStrictEqual([0, 0, 0]);
   expect(first.commands).toHaveLength(1);
   expect(first.commands[0]).toMatchObject({ step: { runId: row.id, step: 1 }, exitCode: 0, logId: expect.any(String) });
   expect(first.refusals).toStrictEqual([]);

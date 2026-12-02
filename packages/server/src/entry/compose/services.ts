@@ -1340,7 +1340,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
   // 4505 — the one automation a hatch's own action can raise, joined back to the hatch at the fire. The buddy domain
   // owns both halves (the asset→hatch lookup and the record shape) and recovers its own query handle from the one
   // composition holds; this binding only names the root database, ring and clock the buddy's own trace wiring names.
-  const recordHatchFire: AutomationOps["recordHatchFire"] = createRecordHatchFire({ db, rings: deps.rings, now });
+  const recordHatchFire: AutomationOps["recordHatchFire"] = createRecordHatchFire({ db, rings: deps.rings, now, logger: deps.logger });
 
   // ── automation + plugin (the automation-plugin seam) — built LAST of the domain services (both close over
   // chat/world-info/imagery/notifications + resolveOwnerPrincipal; plugin reuses automation's op objects).

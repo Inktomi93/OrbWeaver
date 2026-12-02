@@ -279,6 +279,10 @@ export function buildWirePlan(args: BuildPromptArgs): WirePlan {
   if (leading.length > 0) {
     pushRow(builder, { role: "system", content: leading }, { role: "system", toolExchange: false, text: leading });
   }
+  // 4545: the dynamic block is DELIBERATELY left uncached. A second marker on it was measured at 764 cold against 552,
+  // breaking even at ~2.1 steps, but the block is the build's preamble and changes as the build writes; 4500 keeps the
+  // same preamble out of the cached static half (940 at 2× against 212 at 1×, break-even 9.4 steps) for a short build.
+  // Two placements, two rulings: do not read the 2.1-step figure as licence to fold the preamble into the static half.
   if (split) {
     pushRow(builder, { role: "system", content: dynamicText }, { role: "system", toolExchange: false, text: dynamicText });
   }

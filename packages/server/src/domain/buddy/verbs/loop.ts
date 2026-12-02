@@ -59,6 +59,7 @@ import {
   resolveSideGenSampling,
   runStructuredTurn,
   StructuredOutputError,
+  toChatRequest,
 } from "@orb/inference";
 import { DomainConflictError, DomainNotFoundError, DomainOperationError, notFoundIdRef } from "@orb/kit/errors";
 import type { BuddyBranchId, UserId } from "@orb/kit/ids";
@@ -507,14 +508,18 @@ async function storeStep(
     readonly result: ChatResult;
     readonly usage: BuddyStepUsage;
     readonly backendCalls: readonly ToolEntryWrite[];
+    /** The exact neutral turn the runner was handed, so the record's readout is resolved from the same projection the
+     *  backend receives instead of from a second argument set (4541). */
+    readonly request: ChatTurnInput;
   },
 ): Promise<void> {
-  const { step, view, generation, definitions, copy, result, usage, backendCalls } = written;
+  const { step, view, generation, definitions, copy, result, usage, backendCalls, request: input } = written;
   const calls = result.toolCalls ?? [];
-  // The turn the runner sends, resolved beside the funnel: `resolveChat` is the very call the runner makes from this
-  // same connection with this same intent, so the knobs and the reasoning ask cannot disagree with the wire; it is pure
-  // but for a throwaway turn id.
-  const resolved = resolveChat(turn.params, generation, { wire: turn.resolved.wire });
+  // The turn the runner sends, resolved through the ONE projection in front of every backend: `toChatRequest` is what
+  // `runChatTurn` applies, so the record reads the same `params`, `posture` and `wire` the backend does. A field that
+  // projection starts carrying reaches both sides or neither; it cannot leave the record behind (4541).
+  const request = toChatRequest(input);
+  const resolved = resolveChat(request.params, generation, { posture: request.posture, wire: request.connection.wire });
   turn.ctx.recordTrace({
     kind: "step",
     step,
@@ -537,6 +542,9 @@ async function storeStep(
       clampReason: view.clampReason,
       smallWindow: view.smallWindow,
     },
+    // The pin the copy computed, spelled even when it is 0 (4544): a record that ends on a stored tool row pins
+    // depth 0, and the record must name the depth the wire is asked to place rather than leave it to be read as none.
+    ...(copy.cacheBreakpointDepth === undefined ? {} : { cacheBreakpointDepth: copy.cacheBreakpointDepth }),
     // The samplers and effort the turn sends, labelled beside the funnel, with the rung that produced each value.
     knobs: effectiveKnobReadings(turn.params, generation, resolved),
   });
@@ -654,17 +662,16 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
             afterRound,
           },
         };
-  const send = (onDelta: ModelDeltaSink | undefined): Promise<ChatResult> =>
-    ctx.runChatTurn(
-      turnInput(turn, {
-        params: turn.params,
-        history: copy.history,
-        cacheBreakpointDepth: copy.cacheBreakpointDepth,
-        tools,
-        onDelta,
-        buddyStep: step,
-      }),
-    );
+  // ONE turn value for both sends and the record: a retake drops the live arm only, and the record projects this very
+  // value, so a projection that starts carrying `posture` reaches the wire and the record together (4541).
+  const request = turnInput(turn, {
+    params: turn.params,
+    history: copy.history,
+    cacheBreakpointDepth: copy.cacheBreakpointDepth,
+    tools,
+    buddyStep: step,
+  });
+  const send = (onDelta: ModelDeltaSink | undefined): Promise<ChatResult> => ctx.runChatTurn(onDelta === undefined ? request : { ...request, onDelta });
   let result: ChatResult;
   try {
     result = await send(turn.emitStream);
@@ -686,7 +693,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   }
   const calls = result.toolCalls ?? [];
   const usage = usageOf(result);
-  await storeStep(turn, owned, { step, view, generation, definitions, copy, result, usage, backendCalls });
+  await storeStep(turn, owned, { step, view, generation, definitions, copy, result, usage, backendCalls, request });
   await chargeSpend(ctx, owned.owner.ownerUserId, usage, turn.resolved.provider.metered);
   // The step's entries are stored and its spend charged, so its progress lands on the Den at once. A progress event
   // re-reads the transcript; a report before the write would show the step one beat late.

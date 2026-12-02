@@ -85,6 +85,10 @@ const buddyStepRecordSchema = z.strictObject({
   tokensOut: z.int().nullable(),
   /** The context the step was told it had, and where each number came from. */
   context: buddyStepContextSchema,
+  /** The prompt-cache depth this step's copy pinned — the one number `sendCopy` computed over the very rows the wire
+   *  received. Depth 0 is a real pin for a copy that ends on a stored tool row (4544), so it is spelled, never read as
+   *  "no pin"; absent when the copy pins nothing. The route places it where explicit markers are admitted. */
+  cacheBreakpointDepth: z.int().nonnegative().optional(),
   /** Every scalar knob this step's turn resolved, with the rung that produced it. The same projection the preset
    *  deck renders, so a step and an editor cannot disagree: `floor` and `serverDefault` are the values the route
    *  runs for a knob the request left unset. */
