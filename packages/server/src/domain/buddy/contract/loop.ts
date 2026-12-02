@@ -149,6 +149,10 @@ export function buddyOutputCap(stated: number | undefined, size: number): number
 }
 /** The most model steps one build runs before it stops and reports. */
 export const LOOP_STEPS_MAX = 40;
+/** The most model rounds one buddy turn runs: a Den chat turn and a build's step alike, because both send one
+ *  `ChatTurnInput` through the same runner. The Agent SDK wire spends one assistant turn per round plus the reply
+ *  (`1 + n`), so a step's round budget is this and never the build's step cap ({@link LOOP_STEPS_MAX}). */
+export const BUDDY_ROUNDS_MAX = 8;
 /** A build stops after this many check runs in a row fail, and shows the last one's output (D364). */
 export const BUDDY_FAILED_CHECKS_MAX = 3;
 /** The spend-ledger kind every buddy model call is charged under: a build's steps and a compaction alike. */

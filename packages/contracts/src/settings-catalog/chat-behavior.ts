@@ -10,6 +10,7 @@ export const RUN_CARD_SCRIPTS_CONFIG_SETTING = "run-card-scripts";
 export const CHAT_BEHAVIOR_CATALOG = {
   [MESSAGE_HANDLING_CONFIG_SUB]: {
     label: "Chat & message handling",
+    settingsSection: "chat",
     navLabel: "Message handling",
     keywords: ["send", "continue", "keyboard", "temporary"],
     teach: {
@@ -121,6 +122,7 @@ export const CHAT_BEHAVIOR_CATALOG = {
   },
   ["streaming"]: {
     label: "Streaming",
+    settingsSection: "chat",
     keywords: ["stream", "reveal", "typing"],
     teach: {
       summary: "How replies appear while they stream: scroll behavior, smooth reveal pacing and whether reasoning traces auto-collapse.",
@@ -170,6 +172,7 @@ export const CHAT_BEHAVIOR_CATALOG = {
   },
   ["attachments"]: {
     label: "Attachments",
+    settingsSection: "chat",
     keywords: ["image", "video", "GIF", "detail", "resolution", "quality"],
     teach: {
       summary: "Choose the fidelity of attachments sent to models in rooms you host.",
@@ -190,6 +193,7 @@ export const CHAT_BEHAVIOR_CATALOG = {
   },
   ["world-info"]: {
     label: "World info",
+    settingsSection: "worldInfo",
     keywords: ["world", "info", "lore", "scan", "depth", "budget", "tokens", "entries"],
     teach: {
       summary:

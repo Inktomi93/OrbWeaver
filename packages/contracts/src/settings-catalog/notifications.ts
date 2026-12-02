@@ -111,6 +111,7 @@ function deliverySection(id: NotificationDeliveryGroupId): CatalogSection & { re
   const kinds = NOTIFICATION_TYPES.filter((type) => NOTIFICATION_KIND_GROUP[type] === id);
   return {
     label: GROUP_COPY[id].label,
+    settingsSection: "notifications",
     keywords: ["notification", "notifications", "toast", "popup", "inbox", "mute", "bell"],
     teach: {
       summary: `${GROUP_COPY[id].summary} Each kind pops up and stays in your inbox, stays in your inbox only, or is off. A kind you never set follows the app's default for it.`,

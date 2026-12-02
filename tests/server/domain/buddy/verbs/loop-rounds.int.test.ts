@@ -29,7 +29,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { createSdkProcessSpawner } from "@orb/testkit/node/helpers";
 import { z } from "zod";
-import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { BUDDY_FAILED_CHECKS_MAX, BUDDY_ROUNDS_MAX } from "#server/domain/buddy/contract/loop.ts";
 import { selectBuild } from "#server/domain/buddy/persistence/builds.ts";
 import type { SdkRoundsScript } from "../../connection/verbs/sdk-rounds-child.ts";
 import { SDK_ROUNDS_HOLD_FILES, SDK_ROUNDS_STOPPED } from "../../connection/verbs/sdk-rounds-child.ts";
@@ -412,4 +412,23 @@ test("an edit on a run's first call may not name text only the workspace holds",
   expect(await toolRuns(buddy)).toStrictEqual([["edit", true]]);
   const read = await buddy.root.services.buddy.runWorkbench({ principal: buddy.principal, sessionId: buddy.sessionId, script: "cat f.txt" });
   expect(read.kind === "finished" ? read.stdout : read.detail).toBe("Stryker was here");
+});
+
+test("a step that keeps calling stops at its own round ceiling, not the build's step cap", SLOW, async () => {
+  // A model that never stops calling: the stand-in runs one round per assistant turn until the runtime's own ceiling,
+  // which the step's tool offer set. Each round appends to a file the host workspace keeps, so the count is the rounds
+  // that actually ran.
+  await using buddy = await sdkBuddy({ rounds: [], untilMaxTurns: bash("echo round >> rounds.txt") });
+  const spawned = buddy.spawns.count;
+
+  const row = await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Keep going." });
+
+  // The runtime's ceiling ended the build as a failure that names its own subtype; one step was ever asked for.
+  expect(row.status).toBe("failed");
+  expect(row.error).toContain("error_max_turns");
+  expect(buddy.spawns.count - spawned).toBe(1);
+  // Positive control: the wire admitted one turn's arithmetic — an assistant turn per round plus the reply — so the
+  // counter holds the step ceiling itself. The build's 40-step cap as the offer would leave 41.
+  const counted = await buddy.root.services.buddy.runWorkbench({ principal: buddy.principal, sessionId: buddy.sessionId, script: "wc -l < rounds.txt" });
+  expect(counted.kind === "finished" ? counted.stdout.trim() : counted.detail).toBe(String(BUDDY_ROUNDS_MAX + 1));
 });

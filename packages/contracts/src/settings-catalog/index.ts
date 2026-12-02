@@ -11,7 +11,7 @@ export {
 } from "./admin.ts";
 export { MESSAGE_HANDLING_CONFIG_SUB, RUN_CARD_SCRIPTS_CONFIG_SETTING } from "./chat-behavior.ts";
 export type { CatalogServedSetting } from "./check.ts";
-export { catalogLeavesOf, catalogServedGaps, catalogTeachingGaps } from "./check.ts";
+export { catalogKeyGaps, catalogLeavesOf, catalogServedGaps, catalogTeachingGaps } from "./check.ts";
 export {
   ADD_CONNECTION_SETTING,
   CHAT_MODEL_SETTING,

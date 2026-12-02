@@ -134,6 +134,7 @@ export const PERSONAS_CATALOG = {
   },
   ["notifications"]: {
     label: "Persona notifications",
+    settingsSection: "persona",
     teach: {
       summary:
         "Whether the app confirms persona changes with a notice when you switch who you play as or a restamp lands, and when a new chat starts you as someone other than your default.",

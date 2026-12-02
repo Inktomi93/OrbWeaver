@@ -6,6 +6,7 @@
 // answers exactly as a place that does not exist, so the buddy learns nothing of an admin pane from a refusal.
 
 import type { GlobalAction } from "@orb/contracts/identity";
+import type { UserSettingsSection } from "@orb/contracts/settings";
 import type { CatalogSection, CatalogServedSetting, CatalogTeach } from "@orb/contracts/settings-catalog";
 import { CONFIG_CATALOG, catalogLeavesOf, catalogRequiredAction } from "@orb/contracts/settings-catalog";
 
@@ -53,6 +54,8 @@ export interface PaneSection {
   readonly sub: string;
   readonly label: string;
   readonly summary: string | null;
+  /** The settings namespace its leaves' keys are paths under; absent for a section with no keyed leaf. */
+  readonly settingsSection?: UserSettingsSection;
   readonly settings: readonly { readonly setting: string; readonly label: string; readonly key?: string }[];
 }
 
@@ -74,6 +77,7 @@ export function visiblePane(allows: AllowsGlobal, group: string): readonly PaneS
       sub,
       label: section.label,
       summary: section.teach?.summary ?? null,
+      ...(section.settingsSection === undefined ? {} : { settingsSection: section.settingsSection }),
       settings: Object.entries(section.settings ?? {}).map(([setting, leaf]) => ({
         setting,
         label: leaf.label,
@@ -109,4 +113,33 @@ export function visiblePlace(allows: AllowsGlobal, group: string, sub: string, s
 export function visiblePlaceOf(allows: AllowsGlobal, setting: CatalogServedSetting): CatalogPlace | undefined {
   const [at] = catalogLeavesOf(CONFIG_CATALOG, setting);
   return at === undefined ? undefined : visiblePlace(allows, at.group, at.sub, at.setting);
+}
+
+/** One visible leaf that names a settings key, with the settings section its section declares. */
+export interface CatalogKeyedLeaf {
+  readonly address: CatalogAddress;
+  /** Absent when the leaf's section declares no settings namespace, so its key names nothing addressable. */
+  readonly settingsSection?: UserSettingsSection;
+  readonly key: string;
+}
+
+/** Every visible leaf under `group` whose wire key is `key`, in pane order. A section the human may not see is absent
+ *  exactly as a place that does not exist is, so a seat resolved through here never leaks an admin pane. */
+export function visibleKeyedLeaves(allows: AllowsGlobal, group: string, key: string): readonly CatalogKeyedLeaf[] {
+  if (!isPaneId(group)) {
+    return [];
+  }
+  return visibleSections(allows, group).flatMap(([sub, section]) =>
+    Object.entries(section.settings ?? {}).flatMap(([setting, leaf]): CatalogKeyedLeaf[] =>
+      leaf.key === key
+        ? [
+            {
+              address: { group, sub, setting },
+              ...(section.settingsSection === undefined ? {} : { settingsSection: section.settingsSection }),
+              key: leaf.key,
+            },
+          ]
+        : [],
+    ),
+  );
 }

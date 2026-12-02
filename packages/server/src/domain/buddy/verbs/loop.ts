@@ -68,7 +68,15 @@ import type { WorkbenchCheckRun } from "@orb/workbench";
 import { getLog, traceStructuredRetry } from "#foundation/observability";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES, BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
 import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyStepUsage, BuddyTranscriptEntry } from "../contract/loop.ts";
-import { BUDDY_FAILED_CHECKS_MAX, COMPACT_AT_SHARE, LOOP_STEPS_MAX, reportedTokens, SMALL_WINDOW_CORE_COMMANDS, storedToolResult } from "../contract/loop.ts";
+import {
+  BUDDY_FAILED_CHECKS_MAX,
+  BUDDY_ROUNDS_MAX,
+  COMPACT_AT_SHARE,
+  LOOP_STEPS_MAX,
+  reportedTokens,
+  SMALL_WINDOW_CORE_COMMANDS,
+  storedToolResult,
+} from "../contract/loop.ts";
 import type {
   BuddyBuildRunParams,
   BuddyContextParams,
@@ -651,7 +659,8 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
       : {
           offer: {
             definitions,
-            turnLimit: LOOP_STEPS_MAX,
+            // One step is one chat turn, so it carries the turn's own round budget — never the build's step cap.
+            turnLimit: BUDDY_ROUNDS_MAX,
             // One at a time: the round's records and the ask slot assume the order the model wrote (D370).
             execute: serialCalls(async (call) => {
               const entry = await gatedCall(call, backendCalls);
