@@ -1,11 +1,12 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-12-02
 priority: P2
 challenge: A
 scores: 2,2,2,2,2
 area: inference
+lane: audit2-server
 plan: buddy
 ---
 

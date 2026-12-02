@@ -1,11 +1,12 @@
 ---
 kind: tooling
-status: open
-updated: 2026-12-01
+status: doing
+updated: 2026-12-02
 priority: P3
 challenge: B
 scores: 1,2,0,3,1
 area: tests
+lane: mutation-sweeps
 plan: buddy
 ---
 

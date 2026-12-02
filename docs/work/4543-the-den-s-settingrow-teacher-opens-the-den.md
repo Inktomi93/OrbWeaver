@@ -1,11 +1,12 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-12-02
 priority: P3
 challenge: B
 scores: 1,1,2,2,1
 area: client
+lane: client-teacher
 plan: buddy
 ---
 
