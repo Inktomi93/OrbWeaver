@@ -21,6 +21,8 @@ import {
   buddyHatchPackResultSchema,
   buddyHatchRowDrawSchema,
   buddyHatchRunViewSchema,
+  buddyHatchTraceInputSchema,
+  buddyHatchTraceReadSchema,
   buddyLimitSchema,
   buddyMemoryViewSchema,
   buddyPetSchema,
@@ -490,6 +492,18 @@ export const buddyRouter = t.router({
         principal: ctx.auth,
         workloadId: input.workloadId,
         ...(input.limit === undefined ? {} : { limit: input.limit }),
+      }),
+    ),
+  // The caller's own hatch trace (4505): every rule fire their hatches raised, newest first. Authed and scoped to the
+  // caller — a hatch is any user's act, so this read needs no owner role and accepts no other user's id. The input is
+  // optional for the reason `chat.countChats`'s is: every field has a default, so a no-argument call is a valid read.
+  hatchTrace: authedProcedure
+    .input(buddyHatchTraceInputSchema.optional())
+    .output(buddyHatchTraceReadSchema)
+    .query(({ ctx, input }) =>
+      ctx.services.buddy.hatchTrace({
+        principal: ctx.auth,
+        ...(input?.limit === undefined ? {} : { limit: input.limit }),
       }),
     ),
   sessionFiles: authedProcedure

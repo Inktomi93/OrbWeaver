@@ -42,6 +42,8 @@ export interface AutomationActionOpsDeps {
    *  `compose/automation-plugin.ts`, where `domain/tool-use` is in scope. */
   readonly isToolDrivableBy: AutomationOps["tools"]["isToolDrivableBy"];
   readonly runTool: AutomationOps["tools"]["runTool"];
+  /** 4505 — the buddy's hatch trace writer: every fire row's join to the hatch that wrote the asset. */
+  readonly recordHatchFire: AutomationOps["recordHatchFire"];
 }
 
 /** Assemble the FULL `AutomationOps`: the chat READ projections (turn origin via chat's own
@@ -63,6 +65,7 @@ export function createAutomationOps(deps: AutomationActionOpsDeps): AutomationOp
     imagery: { generatePicture: deps.generatePicture },
     tools: { isToolDrivableBy: deps.isToolDrivableBy, runTool: deps.runTool },
     summarizeQuiet: deps.summarizeQuiet,
+    recordHatchFire: deps.recordHatchFire,
   };
 }
 

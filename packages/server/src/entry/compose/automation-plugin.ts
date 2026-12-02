@@ -14,7 +14,7 @@ import type { AdminService } from "#domain/admin";
 import { can, createPluginDistributionRecipients, createPluginUserHandles } from "#domain/admin";
 import type { AssetsService } from "#domain/assets";
 import { createPluginAssetReads } from "#domain/assets";
-import type { AutomationService } from "#domain/automation";
+import type { AutomationOps, AutomationService } from "#domain/automation";
 import {
   createAutomationRuntimeOps,
   createAutomationService,
@@ -157,6 +157,9 @@ export interface AutomationPluginComposeDeps {
    *  leak-free on foreign/absent) and runs the SAME `importCharacter` funnel — so the character arrives WITH its
    *  embedded avatar. */
   readonly ingestCharacterAsset: PluginHostOps["character"]["ingestAsset"];
+  /** 4505 — the buddy domain's hatch trace writer: every fire row's join to the hatch that wrote the asset. Bound at
+   *  the root over the same ring and database the buddy's own trace reads. */
+  readonly recordHatchFire: AutomationOps["recordHatchFire"];
 }
 
 /** The automation+plugin compose product. */
@@ -242,6 +245,7 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
     isToolDrivableBy: (toolName, authorUserId) => deps.toolUse.isToolDrivableBy(toolName, authorUserId),
     runTool: automationRuntime.runTool,
     summarizeQuiet: automationRuntime.summarizeQuiet,
+    recordHatchFire: deps.recordHatchFire,
   });
   const automationEnabled = createEnabledRuleIndex(db, deps.logger);
   // One store backs both automation confirms and plugin suggestions.

@@ -15,6 +15,7 @@ import type {
   SuggestibleAction,
   TriggerFact,
 } from "@orb/contracts/automation";
+import type { BuddyHatchFire } from "@orb/contracts/buddy";
 import type { RegisterPromptTransformOp, ResolveChatProseOp, ResolveViewerVisibility, UnregisterPromptTransformOp } from "@orb/contracts/chat";
 import type { Can, ResolveHostPrincipalOp, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { GeneratePicturePrompt, SizePresetName } from "@orb/contracts/imagery";
@@ -326,6 +327,10 @@ export interface AutomationOps {
     readonly posture: SideGenKind;
     readonly responseFormat?: ResponseFormat | undefined;
   }) => Promise<{ readonly text: string }>;
+  /** THE HATCH'S TRACE JOIN (4505): append one fire a hatch's own asset write caused, to that hatch's owner's read.
+   *  The asset id is the join the buddy resolves; the caller (the dispatch) states the rule and the terminal. A fact
+   *  no hatch owns writes nothing, so an ordinary asset fire costs one owner lookup and adds no record. */
+  readonly recordHatchFire: (fire: BuddyHatchFire) => Promise<void>;
 }
 
 /** The domain rows a CHAT-LESS `TriggerFact` can reference — one per domain-bus event. Homed HERE (the

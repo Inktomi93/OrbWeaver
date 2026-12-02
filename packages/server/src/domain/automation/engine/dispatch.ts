@@ -20,6 +20,10 @@
 // The confirm-first STASH is not here: it is the arm dispatcher's chokepoint (`engine/arm-executors.ts`),
 // because the thing stashed is one ARM.
 //
+// 4505 — EVERY FIRE ROW CARRIES ITS HATCH JOIN. A hatch's own sheet write raises `asset.created`, and the fire a rule
+// records for it is the one automation a familiar's own action causes. Each fire-row terminal therefore hands the buddy
+// the asset id, the rule and the outcome; a fact no hatch owns writes nothing, and a trace fault never becomes the rule's.
+//
 // D146-d (the CONTRIBUTOR-seam clause) adds ONE gate and ONE terminal, and both exist to keep a switched-off
 // plugin from eating its author's rules. A rule naming a `run_tool` arm whose tool its AUTHOR cannot currently
 // drive PAUSES: `runGates` refuses it before any arm runs, `finalizeRule` records `paused`, and the pause
@@ -34,6 +38,7 @@ import { AUTOMATION_CONSECUTIVE_ERROR_CEILING, automationActionsSchema } from "@
 import { AUTOMATION_DEPTH_HARD_CAP } from "@orb/contracts/chat";
 import { AUTOMATION_NOTICE_MESSAGE_MAX } from "@orb/contracts/notifications";
 import type { AutomationFireId, ChatId, UserId } from "@orb/kit/ids";
+import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { getLog } from "#foundation/observability";
 import type { ArmOutcome, ArmsResult, DispatchFrame, DispatchOptions, DispatchSummary, ResolvedTrigger, RuleRow } from "../contract/ops.ts";
 import type { AutomationContext } from "../contract/service.ts";
@@ -122,8 +127,8 @@ function notifyRuleEvent(rc: RuleCtx, type: "ruleFired" | "ruleErrored" | "ruleA
 }
 
 /** Write a fire-log row for a rule×event terminal. */
-function record(rc: RuleCtx, outcome: AutomationFireOutcome, detail: FireView["detail"]): Promise<void> {
-  return insertFire(rc.ctx.db, {
+async function record(rc: RuleCtx, outcome: AutomationFireOutcome, detail: FireView["detail"]): Promise<void> {
+  await insertFire(rc.ctx.db, {
     id: rc.ctx.newFireId(),
     ruleId: rc.rule.id,
     chatId: rc.chatId,
@@ -133,6 +138,31 @@ function record(rc: RuleCtx, outcome: AutomationFireOutcome, detail: FireView["d
     automationDepth: rc.deps.resolved.automationDepth,
     firedAt: rc.deps.nowMs,
   });
+  await recordHatchTrace(rc, outcome);
+}
+
+const ASSET_ID = typeIdSchema(ID_PREFIX.asset);
+
+/** Append the hatch trace join this fire earns (4505), when the event is a hatch's own asset write. BEST-EFFORT: the
+ *  fire row is already written or committed, so a trace fault is logged and never becomes the rule's own error. */
+async function recordHatchTrace(rc: RuleCtx, outcome: AutomationFireOutcome): Promise<void> {
+  const { fact } = rc.deps.resolved;
+  if (fact.bus !== "domain" || fact.type !== "asset.created" || fact.assetId === undefined) {
+    return;
+  }
+  // The fact's ids are unbranded wire text; a malformed id names no asset, so it names no hatch.
+  const assetId = ASSET_ID.safeParse(fact.assetId);
+  if (!assetId.success) {
+    return;
+  }
+  try {
+    await rc.ctx.ops.recordHatchFire({ assetId: assetId.data, ruleId: rc.rule.id, ruleName: rc.rule.name, trigger: fact.type, outcome });
+  } catch (err) {
+    getLog(rc.ctx.logger).warn(
+      { err: err instanceof Error ? err.message : String(err), ruleId: rc.rule.id },
+      "automation: the hatch trace write failed (isolated)",
+    );
+  }
 }
 
 /** The DURABLE author notice on auto-disable: the transient `ruleAutoDisabled` bus event only
@@ -179,6 +209,7 @@ async function onRuleError(
     await record(rc, outcome, detail);
   } else {
     await finalizeReservedFire(rc.ctx.db, reservationId, outcome, detail);
+    await recordHatchTrace(rc, outcome);
   }
   const errors = await recordRuleError(rc.ctx.db, rc.rule.id, outcome, rc.deps.nowMs);
   notifyRuleEvent(rc, "ruleErrored");
@@ -524,6 +555,7 @@ async function finalizeRule(rc: RuleCtx, armsResult: ArmsResult, reservationId: 
   }
   if (reservationId !== null) {
     await commitReservedFire(rc.ctx.db, reservationId, rc.rule.id, rc.deps.nowMs);
+    await recordHatchTrace(rc, "fired");
   } else {
     await stampRuleFired(rc.ctx.db, rc.rule.id, rc.deps.nowMs);
   }

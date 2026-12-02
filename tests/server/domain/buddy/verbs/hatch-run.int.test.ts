@@ -6,12 +6,14 @@
 // joins the drawings and dresses the familiar.
 
 import { spawn } from "node:child_process";
-import type { BuddyOwnSheetRow } from "@orb/contracts/buddy";
+import type { BuddyHatchFireRecord, BuddyOwnSheetRow } from "@orb/contracts/buddy";
 import { BUDDY_HATCH_MIRRORS, BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ATLAS, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
+import { ID_PREFIX } from "@orb/kit/ids";
+import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createServerHarness } from "@orb/testkit/node/composed";
+import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createServerHarness, makeAssetBytes } from "@orb/testkit/node/composed";
 import sharp from "sharp";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { HATCH_LOCK_FORMAT_NAME } from "#server/domain/buddy/verbs/hatch-run.ts";
@@ -202,4 +204,62 @@ test("the four lines are drafted on the caller's own structured model, and witho
   await expect(caller.buddy.draftHatchLock({ brief })).resolves.toStrictEqual(LOCK);
   // Drafting starts nothing: the user still approves the lines.
   await expect(caller.buddy.hatchRun()).resolves.toBeNull();
+});
+
+test("a rule watching asset.created fires on the hatch's own sheet write and reads back on the hatch trace", SLOW, async () => {
+  using plan = finiteReplies<RowReply>("rows", []);
+  const wire = hatchWire(plan);
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false });
+  await switchOn(root);
+  const { caller, principal } = await drawer(root);
+  const { caller: other } = await drawer(root);
+  // The hatcher's own rule, watching the one domain event a familiar's own action raises (4505).
+  const rule = await root.services.automation.createRule({
+    principal,
+    chatId: null,
+    name: "Notes when a sheet lands",
+    trigger: { bus: "domain", type: "asset.created" },
+    timeZone: UTC_TIME_ZONE,
+    actions: [{ type: "set_variable", scope: "global", key: "hatch_fired", op: "set", value: "yes" }],
+  });
+  await root.services.automation.setRuleEnabled({ principal, ruleId: rule.id, enabled: true });
+  await caller.buddy.startHatch({ lock: LOCK, symmetric: true });
+  const canonical = present((await caller.buddy.drawHatchCanonical()).canonical).assetId;
+  await root.settleBackground();
+
+  const fires = async (): Promise<readonly string[]> => (await root.services.automation.listFires({ principal, ruleId: rule.id })).map((fire) => fire.outcome);
+  const fireOf = (assetId: BuddyHatchFireRecord["assetId"]): BuddyHatchFireRecord => ({
+    kind: "hatch-fire",
+    at: root.clock.now(),
+    assetId,
+    ownerUserId: principal.userId,
+    ruleId: rule.id,
+    ruleName: "Notes when a sheet lands",
+    trigger: "asset.created",
+    outcome: "fired",
+  });
+  // Positive control: the hatch's own write fired the rule, and the record names the asset it stored.
+  expect(await fires()).toStrictEqual(["fired"]);
+  await expect(caller.buddy.hatchTrace()).resolves.toStrictEqual({ records: [fireOf(canonical)] });
+
+  // A second hatch write: the owner's records read newest first, the ring's own order.
+  const redrawn = present((await caller.buddy.drawHatchCanonical()).canonical).assetId;
+  await root.settleBackground();
+  expect(redrawn).not.toBe(canonical);
+  expect(await fires()).toStrictEqual(["fired", "fired"]);
+  await expect(caller.buddy.hatchTrace()).resolves.toStrictEqual({ records: [fireOf(redrawn), fireOf(canonical)] });
+
+  // A plain upload by the same user fires the same rule and writes no hatch record: the join is the HATCH's.
+  await root.services.assets.store({
+    automationDepth: 0,
+    principal,
+    kind: "card",
+    mime: "image/png",
+    bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+  });
+  await root.settleBackground();
+  expect(await fires()).toStrictEqual(["fired", "fired", "fired"]);
+  await expect(caller.buddy.hatchTrace()).resolves.toStrictEqual({ records: [fireOf(redrawn), fireOf(canonical)] });
+  // The read is the hatch owner's: another user's hatches raise nothing here.
+  await expect(other.buddy.hatchTrace()).resolves.toStrictEqual({ records: [] });
 });

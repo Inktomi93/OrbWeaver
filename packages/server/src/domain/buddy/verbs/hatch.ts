@@ -21,7 +21,6 @@ import { asleepAt, hatchedCompanion } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
 import { loopConnection } from "../substrate/connection.ts";
 import { requirePetSheet } from "../substrate/pet-sheet.ts";
-import type { SoulAnswer } from "../substrate/soul.ts";
 import { askSoul } from "../substrate/soul.ts";
 import type { LiveRuns } from "./agent-tools.ts";
 
@@ -97,8 +96,10 @@ export function createHatchModels(ctx: BuddyContext): BuddyService["hatchModels"
 }
 
 // The buddy's model writes its soul over the canned one the hatch stored, on the connection the hatch just bound. What
-// the request spent is charged whether or not a soul came back; no soul leaves the canned one. The caller's cancel ends
-// the generation: the hatch has already written the companion, so an aborted soul is the canned one, never a lost hatch.
+// the request spent is charged whether or not a soul came back, and whether the turn faulted: an attempt that answered
+// spent its tokens. No soul, a provider failure, the caller's cancel or a fault leaves the canned one. The caller's
+// cancel ends the generation: the hatch has already written the companion, so an aborted soul is the canned one, never
+// a lost hatch.
 async function hatchSoul(input: {
   readonly ctx: BuddyContext;
   readonly principal: Principal;
@@ -108,10 +109,8 @@ async function hatchSoul(input: {
 }): Promise<void> {
   const { ctx, principal, agentUserId, companion, signal } = input;
   let resolved: BuddyConnection;
-  let answer: SoulAnswer;
   try {
     resolved = await loopConnection(ctx, principal, signal);
-    answer = await askSoul(ctx, { resolved, companion, signal });
   } catch (err) {
     // The caller's cancel ends the soul attempt, not the hatch: the companion is already written with its canned soul.
     if (signal.aborted) {
@@ -119,7 +118,14 @@ async function hatchSoul(input: {
     }
     throw err;
   }
+  const answer = await askSoul(ctx, { resolved, companion, signal });
   await chargeSpend(ctx, principal.userId, answer.usage, resolved.provider.metered);
+  if (!answer.ok) {
+    if (signal.aborted) {
+      return;
+    }
+    throw answer.fault;
+  }
   if (answer.soul !== undefined) {
     await writeSoul(ctx.db, agentUserId, answer.soul);
   }
