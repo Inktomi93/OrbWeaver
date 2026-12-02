@@ -99,6 +99,7 @@ argv is wrong; nothing ran; the `ARG ERROR` line names the fix).
 | `--contrast-pixel` | force the framebuffer sample instead of the CSS resolve (requires --contrast) |
 | `--diagnostics <value>` | print deduped structured browser diagnostics |
 | `--eval [@N] <value>` | any in-page JS to JSON (repeatable, IN the tape); pass a bare arrow with no trailing () |
+| `--eval-budget <value>` | how long a session call's `--eval` may wait on the page (a generation runs 15-60s, capped by the host's absolute ceiling); undeclared keeps the call floor, so a hung eval still dies there |
 | `--include-hidden` | widen --map/CSS/counts to attached hidden/inert DOM |
 | `--map [@N] [selector]` | the global SPA destination atlas plus the rendered surface map — run this first on any surface |
 | `--no-deadcss` | skip the dead-class / empty-rule scan (on by default and red on findings) |

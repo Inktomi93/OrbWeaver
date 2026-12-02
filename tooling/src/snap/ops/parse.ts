@@ -180,6 +180,18 @@ function motionValidationPairs(args: Args, motionSelectors: readonly (string | n
   ];
 }
 
+/** The eval arm's own door. A budget outside the positive integers is refused rather than silently read as
+ *  "none declared", and one with no eval to bound is refused rather than making a valid run look budgeted. */
+function evalValidationPairs(args: Args): ValidationPair[] {
+  return [
+    [
+      args.evalBudgetMs !== null && (!Number.isFinite(args.evalBudgetMs) || args.evalBudgetMs <= 0),
+      "--eval-budget requires a positive finite duration in milliseconds",
+    ],
+    [args.evalBudgetMs !== null && args.eval.length === 0, "--eval-budget bounds --eval, and this argv declares none"],
+  ];
+}
+
 function perfValidationPairs(args: Args): ValidationPair[] {
   return [
     [!Number.isInteger(args.perfCycles) || args.perfCycles < 1, "--perf-cycles requires a positive integer"],
@@ -227,6 +239,7 @@ function armValidationPairs(args: Args): ValidationPair[] {
   return [
     ...motionValidationPairs(args, motionSelectors),
     ...perfValidationPairs(args),
+    ...evalValidationPairs(args),
     ...analyzerValidationPairs(args),
     [
       args.probe && (args.motion || args.interactionPerf),

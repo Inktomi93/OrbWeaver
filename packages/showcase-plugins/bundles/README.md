@@ -337,7 +337,7 @@ three rules that keep a scripted surface alive (render immediately; never block;
 Four capabilities carry separate host-side hourly floors, each a constant in `packages/server/src/domain/plugin/substrate/rate-floor.ts`:
 `net.fetch` (`PLUGIN_EGRESS_PER_HOUR`), `net.fetchAsset` (`PLUGIN_ASSET_EGRESS_PER_HOUR`), `llm.quiet`
 (`PLUGIN_QUIET_LLM_PER_HOUR`) and `search.query` (`PLUGIN_SEARCH_QUERY_PER_HOUR`). Event delivery has no rate belt. The floors are backstops, not budgets. Every example debounces
-differently on purpose: the familiar's explicit marker + memory + gap; the tracker's every-Nth counter; the
+differently on purpose: the desk plugin's explicit marker + memory + gap; the tracker's every-Nth counter; the
 chips' claimed-before-spent cooldown. Claim a budget BEFORE you spend it — two deliveries can be in flight.
 
 ## What plugins cannot do (stated so you do not design around it)

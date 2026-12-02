@@ -70,11 +70,11 @@ export const SESSION_CEILINGS_MS = budgets({
 });
 export const SESSION_READY_POLL_MS = 200;
 
-/** The client's patience for ONE call: the mute ceiling plus whatever `--watch` window the caller asked the daemon to
- *  sit silent through. The watch is in the argv the client forwards, so a watch longer than the base is SLOW, not
- *  wedged — and no watch can outlast the clock that judges it. */
-export function sessionCallSilenceMs(watchMs: number): number {
-  return SESSION_CEILINGS_MS.callSilence + Math.max(0, watchMs);
+/** The client's patience for ONE call: the mute ceiling plus every silent window the caller DECLARED in the
+ *  argv — a `--watch` window and an `--eval-budget`. Both are in the argv the client forwards, so either
+ *  longer than the base is SLOW, not wedged, and no declaration can outlast the clock that judges it. */
+export function sessionCallSilenceMs(watchMs: number, declaredSilenceMs: number | null = 0): number {
+  return SESSION_CEILINGS_MS.callSilence + Math.max(0, watchMs) + Math.max(0, declaredSilenceMs ?? 0);
 }
 /** How long `--session-close`/`--session-sweep` wait for a signalled daemon to leave before SIGKILL. */
 export const SESSION_CLOSE_GRACE_MS = 10_000;

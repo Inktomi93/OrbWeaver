@@ -304,7 +304,7 @@ for (const { width, touch, mobile } of [
       const affinityRow = page.getByRole("group", { name: pluginCardLabel(affinity.name), exact: true });
       await affinityRow.getByRole("button", { name: `${PLUGIN_MODEL_HEADING}: ${affinity.name}`, exact: true }).click();
       await expect(affinityRow.getByRole("combobox", { name: `Text requests model for ${affinity.name}`, exact: true })).toBeVisible();
-      for (const name of ["Research Familiar: Research destination", "Affinity Tracker: Affinity readings"]) {
+      for (const name of ["Reference Desk: Research destination", "Affinity Tracker: Affinity readings"]) {
         const surface = page.getByRole("group", { name, exact: true });
         await expect(surface).toBeVisible();
         expect(await surface.evaluate((element) => element.closest('[data-slot="card-root"]')?.getAttribute("aria-label"))).toMatch(/ plugin$/u);

@@ -8,7 +8,7 @@ updated: 2026-09-05
 
 ## Outcome
 
-The post-repair executable surface accepts **130 flag spellings**: 117 through the normal Snap parser (115 public plus the two internal child entries, `--session-daemon` and — since #1163 arm b, 2026-09-05 — `--stage-keeper`), plus 13 report-reader spellings handled by the raw-argv dispatcher. The only accepted spelling alias is `-h` for `--help`; the eight retired spellings below are explicit refusal redirects. The findings in this review were confirmed against the pre-repair tree and then repaired under #1298/#1299: scenario/session lifetime partitioning, export destination truth, strict modal dispatch, report missing-value parsing, ownerless modifiers, descriptor-derived help grammar, chooser/drop coverage, and the approved vocabulary cleanup are now represented in the authoritative ledger below.
+The post-repair executable surface accepts **131 flag spellings**: 118 through the normal Snap parser (116 public plus the two internal child entries, `--session-daemon` and — since #1163 arm b, 2026-09-05 — `--stage-keeper`), plus 13 report-reader spellings handled by the raw-argv dispatcher. The only accepted spelling alias is `-h` for `--help`; the eight retired spellings below are explicit refusal redirects. The findings in this review were confirmed against the pre-repair tree and then repaired under #1298/#1299: scenario/session lifetime partitioning, export destination truth, strict modal dispatch, report missing-value parsing, ownerless modifiers, descriptor-derived help grammar, chooser/drop coverage, and the approved vocabulary cleanup are now represented in the authoritative ledger below.
 
 This is an analysis-only review. No implementation or test files were changed. Ordinary dirty-tree state was treated as shared in-flight work, not as a finding.
 
@@ -190,6 +190,7 @@ The normal roster was derived from `tooling/src/snap/ops/parse.ts`, `flags-class
 | `--dom-click` | `V,R,@N` selector | action; DOM `click()` | checkpoint | intentionally differs from pointer and force-click | owned | KEEP; old `--jsclick` refuses by name |
 | `--drop-files` | `V,R,@N` selector=path list | action; genuine DataTransfer drop | checkpoint | distinct from chooser-backed upload | owned | KEEP |
 | `--eval` | `V,R,@N` expression | action/analyzer; browser evaluation | checkpoint | no alias | owned | KEEP |
+| `--eval-budget` | `V,L` milliseconds | call; the wait the caller declares before the session call watchdog treats a slow eval as a hang | checkpoint/arm | child of `--eval` | owned | KEEP; refused without `--eval` or outside the positive integers |
 | `--every` | `V,L` milliseconds | call modifier; watch cadence | checkpoint | child of watch | owned | KEEP; refused without `--watch` |
 | `--expect-count` | `V,R,@N` selector=count | action assertion | checkpoint | distinct assertion | owned | KEEP |
 | `--expect-focus` | `V,R,@N` selector | action assertion | checkpoint | distinct assertion | owned | KEEP |

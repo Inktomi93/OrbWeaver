@@ -1,7 +1,7 @@
 // The release-please configuration writes the tag the version reader looks for, and the plugin authoring release counts, versions and publishes as one unit.
 import { readdirSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { releaseTagRef } from "@orb/kit/version-identity";
 import { expect, fixturePath, test } from "@orb/testkit/tooling";
 import { spawnNiced } from "@orb/tooling/floor/process/proc";
@@ -93,6 +93,25 @@ test("the plugin authoring release counts commits from the SDK and toolchain and
     .sort();
   expect(config["exclude-paths"].toSorted()).toEqual(others);
   expect(config["extra-files"].map((file) => file.path).sort()).toEqual(AUTHORING_PACKAGES.map((name) => `${name}/package.json`));
+});
+
+/** release-please takes a commit into a component when a changed path sits under the component's path and
+ *  under none of its `exclude-paths`; both are directory prefixes. */
+function inPluginAuthoringRelease(config: z.infer<typeof pluginAuthoring>, changedPath: string): boolean {
+  const under = (prefix: string): boolean => changedPath === prefix || changedPath.startsWith(`${prefix}/`);
+  return under("packages") && !config["exclude-paths"].some(under);
+}
+
+test("a workbench-only commit reaches no plugin authoring release, and an SDK commit still does", ({ repoRoot }) => {
+  const config = pluginAuthoringConfig(repoRoot);
+  const workbenchRoot = join(repoRoot, "packages/workbench/src");
+  const workbenchFiles = readdirSync(workbenchRoot, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => `packages/workbench/src/${relative(workbenchRoot, join(entry.parentPath, entry.name))}`);
+  expect(workbenchFiles.length, "packages/workbench/src holds no file to judge").toBeGreaterThan(0);
+  expect(workbenchFiles.filter((path) => inPluginAuthoringRelease(config, path))).toEqual([]);
+  // The positive control: the same rule must still take the packages this release exists to version.
+  expect(AUTHORING_PACKAGES.map((name) => inPluginAuthoringRelease(config, `packages/${name}/src/index.ts`))).toEqual([true, true]);
 });
 
 test("the plugin authoring tag, manifest, version file and both package versions agree", ({ repoRoot }) => {

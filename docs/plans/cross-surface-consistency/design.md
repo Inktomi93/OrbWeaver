@@ -197,7 +197,7 @@ Main drives the private owner-data clone. Keep private content and images outsid
 | Collection authoring | Characters, World Info, Regex, Rosters, Presets and Databank | Populated collection landings, Persona feedback and Preset header accepted; remaining editor comparisons stay open |
 | Library and navigation | Home and each rail collection; empty, populated, selected and filtered states | Home desktop and portrait composition accepted; carousel endpoint proven by DOM scrolling, not touch transport |
 | Corpus | Explore, Insights and Tags, including relevant detail panels | Insights pane-local accounting presentation accepted; remaining family coverage stays open |
-| Plugin UI | Installed management, actual guest settings, plugin pages and chat contributions with enabled plugins | Pictured management, Research Familiar, Atlas, Album and Deck states accepted; other guest flows remain separate |
+| Plugin UI | Installed management, actual guest settings, plugin pages and chat contributions with enabled plugins | Pictured management, Reference Desk, Atlas, Album and Deck states accepted; other guest flows remain separate |
 | Dialogs | Explicit-submit forms, prompts, pickers and autosaving editors | Shared explicit-submit footer targets accepted; other dialog types remain in scope |
 | Chat | Composer and menus, group controls, message modes, actions, avatars and plugin/context integration | Desktop, portrait and landscape tails compared; starts, user boundaries and remaining menu reach remain open |
 
@@ -207,7 +207,7 @@ Main drives the private owner-data clone. Keep private content and images outsid
 - Schedule create/edit footer and Backup download actions remain visible and reachable in their qualified states.
 - Collection headings, filters, member identity and open creation actions pass their bounded native and rendered checks.
 - Persona uses local save feedback. Its macro counter follows the textarea footprint; desktop and portrait after-review accepts both fixes.
-- Plugin action leaves retain intrinsic sizing without changing guest contracts. Deck and Research Familiar comparisons preserve authored order and attribution.
+- Plugin action leaves retain intrinsic sizing without changing guest contracts. Deck and Reference Desk comparisons preserve authored order and attribution.
 - Insights retains every accounting caveat in each independently scrolling pane's existing disclosure.
 - Document retains its identity-free manuscript and quiet actions at rest. Its full-width pinned band closes partial-line masking in portrait and landscape.
 - Preset uses a naturally wrapping header above its existing tab strip. Native action/error cases and independent desktop, portrait and landscape comparisons pass.

@@ -1,6 +1,6 @@
-// Research Familiar — the EVENT-DRIVEN archetype of an Orbweaver plugin.
+// Reference Desk — the EVENT-DRIVEN archetype of an Orbweaver plugin.
 //
-// WHAT IT DOES. Someone writes `((lookup: Aurora borealis))` in the room. The familiar notices, searches the
+// WHAT IT DOES. Someone writes `((lookup: Aurora borealis))` in the room. The desk notices, searches the
 // installer's own corpus first, falls back to Wikipedia, and files a short result into an attached world-info
 // book so every later turn can use it. No model is called.
 //
@@ -180,7 +180,7 @@ async function gapElapsed(): Promise<boolean> {
 
 /** Fetch one summary. Returns `{title, extract}` UNCUT, or `null` for EVERY failure shape — an off-allowlist
  *  refusal, a 404 for a term nobody wrote an article about, a 5 s deadline, a body that is not the JSON we
- *  expected. Silence is the correct behaviour for all of them: the room should never see the familiar fail.
+ *  expected. Silence is the correct behaviour for all of them: the room should never see the desk fail.
  *  The CALLERS decide how much to keep — `lookup` cuts to `EXTRACT_MAX_CHARS` (a lore entry taxes every
  *  prompt), `clip` keeps the whole thing (a databank document is indexed, not injected). */
 async function fetchSummary(term: string): Promise<ResearchSummary | null> {
@@ -232,7 +232,7 @@ async function configuredBookIsAttached(chat: ChatHandle, bookId: string): Promi
   if (books.some((book) => book.id === bookId)) {
     return true;
   }
-  await notifyInstallerOnce("destination", "Research Familiar's chosen world book is not attached to this room. Attach it before using lookup.");
+  await notifyInstallerOnce("destination", "Reference Desk's chosen world book is not attached to this room. Attach it before using lookup.");
   return false;
 }
 
@@ -275,7 +275,7 @@ async function admit(fact: PluginTriggerFact): Promise<AdmittedResearch | null> 
   ];
   const missing = required.filter((grant) => !host.grants.includes(grant));
   if (missing.length > 0) {
-    await notifyInstallerOnce("permissions", `Research Familiar needs these permissions for ${verb}: ${missing.join(", ")}. Open Settings → Plugins.`);
+    await notifyInstallerOnce("permissions", `Reference Desk needs these permissions for ${verb}: ${missing.join(", ")}. Open Settings → Plugins.`);
     return null;
   }
   if (await alreadyFiled(verb, term)) {
@@ -291,7 +291,7 @@ async function admit(fact: PluginTriggerFact): Promise<AdmittedResearch | null> 
   }
   const bookId = await host.variables.get(BOOK_ID_VAR);
   if (bookId === null || bookId.length === 0) {
-    await notifyInstallerOnce("configuration", "Research Familiar needs a world book. Open Settings → Plugins → Research Familiar → Choose world book.");
+    await notifyInstallerOnce("configuration", "Reference Desk needs a world book. Open Settings → Plugins → Reference Desk → Choose world book.");
     return null;
   }
   return { verb, term, bookId };
@@ -375,7 +375,7 @@ if (host.grants.includes("events.subscribe")) {
     }
   });
 } else {
-  host.log.warn("research familiar is dormant: the events.subscribe capability is not granted (Settings → Plugins)");
+  host.log.warn("reference desk is dormant: the events.subscribe capability is not granted (Settings → Plugins)");
 }
 
-host.log.info(`research familiar ready (grants: ${host.grants.join(", ") || "none"})`);
+host.log.info(`reference desk ready (grants: ${host.grants.join(", ") || "none"})`);

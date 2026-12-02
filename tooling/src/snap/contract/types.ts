@@ -193,6 +193,12 @@ export interface Args extends StageArgs {
   /** Raw JS run in-page post-settle (repeatable, argv order). JSON-printed, capped. `@<idx>` targets a
    *  --pages tab (default page 0). Also re-run every --watch tick. */
   eval: PagedExpr[];
+  /** `--eval-budget <ms>`: how long this call's evals may legitimately wait on the page, for a verb that
+   *  blocks on a slow server (an image generation runs 15-60s). It lifts the session call's watchdog base
+   *  and the client's silence ceiling (the host's absolute budget ceiling still caps the watchdog); null
+   *  leaves both at the ordinary call floor, so an eval that hangs with nothing declared is still the hang
+   *  the watchdog exists to stop. */
+  evalBudgetMs: number | null;
   /** Official Chromium/DevTools declaration-state queries (`--cascade selector=property`). The result
    * joins #949's unchanged merge receipt under one machine-readable `cssEvidence` manifest member. */
   cascade: CssCascadeQuery[];

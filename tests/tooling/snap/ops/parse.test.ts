@@ -246,6 +246,21 @@ test("--design-audit and --fail-on parse into the arm's own Args slice, and a ba
   expect(parseSnapArgs(["/chats", "--fail-on"]).errors).toContain('--fail-on takes a severity (P0|P1|P2|P3), got ""');
 });
 
+test("--eval-budget parses into the eval arm's slice, and a duration or a tape it cannot judge is misuse", () => {
+  const declared = parseSnapArgs(["/chats", "--eval", "()=>generate()", "--eval-budget", "60000"]);
+  expect(declared.errors).toEqual([]);
+  expect(declared).toMatchObject({ evalBudgetMs: 60_000 });
+  // Undeclared is null, not zero: zero would read as a budget that already expired.
+  expect(parseSnapArgs(["/chats"]).evalBudgetMs).toBeNull();
+  for (const bad of ["0", "-1", "soon"]) {
+    expect(parseSnapArgs(["/chats", "--eval", "()=>1", "--eval-budget", bad]).errors).toContainEqual(
+      expect.stringContaining("--eval-budget requires a positive finite duration"),
+    );
+  }
+  // A budget with nothing to bound is refused rather than making a plain run look budgeted.
+  expect(parseSnapArgs(["/chats", "--eval-budget", "60000"]).errors).toContainEqual(expect.stringContaining("--eval-budget bounds --eval"));
+});
+
 test("cold bootstrap is explicit and refuses incompatible capture modes", () => {
   expect(parseSnapArgs([]).coldStart).toBe(false);
   expect(parseSnapArgs(["--cold-start", "--base", "http://localhost:5173"]).coldStart).toBe(true);
