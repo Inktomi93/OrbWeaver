@@ -1,12 +1,11 @@
 ---
 kind: work
-status: doing
+status: open
 updated: 2026-12-02
 priority: P2
 challenge: A
 scores: 2,2,2,2,2
 area: buddy
-lane: live-helping
 plan: buddy
 ---
 
@@ -28,4 +27,5 @@ A live case has the familiar author a rule from an intent, the user approves it,
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+The host facts are proven, and the Den half is not: the case shows a rule with `origin: buddy` and enabled, `listFires` outcome `fired`, the chips named from its stored choices, and `disableBuddyRules` flipping only it while a seeded control rule stays on and fires. Hosted model, 20.3s.
+It is Refs, not Closes, because its Done-when asks the Den to show the record and the Den has no automation fire surface (`den-context-tabs.tsx:1-2`). Boarded separately; this item closes when that surface exists and the case reads it.
