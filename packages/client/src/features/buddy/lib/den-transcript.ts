@@ -46,6 +46,7 @@ import {
   DEN_WAITING_ANSWER,
   denCheckFailedLine,
   WORKSHOP_CAPPED_LINE,
+  WORKSHOP_STEP_LIMIT_LINE,
   WORKSHOP_TRUNCATED_LINE,
   WORKSHOP_UNREACHABLE_LINE,
   workshopLimitEstimateLine,
@@ -290,8 +291,9 @@ function callStatus(entry: ToolEntry): DenCallStatus {
 
 // The console's closing notes for each build state: a build stopped on failing checks prints the checker's last output
 // folded under the line, one stopped at the workspace limit says the limit stopped it (and on what estimate when it
-// stopped inside a step), one whose model was out of reach says so, and one that broke says so with the reason the
-// server gave under Details in Changes. Every other state closes on its own lines.
+// stopped inside a step), one that used its whole step ceiling says the ceiling stopped it, one whose model was out of
+// reach says so, and one that broke says so with the reason the server gave under Details in Changes. Every other state
+// closes on its own lines.
 function endingNotes({ state, end, failedCheck, limitEstimate, error }: DenEnding): readonly DenNoteRow[] {
   switch (state) {
     case "failed-checks":
@@ -305,6 +307,8 @@ function endingNotes({ state, end, failedCheck, limitEstimate, error }: DenEndin
             { kind: "note", key: "end-capped", text: WORKSHOP_CAPPED_LINE, level: "warn" },
             { kind: "note", key: "end-capped-estimate", text: workshopLimitEstimateLine(limitEstimate), level: "warn" },
           ];
+    case "step-limit":
+      return [{ kind: "note", key: "end-step-limit", text: WORKSHOP_STEP_LIMIT_LINE, level: "warn" }];
     case "provider-failed":
       return [{ kind: "note", key: "end-provider-failed", text: WORKSHOP_UNREACHABLE_LINE, level: "warn" }];
     // A cut-off reply is `stopped` (the chip's own word) and closes on the cut, never on an empty line.
@@ -322,7 +326,6 @@ function endingNotes({ state, end, failedCheck, limitEstimate, error }: DenEndin
     case "building":
     case "proposal":
     case "finished":
-    case "step-limit":
     case "asking":
       return [];
   }
