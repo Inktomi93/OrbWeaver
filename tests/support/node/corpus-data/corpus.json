@@ -295,8 +295,8 @@
           {
             "id": "plugin_000000000000000000000000bm",
             "slug": "research-familiar",
-            "name": "Research Familiar",
-            "version": "1.3.1",
+            "name": "Reference Desk",
+            "version": "1.4.0",
             "status": "disabled",
             "origin": "upload",
             "sourceUrl": null,
@@ -598,8 +598,8 @@
           {
             "id": "plugin_000000000000000000000000bm",
             "slug": "research-familiar",
-            "name": "Research Familiar",
-            "version": "1.3.1",
+            "name": "Reference Desk",
+            "version": "1.4.0",
             "status": "disabled",
             "origin": "upload",
             "sourceUrl": null,
@@ -940,8 +940,8 @@
           {
             "id": "plugin_000000000000000000000000se",
             "slug": "research-familiar",
-            "name": "Research Familiar",
-            "version": "1.3.1",
+            "name": "Reference Desk",
+            "version": "1.4.0",
             "status": "disabled",
             "origin": "upload",
             "sourceUrl": null,
@@ -1282,8 +1282,8 @@
           {
             "id": "plugin_000000000000000000000000bm",
             "slug": "research-familiar",
-            "name": "Research Familiar",
-            "version": "1.3.1",
+            "name": "Reference Desk",
+            "version": "1.4.0",
             "status": "disabled",
             "origin": "upload",
             "sourceUrl": null,
@@ -1609,8 +1609,8 @@
         {
           "id": "plugin_000000000000000000000000bm",
           "slug": "research-familiar",
-          "name": "Research Familiar",
-          "version": "1.3.1",
+          "name": "Reference Desk",
+          "version": "1.4.0",
           "status": "disabled",
           "origin": "upload",
           "sourceUrl": null,
@@ -1871,6 +1871,16 @@
       "viewerUserId": "000000000000000000000007v8",
       "output": {
         "items": [
+          {
+            "id": "notification_000000000000000000000008qj",
+            "actionable": false,
+            "seq": 29,
+            "readAt": null,
+            "dismissedAt": null,
+            "createdAt": 1750003819001,
+            "type": "buddy-build-landed",
+            "payload": { "type": "buddy-build-landed", "recipientUserId": "000000000000000000000007v8", "sessionId": "buddy_branch_000000000000000000000008d7" }
+          },
           {
             "id": "notification_000000000000000000000008qh",
             "actionable": false,
@@ -7096,7 +7106,7 @@
             "distributedPluginsApplied": false
           },
           "workloads": {},
-          "buddy": { "denRoom": "auto", "idleMinutes": 60, "hatchPrompt": 0, "reactions": true },
+          "buddy": { "preset": null, "denRoom": "auto", "idleMinutes": 60, "hatchPrompt": 0, "reactions": true },
           "profile": { "hiddenChatPluginIds": [], "sidecarChatPluginSurfaces": [], "flankCollapsed": false },
           "appearance": {
             "chatWidthPct": 60,
@@ -7546,6 +7556,7 @@
               "strictJson": "default-on",
               "structuredMode": "guided-decoding",
               "effort": "reasoning_effort",
+              "detectServer": true,
               "rerankPath": "/rerank",
               "sleep": { "isSleepingPath": "/is_sleeping", "wakePath": "/wake_up" },
               "prefillSuppressesThinking": true,
@@ -7570,7 +7581,13 @@
             "label": "LM Studio",
             "wire": "openai-compat",
             "dialect": "openai-compatible",
-            "features": { "prefill": "none", "structuredMode": "hosted-common", "samplerKeys": { "repetitionPenalty": "repeat_penalty" } },
+            "features": {
+              "prefill": "none",
+              "structuredMode": "hosted-common",
+              "modelInfoApi": "lm-studio",
+              "detectServer": true,
+              "samplerKeys": { "repetitionPenalty": "repeat_penalty" }
+            },
             "auth": "endpoint",
             "apis": ["chat-completions"],
             "catalog": "url",
@@ -7591,6 +7608,7 @@
               "effort": "reasoning_effort",
               "modelInfoApi": "ollama",
               "nativeChat": "ollama",
+              "detectServer": true,
               "samplerKeys": { "repetitionPenalty": "repeat_penalty" },
               "thinkingOff": "reasoning_effort"
             },
@@ -7612,6 +7630,7 @@
               "prefill": "none",
               "structuredMode": "gbnf",
               "modelInfoApi": "llama-cpp",
+              "detectServer": true,
               "rerankPath": "/rerank",
               "samplerKeys": { "repetitionPenalty": "repeat_penalty" },
               "samplerOrder": "llama-cpp",
@@ -7638,6 +7657,7 @@
               "prefill": "none",
               "structuredMode": "gbnf",
               "modelInfoApi": "koboldcpp",
+              "detectServer": true,
               "samplerKeys": {
                 "typicalP": "typical",
                 "topNSigma": "nsigma",
@@ -9968,7 +9988,7 @@
             "defaultBackgroundsSeeded": true,
             "examplePluginsSeeded": true,
             "seededPluginVersions": {
-              "research-familiar": "1.3.1",
+              "research-familiar": "1.4.0",
               "oracle-deck": "1.1.10",
               "affinity-tracker": "1.2.2",
               "draft-polish": "1.2.1",
@@ -9981,7 +10001,7 @@
             "distributedPluginsApplied": true
           },
           "workloads": {},
-          "buddy": { "denRoom": "auto", "idleMinutes": 60, "hatchPrompt": "never", "reactions": true },
+          "buddy": { "preset": null, "denRoom": "auto", "idleMinutes": 60, "hatchPrompt": "never", "reactions": true },
           "profile": { "hiddenChatPluginIds": [], "sidecarChatPluginSurfaces": [], "flankCollapsed": false },
           "appearance": {
             "chatWidthPct": 60,

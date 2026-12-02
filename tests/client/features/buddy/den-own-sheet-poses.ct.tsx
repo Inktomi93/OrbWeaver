@@ -116,7 +116,9 @@ test("a treat eats from the drawn sheet's eating row", async ({ corpus, mount, p
   await expectSheet(page, den.hash);
 
   await giveTreat(page);
-  await expect.poll(async () => (await den.caller.buddy.companion()).reaction?.event).toBe("fed");
+  // The treat can land as `fed` or as `fed-favourite`; this case proves the drawn sheet's eating row, not which branch the
+  // host chose, so the event only has to be the treat landing.
+  await expect.poll(async () => (await den.caller.buddy.companion()).reaction?.event).toMatch(/^fed/);
   await expectPose(page, "eating");
   await expectRow(page, "eating");
   await expectSheet(page, den.hash);

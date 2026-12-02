@@ -309,6 +309,13 @@
       "when": 1796187534800,
       "tag": "0043_notifications-truncated",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1796228503194,
+      "tag": "0044_buddy-hatch-rows",
+      "breakpoints": true
     }
   ]
 }
