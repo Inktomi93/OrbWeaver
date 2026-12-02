@@ -1167,6 +1167,20 @@ export interface FireView {
   readonly firedAt: number;
 }
 
+/** One fire raised by a rule the caller's familiar authored (`listBuddyFires`) — the Den's read (4573). The
+ *  rule's name and its stored arms ride ON the fire row because a clean `fired` row's own `detail` is silent:
+ *  the effect a person reads is the rule's, so it is projected from the rule the fire joined, never inferred
+ *  from a transcript. A fire row always has a rule (the FK cascades), so both fields are present. */
+export interface BuddyFireView extends FireView {
+  /** The rule's name at the read — a rename reads as the rule reads now, and the fire names no vanished rule. */
+  readonly ruleName: string;
+  /** What the rule does: the arms it stores, in the order they ran. */
+  readonly actions: readonly AutomationAction[];
+  /** The stored arm blob did not parse, so `actions` is empty because it is UNREADABLE (the `RuleView` flag's
+   *  contract, one read over). A surface renders the difference instead of "does nothing". */
+  readonly actionsCorrupt: boolean;
+}
+
 /** One arm's dry-run preview (`testRule`): the macro-rendered template, or the render error. Executes
  *  NOTHING — no op is called, no budget debited. */
 export type ArmPreview = { readonly type: AutomationActionType } & (
@@ -1222,6 +1236,14 @@ export const fireViewSchema = z.strictObject({
   detail: jsonObjectSchema.nullable(),
   firedAt: z.number(),
 }) satisfies z.ZodType<FireView>;
+
+/** The familiar-rule fire row: the fire, its rule's name, and the arms that rule stores. */
+export const buddyFireViewSchema = z.strictObject({
+  ...fireViewSchema.shape,
+  ruleName: z.string(),
+  actions: z.array(automationActionViewSchema).readonly(),
+  actionsCorrupt: z.boolean(),
+}) satisfies z.ZodType<BuddyFireView>;
 
 const armPreviewFields = { type: z.enum(AUTOMATION_ACTION_TYPES) };
 const armPreviewSchema = z.union([

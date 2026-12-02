@@ -18,6 +18,7 @@ import {
   DEN_LOG_NAME,
   DEN_MEMORIES_TAB,
   DEN_PROMPT_NAME,
+  DEN_RULE_FIRES_TAB,
   DEN_SECTION_LABEL,
   DEN_VIEW_WORDS,
   denReviewProposalName,
@@ -65,7 +66,7 @@ async function pageScrolls(page: Page): Promise<boolean> {
 
 const contextTabs = (page: Page): Locator => page.locator('[data-slot="context-bracket"]').getByRole("tab");
 
-test("on a desktop the list, the terminal and the familiar's pane sit side by side, and the pane holds exactly Familiar and Memories", async ({
+test("on a desktop the list, the terminal and the familiar's pane sit side by side, and the pane holds exactly Familiar, Memories and Rule fires", async ({
   corpus,
   mount,
   page,
@@ -77,7 +78,7 @@ test("on a desktop the list, the terminal and the familiar's pane sit side by si
   const prompt = page.getByRole("textbox", { name: DEN_PROMPT_NAME, exact: true });
   await expect(list).toBeVisible();
   await expect(prompt).toBeVisible();
-  await expect(contextTabs(page)).toHaveText([DEN_FAMILIAR_TAB, DEN_MEMORIES_TAB]);
+  await expect(contextTabs(page)).toHaveText([DEN_FAMILIAR_TAB, DEN_MEMORIES_TAB, DEN_RULE_FIRES_TAB]);
   const [listBox, promptBox] = await Promise.all([list.boundingBox(), prompt.boundingBox()]);
   expect(listBox !== null && promptBox !== null && listBox.x + listBox.width <= promptBox.x).toBe(true);
 });

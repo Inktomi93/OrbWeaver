@@ -22,6 +22,7 @@ import { createDisableBuddyRules } from "./verbs/disable-buddy-rules.ts";
 import { createDismissSuggestion } from "./verbs/dismiss-suggestion.ts";
 import { createGetGlobalVariable } from "./verbs/get-global-variable.ts";
 import { createGetOwnerBudgets } from "./verbs/get-owner-budgets.ts";
+import { createListBuddyFires } from "./verbs/list-buddy-fires.ts";
 import { createListChatActivity } from "./verbs/list-chat-activity.ts";
 import { createListFires } from "./verbs/list-fires.ts";
 import { createListOwnerRules } from "./verbs/list-owner-rules.ts";
@@ -81,6 +82,7 @@ export function createAutomationService(input: DbAssemblyInput<AutomationService
     listRuleTools: createListRuleTools(ctx),
     listFires: createListFires(ctx),
     listChatActivity: createListChatActivity(ctx),
+    listBuddyFires: createListBuddyFires(ctx),
     getOwnerBudgets: createGetOwnerBudgets(ctx),
     setOwnerBudgets: createSetOwnerBudgets(ctx),
     testRule: createTestRule(ctx),

@@ -7,6 +7,7 @@
 import type {
   AutomationCelPlanes,
   AutomationRuleTools,
+  BuddyFireView,
   CheckRuleCondition,
   CreateRuleFromPresetOp,
   DeleteRuleOp,
@@ -58,6 +59,7 @@ import type {
   DismissSuggestionParams,
   GetGlobalVariableParams,
   GetOwnerBudgetsParams,
+  ListBuddyFiresParams,
   ListChatActivityParams,
   ListFiresParams,
   ListOwnerRulesParams,
@@ -194,6 +196,9 @@ export interface AutomationService {
   /** B11 — the room ACTIVITY read: a chat's recent fire log across ALL its rules (host-only), newest first.
    *  The per-chat twin of `listFires`, over the same `automation_fires` store (ONE-HOME). */
   readonly listChatActivity: (params: ListChatActivityParams) => Promise<FireView[]>;
+  /** 4573 — the caller's OWN familiar-authored rules' recent fires, newest first (the Den's read). Single-owned:
+   *  the scope is `principal.userId`, so no id is passed and no other author's fires are reachable. */
+  readonly listBuddyFires: (params: ListBuddyFiresParams) => Promise<BuddyFireView[]>;
   /** C5 — the caller's OWN owner-global fire-rate ceiling: the belt every chat-less rule of theirs counts
    *  against. An absent row projects to the DDL default (the value the dispatch already uses for it). */
   readonly getOwnerBudgets: (params: GetOwnerBudgetsParams) => Promise<OwnerBudgetView>;

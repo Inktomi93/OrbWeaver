@@ -11,28 +11,19 @@
 // THE DISPATCHES ARE SWITCHES, NOT OBJECT LITERALS: the wire vocabularies are snake_case (`set_variable`)
 // and dotted (`character.updated`), and an object literal keyed by them fights `useNamingConvention`. Each
 // switch is exhaustive over its closed tuple with a `never` default, so a new trigger/arm/outcome fails `tsc`
-// HERE until it is given copy (§5.5). `fireOutcomeView` (the outcome→badge dispatch) lives here for that
-// one-home reason: it was co-located with the per-rule log until B11 added a SECOND fire surface (the room
-// Activity log), at which point re-spelling the outcome vocabulary in two places would break §5.5.
+// HERE until it is given copy (§5.5). `fireOutcomeView` (the outcome→badge dispatch) now lives in `#lib`
+// (`fire-outcome-copy.ts`): it was co-located here until B11 added a second fire surface (the room Activity
+// log), and 4573's Den row is a THIRD surface in ANOTHER feature, which `client-features-no-cross` forbids
+// this file from serving. The whole outcome vocabulary moved to the shared door rather than being re-spelled.
 //
 // The trigger and arm phrases, the scope label and the rule gloss live in `@orb/contracts/automation` and reach
 // this feature through `#lib`, where the buddy's approval cards read them too.
 
-import type {
-  AutomationActionType,
-  AutomationFireOutcome,
-  AutomationRunOutcome,
-  ChatTriggerType,
-  DomainTriggerType,
-  RuleOrigin,
-} from "@orb/contracts/automation";
+import type { AutomationActionType, AutomationRunOutcome, ChatTriggerType, DomainTriggerType, RuleOrigin } from "@orb/contracts/automation";
 import { AUTOMATION_ACTION_TYPES, AUTOMATION_ARM_BINDING_TASK, automationRuleClockZone, RULE_ORIGINS, SPEND_ARM_TYPES } from "@orb/contracts/automation";
 import type { RoutableTask } from "@orb/contracts/inference";
 import type { Notify } from "#lib";
 import { armLabel, ITEM_ENABLED_SETTING, itemSwitchName, timeLib } from "#lib";
-import type { FireOutcomeView } from "./fire-outcome.ts";
-
-export type { FireOutcomeView } from "./fire-outcome.ts";
 
 /** The trigger picker's groups, in display order; every trigger belongs to exactly one (`TRIGGER_GROUP_OF`). */
 const TRIGGER_GROUPS = ["chat", "messages", "replies", "worldBooks", "library"] as const;
@@ -343,39 +334,6 @@ export function runOutcomeNotice(
     default: {
       const exhaustive: never = outcome;
       throw new Error(`unhandled automation run outcome: ${JSON.stringify(exhaustive)}`);
-    }
-  }
-}
-
-/** One fire outcome's host-facing copy + badge tone, dispatched EXHAUSTIVELY (§5.5 — a new
- *  `AutomationFireOutcome` fails `tsc` at the `never` default). `fired` is the only success; the refusals are
- *  neutral facts (the rule is healthy, its condition simply did not hold), and the error terminals are the
- *  ones a host must notice. `test_run` marks a dry run so a Test press does not read as a real fire. A switch
- *  (not an object literal) keeps the snake_case wire terminals off the `useNamingConvention` lint.
- *
- *  ONE HOME for both fire surfaces (§5.5): the per-rule `RuleFireLog` and B11's room `RoomActivityLog` render
- *  the SAME badge from this dispatch, so a new terminal is written once. */
-export function fireOutcomeView(outcome: AutomationFireOutcome): FireOutcomeView {
-  switch (outcome) {
-    case "fired":
-      return { label: "Fired", tone: "success" };
-    case "predicate_false":
-      return { label: "Condition not met", tone: "neutral" };
-    case "predicate_error":
-      return { label: "Condition errored", tone: "destructive" };
-    case "budget_refused":
-      return { label: "Rate-capped", tone: "warning" };
-    case "depth_refused":
-      return { label: "Cascade-capped", tone: "warning" };
-    case "action_error":
-      return { label: "Action errored", tone: "destructive" };
-    case "authority_refused":
-      return { label: "No authority", tone: "destructive" };
-    case "test_run":
-      return { label: "Test run", tone: "info" };
-    default: {
-      const exhaustive: never = outcome;
-      throw new Error(`unhandled automation fire outcome: ${JSON.stringify(exhaustive)}`);
     }
   }
 }

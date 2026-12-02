@@ -202,6 +202,7 @@ export const DEN_PROCEDURES = [
   "buddy.reviewDrafts",
   "buddy.applyDrafts",
   "buddy.discardDrafts",
+  "automation.listBuddyFires",
   "workloads.list",
   "workloads.cancel",
   "plugin.list",

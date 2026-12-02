@@ -225,6 +225,14 @@ export const DEN_LIST_UNHATCHED_DESCRIPTION = "Hatch one and its sessions show h
 export const DEN_LIST_UNHATCHED_BESIDE_DESCRIPTION = "Hatch one in the form beside this list, and its sessions show here.";
 export const DEN_FAMILIAR_TAB = "Familiar";
 export const DEN_MEMORIES_TAB = "Memories";
+/** 4573 — the familiar's own rule-fire readout: which rule it made fired, what that rule does, and how the fire ended. */
+export const DEN_RULE_FIRES_TAB = "Rule fires";
+export const DEN_RULE_FIRES_HEADING = "Rule fires";
+/** The list's accessible name: the tab's own word, so a screen reader can say what the rows belong to. */
+export const DEN_RULE_FIRES_LIST_NAME = "Rule fires";
+export const DEN_FIRES_LOADING_NAME = "Loading your familiar's rule fires";
+export const DEN_FIRES_EMPTY_TITLE = "No rule has fired yet";
+export const DEN_FIRES_EMPTY_DESCRIPTION = "When a rule your familiar made fires, this tab shows the rule, what it did and how it ended.";
 export const DEN_AWAY_HEADING = "While you were away";
 export const DEN_VIEWS_NAME = "Session view";
 export const DEN_VIEW_WORDS = { console: "Console", changes: "Changes" } as const satisfies Record<DenSessionView, string>;
@@ -394,6 +402,8 @@ export const BUDDY_ON_FAILED = "Couldn't change your familiar's switch.";
 export const BUDDY_OFF_TITLE = "Your familiar is turned off";
 export const BUDDY_OFF_DESCRIPTION = "Its sessions, memories and permissions are kept. Turn it on to use it again.";
 export const BUDDY_SETTINGS_ERROR_LABEL = "your familiar's settings";
+/** 4573 — the rule-fire readout's failure label, in the noun-phrase shape `QueryErrorState` takes. */
+export const DEN_FIRES_ERROR_LABEL = "your familiar's rule fires";
 
 export const CONTEXT_SIZE_HEADING = "Context size";
 export const CONTEXT_SIZE_NAME = "Context size in tokens";

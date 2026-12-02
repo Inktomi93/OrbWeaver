@@ -13,10 +13,11 @@
 // is why this component takes the rule's `caps`.
 //
 // The outcome → label/tone dispatch (`fireOutcomeView`) is an EXHAUSTIVE switch over `AUTOMATION_FIRE_OUTCOMES`
-// (§5.5 string-union dispatch) homed ONE file over in `lib/rule-copy.ts` beside the other fire copy: a new
-// terminal fails `tsc` there until it declares its copy and tone, so the log can never silently render a raw
-// enum value. It lives in the copy lib (not here) so B11's room Activity log renders the SAME badge from the
-// SAME dispatch (§5.5 one-home — the tell that a second surface must not re-spell the outcome vocabulary).
+// (§5.5 string-union dispatch) homed at the shared client door, `#lib/fire-outcome-copy.ts`: a new terminal
+// fails `tsc` there until it declares its copy and tone, so the log can never silently render a raw enum value.
+// It left this feature's copy lib when 4573's Den row became its THIRD surface in ANOTHER feature, which
+// `client-features-no-cross` forbids `lib/rule-copy.ts` to serve — `fireDetailLine` stayed here, because only
+// this feature's two fire logs render it.
 
 import type { AutomationRuleId } from "@orb/kit/ids";
 import { Badge } from "@orb/ui/badge";
@@ -25,9 +26,9 @@ import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { MutedLine } from "#components";
 import { useSuspenseQuery, useTRPC } from "#data";
-import { timeLib, triggerLabel } from "#lib";
+import { fireOutcomeView, timeLib, triggerLabel } from "#lib";
 import type { RuleFireCaps } from "../lib/rule-copy.ts";
-import { fireDetailLine, fireOutcomeView } from "../lib/rule-copy.ts";
+import { fireDetailLine } from "../lib/rule-copy.ts";
 
 /** The default page the log requests — the recent tail is what answers "did my last few turns fire?"; the
  *  server caps at `AUTOMATION_FIRES_LIST_MAX_LIMIT` regardless. */
