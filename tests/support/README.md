@@ -177,6 +177,7 @@ The committed synthetic corpus lives in `node/corpus-data`. Republish it when a 
 
 1. Run `pnpm exec node scripts/corpus-fixture.ts publish <new-directory>`. The directory must not exist.
 2. Replace `node/corpus-data` with the published directory.
+3. Format the JSON the publisher writes — it is minified, and the committed copy is formatted: `pnpm exec biome format --write tests/support/node/corpus-data/corpus.json tests/support/node/corpus-data/replay.json`.
 
 A case that measures first-boot geometry (a reserved box, an empty library) reads the `firstBoot` cohort, captured from a fresh server, not the finished corpus graph, which settles taller because it holds more themes, accounts and connections.
 
