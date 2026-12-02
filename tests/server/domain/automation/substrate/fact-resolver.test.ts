@@ -2,10 +2,15 @@
 // hand-kept empty `TRIGGERS_WITHOUT_CASCADE_DEPTH` list keeps its claim. A trigger added to either tuple with no
 // depth branch fails here, not silently in a rule cascade: the case table is compared against
 // `BUDDY_OFFERED_TRIGGERS`, and each case asserts the exact depth the dispatch gate reads (never just "not null").
+// The same table also pins `RULE_TRIGGER_TEACHING` to the fact the resolver actually produces: a field renamed in
+// either the teaching or the resolver is red here, where a predicate written from the teaching would otherwise
+// silently never match.
 // @subject packages/server/src/domain/automation/substrate/fact-resolver.ts
+// @subject packages/contracts/src/automation/teaching.ts
 // @subject packages/contracts/src/buddy/index.ts
 
 import type { TriggerFact } from "@orb/contracts/automation";
+import { RULE_TRIGGER_TEACHING } from "@orb/contracts/automation";
 import { BUDDY_OFFERED_TRIGGERS } from "@orb/contracts/buddy";
 import type { ChatBusEvent, TurnOrigin } from "@orb/contracts/chat";
 import type { DomainEvent } from "@orb/contracts/events";
@@ -145,6 +150,27 @@ const CASES: readonly TriggerCase[] = [
   },
 ];
 
+/** The dotted leaf paths under `event` that a resolved fact actually carries. An array and a null are leaves — both
+ *  are values a predicate reads whole or `has()`-guards — while `bus`/`type` are the trigger's own discriminant, not
+ *  payload fields of the shape `triggerFactPayloadSchema` describes, so the walk skips them at the top level. */
+function factFieldPaths(fact: TriggerFact): string[] {
+  const paths: string[] = [];
+  const walk = (value: unknown, prefix: string): void => {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      paths.push(prefix);
+      return;
+    }
+    for (const [key, child] of Object.entries(value)) {
+      if (prefix === "" && (key === "bus" || key === "type")) {
+        continue;
+      }
+      walk(child, prefix === "" ? key : `${prefix}.${key}`);
+    }
+  };
+  walk(fact, "");
+  return paths.toSorted();
+}
+
 test("the case table covers every trigger a familiar may offer, and every trigger it covers is offered", () => {
   expect(CASES.map(({ trigger }) => trigger).toSorted()).toEqual([...BUDDY_OFFERED_TRIGGERS].toSorted());
 });
@@ -160,6 +186,24 @@ test("every familiar-offered trigger resolves the depth the dispatch gate reads"
       mismatches.push(`${trigger}: resolved no fact`);
     } else if (resolved.automationDepth !== depth) {
       mismatches.push(`${trigger}: resolved depth ${String(resolved.automationDepth)}, expected ${String(depth)}`);
+    }
+  }
+  expect(mismatches).toEqual([]);
+});
+
+test("every familiar-offered trigger teaches exactly the field set its resolved fact carries", async () => {
+  const ops = resolverOps({ automationDepth: SLOT_DEPTH });
+  const mismatches: string[] = [];
+  for (const { trigger, event } of CASES) {
+    const resolved = await resolveTrigger(ops, event);
+    if (resolved === null) {
+      mismatches.push(`${trigger}: resolved no fact`);
+      continue;
+    }
+    const taught = [...RULE_TRIGGER_TEACHING[trigger].fields].toSorted();
+    const carried = factFieldPaths(resolved.fact);
+    if (taught.join("\n") !== carried.join("\n")) {
+      mismatches.push(`${trigger}: taught [${taught.join(", ")}], carried [${carried.join(", ")}]`);
     }
   }
   expect(mismatches).toEqual([]);

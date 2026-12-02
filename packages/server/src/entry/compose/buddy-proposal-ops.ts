@@ -9,8 +9,9 @@
 // A TUNE names its row and the fingerprint it was read at. The view runs `checkRuleUpdate` (the update door's own
 // authority, fingerprint and validation checks) and the apply runs it AGAIN before `updateRule`, so a row that moved
 // between the card and the approval is refused rather than overwritten. A RULE PRESET proposal is minted through
-// `createRuleFromPreset`, the catalogue's own verb, so its scope is derived and its lineage stamped; its view runs
-// `checkRuleFromPreset`, the same planner and door without the write, and shows the whole set the approval mints.
+// `createRuleFromPreset`, the catalogue's own verb, so its scope is derived, its lineage stamped and its origin the
+// familiar's; its view runs `checkRuleFromPreset`, the same planner and door without the write, and shows the whole set
+// the approval mints.
 //
 // SECURITY: an instance settings change goes through `updateAppSettings` as the approving human, the admin pane's own
 // write, so its admin gate and its owner gate on the governance fields run as for the human's own edit. The change was
@@ -21,6 +22,7 @@
 // the key form, and nothing here tests the connection; the view re-runs the draft check, which dials nothing.
 
 import type { AutomationRuleEditableInput } from "@orb/contracts/automation";
+import { RULE_ORIGINS } from "@orb/contracts/automation";
 import type { BuddyInstanceSettingChange, BuddyRuleProposal, BuddySettingChange, BuddySettingsSection } from "@orb/contracts/buddy";
 import type { ChatListCursor } from "@orb/contracts/chat";
 import { CHAT_LIST_MAX_LIMIT } from "@orb/contracts/chat";
@@ -49,6 +51,10 @@ interface BuddyProposalOpsDeps {
 /** One row of a chat list page, as the chat service returns it: the role is the service's opaque state, decoded at
  *  this boundary exactly as the transport's role codec decodes it. */
 type ChatListRow = Awaited<ReturnType<ChatService["listChats"]>>["items"][number];
+
+// The familiar's own origin, named from the closed tuple: the buddy kill switch filters on this same member, and a
+// hand-spelled string is how the two would drift.
+const [, FAMILIAR_ORIGIN] = RULE_ORIGINS;
 
 // A stored setting's value; a field the blob does not hold reads as null.
 const settingValue = (section: Readonly<Record<string, unknown>>, key: string): JsonValue => jsonValueSchema.catch(null).parse(section[key] ?? null);
@@ -143,7 +149,7 @@ export function createBuddyProposalOps(deps: BuddyProposalOpsDeps): BuddyProposa
               chatId: proposal.chatId,
               ...editableOf(proposal),
               timeZone,
-              origin: "buddy",
+              origin: FAMILIAR_ORIGIN,
             });
             await deps.automation.setRuleEnabled({ principal: caller, ruleId: created.id, enabled: true });
             return;
@@ -171,6 +177,8 @@ export function createBuddyProposalOps(deps: BuddyProposalOpsDeps): BuddyProposa
               presetId: proposal.presetId,
               ...(proposal.knobs === undefined ? {} : { knobs: proposal.knobs }),
               timeZone,
+              // The familiar's act, so its own origin: this is the whole input the kill switch reads.
+              origin: FAMILIAR_ORIGIN,
             });
             for (const rule of minted) {
               await deps.automation.setRuleEnabled({ principal: caller, ruleId: rule.id, enabled: true });

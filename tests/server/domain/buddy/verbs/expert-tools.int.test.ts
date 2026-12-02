@@ -12,6 +12,8 @@ import {
   AUTOMATION_CEL_ROOTS,
   AUTOMATION_RULE_NAME_MAX_CHARS,
   automationTriggerFor,
+  CHAT_KEYED_CEL_ROOTS,
+  CHAT_LESS_CEL_ROOTS,
   CHAT_TRIGGER_TYPES,
   DOMAIN_TRIGGER_TYPES,
 } from "@orb/contracts/automation";
@@ -236,7 +238,10 @@ test("describe_rule pages its teaching, every answer inside one tool result", SL
     expect(entry.meaning).not.toBe("");
   }
   expect(taught.cel.roots.map((entry) => entry.root)).toEqual(AUTOMATION_CEL_ROOTS.map((entry) => entry.root));
-  expect(taught.cel.globalRule).toContain("vars");
+  // Both halves of the scope sentence are the derived sets: a root added to the table reaches the teaching verbatim,
+  // never through a hand-spelled list that can fall behind.
+  expect(taught.cel.globalRule).toContain(`may not name ${CHAT_KEYED_CEL_ROOTS.join(", ")}`);
+  expect(taught.cel.globalRule).toContain(`only ${CHAT_LESS_CEL_ROOTS.join(", ")}.`);
   expect(taught.budgets.map((entry) => entry.field)).toEqual([
     "cooldownSeconds",
     "maxFiresPerHour",

@@ -12,7 +12,7 @@
 // an older snapshot is refused for the plugin and for a file alike.
 
 import { createHash } from "node:crypto";
-import { automationRuleEditableOf, automationRuleFingerprint, automationTriggerFor } from "@orb/contracts/automation";
+import { automationRuleEditableOf, automationRuleFingerprint, automationTriggerFor, RULE_ORIGINS } from "@orb/contracts/automation";
 import { BUDDY_EVENT_DEFS, BUDDY_PLUGIN_ITEM, BUDDY_REFUSAL_SUBJECT, BUDDY_RULE_PROPOSALS_DIR, BUDDY_SETTINGS_PROPOSAL_PATH } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
@@ -29,6 +29,10 @@ import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
+
+// The familiar's origin is the second member of the closed `RULE_ORIGINS` tuple — the kill switch's key, so never a
+// hand-spelled string.
+const [, FAMILIAR_ORIGIN] = RULE_ORIGINS;
 
 interface Buddy {
   readonly caller: Caller;
@@ -538,7 +542,7 @@ test("a tune written against a row that already moved never reaches a card, and 
   expect((await buddy.caller.automation.listOwnerRules()).map((view) => view.id)).toEqual([row.id]);
 });
 
-test("a proposed rule preset mints exactly what the library's own mint writes, and its card shows the whole set", async () => {
+test("a proposed rule preset mints the library's own set under the familiar's origin, and the kill switch reaches it", async () => {
   await using root = await createServerHarness();
   const buddy = await buddyOf(root);
   await buddy.run(writeFile(rulePath("preset"), { mode: "preset", presetId: "livingLibrary", chatId: null }));
@@ -575,7 +579,17 @@ test("a proposed rule preset mints exactly what the library's own mint writes, a
     rulePresetKnobs: row.rulePresetKnobs,
   });
   expect(proposed.map(shapeOf)).toEqual(direct.map(shapeOf));
-  // The approval turns the minted rule on, the way the user's own Add does not.
-  expect(proposed.map((row) => row.enabled)).toEqual([true]);
+  // The approval stamps the familiar's origin — the kill switch's whole input — and turns the set on, which the
+  // user's own Add does not.
+  expect(proposed.map((row) => [row.origin, row.enabled])).toEqual([[FAMILIAR_ORIGIN, true]]);
   expect(direct.map((row) => row.enabled)).toEqual([false]);
+
+  // The positive control: the user's own mint from the same catalogue, switched on by its owner, is not the
+  // familiar's to turn off. The kill switch takes the approval's set and leaves this one on.
+  const own = present(direct[0]);
+  await buddy.caller.automation.setRuleEnabled({ ruleId: own.id, enabled: true });
+  expect(await buddy.caller.automation.disableBuddyRules()).toEqual({ disabled: proposed.length });
+  const afterKill = new Map((await buddy.caller.automation.listOwnerRules()).map((row) => [row.id, row.enabled]));
+  expect(proposed.map((row) => afterKill.get(row.id))).toEqual(proposed.map(() => false));
+  expect(afterKill.get(own.id)).toBe(true);
 });

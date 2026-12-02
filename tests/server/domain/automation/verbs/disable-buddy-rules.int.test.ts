@@ -71,3 +71,21 @@ test("a rule written through the door is its user's own, and the door refuses an
   const made = await caller.automation.createRule(input);
   expect(made.origin).toBe(USER_ORIGIN);
 });
+
+test("a preset mint through the door is its user's own, and the door refuses an origin field", async () => {
+  await using root = await createServerHarness();
+  await seedCorpusActors(root);
+  const caller = await root.internalCallerFor(root.ownerId);
+  const input = { chatId: null, presetId: "livingLibrary", timeZone: UTC_TIME_ZONE } as const;
+
+  // The same non-literal forgery: the catalog pick is the HOST's act, so it can never mint the familiar's rows.
+  const forged = { ...input, origin: BUDDY_ORIGIN };
+  await expect(caller.automation.createRuleFromPreset(forged)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  expect(await caller.automation.listOwnerRules()).toEqual([]);
+
+  const minted = await caller.automation.createRuleFromPreset(input);
+  expect(minted.length).toBeGreaterThan(0);
+  for (const rule of minted) {
+    expect(rule.origin).toBe(USER_ORIGIN);
+  }
+});

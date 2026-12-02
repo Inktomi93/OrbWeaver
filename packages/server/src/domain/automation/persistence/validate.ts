@@ -24,6 +24,7 @@ import {
   AUTOMATION_RULE_MAX_FIRES_PER_HOUR,
   automationActionsSchema,
   CHAT_KEYED_CEL_ROOTS,
+  CHAT_LESS_CEL_ROOTS,
   noticeCooldownTooShort,
 } from "@orb/contracts/automation";
 import { MULTIMODAL_MODES } from "@orb/contracts/imagery";
@@ -257,7 +258,7 @@ function assertPredicateScopeAdmissible(global: boolean, predicateCel: string | 
   if (named !== undefined) {
     throw new RuleValidationError(
       "global_predicate_scope",
-      `a global rule's condition cannot read '${named}' — that is one room's state, and this rule has no room. Global conditions read event, global and now.`,
+      `a global rule's condition cannot read '${named}' — that is one room's state, and this rule has no room. Global conditions read ${CHAT_LESS_CEL_ROOTS.join(", ")}.`,
     );
   }
 }

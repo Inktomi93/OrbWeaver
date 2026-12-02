@@ -3,6 +3,7 @@
 // rule list row and every tune proposal file, so a rule that legally carries an 8-kiB template must not lengthen it;
 // and it must move with any field an edit replaces, or the staleness check would pass a row it never read.
 
+import type { AutomationRuleEditable, AutomationRuleEditableSource } from "@orb/contracts/automation";
 import { automationRuleEditableOf, automationRuleFingerprint, automationTriggerFor } from "@orb/contracts/automation";
 import { expect, test } from "@orb/testkit/node";
 
@@ -17,16 +18,28 @@ const EDITABLE = {
   maxFiresPerHour: 30,
 } as const;
 
-test("the fingerprint is a short digest, stable for one projection and different for any edited field", () => {
+/** One known-different value per editable field, keyed by the field it moves. `satisfies` over the inferred type is
+ *  the exhaustiveness pin: a field added to the schema without an edit here fails `tsc`, so no field can go untested. */
+const EDITS = {
+  name: (rule): AutomationRuleEditableSource => ({ ...rule, name: `${rule.name} ` }),
+  description: (rule): AutomationRuleEditableSource => ({ ...rule, description: "counts edits" }),
+  trigger: (rule): AutomationRuleEditableSource => ({ ...rule, trigger: automationTriggerFor("asset.created") }),
+  predicateCel: (rule): AutomationRuleEditableSource => ({ ...rule, predicateCel: "event.chatId != null" }),
+  actions: (rule): AutomationRuleEditableSource => ({ ...rule, actions: [{ type: "set_variable", scope: "global", key: "other", op: "inc" }] }),
+  matchAutomationEvents: (rule): AutomationRuleEditableSource => ({ ...rule, matchAutomationEvents: !rule.matchAutomationEvents }),
+  cooldownSeconds: (rule): AutomationRuleEditableSource => ({ ...rule, cooldownSeconds: rule.cooldownSeconds + 1 }),
+  maxFiresPerHour: (rule): AutomationRuleEditableSource => ({ ...rule, maxFiresPerHour: rule.maxFiresPerHour + 1 }),
+} satisfies Record<keyof AutomationRuleEditable, (rule: AutomationRuleEditableSource) => AutomationRuleEditableSource>;
+
+test("the fingerprint is a short digest, stable for one projection and different for every field an edit replaces", () => {
   const fingerprint = automationRuleFingerprint(EDITABLE);
 
   expect(fingerprint).toMatch(/^[0-9a-f]{16}$/);
   expect(fingerprint).not.toBe(JSON.stringify(automationRuleEditableOf(EDITABLE)));
   expect(automationRuleFingerprint({ ...EDITABLE })).toBe(fingerprint);
-  expect(automationRuleFingerprint({ ...EDITABLE, name: "Count edits " })).not.toBe(fingerprint);
-  expect(automationRuleFingerprint({ ...EDITABLE, cooldownSeconds: 1 })).not.toBe(fingerprint);
-  const edited = [{ ...EDITABLE.actions[0], key: "other" }];
-  expect(automationRuleFingerprint({ ...EDITABLE, actions: edited })).not.toBe(fingerprint);
+  for (const [field, edit] of Object.entries(EDITS)) {
+    expect({ field, fingerprint: automationRuleFingerprint(edit(EDITABLE)) }).not.toEqual({ field, fingerprint });
+  }
 });
 
 test("a long rule keeps a short fingerprint: the template a rule may legally carry is not copied into every row", () => {

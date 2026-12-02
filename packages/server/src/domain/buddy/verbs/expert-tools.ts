@@ -37,6 +37,7 @@ import {
   automationRuleFingerprint,
   automationTriggerFor,
   CHAT_KEYED_CEL_ROOTS,
+  CHAT_LESS_CEL_ROOTS,
   CHAT_TRIGGER_TYPES,
   DOMAIN_TRIGGER_TYPES,
   RULE_ACTION_TEACHING,
@@ -143,7 +144,7 @@ const actionCatalogue = (): readonly Record<string, unknown>[] => AUTOMATION_ACT
 function celTeaching(): Record<string, unknown> {
   return {
     roots: AUTOMATION_CEL_ROOTS,
-    globalRule: `A rule with chatId null watches the library, so its condition may not name ${CHAT_KEYED_CEL_ROOTS.join(", ")} — only event, global and now. An optional event field is absent rather than defaulted, so guard every read with has().`,
+    globalRule: `A rule with chatId null watches the library, so its condition may not name ${CHAT_KEYED_CEL_ROOTS.join(", ")} — only ${CHAT_LESS_CEL_ROOTS.join(", ")}. An optional event field is absent rather than defaulted, so guard every read with has().`,
     templates: "An action's text fields are templates; {{expr::<condition>}} evaluates at fire time with no event in scope.",
   };
 }

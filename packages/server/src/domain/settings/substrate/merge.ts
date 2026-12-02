@@ -5,7 +5,8 @@
 import type { AppSettings } from "@orb/contracts/settings";
 import { isPlainObject } from "@orb/kit/guards";
 
-/** undefined skips a key, null clears a top-level override, \{\} resets a leaf, plain objects recurse. */
+/** undefined skips a key, null clears a top-level override, \{\} resets a leaf, plain objects recurse, and a tagged
+ *  object replaces whole (its fields are one variant's, never independent keys). */
 export function deepMergeAppSettings(base: AppSettings, patch: AppSettings): AppSettings {
   const merged: Record<string, unknown> = { ...base };
   for (const [key, value] of Object.entries(patch)) {
@@ -17,7 +18,7 @@ export function deepMergeAppSettings(base: AppSettings, patch: AppSettings): App
       continue;
     }
     const baseValue = merged[key];
-    merged[key] = isPlainObject(value) && isPlainObject(baseValue) ? deepMergeAppSettings(baseValue, value as AppSettings) : value;
+    merged[key] = isPlainObject(value) && !isTaggedValue(value) && isPlainObject(baseValue) ? deepMergeAppSettings(baseValue, value as AppSettings) : value;
   }
   return merged;
 }

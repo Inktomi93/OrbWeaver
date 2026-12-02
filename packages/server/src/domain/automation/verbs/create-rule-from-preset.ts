@@ -4,7 +4,8 @@
 // planner — the same host gate, the same trigger-liveness / CEL-parse / arm-shape / book-attachment
 // validation, the same born-DISABLED posture (enabling is the consent act), the same `rulesChanged` emission.
 // There is NO second write path: a preset is DATA over the arm vocabulary, and a minted rule is
-// indistinguishable from a hand-authored one.
+// indistinguishable from a hand-authored one except for the verb-only `origin` its caller names — the familiar's
+// approval path stamps `buddy`, and every other caller leaves the user default.
 //
 // `planRule` is INJECTED rather than imported: a verb reaching a sibling verb has no precedent in this tree
 // and would hide the dependency from the composition root. `service.ts` builds it once and hands it here —
@@ -76,6 +77,9 @@ export function createCreateRuleFromPreset(ctx: AutomationContext, planRule: Pla
           cooldownSeconds: rule.cooldownSeconds,
           ...(rule.maxFiresPerHour !== undefined ? { maxFiresPerHour: rule.maxFiresPerHour } : {}),
           timeZone: params.timeZone,
+          // The familiar's own act stamps the familiar's origin here — the one kill switch filters on it, and a
+          // preset mint is otherwise indistinguishable from the host's own pick of the same catalogue entry.
+          ...(params.origin === undefined ? {} : { origin: params.origin }),
           // The §3-S3 provenance stamp: EVERY rule of the set carries the preset id + the COMPLETE
           // resolved bag (not the caller's partial overrides), so a reader re-mints byte-identically
           // even after a descriptor DEFAULT later changes.

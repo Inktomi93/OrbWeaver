@@ -1,6 +1,7 @@
 // @subject packages/contracts/src/automation/teaching.ts
-// The rule engine's teaching cannot drift from the engine. Every trigger the bus may dispatch has a fact shape and the
-// fields a predicate may read; every action has a row that agrees with the arm matrix and the spend tuple; the CEL roots
+// The rule engine's teaching cannot drift from the engine. Every trigger the bus may dispatch has a fact shape and a
+// teaching row whose field set `tests/server/domain/automation/substrate/fact-resolver.test.ts` pins to the fact the
+// engine actually produces; every action has a row that agrees with the arm matrix and the spend tuple; the CEL roots
 // name one root each and the chat-less refusal is their needsChat set; the budget fields are all explained. The records
 // are `satisfies` over the closed tuples, so a member added without its row fails `tsc`; this test is the behavioural
 // half — the row that exists must be true of the engine, not merely present.
@@ -26,7 +27,6 @@ test("every trigger has a fact shape and the fields a predicate may read, and ev
   expect(Object.keys(RULE_TRIGGER_TEACHING).toSorted()).toEqual(triggers.toSorted());
   for (const trigger of triggers) {
     expect(AUTOMATION_TRIGGER_FACT_SHAPE[trigger]).not.toBe("");
-    expect(RULE_TRIGGER_TEACHING[trigger].fields).toContain("chatId");
   }
 });
 
