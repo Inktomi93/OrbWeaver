@@ -1,10 +1,10 @@
 ---
-kind: bug
+kind: work
 status: open
 updated: 2026-12-02
-priority: P2
+priority: P3
 challenge: A
-scores: 1,1,3,2,2
+scores: 1,1,2,1,2
 area: server
 plan: buddy
 ---
@@ -13,15 +13,11 @@ plan: buddy
 
 ## What
 
-The buddy trims its history by a fixed step stride, not by chat's chunk grid, so it rewrites the cached prefix every other step while trimming.
+The buddy's trim shortens old steps IN PLACE rather than dropping them: `sendCopy` computes `trimSteps` from the step count in a stride of `KEEP_RECENT_STEPS` (`packages/server/src/domain/buddy/substrate/context.ts:244-246`) and maps the first `trimSteps` steps through `trimmed`, which replaces a tool result with a note and a call's arguments with a trimmed note (`:157-165`). The array keeps every row.
 
-Chat's fit snaps the cut to a grid: `trimChunkTokens` is 10% of the room and `chunkAlignedCut` moves the cut only when growth crosses a boundary (`packages/server/src/domain/chat/assembly/history-budget.ts:98-128`), with the rationale stated at `:101-106` — a fit that drops one row per turn rewrites the whole kept history every turn.
+So chat's chunk grid has no target here. `chunkAlignedCut` exists to keep a DROP stable across turns (`packages/server/src/domain/chat/assembly/history-budget.ts:98-128`); the buddy does not drop, it rewrites the text of the oldest rows, and each time the stride advances two more rows change content. Because the cache entry that matters ends at the turn's own pin, a change in the middle invalidates that entry even though the rows before it are untouched.
 
-The buddy has no such grid. `sendCopy` computes `trimSteps = floor((steps.length - KEEP_RECENT_STEPS) / KEEP_RECENT_STEPS) * KEEP_RECENT_STEPS` with `KEEP_RECENT_STEPS = 2` (`substrate/context.ts:244-246`, `contract/loop.ts:130`), gated on `recordTokens > size * TRIM_START_SHARE` (0.5, `contract/loop.ts:125`). That is a two-step staircase: once the gate trips, `trimSteps` jumps by 2 every time the step count crosses an even number, and every jump moves the first kept step — so from byte 0 the prompt differs and the whole cache is invalidated, every other step, for the whole 50%-to-80% band until compaction fires at 0.8 (`COMPACT_AT_SHARE`).
-
-What IS right: the synthetic tail (`CONTINUE_LINE`, `BATCH_NUDGE_LINE`, `RESTATE_LINE`) is appended AFTER the cache pin, and the pin is taken over `history.length - tail.length - 1` (`context.ts:249-267`), so a per-turn nudge line never invalidates the prefix. Compaction rewrites the prefix once, by design, and the compaction row is then stable.
-
-Fix: give the buddy the same cut grid chat uses, sized in tokens rather than steps. The engine cannot be shared as it stands — `trimChunkTokens`/`chunkAlignedCut` live inside `domain/chat`, and a buddy import of them is a sideways domain import the tier rules forbid. The cut math is pure, so it moves to `@orb/kit` (an engine lives in kit) and both domains call it; the buddy's `KEEP_RECENT_STEPS` stride then becomes the floor of that cut, not the cut itself.
+Compaction already rewrites the whole prefix once at `COMPACT_AT_SHARE` (0.8, `packages/server/src/domain/buddy/contract/loop.ts:127`), so this only costs anything in the band between `TRIM_START_SHARE` (0.5) and compaction.
 
 ## Why
 
@@ -29,7 +25,7 @@ Every jump moves the first kept step, so the prefix differs from byte zero and t
 
 ## Done when
 
-The buddy's cut snaps to the same token grid chat's does, through one pure engine in `@orb/kit` that chat and the buddy both call, with no sideways domain import; a test grows a record through the trim band step by step and asserts the first kept step is unchanged across steps that do not cross a boundary; `pnpm depcruise` stays clean.
+Measured first, with the step record's own numbers and the provider echo: the tokens sent and the cache reads and writes through the 50%-to-80% band, with the trim and with it removed. Then one of three is chosen and recorded — remove the trim and let compaction own shrinking (more tokens sent, a stable prefix), coarsen the stride so the content changes far less often, or keep it as is because the cache cost is smaller than the tokens it saves. No chunk grid is ported, because the buddy drops nothing for a grid to align.
 
 ## Evidence
 
