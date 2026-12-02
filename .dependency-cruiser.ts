@@ -1561,6 +1561,16 @@ const PACKAGE_TEST_REACHES = {
     "packages/client/src/lib/appearance-carrier-manifest.ts":
       "the carrier manifest tables the suite reconciles; the lib door forwards only the owner keys production reads",
   },
+  "tests/workbench/check-command.int.test.ts": {
+    "packages/workbench/src/check-command.ts":
+      "compileWork: the checker compile under a scripted sandbox, the only door to its grant, framing, verdict, heap and death guards",
+    "packages/workbench/src/sandbox.ts": "Sandbox: the typed child facade a scripted launch implements",
+    "packages/workbench/src/sandbox-grants.ts": "SandboxKind and SandboxGrantError: the launch kind, and the refusal a broken install's grants throw",
+  },
+  "tests/workbench/check-verdict.test.ts": {
+    "packages/workbench/src/check-protocol.ts": "CheckVerdict: the wire shape the checker's verdict is parsed into",
+    "packages/workbench/src/check-verdict.ts": "outcomeOf: the verdict-to-outcome rule, which this unit suite drives directly",
+  },
   "tests/workbench/child-channel.int.test.ts": {
     "packages/workbench/src/sandbox.ts":
       "spawnSandbox: starts the real bash child with a hostile observer preloaded, the only way to speak for a script that escaped",

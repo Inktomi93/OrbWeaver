@@ -405,7 +405,7 @@ async function runCompileCommand(
     seen.checks.push({ exitCode: proposals.exitCode, output: `${proposals.stdout}${proposals.stderr}` });
     return proposals;
   }
-  const compiled = await compileWork([...files], input.mounts.sdk, signal);
+  const compiled = await compileWork([...files], input.mounts.sdk, signal, startSandbox);
   const compileAnswer = checkAnswer(compiled);
   const checked = proposals === undefined ? compileAnswer : joinAnswers(compileAnswer, proposals);
   if (request.command !== "run") {
