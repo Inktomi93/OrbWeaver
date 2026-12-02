@@ -2,21 +2,27 @@
 // whichever session is on show; a session's own work is its Changes in the content. Each tab draws `ContextTabBody` at
 // its root, with its boundary inside, so loading and failure take the inset the settled tab does.
 //
-// A pending companion read loads in the shape it settles into: the band is its portrait scene over the familiar's name,
-// line and bond, and the Familiar tab is its care row, stats meters and lines. Both name what they load, so the hatch
-// payoff is never a silent stack of text bars where the portrait belongs (UI-Architecture-and-Layout.md §4.3 rule 7).
+// The companion read starts when the pane mounts — after a hatch, that is AFTER the app is ready — so a pending pane
+// loads in the shape it settles into and names what it loads: the band is its room's own frame under a shimmer, over the
+// familiar's name, line and bond, and the Familiar tab is its care row, stats meters and lines. The hatch payoff is never
+// a silent stack of text bars where the room belongs (4447, 4473; UI-Architecture-and-Layout.md §4.3 rule 7).
 
 import { BUDDY_STATS } from "@orb/contracts/buddy";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Row, Stack } from "@orb/ui/layout";
+import { PixelScene } from "@orb/ui/pixel-scene";
 import { Skeleton } from "@orb/ui/skeleton";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
 import { ContextTabBody, QueryBoundary } from "#components";
 import { QueryErrorState } from "#data";
-import { BUDDY_SETTINGS_ERROR_LABEL, DEN_BAND_LOADING_NAME, DEN_FAMILIAR_LOADING_NAME } from "../lib/buddy-copy.ts";
+import { BUDDY_SETTINGS_ERROR_LABEL, DEN_BAND_LOADING_NAME, DEN_FAMILIAR_LOADING_NAME, DEN_LOADING_LINE } from "../lib/buddy-copy.ts";
+import { DEN_STAGE } from "../lib/den-rooms.ts";
 import { DenMemories } from "./den-memories.tsx";
 import { DenBand, DenFamiliarTab } from "./den-perch.tsx";
+
+// The scene's host: the room frame below sets the box the settled scene keeps, and the shimmer lies over it.
+const SCENE_HOST = "relative";
 
 function Guarded({
   resetKeys,
@@ -41,18 +47,20 @@ function Guarded({
   );
 }
 
-// The band's pending form: one portrait block where the scene stands, then the name, line and bond it settles under. The
-// wait is said in words as well as shaped (4447): a person right after a hatch is looking for their familiar, and bars
-// alone never tell them it is coming.
+// The band's pending form: the room's own frame where the scene stands, shimmering under its fill, then the name and
+// personality as bars, the wait in the line slot where the familiar's own line settles, and the bond row.
 function DenBandLoading(): ReactElement {
   return (
     <Stack aria-busy={true} aria-label={DEN_BAND_LOADING_NAME} data-slot="den-band-pending" gap="block" role="status">
-      <Skeleton className="aspect-portrait" variant="portrait" width="full" />
+      <Stack className={SCENE_HOST}>
+        <PixelScene width={DEN_STAGE.w} height={DEN_STAGE.h} layers={{}} />
+        <Skeleton placed="fill" />
+      </Stack>
       <Stack gap="tight">
-        <Text voice="gloss">{DEN_BAND_LOADING_NAME}</Text>
         <Skeleton height="lineLabel" width="half" />
         <Skeleton height="lineMicro" width="full" />
         <Skeleton height="lineMicro" width="threeQuarters" />
+        <Text data-slot="den-line">{DEN_LOADING_LINE}</Text>
       </Stack>
       <Row align="center" gap="row">
         <Skeleton height="lineMicro" width="sixth" />
@@ -63,12 +71,10 @@ function DenBandLoading(): ReactElement {
   );
 }
 
-// The Familiar tab's pending form: its care row, the stats meters and the lines beneath them, with the wait said in
-// words first so the tab is never a wall of bars with no name on it (4447).
+// The Familiar tab's pending form: its care row, the stats meters and the lines beneath them.
 function DenFamiliarLoading(): ReactElement {
   return (
     <Stack aria-busy={true} aria-label={DEN_FAMILIAR_LOADING_NAME} data-slot="den-familiar-pending" gap="section" role="status">
-      <Text voice="gloss">{DEN_FAMILIAR_LOADING_NAME}</Text>
       <Row gap="field" wrap={true}>
         <Skeleton height="chip" width="third" />
         <Skeleton height="chip" width="third" />

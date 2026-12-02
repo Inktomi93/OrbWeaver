@@ -162,8 +162,9 @@ export function denCheckFailedLine(exitCode: number): string {
   return `Checks failed (exit ${String(exitCode)}).`;
 }
 
-/** The units an activity row's collapsed line counts, in the one order it counts them (item 4439). */
-export const DEN_ACTIVITY_UNITS = ["command", "edit", "thought", "read", "tool"] as const;
+/** The units an activity row's collapsed line counts, in the one order it counts them (item 4439): the offered tools'
+ *  categories — a command, an edit, a tool — and the reasoning between them. */
+export const DEN_ACTIVITY_UNITS = ["command", "edit", "thought", "tool"] as const;
 /** A stored tool call's verdict, as an expanded row names it. */
 export const DEN_CALL_STATUS_WORDS = { ok: "ok", failed: "failed", refused: "refused" } as const;
 export type DenCallStatus = keyof typeof DEN_CALL_STATUS_WORDS;
@@ -173,8 +174,7 @@ export const DEN_RUNNING_COMMAND = "Running command…";
 /** Code-mode work: the call is preparing the commands it will run. */
 export const DEN_RUNNING_CODE = "Preparing code…";
 export const DEN_RUNNING_EDIT = "Writing a file…";
-export const DEN_RUNNING_READ = "Reading a file…";
-/** Any tool that is not a shell, a read or a write: the ask, a settings draft, a plugin's own tool. */
+/** Any tool that is not a shell or a file writer: the ask, a settings draft, a plugin's own tool. */
 export const DEN_RUNNING_TOOL = "Running a tool…";
 /** The word a row wears while something in it is still at work. */
 export const DEN_ACTIVITY_LIVE = "working";
@@ -218,6 +218,10 @@ export const DEN_VIEWS_NAME = "Session view";
 export const DEN_VIEW_WORDS = { console: "Console", changes: "Changes" } as const satisfies Record<DenSessionView, string>;
 export const DEN_CONTEXT_EMPTY_DESCRIPTION = "Once your familiar hatches, it lives here: its room, its care, its stats and what it builds.";
 export const DEN_LIST_LOADING_NAME = "Loading your familiar's sessions";
+/** The familiar's pane while its own read is in flight: a hatch has just landed and the read starts then, so the pane says
+ *  what it is doing in words, in the line slot the familiar's own line settles into (4447), beside stand-in bars that hold
+ *  the shape it settles into (4473). */
+export const DEN_LOADING_LINE = "Loading your familiar…";
 export const DEN_LIST_SKIP = "Skip to sessions";
 export const DEN_SEARCH_NAME = "Search sessions";
 export const DEN_NO_SESSION_MATCH = "No session matches";

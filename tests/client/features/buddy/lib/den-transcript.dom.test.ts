@@ -97,9 +97,9 @@ test("the collapsed line counts only finished work, in one fixed order, singular
     arguments: [],
     ended: { status: "ok", result: [] },
   });
-  expect(denActivityLabel([finished("bash"), finished("bash"), finished("bash"), finished("write"), finished("read")])).toBe("3 commands, 1 edit, 1 read");
+  expect(denActivityLabel([finished("bash"), finished("bash"), finished("bash"), finished("write")])).toBe("3 commands, 1 edit");
   // The order is the owner's, whatever order the work landed in.
-  expect(denActivityLabel([finished("read"), finished("edit"), finished("bash")])).toBe("1 command, 1 edit, 1 read");
+  expect(denActivityLabel([finished("edit"), finished("bash")])).toBe("1 command, 1 edit");
   expect(
     denActivityLabel([
       { kind: "thought", text: "a", running: false },
@@ -109,21 +109,32 @@ test("the collapsed line counts only finished work, in one fixed order, singular
   expect(denActivityLabel([{ kind: "line", text: "Checks passed.", level: "info" }])).toBe("");
 });
 
+test("each tool the familiar is offered counts as its own unit", () => {
+  const finished = (name: string): DenActivityItem => ({
+    kind: "call",
+    toolCallId: name,
+    name,
+    arguments: [],
+    ended: { status: "ok", result: [] },
+  });
+  // The offered set (D363): the shell is a command, both file writers are an edit, and the ask is a tool.
+  expect(denActivityLabel([finished("bash")])).toBe("1 command");
+  expect(denActivityLabel([finished("write")])).toBe("1 edit");
+  expect(denActivityLabel([finished("edit")])).toBe("1 edit");
+  expect(denActivityLabel([finished("ask_user")])).toBe("1 tool");
+});
+
 test("while nothing has finished the line names the first running item, and a finished count outranks it", () => {
   const runningThought: DenActivityItem = { kind: "thought", text: "thinking", running: true };
   const runningCommand: DenActivityItem = { kind: "call", toolCallId: "a", name: "bash", arguments: [], ended: null };
-  const runningShell: DenActivityItem = { kind: "call", toolCallId: "b", name: "shell", arguments: [], ended: null };
   const runningCode: DenActivityItem = { kind: "call", toolCallId: "c", name: "execute", arguments: [], ended: null };
   const runningEdit: DenActivityItem = { kind: "call", toolCallId: "d", name: "edit", arguments: [], ended: null };
-  const runningRead: DenActivityItem = { kind: "call", toolCallId: "e", name: "read", arguments: [], ended: null };
   const runningOther: DenActivityItem = { kind: "call", toolCallId: "f", name: "ask_user", arguments: [], ended: null };
 
   expect(denActivityLabel([runningThought])).toBe("Thinking…");
   expect(denActivityLabel([runningCommand])).toBe("Running command…");
-  expect(denActivityLabel([runningShell])).toBe("Running command…");
   expect(denActivityLabel([runningCode])).toBe("Preparing code…");
   expect(denActivityLabel([runningEdit])).toBe("Writing a file…");
-  expect(denActivityLabel([runningRead])).toBe("Reading a file…");
   // The running line names the work, never the raw tool id.
   expect(denActivityLabel([runningOther])).toBe("Running a tool…");
   // A finished count is the label even while something after it still runs; the row says it is live another way.

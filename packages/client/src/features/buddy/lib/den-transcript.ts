@@ -1,7 +1,7 @@
 // The Den console's transcript (D362, D364, item 4439): the session as the two things a reader follows — messages and the
 // work between them. A user's line and the familiar's reply are message rows; EVERY run of reasoning and tool calls
 // between two messages is ONE collapsible activity row, whose collapsed line counts the FINISHED work in one fixed order
-// (`3 commands, 1 edit, 2 thoughts, 4 reads`) and whose expanded body holds each thought, each call with its status, the
+// (`3 commands, 1 edit, 2 thoughts, 1 tool`) and whose expanded body holds each thought, each call with its status, the
 // exact command or arguments and the full stored answer. Host chrome that is not the model's work — a compaction, the
 // step after it, a build's ending — prints as its own row and closes the run it interrupted.
 //
@@ -16,7 +16,8 @@
 // command itself, a write's or edit's fields under their own names, a bash answer's streams under the names the
 // Workshop already prints them with — so a reader never sees `{"exitCode":…}` in the Den.
 
-import { buddyBashResultSchema } from "@orb/contracts/buddy";
+import type { BuddyToolName } from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL, BUDDY_TOOL_NAMES, buddyBashResultSchema } from "@orb/contracts/buddy";
 import { jsonObjectOf, parseJsonText } from "@orb/kit/json";
 import type { DenCallStatus } from "./buddy-copy.ts";
 import {
@@ -35,7 +36,6 @@ import {
   DEN_RUNNING_CODE,
   DEN_RUNNING_COMMAND,
   DEN_RUNNING_EDIT,
-  DEN_RUNNING_READ,
   DEN_RUNNING_THOUGHT,
   DEN_RUNNING_TOOL,
   DEN_STDERR_SOURCE,
@@ -125,24 +125,23 @@ export const NO_LIVE_TAIL: DenLiveTail = { text: "", reasoning: "" };
 type ToolEntry = Extract<BuddyTranscriptEntry, { readonly kind: "tool" }>;
 type CallItem = Extract<DenActivityItem, { readonly kind: "call" }>;
 
-// Which unit a finished call counts as. The shell is a command, a read is a read, a write or an edit is an edit, and
-// every other tool — the ask, a settings draft, a plugin's own tool — is a tool.
+// Which unit a finished call counts as, keyed by the tools the buddy is offered (D363): a new offered tool must name
+// its unit here or this Record fails the build. A name outside the tuple — a chat tool's, a plugin's own — is a tool.
 type DenActivityUnit = (typeof DEN_ACTIVITY_UNITS)[number];
 
+const BUDDY_CALL_UNITS = {
+  bash: "command",
+  write: "edit",
+  edit: "edit",
+  [BUDDY_ASK_TOOL]: "tool",
+} as const satisfies Record<BuddyToolName, DenActivityUnit>;
+
+function isBuddyTool(name: string): name is BuddyToolName {
+  return (BUDDY_TOOL_NAMES as readonly string[]).includes(name);
+}
+
 function callUnit(name: string): DenActivityUnit {
-  switch (name) {
-    case "bash":
-    case "shell":
-      return "command";
-    case "read":
-      return "read";
-    case "edit":
-    case "write":
-    case "patch":
-      return "edit";
-    default:
-      return "tool";
-  }
+  return isBuddyTool(name) ? BUDDY_CALL_UNITS[name] : "tool";
 }
 
 // The status word for each unit, so a live line names the work and never the tool id. Total over the units: a new unit
@@ -151,7 +150,6 @@ const RUNNING_WORD: Readonly<Record<DenActivityUnit, string>> = {
   command: DEN_RUNNING_COMMAND,
   edit: DEN_RUNNING_EDIT,
   thought: DEN_RUNNING_THOUGHT,
-  read: DEN_RUNNING_READ,
   tool: DEN_RUNNING_TOOL,
 };
 
@@ -184,7 +182,7 @@ function runningLabel(item: DenActivityItem): string {
 /** The collapsed line of an activity row: the finished work counted in one fixed order, or — while nothing in the run
  *  has finished — the first running item's status, so a turn with no message yet still says what it is doing. */
 export function denActivityLabel(items: readonly DenActivityItem[]): string {
-  const counted: Record<DenActivityUnit, number> = { command: 0, edit: 0, thought: 0, read: 0, tool: 0 };
+  const counted: Record<DenActivityUnit, number> = { command: 0, edit: 0, thought: 0, tool: 0 };
   let running: DenActivityItem | undefined;
   for (const item of items) {
     if (isRunning(item)) {
