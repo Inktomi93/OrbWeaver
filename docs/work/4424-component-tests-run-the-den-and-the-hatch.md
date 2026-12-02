@@ -1,11 +1,12 @@
 ---
 kind: tooling
-status: open
+status: doing
 updated: 2026-12-02
 priority: P2
 challenge: B
 scores: 1,2,0,2,1
 area: tests
+lane: tail-work
 plan: buddy
 ---
 
