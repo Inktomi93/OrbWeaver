@@ -45,6 +45,8 @@ test("the sprite is a named image that steps its pose's frames, and a new pose r
   await page.clock.runFor(firstFrameMs(FIRST));
   await expect(sprite).toHaveAttribute("data-frame", "1");
 
+  // A sprite pose id in this test pack, not user-facing copy: its name happens to spell a call-status word.
+  // eslint-disable-next-line orb/no-hand-copied-label -- a sprite pose id, not user-facing copy
   await page.getByRole("button", { name: NEXT, exact: true }).click();
   await expect(sprite).toHaveAttribute("data-pose", NEXT);
   await expect(sprite).toHaveAttribute("data-frame", "0");
