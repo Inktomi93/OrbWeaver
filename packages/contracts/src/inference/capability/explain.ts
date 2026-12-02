@@ -25,7 +25,7 @@ export const CAPABILITY_FACTS = ["window", "maxOutput", "samplers", "tools", "st
 export type CapabilityFact = (typeof CAPABILITY_FACTS)[number];
 
 /** Every stage that can decide a generation fact, in the order the resolver applies them. */
-export const FACT_SOURCES = [
+const FACT_SOURCES = [
   "kind-floor",
   "curated",
   "advertised",
@@ -39,9 +39,9 @@ export const FACT_SOURCES = [
   "route",
 ] as const;
 export type FactSource = (typeof FACT_SOURCES)[number];
-export const factSourceSchema = z.enum(FACT_SOURCES) satisfies z.ZodType<FactSource>;
+const factSourceSchema = z.enum(FACT_SOURCES) satisfies z.ZodType<FactSource>;
 
-export const FACT_ATTEMPT_OUTCOMES = ["stated", "catalog-miss"] as const;
+const FACT_ATTEMPT_OUTCOMES = ["stated", "catalog-miss"] as const;
 export type FactAttemptOutcome = (typeof FACT_ATTEMPT_OUTCOMES)[number];
 
 /** One source's attempt: what it left the fact at (`null` when it stated nothing), and whether that is the
@@ -62,7 +62,7 @@ const attemptSchema = <Value>(value: z.ZodType<Value>): z.ZodType<FactAttempt<Va
   });
 
 /** The window a turn's history fit runs at, with the marks the fold and the floors set on it. */
-export const windowFactValueSchema = z.strictObject({
+const windowFactValueSchema = z.strictObject({
   window: z.number().positive(),
   estimated: z.boolean(),
   declared: z.boolean(),
@@ -72,13 +72,13 @@ export const windowFactValueSchema = z.strictObject({
 });
 
 /** The reply cap a turn sends, with the marks the fold and the floors set on it. */
-export const maxOutputFactValueSchema = z.strictObject({
+const maxOutputFactValueSchema = z.strictObject({
   max: z.number().positive(),
   estimated: z.boolean(),
   declared: z.boolean(),
 });
 
-export const explainedFactSchema = z.discriminatedUnion("fact", [
+const explainedFactSchema = z.discriminatedUnion("fact", [
   z.strictObject({
     fact: z.literal("window"),
     attempts: z.array(attemptSchema(z.number())).readonly(),

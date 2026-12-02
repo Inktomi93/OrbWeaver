@@ -145,7 +145,7 @@ function resolveKnob(key: string, descriptor: RulePresetKnobDescriptor, raw: Rul
 /** Resolve a caller's overrides into the COMPLETE, validated knob bag a preset's builder reads. An override
  *  naming a knob the preset does not declare is a refusal, not a silent drop — a typo'd knob key would
  *  otherwise mint a preset silently running its defaults. */
-export function resolveRulePresetKnobs(knobs: RulePresetKnobSchema, overrides: RulePresetKnobValues): Readonly<Record<string, RulePresetKnobValue>> {
+function resolveRulePresetKnobs(knobs: RulePresetKnobSchema, overrides: RulePresetKnobValues): Readonly<Record<string, RulePresetKnobValue>> {
   const unknownKey = Object.keys(overrides).find((key) => !Object.hasOwn(knobs, key));
   if (unknownKey !== undefined) {
     throw new RuleValidationError("preset_knob", `knob '${unknownKey}' is not a knob of this rule preset`);

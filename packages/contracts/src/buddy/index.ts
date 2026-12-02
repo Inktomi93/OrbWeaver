@@ -120,29 +120,29 @@ const buddyRulePresetProposalSchema = z.strictObject({
 
 /** Every mode a rule proposal file may name. `delete` is not one: deleting a rule stays the user's own act in the
  *  editor, so the buddy can propose creating, tuning or minting, never removal. */
-export const BUDDY_RULE_PROPOSAL_MODES = ["create", "edit", "preset"] as const;
-export type BuddyRuleProposalMode = (typeof BUDDY_RULE_PROPOSAL_MODES)[number];
+const BUDDY_RULE_PROPOSAL_MODES = ["create", "edit", "preset"] as const;
+type BuddyRuleProposalMode = (typeof BUDDY_RULE_PROPOSAL_MODES)[number];
 
 /** One mode's file schema, `tsc`-exhaustive over {@link BUDDY_RULE_PROPOSAL_MODES}: a mode without a schema fails `tsc`.
- *  The exported map widens the key to the raw string a stored file may carry, so an unknown mode is refused by name. */
+ *  The widened map keys the raw string a stored file may carry, so an unknown mode is refused by name. */
 const RULE_PROPOSAL_MODE_SCHEMAS = {
   create: buddyRuleCreateProposalSchema,
   edit: buddyRuleEditProposalSchema,
   preset: buddyRulePresetProposalSchema,
 } as const satisfies Record<BuddyRuleProposalMode, z.ZodType<BuddyRuleProposal>>;
 
-export const BUDDY_RULE_PROPOSAL_MODE_SCHEMAS: Readonly<Record<string, z.ZodType<BuddyRuleProposal>>> = RULE_PROPOSAL_MODE_SCHEMAS;
+const BUDDY_RULE_PROPOSAL_MODE_SCHEMAS: Readonly<Record<string, z.ZodType<BuddyRuleProposal>>> = RULE_PROPOSAL_MODE_SCHEMAS;
 
 /** One rule proposal file, in whichever mode it names. The union is the TYPE; {@link parseBuddyRuleProposal} is the
  *  parse, because a stored file with no `mode` is a `create` and a discriminated union cannot default its key. */
-export const buddyRuleProposalSchema = z.union([buddyRuleCreateProposalSchema, buddyRuleEditProposalSchema, buddyRulePresetProposalSchema]);
+const buddyRuleProposalSchema = z.union([buddyRuleCreateProposalSchema, buddyRuleEditProposalSchema, buddyRulePresetProposalSchema]);
 export type BuddyRuleProposal = z.output<typeof buddyRuleProposalSchema>;
-export type BuddyRuleCreateProposal = z.output<typeof buddyRuleCreateProposalSchema>;
-export type BuddyRuleEditProposal = z.output<typeof buddyRuleEditProposalSchema>;
-export type BuddyRulePresetProposal = z.output<typeof buddyRulePresetProposalSchema>;
+type BuddyRuleCreateProposal = z.output<typeof buddyRuleCreateProposalSchema>;
+type BuddyRuleEditProposal = z.output<typeof buddyRuleEditProposalSchema>;
+type BuddyRulePresetProposal = z.output<typeof buddyRulePresetProposalSchema>;
 
 /** One rule a rule preset will mint, as its own verb plans it. The card shows the set; the approval mints it. */
-export interface BuddyRulePresetPreviewRule {
+interface BuddyRulePresetPreviewRule {
   readonly name: string;
   readonly description: string;
   readonly trigger: AutomationTrigger;
@@ -164,7 +164,7 @@ const buddyRulePresetPreviewRuleSchema = z.strictObject({
 
 /** A rule preset proposal's card view. The common card fields are the preset's own words and its first planned
  *  rule's trigger/arms; `rules` carries the WHOLE planned set, which is what the approval mints. */
-export interface BuddyRulePresetProposalView extends BuddyRulePresetProposal {
+interface BuddyRulePresetProposalView extends BuddyRulePresetProposal {
   readonly name: string;
   readonly description: string;
   readonly trigger: AutomationTrigger;
@@ -248,7 +248,7 @@ function ruleProposalModeOf(json: unknown): string | null {
 
 /** Parse a rule proposal file by its own mode, so a `delete` (or any other unknown mode) is refused BY NAME with the
  *  one sentence that says where deletion lives, rather than as an opaque three-branch union mismatch. */
-export function parseBuddyRuleProposal(path: string, json: unknown): BuddyProposalFileParse<BuddyRuleProposal> {
+function parseBuddyRuleProposal(path: string, json: unknown): BuddyProposalFileParse<BuddyRuleProposal> {
   const mode = ruleProposalModeOf(json);
   const schema: z.ZodType<BuddyRuleProposal> | undefined = mode === null ? undefined : BUDDY_RULE_PROPOSAL_MODE_SCHEMAS[mode];
   if (schema === undefined) {
