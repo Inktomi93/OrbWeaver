@@ -1,11 +1,12 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-12-02
 priority: P1
 challenge: A
 scores: 2,2,2,2,1
 area: tooling
+lane: repo-facts
 plan: buddy
 ---
 
