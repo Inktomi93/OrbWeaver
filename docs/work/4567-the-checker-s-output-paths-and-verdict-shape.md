@@ -6,7 +6,7 @@ priority: P2
 challenge: A
 scores: 2,2,2,2,2
 area: tests
-lane: checker-door
+lane: checker-seam
 plan: buddy
 ---
 

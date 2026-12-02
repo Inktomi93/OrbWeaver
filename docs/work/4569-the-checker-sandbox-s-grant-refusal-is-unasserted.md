@@ -6,7 +6,7 @@ priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: tests
-lane: checker-door
+lane: checker-seam
 plan: buddy
 ---
 
