@@ -1,12 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-02
 priority: P2
 challenge: B
 scores: 1,2,0,2,1
 area: tests
-plan: test-foundation
+plan: buddy
 ---
 
 # Component tests run the Den and the hatch with motion on

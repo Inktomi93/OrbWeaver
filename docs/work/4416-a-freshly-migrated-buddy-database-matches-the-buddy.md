@@ -1,12 +1,12 @@
 ---
 kind: tooling
 status: open
-updated: 2026-12-01
+updated: 2026-12-02
 priority: P2
 challenge: C
 scores: 1,1,0,1,1
 area: db
-plan: test-foundation
+plan: buddy
 ---
 
 # A freshly migrated buddy database matches the buddy schema
