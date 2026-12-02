@@ -81,6 +81,16 @@ const actionPageAnswer = z.object({
   actions: z.array(z.object({ type: z.string(), needsChat: z.boolean(), spends: z.boolean() })),
 });
 const rulePresetListAnswer = z.object({ rulePresets: z.array(z.record(z.string(), z.unknown())) });
+const paneAnswer = z.object({
+  group: z.string(),
+  sections: z.array(
+    z.object({
+      sub: z.string(),
+      settingsSection: z.string().optional(),
+      settings: z.array(z.object({ setting: z.string(), label: z.string(), key: z.string().optional() })),
+    }),
+  ),
+});
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 type Replies = ReturnType<typeof finiteReplies<CorpusProviderCompletion>>;
@@ -213,6 +223,43 @@ test("explain_setting shows the value of a setting the buddy may propose and wit
   const excluded = await chatTurn(root2);
   expect(excluded.answer).toMatchObject({ isError: false, answer: { key: "runCardScripts", proposable: false } });
   expect(excluded.answer.answer).not.toHaveProperty("value");
+});
+
+test("list_pane names the settings section each row's key lives in", SLOW, async () => {
+  using replies = finiteReplies("expert-list_pane", toolPlan("list_pane", { group: "appearance" }));
+  await using root = await chatRoot(replies);
+  const { answer } = await chatTurn(root);
+  expect(answer.isError).toBe(false);
+
+  const pane = paneAnswer.parse(answer.answer);
+  expect(pane.group).toBe("appearance");
+  // The row the buddy needs: the pane it sits in, the settings section its key lives in, and the key itself.
+  const looks = present(pane.sections.find((section) => section.sub === "looks"));
+  expect(looks.settingsSection).toBe("theme");
+  expect(looks.settings).toContainEqual({ setting: "shipped-looks", label: "Themes", key: "selectedThemeId" });
+  // Positive control: a section that edits its own pane's namespace names that too.
+  expect(present(pane.sections.find((section) => section.sub === "message-style")).settingsSection).toBe("appearance");
+});
+
+test("explain_setting answers the theme setting when the model names the appearance pane that shows it", SLOW, async () => {
+  // The measured failure: the Looks row sits in the appearance pane, and its key lives in `theme`, so the model asked
+  // for `appearance.selectedThemeId` and was refused. The pane's own address now resolves through the leaf to the
+  // setting, and the answer names the section the key actually lives in so the next call can use it.
+  using replies = finiteReplies("expert-explain_setting", toolPlan("explain_setting", { section: "appearance", key: "selectedThemeId" }));
+  await using root = await chatRoot(replies);
+  const { answer } = await chatTurn(root);
+
+  expect(answer).toMatchObject({
+    isError: false,
+    answer: {
+      section: "theme",
+      key: "selectedThemeId",
+      proposable: true,
+      value: null,
+      place: { group: "appearance", sub: "looks", setting: "shipped-looks" },
+      teach: CONFIG_CATALOG.appearance.looks.settings["shipped-looks"].teach,
+    },
+  });
 });
 
 // The paged teaching: the field index, then ONE field's schema and vocabulary per call. Every answer is parsed by the

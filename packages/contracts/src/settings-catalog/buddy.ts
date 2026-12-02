@@ -57,6 +57,7 @@ export const BUDDY_CATALOG = {
   },
   model: {
     label: "Model settings",
+    settingsSection: "buddy",
     keywords: ["buddy", "familiar", "model", "preset", "sampling", "temperature", "tokens", "output"],
     teach: {
       summary:
@@ -89,6 +90,7 @@ export const BUDDY_CATALOG = {
   },
   den: {
     label: "Den",
+    settingsSection: "buddy",
     keywords: ["buddy", "familiar", "den", "room", "decor"],
     teach: {
       summary: "How your familiar's Den looks. Each room is furnished for one of its stats.",
@@ -108,6 +110,7 @@ export const BUDDY_CATALOG = {
   },
   reactions: {
     label: "Reactions",
+    settingsSection: "buddy",
     keywords: ["buddy", "familiar", "reactions", "lines", "bubble", "quiet", "mute"],
     teach: {
       summary: "What your familiar says when something happens, like a build finishing or a treat. Its last lines stay in the Den.",
@@ -127,6 +130,7 @@ export const BUDDY_CATALOG = {
   },
   sleep: {
     label: "Sleep",
+    settingsSection: "buddy",
     keywords: ["buddy", "sleep", "idle", "inactive", "wake"],
     teach: {
       summary: "When your familiar goes to sleep. A sleeping familiar holds no worker and runs no background job, and it wakes on your next message.",

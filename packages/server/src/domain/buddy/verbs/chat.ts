@@ -21,7 +21,7 @@ import type { ChatTurnInput, ToolCallInput } from "@orb/inference";
 import { generationOf, resolveCarryReasoning } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
-import { BUDDY_ROLE_GATED_CHAT_TOOLS, clipToolResult } from "../contract/loop.ts";
+import { BUDDY_ROLE_GATED_CHAT_TOOLS, BUDDY_ROUNDS_MAX, clipToolResult } from "../contract/loop.ts";
 import type { BuddyChatParams, ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyChatReply, BuddyContext, BuddyService, BuddyToolOffer, RecordHostEvent } from "../contract/service.ts";
 import { appendChatEntries, selectChatEntries } from "../persistence/chat.ts";
@@ -38,9 +38,6 @@ import { promptRoomOf, sendCopy, sendingTokens, transcriptOf } from "../substrat
 import { presetIntent } from "../substrate/preset-intent.ts";
 import { BUDDY_CHAT_PROMPT } from "../substrate/prompt.ts";
 import { serialCalls } from "../substrate/serial-calls.ts";
-
-// The most model rounds one chat turn runs; the last is offered no tools.
-const CHAT_ROUNDS_MAX = 8;
 
 type ToolEntry = Extract<BuddyLoopEntryWrite, { kind: "tool" }>;
 
@@ -112,7 +109,7 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
       ? {
           offer: {
             definitions,
-            turnLimit: CHAT_ROUNDS_MAX,
+            turnLimit: BUDDY_ROUNDS_MAX,
             // One at a time: the round's records assume the order the model wrote them, whatever the backend does.
             execute: serialCalls(async (call) => {
               const entry = await executeChatCall(offer, principal, call, signal);
@@ -182,7 +179,7 @@ export function createChatVerbs(ctx: BuddyContext, react: RecordHostEvent): Pick
         await stampSeen(ctx.db, agentUserId, sentAt);
         await appendChatEntries(ctx.buddyDb, owner, [{ kind: "user", text }], sentAt);
         for (let index = 1; ; index += 1) {
-          const { reply, called } = await runRound(round, index < CHAT_ROUNDS_MAX);
+          const { reply, called } = await runRound(round, index < BUDDY_ROUNDS_MAX);
           if (!called) {
             await react(owner, { event: "talk", record: String(sentAt) });
             return { reply };

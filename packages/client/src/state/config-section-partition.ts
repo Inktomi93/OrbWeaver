@@ -179,6 +179,14 @@ function assertOneLeafKeyBinding(
       `assertSettingsKeyPartition: ${at} declares key "${bound.key}" but the contribution has no user-tier claim — a leaf binding needs an owned per-user key.`,
     );
   }
+  // The catalog names the settings namespace a leaf's key is a path under; the claim names the section this section
+  // writes. They are one fact in two homes (the leaf is the buddy's, the claim the patch's), so a disagreement is a
+  // leaf whose key lives somewhere its pane does not say — the shape explain_setting refuses.
+  if (contribution.nav.settingsSection !== claim.section) {
+    throw new Error(
+      `assertSettingsKeyPartition: ${at} declares key "${bound.key}" in settings section "${claim.section}", but its catalog section names "${contribution.nav.settingsSection ?? "none"}" — the leaf and the claim must name one section.`,
+    );
+  }
   const claimed = claim.keys.find((key) => bound.key === key || bound.key.startsWith(`${key}.`));
   if (claimed === undefined) {
     throw new Error(

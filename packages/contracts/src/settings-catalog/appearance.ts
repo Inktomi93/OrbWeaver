@@ -3,6 +3,7 @@ import type { CatalogGroup } from "./types.ts";
 export const APPEARANCE_CATALOG = {
   ["looks"]: {
     label: "Looks",
+    settingsSection: "theme",
     keywords: ["theme", "palette", "color", "dark", "light", "appearance"],
     teach: {
       summary:
@@ -35,6 +36,7 @@ export const APPEARANCE_CATALOG = {
   },
   ["message-style"]: {
     label: "Message style",
+    settingsSection: "appearance",
     teach: {
       summary: "The shape of every message: bubbles, flat rows, document flow or the immersive skins, plus quoted-speech coloring and auto-fixed formatting.",
       affects: ["message row anatomy and text rendering in every chat, on this account"],
@@ -72,6 +74,7 @@ export const APPEARANCE_CATALOG = {
   },
   ["avatars"]: {
     label: "Avatars",
+    settingsSection: "appearance",
     keywords: ["portrait", "picture"],
     teach: {
       summary: "Speaker portrait knobs: visibility, size, frame shape, aspect ratio and accent ring.",
@@ -111,6 +114,7 @@ export const APPEARANCE_CATALOG = {
   },
   ["sizing"]: {
     label: "Sizing",
+    settingsSection: "appearance",
     teach: {
       summary: "Global layout knobs: chat column width, text scale, density and surface elevation.",
       affects: ["the entire app's spacing and depth, on this account"],
@@ -157,6 +161,7 @@ export const APPEARANCE_CATALOG = {
   },
   ["message-details"]: {
     label: "Message details & actions",
+    settingsSection: "appearance",
     navLabel: "Message details",
     keywords: ["metadata"],
     teach: {
@@ -224,6 +229,7 @@ export const APPEARANCE_CATALOG = {
   },
   ["background"]: {
     label: "Background",
+    settingsSection: "appearance",
     keywords: ["wallpaper", "photo", "image"],
     teach: {
       summary: "A decorative photo layer behind the entire app, dimmed by a scrim so text stays readable. Pick a bundled scene or upload your own.",
@@ -257,6 +263,7 @@ export const APPEARANCE_CATALOG = {
   },
   ["accessibility"]: {
     label: "Accessibility",
+    settingsSection: "appearance",
     keywords: ["a11y", "motion", "contrast", "transparency"],
     teach: {
       summary: "The app's answer to your device's motion, contrast and transparency settings.",
@@ -296,6 +303,7 @@ export const APPEARANCE_CATALOG = {
   },
   ["reading-typography"]: {
     label: "Reading typography",
+    settingsSection: "appearance",
     keywords: ["text", "prose", "font"],
     teach: {
       summary:
@@ -341,6 +349,7 @@ export const APPEARANCE_CATALOG = {
   },
   ["effects"]: {
     label: "Effects",
+    settingsSection: "appearance",
     teach: {
       summary: "Surface treatments layered over the app: frosted-glass blur, a texture overlay and accent tinting.",
       affects: ["panels, dialogs, composer and message text across the app, on this account"],

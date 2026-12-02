@@ -56,14 +56,14 @@ import {
   buddySettingsReference,
   buddySettingsSectionSchema,
 } from "@orb/contracts/buddy";
-import { CONFIG_CATALOG, catalogServedGaps } from "@orb/contracts/settings-catalog";
+import { CONFIG_CATALOG, catalogKeyGaps, catalogServedGaps } from "@orb/contracts/settings-catalog";
 import type { AgentToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
 import { z } from "zod";
 import { TOOL_RESULT_CHARS_MAX } from "../contract/loop.ts";
 import type { BuddyContext, BuddyHostedRule, BuddyService, RegisterAgentTool } from "../contract/service.ts";
 import { requireCallerAgent } from "../substrate/agent.ts";
 import type { AllowsGlobal } from "../substrate/catalog.ts";
-import { visiblePane, visiblePanes, visiblePlace, visiblePlaceOf } from "../substrate/catalog.ts";
+import { visibleKeyedLeaves, visiblePane, visiblePanes, visiblePlace, visiblePlaceOf } from "../substrate/catalog.ts";
 
 // The kinds draft_proposal writes. Every other kind has its own drafting tool, so each kind has one way in.
 const DRAFT_PROPOSAL_KINDS = ["rule", "settings"] as const satisfies readonly BuddyProposalKind[];
@@ -83,8 +83,8 @@ const findSettingsArgs = z.strictObject({
   section: z.string().optional().describe("A settings section such as chat; leave it out to list every section."),
 });
 const explainSettingArgs = z.strictObject({
-  section: z.string().describe("The setting's section, such as chat."),
-  key: z.string().describe("The setting's key in that section, such as enterSends."),
+  section: z.string().describe("The setting's section, such as chat — or the Settings pane that shows it, such as appearance."),
+  key: z.string().describe("The setting's key in that section, such as enterSends — or the key the pane's row lists for it."),
 });
 const describeRuleArgs = z.strictObject({
   field: z
@@ -236,12 +236,39 @@ function listed(allows: AllowsGlobal, entry: BuddySettingReference): Record<stri
   };
 }
 
-async function explainSetting(ctx: BuddyContext, exec: AgentToolExecutionData<"chat">, args: z.infer<typeof explainSettingArgs>): Promise<ToolHandlerResult> {
-  const entry = buddySettingsReference().find((candidate) => candidate.section === args.section && candidate.key === args.key);
-  if (entry === undefined) {
-    return { ok: false, error: `explain_setting: there is no setting ${args.section}.${args.key}; find_settings lists them` };
+// A setting addressed by its Settings-pane seat rather than its own settings section: the visible leaf under `pane`
+// whose wire key is `key`, resolved through the section the leaf declares its key lives in. Only a leaf that names one
+// distinct setting answers — a pane with two such leaves, a leaf whose key is a path below a setting (a delivery kind's
+// entry), or a leaf whose section declares no namespace resolves to nothing, and the caller refuses.
+function seatSetting(
+  reference: readonly BuddySettingReference[],
+  allows: AllowsGlobal,
+  args: { readonly section: string; readonly key: string },
+): BuddySettingReference | undefined {
+  const hits = new Map<string, BuddySettingReference>();
+  for (const leaf of visibleKeyedLeaves(allows, args.section, args.key)) {
+    if (leaf.settingsSection === undefined) {
+      continue;
+    }
+    for (const entry of reference) {
+      if (entry.section === leaf.settingsSection && entry.key === leaf.key) {
+        hits.set(`${entry.section}.${entry.key}`, entry);
+      }
+    }
   }
+  return hits.size === 1 ? [...hits.values()][0] : undefined;
+}
+
+async function explainSetting(ctx: BuddyContext, exec: AgentToolExecutionData<"chat">, args: z.infer<typeof explainSettingArgs>): Promise<ToolHandlerResult> {
   const allows = await allowsFor(ctx, exec);
+  const reference = buddySettingsReference();
+  const entry = reference.find((candidate) => candidate.section === args.section && candidate.key === args.key) ?? seatSetting(reference, allows, args);
+  if (entry === undefined) {
+    return {
+      ok: false,
+      error: `explain_setting: there is no setting ${args.section}.${args.key}; find_settings lists them by section, and list_pane names each row's own section`,
+    };
+  }
   const section = buddySettingsSectionSchema.safeParse(entry.section);
   const value = entry.proposable && section.success ? await ctx.expertOps.readSetting(exec.principal, section.data, entry.key) : undefined;
   const teach = visiblePlaceOf(allows, entry)?.teach;
@@ -359,13 +386,18 @@ type WriteDraft = BuddyService["writeDraft"];
 
 export function createRegisterChatTools(ctx: BuddyContext, writeDraft: WriteDraft): (register: RegisterAgentTool<"chat">) => void {
   // The settings tools explain a setting from its catalog leaf alone, so a proposable setting with no single leaf
-  // fails registration instead of leaving the buddy nothing true to say.
-  const gaps = catalogServedGaps(
-    CONFIG_CATALOG,
-    buddySettingsReference().filter((entry) => entry.proposable),
-  );
+  // fails registration instead of leaving the buddy nothing true to say. They also name each row's own settings section
+  // and resolve a pane seat through it, so a keyed leaf whose key belongs to no setting of the section it declares fails
+  // here rather than teaching the model an address no door answers.
+  const gaps = [
+    ...catalogServedGaps(
+      CONFIG_CATALOG,
+      buddySettingsReference().filter((entry) => entry.proposable),
+    ),
+    ...catalogKeyGaps(CONFIG_CATALOG, buddySettingsReference()),
+  ];
   if (gaps.length > 0) {
-    throw new Error(`the buddy's settings tools have no teaching for: ${gaps.join("; ")}`);
+    throw new Error(`the buddy's settings tools cannot place: ${gaps.join("; ")}`);
   }
   return (register) => {
     register({

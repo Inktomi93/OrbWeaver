@@ -18,6 +18,10 @@ export const sdkRoundsScriptSchema = z.object({
   hold: z.object({ afterCall: z.int(), dir: z.string() }).optional(),
   /** End the turn's stream after this round, writing no result frame, as the runtime's cut turn does. */
   truncateAfterRound: z.int().optional(),
+  /** Repeat `call` once a round, asking the host's hooks after each, until the runtime's own turn ceiling
+   *  (`--max-turns`) is spent — then close the turn as the runtime does on a loop that never stopped: an error result
+   *  naming `error_max_turns`, never a reply. */
+  untilMaxTurns: z.object({ name: z.string(), args: z.record(z.string(), z.unknown()) }).optional(),
   usage: z.object({ input: z.int(), output: z.int() }),
 });
 export type SdkRoundsScript = z.infer<typeof sdkRoundsScriptSchema>;
@@ -89,6 +93,40 @@ function finish(wire: Wire, reply: string, hookStopped: boolean): void {
 const mcp = (wire: Wire, method: string, params: object): Promise<unknown> =>
   wire.request({ subtype: "mcp_message", ["server_name"]: wire.servers[0], message: { jsonrpc: "2.0", id: method, method, params } });
 
+/** The runtime's own turn ceiling, as the SDK writes it: one argv, `--max-turns=<n>`. */
+function maxTurnsOf(argv: readonly string[]): number {
+  const flag = argv.find((argument) => argument.startsWith("--max-turns="));
+  if (flag === undefined) {
+    throw new Error("sdk-rounds-child: the untilMaxTurns mode needs the runtime's own --max-turns");
+  }
+  return z.int().parse(Number(flag.slice("--max-turns=".length)));
+}
+
+// The runtime's ceiling stop: a result ERROR, never a reply. `errors` stays empty on purpose, so the application's
+// fallback label names the subtype (`error_max_turns`) — the name a case can assert without inventing upstream prose.
+function finishMaxTurns(wire: Wire, rounds: number): void {
+  const { script, model } = wire;
+  const common = { ["session_id"]: wire.sessionId };
+  write({ ...common, uuid: wire.frameId("init"), type: "system", subtype: "init", apiKeySource: "none", model });
+  const tokens = { inputTokens: script.usage.input, outputTokens: script.usage.output, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 };
+  write({
+    ...common,
+    uuid: wire.frameId("result"),
+    type: "result",
+    subtype: "error_max_turns",
+    ["duration_ms"]: 1,
+    ["duration_api_ms"]: 1,
+    ["is_error"]: true,
+    ["num_turns"]: rounds,
+    ["stop_reason"]: "tool_use",
+    errors: [],
+    ["total_cost_usd"]: 0,
+    usage: { ["input_tokens"]: script.usage.input, ["output_tokens"]: script.usage.output, ["cache_read_input_tokens"]: 0, ["cache_creation_input_tokens"]: 0 },
+    modelUsage: { [model]: { ...tokens, costUSD: 0, webSearchRequests: 0, contextWindow: 200_000, maxOutputTokens: 8192 } },
+    ["permission_denials"]: [],
+  });
+}
+
 // Pause after the scripted call until the case writes its go file, so the case can change the host between two calls,
 // in one round or across two.
 async function holdAfter(script: SdkRoundsScript, call: number): Promise<void> {
@@ -123,6 +161,10 @@ async function askHooks(wire: Wire, round: number, calls: SdkRoundsScript["round
 async function turn(wire: Wire): Promise<void> {
   await mcp(wire, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "sdk-rounds-child", version: "0" } });
   await mcp(wire, "tools/list", {});
+  if (wire.script.untilMaxTurns !== undefined) {
+    await untilMaxTurns(wire, wire.script.untilMaxTurns);
+    return;
+  }
   let made = 0;
   for (const [index, calls] of wire.script.rounds.entries()) {
     for (const call of calls) {
@@ -140,6 +182,21 @@ async function turn(wire: Wire): Promise<void> {
     }
   }
   finish(wire, `ran ${String(wire.script.rounds.length)} rounds`, false);
+}
+
+// A model that never stops calling: one round of `call` per assistant turn, hooks asked after each as the runtime asks
+// them, until the runtime's own ceiling is spent. The runtime counts assistant turns, so the ceiling admits one round
+// per turn; the call after the last admitted turn is never made.
+async function untilMaxTurns(wire: Wire, call: NonNullable<SdkRoundsScript["untilMaxTurns"]>): Promise<void> {
+  const cap = maxTurnsOf(process.argv);
+  for (let round = 1; round <= cap; round += 1) {
+    await mcp(wire, "tools/call", { name: call.name, arguments: call.args });
+    if (await askHooks(wire, round, [call])) {
+      finish(wire, `${SDK_ROUNDS_STOPPED}${String(round)}`, true);
+      return;
+    }
+  }
+  finishMaxTurns(wire, cap);
 }
 
 // The initialize request names the tool servers and the hook callbacks the host registered.

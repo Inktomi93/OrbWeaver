@@ -1,4 +1,4 @@
-import type { AppSettings } from "#settings";
+import type { AppSettings, UserSettingsSection } from "#settings";
 import type { ConfigGroupId } from "./group-ids.ts";
 
 /** A reference to another setting: the teaching "Related" link vocabulary. `setting` is required, so a ref always names a knob and never a section. */
@@ -39,6 +39,10 @@ export interface CatalogSection {
   readonly navLabel?: string;
   readonly keywords?: readonly string[];
   readonly teach?: CatalogTeach;
+  /** The user-settings namespace its leaves' `key`s are paths under. The pane a section sits in is not the settings
+   *  section its keys live in (the Looks pane edits `theme`, chat-behavior edits `chat`), so a keyed leaf without this
+   *  names a setting no door can address. Absent for a section with no keyed leaf. */
+  readonly settingsSection?: UserSettingsSection;
   /** The section's settings, in pane order. Absent for a list-shaped section that teaches at section level. */
   readonly settings?: Readonly<Record<string, CatalogLeaf>>;
 }

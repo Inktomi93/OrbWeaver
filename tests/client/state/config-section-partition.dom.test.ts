@@ -4,10 +4,11 @@
 // cite stays the production one. Red: a typo under a claimed object or an override map admitted (its row would never read as
 // modified), a claim of a made-up map entry admitted, an override map left half-claimed without a gap, or the claim check compared by
 // prefix only (a sibling key that merely starts with the claimed name admitted), or an admin leaf's appKey outside its
-// section's app-tier claim admitted.
+// section's app-tier claim admitted, or a leaf whose catalog section names a settings section its claim does not write.
 import { createContributorRegistry } from "@orb/client/lib";
 import type { ConfigSectionContribution } from "@orb/client/state";
 import { assertSettingsKeyPartition } from "@orb/client/state";
+import type { UserSettingsSection } from "@orb/contracts/settings";
 import { DEFAULT_USER_SETTINGS } from "@orb/contracts/settings";
 import type { CatalogLeaf } from "@orb/contracts/settings-catalog";
 import { createAuthedComposition, createClientRuntime } from "@orb/testkit/browser";
@@ -88,4 +89,22 @@ test("an admin leaf's appKey must be a key its section's app-tier claim owns", (
   expect(verdict(operations, rebindFirstAppKey("corpusAutoindex"))).not.toThrow();
   expect(verdict(operations, rebindFirstAppKey("buddyEnabled"))).toThrow(/declares appKey "buddyEnabled", which its section's app-tier claim does not own/u);
   expect(verdict(MESSAGE_HANDLING, rebindFirstAppKey("corpusAutoindex"))).toThrow(/declares appKey "corpusAutoindex"/u);
+});
+
+// The catalog names the settings namespace a leaf's key is a path under; the claim names the section the section writes.
+function rebindSettingsSection(settingsSection: UserSettingsSection | undefined): (section: ConfigSectionContribution) => ConfigSectionContribution {
+  return (section) => {
+    const { settingsSection: _current, ...nav } = section.nav;
+    return { ...section, nav: settingsSection === undefined ? nav : { ...nav, settingsSection } };
+  };
+}
+
+test("a keyed leaf's catalog section must name the settings section its claim writes", () => {
+  // The Looks pane is the measured case: its leaf lives in `theme` while the pane is `appearance`, so a catalog that
+  // said "appearance" would leave the buddy a key no door can address.
+  const looks = present(configSections.list().find((section) => section.id === "appearance-looks"));
+  expect(verdict(looks.id, rebindSettingsSection("appearance"))).toThrow(
+    /declares key "selectedThemeId" in settings section "theme", but its catalog section names "appearance"/u,
+  );
+  expect(verdict(MESSAGE_HANDLING, rebindSettingsSection(undefined))).toThrow(/catalog section names "none"/u);
 });
