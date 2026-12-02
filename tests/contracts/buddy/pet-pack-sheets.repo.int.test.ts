@@ -1,6 +1,7 @@
 // Every bundled pet plays rows its sheet really has: for each creature of the Cozy Pixel Animals pack, each pose's row and
 // frame count fit the sheet file's real pixel size and match the animation the pack's own `animals.json` names for that
-// row.
+// row. The generated atlas JSON the registry is built from is read too, so the creature ids, the frame-size atlas
+// variants and every pose's animation id are checked against the document actually on disk.
 // @subject packages/contracts/src/buddy/index.ts
 
 import { readFileSync } from "node:fs";
@@ -26,6 +27,23 @@ const packDocument = z
   .parse(JSON.parse(readFileSync(new URL("pets/cozy-pixel-animals/animals.json", PUBLIC_DIR), "utf8")));
 const ROW_TABLE = packDocument.sheet_rows;
 
+// The generated atlas JSON `@orb/contracts/buddy` builds its registry from, read apart from the registry so the case
+// proves the ids in the code match the document checked into the tree.
+const ATLAS_DOCUMENT = new URL("../../../packages/contracts/src/buddy/cozy-pixel-animals.generated.json", import.meta.url);
+const atlasDocument = z
+  .object({
+    atlases: z.record(
+      z.string(),
+      z.object({
+        contract: z.string(),
+        cell: z.object({ width: z.int(), height: z.int() }),
+        states: z.array(z.object({ name: z.string() })),
+      }),
+    ),
+    animals: z.array(z.object({ id: z.string(), frame: z.int() })),
+  })
+  .parse(JSON.parse(readFileSync(ATLAS_DOCUMENT, "utf8")));
+
 // The owner's pose table: each pose plays one animation and facing. Death and Attack are never shown.
 const POSE_ANIMATION = {
   idle: ["Idle", "Down"],
@@ -45,6 +63,18 @@ const POSE_ANIMATION = {
   "sitting-left": ["Sit", "Left"],
   "sitting-right": ["Sit", "Right"],
 } as const satisfies Record<BuddyPose, readonly [string, string]>;
+
+/** The atlas state a pose plays: the pack names each row `<animation>-<direction>`, lower-cased. */
+function animationOf(pose: BuddyPose): string {
+  const [animation, direction] = POSE_ANIMATION[pose];
+  return `${animation.toLowerCase()}-${direction.toLowerCase()}`;
+}
+
+/** The poses whose animation the atlas does not hold, each as `pose: state`. */
+function missingAnimations(states: readonly { readonly name: string }[]): string[] {
+  const names = new Set(states.map(({ name }) => name));
+  return BUDDY_POSES.filter((pose) => !names.has(animationOf(pose))).map((pose) => `${pose}: ${animationOf(pose)}`);
+}
 
 const IHDR_WIDTH_OFFSET = 16;
 const IHDR_HEIGHT_OFFSET = 20;
@@ -94,6 +124,43 @@ test("the registry holds exactly the animals the shipped pack lists, with their 
     ]);
   }
   expect(new Set(creatures.map(([, creature]) => creature.category))).toEqual(new Set(COZY.categories));
+});
+
+test("the registry's creature ids are the pack's own animals, each playing the atlas variant its frame names", () => {
+  // The ids are the pack's animal names slugged, so a creature the code invents or a name it mis-spells shows here.
+  const packIds = packDocument.animals.map(({ name }) => name.toLowerCase().replaceAll(" ", "-"));
+  expect(creatures.map(([id]) => id).toSorted()).toEqual(packIds.toSorted());
+  // The pack ships exactly the two frame-size atlases, and every animal's frame names one of them.
+  expect(Object.keys(atlasDocument.atlases).toSorted()).toEqual(["48", "64"]);
+  expect(atlasDocument.animals.filter(({ frame }) => atlasDocument.atlases[String(frame)] === undefined).map(({ id }) => id)).toEqual([]);
+  for (const [id, creature] of creatures) {
+    const atlas = atlasDocument.atlases[String(creature.frame)];
+    if (atlas === undefined) {
+      throw new Error(`the atlas JSON has no ${String(creature.frame)}px variant for ${id}`);
+    }
+    expect({ id, contract: creature.sprite.atlas.contract, cell: creature.sprite.atlas.cell }).toEqual({ id, contract: atlas.contract, cell: atlas.cell });
+  }
+});
+
+test("every pose names an animation both bundled atlases really hold, the one the registry plays", () => {
+  const gaps = Object.fromEntries(Object.entries(atlasDocument.atlases).map(([frame, atlas]) => [frame, missingAnimations(atlas.states)]));
+  expect(gaps).toEqual({ "48": [], "64": [] });
+  // The registry resolves each pose to that same animation on every creature, not just the first pack entry it saw.
+  const wrong = creatures.flatMap(([id, creature]) =>
+    BUDDY_POSES.filter((pose) => creature.sprite.rows[pose].name !== animationOf(pose)).map(
+      (pose) => `${id}/${pose}: registry plays ${creature.sprite.rows[pose].name}, the pack names ${animationOf(pose)}`,
+    ),
+  );
+  expect(wrong).toEqual([]);
+});
+
+test("the atlas check names a pose whose animation the atlas renamed", () => {
+  const atlas = atlasDocument.atlases["48"];
+  if (atlas === undefined) {
+    throw new Error("the atlas JSON has no 48px variant");
+  }
+  const renamed = atlas.states.map((state) => (state.name === "idle-down" ? { ...state, name: "rest-down" } : state));
+  expect(missingAnimations(renamed)).toEqual(["idle: idle-down"]);
 });
 
 // Known answers, counted from the sheets' pixels by hand, at both ends of the pack's range and the default between.

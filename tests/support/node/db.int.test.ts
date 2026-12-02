@@ -14,7 +14,17 @@ import { createDb, runMigrations, users } from "@orb/db";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { OwnedDb } from "./db.ts";
-import { __failNextSchemaGenerationForTest, freshCountedDb, freshDb, freshHeldDb, migrationsBeforeLatest, ownDb, SHIPPED_MIGRATIONS } from "./db.ts";
+import {
+  __failNextSchemaGenerationForTest,
+  freshCountedDb,
+  freshDb,
+  freshHeldDb,
+  migrationsBefore,
+  migrationsBeforeLatest,
+  ownDb,
+  SHIPPED_BUDDY_MIGRATIONS,
+  SHIPPED_MIGRATIONS,
+} from "./db.ts";
 import { makeUser } from "./factories/rows.ts";
 import { expect, test } from "./fixtures.ts";
 import { createServerHarness } from "./server.ts";
@@ -117,6 +127,23 @@ test("the chain cut before the latest migration drops exactly the newest journal
   const shipped = await tags(SHIPPED_MIGRATIONS);
   await using before = await migrationsBeforeLatest();
   expect(await tags(before.path)).toEqual(shipped.slice(0, -1));
+});
+
+test("migrationsBefore cuts the chain it is pointed at, so a buddy tag resolves against the buddy journal", async () => {
+  const tags = async (path: string): Promise<readonly string[]> => {
+    const journal = journalSchema.parse(JSON.parse(await readFile(join(path, "meta", "_journal.json"), "utf8")));
+    return journal.entries.map(({ tag }) => tag);
+  };
+  const buddyTag = "0002_buddy-build-stamp";
+  const buddy = await tags(SHIPPED_BUDDY_MIGRATIONS);
+  const index = buddy.indexOf(buddyTag);
+  // Positive control: the tag is in the buddy journal, so a helper that returned an empty or unchanged copy fails here.
+  expect(index).toBeGreaterThan(0);
+  await using previousChain = await migrationsBefore(buddyTag, SHIPPED_BUDDY_MIGRATIONS);
+  expect(await tags(previousChain.path)).toEqual(buddy.slice(0, index));
+  // The default chain is the MAIN one and holds no buddy tag, so the same call without the chain refuses — the
+  // argument is what selected the journal, not a coincidence of the tag.
+  await expect(migrationsBefore(buddyTag)).rejects.toThrow("has no preceding chain");
 });
 
 test("the handles a case opens close with its scope", async () => {
