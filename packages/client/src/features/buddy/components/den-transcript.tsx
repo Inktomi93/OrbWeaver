@@ -10,10 +10,11 @@
 
 import { Row, Stack } from "@orb/ui/layout";
 import { ListRow } from "@orb/ui/list-row";
+import type { MessageListHandle } from "@orb/ui/message-list";
 import { MessageList } from "@orb/ui/message-list";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BUDDY_NAME,
   BUDDY_YOU,
@@ -196,13 +197,35 @@ export interface DenTranscriptProps {
   readonly rows: readonly DenTranscriptRow[];
   /** The log's accessible name, which the console's own label owns. */
   readonly label: string;
+  /** The row focus returns to once the console has answered from it: the question's own message, by key. */
+  readonly focusKey?: string | null;
+  /** The focus request is spent: the row took focus, or it left the transcript before it could. */
+  readonly onFocusSettled?: (() => void) | undefined;
 }
 
 /** The console's log: messages and the work between them, as the Den's transcript primitive draws rows. */
-export function DenTranscript({ rows, label }: DenTranscriptProps): ReactElement {
+export function DenTranscript({ rows, label, focusKey = null, onFocusSettled }: DenTranscriptProps): ReactElement {
+  const list = useRef<MessageListHandle>(null);
+  // A tap removes the control that had focus, so the console asks for the question's row instead. The row may not be
+  // rendered on the commit that asks (it is virtualized), so the request stays live across transcript changes and is
+  // spent on the first one that finds its row; a row gone from the transcript spends it too, never a later focus steal.
+  useEffect((): void => {
+    if (focusKey === null) {
+      return;
+    }
+    const index = rows.findIndex((row) => row.key === focusKey);
+    if (index < 0) {
+      onFocusSettled?.();
+      return;
+    }
+    if (list.current?.focusIndex(index) === true) {
+      onFocusSettled?.();
+    }
+  }, [focusKey, rows, onFocusSettled]);
   return (
     <Stack className="relative" minHeight="shrinks" height="fill">
       <MessageList
+        ref={list}
         ariaLabel={label}
         items={rows}
         getItemKey={(row): string => row.key}

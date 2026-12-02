@@ -113,6 +113,8 @@ test("an open ask's choices are buttons with the recommended one marked, and a t
   await questionOpen(caller, session.id);
   await choices.getByRole("button", { name: denChoiceName(SEVERAL, true), exact: true }).click();
 
+  // The pressed button leaves with the question, so focus lands on the question's own row, never the document body.
+  await expect(page.locator('[data-slot="message-list-row"]:focus')).toContainText(QUESTION);
   await expect(choices).toHaveCount(0);
   await running;
   // The tap answered the question the build was holding: the same workload row finished, and its ask carries the picked

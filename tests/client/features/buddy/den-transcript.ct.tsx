@@ -26,7 +26,7 @@ import {
   createCorpusProviderExecution,
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
-import { DEN_CALL_STATUS_WORDS, DEN_LOG_NAME, DEN_RUNNING_THOUGHT } from "#client/features/buddy/lib/buddy-copy.ts";
+import { DEN_ACTIVITY_LIVE, DEN_CALL_STATUS_WORDS, DEN_LOG_NAME, DEN_RUNNING_THOUGHT } from "#client/features/buddy/lib/buddy-copy.ts";
 import type { CorpusProviderCompletion } from "./_buddy-world.ts";
 import { DEN_PROCEDURES, denViewport, hatchedUser, runBuild, serveDenDoors, step } from "./_buddy-world.ts";
 import type { DenStory } from "./_shell-stories.tsx";
@@ -39,7 +39,6 @@ const REPLY = "Wrote the first part.";
 const SCRIPT = "printf 'line one\\nline two\\n'; exit 3";
 const THOUGHT = "Considering the workspace first.";
 type CorpusHarness = Awaited<ReturnType<typeof createCorpusHarness>>;
-const PARTIAL = "Sketching the first part";
 
 function repliesOf(...completions: readonly CorpusProviderCompletion[]): () => CorpusProviderCompletion {
   let next = 0;
@@ -201,20 +200,27 @@ test("a step's reasoning and reply print while its model call is still open, the
   await callInFlight.promise;
 
   const log = page.getByRole("log", { name: DEN_LOG_NAME, exact: true });
+  const askRow = log.locator('[data-slot="message-list-row"]').filter({ hasText: ASK });
   // Its thinking arrives first: the run it opens is live and names what it is doing, and opening it shows the thought.
   pushDelta("reasoning", THOUGHT);
   await expect(log).toContainText(DEN_RUNNING_THOUGHT);
-  await expect(log).toContainText("working");
+  await expect(log).toContainText(DEN_ACTIVITY_LIVE);
   await expect(log).not.toContainText(REPLY);
   await log.getByRole("button", { name: DEN_RUNNING_THOUGHT, exact: true }).click();
   await expect(log).toContainText(THOUGHT);
 
   // The reply's own tokens follow: the thought has finished, and the familiar's partial message prints as it is written.
-  pushDelta("text", PARTIAL);
-  await expect(log).toContainText(PARTIAL);
+  // The live frames carry the same text the stored step will say, so a tail that fails to clear would print it twice.
+  pushDelta("text", REPLY);
+  const replyRows = log.locator('[data-slot="message-list-row"]').filter({ hasText: REPLY });
+  await expect(replyRows).toHaveCount(1);
   await expect(log).toContainText("1 thought");
-  await expect(log.getByRole("button", { name: "1 thought", exact: true })).toHaveAttribute("aria-expanded", "true");
-  await expect(log).not.toContainText(REPLY);
+  const thoughtRow = log.getByRole("button", { name: "1 thought", exact: true });
+  await expect(thoughtRow).toHaveAttribute("aria-expanded", "true");
+  // Both the live thought and the live reply print UNDER the stored transcript, never above it or mixed into it.
+  const askTop = (await askRow.boundingBox())?.y ?? Number.POSITIVE_INFINITY;
+  expect((await thoughtRow.boundingBox())?.y ?? Number.NEGATIVE_INFINITY).toBeGreaterThan(askTop);
+  expect((await replyRows.boundingBox())?.y ?? Number.NEGATIVE_INFINITY).toBeGreaterThan(askTop);
 
   // The step's model call ends and its entry is stored: the tail is replaced by the stored step, never shown beside it.
   // The harness clock is frozen, so the test moves it past the deltas it fabricated: a stored entry is always stamped
@@ -222,8 +228,12 @@ test("a step's reasoning and reply print while its model call is still open, the
   root.clock.advance(2);
   releaseCall.resolve();
   await build;
+  // One reply row, not two: the live row that streamed the same bytes is gone, and the stored row says the same thing.
+  await expect(replyRows).toHaveCount(1);
   await expect(log).toContainText(REPLY);
-  await expect(log).not.toContainText(PARTIAL);
+  // The scripted step stores no reasoning, so the live thought, its running label and the live mark all clear.
   await expect(log).not.toContainText(THOUGHT);
-  await expect(log).not.toContainText("Thinking…");
+  await expect(log).not.toContainText(DEN_RUNNING_THOUGHT);
+  await expect(log).not.toContainText(DEN_ACTIVITY_LIVE);
+  await expect(log.getByRole("button", { name: "1 thought", exact: true })).toHaveCount(0);
 });

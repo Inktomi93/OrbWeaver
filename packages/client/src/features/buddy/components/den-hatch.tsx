@@ -14,6 +14,7 @@ import { useInvalidation, useTRPC } from "#data";
 import { connectionBindingRefusalOf, rethrowUnlessTrpcFailure } from "#lib";
 import { beginHatch, hatchRefused, useHatchRevealPhase } from "#state";
 import { useHatchBuddy } from "../hooks/use-buddy-mutations.ts";
+import type { HatchForm } from "../hooks/use-hatch-form.ts";
 import { useHatchForm } from "../hooks/use-hatch-form.ts";
 import { DEN_HATCH_ACTION, DEN_HATCH_DESCRIPTION, DEN_HATCH_TITLE, HATCH_MODEL_SUBJECT, HATCH_SURPRISE_NOTE } from "../lib/buddy-copy.ts";
 import { HatchPreview } from "./den-hatch-own.tsx";
@@ -41,27 +42,31 @@ export function DenHatch({
   const phase = useHatchRevealPhase();
   const form = useHatchForm();
   const [open, setOpen] = useState(false);
-  // The connection the popup asked to hatch with, held until its close motion ends: the cocoon plays in view, not behind
-  // a popup on its way out. A close that asked for no hatch leaves this null.
-  const pending = useRef<UserConnectionId | null>(null);
+  // The hatch button is where focus came from: the popup has no trigger of its own, so it hands focus back here on close.
+  const hatchButton = useRef<HTMLButtonElement>(null);
+  // The connection and the form the popup asked to hatch with, frozen at the footer's Hatch and held until the close
+  // motion ends: the cocoon plays in view, and what it sends is exactly what the popup showed. A close that asked for no
+  // hatch leaves this null.
+  const pending = useRef<{ readonly connectionId: UserConnectionId; readonly form: HatchForm["value"] } | null>(null);
   const picked = form.creature === null ? undefined : PACK.creatures[form.creature];
   // A refused pick (the connection is gone, cannot make tool calls, refuses background work, or states no window) is said
   // beside Hatch.
   const refusal = hatch.error === null ? null : connectionBindingRefusalOf(hatch.error, HATCH_MODEL_SUBJECT, pickedModel);
   const request = (connection: UserConnectionId): void => {
-    pending.current = connection;
+    // The payload is the one on screen now, captured before the popup starts leaving.
+    pending.current = { connectionId: connection, form: form.value };
     setOpen(false);
   };
   const closed = (next: boolean): void => {
-    const connection = pending.current;
-    if (next || connection === null) {
+    const pick = pending.current;
+    if (next || pick === null) {
       return;
     }
     pending.current = null;
     // The cocoon hatches while the hatch is sent; a refusal seals it again. useHatchBuddy toasts any other refusal, such
     // as the switch turned off.
     beginHatch();
-    hatch.mutateAsync({ ...form.value, connectionId: connection }).catch((error: unknown) => {
+    hatch.mutateAsync({ ...pick.form, connectionId: pick.connectionId }).catch((error: unknown) => {
       hatchRefused();
       rethrowUnlessTrpcFailure(error);
     });
@@ -82,7 +87,7 @@ export function DenHatch({
         </Text>
       )}
       <Stack gap="tight">
-        <Button loading={phase === "hatching"} onClick={(): void => setOpen(true)}>
+        <Button ref={hatchButton} loading={phase === "hatching"} onClick={(): void => setOpen(true)}>
           {DEN_HATCH_ACTION}
         </Button>
         <Text voice="gloss" cap="prose">
@@ -95,6 +100,7 @@ export function DenHatch({
         onOpenChange={setOpen}
         onOpenChangeComplete={closed}
         onHatch={request}
+        finalFocus={hatchButton}
         form={form}
         connectionId={connectionId}
         model={model}

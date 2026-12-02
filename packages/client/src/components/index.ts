@@ -57,6 +57,8 @@ export { RegexScriptPicker } from "./regex-script-picker.tsx";
 export { useReindexConfirm } from "./reindex-confirm.tsx";
 export type { RelationManagerItem } from "./relation-manager-section.tsx";
 export { RelationManagerSection } from "./relation-manager-section.tsx";
+export type { RolePresetSelectProps } from "./role-preset-select.tsx";
+export { RolePresetSelect } from "./role-preset-select.tsx";
 export type { RowDestructiveAction } from "./row-actions-menu.tsx";
 export { RowActionsMenu } from "./row-actions-menu.tsx";
 export { RowToggleAction } from "./row-toggle-action.tsx";
