@@ -9,10 +9,20 @@ import { workerIds } from "./worker-ids.ts";
 
 const bands = new Map<number, SeededIds>();
 
+/** The calling worker's seeded id band, ONE per worker: a band drawn twice in one worker would mint the ids an
+ *  earlier case already drew (the generator is deterministic), so every name and typed id shares the memo. */
+export function runIds(): SeededIds {
+  const { workerIndex } = test.info();
+  const existing = bands.get(workerIndex);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const created = workerIds(workerIndex);
+  bands.set(workerIndex, created);
+  return created;
+}
+
 /** `<prefix>-<run token>-<seeded uuid>`, drawn from the calling test's worker band; call it inside a test or hook. */
 export function runName(prefix: string): string {
-  const { workerIndex } = test.info();
-  const ids = bands.get(workerIndex) ?? workerIds(workerIndex);
-  bands.set(workerIndex, ids);
-  return `${prefix}-${E2E_RUN_TOKEN}-${ids.uuid()}`;
+  return `${prefix}-${E2E_RUN_TOKEN}-${runIds().uuid()}`;
 }

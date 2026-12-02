@@ -9,7 +9,10 @@ import type { AgentAction } from "@orb/contracts/identity";
 import type { NotificationType } from "@orb/contracts/notifications";
 import { ACTIVE_WORKLOAD_STATUSES, BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId, UserConnectionId } from "@orb/kit/ids";
+import type { NewConnection } from "@orb/testkit/browser/spec";
 import { TOOLS_DECLARED_CAPABILITY } from "@orb/tooling/floor/http/local-engine";
+import { operatorKey, operatorKeyNamesForProvider, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
+import { processEnvValue } from "@orb/tooling/floor/process/process-env";
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { DEN_RAIL_NAMES, DEN_RAIL_STATE_PREFIX, DEN_SECTION_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
@@ -126,12 +129,96 @@ export interface BuddyRig extends AsyncDisposable {
   readonly connectionId: UserConnectionId;
   /** The scratch connection's label, which the hatch picker lists it under. */
   readonly connectionLabel: string;
+  /** The model id the hatch ran on — the scorecard's provenance line (4548). */
+  readonly model: string;
 }
 
 /** A loopback tape peer (`support/tape-provider.ts`) the rig plays the buddy's model from instead of the live engine. */
 export interface BuddyRigTape {
   readonly baseUrl: string;
   readonly model: string;
+}
+
+/** A hosted provider the rig plays the buddy's model through (4548): the key reaches the app only as
+ *  `credentials.add`'s body, and the rig deletes the credential row it made when it disposes. */
+export interface BuddyRigHosted {
+  readonly providerId: string;
+  readonly model: string;
+  /** The secret itself. Never printed, never stored on a row, never returned by a read. */
+  readonly key: string;
+}
+
+/** The model a scorecard run measures (4548), or `{}` to let the rig resolve the engine's own first lane. */
+export interface BuddyScorecardArm {
+  readonly model?: string;
+  readonly hosted?: BuddyRigHosted;
+}
+
+const SCORECARD_MODEL_ENV = "E2E_BUDDY_SCORECARD_MODEL";
+
+/**
+ * The scorecard arm this run measures, from `E2E_BUDDY_SCORECARD_MODEL`: a bare id pins a lane on the local engine, and
+ * `provider:model` measures a hosted provider. The hosted arm is OPT-IN by that name so a routine live run never spends
+ * a hosted call; its key is read by NAME through the operator key table (the process env wins over the main checkout's
+ * `.env`), the same door snap's stage seed uses. Nothing here prints a value.
+ *
+ * With no env the arm is the engine's own choice, and the row names the model it resolved (`rig.model`). It cannot be
+ * pinned to a lane the engine does not LIST: the hatch refuses a window only the resolver guessed, and the engine states
+ * a window for the ids in its list — an alias it serves on request has none. A pin is for a host whose list names it.
+ */
+export function scorecardArm(): BuddyScorecardArm {
+  const selected = processEnvValue(SCORECARD_MODEL_ENV)?.trim() ?? "";
+  if (selected === "") {
+    return {};
+  }
+  const separator = selected.indexOf(":");
+  if (separator === -1) {
+    return { model: selected };
+  }
+  const providerId = selected.slice(0, separator);
+  const model = selected.slice(separator + 1);
+  if (providerId === "" || model === "") {
+    throw new Error(`${SCORECARD_MODEL_ENV}=${selected} is neither a model id nor provider:model`);
+  }
+  const names = operatorKeyNamesForProvider(providerId);
+  if (names.length === 0) {
+    throw new Error(`${SCORECARD_MODEL_ENV}=${selected}: no operator key reaches provider ${providerId}`);
+  }
+  const mainEnv = readMainEnv();
+  for (const name of names) {
+    const key = operatorKey(name, mainEnv);
+    if (key !== null) {
+      return { hosted: { providerId, model, key } };
+    }
+  }
+  throw new Error(`${SCORECARD_MODEL_ENV}=${selected}: ${names.join(" and ")} are set in neither the environment nor the main checkout's .env`);
+}
+
+/**
+ * Store the hosted arm's key as a credential and return the connection input that names it. The credential's removal is
+ * deferred on the rig's stack BEFORE the connection's own defer registers, so the stack unwinds connection-first and no
+ * row ever references a deleted credential. A stack with no credential storage refuses the arm here, before any call.
+ */
+async function hostedConnectionInput(stack: AsyncDisposableStack, hosted: BuddyRigHosted, label: string): Promise<NewConnection> {
+  if (!(await trpc.credentials.storageStatus.query()).enabled) {
+    throw new Error("e2e: this stack keeps no credential storage, so the scorecard's hosted arm cannot hold a key");
+  }
+  for (const stale of (await trpc.credentials.list.query()).filter((row) => row.label === label && row.provider === hosted.providerId)) {
+    await trpc.credentials.remove.mutate({ credentialId: stale.id });
+  }
+  const credential = await trpc.credentials.add.mutate({ provider: hosted.providerId, label, key: hosted.key });
+  stack.defer(async () => {
+    await trpc.credentials.remove.mutate({ credentialId: credential.id });
+  });
+  return {
+    label,
+    providerId: hosted.providerId,
+    credentialId: credential.id,
+    baseUrl: null,
+    model: hosted.model,
+    declared: TOOLS_DECLARED_CAPABILITY,
+    allowBackground: true,
+  };
 }
 
 /**
@@ -149,7 +236,14 @@ export async function buddyRig(options: {
   readonly grants?: readonly AgentAction[];
   /** Play the buddy's model from this peer rather than the local engine, so a routine run needs no model at all. */
   readonly tape?: BuddyRigTape;
+  /** Pin the engine's model id: the scorecard's per-model arm (4548), measured by the cases themselves. */
+  readonly model?: string;
+  /** Play the buddy's model from this hosted provider instead of the local engine (4548's second arm). */
+  readonly hosted?: BuddyRigHosted;
 }): Promise<BuddyRig> {
+  if (options.tape !== undefined && options.hosted !== undefined) {
+    throw new Error("e2e: a buddy rig plays either a tape or a hosted provider, not both");
+  }
   await using construction = new AsyncDisposableStack();
   const priorSwitch = (await trpc.settings.getAppSettingsWithOverrides.query()).overrides.buddyEnabled;
   await trpc.settings.updateAppSettings.mutate({ partial: { buddyEnabled: true } });
@@ -166,11 +260,18 @@ export async function buddyRig(options: {
   await dismissBuddyNotices();
 
   const tape = options.tape;
-  const label = `${BUDDY_SCRATCH_PREFIX}${tape === undefined ? "engine" : "tape"}`;
+  const hosted = options.hosted;
+  const suffix = hosted?.providerId ?? (tape === undefined ? "engine" : "tape");
+  const label = `${BUDDY_SCRATCH_PREFIX}${suffix}`;
   for (const stale of (await trpc.connection.list.query()).filter((row) => row.label === label)) {
     await trpc.connection.remove.mutate({ connectionId: stale.id });
   }
-  const input = tape === undefined ? { ...(await engineConnectionInput(trpc)), label, declared: TOOLS_DECLARED_CAPABILITY } : tapeConnectionInput(tape, label);
+  const hostedInput = hosted === undefined ? undefined : await hostedConnectionInput(construction, hosted, label);
+  const input =
+    hostedInput ??
+    (tape === undefined
+      ? { ...(await engineConnectionInput(trpc, options.model)), label, declared: TOOLS_DECLARED_CAPABILITY }
+      : tapeConnectionInput(tape, label));
   const connection = await trpc.connection.create.mutate(input);
   construction.defer(async () => {
     await trpc.connection.remove.mutate({ connectionId: connection.id });
@@ -193,7 +294,7 @@ export async function buddyRig(options: {
     });
   }
   const stack = construction.move();
-  return { connectionId: connection.id, connectionLabel: label, [Symbol.asyncDispose]: () => stack.disposeAsync() };
+  return { connectionId: connection.id, connectionLabel: label, model: input.model, [Symbol.asyncDispose]: () => stack.disposeAsync() };
 }
 
 /** The Den's content region: the session's console, or its Changes. */

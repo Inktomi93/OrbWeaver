@@ -76,6 +76,7 @@
     "./floor/instrument/pixel-backdrop": "./src/floor/instrument/pixel-backdrop.ts",
     "./floor/instrument/wcag": "./src/floor/instrument/wcag.ts",
     "./floor/process/niced-exec": "./src/floor/process/niced-exec.ts",
+    "./floor/process/operator-keys": "./src/floor/process/operator-keys.ts",
     "./floor/process/proc": "./src/floor/process/proc.ts",
     "./floor/process/proc-contract": "./src/floor/process/proc-contract.ts",
     "./floor/process/proc-signals": "./src/floor/process/proc-signals.ts",
