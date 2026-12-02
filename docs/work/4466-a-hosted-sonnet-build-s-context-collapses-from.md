@@ -26,4 +26,4 @@ For a hosted connection whose window is stated, a build's `tokensIn` never falls
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Re-measured on main after the 4485/4487/4490/4491/4467 batch. Sonnet 5.5 via OpenRouter, same request: `workload_01m8tbjt…`, trace `sonnet-remeasure-736729`. Before: `tokensIn` 29157→3692 with the collapse. After: 3685→19448 monotone — the collapse does not reproduce; the window reports 1M and size 1M. NOT closed: no named compaction record and no no-drop test, `reasoningChars` is 0→417 with a zero step unnamed, and step 7 died `provider-failed` mid-tool-call (4498).

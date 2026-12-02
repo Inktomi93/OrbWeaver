@@ -26,4 +26,4 @@ The step count for a request of this size is explained (each step's tool calls a
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Re-measured on main after the cache-depth (4485), sent-cap reserve (4487), clip (4490), overflow recovery (4491) and window/sampler record (4467) landed. Sonnet 5 via OpenRouter, same request: `workload_01m8tbajg3…`, trace `sonnet-remeasure-680064`. Before: 19 steps, `tokensIn` 44661→45017, `reasoningChars` 0 on every step but one (135). After: 12 steps (the 12th cut), `tokensIn` 3738→29400 monotone, `reasoningChars` non-zero on 8 steps, wire-confirmed. The filed symptoms do not reproduce. NOT closed: the 12th step ends `finishReason:\"length\"` at 2048/2048 with an EMPTY reply and the build still ends `replied` (4497), and a zero-reasoning step is not named in the trace.
