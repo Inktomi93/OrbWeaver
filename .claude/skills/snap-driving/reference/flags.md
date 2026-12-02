@@ -111,6 +111,7 @@ argv is wrong; nothing ran; the `ARG ERROR` line names the fix).
 | - | - |
 | `--expect-count [@N] <value>` | selector=N — exactly N rendered matches (virtualized lists count mounted rows) |
 | `--expect-focus [@N] <value>` | the active element matches (pair with bare --key Tab walks) |
+| `--expect-named-wait [@N] <value>` | skeleton bars may stand only beside a named wait (a live region's words, or the subject's name) |
 | `--expect-no-overflow [@N] [selector]` | scroll bounds fit client bounds and no descendant box exits the clip |
 | `--expect-text [@N] <value>` | selector=text — rendered text contains the value |
 | `--expect-url [@N] <value>` | the final browser URL (only ever / or /login here) |

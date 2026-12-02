@@ -132,7 +132,7 @@ are JSON).
 
 - **`--text` / `--aria [selector]` first**: cheaper than a PNG and greppable. Fall to pixels only when
   something looks off; `--shot-of <sel>` is the cheapest pixel path.
-- **Assert with `--expect-*` instead of hand-rolled evals**: `--expect-visible`, `--expect-text <sel=text>`, `--expect-count <sel=N>`, `--expect-url`, `--expect-no-overflow`, `--expect-focus`.
+- **Assert with `--expect-*` instead of hand-rolled evals**: `--expect-visible`, `--expect-text <sel=text>`, `--expect-count <sel=N>`, `--expect-url`, `--expect-no-overflow`, `--expect-focus`, `--expect-named-wait`.
   Each prints an `ASSERT … PASS/FAIL` line and folds into the exit code.
 - `--eval` auto-invokes a bare function literal: pass `'()=>{…; return x}'` with no trailing `()`;
   `'(()=>{…})()'` double-invokes and throws. The result is capped, both ends kept, middle elided behind
