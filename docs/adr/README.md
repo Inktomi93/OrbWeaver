@@ -317,3 +317,4 @@ On any conflict a decision here wins over every other doc. Cite one as a bare `D
 | D368 | [A buddy backup restores into its own account only](0368-buddy-backup-restores-for-its-own-account.md) | active |
 | D369 | [The buddy's workspace is one database behind one file door](0369-buddy-workspace-is-one-database-behind-one-file-door.md) | active |
 | D370 | [A buddy's ask holds its turn, and the answer resumes the same build](0370-buddy-ask-holds-the-turn.md) | active |
+| D371 | [A familiar's build starts without a plan gate](0371-a-familiar-s-build-starts-without-a-plan-gate.md) | active |
