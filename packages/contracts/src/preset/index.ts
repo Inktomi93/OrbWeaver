@@ -705,6 +705,30 @@ export function statedIntent(intent: UserIntent, capability: GenerationCapabilit
   };
 }
 
+/** Folds the EFFECTIVE generation params at the ONE seam — the value every resolver and fit-budget reads: the preset's
+ *  `params`, with the host's custom stops joined onto its stop set, Set-deduped. With no custom stops the preset's
+ *  params are returned BY REFERENCE. Chat's turn pipeline and the buddy's build step both fold here (3804, 4483). */
+export function foldGenerationParams(base: UserIntent, extras: readonly string[] | undefined): UserIntent {
+  const extraStops = extras ?? [];
+  if (extraStops.length === 0) {
+    return base;
+  }
+  return { ...base, stop: [...new Set([...(base.stop ?? []), ...extraStops])] };
+}
+
+/** The materialized output reserve — the EFFECTIVE `max_tokens` a runner sends AND the fit reserves, one value so the
+ *  two can't diverge. Unset ⇒ the shared response-length default (NOT the model's output cap). */
+export function materializeOutputReserve(maxOutputTokens: number | undefined): number {
+  return maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
+}
+
+/** Pins the effective output length to a concrete number: an explicit `maxOutputTokens` (preset/per-turn, clamped later
+ *  against the model's `output.maxTokens` at `resolveChat`) passes through; unset resolves to {@link
+ *  materializeOutputReserve}. Returned BY REFERENCE when already set (byte-identical intent). */
+export function materializeMaxOutput(intent: UserIntent): UserIntent {
+  return intent.maxOutputTokens !== undefined ? intent : { ...intent, maxOutputTokens: materializeOutputReserve(intent.maxOutputTokens) };
+}
+
 // What a non-chat model role takes from its preset (D304): generation params plus its inline reasoning tag pair,
 // which splits a prose reply; never other prompt structure.
 // The two tuples partition `UserIntent`'s keys ,
@@ -751,6 +775,10 @@ export type RolePresetParams = Pick<UserIntent, RolePresetField> & { readonly re
 /** A user's Utility-role preset params, `undefined` under task defaults. The preset domain owns the verb; every domain that
  *  runs a background summarize or structured call takes it as an injected op. */
 export type ResolveUtilityPresetParams = (userId: UserId) => Promise<RolePresetParams | undefined>;
+
+/** A user's buddy-role preset params, `undefined` under the loop's own defaults. The preset domain owns the verb; the
+ *  buddy loop takes it as an injected op and folds it exactly as a chat turn folds a preset (4483). */
+export type ResolveBuddyPresetParams = (userId: UserId) => Promise<RolePresetParams | undefined>;
 
 /** A user's preset prompt config by id, or `null` when the preset is absent. */
 export type ReadOptionalPresetConfig = (userId: UserId, id: PresetId) => Promise<PromptConfig | null>;

@@ -25,7 +25,7 @@ import type { CarryReasoning } from "@orb/contracts/preset";
 import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { BuddyBuildSpend } from "@orb/contracts/workloads";
 import type { ChatHistoryMessage } from "@orb/inference";
-import { cacheDepthCovering } from "@orb/inference";
+import { cacheDepthCovering, toolCallPart, toolResultRow } from "@orb/inference";
 import { estimateTokens, windowInputRoom } from "@orb/kit/tokens";
 import type { BuddyContextView, BuddyLoopEntry, BuddyStepUsage, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BATCH_NUDGE_AFTER, KEEP_RECENT_STEPS, reportedTokens, SMALL_WINDOW_TOKENS, TRIM_START_SHARE } from "../contract/loop.ts";
@@ -200,22 +200,13 @@ function rowsOf(entry: BuddyLoopEntry): ChatHistoryMessage[] {
       const content: ChatContentPart[] = [
         ...entry.reasoning,
         ...(entry.text === "" ? [] : [{ type: "text", text: entry.text } as const]),
-        ...entry.calls.map(
-          (call) =>
-            ({
-              type: "tool-call",
-              toolCallId: call.toolCallId,
-              name: call.name,
-              arguments: call.arguments,
-              ...(call.thoughtSignature === undefined ? {} : { thoughtSignature: call.thoughtSignature }),
-              ...(call.openrouter === undefined ? {} : { openrouter: call.openrouter }),
-            }) as const,
-        ),
+        ...entry.calls.map((call) => toolCallPart(call, call)),
       ];
       return content.length === 0 ? [] : [{ role: "assistant", content }];
     }
     case "tool":
-      return [{ role: "tool", content: [{ type: "tool-result", toolCallId: entry.toolCallId, content: entry.result, isError: entry.isError }] }];
+      // A stored exchange: not materialized after this copy's depth, so the row counts and is not transparent to it.
+      return [toolResultRow(entry)];
     case "compaction":
     case "compaction-refused":
       return [];

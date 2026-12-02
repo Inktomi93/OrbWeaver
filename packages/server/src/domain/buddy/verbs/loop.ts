@@ -26,6 +26,10 @@
 // call's result. The runtime shows a stop's reason to no output, so the build's result keeps the limit stop's estimate
 // itself. Each priced step and compaction charges the spend ledger after its entry is stored.
 //
+// A tool result is stored clipped to `TOOL_RESULT_CHARS_MAX`, except a run that read a /work file or ran `logs`: that
+// copy is what the model may `edit` against, so the record keeps it whole, and a read past the step's prompt room is
+// refused with a range read rather than cut to a head (4496). Chat's tools keep the clip: their area cannot read /work.
+//
 // NEVER READS MODEL PROSE. The loop acts only on tool calls, the finish of a turn and the workbench's structured check
 // runs. A compaction's summary is a schema-checked object the host renders once into the row the next steps send; the
 // open state beside it is written from the host's own rows, and nothing reads state back out of the summary.
@@ -42,7 +46,7 @@ import type { BUDDY_TASK, BuddyStepRef, GenerationCapability, ModelDeltaSink } f
 import { contextLimitSource } from "@orb/contracts/inference";
 import type { NotificationType } from "@orb/contracts/notifications";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
-import { DEFAULT_MAX_OUTPUT_TOKENS, SIDE_GEN_POSTURES } from "@orb/contracts/preset";
+import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { BuddyBuildResult, BuddyFailedCheck, ReportProgress, WorkloadRef } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { ChatResult, ChatTurnInput, ProviderErrorKind, Resolved, ToolCallInput } from "@orb/inference";
@@ -63,15 +67,7 @@ import type { WorkbenchCheckRun } from "@orb/workbench";
 import { getLog, traceStructuredRetry } from "#foundation/observability";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES, BUDDY_UNAVAILABLE_CODES } from "../contract/errors.ts";
 import type { BuddyContextView, BuddyLoopEntry, BuddyLoopEntryWrite, BuddyStepUsage, BuddyTranscriptEntry } from "../contract/loop.ts";
-import {
-  BUDDY_CARRY,
-  BUDDY_FAILED_CHECKS_MAX,
-  COMPACT_AT_SHARE,
-  clipToolResult,
-  LOOP_STEPS_MAX,
-  reportedTokens,
-  SMALL_WINDOW_CORE_COMMANDS,
-} from "../contract/loop.ts";
+import { BUDDY_FAILED_CHECKS_MAX, COMPACT_AT_SHARE, LOOP_STEPS_MAX, reportedTokens, SMALL_WINDOW_CORE_COMMANDS, storedToolResult } from "../contract/loop.ts";
 import type {
   BuddyBuildRunParams,
   BuddyContextParams,
@@ -99,6 +95,7 @@ import type { BuddyConnection } from "../substrate/connection.ts";
 import { addUsage, loopConnection, NO_USAGE, usageOf } from "../substrate/connection.ts";
 import { compactionCopy, promptRoomOf, recordUsages, sendCopy, sendingTokens, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
 import { limitStopOf } from "../substrate/limits.ts";
+import { presetIntent } from "../substrate/preset-intent.ts";
 import { buddySystemPrompt, COMPACTION_FORMAT, COMPACTION_INSTRUCTION, compactionSummarySchema, compactionSummaryText } from "../substrate/prompt.ts";
 import { holdsInstallOf } from "../substrate/proposals.ts";
 import type { LiveRun, LiveRuns } from "./agent-tools.ts";
@@ -145,7 +142,7 @@ function checksLine(entries: readonly BuddyLoopEntry[]): string {
 
 // The open state a compaction records, from the host's own rows: never from the model's summary. The spend is the
 // workspace budget's, so it is the same count the limit stops on.
-async function openStateOf(ctx: BuddyContext, turn: LoopTurn, owned: OwnedSession, entries: readonly BuddyLoopEntry[]): Promise<string> {
+async function openStateOf(ctx: BuddyContext, turn: CompactTurn, owned: OwnedSession, entries: readonly BuddyLoopEntry[]): Promise<string> {
   const { ownerUserId } = owned.owner;
   const session = (await selectSession(ctx.buddyDb, ownerUserId, owned.session.id)) ?? owned.session;
   const run = await selectLatestSessionRun(ctx.buddyDb, { ownerUserId, branchId: session.id });
@@ -169,6 +166,9 @@ interface LoopTurn {
   /** The buddy's human, whose installs say whether a plugin change still waits. */
   readonly principal: Principal;
   readonly resolved: BuddyConnection;
+  /** The build's generation intent, folded from the familiar's preset once per build (4483). A compaction reads its own
+   *  posture instead. */
+  readonly params: UserIntent;
   readonly smallWindow: boolean;
   readonly signal: AbortSignal;
   /** The build's companion block, or empty outside a build. */
@@ -178,14 +178,18 @@ interface LoopTurn {
   readonly emitStream?: ModelDeltaSink | undefined;
 }
 
-// A step asks the house carry policy for the tool-chain rung; the wire reads the same intent, so a prefix-bound model
-// gets `drop_block` exactly when the copy carries reasoning.
-const STEP_INTENT: UserIntent = { carryReasoning: BUDDY_CARRY, maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS };
+/** A turn that reads no preset: a compaction runs its own posture (`COMPACTION_PARAMS`), so the field is absent rather
+ *  than a value no code reads. The manual compact builds this shape; an automatic one passes a step turn through. */
+type CompactTurn = Omit<LoopTurn, "params">;
+
+// A step's generation intent comes from the familiar's preset through the one fold a chat turn uses (4483,
+// `substrate/preset-intent.ts`); the wire reads the same intent, so a prefix-bound model gets `drop_block` exactly when
+// the copy carries reasoning.
 // A compaction turn carries no reasoning and no tool blocks (`compactionCopy`), at the familiar's structured-read posture.
 const COMPACTION_PARAMS = resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_compaction);
 
 function stepCarry(turn: LoopTurn): CarryReasoning {
-  return resolveCarryReasoning(STEP_INTENT, generationOf(turn.resolved), []);
+  return resolveCarryReasoning(turn.params, generationOf(turn.resolved), []);
 }
 
 // What a turn sends beside the connection and preamble its own turn owns: the sampling intent, the copy, the tools, and
@@ -203,7 +207,7 @@ interface TurnContent {
   readonly buddyStep?: BuddyStepRef | undefined;
 }
 
-function turnInput(turn: LoopTurn, content: TurnContent): ChatTurnInput {
+function turnInput(turn: CompactTurn, content: TurnContent): ChatTurnInput {
   return {
     connection: turn.resolved,
     params: content.params,
@@ -217,7 +221,7 @@ function turnInput(turn: LoopTurn, content: TurnContent): ChatTurnInput {
   };
 }
 
-async function compactSession(turn: LoopTurn, owned: OwnedSession, size: number, manual: boolean): Promise<void> {
+async function compactSession(turn: CompactTurn, owned: OwnedSession, size: number, manual: boolean): Promise<void> {
   const { ctx } = turn;
   const entries = await selectLoopEntries(ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id });
   const last = entries.at(-1);
@@ -275,9 +279,9 @@ async function executeCall(
   offer: BuddyToolOffer,
   live: LiveRun,
   call: Pick<ToolCallInput, "toolCallId" | "name" | "arguments">,
-  signal: AbortSignal,
+  { signal, room }: { readonly signal: AbortSignal; readonly room: number },
 ): Promise<ToolEntryWrite> {
-  live.call = { seen: [], asked: [], ran: [], checks: [] };
+  live.call = { seen: [], asked: [], ran: [], checks: [], verbatim: false };
   const record = await offer.execute(call, {
     area: "workspace",
     principal: live.principal,
@@ -288,15 +292,20 @@ async function executeCall(
     runKey: live.sessionId,
     signal,
   });
-  const clipped = clipToolResult(record.result ?? "");
+  const stored = storedToolResult(record.result ?? "", { verbatim: live.call.verbatim, room });
+  // A refused verbatim read showed the model none of the file, so the call's text is not part of what it saw: an `edit`
+  // naming a line past that point must be refused, not accepted from the record.
+  if (!stored.shown) {
+    live.call.seen.length = 0;
+  }
   return {
     kind: "tool",
     toolCallId: call.toolCallId,
     name: call.name,
     arguments: call.arguments,
-    result: clipped.text,
-    isError: record.isError,
-    ...(clipped.clipped === undefined ? {} : { clipped: clipped.clipped }),
+    result: stored.text,
+    isError: record.isError || !stored.shown,
+    ...(stored.clipped === undefined ? {} : { clipped: stored.clipped }),
     seen: live.call.seen,
     asked: live.call.asked,
     ran: live.call.ran,
@@ -479,7 +488,7 @@ async function storeStep(
     // The samplers and effort the turn sends, labelled beside the funnel. `resolveChat` is the very call the runner
     // makes from this same connection with this same intent, so the record cannot disagree with the wire; it is pure
     // but for a throwaway turn id.
-    knobs: effectiveKnobReadings(STEP_INTENT, generation, resolveChat(STEP_INTENT, generation, { wire: turn.resolved.wire })),
+    knobs: effectiveKnobReadings(turn.params, generation, resolveChat(turn.params, generation, { wire: turn.resolved.wire })),
   });
   await appendLoopEntries(
     turn.ctx.buddyDb,
@@ -519,7 +528,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   const generation = generationOf(turn.resolved);
   // What the request may hold beside the reply cap it sends, from the one helper: the room the refusal and the
   // compaction point below both read.
-  const room = promptRoomOf(view.size, generation, STEP_INTENT.maxOutputTokens);
+  const room = promptRoomOf(view.size, generation, turn.params.maxOutputTokens);
   const refusedCompaction = await compactFirst(turn, owned, offer, { size: view.size, room });
   if (refusedCompaction !== undefined) {
     return refusedCompaction;
@@ -555,7 +564,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   const gatedCall = async (call: Pick<ToolCallInput, "toolCallId" | "name" | "arguments">, prior: readonly ToolEntryWrite[]): Promise<ToolEntryWrite> => {
     const stop = await gate(prior, { sent: estimate.sent, next: nextSend(prior) });
     if (stop === null) {
-      const entry = await executeCall(offer, live, call, turn.signal);
+      const entry = await executeCall(offer, live, call, { signal: turn.signal, room });
       // A question the build died under never opened, and its failed entry would read as one the user closed. The
       // signal's own reason is the end the build reached, so the record keeps the ask unanswered (4463).
       if (turn.signal.aborted && call.name === BUDDY_ASK_TOOL && entry.isError) {
@@ -594,7 +603,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   try {
     result = await ctx.runChatTurn(
       turnInput(turn, {
-        params: STEP_INTENT,
+        params: turn.params,
         history: copy.history,
         cacheBreakpointDepth: copy.cacheBreakpointDepth,
         tools,
@@ -841,6 +850,9 @@ export function createRunBuild(
     const run: BuddyBuildRunParams = { ...queued, signal: ceiling.signal };
     const resolved = await loopConnection(ctx, principal, run.signal);
     const { metered } = resolved.provider;
+    // The build's sampling intent: the familiar's preset through the one fold a chat turn uses, bound once per build
+    // because the generation capability its gate reads is fixed for the run (4483).
+    const params = presetIntent(await ctx.resolveBuddyPresetParams(principal.userId), generationOf(resolved));
     const view = await contextViewOf(ctx.db, owned.owner.agentUserId, resolved);
     const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
     const asked = (await selectLoopEntries(ctx.buddyDb, scope)).flatMap((entry) => (entry.kind === "tool" ? entry.asked : []));
@@ -855,7 +867,7 @@ export function createRunBuild(
       pendingAsk: undefined,
       diedAsking: false,
       stepTrace: undefined,
-      call: { seen: [], asked: [], ran: [], checks: [] },
+      call: { seen: [], asked: [], ran: [], checks: [], verbatim: false },
     };
     runs.set(owned.session.id, live);
     try {
@@ -878,7 +890,7 @@ export function createRunBuild(
         (await selectLoopEntries(ctx.buddyDb, scope)).filter((entry) => entry.seq > build.startSeq),
         metered,
       );
-      const result = await runLoop(ctx, { owned, run, live, resolved, metered, smallWindow: view.smallWindow, react }, build);
+      const result = await runLoop(ctx, { owned, run, live, resolved, params, metered, smallWindow: view.smallWindow, react }, build);
       await endBuild(ctx.buddyDb, built, result.end, ctx.now());
       const ending = { end: result.end, record: built.workloadId };
       await spared(ctx, ending, async () => {
@@ -955,6 +967,8 @@ interface LoopRun {
   readonly run: BuddyBuildRunParams;
   readonly live: LiveRun;
   readonly resolved: Resolved<typeof BUDDY_TASK>;
+  /** The build's generation intent, folded from the familiar's preset once per build (4483). */
+  readonly params: UserIntent;
   readonly metered: boolean;
   readonly smallWindow: boolean;
   readonly react: RecordHostEvent;
@@ -1050,12 +1064,13 @@ function roundGateOf(ctx: BuddyContext, loop: LoopRun, record: () => Promise<rea
 }
 
 async function runLoop(ctx: BuddyContext, loop: LoopRun, build: BuddyBuild): Promise<BuddyBuildResult> {
-  const { owned, run, live, resolved, metered, smallWindow } = loop;
+  const { owned, run, live, resolved, params, metered, smallWindow } = loop;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const turn: LoopTurn = {
     ctx,
     principal: live.principal,
     resolved,
+    params,
     smallWindow,
     signal: run.signal,
     preamble: build.preamble,

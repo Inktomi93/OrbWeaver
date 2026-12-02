@@ -8,6 +8,7 @@ import type { GlobalAction } from "@orb/contracts/identity";
 import type { CarryReasoning } from "@orb/contracts/preset";
 import type { SpendLedgerKind } from "@orb/contracts/stats";
 import type { ToolCallInput } from "@orb/inference";
+import { estimateTokens } from "@orb/kit/tokens";
 import type { HostCommand, WorkbenchCheckRun } from "@orb/workbench";
 import { HOST_COMMANDS } from "@orb/workbench";
 
@@ -154,6 +155,30 @@ export function clipToolResult(result: string): { readonly text: string; readonl
   return {
     text: `${result.slice(0, TOOL_RESULT_CHARS_MAX)}\n…[clipped: ${String(dropped)} of ${String(result.length)} characters dropped]`,
     clipped: result.length,
+  };
+}
+
+/** What the record keeps of one tool result. An ordinary result takes the clip. A verbatim read — the workbench says the
+ *  script read a /work file or ran `logs` — is never a head: under this step's prompt room it is stored whole, since the
+ *  model may `edit` against any of it, and past the room the model reads an explicit refusal that names a range read
+ *  instead. The comparison is the room, not the room left after the copy, because trimming may drop every older entry
+ *  but never the newest step: a result larger than the room can never be sent at all. `shown` is false for the refusal,
+ *  so the loop keeps none of the text as seen and an `edit` may not name what the model never read. */
+export function storedToolResult(
+  result: string,
+  { verbatim, room }: { readonly verbatim: boolean; readonly room: number },
+): { readonly text: string; readonly clipped?: number; readonly shown: boolean } {
+  if (!verbatim) {
+    const clipped = clipToolResult(result);
+    return { ...clipped, shown: true };
+  }
+  const tokens = estimateTokens(result);
+  if (tokens <= room) {
+    return { text: result, shown: true };
+  }
+  return {
+    text: `refused: this read returned ${String(result.length)} characters, about ${String(tokens)} tokens, past this step's ${String(room)}-token prompt room, so you were shown none of it. Read the file in ranges instead, such as: sed -n '1,200p' <path>`,
+    shown: false,
   };
 }
 

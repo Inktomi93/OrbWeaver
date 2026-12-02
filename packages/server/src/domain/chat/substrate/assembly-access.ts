@@ -17,7 +17,6 @@ import {
   fitCeilingTokens,
   fitHistoryToWindow,
   historyTurnTokens as historyTurnTokensImpl,
-  materializeOutputReserve as materializeOutputReserveImpl,
 } from "../assembly/history-budget.ts";
 import {
   buildTurnMacroContext as buildTurnMacroContextImpl,
@@ -190,10 +189,4 @@ export function contextLimitOf(...args: Parameters<typeof contextLimitOfImpl>): 
  *  managed-compaction triggers read. The legal `engine → assembly` bridge. */
 export function fitCeiling(...args: Parameters<typeof fitCeilingTokens>): ReturnType<typeof fitCeilingTokens> {
   return fitCeilingTokens(...args);
-}
-
-/** FIT (reserve): the materialized output reserve = the runner's effective `max_tokens` = the fit's
- *  reserved output. The legal `engine|verbs → assembly` bridge for the ONE materialize home. */
-export function materializeOutputReserve(...args: Parameters<typeof materializeOutputReserveImpl>): ReturnType<typeof materializeOutputReserveImpl> {
-  return materializeOutputReserveImpl(...args);
 }

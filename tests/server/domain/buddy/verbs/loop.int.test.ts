@@ -60,6 +60,9 @@ const requestSchema = z.object({
 });
 type SentRequest = z.infer<typeof requestSchema>;
 
+/** A bash call's result as the workbench returned it: the run's stdout, which a build's next send carries. */
+const bashResultSchema = z.object({ stdout: z.string() });
+
 /** The smallest window whose prompt room, beside the sent reply cap, holds `room` tokens. */
 function windowForRoom(room: number): number {
   for (let size = DEFAULT_MAX_OUTPUT_TOKENS; size < DEFAULT_MAX_OUTPUT_TOKENS + 1_000_000; size += 1) {
@@ -617,26 +620,81 @@ test("a small window reserves the reply cap the request actually sends", { tags:
   expect(prompt + cap).toBeLessThanOrEqual(size);
 });
 
-test("a huge tool result is clipped before it can reach a send, and the record names the clip", { tags: ["slow"], timeout: 120_000 }, async () => {
-  // A tiny script, a result far past the small window's prompt room: the run reads its own /work file, so the model's
-  // copy is the full output rather than the compressed one.
-  using replies = finiteReplies("huge", [bash("seq 1 9000 > big.txt; cat big.txt"), done("Counted.")]);
-  await using buddy = await loopBuddy(replies, 8000);
+test("a huge ordinary result is clipped before it can reach a send, and the record names the clip", { tags: ["slow"], timeout: 120_000 }, async () => {
+  // 100 distinct ~200-character lines: the scrub's elision keeps 40 from each end, which is still past the clip cap. No
+  // /work file is read and `logs` never runs, so the run's copy is ordinary output and the record keeps the clip.
+  const pad = "p".repeat(200);
+  using replies = finiteReplies("huge", [
+    bash(`for i in ${Array.from({ length: 100 }, (_, at) => String(at + 1)).join(" ")}; do echo "${pad}$i"; done`),
+    done("Counted."),
+  ]);
+  await using buddy = await loopBuddy(replies, 32_000);
 
-  // The step that reads the result fits, though the whole result alone is past the window's room.
   const result = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Print a lot." }));
   expect(result).toMatchObject({ end: "replied", reply: "Counted.", steps: 2 });
   const tool = present((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).find((entry) => entry.kind === "tool"));
   const whole = present(tool.clipped);
-  // The whole result alone is past the room that would have refused the step after it; the head the record keeps is not.
-  expect(estimateTokens("x".repeat(whole))).toBeGreaterThan(windowInputRoom(8000, DEFAULT_MAX_OUTPUT_TOKENS));
   expect(whole).toBeGreaterThan(TOOL_RESULT_CHARS_MAX);
   expect(tool.result.length).toBeLessThan(whole);
   expect(tool.result).toContain("…[clipped:");
-  // The model read that head on the next send: the request is smaller than the result alone, and names the clip.
+  // The next send carries the clipped text the record kept, never the whole result.
+  const sentTool = present(toolTexts(buddy.sent[1] ?? { messages: [] }).at(-1));
+  expect(sentTool).toBe(tool.result);
+  expect(sentTool.length).toBeLessThan(whole);
+});
+
+test("a /work read past the clip cap is stored whole, so an edit against its tail lands", { tags: ["slow"], timeout: 120_000 }, async () => {
+  // The marker sits past TOOL_RESULT_CHARS_MAX, so a head would hide it; the read is verbatim, and the whole fits the room.
+  const content = `HEAD\n${"x".repeat(9000)}\nMARKER-END\n`;
+  using replies = finiteReplies("verbatim", [
+    step([{ name: "write", args: { path: "big.txt", content } }]),
+    bash("cat big.txt"),
+    step([{ name: "edit", args: { path: "big.txt", oldText: "MARKER-END", newText: "MARKER-FIXED" } }]),
+    done("Done."),
+  ]);
+  await using buddy = await loopBuddy(replies, 32_000);
+
+  expect(builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Mark the tail." }))).toMatchObject({
+    end: "replied",
+    reply: "Done.",
+    steps: 4,
+  });
+  const tool = present((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).filter((entry) => entry.kind === "tool")[1]);
+  expect(tool.clipped).toBeUndefined();
+  expect(tool.result.length).toBeGreaterThan(TOOL_RESULT_CHARS_MAX);
+  expect(tool.seen).toContain(content);
+  // The model's copy of the read is the whole file, tail included, and the edit against that tail lands.
+  const shown = bashResultSchema.parse(JSON.parse(present(toolTexts(buddy.sent[2] ?? { messages: [] }).at(-1))));
+  expect(shown.stdout).toBe(content);
+  expect(await fileText(buddy, "big.txt")).toBe(content.replace("MARKER-END", "MARKER-FIXED"));
+});
+
+test("a /work read past the step's prompt room is refused with a range read and shown in no part", { tags: ["slow"], timeout: 120_000 }, async () => {
+  // The run reads its own /work file, so the model's copy is the full output: 9000 lines alone are past the small
+  // window's prompt room, so the record keeps no head of them and the model is told to read a range instead.
+  using replies = finiteReplies("huge read", [bash("seq 1 9000 > big.txt; cat big.txt"), done("Counted.")]);
+  await using buddy = await loopBuddy(replies, 8000);
+
+  expect(builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Print a lot." }))).toMatchObject({
+    end: "replied",
+    reply: "Counted.",
+    steps: 2,
+  });
+  const tool = present((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).find((entry) => entry.kind === "tool"));
+  expect(tool.isError).toBe(true);
+  expect(tool.clipped).toBeUndefined();
+  // None of the file was shown, so none of it counts as seen.
+  expect(tool.seen).toStrictEqual([]);
+  expect(tool.result).toContain("past this step's");
+  expect(tool.result).toContain("sed -n '1,200p'");
+  expect(tool.result).not.toContain("…[clipped:");
+  // The next send carries the refusal, not a head of the output; the run itself happened, so its file is whole.
   const next = JSON.stringify(buddy.sent[1]);
-  expect(next).toContain("…[clipped:");
-  expect(next.length).toBeLessThan(whole);
+  expect(next).toContain("sed -n '1,200p'");
+  expect(next).not.toContain("…[clipped:");
+  const file = await fileText(buddy, "big.txt");
+  expect(file.startsWith("1\n2\n3\n")).toBe(true);
+  expect(file.endsWith("9000\n")).toBe(true);
 });
 
 test("a prompt the provider refuses as past its window compacts once and sends the compacted copy again", {
@@ -659,6 +717,11 @@ test("a prompt the provider refuses as past its window compacts once and sends t
   // Five model sends: the first step, the refused step, the compaction, the restatement, and the step after it.
   expect(buddy.sent).toHaveLength(5);
   expect(JSON.stringify(buddy.sent[3])).toContain("settle the greeting.");
+  // The measured role-handling gap (4481): this restatement send is the compaction summary and the restatement line as
+  // two adjacent user rows — the one adjacency chat's squash would merge at its shaping boundary, which the buddy's
+  // copy keeps. A one-call-per-step build alternates (the suite's first case captures zero adjacent same-role rows),
+  // and a multi-call round repeats `tool` once per call, which every wire requires and chat's squash also never merges.
+  expect((buddy.sent[3] ?? { messages: [] }).messages.map((message) => message.role)).toStrictEqual(["system", "user", "user"]);
 });
 
 test("a second overflow with nothing left to compact ends the build as provider-failed", { tags: ["slow"], timeout: 120_000 }, async () => {

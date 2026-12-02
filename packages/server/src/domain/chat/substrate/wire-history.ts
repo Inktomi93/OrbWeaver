@@ -34,7 +34,7 @@
 import type { ChatContentPart, ChatReasoningPart, ContentClassPolicy, ContentSignatures, MessageView, ToolCallRecord } from "@orb/contracts/chat";
 import { CONTENT_CLASS_POLICY } from "@orb/contracts/chat";
 import type { ChatHistoryMessage, GeneratedImage, InferenceRuntime, ToolCallInput, WireMeta } from "@orb/inference";
-import { cacheDepthCovering, rowIndexAtCacheDepth } from "@orb/inference";
+import { cacheDepthCovering, rowIndexAtCacheDepth, toolCallPart, toolResultRow } from "@orb/inference";
 import type { ContentImageRef, ContentSpan, ContentSpanKind } from "@orb/kit/content";
 import { cardWireStub, contentSpanRaw, modelPanels, tokenizeContent } from "@orb/kit/content";
 import type { AssetId, MessageId } from "@orb/kit/ids";
@@ -532,7 +532,7 @@ function replayToolRows(
   for (const batch of groups.values()) {
     const replayed = replayToolBatch(row, batch, { ...options, origin, exact, start: consumed });
     pushToolCallFrame(output, row, replayed.parts);
-    output.push(...batch.map(toolResultFrame));
+    output.push(...batch.map((record) => toolResultRow(record, { materialized: true })));
     consumed = replayed.end;
   }
   const remaining = replayTextSignatures(
@@ -556,7 +556,7 @@ function replayToolBatch(
   let consumed = options.start;
   for (const record of batch) {
     const offset = canonicalToolOffset(record.textOffset, options);
-    parts.push(...replayProseBetween(source, consumed, offset, proseSignatures), recordedToolPart(record, toolProvenance(record, signatures, allRecords)));
+    parts.push(...replayProseBetween(source, consumed, offset, proseSignatures), toolCallPart(record, toolProvenance(record, signatures, allRecords)));
     consumed = offset;
   }
   const boundary = batch[0]?.exchangeTextEnd;
@@ -567,29 +567,6 @@ function replayToolBatch(
 
 function canonicalToolOffset(offset: number | undefined, options: { readonly exact: boolean; readonly origin: number; readonly canonical: string }): number {
   return options.exact && offset !== undefined ? options.origin + Math.min(options.canonical.length, offset) : 0;
-}
-
-function recordedToolPart(
-  record: Pick<ToolCallRecord, "toolCallId" | "name" | "arguments">,
-  provenance: Pick<NonNullable<ContentSignatures["tools"]>[number], "thoughtSignature" | "openrouter"> | undefined,
-): ChatContentPart {
-  return {
-    type: "tool-call",
-    toolCallId: record.toolCallId,
-    name: record.name,
-    arguments: record.arguments,
-    ...(provenance?.thoughtSignature === undefined ? {} : { thoughtSignature: provenance.thoughtSignature }),
-    ...(provenance?.openrouter === undefined ? {} : { openrouter: provenance.openrouter }),
-  };
-}
-
-function toolResultFrame(record: ToolCallRecord): ChatHistoryMessage {
-  return {
-    role: "tool",
-    // Materialized after the depth was computed: the row is this turn's exchange, not conversation it covered.
-    toolExchange: true,
-    content: [{ type: "tool-result", toolCallId: record.toolCallId, content: record.result ?? "", ...(record.isError ? { isError: true } : {}) }],
-  };
 }
 
 /** In-turn replay uses original provider parts, before CAS storage or canonical image encoding. */
@@ -607,7 +584,7 @@ export function receivedToolExchangeMessages(input: {
       return part === null ? [] : [{ part, at: image.atChars ?? input.content.length, ordinal: image.partOrdinal ?? index }];
     }),
     ...input.calls.map((call, index) => ({
-      part: recordedToolPart(call, call),
+      part: toolCallPart(call, call),
       at: call.atChars ?? input.content.length,
       ordinal: call.partOrdinal ?? images.length + index,
     })),
@@ -620,7 +597,7 @@ export function receivedToolExchangeMessages(input: {
     cursor = event.at;
   }
   parts.push(...receivedProse(input.content.slice(cursor), signatures));
-  return [{ role: "assistant", toolExchange: true, content: parts }, ...input.records.map(toolResultFrame)];
+  return [{ role: "assistant", toolExchange: true, content: parts }, ...input.records.map((record) => toolResultRow(record, { materialized: true }))];
 }
 
 function receivedProse(text: string, signatures: ContentSignatures): readonly ChatContentPart[] {

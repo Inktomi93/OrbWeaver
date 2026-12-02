@@ -262,10 +262,29 @@ test("the user's own idle timer puts the buddy to sleep at that time, and never 
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true });
 });
 
-test("a user settings blob from before the buddy section reads back with the default idle timer, room and reactions, and an unanswered hatch prompt", () => {
+test("a user settings blob from before the buddy section reads back with the default idle timer, room, reactions, build preset, and an unanswered hatch prompt", () => {
   // The version before the buddy section: the lift carries it through and the absent section reads as its default.
   const before = parseUserSettings({ schemaVersion: USER_SETTINGS_SCHEMA_VERSION - 1 }, USER_SETTINGS_SCHEMA_VERSION - 1);
-  expect(before.buddy).toStrictEqual({ denRoom: BUDDY_DEN_ROOM_AUTO, idleMinutes: BUDDY_IDLE_MINUTES_DEFAULT, hatchPrompt: 0, reactions: true });
+  expect(before.buddy).toStrictEqual({
+    denRoom: BUDDY_DEN_ROOM_AUTO,
+    idleMinutes: BUDDY_IDLE_MINUTES_DEFAULT,
+    hatchPrompt: 0,
+    reactions: true,
+    preset: null,
+  });
+});
+
+test("a current-version settings blob written before the familiar's preset reads the field's own default", () => {
+  // The backward step this change ships: a blob stamped at the current version whose buddy section has no `preset` key
+  // gathers the field's default, so the addition costs no lift and no version move.
+  const stored = parseUserSettings(
+    {
+      schemaVersion: USER_SETTINGS_SCHEMA_VERSION,
+      buddy: { denRoom: BUDDY_DEN_ROOM_AUTO, idleMinutes: BUDDY_IDLE_MINUTES_DEFAULT, hatchPrompt: 0, reactions: true },
+    },
+    USER_SETTINGS_SCHEMA_VERSION,
+  );
+  expect(stored.buddy.preset).toBeNull();
 });
 
 test("a lower mood waits out the hold to the millisecond, and a treat as strong as the showing mood renews it", {

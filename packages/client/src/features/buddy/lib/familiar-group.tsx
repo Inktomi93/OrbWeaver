@@ -2,7 +2,8 @@
 // what the familiar is and does (its room, care, stats, memories and each session's Changes); every switch and limit lives here, with
 // its section's catalog teaching. Shown once the viewer has hatched a familiar on an instance that allows one. The
 // familiar's row state (on, grants, context size, memory) is written through its own verbs, so only the room, the
-// reactions switch and the sleep timer claim user settings keys; `buddy.hatchPrompt` is the hatch prompt's own record.
+// reactions switch, the sleep timer and the build preset claim user settings keys; `buddy.hatchPrompt` is the hatch
+// prompt's own record.
 
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import { PawPrint } from "@orb/ui/icons";
@@ -14,6 +15,7 @@ import { DenContextSize } from "../components/den-context-size.tsx";
 import { DenGrants } from "../components/den-grants.tsx";
 import { DenMemorySwitch } from "../components/den-memories.tsx";
 import { BuddyPower, DeleteBuddy } from "../components/den-power.tsx";
+import { DenPreset } from "../components/den-preset.tsx";
 import { DenReactionsSwitch } from "../components/den-reactions.tsx";
 import { DenRoomPicker } from "../components/den-room-picker.tsx";
 import { DenSleep } from "../components/den-sleep.tsx";
@@ -27,7 +29,7 @@ export const familiarGroup: ConfigGroupDefinition = {
   shelf: "user",
   label: FAMILIAR_SETTINGS_GROUP_LABEL,
   icon: PawPrint,
-  description: "Your familiar's switches: whether it runs, what it may do, what it remembers, its room and when it sleeps.",
+  description: "Your familiar's switches: whether it runs, what it may do, how its builds are sampled, what it remembers, its room and when it sleeps.",
   body: { kind: "sections" },
   when: hatched,
 };
@@ -57,6 +59,7 @@ export const familiarSections: readonly ConfigSectionContribution[] = [
   familiarSection("personality", () => <FamiliarPersonality />, false),
   familiarSection("grants", () => <DenGrants />, false),
   familiarSection("context", () => <DenContextSize />, true),
+  familiarSection("model", () => <DenPreset />, true, { tier: "user", section: "buddy", keys: ["preset"] }),
   familiarSection("memory", () => <DenMemorySwitch />, false),
   familiarSection("reactions", () => <DenReactionsSwitch />, false, { tier: "user", section: "buddy", keys: ["reactions"] }),
   familiarSection("den", () => <DenRoomPicker />, true, { tier: "user", section: "buddy", keys: ["denRoom"] }),

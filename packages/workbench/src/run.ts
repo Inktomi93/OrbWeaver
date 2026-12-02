@@ -9,8 +9,9 @@
 //
 // The model's copy of a finished run's output is compressed here, once, on the run's final stdout and stderr; a host
 // command's answer reaches the script raw, so a pipe such as `check | grep` sees the checker's own text (D366). The
-// full output goes to the session's output log first. A run that read a /work file or ran `logs` is shown in full,
-// because the model may edit against what it read.
+// full output goes to the session's output log first. A run that read a /work file or ran `logs` is shown in full and
+// says so through `verbatim`, because the model may edit against what it read: a caller with its own prompt room must
+// refuse such a read rather than clip it (4496).
 
 import { BUDDY_PROPOSAL_DEFS, BUDDY_PROPOSAL_KINDS, buddyProposalKindOf, isBuddyProposalPath, parseBuddyProposals } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
@@ -263,12 +264,14 @@ export async function superviseBashChild(
   }
   const { readWork, ...finished } = settled;
   const run = await keptChanges(input, finished);
+  const verbatim = readWork || seen.ranLogs;
   return {
     ...run,
     asked: [...seen.asked],
     ran: [...seen.ran],
     checks: seen.checks,
-    ...(await shownOutput(input.output, seed.script, run, readWork || seen.ranLogs)),
+    verbatim,
+    ...(await shownOutput(input.output, seed.script, run, verbatim)),
   };
 }
 
@@ -468,9 +471,12 @@ function trialCall(args: readonly string[]): PluginTrialCall | undefined {
   return kind === "command" && json === undefined ? { kind, name } : undefined;
 }
 
-// How the run ended, before its output is logged and shown.
+// How the run ended, before its output is logged and shown. `verbatim` is the host's read of the child's work, so a
+// child frame never carries it.
 type RunEnd =
-  | (Omit<Extract<WorkbenchRunResult, { readonly kind: "finished" }>, "shown" | "logId" | "asked" | "ran" | "checks"> & { readonly readWork: boolean })
+  | (Omit<Extract<WorkbenchRunResult, { readonly kind: "finished" }>, "shown" | "logId" | "asked" | "ran" | "checks" | "verbatim"> & {
+      readonly readWork: boolean;
+    })
   | StoppedRun;
 
 type StoppedRun = Extract<WorkbenchRunResult, { readonly kind: "stopped" }>;

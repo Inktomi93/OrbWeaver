@@ -1,13 +1,13 @@
-// Which preset a Utility-role background task reads (D304), for the user who funds it. It returns generation
-// params, projected through `ROLE_PRESET_FIELDS`, and the preset's inline reasoning tag pair: never other prompt
-// structure (templates, macros, message handling, regex, guided actions) and never chat-only intent.
+// Which preset a non-chat role reads (D304, 4483), for the user who funds it. It returns generation params, projected
+// through `ROLE_PRESET_FIELDS`, and the preset's inline reasoning tag pair: never other prompt structure (templates,
+// macros, message handling, regex, guided actions) and never chat-only intent.
 
-import type { PromptConfig, ResolveUtilityPresetParams, RolePresetParams } from "@orb/contracts/preset";
+import type { PromptConfig, ResolveBuddyPresetParams, ResolveUtilityPresetParams, RolePresetParams } from "@orb/contracts/preset";
 import { DEFAULT_PROMPT_CONFIG, rolePresetParamsOf } from "@orb/contracts/preset";
 import type { RolePresetChoice } from "@orb/contracts/settings";
 import { ROLE_PRESET_CHOICE_KINDS } from "@orb/contracts/settings";
 import type { PresetId, UserId } from "@orb/kit/ids";
-import type { SideGenParams, SideGenParamsDeps } from "../contract/side-gen-params.ts";
+import type { RolePresetParamsDeps, RolePresetParamsResolvers } from "../contract/role-preset-params.ts";
 import { createLoadOptionalPreset } from "../substrate/optional-read.ts";
 
 /** A preset's role params, with its `reasoningParse` pair where auto-parse is on: an off pair is inert in chat, so a
@@ -17,7 +17,7 @@ function rolePresetOf(config: PromptConfig): RolePresetParams {
   return rolePresetParamsOf({ ...config.params, ...(pair !== undefined ? { reasoningTags: { prefix: pair.prefix, suffix: pair.suffix } } : {}) });
 }
 
-export function buildSideGenParams(deps: SideGenParamsDeps): SideGenParams {
+export function buildRolePresetParams(deps: RolePresetParamsDeps): RolePresetParamsResolvers {
   // `null` from a stale/unowned/missing id. A database/I/O/program failure must surface, not silently replace the
   // caller's configured sampling.
   const loadOptional = createLoadOptionalPreset((args) => deps.preset.get(args));
@@ -40,5 +40,10 @@ export function buildSideGenParams(deps: SideGenParamsDeps): SideGenParams {
     return seeds.summarizePreset === null ? undefined : fromChoice(userId, seeds.summarizePreset, seeds.defaultPresetId);
   };
 
-  return { resolveUtilityPresetParams };
+  const resolveBuddyPresetParams: ResolveBuddyPresetParams = async (userId) => {
+    const { buddy, seeds } = await deps.loadUserSettings(userId);
+    return buddy.preset === null ? undefined : fromChoice(userId, buddy.preset, seeds.defaultPresetId);
+  };
+
+  return { resolveUtilityPresetParams, resolveBuddyPresetParams };
 }
