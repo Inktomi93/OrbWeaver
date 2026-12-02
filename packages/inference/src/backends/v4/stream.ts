@@ -6,7 +6,9 @@
 // reset).
 // A stream that ends without a `finish` part — or with one the PROVIDER SYNTHESIZED on flush rather than read
 // off the wire (`isSynthesizedFinish`, whose comment carries the measurement) — is a TRUNCATED turn and fails
-// closed, never an empty success. An `error` part is re-thrown for the caller's classifier.
+// closed, never an empty success. An `error` part is re-thrown for the caller's classifier, EXCEPT the
+// openai-compatible chat SDK's own "Response stream ended without a finish reason." sentinel: that sentence IS
+// its missing-finish verdict, raised as an error part on flush, and is typed `truncated` here (4523).
 // A tool-input triple is dropped by contract (the terminal `tool-call` part is mandatory), and a stream that
 // opens one and never sends that call fails closed by the same rule.
 
@@ -35,6 +37,22 @@ import { classifyHttpStatus, credentialDetail } from "../http/error-classify.ts"
 const HTTP_ERROR_FLOOR = 400;
 const HTTP_ERROR_CEILING = 599;
 const errorPartStatusSchema = z.looseObject({ status: z.number().int().min(HTTP_ERROR_FLOOR).max(HTTP_ERROR_CEILING) });
+
+/** `@ai-sdk/openai-compatible@3.0.75`'s chat `flush` raises this as an ERROR part when the body closed before
+ *  any chunk carried a `finish_reason` — `new InvalidResponseDataError({ data: void 0, message: … })` (its
+ *  dist `index.js`, the `flush` arm). The SDK emits that error part BEFORE its synthesized finish part, so the
+ *  fold sees the error first; without this arm the raw SDK Error escapes to the HTTP classifier, which has no
+ *  status to read and floors it to `unknown` (non-retryable), ending the build `failed` on a cut it can name
+ *  (4523). The sentence is the SDK's and the scripted plain-dialect case in
+ *  `tests/inference/conformance/streaming-completion.suite.int.test.ts` pins it, so an SDK rewording reds there
+ *  instead of silently re-flooring every cut. No other wire emits this name+sentence: provider words arrive as
+ *  plain JSON payloads, and Anthropic's own `InvalidResponseDataError` is a message-sequence violation. */
+const STREAM_ENDED_WITHOUT_FINISH = "Response stream ended without a finish reason.";
+const STREAM_SENTINEL_NAME = "AI_InvalidResponseDataError";
+
+function isStreamEndedError(error: Error): boolean {
+  return error.name === STREAM_SENTINEL_NAME && error.message === STREAM_ENDED_WITHOUT_FINISH;
+}
 
 const BASE64 = "base64";
 const IMAGE_PREFIX = "image/";
@@ -353,6 +371,17 @@ function applyContentPart(acc: Accumulator, part: LanguageModelV4StreamPart, cal
   }
 }
 
+/** An `error` part carrying an `Error` is the SDK's own failure, never provider words (those arrive as plain JSON
+ *  payloads). The one the wire can classify is the openai-compatible chat flush's missing-finish sentinel: it is
+ *  the same cut the guard below names, so it becomes `truncated` here with the SDK's plain sentence. Every other
+ *  SDK Error keeps its own classification downstream. */
+function throwErrorPart(error: Error, label: string): never {
+  if (isStreamEndedError(error)) {
+    throw new ProviderError({ kind: "truncated", retryable: true, message: `${label}: ${STREAM_ENDED_WITHOUT_FINISH}`, cause: error });
+  }
+  throw error;
+}
+
 function applyControlPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks): void {
   if (part.type === "stream-start") {
     acc.warnings.push(...part.warnings);
@@ -366,7 +395,7 @@ function applyControlPart(acc: Accumulator, part: LanguageModelV4StreamPart, cal
     acc.providerMetadata = part.providerMetadata;
   } else if (part.type === "error") {
     if (part.error instanceof Error) {
-      throw part.error;
+      throwErrorPart(part.error, callbacks.label);
     }
     const words = callbacks.errorWords?.(part.error);
     const message = words === undefined ? "the stream carried an error part" : `the stream failed: ${words}`;
@@ -412,19 +441,20 @@ function reasoningPartsOf(acc: Accumulator): readonly ReasoningContentPart[] {
 /**
  * THE SYNTHESIZED FINISH.
  *
- * `acc.finish === undefined` below is the honest truncation guard — and on the openai-compat wire it is
- * STRUCTURALLY UNREACHABLE, because both of that wire's providers manufacture a `finish` part on FLUSH
- * whether or not the upstream ever sent one:
- *   · `@ai-sdk/openai-compatible@3.0.75` — its `doStream` initialises
- *     `finishReason = { unified: "other", raw: undefined }` and its transform's `flush(controller)` enqueues
- *     it unconditionally with `convertOpenAICompatibleCompletionUsage(usage)` while `usage` is still `void 0`
- *     (an all-`undefined` usage).
- *   · `@openrouter/ai-sdk-provider@3.1.0` — the same `createFinishReason("other")` initialiser in both stream
- *     paths, emitted from each one's own flush.
- * (The direct `@ai-sdk/anthropic@4.0.85` wire does NOT do this: its `message_stop` arm is the only place that
- * enqueues a `finish` part, so a truncated Anthropic stream genuinely has no finish part and the
- * `undefined` guard fires. That asymmetry is exactly what makes the synthesized case easy to miss — one wire
- * failed closed and looked like proof the class was handled.)
+ * `acc.finish === undefined` is the honest guard for a stream that closed with no finish part, and two of the
+ * three V4 wires reach it directly:
+ *   · `@ai-sdk/anthropic@4.0.85` — its `message_stop` arm is the ONLY place that enqueues a `finish` part, so
+ *     a truncated Anthropic stream genuinely has none and this guard fires.
+ *   · `@openrouter/ai-sdk-provider@3.1.0` — its flush emits the default `{ unified: "other", raw: undefined }`
+ *     with no tokens, which {@link isSynthesizedFinish} calls a cut.
+ * The third, `@ai-sdk/openai-compatible@3.0.75`'s CHAT transform, takes a different road and is why the
+ * sentinel arm in `applyControlPart` exists: its `doStream` leaves `finishReason` UNDEFINED, and when no chunk
+ * ever carried a `finish_reason` its `flush` enqueues an `InvalidResponseDataError` (`data: void 0`, message
+ * "Response stream ended without a finish reason.") BEFORE the synthesized finish part. The fold therefore
+ * sees the error part first and never reaches this guard; the sentinel arm types that sentence `truncated`
+ * (4523). (The same package's legacy `/completions` path initialises `{ unified: "other" }`, and the responses
+ * transport `@ai-sdk/openai@4.0.99` does too — both reach {@link isSynthesizedFinish}; only the chat route
+ * needed the arm.)
  *
  * Absent this guard, a truncated openai-compat stream RESOLVES: `drainStream` returns normally with
  * `reply: ""`, `finishReason: "other"`, `stopReason: "other"` and null tokens — an empty reply committed to
