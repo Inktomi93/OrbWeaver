@@ -81,8 +81,11 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
   // stored transcript; the moment the step's own entry lands, the tail is empty and the stored rows say the same thing.
   const live = useBuddyBuildStream(busy ? (build?.id ?? null) : null, sessionId);
   const rows = denTranscript(transcript, ending, live);
-  // A build that holds the session means the ask is already answered, so its choices are gone before the transcript shows the reply.
-  const choices = busy ? [] : openChoices(transcript);
+  // The question's choices are read from the transcript: while the build holds the turn open its answer must be
+  // sendable, so the build's being active no longer hides them (4463).
+  const choices = openChoices(transcript);
+  // A question holds the build open; the prompt and its choices are the answer, so they stay enabled.
+  const asking = state === "asking";
 
   const run = (command: DenCommand): void => {
     setNote(null);
@@ -174,9 +177,9 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
           value={draft}
           onValueChange={setDraft}
           autoComplete="off"
-          {...(busy ? { "aria-describedby": busyId } : {})}
+          {...(busy && !asking ? { "aria-describedby": busyId } : {})}
         />
-        <Button type="submit" size="md" square={true} focal={false} aria-label={DEN_SEND_NAME} disabled={busy} loading={send.isPending}>
+        <Button type="submit" size="md" square={true} focal={false} aria-label={DEN_SEND_NAME} disabled={busy && !asking} loading={send.isPending}>
           <Send aria-hidden={true} />
         </Button>
       </Row>
@@ -220,7 +223,7 @@ export function DenConsole({ sessionId, waiting, onNewSession, lead }: DenConsol
           ) : null}
           {chipRail}
           {prompt}
-          {busy ? (
+          {busy && !asking ? (
             <Row gap="row" align="center">
               <DenWorkingLoader state={state} />
               <Text id={busyId} voice="gloss" ink="muted">

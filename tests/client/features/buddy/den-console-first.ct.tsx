@@ -32,7 +32,18 @@ import {
 } from "#client/features/buddy/lib/buddy-copy.ts";
 import { YOU_TAB_LABEL } from "#client/lib/rail-names.ts";
 import type { Caller, CorpusPlayback, CorpusProviderCompletion } from "./_buddy-world.ts";
-import { buddyCorpusHarness, DEN_PROCEDURES, denViewport, hatchedUser, runBuild, serveDenDoors, step, toolModelFor } from "./_buddy-world.ts";
+import {
+  answerAndFinish,
+  buddyCorpusHarness,
+  DEN_PROCEDURES,
+  denViewport,
+  hatchedUser,
+  questionOpen,
+  runBuild,
+  serveDenDoors,
+  step,
+  toolModelFor,
+} from "./_buddy-world.ts";
 import { hatchThroughPopup } from "./_hatch-drive.ts";
 import type { BuddyShellStory, DenStory } from "./_shell-stories.tsx";
 
@@ -75,6 +86,8 @@ const PROPOSAL_STEPS = [
 const QUESTION_STEPS = [
   ...LONG_STEPS,
   step([{ name: BUDDY_ASK_TOOL, args: { question: QUESTION, choices: [{ label: ONE }, { label: SEVERAL, recommended: true }] } }]),
+  // The answer resumes the build the question holds (D370), so the script carries the step after the ask.
+  step([], "Here is your dice roller."),
 ];
 const SHELL_PROCEDURES = [
   ...SECTION_PROCEDURES,
@@ -152,7 +165,11 @@ test.describe("on a desktop", () => {
     await using root = await buddyCorpusHarness(() => replies.take());
     const caller = await hatchedUser(root, "instanceOwner");
     const session = await caller.buddy.startSession({ name: SESSION });
-    await runBuild(root, (await caller.buddy.send({ sessionId: session.id, text: ASK })).id);
+    // The ask holds the run open (D370): wait for its notice, so the question is on the record before the page mounts,
+    // then answer it and let the build finish.
+    const build = await caller.buddy.send({ sessionId: session.id, text: ASK });
+    const running = runBuild(root, build.id);
+    await questionOpen(caller, session.id);
     await serveDenDoors({ page, corpus }, caller, DEN_PROCEDURES);
     await denViewport(page, DESKTOP.width);
     await mount<typeof DenStory>(DEN_STORY, {});
@@ -165,6 +182,7 @@ test.describe("on a desktop", () => {
     await expect(question).toBeInViewport();
     expect(await scrollsItsLines(page.getByRole("log", { name: DEN_LOG_NAME, exact: true }))).toBe(true);
     await page.screenshot({ path: test.info().outputPath("cb-den-question-desktop.png") });
+    await answerAndFinish(caller, session.id, running, SEVERAL);
   });
 });
 
@@ -202,7 +220,11 @@ for (const width of PHONES) {
       await using root = await buddyCorpusHarness(() => replies.take());
       const caller = await hatchedUser(root, "instanceOwner");
       const session = await caller.buddy.startSession({ name: SESSION });
-      await runBuild(root, (await caller.buddy.send({ sessionId: session.id, text: ASK })).id);
+      // The ask holds the run open (D370): wait for its notice, so the question is on the record before the page mounts,
+      // then answer it and let the build finish.
+      const build = await caller.buddy.send({ sessionId: session.id, text: ASK });
+      const running = runBuild(root, build.id);
+      await questionOpen(caller, session.id);
       await serveShell(page, corpus, caller);
       await mount<typeof BuddyShellStory>(SHELL_STORY, {});
       await openDenOnPhone(page);
@@ -216,6 +238,7 @@ for (const width of PHONES) {
       await expect(question).toBeInViewport();
       expect(await scrollsItsLines(page.getByRole("log", { name: DEN_LOG_NAME, exact: true }))).toBe(true);
       await page.screenshot({ path: test.info().outputPath(`cb-den-question-phone-${String(width)}.png`) });
+      await answerAndFinish(caller, session.id, running, SEVERAL);
     });
   });
 }

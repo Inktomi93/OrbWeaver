@@ -13,7 +13,7 @@ import type { BuddySessionFile } from "../contract/pane.ts";
 import type { BuddySessionParams, ListBuddySessionsParams, StartBuddySessionParams } from "../contract/params.ts";
 import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import type { BuddySession, BuddySnapshotNode, StartNamedSession } from "../contract/workspace.ts";
-import { sessionAsks } from "../persistence/loop.ts";
+import { sessionWaits } from "../persistence/loop.ts";
 import {
   deleteSessionBranch,
   insertSession,
@@ -26,6 +26,7 @@ import {
 import { requireCallerAgent } from "../substrate/agent.ts";
 import { manifestNameOf } from "../substrate/bundle.ts";
 import { forkHistory } from "../substrate/fork.ts";
+import type { LiveRuns } from "./agent-tools.ts";
 
 export function createStartNamedSession(ctx: BuddyContext): StartNamedSession {
   return async (owner, name, root) => {
@@ -84,6 +85,7 @@ async function exampleList(ctx: BuddyContext): Promise<readonly BuddyExample[]> 
 export function createSessionVerbs(
   ctx: BuddyContext,
   startNamedSession: StartNamedSession,
+  runs: LiveRuns,
 ): Pick<BuddyService, "startSession" | "listSessions" | "examples" | "deleteSession" | "sessionFiles"> {
   return {
     startSession: async ({ principal, name }: StartBuddySessionParams): Promise<BuddySession> => {
@@ -99,7 +101,7 @@ export function createSessionVerbs(
         sessions.map(async (session) => ({
           ...session,
           fork: await forkOriginOf(ctx, principal.userId, graph, session.headSnapshotId),
-          asking: await sessionAsks(ctx.buddyDb, { ownerUserId: principal.userId, branchId: session.id }),
+          asking: await sessionWaits(ctx.buddyDb, runs, { ownerUserId: principal.userId, branchId: session.id }),
         })),
       );
     },

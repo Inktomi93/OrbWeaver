@@ -73,7 +73,11 @@ const BUILDS: readonly BuildScript[] = [
       reply("I made a small ledger note. It asks for nothing."),
     ],
   },
-  { cue: CORPUS_BUDDY_ASK_CUE, replies: [ask("Which ledger should the note keep?")] },
+  {
+    cue: CORPUS_BUDDY_ASK_CUE,
+    // The question holds its build open, so the seeder answers it and this is the step the answer resumes (D370).
+    replies: [ask("Which ledger should the note keep?"), reply("The right ledger keeps it.")],
+  },
 ];
 const STEPS = BUILDS.flatMap(({ cue, replies }) => replies.map((completion) => ({ cue, completion })));
 

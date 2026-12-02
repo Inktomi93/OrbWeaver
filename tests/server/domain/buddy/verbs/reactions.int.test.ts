@@ -278,23 +278,24 @@ test("a landed build whose familiar's model refuses its line says the pool's lin
   expect(companion.reactions.map((reaction) => reaction.event)).toStrictEqual(["landed", "build-started"]);
 });
 
-test("a build that ends on the familiar's ask says no line of a landed build; the build the user's answer starts does", SLOW, async () => {
+test("a build holding its question says no line of a landed build; the answer that lands it does", SLOW, async () => {
   using replies = finiteReplies("reaction-ask", [slow(ask("Which city?")), slow(done("Showing Lisbon.")), said({ line: "Lisbon it is!" })]);
   const edge = edgeOver(replies);
   await using root = await createServerHarness(edge.options);
   const familiar = await hatched(root, edge);
-  builtResult(await runBuild(root, familiar.principal, { sessionId: familiar.sessionId, text: "Make me a weather plugin." }));
-  // Past the cooldown, the build waits on its user: no landed line, and no call for one.
+  // The question is raised after its ask is published, so waiting on it is what makes the answer land in the open ask.
+  const { id } = await familiar.caller.buddy.send({ sessionId: familiar.sessionId, text: "Make me a weather plugin." });
+  const ran = runQueued(root, familiar.principal, id);
+  await expect.poll(async () => (await familiar.caller.notifications.list()).items.map((item) => item.payload.type)).toStrictEqual(["buddy-needs-input"]);
+  // While the build waits on its user it has not landed: no landed line, and no call for one.
   expect(edge.sent).toHaveLength(1);
   await expect(eventsOf(familiar)).resolves.toStrictEqual(["build-started"]);
 
-  builtResult(await runBuild(root, familiar.principal, { sessionId: familiar.sessionId, text: "Lisbon." }));
+  // The answer resumes THAT build, which lands once and says its one line.
+  expect((await familiar.caller.buddy.send({ sessionId: familiar.sessionId, text: "Lisbon." })).id).toBe(id);
+  expect(builtResult(await ran).end).toBe("replied");
   expect(edge.sent).toHaveLength(3);
-  await expect(reactionsOf(familiar)).resolves.toMatchObject([
-    { event: "landed", source: "model", line: "Lisbon it is!" },
-    { event: "build-started" },
-    { event: "build-started" },
-  ]);
+  await expect(reactionsOf(familiar)).resolves.toMatchObject([{ event: "landed", source: "model", line: "Lisbon it is!" }, { event: "build-started" }]);
 });
 
 test("a build that stops at its limit again before the same step says its line once; its next event still speaks", SLOW, async () => {

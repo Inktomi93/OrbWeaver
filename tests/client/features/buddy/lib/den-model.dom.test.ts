@@ -2,13 +2,25 @@
 // companion's own pose, the bond bar spans only the current tier, and the stat meters share a scale the top stat grows.
 // A build whose model could not be reached waits to continue, as a step-limit stop does, and never shows the hurt pose.
 
-import { BUDDY_BOND_TIER_XP } from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL, BUDDY_BOND_TIER_XP } from "@orb/contracts/buddy";
 import { mintToolCallId } from "@orb/contracts/chat";
-import { nonEmpty } from "@orb/testkit/iso";
+import type { BuddyBranchId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
+import { createSeededIds, nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { DEN_RESTATEMENT_LINE, DEN_RESULT_PREVIEW_MAX, DEN_STDERR_SOURCE, DEN_THINKING_SOURCE } from "#client/features/buddy/lib/buddy-copy.ts";
 import type { BuddyTranscriptEntry, BuildState } from "#client/features/buddy/lib/den-model.ts";
-import { BUILD_STATE_POSE, buildWaitsToContinue, denBondProgress, denLines, denPose, denStatScale } from "#client/features/buddy/lib/den-model.ts";
+import {
+  BUILD_STATE_POSE,
+  buildWaitsToContinue,
+  denAwayNews,
+  denBondProgress,
+  denLines,
+  denPose,
+  denStatScale,
+  openAskOf,
+  openChoices,
+} from "#client/features/buddy/lib/den-model.ts";
 
 const AWAKE = { mood: "curious", pose: "thinking", asleep: false } as const;
 const STATS = { lore: 1, wit: 2, warmth: 3, mischief: 4, focus: 5 };
@@ -159,4 +171,89 @@ test("the model's thinking prints folded above its reply, and a tool answer's fi
   const long = "x".repeat(DEN_RESULT_PREVIEW_MAX + 50);
   const capped = denLines([toolEntry(1, { name: "bash", args: { script: "run" }, result: JSON.stringify({ exitCode: 2, stdout: "", stderr: long }) })]);
   expect(capped[1]).toMatchObject({ text: `${"x".repeat(DEN_RESULT_PREVIEW_MAX)}…` });
+});
+
+// A step that asked, as the pane reads it: the call's id is fixed so its answer can name it.
+function askStep(
+  seq: number,
+  toolCallId: string,
+  question: string,
+  choices?: readonly { readonly label: string; readonly recommended?: boolean }[],
+): BuddyTranscriptEntry {
+  return {
+    kind: "assistant",
+    seq,
+    text: "",
+    reasoning: "",
+    calls: [
+      { toolCallId: mintToolCallId(toolCallId), name: BUDDY_ASK_TOOL, arguments: JSON.stringify({ question, ...(choices === undefined ? {} : { choices }) }) },
+    ],
+    usage: { tokensIn: null, tokensOut: null, costUsd: null },
+    restatement: false,
+  };
+}
+
+function answeredAsk(seq: number, toolCallId: string, answer: string): BuddyTranscriptEntry {
+  return {
+    kind: "tool",
+    seq,
+    toolCallId: mintToolCallId(toolCallId),
+    name: BUDDY_ASK_TOOL,
+    arguments: JSON.stringify({ question: "Which die?" }),
+    result: JSON.stringify({ answer }),
+    isError: false,
+    seen: [],
+    asked: [],
+    ran: [],
+    checks: [],
+  };
+}
+
+test("a session's open question is its newest step's unanswered ask, and the answer or a new message closes it", () => {
+  const open = askStep(1, "call-open", "Which die?", [{ label: "One", recommended: true }, { label: "Two" }]);
+  expect(openAskOf([open])?.ask.question).toBe("Which die?");
+  expect(openChoices([open])).toStrictEqual([
+    { label: "One", recommended: true },
+    { label: "Two", recommended: false },
+  ]);
+
+  // The answer's own entry closes the question, and the choices go with it.
+  expect(openAskOf([open, answeredAsk(2, "call-open", "One")])).toBeUndefined();
+  expect(openChoices([open, answeredAsk(2, "call-open", "One")])).toStrictEqual([]);
+  // An earlier step's call that reused the id answered THAT step, not this one: only an entry after the step closes it.
+  const reusedId = {
+    kind: "tool" as const,
+    seq: 0,
+    toolCallId: mintToolCallId("call-open"),
+    name: "write",
+    arguments: "{}",
+    result: "{}",
+    isError: false,
+    seen: [],
+    asked: [],
+    ran: [],
+    checks: [],
+  };
+  expect(openAskOf([reusedId, open])?.ask.question).toBe("Which die?");
+  // A user's message newer than the step is a build that moved on, which closes a question nothing answered.
+  expect(openAskOf([open, { kind: "user", seq: 2, text: "Never mind." }])).toBeUndefined();
+  // The control: an ordinary step with no ask holds no question.
+  expect(openAskOf([assistantEntry(1, "Done.")])).toBeUndefined();
+});
+
+test("a question still open is the greeting's news; answered, the build it abandoned reads stopped", () => {
+  const ids = createSeededIds();
+  const endedSince = [
+    { sessionId: ids.typeId(ID_PREFIX.buddyBranch), outcome: "asked" },
+    { sessionId: ids.typeId(ID_PREFIX.buddyBranch), outcome: "asked" },
+    { sessionId: ids.typeId(ID_PREFIX.buddyBranch), outcome: "replied" },
+  ] as const;
+  const [asking, , landed] = endedSince;
+
+  // One question still waits on the user: its build is that question, never stopped news.
+  expect(denAwayNews({ endedSince, proposalsWaiting: 0 }, new Set([asking.sessionId]))).toStrictEqual({ finished: 1, stopped: 1, asking: 1, waiting: 0 });
+  // Once nothing waits, both abandoned builds are stopped news and the landed one is finished.
+  expect(denAwayNews({ endedSince, proposalsWaiting: 2 }, new Set<BuddyBranchId>())).toStrictEqual({ finished: 1, stopped: 2, asking: 0, waiting: 2 });
+  // A reply whose session reads as asking is not finished news yet.
+  expect(denAwayNews({ endedSince, proposalsWaiting: 0 }, new Set([landed.sessionId]))).toStrictEqual({ finished: 0, stopped: 2, asking: 1, waiting: 0 });
 });

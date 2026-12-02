@@ -4,10 +4,11 @@
 // registry's agent partition.
 //
 // `send` starts a build: a `buddy-build` workload, which runs the loop until the buddy replies with no tool call, the
-// step limit, its token or money cap, or a run of failed checks. The workloads queue admits one active build per
-// user and runs builds one at a time on the box. A build's record and spend are the session's entries after the one
-// it started after, read back before every step, so a rerun after a restart continues the build it began and no
-// counter can drift from the record.
+// step limit, its token or money cap, or a run of failed checks. An `ask_user` call holds its turn open until the user's
+// answer lands through `send`, which resumes that same build with the answer as the call's result — no second build, no
+// queue line. The workloads queue admits one active build per user and runs builds one at a time on the box. A build's
+// record and spend are the session's entries after the one it started after, read back before every step, so a rerun
+// after a restart continues the build it began and no counter can drift from the record.
 //
 // One step: compact first when the fill passes the compaction threshold, refuse the step when the copy would still
 // start past the context size, send the copy, store the reply, then run its tool calls one at a time. A report follows
@@ -17,12 +18,13 @@
 // limit is weighed before a compaction and before the send: the last reported prompt and reply plus the tool output
 // stored since is what the next send costs at the least. On a wire whose
 // backend runs the tool rounds itself (the Agent SDK), the calls arrive through the offer's execute during the turn,
-// so trimming and compaction apply between steps only. The stops that end a build between steps (an ask, a run of
+// so trimming and compaction apply between steps only. The stops that end a build between steps (a run of
 // failed checks, the caller's standing, the workspace limit) are asked again before every call on both wires, and after
 // each such round through the offer's `afterRound` as the backstop; with no per-round usage on that wire, the limit
 // gate inside a step is the step's estimated sends, and the turn's reported usage is still what the ledger charges.
-// The runtime shows a stop's reason to no output, so the build's result keeps the limit stop's estimate itself. Each
-// priced step and compaction charges the spend ledger after its entry is stored.
+// An ask is no stop: its call waits inside the step on the build's own signal, and the answer that resumes it is the
+// call's result. The runtime shows a stop's reason to no output, so the build's result keeps the limit stop's estimate
+// itself. Each priced step and compaction charges the spend ledger after its entry is stored.
 //
 // NEVER READS MODEL PROSE. The loop acts only on tool calls, the finish of a turn and the workbench's structured check
 // runs. A compaction's summary is a schema-checked object the host renders once into the row the next steps send; the
@@ -33,7 +35,7 @@
 // before every step and before every call, so the instance switch or a deleted buddy refuses the next call, even one
 // later in the same batch.
 
-import type { BuddyEvent, BuddyLimitStop } from "@orb/contracts/buddy";
+import type { BuddyBuildOutcome, BuddyEvent, BuddyLimitStop } from "@orb/contracts/buddy";
 import { BUDDY_ASK_TOOL, BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK, BuddyStepRef, ModelDeltaSink } from "@orb/contracts/inference";
@@ -346,10 +348,6 @@ interface StepTools {
 
 type ToolEntryWrite = Extract<BuddyLoopEntryWrite, { kind: "tool" }>;
 
-// The buddy's structured ask that ran. It ends the turn, and it is stored after the step's other calls, so the
-// session's last entry says that it waits on its user.
-const asksUser = (entry: ToolEntryWrite): boolean => entry.name === BUDDY_ASK_TOOL && !entry.isError;
-
 // The familiar's tools, each asking for strict input. The connection's `strictJson` decides whether the ask rides
 // (`structured/plan.ts`): a row with no strict mode drops it, so that request goes out as before, and a call's null
 // at an optional the strict grammar made required arrives absent.
@@ -437,7 +435,13 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   const gatedCall = async (call: Pick<ToolCallInput, "toolCallId" | "name" | "arguments">, prior: readonly ToolEntryWrite[]): Promise<ToolEntryWrite> => {
     const stop = await gate(prior, { sent: estimate.sent, next: nextSend(prior) });
     if (stop === null) {
-      return await executeCall(offer, live, call, turn.signal);
+      const entry = await executeCall(offer, live, call, turn.signal);
+      // A question the build died under never opened, and its failed entry would read as one the user closed. The
+      // signal's own reason is the end the build reached, so the record keeps the ask unanswered (4463).
+      if (turn.signal.aborted && call.name === BUDDY_ASK_TOOL && entry.isError) {
+        throw turn.signal.reason;
+      }
+      return entry;
     }
     gated.last = stop;
     return unrunCall(call, `refused: ${stop.reason}`);
@@ -520,8 +524,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
         usage,
         restatement: copy.restatement,
       },
-      ...backendCalls.filter((entry) => !asksUser(entry)),
-      ...backendCalls.filter(asksUser),
+      ...backendCalls,
     ],
     ctx.now(),
   );
@@ -534,12 +537,11 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   estimate.sent = 0;
   estimate.copy = (usage.tokensIn ?? 0) + (usage.tokensOut ?? 0);
   live.stepSeen.length = 0;
-  let asked = backendCalls.some(asksUser);
   const ran = [...backendCalls];
+  // The ask runs last: it holds the turn until its answer lands, so the step's other calls finish first (4463).
   for (const call of [...calls.filter((c) => c.name !== BUDDY_ASK_TOOL), ...calls.filter((c) => c.name === BUDDY_ASK_TOOL)]) {
     const entry = await gatedCall(call, ran);
     ran.push(entry);
-    asked ||= asksUser(entry);
     await appendLoopEntries(ctx.buddyDb, { owner: owned.owner, branchId: owned.session.id }, [entry], ctx.now());
     // A finished call is on the record before its report, so a long step's console grows call by call.
     await report();
@@ -548,8 +550,9 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   if (stop !== undefined) {
     return { continues: false, stop };
   }
-  // A step a gate cut short without an end of its own goes on to the checks before the next step, unless it asked.
-  return { continues: copy.restatement || ((calls.length > 0 || gated.last !== null) && !asked) };
+  // A step that called anything goes on: the model reads its results — an answered question included — on the next
+  // step. Only a step with no calls is the buddy's reply.
+  return { continues: copy.restatement || calls.length > 0 || gated.last !== null };
 }
 
 // The last check of a run of failed checks at least BUDDY_FAILED_CHECKS_MAX long, or `undefined`. A passing check ends
@@ -641,6 +644,8 @@ const END_EVENT = {
   "step-limit": { event: "failed", why: "It ran out of steps before it finished." },
   // The provider failing is not the buddy's failure, so it sets no mood of its own.
   "provider-failed": null,
+  // A build abandoned at its question told the user when the question opened; its end says nothing new.
+  asked: null,
 } as const satisfies Record<BuddyBuildResult["end"], { readonly event: BuddyEvent; readonly why: string | null } | null>;
 
 // What sets one build apart for the familiar's model: the session it worked in, named by its user, and why it ended.
@@ -650,19 +655,16 @@ function buildDetail(owned: OwnedSession, why: string | null): string {
 }
 
 // A build's end, keyed by the build: a rerun or a continue of the same build is the same end and says nothing new. A
-// reply that ends on the familiar's ask waits on its user and is not ready to review, so it says no line; the ask is
-// read from the stored call, as the notice reads it.
+// reply that leaves a plugin change to install raises the proposal instead of `landed`. The ask is read from the stored
+// call, never from the reply's prose; a build that reached `replied` has no open ask, because the ask holds its turn
+// until the answer lands (4463).
 async function recordEnd(
-  ctx: BuddyContext,
   react: RecordHostEvent,
   owned: OwnedSession,
   { end, model }: { readonly end: BuddyBuildResult["end"]; readonly model: ReactionModel & { readonly workloadId: string } },
 ): Promise<void> {
   const ended = END_EVENT[end];
   if (ended === null) {
-    return;
-  }
-  if (end === "replied" && (await sessionAsks(ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id }))) {
     return;
   }
   await react(owned.owner, { event: ended.event, record: model.workloadId, detail: buildDetail(owned, ended.why) }, model);
@@ -726,6 +728,16 @@ function sparedReactions(ctx: BuddyContext, react: RecordHostEvent): RecordHostE
   };
 }
 
+// The end a thrown build reached. A build its signal stopped still holds its ask when nothing answered it, and that is
+// the end it reached: abandoned at a question, not cancelled (4463). The record shows the ask on the wire that stores a
+// step before its calls run; a backend that stores the step when its turn ends leaves it to the live run.
+async function caughtEnd(ctx: BuddyContext, owned: OwnedSession, run: BuddyBuildRunParams, live: LiveRun): Promise<BuddyBuildOutcome> {
+  if (!run.signal.aborted) {
+    return "failed";
+  }
+  return live.diedAsking || (await sessionAsks(ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id })) ? "asked" : "cancelled";
+}
+
 /** One build, run by the `buddy-build` workload. */
 export function createRunBuild(
   ctx: BuddyContext,
@@ -747,17 +759,20 @@ export function createRunBuild(
     const view = await contextViewOf(ctx.db, owned.owner.agentUserId, resolved);
     const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
     const asked = (await selectLoopEntries(ctx.buddyDb, scope)).flatMap((entry) => (entry.kind === "tool" ? entry.asked : []));
+    const built = { ownerUserId: owned.owner.ownerUserId, workloadId: run.params.resumes ?? run.workloadId };
     const live: LiveRun = {
       principal,
       owner: owned.owner,
       sessionId: owned.session.id,
+      workloadId: built.workloadId,
       loaded: view.smallWindow ? new Set([...SMALL_WINDOW_CORE_COMMANDS, ...asked]) : undefined,
       stepSeen: [],
+      pendingAsk: undefined,
+      diedAsking: false,
       stepTrace: undefined,
       call: { seen: [], asked: [], ran: [], checks: [] },
     };
     runs.set(owned.session.id, live);
-    const built = { ownerUserId: owned.owner.ownerUserId, workloadId: run.params.resumes ?? run.workloadId };
     try {
       const build = await openBuild(ctx, owned, run, {
         preamble: async () => {
@@ -782,7 +797,7 @@ export function createRunBuild(
       await endBuild(ctx.buddyDb, built, result.end, ctx.now());
       const ending = { end: result.end, record: built.workloadId };
       await spared(ctx, ending, async () => {
-        await recordEnd(ctx, react, owned, { end: result.end, model: { resolved, signal: run.signal, workloadId: built.workloadId } });
+        await recordEnd(react, owned, { end: result.end, model: { resolved, signal: run.signal, workloadId: built.workloadId } });
       });
       memory.scheduleExtraction(owned.owner, owned.session.id);
       await spared(ctx, ending, async () => {
@@ -790,7 +805,7 @@ export function createRunBuild(
       });
       return result;
     } catch (err) {
-      await endBuild(ctx.buddyDb, built, run.signal.aborted ? "cancelled" : "failed", ctx.now());
+      await endBuild(ctx.buddyDb, built, await caughtEnd(ctx, owned, run, live), ctx.now());
       if (reportsFailure(err, run.signal)) {
         // A thrown build often threw from its model (a bad request, a refused step), so the line comes from the pool
         // rather than one more call to that model.
@@ -804,35 +819,34 @@ export function createRunBuild(
   };
 }
 
-// The kind each end of a build raises (D364). A reply that ends on the buddy's ask raises `buddy-needs-input`, and
-// one that leaves a plugin change to install raises the proposal, instead of `landed`; a thrown build is `failed`, and a
-// build the provider failed says its model could not be reached, never that it broke.
-// The ask is read from the stored call, never from the reply's prose.
+// The kind each end of a build raises (D364). A build that leaves a plugin change to install raises the proposal
+// instead of `landed`; a thrown build is `failed`, and a build the provider failed says its model could not be reached,
+// never that it broke. A build abandoned at its question raised `buddy-needs-input` when the question opened, so its
+// end raises nothing new.
 const END_KIND = {
   replied: "buddy-build-landed",
   capped: "buddy-cap-reached",
   "failed-checks": "buddy-build-failed",
   "step-limit": "buddy-build-failed",
   "provider-failed": "buddy-model-unreachable",
+  asked: "buddy-needs-input",
   failed: "buddy-build-failed",
 } as const satisfies Record<BuddyBuildResult["end"] | "failed", NotificationType>;
 
-type BuddyEndKind = (typeof END_KIND)[keyof typeof END_KIND] | "buddy-needs-input" | "buddy-proposal-waiting";
+type BuddyEndKind = (typeof END_KIND)[keyof typeof END_KIND] | "buddy-proposal-waiting";
 
 async function repliedKind(ctx: BuddyContext, principal: Principal, session: BuddySession, end: keyof typeof END_KIND): Promise<BuddyEndKind> {
   if (end !== "replied") {
     return END_KIND[end];
   }
-  if (await sessionAsks(ctx.buddyDb, { ownerUserId: principal.userId, branchId: session.id })) {
-    return "buddy-needs-input";
-  }
   return (await holdsProposal(ctx.buddyDb, principal.userId, session, holdsInstallOf(ctx, principal))) ? "buddy-proposal-waiting" : END_KIND.replied;
 }
 
 // Tell the buddy's user how the build ended. A switched-off instance raises nothing of the buddy (D362), and a session
-// deleted mid-build raises nothing, because its row would open onto nothing.
+// deleted mid-build raises nothing, because its row would open onto nothing. An `asked` end already told the user when
+// its question opened, so it raises no second notice.
 async function notifyEnd(ctx: BuddyContext, principal: Principal, sessionId: BuddyBranchId, end: keyof typeof END_KIND): Promise<void> {
-  if (!ctx.getEffectiveConfig().buddyEnabled) {
+  if (end === "asked" || !ctx.getEffectiveConfig().buddyEnabled) {
     return;
   }
   const session = await selectSession(ctx.buddyDb, principal.userId, sessionId);
@@ -913,14 +927,11 @@ async function stepEnd(turn: LoopTurn, owned: OwnedSession, live: LiveRun, tools
 }
 
 // The stops the loop checks before a step, asked again before each call inside one step and after each round a backend
-// runs. An ask and a lost standing end only the step: the ask leaves the build waiting on its user, and the standing
-// check before the next step ends it as between steps. A run of failed checks ends the build here. The workspace limit
-// does too, on the estimate, because the step's reported usage may still fit; the build's result keeps the estimate.
+// runs. A lost standing ends only the step: the standing check before the next step ends it as between steps. A run of
+// failed checks ends the build here. The workspace limit does too, on the estimate, because the step's reported usage
+// may still fit; the build's result keeps the estimate. An ask is no stop: it holds its call open until the answer lands.
 function roundGateOf(ctx: BuddyContext, loop: LoopRun, record: () => Promise<readonly BuddyLoopEntry[]>): RoundGate {
   return async (calls, estimate) => {
-    if (calls.some(asksUser)) {
-      return { reason: "the familiar asked its user; the turn waits for the answer" };
-    }
     // A caller-owned loop stores each call as it runs, so a call already in the record is counted once.
     const stepIds = new Set(calls.map((entry) => entry.toolCallId));
     const checks = [
@@ -1040,6 +1051,20 @@ export function createLoopVerbs(
   return {
     send: async ({ principal, sessionId, text }: BuddySendParams): Promise<WorkloadRef> => {
       const owned = await callerSession(ctx, principal, sessionId);
+      // A message that answers a question the build is holding resumes THAT build: the text becomes the ask call's
+      // result, and nothing new is queued (4463). A `null` text is a continue, never an answer.
+      const live = runs.get(owned.session.id);
+      if (live !== undefined && text !== null) {
+        const ask = live.pendingAsk;
+        if (ask !== undefined) {
+          await stampSeen(ctx.db, owned.owner.agentUserId, ctx.now());
+          // The question can end during the write (a cancel or the ceiling). Its answer belongs to no one then, so the
+          // message takes the ordinary path and starts a build.
+          if (ask.answer(text)) {
+            return { id: live.workloadId };
+          }
+        }
+      }
       // A build with no model, or one that makes no tool calls, is refused here rather than queued to fail.
       const resolved = await loopConnection(ctx, principal, new AbortController().signal);
       await requireRoom(ctx, owned, resolved.provider.metered);

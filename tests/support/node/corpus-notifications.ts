@@ -44,6 +44,9 @@ export const CORPUS_NOTIFICATION_PLUGIN_ERROR = "Resident keeper refused its scr
 const NOTICE_TOOL_NAME = "witness";
 // A build that fails its checks runs the compiler three times in its Worker, past the helper's default wait.
 const BUDDY_BUILD_DEADLINE_MS = 30_000;
+// The question's notice is raised when the ask opens, which is after the build's step is stored; poll for it at the
+// build's own deadline, and answer it then (D370).
+const ASK_NOTICE_POLL_MS = 25;
 const BUDDY_BUILD_SESSION = "Corpus ledger build";
 const BUDDY_PROPOSAL_SESSION = "Corpus ledger note";
 const BUDDY_ASK_SESSION = "Corpus ledger question";
@@ -616,6 +619,20 @@ async function buddyFor(root: ServerTestHarness, actors: NotificationActors, str
     await stream.readThrough(view.id);
     return view;
   };
+  // The question's own notice is raised once the ask is open (D370), and the answer sent after it is what resumes the
+  // build; wait for it while the settlement below drives the build to its question.
+  const questionNotice = async (): Promise<InboxView> => {
+    const deadline = AbortSignal.timeout(BUDDY_BUILD_DEADLINE_MS);
+    while (!deadline.aborted) {
+      const view = (await caller.notifications.list(corpusReadInput.notificationInbox())).items.find((item) => item.type === "buddy-needs-input");
+      if (view !== undefined) {
+        await stream.readThrough(view.id);
+        return view;
+      }
+      await new Promise((resolve) => setTimeout(resolve, ASK_NOTICE_POLL_MS));
+    }
+    throw new Error("actual notification producer omitted buddy-needs-input");
+  };
   await send(build.id, CORPUS_BUDDY_LANDED_CUE);
   const landed = await notice("buddy-build-landed");
   await send(build.id, CORPUS_BUDDY_FAILED_CUE);
@@ -633,8 +650,15 @@ async function buddyFor(root: ServerTestHarness, actors: NotificationActors, str
   const capped = await notice("buddy-cap-reached");
   await send(proposing.id, CORPUS_BUDDY_PROPOSAL_CUE);
   const proposal = await notice("buddy-proposal-waiting");
-  await send(asking.id, CORPUS_BUDDY_ASK_CUE);
-  return { sessions: [build, proposing, asking], landed, failed, unreachable, capped, proposal, needsInput: await notice("buddy-needs-input") };
+  // An ask holds its build open (D370): drive it to its question, answer it while the run waits, and let the resumed
+  // step finish, so the corpus keeps the notice a question raises instead of a build that never ends.
+  await settleActiveWorkloads(root);
+  const askBuild = await root.services.buddy.send({ principal, sessionId: asking.id, text: CORPUS_BUDDY_ASK_CUE });
+  const askSettled = settleCorpusWorkloads(root, caller, [askBuild], BUDDY_BUILD_DEADLINE_MS);
+  const needsInput = await questionNotice();
+  await root.services.buddy.send({ principal, sessionId: asking.id, text: "The right ledger." });
+  await askSettled;
+  return { sessions: [build, proposing, asking], landed, failed, unreachable, capped, proposal, needsInput };
 }
 
 /** Produce only the selected real notification variants and retain private native lifecycle observations. */

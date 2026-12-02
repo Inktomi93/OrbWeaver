@@ -9,6 +9,7 @@ import { BUDDY_FOODS, BUDDY_PET_DEFAULT, buddyFavouriteFood } from "@orb/contrac
 import { AGENT_ACTIONS } from "@orb/contracts/identity";
 import type { TrpcRecorder, TrpcRoutes } from "@orb/testkit/ct";
 import { createShellAmbientReads, routeOrbSocket, routeTrpc, SECTION_PROCEDURES, serveCorpusProcedures, trpcError } from "@orb/testkit/ct";
+import { expect } from "@orb/testkit/ct-corpus";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import {
   CORPUS_EMBED_MODEL,
@@ -140,6 +141,30 @@ export async function runBuild(
     throw new Error("the harness owns workload execution only with startJobs: false");
   }
   await root.runAdmittedWorkload(workloadId, AbortSignal.timeout(WORKLOAD_DEADLINE_MS));
+}
+
+/** Answer a build an ask is holding and let it finish (D370): the ask holds its turn open, so a CT that leaves a run
+ *  unawaited to inspect the question must answer it before the root is disposed. The script's next reply is the step
+ *  the answer resumes. */
+export async function answerAndFinish(
+  caller: Caller,
+  sessionId: Awaited<ReturnType<Caller["buddy"]["startSession"]>>["id"],
+  running: Promise<void>,
+  text: string,
+): Promise<void> {
+  await caller.buddy.send({ sessionId, text });
+  await running;
+}
+
+/** Wait until the question's own notice is raised: the notice is published after the ask is open (D370), so an answer
+ *  sent after it lands in that ask rather than starting a second build. */
+export async function questionOpen(caller: Caller, sessionId: Awaited<ReturnType<Caller["buddy"]["startSession"]>>["id"]): Promise<void> {
+  await expect
+    .poll(
+      async () => (await caller.notifications.list()).items.some((item) => item.payload.type === "buddy-needs-input" && item.payload.sessionId === sessionId),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
 }
 
 /** The procedures the composed Den reads and writes, hatched and unhatched. */

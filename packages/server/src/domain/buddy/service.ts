@@ -50,7 +50,7 @@ export function createBuddyService(input: BuddyAssemblyInput): BuddyService {
     grants: createGrants(ctx),
     runWorkbench: createRunWorkbench(ctx),
     ...createDeleteVerbs(ctx),
-    ...createSessionVerbs(ctx, startNamedSession),
+    ...createSessionVerbs(ctx, startNamedSession, runs),
     ...createHistoryVerbs(ctx, runs),
     ...createForkVerbs(ctx, startNamedSession),
     ...createApprovalVerbs(ctx, react),

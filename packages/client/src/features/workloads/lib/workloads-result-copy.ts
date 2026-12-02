@@ -195,6 +195,7 @@ const BUDDY_BUILD_END_COPY: { readonly [End in WorkloadResultByKind["buddy-build
   capped: "stopped at its cap",
   "failed-checks": "stopped after failed checks",
   "provider-failed": "stopped when its model could not be reached",
+  asked: "waited for your answer",
 };
 
 /** A buddy build: how it ended, its steps and the tokens it spent. Its replies and check output show in the buddy pane. */

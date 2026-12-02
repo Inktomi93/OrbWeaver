@@ -1,19 +1,24 @@
 // @subject packages/server/src/domain/buddy/verbs/loop.ts
 // @subject packages/server/src/domain/buddy/verbs/hatch.ts
+// @subject packages/server/src/domain/buddy/verbs/agent-tools.ts
 // @subject packages/server/src/domain/buddy/persistence/loop.ts
-// The buddy's structured ask (D363) through the composed root, with the model scripted at its HTTP edge: a build that
-// ends on `ask_user` raises `buddy-needs-input` and the status reads `asking` until the user replies; a running build
-// reads `working`; a build the model provider failed ends as `provider-failed` and raises `buddy-model-unreachable`,
-// with no failure mood, while a run of failed checks still ends as `failed-checks` and raises `buddy-build-failed`;
-// a reply that only reads like a question raises nothing
-// of the ask, because the host never reads the reply's prose. An ask may offer two to four answer choices, one
-// recommended at most; they ride the call's arguments, never the notice, and a malformed list is refused by name.
+// The buddy's structured ask (D363, D370) through the composed root, with the model scripted at its HTTP edge: a build's
+// ask holds its own turn, raises `buddy-needs-input` with ids only, and the user's answer resumes THAT build as the
+// call's result — one workload row, never a second build; the status reads `asking` while the question is open; a
+// build abandoned at its question ends `asked` and raises no second notice; a running build reads `working`; a build the
+// model provider failed ends as `provider-failed` and raises `buddy-model-unreachable`, with no failure mood, while a run
+// of failed checks still ends as `failed-checks` and raises `buddy-build-failed`; a reply that only reads like a question
+// raises nothing of the ask, because the host never reads the reply's prose. An ask may offer two to four answer choices,
+// one recommended at most; they ride the call's arguments, never the notice, and a malformed list is refused by name.
 
 import { spawn } from "node:child_process";
 import { BUDDY_ASK_TOOL, BUDDY_EVENT_DEFS, BUDDY_MOOD_HOLD_MS, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
+import type { ToolCallId } from "@orb/contracts/chat";
+import { mintToolCallId } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { NotificationEvent } from "@orb/contracts/notifications";
+import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import type { FiniteReplies } from "@orb/testkit/iso";
 import { finiteReplies } from "@orb/testkit/iso";
@@ -27,11 +32,14 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  freshBuddyDb,
 } from "@orb/testkit/node/composed";
+import type { BuddyLoopEntryWrite } from "#server/domain/buddy/contract/loop.ts";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
-import { COMPACTION_FORMAT } from "#server/domain/buddy/substrate/prompt.ts";
+import { selectBuild } from "#server/domain/buddy/persistence/builds.ts";
+import { appendLoopEntries, sessionAsks } from "#server/domain/buddy/persistence/loop.ts";
 import { buddyModel } from "../buddy-model.ts";
-import { builtResult, compactionSummaryOf, runBuild } from "./build-run.ts";
+import { builtResult, runBuild, runQueued, startBuild } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
@@ -141,50 +149,172 @@ async function buddyNotices(caller: Caller): Promise<readonly NotificationEvent[
 
 const activity = async (caller: Caller): Promise<BuddyActivity> => (await caller.buddy.status()).activity;
 
-test("a build that ends on the buddy's ask raises buddy-needs-input with ids only and reads asking until the user replies", SLOW, async () => {
+// The question's own notice is raised after the ask is published, so waiting on it is what makes the answer land in
+// the open ask rather than in a second build.
+async function waitingForTheQuestion(caller: Caller): Promise<void> {
+  await expect.poll(async () => (await buddyNotices(caller))[0]).toBe("buddy-needs-input");
+}
+
+test("a build's ask holds its turn: the answer is the call's result and resumes the same build, one workload row", SLOW, async () => {
   using replies = finiteReplies("ask", [ask(QUESTION), done("Showing Lisbon.")]);
   const { options } = askEdge(replies);
   await using root = await createServerHarness(options);
   const { principal, caller, sessionId } = await askBuddy(root);
 
-  builtResult(await runBuild(root, principal, { sessionId, text: "Make me a weather plugin." }));
+  const build = await startBuild(root, principal, { sessionId, text: "Make me a weather plugin." });
+  await waitingForTheQuestion(caller);
   const { items } = await caller.notifications.list();
   expect(items.map((item) => item.payload)).toStrictEqual([{ type: "buddy-needs-input", recipientUserId: principal.userId, sessionId }]);
   expect(await activity(caller)).toBe("asking");
   // The session itself is listed as the one waiting on the answer, which the Den's status chip reads.
   expect((await caller.buddy.listSessions()).map((listed) => [listed.id, listed.asking])).toStrictEqual([[sessionId, true]]);
-  // The question stays in the session, where the transcript shows it as the call the buddy made.
-  const last = (await caller.buddy.transcript({ sessionId })).at(-1);
-  expect(last).toMatchObject({ kind: "tool", name: BUDDY_ASK_TOOL, isError: false, arguments: JSON.stringify({ question: QUESTION }) });
-  // The model reads the ask as having run.
-  expect(JSON.parse(last?.kind === "tool" ? last.result : "null")).toStrictEqual({ asked: true });
+  // While the question is open the step's ask call has no tool entry: the record holds an unanswered ask, and the call
+  // itself carries the question.
+  const open = await caller.buddy.transcript({ sessionId });
+  expect(open.flatMap((entry) => (entry.kind === "tool" ? [entry.name] : []))).toStrictEqual([]);
+  const asked = open.flatMap((entry) => (entry.kind === "assistant" ? entry.calls : [])).find((call) => call.name === BUDDY_ASK_TOOL);
+  expect(asked?.arguments).toBe(JSON.stringify({ question: QUESTION }));
 
-  // The user's reply starts the next build, which ends without an ask: the wait is over.
-  builtResult(await runBuild(root, principal, { sessionId, text: "Lisbon." }));
+  // The answer resumes THAT build: the same workload row, no second build, no queue line.
+  const answered = await root.services.buddy.send({ principal, sessionId, text: "Lisbon." });
+  expect(answered.id).toBe(build.id);
+  expect(builtResult(await build.ran).end).toBe("replied");
+  expect((await caller.workloads.list({ kind: BUDDY_BUILD_WORKLOAD_KIND })).map((listed) => listed.id)).toStrictEqual([build.id]);
+
+  // The answer became the ask call's own result, and the model's next step ran in the same build. No second message
+  // stands in for the answer.
+  const after = await caller.buddy.transcript({ sessionId });
+  const answeredCall = after.findLast((entry) => entry.kind === "tool" && entry.name === BUDDY_ASK_TOOL);
+  expect(answeredCall).toMatchObject({ kind: "tool", name: BUDDY_ASK_TOOL, isError: false, arguments: JSON.stringify({ question: QUESTION }) });
+  expect(JSON.parse(answeredCall?.kind === "tool" ? answeredCall.result : "null")).toStrictEqual({ answer: "Lisbon." });
+  expect(after.filter((entry) => entry.kind === "user").map((entry) => entry.text)).toStrictEqual(["Make me a weather plugin."]);
   expect(await activity(caller)).toBe("idle");
   expect((await caller.buddy.listSessions()).map((listed) => listed.asking)).toStrictEqual([false]);
   expect(await buddyNotices(caller)).toStrictEqual(["buddy-build-landed", "buddy-needs-input"]);
 });
 
-test("a manual compaction after the ask keeps it asking; the user's reply is what clears it", SLOW, async () => {
-  // The build after a compaction opens with its restatement step, which is offered no tools.
-  using replies = finiteReplies("ask then compact", [
-    ask(QUESTION),
-    step([{ name: COMPACTION_FORMAT.name, args: compactionSummaryOf("wait for the city.") }]),
-    done("I asked which city."),
-    done("Showing Lisbon."),
-  ]);
+test("a build abandoned at its question ends asked, stores no answer, and raises no second notice", SLOW, async () => {
+  using replies = finiteReplies("ask abandoned", [ask(QUESTION)]);
   const { options } = askEdge(replies);
-  await using root = await createServerHarness(options);
+  using held = await freshBuddyDb();
+  await using root = await createServerHarness({ ...options, buddyDb: held.db });
   const { principal, caller, sessionId } = await askBuddy(root);
 
-  builtResult(await runBuild(root, principal, { sessionId, text: "Make me a weather plugin." }));
-  await caller.buddy.compact({ sessionId });
-  expect((await caller.buddy.transcript({ sessionId })).at(-1)).toMatchObject({ kind: "compaction", manual: true });
-  expect(await activity(caller)).toBe("asking");
+  const { id } = await root.services.buddy.send({ principal, sessionId, text: "Make me a weather plugin." });
+  const ran = runQueued(root, principal, id);
+  await waitingForTheQuestion(caller);
+  await caller.workloads.cancel({ id });
+  await ran;
 
-  builtResult(await runBuild(root, principal, { sessionId, text: "Lisbon." }));
+  // The ledger names the end the build reached: the question was abandoned, never answered.
+  expect((await selectBuild(held.db, principal.userId, id))?.outcome).toBe("asked");
+  // The dying ask's failed entry is not stored, so the question never reads as closed by an answer no turn read.
+  expect((await caller.buddy.transcript({ sessionId })).filter((entry) => entry.kind === "tool")).toStrictEqual([]);
+  // It already told the user when the question opened; its end raises nothing new.
+  expect(await buddyNotices(caller)).toStrictEqual(["buddy-needs-input"]);
+  // The question stays on the record, so the user's next message is what closes it.
+  expect(await activity(caller)).toBe("asking");
+});
+
+test("an answer that wins as the build stops is the call's result, and the build ends cancelled, never asked", SLOW, async () => {
+  using replies = finiteReplies("ask answered then cancelled", [ask(QUESTION), done("Showing Lisbon.")]);
+  const { options, control } = askEdge(replies);
+  using held = await freshBuddyDb();
+  await using root = await createServerHarness({ ...options, buddyDb: held.db });
+  const { principal, caller, sessionId } = await askBuddy(root);
+  // The asked step is the first model call; the answer's continuation is the second, and the cancel lands in that call,
+  // so the answer is already the ask call's result while the build is still finishing.
+  let calls = 0;
+  let cancel: (() => Promise<unknown>) | undefined;
+  control.onCall = async (): Promise<void> => {
+    calls += 1;
+    if (calls === 2) {
+      await cancel?.();
+    }
+  };
+
+  const { id } = await root.services.buddy.send({ principal, sessionId, text: "Make me a weather plugin." });
+  cancel = (): Promise<unknown> => caller.workloads.cancel({ id });
+  const ran = runQueued(root, principal, id);
+  await waitingForTheQuestion(caller);
+  expect((await root.services.buddy.send({ principal, sessionId, text: "Lisbon." })).id).toBe(id);
+  await ran;
+  // The cancel really landed after the answer resumed the build.
+  expect(calls).toBe(2);
+
+  const answeredCall = (await caller.buddy.transcript({ sessionId })).findLast((entry) => entry.kind === "tool" && entry.name === BUDDY_ASK_TOOL);
+  expect(answeredCall).toMatchObject({ kind: "tool", name: BUDDY_ASK_TOOL, isError: false });
+  expect(JSON.parse(answeredCall?.kind === "tool" ? answeredCall.result : "null")).toStrictEqual({ answer: "Lisbon." });
+  // The answer closed the question, so the build's end is a cancel, not an abandonment at a question.
+  expect((await selectBuild(held.db, principal.userId, id))?.outcome).toBe("cancelled");
   expect(await activity(caller)).toBe("idle");
+});
+
+test("the walk reads an open ask past a page of compactions, and a tool entry or a user's message closes it", async () => {
+  using replies = finiteReplies("ask walk", []);
+  const { options } = askEdge(replies);
+  using held = await freshBuddyDb();
+  await using root = await createServerHarness({ ...options, buddyDb: held.db });
+  const { principal, caller, sessionId } = await askBuddy(root);
+  const agentUserId = await root.app.sessions.findAgentPrincipal(principal.userId);
+  if (agentUserId === null) {
+    throw new Error("the hatch made no agent principal");
+  }
+  const owner = { ownerUserId: principal.userId, agentUserId };
+  const usage = { tokensIn: 100, tokensOut: 10, costUsd: null };
+  const compaction = { kind: "compaction" as const, summary: "Waiting on the city.", openState: "Waiting.", throughSeq: 1, manual: false, usage };
+  const asked = (toolCallId: ToolCallId): Extract<BuddyLoopEntryWrite, { readonly kind: "assistant" }> => ({
+    kind: "assistant",
+    text: "",
+    reasoning: [],
+    calls: [{ toolCallId, name: BUDDY_ASK_TOOL, arguments: JSON.stringify({ question: QUESTION }) }],
+    usage,
+    restatement: false,
+  });
+
+  // The answer is newer than the step, so a whole page of compactions between them still lets the walk carry it across.
+  const first = mintToolCallId("walk-open-ask");
+  const firstScope = { ownerUserId: principal.userId, branchId: sessionId };
+  await appendLoopEntries(
+    held.db,
+    { owner, branchId: sessionId },
+    [{ kind: "user", text: "Make me a weather plugin." }, asked(first), compaction, compaction, compaction, compaction, compaction],
+    1,
+  );
+  expect(await sessionAsks(held.db, firstScope)).toBe(true);
+  await appendLoopEntries(
+    held.db,
+    { owner, branchId: sessionId },
+    [
+      {
+        kind: "tool",
+        toolCallId: first,
+        name: BUDDY_ASK_TOOL,
+        arguments: JSON.stringify({ question: QUESTION }),
+        result: JSON.stringify({ answer: "Lisbon." }),
+        isError: false,
+        seen: [],
+        asked: [],
+        ran: [],
+        checks: [],
+      },
+    ],
+    2,
+  );
+  expect(await sessionAsks(held.db, firstScope)).toBe(false);
+
+  // A user's message newer than the step is a build that moved on, which closes its question with no answer stored.
+  const second = (await caller.buddy.startSession({ name: "walk" })).id;
+  const secondScope = { ownerUserId: principal.userId, branchId: second };
+  await appendLoopEntries(
+    held.db,
+    { owner, branchId: second },
+    [{ kind: "user", text: "Make me a plugin." }, asked(mintToolCallId("walk-closed-by-user")), compaction],
+    3,
+  );
+  expect(await sessionAsks(held.db, secondScope)).toBe(true);
+  await appendLoopEntries(held.db, { owner, branchId: second }, [{ kind: "user", text: "Never mind." }], 4);
+  expect(await sessionAsks(held.db, secondScope)).toBe(false);
 });
 
 test("a running build reads working, and idle once it ends", SLOW, async () => {
@@ -260,27 +390,30 @@ const CHOICES = [{ label: "Lisbon", recommended: true }, { label: "Porto" }] as 
 const askWith = (choices: readonly { readonly label: string; readonly recommended?: boolean }[]): CorpusProviderCompletion =>
   step([{ name: BUDDY_ASK_TOOL, args: { question: QUESTION, choices } }]);
 
-test("an ask with answer choices ends the turn asking, carries the choices in its call, and a picked choice is the user's reply", SLOW, async () => {
+test("an ask's choices ride its own call, and a picked choice is the answer the same build resumes with", SLOW, async () => {
   using replies = finiteReplies("ask choices", [askWith(CHOICES), done("Showing Porto.")]);
   const { options } = askEdge(replies);
   await using root = await createServerHarness(options);
   const { principal, caller, sessionId } = await askBuddy(root);
 
-  builtResult(await runBuild(root, principal, { sessionId, text: "Make me a weather plugin." }));
+  const build = await startBuild(root, principal, { sessionId, text: "Make me a weather plugin." });
+  await waitingForTheQuestion(caller);
   expect(await activity(caller)).toBe("asking");
-  const asked = (await caller.buddy.transcript({ sessionId })).at(-1);
-  expect(asked).toMatchObject({ kind: "tool", name: BUDDY_ASK_TOOL, isError: false, arguments: JSON.stringify({ question: QUESTION, choices: CHOICES }) });
-  // The notice still names ids only: the choices stay in the session, with the question.
+  // The choices stay in the session, on the call the question opened; the notice still names ids only.
+  const open = await caller.buddy.transcript({ sessionId });
+  const asked = open.flatMap((entry) => (entry.kind === "assistant" ? entry.calls : [])).find((call) => call.name === BUDDY_ASK_TOOL);
+  expect(asked?.arguments).toBe(JSON.stringify({ question: QUESTION, choices: CHOICES }));
   const { items } = await caller.notifications.list();
   expect(items.map((item) => item.payload)).toStrictEqual([{ type: "buddy-needs-input", recipientUserId: principal.userId, sessionId }]);
 
-  // Picking a choice sends its label through the same door a typed reply takes.
+  // Picking a choice sends its label through the same door a typed answer takes: the answer, not a new message.
   const picked = CHOICES[1].label;
-  builtResult(await runBuild(root, principal, { sessionId, text: picked }));
-  expect((await caller.buddy.transcript({ sessionId })).filter((entry) => entry.kind === "user").map((entry) => entry.text)).toStrictEqual([
-    "Make me a weather plugin.",
-    picked,
-  ]);
+  expect((await root.services.buddy.send({ principal, sessionId, text: picked })).id).toBe(build.id);
+  expect(builtResult(await build.ran).end).toBe("replied");
+  const after = await caller.buddy.transcript({ sessionId });
+  const answeredCall = after.findLast((entry) => entry.kind === "tool" && entry.name === BUDDY_ASK_TOOL);
+  expect(JSON.parse(answeredCall?.kind === "tool" ? answeredCall.result : "null")).toStrictEqual({ answer: picked });
+  expect(after.filter((entry) => entry.kind === "user").map((entry) => entry.text)).toStrictEqual(["Make me a weather plugin."]);
   expect(await activity(caller)).toBe("idle");
 });
 

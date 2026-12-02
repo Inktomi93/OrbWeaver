@@ -178,6 +178,10 @@ export const DEN_RUNNING_EDIT = "Writing a file…";
 export const DEN_RUNNING_TOOL = "Running a tool…";
 /** The word a row wears while something in it is still at work. */
 export const DEN_ACTIVITY_LIVE = "working";
+/** A question the familiar is waiting on: the row names who it waits for, never a tool id (4463). */
+export const DEN_WAITING_ANSWER = "Waiting for your answer…";
+/** The marker a row wears while a question it holds is unanswered. */
+export const DEN_ACTIVITY_WAITING = "waiting";
 /** The names an expanded call prints its own arguments and its answer under. */
 export const DEN_CALL_SCRIPT = "command";
 export const DEN_CALL_EXIT = "exit";

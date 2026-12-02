@@ -173,7 +173,9 @@ export const deferredResultSchema = z.strictObject({ deferred: z.literal(true) }
 
 // Why a buddy build ended. `capped` and `failed-checks` stop and wait for the user: a build with no text and a raised
 // cap continues the same session. `provider-failed` is the model provider failing the build, never its own code.
-const BUDDY_BUILD_ENDS = ["replied", "step-limit", "capped", "failed-checks", "provider-failed"] as const;
+// `asked` is a build abandoned while its question was open — a cancel or the inactivity ceiling — so the ledger names
+// the question it died at instead of claiming a reply (4463).
+const BUDDY_BUILD_ENDS = ["replied", "step-limit", "capped", "failed-checks", "provider-failed", "asked"] as const;
 type BuddyBuildEnd = (typeof BUDDY_BUILD_ENDS)[number];
 
 /** A buddy build's spend, from the connection's reported usage. `costUsd` is `null` on a connection with no money check. */

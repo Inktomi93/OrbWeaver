@@ -96,6 +96,7 @@ test("the collapsed line counts only finished work, in one fixed order, singular
     name,
     arguments: [],
     ended: { status: "ok", result: [] },
+    waiting: false,
   });
   expect(denActivityLabel([finished("bash"), finished("bash"), finished("bash"), finished("write")])).toBe("3 commands, 1 edit");
   // The order is the owner's, whatever order the work landed in.
@@ -116,6 +117,7 @@ test("each tool the familiar is offered counts as its own unit", () => {
     name,
     arguments: [],
     ended: { status: "ok", result: [] },
+    waiting: false,
   });
   // The offered set (D363): the shell is a command, both file writers are an edit, and the ask is a tool.
   expect(denActivityLabel([finished("bash")])).toBe("1 command");
@@ -126,10 +128,10 @@ test("each tool the familiar is offered counts as its own unit", () => {
 
 test("while nothing has finished the line names the first running item, and a finished count outranks it", () => {
   const runningThought: DenActivityItem = { kind: "thought", text: "thinking", running: true };
-  const runningCommand: DenActivityItem = { kind: "call", toolCallId: "a", name: "bash", arguments: [], ended: null };
-  const runningCode: DenActivityItem = { kind: "call", toolCallId: "c", name: "execute", arguments: [], ended: null };
-  const runningEdit: DenActivityItem = { kind: "call", toolCallId: "d", name: "edit", arguments: [], ended: null };
-  const runningOther: DenActivityItem = { kind: "call", toolCallId: "f", name: "ask_user", arguments: [], ended: null };
+  const runningCommand: DenActivityItem = { kind: "call", toolCallId: "a", name: "bash", arguments: [], ended: null, waiting: false };
+  const runningCode: DenActivityItem = { kind: "call", toolCallId: "c", name: "execute", arguments: [], ended: null, waiting: false };
+  const runningEdit: DenActivityItem = { kind: "call", toolCallId: "d", name: "edit", arguments: [], ended: null, waiting: false };
+  const runningOther: DenActivityItem = { kind: "call", toolCallId: "f", name: "ask_user", arguments: [], ended: null, waiting: false };
 
   expect(denActivityLabel([runningThought])).toBe("Thinking…");
   expect(denActivityLabel([runningCommand])).toBe("Running command…");
@@ -157,6 +159,41 @@ test("an ask's call finishes when its answer lands, so its row stops being live"
   expect(asked.label).toBe("1 tool");
   expect(rows[1]).toMatchObject({ kind: "message", speaker: "familiar", text: "Which die?" });
   expect(activity(rows[2]).live).toBe(true);
+});
+
+test("an unanswered ask is the session's wait, never a running tool, and the answer finishes it in the row the question closed", () => {
+  const ask = assistant(1, "", "", [
+    { name: "bash", args: { script: "check" } },
+    { name: "ask_user", args: { question: "Which die?" } },
+  ]);
+  // The bash entry carries a check, so the closed row must still take what belongs to the call that ran before the ask.
+  const bash = tool(2, "call-1-bash", {
+    name: "bash",
+    args: { script: "check" },
+    result: JSON.stringify({ exitCode: 0, stdout: "ok", stderr: "" }),
+    checks: [{ exitCode: 0, output: "Checks passed." }],
+  });
+  const rows = rowsOf([ask, bash]);
+
+  // The question prints after the step's calls and closes the run; nothing in it is still arriving.
+  expect(rows.map((row) => row.kind)).toEqual(["activity", "message"]);
+  const run = activity(rows[0]);
+  expect(run).toMatchObject({ waiting: true, live: false });
+  const calls = run.items.filter((item) => item.kind === "call");
+  expect(calls.map((item) => item.name)).toEqual(["bash", "ask_user"]);
+  expect(callOf(calls[1])).toMatchObject({ name: "ask_user", ended: null, waiting: true });
+  // The bash finished before the question, so its count and its check sit in the same row.
+  expect(run.label).toBe("1 command");
+  expect(run.items.at(-1)).toEqual({ kind: "line", text: "Checks passed.", level: "info" });
+  expect(rows[1]).toMatchObject({ kind: "message", speaker: "familiar", text: "Which die?" });
+
+  // The answer lands in that closed row: the call finishes there, the wait ends, and the question stays one message.
+  const answer = tool(3, "call-1-ask_user", { name: "ask_user", args: { question: "Which die?" }, result: JSON.stringify({ answer: "One die" }) });
+  const settled = rowsOf([ask, bash, answer]);
+  expect(settled).toHaveLength(2);
+  const finished = activity(settled[0]);
+  expect(finished).toMatchObject({ waiting: false, live: false, label: "1 command, 1 tool" });
+  expect(callOf(finished.items.at(-2)).ended?.result).toStrictEqual([{ label: "answer", text: "One die" }]);
 });
 
 test("a call's status is ok, failed or refused from what its entry stored", () => {

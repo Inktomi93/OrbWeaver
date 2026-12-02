@@ -106,11 +106,12 @@ async function openApp(page: Page): Promise<void> {
   await waitForAppReady(page);
 }
 
-/** The question the buddy's last ask carries, read from the stored call's structured arguments. */
+/** The question the buddy's newest ask call carries, read from the call's structured arguments. An open question has no
+ *  tool entry yet (D370): the call is the record of it. */
 async function askedQuestion(sessionId: BuddyBranchId): Promise<string> {
   const transcript = await trpc.buddy.transcript.query({ sessionId });
-  const ask = transcript.findLast((entry) => entry.kind === "tool" && entry.name === BUDDY_ASK_TOOL);
-  if (ask?.kind !== "tool") {
+  const ask = transcript.flatMap((entry) => (entry.kind === "assistant" ? entry.calls : [])).findLast((call) => call.name === BUDDY_ASK_TOOL);
+  if (ask === undefined) {
     throw new Error("e2e: the session holds no ask_user call");
   }
   return buddyAskArgumentsSchema.parse(parseJsonText(ask.arguments)).question;
@@ -148,7 +149,9 @@ test("a build that ends on a question raises the notice, the notice opens the De
   const toastShown = watchToast(page, copy);
   await sendToBuddy(session.id, ASK_PROMPT);
 
-  await noticeAfterBuild("buddy-needs-input", session.id);
+  // The ask holds its build open (D370): the notice is raised while the build still runs, so the case waits on the
+  // notice and the asking state, never on the build ending.
+  await expect.poll(async () => await buddyNotice("buddy-needs-input", session.id), { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() }).toBeDefined();
   await expect.poll(buddyActivity, { timeout: WAIT_UI_MS, intervals: slowPoll() }).toBe("asking");
   const question = await askedQuestion(session.id);
   expect(await toastShown, "the question raised a toast").toBe(true);
@@ -165,14 +168,15 @@ test("a build that ends on a question raises the notice, the notice opens the De
   await den.getByRole("button", { name: DEN_SEND_NAME, exact: true }).click();
   await expect.poll(buddyActivity, { timeout: WAIT_UI_MS, intervals: slowPoll() }).not.toBe("asking");
 
-  // The reply started the next build; its end is the proof the session went on rather than stopped on the question.
+  // The reply answered the question the build was holding: the same build resumed and ended, one workload row.
   await expect.poll(async () => (await activeBuddyBuilds()).length, { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() }).toBe(0);
+  expect(await buddyBuilds(session.id)).toHaveLength(1);
   const transcript = await trpc.buddy.transcript.query({ sessionId: session.id });
-  const askAt = transcript.findIndex((entry) => entry.kind === "tool" && entry.name === BUDDY_ASK_TOOL);
-  const replyAt = transcript.findLastIndex((entry) => entry.kind === "user" && entry.text === ASK_REPLY);
-  expect(askAt).toBeGreaterThanOrEqual(0);
-  expect(replyAt).toBeGreaterThan(askAt);
-  expect(transcript.slice(replyAt + 1).some((entry) => entry.kind === "assistant")).toBe(true);
+  const answeredAt = transcript.findLastIndex((entry) => entry.kind === "tool" && entry.name === BUDDY_ASK_TOOL);
+  expect(answeredAt).toBeGreaterThanOrEqual(0);
+  const answered = transcript[answeredAt];
+  expect(JSON.parse(answered?.kind === "tool" ? answered.result : "null")).toStrictEqual({ answer: ASK_REPLY });
+  expect(transcript.slice(answeredAt + 1).some((entry) => entry.kind === "assistant")).toBe(true);
 });
 
 test("a build that spends its limit stops, the Den says so, and raising the limit in the Den resumes the same build", { tag: "@live" }, async ({ page }) => {

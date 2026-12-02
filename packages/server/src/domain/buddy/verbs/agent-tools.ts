@@ -3,8 +3,9 @@
 //
 // `bash` runs one script in the workbench, and the model reads the workbench's shown copy, never the raw output.
 // `write` and `edit` are structured, so the approval diff gets each change as a whole file, and their results reach the
-// model uncompressed. `ask_user` writes nothing: the loop ends the turn on it, and the build's end raises the question
-// notice from the call alone.
+// model uncompressed. `ask_user` holds its turn open: the call publishes the run's pending ask, raises the question
+// notice, and waits on the run's own signal until the user's answer arrives through `send` and becomes the call's
+// result, so one build resumes when the answer lands (4463).
 //
 // SECURITY: `write` and `edit` ask `canAgent` for `workspace-write` over a standing read at that moment, as the
 // workbench's host commands do; every path passes the workbench's one workspace path rule, and the file set the
@@ -19,10 +20,11 @@ import type { Principal } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import type { BuddyStepRef } from "@orb/contracts/inference";
 import type { AgentToolExecutionData, ToolHandlerResult } from "@orb/contracts/tool-use";
-import type { BuddyBranchId } from "@orb/kit/ids";
+import type { BuddyBranchId, WorkloadId } from "@orb/kit/ids";
 import type { HostCommand, WorkbenchCheckRun } from "@orb/workbench";
 import { workspaceFilesRefusal, workspacePath } from "@orb/workbench";
 import { z } from "zod";
+import { getLog } from "#foundation/observability";
 import type { BuddyContext, RegisterAgentTool } from "../contract/service.ts";
 import type { BuddySession } from "../contract/workspace.ts";
 import { selectAgentGrants } from "../persistence/grants.ts";
@@ -43,10 +45,20 @@ export interface LiveRun {
   readonly principal: Principal;
   readonly owner: WorkspaceOwner;
   readonly sessionId: BuddyBranchId;
+  /** The `buddy-build` row this run is a build of. A resume's row is the same build, so an answer to its question
+   *  returns this id and queues nothing new (4463). */
+  readonly workloadId: WorkloadId;
   /** The host commands a run loads; `undefined` loads every one. */
   readonly loaded: Set<HostCommand> | undefined;
   /** What this step's earlier calls showed the model, before the step is stored. */
   readonly stepSeen: string[];
+  /** The question this build is waiting on, from the moment its ask call opens until the answer lands or the build
+   *  ends. `send` hands the user's text here instead of queueing a second build (4463). */
+  pendingAsk: PendingAsk | undefined;
+  /** An ask of this run ended unanswered because the build stopped under it. The record proves an ask abandoned on the
+   *  wire that stores its step before the calls run, but a backend that runs the tool rounds itself stores the step only
+   *  when its turn ends, so the end names `asked` from here (4463). */
+  diedAsking: boolean;
   /** The build step this run is on, which its trace records and its wire captures both carry (4442/4443). The loop sets
    *  it as each step begins; `undefined` outside a step, where no record is the step's. */
   stepTrace: BuddyStepRef | undefined;
@@ -56,6 +68,57 @@ export interface LiveRun {
 
 /** The live runs by run key: a session's id, since one loop runs per session at a time. */
 export type LiveRuns = Map<string, LiveRun>;
+
+type AskOutcome = { readonly answered: string } | { readonly ended: unknown };
+
+/** A question an ask call has open. The outcome resolves and never rejects, so an abandoned ask raises no unhandled
+ *  rejection; the first settle wins, clears the run's slot before it resolves, and a later answer learns it lost. */
+export interface PendingAsk {
+  readonly outcome: Promise<AskOutcome>;
+  /** Hand the user's answer to the waiting build; `false` when the question already ended. */
+  readonly answer: (text: string) => boolean;
+  /** End the wait with the build's own abort reason; `false` when it already ended. */
+  readonly abandon: (reason: unknown) => boolean;
+}
+
+function openAsk(live: LiveRun): PendingAsk {
+  const settled = Promise.withResolvers<AskOutcome>();
+  let done = false;
+  const ask: PendingAsk = {
+    outcome: settled.promise,
+    answer: (text) => settle({ answered: text }),
+    abandon: (reason) => settle({ ended: reason }),
+  };
+  function settle(value: AskOutcome): boolean {
+    if (done) {
+      return false;
+    }
+    done = true;
+    if (live.pendingAsk === ask) {
+      live.pendingAsk = undefined;
+    }
+    settled.resolve(value);
+    return true;
+  }
+  live.pendingAsk = ask;
+  return ask;
+}
+
+/** Raise the host's cue that a question is open, after the ask is published so an answer that follows it finds the ask:
+ *  the notice is the only safe signal that the question opened. A notice that fails must not swallow the question. */
+async function announceQuestion(ctx: BuddyContext, live: LiveRun): Promise<void> {
+  try {
+    if (!ctx.getEffectiveConfig().buddyEnabled) {
+      return;
+    }
+    const session = await selectSession(ctx.buddyDb, live.owner.ownerUserId, live.sessionId);
+    if (session !== undefined) {
+      await ctx.emitNotification({ type: "buddy-needs-input", recipientUserId: live.owner.ownerUserId, sessionId: live.sessionId });
+    }
+  } catch (err) {
+    getLog(ctx.logger).error({ err, sessionId: live.sessionId }, "buddy: the question's notice failed; the build still waits");
+  }
+}
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
@@ -239,7 +302,37 @@ export function createRegisterAgentTools(ctx: BuddyContext, runs: LiveRuns, runS
       area: "workspace",
       description: BUDDY_TOOL_DESCRIPTIONS[BUDDY_ASK_TOOL],
       argsSchema: buddyAskArgumentsSchema,
-      handler: (_args, exec) => Promise.resolve(runs.has(exec.runKey) ? { ok: true, value: { asked: true } } : NO_RUN),
+      handler: async (_args, exec) => {
+        const live = runs.get(exec.runKey);
+        if (live === undefined) {
+          return NO_RUN;
+        }
+        // A build already stopping opens nothing: no turn would wait on the answer, and the failed call tells the loop
+        // its question never opened.
+        if (exec.signal.aborted) {
+          return { ok: false, error: "the build is stopping; the question was not opened" };
+        }
+        const ask = openAsk(live);
+        // A cancel, the ceiling or a shutdown ends the wait through the run's own signal. The listener goes with the
+        // wait: the build's signal outlives this call.
+        const stop = (): void => {
+          ask.abandon(exec.signal.reason);
+        };
+        exec.signal.addEventListener("abort", stop, { once: true });
+        try {
+          await announceQuestion(ctx, live);
+          const outcome = await ask.outcome;
+          if ("ended" in outcome) {
+            live.diedAsking = true;
+            return { ok: false, error: "the build ended before the user answered" };
+          }
+          return { ok: true, value: { answer: outcome.answered } };
+        } finally {
+          // An abort's own listener already abandoned the wait with the signal's reason; this releases every other exit.
+          ask.abandon("the ask's call returned");
+          exec.signal.removeEventListener("abort", stop);
+        }
+      },
     });
   };
 }

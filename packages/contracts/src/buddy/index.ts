@@ -1055,8 +1055,9 @@ const reactionViewSchema = z.strictObject({
 
 /** How a build ended, as the companion remembers it: the loop's own ends, a thrown build and a cancel.
  *  `provider-failed` is the model provider failing the build (unreachable, overloaded, refusing the connection's
- *  credentials), never the build's own code or request. */
-export const BUDDY_BUILD_OUTCOMES = ["replied", "step-limit", "capped", "failed-checks", "provider-failed", "failed", "cancelled"] as const;
+ *  credentials), never the build's own code or request. `asked` is a build abandoned while its question was open, so a
+ *  question left unanswered never reads as a reply (4463). */
+export const BUDDY_BUILD_OUTCOMES = ["replied", "step-limit", "capped", "failed-checks", "provider-failed", "asked", "failed", "cancelled"] as const;
 export type BuddyBuildOutcome = (typeof BUDDY_BUILD_OUTCOMES)[number];
 
 /** What made a snapshot of a session's files, which its history reads: the session's own start, a fork's import of a
