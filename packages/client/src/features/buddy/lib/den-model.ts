@@ -129,10 +129,39 @@ export function openAskOf(
   return undefined;
 }
 
-/** The choices of the session's open ask. An ask that offered none, a refused ask and a session past its ask have none. */
-export function openChoices(entries: readonly BuddyTranscriptEntry[]): readonly DenChoice[] {
-  const ask = openAskOf(entries)?.ask;
-  return (ask?.choices ?? []).map((choice) => ({ label: choice.label, recommended: choice.recommended === true }));
+// One ask's offered choices: the contract's optional recommendation reads as the console's boolean.
+function choicesOf(ask: NonNullable<ReturnType<typeof callAsk>>): readonly DenChoice[] {
+  return (ask.choices ?? []).map((choice) => ({ label: choice.label, recommended: choice.recommended === true }));
+}
+
+/** What the session waits on from the user, derived once for the prompt, the choices and the transcript. */
+export type DenQuestion =
+  /** A stored ask the newest build still holds: its choices are the answer, and its question prints. */
+  | { readonly kind: "open"; readonly toolCallId: string; readonly choices: readonly DenChoice[] }
+  /** The server holds a turn on an answer whose step is not stored yet — the agent-sdk wire stores a step at its turn's
+   *  end (D370) — so the question cannot print; the console says in words that the familiar waits. */
+  | { readonly kind: "waiting" }
+  /** A stored ask no live build holds: the user stopped the build, or it died at the question. The question stays in
+   *  the log, its choices are gone, and the prompt starts the next build. */
+  | { readonly kind: "lapsed"; readonly toolCallId: string }
+  | { readonly kind: "none" };
+
+/** What the console knows about the wait: whether the server waits on an answer, and whether a running build holds that
+ *  turn. A queued build cannot hold an ask (a message answers the live one), and a cancelling build abandons it. */
+export interface DenWaitFacts {
+  readonly asking: boolean;
+  readonly held: boolean;
+}
+
+/** The session's one question, from the record and its own wait facts: a stored ask a running build holds is open, a
+ *  stored ask nothing holds is lapsed, and a server waiting with no stored step is waiting. */
+export function denQuestion(entries: readonly BuddyTranscriptEntry[], { asking, held }: DenWaitFacts): DenQuestion {
+  const open = openAskOf(entries);
+  if (open !== undefined) {
+    const toolCallId = open.toolCallId;
+    return held ? { kind: "open", toolCallId, choices: choicesOf(open.ask) } : { kind: "lapsed", toolCallId };
+  }
+  return asking ? { kind: "waiting" } : { kind: "none" };
 }
 
 /** A place in Settings the familiar pointed the user at in chat, as its `link_setting` call answered. */

@@ -17,9 +17,9 @@ import {
   denBondProgress,
   denLines,
   denPose,
+  denQuestion,
   denStatScale,
   openAskOf,
-  openChoices,
 } from "#client/features/buddy/lib/den-model.ts";
 
 const AWAKE = { mood: "curious", pose: "thinking", asleep: false } as const;
@@ -212,14 +212,18 @@ function answeredAsk(seq: number, toolCallId: string, answer: string): BuddyTran
 test("a session's open question is its newest step's unanswered ask, and the answer or a new message closes it", () => {
   const open = askStep(1, "call-open", "Which die?", [{ label: "One", recommended: true }, { label: "Two" }]);
   expect(openAskOf([open])?.ask.question).toBe("Which die?");
-  expect(openChoices([open])).toStrictEqual([
-    { label: "One", recommended: true },
-    { label: "Two", recommended: false },
-  ]);
+  expect(denQuestion([open], { asking: true, held: true })).toStrictEqual({
+    kind: "open",
+    toolCallId: mintToolCallId("call-open"),
+    choices: [
+      { label: "One", recommended: true },
+      { label: "Two", recommended: false },
+    ],
+  });
 
   // The answer's own entry closes the question, and the choices go with it.
   expect(openAskOf([open, answeredAsk(2, "call-open", "One")])).toBeUndefined();
-  expect(openChoices([open, answeredAsk(2, "call-open", "One")])).toStrictEqual([]);
+  expect(denQuestion([open, answeredAsk(2, "call-open", "One")], { asking: false, held: true })).toStrictEqual({ kind: "none" });
   // An earlier step's call that reused the id answered THAT step, not this one: only an entry after the step closes it.
   const reusedId = {
     kind: "tool" as const,
@@ -239,6 +243,24 @@ test("a session's open question is its newest step's unanswered ask, and the ans
   expect(openAskOf([open, { kind: "user", seq: 2, text: "Never mind." }])).toBeUndefined();
   // The control: an ordinary step with no ask holds no question.
   expect(openAskOf([assistantEntry(1, "Done.")])).toBeUndefined();
+});
+
+test("the console's question is open only while a running build holds it, and a server waiting without a stored step is waiting", () => {
+  const open = askStep(1, "call-open", "Which die?", [{ label: "One", recommended: true }, { label: "Two" }]);
+  expect(denQuestion([open], { asking: true, held: true })).toStrictEqual({
+    kind: "open",
+    toolCallId: mintToolCallId("call-open"),
+    choices: [
+      { label: "One", recommended: true },
+      { label: "Two", recommended: false },
+    ],
+  });
+  // A build the user stopped holds nothing, though the server still reads its stored ask: the question stays in the log,
+  // and its choices do not come back to be sent as a bare label (4508).
+  expect(denQuestion([open], { asking: true, held: false })).toStrictEqual({ kind: "lapsed", toolCallId: mintToolCallId("call-open") });
+  // The agent-sdk wire stores a step at its turn's end (D370), so it reads asking with no question to print.
+  expect(denQuestion([], { asking: true, held: false })).toStrictEqual({ kind: "waiting" });
+  expect(denQuestion([], { asking: false, held: true })).toStrictEqual({ kind: "none" });
 });
 
 test("a question still open is the greeting's news; answered, the build it abandoned reads stopped", () => {

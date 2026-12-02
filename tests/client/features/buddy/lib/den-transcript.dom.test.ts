@@ -3,13 +3,20 @@
 // order; while nothing has finished it names the first running item; expanding it shows each thought, each call with its
 // status, its exact arguments and the full stored answer, never the JSON the answer arrived in.
 
+import { BUDDY_ASK_TOOL } from "@orb/contracts/buddy";
 import { mintToolCallId } from "@orb/contracts/chat";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { DEN_COMPACTED_LINE, DEN_STDERR_SOURCE, DEN_STDOUT_SOURCE, WORKSHOP_TRUNCATED_LINE } from "#client/features/buddy/lib/buddy-copy.ts";
+import {
+  DEN_COMPACTED_LINE,
+  DEN_STDERR_SOURCE,
+  DEN_STDOUT_SOURCE,
+  DEN_WAITING_ANSWER,
+  WORKSHOP_TRUNCATED_LINE,
+} from "#client/features/buddy/lib/buddy-copy.ts";
 import type { BuddyTranscriptEntry, DenEnding } from "#client/features/buddy/lib/den-model.ts";
 import type { DenActivityItem, DenActivityRow, DenTranscriptRow } from "#client/features/buddy/lib/den-transcript.ts";
-import { denActivityLabel, denTranscript } from "#client/features/buddy/lib/den-transcript.ts";
+import { denActivityLabel, denTranscript, NO_LIVE_TAIL } from "#client/features/buddy/lib/den-transcript.ts";
 
 const ENDED: DenEnding = { state: "finished", end: "replied", failedCheck: null, limitEstimate: null, error: null };
 
@@ -194,6 +201,78 @@ test("an unanswered ask is the session's wait, never a running tool, and the ans
   const finished = activity(settled[0]);
   expect(finished).toMatchObject({ waiting: false, live: false, label: "1 command, 1 tool" });
   expect(callOf(finished.items.at(-2)).ended?.result).toStrictEqual([{ label: "answer", text: "One die" }]);
+});
+
+test("an ask holds the step where the model wrote it, so the call after it prints only once its own entry lands", () => {
+  const step = assistant(1, "", "", [
+    { name: BUDDY_ASK_TOOL, args: { question: "Which die?" } },
+    { name: "bash", args: { script: "check" } },
+  ]);
+  const rows = rowsOf([step]);
+
+  // The ask is the record's first call, so it prints first and its question closes the run there. The bash call has not
+  // run: the ask holds the turn until the user answers (4512).
+  expect(rows.map((row) => row.kind)).toEqual(["activity", "message"]);
+  const run = activity(rows[0]);
+  expect(run).toMatchObject({ waiting: true, live: false });
+  expect(run.items).toHaveLength(1);
+  expect(callOf(run.items[0])).toMatchObject({ name: BUDDY_ASK_TOOL, ended: null, waiting: true });
+  expect(run.label).toBe(DEN_WAITING_ANSWER);
+  expect(rows[1]).toMatchObject({ kind: "message", speaker: "familiar", text: "Which die?" });
+
+  // The answer lands, and then the call after it runs: each prints in its own record position, after the question.
+  const answer = tool(2, "call-1-ask_user", { name: BUDDY_ASK_TOOL, args: { question: "Which die?" }, result: JSON.stringify({ answer: "One die" }) });
+  const bash = tool(3, "call-1-bash", { name: "bash", args: { script: "check" }, result: JSON.stringify({ exitCode: 0, stdout: "ok", stderr: "" }) });
+  const settled = rowsOf([step, answer, bash]);
+  expect(settled.map((row) => row.kind)).toEqual(["activity", "message", "activity"]);
+  expect(activity(settled[2]).items.map((item) => (item.kind === "call" ? item.name : item.kind))).toEqual(["bash"]);
+});
+
+test("a lapsed ask keeps its question and prints no call, because no build holds it any more", () => {
+  const step = assistant(1, "", "", [
+    { name: "bash", args: { script: "check" } },
+    { name: BUDDY_ASK_TOOL, args: { question: "Which die?" } },
+  ]);
+  const bash = tool(2, "call-1-bash", { name: "bash", args: { script: "check" }, result: JSON.stringify({ exitCode: 0, stdout: "ok", stderr: "" }) });
+  const rows = denTranscript([step, bash], ENDED, NO_LIVE_TAIL, { kind: "lapsed", toolCallId: mintToolCallId("call-1-ask_user") });
+
+  // The bash ran before the question. The ask never runs as work, so it is no call and no wait — only its question, which
+  // the person still needs to read. Nothing in the row reads as live or waiting (4508).
+  expect(rows.map((row) => row.kind)).toEqual(["activity", "message"]);
+  const run = activity(rows[0]);
+  expect(run).toMatchObject({ waiting: false, live: false, label: "1 command" });
+  expect(run.items.map((item) => (item.kind === "call" ? item.name : item.kind))).toEqual(["bash"]);
+  expect(rows[1]).toMatchObject({ kind: "message", speaker: "familiar", text: "Which die?" });
+});
+
+test("a refused ask asked nothing, and its reused id does not swallow a later step's question", () => {
+  const refusedStep = assistant(1, "", "", [{ name: BUDDY_ASK_TOOL, args: { question: "Which die?" } }]);
+  const refusal = tool(2, "call-1-ask_user", {
+    name: BUDDY_ASK_TOOL,
+    args: { question: "Which die?" },
+    result: JSON.stringify({ error: "refused" }),
+    isError: true,
+  });
+  // A stateless provider reuses a call id across steps (D370): this later ask must still print, though an earlier step's
+  // refusal wore the same id.
+  const reused = assistant(3, "", "", [{ name: BUDDY_ASK_TOOL, args: { question: "Roll it?" } }]);
+  const reusedId = {
+    ...reused,
+    calls: [{ toolCallId: mintToolCallId("call-1-ask_user"), name: BUDDY_ASK_TOOL, arguments: JSON.stringify({ question: "Roll it?" }) }],
+  };
+
+  const refused = rowsOf([refusedStep, refusal]);
+  // The loop refused the ask, so it asked nothing: its call prints as ordinary work, with no question and no wait.
+  expect(refused.map((row) => row.kind)).toEqual(["activity"]);
+  expect(callOf(activity(refused[0]).items[0])).toMatchObject({ name: BUDDY_ASK_TOOL, waiting: false, ended: { status: "refused" } });
+
+  const later = rowsOf([refusedStep, refusal, reusedId]);
+  // The later step's ask is unanswered, so it is the session's wait and its own question prints at its position, in the
+  // run the refused call already opened.
+  expect(later.at(-1)).toMatchObject({ kind: "message", speaker: "familiar", text: "Roll it?" });
+  const run = activity(later.at(-2));
+  expect(callOf(run.items[0])).toMatchObject({ name: BUDDY_ASK_TOOL, ended: { status: "refused" } });
+  expect(callOf(run.items.at(-1))).toMatchObject({ name: BUDDY_ASK_TOOL, waiting: true, ended: null });
 });
 
 test("a call's status is ok, failed or refused from what its entry stored", () => {

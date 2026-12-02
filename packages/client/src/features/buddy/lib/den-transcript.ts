@@ -8,10 +8,12 @@
 // The counts are DERIVED from the stored entries and never stored: a step's assistant entry opens a run with its
 // reasoning as a finished thought and its calls as running items, each tool entry that lands finishes its call (and
 // appends the checks that call ran), and the label is recomputed from what has landed. An ask is answered, not running:
-// while no tool entry answers it the call is the session's WAIT, the question prints when the step lands, and the
-// answer finishes that call in the row the question already closed (4463). A live step (the `stream` frames of
-// 4437) hangs off the same run as its running thought plus a trailing message, and both vanish the moment the step's own
-// entry lands, which the caller marks by passing an empty tail. A running line names the unit of work, never the tool id.
+// it prints where the model asked it, a live build's wait shows the call as the session's WAIT, and the answer finishes
+// that call in the row the question already closed (4463). A step's calls print in the order the model wrote them, so an
+// ask stops them: the calls after it run only once the user answers, and each prints when its own entry lands (4512). A
+// live step (the `stream` frames of 4437) hangs off the same run as its running thought plus a trailing message, and both
+// vanish the moment the step's own entry lands, which the caller marks by passing an empty tail. A running line names the
+// unit of work, never the tool id.
 //
 // NO ROW PRINTS THE STORED JSON. `arguments` and `result` are decoded into named parts — the shell's script as the
 // command itself, a write's or edit's fields under their own names, a bash answer's streams under the names the
@@ -48,8 +50,8 @@ import {
   WORKSHOP_UNREACHABLE_LINE,
   workshopLimitEstimateLine,
 } from "./buddy-copy.ts";
-import type { BuddyTranscriptEntry, DenEnding } from "./den-model.ts";
-import { askedQuestion, callAsk, openAskOf } from "./den-model.ts";
+import type { BuddyTranscriptEntry, DenEnding, DenQuestion } from "./den-model.ts";
+import { askedQuestion, callAsk, denQuestion } from "./den-model.ts";
 
 /** How strongly a row reads: the host's own words, a warning, or a failure. */
 const DEN_LINE_LEVELS = ["info", "warn", "error"] as const;
@@ -327,13 +329,16 @@ function endingNotes({ state, end, failedCheck, limitEstimate, error }: DenEndin
 }
 
 // The rows as they are built, and the run still open: only ever the last row, and the run a later entry finishes a call
-// in. `openAskId` is the session's one unanswered ask (4463), and `printedAsks` are the questions already printed, so a
-// question is one message whether it prints when its step lands or when its answer does.
+// in. `question` is the session's one wait (4508); `printedAsks` are the questions already printed, so a question is one
+// message whether it prints with its step or with its answer; `refusedAsks` are the ask calls the loop refused, keyed to
+// the seq of the refusal so a reused call id from an earlier step cannot refuse a later ask — a refused ask asked
+// nothing and prints as an ordinary call.
 interface DenDraft {
   readonly rows: DenTranscriptRow[];
   run: DenActivityItem[] | null;
-  readonly openAskId: string | undefined;
+  readonly question: DenQuestion;
   readonly printedAsks: Set<string>;
+  readonly refusedAsks: ReadonlyMap<string, number>;
 }
 
 function openRun(draft: DenDraft): DenActivityItem[] {
@@ -416,18 +421,34 @@ function absorbAssistant(draft: DenDraft, entry: Extract<BuddyTranscriptEntry, {
     // The reply ends the thinking that led to it; the calls it asks for open a run of their own after it.
     pushRow(draft, { kind: "message", key: `m${String(entry.seq)}`, speaker: "familiar", text: entry.text, prose: true, live: false });
   }
-  // The loop runs a step's ask after its other calls, holding the turn there, so the row lists it last and its question
-  // prints below them, closing the run (4463).
-  const calls = [...entry.calls.filter((call) => call.name !== BUDDY_ASK_TOOL), ...entry.calls.filter((call) => call.name === BUDDY_ASK_TOOL)];
-  for (const call of calls) {
-    // The session's open ask is answered, not running, and its question prints below its step's other calls (4463).
-    const waiting = call.toolCallId === draft.openAskId;
-    openRun(draft).push({ kind: "call", toolCallId: call.toolCallId, name: call.name, arguments: callArguments(call.arguments), ended: null, waiting });
-    const ask = waiting ? callAsk(call) : undefined;
-    if (ask !== undefined) {
-      draft.printedAsks.add(call.toolCallId);
-      pushRow(draft, { kind: "message", key: `ask-${call.toolCallId}`, speaker: "familiar", text: ask.question, prose: true, live: false });
+  // The loop runs a step's calls in the order the model wrote them, and an ask holds its turn open where it stands: the
+  // calls after it have not run, so each prints when its own entry lands (loop.ts:634; 4512).
+  for (const call of entry.calls) {
+    // Only this step's refusal answers this step's call: an earlier step may have reused the id (D370).
+    const refused = draft.refusedAsks.get(call.toolCallId);
+    const ask = refused !== undefined && refused > entry.seq ? undefined : callAsk(call);
+    if (ask === undefined) {
+      openRun(draft).push({
+        kind: "call",
+        toolCallId: call.toolCallId,
+        name: call.name,
+        arguments: callArguments(call.arguments),
+        ended: null,
+        waiting: false,
+      });
+      continue;
     }
+    // The question prints where the model asked it. A live build's wait also shows the call, as waiting on the person; a
+    // lapsed ask shows no call, because nothing is coming to finish it and a running tool would be a lie (4463, 4508).
+    const waiting = draft.question.kind === "open" && draft.question.toolCallId === call.toolCallId;
+    const lapsed = draft.question.kind === "lapsed" && draft.question.toolCallId === call.toolCallId;
+    if (!lapsed) {
+      openRun(draft).push({ kind: "call", toolCallId: call.toolCallId, name: call.name, arguments: callArguments(call.arguments), ended: null, waiting });
+    }
+    draft.printedAsks.add(call.toolCallId);
+    pushRow(draft, { kind: "message", key: `ask-${call.toolCallId}`, speaker: "familiar", text: ask.question, prose: true, live: false });
+    // An ask stops its step: its later calls run only once the user answers.
+    return;
   }
 }
 
@@ -492,9 +513,23 @@ function absorbLive(draft: DenDraft, live: DenLiveTail): void {
 
 /** The Den console's transcript: every message the session holds, each run of work between two of them as one activity
  *  row, the host's own marks where they happened, the live tail of the step being generated, and how the newest build
- *  ended. */
-export function denTranscript(entries: readonly BuddyTranscriptEntry[], ending: DenEnding, live: DenLiveTail = NO_LIVE_TAIL): readonly DenTranscriptRow[] {
-  const draft: DenDraft = { rows: [], run: null, openAskId: openAskOf(entries)?.toolCallId, printedAsks: new Set() };
+ *  ended. `question` is the session's one derivation (4508); a caller with no build's facts gets the record's read alone,
+ *  where a stored ask is still open. */
+export function denTranscript(
+  entries: readonly BuddyTranscriptEntry[],
+  ending: DenEnding,
+  live: DenLiveTail = NO_LIVE_TAIL,
+  question: DenQuestion = denQuestion(entries, { asking: false, held: true }),
+): readonly DenTranscriptRow[] {
+  const draft: DenDraft = {
+    rows: [],
+    run: null,
+    question,
+    printedAsks: new Set(),
+    refusedAsks: new Map(
+      entries.flatMap((entry) => (entry.kind === "tool" && entry.name === BUDDY_ASK_TOOL && entry.isError ? [[entry.toolCallId, entry.seq] as const] : [])),
+    ),
+  };
   for (const entry of entries) {
     absorbEntry(draft, entry);
   }
