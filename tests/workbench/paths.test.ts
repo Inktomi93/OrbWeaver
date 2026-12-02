@@ -1,6 +1,7 @@
 // @subject packages/workbench/src/paths.ts
 // The one workspace path check every seed path and every path the bash child hands back passes through.
 import { expect, test } from "@orb/testkit/node";
+import { WORK_BYTES_MAX, WORK_FILES_MAX, WORK_PATH_CHARS_MAX } from "#workbench/limits.ts";
 import { workspaceFilesRefusal, workspacePath, workspacePathRefusal } from "#workbench/paths.ts";
 
 test.for(["main.ts", "src/main.ts", "ui/assets/icon.png", "a.b/c..d", "..hidden"])("the workspace path %s is kept as written", (path) => {
@@ -64,4 +65,31 @@ test("a tree refusal names a spoofing class and never echoes the path that carri
   expect(refusal).not.toContain(String.fromCodePoint(0x20_2e));
   expect(refusal).not.toBe(workspaceFilesRefusal(new Map([[spoofed(0x20_0b), new Uint8Array(1)]])));
   expect(workspaceFilesRefusal(new Map([[spoofed(0xe9), new Uint8Array(1)]]))).toBeUndefined();
+});
+
+test("the workspace path at the length cap is kept, and one past it is refused", () => {
+  const atCap = "x".repeat(WORK_PATH_CHARS_MAX);
+  expect(workspacePath(atCap)).toBe(atCap);
+  expect(workspacePath(`${atCap}x`)).toBeUndefined();
+});
+
+test("a tree at the file cap is kept, and one past it is refused by its count", () => {
+  const files = (count: number): Map<string, Uint8Array> => new Map(Array.from({ length: count }, (_, index) => [`file-${String(index)}`, new Uint8Array(0)]));
+  expect(workspaceFilesRefusal(files(WORK_FILES_MAX))).toBeUndefined();
+  expect(workspaceFilesRefusal(files(WORK_FILES_MAX + 1))).toBe(`${String(WORK_FILES_MAX + 1)} files, over the ${String(WORK_FILES_MAX)} file limit`);
+});
+
+test("a tree at the byte cap is kept, and past it is refused by its sum", () => {
+  const bytesOf = (sizes: readonly number[]): Map<string, Uint8Array> => new Map(sizes.map((size, index) => [`file-${String(index)}`, new Uint8Array(size)]));
+  expect(workspaceFilesRefusal(bytesOf([WORK_BYTES_MAX]))).toBeUndefined();
+  expect(workspaceFilesRefusal(bytesOf([WORK_BYTES_MAX + 1]))).toBe(`${String(WORK_BYTES_MAX + 1)} bytes, over the ${String(WORK_BYTES_MAX)}-byte limit`);
+  // The cap is on the tree's total: two entries each well under it, together over it, are refused and report the sum.
+  const half = Math.floor(WORK_BYTES_MAX / 2);
+  expect(workspaceFilesRefusal(bytesOf([half, WORK_BYTES_MAX - half + 1]))).toBe(
+    `${String(WORK_BYTES_MAX + 1)} bytes, over the ${String(WORK_BYTES_MAX)}-byte limit`,
+  );
+});
+
+test("a tree refusal names the path outside the workspace, quoted", () => {
+  expect(workspaceFilesRefusal(new Map([["../escape", new Uint8Array(1)]]))).toBe('a path outside the workspace: "../escape"');
 });

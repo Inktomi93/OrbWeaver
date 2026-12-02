@@ -22,9 +22,10 @@ import { PLUGIN_CAPABILITY_ERROR_NAME } from "@orb/contracts/plugin";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { LogLevel } from "@orb/contracts/settings";
 import type { WorkloadRowAnyKind } from "@orb/contracts/workloads";
-import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
+import { BUDDY_BUILD_WORKLOAD_KIND, WORKLOAD_NOT_ADMISSIBLE } from "@orb/contracts/workloads";
 import { notifications } from "@orb/db";
 import type { BuddyBranchId, WorkloadId } from "@orb/kit/ids";
+import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { reclaimLocksOnBoot } from "@orb/server/entry/boot";
 import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -602,7 +603,8 @@ test("a cancel during a build's js run reaches its guest through the plugin brok
 }, async () => {
   using replies = finiteReplies("js-cancel", [bash(`printf '%s' '${HUNG_GUEST}' | js`)]);
   const edge = createPluginProcessEdge();
-  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { pluginSpawn: edge.spawn });
+  // The suite's posture silences the logger; this case reads the stop line, so it asks for info.
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { pluginSpawn: edge.spawn, logLevel: "info" });
   const { root, member } = build;
   const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." });
   const command = edge.nextSent((message) => frameField(message, "kind") === "command" && frameField(message, "operation") === "snippet");
@@ -616,6 +618,10 @@ test("a cancel during a build's js run reaches its guest through the plugin brok
 
   expect(await running).toMatchObject({ status: "cancelled" });
   await withdrawn;
+  // A cancel is the caller's own act: the stop is logged at info, never in the stopped run's warn line.
+  const stopLines = root.observability.logLines(100).filter((line) => line.includes("buddy: a workbench run"));
+  expect(stopLines.some((line) => line.includes("was cancelled") && line.includes(member.sessionId))).toBe(true);
+  expect(stopLines.some((line) => line.includes("workbench run stopped") && line.includes(member.sessionId))).toBe(false);
   // The guest ran, and the broker ended it at the cancel rather than at its own wall. A js guest holds no host call open,
   // so the end is the parked one.
   expect(frameField(await answer.reached, "value")).toStrictEqual({
@@ -631,6 +637,63 @@ test("a cancel during a build's js run reaches its guest through the plugin brok
     { kind: "frame", at: expect.any(Number), step: { runId: id, step: 1 }, frame: "cancelled", detail: "the run was cancelled" },
   ]);
   expect(first.commands).toStrictEqual([]);
+});
+
+test("a host command that throws is logged as a fault and refused to the script, not crashed", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const fault = "the build log read is refused";
+  const logId = createIdSource().typeId(ID_PREFIX.buddyBuildLog);
+  using replies = finiteReplies("host-fault", [bash(`logs ${logId}`), done("Carried on.")]);
+  // The buddy database refuses the `logs` read: the host command throws, which must reach the log and the script.
+  using failing = await freshBuddyDb((client) => {
+    let fired = false;
+    return {
+      get closed(): boolean {
+        return client.closed;
+      },
+      execute: async (statement) => {
+        const args = typeof statement === "string" ? [] : (statement.args ?? []);
+        if (!fired && args.some((arg) => arg === logId)) {
+          fired = true;
+          throw new Error(fault);
+        }
+        return await client.execute(statement);
+      },
+      batch: (statements) => client.batch(statements),
+      migrate: (statements) => client.migrate(statements),
+      close: (): void => {
+        client.close();
+      },
+    };
+  });
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { buddyDb: failing.db, logLevel: "error" });
+  const { root, member } = build;
+
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." });
+  // The script read a host-fault refusal and stopped; the fault did not end the run, so the next turn replied.
+  expect(builtResult(await runQueued(root, member.principal, id))).toMatchObject({ end: "replied", steps: 2 });
+  const transcript = await member.caller.buddy.transcript({ sessionId: member.sessionId });
+  const tool = present(transcript.find((entry) => entry.kind === "tool"));
+  expect(tool).toMatchObject({ name: "bash" });
+  expect(tool.result).toContain("the command failed on the host");
+  expect(tool.result).toContain(`"exitCode":${String(HOST_REFUSED_EXIT)}`);
+  // The fault is on the operator log with the session it belongs to, and the trace keeps the refusal it answered.
+  const logs = root.observability.logLines(100);
+  expect(logs.some((line) => line.includes("a workbench host command failed") && line.includes(fault) && line.includes(member.sessionId))).toBe(true);
+  const trace = await build.admin.buddy.trace({ workloadId: id });
+  const first = present(trace.steps[0]);
+  expect(first.refusals).toStrictEqual([
+    {
+      kind: "refusal",
+      at: expect.any(Number),
+      step: { runId: id, step: 1 },
+      code: "host-fault",
+      command: "logs",
+      detail: "logs: refused: the command failed on the host; do not retry it; tell your user\n",
+    },
+  ]);
 });
 
 test("a call whose answer a killed run never stored resumes as unknown, never as one that did not run", {
@@ -858,6 +921,76 @@ test("turning the buddy off stops a running build at its next step and fails a q
   await admin.settings.updateAppSettings({ partial: { buddyEnabled: true } });
   expect(await kindsOf(member)).toStrictEqual(["user", "assistant", "tool"]);
   expect(await kindsOf(someone)).toStrictEqual([]);
+});
+
+test("a continue after a capped build resumes it, and a new message starts a fresh build", { tags: ["slow"], timeout: 120_000 }, async () => {
+  using replies = finiteReplies("send-resumes", [bash("echo one"), bash("echo two")]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+  await expect(member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: { tokens: 3 * STEP_TOKENS - 1, usd: null } })).resolves.toBeNull();
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Count." });
+  expect(builtResult(await runQueued(root, member.principal, id))).toMatchObject({ end: "capped", steps: 2 });
+
+  // A continue (`null`) resumes the capped build: the steps run on from two, and the row writes under the same build id.
+  const resumed = await member.caller.buddy.send({ sessionId: member.sessionId, text: null });
+  expect(builtResult(await runQueued(root, member.principal, resumed.id))).toMatchObject({ end: "capped", steps: 2 });
+  expect((await member.caller.buddy.budget({ sessionId: member.sessionId })).build?.workloadId).toBe(id);
+
+  // A new message carries no resume, so it starts its own build: zero steps of its own, and its own id on the row.
+  const fresh = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Again." });
+  expect(builtResult(await runQueued(root, member.principal, fresh.id))).toMatchObject({ end: "capped", steps: 0 });
+  expect((await member.caller.buddy.budget({ sessionId: member.sessionId })).build?.workloadId).toBe(fresh.id);
+});
+
+test("a compaction is refused while a build holds the session, and goes through once it ends", { tags: ["slow"], timeout: 120_000 }, async () => {
+  const gate = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  using replies = finiteReplies("compact-while-building", [done("Held."), summarize("finish.")]);
+  const provider = corpus(replies);
+  let held = false;
+  const edge: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (!held && request.url.endsWith("/chat/completions")) {
+      held = true;
+      entered.resolve();
+      await gate.promise;
+    }
+    return await provider.execute(request);
+  };
+  await using build = await buildRoot(edge);
+  const { root, member } = build;
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Hold." });
+  const running = runQueued(root, member.principal, id);
+  await entered.promise;
+  // Released before any assertion, so a wrong answer fails on it rather than hanging the root's teardown.
+  const refused = await member.caller.buddy.compact({ sessionId: member.sessionId }).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  gate.resolve();
+  await running;
+  expect(refused).toMatchObject({ code: "CONFLICT" });
+  // Positive control: the same compaction goes through once the build has ended.
+  await expect(member.caller.buddy.compact({ sessionId: member.sessionId })).resolves.toBeUndefined();
+});
+
+test("a buddy build is refused at admission with the instance off or no familiar hatched", async () => {
+  await using build = await buildRoot(corpus(finiteReplies("admit", [])).execute);
+  const { root, member, admin } = build;
+  const input = { kind: BUDDY_BUILD_WORKLOAD_KIND, params: { sessionId: member.sessionId, text: "Go." } } as const;
+  const stranger = await root.actor();
+  // A trusted system start owns no row: no owner at all, or an owner who never hatched a familiar.
+  await expect(root.services.workloads.start({ caller: null, funderUserId: null, ownerId: null, mode: "singular", input })).rejects.toMatchObject({
+    code: WORKLOAD_NOT_ADMISSIBLE,
+  });
+  await expect(root.services.workloads.start({ caller: null, funderUserId: null, ownerId: stranger.id, mode: "singular", input })).rejects.toMatchObject({
+    code: WORKLOAD_NOT_ADMISSIBLE,
+  });
+  // The instance switch is part of the admission precondition, not only the running build's guard.
+  await admin.settings.updateAppSettings({ partial: { buddyEnabled: false } });
+  await expect(root.services.workloads.start({ caller: member.principal, ownerId: member.principal.userId, mode: "singular", input })).rejects.toMatchObject({
+    code: WORKLOAD_NOT_ADMISSIBLE,
+  });
 });
 
 test("an admin meets another user's build as not found at every workloads door, while its owner reaches it", async () => {

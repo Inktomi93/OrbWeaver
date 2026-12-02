@@ -200,6 +200,13 @@ describe("arid ignorer — error prose", () => {
     return { node, parentPath: { node: property, parentPath: { node: object, parentPath: { node: construction } } } };
   }
 
+  /** The path of `node` as an argument of `super(…)` in a class extending `base`. */
+  function superArg(base: AridNode, args: AridNode[], node: AridNode): AridPath {
+    const call: AridNode = { type: "CallExpression", callee: { type: "Super" }, arguments: args };
+    const classNode: AridNode = { type: "ClassDeclaration", superClass: base };
+    return { node, parentPath: { node: call, parentPath: { node: classNode } } };
+  }
+
   test("prose is dropped as a sole argument, after a code, in a template, and as a message option", () => {
     const sole = str("requires the room host");
     expect(shouldIgnoreArid(newArg("DomainForbiddenError", [sole], sole))).toContain("error prose");
@@ -227,11 +234,35 @@ describe("arid ignorer — error prose", () => {
     expect(shouldIgnoreArid(newArg("Error", [call], call))).toBeUndefined();
   });
 
+  test("prose handed to super() in a class extending an error is dropped, whatever the subclass is called", () => {
+    const prose = str("two words");
+    expect(shouldIgnoreArid(superArg(id("Error"), [prose], prose))).toContain("error prose");
+    expect(shouldIgnoreArid(superArg(id("ProviderError"), [prose], prose))).toContain("error prose");
+    const interpolated = template(["the proxy has not loaded ", ""], [id("model")]);
+    expect(shouldIgnoreArid(superArg(id("Error"), [interpolated], interpolated))).toContain("error prose");
+  });
+
   test("prose outside an error class stays scored", () => {
     const prose = str("two words");
     expect(shouldIgnoreArid(newArg("Map", [prose], prose))).toBeUndefined();
     expect(shouldIgnoreArid(arg1(id("plain"), prose))).toBeUndefined();
     expect(shouldIgnoreArid(messageOption("Notice", "message", prose))).toBeUndefined();
+  });
+
+  test("a super() call is matched by its NEAREST class, and only when that class extends an error", () => {
+    const prose = str("two words");
+    expect(shouldIgnoreArid(superArg(id("Map"), [prose], prose))).toBeUndefined();
+    const call: AridNode = { type: "CallExpression", callee: { type: "Super" }, arguments: [prose] };
+    const inner: AridNode = { type: "ClassDeclaration", superClass: id("Map") };
+    const outer: AridNode = { type: "ClassDeclaration", superClass: id("Error") };
+    expect(shouldIgnoreArid({ node: prose, parentPath: { node: call, parentPath: { node: inner, parentPath: { node: outer } } } })).toBeUndefined();
+  });
+
+  test("a non-super call inside an error subclass stays scored", () => {
+    const prose = str("two words");
+    const call: AridNode = { type: "CallExpression", callee: id("prepare"), arguments: [prose] };
+    const classNode: AridNode = { type: "ClassDeclaration", superClass: id("Error") };
+    expect(shouldIgnoreArid({ node: prose, parentPath: { node: call, parentPath: { node: classNode } } })).toBeUndefined();
   });
 });
 
