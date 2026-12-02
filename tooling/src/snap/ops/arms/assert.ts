@@ -1,5 +1,6 @@
-// The `--expect-*` ARM: the assertion family — visible / text / count / url / focus / no-overflow. Every
-// one is a REQUIREMENT the run states about the settled surface, so every failure is a verdict member.
+// The `--expect-*` ARM: the assertion family — visible / text / count / url / focus / no-overflow /
+// named-wait. Every one is a REQUIREMENT the run states about the settled surface, so every failure is a
+// verdict member.
 // Split out of the former ops/evidence.ts by NATURE when the arm registry landed (contract/arms.ts); the
 // aria, eval and perf halves that shared that file are now their own arms.
 import type { Locator, Page } from "@playwright/test";
@@ -11,10 +12,12 @@ import { splitLastEq } from "../../../floor/instrument/argv.ts";
 import type { ArmArgs, ArmDef, ArmFactEmission, ArmFailureCounts, ArmNeeds, ArmPairInput } from "../../contract/arms.ts";
 import type { SnapArmState } from "../../contract/run-facts.ts";
 import type { Assertion, AssertionOutcome } from "../../contract/types.ts";
+import { namedWaitAssertionLine } from "../../lib/named-wait.ts";
 import { HTTP_URL_RE } from "../../lib/out-names.ts";
 import { overflowAssertionLine } from "../../lib/overflow-line.ts";
 import { playwrightErrorLine, scrubPrivateText } from "../../lib/private-values.ts";
 import { consumeOptionalSelector } from "../flags-support.ts";
+import { probeNamedWait } from "../named-wait.ts";
 import { probeOverflow } from "../overflow.ts";
 import { writeArmEvidenceFile } from "./evidence-file.ts";
 
@@ -105,6 +108,9 @@ async function runMatchedAssertion(
     });
     return judged(`ASSERT focus ${assertion.selector}: ${pass ? "PASS" : "FAIL"}`, !pass);
   }
+  if (assertion.kind === "named-wait") {
+    return namedWaitAssertionLine(assertion.selector, await probeNamedWait(first));
+  }
   return overflowAssertionLine(assertion.selector, await probeOverflow(first));
 }
 
@@ -150,7 +156,7 @@ function assertionRefusals({ outcomes }: ArmPairInput): number {
   return outcomes.reduce((count, outcome) => count + outcome.assertions.filter((entry) => entry.refused).length, 0);
 }
 
-/** Six flags, one queue. The value split differs per kind and each rule is load-bearing: `--expect-text`
+/** Seven flags, one queue. The value split differs per kind and each rule is load-bearing: `--expect-text`
  *  and `--expect-count` split on the LAST `=` (an attribute selector carries its own), `--expect-url`
  *  takes the whole token, and `--expect-no-overflow` defaults to `html` when no selector follows. */
 export const ASSERT_ARM = {
@@ -217,6 +223,16 @@ export const ASSERT_ARM = {
         a.assertions.push({ kind: "focus", selector: rest.shift() ?? "", page });
       },
     },
+    {
+      flag: "--expect-named-wait",
+      kind: "required-value",
+      pageTargetable: true,
+      group: "Assert",
+      summary: "skeleton bars may stand only beside a named wait (a live region's words, or the subject's name)",
+      handler: (a, rest, page): void => {
+        a.assertions.push({ kind: "named-wait", selector: rest.shift() ?? "", page });
+      },
+    },
   ],
   level: "call",
   needs: (): ArmNeeds => ({}),
@@ -229,7 +245,10 @@ export const ASSERT_ARM = {
   --expect-no-overflow [selector]   scroll bounds must fit client bounds AND no descendant's box may
                                     exit the clip on any side (left/top too — scrollWidth cannot see
                                     a justify-end spill); a scrolling axis is not judged
-  --expect-focus <selector>         require the active element to match`,
+  --expect-focus <selector>         require the active element to match
+  --expect-named-wait <selector>    skeleton bars in the region must stand beside a named wait (a live
+                                    region's words, or the settled subject's name); a pane read after
+                                    data-app-ready may still be loading, but never silently`,
   result: {
     schema: "snap-arm-assert-v1",
     source: "Playwright locator assertions",

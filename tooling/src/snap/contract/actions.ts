@@ -114,10 +114,14 @@ export interface DriveFailure {
   readonly reason: DiskSafeText;
 }
 
+// `named-wait` is the loading-state requirement: a region may show skeleton bars only beside words that
+// name the wait (a live region's text) or the settled subject's own name. A pane whose read starts AFTER
+// the app-ready marker (a hatch's companion read starts when the pane mounts) is its motivating case.
 export type Assertion =
   | { kind: "visible"; selector: string; page: number }
   | { kind: "text"; selector: string; expected: string; page: number }
   | { kind: "count"; selector: string; expected: number; page: number }
   | { kind: "url"; expected: string; page: number }
   | { kind: "overflow"; selector: string; page: number }
-  | { kind: "focus"; selector: string; page: number };
+  | { kind: "focus"; selector: string; page: number }
+  | { kind: "named-wait"; selector: string; page: number };

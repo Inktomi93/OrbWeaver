@@ -193,6 +193,7 @@ The normal roster was derived from `tooling/src/snap/ops/parse.ts`, `flags-class
 | `--every` | `V,L` milliseconds | call modifier; watch cadence | checkpoint | child of watch | owned | KEEP; refused without `--watch` |
 | `--expect-count` | `V,R,@N` selector=count | action assertion | checkpoint | distinct assertion | owned | KEEP |
 | `--expect-focus` | `V,R,@N` selector | action assertion | checkpoint | distinct assertion | owned | KEEP |
+| `--expect-named-wait` | `V,R,@N` selector | action assertion | checkpoint | distinct assertion | owned | KEEP |
 | `--expect-no-overflow` | `O,R,@N` selector | action assertion | checkpoint | distinct assertion | owned | KEEP |
 | `--expect-text` | `V,R,@N` selector=text | action assertion | checkpoint | distinct assertion | owned | KEEP |
 | `--expect-url` | `V,R,@N` URL/pattern | action assertion | checkpoint | distinct assertion | owned | KEEP |
