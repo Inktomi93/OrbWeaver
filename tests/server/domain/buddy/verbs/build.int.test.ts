@@ -47,7 +47,7 @@ import {
 import { bootGrantFor } from "@orb/testkit/node/helpers";
 import { HOST_REFUSED_EXIT } from "@orb/workbench";
 import { BUDDY_MESSAGES } from "#server/domain/buddy/contract/errors.ts";
-import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { BUDDY_FAILED_CHECKS_MAX, LOOP_STEPS_MAX } from "#server/domain/buddy/contract/loop.ts";
 import { COMPACTION_FORMAT } from "#server/domain/buddy/substrate/prompt.ts";
 import { PLUGIN_INVOCATION_ENDED, PLUGIN_INVOCATION_ENDED_PARKED } from "#server/infra/plugin-host/process-protocol.ts";
 import { createPluginProcessEdge, frameField } from "../../../infra/plugin-host/process-runtime.fixtures.ts";
@@ -285,6 +285,50 @@ test("a build stops after a run of failed checks and shows the checker's own out
   expect(result).toMatchObject({ end: "failed-checks", steps: 1 + BUDDY_FAILED_CHECKS_MAX, failedCheck: { exitCode: 1 } });
   expect(result.failedCheck?.output).toContain("main.ts");
   expect(result.failedCheck?.output).toMatch(/not assignable to type 'number'/u);
+});
+
+// The model never answers with a reply: every step calls `write` again, so nothing the model does can end this build —
+// only the ceiling can. The reply plan holds one call per step the ceiling allows plus the familiar's own line about
+// the end, so `finiteReplies` fails the case if a step runs past the ceiling or if one of the plan's replies is unused.
+const stillWriting = (): CorpusProviderCompletion => step([{ name: "write", args: { path: "notes.md", content: "still going" } }]);
+
+test("a model that never stops calling a tool ends at the step ceiling, and the record holds exactly the ceiling's steps", {
+  tags: ["slow"],
+  timeout: 180_000,
+}, async () => {
+  using replies = finiteReplies("step-ceiling", [...Array.from({ length: LOOP_STEPS_MAX }, stillWriting), reacted("That was all the steps I had.")]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+
+  const row = await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Keep writing." });
+
+  // The ceiling's stop is a clean end, never an error: the row succeeded, and its result names the step limit with the
+  // count the loop reached.
+  expect(row).toMatchObject({ status: "succeeded", poison: false });
+  expect(builtResult(row)).toStrictEqual({
+    end: "step-limit",
+    reply: "",
+    steps: LOOP_STEPS_MAX,
+    spend: { tokens: LOOP_STEPS_MAX * STEP_TOKENS, costUsd: null },
+    failedCheck: null,
+    limitEstimate: null,
+  });
+
+  // The record holds exactly the ceiling's steps: the user's message, then per step the assistant entry and the one tool
+  // entry its call wrote. The last entry answers a call the ceiling cut the build off after, so the model was still
+  // asking to work when the loop stopped — the ceiling, not the model, is what ended it.
+  const transcript = await member.caller.buddy.transcript({ sessionId: member.sessionId });
+  expect(transcript.map((entry) => entry.kind)).toStrictEqual(["user", ...Array.from({ length: LOOP_STEPS_MAX }, () => ["assistant", "tool"]).flat()]);
+  const last = present(transcript.at(-1));
+  expect(last).toMatchObject({ kind: "tool", name: "write", isError: false });
+  expect(JSON.parse(last.kind === "tool" ? last.arguments : "null")).toStrictEqual({ path: "notes.md", content: "still going" });
+
+  // What the person is told through the doors the Den reads: the build's end notice in their own inbox, and a rail that
+  // reads idle again — not working, and not failed.
+  expect((await member.caller.notifications.list()).items.map((item) => item.payload)).toStrictEqual([
+    { type: "buddy-build-failed", recipientUserId: member.principal.userId, sessionId: member.sessionId },
+  ]);
+  await expect(member.caller.buddy.status()).resolves.toMatchObject({ activity: "idle" });
 });
 
 test("a probe run's compile refusal is no failed check, so the build goes on", { tags: ["slow"], timeout: 180_000 }, async () => {
