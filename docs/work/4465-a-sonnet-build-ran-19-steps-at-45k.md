@@ -1,11 +1,12 @@
 ---
 kind: bug
-status: open
-updated: 2026-12-01
+status: doing
+updated: 2026-12-02
 priority: P1
 challenge: S
 scores: 2,3,2,2,3
 area: buddy
+lane: sonnet-remeasure
 plan: buddy
 ---
 

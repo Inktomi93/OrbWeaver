@@ -1,11 +1,12 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-12-02
 priority: P1
 challenge: S
 scores: 2,2,3,2,3
 area: server
+lane: turn-shape
 plan: buddy
 ---
 
