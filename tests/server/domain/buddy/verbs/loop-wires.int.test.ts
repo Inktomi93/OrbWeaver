@@ -11,12 +11,13 @@
 
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
-import { BUDDY_TASK, builtinProvider, modelIdSchema } from "@orb/contracts/inference";
+import { BUDDY_TASK, builtinProvider, modelIdSchema, providerDefSchema } from "@orb/contracts/inference";
+import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { BuddyBranchId } from "@orb/kit/ids";
-import { appendedBy, finiteReplies, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { appendedBy, finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
+import { createServerHarness, SECRET_BOX_TEST_KEY, seedAdminProvider } from "@orb/testkit/node/composed";
 import {
   anthropicSse,
   createSdkProcessSpawner,
@@ -73,6 +74,7 @@ async function buddyOn(
 async function claudeConnection(
   root: ServerTestHarness,
   principal: Principal,
+  model: string = CLAUDE,
 ): Promise<{ readonly id: Parameters<ServerTestHarness["services"]["connection"]["get"]>[0]["connectionId"] }> {
   const credential = await root.services.credentials.add({ principal, provider: "anthropic", key: "controlled-buddy-key" });
   return await root.services.connection.create({
@@ -80,7 +82,7 @@ async function claudeConnection(
     providerId: "anthropic",
     credentialId: credential.id,
     baseUrl: null,
-    model: CLAUDE,
+    model: modelIdSchema.parse(model),
     allowBackground: true,
   });
 }
@@ -89,6 +91,7 @@ const blockSchema = z.looseObject({ type: z.string(), id: z.string().optional(),
 const messagesBodySchema = z.object({
   system: z.unknown().optional(),
   tools: z.array(z.unknown()).optional(),
+  ["max_tokens"]: z.number().optional(),
   thinking: z.looseObject({ ["block_binding"]: z.object({ ["prefix_mismatch_behavior"]: z.string() }).optional() }).optional(),
   messages: z.array(z.object({ role: z.string(), content: z.union([z.string(), z.array(blockSchema)]) })),
 });
@@ -390,4 +393,126 @@ test("on the Agent SDK a step the runtime refuses as past its window compacts on
   // One compaction, then the restatement the compacted send asks for, then the step the resend ran.
   expect(transcript.map((entry) => entry.kind)).toStrictEqual(["user", "assistant", "user", "compaction", "assistant", "assistant"]);
   expect(transcript.filter((entry) => entry.kind === "compaction")).toHaveLength(1);
+});
+
+test("a step's record reads the output cap the wire sends, the thinking budget's room taken out", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // One step, so the build never replays a signed turn: the record and the body are the same resolution.
+  using steps = finiteReplies("claude-budget-record", [{ text: "Done." }] satisfies ClaudeStep[]);
+  const vendor = claudeVendor(steps);
+  // Opus 4.5 reasons on a budget the vendor adds to `max_tokens`, so the funnel makes room for it beside the step's
+  // own cap. The record must read the cap that resolution produced, not the cap the request asked for.
+  await using buddy = await buddyOn({ providerFetch: vendor.fetch }, (root, principal) => claudeConnection(root, principal, "claude-opus-4-5"));
+  const preset = await buddy.root.services.preset.create({
+    userId: buddy.principal.userId,
+    name: "wire budget",
+    kind: "chat",
+    config: { ...DEFAULT_PROMPT_CONFIG, params: { maxOutputTokens: 63_000, thinkingBudgetTokens: 2000 } },
+  });
+  await buddy.caller.settings.updateUserSettingsSection({ section: "buddy", patch: { preset: { kind: "preset", presetId: preset.id } } });
+
+  const row = await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." });
+
+  expect(builtResult(row)).toMatchObject({ end: "replied", reply: "Done." });
+  expect(vendor.refusals).toStrictEqual([]);
+  const trace = await (await buddy.root.internalCallerFor(buddy.root.ownerId)).buddy.trace({ workloadId: row.id });
+  const knobs = present(present(trace.steps[0]?.record).knobs);
+  const cap = present(knobs.maxOutputTokens);
+  const budget = present(knobs.thinkingBudgetTokens);
+  // The cap moved off the requested number because the wire's budget takes its room; a record resolved without the wire
+  // would report the requested number as explicit.
+  expect(cap.provenance).toBe("clamped");
+  // And the vendor's own `max_tokens` is that shortened cap plus the budget its SDK adds back: the record and the wire
+  // read one resolution (4541).
+  expect(present(vendor.bodies[0]).max_tokens).toBe(Number(cap.value) + Number(budget.value));
+});
+
+const GOOGLE_SIGNATURE = "private-buddy-google-signature";
+const googlePartSchema = z.looseObject({
+  ["functionCall"]: z.looseObject({ id: z.string().optional(), name: z.string(), args: z.record(z.string(), z.unknown()) }).optional(),
+  text: z.string().optional(),
+  thoughtSignature: z.string().optional(),
+});
+const googleBodySchema = z.object({
+  contents: z.array(z.object({ role: z.string(), parts: z.array(googlePartSchema) })),
+});
+
+/** The generateContent stream as the vendor documents it: one part per frame, then the finish with its usage. */
+function googleStream(parts: readonly z.infer<typeof googlePartSchema>[]): Response {
+  const frames = [
+    ...parts.map((part) => ({ candidates: [{ content: { role: "model", parts: [part] } }] })),
+    {
+      candidates: [{ content: { role: "model", parts: [] }, finishReason: "STOP" }],
+      usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 10, totalTokenCount: 110 },
+    },
+  ];
+  return new Response(frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+}
+
+test("on Google a step's call keeps the signature it was signed with, and the next send replays it", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const definition = providerDefSchema.parse({
+    id: "controlled-buddy-google",
+    label: "Controlled buddy Google endpoint",
+    wire: "google-generative-ai",
+    auth: "endpoint",
+    apis: ["google-generative-ai"],
+    catalog: "url",
+    metered: true,
+  });
+  const answers = [
+    googleStream([{ ["functionCall"]: { id: "same", name: "bash", args: { script: "echo hi" } }, thoughtSignature: GOOGLE_SIGNATURE }]),
+    googleStream([{ text: "Done." }]),
+  ];
+  const bodies: unknown[] = [];
+  let next = 0;
+  const google: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method !== "POST" || !new URL(request.url).pathname.endsWith(":streamGenerateContent")) {
+      throw new Error(`unscripted provider URL: ${request.url}`);
+    }
+    bodies.push(await request.json());
+    const answer = answers[next];
+    next += 1;
+    if (answer === undefined) {
+      throw new Error("the provider was asked for more answers than the case scripted");
+    }
+    return answer;
+  };
+  await using buddy = await buddyOn({ providerFetch: google }, async (root, principal) => {
+    await seedAdminProvider(root, definition, root.ownerId);
+    const credential = await root.services.credentials.add({ principal, provider: definition.id, key: "controlled-buddy-google-key" });
+    return await root.services.connection.create({
+      principal,
+      providerId: definition.id,
+      credentialId: credential.id,
+      baseUrl: "http://127.0.0.1:8704/v1beta",
+      model: "controlled-buddy-google-model",
+      allowBackground: true,
+      declared: {
+        kind: "generation",
+        generation: {
+          input: ["text"],
+          context: { window: 32_000 },
+          output: { modalities: ["text"], maxTokens: { min: 1, max: 8192 } },
+          tools: { parallel: false },
+          reasoning: { replay: "signed" },
+        },
+        features: { detectServer: false },
+      },
+    });
+  });
+
+  const row = await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." });
+
+  expect(builtResult(row)).toMatchObject({ end: "replied", reply: "Done." });
+  // The second send is the same conversation: the model's own call rides back with the signature it was produced on,
+  // which the vendor requires to continue a signed turn.
+  expect(bodies).toHaveLength(2);
+  const parts = googleBodySchema.parse(bodies[1]).contents.flatMap((content) => content.parts);
+  expect(parts.filter((part) => part["functionCall"]?.name === "bash").map((part) => part.thoughtSignature)).toStrictEqual([GOOGLE_SIGNATURE]);
 });

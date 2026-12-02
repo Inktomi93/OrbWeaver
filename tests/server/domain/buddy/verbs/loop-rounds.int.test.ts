@@ -14,9 +14,9 @@ import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, declaredCapabilitySchema } from "@orb/contracts/inference";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
-import { finiteReplies } from "@orb/testkit/iso";
+import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import type { OwnedBuddyDb, ServerTestHarness } from "@orb/testkit/node/composed";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -24,11 +24,13 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  freshBuddyDb,
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
 import { createSdkProcessSpawner } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { selectBuild } from "#server/domain/buddy/persistence/builds.ts";
 import type { SdkRoundsScript } from "../../connection/verbs/sdk-rounds-child.ts";
 import { SDK_ROUNDS_HOLD_FILES, SDK_ROUNDS_STOPPED } from "../../connection/verbs/sdk-rounds-child.ts";
 import { MODEL, SDK_TOKEN } from "../../connection/verbs/sdk-wire.fixtures.ts";
@@ -49,10 +51,12 @@ interface SdkBuddy {
   readonly principal: Principal;
   readonly caller: Caller;
   readonly sessionId: BuddyBranchId;
+  /** The model turns the stand-in was asked for: one per send, never two for one step. */
+  readonly spawns: { count: number };
 }
 
 /** A hatched buddy whose role is bound to an Agent SDK connection, the SDK's process scripted to run `rounds`. */
-async function sdkBuddy(script: Omit<SdkRoundsScript, "usage">): Promise<SdkBuddy & AsyncDisposable> {
+async function sdkBuddy(script: Omit<SdkRoundsScript, "usage">, buddyDb?: OwnedBuddyDb["db"]): Promise<SdkBuddy & AsyncDisposable> {
   // The hatch judges its corpus model; no step reaches it, because the build runs on the SDK connection.
   using replies = finiteReplies("hatch", []);
   const provider = createCorpusProviderExecution({
@@ -63,6 +67,15 @@ async function sdkBuddy(script: Omit<SdkRoundsScript, "usage">): Promise<SdkBudd
     images: [],
     completion: () => replies.take(),
   });
+  const turn = createSdkProcessSpawner(new URL("../../connection/verbs/sdk-rounds-child.ts", import.meta.url), [
+    JSON.stringify({ ...script, usage: USAGE }),
+    MODEL,
+  ]);
+  const spawns = { count: 0 };
+  const counted: typeof turn = (options) => {
+    spawns.count += 1;
+    return turn(options);
+  };
   await using construction = new AsyncDisposableStack();
   const root = construction.use(
     await createServerHarness({
@@ -71,10 +84,8 @@ async function sdkBuddy(script: Omit<SdkRoundsScript, "usage">): Promise<SdkBudd
       startJobs: false,
       logLevel: "error",
       secretBoxKey: SECRET_BOX_TEST_KEY,
-      sdkSpawn: createSdkProcessSpawner(new URL("../../connection/verbs/sdk-rounds-child.ts", import.meta.url), [
-        JSON.stringify({ ...script, usage: USAGE }),
-        MODEL,
-      ]),
+      sdkSpawn: counted,
+      ...(buddyDb === undefined ? {} : { buddyDb }),
     }),
   );
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
@@ -97,7 +108,7 @@ async function sdkBuddy(script: Omit<SdkRoundsScript, "usage">): Promise<SdkBudd
   await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
   const sessionId = (await caller.buddy.startSession({ name: "rounds" })).id;
   const stack = construction.move();
-  return { root, principal, caller, sessionId, [Symbol.asyncDispose]: () => stack.disposeAsync() };
+  return { root, principal, caller, sessionId, spawns, [Symbol.asyncDispose]: () => stack.disposeAsync() };
 }
 
 /** Each stored call as its script (bash) or its tool name, and whether it answered an error. */
@@ -265,4 +276,140 @@ test("the workspace limit refuses the calls after the one whose size passes it, 
   ]);
   expect(result.limitEstimate).toBeGreaterThan(limit);
   expect(result.spend.tokens).toBe(USAGE.input + USAGE.output);
+});
+
+test("the workspace limit weighs a call's result, so a big output refuses the call after it", SLOW, async () => {
+  const dir = await mkdtemp(join(tmpdir(), "sdk-rounds-"));
+  await using cleanup = new AsyncDisposableStack();
+  cleanup.defer(() => rm(dir, { recursive: true, force: true }));
+  // The printing call's script is a few characters, so the size it adds to the step is its result: the stored output,
+  // clipped at the cap, is the whole of it. The echo after it is weighed beside that result and nothing else.
+  await using buddy = await sdkBuddy({ rounds: [[bash("seq 1 20000"), bash(AFTER)]], hold: { afterCall: 1, dir } });
+
+  const ready = heldAfter(dir);
+  const built = runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Print a lot." });
+  await ready;
+  // The step stores nothing until its turn ends and the workspace has spent nothing yet, so the fill it reports now is
+  // the one send its calls are weighed with. The limit holds that send twice and no more.
+  const sending = present((await buddy.caller.buddy.context({ sessionId: buddy.sessionId })).fill);
+  await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: 2 * sending, usd: null } });
+  await writeFile(join(dir, SDK_ROUNDS_HOLD_FILES.go), "");
+
+  const result = builtResult(await built);
+
+  expect(result.end).toBe("capped");
+  // Positive control: the send alone fit, so the printing call ran; the echo after it was refused on the estimate that
+  // call's own result added. An estimate that subtracts the result lets the echo run.
+  expect(await toolRuns(buddy)).toStrictEqual([
+    ["seq 1 20000", false],
+    [AFTER, true],
+  ]);
+  // The refusal names the estimate that passed the limit — the step's send beside its next one — never the send less
+  // that next. The number it states is past the limit the call passed, and a blank reason names none.
+  const [refused] = (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).flatMap((entry) =>
+    entry.kind === "tool" && entry.isError ? [entry] : [],
+  );
+  const shown = Number(present(/about (\d+) estimated tokens this step would pass it/u.exec(present(refused).result)?.[1]));
+  expect(shown).toBeGreaterThan(2 * sending);
+});
+
+test("a round's send is charged before the next round's calls, so the limit weighs the whole step", SLOW, async () => {
+  const dir = await mkdtemp(join(tmpdir(), "sdk-rounds-"));
+  await using cleanup = new AsyncDisposableStack();
+  cleanup.defer(() => rm(dir, { recursive: true, force: true }));
+  await using buddy = await sdkBuddy({ rounds: [[bash("echo tiny")], [bash(AFTER)]], hold: { afterCall: 1, dir } });
+
+  const ready = heldAfter(dir);
+  const built = runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi twice." });
+  await ready;
+  // Three sends' worth: the send this step made, the estimate that send leaves behind, and the call of the round
+  // after it. The first round fits on its own; only charging its send before the next round refuses that round's call.
+  const sending = present((await buddy.caller.buddy.context({ sessionId: buddy.sessionId })).fill);
+  await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: 3 * sending, usd: null } });
+  await writeFile(join(dir, SDK_ROUNDS_HOLD_FILES.go), "");
+
+  const result = builtResult(await built);
+
+  expect(result.end).toBe("capped");
+  expect(await toolRuns(buddy)).toStrictEqual([
+    ["echo tiny", false],
+    [AFTER, true],
+  ]);
+  // The premise both gates rest on: one round's call adds a token or two, well inside the send the limit covers.
+  const first = present((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).find((entry) => entry.kind === "tool"));
+  const carried = estimateTokens(first.arguments) + estimateTokens(first.result);
+  expect(carried).toBeGreaterThan(0);
+  expect(2 * sending + carried).toBeLessThanOrEqual(3 * sending);
+});
+
+test("an ask abandoned under the SDK wire ends asked from the live run, where the record holds no step", SLOW, async () => {
+  using held = await freshBuddyDb();
+  await using buddy = await sdkBuddy({ rounds: [[{ name: BUDDY_ASK_TOOL, args: { question: "Which bar?" } }]] }, held.db);
+
+  const { id } = await buddy.caller.buddy.send({ sessionId: buddy.sessionId, text: "Rename my bar." });
+  const ran = runQueued(buddy.root, buddy.principal, id);
+  await expect
+    .poll(async () => (await buddy.caller.notifications.list()).items.map((item) => item.payload.type), { timeout: 30_000 })
+    .toStrictEqual(["buddy-needs-input"]);
+  expect((await buddy.caller.buddy.status()).activity).toBe("asking");
+
+  await buddy.caller.workloads.cancel({ id });
+  await ran;
+
+  // The runtime stores a step only when its turn ends, and the cancel ended this one first, so the question never
+  // reached the record. The live run names the abandonment; the record alone would read as a bare cancel.
+  expect((await selectBuild(held.db, buddy.principal.userId, id))?.outcome).toBe("asked");
+  expect(await toolRuns(buddy)).toStrictEqual([]);
+});
+
+test("a stream cut after the runtime ran its round is not retaken: the call's side effects ran once, in one send", SLOW, async () => {
+  await using buddy = await sdkBuddy({ rounds: [[bash(AFTER)]], truncateAfterRound: 1 });
+  const spawned = buddy.spawns.count;
+
+  const result = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Echo." }));
+
+  // The cut arrived with the round's call already run, so a retake would replay a finished call: the step ends
+  // truncated on the one send it made.
+  expect(result).toMatchObject({ end: "truncated", reply: "", steps: 0 });
+  expect(buddy.spawns.count - spawned).toBe(1);
+});
+
+test("a read in one round is seen by the edit after it, before the step is stored", SLOW, async () => {
+  // The runtime runs a round's calls itself and stores the step only when its turn ends, so the record holds neither
+  // call when the edit asks what the model has seen. The step's live seen list is the carrier; a dropped push refuses
+  // the edit as text the model was never shown, and the read after it prints the old text.
+  await using buddy = await sdkBuddy({
+    rounds: [[bash("printf 'MARKER' > f.txt; cat f.txt"), { name: "edit", args: { path: "f.txt", oldText: "MARKER", newText: "FIXED" } }], [bash("cat f.txt")]],
+  });
+
+  const result = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Rename the marker." }));
+
+  expect(result).toMatchObject({ end: "replied", reply: "ran 2 rounds" });
+  expect(await toolRuns(buddy)).toStrictEqual([
+    ["printf 'MARKER' > f.txt; cat f.txt", false],
+    ["edit", false],
+    ["cat f.txt", false],
+  ]);
+  const read = await buddy.root.services.buddy.runWorkbench({ principal: buddy.principal, sessionId: buddy.sessionId, script: "cat f.txt" });
+  expect(read.kind === "finished" ? read.stdout : read.detail).toBe("FIXED");
+});
+
+test("an edit on a run's first call may not name text only the workspace holds", SLOW, async () => {
+  // The run's live seen list starts empty and is cleared after every step, so only the first call of a run reads that
+  // start. A file the host wrote directly was never shown to the model: the edit must be refused, whatever the file
+  // holds. The file's sentence is the mutant sentinel, so a bare initializer cannot pass this as a real show.
+  await using buddy = await sdkBuddy({ rounds: [[{ name: "edit", args: { path: "f.txt", oldText: "Stryker", newText: "Nobody" } }]] });
+  const seed = await buddy.root.services.buddy.runWorkbench({
+    principal: buddy.principal,
+    sessionId: buddy.sessionId,
+    script: "printf 'Stryker was here' > f.txt",
+  });
+  expect(seed.kind).toBe("finished");
+
+  const result = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Rename it." }));
+
+  expect(result.end).toBe("replied");
+  expect(await toolRuns(buddy)).toStrictEqual([["edit", true]]);
+  const read = await buddy.root.services.buddy.runWorkbench({ principal: buddy.principal, sessionId: buddy.sessionId, script: "cat f.txt" });
+  expect(read.kind === "finished" ? read.stdout : read.detail).toBe("Stryker was here");
 });

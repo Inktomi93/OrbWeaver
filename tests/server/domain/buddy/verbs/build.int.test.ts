@@ -21,15 +21,18 @@ import { BUDDY_TASK, builtinProvider, WARNING_CODE } from "@orb/contracts/infere
 import { PLUGIN_CAPABILITY_ERROR_NAME } from "@orb/contracts/plugin";
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import type { LogLevel } from "@orb/contracts/settings";
+import { DEFAULT_BUDDY_IDLE_CEILING_MINUTES } from "@orb/contracts/settings";
 import type { WorkloadRowAnyKind } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND, WORKLOAD_NOT_ADMISSIBLE } from "@orb/contracts/workloads";
-import { notifications } from "@orb/db";
+import { buddyReactions, notifications, workloads } from "@orb/db";
+import { toError } from "@orb/kit/error-message";
 import type { BuddyBranchId, WorkloadId } from "@orb/kit/ids";
 import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
+import { MS_PER_MINUTE } from "@orb/kit/time";
 import { reclaimLocksOnBoot } from "@orb/server/entry/boot";
 import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import type { OwnedBuddyDb, ServerTestHarness } from "@orb/testkit/node/composed";
+import type { OwnedBuddyDb, OwnedDb, ServerTestHarness } from "@orb/testkit/node/composed";
 import {
   CORPUS_EMBED_MODEL,
   CORPUS_EMBEDDING_VECTOR,
@@ -40,6 +43,7 @@ import {
   createDbStatementHold,
   createServerHarness,
   freshBuddyDb,
+  freshDb,
   guestRunner,
   installGuest,
   refuseWrites,
@@ -49,6 +53,7 @@ import { bootGrantFor } from "@orb/testkit/node/helpers";
 import { HOST_REFUSED_EXIT } from "@orb/workbench";
 import { BUDDY_MESSAGES } from "#server/domain/buddy/contract/errors.ts";
 import { BUDDY_FAILED_CHECKS_MAX, LOOP_STEPS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { selectBuild } from "#server/domain/buddy/persistence/builds.ts";
 import { COMPACTION_FORMAT } from "#server/domain/buddy/substrate/prompt.ts";
 import { PLUGIN_INVOCATION_ENDED, PLUGIN_INVOCATION_ENDED_PARKED } from "#server/infra/plugin-host/process-protocol.ts";
 import { createPluginProcessEdge, frameField } from "../../../infra/plugin-host/process-runtime.fixtures.ts";
@@ -141,6 +146,7 @@ const reasoningModel: Bind = async (root, principal) =>
 // What a case may swap in under the root: the buddy database a case reads back, the plugin process edge, and the wire
 // capture seam a case reads a build's provider requests through.
 interface RootSeams {
+  readonly db?: OwnedDb["db"];
   readonly buddyDb?: OwnedBuddyDb["db"];
   readonly pluginSpawn?: PluginSpawn;
   readonly wireCapture?: boolean;
@@ -149,7 +155,7 @@ interface RootSeams {
 }
 
 async function buildRoot(providerFetch: typeof fetch, bind: Bind = localModel, env: HarnessEnv = {}, seams: RootSeams = {}): Promise<BuildRoot> {
-  const { buddyDb, pluginSpawn = spawn, wireCapture, logLevel } = seams;
+  const { db, buddyDb, pluginSpawn = spawn, wireCapture, logLevel } = seams;
   await using construction = new AsyncDisposableStack();
   const root = construction.use(
     await createServerHarness({
@@ -159,6 +165,7 @@ async function buildRoot(providerFetch: typeof fetch, bind: Bind = localModel, e
       secretBoxKey: SECRET_BOX_TEST_KEY,
       networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
       env,
+      ...(db === undefined ? {} : { db }),
       ...(buddyDb === undefined ? {} : { buddyDb }),
       ...(wireCapture === undefined ? {} : { wireCapture }),
       ...(logLevel === undefined ? {} : { logLevel }),
@@ -242,6 +249,53 @@ test("a build stops before the step that would cross its workspace's token limit
   });
   expect(await kindsOf(member)).toStrictEqual(["user", "assistant", "tool", "assistant", "tool", "assistant", "tool", "assistant"]);
   expect((await member.caller.buddy.budget({ sessionId: member.sessionId })).build?.workloadId).toBe(id);
+});
+
+test("a connection that reported no usage sends under a token limit until the limit itself is reached", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // A reply the connection counted nothing for: no usage line, so the record holds no spend to weigh a send against.
+  const reportless = (calls: readonly { readonly name: string; readonly args: Record<string, unknown> }[], text = ""): CorpusProviderCompletion => ({
+    text,
+    toolCalls: calls.map((call) => ({ name: call.name, argumentsJson: JSON.stringify(call.args) })),
+  });
+  using replies = finiteReplies("reportless", [reportless([{ name: "bash", args: { script: "echo one" } }]), reportless([], "Done.")]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+  await expect(member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: { tokens: 1, usd: null } })).resolves.toBeNull();
+
+  const result = builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Count." }));
+
+  // Nothing reported a prompt yet, so the send's estimate is unknown spend, never a spend that passes the limit: the
+  // workspace's own count decides, and the build runs both steps.
+  expect(result).toStrictEqual({
+    end: "replied",
+    reply: "Done.",
+    steps: 2,
+    spend: { tokens: 0, costUsd: null },
+    failedCheck: null,
+    limitEstimate: null,
+  });
+});
+
+test("a step the model stopped for its output cap after a complete call goes on, and the call runs", { tags: ["slow"], timeout: 120_000 }, async () => {
+  // The cap ran out with the call already whole: a step that called anything continues, so only a stepless reply is the
+  // named cut (4497).
+  const cappedCall: CorpusProviderCompletion = {
+    text: "",
+    toolCalls: [{ name: "bash", argumentsJson: JSON.stringify({ script: "echo one" }) }],
+    usage: USAGE,
+    finishReason: "length",
+  };
+  using replies = finiteReplies("cap-with-call", [cappedCall, done("Done.")]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+
+  const result = builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Echo." }));
+
+  expect(result).toMatchObject({ end: "replied", reply: "Done.", steps: 2 });
+  expect(await kindsOf(member)).toStrictEqual(["user", "assistant", "tool", "assistant"]);
 });
 
 test("on a metered service the money limit stops a build, and each priced step is charged to the spend ledger", {
@@ -379,12 +433,20 @@ test("on a wire that hands its calls back, a run of failed checks refuses the st
   const result = builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Build it." }));
 
   expect(result).toMatchObject({ end: "failed-checks", steps: 2, failedCheck: { exitCode: 1 } });
-  const runs = (await member.caller.buddy.transcript({ sessionId: member.sessionId })).flatMap((entry) =>
-    entry.kind === "tool" ? [[entry.arguments, entry.isError] as const] : [],
-  );
+  const calls = (await member.caller.buddy.transcript({ sessionId: member.sessionId })).flatMap((entry) => (entry.kind === "tool" ? [entry] : []));
   // Positive control: every check ran and was stored; the echo, which cannot fail when it runs, was refused.
-  expect(runs.map(([, isError]) => isError)).toStrictEqual([false, ...Array.from({ length: BUDDY_FAILED_CHECKS_MAX }, () => false), true]);
-  expect(JSON.parse(runs.at(-1)?.[0] ?? "null")).toStrictEqual({ script: after });
+  expect(calls.map((entry) => entry.isError)).toStrictEqual([false, ...Array.from({ length: BUDDY_FAILED_CHECKS_MAX }, () => false), true]);
+  const refusedCall = present(calls.find((entry) => entry.isError));
+  expect(JSON.parse(refusedCall.arguments)).toStrictEqual({ script: after });
+  // The refused call answers with the stop that turned it away, and it ran nothing: no command, no check and no shown
+  // text belong to a call the gate refused.
+  expect(refusedCall).toMatchObject({
+    result: JSON.stringify({ error: `refused: ${String(BUDDY_FAILED_CHECKS_MAX)} checks in a row failed` }),
+    seen: [],
+    asked: [],
+    ran: [],
+    checks: [],
+  });
 });
 
 test("a second build while one is active is refused by name, for any of the user's sessions, while another user's is queued", async () => {
@@ -792,6 +854,223 @@ test("a thrown build whose end notice also fails keeps its own error and logs th
   expect((await member.caller.notifications.list()).items.map((item) => item.payload.type)).toStrictEqual(["buddy-build-landed"]);
 });
 
+test("a successful build whose end notice is refused logs the end and the record it spared", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const noticeFailure = "the notice write is refused";
+  using replies = finiteReplies("landed-notice", [done("Done.")]);
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { logLevel: "error" });
+  const { root, member } = build;
+  // The build lands; only its end notice cannot be stored. The log names what the spared side effect belonged to.
+  await using _refused = await refuseWrites(root.db, { table: notifications, event: "INSERT", message: noticeFailure });
+
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." });
+  expect(await runQueued(root, member.principal, id)).toMatchObject({ status: "succeeded" });
+  const logs = root.observability.logLines(100);
+  expect(logs.some((line) => line.includes("a build's side effect failed") && line.includes('"end":"replied"') && line.includes(id))).toBe(true);
+});
+
+test("a build's opening reaction the database refuses is logged with its event and build, and the build goes on", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const reactionFailure = "the reaction write is refused";
+  using replies = finiteReplies("reaction-spare-fields", [done("Done."), reacted("Built it.")]);
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { logLevel: "error" });
+  const { root, member } = build;
+  await member.caller.settings.updateUserSettingsSection({ section: "buddy", patch: { reactions: true } });
+  await using _refused = await refuseWrites(root.db, { table: buddyReactions, event: "INSERT", message: reactionFailure });
+
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." });
+  expect(await runQueued(root, member.principal, id)).toMatchObject({ status: "succeeded" });
+  // The spared side effect names the event it was for and the build it belonged to, never a bare fault.
+  const logs = root.observability.logLines(100);
+  expect(logs.some((line) => line.includes("a build's side effect failed") && line.includes('"event":"build-started"') && line.includes(id))).toBe(true);
+});
+
+test("a build that ends while its ceiling read is in flight leaves no watcher armed", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const gate = Promise.withResolvers<void>();
+  const { promise: reading, resolve: atRead } = Promise.withResolvers<void>();
+  let watching = false;
+  let held = false;
+  using db = await freshDb((client) => ({
+    get closed(): boolean {
+      return client.closed;
+    },
+    execute: async (statement) => {
+      const sql = typeof statement === "string" ? statement : statement.sql;
+      // The ceiling watch's own read of the companion row: every column, issued before the build reads anything else.
+      if (watching && !held && sql.includes('from "buddies"') && sql.includes('"temperament"')) {
+        held = true;
+        atRead();
+        await gate.promise;
+      }
+      return await client.execute(statement);
+    },
+    batch: (statements) => client.batch(statements),
+    migrate: (statements) => client.migrate(statements),
+    close: (): void => {
+      client.close();
+    },
+  }));
+  using replies = finiteReplies("ceiling-read", [done("Done.")]);
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { db: db.db });
+  const { root, member } = build;
+  watching = true;
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." });
+  const ran = runQueued(root, member.principal, id);
+  await reading;
+  // The build ends with its ceiling read still in flight: the watch is disposed before its own read answers.
+  expect(await ran).toMatchObject({ status: "succeeded" });
+  const armed = root.timers.armed();
+  gate.resolve();
+  await new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
+  // The answered read found the watch disposed, so it armed nothing past its build.
+  expect(root.timers.armed()).toStrictEqual(armed);
+});
+
+test("the ceiling watch a build arms is disarmed when the build ends", { tags: ["slow"], timeout: 120_000 }, async () => {
+  using replies = finiteReplies("ceiling-disarm", [done("Done.")]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." });
+  expect(await runQueued(root, member.principal, id)).toMatchObject({ status: "succeeded" });
+  // A build arms the idle ceiling over itself; its end takes that watch back rather than leaving it to fire past it.
+  expect(root.timers.armed()).not.toContain(DEFAULT_BUDDY_IDLE_CEILING_MINUTES * MS_PER_MINUTE);
+});
+
+test("a build whose ceiling read fails ends itself rather than running unwatched", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const readFailure = "the companion read is refused";
+  const gate = Promise.withResolvers<void>();
+  const { promise: reading, resolve: atRead } = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const { promise: reached, resolve: atModel } = Promise.withResolvers<void>();
+  let watching = false;
+  let held = false;
+  using db = await freshDb((client) => ({
+    get closed(): boolean {
+      return client.closed;
+    },
+    execute: async (statement) => {
+      const sql = typeof statement === "string" ? statement : statement.sql;
+      if (watching && !held && sql.includes('from "buddies"') && sql.includes('"temperament"')) {
+        held = true;
+        atRead();
+        await gate.promise;
+        throw new Error(readFailure);
+      }
+      return await client.execute(statement);
+    },
+    batch: (statements) => client.batch(statements),
+    migrate: (statements) => client.migrate(statements),
+    close: (): void => {
+      client.close();
+    },
+  }));
+  using replies = finiteReplies("ceiling-read-fault", [done("Done.")]);
+  const provider = corpus(replies);
+  // The model holds its answer until either the build's signal ends it or the test lets it answer: only the watch's
+  // failed read decides which, so a swallowed fault cannot pass as the same build.
+  const heldModel: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (!(request.method === "POST" && request.url.endsWith("/chat/completions"))) {
+      return await provider.execute(request);
+    }
+    atModel();
+    const ended = new Promise<Response>((_, reject) => {
+      request.signal.addEventListener("abort", () => {
+        reject(toError(request.signal.reason));
+      });
+    });
+    const answered = release.promise.then(async () => await provider.execute(request));
+    return await Promise.race([ended, answered]);
+  };
+  await using build = await buildRoot(heldModel, localModel, {}, { db: db.db });
+  const { root, member } = build;
+  watching = true;
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." });
+  const ran = runQueued(root, member.principal, id);
+  await reading;
+  await reached;
+  gate.resolve();
+  await new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
+  release.resolve();
+  // The watch could not read the user's last visit, so it ended the build through its own signal; a silent catch
+  // would have let the model answer and the build land.
+  expect(await ran).toMatchObject({ status: "failed" });
+});
+
+test("a build that lands while the instance is switched off raises nothing of the buddy", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const gate = Promise.withResolvers<void>();
+  const { promise: ending, resolve: atEnd } = Promise.withResolvers<void>();
+  using held = await freshBuddyDb((client) => {
+    let parked = false;
+    return {
+      get closed(): boolean {
+        return client.closed;
+      },
+      execute: async (statement) => {
+        const sql = typeof statement === "string" ? statement : statement.sql;
+        // The build's end row: its reaction and its notice both run once that write lands.
+        if (!parked && sql.startsWith('update "buddy_builds"')) {
+          parked = true;
+          atEnd();
+          await gate.promise;
+        }
+        return await client.execute(statement);
+      },
+      batch: (statements) => client.batch(statements),
+      migrate: (statements) => client.migrate(statements),
+      close: (): void => {
+        client.close();
+      },
+    };
+  });
+  using replies = finiteReplies("switch-off-landed", [done("Done.")]);
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { buddyDb: held.db });
+  const { root, member, admin } = build;
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." });
+  const ran = runQueued(root, member.principal, id);
+  await ending;
+  await admin.settings.updateAppSettings({ partial: { buddyEnabled: false } });
+  gate.resolve();
+  expect(await ran).toMatchObject({ status: "succeeded" });
+  // A switched-off instance raises nothing of the buddy, however late the switch lands.
+  expect((await member.caller.notifications.list()).items).toStrictEqual([]);
+});
+
+test("a build the queue refuses for a reason of its own is not rewritten as the buddy's busy line", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const insertFailure = "the workload insert is refused";
+  using replies = finiteReplies("start-refused", []);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+  await using _refused = await refuseWrites(root.db, { table: workloads, event: "INSERT", message: insertFailure });
+
+  const failure = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." }).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  // The record's fault reached the caller as itself: the refused workloads insert, never the buddy's busy sentence.
+  expect(failure).toMatchObject({ message: expect.stringContaining('insert into "workloads"') });
+});
+
 test("a build that dies mid-run is continued by its rerun: no second message, and spend read from its own entries", {
   tags: ["slow"],
   timeout: 120_000,
@@ -896,6 +1175,7 @@ test("a landed build its rerun lands again says its line once, with no second ca
 });
 
 test("turning the buddy off stops a running build at its next step and fails a queued one by name", { tags: ["slow"], timeout: 120_000 }, async () => {
+  using held = await freshBuddyDb();
   using replies = finiteReplies("switch", [bash("echo one")]);
   const provider = corpus(replies);
   let switchOff: (() => Promise<unknown>) | undefined;
@@ -907,18 +1187,25 @@ test("turning the buddy off stops a running build at its next step and fails a q
     }
     return await provider.execute(request);
   };
-  await using build = await buildRoot(edge);
+  await using build = await buildRoot(edge, localModel, {}, { buddyDb: held.db });
   const { root, member, admin } = build;
   const someone = await build.another();
+  const before = await member.caller.buddy.companion();
   const running = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." });
   const queued = await someone.caller.buddy.send({ sessionId: someone.sessionId, text: "Wait." });
   switchOff = (): Promise<unknown> => admin.settings.updateAppSettings({ partial: { buddyEnabled: false } });
 
   expect(await runQueued(root, member.principal, running.id)).toMatchObject({ status: "failed", error: BUDDY_MESSAGES.instanceOff });
   expect(await runQueued(root, someone.principal, queued.id)).toMatchObject({ status: "failed", error: BUDDY_MESSAGES.instanceOff });
+  // The running build met the switch itself, not a cancel: its end is the failure the thrown step reached.
+  expect((await selectBuild(held.db, member.principal.userId, running.id))?.outcome).toBe("failed");
   // The record is readable again once the switch is back on: the step in flight finished and no step followed it, and
   // the queued build, whose message lands only when it runs, left nothing.
   await admin.settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  // The user's own switch is no failure of the familiar's: only the build's start moved its focus and bond.
+  const after = await member.caller.buddy.companion();
+  expect(after.stats.focus - before.stats.focus).toBe(1);
+  expect(after.bond.xp - before.bond.xp).toBe(1);
   expect(await kindsOf(member)).toStrictEqual(["user", "assistant", "tool"]);
   expect(await kindsOf(someone)).toStrictEqual([]);
 });
@@ -935,11 +1222,75 @@ test("a continue after a capped build resumes it, and a new message starts a fre
   const resumed = await member.caller.buddy.send({ sessionId: member.sessionId, text: null });
   expect(builtResult(await runQueued(root, member.principal, resumed.id))).toMatchObject({ end: "capped", steps: 2 });
   expect((await member.caller.buddy.budget({ sessionId: member.sessionId })).build?.workloadId).toBe(id);
+  // The resumed build opens on the whole build, not on its own second run: the report a watching Den reads first names the
+  // two steps already stored and the tokens they spent.
+  const resumedProgress = root.app.workloadEvents.getRecentWorkloadEvents(resumed.id).flatMap((event) => (event.type === "progress" ? [event.progress] : []));
+  expect(resumedProgress[0]).toStrictEqual({ message: "step 2", current: 2 * STEP_TOKENS });
 
   // A new message carries no resume, so it starts its own build: zero steps of its own, and its own id on the row.
   const fresh = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Again." });
   expect(builtResult(await runQueued(root, member.principal, fresh.id))).toMatchObject({ end: "capped", steps: 0 });
   expect((await member.caller.buddy.budget({ sessionId: member.sessionId })).build?.workloadId).toBe(fresh.id);
+});
+
+test("a build a raised limit resumes reads open while it runs, and the visit names no second end", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using held = await freshBuddyDb();
+  using replies = finiteReplies("resume-open", [bash("echo one"), bash("echo two"), done("Done.")]);
+  const provider = corpus(replies);
+  const { promise: reached, resolve: atThirdCall } = Promise.withResolvers<void>();
+  const { promise: released, resolve: release } = Promise.withResolvers<void>();
+  let calls = 0;
+  const edge: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith("/chat/completions")) {
+      calls += 1;
+      // The resumed build's first send: the row was reopened before it, so a visit here reads what the pane would.
+      if (calls === 3) {
+        atThirdCall();
+        await released;
+      }
+    }
+    return await provider.execute(request);
+  };
+  await using build = await buildRoot(edge, localModel, {}, { buddyDb: held.db });
+  const { root, member } = build;
+  // A visit before the work makes the next one name only the builds that ended after it.
+  await member.caller.buddy.greet();
+  root.clock.advance(1000);
+  await expect(member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: { tokens: 3 * STEP_TOKENS - 1, usd: null } })).resolves.toBeNull();
+  const capped = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Count." });
+  expect(builtResult(await runQueued(root, member.principal, capped.id))).toMatchObject({ end: "capped", steps: 2 });
+
+  // Raising the limit resumes that build: it is open from the moment the run starts, never still the build that capped.
+  const raised = await member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: { tokens: 10 * STEP_TOKENS, usd: null } });
+  const ran = runQueued(root, member.principal, present(raised).id);
+  await reached;
+  expect(await selectBuild(held.db, member.principal.userId, capped.id)).toMatchObject({ outcome: null, endedAt: null });
+  expect((await member.caller.buddy.greet()).endedSince).toStrictEqual([]);
+  release();
+
+  expect(builtResult(await ran)).toMatchObject({ end: "replied", steps: 3 });
+});
+
+test("a second build's opening report holds only its own entries, never the build before it", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("open-report", [done("First."), done("Second.")]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+  const first = await member.caller.buddy.send({ sessionId: member.sessionId, text: "One." });
+  expect(builtResult(await runQueued(root, member.principal, first.id))).toMatchObject({ end: "replied", reply: "First.", steps: 1 });
+
+  // The second build's record starts after the first build's close: its message and its one step are all it holds, and
+  // its opening report has landed nothing yet.
+  const second = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Two." });
+  expect(builtResult(await runQueued(root, member.principal, second.id))).toMatchObject({ end: "replied", reply: "Second.", steps: 1 });
+  const progress = root.app.workloadEvents.getRecentWorkloadEvents(second.id).flatMap((event) => (event.type === "progress" ? [event.progress] : []));
+  expect(progress[0]).toStrictEqual({ message: "starting", current: 0 });
 });
 
 test("a compaction is refused while a build holds the session, and goes through once it ends", { tags: ["slow"], timeout: 120_000 }, async () => {
@@ -983,14 +1334,17 @@ test("a buddy build is refused at admission with the instance off or no familiar
   // A trusted system start owns no row: no owner at all, or an owner who never hatched a familiar.
   await expect(root.services.workloads.start({ caller: null, funderUserId: null, ownerId: null, mode: "singular", input })).rejects.toMatchObject({
     code: WORKLOAD_NOT_ADMISSIBLE,
+    message: "hatch your familiar first",
   });
   await expect(root.services.workloads.start({ caller: null, funderUserId: null, ownerId: stranger.id, mode: "singular", input })).rejects.toMatchObject({
     code: WORKLOAD_NOT_ADMISSIBLE,
+    message: "hatch your familiar first",
   });
   // The instance switch is part of the admission precondition, not only the running build's guard.
   await admin.settings.updateAppSettings({ partial: { buddyEnabled: false } });
   await expect(root.services.workloads.start({ caller: member.principal, ownerId: member.principal.userId, mode: "singular", input })).rejects.toMatchObject({
     code: WORKLOAD_NOT_ADMISSIBLE,
+    message: BUDDY_MESSAGES.instanceOff,
   });
 });
 
@@ -1435,4 +1789,303 @@ test("a step's record names the window it ran in and who stated it: a declared w
   // 32k window — so the cap the reserve is derived from and the one the wire carries are the same number: the record
   // names it as the request's own, never a floor the engine chose.
   expect(present(declaredStep.record).knobs).toStrictEqual({ maxOutputTokens: { value: 16_000, provenance: "explicit" } });
+});
+
+test("a limit below the first send's size cannot stop a step before any usage is reported", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("limit-before-usage", [bash("echo one")]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+  // The limit sits below the fixed prefix alone, so a send weighed by its own estimated size would be refused before
+  // the first model call ever reported usage.
+  await member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: { tokens: 50, usd: null } });
+
+  const first = builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Go." }));
+
+  // Until a call has reported usage the spend is unknown, so only the limit itself can stop the send: the first step
+  // runs, and the build stops on the step's own gate rather than before it.
+  expect(first).toMatchObject({ end: "capped", steps: 1, spend: { tokens: STEP_TOKENS } });
+});
+
+test("a build a spent workspace caps before its first step claims no reply and counts only its own entries, and a raise continues just that build", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // The first build ends on the buddy's reply, so the entry at the second build's start sequence is an assistant step
+  // with usage: a filter that took it in would count a step and a spend the second build never had.
+  using replies = finiteReplies("capped-at-open", [bash("echo one"), done("Done."), done("Finished.")]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+  const first = builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Go." }));
+  expect(first).toMatchObject({ end: "replied", steps: 2, spend: { tokens: 2 * STEP_TOKENS } });
+
+  // The next send is admitted (the spend is still under the limit) but its own estimate passes it, so the loop stops
+  // inside the step before any model call: the new build holds the user's line alone.
+  await member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: { tokens: 2 * STEP_TOKENS + 1, usd: null } });
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Again." });
+  const row = await runQueued(root, member.principal, id);
+  expect(builtResult(row)).toStrictEqual({
+    end: "capped",
+    reply: "",
+    steps: 0,
+    spend: { tokens: 0, costUsd: null },
+    failedCheck: null,
+    limitEstimate: null,
+  });
+  // The opening report reads this build's record alone: the earlier build's entries sit at or before the new build's
+  // start sequence, so they name no step and no spend here.
+  expect(row.progress).toStrictEqual({ message: "starting", current: 0 });
+
+  // A raised limit continues that same build, and its record still starts after the earlier build's own entries: one
+  // step, one step's spend, never the earlier assistant entry that sits at the start sequence.
+  const raised = await member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: { tokens: 100_000, usd: null } });
+  const continued = builtResult(await runQueued(root, member.principal, present(raised).id));
+  expect(continued).toStrictEqual({
+    end: "replied",
+    reply: "Finished.",
+    steps: 1,
+    spend: { tokens: STEP_TOKENS, costUsd: null },
+    failedCheck: null,
+    limitEstimate: null,
+  });
+});
+
+test("a run of failed checks reports the last check's own output, and a pass before the run ends it", {
+  tags: ["slow"],
+  timeout: 180_000,
+}, async () => {
+  // Three failures in a row, each against the same file with a different type fault, so every check's own diagnostic
+  // differs while the path does not.
+  using replies = finiteReplies("failed-checks-distinct", [
+    step([{ name: "write", args: { path: "main.ts", content: 'const one: number = "one";\n' } }]),
+    bash("check"),
+    step([{ name: "write", args: { path: "main.ts", content: "const two: string = 2;\n" } }]),
+    bash("check"),
+    step([{ name: "write", args: { path: "main.ts", content: "const three: boolean = 3;\n" } }]),
+    bash("check"),
+    reacted("Oh no."),
+  ]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+
+  const result = builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Build it." }));
+
+  expect(result).toMatchObject({ end: "failed-checks", steps: 2 * BUDDY_FAILED_CHECKS_MAX });
+  // The stop names the failure the run ended on, never an earlier one in the same run: the third fault is a boolean
+  // assignment, the second a string assignment, so the type in the message says which check the run kept.
+  const output = present(result.failedCheck).output;
+  expect(output).toContain("to type 'boolean'");
+  expect(output).not.toContain("to type 'string'");
+});
+
+test("a check that passes clears the failures before it, so a run must fail again from scratch", {
+  tags: ["slow"],
+  timeout: 180_000,
+}, async () => {
+  // fail, pass, then three more failures. A run counted over every check would stop at the third overall (the first of
+  // the second run); only the checks after the last pass are the run.
+  using replies = finiteReplies("failed-then-passed", [
+    step([{ name: "write", args: { path: "main.ts", content: 'const bad: number = "bad";\n' } }]),
+    bash("check"),
+    step([{ name: "write", args: { path: "main.ts", content: "const good: number = 1;\n" } }]),
+    bash("check"),
+    step([{ name: "write", args: { path: "main.ts", content: "const three: string = 3;\n" } }]),
+    bash("check"),
+    step([{ name: "write", args: { path: "main.ts", content: "const four: undefined = 4;\n" } }]),
+    bash("check"),
+    step([{ name: "write", args: { path: "main.ts", content: "const five: never = 5;\n" } }]),
+    bash("check"),
+    reacted("Oh no."),
+  ]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+
+  const result = builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Build it." }));
+
+  // Five checks ran, and only the three after the pass are a run: the build stopped on the fifth, not the third.
+  expect(result).toMatchObject({ end: "failed-checks", steps: 10 });
+  const output = present(result.failedCheck).output;
+  expect(output).toContain("to type 'never'");
+  expect(output).not.toContain("to type 'string'");
+});
+
+test("a step that calls a tool continues even when the model's own output cap ran out", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // `length` is the normalized reason for a reply that hit its cap. A step that also asked for a call is not a reply
+  // cut short: the model wrote a call the build still owes an answer.
+  using replies = finiteReplies("cap-with-call", [{ ...bash("echo done"), finishReason: "length" }, done("Finished.")]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+
+  const result = builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Go." }));
+
+  expect(result).toMatchObject({ end: "replied", reply: "Finished.", steps: 2 });
+  expect(await kindsOf(member)).toStrictEqual(["user", "assistant", "tool", "assistant"]);
+});
+
+test("a cancel that lands while a call runs stores the call's stopped answer, never an open ask", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("cancel-in-call", [bash("sleep 5")]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." });
+  const running = runQueued(root, member.principal, id);
+  // The model's call is already running; the cancel aborts its process, and the tool answers with the stop it met.
+  await sleep(500);
+  await member.caller.workloads.cancel({ id });
+
+  expect(await running).toMatchObject({ status: "cancelled" });
+  const tools = (await member.caller.buddy.transcript({ sessionId: member.sessionId })).filter((entry) => entry.kind === "tool");
+  // The step's call is on the record with the stop its own run met: a non-ask call is never turned into a throw, which
+  // would drop the one row that says the command was stopped rather than left unknown.
+  expect(tools).toHaveLength(1);
+  expect(tools[0]).toMatchObject({ kind: "tool", name: "bash", isError: true });
+  expect(tools[0]?.kind === "tool" ? tools[0].result : "").toContain("cancelled");
+});
+
+test("a metered open state names its priced spend and a money-only limit, and a passing check reads as the latest", {
+  tags: ["slow"],
+  timeout: 180_000,
+}, async () => {
+  const priced = { ...USAGE, costUsd: 0.25 };
+  using replies = finiteReplies("metered-open-state", [
+    step([{ name: "write", args: { path: "main.ts", content: "const ok: number = 1;\n" } }], "", priced),
+    bash("check", priced),
+    done("Done.", priced),
+    // The build lands, and its line is the connection's own call: priced like the steps, so the budget the open state
+    // reads carries the money it spent.
+    step([{ name: BUDDY_REACTION_FORMAT_NAME, args: { line: "Nice." } }], JSON.stringify({ line: "Nice." }), priced),
+    // The compaction's own call is priced so the hosted schema sees a total beside its cost.
+    step([{ name: COMPACTION_FORMAT.name, args: compactionSummaryOf("finish.") }], "", priced),
+  ]);
+  const hosted = builtinProvider("openrouter")?.baseUrl ?? "";
+  const provider = corpus(replies, hosted);
+  let root: ServerTestHarness | undefined;
+  // Each model call takes a whole cooldown, as a real build's step does, so the build's landing line may speak after
+  // the build-started reaction that preceded it.
+  const edge: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    root?.clock.advance(BUDDY_REACTION_COOLDOWN_MS);
+    return await provider.execute(request);
+  };
+  await using build = await buildRoot(edge, async (harness, principal) => {
+    const credential = await harness.services.credentials.add({ principal, provider: "openrouter", key: "controlled-buddy-key" });
+    return await harness.services.connection.create({
+      principal,
+      providerId: "openrouter",
+      credentialId: credential.id,
+      baseUrl: null,
+      model: CORPUS_TEXT_MODEL,
+      allowBackground: true,
+      declared: { kind: "generation", generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } } },
+    });
+  });
+  ({ root } = build);
+  const { member } = build;
+  // A money-only limit: the token half is absent, so the open state must say so rather than print a null count. It is
+  // wide enough that neither the build nor its landing line is stopped by it.
+  await member.caller.buddy.setLimit({ sessionId: member.sessionId, limit: { tokens: null, usd: 5 } });
+
+  const result = builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Check it." }));
+  expect(result).toMatchObject({ end: "replied", steps: 3, spend: { tokens: 3 * STEP_TOKENS, costUsd: 0.75 } });
+
+  await member.caller.buddy.compact({ sessionId: member.sessionId });
+  const compaction = (await member.caller.buddy.transcript({ sessionId: member.sessionId })).find((entry) => entry.kind === "compaction");
+  const lines = (compaction?.kind === "compaction" ? compaction.openState : "").split("\n");
+  const head = (await member.caller.buddy.listSessions())[0]?.headSnapshotId;
+  expect(lines[0]).toBe(`Session: build (${String(member.sessionId)})`);
+  expect(lines[1]).toBe(`Head snapshot: ${String(head)}`);
+  expect(lines[2]).toMatch(/^Latest bash run: exit 0, full output: logs \S+$/u);
+  // A passing check and no failure after it is not a run: the line says the latest check passed.
+  expect(lines[3]).toBe("Latest check: passed");
+  expect(lines[4]).toBe("Pending approvals: none");
+  // The priced spend carries the connection's own money beside the tokens, at the same four-place precision the
+  // service's costs use; the money-only limit says it has no token half.
+  expect(lines[5]).toBe(`Spent so far: ${String(3 * STEP_TOKENS)} tokens, $0.7500`);
+  expect(lines[6]).toBe("Workspace limit: no token limit, $5.0000");
+  expect(lines).toHaveLength(7);
+});
+
+test("a killed run's later call resumes as unknown even when an earlier step used the same call ids", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const two = (...scripts: readonly string[]): CorpusProviderCompletion => step(scripts.map((script) => ({ name: "bash", args: { script } })));
+  using replies = finiteReplies("interrupted-two", [two("echo one", "echo two"), two("echo three", "echo four"), done("Carried on.")]);
+  // The buddy database rejects the fourth tool entry: the first step's two answers and the second step's first are
+  // stored, and its second answer never is. The corpus names calls by their index, so the second step's call ids are
+  // the same two the first step used.
+  using dying = await freshBuddyDb((client) => {
+    let answers = 0;
+    return {
+      get closed(): boolean {
+        return client.closed;
+      },
+      execute: async (statement) => {
+        const answer = typeof statement !== "string" && (statement.args ?? []).some((arg) => typeof arg === "string" && arg.includes('"kind":"tool"'));
+        if (answer) {
+          answers += 1;
+          if (answers === 4) {
+            throw new Error("the process died before the later call's answer was stored");
+          }
+        }
+        return await client.execute(statement);
+      },
+      batch: (statements) => client.batch(statements),
+      migrate: (statements) => client.migrate(statements),
+      close: (): void => {
+        client.close();
+      },
+    };
+  });
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { buddyDb: dying.db });
+  const { root, member } = build;
+
+  const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." });
+  expect(await runQueued(root, member.principal, id)).toMatchObject({ status: "failed" });
+  expect(await kindsOf(member)).toStrictEqual(["user", "assistant", "tool", "tool", "assistant", "tool"]);
+
+  // The resume answers the one call of the last step with no stored result, never an earlier step's answer to the same
+  // id, and never the call whose answer did land.
+  const { id: next } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Carry on." });
+  expect(await runQueued(root, member.principal, next)).toMatchObject({ status: "succeeded" });
+  const transcript = await member.caller.buddy.transcript({ sessionId: member.sessionId });
+  const unknown = transcript.flatMap((entry) => (entry.kind === "tool" && entry.result.includes("may have run") ? [entry] : []));
+  expect(unknown).toHaveLength(1);
+  expect(JSON.parse(unknown[0]?.arguments ?? "null")).toStrictEqual({ script: "echo four" });
+  const landed = transcript.flatMap((entry) => (entry.kind === "tool" && entry.arguments.includes("echo three") ? [entry] : []));
+  expect(landed).toHaveLength(1);
+  expect(landed[0]).toMatchObject({ isError: false });
+});
+
+test("a call in one step may edit text an earlier call in that same step showed", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // Both calls ride one reply. The write's own shown text belongs to the step, so the edit that follows it is accepted;
+  // a per-call bookkeeping that forgot the step's earlier calls would call the edit unseen.
+  using replies = finiteReplies("step-seen", [
+    step([
+      { name: "write", args: { path: "notes.md", content: "alpha\n" } },
+      { name: "edit", args: { path: "notes.md", oldText: "alpha", newText: "beta" } },
+    ]),
+    done("Done."),
+  ]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+
+  builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Go." }));
+
+  const tools = (await member.caller.buddy.transcript({ sessionId: member.sessionId })).filter((entry) => entry.kind === "tool");
+  expect(tools.map((entry) => [entry.name, entry.isError])).toStrictEqual([
+    ["write", false],
+    ["edit", false],
+  ]);
+  expect(present(tools[1]).result).not.toContain("not text you were shown");
 });
