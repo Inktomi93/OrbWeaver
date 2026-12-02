@@ -1,7 +1,9 @@
 // verbs: the buddy loop's tools (D363, D366), registered at compose on the tool-use registry's agent partition.
 // Each finds its live loop run by the execution's run key; a call with no live run does nothing.
 //
-// `bash` runs one script in the workbench, and the model reads the workbench's shown copy, never the raw output.
+// `bash` runs one script in the workbench, and the model reads the workbench's shown copy, never the raw output. A run
+// that read a /work file or ran `logs` is shown whole and marked verbatim here, so the loop stores it unclipped; a
+// result past the step's prompt room is refused with a range read instead of a head (4496).
 // `write` and `edit` are structured, so the approval diff gets each change as a whole file, and their results reach the
 // model uncompressed. `ask_user` holds its turn open: the call publishes the run's pending ask, raises the question
 // notice, and waits on the run's own signal until the user's answer arrives through `send` and becomes the call's
@@ -63,7 +65,15 @@ export interface LiveRun {
    *  it as each step begins; `undefined` outside a step, where no record is the step's. */
   stepTrace: BuddyStepRef | undefined;
   /** The current call's shown text, asked commands and check runs, which the loop stores on the call's record. */
-  call: { readonly seen: string[]; readonly asked: HostCommand[]; readonly ran: HostCommand[]; readonly checks: WorkbenchCheckRun[] };
+  call: {
+    readonly seen: string[];
+    readonly asked: HostCommand[];
+    readonly ran: HostCommand[];
+    readonly checks: WorkbenchCheckRun[];
+    /** The run read a /work file or ran `logs`, so its shown copy is the full output: the loop stores it whole or refuses
+     *  it, never clips it to a head (4496). */
+    verbatim: boolean;
+  };
 }
 
 /** The live runs by run key: a session's id, since one loop runs per session at a time. */
@@ -206,6 +216,7 @@ async function runBash(
     return { ok: false, error: `the run stopped (${result.limit}): ${result.detail}` };
   }
   live.call.seen.push(result.shown.stdout, result.shown.stderr);
+  live.call.verbatim = result.verbatim;
   live.call.asked.push(...result.asked);
   live.call.ran.push(...result.ran);
   live.call.checks.push(...result.checks);

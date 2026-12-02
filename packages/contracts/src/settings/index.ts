@@ -653,9 +653,13 @@ export const BUDDY_DEN_ROOM_AUTO = "auto";
 // The buddy's per-user settings. `idleMinutes` is the user's sleep timer, or "never" to leave only the admin's ceiling.
 // `hatchPrompt` counts the user's "Not now" answers to the hatch prompt, or is "never" once they silence it (D362).
 // `denRoom` is the room the user picked for the Den, or "auto" to follow the familiar's strongest stat. `reactions` off
-// stops the familiar's reaction lines; mood and growth still move.
+// stops the familiar's reaction lines; mood and growth still move. `preset` is the preset its turns take their
+// generation knobs from (`null` = the loop's own defaults), resolved through the same fold a chat turn uses (4483). It
+// is additive with its own default, so an older blob reads the field back as `null` and no lift is owed; the version
+// moves only with the table rebuild a bump requires.
 const buddySettingsSchema = z
   .object({
+    preset: rolePresetChoiceSchema.nullable().catch(null).default(null),
     denRoom: z
       .union([z.literal(BUDDY_DEN_ROOM_AUTO), z.enum(BUDDY_DEN_ROOMS)])
       .catch(BUDDY_DEN_ROOM_AUTO)
@@ -819,6 +823,8 @@ export const USER_SETTINGS_POINTER_WRITES: Readonly<Partial<Record<UserSettingsS
   }),
   theme: z.looseObject({ selectedThemeId: typeIdSchema(ID_PREFIX.theme).nullable().optional() }),
   appearance: z.looseObject({ backgroundAssetId: z.union([typeIdSchema(ID_PREFIX.asset), z.literal("")]).optional() }),
+  // The familiar's build preset (4483): a malformed id is refused at the write door, never healed to `null`.
+  buddy: z.looseObject({ preset: rolePresetChoiceSchema.nullable().optional() }),
 };
 
 export const DEFAULT_USER_SETTINGS: UserSettings = userSettingsSchema.parse({});

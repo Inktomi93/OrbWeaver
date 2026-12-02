@@ -18,4 +18,4 @@ export { createReadOptionalPresetConfig } from "./verbs/optional-config.ts";
 export { createPresetReadable } from "./verbs/readable.ts";
 // The backward-bindings rule `PresetContext.resolvePresetUsage` runs; compose wires its three foreign inputs.
 export { createResolvePresetUsage } from "./verbs/resolve-preset-usage.ts";
-export { buildSideGenParams } from "./verbs/side-gen-params.ts";
+export { buildRolePresetParams } from "./verbs/role-preset-params.ts";

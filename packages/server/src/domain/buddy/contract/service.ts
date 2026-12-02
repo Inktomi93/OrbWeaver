@@ -39,6 +39,7 @@ import type {
 } from "@orb/contracts/inference";
 import type { EmitNotification } from "@orb/contracts/notifications";
 import type { PluginBundleReview, PluginLogView, PluginOwnerBudgets, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
+import type { ResolveBuddyPresetParams } from "@orb/contracts/preset";
 import type { RoleClientsFor } from "@orb/contracts/role-clients";
 import type {
   DeleteAgentPrincipalOp,
@@ -160,6 +161,9 @@ export interface BuddyContext {
   readonly readIdleMinutes: (userId: UserId) => Promise<BuddyIdleMinutes>;
   /** Whether the user lets the familiar say reaction lines, `buddy.reactions`. */
   readonly readReactionsOn: (userId: UserId) => Promise<boolean>;
+  /** The preset a build's generation knobs come from (`buddy.preset`), projected to the role's fields; `undefined` runs
+   *  the loop's own defaults. The loop folds it exactly as a chat turn folds a preset (4483). */
+  readonly resolveBuddyPresetParams: ResolveBuddyPresetParams;
   /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
   readonly releaseBuddyRole: ReleaseBuddyRoleOp;
   /** The workloads domain's purge of one owner's rows of one kind: a deleted buddy's builds go with it (D362). */

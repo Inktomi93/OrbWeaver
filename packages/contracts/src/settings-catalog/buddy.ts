@@ -55,6 +55,30 @@ export const BUDDY_CATALOG = {
       affects: ["what your familiar recalls about you across sessions"],
     },
   },
+  model: {
+    label: "Model settings",
+    keywords: ["buddy", "familiar", "model", "preset", "sampling", "temperature", "tokens", "output"],
+    teach: {
+      summary:
+        "The preset your familiar's turns take their generation settings from, resolved the same way a chat turn resolves one. A preset lends only its sampling and output length, never its prompts.",
+      affects: [
+        "how each build step and chat reply is sampled and how long one reply may be",
+        "never the session's context size, which the Context size row sets",
+      ],
+    },
+    settings: {
+      preset: {
+        label: "Preset",
+        key: "preset",
+        keywords: ["familiar", "preset", "sampling", "temperature", "top-p", "output", "build", "chat"],
+        teach: {
+          summary:
+            "Which preset your familiar's turns run at. One preset for both keeps its builds and its chat sampled the same way; left on its own, its turns use the loop's own defaults.",
+          affects: ["the sampling and output length of every build step and chat reply", "never the preset's prompts or the session's context size"],
+        },
+      },
+    },
+  },
   remove: {
     label: "Delete your familiar",
     keywords: ["buddy", "familiar", "delete", "remove", "reset"],

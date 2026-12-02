@@ -134,6 +134,13 @@ test("a read-only mount serves its files", { tags: ["slow"] }, async () => {
   expect(finished(await run("cat /sdk/main.d.ts"))).toMatchObject({ stdout: "declare const orb: unknown;\n", exitCode: 0 });
 });
 
+test("a run says whether its shown copy is the full output: a /work read is verbatim, ordinary output is not", { tags: ["slow"] }, async () => {
+  // The first run reads a /work file, so its copy is the full text and the fact says so; the second runs a command
+  // without reading one, and its copy is the compressed form.
+  expect(finished(await run("cat notes.txt"))).toMatchObject({ verbatim: true, shown: { stdout: "seed\n" } });
+  expect(finished(await run("echo hello"))).toMatchObject({ verbatim: false, shown: { stdout: "hello\n" } });
+});
+
 // A refused redirection rejects the whole script, so nothing after it runs; every other refusal lets the script go on
 // and read the mount back.
 test.for(["echo x > /sdk/main.d.ts", "echo x >> /sdk/main.d.ts"])(

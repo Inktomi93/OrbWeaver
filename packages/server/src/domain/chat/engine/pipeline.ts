@@ -44,7 +44,7 @@ import {
   WARNING_CODE,
 } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
-import { DEFAULT_NAMES_BEHAVIOR, statedIntent } from "@orb/contracts/preset";
+import { DEFAULT_NAMES_BEHAVIOR, foldGenerationParams, materializeMaxOutput, statedIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type {
   ChatRunnerEvent,
@@ -100,7 +100,6 @@ import {
   buildTurnMacroContext,
   fitCeiling,
   macroRefusalsOf,
-  materializeOutputReserve,
   resolveSequenceBreakers,
   shapeContextForSpeaker,
   shapeTurn,
@@ -671,17 +670,6 @@ function receiveStopped(loop: RecurseLoopTotals, args: RunTurnPipelineArgs, ctx:
   return holdsReplyProse(loop.content) ? applyReceiveTransforms(streamed, args, ctx) : streamed;
 }
 
-/** Folds the EFFECTIVE generation params at the ONE seam — the value `resolveSampling` and the
- *  fit-budget read: the preset's `params`, with the host's custom stops joined onto its stop set, Set-deduped.
- *  With no custom stops the preset's params are returned BY REFERENCE. */
-function foldGenerationParams(base: UserIntent, extras: readonly string[] | undefined): UserIntent {
-  const extraStops = extras ?? [];
-  if (extraStops.length === 0) {
-    return base;
-  }
-  return { ...base, stop: [...new Set([...(base.stop ?? []), ...extraStops])] };
-}
-
 /** The DRY sequence breakers as the literal strings the server compares, rendered against the speaking turn's macro
  *  context (`resolvedSequenceBreakers`). Every row that sends breakers gets them literal; an intent without breakers
  *  is returned by reference. */
@@ -693,16 +681,6 @@ function withLiteralBreakers(intent: UserIntent, ctx: AssembleContext, args: Pic
   const literal = resolveSequenceBreakers(breakers, ctx, { registry: args.macroRegistry ?? globalMacroRegistry, random: args.random });
   const { drySequenceBreakers: _raw, ...rest } = intent;
   return literal.length > 0 ? { ...rest, drySequenceBreakers: [...literal] } : rest;
-}
-
-/** Pins the effective output length to a concrete number: an explicit `maxOutputTokens` (preset/per-turn,
- *  clamped later against the model's `output.maxTokens` at `resolveChat`) passes through; unset resolves to
- *  the shared `DEFAULT_MAX_OUTPUT_TOKENS`. Returned BY REFERENCE when already set (byte-identical intent). */
-function materializeMaxOutput(intent: UserIntent): UserIntent {
-  if (intent.maxOutputTokens !== undefined) {
-    return intent;
-  }
-  return { ...intent, maxOutputTokens: materializeOutputReserve(intent.maxOutputTokens) };
 }
 
 /** The D50 `assembled_dynamic` transform point: rewrite the BUILD output's DYNAMIC

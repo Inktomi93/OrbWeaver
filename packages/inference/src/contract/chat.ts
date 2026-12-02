@@ -52,6 +52,44 @@ export interface ChatHistoryMessage {
   readonly toolExchange?: boolean | undefined;
 }
 
+/** The tool-call part of the wire DTO: the assistant row's call, as a stored record replays it. */
+type ToolCallPart = Extract<ChatContentPart, { readonly type: "tool-call" }>;
+
+/** The transport provenance a call needs back on the next round — Gemini's thought signature, OpenRouter's reasoning
+ *  details — never a public tool record. */
+interface ToolCallProvenance {
+  readonly thoughtSignature?: string | undefined;
+  readonly openrouter?: ToolCallPart["openrouter"];
+}
+
+/** A stored call as the wire part both domains' copies carry: the ONE constructor, so the ids a result joins to and the
+ *  provenance a wire needs back cannot drift between chat and the buddy loop. */
+export function toolCallPart(call: Pick<ToolCallPart, "toolCallId" | "name" | "arguments">, provenance?: ToolCallProvenance | undefined): ToolCallPart {
+  return {
+    type: "tool-call",
+    toolCallId: call.toolCallId,
+    name: call.name,
+    arguments: call.arguments,
+    ...(provenance?.thoughtSignature === undefined ? {} : { thoughtSignature: provenance.thoughtSignature }),
+    ...(provenance?.openrouter === undefined ? {} : { openrouter: provenance.openrouter }),
+  };
+}
+
+/** A stored result as the wire row both domains' copies carry. `materialized` marks a row produced AFTER the cache
+ *  depth was computed (chat's within-turn exchange), so the depth treats it as transparent; a stored exchange (the
+ *  buddy's record) leaves it unset and the row counts. A null result — a call with no stored answer — reads as the
+ *  empty text the wire has always sent. `isError` rides only when true, the wire's own shape. */
+export function toolResultRow(
+  result: { readonly toolCallId: ToolCallPart["toolCallId"]; readonly result: string | null; readonly isError: boolean },
+  { materialized = false }: { readonly materialized?: boolean } = {},
+): ChatHistoryMessage {
+  return {
+    role: "tool",
+    ...(materialized ? { toolExchange: true } : {}),
+    content: [{ type: "tool-result", toolCallId: result.toolCallId, content: result.result ?? "", ...(result.isError ? { isError: true } : {}) }],
+  };
+}
+
 /** One wire-projected tool (registry → `tools[]`). `parameters` is the JSON-Schema projection cached at registration. */
 export interface WireTool {
   readonly name: string;

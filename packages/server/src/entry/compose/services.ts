@@ -111,7 +111,7 @@ import {
   createPluginSeedOps,
   createShowcaseVersionReader,
 } from "#domain/plugin";
-import { buildSideGenParams, createCopyPresetToUser, createLoadOptionalPreset, createPresetReadable } from "#domain/preset";
+import { buildRolePresetParams, createCopyPresetToUser, createLoadOptionalPreset, createPresetReadable } from "#domain/preset";
 import { createResolveStructuredBinding } from "#domain/refinery";
 import { createSeedRosterPreset } from "#domain/roster-preset";
 import type { RpgAssemblyContext, RpgTraceRecorder } from "#domain/rpg";
@@ -872,10 +872,10 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
 
   // The chat's PRESENT host (role='host', leftSeq NULL) — the room authority a room picture runs as.
   const resolveConsentingHostUserId = createLoadConsentingHostUserId({ db, resolveUserEnabled: createResolveUserEnabled(sessions) });
-  // WHICH preset a Utility-role background task reads (D304) — one home for every side-gen consumer. `preset`
-  // composes below (the search-discovery seam), so its `get` is a request-time forward-ref (the `getPreset`
-  // precedent — derefed only when a side-gen call fires, never at boot).
-  const { resolveUtilityPresetParams } = buildSideGenParams({
+  // WHICH preset a non-chat role reads (D304, 4483) — one home for every side-gen consumer and for the buddy's build
+  // turns. `preset` composes below (the search-discovery seam), so its `get` is a request-time forward-ref (the
+  // `getPreset` precedent — derefed only when a turn fires, never at boot).
+  const { resolveUtilityPresetParams, resolveBuddyPresetParams } = buildRolePresetParams({
     preset: { get: (args) => preset.get(args) },
     loadUserSettings: (userId) => settings.loadUserSettings(userId),
   });
@@ -1515,6 +1515,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     ownsImageAsset,
     readIdleMinutes: async (userId) => (await settings.loadUserSettings(userId)).buddy.idleMinutes,
     readReactionsOn: async (userId) => (await settings.loadUserSettings(userId)).buddy.reactions,
+    resolveBuddyPresetParams,
     releaseBuddyRole: (ownerUserId) => connection.releaseBuddyRole(ownerUserId),
     judgeBuddyModel: (principal, connectionId) => connection.judgeBuddyModel(principal, connectionId),
     listOwnConnectionIds: async (principal) => (await connection.list({ principal })).map((row) => row.id),

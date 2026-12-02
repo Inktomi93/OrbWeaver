@@ -141,9 +141,11 @@ test("an ask holds the SDK's round, and the answer resumes the same build into i
   // The answer resumes THAT build: the same workload row, and the runtime's next round runs inside it.
   expect((await buddy.caller.buddy.send({ sessionId: buddy.sessionId, text: "The Lantern" })).id).toBe(id);
   expect(builtResult(await ran).end).toBe("replied");
+  // The ask LANDS after the step's other calls (4463's `storeStep` reorder, D370): it holds the turn, so its entry is
+  // written once the calls beside it have finished.
   expect(await toolRuns(buddy)).toStrictEqual([
-    [BUDDY_ASK_TOOL, false],
     [AFTER, false],
+    [BUDDY_ASK_TOOL, false],
   ]);
   expect(await stepReply(buddy)).toBe("ran 2 rounds");
 });
@@ -161,9 +163,10 @@ test("an ask in a batch holds the calls after it until the answer lands", SLOW, 
 
   expect((await buddy.caller.buddy.send({ sessionId: buddy.sessionId, text: "The Lantern" })).id).toBe(id);
   expect(builtResult(await ran).end).toBe("replied");
+  // The ask lands after the call it held (4463's `storeStep` reorder, D370), which is why the echo is stored first.
   expect(await toolRuns(buddy)).toStrictEqual([
-    [BUDDY_ASK_TOOL, false],
     [AFTER, false],
+    [BUDDY_ASK_TOOL, false],
   ]);
 });
 

@@ -12,7 +12,7 @@
 // retagging needed. Token counting via the kit estimator (advisory; truth is provider `usage`).
 
 import type { ContextLimit } from "@orb/contracts/chat";
-import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
+import { materializeOutputReserve } from "@orb/contracts/preset";
 import type { MessageId } from "@orb/kit/ids";
 import { estimateTokens, windowInputRoom } from "@orb/kit/tokens";
 import type { SquashRow } from "./role-squash.ts";
@@ -131,13 +131,6 @@ function chunkAlignedCut(history: readonly SquashRow[], minimalCut: number, chun
  *  one cost rule; the marker re-head after a trim (`substrate/wire-history` fitWireHistory) prices with it too. */
 export function historyTurnTokens(turn: { readonly content: string; readonly extraTokens?: number; readonly passageTokens?: number }): number {
   return (turn.passageTokens ?? estimateTokens(turn.content)) + PER_MESSAGE_OVERHEAD + (turn.extraTokens ?? 0);
-}
-
-/** The materialized output reserve — the EFFECTIVE `max_tokens` the runner sends AND the fit reserves, one
- *  value so the two can't diverge (the pipeline's `materializeMaxOutput` + `fitBudget.reserveOutputTokens`
- *  read this). Unset ⇒ the shared response-length default (NOT the model's output cap). */
-export function materializeOutputReserve(maxOutputTokens: number | undefined): number {
-  return maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
 }
 
 /** Build the `HistoryBudget` from the resolved knobs — the ONE fit-budget derivation the engine turn AND the

@@ -178,8 +178,11 @@ export type WorkbenchRunResult =
       readonly stderr: string;
       readonly exitCode: number;
       readonly changes: WorkspaceChanges;
-      /** The model's copy of stdout and stderr: compressed, or the full text when the script read a /work file or ran
-       *  `logs`, since the model may edit against what it read. */
+      /** Whether the script read a /work file's contents or ran `logs`, which makes {@link shown} the run's full
+       *  output: the model may edit against what it read, so a caller must not store a head of it. */
+      readonly verbatim: boolean;
+      /** The model's copy of stdout and stderr: compressed, or the full text when {@link verbatim}, since the model may
+       *  edit against what it read. Whether that copy fits is the caller's own room to decide. */
       readonly shown: { readonly stdout: string; readonly stderr: string };
       /** The id `logs` reads this run's full output by. */
       readonly logId: BuddyBuildLogId;

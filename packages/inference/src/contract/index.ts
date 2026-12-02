@@ -39,6 +39,8 @@ export {
   GenerationObservationPersistenceError,
   normalizeFinishReason,
   prefillSeedDrop,
+  toolCallPart,
+  toolResultRow,
 } from "./chat.ts";
 export type { DiagnosticRequestCommon, GenerationCostRequest, ListModelsRequest, ModelsDial } from "./diagnostics.ts";
 export type { ProviderErrorKind, ProviderScrubSet, VectorWidthMismatch } from "./errors.ts";
