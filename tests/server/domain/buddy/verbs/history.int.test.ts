@@ -1,5 +1,6 @@
 // @subject packages/server/src/domain/buddy/substrate/history.ts
 // @subject packages/workbench/src/git-command.ts
+// @subject packages/server/src/domain/buddy/verbs/run-workbench.ts
 // The buddy's in-sandbox `git` through the composed root and the real bash child (D365). status, diff, add and restore
 // run in the child over /work and its index; commit, log, branch and checkout cross to the host, which keeps the
 // session's snapshot history in the buddy database and asks `canAgent` for the workspace-write grant first.

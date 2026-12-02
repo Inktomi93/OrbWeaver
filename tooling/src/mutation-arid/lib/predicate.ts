@@ -32,6 +32,8 @@ const RECORDER_RE = /^record[A-Z]/u;
 const WHITESPACE_RE = /\s/u;
 const ERROR_CLASS_RE = /(?:Error|Refusal)$/u;
 const NEW_NODE = "NewExpression";
+const SUPER_NODE = "Super";
+const CLASS_NODES = ["ClassDeclaration", "ClassExpression"] as const;
 const MESSAGE_KEY = "message";
 const ERROR_KEY = "error";
 const OK_KEY = "ok";
@@ -187,13 +189,31 @@ function isErrorConstruction(node: AridNode | undefined): boolean {
   return node?.type === NEW_NODE && ERROR_CLASS_RE.test(calleeName(node.callee));
 }
 
+/** A `super(…)` call is the same construction when the class it sits in extends an error. The subclass may be
+ *  named anything (`ProxyModelNotLoaded`), so the base names the family, and the NEAREST class is the one whose
+ *  constructor holds the call. */
+function isSuperErrorConstruction(parentPath: AridPath): boolean {
+  if (parentPath.node.callee?.type !== SUPER_NODE) {
+    return false;
+  }
+  let ancestor = parentPath.parentPath;
+  while (ancestor !== undefined && ancestor !== null) {
+    const node = ancestor.node;
+    if (CLASS_NODES.some((kind) => kind === node.type)) {
+      return ERROR_CLASS_RE.test(calleeName(node.superClass));
+    }
+    ancestor = ancestor.parentPath;
+  }
+  return false;
+}
+
 /** R7: prose handed to an error class, as an argument or as the `message` of an options object. */
 function aridErrorProse(parentPath: AridPath, node: AridNode): string {
   if (!(WHITESPACE_RE.test(staticText(node)) && (node.expressions ?? []).every(isPlainValue))) {
     return "";
   }
   const parent = parentPath.node;
-  if (isErrorConstruction(parent)) {
+  if (isErrorConstruction(parent) || isSuperErrorConstruction(parentPath)) {
     return isArgumentOf(parent, node) ? MESSAGE_ERROR_PROSE : "";
   }
   const object = parentPath.parentPath;

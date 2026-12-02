@@ -33,6 +33,8 @@ export interface AridNode {
   readonly quasis?: readonly { readonly value: { readonly raw: string } }[];
   /** TemplateLiteral's interpolations. */
   readonly expressions?: readonly AridNode[];
+  /** ClassDeclaration/ClassExpression's base — the class `super(…)` constructs. */
+  readonly superClass?: AridNode;
 }
 
 export interface AridPath {

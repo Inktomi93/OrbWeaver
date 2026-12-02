@@ -8,9 +8,9 @@ import type { AgentRefusal } from "@orb/contracts/identity";
 import { expect, test } from "@orb/testkit/node";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 import type { HostRefusal } from "#workbench/host-result.ts";
-import { hostRefusalText } from "#workbench/host-result.ts";
+import { hostRefusalText, refusedAnswer } from "#workbench/host-result.ts";
 import type { MalformedPart } from "#workbench/refusal-line.ts";
-import { HOST_REFUSAL_FIELD_SEPARATOR, HOST_REFUSAL_MARK, HOST_REFUSAL_NEXT_SEPARATOR } from "#workbench/refusal-line.ts";
+import { HOST_REFUSAL_FIELD_SEPARATOR, HOST_REFUSAL_MARK, HOST_REFUSAL_NEXT_SEPARATOR, HOST_REFUSED_EXIT } from "#workbench/refusal-line.ts";
 
 const AGENT_REFUSALS = {
   "not-granted": "not-granted",
@@ -57,4 +57,13 @@ test("a missing grant never sends the model to the ask tool, because a reply to 
   expect(next).not.toContain(BUDDY_ASK_TOOL);
   // Positive control: the next step still says what to do.
   expect(next).not.toBe("");
+});
+
+test("a refused answer prints nothing on stdout and ends at the refusal exit", () => {
+  const refusal = { cause: "host-fault" } as const;
+  expect(refusedAnswer(COMMAND, refusal)).toStrictEqual({
+    stdout: "",
+    stderr: hostRefusalText(COMMAND, refusal),
+    exitCode: HOST_REFUSED_EXIT,
+  });
 });
