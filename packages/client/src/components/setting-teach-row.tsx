@@ -38,9 +38,9 @@ import { Grid, Row, Stack } from "@orb/ui/layout";
 import { Text } from "@orb/ui/text";
 import type { PointerEvent, ReactElement, ReactNode } from "react";
 import { createContext, use, useEffect, useRef } from "react";
-import { settingGloss } from "#lib";
+import { joinViewTransition, settingGloss } from "#lib";
 import type { ConfigRowAnnotation, ConfigSubcategory, SettingTeach } from "#state";
-import { ConfigRowAnnotationProvider, isTeachNone, revealContextPanel, setConfigFocus, useConfigSearchMatch } from "#state";
+import { ConfigRowAnnotationProvider, isTeachNone, openConfigTo, revealContextPanel, setConfigFocus, useConfigSearchMatch } from "#state";
 import { SettingRowActions } from "./setting-row-actions.tsx";
 import type { ConfigLeafValue } from "./use-config-leaf.ts";
 import { useConfigLeaf } from "./use-config-leaf.ts";
@@ -237,9 +237,16 @@ export function SettingRow({ settingId, span = false, details, children }: Setti
   const leaf = (sub.settings ?? []).find((s) => s.id === settingId);
   const teach = leaf === undefined || isTeachNone(leaf.teach) ? null : leaf.teach;
   const focusSelf = (): void => setConfigFocus({ group, sub: sub.id, setting: settingId });
+  // THE TEACHER'S DOOR LANDS ON THE SETTING'S OWN HOME, never on whichever section happens to be active (4543):
+  // `revealContextPanel` alone opens the ACTIVE section's pane, which is not necessarily the pane that teaches this
+  // row. `openConfigTo` is the one place/link seam every "go to this setting" door uses: it switches the rail, lands
+  // the group/sub, and focuses the leaf, so the Settings teacher drills into this row. The reveal joins that section
+  // swap's transition — a synchronous write would name the section being LEFT in `setPanelMode` and the swap would
+  // then clear it.
   const openTeacher = (): void => {
+    openConfigTo(group, sub.id, settingId);
     focusSelf();
-    revealContextPanel();
+    joinViewTransition(revealContextPanel);
   };
   const annotation: ConfigRowAnnotation | null =
     teach === null ? null : { gloss: settingGloss(teach.summary), hint: affectsHint(teach), onHintClick: openTeacher };
