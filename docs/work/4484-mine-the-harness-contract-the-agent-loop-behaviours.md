@@ -1,12 +1,11 @@
 ---
 kind: work
-status: doing
+status: open
 updated: 2026-12-02
 priority: P2
 challenge: A
 scores: 2,3,1,2,2
 area: buddy
-lane: harness-parity
 plan: buddy
 ---
 
