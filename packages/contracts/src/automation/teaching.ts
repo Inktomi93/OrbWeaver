@@ -153,9 +153,13 @@ export const AUTOMATION_CEL_ROOTS = [
 ] as const satisfies readonly RuleCelRootTeaching[];
 
 /** The roots a chat-less rule's condition may not NAME (`validate.ts`'s predicate half of the owner-global matrix).
- *  Derived from the table above, so the refusal and its teaching are one home. Insertion order decides which root a
- *  refusal names first, and the table lists them chat, vars, choice — the order the matrix always used. */
+ *  Derived from the table above, so the refusal and its teaching are one home. A refusal names the first chat-keyed
+ *  root in the PREDICATE's AST order (`rootIdentifiers`), never this array's order. */
 export const CHAT_KEYED_CEL_ROOTS: readonly string[] = AUTOMATION_CEL_ROOTS.filter((entry) => entry.needsChat).map((entry) => entry.root);
+
+/** The complement: every root a chat-less rule's condition MAY name. Derived from the same table, so the two refusal
+ *  messages (the validator's and the familiarity's teaching) cannot drift from the vocabulary. */
+export const CHAT_LESS_CEL_ROOTS: readonly string[] = AUTOMATION_CEL_ROOTS.filter((entry) => !entry.needsChat).map((entry) => entry.root);
 
 /** One budget field's meaning. */
 interface RuleBudgetTeaching {

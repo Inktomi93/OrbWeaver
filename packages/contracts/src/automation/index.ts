@@ -1123,6 +1123,10 @@ export interface CreateRuleFromPresetParams {
   readonly knobs?: RulePresetKnobValues;
   /** The minting caller's zone, stamped on every rule of the set (an hours knob means the caller's hours). */
   readonly timeZone: IanaTimeZone;
+  /** VERB-ONLY (never on the tRPC wire — the mint's input schema does not spell it, so a client can never claim a
+   *  preset's rules as another's): the buddy approval path stamps `buddy`, which is what the one kill switch turns
+   *  off; every other caller leaves it out and the set is its user's own. */
+  readonly origin?: RuleOrigin;
 }
 
 export interface SetRuleEnabledParams {
@@ -1256,6 +1260,7 @@ export {
   AUTOMATION_TRIGGER_FACT_SHAPE,
   automationBudgetTeaching,
   CHAT_KEYED_CEL_ROOTS,
+  CHAT_LESS_CEL_ROOTS,
   RULE_ACTION_TEACHING,
   RULE_TRIGGER_TEACHING,
 } from "./teaching.ts";
