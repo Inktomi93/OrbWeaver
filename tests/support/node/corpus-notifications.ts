@@ -27,6 +27,7 @@ import {
   CORPUS_BUDDY_MODEL,
   CORPUS_BUDDY_PROPOSAL_CUE,
   CORPUS_BUDDY_STEP_LIMIT_CUE,
+  CORPUS_BUDDY_TRUNCATED_CUE,
   CORPUS_BUDDY_UNREACHABLE_CUE,
 } from "./corpus-buddy-wire.ts";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "./corpus-provider.ts";
@@ -140,6 +141,7 @@ interface BuddyCapture {
   readonly failed: InboxView;
   readonly unreachable: InboxView;
   readonly stepLimited: InboxView;
+  readonly truncated: InboxView;
   readonly capped: InboxView;
   readonly proposal: InboxView;
   readonly needsInput: InboxView;
@@ -643,6 +645,8 @@ async function buddyFor(root: ServerTestHarness, actors: NotificationActors, str
   const unreachable = await notice("buddy-model-unreachable");
   await send(build.id, CORPUS_BUDDY_STEP_LIMIT_CUE);
   const stepLimited = await notice("buddy-step-limit");
+  await send(build.id, CORPUS_BUDDY_TRUNCATED_CUE);
+  const truncated = await notice("buddy-build-truncated");
   // One token of room past what the session's builds spent: the next build's first step reaches it.
   const spent = (await caller.buddy.budget({ sessionId: build.id })).workspace?.spent.tokens;
   if (spent === undefined) {
@@ -662,7 +666,7 @@ async function buddyFor(root: ServerTestHarness, actors: NotificationActors, str
   const needsInput = await questionNotice();
   await root.services.buddy.send({ principal, sessionId: asking.id, text: "The right ledger." });
   await askSettled;
-  return { sessions: [build, proposing, asking], landed, failed, unreachable, stepLimited, capped, proposal, needsInput };
+  return { sessions: [build, proposing, asking], landed, failed, unreachable, stepLimited, truncated, capped, proposal, needsInput };
 }
 
 /** Produce only the selected real notification variants and retain private native lifecycle observations. */

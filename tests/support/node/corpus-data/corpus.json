@@ -1872,32 +1872,32 @@
       "output": {
         "items": [
           {
-            "id": "notification_000000000000000000000008qj",
+            "id": "notification_000000000000000000000008qq",
             "actionable": false,
-            "seq": 29,
+            "seq": 31,
             "readAt": null,
             "dismissedAt": null,
-            "createdAt": 1750003819001,
+            "createdAt": 1750003823001,
             "type": "buddy-build-landed",
             "payload": { "type": "buddy-build-landed", "recipientUserId": "000000000000000000000007v8", "sessionId": "buddy_branch_000000000000000000000008d7" }
           },
           {
-            "id": "notification_000000000000000000000008qh",
+            "id": "notification_000000000000000000000008qp",
             "actionable": false,
-            "seq": 28,
+            "seq": 30,
             "readAt": null,
             "dismissedAt": null,
-            "createdAt": 1750003819001,
+            "createdAt": 1750003823001,
             "type": "buddy-needs-input",
             "payload": { "type": "buddy-needs-input", "recipientUserId": "000000000000000000000007v8", "sessionId": "buddy_branch_000000000000000000000008d7" }
           },
           {
-            "id": "notification_000000000000000000000008qf",
+            "id": "notification_000000000000000000000008qm",
             "actionable": false,
-            "seq": 27,
+            "seq": 29,
             "readAt": null,
             "dismissedAt": null,
-            "createdAt": 1750003817001,
+            "createdAt": 1750003821001,
             "type": "buddy-proposal-waiting",
             "payload": {
               "type": "buddy-proposal-waiting",
@@ -1906,14 +1906,38 @@
             }
           },
           {
-            "id": "notification_000000000000000000000008qb",
+            "id": "notification_000000000000000000000008qg",
+            "actionable": false,
+            "seq": 28,
+            "readAt": null,
+            "dismissedAt": null,
+            "createdAt": 1750003819001,
+            "type": "buddy-cap-reached",
+            "payload": { "type": "buddy-cap-reached", "recipientUserId": "000000000000000000000007v8", "sessionId": "buddy_branch_000000000000000000000008d3" }
+          },
+          {
+            "id": "notification_000000000000000000000008qe",
+            "actionable": false,
+            "seq": 27,
+            "readAt": null,
+            "dismissedAt": null,
+            "createdAt": 1750003817001,
+            "type": "buddy-build-truncated",
+            "payload": {
+              "type": "buddy-build-truncated",
+              "recipientUserId": "000000000000000000000007v8",
+              "sessionId": "buddy_branch_000000000000000000000008d3"
+            }
+          },
+          {
+            "id": "notification_000000000000000000000008qc",
             "actionable": false,
             "seq": 26,
             "readAt": null,
             "dismissedAt": null,
             "createdAt": 1750003815001,
-            "type": "buddy-cap-reached",
-            "payload": { "type": "buddy-cap-reached", "recipientUserId": "000000000000000000000007v8", "sessionId": "buddy_branch_000000000000000000000008d3" }
+            "type": "buddy-step-limit",
+            "payload": { "type": "buddy-step-limit", "recipientUserId": "000000000000000000000007v8", "sessionId": "buddy_branch_000000000000000000000008d3" }
           },
           {
             "id": "notification_000000000000000000000008q9",
@@ -13843,7 +13867,7 @@
         "avgTtftMs": 0,
         "reasoningRate": 0,
         "firstChatAt": 1750000000000,
-        "lastActivityAt": 1750003821001
+        "lastActivityAt": 1750003825001
       }
     ],
     "stats.wrapped": [
@@ -14295,7 +14319,7 @@
         "total": 26
       }
     ],
-    "stats.freshness": [{ "hasData": true, "computedAt": 1750003821001 }],
+    "stats.freshness": [{ "hasData": true, "computedAt": 1750003825001 }],
     "stats.momentum": [
       [
         {

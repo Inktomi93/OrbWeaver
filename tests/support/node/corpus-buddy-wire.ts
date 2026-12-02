@@ -15,6 +15,7 @@ export const CORPUS_BUDDY_LANDED_CUE = "Say hello to the orbital ledger.";
 export const CORPUS_BUDDY_FAILED_CUE = "Count the ledger's witnesses.";
 export const CORPUS_BUDDY_UNREACHABLE_CUE = "Weigh the ledger's coins.";
 export const CORPUS_BUDDY_STEP_LIMIT_CUE = "Keep writing until the ledger ends.";
+export const CORPUS_BUDDY_TRUNCATED_CUE = "Read the ledger until the ink runs out.";
 export const CORPUS_BUDDY_CAPPED_CUE = "Echo the ledger's name.";
 export const CORPUS_BUDDY_PROPOSAL_CUE = "Make me a ledger note.";
 export const CORPUS_BUDDY_ASK_CUE = "Keep a note on the right ledger.";
@@ -69,6 +70,11 @@ const BUILDS: readonly BuildScript[] = [
     // The model never answers with a reply, so only the step ceiling ends this build.
     cue: CORPUS_BUDDY_STEP_LIMIT_CUE,
     replies: Array.from({ length: LOOP_STEPS_MAX }, () => writeFile("notes.md", "still going")),
+  },
+  {
+    // No call and no text, and the terminal frame says the cap ran out: the step is a truncation, so the build ends on it.
+    cue: CORPUS_BUDDY_TRUNCATED_CUE,
+    replies: [{ text: "", toolCalls: [], finishReason: "length" }],
   },
   { cue: CORPUS_BUDDY_CAPPED_CUE, replies: [] },
   {
