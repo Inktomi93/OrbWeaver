@@ -1,26 +1,30 @@
-// support/db — self-test for freshCountedDb (the query-budget counter) AND freshHeldDb/holdingClient (the
-// statement fence). Proves: the counter's window opens EMPTY (the schema push is not the test's budget),
-// each execute counts once with its SQL recorded, a `db.batch` counts per statement, reset() reopens the
-// window, and the FENCE itself reaches a statement issued through `db.batch` rather than hanging
-// to the vitest timeout. Runs against the real wrapped database client — the same `DbClientWrap` seam
-// production uses for OTel.
+// support/db — self-test for freshCountedDb (the query-budget counter), freshHeldDb/holdingClient (the statement
+// fence) AND the schema both databases' fresh helpers push. Proves: the counter's window opens EMPTY (the schema
+// push is not the test's budget), each execute counts once with its SQL recorded, a `db.batch` counts per
+// statement, reset() reopens the window, the FENCE itself reaches a statement issued through `db.batch` rather
+// than hanging to the vitest timeout, and each pushed schema equals the one its shipped chain builds — tables,
+// columns, keys, and the CHECK constraints only the stored CREATE text carries. Runs against the real wrapped
+// database client — the same `DbClientWrap` seam production uses for OTel.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Db } from "@orb/db";
-import { createDb, runMigrations, users } from "@orb/db";
+import { BUDDY_PROPOSAL_KINDS } from "@orb/contracts/buddy";
+import type { DatabaseFile } from "@orb/db";
+import { createBuddyDb, createDb, runMigrations, users } from "@orb/db";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import type { OwnedDb } from "./db.ts";
+import type { OwnedBuddyDb, OwnedDb } from "./db.ts";
 import {
   __failNextSchemaGenerationForTest,
+  freshBuddyDb,
   freshCountedDb,
   freshDb,
   freshHeldDb,
   migrationsBefore,
   migrationsBeforeLatest,
+  ownBuddyDb,
   ownDb,
   SHIPPED_BUDDY_MIGRATIONS,
   SHIPPED_MIGRATIONS,
@@ -286,7 +290,7 @@ const DRIZZLE_LEDGER = "__drizzle_migrations";
 
 /** Every table, column, index, unique constraint and foreign key of `db`, one line each. Column position is
  *  left out on purpose: an ADD COLUMN migration appends where a push follows the declaration. */
-async function schemaLines(db: Db): Promise<readonly string[]> {
+async function schemaLines(db: DatabaseFile): Promise<readonly string[]> {
   const lines: string[] = [];
   const objects = await db.all<MasterRow>(
     sql`SELECT type, name, tbl_name AS tableName FROM sqlite_master WHERE name NOT LIKE ${SQLITE_INTERNAL} AND name <> ${DRIZZLE_LEDGER} ORDER BY type, name`,
@@ -300,7 +304,7 @@ async function schemaLines(db: Db): Promise<readonly string[]> {
   return lines.toSorted();
 }
 
-async function tableLines(db: Db, table: string): Promise<readonly string[]> {
+async function tableLines(db: DatabaseFile, table: string): Promise<readonly string[]> {
   const lines: string[] = [];
   const columns = await db.all<ColumnRow>(sql`SELECT name, type, "notnull", dflt_value AS defaultValue, pk, hidden FROM pragma_table_xinfo(${table})`);
   for (const c of columns) {
@@ -390,7 +394,7 @@ function tableLevelReference(clause: string): readonly string[] {
  *  rebuilt table's name comes back double-quoted where a push backticks it, and an added column's reference sits on
  *  the column where a push writes a table-level FOREIGN KEY; none is schema. The text carries the CHECK constraints
  *  the pragma lines above cannot see. */
-async function schemaTexts(db: Db): Promise<readonly string[]> {
+async function schemaTexts(db: DatabaseFile): Promise<readonly string[]> {
   const objects = await db.all<{ readonly type: string; readonly name: string; readonly text: string | null }>(
     sql`SELECT type, name, sql AS text FROM sqlite_master WHERE name NOT LIKE ${SQLITE_INTERNAL} AND name <> ${DRIZZLE_LEDGER} ORDER BY type, name`,
   );
@@ -408,18 +412,48 @@ async function schemaTexts(db: Db): Promise<readonly string[]> {
   });
 }
 
-async function schemaPair(): Promise<{ readonly pushed: Db; readonly migrated: Db } & AsyncDisposable> {
+interface SchemaPair extends AsyncDisposable {
+  /** The database a slice suite runs on: its live schema pushed onto an empty file. */
+  readonly pushed: DatabaseFile;
+  /** The database a fresh install boots: built by running `chain` only. */
+  readonly migrated: DatabaseFile;
+}
+
+/** Two databases of one schema: one pushed, one built by the shipped chain a real install runs. */
+async function schemaPairWith(
+  pushedDb: () => Promise<Disposable & { readonly db: DatabaseFile }>,
+  migratedDb: () => Promise<Disposable & { readonly db: DatabaseFile }>,
+  chain: string,
+): Promise<SchemaPair> {
   const stack = new AsyncDisposableStack();
   try {
-    const pushed = stack.use(await freshDb()).db;
-    const migrated = stack.use(ownDb(await createDb(":memory:"))).db;
-    await runMigrations(migrated, SHIPPED_MIGRATIONS);
+    const pushed = stack.use(await pushedDb()).db;
+    const migrated = stack.use(await migratedDb()).db;
+    await runMigrations(migrated, chain);
     const lifetime = stack.move();
     return { pushed, migrated, [Symbol.asyncDispose]: () => lifetime.disposeAsync() };
   } catch (error) {
     await stack.disposeAsync();
     throw error;
   }
+}
+
+/** An ownerless migrated-side database: the pair's stack registers the owner this returns. */
+async function openMigratedDb(): Promise<OwnedDb> {
+  return ownDb(await createDb(":memory:"));
+}
+
+/** {@link openMigratedDb} for the buddy database. */
+async function openBuddyMigratedDb(): Promise<OwnedBuddyDb> {
+  return ownBuddyDb(await createBuddyDb(":memory:"));
+}
+
+function schemaPair(): Promise<SchemaPair> {
+  return schemaPairWith(freshDb, openMigratedDb, SHIPPED_MIGRATIONS);
+}
+
+function buddySchemaPair(): Promise<SchemaPair> {
+  return schemaPairWith(freshBuddyDb, openBuddyMigratedDb, SHIPPED_BUDDY_MIGRATIONS);
 }
 
 test("freshDb's pushed schema equals the schema runMigrations builds from the shipped chain", async () => {
@@ -476,5 +510,57 @@ test("the text comparison still reports a planted column drift", async () => {
   expect(differences(await schemaTexts(pair.pushed), baseline)).toEqual([
     expect.stringMatching(/^- table users: .*planted_drift text/u),
     expect.stringMatching(/^\+ table users: /u),
+  ]);
+});
+
+// ── the buddy database: its own chain and its own schema (D363) ────────────────────────────────
+
+test("freshBuddyDb's pushed schema equals the schema runMigrations builds from the buddy chain", async () => {
+  await using pair = await buddySchemaPair();
+  const pushed = await schemaLines(pair.pushed);
+  // Positive control for the read itself: a table, a column and a CHECK of the pushed schema are below, so an empty
+  // or partial read cannot pass by comparing nothing.
+  expect(pushed.length).toBeGreaterThan(50);
+  expect(pushed).toContain("table buddy_snapshots on buddy_snapshots");
+  expect(pushed).toContainEqual(expect.stringContaining("column buddy_snapshots.kind"));
+  expect(differences(pushed, await schemaLines(pair.migrated))).toEqual([]);
+
+  const pushedTexts = await schemaTexts(pair.pushed);
+  expect(pushedTexts).toContainEqual(expect.stringContaining("buddy_snapshots_kind_check"));
+  expect(differences(pushedTexts, await schemaTexts(pair.migrated))).toEqual([]);
+});
+
+test("the buddy comparison reports a column only the schema has and a column only the chain has", async () => {
+  await using pair = await buddySchemaPair();
+  await pair.pushed.run(sql`ALTER TABLE buddy_snapshots ADD COLUMN planted_schema_only text`);
+  await pair.migrated.run(sql`ALTER TABLE buddy_drafts ADD COLUMN planted_chain_only text`);
+
+  expect(differences(await schemaLines(pair.pushed), await schemaLines(pair.migrated))).toEqual([
+    expect.stringMatching(/^- +column buddy_snapshots\.planted_schema_only /u),
+    expect.stringMatching(/^\+ +column buddy_drafts\.planted_chain_only /u),
+  ]);
+});
+
+// No pragma reports a CHECK: it rides the stored CREATE text, so a hand-written migration that stopped short of the
+// schema's list drifts no line above and every slice suite still passes. This plants exactly that on the chain's copy.
+test("the buddy text comparison reports a CHECK list the chain's table stopped short of", async () => {
+  await using pair = await buddySchemaPair();
+  await pair.migrated.run(sql`DROP TABLE buddy_drafts`);
+  await pair.migrated.run(sql`CREATE TABLE \`buddy_drafts\` (
+    \`id\` text PRIMARY KEY NOT NULL,
+    \`owner_user_id\` text NOT NULL,
+    \`agent_user_id\` text NOT NULL,
+    \`kind\` text NOT NULL,
+    \`value\` text NOT NULL,
+    \`created_at\` integer DEFAULT (unixepoch() * 1000) NOT NULL,
+    CONSTRAINT "buddy_drafts_kind_check" CHECK(kind in ('rule'))
+  )`);
+  await pair.migrated.run(sql`CREATE INDEX \`buddy_drafts_owner_idx\` ON \`buddy_drafts\` (\`owner_user_id\`,\`created_at\`)`);
+
+  // The schema's own list, rendered from its tuple, so a new proposal kind cannot leave this expectation stale.
+  const draftedKinds = BUDDY_PROPOSAL_KINDS.map((kind) => `'${kind}'`).join(", ");
+  expect(differences(await schemaTexts(pair.pushed), await schemaTexts(pair.migrated))).toEqual([
+    expect.stringMatching(new RegExp(`^- table buddy_drafts: .*CHECK\\(kind in \\(${draftedKinds}\\)\\)`, "u")),
+    expect.stringMatching(/^\+ table buddy_drafts: .*CHECK\(kind in \('rule'\)\)/u),
   ]);
 });
