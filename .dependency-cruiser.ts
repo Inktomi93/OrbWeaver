@@ -153,6 +153,7 @@ const MOUNT_HELPER_FILES = {
   "^tests/client/components/_form-dialog-labels\\.ts$": "the title the form dialog create story authors and its spec finds the dialog by",
   "^tests/client/components/_notice-labels\\.ts$": "the notice words and control names the notice story authors and its spec locates them by",
   "^tests/client/components/_muted-line-labels\\.ts$": "the line and action label the muted-line story authors and its spec locates them by",
+  "^tests/client/components/_role-preset-select-labels\\.ts$": "the picker, arm and preset names the role-preset story authors and its spec locates them by",
   "^tests/client/data/_plugin-frame-src-names\\.ts$": "the button name the plugin frame story authors and its revoke spec presses",
   "^tests/client/lib/use-focus-on-mount-names\\.ts$": "the control and surface names the arrival-focus stories author and their spec reads",
   "^tests/client/features/auth/components/pending-join-fixtures\\.ts$": "the pending-join story's parsed fixtures",
@@ -552,6 +553,8 @@ const TEST_CONSTANT_HOMES = {
     "SYSTEM_DEFAULT_PRESET_ID, SYSTEM_DEFAULT_PRESET_KIND and SYSTEM_DEFAULT_PRESET_NAME: the system preset's identity",
   "packages/server/src/domain/settings/constants.ts": "RETIRED_SEED_THEME_IDS, THEME_HEARTH_ID and THEME_MOCHA_ID: the seeded theme ids",
   "packages/server/src/domain/settings/substrate/seed-themes.ts": "SEED_THEMES: the seeded theme table",
+  "packages/server/src/domain/settings/substrate/merge.ts":
+    "deepMergePlain: the section-patch merge whose tagged-value replacement its unit suite drives directly, which the settings door does not forward",
   "packages/server/src/domain/settings/verbs/upstream-probes.ts": "UPSTREAM_ANSWER_TTL_MS: the probe answer lifetime",
   "packages/server/src/foundation/observability/tracing.ts": "getTraceByRequestId: the trace ring read the span suites assert through",
   "packages/server/src/primitives/serde/databank/index.ts": "DATABANK_SCHEMA_KIND: the sibling envelope kind a chat bundle refuses as foreign",

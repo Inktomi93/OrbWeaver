@@ -1,103 +1,82 @@
 // @subject packages/client/src/components/role-preset-select.tsx
-// One role-preset picker, two role surfaces: the familiar's Preset (`buddy.preset`) and the Utility preset
-// (`seeds.summarizePreset`). Both store the same `RolePresetChoice | null` and both used to carry their own copy of
-// the narrowing, so a case drives each surface through the shared composite and reads the stored choice back through
-// the user's own caller: the same pick writes the same stored value from either, and a preset that has been deleted
-// falls back to that surface's own defaults arm. Layer: Playwright CT over a corpus root.
-// Red: dropping the shared fallback leaves a deleted preset's id in the trigger; dropping either surface's wiring
-// leaves its stored field untouched.
-import { configSettingLabel, configSubcategory } from "@orb/client/state";
-import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
-import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+// The shared role-preset picker owns the three-state choice (`null` defaults, Same as chat, a named preset) and
+// its one narrowing: a preset the list no longer offers (deleted or foreign) reads as the role's own defaults.
+// This tier mounts the composite alone with a fake choice and fake presets — no feature surface — and observes
+// both what the trigger names and the exact stored shape a pick hands its caller.
+// Red: dropping the fallback leaves the deleted preset's id in the trigger; dropping the narrowing sends a
+// different shape than the surface stores.
+import type { RolePresetChoice } from "@orb/contracts/settings";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import type { CorpusPlayback } from "@orb/testkit/iso";
-import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createCorpusHarness } from "@orb/testkit/node/composed";
+import { createSeededIds } from "@orb/testkit/iso";
 import type { Page } from "@playwright/test";
-import type { RolePresetSurfacesStory } from "./_role-preset-select-stories.tsx";
+import { ROLE_PRESET_PICKER_STORY } from "./_role-preset-select-labels.ts";
+import type { RolePresetPickerStory } from "./_role-preset-select-stories.tsx";
 
-const STORY = "tests/client/components/_role-preset-select-stories/RolePresetSurfacesStory";
-// The familiar's picker is named by the same catalog leaf the Den's surface reads, never a copied string.
-const FAMILIAR_PRESET = configSettingLabel(configSubcategory(CONFIG_CATALOG.buddy, "model"), "preset");
-const UTILITY_PRESET = "Utility preset";
-const LOOP_DEFAULTS = "Loop defaults";
-const TASK_DEFAULTS = "Task defaults";
-const SAME_AS_CHAT = "Same as chat";
-const NAMED = "Terse";
+const STORY = "tests/client/components/_role-preset-select-stories/RolePresetPickerStory";
+const PICKER = ROLE_PRESET_PICKER_STORY.label;
+const DEFAULTS = ROLE_PRESET_PICKER_STORY.defaults.label;
+const SAME_AS_CHAT = ROLE_PRESET_PICKER_STORY.sameAsChat.label;
+const NAMED = ROLE_PRESET_PICKER_STORY.named;
+const DELETED = ROLE_PRESET_PICKER_STORY.deleted;
 
-type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
+const ids = createSeededIds();
+const live = ids.typeId(ID_PREFIX.preset);
+const gone = ids.typeId(ID_PREFIX.preset);
+const presets = [{ id: live, name: NAMED }] as const;
 
-async function serveSurfaces(page: Page, corpus: CorpusPlayback, root: ServerTestHarness, caller: Caller): Promise<void> {
-  await routeTrpc(page, {
-    ...createShellAmbientReads(corpus, root.ownerId),
-    ...serveCorpusProcedures(caller, ["preset.list", "settings.getUserSettings", "settings.updateUserSettingsSection"]),
-  });
-}
+const picker = (page: Page): ReturnType<Page["getByRole"]> => page.getByRole("combobox", { name: PICKER, exact: true });
 
-/** Pick `option` from the named picker: the list is scoped to its own trigger's name, and the pick waits for the
- *  list to close, so a closed popup still in its exit cannot answer the next pick. */
-async function pick(page: Page, pickerName: string, option: string): Promise<void> {
-  const list = page.getByRole("listbox", { name: pickerName, exact: true });
-  await page.getByRole("combobox", { name: pickerName, exact: true }).click();
+/** Pick `option` from the picker: the list is scoped to its own trigger's name, and the pick waits for the list to
+ *  close, so a closed popup still in its exit cannot answer the next pick. */
+async function pick(page: Page, option: string): Promise<void> {
+  const list = page.getByRole("listbox", { name: PICKER, exact: true });
+  await picker(page).click();
   await expect(list).toBeVisible();
   await list.getByRole("option", { name: option, exact: true }).click();
   await expect(list).toHaveCount(0);
 }
 
-test("the shared picker stores the same choice from either role surface", async ({ corpus, mount, page }) => {
-  await using root = await createCorpusHarness();
-  const caller = await root.internalCallerFor(root.ownerId);
-  const named = await caller.preset.create({ name: NAMED, kind: "chat" });
-  await serveSurfaces(page, corpus, root, caller);
-  await mount<typeof RolePresetSurfacesStory>(STORY, {});
+test("the picker names the stored arm and falls back to the role's defaults for a preset the list no longer offers", async ({ mount, page }) => {
+  // Every arm names its own choice and never another's: the deleted preset's id survives in the stored choice but
+  // must not reach the trigger.
+  const cases: readonly { readonly name: string; readonly choice: RolePresetChoice | null; readonly text: string; readonly absent: string }[] = [
+    { name: "no choice", choice: null, text: DEFAULTS, absent: NAMED },
+    { name: "Same as chat", choice: { kind: "same-as-chat" }, text: SAME_AS_CHAT, absent: DEFAULTS },
+    { name: "a listed preset", choice: { kind: "preset", presetId: live }, text: NAMED, absent: SAME_AS_CHAT },
+    { name: "a deleted preset", choice: { kind: "preset", presetId: gone }, text: DEFAULTS, absent: DELETED },
+  ];
 
-  const stored = async (): Promise<{ readonly buddy: unknown; readonly utility: unknown }> => {
-    const settings = await caller.settings.getUserSettings();
-    return { buddy: settings.config.buddy.preset, utility: settings.config.seeds.summarizePreset };
-  };
-
-  // The active chat preset stores the same `{ kind: "same-as-chat" }` from either surface.
-  await pick(page, FAMILIAR_PRESET, SAME_AS_CHAT);
-  await expect.poll(async () => (await stored()).buddy).toEqual({ kind: "same-as-chat" });
-  await pick(page, UTILITY_PRESET, SAME_AS_CHAT);
-  await expect.poll(async () => (await stored()).utility).toEqual({ kind: "same-as-chat" });
-
-  // A named preset stores the same `{ kind: "preset", presetId }` from either surface.
-  await pick(page, FAMILIAR_PRESET, NAMED);
-  await expect.poll(async () => (await stored()).buddy).toEqual({ kind: "preset", presetId: named.id });
-  await pick(page, UTILITY_PRESET, NAMED);
-  await expect.poll(async () => (await stored()).utility).toEqual({ kind: "preset", presetId: named.id });
-
-  // Each surface's own defaults arm stores `null`, the role's read-through to its defaults.
-  await pick(page, FAMILIAR_PRESET, LOOP_DEFAULTS);
-  await expect.poll(async () => (await stored()).buddy).toBeNull();
-  await pick(page, UTILITY_PRESET, TASK_DEFAULTS);
-  await expect.poll(async () => (await stored()).utility).toBeNull();
+  for (const arm of cases) {
+    const mounted = await mount<typeof RolePresetPickerStory>(STORY, { initialChoice: arm.choice, presets });
+    const trigger = picker(page);
+    await expect(trigger, arm.name).toContainText(arm.text);
+    await expect(trigger, arm.name).not.toContainText(arm.absent);
+    await mounted.unmount();
+  }
 });
 
-test("a deleted preset reads as each surface's own defaults, and a pick from there stores", async ({ corpus, mount, page }) => {
-  await using root = await createCorpusHarness();
-  const caller = await root.internalCallerFor(root.ownerId);
-  const doomed = await caller.preset.create({ name: "Gone", kind: "chat" });
-  const live = await caller.preset.create({ name: "Still here", kind: "chat" });
-  const deleted = { kind: "preset", presetId: doomed.id } as const;
-  await caller.settings.updateUserSettingsSection({ section: "buddy", patch: { preset: deleted } });
-  await caller.settings.updateUserSettingsSection({ section: "seeds", patch: { summarizePreset: deleted } });
-  await caller.preset.remove({ id: doomed.id, scriptIds: [] });
-  await serveSurfaces(page, corpus, root, caller);
-  await mount<typeof RolePresetSurfacesStory>(STORY, {});
+test("each pick hands the surface the stored shape, and a deleted preset's fallback is a live choice", async ({ mount, page }) => {
+  const mounted = await mount<typeof RolePresetPickerStory>(STORY, { initialChoice: { kind: "preset", presetId: gone }, presets });
+  const trigger = picker(page);
+  const chosen = page.getByTestId(ROLE_PRESET_PICKER_STORY.chosenSlot);
 
-  // Both stored choices name a preset no longer on the list, so each surface says its own defaults arm, not the id.
-  const familiar = page.getByRole("combobox", { name: FAMILIAR_PRESET, exact: true });
-  const utility = page.getByRole("combobox", { name: UTILITY_PRESET, exact: true });
-  await expect(familiar).toContainText(LOOP_DEFAULTS);
-  await expect(familiar).not.toContainText(doomed.name);
-  await expect(utility).toContainText(TASK_DEFAULTS);
-  await expect(utility).not.toContainText(doomed.name);
+  // The stored choice names a preset no longer on the list, so the picker says the role's own defaults.
+  await expect(trigger).toContainText(DEFAULTS);
+  await expect(trigger).not.toContainText(DELETED);
 
-  // The fallback is a live state, not a dead end: a pick from it stores the new choice.
-  await pick(page, UTILITY_PRESET, live.name);
-  await expect.poll(async () => (await caller.settings.getUserSettings()).config.seeds.summarizePreset).toEqual({ kind: "preset", presetId: live.id });
-  // The familiar's deleted choice is untouched by the other surface's write, and still reads its own defaults.
-  await expect(familiar).toContainText(LOOP_DEFAULTS);
+  // The fallback is a live state, not a dead end: a pick from it lands as the arm the surface stores.
+  await pick(page, SAME_AS_CHAT);
+  await expect(trigger).toContainText(SAME_AS_CHAT);
+  await expect(chosen).toHaveText(JSON.stringify({ kind: "same-as-chat" } satisfies RolePresetChoice));
+
+  await pick(page, DEFAULTS);
+  await expect(trigger).toContainText(DEFAULTS);
+  await expect(chosen).toHaveText("null");
+
+  await pick(page, NAMED);
+  await expect(trigger).toContainText(NAMED);
+  await expect(chosen).toHaveText(JSON.stringify({ kind: "preset", presetId: live } satisfies RolePresetChoice));
+
+  await mounted.unmount();
 });

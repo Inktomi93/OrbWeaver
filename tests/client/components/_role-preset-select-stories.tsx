@@ -1,23 +1,39 @@
-// The two role surfaces that used to carry their own three-state preset narrowing, mounted over the shared
-// composite: the familiar's Preset (Settings › Model, a build and its chat turn) and the Utility preset (Model
-// roles, every background task). The case drives both and reads the stored choice back through the user's caller.
-import { QueryBoundary } from "@orb/client/components";
+// The role-preset composite alone, over a fake choice and a fake preset list: no feature surface is mounted, so
+// the components tier can prove the three-state narrowing and the deleted-preset fallback the composite owns.
+// The chosen arm is printed as the surface would receive it, so a pick's stored shape is observable.
+import type { RolePresetSelectProps } from "@orb/client/components";
+import { RolePresetSelect } from "@orb/client/components";
 import { CtClientProviders } from "@orb/testkit/browser";
-import { Stack } from "@orb/ui/layout";
+import { Container } from "@orb/ui/layout";
 import type { ReactElement } from "react";
-import { DenPreset } from "#client/features/buddy/components/den-preset.tsx";
-import { UtilityPresetSelect } from "#client/features/credentials/components/utility-preset-select.tsx";
+import { useState } from "react";
+import { ROLE_PRESET_PICKER_STORY } from "./_role-preset-select-labels.ts";
 
-export function RolePresetSurfacesStory(): ReactElement {
+export function RolePresetPickerStory({
+  initialChoice,
+  presets,
+}: {
+  readonly initialChoice: RolePresetSelectProps["choice"];
+  readonly presets: RolePresetSelectProps["presets"];
+}): ReactElement {
+  const [choice, setChoice] = useState(initialChoice);
+  const [chosen, setChosen] = useState("none");
   return (
     <CtClientProviders>
-      {/* Both surfaces read the preset list and the stored settings; the production settings pane gives them this boundary. */}
-      <QueryBoundary fallback={<p>Loading role presets…</p>} resetKeys={[]}>
-        <Stack className="p-field" gap="field">
-          <DenPreset />
-          <UtilityPresetSelect />
-        </Stack>
-      </QueryBoundary>
+      <Container>
+        <RolePresetSelect
+          choice={choice}
+          defaults={ROLE_PRESET_PICKER_STORY.defaults}
+          label={ROLE_PRESET_PICKER_STORY.label}
+          onChoose={(next): void => {
+            setChoice(next);
+            setChosen(next === null ? "null" : JSON.stringify(next));
+          }}
+          presets={presets}
+          sameAsChat={ROLE_PRESET_PICKER_STORY.sameAsChat}
+        />
+        <output data-testid={ROLE_PRESET_PICKER_STORY.chosenSlot}>{chosen}</output>
+      </Container>
     </CtClientProviders>
   );
 }
