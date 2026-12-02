@@ -104,12 +104,12 @@ export async function schemaStatementsSince(snapshot: SchemaSnapshot): Promise<r
   return await generateSQLiteMigration(snapshot, await generateSQLiteDrizzleJson(schema));
 }
 
-/** A temporary copy of the shipped chain that stops before `tag`, so a forward-migration test can build rows
- *  at the schema the migration upgrades from. Disposing removes the copy. */
-export async function migrationsBefore(tag: string): Promise<AsyncDisposable & { readonly path: string }> {
+/** A temporary copy of the chain under `chainDir` that stops before `tag`, so a forward-migration test can build
+ *  rows at the schema the migration upgrades from. Disposing removes the copy. */
+export async function migrationsBefore(tag: string, chainDir: string = SHIPPED_MIGRATIONS): Promise<AsyncDisposable & { readonly path: string }> {
   const path = await mkdtemp(join(tmpdir(), "orb-migrations-before-"));
   try {
-    await cp(SHIPPED_MIGRATIONS, path, { recursive: true });
+    await cp(chainDir, path, { recursive: true });
     const { journal, entries } = await readJournal(path);
     const index = entries.findIndex((entry) => tagOf(entry) === tag);
     if (index < 1) {
@@ -150,13 +150,14 @@ export async function migrationsHolding(tag: string): Promise<AsyncDisposable & 
   }
 }
 
-/** {@link migrationsBefore} the newest shipped migration: the chain a database holds just before the latest one runs. */
-export async function migrationsBeforeLatest(): Promise<AsyncDisposable & { readonly path: string }> {
-  const latest = tagOf((await readJournal(SHIPPED_MIGRATIONS)).entries.at(-1));
+/** {@link migrationsBefore} the newest migration in `chainDir`: the chain a database holds just before the latest
+ *  one runs. */
+export async function migrationsBeforeLatest(chainDir: string = SHIPPED_MIGRATIONS): Promise<AsyncDisposable & { readonly path: string }> {
+  const latest = tagOf((await readJournal(chainDir)).entries.at(-1));
   if (typeof latest !== "string") {
     throw new Error("shipped migration journal has no newest entry");
   }
-  return await migrationsBefore(latest);
+  return await migrationsBefore(latest, chainDir);
 }
 
 /** A database with exactly one owner: disposing it closes the connection. Declare it with `using` before the graph

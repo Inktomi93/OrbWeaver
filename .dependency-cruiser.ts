@@ -446,6 +446,9 @@ const TEST_CONSTANT_HOMES = {
     "ANALYSIS_PROTECT_TAIL: the newest rows a durable-write analysis route stays behind, which the lore route suite sizes its smallest settled span by",
   "packages/server/src/domain/automation/verbs/check-rule-update.ts":
     "STALE_RULE_FINGERPRINT: the refusal a tune names a row that moved since it was read with, which the buddy approval suite asserts",
+  // No automation door exposes the per-event resolver; the offered-trigger suite drives it directly through this file.
+  "packages/server/src/domain/automation/substrate/fact-resolver.ts":
+    "resolveTrigger: the taxonomy filter and cascade-depth builder every offered trigger resolves through",
   "packages/server/src/domain/admin/contract/errors.ts": "ADMIN_OP_CODES: the refusal codes admin and sessions suites assert",
   "packages/server/src/domain/buddy/contract/errors.ts": "BUDDY_OP_CODES: the switch-off refusal the buddy hatch suite asserts",
   "packages/server/src/domain/buddy/contract/loop.ts":

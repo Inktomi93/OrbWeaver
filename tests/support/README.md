@@ -267,8 +267,10 @@ Two helpers in [node/db.ts](node/db.ts) build a database from before a migration
 
 | The suite | Use | Why |
 | - | - | - |
-| runs SQL and row builders only, then the migration | `migrationsBefore(tag)` | the chain stops before `tag`, so the database is the one that migration shipped against |
+| runs SQL and row builders only, then the migration | `migrationsBefore(tag, chainDir?)` | the chain stops before `tag`, so the database is the one that migration shipped against |
 | boots the composed root or calls a service before the migration | `migrationsHolding(tag)` | services read today's schema; a chain cut before `tag` also lacks every later migration, so the suite breaks when the next migration adds a table the boot reads |
+
+`migrationsBefore` and `migrationsBeforeLatest` cut the main chain unless you pass `chainDir`; the buddy database is its own file with its own chain (D363), so a buddy tag needs `migrationsBefore(tag, SHIPPED_BUDDY_MIGRATIONS)`.
 
 `migrationsHolding` applies `tag` after the later migrations. Use it only while no later migration touches the tables `tag` rewrites; otherwise the suite belongs in `tests/db/schema/` on rows alone.
 

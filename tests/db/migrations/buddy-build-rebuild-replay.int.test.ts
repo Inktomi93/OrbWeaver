@@ -1,48 +1,15 @@
 // @subject packages/db/src/buddy/migrations/0002_buddy-build-stamp.sql
 // @subject packages/db/src/buddy/schema.ts
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { assertReferentialIntegrity, createBuddyDb, runMigrations } from "@orb/db";
 import { buddyBuilds } from "@orb/db/buddy-schema";
 import { isConstraintViolation } from "@orb/db/query";
 import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
-import { jsonObjectOf, parseJsonText } from "@orb/kit/json";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { ownBuddyDb, SHIPPED_BUDDY_MIGRATIONS } from "@orb/testkit/node/composed";
+import { migrationsBefore, ownBuddyDb, SHIPPED_BUDDY_MIGRATIONS } from "@orb/testkit/node/composed";
 import { sql } from "drizzle-orm";
 
 const BUDDY_BUILD_STAMP_MIGRATION = "0002_buddy-build-stamp";
-
-/**
- * The buddy database's shipped chain cut before `tag`. `migrationsBefore` cuts the main chain only, and the buddy
- * database is its own file with its own chain (D363).
- */
-async function buddyMigrationsBefore(tag: string): Promise<AsyncDisposable & { readonly path: string }> {
-  const path = await mkdtemp(join(tmpdir(), "orb-buddy-migrations-before-"));
-  try {
-    await cp(SHIPPED_BUDDY_MIGRATIONS, path, { recursive: true });
-    const journalPath = join(path, "meta", "_journal.json");
-    const journal = jsonObjectOf(parseJsonText(await readFile(journalPath, "utf8")));
-    if (journal === null) {
-      throw new Error("the buddy migration journal is not a JSON object");
-    }
-    const entries = journal["entries"];
-    if (!Array.isArray(entries)) {
-      throw new Error("the buddy migration journal has no entries");
-    }
-    const index = entries.findIndex((entry) => jsonObjectOf(entry)?.["tag"] === tag);
-    if (index < 1) {
-      throw new Error(`buddy migration ${tag} has no preceding chain`);
-    }
-    await writeFile(journalPath, JSON.stringify({ ...journal, entries: entries.slice(0, index) }));
-    return { path, [Symbol.asyncDispose]: () => rm(path, { recursive: true, force: true }) };
-  } catch (error) {
-    await rm(path, { recursive: true, force: true });
-    throw error;
-  }
-}
 
 /**
  * 0002 rebuilds `buddy_builds` to drop `created_at`'s stored default, then 0003 rebuilds it again to widen the outcome
@@ -50,7 +17,7 @@ async function buddyMigrationsBefore(tag: string): Promise<AsyncDisposable & { r
  * would fail here, and none of those losses is visible to a live-schema suite.
  */
 test("the build-stamp rebuild keeps every stored buddy build and both of its ending constraints", async () => {
-  await using previousChain = await buddyMigrationsBefore(BUDDY_BUILD_STAMP_MIGRATION);
+  await using previousChain = await migrationsBefore(BUDDY_BUILD_STAMP_MIGRATION, SHIPPED_BUDDY_MIGRATIONS);
   using opened = ownBuddyDb(await createBuddyDb(":memory:"));
   const db = opened.db;
   await runMigrations(db, previousChain.path);
