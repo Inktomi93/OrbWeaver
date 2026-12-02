@@ -398,8 +398,10 @@ test("the context size clamps to the window with a reason, a small size turns sm
   await buddy.caller.buddy.setContextSize({ tokens: 10_000 });
   const fresh = await buddy.caller.buddy.context({ sessionId: buddy.sessionId });
   expect(fresh).toMatchObject({ size: 10_000, clampReason: null, smallWindow: true });
-  // An empty session is already as full as the prompt and tools its first step sends.
-  expect(fresh.fill).toBeGreaterThan(0);
+  // An empty session is already as full as the prompt and tools its first step sends: the static prompt and every
+  // buddy tool definition, strict, with no record and no build preamble (the empty fallback). Pinned because a
+  // request cannot show the fallback: a small window sends only its core commands, and the estimate counts them all.
+  expect(fresh.fill).toBe(2618);
   await buddy.bind(8000);
   expect(await buddy.caller.buddy.context({})).toMatchObject({ size: 8000, window: 8000, requested: 10_000, clampReason: expect.stringMatching(/8000/u) });
   await buddy.caller.buddy.setContextSize({ tokens: null });
@@ -443,7 +445,13 @@ test("compaction keeps the record, records the host's open state over the model'
   expect(stored).toMatchObject({ throughSeq: 3, manual: false, openState: expect.stringContaining(`Head snapshot: ${String(head)}`) });
   expect(stored?.kind === "compaction" ? stored.openState : fake).not.toContain(fake);
 
+  const sentBefore = buddy.sent.length;
   await buddy.caller.buddy.compact({ sessionId: buddy.sessionId });
+  // A manual compaction belongs to no build, so it carries no build preamble: its system prompt is the static one.
+  const manual = buddy.sent[sentBefore];
+  expect(manual).toBeDefined();
+  const view = await buddy.caller.buddy.context({ sessionId: buddy.sessionId });
+  expect(systemOf(manual ?? { messages: [] })).toBe(buddySystemPrompt(view.smallWindow).trim());
   expect(
     (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).filter((entry) => entry.kind === "compaction").map((entry) => entry.manual),
   ).toStrictEqual([false, true]);
@@ -1141,6 +1149,107 @@ test("a compaction is refused when the stored record it would send takes the bui
   const resumed = present(await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: 200_000, usd: null } }));
   builtResult(await runQueued(buddy.root, buddy.principal, resumed.id));
   expect((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).map((entry) => entry.kind)).toContain("compaction");
+});
+
+test("a compaction the workspace limit refuses before the step runs ends the build with no compaction stored", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // The reported prompt is far larger than step 1's own send. The gate that closes a step weighs the report twice
+  // (spent plus the next send), so the limit sits above that sum but below it plus the tool output kept since: step 2
+  // is due a compaction the limit refuses before it asks the provider.
+  const reported = { promptTokens: 100_000, completionTokens: 10 };
+  const plan = [bash("echo hi", reported), step([{ name: COMPACTION_FORMAT.name, args: compactionSummaryOf("finish.") }])];
+  let taken = 0;
+  const counting = {
+    take: (): CorpusProviderCompletion => {
+      const reply = plan[taken];
+      if (reply === undefined) {
+        throw new Error("the reply plan is exhausted");
+      }
+      taken += 1;
+      return reply;
+    },
+  };
+  await using buddy = await loopBuddy(counting, 20_000);
+  await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: 200_030, usd: null } });
+
+  const stopped = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
+
+  expect(stopped).toMatchObject({ end: "capped", steps: 1 });
+  // The compaction send is refused, so the summary is never asked for and the record keeps no compaction row.
+  expect(taken).toBe(1);
+  expect((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).map((entry) => entry.kind)).toStrictEqual(["user", "assistant", "tool"]);
+});
+
+test("a fill between the share and the room of a large window still compacts", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // On a 300k window the compaction point is the share (240k), not the room (at least 259k) the min could pick. A fill
+  // above the share and below the room must compact; the limit then refuses the restatement, so the summary is kept.
+  const reported = { promptTokens: 249_990, completionTokens: 10 };
+  const compacting = { promptTokens: 249_990, completionTokens: 1000 };
+  using replies = finiteReplies("large-window-share", [
+    bash("echo hi", reported),
+    step([{ name: COMPACTION_FORMAT.name, args: compactionSummaryOf("finish.") }], "", compacting),
+  ]);
+  await using buddy = await loopBuddy(replies, 300_000);
+  await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: 500_190, usd: null } });
+
+  const stopped = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
+
+  expect(stopped).toMatchObject({ end: "capped", steps: 1 });
+  expect((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).map((entry) => entry.kind)).toStrictEqual([
+    "user",
+    "assistant",
+    "tool",
+    "compaction",
+  ]);
+});
+
+test("a fill exactly at the compaction point does not compact a large window", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // The share is exactly 240k on a 300k window, and the recorded fill is exactly there: a fill at the point is not past
+  // it, so the step sends and its text reply ends the build. A summary-shaped text serves both readings of the plan.
+  const reported = { promptTokens: 239_979, completionTokens: 10 };
+  using replies = finiteReplies("large-window-equality", [
+    bash("echo hi", reported),
+    step([], JSON.stringify(compactionSummaryOf("finish.")), { promptTokens: 240_000, completionTokens: 1000 }),
+  ]);
+  await using buddy = await loopBuddy(replies, 300_000);
+  await buddy.caller.buddy.setLimit({ sessionId: buddy.sessionId, limit: { tokens: 479_999, usd: null } });
+
+  const stopped = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
+
+  expect(stopped).toMatchObject({ end: "replied", steps: 2 });
+  expect((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).map((entry) => entry.kind)).toStrictEqual([
+    "user",
+    "assistant",
+    "tool",
+    "assistant",
+  ]);
+});
+
+test("a provider that refuses a compaction's summary fails the build as the provider's, not as a refused compaction", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // Step 1 reports a fill past the compaction point, so step 2 asks for a summary. The provider answers that request
+  // with its own refusal: the run fails as the provider's, never as a summary the familiar wrote badly.
+  using replies = finiteReplies("compaction-provider-refused", [
+    bash("echo hi", { promptTokens: 17_000, completionTokens: 10 }),
+    { text: "", toolCalls: [], refusal: 401, refusalMessage: "the corpus provider refused this key" },
+  ]);
+  await using buddy = await loopBuddy(replies, 20_000);
+
+  const stopped = builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Say hi." }));
+
+  expect(stopped).toMatchObject({ end: "provider-failed", steps: 1 });
+  // No compaction row: the summary was never answered, and a provider refusal is not a compaction the record keeps.
+  expect((await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).map((entry) => entry.kind)).toStrictEqual(["user", "assistant", "tool"]);
 });
 
 test("the step after a compaction is refused when the compaction's own spend leaves no room for it", { tags: ["slow"], timeout: 120_000 }, async () => {
