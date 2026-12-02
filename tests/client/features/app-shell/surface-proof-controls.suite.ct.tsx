@@ -58,6 +58,31 @@ test("a quiet held subject cannot complete the census, and the loaded subject ex
   await expect(auditSurface({ ...sectionScenario(page, "presets"), checks: ["names"] })).rejects.toThrow("required loaded content must render");
 });
 
+// The Den's sealed cocoon breathes through its idle row, so this audits motion on: the settle must treat the sprite's own
+// frame step as the animation signal, and a defect planted while it plays still has to fail the census.
+test("an animating Den is audited with motion on, and a planted second primary still fails it", async ({ corpus, mount, page }) => {
+  await using root = await createCorpusHarness();
+  await routeSurfaceReads(page, corpus, root);
+  await mount<typeof SectionShellStory>(STORY, { section: "den" });
+  const cocoon = page.locator('[data-scene-slot="cocoon"] [data-slot="sprite"]');
+  await expect(cocoon).toBeVisible();
+  const first = await cocoon.getAttribute("data-frame");
+  await expect.poll(() => cocoon.getAttribute("data-frame"), { message: "the cocoon must still be breathing when the audit runs" }).not.toBe(first);
+  const planted = await page.locator(".shell-content").evaluate((content) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset["slot"] = "button";
+    button.dataset["cta"] = "";
+    button.setAttribute("aria-label", "Planted second primary");
+    button.textContent = "Planted second primary";
+    content.append(button);
+    return button.checkVisibility({ checkOpacity: true, visibilityProperty: true });
+  });
+  expect(planted).toBe(true);
+  const report = await auditSurface({ ...sectionScenario(page, "den"), checks: ["density"] });
+  expect(report.density.some((finding) => finding.rule === "second-primary")).toBe(true);
+});
+
 test("an explicitly empty production modal supplies its own state witness", async ({ corpus, mount, page }) => {
   await using root = await createCorpusHarness();
   await routeSurfaceReads(page, corpus, root);

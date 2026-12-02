@@ -82,6 +82,12 @@ interface SurfaceReadScenario {
   readonly appearance?: Partial<AppearanceSettings>;
 }
 
+/**
+ * The audits judge the default media: motion running, and every feature the browser models at `no-preference`, so a case
+ * that emulates one cannot leak it into the next.
+ */
+const AUDIT_MEDIA = { reducedMotion: "no-preference", colorScheme: "no-preference", forcedColors: "none", contrast: "no-preference" } as const;
+
 /** Route the selected viewer's surface reads through its owning corpus root or exact captured responses. */
 export async function routeSurfaceReads(
   page: Page,
@@ -90,8 +96,9 @@ export async function routeSurfaceReads(
   scenario: SurfaceReadScenario = {},
 ): Promise<TrpcRecorder> {
   const { appearance, pluginDialog } = scenario;
-  // The Den draws a moving pet and cocoon, so the DOM never goes quiet; every audit here judges still geometry, and the sprite stops under reduced motion.
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  // The audits run with motion on: the Den's sprite is a rendered subject, not an obstacle. `settleDom` reads the
+  // sprite's own frame step as its animation signal, so a moving pet, cocoon or spinner never holds the page open.
+  await page.emulateMedia(AUDIT_MEDIA);
   const caller = await root.internalCallerFor(root.ownerId);
   if (appearance !== undefined) {
     await caller.settings.updateUserSettingsSection({ section: "appearance", patch: appearance });
