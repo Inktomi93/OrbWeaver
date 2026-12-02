@@ -6,7 +6,7 @@
 // @subject packages/client/src/features/buddy/lib/familiar-group.tsx
 
 import { spawn } from "node:child_process";
-import { connectionSummary, DIALOG_VERBS, deleteConfirmTitle, ROW_DELETE_NAME, rowActionsName } from "@orb/client/lib";
+import { connectionSummary, DIALOG_VERBS, deleteConfirmTitle, ROW_DELETE_NAME, rowActionsName, settingGloss } from "@orb/client/lib";
 import { configSettingLabel, configSubcategory } from "@orb/client/state";
 import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
@@ -72,6 +72,7 @@ import {
 import { configGroupRegionName } from "#client/features/config/lib/config-copy.ts";
 import { AUTOSAVE_SAVED_TEXT } from "#client/forms/editor/autosave-status-names.ts";
 import { PRIMARY_NAV_NAME } from "#client/lib/rail-names.ts";
+import { hintTriggerName } from "#ui/primitives/hint-trigger/hint-trigger-names.ts";
 import type { CorpusPlayback } from "./_buddy-world.ts";
 import { DEN_PROCEDURES, denViewport, serveDenDoors, sessionRow, showFamiliarPane, USAGE } from "./_buddy-world.ts";
 import { hatchThroughPopup, openHatchChoices, openHatchPopup } from "./_hatch-drive.ts";
@@ -641,6 +642,34 @@ test("a Den with no session still reaches the familiar's settings", async ({ cor
   await openFamiliarSettings(page);
   await expect(page.getByRole("switch", { name: BUDDY_ON_LABEL, exact: true })).toBeChecked();
   await expect(familiarSettings(page).getByRole("button", { name: BUDDY_DELETE_ACTION, exact: true })).toBeVisible();
+});
+
+test("the sleep row's teacher door lands on its leaf in the familiar's Settings teacher, not the active section's pane", async ({ corpus, mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-teacher-door", []);
+  await using root = await buddyCorpusHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+  // The Den asked for no settings landing of its own.
+  const target = page.locator('[data-slot="config-target-readout"]');
+  await expect(target).toHaveAttribute("data-config-target", "");
+
+  await openFamiliarSettings(page);
+  const sleep = configSubcategory(CONFIG_CATALOG.buddy, "sleep");
+  const label = configSettingLabel(sleep, "idleMinutes");
+  const gloss = settingGloss(CONFIG_CATALOG.buddy.sleep.settings["idle-minutes"].teach.summary);
+  const row = page.locator('[data-slot="den-sleep"] [data-slot="setting-row"]');
+  // The row's `i` is the teacher door, named for the row it annotates.
+  await row.getByRole("button", { name: hintTriggerName(label), exact: true }).click();
+
+  // The door LANDS through the one place/link seam: the buddy group's sleep section, on this leaf.
+  await expect(target).toHaveAttribute("data-config-target", ["buddy", sleep.id, "idle-minutes"].join("/"));
+  // The pane that opens is the familiar's Settings teacher — headed by this leaf, carrying its gloss — not the Den's pane.
+  await expect(familiarSettings(page)).toBeVisible();
+  await expect(page.locator('[data-slot="context-bracket-band"]')).toContainText(label);
+  await expect(page.locator('[data-slot="context-bracket"]')).toContainText(gloss);
+  await expect(page.getByRole("tab", { name: DEN_MEMORIES_TAB, exact: true })).toHaveCount(0);
 });
 
 /** A user with a tool-calling model and no familiar yet, the Den served for them: the hatch form's starting point. */
