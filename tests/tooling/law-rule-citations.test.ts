@@ -226,9 +226,6 @@ const BUDDY_SURFACE = ["packages/server/src/domain/buddy/", "packages/server/src
 // The shapes the surface used: `(4442)`, `(4442/4443)`, `(4497, 4498)`, `#4393`, and a list that runs long enough to
 // close on the next line (`(4483,` then `D370)`), whose lead is all one line can prove.
 const BOARD_CITE = /\(\d{4}(?:[/,]\s*\d{4})*\)|\(\d{4}(?=[/,])|#\d{4}\b/gu;
-// Another lane owns this file this round: its cites are reported, not fixed here. The ceiling lets it shrink and still
-// fails a cite added before that lane lands.
-const DEFERRED_CITES = new Map([["packages/server/src/domain/buddy/verbs/loop.ts", 22]]);
 
 function boardCites(sources: readonly Source[]): string[] {
   return sources.flatMap((source) => {
@@ -253,10 +250,7 @@ test("no comment in the buddy surface cites a board or issue number", () => {
     ]),
   );
   const cited = boardCites(surface.map((path) => ({ path, text: readFromRepo(path) })));
-  for (const [path, ceiling] of DEFERRED_CITES) {
-    expect(cited.filter((cite) => cite.startsWith(`${path}:`)).length).toBeLessThanOrEqual(ceiling);
-  }
-  expect(cited.filter((cite) => [...DEFERRED_CITES.keys()].every((path) => !cite.startsWith(`${path}:`)))).toStrictEqual([]);
+  expect(cited).toStrictEqual([]);
 });
 
 test("a board or issue cite in a comment is refused", () => {
