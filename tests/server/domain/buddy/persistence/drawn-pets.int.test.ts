@@ -14,7 +14,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, makeAssetBytes, seedAsset } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
-import { insertDrawnSheet } from "#server/domain/buddy/persistence/hatch.ts";
+import { insertDrawnSheet } from "#server/domain/buddy/index.ts";
 
 const DRAW_GAP_MS = 1000;
 

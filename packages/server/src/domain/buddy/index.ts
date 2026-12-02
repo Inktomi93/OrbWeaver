@@ -21,6 +21,9 @@ export type { BuddyPortabilityService } from "./contract/portability.ts";
 export type { BuddyExpertOps, BuddyHostedRule, BuddyProposalOps, BuddyService } from "./contract/service.ts";
 export { BUDDY_ACTIVITIES } from "./contract/service.ts";
 export type { BuddySession } from "./contract/workspace.ts";
+// The drawn-sheet allocator: a packed run happens once per run, so the persistence suite that proves a deleted drawing's
+// number stays a gap reads the allocator itself, through this door.
+export { insertDrawnSheet } from "./persistence/hatch.ts";
 export { createBuddyService } from "./service.ts";
 export { readBuddyTrace, recordBuddyTrace } from "./trace.ts";
 export { createBuddyBackup } from "./verbs/portability.ts";
