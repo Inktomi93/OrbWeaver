@@ -6,7 +6,7 @@ priority: P2
 challenge: A
 scores: 2,2,2,2,2
 area: tests
-lane: mutation-sweeps
+lane: mutation-followup
 plan: buddy
 ---
 
