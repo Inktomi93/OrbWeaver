@@ -46,9 +46,6 @@ export const CORPUS_NOTIFICATION_PLUGIN_ERROR = "Resident keeper refused its scr
 const NOTICE_TOOL_NAME = "witness";
 // A build that fails its checks runs the compiler three times in its Worker, past the helper's default wait.
 const BUDDY_BUILD_DEADLINE_MS = 30_000;
-// The question's notice is raised when the ask opens, which is after the build's step is stored; poll for it at the
-// build's own deadline, and answer it then (D370).
-const ASK_NOTICE_POLL_MS = 25;
 const BUDDY_BUILD_SESSION = "Corpus ledger build";
 const BUDDY_PROPOSAL_SESSION = "Corpus ledger note";
 const BUDDY_ASK_SESSION = "Corpus ledger question";
@@ -624,18 +621,14 @@ async function buddyFor(root: ServerTestHarness, actors: NotificationActors, str
     return view;
   };
   // The question's own notice is raised once the ask is open (D370), and the answer sent after it is what resumes the
-  // build; wait for it while the settlement below drives the build to its question.
+  // build. The reader's inbox stream carries that notice, so its delivery is the barrier: polling the inbox through the
+  // rate-limited caller would spend a bucket token per poll, and how many polls a build needs is wall-clock timing.
   const questionNotice = async (): Promise<InboxView> => {
-    const deadline = AbortSignal.timeout(BUDDY_BUILD_DEADLINE_MS);
-    while (!deadline.aborted) {
-      const view = (await caller.notifications.list(corpusReadInput.notificationInbox())).items.find((item) => item.type === "buddy-needs-input");
-      if (view !== undefined) {
-        await stream.readThrough(view.id);
-        return view;
-      }
-      await new Promise((resolve) => setTimeout(resolve, ASK_NOTICE_POLL_MS));
-    }
-    throw new Error("actual notification producer omitted buddy-needs-input");
+    const needsInputType: InboxView["type"] = "buddy-needs-input";
+    await stream.readThrough(needsInputType);
+    const view = await requiredView(caller, needsInputType);
+    await stream.readThrough(view.id);
+    return view;
   };
   await send(build.id, CORPUS_BUDDY_LANDED_CUE);
   const landed = await notice("buddy-build-landed");
