@@ -1,11 +1,12 @@
 ---
 kind: decision
-status: open
-updated: 2026-12-01
+status: doing
+updated: 2026-12-02
 priority: P3
 challenge: C
 scores: 1,0,0,2,1
 area: ui
+lane: client-p3
 plan: buddy
 ---
 
