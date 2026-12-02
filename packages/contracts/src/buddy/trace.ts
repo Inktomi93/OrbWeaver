@@ -1,6 +1,7 @@
-// The build trace (4442) — what ONE build did, joined across the three subsystems that never met while it ran: the
-// loop's steps, the workbench's commands and the host's and the plugin guest sandbox's refusals. The read is the
-// OWNER's: the ring it comes from is process-wide, and its records name the familiar's actions, never a user's content.
+// The build trace (4442) — what ONE build did, joined across the subsystems that never met while it ran: the loop's
+// steps, the workbench's commands, the host's refusals, the plugin guest's refused calls and the bash child's ending
+// frame. The read is the OWNER's: the ring it comes from is process-wide, and its records name the familiar's actions,
+// never a user's content.
 //
 // ONE KEY, TWO SUBSYSTEMS: every record and every wire capture carries the same `BuddyStepRef` (the build's workload
 // id + the step number), so a step's trace record and the exact provider request it sent are one view of one step.
@@ -70,7 +71,7 @@ const buddyStepRecordSchema = z.strictObject({
 });
 
 /** One workbench run a step started: its exit code and the session log id `logs <id>` reads the full output by. A
- *  run that stopped before it finished has no log and reports a refusal instead. */
+ *  run that stopped before it finished has no log; its frame record names the stop. */
 const buddyCommandRecordSchema = z.strictObject({
   kind: z.literal("command"),
   at: z.int(),
@@ -80,9 +81,8 @@ const buddyCommandRecordSchema = z.strictObject({
 });
 
 /** One refusal, by its code: a host command the workbench refused (`agent:not-granted`, `not-loaded`,
- *  `host-fault`, `malformed:<part>`), a guest capability the sandbox refused (`guest:capability`), the run's own
- *  stop (`stopped:<limit>`, `crashed:<cause>`), or the closing write a workspace cap refused. `command` is null
- *  when the refusal is the run itself. */
+ *  `host-fault`, `malformed:<part>`) or the closing write a workspace cap refused. `command` is null for the closing
+ *  write, which no command asked for. */
 const buddyRefusalRecordSchema = z.strictObject({
   kind: z.literal("refusal"),
   at: z.int(),
@@ -93,11 +93,46 @@ const buddyRefusalRecordSchema = z.strictObject({
   detail: z.string(),
 });
 
-const buddyTraceRecordSchema = z.discriminatedUnion("kind", [buddyStepRecordSchema, buddyCommandRecordSchema, buddyRefusalRecordSchema]);
+/** One plugin-guest call a build step reached and the sandbox refused: the call, the sandbox's own failure name, and
+ *  the line the model read. A script's own throw is not here — it names no capability and blames no sandbox. */
+const buddyGuestRecordSchema = z.strictObject({
+  kind: z.literal("guest"),
+  at: z.int(),
+  step: buddyStepRefSchema,
+  /** The host command that reached the guest: `js`. */
+  call: z.string(),
+  /** The sandbox's refusal under the name its guest reads: `guest:PluginCapabilityError`. */
+  code: z.string(),
+  /** The refusal line, capped. It names the capability, never a request value. */
+  detail: z.string(),
+});
+
+/** The frame the bash child ended a run on, or the stop that ended it before one: `finished`, a limit (`deadline`,
+ *  `heap`, `cancelled`, `unprotected`) or a protocol break (`broken-framing`, `malformed-message`,
+ *  `message-after-finish`, `exited`, …). A finished run's script exit is its command row's; this names the child's own
+ *  ending, which a stopped run has no command row for. */
+const buddyFrameRecordSchema = z.strictObject({
+  kind: z.literal("frame"),
+  at: z.int(),
+  step: buddyStepRefSchema,
+  frame: z.string(),
+  /** The stop's own line, or `null` for a child that finished. */
+  detail: z.string().nullable(),
+});
+
+const buddyTraceRecordSchema = z.discriminatedUnion("kind", [
+  buddyStepRecordSchema,
+  buddyCommandRecordSchema,
+  buddyRefusalRecordSchema,
+  buddyGuestRecordSchema,
+  buddyFrameRecordSchema,
+]);
 export type BuddyTraceRecord = z.infer<typeof buddyTraceRecordSchema>;
 export type BuddyStepRecord = z.infer<typeof buddyStepRecordSchema>;
 export type BuddyCommandRecord = z.infer<typeof buddyCommandRecordSchema>;
 export type BuddyRefusalRecord = z.infer<typeof buddyRefusalRecordSchema>;
+export type BuddyGuestRecord = z.infer<typeof buddyGuestRecordSchema>;
+export type BuddyFrameRecord = z.infer<typeof buddyFrameRecordSchema>;
 
 /** The reply half of one step, projected from the wire-capture outcome row. `null` on a step whose outcome the ring
  *  no longer holds (a restart, a capped ring), which is an absence and not a turn that produced nothing. */
@@ -125,13 +160,16 @@ const buddyStepRequestSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("captured"), capture: wireCaptureSchema }),
   z.strictObject({ kind: z.literal("not-captured") }),
 ]);
-/** One step as the read joins it: the loop's record, its commands and refusals, its request and its reply. Any arm
- *  may be absent — a step known only from a capture has no record, and the reverse holds with capture off. */
+/** One step as the read joins it: the loop's record, its commands, refusals, refused guest calls and its child's
+ *  ending, with its request and reply. Any arm may be absent — a step known only from a capture has no record, and the
+ *  reverse holds with capture off. */
 const buddyStepTraceSchema = z.strictObject({
   step: buddyStepRefSchema,
   record: buddyStepRecordSchema.nullable(),
   commands: z.array(buddyCommandRecordSchema).readonly(),
   refusals: z.array(buddyRefusalRecordSchema).readonly(),
+  guests: z.array(buddyGuestRecordSchema).readonly(),
+  frames: z.array(buddyFrameRecordSchema).readonly(),
   request: buddyStepRequestSchema,
   outcome: buddyStepOutcomeSchema.nullable(),
 });

@@ -16,6 +16,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, builtinProvider } from "@orb/contracts/inference";
+import { PLUGIN_CAPABILITY_ERROR_NAME } from "@orb/contracts/plugin";
 import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { WorkloadRowAnyKind } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
@@ -497,6 +498,13 @@ test("a cancel during a build's js run reaches its guest through the plugin brok
     errorKind: "runtime",
     errorName: PLUGIN_INVOCATION_ENDED,
   });
+  // The child's own ending is the step's frame, not a refusal, and a run that never finished writes no command row.
+  const trace = await build.admin.buddy.trace({ workloadId: id });
+  const [first] = [present(trace.steps[0])];
+  expect(first.frames).toStrictEqual([
+    { kind: "frame", at: expect.any(Number), step: { runId: id, step: 1 }, frame: "cancelled", detail: "the run was cancelled" },
+  ]);
+  expect(first.commands).toStrictEqual([]);
 });
 
 test("a build that dies mid-run is continued by its rerun: no second message, and spend read from its own entries", {
@@ -741,16 +749,20 @@ test("a build's trace names its steps, the command each ran, a refusal's own cod
   expect(first.commands).toHaveLength(1);
   expect(first.commands[0]).toMatchObject({ step: { runId: row.id, step: 1 }, exitCode: 0, logId: expect.any(String) });
   expect(first.refusals).toStrictEqual([]);
+  // The child's own `finished` frame, once per run; a finished run's exit stays its command row's.
+  expect(first.frames).toStrictEqual([{ kind: "frame", at: expect.any(Number), step: { runId: row.id, step: 1 }, frame: "finished", detail: null }]);
 
   // A refused command the model was told about is one row, under the vocabulary the line itself uses.
   expect(second.refusals).toHaveLength(1);
   expect(second.refusals[0]).toMatchObject({ code: "not-loaded", command: "logs", step: { runId: row.id, step: 2 } });
   expect(second.commands[0]).toMatchObject({ exitCode: HOST_REFUSED_EXIT });
+  expect(second.frames.map((frame) => frame.frame)).toStrictEqual(["finished"]);
 
   expect(third.record).toMatchObject({ calls: [], replyChars: "Done.".length });
   // Newest first across the build. A step's record lands when the model's answer does, and the calls that answer carries
-  // run after it, so a step's own rows read: the record, then the commands and refusals its calls met.
-  expect(trace.records.map((record) => record.kind)).toStrictEqual(["step", "command", "refusal", "step", "command", "step"]);
+  // run after it, so a step's own rows read: its record, then the refusal a call met, the child's ending frame and the
+  // command row a finished run writes.
+  expect(trace.records.map((record) => record.kind)).toStrictEqual(["step", "command", "frame", "refusal", "step", "command", "frame", "step"]);
 
   // This root runs with the wire capture off: every step says so, rather than showing a request that never happened —
   // and the build's own records exist without any provider body beside them.
@@ -762,6 +774,34 @@ test("a build's trace names its steps, the command each ran, a refusal's own cod
   // The read is the OWNER's: the member who ran the build is refused at the router and at the verb behind it.
   await expect(member.caller.buddy.trace({ workloadId: row.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
   expect(() => root.services.buddy.trace({ principal: member.principal, workloadId: row.id })).toThrow("requires owner privilege");
+});
+
+test("a build's trace names the js guest call the sandbox refused and the frame the child that ran it ended on", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // The guest holds no grants, so the first host call it makes is the sandbox's own refusal — not the script's bug.
+  using replies = finiteReplies("trace-guest", [bash(`printf '%s' 'orb.host(1).variables.get("x")' | js`), done("Done.")]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+  const row = await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Probe." });
+  expect(builtResult(row)).toMatchObject({ end: "replied", reply: "Done." });
+
+  const trace = await build.admin.buddy.trace({ workloadId: row.id });
+  const [first] = [present(trace.steps[0])];
+  expect(first.guests).toStrictEqual([
+    {
+      kind: "guest",
+      at: expect.any(Number),
+      step: { runId: row.id, step: 1 },
+      call: "js",
+      code: `guest:${PLUGIN_CAPABILITY_ERROR_NAME}`,
+      detail: expect.stringMatching(/^js: plugin capability not granted: /u),
+    },
+  ]);
+  // The guest's refusal does not end the bash child: the run finishes, and its frame says so.
+  expect(first.frames).toStrictEqual([{ kind: "frame", at: expect.any(Number), step: { runId: row.id, step: 1 }, frame: "finished", detail: null }]);
+  expect(first.commands[0]).toMatchObject({ exitCode: 1 });
 });
 
 test("with capture on, each step's provider request and reply carry its own build ref, so two builds' reads never mix", {
