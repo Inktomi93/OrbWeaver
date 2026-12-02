@@ -1,0 +1,128 @@
+// @subject packages/client/src/features/credentials/components/connection-explain.tsx
+// The connection page's read-only block is the resolver's own answer: it names the value a turn would send for the
+// selected task with the source that decided it, and states the size of a guess. A declared window and a catalog
+// window therefore read different source words.
+
+import { connectionSummary } from "@orb/client/lib";
+import { builtinProvider, CAPABILITY_FACTS, providerIdSchema } from "@orb/contracts/inference";
+import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { expect, test } from "@orb/testkit/ct-corpus";
+import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { createServerHarness } from "@orb/testkit/node/composed";
+import type { Page } from "@playwright/test";
+import { CONNECTION_EXPLAIN_LABEL, CONNECTION_EXPLAIN_SOURCES } from "#client/features/credentials/lib/credentials-names.ts";
+import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
+
+const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
+const SERVED = [
+  "sessions.me",
+  "settings.getUserSettings",
+  "connection.list",
+  "connection.listBindings",
+  "connection.providersAvailable",
+  "connection.catalogModels",
+  "connection.get",
+  "connection.capabilities",
+  "connection.resolveExplain",
+  "connection.embedSpaceChangePreview",
+  "connection.update",
+  "credentials.list",
+  "credentials.storageStatus",
+] as const;
+
+const LOCAL_MODEL = "own-explain-model";
+const DECLARED_WINDOW = 32_768;
+const HOSTED_MODEL = "vendor/explain-model";
+const HOSTED_WINDOW = 750_000;
+
+/** The local server's list states no window; the hosted catalog states one. Every other path is the local list. */
+function wire(): typeof fetch {
+  const hosted = builtinProvider(providerIdSchema.parse("openrouter"));
+  if (hosted?.baseUrl === undefined) {
+    throw new Error("the explain CT needs the hosted OpenRouter row");
+  }
+  const origin = new URL(hosted.baseUrl).origin;
+  return (input, init) => {
+    const url = new URL(new Request(input, init).url);
+    if (url.origin === origin) {
+      return Promise.resolve(
+        Response.json({
+          object: "list",
+          data: url.searchParams.has("output_modalities")
+            ? []
+            : [
+                {
+                  id: HOSTED_MODEL,
+                  name: "Explain witness",
+                  ["context_length"]: HOSTED_WINDOW,
+                  architecture: { ["input_modalities"]: ["text"], ["output_modalities"]: ["text"] },
+                  pricing: { prompt: "0.000001", completion: "0.000002" },
+                  ["supported_parameters"]: ["temperature"],
+                },
+              ],
+        }),
+      );
+    }
+    return Promise.resolve(Response.json({ object: "list", data: [{ id: LOCAL_MODEL }] }));
+  };
+}
+
+async function openConnection(page: Page, summary: string): Promise<void> {
+  const row = page.getByRole("button", { name: summary, exact: true });
+  await row.focus();
+  await row.press("Enter");
+  await expect(page.locator('[data-slot="connection-explain"]')).toBeVisible();
+}
+
+test("the block names the task and each fact's source, and a declared window reads differently from a catalog window", async ({ mount, page }) => {
+  const providerFetch = wire();
+  await using root = await createServerHarness({
+    secretBoxKey: Buffer.alloc(32, 17),
+    startJobs: false,
+    providerFetch,
+    networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+  });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const declaredRow = await caller.connection.create({
+    providerId: "vllm",
+    credentialId: null,
+    baseUrl: "http://127.0.0.1:8000/v1",
+    model: LOCAL_MODEL,
+    label: "Own vLLM box",
+    declared: { kind: "generation", features: { detectServer: false }, generation: { context: { window: DECLARED_WINDOW } } },
+  });
+  const hostedCredential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-explain-key" });
+  const hostedRow = await caller.connection.create({
+    providerId: "openrouter",
+    credentialId: hostedCredential.id,
+    baseUrl: null,
+    model: HOSTED_MODEL,
+    label: "Hosted explain row",
+  });
+  await caller.connection.update({ connectionId: hostedRow.id, patch: { modelCheck: "listed" } });
+  const declaredSummary = connectionSummary(await caller.connection.get({ connectionId: declaredRow.id }));
+  const hostedSummary = connectionSummary(await caller.connection.get({ connectionId: hostedRow.id }));
+  await routeTrpc(page, serveCorpusProcedures(caller, SERVED));
+
+  // A window declared on the row: the block names the declaration, not the floor under it, and the guessed reply
+  // cap states the size we assume.
+  await mount<typeof ConnectionsListStory>(STORY, {});
+  await openConnection(page, declaredSummary);
+  const declaredBlock = page.locator('[data-slot="connection-explain"]');
+  await expect(declaredBlock.getByText(CONNECTION_EXPLAIN_LABEL, { exact: true })).toBeVisible();
+  const declaredWindow = declaredBlock.locator('[data-fact="window"]');
+  await expect(declaredWindow.getByText("32,768 tokens", { exact: true })).toBeVisible();
+  await expect(declaredWindow.locator('[data-slot="connection-explain-source"]')).toHaveText(CONNECTION_EXPLAIN_SOURCES.declared);
+  await expect(declaredBlock.locator('[data-fact="maxOutput"]').getByText("Guessed, so we assume a reply cap of 4,096 tokens.", { exact: true })).toBeVisible();
+  for (const fact of CAPABILITY_FACTS.filter((candidate) => candidate !== "window" && candidate !== "maxOutput")) {
+    await expect(declaredBlock.locator(`[data-fact="${fact}"] [data-slot="connection-explain-source"]`)).not.toBeEmpty();
+  }
+
+  // The same block on a hosted row whose model list states the window: the source words differ.
+  await mount<typeof ConnectionsListStory>(STORY, {});
+  await openConnection(page, hostedSummary);
+  const hostedWindow = page.locator('[data-fact="window"]');
+  await expect(hostedWindow.getByText("750,000 tokens", { exact: true })).toBeVisible();
+  await expect(hostedWindow.locator('[data-slot="connection-explain-source"]')).toHaveText(CONNECTION_EXPLAIN_SOURCES.advertised);
+  expect(CONNECTION_EXPLAIN_SOURCES.declared).not.toBe(CONNECTION_EXPLAIN_SOURCES.advertised);
+});

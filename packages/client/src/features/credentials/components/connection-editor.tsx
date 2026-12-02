@@ -52,6 +52,7 @@ import { CapabilityRail, KindVerdict, PurposeNotes } from "./connection-editor-p
 import type { EditorEmbedderCheck } from "./connection-editor-refusal.tsx";
 import { EditorFailureLine, TopEmbedderNote } from "./connection-editor-refusal.tsx";
 import { ConnectionEditorHeader, ConnectionEditorUnavailable } from "./connection-editor-unavailable.tsx";
+import { ConnectionExplain } from "./connection-explain.tsx";
 import { ConnectionExtrasBlock } from "./connection-extras-editor.tsx";
 import { FactRowList, QuirksBlock } from "./connection-fact-rows.tsx";
 import { ConnectionImageSwitch } from "./connection-image-switch.tsx";
@@ -308,6 +309,7 @@ function AvailableConnectionEditorBody({
               <CapabilityRail roles={servableRoles(capabilityView.capability, capabilityView.tasks)} />
               <Text voice="gloss">This connection is greyed out in Model roles for a role it can't serve, with the reason.</Text>
             </Stack>
+            <ConnectionExplain connectionId={connectionId} tasks={capabilityView.tasks} trpc={trpc} />
             <PurposeNotes
               notes={[...purposeNotes(capabilityView.capability, provider.auth === "endpoint"), ...capabilityView.warnings.map((warning) => warning.message)]}
             />

@@ -28,6 +28,7 @@ const READS = [
   "connection.catalogModels",
   "connection.get",
   "connection.capabilities",
+  "connection.resolveExplain",
 ] as const;
 const LABEL = "Own vLLM box";
 const OWN_BOX_URL = "http://127.0.0.1:8000/v1";

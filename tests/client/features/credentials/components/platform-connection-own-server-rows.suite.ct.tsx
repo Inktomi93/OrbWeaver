@@ -23,6 +23,7 @@ const READS = [
   "connection.catalogModels",
   "connection.get",
   "connection.capabilities",
+  "connection.resolveExplain",
 ] as const;
 const LABEL = "Own vLLM box";
 const PHONE_WIDTH = 390;

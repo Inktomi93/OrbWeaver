@@ -27,6 +27,7 @@ const READS = [
   "connection.catalogModels",
   "connection.get",
   "connection.capabilities",
+  "connection.resolveExplain",
 ] as const;
 const REGIMES = [
   { name: "wide desktop", width: 960, viewport: { width: 1280, height: 900 }, coarse: false, appearance: appearanceSettingsSchema.parse({}) },

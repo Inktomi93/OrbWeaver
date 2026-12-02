@@ -41,6 +41,7 @@ async function servePane(page: Page, corpus: CorpusPlayback, root: ServerTestHar
       "connection.providersAvailable",
       "connection.get",
       "connection.capabilities",
+      "connection.resolveExplain",
       "connection.catalogModels",
       "connection.update",
       "credentials.list",

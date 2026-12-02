@@ -27,6 +27,7 @@ const READS = [
   "connection.catalogModels",
   "connection.create",
   "connection.capabilities",
+  "connection.resolveExplain",
   "connection.update",
   "connection.get",
   "connection.embedSpaceChangePreview",

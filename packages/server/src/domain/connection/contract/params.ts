@@ -13,6 +13,7 @@ import type {
   ResolveTaskParams as ResolveAuthority,
   ResolveChatCapabilityParams,
   RoutableTask,
+  Task,
 } from "@orb/contracts/inference";
 import type { Db } from "@orb/db";
 import type { ResolveArgs } from "@orb/inference";
@@ -46,6 +47,12 @@ export interface GetConnectionParams extends ActorParams {
 export interface ConnectionCapabilitiesParams extends GetConnectionParams {
   readonly signal: AbortSignal;
   readonly listFacts?: boolean | undefined;
+}
+
+/** `resolveExplain` — the resolver's own per-fact record for one task on this caller's own row. */
+export interface ConnectionExplainParams extends GetConnectionParams {
+  readonly task: Task;
+  readonly signal: AbortSignal;
 }
 
 /** The writable fields of a connection row (everything but id / owner / timestamps). */

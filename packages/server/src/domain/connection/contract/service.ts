@@ -14,6 +14,7 @@ import type {
   AdminProviderView,
   AgentConnectionCatalog,
   BuddyRoleStanding,
+  CapabilityExplanation,
   ConnectionBinding,
   ConnectionDraftCheck,
   ConnectionView,
@@ -48,6 +49,7 @@ import type {
   CheckConnectionDraftParams,
   ConnectionCapabilitiesParams,
   ConnectionDiagnosticParams,
+  ConnectionExplainParams,
   CreateAdminProviderParams,
   CreateConnectionParams,
   DraftCatalogModelsParams,
@@ -138,6 +140,8 @@ export interface ConnectionService {
   readonly resolveChatCapability: (params: ResolveChatCapabilityParams & { readonly signal: AbortSignal }) => Promise<ResolvedConnectionView>;
   readonly resolveChatCacheContext: ResolveChatCapabilityOp<AbortSignal>;
   readonly capabilities: (params: ConnectionCapabilitiesParams) => Promise<ConnectionCapabilityView>;
+  /** The resolver's own per-fact record for one task: what a turn sends and which source decided each value. */
+  readonly explain: (params: ConnectionExplainParams) => Promise<CapabilityExplanation>;
   /** Each word's tokens on the targeted connection's server, cached per (server, model, word). */
   readonly tokenizeWords: (params: TokenizeWordsParams) => Promise<TokenizeResult>;
 

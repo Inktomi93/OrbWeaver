@@ -15,6 +15,7 @@ import {
   adminProviderViewSchema,
   bindingActorSchema,
   bindingViewSchema,
+  capabilityExplanationSchema,
   capabilityTargetSchema,
   connectionBindingSchema,
   connectionFieldsSchema,
@@ -30,6 +31,7 @@ import {
   routableTaskSchema,
   TOKENIZE_WORD_CHARS_MAX,
   TOKENIZE_WORDS_MAX,
+  taskSchema,
   tokenizeResultSchema,
 } from "@orb/contracts/inference";
 import { accountCreditsSchema, endpointInspectionSchema, generationCostSchema, verifyAuthResultSchema } from "@orb/contracts/providers";
@@ -100,6 +102,20 @@ export const connectionRouter = t.router({
         connectionId: input.connectionId,
         signal: procedureSignal(signal),
         ...(input.listFacts === undefined ? {} : { listFacts: input.listFacts }),
+      }),
+    ),
+
+  // The resolver's OWN record for one task: what a turn would send, the source of each value, and the sources
+  // that lost. Read-only; the owner belt is the domain verb's (it answers the curated 404).
+  resolveExplain: authedProcedure
+    .input(z.strictObject({ connectionId, task: taskSchema }))
+    .output(strictTwin(capabilityExplanationSchema))
+    .query(({ ctx, input, signal }) =>
+      ctx.services.connection.explain({
+        principal: ctx.auth,
+        connectionId: input.connectionId,
+        task: input.task,
+        signal: procedureSignal(signal),
       }),
     ),
 

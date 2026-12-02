@@ -68,6 +68,7 @@ for (const recent of [true, false]) {
         "connection.get",
         "connection.catalogModels",
         "connection.capabilities",
+        "connection.resolveExplain",
         "connection.update",
         "connection.embedSpaceChangePreview",
       ]),

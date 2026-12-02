@@ -1,0 +1,120 @@
+// The read-only explain block's view model: each fact `resolveExplain` returned, in the words the connection
+// page prints. Every value here is the resolver's own record — the winning attempt is the last one IT applied,
+// and the marks come from the capability it returned — so the block never shows a value the resolver did not
+// produce and never re-reads a fact from the capability's marks.
+
+import type { CapabilityExplanation, ExplainedFact } from "@orb/contracts/inference";
+import { SAMPLER_KNOBS } from "@orb/contracts/inference";
+import { samplerKnobWords } from "#lib";
+import { tokens } from "./connection-fact-model.ts";
+import { CONNECTION_EXPLAIN_CATALOG_MISS, CONNECTION_EXPLAIN_SOURCES, connectionExplainGuess, FACT_NAMES } from "./credentials-names.ts";
+
+/** One fact line: its name, the value a turn would send, the source that decided it, and a plain-language note
+ *  for a guess (the size it would run at) or a catalog miss. */
+export interface ExplainRow {
+  readonly fact: ExplainedFact["fact"];
+  readonly name: string;
+  readonly value: string;
+  readonly source: string;
+  readonly note: string | undefined;
+}
+
+interface FactLine {
+  readonly value: string;
+  readonly note: string | undefined;
+}
+
+const FACT_NAME: Readonly<Record<ExplainedFact["fact"], string>> = {
+  window: FACT_NAMES.contextWindow,
+  maxOutput: FACT_NAMES.maxOutput,
+  samplers: FACT_NAMES.samplers,
+  tools: FACT_NAMES.toolCalls,
+  structured: FACT_NAMES.structuredOutput,
+  reasoning: FACT_NAMES.thinking,
+};
+
+export function explainRows(explanation: CapabilityExplanation): readonly ExplainRow[] {
+  return explanation.facts.map((fact) => {
+    const winner = fact.attempts.findLast((attempt) => attempt.won);
+    const source = winner === undefined ? "no source recorded" : CONNECTION_EXPLAIN_SOURCES[winner.source];
+    const line = factLineOf(fact);
+    return { fact: fact.fact, name: FACT_NAME[fact.fact], value: line.value, source, note: line.note };
+  });
+}
+
+function factLineOf(fact: ExplainedFact): FactLine {
+  switch (fact.fact) {
+    case "window":
+      return windowLine(fact);
+    case "maxOutput":
+      return maxOutputLine(fact);
+    case "samplers":
+      return samplersLine(fact);
+    case "tools":
+      return toolsLine(fact);
+    case "structured":
+      return { value: structuredWord(fact.value), note: undefined };
+    case "reasoning":
+      return reasoningLine(fact);
+  }
+}
+
+/** A limit's number, and — where the resolver only guessed it — the number a turn would run at. */
+function limitLine(fact: ExplainedFact, reads: string, estimated: boolean, kind: "window" | "output"): FactLine {
+  return {
+    value: reads,
+    note: joinNotes(estimated ? connectionExplainGuess(kind, reads) : undefined, floorMiss(fact)),
+  };
+}
+
+function windowLine(fact: Extract<ExplainedFact, { readonly fact: "window" }>): FactLine {
+  return limitLine(fact, tokens(fact.value.window), fact.value.estimated, "window");
+}
+
+function maxOutputLine(fact: Extract<ExplainedFact, { readonly fact: "maxOutput" }>): FactLine {
+  return limitLine(fact, tokens(fact.value.max), fact.value.estimated, "output");
+}
+
+function samplersLine(fact: Extract<ExplainedFact, { readonly fact: "samplers" }>): FactLine {
+  const knobs = SAMPLER_KNOBS.filter((knob) => fact.value[knob] !== undefined);
+  return { value: knobs.length === 0 ? "none stated" : knobs.map((knob) => samplerKnobWords(knob)).join(", "), note: undefined };
+}
+
+function toolsLine(fact: Extract<ExplainedFact, { readonly fact: "tools" }>): FactLine {
+  if (fact.value === null) {
+    return { value: "not stated", note: undefined };
+  }
+  return {
+    value: fact.value.parallel ? "yes, several at once" : "yes, one at a time",
+    note: fact.value.silencesProse === true ? "Tools silence this model's prose on its server." : undefined,
+  };
+}
+
+function structuredWord(value: boolean | null): string {
+  if (value === null) {
+    return "not stated";
+  }
+  return value ? "yes" : "no";
+}
+
+function reasoningLine(fact: Extract<ExplainedFact, { readonly fact: "reasoning" }>): FactLine {
+  const { enabled, mode, effortLevels } = fact.value;
+  return {
+    value: enabled ? mode : "off",
+    note: effortLevels === undefined ? undefined : `Effort levels: ${effortLevels.join(", ")}.`,
+  };
+}
+
+/** A fact still standing on a guess says why when the model list was read and had no row for this model. */
+function floorMiss(fact: ExplainedFact): string | undefined {
+  const winner = fact.attempts.findLast((attempt) => attempt.won);
+  if (winner?.source !== "kind-floor" && winner?.source !== "family-floor") {
+    return;
+  }
+  return fact.attempts.some((attempt) => attempt.outcome === "catalog-miss") ? CONNECTION_EXPLAIN_CATALOG_MISS : undefined;
+}
+
+function joinNotes(...notes: readonly (string | undefined)[]): string | undefined {
+  const joined = notes.filter((note): note is string => note !== undefined).join(" ");
+  return joined === "" ? undefined : joined;
+}

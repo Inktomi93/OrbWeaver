@@ -25,6 +25,7 @@ const READS = [
   "connection.catalogModels",
   "connection.get",
   "connection.capabilities",
+  "connection.resolveExplain",
 ] as const;
 const VLLM_LABEL = "Own vLLM box";
 const OLLAMA_LABEL = "Own Ollama box";
