@@ -1,9 +1,9 @@
-// domain/buddy/trace — the build trace (4442): ONE build's loop steps and compactions, its workbench commands, every
+// domain/buddy/trace — the build trace: ONE build's loop steps and compactions, its workbench commands, every
 // refusal it met (the host's and the closing write's), the plugin guest calls the sandbox refused, and the frame its
-// bash child ended on, joined with the provider request each step sent and the reply it got (4443). The ring is
+// bash child ended on, joined with the provider request each step sent and the reply it got. The ring is
 // process-wide and owner-read.
 //
-// THE HATCH ARM (4505): the same ring carries the fires a user's own hatch raised, each naming the hatch-written asset
+// THE HATCH ARM: the same ring carries the fires a user's own hatch raised, each naming the hatch-written asset
 // it came from. That read is the HATCH's owner, not the instance owner — a hatch is any user's act, and the record
 // names their own asset — so it filters on `ownerUserId` instead of a workload id and joins no steps.
 //
@@ -72,7 +72,7 @@ function cappedDetail(detail: string): string {
   return detail.length > TRACE_DETAIL_MAX ? `${detail.slice(0, TRACE_DETAIL_MAX)}…` : detail;
 }
 
-/** One build's own rows, newest first, capped at `limit`. A `hatch-fire` names no build (4505), so a build read never
+/** One build's own rows, newest first, capped at `limit`. A `hatch-fire` names no build, so a build read never
  *  joins it — the ring carries both kinds for two different owner reads. */
 function recordsOf(ring: BoundedRing<BuddyTraceRecord>, runId: WorkloadId, limit: number): BuddyBuildTraceRecord[] {
   const records: BuddyBuildTraceRecord[] = [];
@@ -141,7 +141,7 @@ export function readBuddyTrace(rings: BuddyTraceRings, input: BuddyTraceInput): 
 }
 
 /** One hatch owner's fires, newest first, capped at `limit`. The ring is process-wide, so the owner filter IS the
- *  scope: a caller never reads a record another user's hatch raised (4505). */
+ *  scope: a caller never reads a record another user's hatch raised. */
 export function readHatchTrace(rings: Pick<BuddyTraceRings, "buddyTrace">, input: BuddyHatchTraceReadInput): BuddyHatchTraceRead {
   const limit = input.limit ?? BUDDY_TRACE_READ_DEFAULT;
   const records: BuddyHatchFireRecord[] = [];

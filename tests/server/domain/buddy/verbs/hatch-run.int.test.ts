@@ -8,11 +8,21 @@
 import { spawn } from "node:child_process";
 import type { BuddyHatchFireRecord, BuddyOwnSheetRow } from "@orb/contracts/buddy";
 import { BUDDY_HATCH_MIRRORS, BUDDY_OWN_PET_PACK, BUDDY_OWN_SHEET_ATLAS } from "@orb/contracts/buddy";
+import { builtinProvider } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
-import { finiteReplies, present } from "@orb/testkit/iso";
+import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createServerHarness, makeAssetBytes } from "@orb/testkit/node/composed";
+import {
+  CORPUS_EMBED_MODEL,
+  CORPUS_EMBEDDING_VECTOR,
+  CORPUS_PROVIDER_ENDPOINT,
+  CORPUS_TEXT_MODEL,
+  createCorpusProviderExecution,
+  createServerHarness,
+  makeAssetBytes,
+  SECRET_BOX_TEST_KEY,
+} from "@orb/testkit/node/composed";
 import sharp from "sharp";
 import { vi } from "vitest";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
@@ -21,7 +31,7 @@ import { buddyModel } from "../buddy-model.ts";
 import type { HatchCaller } from "../hatch-run-harness.ts";
 import { DRAWN_ROWS, drawer, drawWholeRun, MIRRORED_ROW, switchOn } from "../hatch-run-harness.ts";
 import type { RowReply } from "../hatch-wire.ts";
-import { hatchWire, LOCK, PAINTED } from "../hatch-wire.ts";
+import { hatchWire, LOCK, LOCK_DRAFT_REPLIES, PAINTED } from "../hatch-wire.ts";
 
 const SLOW = { tags: ["slow" as const], timeout: 600_000 };
 
@@ -176,6 +186,50 @@ test("the four lines are drafted on the caller's own structured model, and witho
   await expect(caller.buddy.draftHatchLock({ brief })).resolves.toStrictEqual(LOCK);
   // Drafting starts nothing: the user still approves the lines.
   await expect(caller.buddy.hatchRun()).resolves.toBeNull();
+});
+
+test("a lock drafted on a metered model is charged to the spend ledger", SLOW, async () => {
+  // A metered hosted row reports the call's cost on its terminal frame: the openrouter wire reads it as the call's money.
+  const usage = { promptTokens: 1000, completionTokens: 100, costUsd: 0.25 };
+  const hosted = builtinProvider("openrouter")?.baseUrl ?? "";
+  const provider = createCorpusProviderExecution({
+    baseUrl: hosted,
+    modelIds: [CORPUS_TEXT_MODEL, CORPUS_EMBED_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: LOCK_DRAFT_REPLIES,
+    images: [],
+    usage,
+  });
+  await using root = await createServerHarness({
+    pluginSpawn: spawn,
+    providerFetch: provider.execute,
+    startJobs: false,
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+    // The hosted row's own origin resolves to the loopback peer this root's fetch script answers for.
+    networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+  });
+  await switchOn(root);
+  const { caller, principal } = await drawer(root);
+  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: "controlled-buddy-key" });
+  const structured = await root.services.connection.create({
+    principal,
+    providerId: "openrouter",
+    credentialId: credential.id,
+    baseUrl: null,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, output: { structured: true } },
+      features: { detectServer: false },
+    },
+  });
+  await root.services.connection.setBinding({ principal, task: "summarize", connectionId: structured.id });
+
+  await expect(caller.buddy.draftHatchLock({ brief: "a green owl with a lantern" })).resolves.toStrictEqual(LOCK);
+  // The cap and the stats read the ledger, so the metered draft's own money has to be there.
+  expect((await caller.stats.overview())?.costUsd).toBe(usage.costUsd);
 });
 
 test("a rule watching asset.created fires on the hatch's own sheet write and reads back on the hatch trace", SLOW, async () => {

@@ -200,7 +200,8 @@ export async function insertSession(
  *  `branch.from` is the head the writes were made against. A branch whose head is no longer `from` takes none of them and the
  *  call throws the building conflict: a concurrent writer moved the head, and committing over it would orphan its
  *  snapshot. The guard rides in the head update, which sets the NOT NULL head column to NULL when the head moved, so
- *  the batch rolls back whole; a batch cannot read ahead of its writes (`batchMany`).
+ *  the batch rolls back whole; a batch cannot read ahead of its writes (`batchMany`). A branch gone altogether matches
+ *  no row, so the guard statement after the update writes a NULL head of its own and the same rollback follows.
  *  @throws a `DomainOperationError` coded `workspaceFull` past one of {@link BUDDY_WORKSPACE_CAPS} */
 export async function commitSnapshots(
   db: BuddyDb,
@@ -215,12 +216,17 @@ export async function commitSnapshots(
     .update(buddyBranches)
     .set({ headSnapshotId: sql`case when ${buddyBranches.headSnapshotId} = ${from} then ${last.id} end`, updatedAt: last.at })
     .where(and(eq(buddyBranches.id, branchId), eq(buddyBranches.ownerUserId, owner.ownerUserId)));
-  const statements = [...writes.flatMap((write) => snapshotStatements(db, owner, write)), head];
+  // A branch deleted under the commit matches no row above, so `changes()` is 0 here and this writes a NULL head:
+  // the NOT NULL refuses the batch whole. A landed head move leaves `changes()` at 1 and this selects no row.
+  const guard = db.run(sql`insert into ${buddyBranches} (id, owner_user_id, agent_user_id, name, head_snapshot_id, created_at, updated_at)
+    select ${branchId}, ${owner.ownerUserId}, ${owner.agentUserId}, ${branchId}, null, ${last.at}, ${last.at} where changes() = 0`);
+  const statements = [...writes.flatMap((write) => snapshotStatements(db, owner, write)), head, guard];
   try {
     await db.batch(batchMany(statements));
   } catch (err) {
     const violation = isConstraintViolation(err);
-    if (violation?.kind === "not-null" && violation.statementIndex === statements.length - 1) {
+    // The last two statements are the head move and its guard: a NOT NULL from either is the branch moved or gone.
+    if (violation?.kind === "not-null" && violation.statementIndex !== undefined && violation.statementIndex >= statements.length - 2) {
       const busy = new DomainConflictError(BUDDY_MESSAGES.building);
       busy.cause = err;
       throw busy;

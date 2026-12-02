@@ -21,7 +21,7 @@ export type { BuddyPortabilityService } from "./contract/portability.ts";
 export type { BuddyExpertOps, BuddyHostedRule, BuddyProposalOps, BuddyService } from "./contract/service.ts";
 export { BUDDY_ACTIVITIES } from "./contract/service.ts";
 export type { BuddySession } from "./contract/workspace.ts";
-// The hatch trace's WRITE half (4505): the automation dispatch joins a fire back to the hatch whose own sheet write
+// The hatch trace's WRITE half: the automation dispatch joins a fire back to the hatch whose own sheet write
 // raised it. The asset id is the join, and the buddy's hatch tables are the only place it is written.
 export { createRecordHatchFire } from "./hatch-fire.ts";
 export { createBuddyService } from "./service.ts";

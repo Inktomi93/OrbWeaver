@@ -3,11 +3,11 @@
 //
 // `bash` runs one script in the workbench, and the model reads the workbench's shown copy, never the raw output. A run
 // that read a /work file or ran `logs` is shown whole and marked verbatim here, so the loop stores it unclipped; a
-// result past the step's prompt room is refused with a range read instead of a head (4496).
+// result past the step's prompt room is refused with a range read instead of a head.
 // `write` and `edit` are structured, so the approval diff gets each change as a whole file, and their results reach the
 // model uncompressed. `ask_user` holds its turn open: the call publishes the run's pending ask, raises the question
 // notice, and waits on the run's own signal until the user's answer arrives through `send` and becomes the call's
-// result, so one build resumes when the answer lands (4463).
+// result, so one build resumes when the answer lands.
 //
 // SECURITY: `write` and `edit` ask `canAgent` for `workspace-write` over a standing read at that moment, as the
 // workbench's host commands do; every path passes the workbench's one workspace path rule, and the file set the
@@ -48,20 +48,20 @@ export interface LiveRun {
   readonly owner: WorkspaceOwner;
   readonly sessionId: BuddyBranchId;
   /** The `buddy-build` row this run is a build of. A resume's row is the same build, so an answer to its question
-   *  returns this id and queues nothing new (4463). */
+   *  returns this id and queues nothing new. */
   readonly workloadId: WorkloadId;
   /** The host commands a run loads; `undefined` loads every one. */
   readonly loaded: Set<HostCommand> | undefined;
   /** What this step's earlier calls showed the model, before the step is stored. */
   readonly stepSeen: string[];
   /** The question this build is waiting on, from the moment its ask call opens until the answer lands or the build
-   *  ends. `send` hands the user's text here instead of queueing a second build (4463). */
+   *  ends. `send` hands the user's text here instead of queueing a second build. */
   pendingAsk: PendingAsk | undefined;
   /** An ask of this run ended unanswered because the build stopped under it. The record proves an ask abandoned on the
    *  wire that stores its step before the calls run, but a backend that runs the tool rounds itself stores the step only
-   *  when its turn ends, so the end names `asked` from here (4463). */
+   *  when its turn ends, so the end names `asked` from here. */
   diedAsking: boolean;
-  /** The build step this run is on, which its trace records and its wire captures both carry (4442/4443). The loop sets
+  /** The build step this run is on, which its trace records and its wire captures both carry. The loop sets
    *  it as each step begins; `undefined` outside a step, where no record is the step's. */
   stepTrace: BuddyStepRef | undefined;
   /** The current call's shown text, asked commands and check runs, which the loop stores on the call's record. */
@@ -71,7 +71,7 @@ export interface LiveRun {
     readonly ran: HostCommand[];
     readonly checks: WorkbenchCheckRun[];
     /** The run read a /work file or ran `logs`, so its shown copy is the full output: the loop stores it whole or refuses
-     *  it, never clips it to a head (4496). */
+     *  it, never clips it to a head. */
     verbatim: boolean;
   };
 }

@@ -1,7 +1,7 @@
 // verb: trace — one build's own record: its loop steps, the commands it ran in the workbench, and every refusal the
-// host or the plugin guest made, joined with the provider request and reply each step's wire entry carries (4442/4443).
+// host or the plugin guest made, joined with the provider request and reply each step's wire entry carries.
 //
-// verb: hatchTrace — the fires the caller's own hatches raised (4505). The hatch is the one automation a familiar's own
+// verb: hatchTrace — the fires the caller's own hatches raised. The hatch is the one automation a familiar's own
 // action can cause, and this is its read: the hatch-written asset, the rule, and the terminal, for the hatch's owner.
 //
 // SECURITY (trace): OWNER-only, and the rings it reads are PROCESS-WIDE. A build's rows name the familiar's own actions,
@@ -31,7 +31,7 @@ export function createTraceVerb(ctx: BuddyContext): BuddyService["trace"] {
   };
 }
 
-/** The caller's own hatch trace (4505). No role gate: the ring filter IS the gate — the read answers only records
+/** The caller's own hatch trace. No role gate: the ring filter IS the gate — the read answers only records
  *  whose `ownerUserId` is the caller's, so one user's hatch never shows in another's. */
 export function createHatchTraceVerb(ctx: BuddyContext): BuddyService["hatchTrace"] {
   return ({ principal, limit }: BuddyHatchTraceParams): BuddyHatchTraceRead =>

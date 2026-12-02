@@ -39,6 +39,7 @@ import type { BuddyContext, BuddyService } from "../contract/service.ts";
 import { writePet } from "../persistence/companion.ts";
 import type { HatchRunRecord } from "../persistence/hatch.ts";
 import { approveCanonical, insertDrawnSheet, replaceHatchRun, selectHatchRun, writeCanonical, writeHatchRow } from "../persistence/hatch.ts";
+import { chargeSpend } from "../persistence/spend.ts";
 import { NO_USAGE } from "../substrate/connection.ts";
 import { CANONICAL_KEY, HATCH_KEYS, HatchSheetError } from "../substrate/hatch/matte.ts";
 import { extractRow, packHatchRun, prepareCanonical, referenceOnKey, rowLayout } from "../substrate/hatch/pipeline.ts";
@@ -183,7 +184,8 @@ async function packRun(ctx: BuddyContext, principal: Principal): Promise<BuddyHa
 async function draftLock(ctx: BuddyContext, { principal, brief, signal }: DraftBuddyHatchLockParams): Promise<BuddyHatchLock> {
   requireEnabled(ctx);
   const rc = await ctx.roleClientsFor(principal.userId);
-  if ((await rc.resolved("structured", signal)) === null) {
+  const resolved = await rc.resolved("structured", signal);
+  if (resolved === null) {
     throw new DomainOperationError(BUDDY_OP_CODES.hatchNoDraft, "no model is set to draft the lock");
   }
   const answer = await runSideTurn({ traceName: "buddy-hatch-lock", payloadSchema: buddyHatchLockSchema, prompt: brief }, async (prompt) => {
@@ -194,6 +196,8 @@ async function draftLock(ctx: BuddyContext, { principal, brief, signal }: DraftB
     });
     return { text: result.items[0]?.text ?? "", usage: result.items[0]?.usage ?? NO_USAGE };
   });
+  // Every side turn is charged, a reply that answered and never validated included.
+  await chargeSpend(ctx, principal.userId, answer.usage, resolved.provider.metered);
   if (!answer.ok) {
     if (answer.error instanceof StructuredOutputError) {
       // The reply quotes the model's own output, so none of it rides the refusal.

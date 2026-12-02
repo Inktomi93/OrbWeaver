@@ -459,6 +459,10 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/buddy/persistence/loop.ts":
     "sessionAsks and appendLoopEntries: the unanswered-ask walk, and the hand-built record its paging, closing and abandoned-end cases read",
   "packages/server/src/domain/buddy/persistence/builds.ts": "selectBuild: the build row a crashed or cancelled run leaves, which the end cases assert",
+  // The branch-delete race: no verb lets a suite delete a session between a run's last snapshot write and its commit,
+  // so the commit's own guard is driven against a branch the owner no longer holds.
+  "packages/server/src/domain/buddy/persistence/workspace.ts":
+    "commitSnapshots: the commit's branch guard, which a suite drives after deleting the branch a run still names",
   "packages/server/src/domain/buddy/substrate/memory.ts":
     "BUDDY_MEMORY_IDLE_MS and BUDDY_MEMORY_UNUSED_WINDOW_MS: the idle wait and the unused window the buddy memory suite drives the clock across",
   "packages/server/src/domain/buddy/substrate/prompt.ts":

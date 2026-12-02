@@ -219,3 +219,56 @@ test("a gate cite names a loaded rule or a test file, or is refused", () => {
   const live = new Set(["closed-vocabulary", "tooling-cli-via-index", "law-rule-citations"]);
   expect(deadGateCites(gateSpans(sources), live)).toStrictEqual(["packages/x/src/a.ts:1 ghost-gate", "docs/law/Law.md:2 retired-check"]);
 });
+
+// D141: a code comment cites a `D<n>` id or a named law section, never an issue or board number. The buddy surface was
+// the one tree still doing it; its landed item files are deleted, so every number pointed at nothing.
+const BUDDY_SURFACE = ["packages/server/src/domain/buddy/", "packages/server/src/primitives/serde/buddy/", "packages/contracts/src/buddy/"] as const;
+// The shapes the surface used: `(4442)`, `(4442/4443)`, `(4497, 4498)`, `#4393`, and a list that runs long enough to
+// close on the next line (`(4483,` then `D370)`), whose lead is all one line can prove.
+const BOARD_CITE = /\(\d{4}(?:[/,]\s*\d{4})*\)|\(\d{4}(?=[/,])|#\d{4}\b/gu;
+// Another lane owns this file this round: its cites are reported, not fixed here. The ceiling lets it shrink and still
+// fails a cite added before that lane lands.
+const DEFERRED_CITES = new Map([["packages/server/src/domain/buddy/verbs/loop.ts", 22]]);
+
+function boardCites(sources: readonly Source[]): string[] {
+  return sources.flatMap((source) => {
+    const kind = SCRIPT_KINDS[extname(source.path)];
+    return (kind === undefined ? [] : scriptComments(source, kind)).flatMap(({ line, text }) =>
+      [...text.matchAll(BOARD_CITE)].map(([cite]) => `${source.path}:${String(line)} ${cite}`),
+    );
+  });
+}
+
+test("no comment in the buddy surface cites a board or issue number", () => {
+  const { paths } = trackedFiles();
+  const surface = [...paths].filter(
+    (path) => BUDDY_SURFACE.some((root) => path.startsWith(root)) && SCRIPT_KINDS[extname(path)] !== undefined && !path.startsWith(VENDORED),
+  );
+  // A scan that read no file would pass every cite; the surface holds a file of each of its three trees.
+  expect(surface).toEqual(
+    expect.arrayContaining([
+      "packages/server/src/domain/buddy/trace.ts",
+      "packages/server/src/primitives/serde/buddy/index.ts",
+      "packages/contracts/src/buddy/trace.ts",
+    ]),
+  );
+  const cited = boardCites(surface.map((path) => ({ path, text: readFromRepo(path) })));
+  for (const [path, ceiling] of DEFERRED_CITES) {
+    expect(cited.filter((cite) => cite.startsWith(`${path}:`)).length).toBeLessThanOrEqual(ceiling);
+  }
+  expect(cited.filter((cite) => [...DEFERRED_CITES.keys()].every((path) => !cite.startsWith(`${path}:`)))).toStrictEqual([]);
+});
+
+test("a board or issue cite in a comment is refused", () => {
+  const source: Source = {
+    path: "packages/server/src/domain/buddy/a.ts",
+    text: "// one build's trace (4442), its reply (4442/4443), two outcomes (4497, 4498), a sheet #4393, a wrapped (4483,\nexport {};\n",
+  };
+  expect(boardCites([source])).toStrictEqual([
+    "packages/server/src/domain/buddy/a.ts:1 (4442)",
+    "packages/server/src/domain/buddy/a.ts:1 (4442/4443)",
+    "packages/server/src/domain/buddy/a.ts:1 (4497, 4498)",
+    "packages/server/src/domain/buddy/a.ts:1 #4393",
+    "packages/server/src/domain/buddy/a.ts:1 (4483",
+  ]);
+});

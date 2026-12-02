@@ -53,7 +53,7 @@ import { COMPACTION_FORMAT } from "#server/domain/buddy/substrate/prompt.ts";
 import { PLUGIN_INVOCATION_ENDED, PLUGIN_INVOCATION_ENDED_PARKED } from "#server/infra/plugin-host/process-protocol.ts";
 import { createPluginProcessEdge, frameField } from "../../../infra/plugin-host/process-runtime.fixtures.ts";
 import { buddyModel } from "../buddy-model.ts";
-import { builtResult, compactionSummaryOf, runBuild, runQueued } from "./build-run.ts";
+import { builtResult, compactionSummaryOf, runBuild, runQueued, startBuild } from "./build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
@@ -570,6 +570,45 @@ test("a restore that finds a build live after its reads is refused, and the buil
   expect(after.map((entry) => entry.kind)).not.toContain("restore");
   expect(after).toHaveLength(before.length + 1);
   expect((await member.caller.buddy.sessionFiles({ sessionId: member.sessionId })).map((file) => file.path)).toEqual(["a.txt", "b.txt"]);
+});
+
+test("a delete of a session whose build is live is refused, and the build's commit still lands on its branch", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("delete-meets-live-build", [bash("printf 'built\\n' > b.txt"), done("Built.")]);
+  const gate = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  const provider = corpus(replies);
+  let held = false;
+  const edge: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (!held && request.url.endsWith("/chat/completions")) {
+      held = true;
+      entered.resolve();
+      await gate.promise;
+    }
+    return await provider.execute(request);
+  };
+  await using build = await buildRoot(edge);
+  const { root, member } = build;
+
+  const { ran } = await startBuild(root, member.principal, { sessionId: member.sessionId, text: "Build." });
+  await entered.promise;
+  // The run is live with its first request in flight: the branch may not be taken out from under it.
+  const deleting = member.caller.buddy.deleteSession({ sessionId: member.sessionId }).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  // Released before any assertion, so a wrong answer fails on it rather than hanging the root's teardown.
+  gate.resolve();
+  expect(await deleting).toMatchObject({ code: "CONFLICT", message: BUDDY_MESSAGES.building });
+  expect(builtResult(await ran)).toMatchObject({ reply: "Built." });
+
+  // The build's closing commit landed on its branch, and the session still reads.
+  expect((await member.caller.buddy.sessionFiles({ sessionId: member.sessionId })).map((file) => file.path)).toEqual(["b.txt"]);
+  // Positive control: the same delete goes through once the build has ended.
+  await expect(member.caller.buddy.deleteSession({ sessionId: member.sessionId })).resolves.toBeUndefined();
 });
 
 test("a cancel stops a running build in its turn, and the step it cut off leaves no entry", { tags: ["slow"], timeout: 120_000 }, async () => {

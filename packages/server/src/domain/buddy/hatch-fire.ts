@@ -1,7 +1,7 @@
-// domain/buddy/hatch-fire — the hatch trace's WRITE half (4505): the one join from a rule fire back to the hatch whose
+// domain/buddy/hatch-fire — the hatch trace's WRITE half: the one join from a rule fire back to the hatch whose
 // own sheet write raised it. The asset id IS the join — a packed sheet, a drawn row or a canonical image — and the
 // buddy's three hatch tables are the only place "this asset is a hatch's" is written. A fact no hatch owns writes
-// no record, so an ordinary library write costs two lookups and adds one refusal line (4539).
+// no record, so an ordinary library write costs two lookups and adds one refusal line.
 //
 // The domain recovers its own query capability from the inert handle composition holds (D321); compose names the root
 // database, the ring, the clock and the log, never a query handle. The dispatch calls this AFTER the fire row is

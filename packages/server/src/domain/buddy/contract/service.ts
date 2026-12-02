@@ -41,7 +41,6 @@ import type {
 import type { EmitNotification } from "@orb/contracts/notifications";
 import type { PluginBundleReview, PluginLogView, PluginOwnerBudgets, PluginTrialCall, PluginTrialOutcome, PluginView } from "@orb/contracts/plugin";
 import type { ResolveBuddyPresetParams } from "@orb/contracts/preset";
-import type { RoleClientsFor } from "@orb/contracts/role-clients";
 import type {
   DeleteAgentPrincipalOp,
   FindAgentPrincipalOp,
@@ -56,7 +55,7 @@ import type { PurgeOwnerWorkloadsOp, StartWorkloadOp, WorkloadRef } from "@orb/c
 import type { BuddyDb, Db } from "@orb/db";
 import type { BatchStmt } from "@orb/db/query";
 import type { BatchHandle, BuddyDatabaseHandle, DatabaseHandle, DbAssemblyInput } from "@orb/db/wiring";
-import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, ToolCallInput } from "@orb/inference";
+import type { ChatResult, ChatToolDefinition, ChatTurnInput, Resolved, RoleClientsWithSignal, ToolCallInput } from "@orb/inference";
 import type { AssetId, BuddyBranchId, BuddySnapshotId, IdSource, PluginId, UserConnectionId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import type { Clock, IanaTimeZone, ScheduleOp } from "@orb/kit/time";
@@ -150,8 +149,9 @@ export interface BuddyContext {
   readonly readOwnedAssetBytes: ReadOwnedAssetBytes;
   /** The assets domain's store, for the packed hatch sheet. */
   readonly storeAsset: StoreAsset;
-  /** The caller's role clients; the hatch lock draft runs on their structured role. */
-  readonly roleClientsFor: RoleClientsFor<AbortSignal>;
+  /** The caller's role clients; the hatch lock draft runs on their structured role, and its resolved provider says
+   *  whether that call costs money. */
+  readonly roleClientsFor: (ownerId: UserId) => Promise<RoleClientsWithSignal>;
   readonly decodeRgba: ImageAdapter["decodeRgba"];
   readonly encodePng: ImageAdapter["encodePng"];
   /** Arm a one-shot timer on the injected scheduler; the answer disarms it. */
@@ -164,7 +164,7 @@ export interface BuddyContext {
   /** Whether the user lets the familiar say reaction lines, `buddy.reactions`. */
   readonly readReactionsOn: (userId: UserId) => Promise<boolean>;
   /** The preset a build's generation knobs come from (`buddy.preset`), projected to the role's fields; `undefined` runs
-   *  the loop's own defaults. The loop folds it exactly as a chat turn folds a preset (4483). */
+   *  the loop's own defaults. The loop folds it exactly as a chat turn folds a preset. */
   readonly resolveBuddyPresetParams: ResolveBuddyPresetParams;
   /** Drop the owner's buddy connection role binding. The connection domain owns `connection_bindings`. */
   readonly releaseBuddyRole: ReleaseBuddyRoleOp;
@@ -268,13 +268,13 @@ export interface BuddyContext {
   readonly proposalOps: BuddyProposalOps;
   /** The owning domains' reads the chat area's expert tools answer from. */
   readonly expertOps: BuddyExpertOps;
-  /** The build trace's write half (4442): one row per loop step, workbench command and refusal, stamped with the root's
+  /** The build trace's write half: one row per loop step, workbench command and refusal, stamped with the root's
    *  clock. Wired whether or not the wire capture is on — a build's own records never depend on a provider body. */
   readonly recordTrace: (record: BuddyTraceRecordInput) => void;
-  /** The build trace's read half: one build's rows joined with the wire entries keyed by its steps (4443). The
+  /** The build trace's read half: one build's rows joined with the wire entries keyed by its steps. The
    *  composition root owns which rings this reads. */
   readonly readTrace: (input: BuddyTraceInput) => BuddyTraceRead;
-  /** The hatch trace's read half (4505): the fires this owner's hatches raised, newest first. The composition root
+  /** The hatch trace's read half: the fires this owner's hatches raised, newest first. The composition root
    *  owns which rings this reads. */
   readonly readHatchTrace: (input: BuddyHatchTraceReadInput) => BuddyHatchTraceRead;
 }
@@ -566,12 +566,12 @@ export interface BuddyService {
    *  @throws a `DomainNotFoundError` for a session that is not the caller's. */
   readonly budget: (params: BuddyBudgetParams) => Promise<BuddyBudgetView>;
   /** One build's trace: its loop steps, the commands it ran and every refusal it met, joined with the provider request
-   *  and reply each step's wire entry carries (4442/4443). A build with the wire capture off answers its own records
+   *  and reply each step's wire entry carries. A build with the wire capture off answers its own records
    *  with every request arm `not-captured` — an absence, never an empty request. Synchronous by design: it reads the
    *  in-memory rings and touches no store.
    *  @throws a `DomainForbiddenError` for a caller without the `owner` global action (D17). */
   readonly trace: (params: BuddyTraceParams) => BuddyTraceRead;
-  /** The caller's own hatch trace (4505): every rule fire their hatches raised, newest first, each naming the
+  /** The caller's own hatch trace: every rule fire their hatches raised, newest first, each naming the
    *  hatch-written asset and the fire's terminal. Scoped by the caller's own id, because a hatch is any user's act.
    *  Synchronous by design: it reads the in-memory ring and touches no store. */
   readonly hatchTrace: (params: BuddyHatchTraceParams) => BuddyHatchTraceRead;
