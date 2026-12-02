@@ -5,7 +5,7 @@ import type { Wire } from "@orb/contracts/inference";
 import { NORMALIZED_FINISH_REASONS } from "@orb/contracts/inference";
 
 import { nonEmpty } from "@orb/testkit/iso";
-import { expect } from "@orb/testkit/node";
+import { expect, test } from "@orb/testkit/node";
 
 import type { ChatScript } from "./runtime.fixtures.ts";
 
@@ -56,3 +56,18 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
     expect(turn.reply).toBe(REPLY);
   });
 }
+
+test("openai-compat/chat-completions — the plain dialect's cut is truncated, not an unknown crash (#4523)", async () => {
+  // The cells above drive the wire's FIRST row, the openrouter dialect, whose flush leaves a synthesized finish
+  // the reducer already reads as a cut. The plain `@ai-sdk/openai-compatible` dialect ends the same way with no
+  // finish reason, but its flush enqueues the SDK's sentinel as an ERROR part first; re-throwing that Error into
+  // the HTTP classifier (which has no status to read) floors it to `unknown`, and the build ends `failed`. The
+  // wire CAN tell: the SDK's own sentence names the end, so the reducer must classify it `truncated` (4498/4523).
+  const { error, value } = await settledProviderError(() =>
+    driveChat({ wire: "openai-compat", api: "chat-completions" }, { providerId: "openai", script: { deltas: DELTAS, stop: null, tokensIn: 11, tokensOut: 7 } }),
+  );
+  expect(value, "resolved a truncated stream instead of failing closed").toBeUndefined();
+  expect(error?.kind, "a clean close with no terminal frame is a TRUNCATED turn").toBe("truncated");
+  expect(error?.retryable, "a truncated turn may be retaken once").toBe(true);
+  expect(error?.message, "the operator reads the SDK's own verdict").toContain("Response stream ended without a finish reason.");
+});
