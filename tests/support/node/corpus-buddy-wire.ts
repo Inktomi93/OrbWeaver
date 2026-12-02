@@ -5,7 +5,7 @@
 import { BUDDY_ASK_TOOL, BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
-import { BUDDY_FAILED_CHECKS_MAX } from "../../../packages/server/src/domain/buddy/contract/loop.ts";
+import { BUDDY_FAILED_CHECKS_MAX, LOOP_STEPS_MAX } from "../../../packages/server/src/domain/buddy/contract/loop.ts";
 import type { CorpusProviderCompletion } from "./corpus-provider.ts";
 import type { CorpusWireSpend } from "./corpus-wire-spend.ts";
 import { refuseUnspentSteps } from "./corpus-wire-spend.ts";
@@ -14,6 +14,7 @@ export const CORPUS_BUDDY_MODEL = modelIdSchema.parse("corpus-buddy-v1");
 export const CORPUS_BUDDY_LANDED_CUE = "Say hello to the orbital ledger.";
 export const CORPUS_BUDDY_FAILED_CUE = "Count the ledger's witnesses.";
 export const CORPUS_BUDDY_UNREACHABLE_CUE = "Weigh the ledger's coins.";
+export const CORPUS_BUDDY_STEP_LIMIT_CUE = "Keep writing until the ledger ends.";
 export const CORPUS_BUDDY_CAPPED_CUE = "Echo the ledger's name.";
 export const CORPUS_BUDDY_PROPOSAL_CUE = "Make me a ledger note.";
 export const CORPUS_BUDDY_ASK_CUE = "Keep a note on the right ledger.";
@@ -64,6 +65,11 @@ const BUILDS: readonly BuildScript[] = [
     ],
   },
   { cue: CORPUS_BUDDY_UNREACHABLE_CUE, replies: [refused] },
+  {
+    // The model never answers with a reply, so only the step ceiling ends this build.
+    cue: CORPUS_BUDDY_STEP_LIMIT_CUE,
+    replies: Array.from({ length: LOOP_STEPS_MAX }, () => writeFile("notes.md", "still going")),
+  },
   { cue: CORPUS_BUDDY_CAPPED_CUE, replies: [] },
   {
     cue: CORPUS_BUDDY_PROPOSAL_CUE,

@@ -129,6 +129,7 @@ function actionMarker(page: Page, item: InboxView): Locator {
       return page.getByRole("button", { name: REVIEW_BUDDY_PROPOSAL_NAME, exact: true });
     case "buddy-build-landed":
     case "buddy-build-failed":
+    case "buddy-step-limit":
     case "buddy-cap-reached":
     case "buddy-needs-input":
     case "buddy-model-unreachable":

@@ -1005,13 +1005,14 @@ export function createRunBuild(
 // The kind each end of a build raises (D364). A build that leaves a plugin change to install raises the proposal
 // instead of `landed`; a thrown build is `failed`, and a build the provider failed says its model could not be reached,
 // never that it broke. A build a cut-off reply stopped says that and nothing more: its model answered, so neither the
-// provider nor the build failed. A build abandoned at its question raised `buddy-needs-input` when the question opened,
+// provider nor the build failed. A build that used every step the loop allows says exactly that: the ceiling stopped it,
+// so it is no failed build. A build abandoned at its question raised `buddy-needs-input` when the question opened,
 // so its end raises nothing new.
 const END_KIND = {
   replied: "buddy-build-landed",
   capped: "buddy-cap-reached",
   "failed-checks": "buddy-build-failed",
-  "step-limit": "buddy-build-failed",
+  "step-limit": "buddy-step-limit",
   "provider-failed": "buddy-model-unreachable",
   truncated: "buddy-build-truncated",
   asked: "buddy-needs-input",

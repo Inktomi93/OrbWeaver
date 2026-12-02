@@ -327,7 +327,7 @@ test("a model that never stops calling a tool ends at the step ceiling, and the 
   // What the person is told through the doors the Den reads: the build's end notice in their own inbox, and a rail that
   // reads idle again — not working, and not failed.
   expect((await member.caller.notifications.list()).items.map((item) => item.payload)).toStrictEqual([
-    { type: "buddy-build-failed", recipientUserId: member.principal.userId, sessionId: member.sessionId },
+    { type: "buddy-step-limit", recipientUserId: member.principal.userId, sessionId: member.sessionId },
   ]);
   await expect(member.caller.buddy.status()).resolves.toMatchObject({ activity: "idle" });
 });
@@ -621,7 +621,7 @@ test("a cancel during a build's js run reaches its guest through the plugin brok
   // A cancel is the caller's own act: the stop is logged at info, never in the stopped run's warn line.
   const stopLines = root.observability.logLines(100).filter((line) => line.includes("buddy: a workbench run"));
   expect(stopLines.some((line) => line.includes("was cancelled") && line.includes(member.sessionId))).toBe(true);
-  expect(stopLines.some((line) => line.includes("workbench run stopped") && line.includes(member.sessionId))).toBe(false);
+  expect(nonEmpty(stopLines).some((line) => line.includes("workbench run stopped") && line.includes(member.sessionId))).toBe(false);
   // The guest ran, and the broker ended it at the cancel rather than at its own wall. A js guest holds no host call open,
   // so the end is the parked one.
   expect(frameField(await answer.reached, "value")).toStrictEqual({
@@ -975,7 +975,8 @@ test("a compaction is refused while a build holds the session, and goes through 
 });
 
 test("a buddy build is refused at admission with the instance off or no familiar hatched", async () => {
-  await using build = await buildRoot(corpus(finiteReplies("admit", [])).execute);
+  using plan = finiteReplies("admit", []);
+  await using build = await buildRoot(corpus(plan).execute);
   const { root, member, admin } = build;
   const input = { kind: BUDDY_BUILD_WORKLOAD_KIND, params: { sessionId: member.sessionId, text: "Go." } } as const;
   const stranger = await root.actor();
