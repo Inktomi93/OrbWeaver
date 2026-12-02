@@ -1,7 +1,7 @@
 // The build trace (4442) — what ONE build did, joined across the subsystems that never met while it ran: the loop's
-// steps, the workbench's commands, the host's refusals, the plugin guest's refused calls and the bash child's ending
-// frame. The read is the OWNER's: the ring it comes from is process-wide, and its records name the familiar's actions,
-// never a user's content.
+// steps and compactions, the workbench's commands, the host's refusals, the plugin guest's refused calls and the bash
+// child's ending frame. The read is the OWNER's: the ring it comes from is process-wide, and its records name the
+// familiar's actions, never a user's content.
 //
 // ONE KEY, TWO SUBSYSTEMS: every record and every wire capture carries the same `BuddyStepRef` (the build's workload
 // id + the step number), so a step's trace record and the exact provider request it sent are one view of one step.
@@ -27,6 +27,19 @@ export const BUDDY_TRACE_READ_DEFAULT = 500;
 const BUDDY_TRACE_READ_MAX = 1000;
 
 const chars = z.int().nonnegative();
+
+/** What one step's turn asked the route for, before any backend spells it: `on` when the funnel resolved a level or a
+ *  budget, `off` when the preset chose reasoning off, `unset` when nothing was stated and the model states no default.
+ *  A zero `reasoningChars` under `on` is the route's answer; under `off` or `unset` nothing was asked. */
+export const BUDDY_REASONING_ASKS = ["on", "off", "unset"] as const;
+export type BuddyReasoningAsk = (typeof BUDDY_REASONING_ASKS)[number];
+const buddyReasoningAskSchema = z.enum(BUDDY_REASONING_ASKS) satisfies z.ZodType<BuddyReasoningAsk>;
+
+/** Why the loop compacted a session: the fill passed the compaction point before a step, or a provider refused the
+ *  prompt as past the model's window. A manual compaction names no build, so it records no trace row. */
+export const BUDDY_COMPACTION_TRIGGERS = ["pre-turn", "overflow-recovery"] as const;
+export type BuddyCompactionTrigger = (typeof BUDDY_COMPACTION_TRIGGERS)[number];
+const buddyCompactionTriggerSchema = z.enum(BUDDY_COMPACTION_TRIGGERS) satisfies z.ZodType<BuddyCompactionTrigger>;
 
 /** What one step was told it had, and who said so: the window the connection's generation resolved, the size the
  *  loop ran in it, and the user's own request. `windowSource` is the same `LimitSource` every capability read
@@ -59,6 +72,8 @@ const buddyStepRecordSchema = z.strictObject({
   calls: z.array(z.string()).readonly(),
   replyChars: chars,
   reasoningChars: chars,
+  /** The ask this step's turn made, from the one funnel that resolves it; see {@link BUDDY_REASONING_ASKS}. */
+  reasoning: buddyReasoningAskSchema,
   finishReason: z.string().nullable(),
   tokensIn: z.int().nullable(),
   tokensOut: z.int().nullable(),
@@ -120,8 +135,27 @@ const buddyFrameRecordSchema = z.strictObject({
   detail: z.string().nullable(),
 });
 
+/** One automatic compaction, recorded where it cut the record: the session was folded into a single row before the
+ *  step that needed the room, or after a provider refused the prompt as past the model's window. `throughSeq` is the
+ *  last entry the summary covers; every entry after it still rides the next send whole. `foldedTokens`/`keptTokens`
+ *  are the record's own estimated size on each side of the cut — the loop's estimator, the quantity its compaction
+ *  point weighs, never a provider's count; the neighbouring steps' `tokensIn` are those. `tokensIn`/`tokensOut` are
+ *  the compaction turn's own reported usage. */
+const buddyCompactionRecordSchema = z.strictObject({
+  kind: z.literal("compaction"),
+  at: z.int(),
+  step: buddyStepRefSchema,
+  trigger: buddyCompactionTriggerSchema,
+  throughSeq: z.int().positive(),
+  foldedTokens: z.int().nonnegative(),
+  keptTokens: z.int().nonnegative(),
+  tokensIn: z.int().nullable(),
+  tokensOut: z.int().nullable(),
+});
+
 const buddyTraceRecordSchema = z.discriminatedUnion("kind", [
   buddyStepRecordSchema,
+  buddyCompactionRecordSchema,
   buddyCommandRecordSchema,
   buddyRefusalRecordSchema,
   buddyGuestRecordSchema,
@@ -129,6 +163,7 @@ const buddyTraceRecordSchema = z.discriminatedUnion("kind", [
 ]);
 export type BuddyTraceRecord = z.infer<typeof buddyTraceRecordSchema>;
 export type BuddyStepRecord = z.infer<typeof buddyStepRecordSchema>;
+export type BuddyCompactionRecord = z.infer<typeof buddyCompactionRecordSchema>;
 export type BuddyCommandRecord = z.infer<typeof buddyCommandRecordSchema>;
 export type BuddyRefusalRecord = z.infer<typeof buddyRefusalRecordSchema>;
 export type BuddyGuestRecord = z.infer<typeof buddyGuestRecordSchema>;
@@ -160,12 +195,14 @@ const buddyStepRequestSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("captured"), capture: wireCaptureSchema }),
   z.strictObject({ kind: z.literal("not-captured") }),
 ]);
-/** One step as the read joins it: the loop's record, its commands, refusals, refused guest calls and its child's
- *  ending, with its request and reply. Any arm may be absent — a step known only from a capture has no record, and the
- *  reverse holds with capture off. */
+/** One step as the read joins it: the loop's record, the compactions that ran for it, its commands, refusals, refused
+ *  guest calls and its child's ending, with its request and reply. Any arm may be absent — a step known only from a
+ *  capture has no record, and the reverse holds with capture off. */
 const buddyStepTraceSchema = z.strictObject({
   step: buddyStepRefSchema,
   record: buddyStepRecordSchema.nullable(),
+  /** Oldest-first, like every event arm below. */
+  compactions: z.array(buddyCompactionRecordSchema).readonly(),
   commands: z.array(buddyCommandRecordSchema).readonly(),
   refusals: z.array(buddyRefusalRecordSchema).readonly(),
   guests: z.array(buddyGuestRecordSchema).readonly(),

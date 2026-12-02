@@ -39,7 +39,7 @@
 // before every step and before every call, so the instance switch or a deleted buddy refuses the next call, even one
 // later in the same batch.
 
-import type { BuddyBuildOutcome, BuddyEvent, BuddyLimitStop } from "@orb/contracts/buddy";
+import type { BuddyBuildOutcome, BuddyCompactionTrigger, BuddyEvent, BuddyLimitStop, BuddyStepRecord } from "@orb/contracts/buddy";
 import { BUDDY_ASK_TOOL, BUDDY_TOOL_NAMES } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { BUDDY_TASK, BuddyStepRef, GenerationCapability, ModelDeltaSink } from "@orb/contracts/inference";
@@ -49,7 +49,7 @@ import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { BuddyBuildResult, BuddyFailedCheck, ReportProgress, WorkloadRef } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
-import type { ChatResult, ChatTurnInput, ProviderErrorKind, Resolved, ToolCallInput } from "@orb/inference";
+import type { ChatResult, ChatTurnInput, ProviderErrorKind, Resolved, ResolvedReasoning, ToolCallInput } from "@orb/inference";
 import {
   effectiveKnobReadings,
   generationOf,
@@ -93,7 +93,17 @@ import { requireCallerAgent } from "../substrate/agent.ts";
 import { ceilingDueIn, companionVoice, preambleText } from "../substrate/companion.ts";
 import type { BuddyConnection } from "../substrate/connection.ts";
 import { addUsage, loopConnection, NO_USAGE, usageOf } from "../substrate/connection.ts";
-import { compactionCopy, promptRoomOf, recordUsages, sendCopy, sendingTokens, spendOf, transcriptOf, visibleEntries } from "../substrate/context.ts";
+import {
+  compactionCopy,
+  promptRoomOf,
+  recordTokensOf,
+  recordUsages,
+  sendCopy,
+  sendingTokens,
+  spendOf,
+  transcriptOf,
+  visibleEntries,
+} from "../substrate/context.ts";
 import { limitStopOf } from "../substrate/limits.ts";
 import { presetIntent } from "../substrate/preset-intent.ts";
 import { buddySystemPrompt, COMPACTION_FORMAT, COMPACTION_INSTRUCTION, compactionSummarySchema, compactionSummaryText } from "../substrate/prompt.ts";
@@ -182,6 +192,11 @@ interface LoopTurn {
  *  than a value no code reads. The manual compact builds this shape; an automatic one passes a step turn through. */
 type CompactTurn = Omit<LoopTurn, "params">;
 
+/** Why a compaction ran, and the step it ran for. A manual compaction belongs to no build and has no step ref, so its
+ *  loop entry (which the session pane reads) is its only record; the two automatic triggers name the step whose send
+ *  the cut made room for. */
+type CompactionCause = { readonly trigger: BuddyCompactionTrigger; readonly step: BuddyStepRef } | { readonly trigger: "manual" };
+
 // A step's generation intent comes from the familiar's preset through the one fold a chat turn uses (4483,
 // `substrate/preset-intent.ts`); the wire reads the same intent, so a prefix-bound model gets `drop_block` exactly when
 // the copy carries reasoning.
@@ -221,12 +236,12 @@ function turnInput(turn: CompactTurn, content: TurnContent): ChatTurnInput {
   };
 }
 
-async function compactSession(turn: CompactTurn, owned: OwnedSession, size: number, manual: boolean): Promise<void> {
+async function compactSession(turn: CompactTurn, owned: OwnedSession, size: number, cause: CompactionCause): Promise<void> {
   const { ctx } = turn;
   const entries = await selectLoopEntries(ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id });
   const last = entries.at(-1);
   if (visibleEntries(entries).rest.length === 0 || last === undefined) {
-    if (manual) {
+    if (cause.trigger === "manual") {
       throw new DomainOperationError(BUDDY_OP_CODES.nothingToCompact, "nothing has happened since the last compaction");
     }
     return;
@@ -252,15 +267,34 @@ async function compactSession(turn: CompactTurn, owned: OwnedSession, size: numb
       },
     });
     const openState = await openStateOf(ctx, turn, owned, entries);
-    await appendLoopEntries(
+    const written = await appendLoopEntries(
       ctx.buddyDb,
       { owner: owned.owner, branchId: owned.session.id },
-      [{ kind: "compaction", summary: compactionSummaryText(summary), openState, throughSeq: last.seq, manual, usage }],
+      [{ kind: "compaction", summary: compactionSummaryText(summary), openState, throughSeq: last.seq, manual: cause.trigger === "manual", usage }],
       ctx.now(),
     );
+    // The cut is a trace event like any other: a step's `tokensIn` may fall below the one before it only here, so the
+    // row names the trigger, the range the summary covers and the record's estimate on each side of the cut.
+    if (cause.trigger !== "manual") {
+      turn.ctx.recordTrace({
+        kind: "compaction",
+        step: cause.step,
+        trigger: cause.trigger,
+        throughSeq: last.seq,
+        foldedTokens: recordTokensOf(entries),
+        keptTokens: recordTokensOf(written),
+        tokensIn: usage.tokensIn,
+        tokensOut: usage.tokensOut,
+      });
+    }
   } catch (err) {
     if (err instanceof StructuredOutputError) {
-      await appendLoopEntries(ctx.buddyDb, { owner: owned.owner, branchId: owned.session.id }, [{ kind: "compaction-refused", manual, usage }], ctx.now());
+      await appendLoopEntries(
+        ctx.buddyDb,
+        { owner: owned.owner, branchId: owned.session.id },
+        [{ kind: "compaction-refused", manual: cause.trigger === "manual", usage }],
+        ctx.now(),
+      );
       const refused = new DomainOperationError(
         BUDDY_OP_CODES.compactionRefused,
         "the familiar's compaction summary was incomplete twice, so the session was left uncompacted",
@@ -405,23 +439,26 @@ async function limitStop(turn: LoopTurn, owned: OwnedSession, record: readonly B
   return limit === null ? undefined : { continues: false, stop: { end: "capped", limit } };
 }
 
+/** The next send the compaction point weighs: the size the loop runs in, the room a send is refused past, and the step
+ *  whose prompt they bound. */
+interface StepFit {
+  readonly size: number;
+  readonly room: number;
+  readonly step: BuddyStepRef;
+}
+
 // Compacts the session when its fill passes the compaction point, unless the limit has no room for that send: a
 // compaction sends the whole stored record, tool output included, and is spend like any step. The point never sits
 // above the prompt room a send is refused past — a fill between the two could otherwise neither send nor compact.
-async function compactFirst(
-  turn: LoopTurn,
-  owned: OwnedSession,
-  offer: BuddyToolOffer,
-  prompt: { readonly size: number; readonly room: number },
-): Promise<StepOutcome | undefined> {
+async function compactFirst(turn: LoopTurn, owned: OwnedSession, offer: BuddyToolOffer, fit: StepFit): Promise<StepOutcome | undefined> {
   const before = await selectLoopEntries(turn.ctx.buddyDb, { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id });
   const filling = sendingTokens(before, stepPrefix(turn.smallWindow, turn.preamble, offer.definitions));
-  if (!compactable(before) || filling <= Math.min(prompt.size * COMPACT_AT_SHARE, prompt.room)) {
+  if (!compactable(before) || filling <= Math.min(fit.size * COMPACT_AT_SHARE, fit.room)) {
     return undefined;
   }
   const refused = await limitStop(turn, owned, before, filling);
   if (refused === undefined) {
-    await compactSession(turn, owned, prompt.size, false);
+    await compactSession(turn, owned, fit.size, { trigger: "pre-turn", step: fit.step });
   }
   return refused;
 }
@@ -433,11 +470,12 @@ async function recoverOverflow(
   turn: LoopTurn,
   owned: OwnedSession,
   refused: { readonly size: number; readonly entries: readonly BuddyLoopEntry[]; readonly err: unknown },
+  step: BuddyStepRef,
 ): Promise<StepOutcome | undefined> {
   if (!(refused.err instanceof ProviderError) || refused.err.kind !== "context_overflow" || !compactable(refused.entries)) {
     return undefined;
   }
-  await compactSession(turn, owned, refused.size, false);
+  await compactSession(turn, owned, refused.size, { trigger: "overflow-recovery", step });
   return { continues: true };
 }
 
@@ -445,6 +483,16 @@ async function recoverOverflow(
 // what the run answered with, and the assistant entry with every call plus a tool entry per call. The trace is metadata
 // only — the reply's text is the session record's, and its literal bytes ride a reply-tapped capture — and it is written
 // before the store so a step whose write fails is still the one row that explains it.
+
+// The funnel's own ask, read off its resolved arm rather than re-derived: an `enabled` reasoning resolved a level or
+// budget for the wire, `offChosen` marks a preset's stated off, and an unstated effort leaves the model's own default
+// standing. A zero `reasoningChars` means different things under each.
+function reasoningAskOf(reasoning: ResolvedReasoning): BuddyStepRecord["reasoning"] {
+  if (reasoning.enabled) {
+    return "on";
+  }
+  return reasoning.offChosen === true ? "off" : "unset";
+}
 
 async function storeStep(
   turn: LoopTurn,
@@ -462,6 +510,10 @@ async function storeStep(
 ): Promise<void> {
   const { step, view, generation, definitions, copy, result, usage, backendCalls } = written;
   const calls = result.toolCalls ?? [];
+  // The turn the runner sends, resolved beside the funnel: `resolveChat` is the very call the runner makes from this
+  // same connection with this same intent, so the knobs and the reasoning ask cannot disagree with the wire; it is pure
+  // but for a throwaway turn id.
+  const resolved = resolveChat(turn.params, generation, { wire: turn.resolved.wire });
   turn.ctx.recordTrace({
     kind: "step",
     step,
@@ -469,6 +521,7 @@ async function storeStep(
     calls: [...backendCalls.map((entry) => entry.name), ...calls.map((call) => call.name)],
     replyChars: result.reply.length,
     reasoningChars: result.reasoning.length,
+    reasoning: reasoningAskOf(resolved.reasoning),
     finishReason: result.finishReason,
     tokensIn: usage.tokensIn,
     tokensOut: usage.tokensOut,
@@ -483,10 +536,8 @@ async function storeStep(
       clampReason: view.clampReason,
       smallWindow: view.smallWindow,
     },
-    // The samplers and effort the turn sends, labelled beside the funnel. `resolveChat` is the very call the runner
-    // makes from this same connection with this same intent, so the record cannot disagree with the wire; it is pure
-    // but for a throwaway turn id.
-    knobs: effectiveKnobReadings(turn.params, generation, resolveChat(turn.params, generation, { wire: turn.resolved.wire })),
+    // The samplers and effort the turn sends, labelled beside the funnel, with the rung that produced each value.
+    knobs: effectiveKnobReadings(turn.params, generation, resolved),
   });
   await appendLoopEntries(
     turn.ctx.buddyDb,
@@ -528,7 +579,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   // What the request may hold beside the reply cap it sends, from the one helper: the room the refusal and the
   // compaction point below both read.
   const room = promptRoomOf(view.size, generation, turn.params.maxOutputTokens);
-  const refusedCompaction = await compactFirst(turn, owned, offer, { size: view.size, room });
+  const refusedCompaction = await compactFirst(turn, owned, offer, { size: view.size, room, step });
   if (refusedCompaction !== undefined) {
     return refusedCompaction;
   }
@@ -618,7 +669,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   } catch (err) {
     // A provider refusal the record can answer recovers here; every other throw is the build's — except one cut
     // stream, which the step retakes.
-    const recovered = await recoverOverflow(turn, owned, { size: view.size, entries, err });
+    const recovered = await recoverOverflow(turn, owned, { size: view.size, entries, err }, step);
     if (recovered !== undefined) {
       return recovered;
     }
@@ -1240,7 +1291,7 @@ export function createLoopVerbs(
       const resolved = await loopConnection(ctx, principal, signal);
       await requireRoom(ctx, owned, resolved.provider.metered);
       const view = await contextViewOf(ctx.db, owned.owner.agentUserId, resolved);
-      await compactSession({ ctx, principal, resolved, smallWindow: view.smallWindow, signal, preamble: "" }, owned, view.size, true);
+      await compactSession({ ctx, principal, resolved, smallWindow: view.smallWindow, signal, preamble: "" }, owned, view.size, { trigger: "manual" });
     },
     context: async ({ principal, sessionId }: BuddyContextParams): Promise<BuddyContextView> => {
       const agentUserId = await requireCallerAgent(ctx, principal.userId);
