@@ -15,7 +15,7 @@
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { BuddyStepRecord } from "@orb/contracts/buddy";
-import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME } from "@orb/contracts/buddy";
+import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME, buddyBashResultSchema } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, builtinProvider, WARNING_CODE } from "@orb/contracts/inference";
 import { PLUGIN_CAPABILITY_ERROR_NAME } from "@orb/contracts/plugin";
@@ -24,7 +24,7 @@ import type { WorkloadRowAnyKind } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId, WorkloadId } from "@orb/kit/ids";
 import { reclaimLocksOnBoot } from "@orb/server/entry/boot";
-import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
+import { finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { OwnedBuddyDb, ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -279,6 +279,40 @@ test("a build stops after a run of failed checks and shows the checker's own out
   expect(result).toMatchObject({ end: "failed-checks", steps: 1 + BUDDY_FAILED_CHECKS_MAX, failedCheck: { exitCode: 1 } });
   expect(result.failedCheck?.output).toContain("main.ts");
   expect(result.failedCheck?.output).toMatch(/not assignable to type 'number'/u);
+});
+
+test("a probe run's compile refusal is no failed check, so the build goes on", { tags: ["slow"], timeout: 180_000 }, async () => {
+  // The live case: a model exploring its own registration schema writes deliberately invalid source and runs it, and the
+  // refusal, printed by `run`, struck the build out though the entry had just passed its check. A `run` is a dev trial,
+  // so its compile is no failed round; the model still reads every refusal, and `check` and `build` are the only two
+  // commands whose compile counts (D364).
+  const passing = 'const host = orb.host(1);\nhost.log.info("ready");\n';
+  const probe = 'const host = orb.host(1);\nhost.ui.register({ id: "probe", anchor: "nowhere", title: "Probe", tier: "static" });\n';
+  using replies = finiteReplies("probe-run", [
+    step([{ name: "write", args: { path: "main.ts", content: passing } }]),
+    bash("check"),
+    step([{ name: "write", args: { path: "main.ts", content: probe } }]),
+    ...Array.from({ length: BUDDY_FAILED_CHECKS_MAX }, () => bash("run")),
+    done("Probed the schema, then stopped."),
+  ]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+
+  const result = builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Build it." }));
+
+  expect(result).toMatchObject({ end: "replied", reply: "Probed the schema, then stopped.", failedCheck: null, steps: 7 });
+  const bashCalls = (await member.caller.buddy.transcript({ sessionId: member.sessionId })).flatMap((entry) =>
+    entry.kind === "tool" && entry.name === "bash" ? [entry] : [],
+  );
+  // Positive control: the check passed and is the record's only check; each of the three probes compiled red and its
+  // answer named the refusal, so the model read what it probed for and the host counted none of it.
+  expect(bashCalls.filter((call) => call.checks.length > 0).map((call) => call.checks[0]?.exitCode)).toStrictEqual([0]);
+  const answers = bashCalls.slice(1).map((call) => buddyBashResultSchema.parse(JSON.parse(call.result)));
+  expect(answers.map((answer) => answer.exitCode)).toStrictEqual(Array.from({ length: BUDDY_FAILED_CHECKS_MAX }, () => 1));
+  // The model reads every refusal: the first in full, and the repeats by the output log's pointer, which stands in for
+  // identical text the host has already shown once.
+  expect(answers[0]?.stderr).toContain("ui.register definition is refused");
+  expect(nonEmpty(answers.slice(1)).every((answer) => answer.stdout.includes("[full output: logs "))).toBe(true);
 });
 
 test("on a wire that hands its calls back, a run of failed checks refuses the step's calls after it", { tags: ["slow"], timeout: 180_000 }, async () => {

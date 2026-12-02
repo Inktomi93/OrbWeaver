@@ -374,6 +374,24 @@ test("check compiles a showcase plugin under /work against /sdk and prints the c
   expect(failed.stderr).toMatch(/^\/work\/main\.ts:\d+:\d+ Type 'string' is not assignable to type 'number'\./mu);
 });
 
+test("a run that cannot compile answers the diagnostics and records no check, while check records the same failure", {
+  tags: ["slow"],
+  timeout: 60_000,
+}, async () => {
+  // A `run` is a dev trial: its compile only decides whether the trial starts, so a refusal there is the model's probe
+  // and no failed round. `check` asks the same source for the artifact's verdict and does record one.
+  const mounts = await compileMounts();
+  const broken = files({ "main.ts": 'const wrong: number = "text";\n' });
+  const probed = finished(await run("run", { work: broken, mounts }));
+  expect(probed.exitCode).toBe(1);
+  expect(probed.stderr).toMatch(/^\/work\/main\.ts:\d+:\d+ Type 'string' is not assignable to type 'number'\./mu);
+  expect(probed.checks).toStrictEqual([]);
+  expect(probed.ran).toStrictEqual([]);
+
+  const checked = finished(await run("check", { work: broken, mounts }));
+  expect(checked.checks).toStrictEqual([{ exitCode: 1, output: checked.stderr }]);
+});
+
 const showcase = (slug: string): Promise<WorkspaceFiles> =>
   directoryFiles(join(REPO, "packages/showcase-plugins/bundles", slug), (name) => name !== "README.md");
 const compileMounts = async (): Promise<WorkbenchRunInput["mounts"]> => ({ sdk: await sdkFiles(), skills: new Map(), examples: new Map() });
@@ -501,7 +519,8 @@ test("run compiles /work, writes nothing, and hands the plugin host the bundle i
     [PLUGIN_MAIN_ENTRY]: shipped[PLUGIN_MAIN_ENTRY],
   });
   expect(result.changes.written.size).toBe(0);
-  expect(result.checks).toHaveLength(asked.length);
+  // A trial's precondition compile is no check: only the commands that ask the artifact for its verdict record one.
+  expect(result.checks).toStrictEqual([]);
 });
 
 test("a cancel ends the run at once, and the host command it was in hears it", { tags: ["slow"], timeout: 60_000 }, async () => {

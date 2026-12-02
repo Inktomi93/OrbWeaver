@@ -190,7 +190,8 @@ export type WorkbenchRunResult =
       readonly asked: readonly HostCommand[];
       /** The host commands that did their work in this run: `run` only when its bundle reached the plugin host. */
       readonly ran: readonly HostCommand[];
-      /** Each compile the host ran for this run (`check`, `build` and `run`), in order, with the checker's full output. */
+      /** Each `check` and `build` compile the host ran for this run, in order, with the checker's full output. A `run`
+       *  compile is the trial's precondition and records none: the model probes with it. */
       readonly checks: readonly WorkbenchCheckRun[];
     }
   | { readonly kind: "stopped"; readonly limit: Exclude<WorkbenchStop, "crashed">; readonly detail: string }
