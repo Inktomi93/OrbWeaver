@@ -62,7 +62,6 @@ import {
   buddySnapshotFiles,
   buddySnapshots,
 } from "@orb/db/buddy-schema";
-import { isConstraintViolation } from "@orb/db/query";
 import type { AssetId, BuddyBranchId, ExternalId, Handle, UserConnectionId, UserId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
@@ -96,6 +95,7 @@ import { failOnExportNote } from "@orb/testkit/node/helpers";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { BUDDY_BACKUP_CLOCK_SKEW_MS } from "#server/primitives/serde/buddy/index.ts";
 import { builtResult, runBuild } from "../verbs/build-run.ts";
 
 type CorpusProviderCompletion = NonNullable<ReturnType<NonNullable<Parameters<typeof createCorpusProviderExecution>[0]["completion"]>>>;
@@ -1284,14 +1284,20 @@ test("the sheets the user's hatch runs packed travel in the backup, and a restor
       })
     ).stored.assetId;
   const mine = await image(root.ownerId);
+  const second = await image(root.ownerId);
   const theirs = await image(member.id);
   const packedAt = root.clock.now();
-  await root.db.insert(buddyDrawnSheets).values({ ownerUserId: root.ownerId, sheetAssetId: mine, createdAt: packedAt });
+  await root.db.insert(buddyDrawnSheets).values({ ownerUserId: root.ownerId, sheetAssetId: mine, number: 1, createdAt: packedAt });
+  await root.db.insert(buddyDrawnSheets).values({ ownerUserId: root.ownerId, sheetAssetId: second, number: 2, createdAt: packedAt + 1 });
   await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
   const part = z
     .looseObject({ drawnSheets: z.array(z.strictObject({ assetId: typeIdSchema(ID_PREFIX.asset), createdAt: z.int() })) })
     .parse(JSON.parse(new TextDecoder().decode(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)))));
-  expect(part.drawnSheets).toStrictEqual([{ assetId: mine, createdAt: packedAt }]);
+  // Newest first, as the picker reads them.
+  expect(part.drawnSheets).toStrictEqual([
+    { assetId: second, createdAt: packedAt + 1 },
+    { assetId: mine, createdAt: packedAt },
+  ]);
 
   // The box loses the list; the file names the user's own sheet and another user's image.
   await caller.buddy.delete();
@@ -1302,7 +1308,11 @@ test("the sheets the user's hatch runs packed travel in the backup, and a restor
   ).toMatchObject({ ok: false, error: expect.stringContaining("do not match") });
   const bytes = bytesOfWire({ ...part, drawnSheets: [...part.drawnSheets, { assetId: theirs, createdAt: packedAt }] });
   expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes })).toMatchObject({ ok: true, created: true });
-  await expect(caller.buddy.drawnPets()).resolves.toStrictEqual([{ pack: BUDDY_OWN_PET_PACK, sheetAssetId: mine, number: 1 }]);
+  // Restored oldest first, so each keeps the place it was made in and the numbering ascends by age.
+  await expect(caller.buddy.drawnPets()).resolves.toStrictEqual([
+    { pack: BUDDY_OWN_PET_PACK, sheetAssetId: second, number: 2 },
+    { pack: BUDDY_OWN_PET_PACK, sheetAssetId: mine, number: 1 },
+  ]);
   // Listing a sheet dresses nothing and grants nothing: the companion keeps the pet the part carries.
   await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: HATCH_FORM.pet });
   expect(await grantsOf(root, present(await agentIdOf(root, root.ownerId)))).toStrictEqual([]);
@@ -1852,7 +1862,7 @@ test("a fact keeps its consent only from a part made under the familiar the acco
   expect(await facts()).toStrictEqual([{ ...KEPT_FACT, kept: false }]);
 });
 
-test("an agent part stamped past the restore time is refused and hatches nothing; stamped at it, its line restores", async () => {
+test("an agent part stamped past the restore time plus the clock-skew tolerance is refused and hatches nothing; at the tolerance it restores", async () => {
   using held = await freshBuddyDb();
   await using source = await box(held.db);
   const { root, caller } = source;
@@ -1864,19 +1874,22 @@ test("an agent part stamped past the restore time is refused and hatches nothing
   const datedAt = (at: number): Uint8Array =>
     bytesOfWire({ ...part, reactions: [{ eventKey: "dated", event: BUDDY_EVENTS[0], line: datedLine, source: BUDDY_REACTION_SOURCES[0], at }] });
 
-  expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: datedAt(root.clock.now() + 1) })).toMatchObject({
+  // A box whose clock runs a minute fast still restores, and one past the named tolerance is refused.
+  expect(
+    await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: datedAt(root.clock.now() + BUDDY_BACKUP_CLOCK_SKEW_MS + 1) }),
+  ).toMatchObject({
     ok: false,
     error: expect.stringContaining("do not match"),
   });
   expect(await buddyHeld(root, root.ownerId)).toEqual(unhatched);
 
-  // Positive control: the same line stamped at the restore time lands.
-  expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: datedAt(root.clock.now()) })).toMatchObject({ ok: true, created: true });
+  // Positive control: the same line stamped at the tolerance bound lands.
+  expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: datedAt(root.clock.now() + BUDDY_BACKUP_CLOCK_SKEW_MS) })).toMatchObject(
+    { ok: true, created: true },
+  );
   expect((await caller.buddy.companion()).reactions.map((reaction) => reaction.line)).toStrictEqual([datedLine]);
 });
 
-// The database's own refusal of a row its table's checks forbid, which the restore passes on after it takes the familiar back.
-const refusedByCheck = (error: unknown): boolean => isConstraintViolation(error)?.kind === "check";
 // A restored line is cleaned before it is written, so no line in a file fails the reaction table's checks. A trigger the
 // case plants refuses this one line instead: the write after the hatch fails as a database fault would.
 const TRIGGER_REFUSED_LINE = "Refused at the table.";
@@ -1913,7 +1926,7 @@ test("an agent part whose write fails after the hatch leaves no familiar and non
   expect((await caller.buddy.companion()).reactions.map((reaction) => reaction.line)).toStrictEqual(["Back again."]);
 });
 
-test("a session part whose write fails takes back a familiar it hatched, and leaves a familiar the account held as it was", async () => {
+test("a session part whose build pairs an outcome with no end, or an end with no outcome, is refused by name and hatches nothing; paired, it restores", async () => {
   using held = await freshBuddyDb();
   await using source = await box(held.db);
   const { root, caller } = source;
@@ -1922,8 +1935,8 @@ test("a session part whose write fails takes back a familiar it hatched, and lea
   const part = wireOf(sessionFile(await exportedFiles(root, root.ownerId), session.id));
   await caller.buddy.deleteSession({ sessionId: session.id });
   const at = root.clock.now();
-  // A build with an outcome and no end passes the file's schema and fails the builds table's own check.
-  const withBuild = (endedAt: number | null): Uint8Array =>
+  // The two halves of the builds table's own biconditional, each passing the file's schema alone.
+  const withBuild = (outcome: (typeof BUDDY_BUILD_OUTCOMES)[number] | null, endedAt: number | null): Uint8Array =>
     bytesOfWire({
       ...part,
       builds: [
@@ -1932,27 +1945,34 @@ test("a session part whose write fails takes back a familiar it hatched, and lea
           startSeq: 0,
           ordinal: 0,
           preamble: "",
-          outcome: BUDDY_BUILD_OUTCOMES[0],
+          outcome,
           endedAt,
           createdAt: at,
         },
       ],
     });
   const filename = `session-${session.id}.json`;
+  const outcomeWithoutEnd = { ok: false, error: expect.stringContaining("has an outcome and no end") };
+  const endWithoutOutcome = { ok: false, error: expect.stringContaining("has an end and no outcome") };
 
   const kept = await buddyHeld(root, root.ownerId);
   expect(kept).toMatchObject({ status: { hatched: true } });
-  await expect(buddyPort(root).importFile(root.ownerId, { filename, bytes: withBuild(null) })).rejects.toSatisfy(refusedByCheck);
+  expect(await buddyPort(root).importFile(root.ownerId, { filename, bytes: withBuild(BUDDY_BUILD_OUTCOMES[0], null) })).toMatchObject(outcomeWithoutEnd);
+  expect(await buddyPort(root).importFile(root.ownerId, { filename, bytes: withBuild(null, at) })).toMatchObject(endWithoutOutcome);
   expect(await buddyHeld(root, root.ownerId)).toEqual(kept);
 
   await caller.buddy.delete();
   const unhatched = await buddyHeld(root, root.ownerId);
-  await expect(buddyPort(root).importFile(root.ownerId, { filename, bytes: withBuild(null) })).rejects.toSatisfy(refusedByCheck);
+  expect(await buddyPort(root).importFile(root.ownerId, { filename, bytes: withBuild(BUDDY_BUILD_OUTCOMES[0], null) })).toMatchObject(outcomeWithoutEnd);
+  expect(await buddyPort(root).importFile(root.ownerId, { filename, bytes: withBuild(null, at) })).toMatchObject(endWithoutOutcome);
   expect(await buddyHeld(root, root.ownerId)).toEqual(unhatched);
   expect(await countsOf(held.db, root.ownerId)).toEqual(NOTHING);
 
   // Positive control: the build with its end restores, and hatches the familiar.
-  expect(await buddyPort(root).importFile(root.ownerId, { filename, bytes: withBuild(at) })).toMatchObject({ ok: true, created: true });
+  expect(await buddyPort(root).importFile(root.ownerId, { filename, bytes: withBuild(BUDDY_BUILD_OUTCOMES[0], at) })).toMatchObject({
+    ok: true,
+    created: true,
+  });
   expect(await countsOf(held.db, root.ownerId)).toMatchObject({ branches: 1, builds: 1 });
   expect(await buddyHeld(root, root.ownerId)).toMatchObject({ status: { hatched: true } });
 });

@@ -192,7 +192,8 @@ export const buddyBuilds = sqliteTable(
     /** How the build ended, or `null` while it has not. */
     outcome: text("outcome", { enum: BUDDY_BUILD_OUTCOMES }),
     endedAt: integer("ended_at"),
-    createdAt: stampColumn("created_at"),
+    // Rule 9: 0001 rebuilt this table, so its stamp carries no stored default from here on.
+    createdAt: integer("created_at").notNull(),
   },
   (t) => [
     index("buddy_builds_owner_idx").on(t.ownerUserId, t.branchId),

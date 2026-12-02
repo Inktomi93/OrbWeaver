@@ -36,7 +36,7 @@ import type { RecordedAccountRefusal } from "@orb/contracts/session";
 import { buddyDatabaseForOwner, databaseForOwner } from "@orb/db/wiring-owner";
 import type { UserId } from "@orb/kit/ids";
 import type { PortableBuddyAgent, PortableBuddyCompanion, PortableBuddySession } from "#primitives/serde/buddy";
-import { buildBuddyPart, parseBuddyPart } from "#primitives/serde/buddy";
+import { buildBuddyPart, fitBuddyPart, parseBuddyPart } from "#primitives/serde/buddy";
 import { portableParseError } from "#primitives/serde/lib";
 import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "../contract/errors.ts";
 import type { BuddyPortabilityInput, BuddyPortabilityService } from "../contract/portability.ts";
@@ -138,6 +138,8 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
   const db = databaseForOwner(input.db);
   const buddyDb = buddyDatabaseForOwner(input.buddyDb);
 
+  // A part may carry at most the serde's named caps; `fitBuddyPart` trims every array to them, so a box that holds
+  // more than a file may carry still writes a part its own restore accepts.
   async function* exportAll(ownerId: UserId): AsyncIterable<PortableFile> {
     const agentUserId = await input.findAgentPrincipal(ownerId);
     const ownerIdentity = await input.loadLoginIdentity(ownerId);
@@ -148,15 +150,17 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
     const companion = (await selectCompanion(db, agentUserId)) ?? null;
     yield {
       filename: AGENT_FILE,
-      bytes: buildBuddyPart({
-        part: "agent",
-        ...owner,
-        ownerIdentity,
-        companion,
-        ...(await selectAgentBackup(db, agentUserId)),
-        drawnSheets: await selectDrawnSheets(db, ownerId),
-        ...(await selectOwnerRows(buddyDb, ownerId)),
-      }),
+      bytes: buildBuddyPart(
+        fitBuddyPart({
+          part: "agent",
+          ...owner,
+          ownerIdentity,
+          companion,
+          ...(await selectAgentBackup(db, agentUserId)),
+          drawnSheets: await selectDrawnSheets(db, ownerId),
+          ...(await selectOwnerRows(buddyDb, ownerId)),
+        }),
+      ),
     };
     const graph = await selectSnapshotGraph(buddyDb, ownerId);
     for (const branch of await selectBranchRows(buddyDb, ownerId)) {
@@ -177,7 +181,7 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
         blobs: await selectBlobRows(buddyDb, ownerId, hashes),
         ...(await selectSessionRecord(buddyDb, ownerId, branch.id)),
       };
-      yield { filename: `${SESSION_FILE_PREFIX}${branch.id}${SESSION_FILE_SUFFIX}`, bytes: buildBuddyPart(part) };
+      yield { filename: `${SESSION_FILE_PREFIX}${branch.id}${SESSION_FILE_SUFFIX}`, bytes: buildBuddyPart(fitBuddyPart(part)) };
     }
   }
 
@@ -323,7 +327,8 @@ export function createBuddyBackup(input: BuddyPortabilityInput): BuddyPortabilit
       await insertOwnerRows(buddyDb, { ownerUserId: ownerId, agentUserId: target.agentUserId }, rows);
       const sized = await restoreAgentBackup(db, target.agentUserId, { contextTokens: part.contextTokens, reactions });
       // Last: the sheets key on the user, so no undo could tell a listing this restore added from one the user drew.
-      const listed = await insertDrawnSheets(db, ownerId, sheets);
+      // Listed oldest first, so each keeps the place it was made in when the drawings are renumbered.
+      const listed = await insertDrawnSheets(db, ownerId, sheets.toReversed());
       return {
         ok: true,
         created: target.hatched || sized || listed > 0 || rows.drafts.length > 0 || rows.chatEntries.length > 0 || rows.memories.length > 0,

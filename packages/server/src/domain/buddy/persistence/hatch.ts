@@ -10,6 +10,7 @@ import type { Db } from "@orb/db";
 import { buddyDrawnSheets, buddyHatchRows, buddyHatchRuns } from "@orb/db";
 import { batchMany } from "@orb/db/query";
 import type { AssetId, UserId } from "@orb/kit/ids";
+import type { SQL } from "drizzle-orm";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 
 /** One row of a run as stored: a drawn sheet, or a mirror (`sheetAssetId` null). */
@@ -115,12 +116,22 @@ export async function writeHatchRow(
   return written.length === 1;
 }
 
-/** List a packed sheet in the user's drawings. */
-export async function insertDrawnSheet(db: Db, ownerUserId: UserId, sheetAssetId: AssetId, at: number): Promise<void> {
-  await db.insert(buddyDrawnSheets).values({ ownerUserId, sheetAssetId, createdAt: at }).onConflictDoNothing();
+/** The place a new drawing takes, as a scalar subquery on the write itself: one past the highest number the owner
+ *  holds. A deleted drawing leaves its number behind, so no later drawing is renumbered. */
+function nextDrawingNumber(ownerUserId: UserId): SQL<number> {
+  return sql<number>`(select coalesce(max(${buddyDrawnSheets.number}), 0) + 1 from ${buddyDrawnSheets} where ${buddyDrawnSheets.ownerUserId} = ${ownerUserId})`;
 }
 
-/** List restored packed sheets in the user's drawings; a sheet already listed stays as it is. */
+/** List a packed sheet in the user's drawings, at the place after its newest. */
+export async function insertDrawnSheet(db: Db, ownerUserId: UserId, sheetAssetId: AssetId, at: number): Promise<void> {
+  await db
+    .insert(buddyDrawnSheets)
+    .values({ ownerUserId, sheetAssetId, number: nextDrawingNumber(ownerUserId), createdAt: at })
+    .onConflictDoNothing();
+}
+
+/** List restored packed sheets in the user's drawings, oldest first as the caller orders them, so each keeps its
+ *  place; a sheet already listed stays as it is. */
 export async function insertDrawnSheets(
   db: Db,
   ownerUserId: UserId,
@@ -131,7 +142,14 @@ export async function insertDrawnSheets(
   }
   const written = await db
     .insert(buddyDrawnSheets)
-    .values(sheets.map((sheet) => ({ ownerUserId, sheetAssetId: sheet.assetId, createdAt: sheet.createdAt })))
+    .values(
+      sheets.map((sheet, index) => ({
+        ownerUserId,
+        sheetAssetId: sheet.assetId,
+        number: sql<number>`${nextDrawingNumber(ownerUserId)} + ${index}`,
+        createdAt: sheet.createdAt,
+      })),
+    )
     .onConflictDoNothing()
     .returning({ sheetAssetId: buddyDrawnSheets.sheetAssetId });
   return written.length;
@@ -142,12 +160,20 @@ export async function deleteDrawnSheets(db: Db, ownerUserId: UserId): Promise<vo
   await db.delete(buddyDrawnSheets).where(eq(buddyDrawnSheets.ownerUserId, ownerUserId));
 }
 
-/** The user's packed sheets, newest first. */
-export async function selectDrawnSheets(db: Db, ownerUserId: UserId): Promise<readonly { readonly assetId: AssetId; readonly createdAt: number }[]> {
+/** Remove the user's hatch run and the rows it drew. The images themselves stay the user's assets. */
+export async function deleteHatchRun(db: Db, ownerUserId: UserId): Promise<void> {
+  await db.delete(buddyHatchRuns).where(eq(buddyHatchRuns.ownerUserId, ownerUserId));
+}
+
+/** The user's packed sheets, newest first, each with the place it was drawn in. */
+export async function selectDrawnSheets(
+  db: Db,
+  ownerUserId: UserId,
+): Promise<readonly { readonly assetId: AssetId; readonly createdAt: number; readonly number: number }[]> {
   const rows = await db
-    .select({ assetId: buddyDrawnSheets.sheetAssetId, createdAt: buddyDrawnSheets.createdAt })
+    .select({ assetId: buddyDrawnSheets.sheetAssetId, createdAt: buddyDrawnSheets.createdAt, number: buddyDrawnSheets.number })
     .from(buddyDrawnSheets)
     .where(eq(buddyDrawnSheets.ownerUserId, ownerUserId))
-    .orderBy(desc(buddyDrawnSheets.createdAt));
+    .orderBy(desc(buddyDrawnSheets.number));
   return rows;
 }

@@ -67,7 +67,8 @@ export const agentGrants = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     action: text("action", { enum: AGENT_ACTIONS }).notNull(),
-    grantedAt: stampColumn("granted_at"),
+    // Rule 9: 0040 and 0041 rebuilt this table, so its stamp carries no stored default from here on.
+    grantedAt: integer("granted_at").notNull(),
   },
   (t) => [primaryKey({ columns: [t.agentUserId, t.action] }), check("agent_grants_action_check", sql.raw(`action in (${ACTION_CHECK_LIST})`))],
 );
@@ -206,7 +207,11 @@ export const buddyDrawnSheets = sqliteTable(
       .$type<AssetId>()
       .notNull()
       .references(() => assets.id, { onDelete: "cascade" }),
-    createdAt: stampColumn("created_at"),
+    /** The place the drawing was made in, from 1: a deleted drawing leaves its number behind, so every later drawing
+     *  keeps the number the user first saw. Allocated by the insert, from the owner's highest number (persistence/hatch). */
+    number: integer("number").notNull(),
+    // Rule 9: the migration that adds `number` rebuilds this table, so its stamp carries no stored default from here on.
+    createdAt: integer("created_at").notNull(),
   },
   (t) => [primaryKey({ columns: [t.ownerUserId, t.sheetAssetId] }), index("buddy_drawn_sheets_sheet_asset_idx").on(t.sheetAssetId)],
 );

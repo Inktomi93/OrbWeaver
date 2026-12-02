@@ -20,9 +20,9 @@
 // history nothing can read and are not carried.
 //
 // SECURITY: a part is untrusted input. A part is read at its restore time, and every stamp it carries must be no later
-// than that, so a file cannot date a reaction line into the future, where the newest-first trim would keep it ahead of
-// every real one. The facts, the chat and loop records, the snapshots and the blobs each have a named cap, so a crafted
-// file cannot make one restore write rows without bound.
+// than that plus the clock-skew tolerance, so a file cannot date a reaction line into the future, where the
+// newest-first trim would keep it ahead of every real one. Every array has a named cap, and the export clips to the
+// same constants, so a crafted file cannot make one restore write rows without bound and a real backup always fits.
 
 import type {
   BuddyBuildOutcome,
@@ -52,6 +52,7 @@ import {
   BUDDY_STAT_MAX,
   BUDDY_STATS,
   BUDDY_TEMPERAMENTS,
+  BUDDY_WORKSPACE_CAPS,
   buddyHatchFormSchema,
   buddyLimitSchema,
   buddyPetSchema,
@@ -65,6 +66,7 @@ import type { AssetId, BuddyBranchId, BuddyBuildLogId, BuddyDraftId, BuddyMemory
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { jsonValueSchema } from "@orb/kit/json";
+import { MS_PER_MINUTE } from "@orb/kit/time";
 import { z } from "zod";
 import type { JsonSerde } from "#primitives/serde/lib";
 import { defineJsonObjectSerde } from "#primitives/serde/lib";
@@ -88,10 +90,27 @@ export type BuddySnapshotAuthor = (typeof BUDDY_SNAPSHOT_AUTHORS)[number];
 export const BUDDY_BACKUP_MEMORIES_MAX = 2000;
 /** The most entries the chat record of an agent part, or the loop record of a session part, may carry. */
 export const BUDDY_BACKUP_ENTRIES_MAX = 50_000;
-/** The most snapshots a session part may carry. */
-export const BUDDY_BACKUP_SNAPSHOTS_MAX = 10_000;
-/** The most blobs a session part may carry. */
-export const BUDDY_BACKUP_BLOBS_MAX = 20_000;
+/** The most snapshots a session part may carry: the owner's workspace limit, because a session's graph closure cannot be
+ *  clipped without dropping a parent or a head, so a cap below it would refuse a legitimate backup. */
+export const BUDDY_BACKUP_SNAPSHOTS_MAX = BUDDY_WORKSPACE_CAPS.snapshots;
+/** The most blobs a session part may carry: the owner's file-entry limit, since every blob a snapshot names is one of
+ *  those entries. Like the snapshots, the closure cannot be clipped. */
+export const BUDDY_BACKUP_BLOBS_MAX = BUDDY_WORKSPACE_CAPS["file-entries"];
+/** The most drafts an agent part may carry. */
+export const BUDDY_BACKUP_DRAFTS_MAX = 2000;
+/** The most builds a session part may carry. */
+export const BUDDY_BACKUP_BUILDS_MAX = 10_000;
+/** The most build logs a session part may carry. */
+export const BUDDY_BACKUP_LOGS_MAX = 20_000;
+/** The most memory calls a session part may carry. */
+export const BUDDY_BACKUP_MEMORY_CALLS_MAX = 20_000;
+/** The most drawn sheets an agent part may carry. */
+export const BUDDY_BACKUP_DRAWN_SHEETS_MAX = 2000;
+/** The minutes of clock skew a part's stamps may run ahead of the restoring box by. */
+const CLOCK_SKEW_MINUTES = 5;
+/** How far a part's stamps may run ahead of the restoring box's clock: a box whose clock runs minutes fast still
+ *  restores, and a file may not date a row into the future by more than this. */
+export const BUDDY_BACKUP_CLOCK_SKEW_MS = CLOCK_SKEW_MINUTES * MS_PER_MINUTE;
 
 /** The companion row a part carries. `pet` is `null` for a made-your-own sheet whose asset was gone at export. */
 export interface PortableBuddyCompanion {
@@ -210,9 +229,13 @@ type WireBody =
 // Bytes ride as base64 text; `fromWire` decodes them, so the schema checks the text and the value holds bytes.
 const base64Bytes = z.base64();
 
-// A part's schema for a restore at `restoredAt`: every stamp the part carries is bounded by it.
+// A part's schema for a restore at `restoredAt`: every stamp the part carries is bounded by it, with the clock-skew
+// tolerance a backup from a box whose clock runs fast needs.
 function bodySchemaAt(restoredAt: number): z.ZodType<WireBody> {
-  const stamp = z.int().nonnegative().max(restoredAt);
+  const stamp = z
+    .int()
+    .nonnegative()
+    .max(restoredAt + BUDDY_BACKUP_CLOCK_SKEW_MS);
 
   const snapshotSchema = z.strictObject({
     id: typeIdSchema(ID_PREFIX.buddySnapshot),
@@ -338,14 +361,14 @@ function bodySchemaAt(restoredAt: number): z.ZodType<WireBody> {
     part: z.literal("agent"),
     /** The context size the user set, or null for the default. */
     contextTokens: z.strictObject({ value: z.int().positive(), updatedAt: stamp }).nullable(),
-    drafts: z.array(draftSchema).optional(),
+    drafts: z.array(draftSchema).max(BUDDY_BACKUP_DRAFTS_MAX).optional(),
     /** The chat area's record, in `seq` order. */
     chatEntries: entriesSchema.optional(),
     memories: z.array(memorySchema).max(BUDDY_BACKUP_MEMORIES_MAX).optional(),
     /** Newest first. */
     reactions: z.array(reactionSchema).max(BUDDY_REACTION_HISTORY_MAX).optional(),
     /** The sheets the user's hatch runs packed, by asset. */
-    drawnSheets: z.array(drawnSheetSchema).optional(),
+    drawnSheets: z.array(drawnSheetSchema).max(BUDDY_BACKUP_DRAWN_SHEETS_MAX).optional(),
   });
 
   const sessionPartSchema = z.strictObject({
@@ -356,11 +379,11 @@ function bodySchemaAt(restoredAt: number): z.ZodType<WireBody> {
     /** Parents before children. */
     snapshots: z.array(snapshotSchema).max(BUDDY_BACKUP_SNAPSHOTS_MAX),
     blobs: z.array(blobSchema).max(BUDDY_BACKUP_BLOBS_MAX),
-    builds: z.array(buildSchema),
-    logs: z.array(logSchema),
+    builds: z.array(buildSchema).max(BUDDY_BACKUP_BUILDS_MAX),
+    logs: z.array(logSchema).max(BUDDY_BACKUP_LOGS_MAX),
     entries: entriesSchema,
     limit: limitSchema.nullable().optional(),
-    memoryCalls: z.array(memoryCallSchema).optional(),
+    memoryCalls: z.array(memoryCallSchema).max(BUDDY_BACKUP_MEMORY_CALLS_MAX).optional(),
   });
 
   return z
@@ -405,6 +428,39 @@ const decode = (text: string): Uint8Array => new Uint8Array(Buffer.from(text, "b
 
 // A built part is always the current version, so it always carries the maker's login identity.
 type BuiltBuddyPart = PortableBuddyPart & { readonly ownerIdentity: LoginIdentity };
+
+/**
+ * A part as a backup carries it: every array clipped to the cap its restore reads under, the newest rows kept. The
+ * export hands its reads through here, so a box that holds more than a file may carry still writes a part its own
+ * restore accepts. Snapshots and blobs are the session's graph closure: no clip can shorten it without breaking a
+ * parent or file it names, so their caps are the workspace's own limits, which production never lets a session pass.
+ */
+export function fitBuddyPart(part: BuiltBuddyPart): BuiltBuddyPart;
+export function fitBuddyPart(part: PortableBuddyAgent): PortableBuddyAgent;
+export function fitBuddyPart(part: PortableBuddySession): PortableBuddySession;
+export function fitBuddyPart(part: PortableBuddyPart): PortableBuddyPart;
+export function fitBuddyPart(part: PortableBuddyPart): PortableBuddyPart {
+  if (part.part === "agent") {
+    return {
+      ...part,
+      drafts: part.drafts.slice(-BUDDY_BACKUP_DRAFTS_MAX),
+      chatEntries: part.chatEntries.slice(-BUDDY_BACKUP_ENTRIES_MAX),
+      memories: part.memories.slice(0, BUDDY_BACKUP_MEMORIES_MAX),
+      reactions: part.reactions.slice(0, BUDDY_REACTION_HISTORY_MAX),
+      // The file spells a drawing by the asset it is and when it was made; the stored place is this box's own.
+      drawnSheets: part.drawnSheets.slice(0, BUDDY_BACKUP_DRAWN_SHEETS_MAX).map(({ assetId, createdAt }) => ({ assetId, createdAt })),
+    };
+  }
+  return {
+    ...part,
+    builds: part.builds.slice(-BUDDY_BACKUP_BUILDS_MAX),
+    logs: part.logs.slice(-BUDDY_BACKUP_LOGS_MAX),
+    // The newest record stays, and the last entry kept is still the session's last, so every memory call still names
+    // an entry the part holds.
+    entries: part.entries.slice(-BUDDY_BACKUP_ENTRIES_MAX),
+    memoryCalls: part.memoryCalls.slice(-BUDDY_BACKUP_MEMORY_CALLS_MAX),
+  };
+}
 
 function toWire(part: PortableBuddyPart): WireBody {
   if (part.part === "agent") {

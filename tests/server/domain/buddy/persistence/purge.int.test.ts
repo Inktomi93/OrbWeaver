@@ -11,15 +11,15 @@
 // @subject packages/server/src/domain/workloads/verbs/purge-owner.ts
 // @subject packages/db/src/buddy/schema.ts
 
-import { BUDDY_MEMORY_KINDS } from "@orb/contracts/buddy";
+import { BUDDY_MEMORY_KINDS, BUDDY_OWN_SHEET_ROWS } from "@orb/contracts/buddy";
 import type { AgentAction, Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { WorkloadKind } from "@orb/contracts/workloads";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
-import { buddyDrawnSheets, workloads } from "@orb/db";
+import { assets, buddyDrawnSheets, buddyHatchRows, buddyHatchRuns, workloads } from "@orb/db";
 // biome-ignore lint/performance/noNamespaceImport: the denominator is every buddy-database table, including future tables that named imports would omit.
 import * as buddySchema from "@orb/db/buddy-schema";
-import type { BuddyBranchId, UserId } from "@orb/kit/ids";
+import type { AssetId, BuddyBranchId, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -190,7 +190,7 @@ test("deleting a buddy unlists the drawings its user's hatch runs packed, and an
       kind: "generated",
       mime: "image/png",
     });
-    await root.db.insert(buddyDrawnSheets).values({ ownerUserId: principal.userId, sheetAssetId: stored.assetId, createdAt: root.clock.now() });
+    await root.db.insert(buddyDrawnSheets).values({ ownerUserId: principal.userId, sheetAssetId: stored.assetId, number: 1, createdAt: root.clock.now() });
   }
   const mineCaller = await root.internalCallerFor(mine.userId);
   const theirsCaller = await root.internalCallerFor(theirs.userId);
@@ -203,6 +203,61 @@ test("deleting a buddy unlists the drawings its user's hatch runs packed, and an
 
   expect(await mineCaller.buddy.drawnPets()).toStrictEqual([]);
   expect(await theirsCaller.buddy.drawnPets()).toStrictEqual(theirDrawings);
+});
+
+test("deleting a buddy removes the hatch run its user drew in and every row it drew, and the images stay the user's assets", async () => {
+  await using root = await createServerHarness({ startJobs: false });
+  const [mine, theirs] = await hatchedMembers(root, 2);
+  if (mine === undefined || theirs === undefined) {
+    throw new Error("the case hatched fewer than two buddies");
+  }
+  // A run and one drawn row per user, planted as the draw verbs leave them; the row's sheet is the user's image.
+  const drew = async (principal: Principal): Promise<{ readonly userId: UserId; readonly image: AssetId }> => {
+    const { stored } = await seedAsset(root, {
+      automationDepth: 0,
+      principal,
+      bytes: makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)),
+      kind: "generated",
+      mime: "image/png",
+    });
+    await root.db.insert(buddyHatchRuns).values({
+      ownerUserId: principal.userId,
+      identity: "a round cat",
+      expression: "smiling",
+      style: "pixel art",
+      view: "side",
+      symmetric: false,
+      canonicalAssetId: stored.assetId,
+      canonicalApprovedAt: root.clock.now(),
+      createdAt: root.clock.now(),
+    });
+    await root.db.insert(buddyHatchRows).values({
+      ownerUserId: principal.userId,
+      row: BUDDY_OWN_SHEET_ROWS[0],
+      sheetAssetId: stored.assetId,
+      mirrored: false,
+      drawnAt: root.clock.now(),
+    });
+    return { userId: principal.userId, image: stored.assetId };
+  };
+  const mineDrawn = await drew(mine);
+  const theirsDrawn = await drew(theirs);
+  const runsOf = async (userId: UserId): Promise<{ readonly runs: number; readonly rows: number }> => ({
+    runs: (await root.db.select().from(buddyHatchRuns).where(eq(buddyHatchRuns.ownerUserId, userId))).length,
+    rows: (await root.db.select().from(buddyHatchRows).where(eq(buddyHatchRows.ownerUserId, userId))).length,
+  });
+  const imageOf = async (assetId: AssetId): Promise<number> => (await root.db.select({ id: assets.id }).from(assets).where(eq(assets.id, assetId))).length;
+  // Positive control: both users hold their run, its row, and the image the row was drawn from.
+  expect(await runsOf(mineDrawn.userId)).toStrictEqual({ runs: 1, rows: 1 });
+  expect(await runsOf(theirsDrawn.userId)).toStrictEqual({ runs: 1, rows: 1 });
+  expect(await imageOf(mineDrawn.image)).toBe(1);
+
+  await (await root.internalCallerFor(mineDrawn.userId)).buddy.delete();
+
+  expect(await runsOf(mineDrawn.userId)).toStrictEqual({ runs: 0, rows: 0 });
+  expect(await runsOf(theirsDrawn.userId)).toStrictEqual({ runs: 1, rows: 1 });
+  // The familiar does not own the user's pictures: removing its rows leaves the images.
+  expect(await imageOf(mineDrawn.image)).toBe(1);
 });
 
 test("the orphan sweep finds a buddy whose only rows are the facts it keeps, and removes them once its principal is gone", async () => {
