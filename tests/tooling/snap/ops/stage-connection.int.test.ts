@@ -70,6 +70,16 @@ function chatConnectionId(
   return bindings.find((row) => row.task === CHAT_TASK)?.binding?.connectionId ?? null;
 }
 
+/** The message a synchronous refusal throws, so a test can assert on what a surface printed. */
+function messageOf(run: () => unknown): string {
+  try {
+    run();
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  throw new Error("the call was expected to refuse");
+}
+
 test("a named key becomes the owner's chat connection, and its value reaches only the provider", async () => {
   forgetPrivateValues();
   using _forget = { [Symbol.dispose]: forgetPrivateValues };
@@ -172,7 +182,7 @@ test("a Gemini key binds the owner's image role, leaves chat alone, and its valu
   expect(surfaces.filter((surface) => surface.includes(SENTINEL))).toEqual([]);
 });
 
-test("a key typed where its name belongs never reaches run.json or a refusal line", () => {
+test("a key typed where its name belongs never reaches run.json or a refusal line", async () => {
   const named = parseSnapArgs(["/", "--stage-connection", KEY_NAME]);
   expect([named.errors, named.stageConnection, named.isolated]).toEqual([[], KEY_NAME, true]);
   expect(diskSafeArgv(["/", "--stage-connection", KEY_NAME])).toEqual(["/", "--stage-connection", KEY_NAME]);
@@ -190,10 +200,18 @@ test("a key typed where its name belongs never reaches run.json or a refusal lin
   expect(colonKey.errors.join("\n")).not.toContain(SENTINEL);
   expect(diskSafeArgv(["/", "--stage-connection", `${SENTINEL}:tail`])).toEqual(["/", "--stage-connection", PRIVATE_MASK]);
 
-  // A provider:model pair is provenance once judged; a pair no operator key can seed is not.
+  // A provider:model pair keeps its provider as provenance, never its model: a key pasted where the model belongs
+  // has no whitespace either, so the model half cannot be told from one and is masked.
   const pair = parseSnapArgs(["/", "--stage-connection", "openai:gpt-5.2"]);
   expect([pair.errors, pair.stageConnection]).toEqual([[], "openai:gpt-5.2"]);
-  expect(diskSafeArgv(["/", "--stage-connection", "openai:gpt-5.2"])).toEqual(["/", "--stage-connection", "openai:gpt-5.2"]);
+  expect(diskSafeArgv(["/", "--stage-connection", "openai:gpt-5.2"])).toEqual(["/", "--stage-connection", `openai:${PRIVATE_MASK}`]);
+  expect(diskSafeArgv(["/", "--stage-connection", `openai:${SENTINEL}`])).toEqual(["/", "--stage-connection", `openai:${PRIVATE_MASK}`]);
+  // The missing-key refusal names the provider and the env names, never the model half that may be a key.
+  const refusal = await withProcessEnv("OPENAI_API_KEY", "", () =>
+    withProcessEnv("OPENAI_PROBE_KEY", "", async () => messageOf(() => resolveStageConnectionSeed(`openai:${SENTINEL}`))),
+  );
+  expect(refusal).toContain("openai:<model>");
+  expect(refusal).not.toContain(SENTINEL);
   const oauth = parseSnapArgs(["/", "--stage-connection", "claude-sub:claude-sonnet-5"]);
   expect(oauth.errors).toEqual([expect.stringContaining("sign-in")]);
   expect(oauth.stageConnection).toBeNull();

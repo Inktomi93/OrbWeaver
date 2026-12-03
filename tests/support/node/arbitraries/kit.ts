@@ -143,8 +143,8 @@ const boundaryProbe: fc.Arbitrary<CelProgramInput> = fc
   // `1` then `0`: the absorbing program's first element throws out of the bomb and the second answers true.
   .map(([source, rest]) => ({ source, bindings: { l: [1, 0, ...rest] } }));
 
-/** A generated CEL program with its activation: `s` a string and `l` a list of ints. One branch in six is the
- *  cost boundary itself, so a sample reaches both a refusal and an ordinary answer. */
+/** A generated CEL program with its activation: `s` a string and `l` a list of ints. One branch in ten is the
+ *  cost boundary itself (weights 9 and 1), so a sample reaches both a refusal and an ordinary answer. */
 export const celPrograms: fc.Arbitrary<CelProgramInput> = fc.oneof(
   {
     arbitrary: fc.tuple(boolAt({ ints: [] }, DEPTH), listBinding, stringBinding).map(([source, list, text]) => ({ source, bindings: { l: list, s: text } })),

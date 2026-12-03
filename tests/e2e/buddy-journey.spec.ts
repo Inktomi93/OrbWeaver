@@ -49,13 +49,13 @@ import type { DenActivityRow } from "#client/features/buddy/lib/den-transcript.t
 import { denTranscript } from "#client/features/buddy/lib/den-transcript.ts";
 import { BUDDY_INSTALL_ENABLE_NAME, BUDDY_SURFACES_HEADING, buddyProposalTitle, buddySurfaceLine } from "#client/features/plugin/lib/buddy-approval-copy.ts";
 import { EXTENSIONS_SECTION_LABEL } from "#client/features/plugin/lib/extensions-section-label.ts";
-import { BUDDY_SCRATCH_PREFIX, buddyOutcome, buddyRig, denActivityLabels, latestBuddyBuild, openDen, startBuddySession } from "./support/buddy.ts";
+import { BUDDY_SCRATCH_PREFIX, buddyOutcome, buddyRig, denActivityLabels, latestBuddyBuild, openDenSession, startBuddySession } from "./support/buddy.ts";
 import { expect, test } from "./support/corpus-test.ts";
 import { bridgePresent, raiseConsoleError, readBridge } from "./support/dev-client.ts";
 import { devClientProject, E2E_TAPE_RECORDING } from "./support/modes.ts";
 import { openRailSection } from "./support/shell-nav.ts";
 import { startTapeProvider } from "./support/tape-provider.ts";
-import { CASE_BUDDY_BUILD_MS, WAIT_BUDDY_BUILD_MS, WAIT_SURFACE_MS } from "./support/timeouts.ts";
+import { CASE_BUDDY_BUILD_MS, slowPoll, WAIT_BUDDY_BUILD_MS, WAIT_SURFACE_MS } from "./support/timeouts.ts";
 import type { TrpcClientOutput } from "./support/trpc.ts";
 import { trpc } from "./support/trpc.ts";
 
@@ -83,7 +83,6 @@ const DRIFT_TOOL = "tape-drift-probe";
 
 const JOURNEY_TITLE = "a taped build reads as a conversation, and its plugin installs under Plugin pages";
 
-const slowPoll = (): number[] => [500, 1000, 2000];
 // A count line and a running-status line are both labels; only a line with a number counts finished work.
 const COUNTS_FINISHED_WORK = /\d/u;
 
@@ -274,17 +273,17 @@ test(JOURNEY_TITLE, async ({ page }, info) => {
   const tapeMissing = missingTapeReason();
   test.skip(tapeMissing !== false, tapeMissing === false ? "" : tapeMissing);
   const devClient = devClientProject(info.project.metadata);
-  // A recording run captures the model's bytes and needs no dev front door; the ring is proved on the replay, which the
-  // floor runs WITH the dev client. Requiring it while recording would make the one-line recording command a no-op that
-  // exits green with the case skipped and no tape written.
-  test.skip(!(devClient || E2E_TAPE_RECORDING), "the console-error ring needs the client's dev build: run with E2E_DEV_CLIENT=1");
+  // A recording run captures the model's bytes and needs no dev front door; the ring is proved on the replay, which
+  // `pnpm e2e:dev-client` runs with the dev client. Requiring it while recording would make the one-line recording
+  // command a no-op that exits green with the case skipped and no tape written.
+  test.skip(!(devClient || E2E_TAPE_RECORDING), "the console-error ring needs the client's dev build: run with pnpm e2e:dev-client");
   test.setTimeout(CASE_BUDDY_BUILD_MS);
 
   await using tape = await startTapeProvider(BUILD_TAPE, "discovered");
   await using _rig = await buddyRig({ hatch: true, grants: BUILD_GRANTS, tape });
   const session = await startBuddySession(`${BUDDY_SCRATCH_PREFIX}journey`);
 
-  const den = await openDen(page, session.name);
+  const den = await openDenSession(page, session.name);
 
   // Send from the Den's own prompt: the message, its build and the reply are one conversation, never a scripted seed.
   await den.getByRole("textbox", { name: DEN_PROMPT_NAME, exact: true }).fill(BUILD_PROMPT);

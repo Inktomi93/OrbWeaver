@@ -57,7 +57,8 @@ export function resolveStageConnectionSeed(choice: StageConnectionChoice): Stage
   }
   const parsed = stageProviderModelChoice(choice);
   if (parsed === null) {
-    throw new Error(`--stage-connection ${choice}: not a provider:model pair this box's operator keys can seed`);
+    // Never echo the value: its model half may be a key typed in the wrong place.
+    throw new Error("--stage-connection: not a provider:model pair this box's operator keys can seed");
   }
   for (const name of operatorKeyNamesForProvider(parsed.providerId)) {
     const value = operatorKey(name, mainEnv);
@@ -66,7 +67,10 @@ export function resolveStageConnectionSeed(choice: StageConnectionChoice): Stage
     }
   }
   const names = operatorKeyNamesForProvider(parsed.providerId);
-  throw new Error(`--stage-connection ${choice}: ${names.join(" and ")} are set in neither the environment nor the main checkout's ${MAIN_ENV_FILE}`);
+  // The provider half is a builtin id; the model half stays a placeholder for the same reason.
+  throw new Error(
+    `--stage-connection ${parsed.providerId}:<model>: ${names.join(" and ")} are set in neither the environment nor the main checkout's ${MAIN_ENV_FILE}`,
+  );
 }
 
 /** Create the seed's connection, or bring an earlier run's row (found by its label) to this draft, and point the owner's

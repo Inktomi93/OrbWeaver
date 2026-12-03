@@ -23,6 +23,7 @@ import type { SessionEvent, SessionRequest, SessionRequestKind, SessionRow } fro
 import { SESSION_PROTOCOL_VERSION } from "../contract/session.ts";
 import type { Args } from "../contract/types.ts";
 import {
+  NODE_TIMER_MAX_MS,
   SESSION_CEILINGS_MS,
   SESSION_INSTRUMENT,
   SESSION_READY_POLL_MS,
@@ -59,6 +60,16 @@ const SNAP_CLI = fileURLToPath(new URL("../cli.ts", import.meta.url));
  *  long-running call is never cut off while the daemon is still talking. Required rather than defaulted
  *  because a handshake and a browser-driving call are two different silences (`session-plan.ts`). */
 export function sessionRequest(socketPath: string, request: SessionRequest, onEvent: (event: SessionEvent) => void, silenceMs: number): Promise<number> {
+  // A silence clock past Node's timer maximum is rewritten to 1 ms, which would reject this call as a wedge the
+  // instant it starts. No single flag bound can see the derived sum (a `--watch` window plus an `--eval-budget`),
+  // so the timer's own door refuses it rather than arming a clock that lies.
+  if (silenceMs > NODE_TIMER_MAX_MS) {
+    return Promise.reject(
+      new Error(
+        `the session call's silence clock (${String(silenceMs)}ms) is past Node's timer maximum (${String(NODE_TIMER_MAX_MS)}ms); lower --watch or --eval-budget`,
+      ),
+    );
+  }
   return new Promise<number>((resolve, reject) => {
     const socket = createConnection(socketPath);
     let buffer = "";

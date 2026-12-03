@@ -10,7 +10,7 @@ import type { NonArmArgs } from "../contract/arms.ts";
 import type { Args } from "../contract/types.ts";
 import { parsedArgWarnings } from "../lib/parse-warnings.ts";
 import { privateText } from "../lib/private-values.ts";
-import { sessionModeValidationPairs, sessionNameErrors } from "../lib/session-plan.ts";
+import { NODE_TIMER_MAX_MS, sessionModeValidationPairs, sessionNameErrors } from "../lib/session-plan.ts";
 import { CSS_SHOT_SCALE, shotScaleBudgetRefusal } from "../lib/shot-scale.ts";
 import { NO_TEXT_SIZE } from "../lib/text-size.ts";
 import { NO_CPU_THROTTLE } from "../lib/throttle.ts";
@@ -181,12 +181,17 @@ function motionValidationPairs(args: Args, motionSelectors: readonly (string | n
 }
 
 /** The eval arm's own door. A budget outside the positive integers is refused rather than silently read as
- *  "none declared", and one with no eval to bound is refused rather than making a valid run look budgeted. */
+ *  "none declared", one with no eval to bound is refused rather than making a valid run look budgeted, and one
+ *  past Node's timer maximum is refused because the timer it feeds would otherwise fire at 1 ms. */
 function evalValidationPairs(args: Args): ValidationPair[] {
   return [
     [
       args.evalBudgetMs !== null && (!Number.isFinite(args.evalBudgetMs) || args.evalBudgetMs <= 0),
       "--eval-budget requires a positive finite duration in milliseconds",
+    ],
+    [
+      args.evalBudgetMs !== null && args.evalBudgetMs > NODE_TIMER_MAX_MS,
+      `--eval-budget must be at most ${String(NODE_TIMER_MAX_MS)}ms: Node rewrites a longer timer to 1ms and it would kill the call as a hang`,
     ],
     [args.evalBudgetMs !== null && args.eval.length === 0, "--eval-budget bounds --eval, and this argv declares none"],
   ];
