@@ -13,7 +13,7 @@ plan: buddy
 
 ## What
 
-The provider matrix measures each vendor's current medium model on a direct connection and through OpenRouter. Every reachable cell built, installed, enabled and ran a plugin; the OpenAI direct cell returned `401 expired_secret_key` from the models endpoint and was recorded unmeasurable rather than retried.
+The provider matrix measures each vendor's current medium model on a direct connection and through OpenRouter. Every reachable cell built, installed, enabled and ran a plugin; the OpenAI direct cell returned `401 expired_secret_key` from the models endpoint and was recorded unmeasurable. **Ruled: the direct OpenAI route leaves the matrix for now — OpenAI is measured through OpenRouter only**, so the matrix stops probing that account and the cell is a real measurement rather than a skip.
 
 ## Why
 
@@ -21,7 +21,7 @@ An unmeasured cell is not a passing one. The provider most likely to differ in t
 
 ## Done when
 
-The operator's OpenAI key is renewed and that one cell is re-run on the same case, with its model id, route, wall time and outcome recorded beside the others.
+The matrix's OpenAI cell is the OpenRouter route (`openai/gpt-5.5`), no direct OpenAI probe runs, the dead key-check code is gone, and every cell in the table is measured rather than reported unmeasurable. Re-adding the direct route is its own change when the owner wants it.
 
 ## Evidence
 
