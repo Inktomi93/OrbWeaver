@@ -155,12 +155,17 @@ jobs:
       - name: Start pnpm dev and prove server and Vite readiness
         id: ready
         shell: bash
+        # Backstop only: the script's own budget is 600s. A wedged browser close or spawn must not outlive its step.
+        timeout-minutes: 15
         run: |
           pnpm ci:contributor-ready
       - name: Capture the ready contributor Home surface
         id: snap
         shell: bash
-        run: pnpm snap --cold-start --base "$DEV_ORIGIN" --map --aria --json --out contributor-home > "$RUNNER_TEMP/contributor-snap.log" 2>&1
+        # The script ends the step at its own ceiling (240s base, load-stretched, 600s max) and names the slowest
+        # modules; this bound catches only a capture that cannot even be stopped.
+        timeout-minutes: 12
+        run: pnpm ci:contributor-capture
       - name: Stop the dev process tree and prove ports are free
         id: stop-dev
         if: always()

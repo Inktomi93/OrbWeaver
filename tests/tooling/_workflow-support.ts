@@ -15,6 +15,7 @@ const setupStep = z.object({
   if: z.string().optional(),
   env: z.record(z.string(), z.string()).optional(),
   with: z.record(z.string(), z.json()).optional(),
+  "timeout-minutes": z.union([z.number(), z.string()]).optional(),
 });
 
 export function setupSteps(repoRoot: string): z.infer<typeof setupStep>[] {

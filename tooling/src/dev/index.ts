@@ -2,6 +2,7 @@
 // stack supervisor runs detached.
 export type { DevChildName, DevLeaderHooks, DevParse, DevSpawnPlan, PortParse, ServerBootOutcome, WorkspacePackage } from "./contract/types.ts";
 export { awaitServerReady, HEALTHZ_POLL_MS, SERVER_HEALTHZ_BASE_MS } from "./lib/boot.ts";
+export { slowestModuleLines } from "./lib/dev-log.ts";
 export {
   builtClientLine,
   CLIENT_PACKAGE,
