@@ -27,6 +27,7 @@ This is the work order: plans are worked in rank order, active before parked, an
 | 17 | [Imported presets and HTML in chat draw as their authors meant, safely](chat-html-and-presets/design.md) | active |
 | 18 | [A reply that cited the web keeps its citations](source-parts-storage/design.md) | active |
 | 20 | [A companion each user keeps builds sandboxed plugins for them](buddy/design.md) | active |
+| 21 | [Model-keyed capability facts](model-facts/design.md) | active |
 | 13 | [Inference flow: owners, ports and callers](inference-flow/design.md) | parked |
 | 14 | [Restoration register](restoration-register/design.md) | parked |
 | 16 | [Ideas the owner has not yet chosen](ideas/design.md) | parked |
