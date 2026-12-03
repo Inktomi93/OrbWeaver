@@ -146,6 +146,7 @@ test("a fork installed over its source row, then a newer upstream over that row,
   await upgraded(root, user, pluginId, bundle(root, manifest("1.1.0", { capabilities: ["chat.read"] }), "// v1\n"));
   const merged = await user.caller.buddy.mergeUpstream({ sessionId: session.id });
   expect(merged).toMatchObject({ kind: "merged", fromVersion: "1.0.0", toVersion: "1.1.0", handedToBuddy: [] });
+  expect((await user.caller.buddy.sessionHistory({ sessionId: session.id })).entries[0]?.message).toBe("merge forked 1.1.0");
   expect(await head(user, session)).toBe(merged.kind === "merged" ? merged.snapshotId : "not merged");
 
   expect((await run(root, user, session, "cat main.js")).stdout).toBe("// v1\n// mine\n");
@@ -292,6 +293,116 @@ test("a merge from the install refuses a session whose plugin the user holds no 
   });
 });
 
+test("a merge from the install of a fork that never installed takes the fork's import as its base", SLOW, async () => {
+  await using root = await buddyRoot();
+  const user = await hatchedUser(root);
+  const source = manifest("1.0.0", { capabilities: ["ui.surface"], uiEntry: PLUGIN_UI_ENTRY });
+  const pluginId = await installed(root, user, bundle(root, source, "// v1\n", { [PLUGIN_UI_ENTRY]: strToU8("// ui v1\n") }));
+  const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId } });
+  // The session never installed, so the fork's import is the base. Its notes file is no bundle entry, and it leaves
+  // the entry the newer row dropped untouched.
+  await run(root, user, session, "printf '// note\\n' > notes.ts");
+
+  await upgraded(root, user, pluginId, bundle(root, manifest("1.1.0"), "// v2\n"));
+  const merged = await user.caller.buddy.mergeUpstream({ sessionId: session.id, from: "install" });
+  expect(merged).toMatchObject({ kind: "merged", fromVersion: "1.0.0", toVersion: "1.1.0", handedToBuddy: [] });
+  expect((await user.caller.buddy.sessionHistory({ sessionId: session.id })).entries[0]?.message).toBe("merge the installed forked 1.1.0");
+  // Upstream's new main answers, the note the bundle never carried stays, and the entry the row dropped is gone.
+  expect((await run(root, user, session, "cat main.js && cat notes.ts && ls")).stdout).toBe("// v2\n// note\nmain.js\nmanifest.json\nnotes.ts\n");
+});
+
+test("a merge from the install waits per file, refuses choices pinned to another upstream, and hands both conflicts over", SLOW, async () => {
+  await using root = await buddyRoot();
+  const user = await hatchedUser(root);
+  const pluginId = await installed(root, user, bundle(root, manifest("1.0.0"), "// v1\n"));
+  const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId } });
+  await run(
+    root,
+    user,
+    session,
+    `${write(PLUGIN_MANIFEST_ENTRY, JSON.stringify(manifest("1.0.0", { description: "mine" })))} && printf '// mine\\n' >> main.js`,
+  );
+  // The user changes the row outside the buddy at the same version: both sides changed the manifest and main.
+  await upgraded(root, user, pluginId, bundle(root, manifest("1.0.0", { description: "outside" }), "// v1\n// user\n"));
+  const before = await head(user, session);
+
+  const conflicts = await user.caller.buddy.mergeUpstream({ sessionId: session.id, from: "install" });
+  expect(conflicts).toMatchObject({
+    kind: "conflicts",
+    fromVersion: "1.0.0",
+    toVersion: "1.0.0",
+    conflicts: [{ path: PLUGIN_MAIN_ENTRY }, { path: PLUGIN_MANIFEST_ENTRY }],
+  });
+  if (conflicts.kind !== "conflicts") {
+    throw new Error("the merge did not conflict");
+  }
+  const pin = { version: conflicts.toVersion, digest: conflicts.digest };
+  const partial = [{ path: PLUGIN_MAIN_ENTRY, choice: "hand-to-buddy" }] as const;
+  const choices = [
+    { path: PLUGIN_MAIN_ENTRY, choice: "hand-to-buddy" },
+    { path: PLUGIN_MANIFEST_ENTRY, choice: "hand-to-buddy" },
+  ] as const;
+
+  // A choice left out keeps the merge waiting, and nothing is written.
+  expect(await user.caller.buddy.mergeUpstream({ sessionId: session.id, from: "install", resolutions: { upstream: pin, choices: partial } })).toMatchObject({
+    kind: "conflicts",
+  });
+  expect(await head(user, session)).toBe(before);
+
+  // A choice pinned to another version or another digest is refused, not settled against today's row.
+  await expect(
+    user.caller.buddy.mergeUpstream({ sessionId: session.id, from: "install", resolutions: { upstream: { version: "9.9.9", digest: pin.digest }, choices } }),
+  ).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.mergeStale } });
+  await expect(
+    user.caller.buddy.mergeUpstream({
+      sessionId: session.id,
+      from: "install",
+      resolutions: { upstream: { version: pin.version, digest: "0".repeat(64) }, choices },
+    }),
+  ).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.mergeStale } });
+  expect(await head(user, session)).toBe(before);
+
+  const merged = await user.caller.buddy.mergeUpstream({ sessionId: session.id, from: "install", resolutions: { upstream: pin, choices } });
+  expect(merged).toMatchObject({ kind: "merged", fromVersion: "1.0.0", toVersion: "1.0.0", handedToBuddy: [PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY] });
+
+  // Each handed file carries the diff3 markers, labelled with the row's slug and the imported base.
+  const markers = ["<<<<<<< yours", "// v1", "// mine", "||||||| forked 1.0.0", "// v1", "=======", "// v1", "// user", ">>>>>>> the installed forked 1.0.0"];
+  expect((await run(root, user, session, "cat main.js")).stdout).toBe(`${markers.join("\n")}\n`);
+
+  const messages = (await user.caller.buddy.sessionHistory({ sessionId: session.id })).entries.map((entry) => entry.message);
+  expect(messages[0]).toBe("merge the installed forked 1.0.0; conflicts handed to the familiar: main.js, manifest.json");
+});
+
+test("a session the buddy built from scratch merges from the user's install with an empty base", async () => {
+  await using root = await buddyRoot();
+  const user = await hatchedUser(root);
+  const pluginId = await installed(root, user, bundle(root, manifest("1.0.0"), "// v1\n"));
+  const session = await user.caller.buddy.startSession({ name: "built" });
+  await run(root, user, session, `${write(PLUGIN_MANIFEST_ENTRY, JSON.stringify(manifest("1.0.0")))} && ${write(PLUGIN_MAIN_ENTRY, "// mine\n")}`);
+  await upgraded(root, user, pluginId, bundle(root, manifest("1.0.0"), "// user\n"));
+
+  // The session reaches no import, so nothing is common history: both sides' main differs and waits.
+  const conflicted = await user.caller.buddy.mergeUpstream({ sessionId: session.id, from: "install" });
+  expect(conflicted).toMatchObject({ kind: "conflicts", fromVersion: "1.0.0" });
+  expect(conflicted.kind === "conflicts" ? conflicted.conflicts.map((file) => file.path) : []).toContain(PLUGIN_MAIN_ENTRY);
+});
+
+test("a merge from the install takes no base from an import that forked another plugin", async () => {
+  await using root = await buddyRoot();
+  const user = await hatchedUser(root);
+  const forked = await installed(root, user, bundle(root, manifest("1.0.0"), "// v1\n"));
+  const other = await installed(root, user, bundle(root, manifest("1.0.0", { id: "other" }), "// v1\n"));
+  const session = await user.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId: forked } });
+  // The session's manifest now names the other install, whose row changes outside the buddy.
+  await run(root, user, session, write(PLUGIN_MANIFEST_ENTRY, JSON.stringify(manifest("1.0.0", { id: "other" }))));
+  await upgraded(root, user, other, bundle(root, manifest("1.0.0", { id: "other" }), "// v2\n"));
+
+  // The fork import belongs to another plugin, so it is no base: main differs on both sides and waits.
+  const conflicted = await user.caller.buddy.mergeUpstream({ sessionId: session.id, from: "install" });
+  expect(conflicted).toMatchObject({ kind: "conflicts" });
+  expect(conflicted.kind === "conflicts" ? conflicted.conflicts.map((file) => file.path) : []).toContain(PLUGIN_MAIN_ENTRY);
+});
+
 test("a fork whose own manifest widens reach shows the widening, and only a fresh approval of it installs", SLOW, async () => {
   // The source plugin runs before the fork lands, so the root spawns the real plugin broker.
   await using root = await buddyRoot({ pluginSpawn: spawn });
@@ -371,7 +482,7 @@ test("files changed on both sides wait for a choice per file, pinned to the upst
   // Upstream moves on: choices made against 2.0.0 are refused by name.
   await upgraded(root, user, pluginId, upstream("3.0.0", "v3"));
   const choices = [
-    { path: PLUGIN_MANIFEST_ENTRY, choice: "keep-theirs" },
+    { path: PLUGIN_MANIFEST_ENTRY, choice: "hand-to-buddy" },
     { path: PLUGIN_MAIN_ENTRY, choice: "hand-to-buddy" },
     { path: PLUGIN_UI_ENTRY, choice: "take-upstream" },
     { path: ICON, choice: "take-upstream" },
@@ -383,6 +494,13 @@ test("files changed on both sides wait for a choice per file, pinned to the upst
 
   const atV3 = await user.caller.buddy.mergeUpstream({ sessionId: session.id });
   const pinV3 = atV3.kind === "conflicts" ? { version: atV3.toVersion, digest: atV3.digest } : { version: "", digest: "" };
+  // The version and the digest are each checked: one field off is stale on its own.
+  await expect(
+    user.caller.buddy.mergeUpstream({ sessionId: session.id, resolutions: { upstream: { version: "9.9.9", digest: pinV3.digest }, choices } }),
+  ).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.mergeStale } });
+  await expect(
+    user.caller.buddy.mergeUpstream({ sessionId: session.id, resolutions: { upstream: { version: pinV3.version, digest: "0".repeat(64) }, choices } }),
+  ).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.mergeStale } });
   // An image cannot carry conflict markers.
   const imageHandOff = choices.map((entry) => (entry.path === ICON ? { path: ICON, choice: "hand-to-buddy" as const } : entry));
   await expect(user.caller.buddy.mergeUpstream({ sessionId: session.id, resolutions: { upstream: pinV3, choices: imageHandOff } })).rejects.toMatchObject({
@@ -391,11 +509,15 @@ test("files changed on both sides wait for a choice per file, pinned to the upst
   expect(await head(user, session)).toBe(before);
 
   const merged = await user.caller.buddy.mergeUpstream({ sessionId: session.id, resolutions: { upstream: pinV3, choices } });
-  expect(merged).toMatchObject({ kind: "merged", fromVersion: "1.0.0", toVersion: "3.0.0", handedToBuddy: [PLUGIN_MAIN_ENTRY] });
+  expect(merged).toMatchObject({ kind: "merged", fromVersion: "1.0.0", toVersion: "3.0.0", handedToBuddy: [PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY] });
 
   const shown = await run(root, user, session, `cat main.js ui.js && grep -c '"description":"mine"' ${PLUGIN_MANIFEST_ENTRY} && ls ${ICON}`);
   const markers = ["<<<<<<< yours", "// mine", `||||||| ${SLUG} 1.0.0`, "// v1", "=======", "// v3", `>>>>>>> ${SLUG} 3.0.0`];
   expect(shown.stdout).toBe([...markers, "// ui v3", "1", ICON, ""].join("\n"));
+  // The merge's own message names the upstream it read and every conflict it handed over.
+  expect((await user.caller.buddy.sessionHistory({ sessionId: session.id })).entries.map((entry) => entry.message)[0]).toBe(
+    `merge ${SLUG} 3.0.0; conflicts handed to the familiar: main.js, manifest.json`,
+  );
 });
 
 test("a showcase fork carries its authored source alone and reads as current against what this server ships", async () => {
@@ -409,6 +531,16 @@ test("a showcase fork carries its authored source alone and reads as current aga
   // The shipped bundle's built entry stays out, so the fork compiles as it stands and installs only what it builds.
   expect(listing).not.toContain(PLUGIN_MAIN_ENTRY);
   expect(await user.caller.buddy.mergeUpstream({ sessionId: session.id })).toEqual({ kind: "current", version });
+  // The session's root names the source and version it forked.
+  expect((await user.caller.buddy.sessionHistory({ sessionId: session.id })).entries.map((entry) => entry.message)).toStrictEqual([`${SHOWCASE} ${version}`]);
+});
+
+test("a fork of a showcase plugin this server does not ship is refused", async () => {
+  await using root = await buddyRoot();
+  const user = await hatchedUser(root);
+  await expect(user.caller.buddy.forkPlugin({ name: "missing", source: { kind: "showcase", slug: "not-shipped" } })).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.importRefused },
+  });
 });
 
 // The server reads the shipped showcase source beside the `@orb/showcase-plugins` module, so a newer shipped version

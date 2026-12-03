@@ -131,4 +131,10 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason:
       "the settings and automation-rule experts: the catalog listing and its seats, the rule index and its presets, the corrupt-row and missing-reference refusals, and both full-answer boundaries",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/fork.ts",
+    tests: ["tests/server/domain/buddy/verbs/fork.int.test.ts", "tests/server/domain/buddy/verbs/plugin-run.int.test.ts"],
+    reason:
+      "a fork and its upstream merge: the source and install reads, the never-installed base, the per-file conflict and its stale pin, and the bundle entries a merge keeps or drops",
+  },
 ];
