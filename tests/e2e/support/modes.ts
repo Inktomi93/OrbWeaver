@@ -176,9 +176,9 @@ export const E2E_TAPE_UPSTREAM_URL = process.env["E2E_TAPE_UPSTREAM_URL"];
  * THE HARNESS'S LOCAL-ENGINE CONNECTION. The harness authors exactly one `vllm` row at the shared generation
  * engine and binds `chat` + `summarize` to it: a per-task model pick is a `connection_bindings` row pointing at a
  * `user_connections` row (inference program §3.2/§7.1), so there is nothing to "pin" without authoring a connection.
- * Its endpoint and provider are `LOCAL_ENGINE_BASE_URL` and `LOCAL_ENGINE_PROVIDER` (`@orb/tooling/floor/http/local-engine`),
- * the one home snap's `--stage-connection local` reads too. The engine is a connection the harness adopts, never
- * something a mode boots, so all three mode stacks dial the same loopback engine.
+ * Its endpoint is the address THIS RUN names (`localEngineBaseUrl`) and its provider is `LOCAL_ENGINE_PROVIDER`
+ * (`@orb/tooling/floor/http/local-engine`), the shared id snap's `--stage-connection local` seeds too. The engine is a
+ * connection the harness adopts, never something a mode boots, so all three mode stacks dial the same engine.
  *
  * The label that row is minted under. `connection.create` collision-suffixes a duplicate label rather than
  *  refusing it (`verbs/connections.ts::mintLabel`), so the seed must LOOK FIRST — this string is the
@@ -208,6 +208,34 @@ export function setupEngineModel(): string {
     return scorecard;
   }
   return process.env["E2E_LOCAL_ENGINE_MODEL"]?.trim() ?? "";
+}
+
+/** The env variable a live run sets to the local generation engine's OpenAI-compatible base URL, `/v1` included. */
+export const E2E_LOCAL_ENGINE_URL_ENV = "E2E_LOCAL_ENGINE_URL";
+
+/** The address a NON-LIVE run's engine row points at: a plain fixture, never a reserved port. The routine suite is
+ *  model-free, so the row only has to EXIST and nothing reads the answer. */
+const E2E_LOCAL_ENGINE_FIXTURE_URL = "http://127.0.0.1:8000/v1";
+
+/**
+ * The local engine's base URL a run's rows dial. A LIVE run names it (`E2E_LOCAL_ENGINE_URL`) and is REFUSED here when it
+ * does not — the same shape as the lane's refusal ({@link setupEngineModel}): the harness never assumes a port, because
+ * orbweaver neither starts nor reserves the operator's engine. A non-live run gets the plain fixture address.
+ *
+ * Read at CALL time, never at import: a module-level read would freeze whichever shell started the worker, and a live
+ * run's engine would leak into a non-live spec.
+ */
+export function localEngineBaseUrl(): string {
+  const named = process.env[E2E_LOCAL_ENGINE_URL_ENV]?.trim() ?? "";
+  if (named !== "") {
+    return named;
+  }
+  if (process.env["E2E_LIVE"] === "1") {
+    throw new Error(
+      `e2e: a live boot names the local engine's address — set ${E2E_LOCAL_ENGINE_URL_ENV} to its OpenAI-compatible base URL (…/v1). The harness never assumes a port: orbweaver does not start or reserve your engine.`,
+    );
+  }
+  return E2E_LOCAL_ENGINE_FIXTURE_URL;
 }
 
 /**

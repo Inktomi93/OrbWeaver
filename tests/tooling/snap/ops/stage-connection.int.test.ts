@@ -20,14 +20,14 @@ import { withProcessEnv } from "../../../../tooling/src/floor/process/process-en
 import { PRIVATE_MASK } from "../../../../tooling/src/snap/contract/disk-safe-argv.ts";
 import type { EnsureStageOps, StageRow } from "../../../../tooling/src/snap/contract/stage.ts";
 import type { StageConnectionSeed } from "../../../../tooling/src/snap/contract/stage-connection.ts";
-import { STAGE_CONNECTION_LABEL_PREFIX, STAGE_HOSTED_CONNECTIONS } from "../../../../tooling/src/snap/contract/stage-connection.ts";
+import { STAGE_CONNECTION_LABEL_PREFIX, STAGE_HOSTED_CONNECTIONS, STAGE_LOCAL_ENGINE } from "../../../../tooling/src/snap/contract/stage-connection.ts";
 import { diskSafeArgv } from "../../../../tooling/src/snap/lib/disk-safe-argv.ts";
 import { forgetPrivateValues, privateText, scrubPrivateText } from "../../../../tooling/src/snap/lib/private-values.ts";
 import { currentSnapStageProvenance } from "../../../../tooling/src/snap/lib/run-provenance.ts";
 import { STAGE_ROOT_REL } from "../../../../tooling/src/snap/lib/stage-plan.ts";
 import { configureStage } from "../../../../tooling/src/snap/ops/guards.ts";
 import { parseSnapArgs } from "../../../../tooling/src/snap/ops/parse.ts";
-import { resolveStageConnectionSeed, seedStageConnection } from "../../../../tooling/src/snap/ops/stage-connection.ts";
+import { LOCAL_ENGINE_URL_ENV, resolveStageConnectionSeed, seedStageConnection } from "../../../../tooling/src/snap/ops/stage-connection.ts";
 import { writeRow } from "../../../../tooling/src/snap/ops/stage-marker.ts";
 
 const KEY_NAME = "OPENROUTER_PROBE_KEY";
@@ -225,6 +225,18 @@ test("a key typed where its name belongs never reaches run.json or a refusal lin
   expect(parseSnapArgs(["/", "--base", `http://${LOOPBACK}:1`, "--stage-connection", KEY_NAME]).errors).toEqual([
     expect.stringContaining("--stage-connection"),
   ]);
+});
+
+test("--stage-connection local names the engine's address, and refuses a run that names none", async () => {
+  // The choice carries no port of its own: the run's LOCAL_ENGINE_URL is the one input, so a stage can never be
+  // seeded against a port this repository assumed.
+  const address = `http://${LOOPBACK}:41001/v1`;
+  const named = await withProcessEnv(LOCAL_ENGINE_URL_ENV, address, async () => resolveStageConnectionSeed(STAGE_LOCAL_ENGINE));
+  expect(named).toEqual({ kind: "local", baseUrl: address });
+
+  const refusal = await withProcessEnv(LOCAL_ENGINE_URL_ENV, "", async () => messageOf(() => resolveStageConnectionSeed(STAGE_LOCAL_ENGINE)));
+  expect(refusal).toContain("--stage-connection local");
+  expect(refusal).toContain(LOCAL_ENGINE_URL_ENV);
 });
 
 /** A serving stage row on the harness's port; the planted census hands it back, so nothing boots. */

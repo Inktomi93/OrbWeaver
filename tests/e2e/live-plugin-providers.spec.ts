@@ -1,7 +1,8 @@
 // E2E (@live): one cell per provider route this box can reach, each on the provider's current medium-cost model. A
 // cell proves the buddy authored a plugin, the review's install+enable minted an enabled row, and that plugin's own
 // activation wrote its log ring — host facts, never a toast. Run:
-//   E2E_LIVE=1 E2E_LOCAL_ENGINE_MODEL=qwen3.8-flash-next pnpm e2e tests/e2e/live-plugin-providers.spec.ts --project=single-user
+//   E2E_LIVE=1 E2E_LOCAL_ENGINE_URL=<your engine's base URL, /v1 included> E2E_LOCAL_ENGINE_MODEL=qwen3.8-flash-next \
+//     pnpm e2e tests/e2e/live-plugin-providers.spec.ts --project=single-user
 // A build still running at the wait ladder's budget is this box's instrument outcome, named by its annotation and not
 // retried as a model verdict. A provider whose operator key is absent or dead is unmeasurable and says why.
 

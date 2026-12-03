@@ -6,7 +6,7 @@
 //
 // TWO KINDS OF ROW, and the distinction is the whole point:
 //   RESERVED — a fixed port some named thing already owns (the dev pair, the multi-user fixture, the three
-//     e2e auth-mode stacks + their scripted provider, the CT vite, the operator's engines). These are
+//     e2e auth-mode stacks + their scripted provider, the CT vite). These are
 //     DECLARED here and consumed by name; nothing may ever be allocated onto one.
 //   BANDS — the allocatable range. `STAGE_BANDS` is 0..9; band k is server 8888 + 10k / vite 5273 + 10k.
 //     An allocator hands out a FREE band, so a lane's stage is private by construction rather than by the
@@ -36,7 +36,7 @@
 
 /** The protocol's own ceiling — the largest number a TCP port can BE, not a port anything binds. It lives
  *  here because this is the one home for port FACTS: a validator that re-spells 65535 at its own call site
- *  is the same hand-picked-number class as a re-spelled 8701; no lint rule refuses either. Deliberately NOT a `RESERVED_PORTS`
+ *  is the same hand-picked-number class as a re-spelled 8797; no lint rule refuses either. Deliberately NOT a `RESERVED_PORTS`
  *  row: nothing owns it, so the disjointness pin must never see it. */
 export const MAX_TCP_PORT = 65_535;
 
@@ -46,11 +46,10 @@ export interface PortPair {
   readonly vite: number;
 }
 
-/** What a reserved port is FOR. `provider` is a scripted stub a stack dials, the BYO provider or the OIDC issuer (not an orbweaver server);
- *  `engine` is a vLLM process, which has no vite side at all. The AXIS is the tuple; the union DERIVES
- *  from it, so a new role is added in exactly one place and every dispatch over it fails to compile until
- *  it is handled (Spine-TypeScript §"String-union dispatch discipline"). */
-export const PORT_ROLES = ["server", "vite", "engine", "provider"] as const;
+/** What a reserved port is FOR. `provider` is a scripted stub a stack dials, the BYO provider or the OIDC issuer (not an
+ *  orbweaver server). The AXIS is the tuple; the union DERIVES from it, so a new role is added in exactly one place and
+ *  every dispatch over it fails to compile until it is handled (Spine-TypeScript §"String-union dispatch discipline"). */
+export const PORT_ROLES = ["server", "vite", "provider"] as const;
 export type PortRole = (typeof PORT_ROLES)[number];
 
 /** One reserved port: who owns it and why nothing else may take it. */
@@ -93,14 +92,6 @@ export const OS_ASSIGNED_PORT = 0;
 /** The playwright-ct vite. A CT run has no orbweaver server: this is the whole of its port surface. */
 export const CT_VITE_PORT = 3100;
 
-/** The operator's own vLLM engines, adopted as connections and launched outside this repo. The stage dials
- *  them rather than offsetting them, so these are reserved for everyone at once. */
-export const ENGINE_PORTS: Readonly<Record<"embed" | "rerank" | "generate", number>> = {
-  embed: 8701,
-  rerank: 8702,
-  generate: 8703,
-};
-
 // ── the reserved table (derived from the named rows above — never a second spelling) ──────────────────
 
 export const RESERVED_PORTS: readonly ReservedPort[] = [
@@ -139,9 +130,6 @@ export const RESERVED_PORTS: readonly ReservedPort[] = [
   { port: E2E_PORTS.oidc.vite, owner: "e2e oidc", role: "vite", why: "OIDC mode's dev client, booted by the stack but not the spec origin" },
   { port: E2E_OIDC_ISSUER_PORT, owner: "e2e oidc issuer", role: "provider", why: "HTTPS mock issuer the oidc stack discovers at OIDC_ISSUER" },
   { port: CT_VITE_PORT, owner: "playwright-ct", role: "vite", why: "the CT runner's vite; no orbweaver server exists in a CT run" },
-  { port: ENGINE_PORTS.embed, owner: "operator engines", role: "engine", why: "embedding engine — adopted by every stack, offset by none" },
-  { port: ENGINE_PORTS.rerank, owner: "operator engines", role: "engine", why: "rerank engine — adopted by every stack, offset by none" },
-  { port: ENGINE_PORTS.generate, owner: "operator engines", role: "engine", why: "generation engine — adopted by every stack, offset by none" },
 ];
 
 /** Every reserved number, for the disjointness pin and for an allocator's "is this taken?" question. */
@@ -227,8 +215,8 @@ export const E2E_PORT_OFFSET_ENV = "E2E_PORT_OFFSET";
 /**
  * The e2e ports of a run shifted by `offset`. Offset 0 is the registry's base rows. A positive offset throws
  * unless it is a multiple of {@link E2E_PORT_OFFSET_STRIDE} and every shifted port clears the reserved rows
- * and the stage bands: a run that would bind onto the dev stack, an engine or a lane's stage is refused at
- * the config boundary rather than at a bound port.
+ * and the stage bands: a run that would bind onto the dev stack or a lane's stage is refused at the config
+ * boundary rather than at a bound port.
  */
 export function e2eRunPorts(offset: number): E2ERunPorts {
   if (!Number.isInteger(offset) || offset < 0 || offset % E2E_PORT_OFFSET_STRIDE !== 0) {

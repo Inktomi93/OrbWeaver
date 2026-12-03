@@ -53,7 +53,7 @@ PRIVATE_ENDPOINT_ALLOWLIST=host.docker.internal
 
 ### Your own vLLM
 
-Add one "vLLM" connection per engine you run, with the base URL of each: for example `http://host.docker.internal:8703/v1` for chat. Search and memory use an embedding and a rerank model. Without a vLLM connection for them, the built-in CPU models serve those jobs. The app never starts or stops your vLLM.
+Add one "vLLM" connection per engine you run, at that engine's own base URL — the address and port your server listens on, with `/v1` on the end (from inside the container, reach your machine as `host.docker.internal`, as above). Search and memory use an embedding and a rerank model. Without a vLLM connection for them, the built-in CPU models serve those jobs. The app never starts or stops your vLLM, and it reserves no port for one.
 
 A vLLM container on the same compose network is reached by its service name instead (`http://<service>:8000/v1`); admit that name as a private endpoint the same way.
 

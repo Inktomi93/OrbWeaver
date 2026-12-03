@@ -5,10 +5,11 @@
 // lanes" must not be reported as a swap that never happened.
 import { expect, test } from "@orb/testkit/tooling";
 import { vi } from "vitest";
-import { ENGINE_PORTS } from "../../../../tooling/src/floor/host/ports.ts";
-import { engineRunningLanes, engineSwapSpoiling, LOCAL_ENGINE_BASE_URL } from "../../../../tooling/src/floor/http/local-engine.ts";
+import { engineRunningLanes, engineSwapSpoiling } from "../../../../tooling/src/floor/http/local-engine.ts";
 
-const RUNNING_URL = `http://127.0.0.1:${String(ENGINE_PORTS.generate)}/running`;
+/** A plain fixture address: every fetch below is stubbed, so nothing dials it and no port is reserved for it. */
+const FIXTURE_ENGINE_BASE_URL = "http://127.0.0.1:8000/v1";
+const RUNNING_URL = "http://127.0.0.1:8000/running";
 
 test("the status read asks the engine root's /running, not the base URL's own path, and returns the lanes", async () => {
   const asked: string[] = [];
@@ -16,27 +17,26 @@ test("the status read asks the engine root's /running, not the base URL's own pa
     asked.push(input);
     return Promise.resolve(Response.json({ running: [{ model: "lane-a", state: "ready", cmd: "docker start -a lane-a" }] }));
   });
-  expect(new URL(LOCAL_ENGINE_BASE_URL).pathname).toBe("/v1");
-  expect(await engineRunningLanes()).toEqual([{ model: "lane-a", state: "ready" }]);
+  expect(await engineRunningLanes(FIXTURE_ENGINE_BASE_URL)).toEqual([{ model: "lane-a", state: "ready" }]);
   expect(asked).toEqual([RUNNING_URL]);
 });
 
 test("an engine that answers with no lanes resident is a real answer, not 'cannot tell'", async () => {
   vi.stubGlobal("fetch", (): Promise<Response> => Promise.resolve(Response.json({ running: [] })));
-  expect(await engineRunningLanes()).toEqual([]);
+  expect(await engineRunningLanes(FIXTURE_ENGINE_BASE_URL)).toEqual([]);
 });
 
 test("a non-2xx answer is 'cannot tell', never an engine with no lanes", async () => {
   vi.stubGlobal("fetch", (): Promise<Response> => Promise.resolve(new Response(null, { status: 503 })));
-  expect(await engineRunningLanes()).toBeUndefined();
+  expect(await engineRunningLanes(FIXTURE_ENGINE_BASE_URL)).toBeUndefined();
 });
 
 test("a refused connection and a body that is not the status shape are 'cannot tell'", async () => {
   vi.stubGlobal("fetch", (): Promise<Response> => Promise.reject(new Error("ECONNREFUSED")));
-  expect(await engineRunningLanes()).toBeUndefined();
+  expect(await engineRunningLanes(FIXTURE_ENGINE_BASE_URL)).toBeUndefined();
   // The model list's shape is a proxy's OTHER route: answering it must not pass for the status read.
   vi.stubGlobal("fetch", (): Promise<Response> => Promise.resolve(Response.json({ data: [{ id: "lane-a" }] })));
-  expect(await engineRunningLanes()).toBeUndefined();
+  expect(await engineRunningLanes(FIXTURE_ENGINE_BASE_URL)).toBeUndefined();
 });
 
 test("a lane that is ready or starting is resident, so nothing spoiled it", () => {
