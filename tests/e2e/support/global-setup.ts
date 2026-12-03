@@ -27,6 +27,8 @@ import process from "node:process";
 import { authMeSchema, viewerViewSchema } from "@orb/contracts/identity";
 import { BUDDY_HATCH_PROMPT_NEVER } from "@orb/contracts/settings";
 import type { CharacterId } from "@orb/kit/ids";
+import { checkoutName, print } from "@orb/tooling/floor/artifacts/artifacts";
+import { acquireHostSlot, engineHostSlotPool } from "@orb/tooling/floor/host/host-slots";
 import { loginLocal } from "./actors.ts";
 import { startFixtureProvider } from "./fixture-provider.ts";
 import type { ModeProject } from "./modes.ts";
@@ -232,6 +234,23 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   }
   // Routine selection cannot discover or generate against the operator's model engine.
   await using construction = new AsyncDisposableStack();
+  // ONE LIVE RUN PER ENGINE (4587). llama-swap keeps a single lane resident, so two suites that each pinned a lane evict
+  // each other and the later one measures a model it never named. A live boot takes the box's one engine slot and holds
+  // it to teardown; a second live run WAITS here — the pool queues in arrival order and never refuses, which is the
+  // correct answer to "someone else is using the engine" (wait, never swap).
+  if (process.env["E2E_LIVE"] === "1") {
+    const engine = await acquireHostSlot(engineHostSlotPool(`${checkoutName(process.cwd())} pnpm e2e @live`), {
+      onQueued: (holder) => {
+        print(`e2e: waiting for the engine slot — held by pid ${String(holder.pid)} (${holder.label}) since ${holder.startedAt}`);
+      },
+      onNotice: (message) => {
+        print(`e2e: ${message}`);
+      },
+    });
+    construction.defer(() => {
+      engine.release();
+    });
+  }
   // biome-ignore lint/nursery/useDisposables: construction owns this provider and construction.move transfers it to the returned teardown; local using would close it before the specs run.
   const fixture = process.env["E2E_LIVE"] === "1" || SELECTED_CORPUS_FIXTURE !== undefined ? undefined : construction.use(await startFixtureProvider(0, []));
   if (SELECTED_CORPUS_FIXTURE === undefined) {

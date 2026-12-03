@@ -10,7 +10,7 @@ import type { NotificationType } from "@orb/contracts/notifications";
 import { ACTIVE_WORKLOAD_STATUSES, BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId, UserConnectionId } from "@orb/kit/ids";
 import type { NewConnection } from "@orb/testkit/browser/spec";
-import { TOOLS_DECLARED_CAPABILITY } from "@orb/tooling/floor/http/local-engine";
+import { LOCAL_ENGINE_BASE_URL, TOOLS_DECLARED_CAPABILITY } from "@orb/tooling/floor/http/local-engine";
 import { operatorKey, operatorKeyNamesForProvider, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
 import { processEnvValue } from "@orb/tooling/floor/process/process-env";
 import type { Locator, Page } from "@playwright/test";
@@ -18,7 +18,7 @@ import { expect } from "@playwright/test";
 import { DEN_RAIL_NAMES, DEN_RAIL_STATE_PREFIX, DEN_SECTION_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
 import { contentRegionName } from "#client/lib/context-pane-names.ts";
 import { waitForAppReady } from "./chat-room.ts";
-import { DEV_TARGET_ALLOWED } from "./modes.ts";
+import { DEV_TARGET_ALLOWED, setupEngineModel } from "./modes.ts";
 import { openRailSection } from "./shell-nav.ts";
 import { WAIT_STREAM_MS, WAIT_SURFACE_MS } from "./timeouts.ts";
 import type { TrpcClientOutput } from "./trpc.ts";
@@ -67,6 +67,24 @@ export async function latestBuddyBuild(sessionId: BuddyBranchId): Promise<BuddyB
 export async function activeBuddyBuilds(): Promise<readonly BuddyBuildRow[]> {
   const active: readonly string[] = ACTIVE_WORKLOAD_STATUSES;
   return (await buddyBuilds()).filter((row) => active.includes(row.status));
+}
+
+/**
+ * Where the builds of `sessionId` stand: `"absent"` before the list shows a row, `"active"` while one holds the session,
+ * `"ended"` once one exists and none is active.
+ *
+ * `absent` IS NOT "FINISHED". `buddy.send` queues the build and returns its ref, so a caller that has just sent can read
+ * the row a beat later; a wait for "no active build" that treats an empty list as done judges a build that has not been
+ * listed yet as one that has already ended — measured 2026-12-02: the install case returned its build wait in 317 ms
+ * and judged a transcript no build had written.
+ */
+export async function buildsPhase(sessionId: BuddyBranchId): Promise<"absent" | "active" | "ended"> {
+  const builds = await buddyBuilds(sessionId);
+  if (builds.length === 0) {
+    return "absent";
+  }
+  const active: readonly string[] = ACTIVE_WORKLOAD_STATUSES;
+  return builds.some((row) => active.includes(row.status)) ? "active" : "ended";
 }
 
 /** Open one workspace session for the buddy to build in. */
@@ -131,6 +149,11 @@ export interface BuddyRig extends AsyncDisposable {
   readonly connectionLabel: string;
   /** The model id the hatch ran on — the scorecard's provenance line (4548). */
   readonly model: string;
+  /** The LOCAL ENGINE lane this rig's buddy runs on, named so a case can ask the engine's `/running` whether it is
+   *  still resident (4587); `null` for a tape or hosted arm, which touch no local engine and must never be probed for a
+   *  swap. On llama-swap this is the CONFIGURED lane id: `/running` lists what is loaded under that id, so a pin by
+   *  alias would read as absent (see `engineConnectionInput`). */
+  readonly engineLane: string | null;
 }
 
 /** A loopback tape peer (`support/tape-provider.ts`) the rig plays the buddy's model from instead of the live engine. */
@@ -222,6 +245,21 @@ async function hostedConnectionInput(stack: AsyncDisposableStack, hosted: BuddyR
 }
 
 /**
+ * The lane a rig's ENGINE arm pins: the case's own arm when it names one, else the lane THIS RUN named
+ * (`setupEngineModel`), else `undefined` — the engine's own choice.
+ *
+ * WHY THE RUN'S LANE. A live boot must name its lane (`global-setup.ts`), and a rig that resolved the engine's root list
+ * instead would bind the FIRST id the listing names — a different lane on llama-swap, which then loads under the run's
+ * own feet and evicts the lane every pinned case behind it measures. Measured 2026-12-02: one unpinned rig bound
+ * `llm-27b`, the three pinned cases after it starved at their turn budgets, and the engine was still swapping lanes when
+ * the run ended (4587). A named run therefore names EVERY engine rig, and a rig only resolves when nobody named one.
+ */
+function engineArmLane(model: string | undefined): string | undefined {
+  const named = model ?? setupEngineModel();
+  return named === "" ? undefined : named;
+}
+
+/**
  * Turn the instance buddy switch on as the admin, author a connection that declares tool calls — to the live engine, or
  * to `tape` — and hatch a buddy on it with `grants` approved, or, with `hatch: false`, leave the user unhatched and make
  * the hatch prompt ask again. The hatch binds the buddy role itself and the delete releases
@@ -270,7 +308,7 @@ export async function buddyRig(options: {
   const input =
     hostedInput ??
     (tape === undefined
-      ? { ...(await engineConnectionInput(trpc, options.model)), label, declared: TOOLS_DECLARED_CAPABILITY }
+      ? { ...(await engineConnectionInput(trpc, engineArmLane(options.model))), label, declared: TOOLS_DECLARED_CAPABILITY }
       : tapeConnectionInput(tape, label));
   const connection = await trpc.connection.create.mutate(input);
   construction.defer(async () => {
@@ -294,7 +332,10 @@ export async function buddyRig(options: {
     });
   }
   const stack = construction.move();
-  return { connectionId: connection.id, connectionLabel: label, model: input.model, [Symbol.asyncDispose]: () => stack.disposeAsync() };
+  // Only the row that points at THIS box's engine names a lane its `/running` can be asked about. A hosted arm's row
+  // carries no base URL and a tape's carries the tape peer, so neither is ever probed for a swap it cannot suffer.
+  const engineLane = input.baseUrl === LOCAL_ENGINE_BASE_URL ? input.model : null;
+  return { connectionId: connection.id, connectionLabel: label, model: input.model, engineLane, [Symbol.asyncDispose]: () => stack.disposeAsync() };
 }
 
 /** The Den's content region: the session's console, or its Changes. */
