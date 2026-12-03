@@ -29,6 +29,7 @@ export {
   PluginInstallerDisabledError,
   PluginPubsubDepthError,
   PluginSuggestedError,
+  pluginCapabilityRefused,
 } from "./errors.ts";
 export type { PluginFrameCall, PluginFrameMintRequest } from "./frame.ts";
 export {

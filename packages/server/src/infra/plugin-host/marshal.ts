@@ -55,6 +55,9 @@
 // the realm's own `slice` first, so the rest is never copied either.
 // No other module reads or writes a guest string.
 
+import { createHmac, randomBytes } from "node:crypto";
+import type { PluginCapability } from "@orb/contracts/plugin";
+import { PluginCapabilityError } from "@orb/contracts/plugin";
 import type { QuickJSContext, QuickJSHandle, VmCallResult, VmFunctionImplementation } from "quickjs-emscripten-core";
 import { PLUGIN_DUMP_DEPTH_GUARD, PLUGIN_DUMP_NODE_GUARD } from "./budgets.ts";
 import { cpuWindowPassed } from "./cpu-guard.ts";
@@ -96,6 +99,14 @@ export interface HostErrorFields {
   readonly message: string;
 }
 
+/** The property a host-minted capability refusal carries its proof on. Not enumerable, but a guest that catches the
+ *  refusal can still read and copy it: the proof names a refusal that truly happened, which is no forgery. */
+const REFUSAL_MARK = "orb-refusal";
+/** The longest a refusal's mark can be: the longest capability, a colon, and a SHA-256 proof. */
+const REFUSAL_MARK_CHARS_MAX = 128;
+/** The secret a marshal signs its refusal marks with: 256 random bits, one per context. */
+const REFUSAL_SECRET_BYTES = 32;
+
 /** One context's marshal. Disposing it releases the captured realm handles; do that before `ctx.dispose`. */
 export interface GuestMarshal extends Disposable {
   /** Read a guest value into the host. A string is whole, NUL and lone surrogate included. A non-object primitive keeps
@@ -124,6 +135,10 @@ export interface GuestMarshal extends Disposable {
   /** A guest promise already rejected with a host error, or the realm's own failure to make one — return it from a
    *  host function as it is. */
   readonly rejectedWith: (error: HostErrorFields) => VmCallResult<QuickJSHandle>;
+  /** The capability behind a guest's refusal, read from the mark this marshal puts on the errors it mints and verified
+   *  against a per-marshal secret: a guest can copy a mark off a refusal it caught (a refusal that truly happened), but
+   *  it cannot mint one for a capability the host never refused. `undefined` for anything else. */
+  readonly refusedCapabilityOf: (handle: QuickJSHandle) => PluginCapability | undefined;
   /** The settlement of a guest value as a guest promise would settle it, through the realm's `Promise.resolve` and
    *  `Promise.prototype.then` captured before guest code ran, never the guest's globals. The caller owns the handle it
    *  settles with. Call it inside a span: resolving reads the value's own `then` and `constructor`. */
@@ -472,6 +487,13 @@ export function createGuestMarshal(ctx: QuickJSContext): GuestMarshal {
   );
   const owned = captured.move();
 
+  // A capability refusal's mark is a proof bound to this marshal's own secret: a guest that catches a refusal can copy
+  // its mark (which names a refusal that truly happened) but cannot mint one naming a grant the host never refused.
+  // The engine's equality is not implemented by this WASM variant, so the mark carries the proof and the host verifies
+  // it, rather than comparing object identity.
+  const refusalSecret = randomBytes(REFUSAL_SECRET_BYTES).toString("hex");
+  const refusalProofOf = (capability: string): string => createHmac("sha256", refusalSecret).update(capability).digest("hex");
+
   // `defineProp`, never `setProp`: a guest can put a setter for any key on a prototype, and `setProp` would run it.
   const defineText = (target: QuickJSHandle, key: string, text: string): void => {
     using value = ctx.newString(hostText(text));
@@ -505,6 +527,10 @@ export function createGuestMarshal(ctx: QuickJSContext): GuestMarshal {
     }
     branded.value.dispose();
     built.move();
+    // The host's mark for a capability refusal rides the handle, so the sandbox can tell it from a guest's imitation.
+    if (error instanceof PluginCapabilityError) {
+      defineText(handle, REFUSAL_MARK, `${error.capability}:${refusalProofOf(error.capability)}`);
+    }
     return handle;
   };
 
@@ -610,6 +636,32 @@ export function createGuestMarshal(ctx: QuickJSContext): GuestMarshal {
       }
       using built = reason.handle;
       return ctx.callFunction(reject, promise, built);
+    },
+    refusedCapabilityOf: (handle): PluginCapability | undefined => {
+      const read = propertyOf(settledWalk, handle, REFUSAL_MARK);
+      if (read.error) {
+        read.error.dispose();
+        return undefined;
+      }
+      using marked = read.value;
+      if (ctx.typeof(marked) !== "string") {
+        return undefined;
+      }
+      // Measured before it is copied: the mark the host mints is shorter than this, so a longer one is a guest's own.
+      const text = stringOf({ ...settledWalk, allowance: { units: REFUSAL_MARK_CHARS_MAX } }, marked);
+      if ("thrown" in text) {
+        text.thrown.dispose();
+        return undefined;
+      }
+      if ("overAllowance" in text) {
+        return undefined;
+      }
+      const at = text.text.indexOf(":");
+      if (at < 0) {
+        return undefined;
+      }
+      const capability = text.text.slice(0, at);
+      return text.text.slice(at + 1) === refusalProofOf(capability) ? (capability as PluginCapability) : undefined;
     },
     settlementOf: (handle): Promise<VmCallResult<QuickJSHandle>> => {
       const resolved = ctx.callFunction(resolve, promise, handle);

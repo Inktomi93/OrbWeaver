@@ -31,7 +31,7 @@ A buddy build is a durable, capped, unattended job.
 - The pane shows the limit and each step's spend. A build stops with a warning before a step would cross the token limit. A no-cost connection meets no money limit.
 - The limit guards an unattended loop, in the family D155 keeps beside the fire-rate cap and the runaway-loop freeze. It never polices the user's spend: the user raises it and the same build continues from its next step.
 - After a fixed number of failed check-and-fix rounds, the build stops and reports the failing output. A failure shows the real checker, build or run output, never a paraphrase.
-- One build is active per user. A server-wide cap limits concurrent buddy loops. Stage 1 measures one warm compiler per active build on a standard runner and sets that cap from the measurement. Until the cap is set, builds run one at a time.
+- One build is active per user. A server-wide cap limits concurrent buddy loops, and until that cap is measured the `agent` lane's named width of two is it. Stage 1 measures one warm compiler per active build on a standard runner and sets the number from the measurement. The build kind declares no cross-kind exclusion: the singular per-owner lock serializes one owner's builds, and a build parked on its question never queues another owner's build behind it.
 - Buddy test runs take a bounded share of the broker's Workers under D349 (and D347 and D348), so a build cannot starve the user's live plugins.
 
 **Approval stays with the user.**

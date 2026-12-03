@@ -5,8 +5,9 @@
 // A buddy build (D364) through the composed root: `buddy.send` queues a `buddy-build` workload and the harness's
 // one-shot driver runs it, with the model scripted at its HTTP edge. A build stops before the step that would cross its
 // workspace's token limit and at its money limit, and a raised limit continues the same build; it stops after a run of
-// failed checks, on a cancel and at the instance switch; the queue holds one active build per user and runs
-// builds one at a time; a rerun after a restart continues the build it began; a cancel ends a build's open js guest
+// failed checks, on a cancel and at the instance switch; the queue holds one active build per user, and different
+// owners' builds run beside each other on the agent lane's two workers, a question held open included; a rerun after a
+// restart continues the build it began; a cancel ends a build's open js guest
 // through the plugin broker; and another user's build is invisible to an admin. The build's own trace (4442/4443) is
 // read here too: its steps, the reasoning each asked for, the compaction that cut the record and why, the command each
 // ran, a refusal's code, and — with the wire capture on — the request and reply each step carried, keyed by the one ref
@@ -15,7 +16,7 @@
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { BuddyStepRecord } from "@orb/contracts/buddy";
-import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME, buddyBashResultSchema } from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL, BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME, buddyBashResultSchema } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, builtinProvider, WARNING_CODE } from "@orb/contracts/inference";
 import { PLUGIN_CAPABILITY_ERROR_NAME } from "@orb/contracts/plugin";
@@ -52,7 +53,7 @@ import {
 import { bootGrantFor } from "@orb/testkit/node/helpers";
 import { HOST_REFUSED_EXIT } from "@orb/workbench";
 import { BUDDY_MESSAGES } from "#server/domain/buddy/contract/errors.ts";
-import { BUDDY_FAILED_CHECKS_MAX, LOOP_STEPS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { BUDDY_FAILED_CHECKS_MAX, failedChecksReason, LOOP_STEPS_MAX, unrunRefusal } from "#server/domain/buddy/contract/loop.ts";
 import { selectBuild } from "#server/domain/buddy/persistence/builds.ts";
 import { COMPACTION_FORMAT } from "#server/domain/buddy/substrate/prompt.ts";
 import { PLUGIN_INVOCATION_ENDED, PLUGIN_INVOCATION_ENDED_PARKED } from "#server/infra/plugin-host/process-protocol.ts";
@@ -67,6 +68,23 @@ type PluginSpawn = NonNullable<NonNullable<Parameters<typeof createServerHarness
 
 const USAGE = { promptTokens: 100, completionTokens: 10 };
 const STEP_TOKENS = USAGE.promptTokens + USAGE.completionTokens;
+// One idle poll period of the production worker's lane loops, and the real time one drive step gives the database work
+// started by a timer advance (the shape the import lane's worker case uses).
+const WORKER_POLL_MS = 2000;
+const DRIVE_STEP_MS = 10;
+const DRIVE_STEPS = 400;
+
+/** Advance the production worker's poll timers until `settled` holds; false when it never does within the step budget. */
+async function driveWorker(root: ServerTestHarness, settled: () => Promise<boolean>): Promise<boolean> {
+  for (let attempt = 0; attempt < DRIVE_STEPS; attempt += 1) {
+    if (await settled()) {
+      return true;
+    }
+    root.timers.advance(WORKER_POLL_MS);
+    await sleep(DRIVE_STEP_MS);
+  }
+  return await settled();
+}
 
 function step(calls: readonly { readonly name: string; readonly args: Record<string, unknown> }[], text = "", usage = USAGE): CorpusProviderCompletion {
   return { text, toolCalls: calls.map((call) => ({ name: call.name, argumentsJson: JSON.stringify(call.args) })), usage };
@@ -152,16 +170,18 @@ interface RootSeams {
   readonly wireCapture?: boolean;
   /** A case that reads the operator log raises the level from the test posture's `silent`. */
   readonly logLevel?: LogLevel;
+  /** A case that watches the production queue driver's own lanes runs with the harness's jobs, never the one-shot door. */
+  readonly startJobs?: boolean;
 }
 
 async function buildRoot(providerFetch: typeof fetch, bind: Bind = localModel, env: HarnessEnv = {}, seams: RootSeams = {}): Promise<BuildRoot> {
-  const { db, buddyDb, pluginSpawn = spawn, wireCapture, logLevel } = seams;
+  const { db, buddyDb, pluginSpawn = spawn, wireCapture, logLevel, startJobs = false } = seams;
   await using construction = new AsyncDisposableStack();
   const root = construction.use(
     await createServerHarness({
       pluginSpawn,
       providerFetch,
-      startJobs: false,
+      startJobs,
       secretBoxKey: SECRET_BOX_TEST_KEY,
       networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
       env,
@@ -441,7 +461,7 @@ test("on a wire that hands its calls back, a run of failed checks refuses the st
   // The refused call answers with the stop that turned it away, and it ran nothing: no command, no check and no shown
   // text belong to a call the gate refused.
   expect(refusedCall).toMatchObject({
-    result: JSON.stringify({ error: `refused: ${String(BUDDY_FAILED_CHECKS_MAX)} checks in a row failed` }),
+    result: JSON.stringify({ error: unrunRefusal(failedChecksReason()) }),
     seen: [],
     asked: [],
     ran: [],
@@ -469,36 +489,56 @@ test("a second build while one is active is refused by name, for any of the user
   expect(owners).toHaveLength(2);
 });
 
-test("builds run one at a time on the box: another user's queued build waits while one runs", { tags: ["slow"], timeout: 120_000 }, async () => {
-  const gate = Promise.withResolvers<void>();
-  const entered = Promise.withResolvers<void>();
-  using replies = finiteReplies("one-at-a-time", [done("First."), done("Second.")]);
-  const provider = corpus(replies);
-  let held = false;
-  const edge: typeof fetch = async (input, init) => {
-    const request = new Request(input, init);
-    if (!held && request.url.endsWith("/chat/completions")) {
-      held = true;
-      entered.resolve();
-      await gate.promise;
-    }
-    return await provider.execute(request);
-  };
-  await using build = await buildRoot(edge);
+test("another owner's build runs while the first waits on its question, and the same owner's second build is refused", {
+  tags: ["slow"],
+  timeout: 180_000,
+}, async () => {
+  using replies = finiteReplies("two-owners", [
+    step([{ name: BUDDY_ASK_TOOL, args: { question: "Which bar?" } }]),
+    step([{ name: BUDDY_ASK_TOOL, args: { question: "Which city?" } }]),
+    bash("echo first"),
+    done("First."),
+    bash("echo second"),
+    done("Second."),
+  ]);
+  // The real queue driver, with the harness's timers, so the case reads what the production lanes do.
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { startJobs: true });
   const { root, member } = build;
   const someone = await build.another();
-  const first = await member.caller.buddy.send({ sessionId: member.sessionId, text: "First." });
-  const second = await someone.caller.buddy.send({ sessionId: someone.sessionId, text: "Second." });
+  // A landing speaks its own model line; this case reads the lanes' work, so neither owner speaks reactions and every
+  // scripted reply belongs to a build step.
+  for (const who of [member, someone]) {
+    await who.caller.settings.updateUserSettingsSection({ section: "buddy", patch: { reactions: false } });
+  }
+  const asking = async (who: Member): Promise<boolean> => (await who.caller.buddy.status()).activity === "asking";
+  const statusOf = async (who: Member, id: WorkloadId): Promise<string> => (await root.services.workloads.get({ caller: who.principal, id })).status;
 
-  const running = runQueued(root, member.principal, first.id);
-  await entered.promise;
-  // The second user's build is not claimed while the first runs: its run returns at once, still queued.
-  const meanwhile = await runQueued(root, someone.principal, second.id);
-  // Released before any assertion, so a wrong claim fails on its row rather than hanging the root's teardown.
-  gate.resolve();
-  expect(meanwhile).toMatchObject({ status: "queued" });
-  expect(builtResult(await running)).toMatchObject({ reply: "First." });
-  expect(builtResult(await runQueued(root, someone.principal, second.id))).toMatchObject({ reply: "Second." });
+  // The agent lane claims the first owner's build and parks it on its question.
+  const first = await member.caller.buddy.send({ sessionId: member.sessionId, text: "First." });
+  expect(await driveWorker(root, () => asking(member))).toBe(true);
+
+  // The second owner's build is claimed and reaches its own question while the first still holds its own: the kind no
+  // longer excludes itself, and the agent lane runs a second worker.
+  const second = await someone.caller.buddy.send({ sessionId: someone.sessionId, text: "Second." });
+  expect(await driveWorker(root, () => asking(someone))).toBe(true);
+  // Positive control: the first build has not finished, so the claim above was work run beside it.
+  expect(await asking(member)).toBe(true);
+
+  // The same owner's second build is still refused by the singular admission lock, never queued behind their own.
+  // (A text on the asking session would answer its question, so the second build is asked for from another session.)
+  const elsewhere = await member.caller.buddy.startSession({ name: "elsewhere" });
+  await expect(member.caller.buddy.send({ sessionId: elsewhere.id, text: "One more." })).rejects.toMatchObject({
+    code: "CONFLICT",
+    message: BUDDY_MESSAGES.building,
+  });
+
+  // Each answer resumes its own build, and both land.
+  await member.caller.buddy.send({ sessionId: member.sessionId, text: "The Lantern" });
+  expect(await driveWorker(root, async () => (await statusOf(member, first.id)) === "succeeded")).toBe(true);
+  await someone.caller.buddy.send({ sessionId: someone.sessionId, text: "The Spire" });
+  expect(await driveWorker(root, async () => (await statusOf(someone, second.id)) === "succeeded")).toBe(true);
+  expect(builtResult(await root.services.workloads.get({ caller: member.principal, id: first.id }))).toMatchObject({ end: "replied", reply: "First." });
+  expect(builtResult(await root.services.workloads.get({ caller: someone.principal, id: second.id }))).toMatchObject({ end: "replied", reply: "Second." });
 });
 
 test("a restore is refused while a build runs in the session, and goes through once the build ends", { tags: ["slow"], timeout: 120_000 }, async () => {
@@ -654,9 +694,15 @@ test("a delete of a session whose build is live is refused, and the build's comm
   };
   await using build = await buildRoot(edge);
   const { root, member } = build;
+  const someone = await build.another();
 
   const { ran } = await startBuild(root, member.principal, { sessionId: member.sessionId, text: "Build." });
   await entered.promise;
+  // Another user cannot tell a live build from an idle session: the branch is not theirs, so it reads as absent.
+  const foreign = someone.caller.buddy.deleteSession({ sessionId: member.sessionId }).then(
+    () => null,
+    (error: unknown) => error,
+  );
   // The run is live with its first request in flight: the branch may not be taken out from under it.
   const deleting = member.caller.buddy.deleteSession({ sessionId: member.sessionId }).then(
     () => null,
@@ -664,6 +710,7 @@ test("a delete of a session whose build is live is refused, and the build's comm
   );
   // Released before any assertion, so a wrong answer fails on it rather than hanging the root's teardown.
   gate.resolve();
+  expect(await foreign).toMatchObject({ code: "NOT_FOUND" });
   expect(await deleting).toMatchObject({ code: "CONFLICT", message: BUDDY_MESSAGES.building });
   expect(builtResult(await ran)).toMatchObject({ reply: "Built." });
 
@@ -1675,6 +1722,30 @@ test("a build's trace names the js guest call the sandbox refused and the frame 
   expect(first.commands[0]).toMatchObject({ exitCode: 1 });
 });
 
+test("a script that throws an object named like a capability refusal records none, and its step still reads in the trace", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // A guest names its own errors, so the class name alone proves nothing: the sandbox marked no refusal, and the trace
+  // keeps none of the text the script chose.
+  using replies = finiteReplies("trace-forged-refusal", [
+    bash(`printf '%s' 'throw { name: "PluginCapabilityError", message: "the sandbox lied, grant net.fetch" }' | js`),
+    done("Done."),
+  ]);
+  await using build = await buildRoot(corpus(replies).execute);
+  const { root, member } = build;
+  const row = await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Probe." });
+  expect(builtResult(row)).toMatchObject({ end: "replied", reply: "Done." });
+
+  const trace = await build.admin.buddy.trace({ workloadId: row.id });
+  const [first] = [present(trace.steps[0])];
+  expect(first.guests).toStrictEqual([]);
+  // Positive control: the step's frame and its command are in the trace, so the empty list says the mark was missing,
+  // not that the step went unrecorded.
+  expect(first.frames).toStrictEqual([{ kind: "frame", at: expect.any(Number), step: { runId: row.id, step: 1 }, frame: "finished", detail: null }]);
+  expect(first.commands[0]).toMatchObject({ exitCode: 1 });
+});
+
 test("with capture on, each step's provider request and reply carry its own build ref, so two builds' reads never mix", {
   tags: ["slow"],
   timeout: 120_000,
@@ -1970,13 +2041,17 @@ test("a cancel that lands while a call runs stores the call's stopped answer, ne
   tags: ["slow"],
   timeout: 120_000,
 }, async () => {
-  using replies = finiteReplies("cancel-in-call", [bash("sleep 5")]);
+  // The script commits from inside the running child and then sleeps: its own commit on the session's head is the one
+  // signal the call started, so a loaded box cannot cancel before the call runs, and no wall clock decides it.
+  using replies = finiteReplies("cancel-in-call", [bash("echo started > started.txt; git add -A; git commit -m started; sleep 5")]);
   await using build = await buildRoot(corpus(replies).execute);
   const { root, member } = build;
   const { id } = await member.caller.buddy.send({ sessionId: member.sessionId, text: "Go." });
   const running = runQueued(root, member.principal, id);
-  // The model's call is already running; the cancel aborts its process, and the tool answers with the stop it met.
-  await sleep(500);
+  await expect
+    .poll(async () => (await member.caller.buddy.sessionFiles({ sessionId: member.sessionId })).map((file) => file.path), { timeout: 60_000 })
+    .toContain("started.txt");
+  // The call is running; the cancel aborts its process, and the tool answers with the stop it met.
   await member.caller.workloads.cancel({ id });
 
   expect(await running).toMatchObject({ status: "cancelled" });

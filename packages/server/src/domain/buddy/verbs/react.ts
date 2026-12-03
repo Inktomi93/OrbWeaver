@@ -17,7 +17,7 @@ import { recordCompanionEvent, selectCompanion } from "../persistence/companion.
 import { insertReaction, reactionState } from "../persistence/reactions.ts";
 import { chargeSpend } from "../persistence/spend.ts";
 import { companionVoice, moodAt, voiceText } from "../substrate/companion.ts";
-import { askReactionLine, poolLine, REACTION_EVENT_DEFS, reactionPool } from "../substrate/reactions.ts";
+import { askReactionLine, poolLine, REACTION_EVENT_DEFS, reactionHappened, reactionPool } from "../substrate/reactions.ts";
 
 // The line for an event, and where it came from: the model's when it may write one and answers, else the pool's.
 async function lineFor(
@@ -34,11 +34,10 @@ async function lineFor(
   const now = ctx.now();
   const pet = companion.pet ?? BUDDY_PET_DEFAULT;
   const pool = poolLine(reactionPool({ event: hostEvent.event, mood: moodAt(companion, now), stats: companion.stats, pet }), args.key);
-  const { prompt } = REACTION_EVENT_DEFS[hostEvent.event];
-  if (prompt === null || model === undefined) {
+  const happened = reactionHappened(hostEvent.event, hostEvent.detail);
+  if (happened === null || model === undefined) {
     return { line: pool, source: "pool" };
   }
-  const happened = hostEvent.detail === undefined ? prompt : `${prompt} ${hostEvent.detail}`;
   const answer = await askReactionLine(ctx, { resolved: model.resolved, voice: voiceText(companionVoice(companion, now)), happened, signal: model.signal });
   await chargeSpend(ctx, args.ownerUserId, answer.usage, model.resolved.provider.metered);
   return answer.line === undefined ? { line: pool, source: "pool" } : { line: answer.line, source: "model" };

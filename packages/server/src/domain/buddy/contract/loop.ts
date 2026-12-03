@@ -163,6 +163,11 @@ export const BUDDY_SPEND_KIND = "buddy" satisfies SpendLedgerKind;
  *  half thousand characters, a section's settings reference to about two — so the cap only ever meets a command's output. */
 export const TOOL_RESULT_CHARS_MAX = 8192;
 
+/** The note a clipped tool result ends with: what was cut and of how much. */
+export function clipNote(dropped: number, total: number): string {
+  return `\n…[clipped: ${String(dropped)} of ${String(total)} characters dropped]`;
+}
+
 /** A tool result under the cap unchanged; past it, the head the record keeps and a note naming what was cut. The entry
  *  stores the whole result's length beside it, so the pane can say the model read a part. */
 export function clipToolResult(result: string): { readonly text: string; readonly clipped?: number } {
@@ -171,9 +176,25 @@ export function clipToolResult(result: string): { readonly text: string; readonl
   }
   const dropped = result.length - TOOL_RESULT_CHARS_MAX;
   return {
-    text: `${result.slice(0, TOOL_RESULT_CHARS_MAX)}\n…[clipped: ${String(dropped)} of ${String(result.length)} characters dropped]`,
+    text: `${result.slice(0, TOOL_RESULT_CHARS_MAX)}${clipNote(dropped, result.length)}`,
     clipped: result.length,
   };
+}
+
+/** What a verbatim read past its room is stored as: it returned this much, against that room, and the model was shown
+ *  none of it; a range read is the way in. */
+export function verbatimRefusal(length: number, tokens: number, room: number): string {
+  return `refused: this read returned ${String(length)} characters, about ${String(tokens)} tokens, past this step's ${String(room)}-token prompt room, so you were shown none of it. Read the file in ranges instead, such as: sed -n '1,200p' <path>`;
+}
+
+/** The answer an unrun tool call carries: the host's word on why it was not run. */
+export function unrunRefusal(reason: string): string {
+  return `refused: ${reason}`;
+}
+
+/** Why a step stops taking calls: this many check runs in a row failed. */
+export function failedChecksReason(): string {
+  return `${String(BUDDY_FAILED_CHECKS_MAX)} checks in a row failed`;
 }
 
 /** What the record keeps of one tool result. An ordinary result takes the clip. A verbatim read — the workbench says the
@@ -198,7 +219,7 @@ export function storedToolResult(
     return { text: result, shown: true };
   }
   return {
-    text: `refused: this read returned ${String(result.length)} characters, about ${String(tokens)} tokens, past this step's ${String(room)}-token prompt room, so you were shown none of it. Read the file in ranges instead, such as: sed -n '1,200p' <path>`,
+    text: verbatimRefusal(result.length, tokens, room),
     shown: false,
   };
 }

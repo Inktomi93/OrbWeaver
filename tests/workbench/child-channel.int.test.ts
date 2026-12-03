@@ -12,7 +12,7 @@ import type { BuddyBuildLogId, UserId } from "@orb/kit/ids";
 import { castId } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import type { WorkbenchRunResult } from "@orb/workbench";
+import type { WorkbenchRefusal, WorkbenchRunResult } from "@orb/workbench";
 import { runWorkbench } from "@orb/workbench";
 import { CHILD_FRAME_BYTES_MAX } from "#workbench/limits.ts";
 import { superviseBashChild } from "#workbench/run.ts";
@@ -108,6 +108,15 @@ test.for([
     await honestRunStillFinishes();
   },
 );
+
+test("a message after the finished frame is the run's own stop, and the port hears it", { tags: ["slow"] }, async () => {
+  const stops: WorkbenchRefusal[] = [];
+  const host: Host = { ...hostileHost([]), onRefusal: (entry) => stops.push(entry) };
+  const result = await superviseBashChild(preloaded(HOSTILE["a host command after the finished frame"]), seed, host, DEADLINE_MS);
+  expect(result).toEqual({ kind: "stopped", limit: "crashed", cause: "message-after-finish", detail: "the bash child sent a message after it finished" });
+  // The port's contract is the run's own stop, so this crash is recorded like every other end.
+  expect(stops).toStrictEqual([{ command: null, code: "crashed:message-after-finish", detail: "the bash child sent a message after it finished" }]);
+});
 
 test("a defense layer below full protection refuses the script before it runs", { tags: ["slow"] }, async () => {
   // Without module.registerHooks, as on an older Node, just-bash cannot deny builtin imports per context and reports

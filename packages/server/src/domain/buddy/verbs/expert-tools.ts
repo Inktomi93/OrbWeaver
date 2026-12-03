@@ -238,8 +238,8 @@ function listed(allows: AllowsGlobal, entry: BuddySettingReference): Record<stri
 
 // A setting addressed by its Settings-pane seat rather than its own settings section: the visible leaf under `pane`
 // whose wire key is `key`, resolved through the section the leaf declares its key lives in. Only a leaf that names one
-// distinct setting answers — a pane with two such leaves, a leaf whose key is a path below a setting (a delivery kind's
-// entry), or a leaf whose section declares no namespace resolves to nothing, and the caller refuses.
+// distinct setting answers — a pane with two such leaves, or a leaf whose key is a path below a setting (a delivery
+// kind's entry) resolves to nothing, and the caller refuses.
 function seatSetting(
   reference: readonly BuddySettingReference[],
   allows: AllowsGlobal,
@@ -247,9 +247,6 @@ function seatSetting(
 ): BuddySettingReference | undefined {
   const hits = new Map<string, BuddySettingReference>();
   for (const leaf of visibleKeyedLeaves(allows, args.section, args.key)) {
-    if (leaf.settingsSection === undefined) {
-      continue;
-    }
     for (const entry of reference) {
       if (entry.section === leaf.settingsSection && entry.key === leaf.key) {
         hits.set(`${entry.section}.${entry.key}`, entry);

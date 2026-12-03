@@ -12,16 +12,22 @@ import { DomainConflictError, DomainForbiddenError, DomainUnavailableError } fro
 import type { PluginCapability } from "./manifest.ts";
 import { PLUGIN_CASCADE_DEPTH_MAX } from "./registrations.ts";
 
-/** The `name` a refused capability call crosses the boundary with. Exported because a host that classifies the guest's
- *  failure (the workbench's refusal trace, 4442) matches the class by name and never constructs one. */
+/** The `name` a refused capability crosses the boundary with, and the one the workbench's refusal trace keys its code
+ *  on. A guest names its own errors, so no reader decides a refusal by this string; the host's mark on the sent result
+ *  does. */
 export const PLUGIN_CAPABILITY_ERROR_NAME = "PluginCapabilityError";
+
+/** The one sentence a capability refusal says, on the guest's wire and in the host's trace alike: the grant named. */
+export function pluginCapabilityRefused(capability: PluginCapability): string {
+  return `plugin capability not granted: ${capability}`;
+}
 
 /** Thrown UNIFORMLY by every capability-gated host function when its capability is not in `grants`
  *  — so a guest can feature-detect by try/catch or by reading `host.grants`. */
 export class PluginCapabilityError extends DomainForbiddenError {
   readonly capability: PluginCapability;
   constructor(capability: PluginCapability) {
-    super(`plugin capability not granted: ${capability}`);
+    super(pluginCapabilityRefused(capability));
     this.name = PLUGIN_CAPABILITY_ERROR_NAME;
     this.capability = capability;
   }

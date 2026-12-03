@@ -489,27 +489,20 @@ function reachedSnapshotIds(ownerUserId: UserId): SQL {
 /**
  * Delete one of the owner's sessions and free what no other session reaches, in one batch: the branch, the snapshots
  * no remaining session reaches with their file maps, and the stored files no remaining file map names. A fork is a
- * session, so the history it shares with the deleted one stays, as do the bytes another session's files share.
- * Returns whether the owner held the session.
+ * session, so the history it shares with the deleted one stays, as do the bytes another session's files share. The
+ * caller has already decided the owner holds the session; the batch finds nothing to delete when it does not.
  */
-export async function deleteSessionBranch(db: BuddyDb, ownerUserId: UserId, branchId: BuddyBranchId): Promise<boolean> {
+export async function deleteSessionBranch(db: BuddyDb, ownerUserId: UserId, branchId: BuddyBranchId): Promise<void> {
   const named = db
     .select({ hash: buddySnapshotFiles.blobHash })
     .from(buddySnapshotFiles)
     .where(and(eq(buddySnapshotFiles.ownerUserId, buddyBlobs.ownerUserId), eq(buddySnapshotFiles.blobHash, buddyBlobs.hash)));
-  const [deleted] = await db.batch(
-    batchLed(
-      db
-        .delete(buddyBranches)
-        .where(and(eq(buddyBranches.id, branchId), eq(buddyBranches.ownerUserId, ownerUserId)))
-        .returning({ id: buddyBranches.id }),
-      [
-        db.delete(buddySnapshots).where(and(eq(buddySnapshots.ownerUserId, ownerUserId), notInArray(buddySnapshots.id, reachedSnapshotIds(ownerUserId)))),
-        db.delete(buddyBlobs).where(and(eq(buddyBlobs.ownerUserId, ownerUserId), notExists(named))),
-      ],
-    ),
+  await db.batch(
+    batchLed(db.delete(buddyBranches).where(and(eq(buddyBranches.id, branchId), eq(buddyBranches.ownerUserId, ownerUserId))), [
+      db.delete(buddySnapshots).where(and(eq(buddySnapshots.ownerUserId, ownerUserId), notInArray(buddySnapshots.id, reachedSnapshotIds(ownerUserId)))),
+      db.delete(buddyBlobs).where(and(eq(buddyBlobs.ownerUserId, ownerUserId), notExists(named))),
+    ]),
   );
-  return deleted.length > 0;
 }
 
 /**

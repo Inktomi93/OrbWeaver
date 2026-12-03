@@ -35,6 +35,8 @@ import {
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { reactionHappened } from "#server/domain/buddy/substrate/reactions.ts";
+import { buildDetail, buildEndWhy } from "#server/domain/buddy/verbs/loop.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued } from "./build-run.ts";
 
@@ -232,9 +234,7 @@ test("a landed build's line is the familiar's own model's, cleaned, never metere
   expect(edge.sent).toHaveLength(2);
   // The familiar's model is told what happened from the host's own records: the landed prompt, then exactly the session
   // its user named — and no word of a reason a landed build does not have.
-  expect(edge.sent[1]).toContain(
-    escaped(`A build you ran for your user just finished, and it is ready for them to review. The build ran in the session named "${SESSION}".`),
-  );
+  expect(edge.sent[1]).toContain(escaped(present(reactionHappened("landed", buildDetail(SESSION, buildEndWhy("replied"))))));
   // The call samples at the reaction's own posture, not whatever the connection defaults to.
   expect(bodySchema.parse(JSON.parse(edge.sent[1] ?? "{}")).temperature).toBe(SIDE_GEN_POSTURES.buddy_reaction.temperature);
   const line = `wags We did it! ${SECRET_SHAPE_MARKER}`;
@@ -290,9 +290,7 @@ test("a build that ran out of checks asks for its line with the reason and the s
   // The reason and where it ran come from END_EVENT and the session row, never from the model's prose.
   const failedAsk = edge.sent.filter((body) => body.includes("just failed."));
   expect(failedAsk).toHaveLength(1);
-  expect(failedAsk[0] ?? "").toContain(
-    escaped(`A build you ran for your user just failed. Its checks kept failing after every fix. The build ran in the session named "${SESSION}".`),
-  );
+  expect(failedAsk[0] ?? "").toContain(escaped(present(reactionHappened("failed", buildDetail(SESSION, buildEndWhy("failed-checks"))))));
   const reactions = await reactionsOf(familiar);
   expect(reactions.map((reaction) => reaction.event)).toStrictEqual(["failed", "build-started"]);
   expect(reactions[0]).toMatchObject({ event: "failed", source: "model", line: "That did not build." });

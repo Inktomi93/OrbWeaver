@@ -6,7 +6,8 @@
 // `send` starts a build: a `buddy-build` workload, which runs the loop until the buddy replies with no tool call, the
 // step limit, its token or money cap, or a run of failed checks. An `ask_user` call holds its turn open until the user's
 // answer lands through `send`, which resumes that same build with the answer as the call's result — no second build, no
-// queue line. The workloads queue admits one active build per user and runs builds one at a time on the box. A build's
+// queue line. The workloads queue admits one active build per user, and the `agent` lane runs two at once, so one
+// owner's build parked on its question never holds up another owner's. A build's
 // record and spend are the session's entries after the one it started after, read back before every step, so a rerun
 // after a restart continues the build it began and no counter can drift from the record.
 //
@@ -72,10 +73,12 @@ import {
   BUDDY_FAILED_CHECKS_MAX,
   BUDDY_ROUNDS_MAX,
   COMPACT_AT_SHARE,
+  failedChecksReason,
   LOOP_STEPS_MAX,
   reportedTokens,
   SMALL_WINDOW_CORE_COMMANDS,
   storedToolResult,
+  unrunRefusal,
 } from "../contract/loop.ts";
 import type {
   BuddyBuildRunParams,
@@ -643,14 +646,21 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
       return entry;
     }
     gated.last = stop;
-    return unrunCall(call, `refused: ${stop.reason}`);
+    return unrunCall(call, unrunRefusal(stop.reason));
   };
   // The backstop after a backend's round: it ends the turn on the stop a call met, or on one the round's last call
-  // tripped.
+  // tripped. It also enforces the step's own round ceiling: past it the runtime would end the turn as its own error,
+  // dropping every round's record and spend, so the gate stops the turn while it is still a success and the step stores
+  // and charges before the build ends at the named step limit.
+  let rounds = 0;
   const afterRound = async (): Promise<string | null> => {
+    rounds += 1;
     const next = nextSend(backendCalls);
     gated.last = (await gate(backendCalls, { sent: estimate.sent, next })) ?? gated.last;
     estimate.sent += next;
+    if (gated.last === null && rounds >= BUDDY_ROUNDS_MAX) {
+      gated.last = { reason: `the step ran its ${String(BUDDY_ROUNDS_MAX)}-round limit`, stop: { end: "step-limit" } };
+    }
     return gated.last?.reason ?? null;
   };
   const tools: ChatTurnInput["tools"] =
@@ -832,9 +842,14 @@ const END_EVENT = {
   asked: null,
 } as const satisfies Record<BuddyBuildResult["end"], { readonly event: BuddyEvent; readonly why: string | null } | null>;
 
-// What sets one build apart for the familiar's model: the session it worked in, named by its user, and why it ended.
-function buildDetail(owned: OwnedSession, why: string | null): string {
-  const where = `The build ran in the session named "${owned.session.name}".`;
+/** Why a build ended, as the familiar's own model hears it, or `null` for an end that raises no event. */
+export function buildEndWhy(end: BuddyBuildResult["end"]): string | null {
+  return END_EVENT[end]?.why ?? null;
+}
+
+/** What sets one build apart for the familiar's model: the session it worked in, named by its user, and why it ended. */
+export function buildDetail(sessionName: string, why: string | null): string {
+  const where = `The build ran in the session named "${sessionName}".`;
   return why === null ? where : `${why} ${where}`;
 }
 
@@ -851,7 +866,7 @@ async function recordEnd(
   if (ended === null) {
     return;
   }
-  await react(owned.owner, { event: ended.event, record: model.workloadId, detail: buildDetail(owned, ended.why) }, model);
+  await react(owned.owner, { event: ended.event, record: model.workloadId, detail: buildDetail(owned.session.name, buildEndWhy(end)) }, model);
 }
 
 // The admin's inactivity ceiling over a running build: once the user has been away past it, the build is cancelled
@@ -1157,7 +1172,7 @@ function roundGateOf(ctx: BuddyContext, loop: LoopRun, record: () => Promise<rea
       ...calls.flatMap((entry) => entry.checks),
     ];
     if (failingChecks(checks).length >= BUDDY_FAILED_CHECKS_MAX) {
-      return { reason: `${String(BUDDY_FAILED_CHECKS_MAX)} checks in a row failed`, stop: { end: "failed-checks" } };
+      return { reason: failedChecksReason(), stop: { end: "failed-checks" } };
     }
     try {
       await requireCallerAgent(ctx, loop.live.principal.userId);

@@ -32,8 +32,9 @@ export interface WorkbenchAnswer {
 export interface WorkbenchRefusal {
   readonly command: HostCommand | null;
   /** Composed from the vocabulary the refusal line already uses, so the record and the line agree: `agent:<refusal>`,
-   *  `not-loaded`, `host-fault`, `malformed:<part>`, `guest:<errorName>`, `stopped:<limit>`, `crashed:<cause>`.
-   *  `host-fault` covers the output log a finished run could not write. */
+   *  `not-loaded`, `host-fault`, `malformed:<part>`, `guest:<host error name>`, `stopped:<limit>`, `crashed:<cause>`.
+   *  `host-fault` covers the output log a finished run could not write, and `guest:` only a refusal the host sandbox
+   *  marked, never a name the guest chose. */
   readonly code: string;
   /** The refusal line, without its newline. It names a grant or a part of the request, never a value the request
    *  carried. */

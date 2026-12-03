@@ -123,8 +123,9 @@ function extractGuestLine(dumped: object): number | undefined {
 }
 
 /** The result of one guest invocation — errors-as-data, logs drained, no live handles escape. `ended` marks an
- *  invocation the host ended, at its settlement wall or at its CPU window, and `cancelled` one its caller stopped waiting
- *  for; only host code sets either, since a guest names its own errors. */
+ *  invocation the host ended, at its settlement wall or at its CPU window, `cancelled` one its caller stopped waiting
+ *  for, and `refusedCapability` the grant a host-minted capability refusal named; only host code sets any of them, since
+ *  a guest names its own errors. */
 export type EvalOutcome =
   | { readonly ok: true; readonly value: string; readonly error?: never; readonly logs: readonly string[] }
   | {
@@ -134,6 +135,7 @@ export type EvalOutcome =
       readonly logs: readonly string[];
       readonly ended?: true;
       readonly cancelled?: true;
+      readonly refusedCapability?: PluginCapability;
     };
 
 /** What a guest error or result reads as when the realm cannot serialize it (a string too large to escape) or the read
@@ -767,9 +769,12 @@ export class Sandbox implements Disposable {
         return { outcome: { ok: false, error: { name: "Error", message: result.refusal }, logs: [] } };
       }
       if (result.error) {
+        const refusedCapability = this.marshal.refusedCapabilityOf(result.error);
         const error = readError(this.marshal, result.error);
         result.error.dispose();
-        return { outcome: { ok: false, error, logs: this.log.drain() } };
+        return {
+          outcome: { ok: false, error, logs: this.log.drain(), ...(refusedCapability === undefined ? {} : { refusedCapability }) },
+        };
       }
       const handle = result.value;
       const native = this.marshal.settlementOf(handle);
@@ -783,9 +788,10 @@ export class Sandbox implements Disposable {
   private readSettled(handle: QuickJSHandle, settled: VmCallResult<QuickJSHandle>, serialize: SerializeGuest): EvalOutcome {
     handle.dispose();
     if (settled.error) {
+      const refusedCapability = this.marshal.refusedCapabilityOf(settled.error);
       const error = readError(this.marshal, settled.error);
       settled.error.dispose();
-      return { ok: false, error, logs: this.log.drain() };
+      return { ok: false, error, logs: this.log.drain(), ...(refusedCapability === undefined ? {} : { refusedCapability }) };
     }
     const value = serialize(this.marshal, settled.value);
     settled.value.dispose();

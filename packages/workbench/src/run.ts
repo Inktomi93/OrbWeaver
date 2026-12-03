@@ -170,16 +170,19 @@ export async function superviseBashChild(
   // before the run returns.
   let open: Promise<void> | undefined;
   // A grant check or a command that throws refuses the command, as a missing grant does; the fault goes to the host log.
-  // A command the run's end aborted is no fault.
+  // A command the run's own end aborted is no fault: the run already recorded the end that stopped it, and a second
+  // record after it would read as a host fault.
   const answer = async (request: HostCommandRequest): Promise<void> => {
     let result: HostAnswer;
     try {
       result = await hostCommand(request);
     } catch (error) {
-      if (!ended.signal.aborted) {
+      if (ended.signal.aborted) {
+        result = refusedAnswer(request.command, { cause: "host-fault" });
+      } else {
         input.logFault(error, "command");
+        result = refusalAnswer(input, request.command, { cause: "host-fault" });
       }
-      result = refusalAnswer(input, request.command, { cause: "host-fault" });
     }
     if (settled === undefined) {
       await sandbox.send({ kind: "host-result", id: request.id, ...result } satisfies HostCommandReply);
@@ -220,9 +223,12 @@ export async function superviseBashChild(
   sandbox.listen(
     (value) => {
       // `finished` is the last frame an honest child sends. Anything after it is refused unrun, and the run's changes
-      // are dropped, because only a child a script took over can send it.
+      // are dropped, because only a child a script took over can send it. This end still counts: the port hears it as
+      // the run's own stop, like every other crash.
       if (settled?.kind === "finished") {
-        settled = crashed("message-after-finish", "the bash child sent a message after it finished");
+        const end = crashed("message-after-finish", "the bash child sent a message after it finished");
+        recordStop(input, end);
+        settled = end;
         sandbox.kill();
         return;
       }

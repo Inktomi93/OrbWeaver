@@ -45,6 +45,7 @@ import type { CreateInstanceInputIn, CreateInstanceOutcomeOut, LocalPluginHostSe
 import { getPluginQuickJS } from "./module.ts";
 import { PLUGIN_INVOCATION_ENDED } from "./process-protocol.ts";
 import type { HostSeams, LogMirror } from "./realm.ts";
+import type { EvalOutcome } from "./sandbox.ts";
 import { Sandbox } from "./sandbox.ts";
 
 // The failure an invocation the host ended, at its settlement wall or its CPU window, throws. Its name is the host's,
@@ -217,6 +218,26 @@ function residentSandboxOptions(
   };
 }
 
+/** What a failed snippet reports: whether its source never ran or it failed mid-run, the limit's message when only the
+ *  host's ended mark says the CPU window cut it, and the host's refusal mark when a capability caused the failure. */
+function snippetFailure(outcome: Extract<EvalOutcome, { readonly ok: false }>): SnippetResult {
+  // A "parse" outcome means the guest source never started executing — a QuickJS `SyntaxError` caught synchronously
+  // before the first job pump (`Sandbox.runToSettlement`'s `result.error` branch). Anything else threw or hit the wall
+  // MID-run, which is a genuinely different fact for the console to report.
+  const errorKind: "parse" | "runtime" = outcome.error.name === "SyntaxError" ? "parse" : "runtime";
+  // The interrupt throws `interrupted`, which a guest can throw too; only the host's ended mark on an error that is not
+  // the wall's own says the CPU window cut the run, so only then does the message name that limit.
+  const cpuWindowEnded = outcome.ended === true && outcome.error.name !== PLUGIN_INVOCATION_ENDED;
+  return {
+    logLines: outcome.logs,
+    error: cpuWindowEnded ? `plugin host: the run passed its ${PLUGIN_SNIPPET_LIMITS.cpuDeadlineMs}ms CPU window` : outcome.error.message,
+    errorKind,
+    errorName: outcome.error.name,
+    ...(outcome.refusedCapability === undefined ? {} : { refusedCapability: outcome.refusedCapability }),
+    ...(outcome.error.line === undefined ? {} : { errorLine: outcome.error.line }),
+  };
+}
+
 /** Build one Worker-local runtime. One `QuickJSWASMModule` is loaded lazily by `Sandbox.create`; the broker
  *  assigns one guest to this Worker so terminating it reclaims the module's linear-memory high-water mark. */
 export function createLocalPluginHost(seams: LocalPluginHostSeams): {
@@ -364,23 +385,7 @@ export function createLocalPluginHost(seams: LocalPluginHostSeams): {
         });
         sandbox.setInvocationChat(input.chat);
         const outcome = await sandbox.evalGuest(input.code, input.cancel);
-        if (outcome.ok) {
-          return { logLines: outcome.logs };
-        }
-        // A "parse" outcome means the guest source never started executing — a QuickJS `SyntaxError` caught
-        // synchronously before the first job pump (`Sandbox.runToSettlement`'s `result.error` branch). Anything
-        // else threw or hit the wall MID-run, which is a genuinely different fact for the console to report.
-        const errorKind: "parse" | "runtime" = outcome.error.name === "SyntaxError" ? "parse" : "runtime";
-        // The interrupt throws `interrupted`, which a guest can throw too; only the host's ended mark on an error that is
-        // not the wall's own says the CPU window cut the run, so only then does the message name that limit.
-        const cpuWindowEnded = outcome.ended === true && outcome.error.name !== PLUGIN_INVOCATION_ENDED;
-        return {
-          logLines: outcome.logs,
-          error: cpuWindowEnded ? `plugin host: the run passed its ${PLUGIN_SNIPPET_LIMITS.cpuDeadlineMs}ms CPU window` : outcome.error.message,
-          errorKind,
-          errorName: outcome.error.name,
-          ...(outcome.error.line === undefined ? {} : { errorLine: outcome.error.line }),
-        };
+        return outcome.ok ? { logLines: outcome.logs } : snippetFailure(outcome);
       } finally {
         releaseAdmission();
       }

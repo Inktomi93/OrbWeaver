@@ -2,8 +2,9 @@
 // A build on a wire whose backend runs the tool rounds itself (the Agent SDK), scripted at its external process with
 // the frames the real runtime sends: the stops that end a build between steps are asked before every call and again
 // after every round, so an ask, a run of failed checks, a lost standing and the workspace limit each refuse the calls
-// after them, in the same batch or the next round. The runtime shows a hook's stop reason to no output, so the build's
-// own result keeps the limit stop's estimate.
+// after them, in the same batch or the next round. The step's own round ceiling is a gate stop too, so the turn ends
+// before the runtime's own max-turns error can drop the rounds' record and spend. The runtime shows a hook's stop
+// reason to no output, so the build's own result keeps the limit stop's estimate.
 
 import { spawn } from "node:child_process";
 import { mkdtemp, rm, watch, writeFile } from "node:fs/promises";
@@ -14,7 +15,7 @@ import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, declaredCapabilitySchema } from "@orb/contracts/inference";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
-import { finiteReplies, present } from "@orb/testkit/iso";
+import { finiteReplies, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { OwnedBuddyDb, ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -414,21 +415,30 @@ test("an edit on a run's first call may not name text only the workspace holds",
   expect(read.kind === "finished" ? read.stdout : read.detail).toBe("Stryker was here");
 });
 
-test("a step that keeps calling stops at its own round ceiling, not the build's step cap", SLOW, async () => {
-  // A model that never stops calling: the stand-in runs one round per assistant turn until the runtime's own ceiling,
-  // which the step's tool offer set. Each round appends to a file the host workspace keeps, so the count is the rounds
-  // that actually ran.
+test("a step that keeps calling stops at its own round ceiling, and the rounds it ran are stored and charged", SLOW, async () => {
+  // A model that never stops calling: the stand-in runs one round per assistant turn, asking the host's hooks after
+  // each, until the host or the runtime's own ceiling stops it. Each round appends to a file the host workspace keeps,
+  // so the count is the rounds that actually ran.
   await using buddy = await sdkBuddy({ rounds: [], untilMaxTurns: bash("echo round >> rounds.txt") });
   const spawned = buddy.spawns.count;
 
   const row = await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Keep going." });
 
-  // The runtime's ceiling ended the build as a failure that names its own subtype; one step was ever asked for.
-  expect(row.status).toBe("failed");
-  expect(row.error).toContain("error_max_turns");
+  // The step's own round ceiling stops the turn through the runtime's gate — still a success frame — so the step it ran
+  // is stored and charged, and the build ends at the named step limit rather than the runtime's own error.
+  expect(row).toMatchObject({ status: "succeeded", poison: false });
+  const result = builtResult(row);
+  expect(result).toMatchObject({ end: "step-limit", steps: 1 });
+  expect(result.spend.tokens).toBe(USAGE.input + USAGE.output);
+  // One runtime turn was ever asked for.
   expect(buddy.spawns.count - spawned).toBe(1);
-  // Positive control: the wire admitted one turn's arithmetic — an assistant turn per round plus the reply — so the
-  // counter holds the step ceiling itself. The build's 40-step cap as the offer would leave 41.
+  // Every round the ceiling admitted is on the record, in the order it ran, with no error entry: the rounds the workspace
+  // already holds are the rounds the record shows.
+  const ran = await toolRuns(buddy);
+  expect(ran).toHaveLength(BUDDY_ROUNDS_MAX);
+  expect(nonEmpty(ran).every(([, isError]) => !isError)).toBe(true);
+  // Positive control: the host workspace holds exactly the rounds the record names. The runtime's own ceiling (one turn
+  // per admitted round plus the reply) would have admitted one round more before erroring.
   const counted = await buddy.root.services.buddy.runWorkbench({ principal: buddy.principal, sessionId: buddy.sessionId, script: "wc -l < rounds.txt" });
-  expect(counted.kind === "finished" ? counted.stdout.trim() : counted.detail).toBe(String(BUDDY_ROUNDS_MAX + 1));
+  expect(counted.kind === "finished" ? counted.stdout.trim() : counted.detail).toBe(String(BUDDY_ROUNDS_MAX));
 });
