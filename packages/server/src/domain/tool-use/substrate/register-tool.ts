@@ -40,7 +40,9 @@ export interface AdmittedSet<E extends ToolExecutionContext> {
 export interface ToolDraft<A, E extends ToolExecutionContext, S> {
   readonly name: string;
   readonly description: string;
-  readonly argsSchema: z.ZodType<A>;
+  /** Builds the args schema AFTER the name and collision checks, so a draft whose schema is untrusted work (a lifted
+   *  guest JSON Schema) spends nothing on a name this set refuses. */
+  readonly argsSchema: () => z.ZodType<A>;
   /** Asked after the arguments parse and before the handler runs: the `can()` gate, the installer authority, or a
    *  set that requires none of its own. */
   readonly ceiling: (exec: E, gate: () => void) => Ceiling<S> | Promise<Ceiling<S>>;
@@ -67,18 +69,21 @@ export function registerTool<A, E extends ToolExecutionContext, S>(admitted: Adm
   if (taken !== null) {
     throw taken;
   }
+  const argsSchema = draft.argsSchema();
   // Function-calling args are ALWAYS an object; the MCP projection needs the raw shape (the SDK's tool() takes a
-  // shape, not JSON Schema). A non-object schema is a wiring bug — boot-fatal, like a bad name.
-  if (!(draft.argsSchema instanceof z.ZodObject)) {
+  // shape, not JSON Schema). A non-object schema is a wiring bug — boot-fatal, like a bad name. The check reads a
+  // second binding on purpose: narrowing `argsSchema` itself would erase `A` inside the run closure.
+  const projection = argsSchema;
+  if (!(projection instanceof z.ZodObject)) {
     throw new ToolNameCollisionError(`${draft.name} (invalid — argsSchema must be a z.object for the MCP projection)`);
   }
   admitted.land({
     name: draft.name,
     description: draft.description,
-    parameters: projectJsonSchema(draft.argsSchema),
-    argShape: draft.argsSchema.shape,
+    parameters: projectJsonSchema(projection),
+    argShape: projection.shape,
     run: async (parsedJson, exec, gate) => {
-      const parsed = draft.argsSchema.safeParse(parsedJson);
+      const parsed = argsSchema.safeParse(parsedJson);
       if (!parsed.success) {
         // The zod issue summary IS the correction surface — the model reads it against its own schema.
         const issues = parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ");

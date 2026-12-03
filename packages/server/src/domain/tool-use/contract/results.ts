@@ -67,7 +67,7 @@ export interface AgentRegisteredTool<Area extends AgentToolArea = AgentToolArea>
 /** An entry a chat turn or a rule may name: a first-party or a contributor tool, never an agent loop's. */
 export type ShelfRegisteredTool = BuiltinRegisteredTool | PluginRegisteredTool;
 
-/** The five fields every partition's entry shares, derived once by `verbs/register-tool.ts`: a partition spreads them
+/** The five fields every partition's entry shares, derived once by `substrate/register-tool.ts`: a partition spreads them
  *  into its own entry with the columns its set carries (a source, a capability, an owner). */
 export type ErasedTool<E extends ToolExecutionContext = ChatToolExecutionContext> = Pick<
   RegisteredTool<E>,

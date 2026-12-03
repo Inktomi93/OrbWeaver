@@ -1,12 +1,11 @@
 // The wire view: how a person reads ONE provider request — the prompt text it sent, the transcript rows with their
 // roles, the tool definitions it offered and the knobs it ran under.
 //
-// TWO SOURCES, ONE RENDERER. A stored variant snapshot records the prompt as two halves plus the injections the turn
-// spliced into history, never a message array (raw provider envelopes are not stored). A live capture is the literal
-// provider body, so its rows and tools come from the provider's own vocabulary. Each source adapts to {@link WireView}
-// — the capture through `wireViewOfCapture` (`packages/client/src/components/wire-view-capture.ts`) — and only
-// {@link WireViewer} draws it: a second component that mapped a messages array would drift from this one, and a build
-// inspector showing the same shape differently is a second vocabulary for one fact.
+// ONE SOURCE, ONE RENDERER. A stored variant snapshot records the prompt as two halves plus the injections the turn
+// spliced into history, never a message array (raw provider envelopes are not stored). It adapts to {@link WireView}
+// in `features/chat/components/variant-wire-viewer.tsx`, and only {@link WireViewer} draws it: a second component that
+// mapped a messages array would drift from this one, and a build inspector showing the same shape differently is a
+// second vocabulary for one fact.
 
 import { Section, Stack } from "@orb/ui/layout";
 import type { LogLine } from "@orb/ui/log-viewer";
@@ -25,7 +24,7 @@ export interface WireSlab {
 }
 
 /** One transcript row: a captured message, or an injection a stored prompt spliced into history. */
-export interface WireMessage {
+interface WireMessage {
   readonly role: string;
   /** Who the row came from, in the source's own words (`world info (top)`, ...); a captured body carries none. */
   readonly label?: string | undefined;
@@ -43,7 +42,7 @@ interface WireMessages {
 }
 
 /** One tool definition the request offered, as the provider body carried it. */
-export interface WireTool {
+interface WireTool {
   readonly name: string;
   /** OpenAI-compatible `parameters` or Anthropic `input_schema`; the renderer pretty-prints it. */
   readonly schema: unknown;

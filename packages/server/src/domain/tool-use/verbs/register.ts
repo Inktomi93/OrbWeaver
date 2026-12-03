@@ -26,7 +26,7 @@ export function createRegister(registry: ToolRegistry): <A>(def: ToolDefinition<
       {
         name: def.name,
         description: def.description,
-        argsSchema: def.argsSchema,
+        argsSchema: () => def.argsSchema,
         // The declarative `can()` ceiling the execute path hands in as `gate`; a policy refusal is errors-as-data,
         // while a non-policy throw from the gate is an infrastructure bug and propagates.
         ceiling: (_exec, gate) => {

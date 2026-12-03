@@ -7,8 +7,6 @@ import type { LookupText } from "@orb/kit/ids";
 /** Provider filters remain raw query strings, including names that match no captured provider. */
 export interface WireCaptureFilter {
   readonly chatId?: WireCapture["chatId"];
-  /** One buddy build step's entries; `runId` alone is a whole build. */
-  readonly buddyStep?: WireCapture["buddyStep"];
   readonly providerId?: LookupText<ProviderId> | undefined;
   readonly limit?: number | undefined;
 }
