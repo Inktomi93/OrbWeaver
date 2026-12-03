@@ -34,9 +34,15 @@ function frame(payload: Record<string, unknown>): string {
 
 const DONE_LINE = "data: [DONE]\n\n";
 
-/** The stream a provider sends: the echo frame first, then one reply chunk and the terminator. */
-const ECHO_STREAM = `${frame({ id: "gen-1", model: MODEL, choices: [], debug: { ["echo_upstream_body"]: ECHOED } })}${frame(REPLY_CHUNK)}${DONE_LINE}`;
-/** A provider that answers a request which asked for no echo with one anyway. */
+/** A request carrying a `debug` block for other purposes: the echo switch is present and off. */
+const DEBUG_OFF: Record<string, unknown> = { ...ASKED, debug: { ["echo_upstream_body"]: false } };
+
+/** The echo frame, then one reply chunk and the terminator. */
+const ECHO_FRAME = frame({ id: "gen-1", model: MODEL, choices: [], debug: { ["echo_upstream_body"]: ECHOED } });
+const ECHO_STREAM = `${ECHO_FRAME}${frame(REPLY_CHUNK)}${DONE_LINE}`;
+/** An SSE writer that pads the first `data:` line with whitespace; the frame is the same echo. */
+const SPACED_ECHO_STREAM = ` ${ECHO_FRAME}${frame(REPLY_CHUNK)}${DONE_LINE}`;
+/** A provider that answers the asking send with no echo frame at all: one reply chunk and the terminator. */
 const UNSKED_STREAM = `${frame(REPLY_CHUNK)}${DONE_LINE}`;
 
 type SinkEntry = Parameters<WireCaptureSink>[0];
@@ -104,6 +110,25 @@ test("a provider that echoes a request nobody asked to echo leaves no upward bod
   const entry = present(entries.map(captured)[0]);
   expect(entry.body).toStrictEqual(UNSKED);
   expect(entry.upstreamBody).toBeUndefined();
+});
+
+test("a debug block that does not ask for the echo leaves no upward body behind", async () => {
+  const { entries, provider } = scripted(ECHO_STREAM);
+  await send(provider, DEBUG_OFF);
+  await expect.poll(() => entries.length).toBe(1);
+
+  const entry = present(entries.map(captured)[0]);
+  expect(entry.body).toStrictEqual(DEBUG_OFF);
+  expect(entry.upstreamBody).toBeUndefined();
+});
+
+test("the echo frame is read from a `data:` line padded with whitespace", async () => {
+  const { entries, provider } = scripted(SPACED_ECHO_STREAM);
+  await send(provider, ASKED);
+  await expect.poll(() => entries.length).toBe(1);
+
+  const entry = present(entries.map(captured)[0]);
+  expect(entry.upstreamBody).toMatchObject({ model: MODEL, prompt: "cached" });
 });
 
 test("with the reply tap also on, one entry carries the literal reply and the provider's echo", async () => {
