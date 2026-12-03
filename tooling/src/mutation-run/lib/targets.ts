@@ -183,4 +183,10 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason:
       "the chat-area connection tools: the propose grant and pre-hatch refusals, the catalog's non-secret fields, the draft check and its not-JSON answer, and the no-lookup, no-dial, no-key reach",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/pane-reads.ts",
+    tests: ["tests/server/domain/buddy/verbs/pane-reads.int.test.ts"],
+    reason:
+      "the pane's reads: the connection's own pricing and metered flag, the workspace limit against spend, the latest build's spend and turns over assistant and compaction rows, and a cancel, a forbidden row and a real fault kept apart from no model",
+  },
 ];
