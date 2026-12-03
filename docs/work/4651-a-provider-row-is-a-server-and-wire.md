@@ -1,11 +1,12 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-12-03
 priority: P2
 challenge: S
 scores: 2,3,2,3,2
 area: inference
+lane: routes-migration
 plan: model-facts
 ---
 
