@@ -22,8 +22,8 @@
 //
 // WAKE-ON-EMIT IS A LIFECYCLE WAKE, NOT AN ENQUEUE WAKE. The bus wakes on every LIFECYCLE event of rows that are
 // ALREADY dispatched (started / progress / status / succeeded / failed / cancelled), and never on a live `stream`
-// increment: a generated token changes no queue state, and waking every lane per token would be a scheduling storm
-// (4451). What the wake buys is zero gap between BACK-TO-BACK items: a finishing row wakes every sleeping lane
+// increment: a generated token changes no queue state, and waking every lane per token would be a scheduling storm.
+// What the wake buys is zero gap between BACK-TO-BACK items: a finishing row wakes every sleeping lane
 // immediately instead of leaving it parked on its poll timer.
 // ENQUEUE emits nothing — a freshly queued row (or one that becomes DUE between polls: the `scheduledAt`
 // gate is evaluated per poll, never scheduled against) is picked up on the next tick, i.e. within

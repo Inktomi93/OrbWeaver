@@ -147,10 +147,10 @@ export interface BuddyRig extends AsyncDisposable {
   readonly connectionId: UserConnectionId;
   /** The scratch connection's label, which the hatch picker lists it under. */
   readonly connectionLabel: string;
-  /** The model id the hatch ran on — the scorecard's provenance line (4548). */
+  /** The model id the hatch ran on — the scorecard's provenance line. */
   readonly model: string;
   /** The LOCAL ENGINE lane this rig's buddy runs on, named so a case can ask the engine's `/running` whether it is
-   *  still resident (4587); `null` for a tape or hosted arm, which touch no local engine and must never be probed for a
+   *  still resident; `null` for a tape or hosted arm, which touch no local engine and must never be probed for a
    *  swap. On llama-swap this is the CONFIGURED lane id: `/running` lists what is loaded under that id, so a pin by
    *  alias would read as absent (see `engineConnectionInput`). */
   readonly engineLane: string | null;
@@ -162,7 +162,7 @@ export interface BuddyRigTape {
   readonly model: string;
 }
 
-/** A hosted provider the rig plays the buddy's model through (4548): the key reaches the app only as
+/** A hosted provider the rig plays the buddy's model through: the key reaches the app only as
  *  `credentials.add`'s body, and the rig deletes the credential row it made when it disposes. */
 export interface BuddyRigHosted {
   readonly providerId: string;
@@ -171,7 +171,7 @@ export interface BuddyRigHosted {
   readonly key: string;
 }
 
-/** The model a scorecard run measures (4548), or `{}` to let the rig resolve the engine's own first lane. */
+/** The model a scorecard run measures, or `{}` to let the rig resolve the engine's own first lane. */
 export interface BuddyScorecardArm {
   readonly model?: string;
   readonly hosted?: BuddyRigHosted;
@@ -273,7 +273,7 @@ async function hostedConnectionInput(stack: AsyncDisposableStack, hosted: BuddyR
  * instead would bind the FIRST id the listing names — a different lane on llama-swap, which then loads under the run's
  * own feet and evicts the lane every pinned case behind it measures. Measured 2026-12-02: one unpinned rig bound
  * `llm-27b`, the three pinned cases after it starved at their turn budgets, and the engine was still swapping lanes when
- * the run ended (4587). A named run therefore names EVERY engine rig, and a rig only resolves when nobody named one.
+ * the run ended. A named run therefore names EVERY engine rig, and a rig only resolves when nobody named one.
  */
 function engineArmLane(model: string | undefined): string | undefined {
   const named = model ?? setupEngineModel();
@@ -295,7 +295,7 @@ export async function buddyRig(options: {
   readonly grants?: readonly AgentAction[];
   /** Play the buddy's model from this peer rather than the local engine, so a routine run needs no model at all. */
   readonly tape?: BuddyRigTape;
-  /** Pin the engine's model id: the scorecard's per-model arm (4548), measured by the cases themselves. */
+  /** Pin the engine's model id: the scorecard's per-model arm, measured by the cases themselves. */
   readonly model?: string;
   /** Play the buddy's model from this hosted provider instead of the local engine (4548's second arm). */
   readonly hosted?: BuddyRigHosted;

@@ -227,7 +227,7 @@ async function fileText(buddy: LoopBuddy, path: string): Promise<string> {
   return run.kind === "finished" ? run.stdout : `stopped: ${run.detail}`;
 }
 
-/** Wait until the buddy's question is published, so an answer sent now lands in the open ask (4463). */
+/** Wait until the buddy's question is published, so an answer sent now lands in the open ask. */
 async function questionOpen(buddy: LoopBuddy): Promise<void> {
   await expect.poll(async () => (await buddy.caller.notifications.list()).items[0]?.payload.type, { timeout: 30_000 }).toBe("buddy-needs-input");
 }
@@ -831,7 +831,7 @@ test("a small window reserves the reply cap the request actually sends", { tags:
   const first = present(buddy.sent[0]);
   const cap = present(first.max_tokens);
   // The wire is told the cap the prompt room was computed beside, not left to the vendor's default — and on a small
-  // window that is already more than chat's shared 2048, because a familiar step thinks before it answers (4497).
+  // window that is already more than chat's shared 2048, because a familiar step thinks before it answers.
   expect(cap).toBe(buddyOutputCap(undefined, size));
   expect(cap).toBeGreaterThan(DEFAULT_MAX_OUTPUT_TOKENS);
   const prompt = estimateTokens(systemOf(first)) + estimateTokens(JSON.stringify(first.tools)) + estimateTokens("Say hi.");
@@ -1065,7 +1065,7 @@ test("a prompt the provider refuses as past its window compacts once and sends t
   // Five model sends: the first step, the refused step, the compaction, the restatement, and the step after it.
   expect(buddy.sent).toHaveLength(5);
   expect(JSON.stringify(buddy.sent[3])).toContain("settle the greeting.");
-  // The measured role-handling gap (4481): this restatement send is the compaction summary and the restatement line as
+  // The measured role-handling gap: this restatement send is the compaction summary and the restatement line as
   // two adjacent user rows — the one adjacency chat's squash would merge at its shaping boundary, which the buddy's
   // copy keeps. A one-call-per-step build alternates (the suite's first case captures zero adjacent same-role rows),
   // and a multi-call round repeats `tool` once per call, which every wire requires and chat's squash also never merges.
@@ -1113,7 +1113,7 @@ test("a roomy window sends the familiar's own output cap, leaving a thinking mod
   timeout: 120_000,
 }, async () => {
   // The cap a preset does not state used to be chat's shared 2048, which a thinking model can spend before it writes a
-  // word (4497). The familiar states its own, and the reserve the fit holds back is that same number.
+  // word. The familiar states its own, and the reserve the fit holds back is that same number.
   const size = 131_072;
   using replies = finiteReplies("cap", [done("Hi.")]);
   await using buddy = await loopBuddy(replies, size);
@@ -1150,7 +1150,7 @@ test("a stream cut mid-turn twice ends as a truncation, never a provider failure
   timeout: 120_000,
 }, async () => {
   // One retake, then the cut stands: the build ends on the named truncation so the user continues it, where the old
-  // `server` kind ended it `provider-failed` and blamed a provider that had answered twice (4498).
+  // `server` kind ended it `provider-failed` and blamed a provider that had answered twice.
   using replies = finiteReplies("openai replies", []);
   using events = finiteReplies<readonly AnthropicStreamEvent[]>("anthropic cut twice", [
     [messageStart(ANTHROPIC_MODEL), ...textBlock(1, "half a sen")],

@@ -1,4 +1,4 @@
-// The CT invalidation probe (4453): records every filter the central invalidation seam hands the query client, so a spec
+// The CT invalidation probe: records every filter the central invalidation seam hands the query client, so a spec
 // can count invalidations per bus event. The seam is the ONE door to `invalidateQueries` (gate
 // `orb/no-inline-invalidate-outside-seam`), so its query client is the observation point a network recorder cannot give:
 // React Query may reuse or cancel a refetch, but it cannot hide the invalidation call itself.

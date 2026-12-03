@@ -1,6 +1,6 @@
 // 4573 — the Den's Rule fires tab: what a rule the familiar authored actually did, read from the host's durable
 // fire ledger through the real composed procedure. The row names the rule at its stored name, says the effect from
-// the rule's own arms, and names the room it watches (4576) or says it watches every chat; a hand-authored rule's
+// the rule's own arms, and names the room it watches or says it watches every chat; a hand-authored rule's
 // fire never appears in it.
 // @subject packages/client/src/features/buddy/components/den-fires.tsx
 

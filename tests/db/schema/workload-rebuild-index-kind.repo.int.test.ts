@@ -22,7 +22,7 @@ test("the kind migration keeps every stored workload and schedule, and admits th
   const activeId = ids.typeId(ID_PREFIX.workload);
   const scheduleId = ids.typeId(ID_PREFIX.workloadSchedule);
   // Database-subject input names every stamp: the shipped chain removed the SQL defaults so the host's clock
-  // supplies them (4373), and a replay starting from THIS schema must not lean on a default that no longer exists.
+  // supplies them, and a replay starting from THIS schema must not lean on a default that no longer exists.
   await db.run(sql`insert into workloads (id, kind, owner_id, funder_user_id, admission_system, status, mode, scheduled_at, created_at, updated_at) values
     (${finishedId}, 'assets-gc', ${owner.id}, ${owner.id}, 0, 'succeeded', 'bulk', 1000, 1000, 1000),
     (${activeId}, 'assets-fsck', ${owner.id}, ${owner.id}, 0, 'running', 'bulk', 1000, 1000, 1000)`);

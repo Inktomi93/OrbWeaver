@@ -1,4 +1,4 @@
-// The familiar has three token numbers, and only one of them is the window (4524): the session's context size, one
+// The familiar has three token numbers, and only one of them is the window: the session's context size, one
 // reply's output cap, and a workspace's spend. Three surfaces bound three different things, so each carries its own
 // name; a copy pass that collapses two of them back into "the token limit" fails here. This is the naming invariant,
 // not the prose: the note each surface draws beside its name is the surface's own business.

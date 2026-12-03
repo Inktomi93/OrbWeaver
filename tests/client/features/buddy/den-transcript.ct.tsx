@@ -2,7 +2,7 @@
 // messages with the work between two of them folded into ONE disclosure row. Collapsed, the row counts what finished and
 // names nothing else; opened, it holds the exact command the build ran, the whole answer it stored (both output streams and
 // the failing exit code) and the status word, and never the JSON the answer arrived in. And a step the model is still
-// generating (4437) prints its reasoning and its reply UNDER the stored transcript while its model call is open, then
+// generating prints its reasoning and its reply UNDER the stored transcript while its model call is open, then
 // disappears the moment the step's own entry lands.
 // Layer: CT, because the subject is what the composed Den shows while a real root runs the build.
 // Red: a console that prints the stored JSON, a collapsed row that shows the work it did not count, and a live tail that

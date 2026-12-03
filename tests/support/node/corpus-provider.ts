@@ -167,7 +167,7 @@ export interface CorpusProviderCompletion {
   readonly toolCalls: readonly NonNullable<CorpusProviderScript["toolCall"]>[];
   readonly usage?: TerminalFrameOptions["usage"];
   /** The terminal frame's reason. Defaults to what the reply carries — `tool_calls` when it calls, `stop` otherwise.
-   *  A case pins `length` to script a step whose output cap ran out mid-turn (4497). */
+   *  A case pins `length` to script a step whose output cap ran out mid-turn. */
   readonly finishReason?: string;
   /** An HTTP status the provider answers with instead of a reply, as a provider that refuses the request does. */
   readonly refusal?: number;

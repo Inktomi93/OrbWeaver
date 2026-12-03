@@ -49,7 +49,7 @@ function createProgressBus(emitter: EventEmitter): WorkloadProgressBus {
   function wake(listener: () => void): () => void {
     lifetime.signal.throwIfAborted();
     // A `stream` frame is live-only CONTENT for one room, not a queue state: waking every sleeping lane per token
-    // would turn a streaming build into a scheduling storm (4451). Subscribers still receive it through `subscribe`.
+    // would turn a streaming build into a scheduling storm. Subscribers still receive it through `subscribe`.
     const onEvent = (event: WorkloadEvent): void => {
       if (event.type !== "stream") {
         listener();

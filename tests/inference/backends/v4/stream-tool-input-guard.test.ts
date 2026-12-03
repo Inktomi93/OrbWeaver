@@ -2,7 +2,7 @@
 // The V4 fold drops a tool-input triple by contract — the terminal `tool-call` part is mandatory — so a stream
 // that sends the deltas and no call must fail loudly instead of committing a prose-only turn. The KIND is the
 // contract the caller acts on, not just the message: a stream cut inside a tool call is `truncated`, so the loop
-// retries it and records the cut, where `server` blamed the provider and ended the build `provider-failed` (4498).
+// retries it and records the cut, where `server` blamed the provider and ended the build `provider-failed`.
 
 import { ProviderError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";

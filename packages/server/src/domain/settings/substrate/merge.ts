@@ -25,7 +25,7 @@ export function deepMergeAppSettings(base: AppSettings, patch: AppSettings): App
 
 // A discriminated-union variant is one stored value (Spine-TypeScript-and-Patterns §3). Merging a later arm's fields
 // over the stored arm leaves the stored arm's fields behind, the strict union rejects the mix, and its catch reads the
-// choice back as the role's defaults — a silent override of the user's pick (4529).
+// choice back as the role's defaults — a silent override of the user's pick.
 function isTaggedValue(value: Record<string, unknown>): boolean {
   return typeof value["kind"] === "string";
 }

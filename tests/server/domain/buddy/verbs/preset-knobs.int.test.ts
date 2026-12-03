@@ -3,7 +3,7 @@
 // @subject packages/server/src/domain/buddy/verbs/chat.ts
 // ONE connection, ONE preset, two turns: a build step and a chat turn. The two vendor bodies must carry the same
 // sampling, stop set and output cap, because both fold the familiar's preset through the calls chat's turn pipeline
-// makes (4483). Red: a loop that samples from a constant of its own, whose body carries the shared 2048 output and no
+// makes. Red: a loop that samples from a constant of its own, whose body carries the shared 2048 output and no
 // temperature, passing as "the preset is the only home".
 //
 // The connection is a declared `custom-openai` server whose capability STATES temperature, top_p and stop: the direct

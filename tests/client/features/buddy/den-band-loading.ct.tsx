@@ -1,4 +1,4 @@
-// The familiar's pane while its companion read is pending (4473), after a hatch: the band is a loading form shaped to the
+// The familiar's pane while its companion read is pending, after a hatch: the band is a loading form shaped to the
 // room it settles into and names what it loads, and the Familiar tab is shaped to its care row, stats meters and lines —
 // never a stack of text bars where the room belongs. When the read lands, the familiar's own picture stands in the room.
 // Layer: CT, because the subject is the shape the pane holds while it loads and the picture that replaces it. Red: a

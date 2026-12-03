@@ -1,6 +1,6 @@
 // The `workloads` room is live-only, so its overflow policy is `collapse`. A `stream` increment is the one frame on it
 // that carries CONTENT — a run's generated words between stores — and collapse used to keep the newest pending
-// increment and drop the older ones, so a reader behind by one chunk lost words no row could give back (4456). The
+// increment and drop the older ones, so a reader behind by one chunk lost words no row could give back. The
 // queue now FOLDS an increment by delta kind: the pending text plus the next text, in generation order. The positive
 // control beside it is `progress`, whose payload IS a snapshot: newest wins, and every older one is meant to be
 // dropped (the Den re-reads the row's absolute progress from the surviving event).
@@ -8,7 +8,7 @@
 // reader is idle, and the frames read off the wire. Layer: server integration, because the bus, the room's source and
 // the queue are three owners and only the socket shows their agreement under backpressure. The third case interleaves
 // the two: a `progress` collapse must not leave an older increment at the tail for the next step's text to fold onto,
-// so every frame drains in the order its step was generated (4605).
+// so every frame drains in the order its step was generated.
 // @subject packages/server/src/transport/trpc/stream/frame-queue.ts
 // @subject packages/server/src/transport/trpc/stream/sources/workloads.ts
 

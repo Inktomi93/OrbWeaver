@@ -143,7 +143,7 @@ async function record(rc: RuleCtx, outcome: AutomationFireOutcome, detail: FireV
 
 const ASSET_ID = typeIdSchema(ID_PREFIX.asset);
 
-/** Append the hatch trace join this fire earns (4505), when the event is a hatch's own asset write. BEST-EFFORT: the
+/** Append the hatch trace join this fire earns, when the event is a hatch's own asset write. BEST-EFFORT: the
  *  fire row is already written or committed, so a trace fault is logged and never becomes the rule's own error.
  *
  *  @remarks

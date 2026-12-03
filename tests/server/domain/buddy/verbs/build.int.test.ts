@@ -8,7 +8,7 @@
 // failed checks, on a cancel and at the instance switch; the queue holds one active build per user, and different
 // owners' builds run beside each other on the agent lane's two workers, a question held open included; a rerun after a
 // restart continues the build it began; a cancel ends a build's open js guest
-// through the plugin broker; and another user's build is invisible to an admin. The build's own trace (4442/4443) is
+// through the plugin broker; and another user's build is invisible to an admin. The build's own trace is
 // read here too: its steps, the reasoning each asked for, the compaction that cut the record and why, the command each
 // ran, a refusal's code, and — with the wire capture on — the request and reply each step carried, keyed by the one ref
 // both halves share, the turn's warnings, and its other runner events.
@@ -301,7 +301,7 @@ test("a connection that reported no usage sends under a token limit until the li
 
 test("a step the model stopped for its output cap after a complete call goes on, and the call runs", { tags: ["slow"], timeout: 120_000 }, async () => {
   // The cap ran out with the call already whole: a step that called anything continues, so only a stepless reply is the
-  // named cut (4497).
+  // named cut.
   const cappedCall: CorpusProviderCompletion = {
     text: "",
     toolCalls: [{ name: "bash", argumentsJson: JSON.stringify({ script: "echo one" }) }],
@@ -1542,7 +1542,7 @@ test("a build's trace names its steps, the command each ran, a refusal's own cod
     tokensOut: USAGE.completionTokens,
   });
   expect(first.record?.tools).toContain("bash");
-  // The copy's pin rides the record even when it is 0 (4544): every step here ends on a stored row the next step
+  // The copy's pin rides the record even when it is 0: every step here ends on a stored row the next step
   // resends, so depth 0 is the depth the wire is asked to place — not a value to read as "no pin".
   expect(trace.steps.map((entry) => entry.record?.cacheBreakpointDepth)).toStrictEqual([0, 0, 0]);
   expect(first.commands).toHaveLength(1);

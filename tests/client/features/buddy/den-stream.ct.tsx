@@ -1,7 +1,7 @@
 // A running build's console fills step by step: the Den joins the workload's room, the socket carries the engine's own
 // progress snapshots, and each one re-reads the transcript — so a step's reply and its tool call are on screen while the
 // next step's model call is still in flight, never only once the build ends.
-// ONE HOOK PER VIEW (4453): the console's tail hook owns the console's subscription and invalidates; the Changes view
+// ONE HOOK PER VIEW: the console's tail hook owns the console's subscription and invalidates; the Changes view
 // mounts an invalidation-only hook, so one lifecycle event invalidates the transcript exactly once either way.
 // Layer: CT, because the subject is what the composed Den shows while a real root runs the build. Red: an engine that
 // reports only before a step starts (the console stalls a whole step behind), a console that never names a tool call, and
@@ -197,7 +197,7 @@ test("a running build's console shows a step while the next step's model call is
     await expect(log).toContainText("1 edit");
     await expect(log).not.toContainText(SECOND_REPLY);
 
-    // ONE hook owns the console's room (4453): every progress snapshot the room served re-read the transcript exactly once.
+    // ONE hook owns the console's room: every progress snapshot the room served re-read the transcript exactly once.
     // A second tail hook on the same build (a surface-level join beside the console's own) reads every step twice.
     const servedProgress = root.app.workloadEvents
       .getRecentWorkloadEvents(id)

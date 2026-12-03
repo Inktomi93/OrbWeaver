@@ -2,7 +2,7 @@
 // @subject packages/server/src/domain/settings/substrate/merge.ts
 // A role-preset save is a sequence, not a fresh document: once a named preset is stored, a later Same as chat
 // must land as the stored value. The merge used to keep the old arm's `presetId`, the strict union rejected the
-// mixed object, and its catch read the choice back as the role defaults (4529).
+// mixed object, and its catch read the choice back as the role defaults.
 import { ID_PREFIX } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";

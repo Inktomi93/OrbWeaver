@@ -234,7 +234,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   }
   // Routine selection cannot discover or generate against the operator's model engine.
   await using construction = new AsyncDisposableStack();
-  // ONE LIVE RUN PER ENGINE (4587). llama-swap keeps a single lane resident, so two suites that each pinned a lane evict
+  // ONE LIVE RUN PER ENGINE. llama-swap keeps a single lane resident, so two suites that each pinned a lane evict
   // each other and the later one measures a model it never named. A live boot takes the box's one engine slot and holds
   // it to teardown; a second live run WAITS here — the pool queues in arrival order and never refuses, which is the
   // correct answer to "someone else is using the engine" (wait, never swap).

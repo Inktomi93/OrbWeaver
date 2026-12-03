@@ -1,4 +1,4 @@
-// The BUDDY BUILD STEP one provider call belongs to (4442/4443): the build's workload id and the step number the loop
+// The BUDDY BUILD STEP one provider call belongs to: the build's workload id and the step number the loop
 // is on. ONE value is the key everywhere — the request capture, the outcome row and the build trace's own records — so
 // a step's model call is attributable without a chat id, which a build has none of.
 //

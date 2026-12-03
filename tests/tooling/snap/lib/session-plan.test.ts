@@ -408,7 +408,7 @@ test("every refusal names the fact and the remedy", () => {
 
 test("a call's silence clock covers its own --watch window", () => {
   // A watch is work the client itself forwards, so it is slow, not wedged — the clock that judges it must outlast
-  // the window by the base ceiling (#4448).
+  // the window by the base ceiling.
   expect(sessionCallSilenceMs(0)).toBe(SESSION_CEILINGS_MS.callSilence);
   expect(sessionCallSilenceMs(210_000)).toBe(SESSION_CEILINGS_MS.callSilence + 210_000);
   // The invariant the bug violated: whatever the watch asked for, the clock judging it is longer.

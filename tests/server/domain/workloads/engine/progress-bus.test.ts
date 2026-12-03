@@ -1,6 +1,6 @@
 // A workload's `stream` increment is live-only CONTENT: it reaches the room that asked for it, and it never fires the
 // wake a sleeping lane waits on. The wake is the SCHEDULING signal — "the queue changed, look for work" — so a
-// generated token must not raise it (4451): a streaming build would otherwise wake every lane on every token while
+// generated token must not raise it: a streaming build would otherwise wake every lane on every token while
 // changing no queue state. A lifecycle event still wakes, which is what makes back-to-back dispatch gap-free.
 // @subject packages/server/src/domain/workloads/engine/progress-bus.ts
 

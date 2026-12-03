@@ -332,7 +332,7 @@ export async function pinChatToTape(peer: { readonly baseUrl: string; readonly m
  *  knows the lane from the run's env (`setupEngineModel`) — must not make it. The role bindings that follow read held
  *  facts, where a cold row answers by the provider's declared kind, so the seed needs no probe. */
 export async function engineConnectionInput(client: TrpcClient, pinnedModel?: string, options: { readonly readFacts?: boolean } = {}): Promise<NewConnection> {
-  // A pin is the scorecard's door (4548): the same cases measured on another lane of the one engine. It is not checked
+  // A pin is the scorecard's door: the same cases measured on another lane of the one engine. It is not checked
   // against the listing, because llama-swap answers `/v1/models` with one lane while accepting other lanes by name. A
   // lane it does not LIST has no window the engine states, though, and the hatch refuses a guessed one — so pin an id
   // the listing names, or leave the id out and let the rig resolve that lane.

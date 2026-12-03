@@ -1,7 +1,7 @@
 // @subject packages/server/src/domain/settings/substrate/merge.ts
 // A tagged settings value is one discriminated-union variant, not a map of independently patchable keys: a
 // later arm replaces the stored arm whole. Key-wise merging keeps the previous arm's fields, the strict union
-// rejects the mixed object, and its catch heals the role's choice to the defaults (4529).
+// rejects the mixed object, and its catch heals the role's choice to the defaults.
 import type { AppSettings } from "@orb/contracts/settings";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds } from "@orb/testkit/iso";

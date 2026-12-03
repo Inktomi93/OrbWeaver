@@ -1,7 +1,7 @@
 // The box's local generation engine as a stage connection: the one home for the endpoint a stack dials, its provider
 // id, the model the engine lists, and the lanes it reports running. `snap --stage-connection local` and the e2e global
 // setup both resolve their connection through `resolveLocalEngineModel`, so the two cannot drift on which endpoint or
-// which model, and a live case asks the same endpoint whether its lane survived (4587).
+// which model, and a live case asks the same endpoint whether its lane survived.
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { effectiveHttpPort } from "@orb/kit/http-endpoint";
 import { z } from "zod";
@@ -121,7 +121,7 @@ const RUNNING_READ_BASE_MS = 3000;
  *
  * A STATUS READ, NOT A SELECTION: `/running` answers what is loaded, while `/v1/models` through llama-swap's proxy
  * selects the lane it names and unloads whatever else the engine held. That is why a live case may ask this one and
- * must never ask the listing (4587).
+ * must never ask the listing.
  */
 export async function engineRunningLanes(): Promise<readonly EngineRunningLane[] | undefined> {
   const root = new URL(LOCAL_ENGINE_BASE_URL).origin;
@@ -150,7 +150,7 @@ const ENGINE_LANE_RESIDENT_STATES: ReadonlySet<string> = new Set(["ready", "star
  * A SWAP IS THE EXCLUSIVE-GROUP CASE AND ONLY THAT: our lane is neither ready nor starting, AND another lane is ready or
  * starting in its place. An engine that did not answer (`undefined`), an engine that answered with nothing resident, and
  * an engine whose only lane is ours are all NOT swaps — naming the real failure a swap would bury it under a cause
- * nobody can act on (4587).
+ * nobody can act on.
  */
 export function engineSwapSpoiling(lane: string, running: readonly EngineRunningLane[] | undefined): string | null {
   if (running === undefined) {

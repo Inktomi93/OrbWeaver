@@ -1,6 +1,6 @@
-// The Den console's commands name the surfaces this screen labels (4471), through the composed section door over a real
+// The Den console's commands name the surfaces this screen labels, through the composed section door over a real
 // root: /build lands on the radio view the screen calls Changes and /new starts a session under the same words as the
-// list band's own start. The Den's list is not a console command (4428): an action's palette row, not a slash token.
+// list band's own start. The Den's list is not a console command: an action's palette row, not a slash token.
 // Layer: CT, because the subject is the copy a person reads against the control it opens. Red: a command that names a
 // surface the screen never shows, or a create verb that differs from the band's.
 // @subject packages/client/src/features/buddy/components/den-console.tsx

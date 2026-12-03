@@ -94,7 +94,7 @@ export interface AutomationContext {
   /** The injected cross-feature READ ops (chat projections) the fact resolver + CEL env consume. */
   readonly ops: AutomationOps;
   /** Chat's leak-safe reverse-room read: of these room ids, the ones the caller can still open, with the naming
-   *  inputs the client's title chain consumes. `listBuddyFires` uses it to name a fire's room (4576). */
+   *  inputs the client's title chain consumes. `listBuddyFires` uses it to name a fire's room. */
   readonly resolveVisibleRooms: ResolveVisibleRoomsOp;
   readonly listRuleTools: ListRuleTools;
   /** The service-owned arm dispatcher shares this context's ordering engine. */

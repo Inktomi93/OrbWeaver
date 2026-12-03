@@ -480,7 +480,7 @@ export const buddyRouter = t.router({
     .input(sessionInputSchema)
     .output(z.array(loopEntrySchema).readonly())
     .query(({ ctx, input }) => ctx.services.buddy.transcript({ principal: ctx.auth, sessionId: input.sessionId })),
-  // The owner's build trace (4442/4443): the loop's steps, its commands and refusals, and each step's provider request
+  // The owner's build trace: the loop's steps, its commands and refusals, and each step's provider request
   // and reply. The route is authed and the verdict is `isOwner` — asked in the VERB, which every caller goes through, so
   // there is one gate and not two spellings of it. Never an `/api/_debug` route: this is the product's own read of its
   // own familiar, not a box diagnostic.
@@ -494,7 +494,7 @@ export const buddyRouter = t.router({
         ...(input.limit === undefined ? {} : { limit: input.limit }),
       }),
     ),
-  // The caller's own hatch trace (4505): every rule fire their hatches raised, newest first. Authed and scoped to the
+  // The caller's own hatch trace: every rule fire their hatches raised, newest first. Authed and scoped to the
   // caller — a hatch is any user's act, so this read needs no owner role and accepts no other user's id. The input is
   // optional for the reason `chat.countChats`'s is: every field has a default, so a no-argument call is a valid read.
   hatchTrace: authedProcedure

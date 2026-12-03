@@ -28,7 +28,7 @@ export interface WireWarning extends Pick<ResolvedWarning, "message"> {
 export interface WireOutcome extends Readonly<Pick<GenerationUsageLeg, "tokensOut" | "maxOutputTokens" | "modelCalls" | "stopReason" | "terminalReason">> {
   /** The room the turn ran in. Absent on a buddy build step, which has no chat and carries `buddyStep` instead. */
   readonly chatId?: NonNullable<WireCapture["chatId"]> | undefined;
-  /** The buddy build step the turn ran for (4443). */
+  /** The buddy build step the turn ran for. */
   readonly buddyStep?: WireCapture["buddyStep"];
   readonly at: WireCapture["at"];
   readonly model: WireCapture["model"] | null;

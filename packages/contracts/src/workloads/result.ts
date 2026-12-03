@@ -174,9 +174,9 @@ export const deferredResultSchema = z.strictObject({ deferred: z.literal(true) }
 // Why a buddy build ended. `capped` and `failed-checks` stop and wait for the user: a build with no text and a raised
 // cap continues the same session. `provider-failed` is the model provider failing the build, never its own code.
 // `asked` is a build abandoned while its question was open — a cancel or the inactivity ceiling — so the ledger names
-// the question it died at instead of claiming a reply (4463). `truncated` is a step the model stopped writing mid-turn —
+// the question it died at instead of claiming a reply. `truncated` is a step the model stopped writing mid-turn —
 // its output cap ran out, or the provider's stream ended inside a tool call — so a cut that produced no reply is never
-// recorded as one, and the build waits for the user to continue it (4497, 4498).
+// recorded as one, and the build waits for the user to continue it.
 const BUDDY_BUILD_ENDS = ["replied", "step-limit", "capped", "failed-checks", "provider-failed", "asked", "truncated"] as const;
 type BuddyBuildEnd = (typeof BUDDY_BUILD_ENDS)[number];
 

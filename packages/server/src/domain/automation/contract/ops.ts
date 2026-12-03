@@ -327,7 +327,7 @@ export interface AutomationOps {
     readonly posture: SideGenKind;
     readonly responseFormat?: ResponseFormat | undefined;
   }) => Promise<{ readonly text: string }>;
-  /** THE HATCH'S TRACE JOIN (4505): append one fire a hatch's own asset write caused, to that hatch's owner's read.
+  /** THE HATCH'S TRACE JOIN: append one fire a hatch's own asset write caused, to that hatch's owner's read.
    *  The asset id is the join the buddy resolves; the caller (the dispatch) states the rule and the terminal. A fact
    *  no hatch owns writes nothing, so an ordinary asset fire costs one owner lookup and adds no record. */
   readonly recordHatchFire: (fire: BuddyHatchFire) => Promise<void>;

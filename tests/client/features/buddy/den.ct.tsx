@@ -513,7 +513,7 @@ function familiarPane(page: Page): Locator {
 
 test("a hatch whose companion read is still in flight names the load in the pane, and the name lands when it settles", async ({ corpus, mount, page }) => {
   // The pane mounts only after the hatch, so its companion read STARTS after the Den is interactive. Held here, the read
-  // is provably in flight: the pane must name what it waits for, never stand as unnamed grey bars (4447). The app-ready
+  // is provably in flight: the pane must name what it waits for, never stand as unnamed grey bars. The app-ready
   // marker the snapshot gates on is stamped by the production entry, which a CT story does not mount; the hatch's own
   // completion (`DEN_NO_SESSION_TITLE`) is the same "the Den is up" fact at this layer.
   using replies = finiteReplies<ScriptedReply>("den-hatch-pending-pane", [{ structured: { name: "Moss", personality: "Quiet and kind." } }]);
@@ -535,8 +535,8 @@ test("a hatch whose companion read is still in flight names the load in the pane
 
   const pane = familiarPane(page);
   // Both guarded regions read the companion, so both name the wait in visible words, and every stand-in bar sits inside
-  // the named region whose settled shape it holds (4447, 4473). Each region's line is asserted inside that region: bars
-  // under a name only a screen reader hears fail the case (4506).
+  // the named region whose settled shape it holds. Each region's line is asserted inside that region: bars
+  // under a name only a screen reader hears fail the case.
   const bandPending = pane.getByRole("status", { name: DEN_BAND_LOADING_NAME, exact: true });
   const familiarPending = pane.getByRole("status", { name: DEN_FAMILIAR_LOADING_NAME, exact: true });
   await expect(bandPending).toBeVisible();

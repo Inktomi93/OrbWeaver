@@ -31,7 +31,7 @@ function ConfigTargetReadout(): ReactElement {
 /** The production app root on the Den, on the shell's own panes: its list, its terminal and the familiar's pane. The
  *  viewport is the test's (`denViewport`); a deep link opens the Den the way a build notice's Open does, and `tokens`
  *  wraps it in a user's custom theme. `probeInvalidations` installs the CT's invalidation probe on the runtime's query
- *  client before the app mounts (4453), so a spec can count what one bus event invalidates. */
+ *  client before the app mounts, so a spec can count what one bus event invalidates. */
 export function DenStory({
   deepLink,
   tokens,
