@@ -6,7 +6,9 @@
 // dropped (the Den re-reads the row's absolute progress from the surviving event).
 // Entry: a real socket, the workloads room attached through `stream.attach`, one synchronous burst published while the
 // reader is idle, and the frames read off the wire. Layer: server integration, because the bus, the room's source and
-// the queue are three owners and only the socket shows their agreement under backpressure.
+// the queue are three owners and only the socket shows their agreement under backpressure. The third case interleaves
+// the two: a `progress` collapse must not leave an older increment at the tail for the next step's text to fold onto,
+// so every frame drains in the order its step was generated (4605).
 // @subject packages/server/src/transport/trpc/stream/frame-queue.ts
 // @subject packages/server/src/transport/trpc/stream/sources/workloads.ts
 
@@ -23,6 +25,11 @@ import { z } from "zod";
 // overflow suite uses. Without the fold, the collapse replaces the pending increment and the replaced words are gone;
 // with it, one pending increment per delta kind holds every word.
 const FLOOD = 4096;
+// The mixed case's burst: one progress and one increment per step. It is written to outrun the socket's own buffers
+// (roughly a megabyte of increments) so the tail of the burst waits in the queue, where a collapse can starve a fold;
+// at 480 frames it stays under the queue's bound, so a live-only room never sheds and the whole run is expected.
+const MIXED_STEPS = 240;
+const MIXED_TEXT_CHARS = 4096;
 const BURST_TIMEOUT_MS = 20_000;
 
 const wireFrameSchema = z.object({
@@ -33,6 +40,7 @@ const wireFrameSchema = z.object({
   event: z
     .object({
       type: z.string(),
+      at: z.number().optional(),
       delta: z.object({ kind: z.string(), text: z.string() }).optional(),
       progress: z.object({ message: z.string().optional() }).optional(),
     })
@@ -121,6 +129,13 @@ const progressMessages = (frames: readonly WireFrame[]): readonly string[] =>
 
 const lagged = (frames: readonly WireFrame[]): boolean => frames.some((frame) => frame.channel === "control" && frame.type === "roomLagged");
 
+/** The two frame kinds the mixed case interleaves; anything else on the room is the attach's own replay. */
+const mixedFrames = (frames: readonly WireFrame[]): readonly WireFrame[] =>
+  frames.filter((frame) => frame.channel === "workloads" && (frame.event?.type === "progress" || frame.event?.type === "stream"));
+
+/** One step's generated text, unique per step so a frame that absorbs two steps' text is told from an in-order pair. */
+const incrementText = (step: number): string => `${String(step).padStart(4, "0")}|${"x".repeat(MIXED_TEXT_CHARS)}`;
+
 test("a text run published into a full socket arrives whole and in order, with no lag notice", { timeout: BURST_TIMEOUT_MS }, async () => {
   await using harness = await ownerRoot();
   const workloadId = await ownedWorkload(harness);
@@ -156,6 +171,36 @@ test("a burst of progress snapshots still collapses to the newest, under the bou
     expect(delivered).toStrictEqual(delivered.toSorted((left, right) => left - right));
     expect(new Set(delivered).size).toBe(delivered.length);
     expect(delivered.at(-1)).toBe(FLOOD - 1);
+    expect(lagged(room.frames())).toBe(false);
+  } finally {
+    await room.close();
+  }
+});
+
+test("mixed progress and increments drain in generated order, so no step's text folds onto the previous step's frame", {
+  timeout: BURST_TIMEOUT_MS,
+}, async () => {
+  await using harness = await ownerRoot();
+  const workloadId = await ownedWorkload(harness);
+  const room = await attachOwnerRoom(harness, workloadId);
+  try {
+    const texts = Array.from({ length: MIXED_STEPS }, (_, step) => incrementText(step));
+    // Every event's own stamp, 1..2*MIXED_STEPS: the assertion below is that the wire holds one frame per stamp, in
+    // this order. A collapsed progress would overwrite an earlier stamp's frame, and a fold would absorb a later one.
+    const generatedAt = Array.from({ length: 2 * MIXED_STEPS }, (_, index) => index + 1);
+    for (const [step, text] of texts.entries()) {
+      harness.app.workloadEvents.emitWorkloadEvent({ type: "progress", workloadId, at: 2 * step + 1, progress: { message: `step ${String(step)}` } });
+      harness.app.workloadEvents.emitWorkloadEvent({ type: "stream", workloadId, at: 2 * step + 2, delta: { kind: "text", text } });
+    }
+    // The burst's end is the same frame in either shape: an unfolded increment carries its own stamp, and a folded
+    // one takes its stamp from the last increment it absorbed.
+    const end = generatedAt.at(-1);
+    await room.readUntil(() => room.frames().some((frame) => frame.channel === "workloads" && frame.event?.type === "stream" && frame.event.at === end));
+    const mixed = mixedFrames(room.frames());
+    expect(mixed.map((frame) => frame.event?.at)).toStrictEqual(generatedAt);
+    expect(mixed.flatMap((frame) => (frame.event?.type === "stream" && frame.event.delta?.kind === "text" ? [frame.event.delta.text] : []))).toStrictEqual(
+      texts,
+    );
     expect(lagged(room.frames())).toBe(false);
   } finally {
     await room.close();
