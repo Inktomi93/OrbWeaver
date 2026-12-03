@@ -253,7 +253,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-(5\\.6-(sol|terra|luna)|6-(astra|sol|luna))(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-(5\\.6-(sol|terra|luna)|6-(astra|sol|luna)|6\\.[12]-sol|6\\.2-astra)(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
     },
     generation: {
       reasoning: {
@@ -264,13 +264,13 @@ export const openaiRows = [
     },
     evidence: {
       tier: "curated",
-      dated: "2026-09-25",
-      cite: "developers.openai.com/api/docs/models/{gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-6-sol,gpt-6-luna} 'reasoning.effort supports none, low, medium (default), high, xhigh, and max'; gpt-6-astra 'supports low, medium, high, xhigh, and max'",
+      dated: "2026-12-03",
+      cite: "developers.openai.com/api/docs/models/{gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-6-sol,gpt-6-luna} 'reasoning.effort supports none, low, medium (default), high, xhigh, and max'; gpt-6-astra 'supports low, medium, high, xhigh, and max'; developers.openai.com/api/docs/guides/deployment-checklist (read 2026-12-03): GPT-6.2 Astra and GPT-6.2 Sol support low, medium, high, xhigh, and max, and neither supports none",
     },
   },
   {
     match: {
-      model: "^(openai/)?gpt-6-astra(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-6(\\.2)?-astra(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
     },
     generation: {
       reasoning: {
@@ -279,8 +279,8 @@ export const openaiRows = [
     },
     evidence: {
       tier: "curated",
-      dated: "2026-09-25",
-      cite: "developers.openai.com/api/docs/guides/reasoning: 'GPT-6 Astra does not support none reasoning effort. Setting … reasoning_effort (Chat Completions) to none returns HTTP 400'",
+      dated: "2026-12-03",
+      cite: "developers.openai.com/api/docs/guides/reasoning: 'GPT-6 Astra does not support none reasoning effort. Setting … reasoning_effort (Chat Completions) to none returns HTTP 400'; developers.openai.com/api/docs/models/gpt-6.2-astra (read 2026-12-03): 'The API rejects requests that set reasoning effort to none'",
     },
   },
   {
@@ -293,21 +293,21 @@ export const openaiRows = [
     },
   },
   {
-    match: { ids: ["gpt-6.1-sol", "openai/gpt-6.1-sol"] },
+    match: { model: "^(openai/)?gpt-6\\.[12]-sol(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$" },
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high", "xhigh", "max"] } },
     evidence: {
       tier: "curated",
-      dated: "2026-10-05",
-      cite: "developers.openai.com/api/docs/models/gpt-6.1-sol: low, medium (default), high, xhigh, max; none and minimal are unsupported",
+      dated: "2026-12-03",
+      cite: "developers.openai.com/api/docs/models/gpt-6.1-sol: low, medium (default), high, xhigh, max; none and minimal are unsupported; developers.openai.com/api/docs/models/gpt-6.2-sol (read 2026-12-03) states the same set and 'The API rejects requests that set reasoning effort to none'",
     },
   },
   {
-    match: { ids: ["gpt-6.1-sol"], provider: "openai", wire: "openai-compat", api: "chat-completions" },
+    match: { model: "^gpt-6(\\.1-sol|\\.2-(astra|sol))(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$", provider: "openai", wire: "openai-compat", api: "chat-completions" },
     generation: { tools: null },
     evidence: {
       tier: "curated",
-      dated: "2026-10-05",
-      cite: "developers.openai.com/api/docs/models/gpt-6.1-sol: use Responses for tool calling; Chat Completions is supported without tool calling",
+      dated: "2026-12-03",
+      cite: "developers.openai.com/api/docs/models/gpt-6.1-sol: use Responses for tool calling; Chat Completions is supported without tool calling; developers.openai.com/api/docs/guides/prompt-guidance?model=gpt-6.2 (read 2026-12-03): 'GPT-6.2 Astra and GPT-6.2 Sol support Chat Completions, but tool calling requires Responses'; developers.openai.com/api/docs/changelog (2026-11-30): 'Tool calling requires the Responses API'",
     },
   },
   {
@@ -432,7 +432,7 @@ export const openaiRows = [
   // share one window between input and output.
   {
     match: {
-      model: "^(openai/)?gpt-(6-(astra|sol|luna)|5\\.6-(sol|terra|luna)|5\\.5|5\\.4)(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-(6(\\.[12])?-(astra|sol|luna)|5\\.6-(sol|terra|luna)|5\\.5|5\\.4)(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
     },
     generation: {
       context: {
@@ -444,8 +444,8 @@ export const openaiRows = [
     },
     evidence: {
       tier: "curated",
-      dated: "2026-09-25",
-      cite: "1,050,000 context window, 128,000 max output tokens: developers.openai.com/api/docs/models/{gpt-6-astra,gpt-6-sol,gpt-6-luna,gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-5.5,gpt-5.4}; input = window − max output per openai.com/index/introducing-gpt-5-for-developers ('a maximum of 272,000 input tokens and … 128,000 reasoning & output tokens, for a total context length of 400,000'); 922,000 stated as 'Maximum input tokens' for gpt-6-astra/sol/luna at learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning",
+      dated: "2026-12-03",
+      cite: "1,050,000 context window, 128,000 max output tokens: developers.openai.com/api/docs/models/{gpt-6-astra,gpt-6-sol,gpt-6-luna,gpt-6.1-sol,gpt-6.2-astra,gpt-6.2-sol,gpt-5.6-sol,gpt-5.6-terra,gpt-5.6-luna,gpt-5.5,gpt-5.4}, the 6.1 and 6.2 pages read 2026-12-03; input = window − max output per openai.com/index/introducing-gpt-5-for-developers ('a maximum of 272,000 input tokens and … 128,000 reasoning & output tokens, for a total context length of 400,000'); 922,000 stated as 'Maximum input tokens' for gpt-6-astra/sol/luna at learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning and for gpt-6.1-sol/gpt-6.2-astra/gpt-6.2-sol at their developers.openai.com model pages",
     },
   },
   {
