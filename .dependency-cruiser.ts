@@ -453,7 +453,9 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/admin/contract/errors.ts": "ADMIN_OP_CODES: the refusal codes admin and sessions suites assert",
   "packages/server/src/domain/buddy/contract/errors.ts": "BUDDY_OP_CODES: the switch-off refusal the buddy hatch suite asserts",
   "packages/server/src/domain/buddy/contract/loop.ts":
-    "BUDDY_TOOL_NAMES, BUDDY_ASK_TOOL, BUDDY_FAILED_CHECKS_MAX and SMALL_WINDOW_TOKENS: the buddy's tools no rule can name, the run of failed checks that ends a build, and the size small-window starts below",
+    "BUDDY_TOOL_NAMES, BUDDY_ASK_TOOL, BUDDY_FAILED_CHECKS_MAX and SMALL_WINDOW_TOKENS: the buddy's tools no rule can name, the run of failed checks that ends a build, and the size small-window starts below; clipToolResult, storedToolResult and TOOL_RESULT_CHARS_MAX: the tool-result clip and verbatim store the bounds property drives at the cap",
+  "packages/server/src/domain/buddy/contract/workspace.ts":
+    "BuddySnapshotNode: the node shape the snapshot-graph arbitrary generates and the closure and fork properties walk",
   // The unanswered-ask walk, and the record its cases hand it: no door lets a suite write a page of compactions between
   // a step and its answers, or read the build row a crashed run leaves.
   "packages/server/src/domain/buddy/persistence/loop.ts":
@@ -480,6 +482,12 @@ const TEST_CONSTANT_HOMES = {
     "REACTION_LINES and HELD_LINES: the reaction pools, whose size, spread and line cap the pool suite checks; AWAY_STORIES: the stories the away suite finds a return tells",
   "packages/server/src/domain/buddy/substrate/companion.ts":
     "voiceText, VOICE_SHOW_NOT_TELL, VOICE_FORM_OPENING, voiceNameLine and voicePersonalityLine: the buddy's voice block and its lines, which the voice suites drive one companion field at a time",
+  "packages/server/src/domain/buddy/substrate/context.ts":
+    "visibleEntries, sendCopy and contextSizeOf: the pure copy and context-size rules their property suites drive over a generated record and generated models",
+  "packages/server/src/domain/buddy/substrate/portability.ts":
+    "snapshotClosure and sessionPartRefusal: the closure order and the crafted-cycle refusal the snapshot-graph property drives",
+  "packages/server/src/domain/buddy/substrate/fork.ts":
+    "forkHistory: the head's closure and the newest import nothing follows, which the snapshot-graph property compares against the closure",
   // The hatch run's measuring stages: the hatch suite drives each on sprites drawn in code, because the run's door
   // reaches them only behind paid image calls and cannot hand a stage a crafted sheet.
   "packages/server/src/domain/buddy/substrate/hatch/raster.ts":
