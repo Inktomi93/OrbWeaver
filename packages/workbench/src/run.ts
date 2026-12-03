@@ -12,7 +12,7 @@
 // full output goes to the session's output log first. A log that faults costs the log, never the run: the run reports
 // the fault and still hands back what it finished, because the caller's closing commit runs on this result. A run that
 // read a /work file or ran `logs` is shown in full and says so through `verbatim`, because the model may edit against
-// what it read: a caller with its own prompt room must refuse such a read rather than clip it (4496).
+// what it read: a caller with its own prompt room must refuse such a read rather than clip it.
 
 import { BUDDY_PROPOSAL_DEFS, BUDDY_PROPOSAL_KINDS, buddyProposalKindOf, isBuddyProposalPath, parseBuddyProposals } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";

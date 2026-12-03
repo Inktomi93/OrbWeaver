@@ -28,7 +28,7 @@
 //
 // A tool result is stored clipped to `TOOL_RESULT_CHARS_MAX`, except a run that read a /work file or ran `logs`: that
 // copy is what the model may `edit` against, so the record keeps it whole, and a read past the step's prompt room is
-// refused with a range read rather than cut to a head (4496). Chat's tools keep the clip: their area cannot read /work.
+// refused with a range read rather than cut to a head. Chat's tools keep the clip: their area cannot read /work.
 //
 // NEVER READS MODEL PROSE. The loop acts only on tool calls, the finish of a turn and the workbench's structured check
 // runs. A compaction's summary is a schema-checked object the host renders once into the row the next steps send; the
@@ -186,7 +186,7 @@ interface LoopTurn {
   /** The buddy's human, whose installs say whether a plugin change still waits. */
   readonly principal: Principal;
   readonly resolved: BuddyConnection;
-  /** The build's generation intent, folded from the familiar's preset once per build (4483). A compaction reads its own
+  /** The build's generation intent, folded from the familiar's preset once per build. A compaction reads its own
    *  posture instead. */
   readonly params: UserIntent;
   readonly smallWindow: boolean;
@@ -207,8 +207,8 @@ type CompactTurn = Omit<LoopTurn, "params">;
  *  the cut made room for. */
 type CompactionCause = { readonly trigger: BuddyCompactionTrigger; readonly step: BuddyStepRef } | { readonly trigger: "manual" };
 
-// A step's generation intent comes from the familiar's preset through the one fold a chat turn uses (4483,
-// `substrate/preset-intent.ts`); the wire reads the same intent, so a prefix-bound model gets `drop_block` exactly when
+// A step's generation intent comes from the familiar's preset through the one fold a chat turn uses
+// (`substrate/preset-intent.ts`); the wire reads the same intent, so a prefix-bound model gets `drop_block` exactly when
 // the copy carries reasoning.
 // A compaction turn carries no reasoning and no tool blocks (`compactionCopy`), at the familiar's structured-read posture.
 const COMPACTION_PARAMS = resolveSideGenSampling(SIDE_GEN_POSTURES.buddy_compaction);
@@ -410,7 +410,7 @@ type RoundGate = (calls: readonly ToolEntryWrite[], estimate: { readonly sent: n
  *  progress report a caller-owned call makes once its entry is stored, so the Den reads the step as it grows. */
 interface StepTools {
   /** The build step these tools run for: the ref the step's trace record, its commands, its refusals and its wire
-   *  capture all carry, so one step's rows join by one value (4442/4443). */
+   *  capture all carry, so one step's rows join by one value. */
   readonly step: BuddyStepRef;
   readonly offer: BuddyToolOffer;
   readonly gate: RoundGate;
@@ -517,7 +517,7 @@ async function storeStep(
     readonly usage: BuddyStepUsage;
     readonly backendCalls: readonly ToolEntryWrite[];
     /** The exact neutral turn the runner was handed, so the record's readout is resolved from the same projection the
-     *  backend receives instead of from a second argument set (4541). */
+     *  backend receives instead of from a second argument set. */
     readonly request: ChatTurnInput;
   },
 ): Promise<void> {
@@ -525,7 +525,7 @@ async function storeStep(
   const calls = result.toolCalls ?? [];
   // The turn the runner sends, resolved through the ONE projection in front of every backend: `toChatRequest` is what
   // `runChatTurn` applies, so the record reads the same `params`, `posture` and `wire` the backend does. A field that
-  // projection starts carrying reaches both sides or neither; it cannot leave the record behind (4541).
+  // projection starts carrying reaches both sides or neither; it cannot leave the record behind.
   const request = toChatRequest(input);
   const resolved = resolveChat(request.params, generation, { posture: request.posture, wire: request.connection.wire });
   turn.ctx.recordTrace({
@@ -539,7 +539,7 @@ async function storeStep(
     finishReason: result.finishReason,
     tokensIn: usage.tokensIn,
     tokensOut: usage.tokensOut,
-    // What this step was told it had, and who said so (4467): the loop's own view, and the window's source read off
+    // What this step was told it had, and who said so: the loop's own view, and the window's source read off
     // the capability BEFORE `windowForPreset` — a guessed route folds its window down to the user's number and drops
     // `windowEstimated`, so the windowed copy would report a guess as stated.
     context: {
@@ -550,7 +550,7 @@ async function storeStep(
       clampReason: view.clampReason,
       smallWindow: view.smallWindow,
     },
-    // The pin the copy computed, spelled even when it is 0 (4544): a record that ends on a stored tool row pins
+    // The pin the copy computed, spelled even when it is 0: a record that ends on a stored tool row pins
     // depth 0, and the record must name the depth the wire is asked to place rather than leave it to be read as none.
     ...(copy.cacheBreakpointDepth === undefined ? {} : { cacheBreakpointDepth: copy.cacheBreakpointDepth }),
     // The samplers and effort the turn sends, labelled beside the funnel, with the rung that produced each value.
@@ -578,7 +578,7 @@ async function storeStep(
         restatement: copy.restatement,
       },
       // The round's calls land in the order the backend ran them: a call after an ask is the model saying it wants the
-      // answer before that call runs, so the record keeps the batch's own order (4463, D370).
+      // answer before that call runs, so the record keeps the batch's own order (D370).
       ...backendCalls,
     ],
     turn.ctx.now(),
@@ -588,7 +588,7 @@ async function storeStep(
 async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { step, offer, gate, report }: StepTools): Promise<StepOutcome> {
   const { ctx } = turn;
   // Every host command this step runs carries the same ref the step's own record and its wire capture carry, so a
-  // command's trace row and the request that asked for it are one step's (4442/4443).
+  // command's trace row and the request that asked for it are one step's.
   live.stepTrace = step;
   const scope = { ownerUserId: owned.owner.ownerUserId, branchId: owned.session.id };
   const view = await contextViewOf(ctx.db, owned.owner.agentUserId, turn.resolved);
@@ -605,7 +605,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   // A restatement step offers no tools; every other step sends their definitions beside the prompt.
   const definitions = copy.restatement ? undefined : offer.definitions;
   // The step's fixed part: the system prompt, the build's preamble and the tool definitions. Trimming can drop older
-  // entries but never any of this, so a tool result is admitted against the room LEFT after it (4513).
+  // entries but never any of this, so a tool result is admitted against the room LEFT after it.
   const prefix = stepPrefix(turn.smallWindow, turn.preamble, definitions);
   const sending = sendingTokens(entries, prefix);
   // The send is the last report plus the output stored since, so it also covers the step after a compaction, whose
@@ -636,7 +636,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
     if (stop === null) {
       const entry = await executeCall(offer, live, call, { signal: turn.signal, room: room - prefix });
       // A question the build died under never opened, and its failed entry would read as one the user closed. The
-      // signal's own reason is the end the build reached, so the record keeps the ask unanswered (4463).
+      // signal's own reason is the end the build reached, so the record keeps the ask unanswered.
       if (turn.signal.aborted && call.name === BUDDY_ASK_TOOL && entry.isError) {
         throw turn.signal.reason;
       }
@@ -672,7 +672,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
           },
         };
   // ONE turn value for both sends and the record: a retake drops the live arm only, and the record projects this very
-  // value, so a projection that starts carrying `posture` reaches the wire and the record together (4541).
+  // value, so a projection that starts carrying `posture` reaches the wire and the record together.
   const request = turnInput(turn, {
     params: turn.params,
     history: copy.history,
@@ -714,7 +714,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
   live.stepSeen.length = 0;
   const ran = [...backendCalls];
   // The batch runs in the order the model wrote it: a call after an ask is the model saying it wants the answer before
-  // that call runs, so the ask waits where it stands (4463, D370) — never moved to the end of the batch.
+  // that call runs, so the ask waits where it stands (D370) — never moved to the end of the batch.
   for (const call of calls) {
     const entry = await gatedCall(call, ran);
     ran.push(entry);
@@ -727,7 +727,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
     return { continues: false, stop };
   }
   // A step the model stopped writing mid-turn is no reply: its cap ran out on the thinking, or on a call whose
-  // arguments never completed, and `length` is the one normalized reason that says so (4497). The build ends on the
+  // arguments never completed, and `length` is the one normalized finish reason that says so. The build ends on the
   // named truncation and the user continues it, where the same record claimed a reply — often an empty one — before.
   if (stoppedForCap(calls, result.finishReason)) {
     return { continues: false, stop: { end: "truncated" } };
@@ -771,7 +771,7 @@ function buildResult(record: readonly BuddyLoopEntry[], metered: boolean, { end,
 
 /** Report a build's stored progress to the Den's console. The message names the steps LANDED, one meaning for every
  *  report site: every report of one step carries the same number, and the zero-step opening report says "starting"
- *  rather than claiming the step about to run (4455). A progress event re-reads the transcript, so the report is sent
+ *  rather than claiming the step about to run. A progress event re-reads the transcript, so the report is sent
  *  after the write it names. */
 function reportProgress(report: ReportProgress, record: readonly BuddyLoopEntry[], metered: boolean): void {
   const progress = buildResult(record, metered, { end: "replied" });
@@ -841,7 +841,7 @@ function buildDetail(owned: OwnedSession, why: string | null): string {
 // A build's end, keyed by the build: a rerun or a continue of the same build is the same end and says nothing new. A
 // reply that leaves a plugin change to install raises the proposal instead of `landed`. The ask is read from the stored
 // call, never from the reply's prose; a build that reached `replied` has no open ask, because the ask holds its turn
-// until the answer lands (4463).
+// until the answer lands.
 async function recordEnd(
   react: RecordHostEvent,
   owned: OwnedSession,
@@ -913,7 +913,7 @@ function sparedReactions(ctx: BuddyContext, react: RecordHostEvent): RecordHostE
 }
 
 // The end a thrown build reached. A build its signal stopped still holds its ask when nothing answered it, and that is
-// the end it reached: abandoned at a question, not cancelled (4463). The record shows the ask on the wire that stores a
+// the end it reached: abandoned at a question, not cancelled. The record shows the ask on the wire that stores a
 // step before its calls run; a backend that stores the step when its turn ends leaves it to the live run.
 async function caughtEnd(ctx: BuddyContext, owned: OwnedSession, run: BuddyBuildRunParams, live: LiveRun): Promise<BuddyBuildOutcome> {
   if (!run.signal.aborted) {
@@ -941,7 +941,7 @@ export function createRunBuild(
     const resolved = await loopConnection(ctx, principal, run.signal);
     const { metered } = resolved.provider;
     // The build's sampling intent: the familiar's preset through the one fold a chat turn uses, bound once per build
-    // because the generation capability its gate reads is fixed for the run (4483). The session it runs on sizes the
+    // because the generation capability its gate reads is fixed for the run. The session it runs on sizes the
     // reply cap, so the cap the request sends and the reserve the fit holds back are one number.
     const view = await contextViewOf(ctx.db, owned.owner.agentUserId, resolved);
     const params = presetIntent(await ctx.resolveBuddyPresetParams(principal.userId), generationOf(resolved), view.size);
@@ -1065,7 +1065,7 @@ interface LoopRun {
   readonly run: BuddyBuildRunParams;
   readonly live: LiveRun;
   readonly resolved: Resolved<typeof BUDDY_TASK>;
-  /** The build's generation intent, folded from the familiar's preset once per build (4483). */
+  /** The build's generation intent, folded from the familiar's preset once per build. */
   readonly params: UserIntent;
   readonly metered: boolean;
   readonly smallWindow: boolean;
@@ -1091,7 +1091,7 @@ function retakeable(err: unknown, ran: readonly ToolEntryWrite[]): boolean {
 }
 
 // A step the model stopped writing mid-turn is no reply: its cap ran out on the thinking, or on a call whose arguments
-// never completed, and `length` is the one normalized reason that says so (4497). A step that called anything is not
+// never completed, and `length` is the one normalized finish reason that says so. A step that called anything is not
 // this case — it continues — so only a stepless reply turns into the named cut.
 function stoppedForCap(calls: readonly ToolCallInput[], finishReason: ChatResult["finishReason"]): boolean {
   return calls.length === 0 && finishReason === "length";
@@ -1271,7 +1271,7 @@ export function createLoopVerbs(
     send: async ({ principal, sessionId, text }: BuddySendParams): Promise<WorkloadRef> => {
       const owned = await callerSession(ctx, principal, sessionId);
       // A message that answers a question the build is holding resumes THAT build: the text becomes the ask call's
-      // result, and nothing new is queued (4463). A `null` text is a continue, never an answer.
+      // result, and nothing new is queued. A `null` text is a continue, never an answer.
       const live = runs.get(owned.session.id);
       if (live !== undefined && text !== null) {
         const ask = live.pendingAsk;

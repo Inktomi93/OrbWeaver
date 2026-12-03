@@ -53,13 +53,27 @@ export async function auditSurface<const Checks extends SurfaceAuditRequest["che
   });
 }
 
-// Quiescence stabilizes rendered geometry; it cannot establish data readiness.
+// Quiescence stabilizes rendered geometry; it cannot establish data readiness. A playing Sprite steps its own
+// `data-frame` and cell position every frame, and that step IS the motion a census must read with; it changes no box, so
+// the observer treats it as the animation signal rather than as page churn. Every other mutation still resets quiet.
+const SPRITE_SELECTOR = '[data-slot="sprite"]';
+const SPRITE_MOTION_ATTRIBUTES: ReadonlySet<string> = new Set(["data-frame", "style"]);
 async function settleDom(page: Page): Promise<void> {
   await page.evaluate(
-    (quietFrames: number) =>
+    ([quietFrames, spriteSelector, motionAttributes]: readonly [number, string, readonly string[]]) =>
       new Promise<void>((resolve) => {
+        const attributes = new Set(motionAttributes);
+        const isSpriteFrame = (record: MutationRecord): boolean =>
+          record.type === "attributes" &&
+          record.attributeName !== null &&
+          attributes.has(record.attributeName) &&
+          record.target instanceof Element &&
+          record.target.matches(spriteSelector);
         let quiet = 0;
-        const observer = new MutationObserver(() => {
+        const observer = new MutationObserver((records) => {
+          if (records.every(isSpriteFrame)) {
+            return;
+          }
           quiet = 0;
         });
         observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
@@ -74,6 +88,6 @@ async function settleDom(page: Page): Promise<void> {
         };
         requestAnimationFrame(tick);
       }),
-    QUIET_FRAMES,
+    [QUIET_FRAMES, SPRITE_SELECTOR, [...SPRITE_MOTION_ATTRIBUTES]] as const,
   );
 }

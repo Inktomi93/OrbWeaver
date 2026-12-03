@@ -26,7 +26,7 @@ export interface WorkbenchAnswer {
   readonly exitCode: number;
 }
 
-/** One refusal a run met, as a caller's trace keeps it (4442): the command the host or the plugin's guest sandbox
+/** One refusal a run met, as a caller's trace keeps it: the command the host or the plugin's guest sandbox
  *  refused, the reason's stable code, and the line the model read. `command` is null when no command asked for it — the
  *  run's own stop, the closing write its workspace caps refused, or the output log that faulted. */
 export interface WorkbenchRefusal {
