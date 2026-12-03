@@ -6,7 +6,7 @@ import { maskSecretPathSegments, URL_SECRET_PAIR_NAMES, URL_SECRET_PATH_NAMES, U
 import { splitFirstEq, splitPageSuffix, splitSelectorEq } from "../../floor/instrument/argv.ts";
 import type { DiskSafeArgv, DiskSafeOp, DiskSafeUrl, PrivateText } from "../contract/disk-safe-argv.ts";
 import { PRIVATE_MASK } from "../contract/disk-safe-argv.ts";
-import { stageConnectionIsProvenance } from "../contract/stage-connection.ts";
+import { stageConnectionIsProvenance, stageProviderModelChoice } from "../contract/stage-connection.ts";
 import { isSensitiveEvidenceName } from "./har-redaction.ts";
 import { privateText } from "./private-values.ts";
 
@@ -179,15 +179,24 @@ function maskTail(split: (raw: string) => { readonly head: string; readonly tail
 /** The flags whose value is a URL snap navigates or probes. Parse refuses userinfo on each; argv masks each. */
 export const URL_VALUE_FLAGS = ["--base", "--fixture-base", "--fixture-server"] as const;
 
+/** A key name or a fixed choice is provenance in full. A `provider:model` pair keeps its provider — a builtin id —
+ *  and masks the model: a key can be pasted where the model belongs, it holds no whitespace either, and nothing in
+ *  the value tells the two apart. Anything else may be the key itself, typed where its name belongs. */
+function diskSafeStageConnection(value: string): string {
+  if (!stageConnectionIsProvenance(value)) {
+    return PRIVATE_MASK;
+  }
+  const pair = stageProviderModelChoice(value);
+  return pair === null ? value : `${pair.providerId}:${PRIVATE_MASK}`;
+}
+
 /** The flags whose value is the operator's private text, each with the part of it that is provenance. */
 const PRIVATE_VALUE_FLAGS: ReadonlyMap<string, ValueMask> = new Map([
   ...URL_VALUE_FLAGS.map((flag): readonly [string, ValueMask] => [flag, diskSafeUrl]),
   ["--debug-token", maskWhole],
   ["--fill", maskTail(splitSelectorEq)],
   ["--local-storage", maskTail(splitFirstEq)],
-  // A key name or a judged choice is provenance; anything else there may be the key itself, typed where its name
-  // belongs.
-  ["--stage-connection", (value): string => (stageConnectionIsProvenance(value) ? value : PRIVATE_MASK)],
+  ["--stage-connection", diskSafeStageConnection],
 ]);
 
 /**

@@ -329,7 +329,10 @@ export async function buddyRig(options: {
   const input =
     hostedInput ??
     (tape === undefined
-      ? { ...(await engineConnectionInput(trpc, engineArmLane(options.model))), label, declared: TOOLS_DECLARED_CAPABILITY }
+      ? // The hatch's own binding write reads the engine's facts (`requireStatedWindow`'s listFacts), so the rig must
+        // not make a second `/v1/models` listing: on llama-swap that request selects a lane and unloads a concurrent
+        // run's model, which is why the e2e setup refuses to make it (`global-setup`).
+        { ...(await engineConnectionInput(trpc, engineArmLane(options.model), { readFacts: false })), label, declared: TOOLS_DECLARED_CAPABILITY }
       : tapeConnectionInput(tape, label));
   const connection = await trpc.connection.create.mutate(input);
   construction.defer(async () => {
@@ -371,22 +374,30 @@ function denListOf(page: Page): Locator {
 }
 
 /**
- * Open the Den and, with `sessionName`, the console of that session. Reaching the section is a rail entry on a desktop
- * and a You-sheet row on a phone, and a phone opens the Den on its LIST where a desktop may draw both panes at once — so
- * the session row is picked wherever the list is drawn, and the content region is read only once that pick has landed
- * (a phone's folded console is inert, and inert content is not in the accessibility tree until it is the screen).
+ * Open the Den's surface. Reaching the section is a rail entry on a desktop and a You-sheet row on a phone, and a
+ * phone opens the Den on its LIST where a desktop may draw both panes at once.
  */
-export async function openDen(page: Page, sessionName?: string): Promise<Locator> {
+export async function openDen(page: Page): Promise<Locator> {
   await page.goto("/");
   await waitForAppReady(page);
   await openRailSection(page, DEN_RAIL_NAME);
   const list = denListOf(page);
   const den = denOf(page);
   await expect(list.or(den).first()).toBeVisible({ timeout: WAIT_SURFACE_MS });
-  if (sessionName !== undefined && (await list.isVisible())) {
-    await list.getByRole("button", { name: sessionName, exact: true }).first().click();
-  }
   await expect(den).toBeVisible({ timeout: WAIT_SURFACE_MS });
+  return den;
+}
+
+/**
+ * Open the Den on ONE session's console. The list pane can paint AFTER the content region (and its rows only once the
+ * sessions read lands), so a one-shot `list.isVisible()` sample picked whichever session the surface defaulted to
+ * whenever the row was a beat late. The row's own click waits for its actionability, and the shell's h1 — the screen's
+ * one heading — names the picked session, so the wait below proves the console handed back is that session's.
+ */
+export async function openDenSession(page: Page, sessionName: string): Promise<Locator> {
+  const den = await openDen(page);
+  await denListOf(page).getByRole("button", { name: sessionName, exact: true }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: sessionName, exact: true })).toBeVisible({ timeout: WAIT_SURFACE_MS });
   return den;
 }
 

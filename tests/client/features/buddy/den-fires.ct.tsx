@@ -4,7 +4,7 @@
 // fire never appears in it.
 // @subject packages/client/src/features/buddy/components/den-fires.tsx
 
-import { armLabel } from "@orb/client/lib";
+import { armLabel, fireOutcomeView } from "@orb/client/lib";
 import type { AutomationBusEvent, RuleOrigin } from "@orb/contracts/automation";
 import type { Principal } from "@orb/contracts/identity";
 import type { ChatId } from "@orb/kit/ids";
@@ -76,7 +76,7 @@ test("the Rule fires tab shows a familiar rule's fire from the host ledger, nami
   // A global rule has no one room, and says so plainly rather than showing a blank one.
   const globalRow = fires.getByRole("listitem").filter({ hasText: BUDDY_RULE });
   await expect(globalRow).toContainText(DEN_FIRE_GLOBAL_ROOM);
-  await expect(globalRow).toContainText("Fired");
+  await expect(globalRow).toContainText(fireOutcomeView("fired").label);
   // The effect is the rule's own stored arm, said in the shared vocabulary — never a transcript's claim.
   await expect(globalRow).toContainText(armLabel("set_variable"));
   await expect(fires).not.toContainText(OWNER_RULE);

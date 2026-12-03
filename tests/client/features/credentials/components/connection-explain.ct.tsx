@@ -3,17 +3,18 @@
 // selected task with the source that decided it, and states the size of a guess. A declared window and a catalog
 // window therefore read different source words.
 
-import { connectionSummary } from "@orb/client/lib";
-import { builtinProvider, CAPABILITY_FACTS, providerIdSchema } from "@orb/contracts/inference";
+import { connectionSummary, tokens } from "@orb/client/lib";
+import { builtinProvider, CAPABILITY_FACTS, GENERATION_FLOOR, providerIdSchema } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
-import { CONNECTION_EXPLAIN_LABEL, CONNECTION_EXPLAIN_SOURCES } from "#client/features/credentials/lib/credentials-names.ts";
+import { CONNECTION_EXPLAIN_LABEL, CONNECTION_EXPLAIN_SOURCES, connectionExplainGuess } from "#client/features/credentials/lib/credentials-names.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_connections-list-stories/ConnectionsListStory";
+const GUESSED_OUTPUT = connectionExplainGuess("output", tokens(GENERATION_FLOOR.output.maxTokens.max));
 const SERVED = [
   "sessions.me",
   "settings.getUserSettings",
@@ -113,7 +114,7 @@ test("the block names the task and each fact's source, and a declared window rea
   const declaredWindow = declaredBlock.locator('[data-fact="window"]');
   await expect(declaredWindow.getByText("32,768 tokens", { exact: true })).toBeVisible();
   await expect(declaredWindow.locator('[data-slot="connection-explain-source"]')).toHaveText(CONNECTION_EXPLAIN_SOURCES.declared);
-  await expect(declaredBlock.locator('[data-fact="maxOutput"]').getByText("Guessed, so we assume a reply cap of 4,096 tokens.", { exact: true })).toBeVisible();
+  await expect(declaredBlock.locator('[data-fact="maxOutput"]').getByText(GUESSED_OUTPUT, { exact: true })).toBeVisible();
   for (const fact of CAPABILITY_FACTS.filter((candidate) => candidate !== "window" && candidate !== "maxOutput")) {
     await expect(declaredBlock.locator(`[data-fact="${fact}"] [data-slot="connection-explain-source"]`)).not.toBeEmpty();
   }

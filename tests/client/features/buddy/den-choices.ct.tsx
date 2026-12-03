@@ -23,6 +23,7 @@ import {
   DEN_CHOICES_NAME,
   DEN_LOG_NAME,
   DEN_PROMPT_NAME,
+  DEN_RUNNING_TOOL,
   DEN_SEND_NAME,
   DEN_WAITING_ANSWER,
   denChoiceName,
@@ -143,10 +144,10 @@ test("an answered ask's row waits on the user, then finishes the call the moment
 
   const log = page.getByRole("log", { name: DEN_LOG_NAME, exact: true });
   await expect(log).toContainText(QUESTION);
-  // The row holding the question waits on the user: it says so, and it is never a running tool with a raw id.
+  // The row holding the question waits on the user: it says so, and it never reads as the generic running-tool arm.
   await expect(log).toContainText(DEN_WAITING_ANSWER);
   await expect(log).toContainText(DEN_ACTIVITY_WAITING);
-  await expect(log).not.toContainText("Running ask_user");
+  await expect(log).not.toContainText(DEN_RUNNING_TOOL);
   await expect(log).not.toContainText(DEN_ACTIVITY_LIVE);
 
   await questionOpen(caller, session.id);

@@ -259,6 +259,11 @@ test("--eval-budget parses into the eval arm's slice, and a duration or a tape i
   }
   // A budget with nothing to bound is refused rather than making a plain run look budgeted.
   expect(parseSnapArgs(["/chats", "--eval-budget", "60000"]).errors).toContainEqual(expect.stringContaining("--eval-budget bounds --eval"));
+  // Node rewrites a `setTimeout` past 2^31-1 ms to 1 ms, so the max itself is legal and one past it is refused.
+  expect(parseSnapArgs(["/chats", "--eval", "()=>1", "--eval-budget", "2147483647"]).errors).toEqual([]);
+  expect(parseSnapArgs(["/chats", "--eval", "()=>1", "--eval-budget", "2147483648"]).errors).toContainEqual(
+    expect.stringContaining("--eval-budget must be at most 2147483647ms"),
+  );
 });
 
 test("cold bootstrap is explicit and refuses incompatible capture modes", () => {

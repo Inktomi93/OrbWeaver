@@ -19,15 +19,18 @@ const STEP_LIMIT_BUILD = {
 
 test("a build that stopped at its step limit is not announced as a build that failed", () => {
   const copy = rowCopy(STEP_LIMIT_BUILD);
+  // The behaviour is the ARM: a ceiling stop has its own notice and never borrows the failure notice's words.
+  const failed = rowCopy({ ...STEP_LIMIT_BUILD, type: "buddy-build-failed" });
 
-  expect(copy).toBe("A familiar build stopped at its step limit and is waiting for you to continue it");
+  expect(copy, "a ceiling stop is not the failure arm").not.toBe(failed);
   expect(copy).not.toMatch(/\b(error|failed)\b/iu);
 });
 
 test("the settings catalog names the step-limit kind for its ceiling, never as failed", () => {
   const kind = NOTIFICATION_KIND_COPY["buddy-step-limit"];
+  const failed = NOTIFICATION_KIND_COPY["buddy-build-failed"];
 
-  expect(kind.label).toBe("Familiar builds that reached their step limit");
-  expect(kind.summary).toBe("A build your familiar ran stopped at its step limit and waits for you. Continue it to go on.");
+  expect(kind.label, "the ceiling kind is not the failure kind").not.toBe(failed.label);
+  expect(kind.summary, "its summary is its own").not.toBe(failed.summary);
   expect(`${kind.label} ${kind.summary}`).not.toMatch(/\b(error|failed)\b/iu);
 });

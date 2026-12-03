@@ -4,12 +4,12 @@
 //
 // The last case needs a real build behind it, so it is `@live` (dropped without E2E_LIVE=1) AND dev-client-only: the
 // bridge is the only door it reads through, and a build is the only thing that fills the trace it reads.
-import { activeBuddyBuilds, BUDDY_SCRATCH_PREFIX, buddyRig, latestBuddyBuild, sendToBuddy, startBuddySession } from "./support/buddy.ts";
+import { BUDDY_SCRATCH_PREFIX, buddyRig, buildsPhase, latestBuddyBuild, sendToBuddy, startBuddySession } from "./support/buddy.ts";
 import { waitForAppReady } from "./support/chat-room.ts";
 import { expect, test } from "./support/corpus-test.ts";
 import { bridgePresent, raiseConsoleError, readBridge, readBuddyTrace } from "./support/dev-client.ts";
 import { devClientProject } from "./support/modes.ts";
-import { CASE_BUDDY_TWO_BUILDS_MS, WAIT_BUDDY_BUILD_MS } from "./support/timeouts.ts";
+import { CASE_BUDDY_TWO_BUILDS_MS, slowPoll, WAIT_BUDDY_BUILD_MS } from "./support/timeouts.ts";
 
 const PROBE_ERROR = "e2e dev-client bridge probe";
 
@@ -53,7 +53,10 @@ test(
     await using _rig = await buddyRig({ hatch: true, grants: ["workspace-write", "build", "test-run"] });
     const session = await startBuddySession(`${BUDDY_SCRATCH_PREFIX}trace`);
     await sendToBuddy(session.id, TRACE_PROMPT);
-    await expect.poll(async () => (await activeBuddyBuilds()).length, { timeout: WAIT_BUDDY_BUILD_MS, intervals: [500, 1000, 2000] }).toBe(0);
+    // A send returns its build's ref before the row is necessarily listed, so "no ACTIVE build" is true for one
+    // that has not been listed yet — the race the batch fixed in `noticeAfterBuild` (P2-2). Wait for the fact:
+    // a row exists AND none is active. `buildsPhase` says `absent`, never "done".
+    await expect.poll(async () => buildsPhase(session.id), { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() }).toBe("ended");
     const build = await latestBuddyBuild(session.id);
     if (build === undefined) {
       throw new Error("e2e: the send queued no build");

@@ -10,6 +10,14 @@ import { RolePresetSelect } from "#components";
 import { useInvalidation, useSuspenseQueries, useTRPC } from "#data";
 import { useSetUtilityPreset } from "../hooks/use-connections-mutations.ts";
 
+/** This surface's words: the picker's label (the visible text, its hint subject and its field name) and the labels of
+ *  the two arms that mean "this surface's default" and "the chat preset". Plain strings, exported so the CT names the
+ *  row by the production words; a component module may export constants but not an object
+ *  (`useComponentExportOnlyModules`). */
+export const UTILITY_PRESET_LABEL = "Utility preset";
+export const UTILITY_PRESET_DEFAULTS_LABEL = "Task defaults";
+export const UTILITY_PRESET_SAME_AS_CHAT_LABEL = "Same as chat";
+
 export function UtilityPresetSelect(): ReactElement {
   const trpc = useTRPC();
   const invalidation = useInvalidation();
@@ -24,21 +32,21 @@ export function UtilityPresetSelect(): ReactElement {
       {/* The hint is a sibling of the label, never inside it, or its name joins the label's. */}
       <Row align="center" minWidth="shrinks" gap="tight" wrap="cq-20">
         <Text className="min-inline-0" voice="label" wrap="word">
-          Utility preset
+          {UTILITY_PRESET_LABEL}
         </Text>
         <HintTrigger
           hint="The sampling summaries, extraction, captions and other background tasks run at. A preset here lends only its sampling settings, never its prompts."
-          subject="Utility preset"
+          subject={UTILITY_PRESET_LABEL}
         />
       </Row>
       <Row>
         <RolePresetSelect
-          aria-label="Utility preset"
+          aria-label={UTILITY_PRESET_LABEL}
           layout="hug"
           choice={settings.config.seeds.summarizePreset}
           presets={presets}
-          defaults={{ label: "Task defaults", description: "Each background task uses its own sampling." }}
-          sameAsChat={{ label: "Same as chat", description: "Uses your active chat preset's sampling." }}
+          defaults={{ label: UTILITY_PRESET_DEFAULTS_LABEL, description: "Each background task uses its own sampling." }}
+          sameAsChat={{ label: UTILITY_PRESET_SAME_AS_CHAT_LABEL, description: "Uses your active chat preset's sampling." }}
           disabled={setPreset.isPending}
           onChoose={(choice): void => {
             setPreset.mutate({ section: "seeds", patch: { summarizePreset: choice } });

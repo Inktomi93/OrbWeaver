@@ -8,6 +8,7 @@ import { makeCapability, makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { capabilityFactRows } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
 import type { FactRow } from "#client/features/credentials/lib/connection-fact-model.ts";
+import { grouped } from "#client/features/credentials/lib/connection-fact-model.ts";
 
 const WINDOW_PATH = "generation.context.window";
 
@@ -25,24 +26,29 @@ function windowRow(capability: Capability, declared: DeclaredCapability | null, 
 }
 
 test("a window override on a re-saved model id names the current fold, never a prior reading", () => {
-  // The reported case: the row read 8,192 (the assumed floor) before a save that changed the model id and the
-  // window together; the undeclared fold on the new evidence is 262,144. The old sentence called that "it was".
-  const currentBaseline = 262_144;
+  // The reported case (4527): the row read 8,192 (the assumed floor) before a save that changed the model id and the
+  // window together; the undeclared fold on the new evidence is 262,144. The sentence must be a function of the
+  // baseline the row ACTUALLY received — move the fold and the words follow. A stored prior would read the same for
+  // both baselines.
   const declared: DeclaredCapability = { generation: { context: { window: 131_072 } } };
-  const row = windowRow(generationAt(131_072), declared, generationAt(currentBaseline));
+  const current = windowRow(generationAt(131_072), declared, generationAt(262_144));
+  const moved = windowRow(generationAt(131_072), declared, generationAt(1_048_576));
 
-  expect(row.overridden).toBe(true);
-  // The current fold is named as a fold, and no verb in the sentence claims a history the row never had.
-  expect(row.source).toContain("current connection facts");
-  expect(row.source).toContain("262,144");
-  expect(row.source).not.toMatch(/\bit was\b/i);
+  expect(current.overridden).toBe(true);
+  expect(moved.overridden).toBe(true);
+  expect(current.source).toContain(grouped(262_144));
+  expect(moved.source).toContain(grouped(1_048_576));
+  expect(current.source, "the source tracks the baseline fold it was given").not.toBe(moved.source);
 });
 
-test("a raised override names the floor in effect and still calls the baseline the current fold", () => {
+test("a raised override names the value asked for, the floor in effect, and the current fold", () => {
   const declared: DeclaredCapability = { generation: { context: { window: 512 } } };
   const row = windowRow(generationAt(1024), declared, generationAt(262_144));
 
   expect(row.overridden).toBe(true);
-  expect(row.source).toContain("current connection facts");
-  expect(row.source).not.toMatch(/\bit was\b/i);
+  // All three numbers are facts the reader needs, and each is the client's own formatting of a value the row holds:
+  // the declaration, the floor the resolver raised it to, and the fold without the declaration.
+  expect(row.source).toContain(grouped(512));
+  expect(row.source).toContain(grouped(1024));
+  expect(row.source).toContain(grouped(262_144));
 });

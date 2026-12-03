@@ -71,6 +71,20 @@ const SNAPSHOT_IDS: readonly BuddySnapshotId[] = Array.from({ length: 8 }, () =>
 const PLUGIN_IDS: readonly PluginId[] = Array.from({ length: 2 }, () => idSource.typeId(ID_PREFIX.plugin));
 const ASSET_IDS: readonly AssetId[] = Array.from({ length: 3 }, () => idSource.typeId(ID_PREFIX.asset));
 
+// Pools every entity id is drawn FROM, never a counter written inside a `.map`: the counter's position depended on
+// everything sampled before it, so replaying one seed after another property (or after a shrink) minted different
+// ids. A pool is fixed at import; the drawn slot travels in the generator, so one seed reproduces one value.
+type DraftId = PortableBuddyAgent["drafts"][number]["id"];
+type MemoryId = PortableBuddyAgent["memories"][number]["id"];
+type BranchId = PortableBuddySession["branch"]["id"];
+type BuildWorkloadId = PortableBuddySession["builds"][number]["workloadId"];
+type BuildLogId = PortableBuddySession["logs"][number]["id"];
+const DRAFT_IDS: readonly DraftId[] = Array.from({ length: 2 }, () => idSource.typeId(ID_PREFIX.buddyDraft));
+const MEMORY_IDS: readonly MemoryId[] = Array.from({ length: 2 }, () => idSource.typeId(ID_PREFIX.buddyMemory));
+const BRANCH_IDS: readonly BranchId[] = Array.from({ length: 2 }, () => idSource.typeId(ID_PREFIX.buddyBranch));
+const WORKLOAD_IDS: readonly BuildWorkloadId[] = [idSource.typeId(ID_PREFIX.workload)];
+const BUILD_LOG_IDS: readonly BuildLogId[] = [idSource.typeId(ID_PREFIX.buddyBuildLog)];
+
 /** A pool entry, or the first when the index runs past the pool: every pool here is non-empty. */
 function pick<T>(pool: readonly T[], index: number): T {
   const value = pool[index % pool.length];
@@ -334,9 +348,12 @@ const jsonValue: fc.Arbitrary<JsonValue> = fc.oneof(
   fc.dictionary(fc.string({ maxLength: 4 }), fc.string({ maxLength: 4 }), { maxKeys: 2 }),
 );
 
-const draft: fc.Arbitrary<PortableBuddyAgent["drafts"][number]> = fc
-  .tuple(fc.constantFrom(...BUDDY_PROPOSAL_KINDS), jsonValue, stamp)
-  .map(([kind, value, createdAt]) => ({ id: idSource.typeId(ID_PREFIX.buddyDraft), kind, value, createdAt }));
+/** A draft's own fields; the id comes from the array slot, so two drafts in one part never share one. */
+const draftSeed = fc.tuple(fc.constantFrom(...BUDDY_PROPOSAL_KINDS), jsonValue, stamp);
+
+const drafts: fc.Arbitrary<readonly PortableBuddyAgent["drafts"][number][]> = fc
+  .array(draftSeed, { maxLength: DRAFT_IDS.length })
+  .map((rows) => rows.map(([kind, value, createdAt], index) => ({ id: pick(DRAFT_IDS, index), kind, value, createdAt })));
 
 // A fact's text is trimmed by its reader and unique per (kind, text) at the store: both are stated here, not fixed up
 // by the suite. The per-row index suffix keeps every generated fact distinct whatever the random word is.
@@ -356,7 +373,7 @@ const memories: fc.Arbitrary<readonly PortableBuddyAgent["memories"][number][]> 
   )
   .map((rows) =>
     rows.map(([kind, base, createdAt, lastUsedAt, keptAt, useCount], index) => ({
-      id: idSource.typeId(ID_PREFIX.buddyMemory),
+      id: pick(MEMORY_IDS, index),
       kind,
       text: `${base} f${String(index)}`,
       useCount,
@@ -379,21 +396,21 @@ const buddyAgentParts: fc.Arbitrary<BuiltBuddyAgentPart> = fc
   .tuple(
     fc.option(companion, { nil: null }),
     fc.option(fc.record({ value: fc.integer({ min: 1, max: 1_000_000 }), updatedAt: stamp }), { nil: null }),
-    fc.array(draft, { maxLength: 2 }),
+    drafts,
     portableRowsOf(2),
     memories,
     fc.array(reaction, { maxLength: 2 }),
     fc.array(drawnSheet, { maxLength: 1 }),
   )
   .map(
-    ([companionRow, contextTokens, drafts, chatEntries, memoryRows, reactions, drawnSheets]): BuiltBuddyAgentPart => ({
+    ([companionRow, contextTokens, draftRows, chatEntries, memoryRows, reactions, drawnSheets]): BuiltBuddyAgentPart => ({
       part: "agent",
       ownerUserId: OWNER_ID,
       agentUserId: AGENT_ID,
       ownerIdentity: identity,
       companion: companionRow,
       contextTokens,
-      drafts,
+      drafts: draftRows,
       chatEntries,
       memories: memoryRows,
       reactions,
@@ -449,6 +466,7 @@ const buddySessionParts: fc.Arbitrary<BuiltBuddySessionPart> = fc
   .tuple(
     fc.option(companion, { nil: null }),
     word(12),
+    fc.nat({ max: BRANCH_IDS.length - 1 }),
     fc.array(blobSeed, { minLength: 2, maxLength: 2 }),
     fc.array(buildSeed, { maxLength: 1 }),
     fc.array(logSeed, { maxLength: 1 }),
@@ -457,7 +475,7 @@ const buddySessionParts: fc.Arbitrary<BuiltBuddySessionPart> = fc
     fc.array(memoryCallSeed, { maxLength: 1 }),
     fc.array(snapshotSeed, { minLength: 1, maxLength: 3 }),
   )
-  .map(([companionRow, branchName, blobSeeds, builds, logs, entries, limit, memoryCalls, snapshotSeeds]): BuiltBuddySessionPart => {
+  .map(([companionRow, branchName, branchSlot, blobSeeds, builds, logs, entries, limit, memoryCalls, snapshotSeeds]): BuiltBuddySessionPart => {
     const blobs = blobSeeds.map((seed, index) => {
       const bytes = new Uint8Array([index, ...seed.tail]);
       return { hash: sha256Hex(bytes), createdAt: seed.at, bytes };
@@ -494,7 +512,7 @@ const buddySessionParts: fc.Arbitrary<BuiltBuddySessionPart> = fc
       ownerIdentity: identity,
       companion: companionRow,
       branch: {
-        id: idSource.typeId(ID_PREFIX.buddyBranch),
+        id: pick(BRANCH_IDS, branchSlot),
         name: branchName,
         headSnapshotId: head === undefined ? pick(SNAPSHOT_IDS, 0) : head.id,
         installedSnapshotId: head === undefined ? null : head.id,
@@ -504,7 +522,7 @@ const buddySessionParts: fc.Arbitrary<BuiltBuddySessionPart> = fc
       snapshots,
       blobs,
       builds: builds.map((seed, index) => ({
-        workloadId: idSource.typeId(ID_PREFIX.workload),
+        workloadId: pick(WORKLOAD_IDS, index),
         startSeq: seed.startSeq,
         ordinal: index,
         preamble: seed.preamble,
@@ -512,8 +530,8 @@ const buddySessionParts: fc.Arbitrary<BuiltBuddySessionPart> = fc
         endedAt: seed.outcome === null ? null : seed.at,
         createdAt: seed.at,
       })),
-      logs: logs.map((seed) => ({
-        id: idSource.typeId(ID_PREFIX.buddyBuildLog),
+      logs: logs.map((seed, index) => ({
+        id: pick(BUILD_LOG_IDS, index),
         command: seed.command,
         stdout: seed.stdout,
         stderr: seed.stderr,
@@ -706,41 +724,43 @@ export const forkHistories: fc.Arbitrary<SnapshotGraphInput> = fc
 
 /** A crafted session part whose two snapshots name each other as first parent: the file the restore must refuse and a
  *  closure must still terminate on. */
-export const cyclicSessionParts: fc.Arbitrary<BuiltBuddySessionPart> = fc.tuple(stamp, word(12)).map(([at, name]) => {
-  const first = pick(SNAPSHOT_IDS, 0);
-  const second = pick(SNAPSHOT_IDS, 1);
-  const snapshot = (id: BuddySnapshotId, parentId: BuddySnapshotId): PortableBuddySession["snapshots"][number] => ({
-    id,
-    parentId,
-    mergeParentId: null,
-    message: "",
-    kind: "build",
-    author: "owner",
-    sourcePluginId: null,
-    sourceVersion: null,
-    createdAt: at,
-    files: {},
-  });
-  return {
-    part: "session",
-    ownerUserId: OWNER_ID,
-    agentUserId: AGENT_ID,
-    ownerIdentity: identity,
-    companion: null,
-    branch: {
-      id: idSource.typeId(ID_PREFIX.buddyBranch),
-      name,
-      headSnapshotId: first,
-      installedSnapshotId: null,
+export const cyclicSessionParts: fc.Arbitrary<BuiltBuddySessionPart> = fc
+  .tuple(stamp, word(12), fc.nat({ max: BRANCH_IDS.length - 1 }))
+  .map(([at, name, branchSlot]) => {
+    const first = pick(SNAPSHOT_IDS, 0);
+    const second = pick(SNAPSHOT_IDS, 1);
+    const snapshot = (id: BuddySnapshotId, parentId: BuddySnapshotId): PortableBuddySession["snapshots"][number] => ({
+      id,
+      parentId,
+      mergeParentId: null,
+      message: "",
+      kind: "build",
+      author: "owner",
+      sourcePluginId: null,
+      sourceVersion: null,
       createdAt: at,
-      updatedAt: at,
-    },
-    snapshots: [snapshot(first, second), snapshot(second, first)],
-    blobs: [],
-    builds: [],
-    logs: [],
-    entries: [],
-    limit: null,
-    memoryCalls: [],
-  };
-});
+      files: {},
+    });
+    return {
+      part: "session",
+      ownerUserId: OWNER_ID,
+      agentUserId: AGENT_ID,
+      ownerIdentity: identity,
+      companion: null,
+      branch: {
+        id: pick(BRANCH_IDS, branchSlot),
+        name,
+        headSnapshotId: first,
+        installedSnapshotId: null,
+        createdAt: at,
+        updatedAt: at,
+      },
+      snapshots: [snapshot(first, second), snapshot(second, first)],
+      blobs: [],
+      builds: [],
+      logs: [],
+      entries: [],
+      limit: null,
+      memoryCalls: [],
+    };
+  });

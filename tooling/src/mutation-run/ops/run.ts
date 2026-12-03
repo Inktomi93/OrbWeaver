@@ -27,9 +27,10 @@ refuseDirectInvocation(import.meta.url, "pnpm test:mutation <file...>");
 
 const STOP_SIGNALS = ["SIGINT", "SIGTERM"] as const;
 
-/** Box-wide, not per checkout: each run copies the dependency store, so sandboxes cost disk across lanes. */
+/** Box-wide, not per checkout: each run copies the dependency store, so sandboxes cost disk across lanes. The
+ *  overflow valve is intended here (a mutation run is not a model-lane holder): past the ceiling it runs alongside. */
 function mutationSlotPool(): HostSlotPool {
-  return { name: "mutation", label: "pnpm test:mutation", slots: 1, waitBaseMs: readStageBudgets().defaultMs };
+  return { name: "mutation", label: "pnpm test:mutation", slots: 1, waitBaseMs: readStageBudgets().defaultMs, overflow: true };
 }
 
 // A signal stops the whole group before `runMutation`'s `finally` releases the slot and removes the sandbox: a worker

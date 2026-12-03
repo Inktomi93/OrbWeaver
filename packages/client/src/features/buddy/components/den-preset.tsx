@@ -16,6 +16,12 @@ import { rethrowUnlessTrpcFailure } from "#lib";
 import { configSettingLabel, configSubcategory } from "#state";
 import { useUpdateBuddySettings } from "../hooks/use-buddy-mutations.ts";
 
+/** This surface's words for the two arms of the shared picker that mean "the loop's default" and "the chat preset",
+ *  rather than a named preset. Plain strings, exported so the CT names the row by the production words; a component
+ *  module may export constants but not an object (`useComponentExportOnlyModules`). */
+export const DEN_PRESET_DEFAULTS_LABEL = "Loop defaults";
+export const DEN_PRESET_SAME_AS_CHAT_LABEL = "Same as chat";
+
 const MODEL = configSubcategory(CONFIG_CATALOG.buddy, "model");
 const PRESET_KEY = "preset";
 
@@ -50,8 +56,8 @@ export function DenPreset(): ReactElement {
         label={configSettingLabel(MODEL, PRESET_KEY)}
         choice={pending === undefined ? stored : pending}
         presets={presets}
-        defaults={{ label: "Loop defaults", description: "Builds use the loop's own sampling and the shared output length." }}
-        sameAsChat={{ label: "Same as chat", description: "Uses your active preset's sampling, the same one a chat turn resolves." }}
+        defaults={{ label: DEN_PRESET_DEFAULTS_LABEL, description: "Builds use the loop's own sampling and the shared output length." }}
+        sameAsChat={{ label: DEN_PRESET_SAME_AS_CHAT_LABEL, description: "Uses your active preset's sampling, the same one a chat turn resolves." }}
         disabled={update.isPending}
         onChoose={(choice): void => {
           setPending(choice);

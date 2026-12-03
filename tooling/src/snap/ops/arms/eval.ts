@@ -94,7 +94,7 @@ export const EVAL_ARM = {
   needs: (): ArmNeeds => ({}),
   sessionCallBaseMs: (opts): number | null => opts.evalBudgetMs,
   defaults: (): Pick<ArmArgs, "eval" | "evalBudgetMs"> => ({ eval: [], evalBudgetMs: null }),
-  help: "  --eval <expression>     in-page JSON result (repeatable)\n  --eval-budget <ms>      how long a session call's --eval may wait on the page (a generation runs\n                          15-60s, capped by the host's absolute ceiling); undeclared keeps the call\n                          floor, so a hung eval still dies there",
+  help: "  --eval <expression>     in-page JSON result (repeatable)\n  --eval-budget <ms>      how long a session call's --eval may wait on the page (a generation runs\n                          15-60s; a value past Node's timer maximum is refused, never clamped);\n                          undeclared keeps the call floor, so a hung eval still dies there",
   result: {
     schema: "snap-arm-eval-v1",
     source: "Playwright page.evaluate",

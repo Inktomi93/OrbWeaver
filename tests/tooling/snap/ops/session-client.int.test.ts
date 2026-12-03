@@ -13,6 +13,7 @@ import process from "node:process";
 import { expect, test } from "@orb/testkit/tooling";
 import type { SessionRequest } from "../../../../tooling/src/snap/contract/session.ts";
 import { SESSION_PROTOCOL_VERSION } from "../../../../tooling/src/snap/contract/session.ts";
+import { NODE_TIMER_MAX_MS } from "../../../../tooling/src/snap/lib/session-plan.ts";
 import { sessionRequest } from "../../../../tooling/src/snap/ops/session-client.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 
@@ -60,6 +61,13 @@ async function fakeDaemon(home: string, onConnect: (wire: FakeWire) => void): Pr
 function doneLine(exit: number): string {
   return JSON.stringify({ kind: "done", exit, pairs: [] });
 }
+
+test("sessionRequest: a silence clock past Node's timer maximum is refused before a socket is dialled", async () => {
+  // Node rewrites such a delay to 1 ms, which would reject this call as a wedge the instant it started.
+  await expect(sessionRequest(path.join(tmpdir(), "orb-session-never.sock"), pingRequest(), () => undefined, NODE_TIMER_MAX_MS + 1)).rejects.toThrow(
+    /past Node's timer maximum/u,
+  );
+});
 
 test("sessionRequest: a daemon that accepts and then says NOTHING is refused at the silence deadline (#1508)", async () => {
   const home = mkdtempSync(path.join(tmpdir(), "orb-session-mute-"));

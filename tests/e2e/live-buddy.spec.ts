@@ -80,6 +80,7 @@ import {
   CASE_BUDDY_BUILD_MS,
   CASE_BUDDY_TWO_BUILDS_MS,
   CASE_LIVE_FOLLOW_UP_MS,
+  slowPoll,
   WAIT_BUDDY_BUILD_MS,
   WAIT_LIVE_TURN_MS,
   WAIT_ROUND_TRIP_MS,
@@ -95,9 +96,6 @@ const BUILD_GRANTS: readonly AgentAction[] = ["workspace-write", "build", "test-
 // A token limit far below one model step's own input, so the first step spends past it and the build stops before its next.
 const SMALL_LIMIT_TOKENS = 100;
 const RAISED_LIMIT_TOKENS = 10_000_000;
-
-// A fresh schedule per poll: Playwright drains the array it is given.
-const slowPoll = (): number[] => [500, 1000, 2000];
 
 // The model answers a request to "ask me" with a plain reply unless it is told to use the tool that ends a turn on a question.
 const ASK_PROMPT = `I want a plugin, but I am not going to tell you what it should do yet. Do not guess and do not start building. Call the ${BUDDY_ASK_TOOL} tool to ask me what the plugin should do. Use the tool; do not write the question as your reply.`;

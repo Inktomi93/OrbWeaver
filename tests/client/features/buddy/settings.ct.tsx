@@ -32,6 +32,7 @@ import {
 } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
 import { z } from "zod";
+import { DEN_PRESET_DEFAULTS_LABEL, DEN_PRESET_SAME_AS_CHAT_LABEL } from "#client/features/buddy/components/den-preset.tsx";
 import {
   BUDDY_DELETE_ACTION,
   BUDDY_DELETE_CONFIRM_LABEL,
@@ -115,8 +116,8 @@ const REGIMES = [
 
 // The familiar's own preset picker, named by the same catalog leaf the Den's surface reads, never a copied string.
 const FAMILIAR_PRESET = configSettingLabel(configSubcategory(CONFIG_CATALOG.buddy, "model"), "preset");
-const LOOP_DEFAULTS = "Loop defaults";
-const SAME_AS_CHAT = "Same as chat";
+const LOOP_DEFAULTS = DEN_PRESET_DEFAULTS_LABEL;
+const SAME_AS_CHAT = DEN_PRESET_SAME_AS_CHAT_LABEL;
 const NAMED_PRESET = "Terse";
 
 test.use({ viewport: { width: 1280, height: 900 } });

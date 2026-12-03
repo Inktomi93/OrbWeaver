@@ -61,7 +61,10 @@ every checkpoint. A run that must ask what the app actually rendered or threw â€
 mid-build â€” sets `E2E_DEV_CLIENT=1`: the single-user project's specs then drive the stack's own vite origin
 instead of the server's bundle, so the document is the dev build and carries `__orb` (`consoleErrors`,
 `queries`, `renders`, `snap`, `nav`). `dev-client.spec.ts` asserts the bridge is present exactly when the
-switch is on, and reads the query cache and the console-error ring through it.
+switch is on, and reads the query cache and the console-error ring through it. **`pnpm e2e:dev-client`** is
+the command that sets the switch: it runs `buddy-journey.spec.ts` (whose console-error ring needs the dev
+build) and `dev-client.spec.ts` under the single-user project. Nothing else sets the switch, so a plain
+`pnpm e2e` still reports those cases as skipped.
 
 Only single-user moves. The other auth modes keep the server's bundle because OIDC's callback is registered at
 the server origin (see `playwright.config.ts`). No bundle is built for a dev-client run: the stack's dev

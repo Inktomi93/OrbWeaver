@@ -53,6 +53,11 @@ export function sessionLogPath(home: string, name: string): string {
 export const DEFAULT_SESSION_TTL_MIN = 30;
 export const DEFAULT_SESSION_CAP = 3;
 const MS_PER_MINUTE = 60_000;
+/** Node rewrites a `setTimeout` delay above this to 1 ms (with a `TimeoutOverflowWarning`), so a clock armed past it
+ *  fires at once and reads as a wedge. ONE number for both a flag's own bound and the derived silence sum, so the two
+ *  can never drift. */
+export const NODE_TIMER_MAX_MS = 2_147_483_647;
+
 /** The session ceilings, each `budget` over its quiet-box base. */
 export const SESSION_CEILINGS_MS = budgets({
   /** How long the client waits for a booting daemon to answer `ping`: the launcher's own readiness ceiling for a

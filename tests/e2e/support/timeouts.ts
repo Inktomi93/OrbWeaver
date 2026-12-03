@@ -32,6 +32,12 @@ export const WAIT_LIVE_TURN_MS = 120_000;
 /** A live buddy build running to its end: a loop of model steps over tool calls, up to its step limit. */
 export const WAIT_BUDDY_BUILD_MS = 300_000;
 
+/** The polling ladder for a long server-side wait (a live build's liveness). A function, not an array: Playwright
+ *  drains the array it is handed, so every call needs a fresh schedule. */
+export function slowPoll(): number[] {
+  return [500, 1000, 2000];
+}
+
 // Whole-case allowances for `test.setTimeout`: a live spec spends its budget on model turns, so each rung names how many.
 /** A case holding one short streamed reply and its setup. */
 export const CASE_STREAM_MS = 90_000;

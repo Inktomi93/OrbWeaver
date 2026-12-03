@@ -18,7 +18,12 @@
 // waiter stays queued behind it. Letting every waiter past its ceiling start at once turned a stuck holder
 // into a load spike that stalled every run on the box. If the holder AND the overflow run are both still
 // live at twice the ceiling, the head takes the one further file, `overflow-2.lock`. That bounds the wait
-// behind a live but stuck run at one extra run per ceiling, and never more than two past the cap.
+// behind a live but stuck run at one extra run per ceiling, and never more than two past the cap. A pool
+// whose correctness is STRICT EXCLUSION declares `overflow: false` and never admits an overflow run at any
+// ceiling, proven by `tests/tooling/floor/host/host-slots.test.ts` ("the engine pool NEVER overflows"): the
+// engine pool is that pool (4587), because a second live suite pins its own lane and llama-swap evicts the
+// holder's — the overflow run is the same defect after a wait. Liveness still reclaims a dead holder's
+// slot, so strict exclusion is not a wedge.
 //
 // STALE SLOTS SELF-HEAL: a killed holder leaves its file behind, and a
 // slot nobody holds must never wedge the box, so an unheld slot is STOLEN with a printed note. A holder is
@@ -64,9 +69,13 @@ export interface HostSlotPoolIdentity {
 /** A queueing pool. `waitBaseMs` is the QUIET-BOX base for how long the head of the queue waits before it
  *  takes the first overflow run; load-scaled through `load-budget.ts` at acquire time, because a contended
  *  box has a legitimately longer queue and a ceiling written for a quiet one would admit the overflow run
- *  exactly when it matters most. */
+ *  exactly when it matters most. `overflow` says whether that wait may ever end in an overflow run: every
+ *  pool treats it as a load valve EXCEPT the engine pool, whose correctness is strict one-slot exclusion
+ *  (4587/4611) and which therefore states `false`. The flag is required so a new pool states its intent
+ *  instead of inheriting one. */
 export interface HostSlotPool extends HostSlotPoolIdentity {
   readonly waitBaseMs: number;
+  readonly overflow: boolean;
 }
 
 /** A queueing caller ALWAYS gets one of these — the pool queues, it never refuses (header). `slot` is `null`
@@ -104,7 +113,13 @@ export const CT_HOST_POOL_NAME = "ct";
  *  run and a snap session daemon. Its size and queue ceiling come from the concurrency profile, so the
  *  wait a run may spend and the verify stage ceiling that covers it read one number. */
 export function ctHostSlotPool(label: string, env?: NodeJS.ProcessEnv): HostSlotPool {
-  return { name: CT_HOST_POOL_NAME, label, slots: readConcurrencyProfile(env).ctRunnersHostWide, waitBaseMs: readStageBudgets(env).ctHostWaitMs };
+  return {
+    name: CT_HOST_POOL_NAME,
+    label,
+    slots: readConcurrencyProfile(env).ctRunnersHostWide,
+    waitBaseMs: readStageBudgets(env).ctHostWaitMs,
+    overflow: true,
+  };
 }
 
 /** The engine pool's name: its directory is `<runtime>/orb-engine-slots/`. */
@@ -113,9 +128,11 @@ const ENGINE_HOST_POOL_NAME = "engine";
 /** THE ENGINE POOL, one slot for the whole box: llama-swap keeps one lane resident, so two live suites that pinned
  *  different lanes evict each other and the later one measures a model it never named (4587). A live run holds this
  *  from its first boot to its teardown; a second live run QUEUES here instead of taking the first one's lane, and the
- *  queue is the pool's — load-scaled, in arrival order, never a refusal. */
+ *  queue is the pool's — load-scaled, in arrival order, never a refusal. `overflow: false` is what makes that hold:
+ *  an engine lease lasts a whole live run (hours), so the inherited 90-minute overflow ceiling used to admit the
+ *  second suite and reinstate exactly the swap this pool exists to prevent (4611). */
 export function engineHostSlotPool(label: string, env?: NodeJS.ProcessEnv): HostSlotPool {
-  return { name: ENGINE_HOST_POOL_NAME, label, slots: 1, waitBaseMs: readStageBudgets(env).defaultMs };
+  return { name: ENGINE_HOST_POOL_NAME, label, slots: 1, waitBaseMs: readStageBudgets(env).defaultMs, overflow: false };
 }
 
 /** Is `pid` waiting in this pool's queue right now? A caller watching a child boot reads it so time the
@@ -196,7 +213,7 @@ export async function acquireHostSlot(pool: HostSlotPool, deps: HostSlotDeps = {
   const sleep = deps.sleep ?? defaultSleep;
   // The ceiling is LOAD-SCALED through the one policy: on a contended box the queue is legitimately
   // longer, and a ceiling written for a quiet box would admit the overflow run exactly when it matters most.
-  const waiter = openWaiter(pool, budget(pool.waitBaseMs), deps);
+  const waiter = openWaiter(pool, budget(pool.waitBaseMs), pool.overflow, deps);
   let announced = false;
   let steals = 0;
   try {
@@ -232,7 +249,7 @@ export async function acquireHostSlot(pool: HostSlotPool, deps: HostSlotDeps = {
  *  honestly answer "skipped" must not starve one that is waiting. Dead holders are stolen as in the
  *  queueing door, out loud. Synchronous, so two calls in one process never interleave. */
 export function tryAcquireHostSlot(pool: HostSlotPoolIdentity, deps: HostSlotDeps = {}): HostSlotLease | null {
-  const waiter = openWaiter(pool, Number.POSITIVE_INFINITY, deps);
+  const waiter = openWaiter(pool, Number.POSITIVE_INFINITY, false, deps);
   try {
     const nowMs = waiter.now().getTime();
     writeTicket(waiter, nowMs);
@@ -275,7 +292,7 @@ interface Waiter {
   noticedLevel: number;
 }
 
-function openWaiter(pool: HostSlotPoolIdentity, ceilingMs: number, deps: HostSlotDeps): Waiter {
+function openWaiter(pool: HostSlotPoolIdentity, ceilingMs: number, overflow: boolean, deps: HostSlotDeps): Waiter {
   const now = deps.now ?? ((): Date => new Date());
   const pid = deps.pid ?? process.pid;
   const dir = ownedDir(hostPoolDir(pool, deps.env));
@@ -297,7 +314,9 @@ function openWaiter(pool: HostSlotPoolIdentity, ceilingMs: number, deps: HostSlo
     beat: deps.beat ?? defaultBeat,
     ceilingMs,
     slotPaths: Array.from({ length: pool.slots }, (_, i) => slotPath(dir, i + 1)),
-    overflowPaths: OVERFLOW_FILES.map((file) => join(dir, file)),
+    // A pool that may never overflow has no files to take: `admitHead` then computes level 0 forever and keeps
+    // the head queued until a slot is genuinely free or its dead holder is stolen.
+    overflowPaths: overflow ? OVERFLOW_FILES.map((file) => join(dir, file)) : [],
     onNotice: deps.onNotice,
     noticedLevel: 0,
   };
