@@ -137,4 +137,10 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason:
       "a fork and its upstream merge: the source and install reads, the never-installed base, the per-file conflict and its stale pin, and the bundle entries a merge keeps or drops",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/memory.ts",
+    tests: ["tests/server/domain/buddy/verbs/memory.int.test.ts"],
+    reason:
+      "the familiar's facts: the capped and open build refusals, the timer's quiet and reported exits, the extraction's structured answer and retry, the spend and recall windows, and the delete's purge",
+  },
 ];
