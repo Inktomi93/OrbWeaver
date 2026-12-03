@@ -1,11 +1,12 @@
 ---
 kind: decision
-status: open
+status: doing
 updated: 2026-12-03
 priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: buddy
+lane: buddy-security
 plan: buddy
 ---
 
