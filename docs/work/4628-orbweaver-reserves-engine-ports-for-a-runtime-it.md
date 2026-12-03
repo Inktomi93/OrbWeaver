@@ -1,11 +1,12 @@
 ---
 kind: tooling
-status: open
+status: doing
 updated: 2026-12-03
 priority: P3
 challenge: A
 scores: 2,2,2,2,2
 area: tooling
+lane: engine-ports
 plan: buddy
 ---
 
