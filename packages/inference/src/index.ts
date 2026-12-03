@@ -91,6 +91,8 @@ export { isStructuredTurnFailure, runStructuredTurn } from "./roles/structured-t
 export { planStructuredFor, structuredFitFor } from "./structured/plan.ts";
 
 const OPENROUTER_CATALOG_KEY = "catalog:openrouter";
+/** The provider row the keyless catalog read is keyed on, and the id its warn line names. */
+const OPENROUTER_PROVIDER_ID = "openrouter";
 const AGENT_SDK_CATALOG_KEY = "catalog:agent-sdk";
 
 /** The kind a row whose model no evidence describes is read as. */
@@ -274,7 +276,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   };
 
   const openRouterBaseUrl = (): string => {
-    const row = registry.deploymentRow("openrouter");
+    const row = registry.deploymentRow(OPENROUTER_PROVIDER_ID);
     if (row?.baseUrl === undefined) {
       throw new ProviderError({ kind: "invalid", retryable: false, message: "the openrouter provider row carries no baseUrl" });
     }
@@ -286,9 +288,19 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   const sharedWarmSignal = (): AbortSignal => new AbortController().signal;
   // The OpenRouter catalog is keyless: nothing secret rides the dial, so nothing is scrubbed from its reason. A
   // catalog that lost its embeddings or rerank list comes back `partial`, which the mirror serves to the read that
-  // asked and never holds or stores.
+  // asked and never holds or stores. A row the schema cannot read is skipped on the same warn line, and the
+  // survivors are held as the complete catalog they are.
   const warmOpenRouterCatalog = (): Promise<MirrorWarm<ModelCatalogEntry[]>> =>
-    openRouterCatalog.warm(() => fetchOpenRouterCatalog({ fetch: fetchImpl, baseUrl: openRouterBaseUrl(), signal: sharedWarmSignal() }), NO_PROVIDER_SECRETS);
+    openRouterCatalog.warm(
+      () =>
+        fetchOpenRouterCatalog({
+          fetch: fetchImpl,
+          baseUrl: openRouterBaseUrl(),
+          signal: sharedWarmSignal(),
+          warn: (message) => mirrorDeps.warn({ providerId: OPENROUTER_PROVIDER_ID }, message),
+        }),
+      NO_PROVIDER_SECRETS,
+    );
   const warmOpenRouter = async (): Promise<void> => {
     await warmOpenRouterCatalog();
   };
@@ -360,7 +372,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     // The Anthropic list needs its `anthropic-version` header, which only the provider's own lister sends.
     const fetchRows = (): Promise<EndpointModel[]> => {
       if (provider.wire === "google-generative-ai") {
-        return fetchGoogleModels({ baseUrl, secret, secrets, label: "Google models", signal: endpointArgs.signal }, fetchImpl);
+        return fetchGoogleModels({ baseUrl, secret, secrets, label: "Google models", signal: endpointArgs.signal, warn }, fetchImpl);
       }
       if (provider.wire === "anthropic-messages") {
         return fetchAnthropicModels({ baseUrl, secret, secrets, label: "Anthropic models", signal: endpointArgs.signal }, fetchImpl);

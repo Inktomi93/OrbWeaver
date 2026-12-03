@@ -7,7 +7,8 @@
 // how "qwen/qwen3-reranker-8b" classifies as a reranker without a name regex. Normalizes the snake_case rows
 // into `ModelCatalogEntry`: pricing strings → numbers (blank → null, the UNPRICED signal, never a free model),
 // modalities + supported parameters stringified, the top provider's real output cap and moderation bit, the
-// per-model reasoning object, and the id a floating alias or a variant row shares its model facts with.
+// per-model reasoning object, and the id a floating alias or a variant row shares its model facts with. Each row
+// decodes alone: one the schema cannot read is skipped and reported, never fatal to the list.
 
 import type { ModelCatalogEntry, ModelKind } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
@@ -15,6 +16,7 @@ import { z } from "zod";
 import { fetchJson } from "../backends/http/fetch-json.ts";
 import { NO_PROVIDER_SECRETS } from "../backends/http/sanitize.ts";
 import type { MirrorFetch } from "../contract/runtime.ts";
+import { decodeRows, reportSkipped } from "./rows.ts";
 
 const rowSchema = z.looseObject({
   id: z.string(),
@@ -46,7 +48,7 @@ const rowSchema = z.looseObject({
     .optional(),
 });
 
-const catalogSchema = z.looseObject({ data: z.array(rowSchema) });
+const catalogSchema = z.looseObject({ data: z.array(z.unknown()) });
 
 function toNumberOrNull(value: string | undefined): number | null {
   if (value === undefined || value.trim().length === 0) {
@@ -157,6 +159,8 @@ interface CatalogFetchArgs {
   readonly fetch: typeof fetch;
   readonly baseUrl: string;
   readonly signal: AbortSignal;
+  /** Where a row this reader cannot read is reported; it never fails the list. */
+  readonly warn: (message: string) => void;
 }
 
 async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<ModelCatalogEntry[]> {
@@ -167,14 +171,17 @@ async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<Mod
     label: list.label,
     signal: args.signal,
   });
-  const rows = catalogSchema.parse(result.json).data;
+  const listed = catalogSchema.parse(result.json).data;
+  const { rows, skipped } = decodeRows(listed, rowSchema);
+  reportSkipped(args.warn, list.label, listed.length, skipped);
   const bases = baseIdsBySlug(rows);
   return rows.map((row) => toEntry(row, bases));
 }
 
 /** The catalog, `complete` when every list answered. The chat list is the catalog's spine: its failure throws.
  *  A failed embeddings or rerank list makes the answer `partial`, which the add dialog can still list and the
- *  catalog mirror refuses to hold. */
+ *  catalog mirror refuses to hold. A row a list carries but the row schema cannot read costs that row alone: the
+ *  rest of the list is kept, and the skip is reported through `warn`. */
 export async function fetchOpenRouterCatalog(args: CatalogFetchArgs): Promise<MirrorFetch<ModelCatalogEntry[]>> {
   // `allSettled` never rejects, so the kind lists in flight when the chat list throws leave no unhandled rejection.
   const kindLists = Promise.allSettled(KIND_LISTS.map((list) => fetchList(args, list)));
