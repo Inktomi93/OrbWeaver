@@ -17,7 +17,7 @@ import {
   CHAT_TRIGGER_TYPES,
   DOMAIN_TRIGGER_TYPES,
 } from "@orb/contracts/automation";
-import { BUDDY_OFFERED_TRIGGERS, BUDDY_REFUSAL_SUBJECT, buddyRuleProposalFieldSchemas } from "@orb/contracts/buddy";
+import { BUDDY_OFFERED_TRIGGERS, BUDDY_REFUSAL_SUBJECT, buddyRuleProposalFieldSchemas, buddySettingsReference } from "@orb/contracts/buddy";
 import type { AgentAction, Principal, UserRole } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
@@ -25,7 +25,7 @@ import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
 import type { ToolHandlerResult } from "@orb/contracts/tool-use";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
-import { createSeededIds, finiteReplies, present } from "@orb/testkit/iso";
+import { createSeededIds, finiteReplies, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -789,7 +789,57 @@ test("a role change applies at the buddy's next step: an admin demoted mid-turn 
   ]);
 });
 
-test("find_settings with no section lists every section, not none, through the handler the registrar mounts", SLOW, async () => {
+test("find_settings with no section answers its section index whole through the wire, and one section's settings whole", SLOW, async () => {
+  const reference = buddySettingsReference();
+  const keysBySection = new Map<string, string[]>();
+  for (const entry of reference) {
+    keysBySection.set(entry.section, [...(keysBySection.get(entry.section) ?? []), entry.key]);
+  }
+  // The section the detail call reads is the largest one, so the answer closest to the cap is the one driven.
+  const largest = present([...keysBySection].toSorted((left, right) => right[1].length - left[1].length)[0]);
+  using replies = finiteReplies("expert-find_settings-index", [...toolPlan("find_settings", {}), ...toolPlan("find_settings", { section: largest[0] })]);
+  await using root = await chatRoot(replies);
+  const member = await memberOf(root);
+
+  // The no-section answer is the INDEX, and the turn helper parses the record's stored result: a clip at
+  // TOOL_RESULT_CHARS_MAX (the whole reference is past it) would throw here instead of answering.
+  const index = await member.turn();
+  expect(index.isError).toBe(false);
+  const sections = z
+    .object({
+      sections: z.array(
+        z.object({ section: z.string(), settings: z.number().int().positive(), proposable: z.number().int().nonnegative(), keys: z.array(z.string()).min(1) }),
+      ),
+      howToAsk: z.string(),
+    })
+    .parse(index.answer);
+  expect(sections.sections.map((row) => [row.section, row.keys])).toEqual([...keysBySection]);
+  expect(nonEmpty(sections.sections).every((row) => row.settings === row.keys.length)).toBe(true);
+  // Stated rows the schema read cannot supply: the section the model is taught to ask for, and one key it will then read.
+  expect(sections.sections).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ section: "chat", keys: expect.arrayContaining(["enterSends", "runCardScripts"]) }),
+      expect.objectContaining({ section: "theme", keys: ["selectedThemeId"] }),
+    ]),
+  );
+  // The index teaches the section door: the next call is how a setting's label, place and proposability are read.
+  expect(sections.howToAsk).toContain('find_settings({section: "chat"})');
+  expect(sections.howToAsk).toContain("place in Settings");
+  expect(JSON.stringify(index.answer).length).toBeLessThanOrEqual(TOOL_RESULT_CHARS_MAX);
+
+  // The section the index sends the model to, on the same wire: every key of the largest section arrives whole.
+  const detail = await member.turn();
+  expect(detail.isError).toBe(false);
+  const rows = z.array(z.object({ section: z.string(), key: z.string(), proposable: z.boolean() })).parse(detail.answer);
+  expect(nonEmpty(rows).every((row) => row.section === largest[0])).toBe(true);
+  expect(rows.map((row) => row.key)).toEqual(largest[1]);
+  expect(JSON.stringify(detail.answer).length).toBeLessThanOrEqual(TOOL_RESULT_CHARS_MAX);
+});
+
+test("every settings section's own answer fits one tool result", SLOW, async () => {
+  // The no-section answer is the index; a section's answer is every row in it. Each fits one tool result today, and this
+  // pins it: the record clips at TOOL_RESULT_CHARS_MAX, so a section that grew past the cap would arrive clipped again.
+  // The owner holds every action, so these are the widest answers any human can receive.
   await using root = await createServerHarness({ pluginSpawn: spawn, startJobs: false });
   const owner = await root.internalCallerFor(root.ownerId);
   await owner.settings.updateAppSettings({ partial: { buddyEnabled: true } });
@@ -809,16 +859,12 @@ test("find_settings with no section lists every section, not none, through the h
       }),
     );
   });
-  // The chat record clips an answer past TOOL_RESULT_CHARS_MAX, and the all-sections listing is past it, so the
-  // handler is read where the registrar mounts it: the answer itself, whole.
-  const answer = await present(tools.get("find_settings"))({});
-  const rows = z.array(z.object({ section: z.string(), key: z.string() })).parse(answer.ok ? answer.value : undefined);
-  expect(rows).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({ section: "chat", key: "enterSends" }),
-      expect.objectContaining({ section: "theme", key: "selectedThemeId" }),
-    ]),
-  );
+  const find = present(tools.get("find_settings"));
+  for (const section of new Set(buddySettingsReference().map((entry) => entry.section))) {
+    const answer = await find({ section });
+    expect(answer.ok, section).toBe(true);
+    expect(answer.ok ? JSON.stringify(answer.value).length : 0, section).toBeLessThanOrEqual(TOOL_RESULT_CHARS_MAX);
+  }
 });
 
 test("explain_setting resolves a seat through the section its leaf declares, and every listing refuses a reference it does not hold", SLOW, async () => {

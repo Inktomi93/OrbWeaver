@@ -10,10 +10,12 @@
 // uses, and `list_rule_presets` reads the shipped catalogue by what each preset does.
 //
 // EVERY ANSWER IS PAGED TO FIT ONE TOOL RESULT. The record clips a tool result at TOOL_RESULT_CHARS_MAX, and a clipped
-// JSON answer is not JSON, so `describe_rule` returns the field index and ONE field's schema per call (the whole
-// proposal schema and every fact shape together do not fit), and `list_rule_presets` lists knob KEYS with one preset's
-// knob descriptors read by id. `find_rules` and `explain_rule` check their own size and say so rather than let a long
-// list or a rule with huge templates arrive as half a JSON document.
+// JSON answer is not JSON, so `find_settings` with no section answers the SECTION INDEX — every settings section with the
+// keys it holds — and one section's rows per call (every setting's label and place together is past the cap), and
+// `describe_rule` returns the field index and ONE field's schema per call (the whole proposal schema and every fact
+// shape together do not fit), and `list_rule_presets` lists knob KEYS with one preset's knob descriptors read by id.
+// `find_rules` and `explain_rule` check their own size and say so rather than let a long list or a rule with huge
+// templates arrive as half a JSON document.
 //
 // SECURITY: every answer is for the human the buddy acts for, read through that human's own doors, and the agent
 // principal never gains a role of its own. A role-gated place in the catalog shows only when the kernel allows the
@@ -236,6 +238,28 @@ function listed(allows: AllowsGlobal, entry: BuddySettingReference): Record<stri
   };
 }
 
+// One settings section as the no-section answer lists it: the key the next call takes, how many settings it holds, how
+// many the buddy may propose, and the KEYS themselves, so the model knows which door to ask for. The keys alone name
+// what each section holds; every setting's label and place together is past TOOL_RESULT_CHARS_MAX, which the section
+// call answers one setting at a time.
+function settingsIndex(reference: readonly BuddySettingReference[]): readonly Record<string, unknown>[] {
+  const bySection = new Map<string, BuddySettingReference[]>();
+  for (const entry of reference) {
+    const entries = bySection.get(entry.section);
+    if (entries === undefined) {
+      bySection.set(entry.section, [entry]);
+    } else {
+      entries.push(entry);
+    }
+  }
+  return [...bySection].map(([section, entries]) => ({
+    section,
+    settings: entries.length,
+    proposable: entries.filter((entry) => entry.proposable).length,
+    keys: entries.map((entry) => entry.key),
+  }));
+}
+
 // A setting addressed by its Settings-pane seat rather than its own settings section: the visible leaf under `pane`
 // whose wire key is `key`, resolved through the section the leaf declares its key lives in. Only a leaf that names one
 // distinct setting answers — a pane with two such leaves, or a leaf whose key is a path below a setting (a delivery
@@ -401,17 +425,23 @@ export function createRegisterChatTools(ctx: BuddyContext, writeDraft: WriteDraf
       name: "find_settings",
       source: "agent",
       area: "chat",
-      description: "List the user's settings by section and key, which of them you may propose a change to, and the place in Settings that holds each one.",
+      description:
+        "List the user's settings sections and the keys each holds; name a section to list its settings with what you may propose and the place in Settings that holds each one.",
       argsSchema: findSettingsArgs,
       handler: async ({ section }, exec) => {
         await requireCallerAgent(ctx, exec.principal.userId);
         const allows = await allowsFor(ctx, exec);
-        return {
-          ok: true,
-          value: buddySettingsReference()
-            .filter((entry) => section === undefined || entry.section === section)
-            .map((entry) => listed(allows, entry)),
-        };
+        const reference = buddySettingsReference();
+        return section === undefined
+          ? {
+              ok: true,
+              value: {
+                sections: settingsIndex(reference),
+                howToAsk:
+                  'Ask for one section to list its settings with their label, their place in Settings and whether you may propose them: find_settings({section: "chat"}).',
+              },
+            }
+          : { ok: true, value: reference.filter((entry) => entry.section === section).map((entry) => listed(allows, entry)) };
       },
     });
     register({
