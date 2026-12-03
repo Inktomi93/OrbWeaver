@@ -24,6 +24,22 @@ interface EmbeddingConnectionIdentity {
   readonly transport: unknown;
 }
 
+/** The capability facts that DEFINE A VECTOR SPACE. The estimation marks (`windowEstimated`, `dimsEstimated`) and
+ *  the request limits (`maxInputTokens`, `maxBatchInputs`) say how much text one call may carry and whether a number
+ *  is a guess — never what geometry a reply lands in. A cold catalogue flips them without moving a vector, so they
+ *  stay out of the identity; every other fact (width, precision, modalities, prefixes, the local encoding recipe)
+ *  can change what is embedded, so it rides. */
+function spaceFactsOf(capability: Capability): unknown {
+  if (capability.kind !== "embedding") {
+    return capability;
+  }
+  const { dims, mrl, dtype, input, output, instructionAware, localTextEncoding, promptScaffold, retrievalTaskType } = capability.embedding;
+  return {
+    kind: "embedding",
+    embedding: { dims, mrl, dtype, input, output, instructionAware, localTextEncoding, promptScaffold, retrievalTaskType },
+  };
+}
+
 export function connectionFingerprint(connection: EmbeddingConnectionIdentity): string {
   return sha256Hex(
     stableStringify({
@@ -33,7 +49,7 @@ export function connectionFingerprint(connection: EmbeddingConnectionIdentity): 
       api: connection.api,
       wire: connection.wire,
       baseUrl: connection.baseUrl,
-      capability: connection.capability,
+      capability: spaceFactsOf(connection.capability),
       features: connection.features,
       extras: connection.extras,
       transport: connection.transport,
@@ -51,7 +67,7 @@ export function vectorSpaceFingerprint(connection: EmbeddingConnectionIdentity):
       api: connection.api,
       wire: connection.wire,
       baseUrl: connection.baseUrl,
-      capability: connection.capability,
+      capability: spaceFactsOf(connection.capability),
       features: connection.features,
       extras: connection.extras,
       transport: connection.transport,
