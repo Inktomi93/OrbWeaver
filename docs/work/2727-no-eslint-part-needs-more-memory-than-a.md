@@ -1,11 +1,12 @@
 ---
 kind: tooling
-status: open
+status: doing
 updated: 2026-12-03
 priority: P2
 challenge: A
 scores: 2,2,0,3,2
 area: tooling
+lane: eslint-parts
 plan: cross-platform
 ---
 

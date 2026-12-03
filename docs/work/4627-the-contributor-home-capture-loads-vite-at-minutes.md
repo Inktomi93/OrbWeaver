@@ -1,11 +1,12 @@
 ---
 kind: bug
-status: open
+status: doing
 updated: 2026-12-03
 priority: P2
 challenge: B
 scores: 2,2,2,1,1
 area: tests
+lane: capture-proof
 ---
 
 # The contributor Home capture loads Vite at minutes per module on the runner and eats the job

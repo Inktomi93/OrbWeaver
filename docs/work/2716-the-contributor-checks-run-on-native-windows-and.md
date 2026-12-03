@@ -1,12 +1,12 @@
 ---
 kind: bug
-status: blocked
+status: doing
 updated: 2026-12-03
 priority: P2
 challenge: A
 scores: 3,2,0,3,2
 area: tooling
-blocked: owner
+lane: eslint-parts
 plan: cross-platform
 ---
 
