@@ -113,7 +113,10 @@ jobs:
     needs: [head]
     name: contributor (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 180
+    # The proof runs the rendered Home capture, the dev readiness check and the component suite on three OSes; a
+    # loaded runner can take hours, and at 180 the weekly was cancelled mid-run on both macOS and Windows. GitHub's
+    # hosted cap is six hours, which is the longest a job may ask for.
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
