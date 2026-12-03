@@ -217,4 +217,14 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason:
       "the pet door and the drawings list: the caller's own hatched familiar dressed with an owned sheet or a bundled creature, the drawn sheets newest first and capped at the newest, and a switched-off instance listing none",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/set-grants.ts",
+    tests: [
+      "tests/server/domain/buddy/verbs/agent-tools.int.test.ts",
+      "tests/server/domain/buddy/verbs/grants.int.test.ts",
+      "tests/server/domain/buddy/verbs/run-workbench.int.test.ts",
+    ],
+    reason:
+      "the approval set: a replaced whole set read back in the tuple's order, a subset answered without the actions left out, and the read refused before a hatch and while the instance switch is off",
+  },
 ];
