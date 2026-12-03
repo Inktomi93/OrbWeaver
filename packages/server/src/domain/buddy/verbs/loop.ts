@@ -76,6 +76,7 @@ import {
   failedChecksReason,
   LOOP_STEPS_MAX,
   reportedTokens,
+  roundCeilingReason,
   SMALL_WINDOW_CORE_COMMANDS,
   storedToolResult,
   unrunRefusal,
@@ -659,7 +660,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
     gated.last = (await gate(backendCalls, { sent: estimate.sent, next })) ?? gated.last;
     estimate.sent += next;
     if (gated.last === null && rounds >= BUDDY_ROUNDS_MAX) {
-      gated.last = { reason: `the step ran its ${String(BUDDY_ROUNDS_MAX)}-round limit`, stop: { end: "step-limit" } };
+      gated.last = { reason: roundCeilingReason("step"), stop: { end: "step-limit" } };
     }
     return gated.last?.reason ?? null;
   };

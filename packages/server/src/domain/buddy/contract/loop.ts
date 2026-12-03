@@ -197,6 +197,12 @@ export function failedChecksReason(): string {
   return `${String(BUDDY_FAILED_CHECKS_MAX)} checks in a row failed`;
 }
 
+/** Why a turn's round gate stops it at {@link BUDDY_ROUNDS_MAX}: the unit that ran the rounds, a build's step or a Den
+ *  chat turn. Both gates return this one sentence, so the two paths name the same ceiling the same way. */
+export function roundCeilingReason(unit: "step" | "chat turn"): string {
+  return `the ${unit} ran its ${String(BUDDY_ROUNDS_MAX)}-round limit`;
+}
+
 /** What the record keeps of one tool result. An ordinary result takes the clip. A verbatim read — the workbench says the
  *  script read a /work file or ran `logs` — is never a head: it is stored whole under the room LEFT after this step's
  *  fixed prefix (the system prompt, the preamble and the tool definitions), since the model may `edit` against any of it,
