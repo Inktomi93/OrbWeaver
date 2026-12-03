@@ -1,12 +1,12 @@
 ---
 kind: work
 status: doing
-updated: 2026-12-02
+updated: 2026-12-03
 priority: P3
 challenge: B
 scores: 1,1,2,2,2
 area: tests
-lane: tail-work
+lane: mutation-sweep
 plan: buddy
 ---
 
