@@ -99,7 +99,6 @@ const ALWAYS_ALLOWED_ROOT_FILES = ["guard.ts", "teaching-contribution.ts", "work
 
 /** Root singletons that fit no verb, substrate or subsystem, each owned by one domain. */
 const DOMAIN_SPECIFIC_ALLOWED_ROOT_FILES: Readonly<Record<string, readonly string[]>> = {
-  buddy: ["trace.ts", "hatch-fire.ts"],
   chat: ["bus.ts", "active-turns.ts"],
   rpg: ["bus.ts", "staging.ts", "snapshot-edit.ts", "flush-barrier.ts", "game-mint.ts", "trace.ts"],
   preset: ["constants.ts", "seed.ts"],
@@ -188,7 +187,6 @@ test("allowlist rows and slots that no domain occupies are stale", () => {
   expect(staleAllowlistProblems(entries)).toEqual([
     "stale slot teaching-contribution.ts",
     "stale slot workload-contributions.ts",
-    "stale domain buddy",
     "stale chat/active-turns.ts",
     "stale domain rpg",
     "stale domain preset",

@@ -1,4 +1,4 @@
-// domain/buddy/hatch-fire — the hatch trace's WRITE half: the one join from a rule fire back to the hatch whose
+// domain/buddy/trace/hatch-fire — the hatch trace's WRITE half: the one join from a rule fire back to the hatch whose
 // own sheet write raised it. The asset id IS the join — a packed sheet, a drawn row or a canonical image — and the
 // buddy's three hatch tables are the only place "this asset is a hatch's" is written. A fact no hatch owns writes
 // no record, so an ordinary library write costs two lookups and adds one refusal line.
@@ -13,9 +13,9 @@ import { databaseForOwner } from "@orb/db/wiring-owner";
 import type { Clock } from "@orb/kit/time";
 import type { Logger } from "#foundation/observability";
 import { getLog } from "#foundation/observability";
-import { selectHatchOwnerOfAsset } from "./persistence/hatch.ts";
-import type { BuddyTraceRings } from "./trace.ts";
-import { recordBuddyTrace } from "./trace.ts";
+import { selectHatchOwnerOfAsset } from "../persistence/hatch.ts";
+import type { BuddyTraceRings } from "./ring.ts";
+import { recordBuddyTrace } from "./ring.ts";
 
 /** The next macrotask: the hatch's joining row is written by the same verb that stored the asset, one turn after the
  *  `asset.created` emit returned, so a lookup that loses the dispatch race finds it here. */

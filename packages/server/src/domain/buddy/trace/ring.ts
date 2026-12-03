@@ -1,4 +1,4 @@
-// domain/buddy/trace — the build trace: ONE build's loop steps and compactions, its workbench commands, every
+// domain/buddy/trace/ring — the build trace: ONE build's loop steps and compactions, its workbench commands, every
 // refusal it met (the host's and the closing write's), the plugin guest calls the sandbox refused, and the frame its
 // bash child ended on, joined with the provider request each step sent and the reply it got. The ring is
 // process-wide and owner-read.
@@ -37,7 +37,7 @@ import type { BuddyStepRef } from "@orb/contracts/inference";
 import type { BoundedRing } from "@orb/kit/bounded-ring";
 import type { WorkloadId } from "@orb/kit/ids";
 import type { ObservabilityRings, WireOutcome } from "#foundation/observability";
-import type { BuddyHatchTraceReadInput, BuddyTraceRecordInput } from "./contract/trace.ts";
+import type { BuddyHatchTraceReadInput, BuddyTraceRecordInput } from "../contract/trace.ts";
 
 /** The rings one build read joins: the trace itself, plus the wire request and reply arms keyed by the same step ref. */
 export type BuddyTraceRings = Pick<ObservabilityRings, "buddyTrace" | "wireCaptures" | "turnOutcomes">;

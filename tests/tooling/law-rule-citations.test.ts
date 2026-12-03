@@ -242,7 +242,7 @@ test("no tracked comment cites a board or issue number", { timeout: 120_000 }, (
   // A scan that read no file would pass every cite; the set holds a script from each package tier and tooling.
   expect(scripts).toEqual(
     expect.arrayContaining([
-      "packages/server/src/domain/buddy/trace.ts",
+      "packages/server/src/domain/buddy/trace/ring.ts",
       "packages/server/src/primitives/serde/buddy/index.ts",
       "packages/contracts/src/buddy/trace.ts",
       "packages/client/src/components/band.tsx",
