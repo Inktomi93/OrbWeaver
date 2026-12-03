@@ -4,6 +4,7 @@
 // answers, what counts as shown to the model, and the refusals that leave the workspace as it was.
 
 import { spawn } from "node:child_process";
+import { BUDDY_WORKSPACE_CAPS } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { finiteReplies } from "@orb/testkit/iso";
@@ -16,10 +17,14 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  freshBuddyDb,
+  seedSnapshotsToCap,
 } from "@orb/testkit/node/composed";
 import { WORK_BYTES_MAX } from "#workbench/limits.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild } from "./build-run.ts";
+
+type BuddyDb = Awaited<ReturnType<typeof freshBuddyDb>>["db"];
 
 const SLOW = { tags: ["slow" as const], timeout: 180_000 };
 const USAGE = { promptTokens: 100, completionTokens: 10 };
@@ -41,6 +46,7 @@ interface Buddy {
 async function hatched(
   replies: { readonly take: () => Reply },
   grants: Parameters<Buddy["caller"]["buddy"]["setGrants"]>[0]["actions"],
+  buddyDb?: BuddyDb,
 ): Promise<Buddy & AsyncDisposable> {
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
@@ -51,7 +57,9 @@ async function hatched(
     completion: () => replies.take(),
   });
   await using construction = new AsyncDisposableStack();
-  const root = construction.use(await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false }));
+  const root = construction.use(
+    await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false, ...(buddyDb === undefined ? {} : { buddyDb }) }),
+  );
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
   const member = await root.actor();
   const caller = await root.internalCallerFor(member.id);
@@ -179,4 +187,23 @@ test("a write past the workspace byte cap and a run the host stops are refused a
   expect(JSON.parse(entries[1]?.result ?? "null")).toStrictEqual({ error: "the run stopped (heap): the run passed its 256 MiB heap limit" });
   expect(await fileText(buddy, "big.txt")).toBe("");
   expect(await fileText(buddy, "small.txt")).toBe("ok\n");
+});
+
+test("a write the stored snapshot cap refuses answers the cap and stores no file", SLOW, async () => {
+  using held = await freshBuddyDb();
+  using replies = finiteReplies("tools-store-cap", [write("capped.txt", "x"), done]);
+  await using buddy = await hatched(replies, ["workspace-write"], held.db);
+  // The familiar's workspace sits exactly on its snapshot cap, so the commit's own snapshot is the one past it.
+  await seedSnapshotsToCap(held.db, { branchId: buddy.sessionId, cap: BUDDY_WORKSPACE_CAPS.snapshots });
+
+  await build(buddy, "Write past the stored cap.");
+
+  const entries = await toolEntries(buddy);
+  expect(entries.map((entry) => entry.isError)).toStrictEqual([true]);
+  // The commit's cap refusal is the call's answer, not a thrown fault: the model reads the cap that it passed.
+  expect(JSON.parse(entries[0]?.result ?? "null")).toStrictEqual({
+    error: `write: the workspace holds its limit of ${String(BUDDY_WORKSPACE_CAPS.snapshots)} snapshots`,
+  });
+  // The refused commit stored no snapshot and moved no head, so /work still holds no such file.
+  expect(await fileText(buddy, "capped.txt")).toBe("");
 });

@@ -7,9 +7,10 @@
 // One statement, not a read and a write: the seed tier may not read a row and hand it on (Spine-Testing §9), so the
 // row's owner columns are copied inside the insert itself.
 
-import type { BuddyDb } from "@orb/db";
-import { buddyBranches, buddyBuilds, buddyLoopEntries } from "@orb/db/buddy-schema";
-import type { BuddyBranchId, WorkloadId } from "@orb/kit/ids";
+import type { BuddyDb, Db } from "@orb/db";
+import { buddies } from "@orb/db";
+import { buddyBranches, buddyBuilds, buddyLoopEntries, buddySnapshots } from "@orb/db/buddy-schema";
+import type { BuddyBranchId, UserId, WorkloadId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
 import { sql } from "drizzle-orm";
 
@@ -41,5 +42,26 @@ export async function seedBuddyLoopEntry(
     SELECT owner_user_id, agent_user_id, id, ${params.seq}, ${JSON.stringify(params.body)}, ${params.at}
     FROM ${buddyBranches}
     WHERE id = ${params.branchId}
+  `);
+}
+
+/** Remove the companion row a hatch minted, as a restore that drops it or a fault between the mint and its companion
+ *  write does: the agent principal survives with no row, which the companion verbs call a broken store. A later hatch
+ *  would write one, so no production verb leaves the state on purpose. The companion lives in the main database, not
+ *  the buddy one. */
+export async function seedMissingBuddyCompanion(db: Db, agentUserId: UserId): Promise<void> {
+  await db.run(sql`DELETE FROM ${buddies} WHERE agent_user_id = ${agentUserId}`);
+}
+
+/** Fill a workspace to `cap` snapshot rows, as years of builds leave it, so the next commit is the one past the cap.
+ *  The count, the branch's owner columns and the rows are one statement; no build writes 20,000 snapshots in a test,
+ *  and the cap reader only counts them. */
+export async function seedSnapshotsToCap(db: BuddyDb, params: { readonly branchId: BuddyBranchId; readonly cap: number }): Promise<void> {
+  await db.run(sql`
+    INSERT INTO ${buddySnapshots} (id, owner_user_id, agent_user_id, message, kind, author_user_id, created_at)
+    WITH branch AS (SELECT owner_user_id, agent_user_id FROM ${buddyBranches} WHERE id = ${params.branchId}),
+      held AS (SELECT count(*) AS n FROM ${buddySnapshots} WHERE owner_user_id = (SELECT owner_user_id FROM branch)),
+      fill(i) AS (SELECT 1 WHERE (SELECT n FROM held) < ${params.cap} UNION ALL SELECT i + 1 FROM fill WHERE i < ${params.cap} - (SELECT n FROM held))
+    SELECT 'cap-snapshot-' || i, branch.owner_user_id, branch.agent_user_id, 'seed', 'build', branch.agent_user_id, 0 FROM fill, branch
   `);
 }
