@@ -202,8 +202,9 @@ export const samplerOrderSchema = z
 
 // The sampling knobs a model exposes, each a `Range` or a boolean. `exclusive` names knob PAIRS the model
 //  rejects together (current Claude models refuse `temperature` + `top_p` in one request): the funnel keeps
-//  the first-listed and drops the other with `sampling_knob_conflict`. `samplerOrder` is the stages the server
-//  can order, in the server's own default order.
+//  the first-listed and drops the other with `sampling_knob_conflict`. Both members are `SamplerKnob`, so a
+//  row that misspells one fails the parse (and `tsc` on shipped rows) instead of switching the rule off.
+//  `samplerOrder` is the stages the server can order, in the server's own default order.
 export const samplingCapabilitySchema = z
   .object({
     ...samplingRangeShape,
@@ -218,7 +219,7 @@ export const samplingCapabilitySchema = z
      *  words down. A route fact: `markRouteFacts` stamps both from the connection's `antislop` switch. */
     slopList: z.boolean().optional(),
     slopStrength: z.boolean().optional(),
-    exclusive: z.array(z.tuple([z.string(), z.string()])).optional(),
+    exclusive: z.array(z.tuple([z.enum(SAMPLER_KNOBS), z.enum(SAMPLER_KNOBS)])).optional(),
     /** The knobs this server's Mirostat branch does not run: while `mirostatMode` is on, Mirostat replaces them. They
      *  still ride, so the editor and the readout mark them rather than drop them. Absent ⇒ unstated. */
     mirostatSkips: z.array(z.enum(SAMPLER_KNOBS)).optional(),
