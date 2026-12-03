@@ -2,14 +2,14 @@
 // transient toast region. A dot-marked bell opening an anchored popover of inbox rows: an invite
 // row carries inline Accept/Decline; a handoff-nominated row carries Accept/Dismiss (no decline verb —
 // a nomination is host-retractable, not invitee-settleable), where Accept opens the DISCLOSURE confirm
-// (#1762) rather than firing the verb — accepting copies four classes of the departing host's property into
+// rather than firing the verb — accepting copies four classes of the departing host's property into
 // your own library; other reasons render copy + a dismiss.
-// Mounted for every authed principal (#1627 — the inbox has single-human sources: a crash-disabled plugin,
+// Mounted for every authed principal (the inbox has single-human sources: a crash-disabled plugin,
 // an auto-disabled automation rule, the plugin consent prompt).
 //
 // Read/act contract: opening the popover marks every unread row read via one markAllRead mutation (the
-// mark is "new since you looked", not "un-acted" — #1799 is where that meaning widens); acting on an invite
-// dismisses its row. The mark itself is a DOT and carries NO number (#1798): the count lives in the
+// mark is "new since you looked", not "un-acted" — is where that meaning widens); acting on an invite
+// dismisses its row. The mark itself is a DOT and carries NO number: the count lives in the
 // trigger's accessible name and in the rows below it.
 //
 // No data-testid inside the trigger: the bell is addressed by its role + accessible name.
@@ -105,7 +105,7 @@ function NoInboxRows({
   );
 }
 
-/** The dot-marked bell + inbox popover. No deployment gate — see the file header (#1627). */
+/** The dot-marked bell + inbox popover. No deployment gate — see the file header. */
 export function NotificationBell({ presentation = "bar" }: NotificationBellProps = {}): ReactElement {
   const trpc = useTRPC();
   const invalidation = useInvalidation();
@@ -116,7 +116,7 @@ export function NotificationBell({ presentation = "bar" }: NotificationBellProps
   const [open, setOpen] = useState(false);
   const [dismissedOpen, setDismissedOpen] = useState(false);
   const [handoffDecision, setHandoffDecision] = useState<InboxItem | null>(null);
-  // The nominations this session has already accepted — #1501's "the verb landed" flag, kept HERE because
+  // The nominations this session has already accepted — "the verb landed" flag, kept HERE because
   // the confirm that fires the verb outlives the row that opened it (and the row is re-created from the
   // list a failed dismiss left unchanged).
   const [acceptedHandoffIds, setAcceptedHandoffIds] = useState<readonly string[]>([]);
@@ -133,7 +133,7 @@ export function NotificationBell({ presentation = "bar" }: NotificationBellProps
   const isSheet = presentation === "sheet";
   const hasUnread = unreadCount > 0;
   // THE INDICATOR PREDICATE — ONE boolean, computed here, so the bar lens's dot is never re-derived at the
-  // JSX. It means NEW **OR** PENDING (owner ruling, #1799), and the two halves clear on different acts:
+  // JSX. It means NEW **OR** PENDING (owner ruling), and the two halves clear on different acts:
   //   · NEW  (`hasUnread`) — "something arrived since you looked". OPENING the popover clears it, because
   //     opening IS looking; that is what `onOpenChange` fires markAllRead for.
   //   · PENDING (`hasPending`) — "something is still waiting on your decision": an invite nobody has
@@ -208,7 +208,7 @@ export function NotificationBell({ presentation = "bar" }: NotificationBellProps
   };
 
   // EVERY HANDLER THAT MOVES THE SHELL CLOSES THE POPOVER ITSELF — an INHERITED invariant is the rot shape
-  // (#1795's float class, re-derived here 2026-09-06). #1795 rules that a float must not stay attached to
+  // (float class, re-derived here 2026-09-06). The ruling holds that a float must not stay attached to
   // content that has navigated away, and this popover is out of reach of that fix's mechanism twice over: a
   // row's action is an INSIDE press, so Base UI's outside-press close never fires, and the inbox is not a
   // modal slot, so the shell's float teardown cannot see it. The invariant has to be local.
@@ -226,7 +226,7 @@ export function NotificationBell({ presentation = "bar" }: NotificationBellProps
     selectChat(chatId);
   };
 
-  // THE NOMINATION BEING DECIDED (#1762) — hoisted OUT of the row on purpose: the bar lens's rows live
+  // THE NOMINATION BEING DECIDED — hoisted OUT of the row on purpose: the bar lens's rows live
   // inside a Popover, and a modal dialog opened from inside one dies with it the moment focus leaves. So
   // Accept closes the popover and this state carries the decision, in both lenses.
   const onRequestHandoff = (item: InboxItem): void => {
@@ -250,7 +250,7 @@ export function NotificationBell({ presentation = "bar" }: NotificationBellProps
 
   // Counts cover the loaded pages, so with more below this is a floor, and the name must not state it as exact.
   const bellLabel = notificationsBellLabel(unreadCount, hasNextPage);
-  // THE INBOX BODY, in ONE place for both lenses (#1799 restyle). `gap="block"` rather than `row`: the rows
+  // THE INBOX BODY, in ONE place for both lenses (restyle). `gap="block"` rather than `row`: the rows
   // are now two-line blocks with their own action cluster, and at `row` the copy of one row sat closer to
   // the buttons of the next than to its own. The width floor grew with them — a decision row's copy plus
   // two buttons could not share 16rem without the buttons wrapping under a truncated sentence.
@@ -308,7 +308,7 @@ export function NotificationBell({ presentation = "bar" }: NotificationBellProps
     // voice on a real `<h3>` (`@orb/ui/layout` — "Still a real <h3>, so the document outline survives"), so
     // the fix is the house primitive, not a hand-rolled role/aria-labelledby pair.
     //
-    // …and it is a NAMED GROUP, not a heading with loose siblings (#1129). The You sheet's two other blocks
+    // …and it is a NAMED GROUP, not a heading with loose siblings. The You sheet's two other blocks
     // are named containers ("Account and settings", "More"), so an inventory of the sheet — a group/landmark
     // walk, or `snap --mobile --map`, which lists containers and controls and never headings — named every
     // block in the sheet EXCEPT the phone's ONLY notifications door, and a reader who landed on an invite
@@ -343,7 +343,7 @@ export function NotificationBell({ presentation = "bar" }: NotificationBellProps
                 // one control under the touch floor its neighbours all clear).
                 <Button variant="ghost" square={true} className="shell-topbar-icon-btn relative" aria-label={bellLabel}>
                   <Icon icon={Bell} size="sm" />
-                  {/* A DOT, NOT A NUMBER (#1798, owner ruling). What rode here was a full status pill — the
+                  {/* A DOT, NOT A NUMBER (owner ruling). What rode here was a full status pill — the
                       same lozenge that marks `always` on a lore entry — printing the count INLINE beside a
                       16px glyph inside the icon button, with no corner positioning. The count is not lost:
                       it is in the button's own accessible name (`bellLabel`) and in the popover's rows. So

@@ -39,7 +39,7 @@ export const tabsVariants = tv({
     // The REST box is layout (`left`/`width`) and carries NO transform; the SLIDE is a transform-only
     // FLIP driven from `tabs.tsx` (`glideIndicator` — read its note for why the obvious
     // `translateX()`/`scaleX()` skin is illegal here). So the transition NAMES `transform` and nothing
-    // else: it was `transition-all` on left/width until #1069, i.e. a layout animation on every tab
+    // else: it was `transition-all` on left/width until then, i.e. a layout animation on every tab
     // switch that the app's own `[anim]` flagger correctly convicted under guide §3.7. `origin-left`
     // pins the FLIP's scale to the bar's leading edge, which is where the left var measures from.
     indicator: [

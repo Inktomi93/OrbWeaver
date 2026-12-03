@@ -1,4 +1,4 @@
-// ui-audit in-page walker — segment: THE COMPILED GROUP VARIANT, resolved instead of refused (#1084).
+// ui-audit in-page walker — segment: THE COMPILED GROUP VARIANT, resolved instead of refused.
 //
 // WHAT TAILWIND EMITS. `group-hover:text-foreground` compiles to
 // `.group-hover\:text-foreground:is(:where(.group):hover *)`, and `group-data-[checked]:x` to
@@ -7,10 +7,10 @@
 // carrier on this tree is `:where(.group)` or a named `:where(.group\/row)` — and the painted element is
 // the selector with the functional pseudo removed.
 //
-// WHY THIS SEGMENT EXISTS. #1073 stopped the forcer LYING about this shape: it used to hold `:hover` on
+// WHY THIS SEGMENT EXISTS. This segment stopped the forcer LYING about this shape: it used to hold `:hover` on
 // the painted element, see nothing repaint, and publish `excluded(noHoverChange)` — a measurement claim
 // about a rule it never engaged. The honest replacement was `withheld(complexStateSelector)`, and the
-// design ruling recorded that withholding by name. #1084 is the owner's follow-through and the house
+// design ruling recorded that withholding by name. This is the owner's follow-through and the house
 // idiom applies exactly: THE RULING SURVIVES — ITS INPUT CHANGED. The shape was withheld because it was
 // unforcible; it is no longer unforcible, so it is judged. What stays withheld is everything this file
 // still cannot resolve, and it now says which.

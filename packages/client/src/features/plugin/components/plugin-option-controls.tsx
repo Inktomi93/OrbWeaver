@@ -116,7 +116,7 @@ export function TabsStrip({
   const picked = values[node.name] ?? "";
   return (
     <Field label={node.label}>
-      {/* KEEP — and NOT for the reason this comment used to give (#1621). It claimed the same rationale as
+      {/* KEEP — and NOT for the reason this comment used to give. It claimed the same rationale as
             the Select and Switch arms; measurement says the opposite. A `ToggleGroup` is not a
             `Field.Control`, so the enclosing Field's label reaches NOTHING here and this attribute is the
             radiogroup's ONLY accessible name — where a Switch's identical-looking attribute was dead and was

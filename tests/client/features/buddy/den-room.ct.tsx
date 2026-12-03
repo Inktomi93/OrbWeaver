@@ -1,4 +1,4 @@
-// The Den's room (4359) through the composed section door over a real root: a layered pixel scene whose layers stack in
+// The Den's room through the composed section door over a real root: a layered pixel scene whose layers stack in
 // their depth order, whose props never touch the familiar's slot, and whose art pixels are whole CSS pixels at phone and
 // desktop widths. Its surfaces take the active theme's colors, the room follows the familiar's strongest stat as host
 // events grow it, and a room the user picks in the familiar's settings is read back after a reload.

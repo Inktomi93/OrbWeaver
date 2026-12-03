@@ -23,7 +23,7 @@ refuseDirectInvocation(import.meta.url, "pnpm seed:demo (node tooling/src/seed/c
 type LibraryArmDeps = Pick<SeedDemoDeps, "services" | "owner" | "log">;
 
 /** Three regex tiers — global find/replace, character display-only, chat prompt-only — created and attached
- *  so the room's effective run order shows every tier populated on a fresh db (#1725 boards 04/05, the #1742
+ *  so the room's effective run order shows every tier populated on a fresh db (boards 04/05, the
  *  room Regex section). The preset tier is `seedDemoPresetRegexTier`, once the demo preset exists. */
 export async function seedDemoRegexTiers(
   deps: LibraryArmDeps,
@@ -31,7 +31,7 @@ export async function seedDemoRegexTiers(
 ): Promise<NonNullable<SeedDemoResult["regexTiers"]>> {
   const { services, owner, log } = deps;
   const { assistantId, chatId } = target;
-  // Regex scripts (#1725 boards 04/05 + the #1742 room Regex section) — one per tier, so the room's
+  // Regex scripts (boards 04/05 + the room Regex section) — one per tier, so the room's
   // effective run order shows every tier populated on a fresh db: global / character / chat / preset
   // (the preset leg lands below, once the demo preset exists).
   const findReplaceScript = await services.regex.createScript({

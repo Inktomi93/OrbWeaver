@@ -1,11 +1,11 @@
-// THE ORPHANED-BROWSER PIN (#1848). A stage child is reaped by its PROCESS GROUP, and Playwright starts
+// THE ORPHANED-BROWSER PIN. A stage child is reaped by its PROCESS GROUP, and Playwright starts
 // every browser in its own session — so on 2026-09-06 a timed-out `tests:node` stage left 72
 // `chrome-headless-shell` processes alive (some 40 h old, re-parented to the chrome roots themselves) plus
 // a CT vite server still holding :3100. Owner: "orphaned chromiums are not acceptable."
 //
 // THE LOAD-BEARING ARM IS THE LAST ONE: a real child that spawns a DETACHED grandchild (its own session,
 // exactly like a browser), a real timeout, and the assertion that the grandchild is GONE. It fails against
-// the pre-#1848 proc.ts — the group kill cannot reach a process that left the group — which is what makes
+// the pre-fix proc.ts — the group kill cannot reach a process that left the group — which is what makes
 // it a defect proof rather than a description of the fix. Every unit arm above it pins a decision the
 // integration arm cannot isolate: what is EXCLUDED (this process and its ancestors — a nested `test:ct`
 // inside `pnpm test` inherits the marker and must never sweep its own parents), what escalates (TERM, a
@@ -412,7 +412,7 @@ test("a survivor of the grace is escalated to SIGKILL; a clean exit is not", asy
   ]);
 });
 
-// ── #2504: the two stamps, and which one a teardown is allowed to sweep ─────────────────────────────
+// ── the two stamps, and which one a teardown is allowed to sweep ─────────────────────────────
 // `tests:tooling` under a marker died at 11 files with exit 137 and NO summary; the same command unmarked
 // published 556. The killer was a REPARENTED launcher (a snap session daemon, whose ancestor chain is just
 // itself, so `selfAndAncestors` excluded nothing) sweeping the marker it had INHERITED — every sibling
@@ -523,7 +523,7 @@ test("a TIMED-OUT stage child leaves NO detached grandchild alive", { timeout: b
     expect(planted, "the probe's detached grandchild never recorded its pid — the fixture, not the sweep, is broken").not.toBeNull();
     await joinRunMarkerSweep(marker);
     // THE DEFECT ASSERTION, first: a process that left the group must be gone anyway. Against the
-    // pre-#1848 proc.ts this is the line that fails, naming the surviving pid.
+    // pre-fix proc.ts this is the line that fails, naming the surviving pid.
     expect(pidIsAlive(planted), `pid ${String(planted)} survived a timed-out stage — an orphaned browser is exactly this`).toBe(false);
     // …and the teardown SAYS what it reaped, so an operator reading only the transcript learns it happened.
     expect(result.transcript).toContain("[run-marker] swept");

@@ -57,7 +57,7 @@ export function viewportFrameGap(samples: RawSamples): EvidenceGap | null {
     return null;
   }
   const { total, worst } = frame.carriers;
-  // A BOUNDED LIST MUST NEVER READ AS THE WHOLE POPULATION (#1038's discipline, one family down), and a
+  // A BOUNDED LIST MUST NEVER READ AS THE WHOLE POPULATION (discipline, one family down), and a
   // named-zero is its own statement: the document is wider than its viewport and no element owned it,
   // which is a fact about this walk rather than a clean answer the reader should infer.
   const located =

@@ -63,7 +63,7 @@ type ConfigSectionRegistry = ContributorRegistry<ConfigSectionContribution>;
 // surface an auth failure. Data owns every target and recovery decision; this adapter supplies only DOM I/O.
 bindSessionDocumentHost(browserSessionDocumentHost());
 
-// #1638 — `openConfig`'s config-section registry, for `dev/agent-handles/index.ts`'s `installAgentHandles`.
+// `openConfig`'s config-section registry, for `dev/agent-handles/index.ts`'s `installAgentHandles`.
 // `configSectionsForNav` is `null` until the dynamic import below resolves; `dev/agent-nav/index.ts`'s
 // `openConfig` reads it through this THUNK at CALL time (never at build time), so a `sub`/`setting`
 // address asked for before this settles refuses loudly instead of validating vacuously. A STATIC import of

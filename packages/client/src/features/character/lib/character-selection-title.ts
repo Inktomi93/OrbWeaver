@@ -3,7 +3,7 @@
 // `character.get` read the editor beside it already made, so this is a cache hit; `null` until it lands ⇒
 // the shell prints the section label rather than a blank bar.
 //
-// THE ARM IS THE SELECTION, NOT WHETHER A NAME LANDED (#1670 follow-up). This used to answer "did
+// THE ARM IS THE SELECTION, NOT WHETHER A NAME LANDED (follow-up). This used to answer "did
 // `character.get` give me a name yet?" and fall through to the census when it had not — so an OPEN member
 // whose read was still in flight printed the LIBRARY's size over her, and a member whose name is legitimately
 // empty would print it for good. The question the shell is asking is "what is this SCREEN", and the screen is
@@ -12,7 +12,7 @@
 // The sibling sections gate on their selection for exactly this reason — chat titles are stored `""` until
 // renamed, so there the name-landed spelling would have been permanently wrong rather than a flash.
 //
-// WITH NOBODY OPEN IT NAMES THE LIBRARY *AND ITS SIZE* (#1670). On a phone the LIST pane IS the screen and
+// WITH NOBODY OPEN IT NAMES THE LIBRARY *AND ITS SIZE*. On a phone the LIST pane IS the screen and
 // the ONE-NAME rule (shell.css) sheds the LIST band's title — and the census travels INSIDE that title
 // (`components/list-pane-header.tsx`: "THE COUNT TRAVELS WITH THE TITLE"), so a phone printed the library's
 // size nowhere at all: a 320-character library and an empty one read identically. The count goes back with

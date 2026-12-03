@@ -2,7 +2,7 @@
 // in a legend printed above every table.
 // @instrument-absence-proof: a step with no LoAF script attribution may not print an `entry=` token.
 //
-// #2439, and it cost #2427 a profiling pass the day before this landed. The column was headed `script` and
+// It cost a profiling pass the day before this landed. The column was headed `script` and
 // carried a bare function name, which reads as "this function spent that time". LoAF means the opposite:
 // `scripts[].sourceFunctionName` names the script that ENTERED the task, and the duration beside it is the
 // whole synchronous subtree that entry drove — so a DOM handler calling one setState owns the entire

@@ -1,4 +1,4 @@
-// @instrument-proof: #1837's SECOND defect — a stage that never served a settled app stayed UP. Two lanes on
+// @instrument-proof: SECOND defect — a stage that never served a settled app stayed UP. Two lanes on
 // 2026-09-06 killed its ~7-process group by hand (the stack leader, the node watchers) after it sat
 // on a band for 16 minutes; nothing reaped it before the 60 min keeper TTL, and every reuse in between would
 // have inherited the same dead app. This pins the arm that ends it: a PLANTED readiness failure against a

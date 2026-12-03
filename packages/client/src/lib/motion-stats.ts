@@ -34,11 +34,11 @@
 // is over. So: `cls` stays the spec metric (no consumer's meaning changes), `observedCls` counts every
 // shift, and an input-adjacent shift is TAGGED in the log line rather than dropped.
 //
-// …AND THE OBSERVED TOTAL CARRIES THE SAME THREE-WAY SPLIT (#1071, 2026-09-01). `observedCls` alone is
+// …AND THE OBSERVED TOTAL CARRIES THE SAME THREE-WAY SPLIT (2026-09-01). `observedCls` alone is
 // not a gateable number: `virtualizedClsTotal` below accrues only inside the `!hadRecentInput` branch, so
 // the observed total folds virtual-row reconciliation back in — and a click that opens a chat settles the
 // message list INSIDE its own 500ms input window. Gating an interaction on raw `observedCls` would trade
-// #1071's false PASS for a false FAIL nothing an app fix could move, which is exactly what #109 removed
+// THE false PASS for a false FAIL nothing an app fix could move, which is exactly what removed
 // from the budget. Deriving it from the `shifts` ring instead is not an option either: `SHIFT_RING_CAP`
 // truncates silently, and an under-count is lenient — the same lie in the other direction. So every shift
 // also lands in `observedVirtualizedClsTotal`, and `observedNonVirtualizedCls` is what motion-audit's
@@ -128,7 +128,7 @@ let observedClsTotal = 0;
  *  form the budgeted total (see the header's third-split note). */
 let virtualizedClsTotal = 0;
 /** The same classification over EVERY shift, input-adjacent included — the observed total's virtual-row
- *  share, so an interaction budget can subtract it (see the header's observed-split note, #1071). */
+ *  share, so an interaction budget can subtract it (see the header's observed-split note). */
 let observedVirtualizedClsTotal = 0;
 let worstShift = 0;
 let evidenceStartTime = 0;

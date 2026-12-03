@@ -1,5 +1,5 @@
 // The room's REGEX section — "what regex runs here, in run order, and every lever that changes it"
-// (owner-approved 2026-09-05 on canvas v2, #1742).
+// (owner-approved 2026-09-05 on canvas v2).
 //
 // THE PROBLEM IT EXISTS FOR (owner, 2026-09-05): "why is my chat weird → turn the various regex on and off →
 // think of all the places you have to go". Before this section a host bisecting a room walked four surfaces
@@ -135,11 +135,11 @@ function HostRegexBody({ chatId }: { readonly chatId: ChatId }): ReactElement {
   // read it), and the lookup is by the tier key's OWN character id — an exact seat match, never a
   // re-derivation of which characters the turn seats (that decision is the read's).
   const { data: chat } = useSuspenseQuery(roomRosterOptions(trpc, { chatId }));
-  // The viewer's own library ids — the #1739 "previous host" test on the room's own tier (a chat-tier row
+  // The viewer's own library ids — the "previous host" test on the room's own tier (a chat-tier row
   // outside the host's library was attached by someone who is no longer here). Shared cache entry with the
   // `On screen` roster below, so it costs no second request.
   const { data: owned } = useSuspenseQuery(trpc.regex.listScripts.queryOptions());
-  // WHAT EACH TIER IS CALLED: the wire's server-resolved name for the preset tier (#1754 — the client cannot
+  // WHAT EACH TIER IS CALLED: the wire's server-resolved name for the preset tier (the client cannot
   // know it; the viewer's own active preset is a DIFFERENT preset on a GM-redirect room), the roster's seat
   // names for the character tiers (an exact match on the id their own key carries).
   const labels = regexTierLabels(
@@ -164,7 +164,7 @@ function HostRegexBody({ chatId }: { readonly chatId: ChatId }): ReactElement {
       {groups.map((tier) => (
         <RegexTierGroup
           chatId={chatId}
-          // #1755 — the room's whole run length: the SET each row's rank is a position in. The host's read
+          // the room's whole run length: the SET each row's rank is a position in. The host's read
           // is the only one that carries it, which is why the member's arm below passes null.
           effectiveCount={view.effectiveCount}
           isHost={true}

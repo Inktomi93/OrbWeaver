@@ -6,7 +6,7 @@
 // (memory ①, world-info ②, databank ④, imagery) were already contributions, so the config host renders the
 // `chat-behavior`-anchored contributions and DERIVES the pane's nav from them.
 //
-// The def is host-owned (`features/config` since #2447 folded `features/settings` in) because the host owns
+// The def is host-owned (`features/config` since folded `features/settings` in) because the host owns
 // the SHELL, not the knobs.
 
 import { MessagesSquare } from "@orb/ui/icons";

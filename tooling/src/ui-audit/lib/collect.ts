@@ -18,7 +18,7 @@
 // each rung's function does, the two rung-2 doors, the reason-map semantics, the walker-filtered trap):
 // lib/population-strategies.ts header.
 //
-// EVERY REGISTERED RULE APPEARS BELOW EXACTLY ONCE, with the reason its rung was DECIDED (#1027 closed
+// EVERY REGISTERED RULE APPEARS BELOW EXACTLY ONCE, with the reason its rung was DECIDED (closed
 // the "most rules sit at rung 1 by default" residue this table used to carry). The denominator is
 // contract/rules.ts; a rule added there and not added here is a rule nobody decided a rung for.
 //
@@ -46,15 +46,15 @@
 //   tier-drift                walker tier census; every (element, property) pair returned, pass or fail
 //   selection-idiom           walker selection census; candidates exceed returned samples by design;
 //                             carried(heterogeneousRest) — cohorts with no majority rest paint, judged
-//                             against the smallest delta over their distinct rest paints (#1808)
+//                             against the smallest delta over their distinct rest paints
 //   tabindex-positive         every censused tabindex attribute is judged
 //   z-index-escalation        every censused positive z-index is judged
 //   icon-tile-stack           every heading with a visible previous sibling is judged
 //   reveal-coverage           accounting-only, no items/checker — census-interactive.ts's rest-hidden-
-//                             reveal count is the whole rule (#1077), published as excluded(restHiddenReveal):
-//                             the fine REST regime does not offer them and the coarse one judges them (#2468)
+//                             reveal count is the whole rule, published as excluded(restHiddenReveal):
+//                             the fine REST regime does not offer them and the coarse one judges them
 //   canvas-ink                accounting-only, no items/checker — census-collision.ts's visible-canvas
-//                             count is the whole rule (#1079)
+//                             count is the whole rule
 //
 // RUNG 2b · partitionedFindings — the checker itself names each candidate's disposition, because `null`
 // meant two different things and a bare zero conflated them:
@@ -63,7 +63,7 @@
 //   unreachable-hint          excluded(finePointer, tooltipRepeatsName, hasReachableDescription,
 //                             visibleOwnText, pressDoor) · withheld(noDescriptionWiring) — a fine-pointer
 //                             pass measures a pointer the defect cannot exist ON, which CLOSES the
-//                             question (#2468; it shipped as a withholding at #2452 and made every
+//                             question (it shipped as a withholding at and made every
 //                             desktop audit a NO VERDICT), while a trigger outside the tooltip seal
 //                             publishes no decision to read and leaves it open
 //   border-contrast           excluded(noDeclaredBorder, inactiveExempt) · withheld(the backdrop's own
@@ -75,7 +75,7 @@
 //   distorted-image           excluded(noComparableExtent, objectFitCropsOrLetterboxes,
 //                             objectFitDoesNotScale — none/scale-down scale no axis independently) ·
 //                             withheld(unreadableExtent, unreadableObjectFit — input the rule cannot
-//                             read is missing evidence, not a licence to convict; #1808)
+//                             read is missing evidence, not a licence to convict)
 //   radial-halo               excluded(sanctionedGlowCarrier) · withheld(unresolvedGradientStop — a
 //                             colour-shaped stop the ONE reader declined; the surviving stops are a
 //                             partial measurement, never a smaller gradient)
@@ -166,7 +166,7 @@ export function collectAudit(samples: RawSamples): AuditCollection {
     const result = AUDIT_FAMILY_CHECKERS[family](samples);
     findings.push(...result.findings);
     familyScans[family] += result.scans;
-    // NEVER `Object.assign` (#1317 item 10): the family checkers are independent and each names its own
+    // NEVER `Object.assign` (item 10): the family checkers are independent and each names its own
     // rules, so two families both publishing a row for ONE rule id would have the second silently
     // overwrite the first — a whole family's denominator vanishing with nothing red at compile time or
     // at run time. The accounting map is keyed by RULE, not by family, so the collision is the map's own

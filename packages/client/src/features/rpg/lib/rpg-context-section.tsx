@@ -63,7 +63,7 @@ export function makeRpgContextTabs(deps: RpgContextTabsDeps): readonly ContextTa
       isGameChat(s) ? (
         <Surface tier="instrument">
           <ContextTabBody>
-            {/* RESERVED (#1098) — the key is DERIVED FROM THE TAB, never a literal: this is a FACTORY that
+            {/* RESERVED — the key is DERIVED FROM THE TAB, never a literal: this is a FACTORY that
               builds five different game tabs, and one literal here would hand all five the same box (the
               copy-paste collision the gate's duplicate arm exists to red). One label, one surface, one key. */}
             <QueryBoundary
@@ -152,7 +152,7 @@ export function makeRpgContextTabs(deps: RpgContextTabsDeps): readonly ContextTa
           return null;
         }
         return (
-          // RESERVED (#1098) — the Game DOOR is ONE surface (host-committed, non-game or paused), unlike
+          // RESERVED — the Game DOOR is ONE surface (host-committed, non-game or paused), unlike
           // the tab factory above, so it takes a literal key of its own.
           <ContextTabBody>
             <QueryBoundary

@@ -49,7 +49,7 @@ export function MessageRowRoot({
 // sat a centred skin's short rows in narrow, sliding columns. At a phone width only the gap tightens; the chip keeps the
 // reader's own size and is never hidden (owner ruling, as Moonlit Echoes keeps its 40px avatar on a phone).
 
-/** The row body (#1728 arm B): a flex line for an `anchored` skin, the three `gutterCentred` rails for a centred one.
+/** The row body (arm B): a flex line for an `anchored` skin, the three `gutterCentred` rails for a centred one.
  *  Tracks on the same element rather than a swapped one, because swapping the element at a width step would remount
  *  the row and drop mid-edit state. `gutterChip` is whether a chip stands in the gutter beside the column: only then
  *  does the phone gap hold the chip's touch reach. A row with no gutter chip (document, a hush chip in its header,

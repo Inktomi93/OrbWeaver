@@ -10,7 +10,7 @@
 // WHY THE NEWEST FILE, and not a fixed canary: a dead watcher serves the LAST transform it computed, so for
 // an UNCHANGED file that transform is indistinguishable from a fresh one — a fixed canary can never detect
 // this. Divergence exists only for files that changed after the watcher died, so the probe aims at the most
-// recently modified workspace module and walks down from there until one is comparable — since #2461 that
+// recently modified workspace module and walks down from there until one is comparable — since that
 // is any module vite mapped (its transform carries the source bytes), and only a map-less one needs exports.
 //
 // WHY IT CANNOT FALSE-ALARM ON A COLD MODULE: a module vite has never loaded is transformed on demand, so
@@ -38,7 +38,7 @@ const WATCHED_SOURCE_DIRS = ["packages/client/src", "packages/ui/src", "packages
 const MODULE_EXT_RE = /\.(?:ts|tsx)$/u;
 /** How far down the newest-first list to walk before giving up on finding a comparable module. */
 const CANDIDATE_DEPTH = 5;
-// A CEILING, load-scaled through the one policy (#1232): the literal is the QUIET-BOX base.
+// A CEILING, load-scaled through the one policy: the literal is the QUIET-BOX base.
 const CEILINGS_MS = budgets({ fetchTimeout: 3000 });
 const HTTP_OK = 200;
 

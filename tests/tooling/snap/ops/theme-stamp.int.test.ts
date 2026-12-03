@@ -1,4 +1,4 @@
-// @instrument-proof: #1227's defect, reproduced and closed in ONE test against a real browser — a page
+// @instrument-proof: defect, reproduced and closed in ONE test against a real browser — a page
 // whose `html[data-theme]` lands LATE (exactly the app's behaviour: the stamp follows a second settings
 // hop after `data-app-ready`) reads `(none)` on the immediate sample the instrument used to take, and
 // reads the requested theme once the shipped gate has waited. The immediate read IS the old behaviour,
@@ -65,7 +65,7 @@ test("a LATE stamp is what the old immediate read missed, and what the shipped g
     // GREEN: the gate waited, so everything downstream samples the requested theme.
     expect(receipt.gap).toBeNull();
     // …and it WAITED rather than getting lucky on the first read: the instrument's own poll count is the
-    // receipt, never the test's wall clock (#1252).
+    // receipt, never the test's wall clock.
     expect(receipt.polls).toBeGreaterThan(1);
     expect(await page.locator("html").first().getAttribute("data-theme")).toBe("light");
   });

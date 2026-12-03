@@ -5,7 +5,7 @@ import type { ShotPlan } from "./types.ts";
 
 /** What one capture pass needs to know about the SESSION: the two evidence rings it scopes a checkpoint
  *  over, the environment contract the pass restores after its shot, plus (optionally) the settings-shim
- *  evidence for THIS page's context, which is what the `--theme` readiness gate reads (#1227). A
+ *  evidence for THIS page's context, which is what the `--theme` readiness gate reads. A
  *  `ProbeContext` satisfies it as-is; the session paths spread their context 0 in. */
 export type CaptureEvidence = Pick<
   ProbeSession,

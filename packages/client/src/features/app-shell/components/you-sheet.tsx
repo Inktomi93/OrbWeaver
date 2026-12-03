@@ -9,7 +9,7 @@
 //     curation is `"sheet"` (standing in it, it holds a bar slot and the row would be a duplicate door);
 //   · `rail.nav` sections whose EFFECTIVE curation is `"sheet"` → a row that routes + closes the sheet
 //     (effective, not declared: the bar swaps the current section in and the tab it displaces out, #484);
-//   · `topbar.trail` entries curated `mobile:"sheet"` → split by KIND (#1789): a MODAL/SECTION trigger is a
+//   · `topbar.trail` entries curated `mobile:"sheet"` → split by KIND: a MODAL/SECTION trigger is a
 //     ROW and joins the row group (the ⌘K palette, desktop-shaped and shed off a 320px row), a WIDGET
 //     renders its `body("sheet")` LENS as its own block below it (the notifications inbox).
 // Add a chrome entry once at the door → desktop rail, mobile bar, AND this sheet all pick it up. The sheet
@@ -115,7 +115,7 @@ export function YouSheet(): ReactElement {
   // (`sheetOverflowChrome`, #state) because the mobile bar's You tab badges these same entries' `useBadge`
   // counts — the door and its contents may never disagree about which entries live here.
   //
-  // THE SPLIT IS BY BEHAVIOR KIND, NEVER BY ID (#1789). A ROW-shaped entry (a modal or section trigger:
+  // THE SPLIT IS BY BEHAVIOR KIND, NEVER BY ID. A ROW-shaped entry (a modal or section trigger:
   // icon + label + tap) joins the row group above, beside the footer chrome it reads exactly like; a WIDGET
   // renders its own `body("sheet")` LENS, which is a panel (the inbox), and panels get their own block
   // below. Stating it as a kind rule is the difference between a projection and an escape path with a new

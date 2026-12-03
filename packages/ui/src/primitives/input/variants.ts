@@ -42,7 +42,7 @@ export const inputVariants = tv({
     // precedent).
     layout: {
       field: FIELD_CONTROL,
-      // `text-field-dense` IS THE DENSE STEP WITH THE PLATFORM FLOOR BAKED IN (#1868, §4b axis 3). This arm
+      // `text-field-dense` IS THE DENSE STEP WITH THE PLATFORM FLOOR BAKED IN (§4b axis 3). This arm
       // was `text-label` (13px), two steps under iOS Safari's 16px focus-zoom threshold, so every
       // click-to-edit on a phone zoomed the whole viewport. The token carries the pointer arm
       // (`orb.pointerFine`), so this call site states a type step and no capability query — see

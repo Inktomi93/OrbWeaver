@@ -269,7 +269,7 @@ function buildSurface(deps: RealmDeps): QuickJSHandle {
  *  BECAUSE the tuple is the security boundary: deriving them at runtime would make "which functions exist" a
  *  property of data the host composed. The server re-gates every name regardless; this shape means a wrong name
  *  fails in the guest, immediately, with a readable error instead of a network round-trip. */
-/** One proxied namespace's legal method names, DERIVED from the contracts tuple (#1442). The list below stays
+/** One proxied namespace's legal method names, DERIVED from the contracts tuple. The list below stays
  *  hand-spelled — that is the security posture above — but it is now constrained rather than free-form: a
  *  method here that is not a real `UI_PROXYABLE_HOST_FUNCTIONS` member fails `tsc`. Deliberately a SUBSET
  *  constraint, not a completeness one: under-listing costs a guest a call it can make server-side anyway,

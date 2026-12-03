@@ -38,7 +38,7 @@ import { WORKLOADS_TUNING_SUBCATEGORY } from "../lib/workloads-tuning-nav.ts";
 export function WorkloadsTuningSection({ anchorId, sectionId }: { readonly anchorId: string; readonly sectionId: string }): ReactElement {
   const firstBootRows = useFirstBootRows({ wide: 7, narrow: 8 });
   return (
-    // RESERVED (#1098) — a config section that settles into a knob stack.
+    // RESERVED — a config section that settles into a knob stack.
     <QueryBoundary
       resetKeys={[]}
       fallback={<SkeletonRows count={3} />}

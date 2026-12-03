@@ -1,14 +1,14 @@
-// The Extensions LIST chrome-band header (#1190) — the content the `.shell-panel-header` band wraps for the
+// The Extensions LIST chrome-band header — the content the `.shell-panel-header` band wraps for the
 // Extensions LIST panel: the "Extensions" title + a live page count. Flows into the band through the section
 // definition's `useListHeader` data slot (`extensions-section.tsx`), the same definition-owned seam chats/corpus/
 // presets/databank already ride — the domain-agnostic shell never names a feature.
 //
-// THE SECTION SHIPPED WITHOUT ONE (#1190 side-eye finding): every other rail section with a LIST pane names
+// THE SECTION SHIPPED WITHOUT ONE (side-eye finding): every other rail section with a LIST pane names
 // itself and its census in the band; Extensions alone left the slot unset, so its LIST pane opened bare where
 // its siblings all open identified. This closes that gap, and ONLY that gap — the pane's list/empty/content
 // behaviour is untouched (`extensions-switcher-surface.tsx` still owns the rows and the teaching empty).
 //
-// ONE VISIBLE CENSUS *PER REGIME* (#1676, the #1670 class). On a phone the ONE-NAME rule (shell.css) sheds
+// ONE VISIBLE CENSUS *PER REGIME* (the class). On a phone the ONE-NAME rule (shell.css) sheds
 // this band's title and the census travels INSIDE it (`list-pane-header.tsx`: "THE COUNT TRAVELS WITH THE
 // TITLE"), so the page roster's size was printed NOWHERE there. It now also rides the topbar's screen title
 // (`lib/use-extensions-selection-title.ts`), the noun that survives; both call `useExtensionsCensus`.

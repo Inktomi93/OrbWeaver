@@ -147,7 +147,7 @@ export async function runSessionDaemon(opts: Args, argv: readonly string[]): Pro
     return stageExit;
   }
   const slot = openRunSlot(root, SESSION_INSTRUMENT);
-  // TAKE THIS DAEMON'S OWN LEASE BEFORE THE BROWSER EXISTS (#2504). Every browser launched from here carries
+  // TAKE THIS DAEMON'S OWN LEASE BEFORE THE BROWSER EXISTS. Every browser launched from here carries
   // it beside the outer run's marker, and the shutdown sweep below signals THIS value — never the inherited
   // one, which belongs to whatever run spawned this daemon and is not ours to kill.
   const runLease = beginRunLease();
@@ -259,10 +259,10 @@ export async function runSessionDaemon(opts: Args, argv: readonly string[]): Pro
       removeSocket(home, name);
       removeRow(home, name);
       publishRunSlot(root, slot, []);
-      // THE BROWSER IS IN ITS OWN SESSION (#1848), so the group kill below cannot reach it and a close
+      // THE BROWSER IS IN ITS OWN SESSION, so the group kill below cannot reach it and a close
       // that failed leaves it running for good. Anything still carrying THIS DAEMON'S LEASE after the close
       // is exactly that; a clean shutdown reaps nothing and prints nothing. The lease, never the inherited
-      // run marker (#2504): this process is reparented, so its ancestor chain excludes nothing and a sweep
+      // run marker: this process is reparented, so its ancestor chain excludes nothing and a sweep
       // of the outer marker reaches the entire run that started it.
       for (const line of [...sweepOwnBrowsers(runLease), ...sweepStrandedBrowsers()]) {
         print(`[snap-session] ${line}`);

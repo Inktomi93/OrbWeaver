@@ -1,10 +1,10 @@
-// THE HOST-WIDE SLOT POOL (tooling/src/floor/host/host-slots.ts, #1835) — the mechanism behind "at most N
+// THE HOST-WIDE SLOT POOL (tooling/src/floor/host/host-slots.ts) — the mechanism behind "at most N
 // of these may run ON THIS BOX at once", shared by the whole-run verify queue, the CT runner cap, the
 // whole-program typecheck pool and the edit hook.
 //
 // WHAT IS PINNED HERE, and why each arm exists as a defect the pool could otherwise reintroduce:
 //   · the pool is HOST-WIDE — its directory is derived from $XDG_RUNTIME_DIR (per-USER), never from a
-//     checkout root. The whole #1835 finding was that every cap was per-worktree and therefore multiplied
+//     checkout root. The whole finding was that every cap was per-worktree and therefore multiplied
 //     by the lane count; a pool keyed off the tree would be that defect wearing new clothes.
 //   · it QUEUES and NEVER REFUSES — a blocked caller announces its holder and waits in arrival order, and
 //     past each ceiling the head of the queue runs as one overflow run, with a notice. A refused run

@@ -32,19 +32,19 @@ interface BrowserPerformance {
 export async function capturePerfEvidence(page: Pick<Page, "evaluate">, ratePosture: SnapRatePosture): Promise<PerfEvidence | null> {
   const disposition = ratePostureDisposition(ratePosture, "Snap's navigation timing rate");
   if (disposition.disposition === "withheld") {
-    // NO NUMBER EXISTS — an unproven/software browser. The load arm no longer reaches here (#1616).
+    // NO NUMBER EXISTS — an unproven/software browser. The load arm no longer reaches here.
     print(`WITHHELD (${disposition.reason})`);
     return { rate: { status: "withheld", reason: disposition.reason }, acceleration: ratePosture.acceleration, navigation: null, orb: null };
   }
   if (disposition.disposition === "load-suspect") {
-    // MEASURE ANYWAY, LABEL THE NUMBER (#1616). The read below is identical; only the status it lands
+    // MEASURE ANYWAY, LABEL THE NUMBER. The read below is identical; only the status it lands
     // under changes, and `app-snapshot=load-suspect` is what the RESULT line then carries.
     print(`LOAD-SUSPECT (${disposition.reason})`);
   }
   const status = disposition.disposition === "load-suspect" ? ("load-suspect" as const) : ("measured" as const);
   // a null read publishes the RESULT pair app-snapshot=absent (appSnapshotResultPair) and counts into the arm fact's `unavailable`. Ends if either stops reading outcome.perf.
   try {
-    // #1004 — validated so a malformed payload reaches the `catch → null` arm below (optional read,
+    // The read is validated so a malformed payload reaches the `catch → null` arm below (optional read,
     // absent is fine) instead of landing in the report as fabricated navigation numbers.
     return {
       rate: { status, reason: disposition.reason },
@@ -93,7 +93,7 @@ export async function capturePerfEvidence(page: Pick<Page, "evaluate">, ratePost
   }
 }
 
-/** The actual RESULT member for this arm — THE ONE CLOSED VOCABULARY, straight through (#1616): an
+/** The actual RESULT member for this arm — THE ONE CLOSED VOCABULARY, straight through: an
  *  unproven browser is `withheld` (no number), a loaded box is `load-suspect` (a number, unpromotable),
  *  a quiet one is `measured`, and an absent optional bridge stays distinct from all three. Neither
  *  non-`measured` member changes any other arm's pass/fail contribution. */
@@ -133,7 +133,7 @@ export const APP_SNAPSHOT_ARM = {
     // The pair states whether the RATE was measured or withheld. It never contributes a failure count:
     // navigation timing has no snap threshold, and the other arms keep their independent verdicts.
     pairs: ({ outcomes }): readonly ResultPair[] => [appSnapshotResultPair(outcomes.map((outcome) => outcome.perf))],
-    // #1342: the app snapshot's own bytes are filed by `writeCoreCaptureEvidence` (ops/manifest.ts) under
+    // The app snapshot's own bytes are filed by `writeCoreCaptureEvidence` (ops/manifest.ts) under
     // this same arm, so the fact already carries a reference — but the PERF READ it prints (navigation
     // timing + the `window.__orb` snapshot) is in neither. It goes here.
     evidence: async ({ outcomes }, slug): Promise<void> => {
@@ -151,7 +151,7 @@ export const APP_SNAPSHOT_ARM = {
     },
     facts: ({ outcomes }): readonly ArmFactEmission<"app-snapshot">[] => {
       // A load-suspect page DID take a snapshot, so it counts as one; what it must never do is read as a
-      // clean `passed` (#1616 — the no-promotion rule at the FACT).
+      // clean `passed` (the no-promotion rule at the FACT).
       const snapshots = outcomes.filter((outcome) => outcome.perf?.rate.status === "measured" || outcome.perf?.rate.status === "load-suspect").length;
       const withheld = outcomes.some((outcome) => outcome.perf?.rate.status === "withheld");
       const suspect = outcomes.some((outcome) => outcome.perf?.rate.status === "load-suspect");

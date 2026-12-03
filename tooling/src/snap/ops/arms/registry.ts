@@ -344,7 +344,7 @@ export function beginRunArms(session: ProbeSession, opts: Args, readers: SnapRat
   };
 }
 
-/** Every page arm files what it printed, in `ARMS` order, BEFORE the facts are registered (#1342) — the
+/** Every page arm files what it printed, in `ARMS` order, BEFORE the facts are registered — the
  *  index binds each artifact to its producer arm's fact, so a run whose values never reached disk is a
  *  receipt with nothing behind it. One call per run (or per scenario checkpoint, via `slug`). */
 export async function writePageArmEvidence(input: ArmPairInput, slug = ""): Promise<void> {

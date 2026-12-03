@@ -41,12 +41,12 @@ export const STEP_SETTLE_MS = 400;
 export const HOVER_REVEAL_MS = 150;
 // Default post-nav settle so onMount queries have a chance to fire.
 export const MOUNT_SETTLE_MS = 500;
-// How many DISTINCT emitted design-audit finding selectors are proven unique in Node (#1326). Each proof
+// How many DISTINCT emitted design-audit finding selectors are proven unique in Node. Each proof
 // is a Playwright round trip, so the sweep is bounded and the remainder is published as UNPROVEN rather
 // than counted as unique — an unasked question must never render like a clean answer. Comfortably above
 // the worst real surface measured 2026-09-04 (13 distinct selectors on /corpus).
 const DESIGN_AUDIT_SELECTOR_PROOF_CAP = 64;
-/** The env override on that cap — a HARNESS knob, not an operator one (#1566). The cap's failure mode is
+/** The env override on that cap — a HARNESS knob, not an operator one. The cap's failure mode is
  *  a truncation that reads clean, and the only end-to-end proof of the truncation is a run that EXCEEDS
  *  it. Reaching 64 distinct emitted selectors on a real surface needs ~13 firing rules over a planted
  *  page: expensive to build, expensive to run, and fragile against every future rule change. Lowering the

@@ -11,7 +11,7 @@ refuseDirectInvocation(import.meta.url, "pnpm snap --report <index>");
 
 export interface FindingDraft extends Omit<SnapCompositeFinding, "confidence" | "next" | "disposition"> {
   readonly correlation: string;
-  /** REQUIRED of every producer (#1385 item 4), where the contract keeps it optional for legacy indices —
+  /** REQUIRED of every producer (item 4), where the contract keeps it optional for legacy indices
    *  a draft that does not say whether its evidence voted is exactly the row a reader cannot triage. */
   readonly disposition: SnapFindingDisposition;
 }

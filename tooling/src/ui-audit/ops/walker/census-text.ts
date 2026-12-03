@@ -1,6 +1,6 @@
 // ui-audit in-page walker — segment: the text/contrast/typography TreeWalker census + the image census (img + non-cover background-image).
 //
-// THE BACKGROUND-IMAGE ARM'S SIZING MODE (#1825, closed 2026-09-06, from the #1807 docs pass). That arm
+// THE BACKGROUND-IMAGE ARM'S SIZING MODE (closed 2026-09-06, from the docs pass). That arm
 // drops `background-size: cover|contain` and stamps every survivor `objectFit: "fill"` as a neutral
 // placeholder for the shared distortion math (`lib/checks-media.ts` — only `fill` stretches). `fill` alone
 // used to leave the DEFAULT `background-size: auto` — natural size, cannot squish, exactly like

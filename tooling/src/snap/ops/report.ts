@@ -62,7 +62,7 @@ export function scaleResultValue(opts: Args, environment: readonly BrowserEnviro
   return shotScaleResultValue(opts.scale, applied?.viewport ?? opts.viewport, applied?.deviceScaleFactor ?? 1);
 }
 
-/** `device=<pointer>:dpr<n>:<WxH>` on the RESULT line (#1668) — the EFFECTIVE device, read from the same
+/** `device=<pointer>:dpr<n>:<WxH>` on the RESULT line — the EFFECTIVE device, read from the same
  *  OBSERVED contract every other receipt uses, so a reader can see what was actually measured instead of
  *  inferring it from the argv. It exists because `--mobile --viewport 320x740` used to report a desktop at
  *  320 in total silence: `pointer` is what `matchMedia("(pointer: coarse)")` answered ON THE PAGE, not what
@@ -308,7 +308,7 @@ export function printCaptureLog(session: SessionCounts, requests: CaptureLogRequ
 }
 
 /** HOW THIS RUN IS CITED. The run id is what `--report` resolves (across worktrees, unambiguously), and
- *  it is 60 characters instead of two absolute paths — the same shortening #1369 applied to the FINDING
+ *  it is 60 characters instead of two absolute paths — the same shortening applied to the FINDING
  *  rows, for the same reason. Outside a run (a library caller, a test) there is no slot, and `latest` is
  *  the reader's own resolution rather than an id we would be inventing. */
 function runCitation(): string {
@@ -316,7 +316,7 @@ function runCitation(): string {
   return slot === null ? "latest" : slot.runId;
 }
 
-/** THE CONSOLE, AS ONE LINE (#1345).
+/** THE CONSOLE, AS ONE LINE.
  *
  *  A `/chats` run's console block was 46 lines and ~8 KB of `%c`-formatted trpc chatter — it pushed the
  *  answer to an `--eval` run down to line 61 and put the end card within reach of the Bash tool's output

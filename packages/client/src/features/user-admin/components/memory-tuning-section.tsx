@@ -129,7 +129,7 @@ function diffNumeric(effective: ResolvedMemoryDefaults, draft: NumericDraft): Me
 export function MemoryTuningSection({ anchorId, sectionId }: { readonly anchorId: string; readonly sectionId: string }): ReactElement {
   const firstBootRows = useFirstBootRows({ wide: 16, narrow: 22 });
   return (
-    // RESERVED (#1098) — one of the two LONGEST admin knob stacks — the sentence it replaced under-reserved by most of a screen.
+    // RESERVED — one of the two LONGEST admin knob stacks — the sentence it replaced under-reserved by most of a screen.
     <QueryBoundary
       resetKeys={[]}
       fallback={<SkeletonRows count={5} />}

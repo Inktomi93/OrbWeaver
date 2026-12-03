@@ -41,15 +41,15 @@ export interface TextStyleInput {
    *  a narrow line. Optional because this type also describes samples from an older walker string. */
   readonly chWidthPx?: number;
   /** The AVERAGE advance of one character of THIS element's own running text, canvas-measured in its own
-   *  font (#1183). It is the design law's unit — skill §2 counts "65-75 characters" by average glyph
+   *  font. It is the design law's unit — skill §2 counts "65-75 characters" by average glyph
    *  advance — and it is NOT `chWidthPx`: a `0` is 0.6625em in Geist while running prose averages
    *  0.42-0.46em, so a box holds ~1.5x as many law-characters as CSS `ch` and a ceiling denominated in the
-   *  wrong one passes a 117-character paragraph (#1145's ruling). `0` means the measurement did not
+   *  wrong one passes a 117-character paragraph (ruling). `0` means the measurement did not
    *  happen — read as NO VERDICT. Optional: absent in sample sets from an older walker string. */
   readonly glyphAdvancePx?: number;
   /** This text sits inside the chat TRANSCRIPT (`[data-slot="message-bubble"]`), which takes the wider
    *  `--reading-measure` (75ch) by owner ruling and is therefore judged in CSS `ch` against its own token
-   *  rather than against the 65-75 law-character band (#1145). Optional: absent reads as ordinary prose,
+   *  rather than against the 65-75 law-character band. Optional: absent reads as ordinary prose,
    *  i.e. the STRICTER arm — a missing fact never buys a wider ceiling. */
   readonly readingSurface?: boolean;
   /** The run is set on one line and cut there: its computed style forbids a second line (no-wrap with this
@@ -85,7 +85,7 @@ export interface TextStyleInput {
    *  absent in the fixture sample sets that predate it, where it reads as un-voiced. */
   readonly voice?: string;
   /** The `data-voice` stamped on THIS element only — never inherited from a carrier. `line-length` widens
-   *  its prose population by voice (#1183) and an inherited voice would drag every nested `<span>` of a
+   *  its prose population by voice and an inherited voice would drag every nested `<span>` of a
    *  `voice="reading"` paragraph into the census as its own measurable line, each with a wrap-box width
    *  that is not a reading measure. Optional: absent in sample sets that predate it. */
   readonly ownVoice?: string;

@@ -1,4 +1,4 @@
-// The invite mint dialog (#2350 — migrated to `DismissDialog` DISMISS mode). Two modes: share link
+// The invite mint dialog (migrated to `DismissDialog` DISMISS mode). Two modes: share link
 // (untargeted, the raw token returns exactly once and is rendered with a copy button, never re-derivable)
 // and invite by handle (targeted, delivered as a notification; an unknown handle renders its refusal
 // inline, never silently degraded to a share link). Below the mint form: the outstanding-invites list,

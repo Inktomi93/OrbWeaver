@@ -92,7 +92,7 @@ function sessionEnvironment(value: unknown): SessionRow["environment"] | null {
   }
   return {
     viewport: { width: Number(viewport["width"]), height: Number(viewport["height"]) },
-    // The #1668 override marker rides the row (a session BOOTS its context from it); dropping it here
+    // The override marker rides the row (a session BOOTS its context from it); dropping it here
     // would hand every later call the device's own size — the row-reader half of the lie the field closes.
     ...(viewportExplicit === undefined ? {} : { viewportExplicit }),
     device,

@@ -758,7 +758,7 @@ export function wireMessagesText(capture: WireCapture): string {
 // ── The CHAT-side DB witness (`/api/_debug/db/chat/:id` — inspectChatState). rpg has NO raw-TABLE debug dump,
 // so getTrackerView is the rpg-plane DB read; THIS is the independent DB witness for the message/event landings
 // the turn produced (canon rows + bus events). The rpg FLIGHT RECORDER is a different instrument and is wired
-// for this harness since #1493 (`fetchRpgTraces` below; RPG_TRACE=on in support/modes.ts). ──
+// for this harness since (`fetchRpgTraces` below; RPG_TRACE=on in support/modes.ts). ──
 
 /** Read the DB inspection for a chat (`/api/_debug/db/chat/:id`, host-gated debug route). The independent DB
  *  witness that the turn's rows + bus events landed (distinct from the tRPC read path). */

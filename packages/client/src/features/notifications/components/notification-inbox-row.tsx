@@ -152,10 +152,10 @@ export interface InboxRowProps {
   /** Takes the landing focus when this row is the first of a newly loaded page. */
   readonly ref?: Ref<HTMLDivElement> | undefined;
   readonly onAccepted: (chatId: ChatId) => void;
-  /** Open the DISCLOSURE confirm for this nomination (#1762) — the row no longer accepts anything itself. */
+  /** Open the DISCLOSURE confirm for this nomination — the row no longer accepts anything itself. */
   readonly onRequestHandoff: (item: InboxItem) => void;
   /** This nomination has already been accepted through that confirm, so its Accept must not come back
-   *  (#1501, held across the hoist: the row is re-rendered from a list the failed dismiss did not change). */
+   *  (held across the hoist: the row is re-rendered from a list the failed dismiss did not change). */
   readonly acceptedHandoff: boolean;
   readonly onOpenPlugins: () => void;
   readonly onOpenPlugin: (pluginId: PluginId) => void;
@@ -186,8 +186,8 @@ export function InboxRow({
   const accept = useAcceptInvite({ trpc, invalidation });
   const decline = useDeclineInvite({ trpc, invalidation });
   const actionOwned = useRef(false);
-  // THE VERB LANDED — the invite/handoff is accepted or declined, whatever happened to the follow-up dismiss
-  // (#1501). It exists because the two writes are NOT one transaction: a row whose accept succeeded and whose
+  // THE VERB LANDED — the invite/handoff is accepted or declined, whatever happened to the follow-up dismiss.
+  // It exists because the two writes are NOT one transaction: a row whose accept succeeded and whose
   // dismiss failed must never offer Accept again (re-accepting an already-joined invite just fails), but it
   // must still offer the Dismiss that failed. So the affordances follow what has actually happened rather
   // than what the row was born as.
@@ -198,7 +198,7 @@ export function InboxRow({
   const isProposal = item.type === "buddy-proposal-waiting";
   const named = useNamedPayload(item.payload);
   const isPending = accept.isPending || decline.isPending || dismiss.isPending;
-  // The handoff's own in-flight copy moved to the confirm with the verb (#1762): the only write this row
+  // The handoff's own in-flight copy moved to the confirm with the verb: the only write this row
   // still owns for a nomination is the dismiss.
   const pendingCopy = isInvite ? `Updating invitation from ${item.payload.invitedByHandle}…` : "Dismissing notification…";
 
@@ -224,7 +224,7 @@ export function InboxRow({
     }
     ownAction(async () => {
       const result = await accept.mutateAsync({ inviteId: payload.inviteId });
-      // NAVIGATE ON THE JOIN, NOT ON THE CLEANUP (#1501). `onAccepted` sat AFTER the dismiss, so a failed
+      // NAVIGATE ON THE JOIN, NOT ON THE CLEANUP. `onAccepted` sat AFTER the dismiss, so a failed
       // dismiss — swallowed by `ownAction`'s catch, which is correct: the dismiss carries its own errorToast —
       // stranded a reader who HAD joined the room in the inbox they opened, with an Accept button that could
       // only fail from then on.
@@ -268,7 +268,7 @@ export function InboxRow({
     });
   };
   return (
-    // THE ROW IS A BLOCK, AND EVERY ROW IS THE SAME BLOCK (#1799 restyle): the statement on its own line,
+    // THE ROW IS A BLOCK, AND EVERY ROW IS THE SAME BLOCK (restyle): the statement on its own line,
     // the controls on their own line under it, ended flush right. Side-by-side was the previous shape and it
     // could not hold both — a decision row's sentence truncated to make room for two buttons, so the one row
     // that needed reading was the one that could not be read.

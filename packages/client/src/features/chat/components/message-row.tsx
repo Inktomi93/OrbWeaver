@@ -326,7 +326,7 @@ export function MessageRow({
     }) ?? null;
   const [artFailed, setArtFailed] = useState(false);
   const avatarTreatment = avatarTreatmentFor(skin, attribution.kind, decoration, artFailed);
-  // #1728 arm B: the two placement facts are single-homed beside the skin table that decides them.
+  // arm B: the two placement facts are single-homed beside the skin table that decides them.
   const gutterRail = gutterRailFor(skin, role);
   const mirrored = rowMirrored(skin, role);
   const chipInHeader = skin.chipPlacement === "header";
@@ -423,7 +423,7 @@ export function MessageRow({
             <Checkbox aria-label={MESSAGE_SELECT_NAME} checked={selected} onCheckedChange={(): void => toggleMessageSelected(message.id)} />
           </Row>
         ) : null}
-        {/* #1728 arm B — flex for `anchored`, a three-rail GRID for `gutterCentred`, whose rails centre the
+        {/* arm B — flex for `anchored`, a three-rail GRID for `gutterCentred`, whose rails centre the
             READING COLUMN on its own: with the chip inside the centred unit the prose measured 285px from a
             1280px row's left and 245px from its right, and snapped to 265/265 the moment avatars were
             toggled off — a 20px slide caused by an unrelated setting. Below `@4xl` the grid arm resolves to

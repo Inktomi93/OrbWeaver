@@ -1,6 +1,6 @@
 // @instrument-proof: the outgoing-edge limit receipt reports its own POLICY cap, so a reader can tell a
 //   3-edge object from a 30-edge object TRUNCATED to 3. It used to pass the observed count as the cap
-//   (#1509), which made the receipt agree with itself no matter what it kept — a limit receipt that can
+//   which made the receipt agree with itself no matter what it kept — a limit receipt that can
 //   never disagree with the data is not evidence about the limit.
 // @instrument-absence-proof: an UNtruncated read still reports the same policy cap and `complete: true`
 //   with no events, so "complete" is a claim about the cap rather than a restatement of the row count.

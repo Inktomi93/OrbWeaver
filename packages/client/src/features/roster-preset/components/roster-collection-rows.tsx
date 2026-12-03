@@ -1,7 +1,7 @@
 // The roster collection's ROWS — the OWNER half of the config-rail seam (B10's library-management
 // surface; the tag-collection anatomy). A row is a SCAN line: the name, then its SCENT on the subtitle
 // beneath it (`rosterScent` — the census plus the member-name gloss; it rode the title line's trailing
-// `markers` slot until #1838, which is where that count went to hide at CONTENT-pane width).
+// `markers` slot until then, which is where that count went to hide at CONTENT-pane width).
 // Delete is the row's kebab (the house per-row destructive affordance — LibraryRow.actions →
 // RowActionsMenu confirm, the #271 convergence home), and EDITING lives in the mounted member editor
 // (`surfaces/roster-member-surface.tsx`). No windowed arm: a roster library is picked by name and bounded
@@ -33,7 +33,7 @@ function RosterLibraryRow({
   readonly roster: RosterPresetSummary;
   readonly selected: boolean;
   readonly onSelect: () => void;
-  /** MAY return a promise (#1563b, widened #1632): it flows through `LibraryRow.actions.onDelete` →
+  /** MAY return a promise (widened): it flows through `LibraryRow.actions.onDelete` →
    *  `RowActionsMenu.destructive.onConfirm` → `ConfirmDialog.onConfirm`, which awaits it and becomes the
    *  retry surface. `() => void` accepted an async handler anyway, so the type contradicted the behaviour. */
   readonly onDelete: NonNullable<LibraryRowActions["onDelete"]>;
@@ -48,7 +48,7 @@ function RosterLibraryRow({
       }}
       onSelect={onSelect}
       selected={selected}
-      // THE CENSUS IS THE SUBTITLE, NOT A TITLE-LINE MARKER (#1838 — the tag rows' #1824 twin). It rode
+      // THE CENSUS IS THE SUBTITLE, NOT A TITLE-LINE MARKER (the tag rows' twin). It rode
       // `markers`, the title line's TRAILING slot, so at CONTENT-pane width the count docked at the row's
       // right edge several hundred px from the name it counts. the mock design §3.3 draws the roster subtitle as
       // "members · rules"; `rosterScent` is that string and its one home, and the member-name gloss that

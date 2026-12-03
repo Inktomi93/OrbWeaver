@@ -72,7 +72,7 @@ export function SettingSwitchRow({ label, description, checked, onChange, onBlur
 
 /** The checkbox arm additionally carries the control's `tone` axis, because a checkbox row is the one
  *  that gets used in BULK: a group whose default is all-selected picks `quiet` ONCE for the whole
- *  fieldset so the accent is not spent per row on the unremarkable default (#1110, owner ruling
+ *  fieldset so the accent is not spent per row on the unremarkable default (owner ruling
  *  2026-09-02). It is deliberately NOT on the shared props type — a prop the switch arm advertised and
  *  dropped is the trap this file's own header records. */
 interface SettingCheckboxRowProps extends SettingRowControlProps {

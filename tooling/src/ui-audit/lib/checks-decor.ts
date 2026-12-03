@@ -102,12 +102,12 @@ export function checkAccentBorder(input: AccentBorderInput): Finding[] {
   // both §6 accent-border bans. The sample's predicate is deliberately BOTH halves (carrier identity AND
   // `data-selected`): an unselected row wearing a hardcoded accent, and any non-carrier rounded box with a
   // left edge, stay judged — that is what keeps this exemption from widening into the rule's real target.
-  // The carrier set is the FRAGMENT's, not one primitive's: #1823 gave the config band the same pair, which
+  // The carrier set is the FRAGMENT's, not one primitive's: gave the config band the same pair, which
   // is why the walker's selector is `SELECTION_RAIL_SEL` rather than a list-row-only one.
   if (input.selectionRail) {
     return [];
   }
-  // THE PICTURE IS NOT THE PRODUCT (#1642). Inside an illustrated picker's art aperture
+  // THE PICTURE IS NOT THE PRODUCT. Inside an illustrated picker's art aperture
   // (`[data-slot=picker-cell-art]`, the shared `@orb/ui` PickerCell anatomy) the accent stripe is the
   // cell's SUBJECT: the chat-style cells render mini transcript lines in each skin's own classes and
   // inherit that skin's 3px accent through `stripeOf` precisely so a reader can tell the skins apart,

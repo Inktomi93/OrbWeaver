@@ -88,7 +88,7 @@ export function useUploadCaps(): UploadCaps {
  * (measured on the topbar bell: 0.00015 — under the `[cls]` flagger's own reporting floor, so nothing ever
  * named it).
  *
- * ITS CALLERS ARE THE TWO REMAINING CAPABILITY-GATED SURFACES (#1627, 2026-09-05): `routes/app-root.tsx`'s
+ * ITS CALLERS ARE THE TWO REMAINING CAPABILITY-GATED SURFACES (2026-09-05): `routes/app-root.tsx`'s
  * /join dialog and `features/chat/hooks/use-chat-context-state.ts`'s People-section flag. Both read
  * `useAuthConfig()` RAW until then — i.e. the single-human arm for the whole flight of the fetch, the exact
  * defect #476 measured on the bell — and the bell itself stopped consuming this when its inbox gained

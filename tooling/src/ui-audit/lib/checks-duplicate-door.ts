@@ -1,5 +1,5 @@
 // The duplicate-action-door family (the runtime half of issue #252) — split out of checks-quality.ts
-// (#1720) as its own family; a monolith is exactly
+// as its own family; a monolith is exactly
 // the drawer @orb/tooling exists to end. Pure.
 // Provenance: lib/collect.ts header; walker: ops/walker/census-interactive.ts.
 import type { Finding, RulePopulationAccounting } from "../contract/findings.ts";
@@ -66,7 +66,7 @@ interface DuplicateDoorPopulationResult {
   readonly accounting: RulePopulationAccounting;
 }
 
-/** A TOOLBAR CELL IS A VIEW SWITCH, NOT A SECOND DOOR (#1705, from #891's side-eye ruling). On home, the
+/** A TOOLBAR CELL IS A VIEW SWITCH, NOT A SECOND DOOR (from side-eye ruling). On home, the
  *  primary `nav`'s "Chats" button NAVIGATES THE APP, while `#context-cell-chats` inside
  *  `toolbar "Character"` REPAINTS THE CONTEXT REGION with this character's chats —
  *  `docs/law/UI-Architecture-and-Layout.md` §4.1–4.3 assigns those two jobs to two regions,
@@ -74,7 +74,7 @@ interface DuplicateDoorPopulationResult {
  *  ("one verb wants one home per plane") is the thing that does not apply.
  *
  *  Scoped to `role="toolbar"` deliberately, and no wider: the same rule's five per-character-name findings
- *  on the landing (a list row against the "Recently chatted" shelf) are a RULING (#1662, ruled
+ *  on the landing (a list row against the "Recently chatted" shelf) are a RULING (ruled
  *  DIFFERENTIATE), not a mechanism fence, and must keep firing.
  *
  *  EXCLUDED, not dropped: the cell stays in `candidates` and prints as `excluded(viewSwitchCell=N)`, so a
@@ -86,17 +86,17 @@ function isViewSwitchCell(door: ActionDoorInput): boolean {
   return door.toolbarKey !== null;
 }
 
-/** A RULED duplicate-action door (#1720), keyed on the runtime `${role}|${name}` grouping. Before this table, the finding's own message ("if a second door is ruled UX, the ruling is
+/** A RULED duplicate-action door, keyed on the runtime `${role}|${name}` grouping. Before this table, the finding's own message ("if a second door is ruled UX, the ruling is
  *  what makes it one") pointed at a mechanism that did not exist. Keyed on the grouping key itself so a
  *  rename cannot silently keep a stale ruling alive.
  *
  *  EMPTY TODAY, a receipt not an omission: the one ruled dual on the tree
- *  (`packages/client/src/features/chat/surfaces/chat-list-surface.tsx`'s header, #1361 item 2, owner-ruled
+ *  (`packages/client/src/features/chat/surfaces/chat-list-surface.tsx`'s header, item 2, owner-ruled
  *  2026-09-05) is named "New" at the list band and "New chat" at the empty state — different names, so it
  *  never groups here and needs no row; that file's header states NEITHER enforcement half can carry an
  *  allowance for it. Seeding a row that structurally cannot fire would be stale on arrival, which
  *  {@link checkStaleDuplicateDoorAllowances} would catch — this table is for the NEXT ruled dual that DOES
- *  share a name, which before #1720 survived only by accessible-name luck. */
+ *  share a name, which before survived only by accessible-name luck. */
 export const DUPLICATE_DOOR_ALLOWANCES: Readonly<Record<string, { readonly why: string }>> = {};
 
 interface DuplicateDoorGroupResult {
@@ -205,7 +205,7 @@ export function checkDuplicateDoorPopulations(
   };
 }
 
-/** #1720's other half — a stale `DUPLICATE_DOOR_ALLOWANCES` row is a loaded gun, the shape the static
+/** THE other half — a stale `DUPLICATE_DOOR_ALLOWANCES` row is a loaded gun, the shape the static
  *  gate's own `judgeExemptions` enforces for `EXEMPT_PROCEDURES`. Same grouping as
  *  {@link checkDuplicateDoorPopulations}, so a rename/removal dropping a ruled pairing below two homes is
  *  caught, never left as law nothing reads. Returns plain messages, not `Finding[]`: staleness is a

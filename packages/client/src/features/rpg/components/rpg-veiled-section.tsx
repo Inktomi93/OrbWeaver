@@ -161,7 +161,7 @@ export interface RpgVeiledSectionProps {
  *  rendered for a host (the caller gates on `isHost`; the verb is a second, server-side host gate). */
 export function RpgVeiledSection({ chatId }: RpgVeiledSectionProps): ReactElement {
   return (
-    // RESERVED (#1098) — the purest case in the sweep, and the `rpg-hud-band` precedent: with
+    // RESERVED — the purest case in the sweep, and the `rpg-hud-band` precedent: with
     // `fallback={null}` this section is literally ABSENT while the reveal read is in flight, so the
     // participants above it and everything below shift by the ledger's whole height when it lands. The
     // remembered box holds that space open; nothing is painted into it, which is the point. Before this

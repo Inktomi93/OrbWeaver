@@ -1,4 +1,4 @@
-// THE EDGE ARM's browser half (#1346): resolve a subject's border facts, shoot it WITH A MARGIN, decode it,
+// THE EDGE ARM's browser half: resolve a subject's border facts, shoot it WITH A MARGIN, decode it,
 // and hand the pixels to lib/contrast-edge.ts. The pure math and the reasoning behind measuring per SIDE
 // live in that lib's header; this file owns the facts read, the geometry and the printed outcome.
 //
@@ -141,7 +141,7 @@ async function pickEdgeSubject(page: Page, selector: string): Promise<{ readonly
   return { refusal: `OFF-SCREEN  ${String(total)} match(es), none rendered in the viewport — NO VERDICT (scroll it into view, or target the visible match)` };
 }
 
-/** ONE retry on the SAME page (#1758) — see ops/contrast-fill.ts's twin for the full rationale: a
+/** ONE retry on the SAME page — see ops/contrast-fill.ts's twin for the full rationale: a
  *  `Page.captureScreenshot` protocol error under contention is frequently transient, and a persisting
  *  failure still surfaces loudly (as an instrument fault, never a border verdict). */
 const SHOT_ATTEMPTS = 2;

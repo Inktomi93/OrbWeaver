@@ -24,11 +24,11 @@ const DEFAULT_SIDE_OFFSET = ANCHOR_GAP_TRIGGER;
 // ONE id per `<Tooltip>` and threads it: the trigger gets `aria-describedby`, and the id names the
 // ALWAYS-MOUNTED `sr-only` description node `TooltipPopup` renders beside its portal.
 //
-// WHY THE DESCRIPTION IS A SEPARATE NODE AND NOT THE POPUP (#2455). The id used to land on the popup,
+// WHY THE DESCRIPTION IS A SEPARATE NODE AND NOT THE POPUP. The id used to land on the popup,
 // which Base UI mounts only while the tooltip is OPEN — so at rest every trigger in the app carried a
 // DANGLING `aria-describedby` (measured 2026-09-19 on settings:appearance.sizing: 33/33 hint triggers
 // resolved 0 ids at rest, the hovered one resolved 1) and a virtual screen-reader cursor read the
-// control's name and nothing else. #2443 had already patched the symptom at ONE call site (HintTrigger
+// control's name and nothing else. One call site had already patched the symptom at ONE call site (HintTrigger
 // minted its own second sr-only id); this is the same remedy moved to the seal, where it covers all 92.
 //
 // THE ARM: an always-mounted description, not "emit describedby only while open". A description that
@@ -38,7 +38,7 @@ const DEFAULT_SIDE_OFFSET = ANCHOR_GAP_TRIGGER;
 // its animation and its geometry and becomes a purely VISUAL duplicate: `aria-hidden`, no id, no role,
 // so the text appears exactly ONCE in the accessibility tree whether the tooltip is open or closed.
 /** WHY this tooltip is or is not its trigger's description, PUBLISHED ON THE TRIGGER as
- *  `data-tooltip-describes` (#2452). The three cases are indistinguishable in the DOM otherwise — all
+ *  `data-tooltip-describes`. The three cases are indistinguishable in the DOM otherwise — all
  *  three render a trigger with no resolving `aria-describedby` — and they mean opposite things to an
  *  audit: `name` is "there is nothing to reach", `caller` is "someone else owes the description", and a
  *  trigger carrying NO attribute at all is outside this seal entirely. The design-audit `unreachable-hint`
@@ -117,7 +117,7 @@ export interface TooltipProps<Payload = unknown> extends BaseRootProps<Payload> 
 
 export function Tooltip<Payload = unknown>({ describesTrigger = true, children, ...props }: TooltipProps<Payload>): ReactElement {
   const id = useId();
-  // THE NAME/TEXT COMPARISON, AND WHY IT LIVES IN THE ROOT (#2455, owner ruling 2026-09-19). Announcing a
+  // THE NAME/TEXT COMPARISON, AND WHY IT LIVES IN THE ROOT (owner ruling 2026-09-19). Announcing a
   // control's own name as its description is a real a11y defect — `composer-guided-buttons.tsx`'s
   // `resolveGuidedDetail` states the general rule — and MOST tooltips in this app sit on an icon-only
   // control whose tooltip text IS its `aria-label`. Only the root sees both halves: the trigger knows its

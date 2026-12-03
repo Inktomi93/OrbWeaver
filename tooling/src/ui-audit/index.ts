@@ -1,7 +1,7 @@
 // ui-audit's programmatic front door — the ONLY way anything reaches this engine.
 // One tool, one API.
 //
-// THERE IS NO ui-audit PROGRAM ANY MORE (#1315). The parser, the stage door, the drive queue, the matrix
+// THERE IS NO ui-audit PROGRAM ANY MORE. The parser, the stage door, the drive queue, the matrix
 // projection, the run path and the operator help were DELETED, not deprecated: Snap is the sole rendered
 // instrument front door, the scan is
 // `pnpm snap <route> --design-audit`, and this dir is the 14k-line detector engine that arm runs — the
@@ -11,9 +11,9 @@
 //
 // THE WALKER SEGMENTS ARE EXPORTED AS SEGMENTS, on purpose. `WALKER_PRIMITIVES` + `WALKER_RESOLVE` is the
 // backdrop resolver WITHOUT the whole-page census, which is what lets Snap's per-selector `--contrast`
-// arm ask this engine's question about ONE element (#1325) instead of keeping a second, DOM-ancestor-only
+// arm ask this engine's question about ONE element instead of keeping a second, DOM-ancestor-only
 // resolver that was blind to a fixed painted layer. `WALKER_ACCESSIBLE_NAME` is the one spec-ordered
-// accessible-name key both the door census and Snap's surface map now compute with (#1324).
+// accessible-name key both the door census and Snap's surface map now compute with.
 export type {
   CandidateDisposition,
   Finding,

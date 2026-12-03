@@ -7,7 +7,7 @@
 // worktree. Stage DIRS stay per-checkout (they are worktrees of that checkout); only this ONE table is
 // shared, and each row names the checkout its dir belongs to.
 //
-// THE TABLE REPLACED A SINGLE MARKER (#1276, design §3.6). `active.json` held ONE stage because there was
+// THE TABLE REPLACED A SINGLE MARKER (design §3.6). `active.json` held ONE stage because there was
 // ONE band; `bands.json` holds one row per band in `floor/host/ports.ts` `STAGE_BANDS`. The old file is read
 // ONCE by `readBands` as a legacy row and then DELETED — there is no compat shim and nothing ever writes it
 // again: half a migration is the named rot.
@@ -62,7 +62,7 @@ function readWarming(value: unknown): Pick<StageRow, "warming"> | Record<never, 
   return isRecord(value) && typeof value["since"] === "string" ? { warming: { since: value["since"] } } : {};
 }
 
-/** The armed idle timer, when the row has one (#1163 arm b). Absent stays absent — a keeper is a fact
+/** The armed idle timer, when the row has one (arm b). Absent stays absent — a keeper is a fact
  *  about a running process, never something to invent from a partial row. */
 function readKeeper(value: unknown): Pick<StageRow, "keeper"> | Record<never, never> {
   if (!(isRecord(value) && typeof value["pid"] === "number" && typeof value["armedAt"] === "string")) {
@@ -134,7 +134,7 @@ function readRow(value: unknown): StageRow | null {
   };
 }
 
-/** THE ONE-TIME LEGACY READ (§3.6). The pre-#1276 `active.json` is adopted as the row for whichever band
+/** THE ONE-TIME LEGACY READ (§3.6). The legacy `active.json` is adopted as the row for whichever band
  *  its ports name (band 0 in practice — that was the only pair), and then DELETED. A second run finds no
  *  file and resurrects nothing; a legacy row landing on a band the table already occupies is dropped, not
  *  merged, because the live table is the fresher evidence. */
@@ -254,7 +254,7 @@ function readHolders(value: unknown): { readonly holders?: readonly StageHolder[
   return { holders };
 }
 
-/** Record the band's armed idle timer (#1163 arm b). Written by `armStageKeeper` alone, and read by the
+/** Record the band's armed idle timer (arm b). Written by `armStageKeeper` alone, and read by the
  *  keeper itself (to recognise that a rebuild replaced it) and by `--stage-status`. A missing row is a
  *  no-op: there is no stage to keep. */
 export function setStageKeeper(home: string, band: number, keeper: StageKeeper): void {
@@ -351,9 +351,9 @@ export function withBandsLock<T>(home: string, fn: () => T, waitMs: number = DIR
   );
 }
 
-/** The band-ownership door every `--base`/`--url` instrument enters before it measures anything (#1186).
+/** The band-ownership door every `--base`/`--url` instrument enters before it measures anything.
  *  `refusal` is the exit-2 text (nothing was measured) or null when the URL is ours to read; `note` is the
- *  one line a `shared` read owes its operator (#2441) and is null on every other arm — a verdict is never
+ *  one line a `shared` read owes its operator and is null on every other arm — a verdict is never
  *  both. All three readers are injectable so a suite can plant a FOREIGN owner, or this run's own stage
  *  binding, without touching the box's real shared table — writing that file from a test would evict a
  *  live sibling stage. */

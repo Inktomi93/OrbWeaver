@@ -51,13 +51,13 @@ type CssMergeFamily = (typeof CSS_MERGE_FAMILY_NAMES)[number];
 // BOTH, leaving the winner to stylesheet source order, i.e. luck). The four-voice grammar
 // (primitives/text/variants.ts) rides exactly this override — a voice re-spells leading/tracking over
 // the size default — so an unregistered group is a silently-wrong line-height, not a lint nit.
-// THE THREE TYPE SCALES ARE DERIVED, NOT HAND-LISTED (#2450) — the rule the spacing block below states in
+// THE THREE TYPE SCALES ARE DERIVED, NOT HAND-LISTED — the rule the spacing block below states in
 // full ("a token added to `tokens.json` is registered by existing"), finally applied to the namespaces that
 // were written before it. The hand-lists here were missing `text-field` / `text-field-dense` and
 // `leading-field` / `leading-field-dense` the whole time they existed, and the cost was not hypothetical: an
 // unregistered size beside a real text COLOR is read as a second color and DROPPED, so `Combobox` and
 // `Autocomplete` — whose control class lists end `… text-field leading-field text-foreground …` — painted
-// no field step at all and re-armed the iOS focus zoom this repo had already fixed once (#1868/#1872).
+// no field step at all and re-armed the iOS focus zoom this repo had already fixed once.
 // `Input` escaped only because its class lists carry no `text-<color>`. Deriving closes the class AND
 // registers `text.code-field` / `leading.code-field` without a second edit.
 // `--text-shadow-*` (`text-shadow-wordmark`) is Tailwind's text-shadow namespace and sits under `text.`, so the type scale is
@@ -240,13 +240,13 @@ function conflictAxis(loser: string, winner: string): string {
   return family === undefined ? "tailwind-core" : `orb:${family}`;
 }
 
-// CROSS-GROUP EVICTION — the #2450 defect made detectable (#2460).
+// CROSS-GROUP EVICTION — the defect made detectable.
 //
 // `conflictAxis` above answers "which orb family is this conflict ABOUT", and it tags a pair `orb:<family>`
 // when EITHER side carries a family token. That made a scale-vs-COLOR eviction — `text-field` dropped by
 // `text-foreground`, because `text-field` was unregistered and tailwind-merge read it as a second text
 // COLOR — indistinguishable from a legitimate size-over-size override, so the trace filed it as a normal
-// receipt and #2450 shipped. An eviction ACROSS class groups is not an override at all: it is the merger
+// receipt and shipped. An eviction ACROSS class groups is not an override at all: it is the merger
 // mis-classifying a utility, and the rendered result is a declaration that silently never paints.
 //
 // THE DISCRIMINATOR IS COLOR-NESS UNDER A SHARED UTILITY PREFIX, not "one side carries a scale token".

@@ -89,7 +89,7 @@ export interface MotionSnapshot {
   readonly nonVirtualizedCls: number;
   /** The virtual-row share of `observedCls` — the #109 classification over the input-adjacent shifts too. */
   readonly observedVirtualizedCls: number;
-  /** `observedCls` − `observedVirtualizedCls`: THE INTERACTION BUDGET TOTAL (#1071). What an app fix can
+  /** `observedCls` − `observedVirtualizedCls`: THE INTERACTION BUDGET TOTAL. What an app fix can
    *  move out of a relayout storm the CWV metric excludes because it followed a real input. */
   readonly observedNonVirtualizedCls: number;
   readonly worstBlocking: number;
@@ -160,7 +160,7 @@ export interface MotionFlagRecord {
   /** THE RAW BROWSER FACTS behind an `anim` raise — property set, target lifecycle state, owner/mechanism
    *  attribution — as `motion-animation-record.ts` builds them, captured at LAUNCH.
    *
-   *  Why it rides the flag and not just the console line (#1070): `__orb.animations()` samples
+   *  Why it rides the flag and not just the console line: `__orb.animations` samples
    *  `document.getAnimations()`, so a 130–360ms house transition — the whole band this app animates in —
    *  is over before any end-of-window read, and Snap's motion-arm dirty-animation budget was in
    *  practice a continuous-LOOP detector judging a population that could not contain the transitions its
@@ -263,7 +263,7 @@ export interface OrbDebugHandle {
   readonly flags: () => readonly MotionFlagRecord[];
   /** Every browser-side FAILURE this session: `console.error` calls, uncaught errors, unhandled rejections —
    *  wall-clock stamped, capped, and counting its own evictions (`dropped`). The one signal this client held
-   *  nowhere before #1095: a caught RENDER error reaches the server's log ring, a bare console.error did not. */
+   *  nowhere before: a caught RENDER error reaches the server's log ring, a bare console.error did not. */
   readonly consoleErrors: () => ConsoleErrorRing;
   /** Every ThemeScope fallback the app shell's reporter received this session: D159 form-control edge fallbacks,
    *  capped and counting their evictions (`dropped`). */

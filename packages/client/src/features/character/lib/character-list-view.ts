@@ -2,18 +2,18 @@
 // the minimal row shape, not the full tRPC types) so it unit-tests without a data layer. The surface
 // composes it in RENDER (§5.1 render-only reader taxonomy — no effect keyed on selection/prefs).
 //
-// THE RESUME-OR-NEW MAP IS GONE (#1662). `resumeTargets` reverse-indexed a BOUNDED `listChats` page into
+// THE RESUME-OR-NEW MAP IS GONE. `resumeTargets` reverse-indexed a BOUNDED `listChats` page into
 // `characterId -> chatId`, which answered about the last 100 rooms: a character outside that window fell
 // through to "start a new chat" from a CTA that said resume, and the file's own note called the fix "a new
 // server capability, not this lane's". It is `CharacterSummary.lastChatId` now — the SAME total order
-// (recency -> updatedAt -> id, #1503) in SQL, over the whole library, on the row the surface already has.
+// (recency -> updatedAt -> id) in SQL, over the whole library, on the row the surface already has.
 //
 // THE CHIP FILTER IS NOT HERE ANY MORE (owner ruling 2026-08-13): `filterByChips` ran the favorites /
 // archived / three-state tag predicates over the loaded keyset window, which is a filter over "whatever
 // pages happened to be in memory". Those axes are `character.list` query params now
 // (`domain/character/verbs/list.ts`), so the semantics they encoded live in SQL beside the search.
 //
-// …AND NEITHER IS THE GROUPING'S ARITHMETIC (#1696). The fold below was the LAST client-side lens on this
+// …AND NEITHER IS THE GROUPING'S ARITHMETIC. The fold below was the LAST client-side lens on this
 // list: it derived both the buckets AND their counts from the loaded rows, so at 312 characters it grouped
 // the ~30 the keyset had paged in and printed the result as library facts. The BUCKETS and their SIZES are
 // `character.listTagGroups` now — one census over the same scope the page pages — and this file's job
@@ -35,7 +35,7 @@ export interface TagGroup<T> {
   /** The LOADED members — a window, and the header says so whenever `total` exceeds it. */
   readonly items: readonly T[];
   /** The bucket's size under the CURRENT LENS, from `character.listTagGroups`. `null` only while that read
-   *  is in flight: a count the client derived from `items` is precisely the number #1696 removed, so the
+   *  is in flight: a count the client derived from `items` is precisely the number removed, so the
    *  absent case is stated as absent rather than filled in from the page. */
   readonly total: number | null;
 }
@@ -46,7 +46,7 @@ function visibleTagIds(item: FilterableRow): readonly TagId[] {
 }
 
 /**
- * §4.3 categorized fold, CENSUS-DRIVEN (#1696).
+ * §4.3 categorized fold, CENSUS-DRIVEN.
  *
  * The BUCKETS AND THEIR ORDER ARE THE SERVER'S — every tag at least one MATCHING character carries, most
  * populated first, ties alphabetical — so a header exists for a tag whose members are all still beyond the

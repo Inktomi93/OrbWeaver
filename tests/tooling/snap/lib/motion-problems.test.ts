@@ -1,6 +1,6 @@
 // @instrument-proof: an excused style/layout frame is NAMED in the verdict, not silently folded into a
 //   clean `loaf-style-layout-count 0`. A reader who cannot tell "excused under a bounded carve-out" from
-//   "never did any layout work" has been handed a stronger clean than the run earned (#1780).
+//   "never did any layout work" has been handed a stronger clean than the run earned.
 // @instrument-absence-proof: a frame that does NOT meet the carve-out produces NO exemption row and the
 //   ordinary failing row — the planted control in the other direction, in this same file.
 //

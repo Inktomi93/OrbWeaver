@@ -25,7 +25,7 @@ export function useSaveStatusHosted(): boolean {
 }
 
 /**
- * NO WRITE FROM THIS SUBTREE CAN LAND (#1716) — the second switch, and it is a CONTEXT for the same reason
+ * NO WRITE FROM THIS SUBTREE CAN LAND — the second switch, and it is a CONTEXT for the same reason
  * the first one is: a section must know on its FIRST render, before the driver arms a debounce over an edit
  * that is going to be refused.
  *

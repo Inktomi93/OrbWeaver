@@ -1,4 +1,4 @@
-// The design-audit RESULT line's two derived NO-VERDICT values (#1345). A `population-verdict=NO-VERDICT`
+// The design-audit RESULT line's two derived NO-VERDICT values. A `population-verdict=NO-VERDICT`
 // that does not say WHICH rules were withheld and WHY cost a 2026-09-04 review three extra calls and a
 // python heredoc over the report JSON to learn that the answer was "box is off-screen".
 

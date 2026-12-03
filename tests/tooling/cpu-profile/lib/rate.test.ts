@@ -2,7 +2,7 @@
 // measurement — software acceleration and an unknown acceleration posture each WITHHOLD before the arm
 // votes, and the quiet planted control proves the withhold is a measurement rather than a blanket refusal.
 // The firing half stays on the boot-trace suite.
-// §7.1 load honesty at perf-meter's actual RATE-result seam, AS AMENDED BY #1616's owner ruling: a
+// §7.1 load honesty at perf-meter's actual RATE-result seam, AS AMENDED BY owner ruling: a
 // CONTENDED box no longer withholds — it MEASURES, prints the LOAD-SUSPECT receipt, publishes
 // `perf=load-suspect` and leaves the exit alone. Only an unproven browser (NO number at all) still
 // withholds and forces exit 2. The injected readings are planted controls in every direction.

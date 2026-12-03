@@ -6,7 +6,7 @@
 // page open, or the read has not landed — the shell then prints the section label, never a blank bar.
 
 //
-// WITH NO PAGE OPEN IT NAMES THE SECTION *AND ITS SIZE* (#1676, the #1670 class). On a phone the LIST pane IS
+// WITH NO PAGE OPEN IT NAMES THE SECTION *AND ITS SIZE* (the class). On a phone the LIST pane IS
 // the screen and the ONE-NAME rule (shell.css) sheds the LIST band's title — and the census travels INSIDE
 // that title (`components/list-pane-header.tsx`), so how many pages you have was printed nowhere at all. The
 // count goes back with the noun that survives; it is the same `useExtensionsCensus` the band prints, over the

@@ -16,7 +16,7 @@
 // POLARITY (the census-tier.ts ruling, one property over): text with NO promoting ancestor is EXCLUDED, not
 // judged clean — the browser re-snaps its baseline every paint, so its fraction is a measurement proving
 // INAPPLICABILITY (the verdict survives). SCREEN-READER-ONLY text is excluded on the same polarity and for
-// a stronger reason (#1156): it paints no pixels at all, so "blurred" is unaskable of it. In Chromium, every
+// a stronger reason: it paints no pixels at all, so "blurred" is unaskable of it. In Chromium, every
 // promoted layer or absolute pseudo, and the text inside one, is excluded on the same polarity: Chromium never
 // resamples that layer's glyphs (`compositedWithoutResample`). A unity-scale transform whose own translation is whole device pixels is
 // excluded `inheritedLanding`: its fraction is the layout's, not the transform's. Text that lands where its

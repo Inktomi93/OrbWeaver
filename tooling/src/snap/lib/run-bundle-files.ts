@@ -22,7 +22,7 @@ const GIT_FAILURE_DETAIL_MAX_CHARS = 400;
 interface GitRead {
   readonly ok: boolean;
   /** RAW stdout. `snapDirtyIdentity` HASHES this, because a digest that claims to identify a working tree
-   *  must hash what git PRINTED. #1509 item 7 reported the trimmed digest as a live collision (two dirty
+   *  must hash what git PRINTED. Item 7 reported the trimmed digest as a live collision (two dirty
    *  trees differing only by trailing whitespace at the end of the diff); measured, it is NOT — the diff's
    *  own `index <old>..<new>` line carries the new blob hash mid-output, out of a trailing trim's reach, so
    *  every content difference survived anyway. The raw hash is still the correct dependency: the identity

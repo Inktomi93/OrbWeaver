@@ -146,7 +146,7 @@ test("T4 — killing one half of a real daemon-bound stage makes death sticky, s
     expect(status.stdout).toContain(`band ${ownedBand}`);
     expect(status.stdout).toContain(`DEAD since ${deadSession.stage?.detectedAt} during \`${op.join(" ")}\``);
 
-    // WHAT THE SWEEP MAY NOT TOUCH IS A **LIVE** SIBLING (#1744). The band table is SHARED by every
+    // WHAT THE SWEEP MAY NOT TOUCH IS A **LIVE** SIBLING. The band table is SHARED by every
     // worktree of the repo, and `--stage-sweep` is a global verb whose whole job is reaping stranded rows
     // and reconciling dangling ones — so "every row that existed before still exists after" asserts
     // against the product's own contract the moment a concurrent lane's stage is stranded. Measured

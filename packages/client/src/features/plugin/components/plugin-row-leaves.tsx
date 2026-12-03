@@ -75,7 +75,7 @@ type UpdateVerdict =
  *  renders (never silent). A shipped showcase copy applies on the first press. The verdict resets after a
  *  successful upgrade: the list refetch carries the new version/consent state, which is the durable truth.
  *
- *  ONE ROW, THREE SOURCES (#1740/#0081). `plugin.updateSource` is the SERVER's answer to "who can serve the
+ *  ONE ROW, THREE SOURCES. `plugin.updateSource` is the SERVER's answer to "who can serve the
  *  next version": `"url"` re-fetches the remembered bundle, `"git"` clones the remembered repository, and
  *  `"showcase"` takes the copy this build ships (the only path a DIVERGED seeded example has — the boot
  *  auto-upgrade passes those over on purpose). The parent mounts this component only when that field is
@@ -319,11 +319,11 @@ function StoredUpdateReview({ preview, pluginName, applying, running, onApply, o
 
 interface ReConsentNoticeProps {
   readonly plugin: PluginView;
-  /** #1855: approve-all/deny — always grants the full declared set. The caller supplies the anti-TOCTOU
+  /** Approve-all/deny — always grants the full declared set. The caller supplies the anti-TOCTOU
    *  host echo, which is about what was RENDERED. */
   readonly onAllow: (grant: readonly PluginCapability[]) => void;
   /** Fires the SAME uninstall the row's overflow menu triggers — the notice's other escape action (P1-3).
-   *  MAY return a promise (#1563b, widened #1632): it reaches `ConfirmDialog.onConfirm`, which awaits it and
+   *  MAY return a promise (widened): it reaches `ConfirmDialog.onConfirm`, which awaits it and
    *  holds the confirm open as the retry surface on rejection. `() => void` accepted an async handler
    *  anyway, so the declared type said the opposite of what the confirm does with the value. */
   readonly onRemove: () => void | Promise<void>;
@@ -338,7 +338,7 @@ interface ReConsentNoticeProps {
  * THE ESCAPE ACTION LIVES INSIDE THE NOTICE (side-eye #650 P1-3), not just described in its prose and left
  * for a person to hunt down behind the row's unrelated `⋯` menu.
  *
- * #1855 (owner ruling): APPROVE-ALL / DENY replaces per-grant toggles. The list is now READ-ONLY, showing
+ * (owner ruling): APPROVE-ALL / DENY replaces per-grant toggles. The list is now READ-ONLY, showing
  * what the plugin asks for and what is new in this update. The person can approve the whole manifest set or
  * remove the plugin. Per-capability cherry-picking was removed because unchecking capabilities rarely leaves
  * a working plugin, and the cognitive load of per-capability decisions on a security surface is higher than
@@ -352,7 +352,7 @@ export function ReConsentNotice({ plugin, onAllow, onRemove, allowing, removing 
   // The Enabled switch stays live beside the notice, and the server starts an enabled plugin with this reach withheld, so the
   // notice speaks for the state the switch is in.
   const running = plugin.status === "enabled";
-  // #1855: approve-all/deny — the grant summary always shows the full declared set.
+  // Approve-all/deny — the grant summary always shows the full declared set.
   const summary = grantSummaryLine(plugin.declaredCapabilities);
   // A never-approved plugin is asking for the first time, so it is not "an update".
   const firstAsk = consentAskKind(plugin) === "first";
@@ -382,14 +382,14 @@ export function ReConsentNotice({ plugin, onAllow, onRemove, allowing, removing 
       </Text>
       {/* The measure caps the body + headline (side-eye 2026-08-29 residual P2): at pane width the consent
           copy ran edge-to-edge near ~90ch, past the comfortable line length. THE TOKEN, NOT `max-w-(--reading-measure-min)`
-          (#1175) — 65 CSS `ch` is 93-101 typographic characters in Geist, so the utility never met the 65-75
-          band; `--reading-measure-prose` (47ch) is the derived one (#1145) and rides the PARAGRAPH, since a
+          65 CSS `ch` is 93-101 typographic characters in Geist, so the utility never met the 65-75
+          band; `--reading-measure-prose` (47ch) is the derived one and rides the PARAGRAPH, since a
           `ch` resolves in the element's own font. The per-capability consequence lines are capped at their
           own home (plugin-grant-list.tsx). */}
       <Text cap="prose" prose={true} voice="gloss">
         {reConsentBody(running)}
       </Text>
-      {/* #1855: READ-ONLY arm — approve-all/deny replaces per-grant toggles. `addedCapabilities` and
+      {/* READ-ONLY arm — approve-all/deny replaces per-grant toggles. `addedCapabilities` and
           `addedNetHosts` mark what this update added — the capability half derived from the two projected
           grant fields, the host half taken VERBATIM from the server's recorded delta (a client cannot
           compute it; see plugin-grant-list.tsx's header). `netHosts` is passed ungated on purpose: this
@@ -409,7 +409,7 @@ export function ReConsentNotice({ plugin, onAllow, onRemove, allowing, removing 
         netHostsHeading="Hosts this version can reach"
         providers={plugin.providers}
       />
-      {/* The roll-up line at the decision point (#1855: always the full declared set). */}
+      {/* The roll-up line at the decision point (always the full declared set). */}
       {summary === null ? null : <Text voice="label">{summary}</Text>}
       <Row wrap={true} gap="field" justify="start">
         {/* THE ACTION NAMES ITS PLUGIN: several of these notices can share a screen, and an unnamed

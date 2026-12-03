@@ -143,7 +143,7 @@ test("unknown keys and schema-healed values refuse instead of pretending the req
   });
 });
 
-// #1509 item 10, honestly labelled: this is a FENCE on the exported door, not a live-defect proof. The
+// item 10, honestly labelled: this is a FENCE on the exported door, not a live-defect proof. The
 // contracts schema is TOTAL for every plain object (each leaf carries a `.catch`), and both in-file
 // callers guard with `isPlainObject` first — measured on the tree, the only inputs the schema throws on
 // are non-objects. But `validateAppearancePatch` is EXPORTED and its whole contract is the `{ error }`

@@ -64,7 +64,7 @@ export const SESSION_CEILINGS_MS = budgets({
    *  stage (which never cold-spawns engines — the stack tool's own readiness ceiling is sized for a cold fleet and
    *  does not apply here) plus a browser boot. */
   boot: 240_000,
-  /** THE MUTE CEILINGS (#1508): how long ONE socket exchange may say NOTHING before the client calls the daemon
+  /** THE MUTE CEILINGS: how long ONE socket exchange may say NOTHING before the client calls the daemon
    *  wedged. They bound SILENCE, not work — every event the daemon sends restarts the clock — so neither is a
    *  performance budget. A `ping` (and the admin `status` round trip) is a handshake: five quiet seconds means
    *  nobody is listening, and the boot poll wants that answer fast so it can poll again. */
@@ -229,7 +229,7 @@ function inheritedCallFields(
     actions: [...bootArgs.actions, ...call.actions],
     eval: [...bootArgs.eval, ...call.eval],
     watchMs: call.watchMs === 0 ? bootArgs.watchMs : call.watchMs,
-    // Each field inherits on ITS OWN zero-check (#1509). Branching the cadence on `watchMs` broke both
+    // Each field inherits on ITS OWN zero-check. Branching the cadence on `watchMs` broke both
     // asymmetric calls: one stating only `--watch-every` had its explicit cadence REPLACED by the boot
     // value, and one stating only `--watch` dropped the boot cadence it should have inherited.
     watchEveryMs: call.watchEveryMs === 0 ? bootArgs.watchEveryMs : call.watchEveryMs,
@@ -304,7 +304,7 @@ export function inheritSessionBinding(_bootArgs: Args, merged: Args, call: Args)
   };
 }
 
-/** The per-capture refusal rows a scenario checkpoint has always carried (ops/scenario.ts before #1231),
+/** The per-capture refusal rows a scenario checkpoint has always carried (ops/scenario.ts before),
  *  judged on the INHERITED args for the mode rows and on the RAW parse for the shim rows. Shared with the
  *  session daemon so one table refuses the same combinations everywhere. */
 export function checkpointArgErrors(inherited: Args, label: string, rawArgv: readonly string[] = []): readonly string[] {
@@ -427,7 +427,7 @@ export function sessionModeValidationPairs(args: Args, contextsMode: boolean): r
       driving && (contextsMode || (args.scenario !== null && !args.matrix)),
       "--session does not combine with --scenario alone or --contexts/--as: a matrix scenario opens each cell in its own disposable session-browser context",
     ],
-    // `--session` + `--lighthouse` WAS REFUSED HERE, and the refusal is DELETED (#1259, phase 3). It was
+    // `--session` + `--lighthouse` WAS REFUSED HERE, and the refusal is DELETED (phase 3). It was
     // never a taste call: the two features wrote `--remote-debugging-port` onto one browser by
     // incompatible means — the arm RESERVED a loopback port and passed it, a session let Chrome pick
     // (port 0) and read `DevToolsActivePort` back — so two such args on one launch was last-wins and

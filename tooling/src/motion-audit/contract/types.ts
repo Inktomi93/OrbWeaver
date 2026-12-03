@@ -2,7 +2,7 @@
 // packages/client/src/lib/agent-bridge-contract.ts, the type the probe reads through __orb), the CDP trace event shape,
 // and the audit result.
 //
-// REACH VOCABULARY LIMITATION (#1072): the audit's reach vocabulary is `click` (a measured
+// REACH VOCABULARY LIMITATION: the audit's reach vocabulary is `click` (a measured
 // `page.mouse.click`) and `nav` (a dev-bridge navigation). Gesture-driven motion — drag, swipe,
 // pinch (guide §3 rule 6: "springs for gesture-driven/interruptible") — is architecturally outside
 // this tool's measurement window. The audit observes a DISCRETE click→settle interval via CDP
@@ -38,8 +38,8 @@ export interface Args {
   url: string | null;
   base: string;
   /** True once `--base` was passed explicitly — a `--session` attach without it falls back to the
-   *  session's own bound URL instead of `DEFAULT_BASE` (#1289, design §3.6 "sibling instruments inherit
-   *  the binding from the session"); an explicit `--base` still overrides (#1285's composing rule). */
+   *  session's own bound URL instead of `DEFAULT_BASE` (design §3.6 "sibling instruments inherit
+   *  the binding from the session"); an explicit `--base` still overrides (composing rule). */
   baseExplicit: boolean;
   isolated: boolean;
   ref: string | null;
@@ -68,7 +68,7 @@ export interface Args {
   /** `--theme <name|id|none>`: the ACTIVE THEME this run pretends is selected, shimmed over the same
    *  `settings.getUserSettings` response (never written — floor/appearance/theme.ts). null = the account's own theme. */
   theme: ThemeRequest | null;
-  /** `--session <name>` (#1285, WHERE_FLAGS `floor/instrument/instrument-argv.ts`): attach to a live snap
+  /** `--session <name>` (WHERE_FLAGS `floor/instrument/instrument-argv.ts`): attach to a live snap
    *  session's browser instead of launching a fresh one — null = launch (today's behaviour, unchanged). */
   session: string | null;
   /** CLI misuse collected without side effects; any entry means EXIT.misuse (3) before a browser boots. */
@@ -92,7 +92,7 @@ export type ShiftRecord = BridgeShiftRecord;
 
 /** WHICH CLS total a run's budget is entitled to judge — reported on the RESULT line, never inferred by
  *  a reader. `non-virtualized` is the #109 spec total (an ENTRY/navigation window, where no trusted input
- *  happened and the spec metric excluded nothing); `observed-non-virtualized` is the #1071 total an
+ *  happened and the spec metric excluded nothing); `observed-non-virtualized` is the total an
  *  INTERACTION window is judged on, because Chrome empties `cls` of everything within 500ms of the
  *  measured click. `lib/verdicts.ts` `clsBudgetBasis` is the ONE selector. */
 const CLS_BUDGET_BASES = ["non-virtualized", "observed-non-virtualized"] as const;
@@ -177,12 +177,11 @@ export interface AuditData {
   /** The END-OF-WINDOW `document.getAnimations()` sample: what is STILL RUNNING when the window closes.
    *  A sampler answers "continuous loops", never "did a 130ms transition fire" — `flags` is that half. */
   readonly animations: readonly AnimationRecord[];
-  /** The checkpoint-scoped `__orb.flags()` ring for the measured window — the TRANSIENT population
-   *  (#1070): every dirty animation that STARTED inside the window, including the whole 130–360ms house
+  /** The checkpoint-scoped `__orb.flags()` ring for the measured window — the TRANSIENT population — every dirty animation that STARTED inside the window, including the whole 130–360ms house
    *  band that is over before the sample above is taken.
    *
    *  `null` ⇔ the page exposes no `flags` member at all. That is NOT an empty ring: it means the
-   *  transient population could not be observed, which restores the exact blindness #1070 removed — so
+   *  transient population could not be observed, which restores the exact blindness removed — so
    *  `lib/evidence.ts` raises a gap and the run is not a verdict, the same posture a missing
    *  `resetEvidence`/`motionFlaggersSettled` already gets. An empty ARRAY is the honest "nothing fired". */
   readonly flags: readonly MotionFlagRecord[] | null;
@@ -195,7 +194,7 @@ export interface AuditData {
   /** Reach actions that did not land — the run is FAILED, because the window measured another surface. */
   readonly reachFailures: number;
   /** TRUE ⇔ a real trusted CDP input was dispatched INTO the measured window (the prepared click landed).
-   *  This is the fact that decides which CLS total the budget may judge (#1071): Chrome excludes every
+   *  This is the fact that decides which CLS total the budget may judge: Chrome excludes every
    *  shift within 500ms of trusted input from the spec metric, so on a true here `cls` describes a
    *  different window than the one the operator watched. Derived at the dispatch site (`ops/trace.ts`),
    *  never from `opts.selector`: a selector that failed to prepare produces no input at all. */

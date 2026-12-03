@@ -97,9 +97,9 @@ interface ChromeEntryAxes {
    *  dedupes the key, so a second reader costs no request and mints no second derivation). `0` ⇒ nothing
    *  waiting.
    *
-   *  WAITING IS THE CONTRACT WORD, and a consumer must not narrow it back to "unread" (#1815): a sheet-hosted
+   *  WAITING IS THE CONTRACT WORD, and a consumer must not narrow it back to "unread": a sheet-hosted
    *  entry whose lens marks everything read on mount would go dark on the first look with work still in it.
-   *  The number is SPOKEN by the You tab's description; what it PAINTS is a dot (#1798/#1815 — one mark for
+   *  The number is SPOKEN by the You tab's description; what it PAINTS is a dot (one mark for
    *  notifications everywhere), so an entry returning 12 is not promising a legible "12" anywhere.
    *
    *  WHY THE REGISTRY CARRIES IT: an entry curated `mobile: "sheet"` leaves the phone's chrome for the You
@@ -116,7 +116,7 @@ interface ChromeEntryAxes {
 
 /** The `topbar.trail` entries a PHONE's row cannot afford, which the You sheet projects instead (§E-5).
  *  ONE home for the filter: the sheet projects them (a WIDGET's `body("sheet")` lens, a MODAL trigger's row
- *  — #1789 folded the ⌘K palette in here) and the mobile bar's You tab badges their `useBadge` count, and
+ *  — folded the ⌘K palette in here) and the mobile bar's You tab badges their `useBadge` count, and
  *  the two must never disagree about which entries those are. */
 export function sheetOverflowChrome(entries: readonly ChromeEntry[]): readonly ChromeEntry[] {
   return entries.filter((entry) => entry.zone === "topbar.trail" && entry.mobile === "sheet");

@@ -1,4 +1,4 @@
-// #1301: RESULT pairs remain transcript evidence; typed results and discriminated scopes are separate.
+// RESULT pairs remain transcript evidence; typed results and discriminated scopes are separate.
 // @instrument-proof: current writer facts/scopes round-trip through the strict browser-free reader and a
 // planted malformed schema/scope refuses instead of falling back to RESULT parsing.
 // @instrument-absence-proof: a pair-only legacy v1 index remains explicitly legacy; current results are
@@ -35,7 +35,7 @@ import { completeSnapRun, registerSnapDiagnosticCompleteness, registerSnapFactBa
 import { readSnapRunIndex } from "../../../../tooling/src/snap/ops/run-report.ts";
 import { scaledBudget } from "../../_load-budget.ts";
 
-// ONE CEILING FOR THE CHILD AND FOR THE TEST (#1744): the two cases below each drive a REAL browser
+// ONE CEILING FOR THE CHILD AND FOR THE TEST: the two cases below each drive a REAL browser
 // through the CLI, and their bodies ran under the parallel lane's 5s default — measured 4.98s on a
 // whole-directory `test:scoped tests/tooling/snap --maxWorkers=4` (2026-09-05), i.e. inside 20ms of a
 // timeout that would have read as a defect in the run-index writer.

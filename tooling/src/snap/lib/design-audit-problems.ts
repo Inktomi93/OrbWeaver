@@ -35,7 +35,7 @@ function findingProblems(findings: readonly Finding[], failOn: Severity): SnapAn
 }
 
 /** A finding whose selector does not resolve to exactly one element is still a finding — it is a finding
- *  nobody can OPEN (#1326). It rides as its own row rather than reddening the surface's verdict, because
+ *  nobody can OPEN. It rides as its own row rather than reddening the surface's verdict, because
  *  the defect it names belongs to the instrument, not to the app. `-1` is the selector the browser
  *  refused to parse: unproven, never quietly unique. */
 function selectorProblems(proofs: readonly SelectorProof[]): SnapAnalyzerProblem[] {
@@ -55,9 +55,9 @@ function selectorProblems(proofs: readonly SelectorProof[]): SnapAnalyzerProblem
     }));
 }
 
-/** #1538: the proof cap's remainder, as a row of the SAME channel as an ambiguous selector — an unasked
+/** The proof cap's remainder, as a row of the SAME channel as an ambiguous selector — an unasked
  *  question and an unanswerable one are both "not locatable", and both belong to the instrument rather
- *  than to the app (#1326), so this rides beside the findings instead of reddening the surface verdict. */
+ *  than to the app, so this rides beside the findings instead of reddening the surface verdict. */
 function unprovenSelectorProblems(unproven: number, proven: number): SnapAnalyzerProblem[] {
   if (unproven <= 0) {
     return [];

@@ -1,7 +1,7 @@
 // Browser-realm source for --map. Kept out of the arm orchestration so the public map contract does not
 // push one file past the tooling cap. Returned values are untrusted until ops/page-validate.ts accepts them.
 //
-// THE ACCESSIBLE NAME IS NOT COMPUTED HERE (#1324). This file used to spell its own resolver, reading
+// THE ACCESSIBLE NAME IS NOT COMPUTED HERE. This file used to spell its own resolver, reading
 // `aria-label` BEFORE `aria-labelledby` — the reverse of accname 1.2 (2B precedes 2C) — and the walker's
 // door census had the identical inversion in its own copy. Two homes, one bug, and a planted pair proved
 // both wrong on the same page (2026-09-04 §2.2).

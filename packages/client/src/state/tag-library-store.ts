@@ -20,7 +20,7 @@ interface TagLibraryState {
   /** The prune confirm's open state — TRANSIENT (excluded from `partialize`, so a reload never restores an
    *  open destructive dialog).
    *
-   *  IT IS A STORE FIELD BECAUSE THE VERB AND ITS QUESTION LIVE IN TWO FIBERS (#1725). The finder's overflow
+   *  IT IS A STORE FIELD BECAUSE THE VERB AND ITS QUESTION LIVE IN TWO FIBERS. The finder's overflow
    *  kebab draws "Prune unused tags", while the CONFIRM — which needs the live unused COUNT and the cascade
    *  copy — stays with the rows. The menu item writes this flag and the rows' dialog reads it. */
   readonly pruneConfirmOpen: boolean;

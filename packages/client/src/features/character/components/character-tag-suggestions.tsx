@@ -35,7 +35,7 @@ export interface CharacterTagSuggestionsProps {
 /** The pending-suggestion review strip: distinct chips (Accept/Reject each) + "Suggest tags" + "Manage tags". */
 export function CharacterTagSuggestions({ characterId, trpc }: CharacterTagSuggestionsProps): ReactElement {
   const invalidation = useInvalidation();
-  // SUSPENDING, NOT POLLING INTO PLACE (#1133, side-eye 2026-09-02 F3). This strip sits ABOVE the greeting
+  // SUSPENDING, NOT POLLING INTO PLACE (side-eye 2026-09-02 F3). This strip sits ABOVE the greeting
   // bubble and used to render at zero height until its read landed, then appear — measured as
   // `[data-slot=character-greeting] moved 0px,84px` at 4387ms, an input-adjacent shift 240ms after the pane
   // had already filled. A `useQuery` cannot reserve anything (it has no pending shape to hand a boundary);

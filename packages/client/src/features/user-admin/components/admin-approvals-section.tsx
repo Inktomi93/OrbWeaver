@@ -31,7 +31,7 @@ type AdminUser = inferOutput<Trpc["admin"]["listUsers"]>[number];
 export function AdminApprovalsSection({ anchorId }: { readonly anchorId: string }): ReactElement {
   const firstBootRows = useFirstBootRows({ wide: 2, narrow: 1 });
   return (
-    // RESERVED (#1098) — an admin section that settles into the pending-account list; the whole admin pane stacks below it.
+    // RESERVED — an admin section that settles into the pending-account list; the whole admin pane stacks below it.
     <QueryBoundary
       resetKeys={[]}
       fallback={<SkeletonRows count={3} />}

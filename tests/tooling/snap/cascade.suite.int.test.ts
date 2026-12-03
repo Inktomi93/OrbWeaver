@@ -193,7 +193,7 @@ test("the DevTools cascade observer preserves the rated page media identity", { 
     await withProbeSession({ ...session, cleanup: [runtime.close] }, async ({ page }) => {
       await page.goto(fixture.url, { waitUntil: "load" });
       // String-body evaluate: this is a NODE-world test (DOM-less program), so an in-page callback cannot be
-      // typed here and a browser-world helper would drag lib.dom in through the import (type-worlds #1351;
+      // typed here and a browser-world helper would drag lib.dom in through the import (type-worlds;
       // the appearance-invariant-runtime precedent).
       const readMedia = async (): Promise<readonly boolean[]> =>
         await page.evaluate<boolean[]>(

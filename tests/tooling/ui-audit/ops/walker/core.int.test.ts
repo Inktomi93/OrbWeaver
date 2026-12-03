@@ -1,4 +1,4 @@
-// THE CAP LEDGER, both directions, through the real CLI (#1038).
+// THE CAP LEDGER, both directions, through the real CLI.
 //
 // MIRRORS `ops/walker/core.ts` — the ledger's home (`censusCaps` + `capPush`). The bounds it enforces
 // are declared in census-glow.ts / census-decor.ts / census-quality.ts, but the counting, the drop
@@ -18,7 +18,7 @@
 // (`censusCapGap`). The shadows are ACHROMATIC on purpose — this file is about the LEDGER, not about the
 // glow verdict, and an achromatic elevation shadow is a judged pass rather than 200 findings of noise.
 //
-// AND THE JSON ARTIFACT IS A THIRD READER (#1087 F1). stdout and the exit code carried the truncation from
+// AND THE JSON ARTIFACT IS A THIRD READER (F1). stdout and the exit code carried the truncation from
 // the start; the artifact did not, so a JSON consumer read `populationVerdict: "complete"` with no trace of
 // the bound. That is worst for the four rung-1 WALKER-PROVEN families, which have no population row to
 // inspect either — the artifact was their only channel and it read clean over dropped findings. The
@@ -50,7 +50,7 @@ test("a census past its bound publishes the exact overflow and refuses the run",
     timeoutMs: RELATIONAL_CLI_TIMEOUT_MS,
   });
 
-  // THE DENOMINATOR IS COMPLETE. Pre-#1038 this line read `candidates=200 judged=200` — the truncated
+  // THE DENOMINATOR IS COMPLETE. Pre- this line read `candidates=200 judged=200` — the truncated
   // count wearing the shape of a whole page. The scan now runs past the bound, so the overflow is EXACT.
   expect(res.stdout, "the rule's candidate count must be the whole censused population, not the carried sample").toContain(
     `POPULATION   glow-shadow candidates=${String(over)} judged=${String(SHADOW_GLOW_CAP)}`,
@@ -130,7 +130,7 @@ test("the artifact carries the cap ledger and a complete verdict when nothing tr
   // different readings, or the field's disappearance is invisible — the same silence the ledger ended.
   expect(report.censusCaps?.["shadowGlows"]).toEqual({ cap: SHADOW_GLOW_CAP, dropped: 0 });
   expect(report.censusCapVerdict).toBe("complete");
-  // #1087 F2: the COMPLETE group-failure count is serialized, not just the ≤3 quoted reasons.
+  // F2: the COMPLETE group-failure count is serialized, not just the ≤3 quoted reasons.
   expect(report.hoverPass?.forceFailedGroups).toBe(0);
   expect(report.forceVerdict).toBe("complete");
   expect(res.stdout).not.toContain("INSTRUMENT ERROR");

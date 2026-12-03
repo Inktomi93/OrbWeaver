@@ -36,7 +36,7 @@ function atlasTargetCount(atlas: Extract<MapAtlasEvidence, { status: "available"
   );
 }
 
-/** WHEN the whole atlas is worth its 2.1 KB (#1372): when it was asked for, and when it is NEWS — the
+/** WHEN the whole atlas is worth its 2.1 KB: when it was asked for, and when it is NEWS — the
  *  first map of a named session, or one taken after the section changed under it. Everything else is a
  *  reprint of what the caller's previous call already said, and it is one flag away. */
 export function atlasIsNews(opts: Args, atlas: Extract<MapAtlasEvidence, { status: "available" }>): boolean {
@@ -192,7 +192,7 @@ export function printMapBlock({ opts, atlas, atlasError, shell, shellError, entr
     return;
   }
   // The atlas is the APP's inventory, not this surface's: it prints in full when it was asked for or when
-  // it is news to this session, and as one line otherwise (#1372). A refusal or an instrument error is
+  // it is news to this session, and as one line otherwise. A refusal or an instrument error is
   // never collapsed — that is the run failing to answer, and it always prints.
   if (atlas !== null && atlasError === null && atlas.status === "available" && !atlasIsNews(opts, atlas)) {
     print(`\n${atlasSummaryLine(atlas)}`);

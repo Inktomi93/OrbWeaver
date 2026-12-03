@@ -70,7 +70,7 @@ test("probe ownership closes resources after an early successful return", async 
   expect(browserClose).toHaveBeenCalledOnce();
 });
 
-// ── the CDP fault injector's spec grammar (#1093) ─────────────────────────────
+// ── the CDP fault injector's spec grammar ─────────────────────────────
 // The INJECTION itself is proven end to end through the real protocol in
 // tests/tooling/ui-audit/ops/hover.int.test.ts (both directions, plus the partial-failure arm). What is
 // proven here is the half a browser cannot show: that the parser REFUSES rather than shrugging. A fault

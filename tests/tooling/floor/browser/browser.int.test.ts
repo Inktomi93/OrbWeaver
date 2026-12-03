@@ -26,7 +26,7 @@ import { chromium } from "@playwright/test";
 import { afterAll, vi } from "vitest";
 import { scaledBudget } from "../../_load-budget.ts";
 
-// THE FILE-LEVEL CEILING (#1232 residue, measured 2026-09-03). vitest.config.ts states the law for this
+// THE FILE-LEVEL CEILING (residue, measured 2026-09-03). vitest.config.ts states the law for this
 // lane in as many words: its own `testTimeout` is a BACKSTOP and "every file in this lane sets its own
 // `vi.setConfig` from `scaledBudget(...)`". This file declared scaled ceilings for its CHILD PROCESSES
 // and never for the TESTS, so every arm here drove a real Chromium under the parallel lane's unscaled 5 s
@@ -304,7 +304,7 @@ test("media evidence proves contrast and CDP-only reduced transparency in both d
       actual: { colorScheme: "light", reducedMotion: false, contrast: "no-preference", reducedTransparency: false },
       mismatches: [],
     });
-    // String-body evaluate — a node-world test cannot type an in-page callback (type-worlds #1351).
+    // String-body evaluate — a node-world test cannot type an in-page callback (type-worlds).
     expect(await reset.page.evaluate<boolean>('matchMedia("(prefers-reduced-transparency: reduce)").matches')).toBe(false);
   } finally {
     await closeProbeSession(reduced);
@@ -330,7 +330,7 @@ test("the process census sees a live Chromium process before cleanup", async () 
 
 test("captured Chromium identities survive reparenting without becoming a false clean", async () => {
   const profile = join(TEMP, "reparented-leak-profile");
-  // THE MARKER IS STAMPED (#1926): this fixture deliberately detaches a real chromium to simulate a
+  // THE MARKER IS STAMPED: this fixture deliberately detaches a real chromium to simulate a
   // reparented leak, and relies on its own `terminateChromiumIdentities` cleanup below. That cleanup is
   // NOT the only safety net — if this test process is ever SIGKILLed/OOM-killed between the spawn and its
   // `finally`, the marker gives `floor/process/run-marker.ts`'s abandoned-run sweep a real reaping path, exactly

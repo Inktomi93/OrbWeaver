@@ -2,7 +2,7 @@
 // tooling/src/floor/host/concurrency-profile.ts). Home per Spine-Testing §2: a tooling module's test lives in
 // tests/tooling/.
 //
-// WHAT THIS SUITE IS FOR (#1835, 0176). The committed JSON holds each profile's CEILINGS and the measured
+// WHAT THIS SUITE IS FOR. The committed JSON holds each profile's CEILINGS and the measured
 // cost of one unit of work; the door derives every cap from the machine. So two things are pinned here: the
 // file's SHAPE (a profile that lost a field would otherwise reach a config as `NaN` workers, which vitest
 // reads as UNLIMITED), and the DERIVATION, always against an explicit machine so no assertion depends on the
@@ -76,7 +76,7 @@ test("SHARED is the default and its CEILINGS carry the exact numbers the doctrin
   // values instead of quoting them ("pass a worker flag only to go below the values"). These pins keep the
   // shared-host ceilings from drifting silently.
   expect(shared.vitestMaxWorkers, "vitest maxWorkers default").toBe(4);
-  // 2 -> 4 by OWNER RULING 2026-09-06 (#1848). The measured CT suite is ~160 WORKER-minutes (488 files /
+  // 2 -> 4 by OWNER RULING 2026-09-06. The measured CT suite is ~160 WORKER-minutes (488 files /
   // 5121 cases), so 2 workers made the push bar ~95 min and 4 makes it ~51; the box-wide bound is
   // `ctRunnersHostWide` (<=8 Chromiums), not this per-run number.
   expect(shared.ctWorkers, "playwright CT workers default").toBe(4);
@@ -237,7 +237,7 @@ test("the env door reads the committed file end to end and derives for the machi
   expect(readConcurrencyProfile({}), "the default machine is this one").toStrictEqual(readConcurrencyProfile({}, readMachine()));
 });
 
-// ── the stage budgets (#1848): the ONE place a verify stage's hang ceiling comes from ─────────────────
+// ── the stage budgets: the ONE place a verify stage's hang ceiling comes from ─────────────────
 //
 // The point of these arms is that the ceiling is DERIVED. A 45-minute constant applied to every stage is
 // what made `verify --full` report `[tool-error] TIMED OUT` for a CT suite that was merely still working,

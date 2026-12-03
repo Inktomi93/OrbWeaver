@@ -1,6 +1,6 @@
 // The string chip lists — `params.stop`, `params.drySequenceBreakers` and `params.bannedStrings`, each
 // capability-gated by its caller.
-// One anatomy for both; the #1587/#1620 accessible-name ruling below holds for each. A chip reads and is typed
+// One anatomy for both; the accessible-name ruling below holds for each. A chip reads and is typed
 // in its escaped form (`lib/sequence-escapes.ts`), so a newline breaker is visible.
 
 import { Badge } from "@orb/ui/badge";
@@ -120,7 +120,7 @@ function SequenceChips({ form, name, legend, hint, noun, unsetWhenEmpty, lands }
           write([...sequences, next]);
           input.value = "";
         };
-        // A FIELDSET, NOT A FIELD (#1620, closing what #1587 opened). This row is a GROUP — N chips plus an
+        // A FIELDSET, NOT A FIELD (closing what opened). This row is a GROUP — N chips plus an
         // add box — and a `Field` names exactly ONE control: Base UI reaches the sole `Field.Control` (the
         // add Input) with the label's `aria-labelledby`, which OUTRANKS `aria-label` by the accname spec's
         // own precedence. So the box announced the group's name, on the wrong element, and the add box's own

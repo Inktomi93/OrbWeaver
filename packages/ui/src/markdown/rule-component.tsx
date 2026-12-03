@@ -1,6 +1,6 @@
 // The seal's OWNED thematic break (side-eye HOME 2026-09-02 H19) — the FOURTH case of the family
-// `markdown.tsx` states in full (#238 blockquote · #490 inline code · #1085 lists), and the same arm
-// #1085 took, for the same two reasons.
+// `markdown.tsx` states in full (blockquote · inline code · lists), and the same arm
+// took, for the same two reasons.
 //
 // THE DEFECT, measured live: a message containing `---` rendered
 // `[css] dead class — no rule defines it, so the style never applied · .my-6` in the chat transcript.

@@ -87,7 +87,7 @@ function codedRefusalAwareToast(fallback: string): (error: unknown) => string {
   };
 }
 
-/** The client-owned copy for `CHARACTER_STALE_BASIS` (#1551) — belt 14's refusal (`apply-fields.ts`)
+/** The client-owned copy for `CHARACTER_STALE_BASIS` — belt 14's refusal (`apply-fields.ts`)
  *  surfaces through the INJECTED `character.update`, so the reason arrives on this same tRPC error shape
  *  but is a CHARACTER code, not one of refinery's own three. `character-refusal-notice.ts` (in
  *  `features/character/lib`) owns the canonical wording for every `character.*` refusal, but a feature may

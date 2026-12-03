@@ -33,11 +33,11 @@ import { cascadeRuntimeFor } from "./session.ts";
 refuseDirectInvocation(import.meta.url, "pnpm snap --matrix");
 
 /** The dialog attach/detach CEILING, not a sleep — a healthy popup returns in a frame or two, so `budget()`
- *  (#1266) only matters on a saturated box, where it beats calling a descheduled render a missing dialog. */
+ *  only matters on a saturated box, where it beats calling a descheduled render a missing dialog. */
 const CEILINGS_MS = budgets({ dialogAttachTimeout: 5000 });
 
 async function resetCheckpoint(page: Page): Promise<void> {
-  // #1004 — each read below already had an INSTRUMENT ERROR arm for a FALSE answer and none for a
+  // Each read below already had an INSTRUMENT ERROR arm for a FALSE answer and none for a
   // wrong SHAPE, which is the arm that reads as success (a non-boolean is truthy).
   const reset = checkpointReset(
     await page.evaluate(() => {
@@ -250,7 +250,7 @@ async function captureRowSnapshots(
   await resetCheckpoint(page);
   await driveSurface(page, row, chatRoom);
   // The anchor sits between the drive and the evidence reset, exactly where the drive's own unverified
-  // scroll used to (#2402): AFTER it, the surface has demonstrably stopped moving (the anchor only returns
+  // scroll used to: AFTER it, the surface has demonstrably stopped moving (the anchor only returns
   // once the subject held its position across a settle), so no scroll-induced motion lands in the measured
   // ring the CLS budget reads, and no late re-pin lands between here and the census.
   await anchorRowSubject(page, row);

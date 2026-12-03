@@ -22,6 +22,6 @@ export function overflowAssertionLine(selector: string, probe: OverflowProbe): A
   const detail = probe.escapes.map((exit) => `${exit.selector} exits ${exit.side} by ${exit.px}px`).join("; ");
   const head = `ASSERT no-overflow ${selector}: ${failed ? "FAIL" : "PASS"} overflow=${probe.scrollX}x${probe.scrollY} judged=${judgedLabel(probe)} escapes=${probe.escapes.length}`;
   // Always a verdict: this line only exists when an element MATCHED and was probed. The unmatched case is
-  // the arm's NO-MATCH refusal (ops/arms/assert.ts, #1343) and never reaches here.
+  // the arm's NO-MATCH refusal (ops/arms/assert.ts) and never reaches here.
   return { line: scrubPrivateText(detail === "" ? head : `${head} — ${detail}`), failed, refused: false };
 }

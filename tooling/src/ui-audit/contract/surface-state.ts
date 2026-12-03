@@ -8,7 +8,7 @@
 // as (`PanelMode`) — not a claim about which are reachable from the
 // active section. EXCLUDED is reserved for a PROVEN inapplicability, never a guess.
 //
-// THE RULING SURVIVES — ITS INPUT CHANGED (#1122). The original ruling read: "A section's PER-PANE
+// THE RULING SURVIVES — ITS INPUT CHANGED. The original ruling read: "A section's PER-PANE
 // availability (`ShellLayout.listAvailable`/`contextAvailable`, `use-shell-layout.ts`) is NOT reachable
 // from here — it lives in a React context this probe never reads — so every unvisited MODE on a MOUNTED
 // shell is WITHHELD, never guessed into excluded." The MECHANISM (excluded requires proof) is untouched;
@@ -30,12 +30,12 @@ import type { RelationalCensusAccountingInput } from "./samples-populations.ts";
 export const PANEL_MODE_SPACE = ["docked", "collapsed", "overlay"] as const;
 export type PanelModeCandidate = (typeof PANEL_MODE_SPACE)[number];
 
-/** THE DRIVE AXIS (#1059). A surface has two measurable regimes and a run reaches exactly one: the REST
+/** THE DRIVE AXIS. A surface has two measurable regimes and a run reaches exactly one: the REST
  *  state a visitor lands on, and the DRIVEN state an argv-ordered action queue puts it in. They are
  *  different populations, not a detail of one — Characters' library toolbar carries two toggles that are
  *  both OFF at rest, so `selection-idiom` has no selected twin to judge there and #987 withholds it
  *  (the settlement contract in `ops/walker/RULE-AUTHORING.md`), while ONE `--click` on "Select multiple"
- *  gives the same cohort its twin and the rule reaches a verdict. The owner's #1059 ruling keeps BOTH:
+ *  gives the same cohort its twin and the rule reaches a verdict. The owner's ruling keeps BOTH:
  *  the bare run still measures rest and still withholds, and the driven run is the twin's source.
  *  So the regime a run measured is DECLARED here, in the same accounting the panel axes already
  *  use, rather than left for a reader to infer from `actions=` — a driven population and a rest

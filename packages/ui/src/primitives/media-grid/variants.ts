@@ -11,7 +11,7 @@ export const mediaGridVariants = tv({
       COLOR_MOTION,
       "hover:ring-(length:--border-width-rule) hover:ring-(--pigment-accent-aura-media-hover-ring)",
       FOCUS_RING,
-      // ONE RING, THE SHARED ONE (#1840, side-eye 2026-09-06 E2). This cell used to paint FOUR layers for
+      // ONE RING, THE SHARED ONE (side-eye 2026-09-06 E2). This cell used to paint FOUR layers for
       // the state `PickerCell` states in one: an OUTSET accent ring, the rationed `--shadow-glow`, a
       // gradient `::after` border ring in globals.css, and the check badge below. The census counted that
       // as a third grid idiom beside the two ruled ones. It now wears `SELECTION_RING_SELECTED` — the same
@@ -25,7 +25,7 @@ export const mediaGridVariants = tv({
       // which are single focal objects rather than one member of a grid.
       SELECTION_RING_SELECTED,
     ],
-    // THE IMAGE STATES ITS OWN RESERVATION (#1159). The cell above already reserves the square, so
+    // THE IMAGE STATES ITS OWN RESERVATION. The cell above already reserves the square, so
     // nothing can shift here — but "nothing shifts" was true only of the CELL, and the `<img>` itself
     // declared no box of its own: no `width`+`height` attributes, no aspect-ratio, only percentage
     // sizing. The client's `[space]` flagger reads AUTHORED intent, never the resolved height

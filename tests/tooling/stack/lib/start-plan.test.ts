@@ -166,7 +166,7 @@ test("--build builds over a matching bundle when the tools are there, and refuse
 
 test("single-user with no AUTH_FALLBACK gets `owner` on the CHILD env — the value docker/entrypoint.sh job 2 also states", () => {
   // AUTH_MODE unset ⇒ the schema default is single-user, so the bare-metal default is filled too. Since
-  // #2406 this RESTATES what the env schema resolves for the mode rather than rescuing a boot fatal; the
+  // this RESTATES what the env schema resolves for the mode rather than rescuing a boot fatal; the
   // launcher keeps it so `startPostureLine` can name the posture from a value it can actually see.
   const fill = env([AUTH_FALLBACK_KEY, OWNER_FALLBACK], [AUTH_FALLBACK_FILL_KEY, OWNER_FALLBACK]);
   expect(singleUserFallbackEnv({}, {})).toEqual(fill);

@@ -21,7 +21,7 @@ export interface LibrarySurfaceShellProps {
   /** Error-boundary noun phrase, e.g. "your presets" (rendered as "Couldn't load your presets."). */
   readonly errorLabel: string;
   /**
-   * The OWNER's surface-box id (#885/#1748). This shell is shared, so it can never mint a key of its own —
+   * The OWNER's surface-box id. This shell is shared, so it can never mint a key of its own
    * one literal here is one remembered box for every library that mounts it, a
    * copy-paste collision. Each owner mints its
    * own (`preset.library`, `databank.library`, …); omitted, the boundary reserves nothing, as before.

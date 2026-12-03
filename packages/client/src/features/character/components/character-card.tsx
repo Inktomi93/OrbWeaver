@@ -10,8 +10,8 @@
 // hover-revealed controls — so `actionsFloat` is on outside bulk mode and the NAME keeps the row's full
 // width at rest instead of yielding 114px of a 290px row to a cluster that paints nothing.
 //
-// …AND THAT SPLIT IS A FINE-POINTER GUARANTEE, which is why the row still needed the COARSE COLLAPSE
-// (#1695). `actionsFloat` is a `pointer-fine:` arm and `HOVER_REVEAL.hover` pins the cluster permanently ON at
+// …AND THAT SPLIT IS A FINE-POINTER GUARANTEE, which is why the row still needed the COARSE COLLAPSE.
+// `actionsFloat` is a `pointer-fine:` arm and `HOVER_REVEAL.hover` pins the cluster permanently ON at
 // coarse, so on a phone all three controls sat in flow at the 44-48px touch floor. The star toggle — the
 // row's one SECONDARY affordance — now stands down into the kebab there (`ROW_ACTION_INLINE` +
 // `hiddenAt="fine"`), the ★ marker keeps its box (`yieldOnHover`, the coupled site),
@@ -179,7 +179,7 @@ export function CharacterCardTile({
  *  paints two stars. `undefined` when the row is in neither state: the slot is data-driven, never an empty
  *  reserved box.
  *
- *  COARSE KEEPS THE MARKER (#1695, the coupled half of the collapse below). Hiding the marker at a coarse
+ *  COARSE KEEPS THE MARKER (the coupled half of the collapse below). Hiding the marker at a coarse
  *  pointer would rest on one premise: that the toggle carrying the same datum is permanently visible there.
  *  `ROW_ACTION_INLINE` on that toggle DELETES the premise — it stands down and its datum moves into a CLOSED
  *  menu — so the swap is hover-only (`yieldOnHover`) and coarse keeps the ★ permanently.
@@ -206,7 +206,7 @@ function rowMarkers(character: Pick<CharacterCardItem, "archived" | "starred">):
  *  face is the title-line ★), the dual-purpose Chat CTA (§4.4/§9c — the 1-click core loop, hover-revealed on
  *  fine pointers, always-on for coarse) + the ⋯ overflow.
  *
- *  TWO CONTROLS AT A COARSE POINTER, THREE AT A FINE ONE (#1695): the star pair gates by `display`, so the
+ *  TWO CONTROLS AT A COARSE POINTER, THREE AT A FINE ONE: the star pair gates by `display`, so the
  *  phone row spends its trailing budget on the CTA and the one overflow door. */
 function NormalRowActions({
   character,
@@ -253,7 +253,7 @@ function NormalRowActions({
           which is the precondition for `actionsFloat` returning the name its 114px (P1-3). Same split as
           the chats row.
 
-          THE COARSE COLLAPSE (#1695, side-eye 2026-09-05 — the rule's home is `@orb/ui/lib`).
+          THE COARSE COLLAPSE (side-eye 2026-09-05 — the rule's home is `@orb/ui/lib`).
           `HOVER_REVEAL.hover` pins this toggle permanently ON at a coarse pointer, where it is a 44-48px touch box
           and `actionsFloat` (a `pointer-fine:` arm) is off, so it charges real in-flow width on every row of
           a phone-width library. Measured on this tree at coarse BEFORE the collapse, title width / row
@@ -273,7 +273,7 @@ function NormalRowActions({
       {/* THE CTA DOES NOT COLLAPSE, and that is this row's own standing ruling, preserved: the dual-purpose
           Chat action is the library's 1-click core loop (§9c) and "stays a visible target … never folded
           into the kebab" (this file's header). The collapse rule is written for a row's SECONDARY
-          affordances (`@orb/ui/lib`), which the star is and this is not — so #1695's symptom
+          affordances (`@orb/ui/lib`), which the star is and this is not — so symptom
           (three touch boxes charging a phone row) is answered by taking the cluster from three to TWO, not
           by reversing the CTA ruling. */}
       <Row reveal="hover">
@@ -294,7 +294,7 @@ function NormalRowActions({
           finalFocus: deletion.deleteFinalFocus,
         }}
       >
-        {/* THE OVERFLOW ARM of the collapsed star (#1695) — present ONLY at a coarse pointer, where the
+        {/* THE OVERFLOW ARM of the collapsed star — present ONLY at a coarse pointer, where the
             inline toggle above is `display:none`. Exactly one of the pair is in layout, and therefore in the
             a11y tree, per pointer class, so the collapse never becomes double-telling.
 

@@ -179,7 +179,7 @@ auditRuleTest(
   },
 );
 
-// ── the SANCTIONED side is a token stream, not a number (#1037) ──────────────
+// ── the SANCTIONED side is a token stream, not a number ──────────────
 //
 // Every leading token on the live tree is a LENGTH written as a math function — theme.css:
 // `--leading-label: round(up, 1rem, 1px)` — and a custom property is unregistered, so its computed value is

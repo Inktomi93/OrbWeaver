@@ -38,7 +38,7 @@ export function WorldInfoMemberSurface({ view }: { readonly view: CollectionMemb
   const book = books.find((row) => row.id === view.memberId);
   const { back } = view;
   if (book === undefined) {
-    // The EXIT rides the gone arm too (#1747) — the drill row is this surface's, so dropping it here would
+    // The EXIT rides the gone arm too — the drill row is this surface's, so dropping it here would
     // strand a drilled reader on a book another device deleted.
     // action={null}: the world-info member editor's GONE arm — the open book was deleted on another device (the world-info verbs are bus-driven, so the roster refetches under the editor). The next step is picking another row in the sibling roster, which is on screen. Ends if this surface can be reached without its sibling roster.
     return (
@@ -112,7 +112,7 @@ function BookEditor({ bookId, back }: { readonly bookId: WorldBookId; readonly b
 
   return (
     <EditorPage focusTarget={true} data-slot="world-info-member-editor" gap="block" ref={surfaceRef} tabIndex={-1}>
-      {/* THE DRILL ROW (#1747, the mock design §3.4, board 06): `← Back to <library>` · the book's name · this
+      {/* THE DRILL ROW (the mock design §3.4, board 06): `← Back to <library>` · the book's name · this
             book's OWN verbs — Edit details · Backfill · New entry, exactly the trio the board draws, moved
             up out of the two rows that used to carry them (the name+pencil row and the census row). No
             lifecycle chrome: Delete is the LIST row's kebab (D212, #271).
@@ -199,7 +199,7 @@ function EntryMember({ bookName, entry }: { readonly bookName: string; readonly 
   useReturnToRowOnClose(pageRef, entry.id);
   return (
     <EditorPage focusTarget={true} data-slot="world-info-member-editor" gap="block" ref={pageRef} tabIndex={-1}>
-      {/* THE ENTRY RUNG'S OWN DRILL ROW (#1747) — the same composite the book level above draws, so the
+      {/* THE ENTRY RUNG'S OWN DRILL ROW — the same composite the book level above draws, so the
             two rungs of this one surface cannot speak two grammars. Its Back pops the ENTRY, never the
             book (the `makeSelectionSeam` stack's deepest rung), and it states the entry's name, which
             nothing else on this rung did: `EntryEditor` carries a Title FIELD, not a heading. */}

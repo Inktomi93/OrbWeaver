@@ -28,7 +28,7 @@ refuseDirectInvocation(import.meta.url, "pnpm snap <route>");
 //      block (style.length === 0). Canonical case: v3 var syntax `w-[--foo]`
 //      compiling under v4 to `width: --foo` (bare ident, no var()). Mode 1
 //      can't see it because the SELECTOR exists.
-// #1004 — the in-page guard below throws on a bad GENERATION; this settles the SHAPE, and keeps
+// The in-page guard below throws on a bad GENERATION; this settles the SHAPE, and keeps
 // `null` (a --file fixture with no bridge) distinguishable from an unreadable answer.
 async function settleDeadCssDrain(page: Page): Promise<DeadCssEvidence["drain"]> {
   return deadCssDrain(
@@ -203,7 +203,7 @@ export const DEAD_CSS_ARM = {
         ["emptycss", counts.empty],
       ];
     },
-    // #1342: WHICH tokens are dead and WHICH rules are empty. The counts reached the index; the census a
+    // WHICH tokens are dead and WHICH rules are empty. The counts reached the index; the census a
     // fixer needs — the names — was terminal-only.
     evidence: async ({ outcomes }, slug): Promise<void> => {
       const rows = outcomes

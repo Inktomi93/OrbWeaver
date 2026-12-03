@@ -65,7 +65,7 @@ test("cohort-anatomy judges a retained animation after its play state is finishe
   expect(res.stdout).not.toContain("INSTRUMENT ERROR");
 });
 
-// COHORT ANATOMY IS A QUESTION ABOUT BOXES, AND AN INLINE TEXT RUN HAS NO BOX (#1703).
+// COHORT ANATOMY IS A QUESTION ABOUT BOXES, AND AN INLINE TEXT RUN HAS NO BOX.
 //
 // `getBoundingClientRect` on a `display: inline` element returns the UNION of its line boxes, so the
 // "height" the census recorded for one was a LINE-WRAP COUNT that moves with the viewport. Measured live on

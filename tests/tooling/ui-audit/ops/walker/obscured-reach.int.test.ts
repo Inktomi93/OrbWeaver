@@ -75,7 +75,7 @@ test("a subject the reveal cannot make answerable STILL withholds its verdict", 
   await expect(res).toExitWith(2);
 });
 
-// ── THE CENSUS ITSELF (moved here with its subject at #2491, from census-collision.int.test.ts) ──
+// ── THE CENSUS ITSELF (moved here with its subject, from census-collision.int.test.ts) ──
 //
 // The four arms below were authored against `ops/walker/census-collision.ts` while the obscured census
 // still lived inside it. The census moved to `ops/walker/obscured-reach.ts`; these moved WITH it, because

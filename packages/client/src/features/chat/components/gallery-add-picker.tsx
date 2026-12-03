@@ -59,7 +59,7 @@ export function GalleryAddPicker({ open, onOpenChange, characterId, onUploadInst
   const ownedRef = useRef(false);
 
   /**
-   * Adds the picked assets and REPORTS BACK WHICH ONES ARE STILL OUTSTANDING (#1501).
+   * Adds the picked assets and REPORTS BACK WHICH ONES ARE STILL OUTSTANDING.
    *
    * A partial batch used to leave the picker's selection untouched, so the obvious next move — press Add
    * again — re-submitted every asset including the ones already in the gallery. The batch is per-asset

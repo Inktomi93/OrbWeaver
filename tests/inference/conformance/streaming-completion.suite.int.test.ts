@@ -34,7 +34,7 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
 
   cellTest(route, "chat", "a stream that ends WITHOUT its terminal frame fails closed (#1400)", async () => {
     // The assertion is on the RESOLUTION as much as on the rejection: "it resolved with an empty reply" IS
-    // the #1400 defect, and a bare `.rejects.toThrow()` accepts any rejection while saying nothing about a
+    // the defect, and a bare `.rejects.toThrow` accepts any rejection while saying nothing about a
     // resolution — which is the arm that ships a blank message as canon.
     const { error, value } = await settledProviderError(() => driveChat(route, { script: { ...terminatedScript(wire), stop: null } }));
     expect(value, "resolved a truncated stream instead of failing closed").toBeUndefined();

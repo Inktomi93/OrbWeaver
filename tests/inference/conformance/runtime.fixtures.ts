@@ -105,7 +105,7 @@ function servesConformanceTask(wire: Wire, task: ConformanceTask): boolean {
 export interface ChatScript {
   readonly deltas: readonly string[];
   /** The wire's RAW stop word on the terminal frame, or `null` to OMIT the terminal frame entirely — the
-   *  #1400 TRUNCATION control: a stream that simply ends must fail closed, never commit an empty reply. */
+   *  TRUNCATION control: a stream that simply ends must fail closed, never commit an empty reply. */
   readonly stop: string | null;
   /** The WHOLE prompt: uncached input plus the cache read and write below. Each rendering spells it in the
    *  wire's own grammar (Anthropic's `input_tokens` is the uncached part only). */

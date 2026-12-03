@@ -65,7 +65,7 @@ export interface ShellLayout {
   /** The phone's open context sheet is full-screen and runs over the tab bar's row (shell/mobile.css), so the
    *  bar and the LIST pane behind it are unreachable to the pointer and must be to the keyboard too. */
   readonly underSheet: boolean;
-  /** THE ONE-SHELL RULE'S OTHER HALF, AS A LANDMARK FACT (#1349). On a phone with the roster showing as
+  /** THE ONE-SHELL RULE'S OTHER HALF, AS A LANDMARK FACT. On a phone with the roster showing as
    *  the screen, shell.css `display:none`s `.shell-content` behind it — so the document's only `main`
    *  landmark was an unrendered node, the skip link's target was inert and zero-wide, and design-audit
    *  fired `landmark-missing` on 8 of 10 sections. `true` ⇒ THE LIST PANE IS THE PRIMARY CONTENT of this
@@ -133,7 +133,7 @@ export function useShellLayout(): ShellLayout {
   // Publishes both viewport regimes to #state so feature-tier projections (useSectionListMode) can branch on
   // them without importing these matchMedia-backed hooks (client-features-no-cross / no-raw-matchmedia).
   //
-  // THE ARRIVAL VALUE IS SEEDED DURING RENDER, AND THAT IS THE WHOLE POINT (#1741). These hooks answer
+  // THE ARRIVAL VALUE IS SEEDED DURING RENDER, AND THAT IS THE WHOLE POINT. These hooks answer
   // synchronously (`useSyncExternalStore` over matchMedia), but until the seed below the mirror they feed
   // was written ONLY from the passive effects that follow — and a passive effect runs after EVERY layout
   // effect in the subtree the same commit mounts. So on the shell's first commit every `#state` reader saw

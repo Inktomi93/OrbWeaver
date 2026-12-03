@@ -236,7 +236,7 @@ function actionErrorLine(detail: Record<string, unknown>): string {
  *  `caps` is `null` on the room ACTIVITY log (B11): that surface spans every rule, so it holds no single
  *  rule's caps and the cooldown/rule-hourly arms fall to the generic line (the number would be a lie).
  *
- *  THE NUMBER IS ATTRIBUTED TO NOW, NEVER TO THEN (#1502). Every row in this log is HISTORICAL, and the
+ *  THE NUMBER IS ATTRIBUTED TO NOW, NEVER TO THEN. Every row in this log is HISTORICAL, and the
  *  only caps any caller can supply are the rule's CURRENT ones — the engine records which limit refused
  *  (`engine/dispatch.ts` writes `{ limit }`) and no threshold, so what was in force at the time is simply
  *  not on the record. The old wording spent that gap: raise a rule's hourly cap from 3 to 30 and every

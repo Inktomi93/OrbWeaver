@@ -1,4 +1,4 @@
-// THE WORDS FOR "THIS ROW'S STORED CONFIG COULD NOT BE READ" (#1716) — one home, two surfaces, two causes.
+// THE WORDS FOR "THIS ROW'S STORED CONFIG COULD NOT BE READ" — one home, two surfaces, two causes.
 //
 // The server projects the read-time twin of its own write refusal onto every versioned-config read
 // (`PresetDetail.configUnreadable` / `UserSettingsView.configUnreadable`, both a `VersionedParseFailure |
@@ -21,7 +21,7 @@
 //
 // SETTINGS AND PRESETS DIFFER IN THEIR DOORS, so the copy is per-surface rather than one shared paragraph:
 // a preset is one row of a library you can also delete, re-import or fork; your settings are the singleton
-// the whole app reads. Settings gained its ONE door in #1771 (`settings.resetUserConfig`) — before that it
+// the whole app reads. Settings gained its ONE door in (`settings.resetUserConfig`) — before that it
 // had none at all, because every other settings write read-merges and is correctly refused by the #471
 // guard, the per-leaf "Reset to its default" writes through that same refused verb, and the backup restore
 // read-merges too.
@@ -80,7 +80,7 @@ export const PRESET_UNREADABLE_ROW_MARKER: Record<UnreadableConfigCause, string>
   corrupt: "Unreadable",
 };
 
-/** The settings pane's words. Its ONE door is `settings.resetUserConfig` (#1771). */
+/** The settings pane's words. Its ONE door is `settings.resetUserConfig`. */
 export const SETTINGS_UNREADABLE_COPY: Record<UnreadableConfigCause, UnreadableConfigCopy> = {
   "from-a-newer-version": {
     headline: "Your settings were saved by a newer version of Orbweaver, so this one can't read all of them.",

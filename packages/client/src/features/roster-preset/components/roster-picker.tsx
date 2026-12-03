@@ -15,7 +15,7 @@
 // arm. Freshness is bus-driven end to end: `rosterPresetsChanged` covers the list, `chatUpdated` covers
 // the room the apply mutated.
 //
-// THE WORD IS `roster`, AND IT IS NOT A LOCAL CHOICE (#1650). This family named a saved RosterPresetSummary
+// THE WORD IS `roster`, AND IT IS NOT A LOCAL CHOICE. This family named a saved RosterPresetSummary
 // value `cast` in ~60 places, which is neither of the two concepts that word can mean: docs/law/vocabulary-map.md
 // row 4 gives `character` to the seated characters in a room and row 46 gives Roster / `rosterPreset` to this
 // saved template, "CONFORMING, never renamed". A value of that type is a `roster` here and in every sibling
@@ -89,7 +89,7 @@ function RosterRow(props: {
                 {roster.rules.length} rule{roster.rules.length === 1 ? "" : "s"}
               </Badge>
             ) : null}
-            {/* #1032 — the THIRD thing an apply carries. `hasGroupConfig` was served and never read, so a
+            {/* — the THIRD thing an apply carries. `hasGroupConfig` was served and never read, so a
                 roster that also rewrites the room's reply mode / speaker labels / card visibility wore the
                 same face as one that only adds seats. Same badge grammar as the rules pill; the word is the
                 settings section's own ("Group behavior"), and the fact rides the apply doors' accessible

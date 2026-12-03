@@ -12,14 +12,14 @@ import { WORLD_INFO_COLLECTION_ID } from "../lib/world-info-model.ts";
 import { useCreateWorldBook, useImportWorldBookFile } from "./use-world-info-mutations.ts";
 
 /** The group band's live census — a NON-suspending read beside the rows' own, whose Retry re-asks both. A FAILED
- *  read says so rather than reading as absence (#1546 — see {@link CollectionCount}). */
+ *  read says so rather than reading as absence (see {@link CollectionCount}). */
 export function useWorldInfoCount(): CollectionCount {
   const trpc = useTRPC();
   return useCollectionCount(useQuery(trpc.worldInfo.countBooks.queryOptions()), trpc.worldInfo.listBooksWithUsage.queryFilter());
 }
 
 /**
- * THE WORLD-INFO LIBRARY'S OWN LANDING FACTS (the `insights` seam — #1209 replaced the preview wall).
+ * THE WORLD-INFO LIBRARY'S OWN LANDING FACTS (the `insights` seam — replaced the preview wall).
  *
  * WHAT THE LIST CANNOT SAY. Each row scents its own book ("42 entries · attached ×3"); what no row states
  * is the library's ATTACHMENT SHAPE — how many books fire in every chat (a global book is the one that can

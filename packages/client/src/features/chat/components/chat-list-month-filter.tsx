@@ -1,6 +1,6 @@
 // The chats pane's MONTH BOUND — the native `input[type=month]` that sets `beforeRecencyAt`. The desktop
 // column folds it behind an "Any time" control; the phone renders the plain field inside its shared Filters
-// panel. Apart from `chat-list-surface.tsx` (#1350): the surface composes.
+// panel. Apart from `chat-list-surface.tsx`: the surface composes.
 //
 // THE MONTH CONTROL SAYS WHAT IT DOES (#490). It read "Jump to month", and the verb was a promise the
 // mechanism does not keep: `beforeRecencyAt` is an EXCLUSIVE UPPER BOUND, so picking a month RE-ROOTS the
@@ -10,7 +10,7 @@
 // own statement rather than a surprise. The BOUND is not the defect and does not move: it is what makes the
 // keyset page cheap, and re-rooting a 900-row virtualized list is the only honest way to reach 2024.
 //
-// THAT RULING SURVIVES — ITS WORD DID NOT (#1348). #490 spelled the bound "Show chats from", and *from* is
+// THAT RULING SURVIVES — ITS WORD DID NOT. The old label spelled the bound "Show chats from", and *from* is
 // heard by every reader as on-or-AFTER, which is the opposite of what the predicate does. Measured on live
 // main 2026-09-04: `2020-01` (a month BEFORE the whole library) → "Chats 0 of 6", `2030-01` → "6 of 6" —
 // i.e. the control emptied the list exactly when a reader asked for their oldest chats, and the empty state
@@ -39,8 +39,8 @@
 // `::-webkit-datetime-edit` to the muted tone — the same tone `placeholder:` already gives every text field,
 // which is exactly what those dashes are. Colour only: no custom primitive, no overlay, no relabelling.
 //
-// AND ON A PHONE IT FOLDS — BUT NOT BEHIND A DISCLOSURE OF ITS OWN ANY MORE (#1350 → #1718 arm A). #1350
-// measured 299 of 740px of filter chrome at 430×740 and gave this control the character strip's `+N More`
+// AND ON A PHONE IT FOLDS — BUT NOT BEHIND A DISCLOSURE OF ITS OWN ANY MORE (moved to arm A).
+// The review measured 299 of 740px of filter chrome at 430×740 and gave this control the character strip's `+N More`
 // posture: its own disclosure, whose TRIGGER carried the bound when one was set, so folding never hid
 // state. THAT PRINCIPLE SURVIVES; ITS INPUT CHANGED. Two stacked disclosures on one pane cost a
 // `--size-control-sm` trigger twice (44px each at a coarse pointer) to carry two facts, so the pane has
@@ -61,8 +61,8 @@ import { setChatListMonth, useChatListMonth, useMobileViewport } from "#state";
 import { formatMonthLabel } from "../lib/chat-list-scope.ts";
 import { ClearFilterGlyph } from "./chat-list-filter-field.tsx";
 
-/** The bound's own words — an ON-OR-BEFORE ceiling that INCLUDES the selected month (#1348), and the
- *  field's accessible name through `<Field>`'s label. ONE spelling since #1718 retired the phone arm that
+/** The bound's own words — an ON-OR-BEFORE ceiling that INCLUDES the selected month, and the
+ *  field's accessible name through `<Field>`'s label. ONE spelling since retired the phone arm that
  *  repeated it as an `aria-label`. */
 const MONTH_LABEL = "Show chats up to";
 const CLEAR_MONTH_LABEL = "Clear the month";

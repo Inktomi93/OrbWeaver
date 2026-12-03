@@ -21,11 +21,11 @@ import { listeningAddress } from "../../_server-address.ts";
 // 4-up: tests/tooling/floor/<role> → repo root (re-derived at the P2 relocation — the depth-derived-root class).
 const ROOT = fileURLToPath(new URL("../../../..", import.meta.url));
 const SNAP_CLI = fileURLToPath(new URL("../../../../tooling/src/snap/cli.ts", import.meta.url));
-// LOAD-SCALED, not fixed (#1040). This file is a REAL browser drive and it sat on a hard 60s ceiling that
+// LOAD-SCALED, not fixed. This file is a REAL browser drive and it sat on a hard 60s ceiling that
 // took no notice of the box: six drives in one battery (2026-09-01) blew it under sibling-lane load and
 // surfaced as generic timeouts indistinguishable from assertion reds. Load stretches a wall clock roughly
 // linearly, which is exactly the case `scaledBudget` covers — the measured-RATE case it does NOT cover is
-// `labelRateLoad` (#1616), and this file has no rate arms: every assertion here is a DOM/byte fact. Cap 4
+// `labelRateLoad`, and this file has no rate arms: every assertion here is a DOM/byte fact. Cap 4
 // matches the other heavy tooling suites. The file runs in the parallel tooling project.
 const RUN_TIMEOUT_MS = scaledBudget(60_000, 4);
 vi.setConfig({ testTimeout: RUN_TIMEOUT_MS, hookTimeout: RUN_TIMEOUT_MS });

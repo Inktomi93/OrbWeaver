@@ -46,7 +46,7 @@ function judged(line: string, failed: boolean): AssertionOutcome {
   return { line: scrubPrivateText(line), failed, refused: false };
 }
 
-/** THE UNASKED REQUIREMENT (#1343). `text`/`focus`/`no-overflow` state something about a MATCHED element;
+/** THE UNASKED REQUIREMENT. `text`/`focus`/`no-overflow` state something about a MATCHED element;
  *  with nothing matched there is no measurement to report, only a selector that found nothing. It printed
  *  `FAIL no rendered match` — exit 1, the same code as a real violation — so a mistyped selector read as a
  *  finding about the app and a reviewer could not tell the two apart. NO-MATCH is loud and exits 2.
@@ -120,7 +120,7 @@ async function runAssertion(page: Page, assertion: Assertion, includeHidden: boo
   }
   const locator = page.locator(assertion.selector);
   if (assertion.kind === "visible") {
-    // THE WHOLE POPULATION, not `.first()` (#1509): a hidden duplicate ahead of a visible match made this
+    // THE WHOLE POPULATION, not `.first`: a hidden duplicate ahead of a visible match made this
     // flag report FAIL about an element the user can see. `visibleLocators` is asked for the VISIBLE
     // population unconditionally — `--include-hidden` widens the other assertions' population, but for
     // this one visibility IS the question, so widening it would answer a different one.
@@ -266,7 +266,7 @@ export const ASSERT_ARM = {
       );
     },
     pairs: (input): readonly ResultPair[] => [["assertion-fails", assertionFailures(input)]],
-    // #1342: the ASSERT lines themselves. `assertion-fails=2` in the index said two requirements were unmet
+    // The ASSERT lines themselves. `assertion-fails=2` in the index said two requirements were unmet
     // and never said WHICH — the line a reviewer quotes ("the printed ASSERT line IS the receipt") had no
     // copy in the slot the review cites.
     evidence: async ({ outcomes }, slug): Promise<void> => {

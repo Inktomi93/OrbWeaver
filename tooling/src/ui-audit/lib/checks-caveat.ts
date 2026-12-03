@@ -1,5 +1,5 @@
 // The TYPE-HIERARCHY INVERSION lens (`caveat-outweighed`, #652) — a bounding alert sentence set smaller
-// than the thing it bounds. Pure. Split out of checks-typography.ts (#1027) for the reason
+// than the thing it bounds. Pure. Split out of checks-typography.ts for the reason
 // checks-font-census.ts was split out before it: everything left there judges ONE text element against a
 // ramp floor, while this rule is a CROSS-SAMPLE fold that reads the whole family to find a same-block
 // partner — a different subject, its own population, and a doc block that dominated the host file.

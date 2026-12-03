@@ -1,8 +1,8 @@
-// THE FORM-CONTROL BOUNDARY VERDICT (`border-contrast`, WCAG 1.4.11 — #1361 folded into #1315).
+// THE FORM-CONTROL BOUNDARY VERDICT (`border-contrast`, WCAG 1.4.11 — folded into).
 //
 // WCAG 1.4.11 asks that "visual information required to identify user interface components … [has] a
 // contrast ratio of at least 3:1 against adjacent color(s)". A text field's border IS that information
-// when the field declares one: it is the only thing saying where the input begins. #1361 is the measured
+// when the field declares one: it is the only thing saying where the input begins. This is the measured
 // instance — the chat search field's 1px border read 1.69:1 (dark) and 1.77:1 (light) against the surround
 // on `[aria-label="Search chats"]`, which a reviewer found by eye because nothing swept for it.
 //

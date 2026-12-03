@@ -1,7 +1,7 @@
 // THE PERMANENT PIN for the walker's route TAG reaching the printed row from EVERY accounting builder
-// that takes a census (#1808).
+// that takes a census.
 //
-// `carried` exists so a census route cannot enter or leave a denominator invisibly (#1172). It was
+// `carried` exists so a census route cannot enter or leave a denominator invisibly. It was
 // spread into `decisionPopulationFindings` alone, so a tag raised by a rung-2a or rung-3 census was
 // silently dropped between the walker and the report — the exact blindness the tag was built to close,
 // reproduced one layer up. Measured on `selection-idiom`'s new `heterogeneousRest` tag: the walker

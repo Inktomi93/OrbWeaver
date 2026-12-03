@@ -82,7 +82,7 @@ type ProviderDef = inferOutput<Trpc["connection"]["providersAvailable"]>[number]
 
 export function ConnectionEditor(props: ConnectionEditorProps): ReactElement {
   return (
-    // RESERVED (#1098) — the editor settles into four tier headers plus the two open tiers' fields.
+    // RESERVED — the editor settles into four tier headers plus the two open tiers' fields.
     <QueryBoundary
       resetKeys={[props.connectionId]}
       fallback={<SkeletonRows count={6} />}

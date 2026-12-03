@@ -7,7 +7,7 @@
 // The KIND of difference stays honest — flat = seams, ramp = a seamless brightness ladder — while the AMOUNT is
 // scaled for instant reading.
 //
-// THE LADDER IS AN EXAGGERATION OF THE RAMP, NOT THE RAMP ITSELF (#1099 G4, and the ramp-neighbour
+// THE LADDER IS AN EXAGGERATION OF THE RAMP, NOT THE RAMP ITSELF (G4, and the ramp-neighbour
 // ceiling). `Layered` used to paint `bg-sidebar` / `bg-surface-raised` / `bg-card` — the shell's REAL
 // three tones — and the settled measurement found every descendant at `rgba(0,0,0,0)` with the three
 // steps 1.03–1.12:1 apart where they did paint: the option was a picture of nothing. Two adjacent members of the derived neutral ramp are ~0.05 apart in OKLCH L BY CONSTRUCTION

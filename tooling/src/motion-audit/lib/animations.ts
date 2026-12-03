@@ -2,7 +2,7 @@
 // revalidates the only library-owned allowance before it can leave the dirty budget. Raw populations are
 // never rewritten, and old bundles without attribution remain ordinary unattributed failures.
 //
-// TWO POPULATIONS, ONE POLICY (#1070). The bridge answers two DIFFERENT questions and the budget needs
+// TWO POPULATIONS, ONE POLICY. The bridge answers two DIFFERENT questions and the budget needs
 // both:
 //   · ACTIVE — `__orb.animations()`, a `document.getAnimations()` SAMPLE taken when the measured window
 //     closes. It answers "what is STILL RUNNING", i.e. continuous loops. It structurally CANNOT answer
@@ -15,7 +15,7 @@
 //     and carrying the SAME `AnimationRecord` facts, captured at launch. It answers "what FIRED inside
 //     the window". Checkpoint-scoped, so it is exactly the measured window's raises.
 // The verdict policy below is UNCHANGED and applied to both. In particular the flag's own `overBudget`
-// (guide §3.7's console verdict) is never read: #1069's allowance fork is open on that channel, and
+// (guide §3.7's console verdict) is never read: allowance fork is open on that channel, and
 // consuming a verdict instead of the facts would import the fork into this tool's exit code.
 //
 // The two populations OVERLAP — a dirty animation that started inside the window and is still running at
@@ -26,7 +26,7 @@ import { baseUiAttributionMismatch, motionAllowanceOf } from "@orb/kit/motion-al
 import type { EvidenceGap } from "@orb/tooling/floor/verdict/evidence";
 import type { AnimationRecord, MotionFlagRecord } from "../contract/types.ts";
 
-/** The allowance POLICY is not decided here any more (#1069): `@orb/kit/motion-allowance` is its one home,
+/** The allowance POLICY is not decided here any more: `@orb/kit/motion-allowance` is its one home,
  *  shared with the console `[anim]` flagger that judges the same launches on the push side — two copies of
  *  this table is exactly how the two instruments came to disagree about ratified behaviour. What stays
  *  tooling-side is the wrapper: the same attribution contradiction, expressed as THIS tool's `EvidenceGap`. */
@@ -38,7 +38,7 @@ function baseUiAttributionGap(animation: AnimationRecord): EvidenceGap | null {
 export interface AnimationTotals {
   /** Not compositor-clean in the ACTIVE end-of-window sample. */
   readonly rawDirty: number;
-  /** Not compositor-clean among the TRANSIENT raises — the population a sampler cannot see (#1070). */
+  /** Not compositor-clean among the TRANSIENT raises — the population a sampler cannot see. */
   readonly transientDirty: number;
   readonly sanctionedLibrary: number;
   /** Dirty animations on a scroll or view timeline, which a time window does not judge. */
@@ -67,7 +67,7 @@ function transientAnimations(flags: readonly MotionFlagRecord[]): readonly Anima
 }
 
 /** Raw/transient/classified/budgeted animation populations plus fail-loud attribution contradictions.
- *  `flags` defaults to empty so a caller with no transient evidence keeps the pre-#1070 arithmetic
+ *  `flags` defaults to empty so a caller with no transient evidence keeps the previous arithmetic
  *  EXACTLY — the active population's numbers are untouched by this change. */
 export function animationTotals(animations: readonly AnimationRecord[], flags: readonly MotionFlagRecord[] | null = []): AnimationTotals {
   const activeDirty = animations.filter((animation) => !animation.compositorClean);

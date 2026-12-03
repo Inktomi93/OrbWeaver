@@ -38,7 +38,7 @@ export interface ChatStyleCardsProps {
 /**
  * The picker. ONE radiogroup with one tab stop, roving focus and arrow selection (#981 F20) — it used to be
  * eight independent `aria-pressed` buttons. Each cell's accessible name is its VISIBLE label through
- * `aria-labelledby` and the gloss is its `aria-describedby` (§13.10 N1/N2, the #1022 ruling preserved): the
+ * `aria-labelledby` and the gloss is its `aria-describedby` (§13.10 N1/N2, the ruling preserved): the
  * name is still exactly "Bubble", and no visible word is dropped from it.
  */
 export function ChatStyleCards({ value, onPick }: ChatStyleCardsProps): ReactElement {

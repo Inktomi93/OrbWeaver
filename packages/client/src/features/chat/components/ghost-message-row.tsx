@@ -554,7 +554,7 @@ export function GhostMessageRow({
     artView: artViewFor(viewArt, attribution, artControl),
     onArtFailed: setArtFailed,
   });
-  // #2425 — ONE scope over the column's header AND bubble, the settled row's shape exactly
+  // ONE scope over the column's header AND bubble, the settled row's shape exactly
   // (`themedColumnContent`): an `outside` header (tide's) is a SIBLING above the box, so a bubble-only
   // scope left its band and its plate resolving from the VIEWER's palette beside carried-palette prose.
   const themedColumn = themedColumnContent(
@@ -581,7 +581,7 @@ export function GhostMessageRow({
       data-kind={attribution?.kind ?? undefined}
     >
       {/* The root, body and column are the settled row's own (`message-row-layout.tsx`) — the ghost is the one row
-          that MUST be laid out identically to what it becomes (#1728 arm B), phone-width gutter step included. The
+          that MUST be laid out identically to what it becomes (arm B), phone-width gutter step included. The
           live turn is always the assistant side, which never mirrors. */}
       <MessageRowBody skin={skin} gutterChip={leadingAvatar !== null}>
         {leadingAvatar}

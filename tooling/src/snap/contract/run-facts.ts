@@ -27,7 +27,7 @@ const armStateShape = { state: snapArmStateSchema, detail: detailSchema } as con
 const count = z.number().int().nonnegative();
 const artifact = artifactRefSchema.nullable();
 /** One design-audit verdict channel, as the FACT spells it: `complete` only over a channel the walk
- *  actually reached, `no-verdict` everywhere else (#1087 F1, carried onto the fact by #1538). */
+ *  actually reached, `no-verdict` everywhere else (F1, carried onto the fact by). */
 const verdict = z.enum(["complete", "no-verdict"]);
 const exitCodeSchema = z.union([z.literal(EXIT.clean), z.literal(EXIT.violations), z.literal(EXIT.toolError), z.literal(EXIT.misuse)]);
 export function snapExitCode(value: number): z.infer<typeof exitCodeSchema> {
@@ -56,10 +56,10 @@ export const ARM_FACT_DATA_SCHEMAS = {
     p3: count,
     census: count,
     failOn: z.enum(DESIGN_AUDIT_SEVERITIES),
-    // THE SIX NAMED CHANNELS (#1087 F1), all of them (#1538; the sixth by lane cb-audit-viewport,
+    // THE SIX NAMED CHANNELS (F1), all of them (the sixth by lane cb-audit-viewport,
     // 2026-09-20). The fact carried `populationVerdict` alone, so a fact-only consumer could not tell a
     // truncated census from a broken forced-state pass — exactly the distinction the channels exist to
-    // make, and the JSON artifact has carried them since #1087. A terminal run stamps its own gap into
+    // make, and the JSON artifact has carried them since then. A terminal run stamps its own gap into
     // every one.
     viewportFrameVerdict: verdict,
     censusCapVerdict: verdict,

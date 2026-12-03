@@ -9,7 +9,7 @@
 // three-states law: EMPTY teaches, with an action). The hide-when-empty variant is a RECORDED owner knob, priced
 // with per-plugin rail promotion — deliberately NOT built here.
 //
-// "NO PAGES" IS FIVE DIFFERENT FACTS AND THIS FILE USED TO COLLAPSE THEM (#924, fifth arm #1865). One string —
+// "NO PAGES" IS FIVE DIFFERENT FACTS AND THIS FILE USED TO COLLAPSE THEM (fifth arm). One string
 // "No extension pages yet / Install a plugin with page surfaces and it will appear here." — was rendered for
 // every zero-page state, including the one a FRESH BOOT lands in: nine example plugins ARE installed, each
 // disabled with an empty grant and a standing consent ask (`entry/boot/seed-example-plugins.ts`), so
@@ -19,7 +19,7 @@
 //   · `none-installed`   — nothing to draw from. Go install one.
 //   · `awaiting-consent` — installed, standing on YOUR answer. Read the ask in place. (The fresh-boot state.)
 //   · `all-off`          — granted, but nothing is switched on, so nothing registers. Go turn one on.
-//   · `some-errored`     — a plugin FAILED to start. Go read why. (#1865 — the arm the four could not spell:
+//   · `some-errored` — a plugin FAILED to start. Go read why. (the arm the four could not spell:
 //                          an `errored` row is not `enabled`, so a box whose only page-bringing plugin died
 //                          fell through to `all-off`'s "you turned them off" or `no-pages`' "go install one",
 //                          and both blamed the person for a failure that was the software's. It sits ABOVE

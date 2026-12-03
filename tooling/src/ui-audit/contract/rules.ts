@@ -15,7 +15,7 @@ interface DesignAuditRuleDefinition {
 
 export const DESIGN_AUDIT_RULES = [
   { id: "tap-target", family: "a11y", severity: ["P1", "P2"] },
-  // Accounting-only (#1077, orb-ui audit F5): never emits a Finding — its checker is `() => null` —
+  // Accounting-only (orb-ui audit F5): never emits a Finding — its checker is ` => null`
   // it exists so a rest-hidden reveal cluster (opacity:0 at rest, revealed on hover/focus/coarse) is
   // WITHHELD by name at fine pointer instead of silently vanishing from every census that requires
   // `isVisible`. See ops/walker/census-interactive.ts's header for the two-arm contract.
@@ -27,7 +27,7 @@ export const DESIGN_AUDIT_RULES = [
   { id: "landmark-missing", family: "a11y", severity: ["P2"] },
   { id: "tabindex-positive", family: "a11y", severity: ["P2"] },
   { id: "skipped-heading", family: "a11y", severity: ["P2"] },
-  // #2452. A tooltip is the only explanation on many icon-only controls, and at a COARSE pointer Base UI
+  // A tooltip is the only explanation on many icon-only controls, and at a COARSE pointer Base UI
   // can open none of them (`mouseOnly` hover + a `:focus-visible`-gated focus fallback), so the content is
   // reachable only through a rest-readable description, the control's own text, or a press door. P2: the
   // control still works and is named — what is lost is the explanation.
@@ -41,7 +41,7 @@ export const DESIGN_AUDIT_RULES = [
   { id: "side-tab", family: "decor", severity: ["P3"] },
   { id: "glow-shadow", family: "decor", severity: ["P3"] },
   { id: "distorted-image", family: "media", severity: ["P1", "P2"] },
-  // Accounting-only (#1079, orb-ui audit F7): never emits a Finding — every ECharts canvas is EXCLUDED
+  // Accounting-only (orb-ui audit F7): never emits a Finding — every ECharts canvas is EXCLUDED
   // by name (no DOM census can read pixels a canvas paints; no OCR), rather than a silent zero that
   // reads as "no visual content here" on a chart-heavy pane.
   { id: "canvas-ink", family: "media", severity: ["P3"] },

@@ -112,7 +112,7 @@ export const FLAG_HANDLERS: Record<string, FlagHandler> = {
   "--click": (a, rest, page) => {
     pushStep(a, { kind: "click", selector: rest.shift() ?? "", page });
   },
-  // A REAL TOUCH TAP (#2445), refused at parse time without a touch-capable context. `--click` under
+  // A REAL TOUCH TAP, refused at parse time without a touch-capable context. `--click` under
   // `--mobile` is still a MOUSE dispatch, so it opens hover-only affordances a finger never can; this is
   // the only verb that answers "what does this control do to a thumb".
   "--tap": (a, rest, page) => {
@@ -391,7 +391,7 @@ export const FLAG_HANDLERS: Record<string, FlagHandler> = {
   "--out": (a, rest) => {
     a.out = rest.shift() ?? null;
   },
-  // A VIEWPORT OVERRIDE IS A SIZE, NOT A DEVICE (#1668). `--viewport` used to null the device, on a
+  // A VIEWPORT OVERRIDE IS A SIZE, NOT A DEVICE. `--viewport` used to null the device, on a
   // "these are mutually exclusive slots" rule — so `--mobile --viewport 320x740` silently measured a
   // DESKTOP at 320 (measured on this tree: `matchMedia("(pointer: coarse)")` false, DPR 1, X11 UA), and a
   // lane reading "320 coarse" got chrome numbers ~40px short of the touch floor. The mirror was just as

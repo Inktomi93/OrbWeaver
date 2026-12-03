@@ -57,7 +57,7 @@ export const RELATIONAL_REPRESENTATIVE_CAPS = {
   "row-void": 8,
 } as const;
 
-/** The walker's withheld SUBJECTS as an accounting fragment (#1704). They travel with the tally they
+/** The walker's withheld SUBJECTS as an accounting fragment. They travel with the tally they
  *  explain — a NO-VERDICT that names no subject cannot be chased — and Node adds no subject of its own.
  *  Spelled ONCE because all three builders below need it and a conditional spread repeated three times is
  *  how the `carried` tag came to reach only one of them. */
@@ -65,8 +65,8 @@ function withheldSubjectsOf(census: RelationalCensusAccountingInput | undefined)
   return census?.withheldSubjects === undefined ? {} : { withheldSubjects: { ...census.withheldSubjects } };
 }
 
-/** The walker's route TAG (#1172), spelled ONCE for the same reason as the fragment above — and this is
- *  the half that comment predicted and did not fix (#1808). It reached `partitionedFindings` alone, so a
+/** The walker's route TAG, spelled ONCE for the same reason as the fragment above — and this is
+ *  the half that comment predicted and did not fix. It reached `partitionedFindings` alone, so a
  *  tag raised by a rung-2a or rung-3 census (`selection-idiom`'s `heterogeneousRest`, measured) was
  *  dropped between the walker and the printed row: the census counted a route and no reader could see it,
  *  which is the invisible-cohort failure `carried` exists to prevent. Node adds no route of its own. */
@@ -145,7 +145,7 @@ export function accountedFindings<T>(
  *  emitted, ungrouped and uncapped — and the accounting publishes the denominator the bare map threw
  *  away. `settledPopulationAccounting` throws when the partition does not close, so a classifier that
  *  forgets a branch is an instrument error rather than a quietly smaller candidate count. */
-/** THE WALKER'S CAP IS A CANDIDATE THE CHECK NEVER SAW (#1038). `capExceeded` is how many carriers the
+/** THE WALKER'S CAP IS A CANDIDATE THE CHECK NEVER SAW. `capExceeded` is how many carriers the
  *  in-page census counted and could not carry out (contract/samples-populations.ts `CensusCapRow`), so
  *  `items` is short by exactly that many and `candidates: items.length` would report a truncated
  *  denominator as the whole page. It is added to BOTH the candidate count and `withheld` — under the

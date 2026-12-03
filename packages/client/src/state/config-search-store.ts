@@ -17,7 +17,7 @@ import { createGatedStore } from "./create-gated-store.ts";
 type ModifiedSubIds = ReadonlyMap<ConfigGroupId, ReadonlySet<string>>;
 
 /** The LEAF half of the same verdict, as the search entry's own `group::sub::setting` id — a flat set
- *  because that id is already the address (#1099 F16: the section-grain map alone made `@modified` answer
+ *  because that id is already the address (F16: the section-grain map alone made `@modified` answer
  *  for every leaf of a modified section, so one changed setting returned five rows of which three were
  *  unmodified). A leaf that declares no `key` is never in this set: it has no value of its own to differ. */
 type ModifiedSettingIds = ReadonlySet<string>;

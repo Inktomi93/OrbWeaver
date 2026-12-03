@@ -180,7 +180,7 @@ export interface SessionsService {
    *  = bound; EMPTY = nothing was bound, and {@link SessionsService.settleUnclaimedLink} says why. Gating +
    *  audit are the admin wrapper's — this enforces only the identity invariant. @internal */
   linkExternalIdStatement: (userId: UserId, externalId: ExternalId) => AwaitableStatementToken<{ id: UserId }[]>;
-  /** B5/#1707 — the companion read for a claim that bound nothing (empty RETURNING) or whose batch REJECTED:
+  /** B5/ — the companion read for a claim that bound nothing (empty RETURNING) or whose batch REJECTED:
    *  re-reads settled durable state and names the identity refusal (`already-linked`/`not-found`/
    *  `target-bound`/`subject-taken`). `failure` is the caller's rejection, if any — when durable state does
    *  not explain it, it was never an identity refusal and the original error is RETHROWN unchanged (a failed

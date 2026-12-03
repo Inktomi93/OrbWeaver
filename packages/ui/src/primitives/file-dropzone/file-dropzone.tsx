@@ -130,7 +130,7 @@ interface FileDropzoneNameSources {
 }
 
 /**
- * THE INPUT NAMES ITSELF ONLY WHEN NOBODY ELSE DOES (#1660).
+ * THE INPUT NAMES ITSELF ONLY WHEN NOBODY ELSE DOES.
  *
  * The real `<input type="file">` is `opacity-0` over the whole box, so the pixels said this primitive's
  * instruction line while the ACCESSIBLE NAME was the UA's own "Choose File" — a screen-reader user met a
@@ -158,7 +158,7 @@ interface FileDropzoneNameSources {
  * OVERWRITES `Field.Control`'s own `labelId` with `undefined`.
  *
  * WHAT THAT COSTS IS THE ATTRIBUTE, NOT THE NAME — stated precisely because the first writing of this
- * paragraph overstated it and #1679 measured the difference. `Field.Label` defaults to `nativeLabel`, so it
+ * paragraph overstated it and measured the difference. `Field.Label` defaults to `nativeLabel`, so it
  * ALSO emits a real `<label for>` (`internals/labelable-provider/useLabel.js` returns
  * `htmlFor: resolvedControlId` when `native`); with the attribute clobbered the computed name still
  * resolves through that label, and every accname assertion stays green. The conditional is still right, and

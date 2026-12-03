@@ -16,7 +16,7 @@ import type { MobileCuration } from "./section-registry.ts";
  *  chrome: `surface` = "my trigger lives inside a feature surface, opened by an explicit `openModal(id)`
  *  call" (new-chat, and the account modal — reached from INSIDE the persona identity widget's Account
  *  strip; the `avatar` pseudo-placement died at §E-5); `mobile-tab` = the You sheet, whose bar button is the
- *  INTRINSIC DOOR to the mobile projection OF the chrome registry (owner ruling 2026-09-06, #1789) — a door
+ *  INTRINSIC DOOR to the mobile projection OF the chrome registry (owner ruling 2026-09-06) — a door
  *  that was an entry inside the projection it opens would be circular, exactly as a panel toggle is
  *  intrinsic to its panel (D73's "the frame's own grammar is intrinsic"). */
 const MODAL_TRIGGER_PLACEMENTS = ["rail.end", "topbar.trail", "mobile-tab", "surface"] as const;

@@ -110,7 +110,7 @@ export function SectionDrillIn({ form, presetId, section, index, onBack }: Secti
   const pivot = isPivotSection(section);
   // A CARRIER declares no `inject` in the schema, so the Placement cluster's Order/Depth sub-fields are
   // ABSENT for it (via the `supportsArrangement` checks inside `DeliveryFields`/`PlacementFields` below)
-  // — never rendered-and-disabled. `trigger` IS declared on every branch (#1462/#1736), so the Triggers
+  // — never rendered-and-disabled. `trigger` IS declared on every branch, so the Triggers
   // cluster renders for every non-pivot section regardless of arrangeability. Zone survives too (it is
   // array position, which every section has).
   // FOCUS LANDS HERE ON DRILL (side-eye F-04): the chevron that opened this editor unmounts with the rack,
@@ -177,7 +177,7 @@ export function SectionDrillIn({ form, presetId, section, index, onBack }: Secti
 
       {pivot ? null : (
         <>
-          {/* TRIGGERS is gated on `!pivot` ALONE (#1462/#1736), never on `arrangeable`: `trigger` is
+          {/* TRIGGERS is gated on `!pivot` ALONE, never on `arrangeable`: `trigger` is
               declared on every schema branch, so a plain-marker carrier (world_info_before/after) gets
               the same firing-gate editor a literal or templated marker does. `OverrideLocks` keeps its
               OWN gate (`isTemplatedMarkerSection`) and renders nothing for a carrier — that null is

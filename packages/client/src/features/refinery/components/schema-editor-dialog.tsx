@@ -231,7 +231,7 @@ function GenerateRow({
           value={arm}
         />
       </Field>
-      {/* SECONDARY, like its twin `Refine` one row down (#1242). Both rows are draft-AUTHORING verbs that
+      {/* SECONDARY, like its twin `Refine` one row down. Both rows are draft-AUTHORING verbs that
           feed the editor below; the dialog's one call to action is the footer's Save. It read as bare
           (= the recipe's `primary` default) while the ring keyed off the raw prop, so it painted primary
           and wore no ring — the moment the ring derives from the RESOLVED arm, leaving it bare would put a

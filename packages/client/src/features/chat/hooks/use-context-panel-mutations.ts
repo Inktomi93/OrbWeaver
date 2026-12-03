@@ -103,7 +103,7 @@ type UserMacroPicks = inferOutput<Trpc["chat"]["getUserMacroPicks"]>;
 
 /**
  * `true` when a `setUserMacroValues` flush was refused because a `single-select`/`multi-select` pick names a
- * value the input does not declare (#1356). The refusal is TOTAL — the verb is a whole-column flush, so
+ * value the input does not declare. The refusal is TOTAL — the verb is a whole-column flush, so
  * nothing was stored — and it is the one failure of this write a person can act on, which is why the picks
  * pane renders it beside the control that was moved (WCAG 3.3.1) rather than letting it read as a fault.
  */

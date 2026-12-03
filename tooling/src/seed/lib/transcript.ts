@@ -1,5 +1,5 @@
 // The heavy-fixture transcript builder + the two arg parsers — PURE, so the deterministic bytes are
-// assertable without a database. DETERMINISM is the whole point: every line is numbered (`[#0000] …`) so a
+// assertable without a database. DETERMINISM is the whole point: every line is numbered (`[] …`) so a
 // reviewer can assert ORDERING and offset math against the rendered list, and a re-run with the same args
 // produces the SAME bytes, which the import-hash oracle then skips instead of duplicating.
 import { UsageError } from "../../floor/cli/run-tool.ts";

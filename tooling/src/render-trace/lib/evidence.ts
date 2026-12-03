@@ -27,7 +27,7 @@ export function fireEvidenceGap(batch: {
   readonly missingRid: number;
   readonly rendered: number;
   /** Requests that DID carry a request id but whose `/api/_debug/traces/<rid>` fetch did not answer with a
-   *  trace. REQUIRED since #1507 — the caller has always counted these (it writes a "no trace recorded for
+   *  trace. REQUIRED since then — the caller has always counted these (it writes a "no trace recorded for
    *  rid=…" line per miss) and then dropped the number on the floor. */
   readonly detailFailed: number;
 }): EvidenceGap | null {
@@ -47,7 +47,7 @@ export function fireEvidenceGap(batch: {
       detail: `${batch.fired} request(s) carried a request id but the debug API returned no trace for any of them — the requests happened and the recording did not, so there is nothing to render`,
     };
   }
-  // PARTIAL is a gap too (#1507). The op only asked "did ANY trace render?", so a run where 1 of 3 traced
+  // PARTIAL is a gap too. The op only asked "did ANY trace render?", so a run where 1 of 3 traced
   // requests came back rendered a waterfall, printed `traces=1`, and exited clean — the two missing
   // recordings visible nowhere but a stderr line nobody parses. The whole point of firing N requests is
   // the N traces; a subset is incomplete evidence, and this tool's own zero-hygiene rule (header, #409)

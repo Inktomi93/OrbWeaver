@@ -186,7 +186,7 @@ export function MasterDetail({
     );
   }
   return (
-    // The cap stays on the WIDE `--reading-measure` after the #1145 split, deliberately: this is a mixed
+    // The cap stays on the WIDE `--reading-measure` after the split, deliberately: this is a mixed
     // COLUMN, and the header above states its second job — bounding the keyValue rows' label→value scan
     // gap — which a prose measure would over-tighten. The blurb inside it is therefore capped by a column
     // rather than by its own measure, and reads wider than the law's band; closing that means giving the
@@ -264,7 +264,7 @@ export function SurfaceSearchBar({
           {/* "Filters" — the house neutral name for a narrowing-control group's own disclosure, never
               minted here: docs/law/vocabulary-map.md's "A group of controls that NARROW a list…" row
               names this exact fallback as one of its landed carriers, beside the Characters pane's group
-              and the chats pane's phone Filters row (#1735, side-eye 2026-09-05). */}
+              and the chats pane's phone Filters row (side-eye 2026-09-05). */}
           <CollapsibleTrigger size="control">{node.filtersLabel ?? "Filters"}</CollapsibleTrigger>
           <CollapsiblePanel>
             <Stack gap="field">{renderChildren(filters, depth)}</Stack>

@@ -1,4 +1,4 @@
-// `useRosterPresence` — the roster's live-presence read (#1039). The ONE client consumer of
+// `useRosterPresence` — the roster's live-presence read. The ONE client consumer of
 // `notifications.presence`: it asks about the human seats this room actually has and returns the set the
 // server reported ONLINE with the last-seen times of the rest, or `null` while presence is UNKNOWN.
 //
@@ -11,7 +11,7 @@
 // registry is a ref-count with no event and no fan-out, and the roster it decorates is itself a QUERY
 // (`ChatDetail`) refreshed by invalidation, not a stream frame. A presence FRAME would mean minting a
 // presence bus, a per-room member fan-out and a grace-window timer to fire the offline edge — a subsystem,
-// which #1039 explicitly is not. A poll also matches the physics: the server debounces disconnects behind a
+// which explicitly is not. A poll also matches the physics: the server debounces disconnects behind a
 // 15 s grace window, so presence is a coarse fact by construction and nothing is gained by sub-second
 // delivery.
 //

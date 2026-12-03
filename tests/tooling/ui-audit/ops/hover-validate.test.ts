@@ -1,4 +1,4 @@
-// The forced-state pass's PAGE→NODE seams, each proven to refuse LOUDLY (#1004). The pass's founding
+// The forced-state pass's PAGE→NODE seams, each proven to refuse LOUDLY. The pass's founding
 // defect was a silent `JSON.parse(raw) as number[]` over selector strings, which turned restoration
 // withholding off without a single error line; these are the pins that keep every seam beside it honest.
 

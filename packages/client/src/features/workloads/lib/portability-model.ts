@@ -29,7 +29,7 @@ import {
 
 /** One normalized per-file outcome for the report summary. `held` marks a file the library already held: it reused its row
  *  and wrote none. `notes` mirrors the server's per-card
- *  `skippedOverlays` (#1598/#1709) — the planes THIS file's import deliberately did not assert (e.g. "book
+ *  `skippedOverlays` — the planes THIS file's import deliberately did not assert (e.g. "book
  *  kept: primary already exists"). Absent on a failed outcome (nothing landed, so nothing was skipped). */
 type ImportOutcomeView = { readonly path: string; readonly detail: string } & (
   | { readonly ok: true; readonly held?: true; readonly notes?: readonly string[] }
@@ -37,7 +37,7 @@ type ImportOutcomeView = { readonly path: string; readonly detail: string } & (
 );
 
 /** The normalized import result the report summary renders (both import paths map into this). `notes` is
- *  the BATCH-wide list (#1710's `bundleImportNotes` flattening, for the bundle arm only — the card arm's
+ *  the BATCH-wide list (`bundleImportNotes` flattening, for the bundle arm only — the card arm's
  *  notes are per-file and ride `outcomes[].notes` instead, since that arm already has per-file detail). */
 export interface ImportSummary {
   readonly imported: number;
@@ -101,7 +101,7 @@ export function buildLibraryExportDryRunHref(selected: ReadonlySet<PortableKind>
   return `${href}${href.includes("?") ? "&" : "?"}${ST_EXPORT_DRY_RUN_QUERY}=1`;
 }
 
-/** The counts + flattened notes a finished `import-bundle` workload reports (no per-file list — #1710's
+/** The counts + flattened notes a finished `import-bundle` workload reports (no per-file list
  *  `bundleImportNotes` already flattened the per-file planes into one batch-wide list). */
 export interface BundleCounts {
   readonly imported: number;

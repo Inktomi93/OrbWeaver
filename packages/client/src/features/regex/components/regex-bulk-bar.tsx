@@ -89,7 +89,7 @@ export function RegexBulkBar({ ids, onClear, trpc }: RegexBulkBarProps): ReactEl
       }
     };
 
-  // THE SELECTION IS THE RETRY (#1501). Enable/Disable below already clear inside `onSuccess`; these four
+  // THE SELECTION IS THE RETRY. Enable/Disable below already clear inside `onSuccess`; these four
   // verbs cleared on the same tick as `.mutate`, so a rejected batch dropped the checked set that named its
   // own targets — leaving a toast about scripts the reader could no longer re-select. Same shape everywhere
   // now: the selection survives a failure, and only a landed write dismisses the bar.

@@ -166,10 +166,10 @@ function lacksBundle(facts: PrebuiltBundleFacts, mode: StartBuildMode): string {
 /** The single-user fallback the container entrypoint also states (docker/entrypoint.sh job 2), stated the
  *  same way for a bare-metal run.
  *
- *  IT IS NO LONGER LOAD-BEARING FOR BOOT, and that is deliberate (#2406): the env schema resolves an unset
+ *  IT IS NO LONGER LOAD-BEARING FOR BOOT, and that is deliberate: the env schema resolves an unset
  *  `AUTH_FALLBACK` per mode — `owner` under `single-user`, `deny` under every SSO mode — so this fill now
  *  RESTATES the value the server would reach anyway instead of being what keeps a bare-metal launch from
- *  the boot-fatal `single-user` + flat-`deny` pairing (#1864's cost, 2026-09-18). It is kept because it is
+ *  the boot-fatal `single-user` + flat-`deny` pairing (cost, 2026-09-18). It is kept because it is
  *  what makes the launch's posture legible: `startPostureLine` below tells the operator, in one sentence,
  *  who can log in, and it can only say that honestly about a value this launcher can see.
  *

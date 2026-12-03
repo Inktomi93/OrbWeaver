@@ -147,7 +147,7 @@ async function runLocatedStep(
   if (step.kind === "click") {
     await loc.click({ timeout: SNAP_CEILINGS_MS.step });
   } else if (step.kind === "tap") {
-    // THE FINGER, NOT THE MOUSE (#2445). `locator.tap()` is `Input.dispatchTouchEvent` — touchstart/
+    // THE FINGER, NOT THE MOUSE. `locator.tap` is `Input.dispatchTouchEvent` — touchstart/
     // touchend + the pointerType:"touch" pointer sequence — and dispatches NO mouseover/mouseenter, which
     // is exactly what makes a Base UI tooltip (`mouseOnly: true`, TooltipTrigger.js:147) stay shut under
     // it while `--click` opens one. It THROWS "The page does not support tap" without `hasTouch`, so the
@@ -223,7 +223,7 @@ async function runStep(page: Page, step: Step, rewindowEnvironment: RewindowEnvi
 interface DrivenStep {
   readonly failures: number;
   readonly fileAction: FileActionReceipt | null;
-  /** Non-null on failure: the structured row the end card turns into its own FINDING (#1344). */
+  /** Non-null on failure: the structured row the end card turns into its own FINDING. */
   readonly failure: DriveFailure | null;
 }
 
@@ -244,7 +244,7 @@ async function driveStep(page: Page, step: Step, index: number, rewindowEnvironm
       try {
         await settle(page, STEP_SETTLE_MS);
         const fileAction = await runStep(page, step, rewindowEnvironment);
-        // The retry owes the SAME post-run settle as the normal path (#1509): returning straight from
+        // The retry owes the SAME post-run settle as the normal path: returning straight from
         // here let the next tape action observe pre-settle DOM, so one churn blip silently changed what
         // every following step measured.
         await settle(page, STEP_SETTLE_MS);
@@ -273,7 +273,7 @@ async function driveNav(page: Page, action: NavAction, index: number): Promise<D
   try {
     // the readiness ping's result is discarded; the nav evaluate on the next statement runs on the same page inside this try, and its failure is caught by the catch below and returned as a DriveFailure. Ends if the nav evaluate moves out of this try.
     await page.evaluate(() => globalThis.__orb?.ready).catch(() => undefined);
-    // #1004 — ONE nav-result predicate for all four call sites (floor/browser/page-validate.ts); this file
+    // ONE nav-result predicate for all four call sites (floor/browser/page-validate.ts); this file
     // used to declare its own copy of the shape and assert it.
     result = navResultShape(await evaluateNav(page, action.kind, action.target), `nav ${action.kind} ${action.target}`);
   } catch (e) {
@@ -299,7 +299,7 @@ interface DriveFailures {
   stepFailures: number;
   evalResults: EvalOutcome[];
   fileActions: FileActionReceipt[];
-  /** One row per failed nav/step, in queue order (#1344). */
+  /** One row per failed nav/step, in queue order. */
   driveFailures: DriveFailure[];
 }
 

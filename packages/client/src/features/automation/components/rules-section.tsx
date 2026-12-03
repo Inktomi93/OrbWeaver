@@ -91,7 +91,7 @@ export function RulesSectionBody({ chatId }: RulesSectionBodyProps): ReactElemen
   const trpc = useTRPC();
   const { data } = useQuery(trpc.automation.listRules.queryOptions({ chatId }));
   return (
-    // RESERVED (#1098) — the non-suspending `listRules` read above sizes the fallback, so it is a shape AND
+    // RESERVED — the non-suspending `listRules` read above sizes the fallback, so it is a shape AND
     // count match; #886 re-derived the SHAPE against the row's new closed face. The read lives in THIS
     // component, outside the measured wrapper, so it cannot poison the remembered box.
     <QueryBoundary
@@ -106,7 +106,7 @@ export function RulesSectionBody({ chatId }: RulesSectionBodyProps): ReactElemen
 }
 
 /** Module-local: `RulesSection` below is the only spelling, and it is mounted from this same file's
- *  boundary wrapper — nothing outside names the props type (#1847). */
+ *  boundary wrapper — nothing outside names the props type. */
 interface RulesSectionProps {
   readonly chatId: ChatId;
 }

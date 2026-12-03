@@ -25,13 +25,13 @@ export interface InboxRead {
   readonly items: readonly InboxPage["items"][number][];
   /** `readAt === null` rows — the NEW half of the bell's indicator, and the half opening the inbox clears. */
   readonly unreadCount: number;
-  /** Rows still waiting on a DECISION — the pending half of the indicator (#1799). Read straight off the
+  /** Rows still waiting on a DECISION — the pending half of the indicator. Read straight off the
    *  server's `InboxView.actionable` and never re-derived here: whether an invite is still open lives in the
    *  chat domain's own state (a share-link accept or a host revoke settles it with no inbox row changing),
    *  and a client that guessed from the row's TYPE would keep the dot lit on decisions that no longer exist.
    *  Reading the inbox does not move this number; only acting on a row does. */
   readonly pendingCount: number;
-  /** The UNION of the two above — how many rows are waiting for this reader at all (#1815). A row that is
+  /** The UNION of the two above — how many rows are waiting for this reader at all. A row that is
    *  both new and undecided counts ONCE, which is why it is derived here rather than added at a call site:
    *  `unreadCount + pendingCount` would double the commonest row in the inbox (a freshly-arrived invite).
    *

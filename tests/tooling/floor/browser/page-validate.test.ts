@@ -1,4 +1,4 @@
-// The shared PAGE→NODE seam primitives refuse loudly (#1004). Every arm below is a payload a real page
+// The shared PAGE→NODE seam primitives refuse loudly. Every arm below is a payload a real page
 // script can produce — a bridge that vanished mid-run, an older `--ref` bundle answering a different
 // shape, a script that threw and returned undefined — and each one used to travel through `as T`.
 //
@@ -59,7 +59,7 @@ describe("the page→node primitives", () => {
   });
 });
 
-// #1509: `pageNumber` ruled out only NaN, so a negative count, a negative width and an opacity of 12 all
+// `pageNumber` ruled out only NaN, so a negative count, a negative width and an opacity of 12 all
 // passed structural validation into `contrastFacts`/`deadCssCensus`, where they are printed as evidence
 // and compared against budgets. The two bounded doors below are what those call sites now use; the RANGES
 // live at the call sites because only the consumer knows what its own field can legally be.

@@ -1,4 +1,4 @@
-// THE FILL ARM's browser half (#1111): shoot a fill-only subject WITH A MARGIN, decode it, and hand the
+// THE FILL ARM's browser half: shoot a fill-only subject WITH A MARGIN, decode it, and hand the
 // pixels to lib/contrast-fill.ts. The pure math, and the reasoning behind measuring a CHANNEL rather than
 // a colour, live in that lib's header; this file owns only the geometry and the printed outcome.
 //
@@ -51,7 +51,7 @@ function padClip(box: ContrastMeasured["box"], viewport: Viewport): Clip | null 
   return width < 1 || height < 1 ? null : { x, y, width, height };
 }
 
-/** ONE retry on the SAME page (#1758): a `Page.captureScreenshot` protocol error under contention is
+/** ONE retry on the SAME page: a `Page.captureScreenshot` protocol error under contention is
  *  frequently transient — a lone attempt turned a passing fixture into a printed NO VERDICT for a reason
  *  that had nothing to do with the pixels being asked about. A capture that fails twice still surfaces
  *  loudly (never a silent green) — it just does so as an INSTRUMENT fault, not a fill-polarity verdict. */
@@ -76,7 +76,7 @@ async function shootWithRetry(
   throw new Error("unreachable: shootWithRetry's loop always returns by its last attempt");
 }
 
-/** #2429 item 2: a FIELD only reaches this arm when it is empty AND paints no placeholder (an empty field
+/** item 2: a FIELD only reaches this arm when it is empty AND paints no placeholder (an empty field
  *  WITH one is ink, and routes to the ink arm instead). A bare `FILL … PASS` on a composer then reads as
  *  "the composer's contrast is fine", which is a claim about ink this arm never measured — so both the
  *  measured line and the undecodable refusal say out loud that there was no ink to judge. */

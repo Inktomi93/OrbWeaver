@@ -49,7 +49,7 @@ export interface LibraryRowActions {
    *  withholding the whole `actions` bag to withhold two of its items left the one preset in the library the
    *  owner could not copy. Every other consumer passes it and is unchanged.
    *
-   *  MAY RETURN A PROMISE (#1563b, widened #1632): this value reaches `RowActionsMenu.destructive.onConfirm`
+   *  MAY RETURN A PROMISE (widened): this value reaches `RowActionsMenu.destructive.onConfirm`
    *  → `ConfirmDialog.onConfirm`, which AWAITS it — the confirm holds open with its busy state, closes on
    *  resolve, and stays open with the reason on rejection. `() => void` still ACCEPTED an async handler (a
    *  `Promise` return is assignable to `void`), so the hold-and-retry was reached by accident rather than by

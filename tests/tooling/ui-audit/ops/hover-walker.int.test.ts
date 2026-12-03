@@ -1,4 +1,4 @@
-// The forced-state pass's GROUP-VARIANT arm, all four directions (#1073 then #1084).
+// The forced-state pass's GROUP-VARIANT arm, all four directions (then).
 //
 // MIRRORS `ops/hover-walker.ts` — the census that PAIRS a painted element with the subject whose state
 // repaints it. The depth scan (`stateHoverScan`) and the anchor derivation (`groupVariantPairOf`) live in
@@ -6,11 +6,11 @@
 // pairing loops here.
 //
 // THE TWO-STEP THIS FILE RECORDS, because the second step only makes sense against the first:
-//   #1073 — `:hover` had no functional-pseudo depth guard, so Tailwind's compiled group variant built a
+//   `:hover` had no functional-pseudo depth guard, so Tailwind's compiled group variant built a
 //           pair whose subject resolved to the PAINTED element. CDP held `:hover` there, nothing
 //           repainted, and the pass published `excluded(noHoverChange)`: a measurement claim about a rule
 //           it never engaged. Replaced with `withheld(complexStateSelector)` — honest, but a NO VERDICT.
-//   #1084 — the owner's follow-through, and the house idiom exactly: THE RULING SURVIVES, ITS INPUT
+//   this is the owner's follow-through, and the house idiom exactly: THE RULING SURVIVES, ITS INPUT
 //           CHANGED. The shape was withheld because it was unforcible; the anchor inside the `:is()` is
 //           rest-resolvable, so the pass resolves it, forces THAT, and judges. What is still withheld is
 //           what the derivation still refuses — and the third test below is that refusal, on the shape
@@ -57,7 +57,7 @@ const PEER_HOVER_FIXTURE = `<style>
 <div><span class="peer" style="display:inline-block">trigger</span><span class="peer-label peer-hover:text-foreground">sibling-driven label</span></div>`;
 
 /** The ATTRIBUTE twin of the group variant. Its subject resolution is identical — `closest(anchor)` — so
- *  #1084 retires `complexStateSelector` on BOTH mechanisms rather than one. The anchor deliberately does
+ *  it retires `complexStateSelector` on BOTH mechanisms rather than one. The anchor deliberately does
  *  NOT carry the attribute at rest: a subject already in the state is `excluded(alreadyInState)`, which
  *  would prove nothing about forcing. */
 const GROUP_ATTR_FIXTURE = `<style>
@@ -66,7 +66,7 @@ const GROUP_ATTR_FIXTURE = `<style>
 </style>
 <div class="group" style="padding:8px"><span class="attr-label group-data-[selected]:text-foreground">ancestor-attribute label</span></div>`;
 
-/** TWO subjects, ONE painted element (#1092). Both rules paint `.two-subject-label`; the subjects are an
+/** TWO subjects, ONE painted element. Both rules paint `.two-subject-label`; the subjects are an
  *  ancestor pair, so a pointer can produce EITHER state — inside `.card` (both hovered, the `.card` rule
  *  wins the equal-specificity tie) or elsewhere in `.row` (only the `.row` rule applies). Two reachable
  *  paints, two questions. Specificity is deliberately equal (0,3,0 each) so the second declaration wins
@@ -85,7 +85,7 @@ test("an element painted by TWO hover subjects asks TWO questions — the pair m
     timeoutMs: RELATIONAL_CLI_TIMEOUT_MS,
   });
 
-  // RED-FIRST (#1092): `hoverPaintOf` was a single-subject map with deepest-wins, so the `.row` state was
+  // RED-FIRST: `hoverPaintOf` was a single-subject map with deepest-wins, so the `.row` state was
   // never asked and this read `candidates=1 judged=1 … hover-subjects-forced=1` — a denominator that
   // silently dropped a reachable state, while the ATTRIBUTE side keyed by state and kept both.
   expect(res.stdout, "one element, two reachable hover states, two candidate rows").toMatch(/POPULATION\s+hover-contrast candidates=2 judged=2 /u);
@@ -99,8 +99,8 @@ test("a compiled group-hover rule is JUDGED against its resolved ancestor, not t
   await writeFile(join(scratch, "group-hover.html"), relationalDocument(GROUP_HOVER_FIXTURE));
   const res = await runSnap(["--file", join(scratch, "group-hover.html"), ...AUDIT_ARGV], { timeoutMs: RELATIONAL_CLI_TIMEOUT_MS });
 
-  // JUDGED — the whole point of #1084. Pre-#1073 this read `judged=1 … excluded(noHoverChange=1)` (a lie:
-  // the forced element was the painted one); post-#1073 and pre-#1084 it read
+  // JUDGED — the whole point. Before this read `judged=1 … excluded(noHoverChange=1)` (a lie:
+  // the forced element was the painted one); after and before it read
   // `judged=0 … withheld(complexStateSelector=1)` (honest, but no verdict).
   expect(res.stdout, "the anchor inside the :is() is rest-resolvable, so the pair is forcible").toMatch(/POPULATION\s+hover-contrast candidates=1 judged=1 /u);
   expect(res.stdout, "a shape the forcer can now hold is not a withheld shape").not.toContain("complexStateSelector");

@@ -41,7 +41,7 @@ interface UserTarget {
 export function AdminUsersSection({ anchorId }: { readonly anchorId: string }): ReactElement {
   const firstBootRows = useFirstBootRows({ wide: 2, narrow: 3 });
   return (
-    // RESERVED (#1098) — an admin section that settles into the account table — the tallest block on the pane.
+    // RESERVED — an admin section that settles into the account table — the tallest block on the pane.
     <QueryBoundary
       resetKeys={[]}
       fallback={<SkeletonRows count={4} />}

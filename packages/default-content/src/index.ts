@@ -16,7 +16,7 @@
 // because that tree is the one a container image copies — default content load-bearing on an image build
 // step, invisible to the toolchain and silently divergent per environment. As a workspace package the server
 // DECLARES (`@orb/server`'s `dependencies`), dev, bare metal and any future container resolve it identically
-// through node resolution. `@orb/showcase-plugins` was the first family to move (#1692); D160 named these
+// through node resolution. `@orb/showcase-plugins` was the first family to move; D160 named these
 // two as the SAME class still unmigrated, and this package is that migration.
 //
 // POSITION IN THE CAKE: BELOW `server`, beside `contracts`/`db` — placement follows REACHABILITY. It is

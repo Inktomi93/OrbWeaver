@@ -1,10 +1,10 @@
-// THE NOMINEE'S CONFIRM (#1762) — the disclosure step between a `handoff-nominated` inbox row's Accept and
+// THE NOMINEE'S CONFIRM — the disclosure step between a `handoff-nominated` inbox row's Accept and
 // the verb that hands the room over.
 //
 // WHY IT EXISTS. Accepting was one press of a bare "Accept", and that press copies the departing host's
 // property into the ACCEPTER'S OWN LIBRARY: their seated characters, the lore behind them, the game's GM
 // voice, and this room's chat-tier REGEX SCRIPTS — executable find/replace rules that then run over the
-// accepter's own text (#1739). Nothing said so anywhere on the receiving side. The nominee could read the
+// accepter's own text. Nothing said so anywhere on the receiving side. The nominee could read the
 // giving side's checkbox label only if they were the one giving.
 //
 // THE COUNTS ARE THE NOTIFICATION'S, NOT A SECOND ASK. `payload.offer` is frozen at nominate by the same
@@ -81,12 +81,12 @@ export function HandoffAcceptConfirm({ chatId, notificationId, offer, onClose, o
   const dismiss = useDismissNotification({ trpc, invalidation });
   const lines = offerLines(offer);
 
-  // RETURNING THE SETTLE MAKES THIS DIALOG THE RETRY SURFACE (#1563): a withdrawn nomination fails here,
+  // RETURNING THE SETTLE MAKES THIS DIALOG THE RETRY SURFACE: a withdrawn nomination fails here,
   // in the dialog that asked, instead of vanishing behind a toast.
   const onConfirm = async (): Promise<void> => {
     await acceptHandoff.mutateAsync({ chatId });
     onAccepted(chatId);
-    // THE DISMISS IS FIRE-AND-FORGET, and that is #1501's ruling rather than a swallow: the two writes are
+    // THE DISMISS IS FIRE-AND-FORGET, and that is ruling rather than a swallow: the two writes are
     // not one transaction, and a failed CLEANUP must never re-open a decision that already succeeded (a
     // second accept can only fail). The mutation carries its own errorToast, which is the surface for it —
     // the `.catch` here only keeps a rejected cleanup from unhandling itself into the console.

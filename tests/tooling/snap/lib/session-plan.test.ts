@@ -228,7 +228,7 @@ test("the one partition carries scale/load truth and outer call work into each s
   expect(sessionOnlyFlagsIn(["--no-failure-evidence", "--eval", "1"])).toEqual(["--no-failure-evidence"]);
 });
 
-// #1509 item 8, and what it actually is: `watchEveryMs` inherited on `watchMs`'s zero-check, naming a
+// item 8, and what it actually is: `watchEveryMs` inherited on `watchMs`'s zero-check, naming a
 // different field than the value it decided. The two asymmetric shapes that made that WRONG are both
 // unreachable through the CLI today — `--every` without `--watch` is a parse refusal (ops/parse.ts
 // `--every requires --watch`) and a scenario checkpoint refuses `--watch` outright — so the old branch
@@ -323,7 +323,7 @@ test("the parse-time session rows: every combination that cannot mean anything r
   expect(rows(["--session", "p-x", "--session-daemon", "p-x"])).toEqual([expect.stringContaining("--session-daemon is the daemon's own entry")]);
   expect(rows(["--session-ttl", "5"])).toEqual([expect.stringContaining("boot property")]);
   expect(rows(["--session", "p-x", "--matrix"])).toEqual([]);
-  // #1259: the phase-1 refusal of `--session` + `--lighthouse` is DELETED. It existed because two
+  // The phase-1 refusal of `--session` + `--lighthouse` is DELETED. It existed because two
   // mechanisms wrote `--remote-debugging-port` onto one browser (the arm RESERVED a loopback port, a
   // session read Chrome's own back), which is last-wins and silent. Phase 3 deleted the reserving path,
   // so one endpoint serves both and the pair composes: the audit runs against the session's live page.

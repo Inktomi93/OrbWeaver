@@ -185,7 +185,7 @@ export function CharacterLandingDoors(): ReactElement {
           </Button>
         }
       />
-      {/* THE SECONDARY ENTRY RECEDES (#1256, 2026-09-02 — the #1141/#1244/#1249 fork, sixth instance). This
+      {/* THE SECONDARY ENTRY RECEDES (2026-09-02 — the fork, sixth instance). This
           file's own header calls Import "beside it as a GHOST icon, a secondary entry into the same 'get a
           character' job" — #969 flipped `ghost` to `text-current`, so it now paints at the same weight as
           the primary beside it. The primitive keeps inheriting; this composite states its own ink. */}
@@ -221,7 +221,7 @@ export function CharacterImportDoor(): ReactElement {
           SQUARE (`size-control-sm p-0`), so it is 44×44 on coarse and 32×32 on fine, the height it
           already had and the width it was missing. Not a `glyph-*` step: those are pointer-INDEPENDENT
           display boxes that would have shrunk the visible target beside the `sm` New primary. */}
-      {/* THE SAME SECONDARY-ENTRY RULING AS `CharacterLandingDoors` (#1256) — the band's own icon-only
+      {/* THE SAME SECONDARY-ENTRY RULING AS `CharacterLandingDoors` — the band's own icon-only
           twin of the same Import door, beside the same `New` primary. */}
       <CharacterImportDialog
         onOpenChange={setOpen}

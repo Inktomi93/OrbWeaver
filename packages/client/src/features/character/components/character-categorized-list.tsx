@@ -28,7 +28,7 @@ export interface CharacterCategorizedListProps<T extends { readonly id: string }
 
 /**
  * THE GROUPS DESCRIBED THE LOADED PAGE (#493, side-eye 2026-08-22 rail-characters P2-2) AND NOW THEY DESCRIBE
- * THE LIBRARY (#1696, side-eye 2026-09-05).
+ * THE LIBRARY (side-eye 2026-09-05).
  *
  * #493's measurement stands and is worth keeping in front of whoever reads this next: on the owner's
  * 320-character library, switching Group on produced
@@ -43,7 +43,7 @@ export interface CharacterCategorizedListProps<T extends { readonly id: string }
  * wrong answer with more authority than the first."
  *
  * THE RULING SURVIVES — ITS INPUT CHANGED. Both disqualifiers are facts about THAT read, not about the idea,
- * and `character.listTagGroups` (#1696) has neither: it counts through `ownedCharacterScope`, the same
+ * and `character.listTagGroups` has neither: it counts through `ownedCharacterScope`, the same
  * predicate the page and `totalCount` share, and it answers the Uncategorized bucket as a first-class
  * member. What #493 shipped instead — the mode STATING its scope rather than pretending — is not discarded
  * either: it moves from one blanket sentence over all the buckets to the {@link GroupScopeNote} on each
@@ -82,13 +82,13 @@ export function CharacterCategorizedList<T extends { readonly id: string }>({
                 <Icon icon={ChevronDown} openTurn={true} size="sm" />
                 {/* The group header is a section NAME + its count: a kicker voice, and the count in the
                     `datum` voice (tabular figures) — density-pass §2.3. `interactiveKicker`, NOT `kicker`
-                    (#1216 class, #1632 item 3): the name is the visible label of this CollapsibleTrigger, and
+                    (class, item 3): the name is the visible label of this CollapsibleTrigger, and
                     `kicker` rides `--text-micro` (10.5px), under the 11px functional floor for interactive
                     copy. Same tracked instrument register, readable 13px label step. */}
                 <Text as="span" voice="interactiveKicker">
                   {group.tag === null ? "Uncategorized" : group.tag.name}
                 </Text>
-                {/* THE LIBRARY'S COUNT, not the page's (#1696). `total === null` is the census still in
+                {/* THE LIBRARY'S COUNT, not the page's. `total === null` is the census still in
                     flight: the header then prints NOTHING rather than the loaded length, because a number
                     that means "of what I have" wearing the place a library count goes is exactly the defect
                     — the rows below are still perfectly readable while it lands. */}

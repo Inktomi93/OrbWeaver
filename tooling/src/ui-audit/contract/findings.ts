@@ -18,7 +18,7 @@ export interface FindingPopulation {
   readonly capped: number;
 }
 
-/** THE TWO STRUCTURAL WITHHELD REASONS (#1317 item 4). Most `withheld` keys are rule-owned free text —
+/** THE TWO STRUCTURAL WITHHELD REASONS (item 4). Most `withheld` keys are rule-owned free text
  *  a truncated target extent and a missing label/control relation are different facts and neither is
  *  this file's business. These two are NOT rule-owned: they are minted by the collection strategies and
  *  read back, by string, at seven sites across four files, each with distinct semantics that a bare
@@ -58,15 +58,15 @@ export interface RelationalCensusAccountingInput {
   readonly judged: number;
   readonly withheld: Readonly<Record<string, number>>;
   readonly excluded: Readonly<Record<string, number>>;
-  /** How many CANDIDATES arrived by a named non-default route (#1172: `pseudo` — a promotion carried by a
+  /** How many CANDIDATES arrived by a named non-default route (`pseudo` — a promotion carried by a
    *  `::before`/`::after` rather than by the element the walk visits). A TAG, never a disposition: every
    *  tagged candidate is still judged, withheld or excluded exactly once, so this sits outside the
    *  settlement arithmetic and is bounded only by `candidates`. It exists so a route's whole cohort cannot
    *  enter or leave a denominator invisibly — a census that silently stopped seeing pseudo carriers reads
-   *  identically to a surface that has none, which is the blindness #1172 named. Absent = the census has
+   *  identically to a surface that has none, which is the blindness named. Absent = the census has
    *  no alternate route. */
   readonly carried?: Readonly<Record<string, number>>;
-  /** A bounded, deduped list of REPRESENTATIVE subjects per withheld reason (#1704) — the walker's own
+  /** A bounded, deduped list of REPRESENTATIVE subjects per withheld reason — the walker's own
    *  `describe()` of a carrier the census could not judge. A withheld tally alone is unactionable: three
    *  design-audit passes on Characters over a week all ended on `selection-idiom: unmatchedUnselected=2`
    *  with no way to find either cohort, so the printed remedy could never be tested against them. Outside
@@ -92,7 +92,7 @@ export interface RulePopulationAccounting {
    * `RelationalCensusAccountingInput.carried`. Outside the settlement arithmetic by construction. */
   readonly carried?: Readonly<Record<string, number>>;
   /** The walker's withheld SUBJECTS, carried through to the printed row and to the NO-VERDICT detail —
-   * see `RelationalCensusAccountingInput.withheldSubjects` (#1704). Outside the arithmetic, same as
+   * see `RelationalCensusAccountingInput.withheldSubjects`. Outside the arithmetic, same as
    * `carried`. */
   readonly withheldSubjects?: Readonly<Record<string, readonly string[]>>;
 }

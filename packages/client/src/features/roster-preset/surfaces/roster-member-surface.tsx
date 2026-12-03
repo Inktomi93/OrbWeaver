@@ -139,10 +139,10 @@ export function RosterMemberSurface({ view }: { readonly view: CollectionMemberV
 
   return (
     <EditorPage focusTarget={true} data-slot="roster-member-editor" gap="section" ref={surfaceRef} tabIndex={-1}>
-      {/* THE DRILL ROW (#1747, the mock design §3.4): `← Back to <library>` · the roster's name · this
+      {/* THE DRILL ROW (the mock design §3.4): `← Back to <library>` · the roster's name · this
             collection's ONE member verb, Start chat (§3.4 names it). SAVE STAYS WITH THE FIELDS below: it
             commits the two inputs it sits under and is not a member verb — moving it up would put a
-            form's submit two rows above the form and leave the conflict notice (#1561) beside nothing. */}
+            form's submit two rows above the form and leave the conflict notice beside nothing. */}
       <DetailHeader
         actions={
           <Button disabled={busy} variant="ghost" onClick={onStart} size="sm">
@@ -155,7 +155,7 @@ export function RosterMemberSurface({ view }: { readonly view: CollectionMemberV
       <Text data-slot="roster-stamp" voice="gloss">
         {savedLifeStamp(timeLib, roster.createdAt, roster.updatedAt)}
       </Text>
-      {/* NO `aria-label` on either cell (#1587). A `<Field>`'s label reaches its control through Base UI's
+      {/* NO `aria-label` on either cell. A `<Field>`'s label reaches its control through Base UI's
             `aria-labelledby`, which OUTRANKS `aria-label` in the accname algorithm — so "Roster name" /
             "Roster description" named nothing and the cells already announced "Name" / "Description"
             (measured). A dead attribute is worse than none: it reads as the announced name to the next
@@ -172,7 +172,7 @@ export function RosterMemberSurface({ view }: { readonly view: CollectionMemberV
           {DIALOG_VERBS.save}
         </Button>
       </Row>
-      {/* The two-writer collision, STATED (#1561). It rides beside the Save it qualifies rather than at
+      {/* The two-writer collision, STATED. It rides beside the Save it qualifies rather than at
             the top of the surface: the decision it changes is that press. */}
       {contested ? (
         <Text data-slot="roster-editor-conflict" voice="label">

@@ -24,7 +24,7 @@ const AUTOMATION_BUS_FILTERS: AutomationBusFilterMap = {
   // Both terminals follow a durable fire-log write. Reconcile the rule's status, its disclosure, and the
   // room-wide Activity tab from the same signal so a visible list never freezes at its first read. The Den's Rule
   // fires tab reads the same ledger, but through the OWNER-scoped `listBuddyFires`; that read is driven by the
-  // user-room `firesChanged` event instead (4621), never here — a client hearing both rooms would otherwise
+  // user-room `firesChanged` event instead, never here — a client hearing both rooms would otherwise
   // re-read one ledger twice.
   ruleFired: (event, trpc) => [
     trpc.automation.listRules.queryFilter({ chatId: event.chatId }),

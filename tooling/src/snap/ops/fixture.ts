@@ -107,7 +107,7 @@ function authConfig(value: unknown): AuthConfig | null {
  *  value cannot drift from what this reads, and an override (`--fixture-server`) is proven the same way as
  *  the default pair. A config without a mode is "could not ask", never "answered yes".
  *
- *  #1507: this used to return `boolean | null` and its own header said null meant "can't prove it's the
+ *  This used to return `boolean | null` and its own header said null meant "can't prove it's the
  *  fixture, same as a mismatch" — but `fixtureStatus` only refused on `false`, so every unprovable case
  *  fell through to `{ up: true }`. The union makes the third outcome unignorable at the call site. */
 export function portOwnerFromConfig(config: AuthConfig | null, serverUrl: string): PortOwnerAuthProbe {
@@ -132,7 +132,7 @@ export function fixtureStatus(target: FixtureTarget): FixtureStatus {
 }
 
 /** The DECISION half, split out of the probes so every arm — including the one that used to fall through —
- *  is provable without a running fixture (#1507). `owner` is a thunk, asked only once the cheap HTTP
+ *  is provable without a running fixture. `owner` is a thunk, asked only once the cheap HTTP
  *  evidence has already agreed. */
 export function fixtureVerdict(
   target: FixtureTarget,
@@ -159,7 +159,7 @@ export function fixtureVerdict(
     };
   }
   if (owner.kind === "unreadable") {
-    // FAIL CLOSED (#1507): an unproven port owner is not a proven fixture. `up: true` here would hand the
+    // FAIL CLOSED: an unproven port owner is not a proven fixture. `up: true` here would hand the
     // caller a green about a stack nobody identified — the single-user dev stack answers `/healthz` and can
     // be configured to answer the auth probe, and this is the check that tells them apart.
     return { up: false, reason: `could not prove :${target.serverPort} is the fixture — ${owner.reason}` };

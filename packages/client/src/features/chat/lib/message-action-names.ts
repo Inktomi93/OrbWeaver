@@ -1,9 +1,9 @@
 // The message row's STATIC accessible names — the one home for every affordance in a transcript row's
-// action cluster and its variant pager (#2436, the #2261 pattern applied to the names that take no subject).
+// action cluster and its variant pager (the pattern applied to the names that take no subject).
 //
 // WHY A MODULE AND NOT A LITERAL AT EACH BUTTON: these eight strings were re-spelled across four components
 // and ~60 CT locators in nine spec files, none of which imported the thing they assert. That is exactly the
-// coupling #2245 broke — a spec kept asserting a name the product no longer builds and stayed green because
+// coupling broke — a spec kept asserting a name the product no longer builds and stayed green because
 // the row it looked for simply had zero matches. With the consts, the component and its tests read the same
 // binding and a drifted spelling is a COMPILE error; the wording itself is spelled once, here.
 //

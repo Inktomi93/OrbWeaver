@@ -1,4 +1,4 @@
-// motion-audit's `__orb` bridge seams refuse loudly (#1004).
+// motion-audit's `__orb` bridge seams refuse loudly.
 //
 // THE POLARITY THAT MAKES THIS TOOL'S SILENCE EXPENSIVE: every read here feeds a BUDGET, and a budget
 // says "pass" to missing evidence by arithmetic — `undefined > budget` is false, `NaN > budget` is
@@ -45,7 +45,7 @@ describe("the __orb.motion() read", () => {
 
   test("an optional member PRESENT at the wrong kind is still refused", () => {
     expect(() => motionSnapshot({ ...SNAPSHOT, nonVirtualizedCls: "0.1" })).toThrow(/field "nonVirtualizedCls" returned string/u);
-    // The #1071 observed halves get the same treatment — they gate an INTERACTION cell, so a NaN there
+    // The observed halves get the same treatment — they gate an INTERACTION cell, so a NaN there
     // compares false and reads as measured stability.
     expect(() => motionSnapshot({ ...SNAPSHOT, observedCls: Number.NaN })).toThrow(/field "observedCls".*finite/u);
     expect(() => motionSnapshot({ ...SNAPSHOT, observedNonVirtualizedCls: "0.2" })).toThrow(/field "observedNonVirtualizedCls" returned string/u);
@@ -136,7 +136,7 @@ describe("the __orb.flags() read", () => {
   const Anim = { tag: "anim", at: 40, offender: "#row", detail: "animating non-compositor height", overBudget: true };
 
   test("null is a REAL answer — the MEMBER is absent, which is not an empty ring", () => {
-    // The distinction IS the #1070 finding: "nothing fired" and "the transient population cannot be
+    // The distinction IS the finding: "nothing fired" and "the transient population cannot be
     // observed" are different facts, and lib/evidence.ts turns the second into a refusal.
     expect(flagRecords(null)).toBeNull();
     expect(flagRecords(undefined)).toBeNull();

@@ -15,12 +15,12 @@ export interface CheckboxProps extends CheckboxRootProps, VariantProps<typeof ch
 // Lock glyph replaces the check/dash mark as the non-color "you can't touch this" signal.
 //
 // `tone` rations the checked accent (default `accent` = ember; `quiet` = the neutral bulk-default arm
-// a group selects for ALL of its rows at once — variants.ts header, #1110).
+// a group selects for ALL of its rows at once — variants.ts header).
 export function Checkbox({ className, tone, id, name, ...rest }: CheckboxProps): ReactElement {
   const slots = checkboxVariants({ tone });
   const identity = useFieldIdentity(id, name);
   return (
-    // STAMP SITE (#1080): the ROOT. The root IS the checkbox (role=checkbox, the tap target) and the only
+    // STAMP SITE: the ROOT. The root IS the checkbox (role=checkbox, the tap target) and the only
     // slot `tone` paints; the AUTHORED `data-tone` sits beside Base UI's RUNTIME `data-checked` without
     // shadowing it.
     <BaseCheckbox.Root className={cn(slots.root(), className)} data-slot="checkbox-root" {...variantAttrs(checkboxVariants, { tone })} {...identity} {...rest}>

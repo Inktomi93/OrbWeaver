@@ -15,7 +15,7 @@ refuseDirectInvocation(import.meta.url, "pnpm snap --session <name> <route>");
 const SESSION_CALL_BASE_MS = 5000;
 const SESSION_NAVIGATION_CALL_BASE_MS = 180_000;
 /** The QUIET-BOX base for a REAL CDP round-trip (the `Runtime.terminateExecution` ack; the reload commit that
- *  follows it has its own base below) — never an idle TTL, so unlike `SESSION_CALL_BASE_MS` this one IS load-scaled (#1759). The
+ *  follows it has its own base below) — never an idle TTL, so unlike `SESSION_CALL_BASE_MS` this one IS load-scaled. The
  *  original 100ms flat missed its own cancellation ack under contention even ONCE scaled by `budget()`:
  *  at loadavg 28/24 cores the factor is only ~1.17 (`computeLoadFactor` is `loadavg1/cpuCount`, capped at
  *  8), so 100ms scaled to ~117ms — still too tight for a REAL CDP round-trip, and `recovered` read
@@ -27,14 +27,14 @@ const SESSION_NAVIGATION_CALL_BASE_MS = 180_000;
  *  serves calls across changing load). */
 const TERMINATION_ACK_WAIT_BASE_MS = 500;
 /** The quiet-box base for the cancellation `page.reload` to COMMIT — a real navigation round-trip, so it is
- *  load-scaled like the ack wait (it was a flat `SESSION_CALL_BASE_MS` before #1832). */
+ *  load-scaled like the ack wait (it was a flat `SESSION_CALL_BASE_MS` before). */
 const RELOAD_COMMIT_BASE_MS = SESSION_CALL_BASE_MS;
 /** How long the page arm's recovery may take before the session is declared TERMINAL: the SUM of the inner
  *  clocks it contains — the ack wait, the reload commit, and one more ack-sized margin for the timed-out work
- *  to reject once its execution context is gone (#1832).
+ *  to reject once its execution context is gone.
  *
- *  THE RULING SURVIVES, ITS INPUT CHANGED. #1759 chose a load-scaled bounded wait and a 500ms ack base; both
- *  stand. What #1832 changed is what that wait bounds: the outer race used ONE ack-sized window for the WHOLE
+ *  THE RULING SURVIVES, ITS INPUT CHANGED. The owner chose a load-scaled bounded wait and a 500ms ack base; both
+ *  stand. What changed is what that wait bounds: the outer race used ONE ack-sized window for the WHOLE
  *  recovery, while the recovery itself awaits that same ack window and THEN a reload commit — so a recovery
  *  whose ack took its full budget lost the outer race by construction, the session was torn down as terminal,
  *  and the next call re-booted onto a page with nothing navigated (exit 3, `never navigated`). An outer clock

@@ -163,7 +163,7 @@ export function selectChat(chatId: ChatId): void {
   clearChatReturn();
   // The three user-driven CONTENT pane swaps (create, select-a-chat, return-to-landing) go through the
   // shell's ONE content-swap door: the router's VT never fires at a constant route, and a room change must
-  // not leave a float ABOUT THE OLD ROOM's content painted over the new one (#1795).
+  // not leave a float ABOUT THE OLD ROOM's content painted over the new one.
   withContentSwap(() => {
     const createdChatId = releaseCreatedChat(chatId);
     useActiveChatStore.setState({ handle: committedChat(chatId), newChatIntent: undefined, createdChatId, inviteChatId: null }, true, "activeChat/select");
@@ -201,7 +201,7 @@ export function openChatMoment(chatId: ChatId, target: MessageWindowTarget): voi
 }
 
 /**
- * RESUME an existing room FROM ANOTHER SECTION (#1662) — the Characters plane's two resume doors: the
+ * RESUME an existing room FROM ANOTHER SECTION — the Characters plane's two resume doors: the
  * library row's Chat CTA and the landing's Recently-chatted faces.
  *
  * `selectChat` alone makes the room active in a section the reader is not looking at, so the two callers

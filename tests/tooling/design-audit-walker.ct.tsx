@@ -53,7 +53,7 @@ import type {
   WalkerViewportEdgeTargetStory,
 } from "./_ct-stories.tsx";
 
-/** The `unreachable-hint` census row (#2452) — the fields this file reads, not the whole sample. */
+/** The `unreachable-hint` census row — the fields this file reads, not the whole sample. */
 interface UnreachableHint {
   readonly describesDecision: string | null;
   readonly describedByResolved: number;
@@ -108,7 +108,7 @@ test("a slider's effective target is its whole control row, not the box the sibl
   expect(measured).toBeGreaterThanOrEqual(FINE_POINTER_FLOOR);
 });
 
-// ── #1067: the ladder must be able to CONFIRM the floor it judges ───────────────────────────────────
+// ── the ladder must be able to CONFIRM the floor it judges ───────────────────────────────────
 // `HIT_PROBE_RADII` grows the extent outward one radius at a time, so the numbers it can publish are
 // exactly `2 x radius`. With `[11, 16, 22]` the reachable verdicts were 22 / 32 / 44 — and the
 // fine-pointer floor the checks judge against is 24, which is not on that list. A control owning 24–31px
@@ -131,8 +131,8 @@ test("#1067: a 28px pseudo-carried selection control measures its real extent, a
   ).toBeLessThan(FINE_POINTER_FLOOR);
 });
 
-// ── #1829: the ladder's TOP rung has to be landable, not just listed ────────────────────────────────
-// #1067 put a rung under every floor. It did not make the top one reachable: the ring was sampled AT the
+// ── the ladder's TOP rung has to be landable, not just listed ────────────────────────────────
+// A rung now sits under every floor. It did not make the top one reachable: the ring was sampled AT the
 // radius, and a target of extent exactly `2r` occupies `[c - r, c + r)`, so `c + r` is the neighbour's
 // first pixel. 44 is both the top rung and TAP_COARSE_WARN_PX, so every `size-(--size-touch-target)` control
 // published 32 and filed a P2 no design change could clear — measured live as `P2, 11 of 11, short side
@@ -206,7 +206,7 @@ test("#662/#665: an overflowing ::before pseudo still carries the floor when its
 // toggle. A pseudo-carried control needs no ancestor to speak for it — elementFromPoint inside an
 // overflowing hit pseudo returns its ORIGINATING element — so the credit only ever added the lie.
 //
-// THE DISCRIMINATING ARM MOVED AT #2300, and the reason is the finding. With ancestor credit scoped to
+// THE DISCRIMINATING ARM MOVED AT, and the reason is the finding. With ancestor credit scoped to
 // the pseudo's MEASURED rect, the live geometry this story was built from (prose at the row's +30px) no
 // longer discriminates: those pixels are past the glyph's real reach at every root scale, so the
 // row-wrapped glyph and the isolated one now measure the SAME — which is the truth, and which used to be
@@ -764,7 +764,7 @@ test("an in-flow control cut by its clipping container is a P1 finding naming th
 // against the home resume snippet — a paragraph that is 75.0 REAL characters, i.e. exactly
 // `--reading-measure: 75ch`. The instrument was indicting the house's own ratified measure. The boxes
 // below are sized in `ch`, so the browser itself supplies the ground truth in whatever font resolves.
-// …AND THE UNIT IT IS MEASURED IN IS NOT THE UNIT THE LAW COUNTS (#1183, the #1145 owner ruling). CSS `ch`
+// …AND THE UNIT IT IS MEASURED IN IS NOT THE UNIT THE LAW COUNTS (the owner ruling). CSS `ch`
 // is the '0' advance; a character of running prose is ~2/3 of one, so a 75ch box holds ~113 law-characters
 // and a "75" ceiling compared against a `ch` count passed a 117-character paragraph on the home surface
 // while the rule printed `affected=0`. Both numbers are real; the rule now measures BOTH and judges each
@@ -828,8 +828,8 @@ test("a prose VOICE on a non-prose tag is judged, while its chrome twin is exclu
   expect(samples.textStyles.find((s) => s.selector.includes("measure-75ch-prose"))?.readingSurface).toBe(false);
 });
 
-// ── A PROMOTION CARRIED BY A PSEUDO (#1172) ───────────────────────────────────────────────────────
-// `promoted-layer-offset` called getComputedStyle with no pseudo argument, so the #1154 shell-pane glass —
+// ── A PROMOTION CARRIED BY A PSEUDO ───────────────────────────────────────────────────────
+// `promoted-layer-offset` called getComputedStyle with no pseudo argument, so the shell-pane glass
 // a `::before` fill layer — left the census silently: `candidates=1` became `candidates=0`, which prints
 // exactly like a surface that has nothing to promote. jsdom cannot answer any of this; the pseudo's
 // generated content, its resolved inset and the host's containing-block status are all real-browser facts.
@@ -1010,7 +1010,7 @@ test.describe("below-the-fold census reach", () => {
 // other element owns this pixel". So a control straddling an edge lost every outward probe, the extent
 // collapsed to its bare border box, and the census minted a phantom sub-target P1. Measured on
 // Settings→Plugins: 18 P1s at the default viewport, p1=0 at `--viewport 1280x2200` from an IDENTICAL
-// element census (1364/125), with the ±21px four-cardinal ground truth showing the control owning a full
+// element census (1364 by 125), with the ±21px four-cardinal ground truth showing the control owning a full
 // 44×44 ring. A target size that changes with the window height is not a fact about the design.
 //
 // Both directions, and the fence: the recentrable control must be MEASURED at its real extent (not merely
@@ -1179,7 +1179,7 @@ test("#816: the same row without the badges keeps its name and its hit test — 
   expect(nameWidth, "the clean arm must actually render the name, or its silence proves nothing").toBeGreaterThan(20);
 });
 
-// ── #2452: the two attributes `unreachable-hint` reads are EMITTED BY THE SHIPPED SEAL ──────────────
+// ── the two attributes `unreachable-hint` reads are EMITTED BY THE SHIPPED SEAL ──────────────
 // The Node-side proofs (tests/tooling/ui-audit/index.int.test.ts) drive hand-written HTML that SPELLS
 // `data-base-ui-tooltip-trigger` and `data-tooltip-describes`. That proves the checker's thresholds and
 // nothing about whether `@orb/ui`'s Tooltip still publishes either one — a rename in the seal or a Base

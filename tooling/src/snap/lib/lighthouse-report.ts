@@ -67,7 +67,7 @@ function auditNodeText(node: Record<string, unknown> | null, key: string, cap: n
 
 /** Every `{ node: { selector } }` row an audit's details blamed, plus how many rows there were. Reads the
  *  two shapes Lighthouse actually emits for a11y findings: a top-level `items` array, and a `list` whose
- *  own items each carry a table. Each sampled node keeps axe's `explanation` and `snippet` (#1347) —
+ *  own items each carry a table. Each sampled node keeps axe's `explanation` and `snippet`
  *  they are already in the LHR and were being thrown away. */
 export function auditNodes(details: unknown): {
   readonly count: number;
@@ -196,12 +196,12 @@ export function lighthouseLines(receipt: LighthouseReceipt): readonly string[] {
   return lines;
 }
 
-/** The audit whose heuristic OVER-FIRES on a correct name/description split (#1381). */
+/** The audit whose heuristic OVER-FIRES on a correct name/description split. */
 const NAME_MISMATCH_AUDIT = "label-content-name-mismatch";
 const ARIA_LABEL_ATTR = /\saria-label="([^"]*)"/u;
 const ARIA_DESCRIBEDBY_ATTR = /\saria-describedby="([^"]*)"/u;
 
-/** THE FACT THE REVIEWER HAD AND THE ROW DID NOT (#1381).
+/** THE FACT THE REVIEWER HAD AND THE ROW DID NOT.
  *
  *  Chat-list rows carry `aria-label` = the chat title and `aria-describedby` = preview + timestamp. That
  *  is the CORRECT split — the name is the title, the description is the supporting text — and axe's

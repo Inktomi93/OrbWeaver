@@ -182,7 +182,7 @@ function RailSlot({ show, activeSection, inert = false }: { readonly show: boole
 
 export function AppShell(): ReactElement {
   const registry = useSectionRegistry();
-  // The ⌘K ACCELERATOR's target, read off the SAME chrome entry the trail draws (#1789). It used to be a
+  // The ⌘K ACCELERATOR's target, read off the SAME chrome entry the trail draws. It used to be a
   // second `useModalRegistry()` lookup for the `topbar.trail` placement; the shortcut and the chip must open
   // the same modal, so they read one resolved list rather than two derivations of it.
   // The entry's own `behavior.modalId` is the id (its `id` field is a plain string — the behavior arm is
@@ -262,12 +262,12 @@ export function AppShell(): ReactElement {
       );
   }
   const mainRef = useRef<HTMLElement>(null);
-  // #1349: on the ONE-SHELL phone screen the LIST pane IS the main landmark, so it is also what the skip
+  // On the ONE-SHELL phone screen the LIST pane IS the main landmark, so it is also what the skip
   // link has to reach — `.shell-content` is display:none behind it and focusing it moved nothing.
   const listPaneRef = useRef<HTMLElement>(null);
   // The FLIP that keeps the docked-panel push compositor-only (shell.css "THE PANEL PUSH IS A FLIP"):
   // stamps each moving track's direction on the grid in the same commit that resizes it. BOTH tracks, one
-  // hook (#2456): the focus door moves them together, and their contributions compose into ONE keyframe
+  // hook: the focus door moves them together, and their contributions compose into ONE keyframe
   // per moving element — two hooks would be two attributes racing one `animation` property.
   const gridRef = useRef<HTMLDivElement>(null);
   const [topbar, setTopbar] = useState<HTMLElement | null>(null);

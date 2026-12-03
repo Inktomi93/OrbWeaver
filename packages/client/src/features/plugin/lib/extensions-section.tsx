@@ -37,7 +37,7 @@ export const extensionsSection: SectionDefinition = {
   panelDefaults: { list: "docked", context: "collapsed" },
   placeholder: EXTENSIONS_PLACEHOLDER,
   list: () => <ExtensionsSwitcherSurface />,
-  // The LIST chrome-band content (#1190): "Extensions" title + a live page count. Browse-shaped, no create
+  // The LIST chrome-band content: "Extensions" title + a live page count. Browse-shaped, no create
   // action — a page is registered by a plugin, not made from this band (see the header's own note).
   useListHeader: useExtensionsListHeader,
   listSearchPlaceholder: "Search plugin pages…",

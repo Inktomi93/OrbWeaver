@@ -1,6 +1,6 @@
 // The chats pane's PER-CHARACTER narrowing chrome — the faces shortcut strip and the "Filtered: X ✕" chip.
 //
-// THE STRIP CARRIES NO FOLD OF ITS OWN (#1361 item 3 → #1718 arm A). #1361 gave it a phone `Collapsible`
+// THE STRIP CARRIES NO FOLD OF ITS OWN (item 3, moved to arm A). An earlier change gave it a phone `Collapsible`
 // whose trigger named the scope in force; that principle survives and its input changed — the pane has ONE
 // phone Filters row now (`chat-list-phone-filters.tsx`), because two stacked disclosures paid a 44px coarse
 // trigger twice to carry two facts. This file is viewport-agnostic again: one strip, one printed kicker,

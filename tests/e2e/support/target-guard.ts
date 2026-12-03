@@ -2,7 +2,7 @@
 //
 // WHY (the incident, 2026-08-01): `global-setup.ts` seeds KNOWN state over the target's tRPC API, and its
 // `pinChatConnection` step is UNCONDITIONAL — it authors a `user_connections` row and re-points the `chat`
-// (and `summarize`) Model roles at it. The single-user project used to sit on the DEV ports (8788/5173) with
+// (and `summarize`) Model roles at it. The single-user project used to sit on the DEV ports with
 // NO isolated `DATABASE_URL`, so a local `pnpm e2e` / `pnpm e2e:smoke` (the `verify --push` browser lane)
 // reused the operator's running dev stack and wrote the seed into the LIVE dev DB — the owner's model routing
 // was found flipped to the seed's local-engine pins verbatim. (The step spelled that pin as a

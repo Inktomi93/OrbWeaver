@@ -129,7 +129,7 @@ function toDraft(resolved: EffectiveAppConfig): Draft {
 export function SystemTuningSection({ anchorId, sectionId }: { readonly anchorId: string; readonly sectionId: string }): ReactElement {
   const firstBootRows = useFirstBootRows({ wide: 13, narrow: 16 });
   return (
-    // RESERVED (#1098) — the other of the two LONGEST admin knob stacks.
+    // RESERVED — the other of the two LONGEST admin knob stacks.
     <QueryBoundary
       resetKeys={[]}
       fallback={<SkeletonRows count={5} />}

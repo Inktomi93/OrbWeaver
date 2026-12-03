@@ -23,7 +23,7 @@ export function useChatsSelectionTitle(): ScreenTitle | null {
   // Unconditional, above the early return: this is a hook, and the shell calls THIS hook unconditionally
   // for exactly the same reason (`section-registry.ts`, `NO_SELECTION_TITLE`).
   const census = useChatCensus();
-  // THE CENSUS IS THE NO-SELECTION ARM, gated on the SELECTION rather than on "did a name land" (#1676).
+  // THE CENSUS IS THE NO-SELECTION ARM, gated on the SELECTION rather than on "did a name land".
   // With a member open this screen is that member's, so an unresolved read heals to the shell's section
   // label, never to the library's size. Once the row lands, use the same authored-title → character-names →
   // untitled fallback chain as the desktop header and every room roster.

@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@orb/testkit/tooling";
 import { vi } from "vitest";
 import { DEV_PORTS, ORB_APP_PORT_NUMBERS, stageBandPorts } from "../../../../tooling/src/floor/host/ports.ts";
-// THE PARSER, NOT THE BARREL (#1743). `snap/index.ts` re-exports the whole op graph — `ops/run.ts` and
+// THE PARSER, NOT THE BARREL. `snap/index.ts` re-exports the whole op graph — `ops/run.ts` and
 // with it Playwright — so importing the two grammar doors through it made this pure file pay for the
 // browser driver at collection. Measured on this box at loadavg ~30 (node, type-stripped, 5 runs each):
 // the barrel 0.86-2.05s vs the three own modules 0.73-0.76s. Both doors have a module of their own, so
@@ -23,7 +23,7 @@ import { scaledBudget } from "../../_load-budget.ts";
 
 const ROOT = fileURLToPath(new URL("../../../..", import.meta.url));
 const SNAP_CLI = fileURLToPath(new URL("../../../../tooling/src/snap/cli.ts", import.meta.url));
-// THE WALL CLOCK IS FOUR CHILD PROCESSES, NOT THE ASSERTIONS (#1743). Three of these four tests shell the
+// THE WALL CLOCK IS FOUR CHILD PROCESSES, NOT THE ASSERTIONS. Three of these four tests shell the
 // REAL snap CLI (`runSnap`), and a snap CLI child costs 0.83-2.85s on this box at loadavg ~30 — measured
 // with `spawnSync(node, [cli, …])`, three spawns per argv. The whole file therefore runs 5.9s of test
 // body ALONE at that load (1.5s/1.9s/2.5s per test, `test:scoped` 2026-09-05) against vitest's 5s
@@ -66,7 +66,7 @@ test("contradictory stage sources and locations refuse by name with exit 3, whil
   }
 });
 
-/** THE RETIRED SIBLING SPELLINGS DIE GENERICALLY NOW (owner ruling, #1315, extending the
+/** THE RETIRED SIBLING SPELLINGS DIE GENERICALLY NOW (owner ruling, extending the
  *  `--settle → --pause` call): the product is unlaunched, so nobody outside this repo ever typed
  *  `--os-reduced-motion` or `--cpuprofile` and there is no one left to refuse BY NAME — the spellings
  *  were grep-fixed at their call sites instead. What this pins is that they are GONE, not merely
@@ -89,7 +89,7 @@ test("the retired sibling spellings are gone outright, while a measured ask stil
 test("every accepted public Snap flag derives exactly one grammar descriptor, including a planted handler", () => {
   expect(undocumentedAcceptedFlags()).toEqual([]);
 
-  // #1329: a summary/group is now REQUIRED for every non-arm flag (ops/flags-metadata.ts's completeness
+  // A summary/group is now REQUIRED for every non-arm flag (ops/flags-metadata.ts's completeness
   // door). A flag handler with no metadata row no longer goes silently undocumented — it makes
   // `snapFlagDescriptors()` THROW naming the flag, which is the stronger guarantee: nothing can ship
   // without its row (mirrors `ArmDef.help`'s "required" contract on the arm side).
@@ -130,7 +130,7 @@ test("--goto's help summary names only target forms the parser accepts, and the 
   // AN INSTRUMENT MAY NOT PRINT A CAPABILITY IT DOES NOT HAVE. The summary is the text `pnpm snap --help`
   // renders and the generated `.claude/skills/snap-driving/reference/flags.md` row copies, and it promised
   // "a dotted settings address group.sub.setting" — a bare dotted form `parseGotoTarget` has never accepted,
-  // carrying the `settings` word that retired at #2447. The forms are extracted from the summary's own code
+  // carrying the `settings` word that retired. The forms are extracted from the summary's own code
   // spans and each is PARSED, so the help cannot drift from the grammar again without this going red.
   const goto = snapFlagDescriptors().find((row) => row.flag === "--goto");
   expect(goto, "--goto has no descriptor row").toBeDefined();
@@ -147,7 +147,7 @@ test("--goto's help summary names only target forms the parser accepts, and the 
   expect(() => parseGotoTarget("connections.connections.add-connection")).toThrow("dotted address with no namespace");
 });
 
-// @instrument-proof: #1837 — `pnpm snap /settings` (settings folded into `config` at #866) rendered the
+// @instrument-proof: `pnpm snap /settings` (settings folded into `config`) rendered the
 // router's not-found page and reported BOOT-DEAD with "query cache is EMPTY", which two lanes read as an
 // app failure and chased as a P0. The positional route names a rail section (`routes/router.tsx`
 // `/$section`), so a segment `SECTION_IDS` does not carry is refused HERE, before the browser ever
@@ -226,7 +226,7 @@ test("a route the dev front door proxies to the server parses clean on every orb
   expect(parseSnapArgs(["/joins/qIi1H4vyldd"]).errors).toContainEqual(expect.stringContaining('unknown section "joins"'));
 });
 
-// ── the design-audit arm's grammar (#1315) ───────────────────────────────────────────────────────────
+// ── the design-audit arm's grammar ───────────────────────────────────────────────────────────
 // The two flags the folded scan brought with it. `--fail-on` is a REQUIRED-VALUE flag over a closed
 // severity ladder, and a bad value has to be CLI misuse rather than a silent default: the alternative is
 // a run that audits the right surface at the wrong threshold and reports it clean, which is the exact

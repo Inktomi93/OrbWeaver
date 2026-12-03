@@ -11,7 +11,7 @@ export const selectionBarVariants = tv({
   // the ACTION cluster to a second line instead, which is the give that should have been there: an action
   // row is a set of separate things and reads fine stacked, a sentence does not.
   //
-  // THE GIVE IS THE ACTION CLUSTER, AND NOW IT ACTUALLY IS (#1137, side-eye Characters F10). The paragraph
+  // THE GIVE IS THE ACTION CLUSTER, AND NOW IT ACTUALLY IS (side-eye Characters F10). The paragraph
   // above says the wrap should send the ACTIONS to a second line — but the wrap was on the ROOT, whose last
   // child is the dismiss, so what actually went to the second line was `Clear selection`: measured on the
   // characters bulk bar as a lone 34x34 glyph on its own row 40px below the count, left-aligned, consuming

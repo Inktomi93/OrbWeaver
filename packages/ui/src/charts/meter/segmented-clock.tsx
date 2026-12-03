@@ -92,7 +92,7 @@ export function SegmentedClock({ segments, filled, completed, hidden, label, siz
       viewBox={`0 0 ${CLOCK_SIZE} ${CLOCK_SIZE}`}
       data-completed={isComplete}
       data-hidden={isHidden}
-      // STAMP SITE (#1097): the svg ROOT — the only slot `size` sizes, and the element the meter's own
+      // STAMP SITE: the svg ROOT — the only slot `size` sizes, and the element the meter's own
       // role/geometry census targets (`segment`/`completedDot` are its interior geometry).
       {...variantAttrs(segmentedClockVariants, { size })}
       className={slots.root()}

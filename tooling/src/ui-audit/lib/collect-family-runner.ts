@@ -42,7 +42,7 @@ export function totalJudge<T>(
   return accountedFindings(rule, items, check, { census: undefined, samplesAreJudged: true });
 }
 
-/** How many carriers of one capped walker census never made it out of the page (#1038,
+/** How many carriers of one capped walker census never made it out of the page (
  *  contract/samples-populations.ts). Absent family = never capped, which reads as 0 — the ONE place that
  *  default is written, so no family checker re-spells it. */
 export function capExceeded(samples: RawSamples, family: CensusCapFamily): number {

@@ -55,7 +55,7 @@ export interface BackgroundSourceFieldProps {
   /** Fired with the FULL rebuilt source on any pick/clear — the caller mutates with the whole object. */
   readonly onChange: (value: ThemeBackground) => void;
   /**
-   * The OWNER's surface-box id (#885/#1748). A shared composite can never mint its own — one literal here is
+   * The OWNER's surface-box id. A shared composite can never mint its own — one literal here is
    * one remembered box for both owners, the duplicate-key defect by a route the gate's literal census cannot
    * see. Each owner mints its own; omitted, the boundary reserves nothing, as before.
    */
@@ -93,7 +93,7 @@ export function BackgroundSourceField({ value, onChange, reserveKey }: Backgroun
 
   return (
     <Stack gap="field">
-      {/* THE KEY IS THE CALLER'S (#1748). The ruling that this SHARED composite may not mint one SURVIVES —
+      {/* THE KEY IS THE CALLER'S. The ruling that this SHARED composite may not mint one SURVIVES
           one literal here would hand both owners (the character Look tab and the chat room-overrides tab)
           the same remembered box, the copy-paste failure the reservation gate's duplicate arm exists to red.
           What changed is that both owners now supply their own, the shape design §1.4 prescribed. */}

@@ -1,6 +1,6 @@
 // The isolated stage's PURE derivation core (unit-tested): ports/paths/keys, the marker-age and per-row
 // band-access verdicts (#108 — a foreign live stage is a refusal, never a teardown), the staleness rule,
-// the `--base` band claim (#1186) and the DB-bound inherited-env allowlist. The imperative half is
+// the `--base` band claim and the DB-bound inherited-env allowlist. The imperative half is
 // ops/stage.ts; the TABLE's own derivations — allocation, the TTL/strand rule, the three-probe health
 // verdict, the limits — are lib/stage-bands.ts.
 import { createHash } from "node:crypto";
@@ -30,9 +30,9 @@ export function readsIsolationTarget(viteConfigSource: string): boolean {
 export const DIRTY_STAGE_KEY = "dirty";
 
 export const STAGE_ROOT_REL = join(".cache", "snap-stage");
-/** The BAND TABLE (#1276) — one row per band, the file every checkout of the repo agrees on. */
+/** The BAND TABLE — one row per band, the file every checkout of the repo agrees on. */
 export const BANDS_REL = join(STAGE_ROOT_REL, "bands.json");
-/** Where band k's idle timer writes (#1163 arm b). A DETACHED child must never hold a pipe to the process
+/** Where band k's idle timer writes (arm b). A DETACHED child must never hold a pipe to the process
  *  that spawned it — `floor/process/proc.ts` `spawnNicedChild` states the rule and the session daemon already
  *  obeys it: without a `logPath` the child gets `["ignore","pipe","pipe"]`, whose first write after the
  *  launcher exits is EPIPE, and whose stream handles keep the LAUNCHER's event loop referenced. The keeper
@@ -42,10 +42,10 @@ export function stageKeeperLogPath(home: string, band: number): string {
   return join(home, STAGE_ROOT_REL, `keeper-band${band}.log`);
 }
 
-/** The bounded REAP LEDGER (#1163): the last few teardowns with the ARM that fired. A reaped band leaves
+/** The bounded REAP LEDGER: the last few teardowns with the ARM that fired. A reaped band leaves
  *  no row, so without this "band 3 is free" and "band 3 was reaped 40 s ago" read identically. */
 export const REAPS_REL = join(STAGE_ROOT_REL, "reaps.json");
-/** The pre-#1276 single marker. Read ONCE as a legacy row and DELETED (ops/stage-marker.ts
+/** The earlier single marker. Read ONCE as a legacy row and DELETED (ops/stage-marker.ts
  *  `migrateLegacyMarker`) — there is no compat shim, because half a migration is the named rot.
  *  This constant exists only so the migration and the status line can name
  *  the file they retired. */
@@ -150,7 +150,7 @@ export function bandAccess(opts: {
 }
 
 /** The band-collision refusal: names the owner (checkout, pid, age) instead of "unknown", and states the
- *  remedies. This is the message issue #108 exists for — with #1276's band index, because "the band" is
+ *  remedies. This is the message it exists for — with band index, because "the band" is
  *  now one of ten and a reader needs to know WHICH. */
 export function foreignStageRefusal(row: StageRow, livePid: number | null, nowMs: number): string {
   return (
@@ -163,7 +163,7 @@ export function foreignStageRefusal(row: StageRow, livePid: number | null, nowMs
   );
 }
 
-// ── THE STRAND RULE (#324, generalized to the table by #1276) ─────────────────────────────────────────
+// ── THE STRAND RULE (generalized to the table by) ─────────────────────────────────────────
 //
 // A stage is WARM BY DESIGN — it outlives the snap run that booted it so the next call (and, under #108,
 // a sibling checkout at the same commit) reuses it instead of re-paying `pnpm install` + a full stack
@@ -273,7 +273,7 @@ export function missingLauncherRefusal(stageDir: string): string {
 // 199 ERR_CONNECTION_REFUSED and a half-deleted dir. Tearing down someone else's LIVE stage is a
 // deliberate act, so it now requires a deliberate flag.
 //
-// #1276 narrows the blast radius again, without touching the rule: a plain `--stage-down` acts on the
+// This narrows the blast radius again, without touching the rule: a plain `--stage-down` acts on the
 // rows THIS CHECKOUT owns (it can no longer reach a sibling's row at all), and `--force` is what extends
 // it to foreign rows. Your own stage, an idle one, a dead one and a row-less band still tear down with a
 // plain `--stage-down` exactly as before.
@@ -364,7 +364,7 @@ export function stageInheritedEnv(envFileContent: string): Record<string, string
   return inherited;
 }
 
-// ── the BAND CLAIM: who owns the port an instrument was pointed at (#1186) ─────────────────────────
+// ── the BAND CLAIM: who owns the port an instrument was pointed at ─────────────────────────
 //
 // A `snap --isolated` that REFUSES on band contention does not stop the instruments chained behind it:
 // `perf-meter --base http://localhost:5273` and `motion-audit --base …` then measure whichever lane's
@@ -376,15 +376,15 @@ export function stageInheritedEnv(envFileContent: string): Record<string, string
 // band port whose row names another checkout is a REFUSAL, and so is one no row accounts for — an unowned
 // band is "I cannot say whose tree this is", which is the same defect
 // (a bare zero is "I couldn't measure", never "it isn't there").
-// #1276 widened this from one hardcoded pair to the whole range: a `--base` on ANY band is arbitrated.
+// This was widened from one hardcoded pair to the whole range: a `--base` on ANY band is arbitrated.
 //
-// AND THE ANSWER HAS A THIRD READABLE ARM NOW (#2441). "Another checkout's row" was doing double duty: it
+// AND THE ANSWER HAS A THIRD READABLE ARM NOW. "Another checkout's row" was doing double duty: it
 // meant both "a band nobody handed me" (the incident) and "the band MY OWN allocator just handed me under
 // its same-sha `shared-reuse` arm" (#108's whole feature) — so the guard refused the allocator's own
 // answer and every lane at main tip was locked out of `--isolated` with "nothing was measured". The fix
 // does not widen the heuristic, because there is none: entitlement is the row THIS RUN'S allocation bound
 // (`lib/stage-run-binding.ts`), matched on band + sha + checkout, and a run that allocated nothing still
-// gets the #1186 refusal verbatim. What a `shared` read owes instead of a refusal is a printed LINE naming
+// gets the refusal verbatim. What a `shared` read owes instead of a refusal is a printed LINE naming
 // whose tree answered — `stageBandSharedNote` — because "the operator could not tell" was the actual
 // complaint, and passing silently would have reproduced it.
 
@@ -425,7 +425,7 @@ export function stageBandClaim(url: string, checkout: string, rows: readonly Sta
 }
 
 /** The one-line note a `shared` read owes its operator: the pixels are a SIBLING checkout's, at our sha.
- *  Nothing is refused — the bytes are identical by construction — but #1186's actual complaint was that the
+ *  Nothing is refused — the bytes are identical by construction — but actual complaint was that the
  *  operator could not tell whose tree answered, and a silent pass would reproduce exactly that. Returns
  *  null for every other claim. */
 export function stageBandSharedNote(claim: StageBandClaim, url: string, rows: readonly StageRow[]): string | null {

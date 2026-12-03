@@ -89,7 +89,7 @@ const THEME_FIELD_NAMES = Object.keys(EMPTY_CHARACTER_THEME_FORM) as (keyof Char
  */
 export function CharacterLookTab({ characterId }: CharacterAppearanceTabProps): ReactElement {
   return (
-    // RESERVED (#1098) — the Look tab settles into eleven colour rows plus the background field; a single
+    // RESERVED — the Look tab settles into eleven colour rows plus the background field; a single
     // quiet line in their place resized the whole CONTEXT panel every time the card read landed.
     <ContextTabBody>
       <QueryBoundary
@@ -363,7 +363,7 @@ function SaveAsThemeButton({ characterName, override }: { readonly characterName
  *  Looks cards paint with. Selecting SEEDS the override form — never applies a theme (line ~262's
  *  "selecting is the picker's one applying act" contract holds exactly: this door applies nothing).
  *
- *  THE STRIPE STAYS; `ThemeMiniSurface` IS NOT REUSED HERE, AND THAT IS RULED (#1152, 2026-09-05 —
+ *  THE STRIPE STAYS; `ThemeMiniSurface` IS NOT REUSED HERE, AND THAT IS RULED (2026-09-05
  *  #920 asked for the reuse, this is the answer, do not re-open it). The reason is payload honesty, not
  *  the sideways-import fence that merely made it awkward. `startFromTheme` below delivers
  *  `cardEmbeddableSubset(theme.override)`, and `ThemeSwatchStrip` paints `theme.override` through the same

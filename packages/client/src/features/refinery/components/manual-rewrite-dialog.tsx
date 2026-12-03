@@ -39,7 +39,7 @@ function keyOf(target: { field: string; greetingIndex?: number | undefined }): s
 export function ManualRewriteDialog({ open, onOpenChange, targets, saving, onSubmit }: ManualRewriteDialogProps): ReactElement {
   const [drafts, setDrafts] = useState<Readonly<Record<string, DraftState>>>({});
 
-  // THE DRAFTS ARE PER VISIT (#1502). This component stays mounted while closed (Base UI unmounts the popup
+  // THE DRAFTS ARE PER VISIT. This component stays mounted while closed (Base UI unmounts the popup
   // CONTENT, not its owner), and the draft map is keyed by FIELD NAME — `description`, `greetings[0]` —
   // which is exactly the key a DIFFERENT card reuses. So a cancelled hand-edit came back attached to the
   // next card the user scoped, already `touched`, therefore already counted in "1 field changed" and

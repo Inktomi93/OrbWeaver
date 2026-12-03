@@ -1,4 +1,4 @@
-// `pnpm bug:reports` with no argument — the listing (#1184).
+// `pnpm bug:reports` with no argument — the listing.
 //
 // THE EMPTY ARM IS THE POINT. These artifacts are gitignored, so a cold investigator has no tree evidence
 // that any of this exists; a bare "no reports" would read identically to "you are in the wrong checkout" and

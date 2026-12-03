@@ -1,4 +1,4 @@
-// snap's PAGE→NODE seam validators (#1004) — every in-page read settled at the boundary instead of cast.
+// snap's PAGE→NODE seam validators — every in-page read settled at the boundary instead of cast.
 //
 // The primitives and the argument live in `floor/browser/page-validate.ts`; this file declares WHAT each of
 // snap's page scripts must have returned. One file rather than a validator per ops module, because collecting
@@ -55,7 +55,7 @@ export function contrastFacts(value: unknown): ContrastFacts {
   }
   const label = "the contrast read";
   const record = pageObject(value, label);
-  // THE RANGES, and why each is what it is (#1509). `total`/`inViewport`/`matchIndex` are populations and
+  // THE RANGES, and why each is what it is. `total`/`inViewport`/`matchIndex` are populations and
   // an index into one: non-negative whole numbers. `fontSizePx`, `width`, `height` and the four radii are
   // CSS lengths: non-negative, no upper bound. `fontWeight` is the CSS `font-weight` domain, 1..1000.
   // `foregroundOpacity` is a composited alpha, 0..1 — a value outside it silently rewrote a contrast

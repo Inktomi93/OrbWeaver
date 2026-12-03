@@ -1,4 +1,4 @@
-// SNAP'S BROWSER IS REACHABLE BY THE RUN SWEEP (#1848) — the launch-door half of "orphaned chromiums are
+// SNAP'S BROWSER IS REACHABLE BY THE RUN SWEEP — the launch-door half of "orphaned chromiums are
 // not acceptable" (owner, 2026-09-06).
 //
 // THE DEFECT. `floor/browser/browser.ts` launches through `chromium.launch` / `launchPersistentContext`, and
@@ -7,7 +7,7 @@
 // Chromium that no process-group kill can find. 72 of them, some 40 h old, were alive on this box.
 //
 // THE PROOF IS THE MECHANISM ITSELF: launch a real browser, then ask `/proc` — through the very function
-// the sweep uses — whether a NEW process carrying this run's marker appeared. Against the pre-#1848
+// the sweep uses — whether a NEW process carrying this run's marker appeared. Against the pre-
 // launcher no such process exists, because the browser inherited no marker; that is the red. Closing the
 // session must then take it away again, which is the control that says the arm can tell the two apart.
 
@@ -70,11 +70,11 @@ function identitiesOfPid(pid: number): readonly string[] {
   return entry === undefined ? [] : processRunIdentities(entry);
 }
 
-/** THIS FILE'S OWN LEASE (#2504). A census keyed on the RUN MARKER counts EVERY concurrently-running
+/** THIS FILE'S OWN LEASE. A census keyed on the RUN MARKER counts EVERY concurrently-running
  *  suite's chromium the moment the battery runs under one — measured: this arm's before/after delta read
  *  the box rather than the launch door and failed on a sibling's live browser. The lease is the narrow
  *  identity that answers "mine", and its owner is this worker, which stays alive — so no sweep anywhere on
- *  the box may act on it. Frozen mint for the same reason the #1926 arm states: the segment is opaque. */
+ *  the box may act on it. Frozen mint for the same reason the arm states: the segment is opaque. */
 const FILE_LEASE = beginRunLease(process.pid, FROZEN_AT_MS);
 
 function ownBrowserPids(): readonly number[] {
@@ -98,7 +98,7 @@ test("a browser this process launches carries BOTH identities, so either sweep c
     ).toBeGreaterThan(before.length);
     const fresh = during.find((pid) => !before.includes(pid));
     expect(fresh, "the census named no NEW browser, so nothing below is about the launch under test").toBeDefined();
-    // #1848's half, unchanged by the narrowing: the OUTER run's kill path still reaches this browser. If
+    // THE half, unchanged by the narrowing: the OUTER run's kill path still reaches this browser. If
     // this ever reads the lease alone, a killed run strands the browser again and the ruling is reopened.
     expect(identitiesOfPid(fresh as number), "a browser must carry the run marker AND this launcher's lease").toEqual([currentRunMarker(), FILE_LEASE]);
   } finally {
@@ -178,7 +178,7 @@ test("an UNMARKED reparented-leak chromium is invisible to the abandoned sweep �
 });
 
 test("a MARKED reparented-leak chromium is reaped once its owner is gone, and left alone while its owner is alive (#1926)", async () => {
-  // THE FROZEN CLOCK, NOT A WAIVER (#1975). `mintRunMarker`'s second argument is an OPAQUE segment of the
+  // THE FROZEN CLOCK, NOT A WAIVER. `mintRunMarker`'s second argument is an OPAQUE segment of the
   // marker string: `MARKER_RE` (tooling/src/floor/process/run-marker.ts:48) matches it as `[1-9]\d*` and nothing
   // ever reads the value — `runMarkerOwnerPid` reads only the pid, and the sweep decides on pid plus
   // liveness. What separates these two markers is the PID and the crypto nonce, so the subject here is
@@ -214,7 +214,7 @@ test("a MARKED reparented-leak chromium is reaped once its owner is gone, and le
   }
 });
 
-// ── #2504: the LEASE channel, against a REAL chromium ──────────────────────────────────────────────
+// ── the LEASE channel, against a REAL chromium ──────────────────────────────────────────────
 // "Orphaned chromiums are not acceptable" was closed by a sweep keyed on the OUTER run marker, so narrowing
 // a teardown's subject to its own lease could only have reopened it. It did not, and this arm is why: a
 // lease is a COMPLETE identity on its own, so a browser whose LEASE OWNER is gone is reaped even while the

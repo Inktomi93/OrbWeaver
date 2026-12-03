@@ -16,7 +16,7 @@
 // REFUSALS ARE SHOWN, NEVER HUNG. THREE distinct outcomes, and the split is between "never ran" and "ran":
 // the mutation THROWS on either ceiling — the per-USER one (`PluginSnippetBusyError`, up to 4 contexts at
 // once, whose message already says "wait for one to finish") or the per-PROCESS one (the plugin host's
-// concurrent-snippet pool, #1474; both are CONFLICT-class and both ride the shared error toast) — and it
+// concurrent-snippet pool; both are CONFLICT-class and both ride the shared error toast) — and it
 // RESOLVES with a contained `error` field only when the snippet ITSELF threw or hit its 5 s wall, which is
 // data and is rendered inline beside the log. The two ceilings are separate numbers on purpose (one member
 // cannot hold the whole host), but they are one outcome here: nothing ran, so nothing is rendered inline.

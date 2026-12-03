@@ -2,7 +2,7 @@
 // the shell snapshot and the forced-state pass receipt. Split from the pre-move design-audit.ts
 // monolith (P3 of #393).
 //
-// `Args`, `AuditAction` and `CaptureOutcome` are GONE (#1315), not moved: they described a PROGRAM —
+// `Args`, `AuditAction` and `CaptureOutcome` are GONE, not moved: they described a PROGRAM
 // a parsed argv, a drive queue, a per-page capture sheet — and this dir stopped being one when the
 // scan became `pnpm snap <route> --design-audit`. Snap owns all three (snap/contract/types.ts).
 import type { OrbDebugHandle } from "@orb/client/agent-bridge-contract";
@@ -56,7 +56,7 @@ export interface PixelPass {
  *
  *  A panel row's `available` is the ACTIVE SECTION'S declaration for that pane (`data-panel-available`,
  *  `panel-chrome.tsx`), NOT a resolved mode: an unavailable pane and a merely-collapsed one both render
- *  `data-panel-mode="collapsed"`, which is why every unvisited mode used to be WITHHELD here (#1122).
+ *  `data-panel-mode="collapsed"`, which is why every unvisited mode used to be WITHHELD here.
  *  `null` means the shell published no declaration at all — a broken publish, refused loudly by
  *  `ops/page-validate.ts`, never read as "unavailable". */
 export type ShellStateSnapshot = ReturnType<OrbDebugHandle["shell"]>;
@@ -83,6 +83,6 @@ export interface HoverPass {
   readonly forceFailures: readonly string[];
   /** How many state GROUPS failed to force or read — complete, unlike `forceFailures`, which quotes at
    *  most three. Carried separately because a failed group's members ride `withheld.forceFailed` and a
-   *  glow-only group has NO members, so the member count alone cannot see it (#1031). */
+   *  glow-only group has NO members, so the member count alone cannot see it. */
   readonly forceFailedGroups: number;
 }

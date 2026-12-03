@@ -47,7 +47,7 @@ const CLEAN_FAILURES: SnapFailureSummary = {
   lighthouse: 0,
 };
 
-// THREE OF THESE FORTY CASES SHELL THE REAL CLI (#1744) — 1.7-2.1s each on this box at loadavg ~30, and
+// THREE OF THESE FORTY CASES SHELL THE REAL CLI — 1.7-2.1s each on this box at loadavg ~30, and
 // under the parallel lane's 5s default a co-scheduled snap sibling turns that into a timeout that reads
 // like a parser defect. The other thirty-seven are pure and never approach this ceiling.
 vi.setConfig({ testTimeout: scaledBudget(30_000) });
@@ -176,7 +176,7 @@ test("snap rejects unknown flags and multiple routes instead of silently choosin
   expect(args.errors).toContain("expected at most one route, got 2");
 });
 
-// The stateful-session family (#1231): the flags parse, a
+// The stateful-session family: the flags parse, a
 // positional route is REMEMBERED as given (a session call with none drives the live page), and the
 // combinations that cannot mean anything refuse by name.
 test("session flags parse, the admin modes stand alone, and a bad TTL or name refuses before any browser boots", () => {
@@ -381,7 +381,7 @@ test("--out with a text-only run WARNS instead of silently writing nothing", () 
 });
 
 test("--out is silent on the cheap-ladder rungs the lost-capture incident never named", () => {
-  // #1347's half of the fork above: `--out` on an eval/map/contrast/assert run names the run's artifacts,
+  // THE half of the fork above: `--out` on an eval/map/contrast/assert run names the run's artifacts,
   // and warning about a PNG nobody asked for cost five false ARG lines in one review.
   for (const ladder of [["--eval", "1"], ["--map"], ["--contrast", "main"], ["--expect-visible", "main"], ["--cascade", "main=color"]]) {
     expect(parseSnapArgs(["/", "--out", "x", "--no-shot", ...ladder]).warnings, ladder.join(" ")).toEqual([]);
@@ -411,7 +411,7 @@ test("--out stays silent whenever the run actually produces pixels", () => {
 test("snap CLI prints the --out warning before booting chromium", () => {
   // Warnings print ahead of the error/help gates, so this never reaches a browser: the run is refused for
   // the unrelated flag error, and the caller STILL learns the --out did nothing.
-  // The refusing flag is `--contrast-pixel` (was `--eval@1`): since #1347 an `--eval` run's `--out` names
+  // The refusing flag is `--contrast-pixel` (was `--eval@1`): since an `--eval` run's `--out` names
   // the run's artifacts rather than a lost image, so it no longer warns — see lib/parse-warnings.ts for
   // which rungs of the cheap ladder still do. The PROPERTY under test is unchanged.
   const result = runSnap(["--out", "lost-capture", "--text", "--contrast-pixel"]);
@@ -476,7 +476,7 @@ test("the rated matrix composes with a scenario instead of refusing the old capa
   expect(args.scenario).toBe("walk.json");
 });
 
-// @instrument-proof: #1127 I4 - THE STAGE REFUSAL MUST SAY WHY NO SUBSET ESCAPES IT, AND WHERE TO LOOK.
+// @instrument-proof: I4 - THE STAGE REFUSAL MUST SAY WHY NO SUBSET ESCAPES IT, AND WHERE TO LOOK.
 // A lane whose sibling held the single band read the old one-liner ("rated custom themes and
 // density-preview drafts are stage-scoped") as an invitation to pick the cells that do not need the
 // stage, and had no way to learn there are none: ops/matrix-contract.ts pins custom-light/custom-dark as

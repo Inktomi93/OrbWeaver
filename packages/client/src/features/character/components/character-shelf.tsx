@@ -1,10 +1,10 @@
 // CharacterShelf — one labelled band of the Characters landing, over a FIXED-cell grid (#226, #864).
 //
-// SPLIT OUT OF `character-library-welcome.tsx` (#1662): that file carries three arms, three reads and a
+// SPLIT OUT OF `character-library-welcome.tsx`: that file carries three arms, three reads and a
 // frame. The shelf is a component
 // with one job, so it gets a file, beside the cell it renders (`character-shelf-face.tsx`).
 //
-// THE DOOR IS A PER-SHELF FACT, never a per-face one — the whole point of the #1662 ruling. "Recently
+// THE DOOR IS A PER-SHELF FACT, never a per-face one — the whole point of the ruling. "Recently
 // chatted" is the only shelf whose cells have a room behind them and the only one whose door the library
 // row beside it was duplicating, so the shelf declares which door its faces are and the cell obeys.
 
@@ -33,7 +33,7 @@ export function CharacterShelf({
    *  no span at all. */
   readonly legend: string | null;
   readonly faces: readonly ShelfFace[];
-  /** WHICH DOOR this shelf's faces are (#1662) — a per-SHELF fact, never a per-face one: "sorted by last
+  /** WHICH DOOR this shelf's faces are — a per-SHELF fact, never a per-face one: "sorted by last
    *  chat" is the only shelf whose cells have a room behind them, and it is the only one whose door the
    *  library row beside it was duplicating. Every other shelf opens the character. */
   readonly door: ShelfDoor;
@@ -91,7 +91,7 @@ export interface ShelfFace {
 }
 
 const SHELF_DOORS = ["open", "resume"] as const;
-/** A shelf's door, closed: press a face to OPEN her in the editor, or to RESUME her newest room (#1662).
+/** A shelf's door, closed: press a face to OPEN her in the editor, or to RESUME her newest room.
  *  FILE-LOCAL on purpose: callers pass the literal, so exporting it would put a two-member axis in a
  *  component file, which §7.4 refuses. */
 type ShelfDoor = (typeof SHELF_DOORS)[number];

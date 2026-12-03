@@ -23,7 +23,7 @@ export function CompactSummaryPeek({ summary }: { readonly summary: string }): R
       <PopoverTrigger
         render={
           <Button type="button" variant="ghost" size="sm" data-slot="compact-summary-peek" aria-label="View compaction summary" className="shrink-0">
-            {/* `interactiveKicker`, NOT `kicker` (#1216 class, #1632 item 3): "View" IS this button's whole
+            {/* `interactiveKicker`, NOT `kicker` (class, item 3): "View" IS this button's whole
                 visible label, and `kicker` rides `--text-micro` (10.5px) — the footnote step, under the 11px
                 functional floor for interactive copy. The kinship with the divider line it sits on survives:
                 `interactiveKicker` keeps the same tracked, uppercase instrument register and moves only the
@@ -34,9 +34,9 @@ export function CompactSummaryPeek({ summary }: { readonly summary: string }): R
           </Button>
         }
       />
-      {/* THE MEASURE RIDES THE PARAGRAPH, NOT THE POPUP (#1175). The box used to carry `max-w-(--reading-measure-min)`, which
+      {/* THE MEASURE RIDES THE PARAGRAPH, NOT THE POPUP. The box used to carry `max-w-(--reading-measure-min)`, which
           is wrong twice: 65 CSS `ch` is 93-101 typographic characters in Geist (never the 65-75 band), and a
-          `ch` on a WRAPPER resolves in the wrapper's font rather than the copy's — the #213/#1130 failure the
+          `ch` on a WRAPPER resolves in the wrapper's font rather than the copy's — the failure the
           prose token's contract names. The summary Text below takes `--reading-measure-prose` and the popup
           shrink-wraps to it. */}
       <PopoverPopup aria-label={COMPACT_SUMMARY_NAME} side="top" align="center">

@@ -16,7 +16,7 @@ export const DEMO_TAG_NAME = "demo";
 export const GROUP_CAST_HANDLES = ["sabine", "calamity", "morgatha"] as const;
 export const GROUP_CAST_SIZE = GROUP_CAST_HANDLES.length;
 
-// Regex scripts (#1725 boards 04/05 + the #1742 room Regex section) — one per tier so a fresh demo db can
+// Regex scripts (boards 04/05 + the room Regex section) — one per tier so a fresh demo db can
 // pixel-match every populated tier without a manual regen. Names carry their own tier hint so the seed log
 // and the room's Regex section read the same story.
 export const REGEX_FIND_REPLACE_SCRIPT_NAME = "Loom static cleanup";

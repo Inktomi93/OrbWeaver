@@ -75,7 +75,7 @@ async function captureAppearanceResults(
   });
   // WHICH ROW FAILED, IN THE CELL THAT FAILED IT. `appearance-fails=N` on the RESULT line is a count, and
   // the only place the row ids appeared was the matrix's terminal aggregate — which a LATER cell's refusal
-  // deletes (#2420: v01 reported `appearance-fails=1` and the run died at v04, so the failing row was
+  // deletes (v01 reported `appearance-fails=1` and the run died at v04, so the failing row was
   // unknowable from a completed capture). The verdict still lives in the receipt; this only makes the cell
   // say it out loud.
   for (const { receipt, evaluation } of results) {
@@ -118,7 +118,7 @@ export async function runOnSession(session: ProbeSession, opts: Args, target: Se
   const { detailedPlan } = hooks;
   const totalPages = opts.pages;
   {
-    // BEFORE anything navigates — a request log wired after `page.goto` silently starts mid-stream (#1199).
+    // BEFORE anything navigates — a request log wired after `page.goto` silently starts mid-stream.
     // Bound HERE rather than in `runSnapDetailed` (where the pre-split code had it) so a session call gets
     // the arms on exactly the same terms as a one-shot: one implementation, two hosts.
     markCallPhase("arms-prepare");
@@ -167,7 +167,7 @@ export async function runOnSession(session: ProbeSession, opts: Args, target: Se
     await arms.report(armCtx);
     printCropNote(opts, { ...plan, failed, totalPages });
     printProbeMotionWarning(opts);
-    // The end card opens with one derived line per arm that actually measured something (#1345), so the
+    // The end card opens with one derived line per arm that actually measured something, so the
     // answer to "what did the arm I asked for find" precedes the 40-token RESULT line rather than hiding
     // inside it.
     printArmSummaries(outcomes);
@@ -247,11 +247,11 @@ export async function runOnSession(session: ProbeSession, opts: Args, target: Se
       // The RESOLVED interval, never the raw sentinel: the artifact states what the series actually ran at.
       ...(watchTicks.length === 0 ? {} : { watch: { totalMs: opts.watchMs, intervalMs: watchIntervalMs(opts), ticks: watchTicks } }),
     } as const;
-    // The retention batch rides in (#1507): the core-capture populations REPORT what the bounded rings did
+    // The retention batch rides in: the core-capture populations REPORT what the bounded rings did
     // rather than asserting a clean zero over them. Sampled here, where the capture is settled — the same
     // question the run's `snap-browser-retention-v1` fact asks a few lines below.
     await writeCoreCaptureEvidence(manifestInput, browserEvidenceRetention(session));
-    // #1342: every page arm files what it PRINTED, before the facts are registered — the run index binds
+    // Every page arm files what it PRINTED, before the facts are registered — the run index binds
     // each artifact to its producer arm's fact, so `EVIDENCE <run.json>` names a slot a second reader can
     // actually open.
     await writePageArmEvidence(pairInput);
@@ -278,9 +278,9 @@ export async function runOnSession(session: ProbeSession, opts: Args, target: Se
       ["appearance-fails", failureSummary.appearance] as const,
       ["console-errors", failureSummary.consoleErrors] as const,
       ["sandbox-trace-noise", session.consoleMessages.filter(isSandboxTraceNoise).length] as const,
-      // #1315: the file:// unique-origin note a CDP attach provokes — counted, printed, never judged.
+      // The file:// unique-origin note a CDP attach provokes — counted, printed, never judged.
       ["file-origin-noise", fileOriginNoiseCount(session.consoleMessages, fileOrigin)] as const,
-      // #2431: the vendored DevTools frontend's own Autofill method-not-found pair — same treatment.
+      // The vendored DevTools frontend's own Autofill method-not-found pair — same treatment.
       ["devtools-frontend-noise", session.consoleMessages.filter(isDevToolsFrontendNoise).length] as const,
       ["console-warnings", evidenceSession.consoleMessages.filter((entry) => entry.type === "warning").length] as const,
       [
@@ -313,7 +313,7 @@ export async function runOnSession(session: ProbeSession, opts: Args, target: Se
       ...diffPairs,
       ...ratePostureResultPairs(ratePosture),
     ];
-    // ONE LINE ANSWERS "was anything measured under load, and how loaded was it?" (#1616 done-criterion 1).
+    // ONE LINE ANSWERS "was anything measured under load, and how loaded was it?" (done-criterion 1).
     // The arms already publish their own member (`motion=LOAD-SUSPECT`, `app-snapshot=load-suspect`,
     // `perf=load-suspect`), so the aggregate is DERIVED from the pairs rather than plumbed a second time —
     // a second accumulator is how a summary and its own arms come to disagree. It rides beside the
@@ -373,8 +373,8 @@ export async function runOnSession(session: ProbeSession, opts: Args, target: Se
     registerSnapResultPairs(terminal.pairs);
     return {
       // TWO ways this run can turn out not to be a verdict about the app at all (the zero-hygiene law,
-      // floor/verdict/evidence.ts): a REFUSED Lighthouse audit, and a requested THEME whose stamp never landed
-      // (#1227). Either exits 2 regardless of what else the run found.
+      // floor/verdict/evidence.ts): a REFUSED Lighthouse audit, and a requested THEME whose stamp never landed.
+      // Either exits 2 regardless of what else the run found.
       code: finalCode,
       receipt: {
         ratePosture,

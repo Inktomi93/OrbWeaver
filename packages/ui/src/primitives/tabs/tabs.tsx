@@ -171,7 +171,7 @@ function indicatorGeometry(node: HTMLElement): IndicatorGeometry | null {
 }
 
 /**
- * THE GLIDE IS A FLIP, AND IT HAS TO BE (#1069, motion guide §4.2 item 2 — the motion is RATIFIED, this
+ * THE GLIDE IS A FLIP, AND IT HAS TO BE (motion guide §4.2 item 2 — the motion is RATIFIED, this
  * is its mechanism).
  *
  * The skin used to transition `left`/`width` straight off Base UI's runtime vars. That is a LAYOUT

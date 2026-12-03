@@ -16,7 +16,7 @@ const GOOD_HTML = `<!doctype html><html><body style="background:#ffffff">
 </body></html>`;
 
 const BROWSER_TIMEOUT_MS = scaledBudget(60_000);
-// THE ARGV-ONLY CASES SPAWN CHILDREN TOO (#1744). "refuses before any browser boots" means no Chromium —
+// THE ARGV-ONLY CASES SPAWN CHILDREN TOO. "refuses before any browser boots" means no Chromium
 // it does NOT mean no wall clock: each refusal is a whole snap CLI child (0.83-2.85s on this box at
 // loadavg ~30, measured 2026-09-05), and two of the cases below spend a pair of them. Under the parallel
 // lane's 5s default that is green alone and `Test timed out in 5000ms` the moment a snap sibling is
@@ -318,7 +318,7 @@ test("--cpu-throttle REACHES the page: the same in-page loop stretches its frame
   runCli,
   task,
 }) => {
-  // MEASURE, LABEL, DON'T SKIP (#1616). The arm runs at any load: the throttle plumbing, the published
+  // MEASURE, LABEL, DON'T SKIP. The arm runs at any load: the throttle plumbing, the published
   // `throttle=` pairs and the exit code are facts load cannot change, and the two RATIO assertions — the
   // only load-destroyed half — stand down under the label instead of taking the whole arm with them.
   const rate = labelRateLoad({ task }, "snap's --cpu-throttle frame-stretch ratio");
@@ -338,7 +338,7 @@ test("--cpu-throttle REACHES the page: the same in-page loop stretches its frame
   const verdict = isJudgeableMeasurement(rate) ? judged : unjudged;
   task.meta.orbTimingReading = `${reading} · threshold=${judged} · verdict=${verdict}`;
   if (rate.disposition === "load-suspect") {
-    // The NUMBER lands where a reader can see it (#1616's "report its number") beside the reason — a
+    // The NUMBER lands where a reader can see it ("report its number") beside the reason — a
     // labelled arm that printed nothing would be a skip wearing a green tick.
     task.meta.orbLoadSuspect = `${rate.reason} · measured ${reading}`;
   }

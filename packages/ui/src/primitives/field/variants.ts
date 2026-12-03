@@ -5,12 +5,12 @@ export const fieldVariants = tv({
     root: `${FIELD_STACK} inline-full`,
     label: `${FIELD_LABEL} ${DISABLED_DIM}`,
     // inline-flex so the hint trigger sits on the label's baseline instead of dropping to its own line.
-    // FINE-POINTER-ONLY WIDENING (#1286): HintTrigger renders `size="inline"` here — a 12px icon box whose
+    // FINE-POINTER-ONLY WIDENING: HintTrigger renders `size="inline"` here — a 12px icon box whose
     // layout-neutral touch-target pseudo (button/variants.ts's `inline` arm) is centered on the box and
     // reaches (--size-touch-target − 12px) / 2 past each edge. At a fine pointer that pseudo is 28px,
     // an 8px reach; the shared `gap-field` (6px, D3 — NOT touched by this fix) left 2px of the pseudo
     // painted over the label's own text, so `elementFromPoint` at the pseudo's edge resolved to the label
-    // instead of the button (measured live, #1286). At a coarse pointer HintTrigger swaps to a REAL
+    // instead of the button (measured live). At a coarse pointer HintTrigger swaps to a REAL
     // `size-(--size-touch-target)` box (hint-trigger/variants.ts) that occupies actual flex space, so 6px is
     // already correct there — this widening is pointer-fine only. `gap-row` (8px) is the exact next step
     // on the spacing scale and closes the reach to flush (8 − 8 = 0px overlap) without touching the
@@ -18,7 +18,7 @@ export const fieldVariants = tv({
     // Below the pane width where a label and its touch-floor hint cannot share a line (enlarged text on a phone), the hint wraps under the label.
     // Under the container step, never always: a wrapping row's minimum width is its widest part, which would narrow every label column.
     labelRow: `${INLINE_FIELD_ROW} @max-cq-16:flex-wrap @max-cq-16:max-inline-full pointer-fine:gap-row`,
-    // THE MEASURE RIDES THE BASE SLOT (#1653), not one compound arm. It was spelled ONLY inside the
+    // THE MEASURE RIDES THE BASE SLOT, not one compound arm. It was spelled ONLY inside the
     // `align:"track" + orientation:"horizontal"` compound below, so every DEFAULT `<Field description=…>`
     // in the app rendered `max-width: none`: measured in the CT browser with real Geist, the tag editor's
     // folder-type description read 720.0px = 124.6 average glyph advances per line and the regex editor's
@@ -28,7 +28,7 @@ export const fieldVariants = tv({
     //
     // THIS SLOT IS THE ONE HOME because `Field` exposes no per-site className for it (`field.tsx` renders
     // `<BaseField.Description className={slots.description()}>`): the alternative was a new API knob
-    // re-spelled at every call site, which is the third un-derived width #1175 was filed about AND would
+    // re-spelled at every call site, which is the third un-derived width was filed about AND would
     // leave every unvisited Field uncapped. A `max-width` can only ever NARROW, and it narrows nothing that
     // is already short — the slot's non-prose occupants (a hex readout, a numeric floor, a match count) sit
     // far inside 423px and are unaffected.
@@ -118,7 +118,7 @@ export const fieldVariants = tv({
         // stack is not a per-row flip any more, it is the GROUP dropping to one track, which every
         // subgrid in the chain then inherits.
         //
-        // …AND THAT INHERITANCE HAS A HOLE, MEASURED (#1770). It holds only where `grid` is actually ON.
+        // …AND THAT INHERITANCE HAS A HOLE, MEASURED. It holds only where `grid` is actually ON.
         // Between the horizontal arm's own stack step (`@max-md`, 448px) and the group's track step
         // (`@lg`, 512px) this arm contributes NO display, so the row falls back to the flex
         // `justify-between` + `w-(--width-control-col)` DOCK — i.e. the void, in a 64px-wide container
@@ -144,7 +144,7 @@ export const fieldVariants = tv({
         labelBlock: "@max-cq-32:grow-0 @max-cq-32:basis-auto @cq-32:contents",
         label: "@cq-32:col-start-1 @cq-32:row-start-1",
         labelRow: "@cq-32:col-start-1 @cq-32:row-start-1",
-        // The MEASURE moved to the base slot (#1653) — it is not re-spelled here, because half a migration
+        // The MEASURE moved to the base slot — it is not re-spelled here, because half a migration
         // is the rot. What stays is this arm's own job: the full-width row-2 PLACEMENT inside the subgrid.
         description: "@cq-32:col-span-full @cq-32:row-start-2",
         // The control column stops being a fixed 200px right-hand DOCK and becomes the shared track's

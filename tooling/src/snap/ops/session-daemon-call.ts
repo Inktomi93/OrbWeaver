@@ -97,7 +97,7 @@ export async function runSessionCallInDaemon(state: SessionCallState, request: S
     print(`ARG WARNING  ${warning}`);
   }
   const { session, bootArgs } = state;
-  // #1287: a sibling that attached directly on the debugging endpoint since the last call — invisible to
+  // A sibling that attached directly on the debugging endpoint since the last call — invisible to
   // this socket protocol, so "always repair" is the only sound trigger — can have left `window.screen`
   // reverted to Chromium's compiled default while `window.innerWidth/innerHeight` read correctly. A
   // forced round trip on THIS persistent connection is the one mechanism proven to survive that

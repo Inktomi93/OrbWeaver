@@ -1,8 +1,8 @@
 // Band — the client-shared BAND anatomy: one ghost `BandButton` control that NAMES a region, optionally
 // discloses it, and optionally states its census. The ONE home for the shape three surfaces were drawing
-// by hand (#1723).
+// by hand.
 //
-// ── WHY THIS EXISTS (#1723, and the defect that proved it) ───────────────────────────────────────────
+// ── WHY THIS EXISTS (and the defect that proved it) ───────────────────────────────────────────
 // The approved config-collections design ratified ONE band: "Two band kinds do NOT exist;
 // the delta from a settings band is the chevron's visibility and `aria-expanded`." The tree had three
 // copies of it — the settings band and the collection band in `features/config`, and `TemplateCluster` in
@@ -27,17 +27,17 @@
 //    `reserved` is the SAME `Icon` at the SAME size, merely `invisible` (the box survives, the paint does
 //    not), so the gutter cannot drift from the chevron it stands in for the way a re-spelled width would.
 //  · The VOICE BUDGET (`features/config/components/config-list-group.tsx` owns its one home, and it is the
-//    PANE's rather than per-species — #1714): a band is a control that names a region, so its label is
+//    PANE's rather than per-species): a band is a control that names a region, so its label is
 //    `interactiveKicker`; a census is a `CountText`; STATE IS A `Badge`, never a voice — which is what
 //    `marks` is for.
 //
-// ── THE "YOU ARE HERE" PAINT IS DERIVED FROM THE ARIA, NEVER A SECOND PROP (#1823) ───────────────────
-// #1725 moved a collection's members out of the LIST, and with them went the only thing that marked where
+// ── THE "YOU ARE HERE" PAINT IS DERIVED FROM THE ARIA, NEVER A SECOND PROP ───────────────────
+// The split moved a collection's members out of the LIST, and with them went the only thing that marked where
 // the reader was: a settings GROUP still gets a derived mark (its chevron rotates, its child section row
 // wears the ruled rail), but a collection band has no chevron and no child rows, so all four library doors
 // rendered byte-identical while one of them owned the whole CONTENT pane. Measured 2026-09-06 across every
 // band on the surface: `bg rgba(0,0,0,0) · ::before none · ::after none`, the `aria-current="true"` one
-// included. The ARIA landed at #1725; the paint did not.
+// included. The ARIA landed; the paint did not.
 //
 // The fix is here rather than at a call site because `BandProps` `Omit`s `selection` (below) — no consumer
 // could ask for a selected skin — and because a second band KIND is exactly what the mock design §3.1 forbids.
@@ -61,7 +61,7 @@
 // Everything that is genuinely per-surface: the chevron arm, the leading glyph, the census and where it
 // sits, the marks, and every ARIA/`data-*`/`ref`/`onClick` attribute — those ride the Button's own props,
 // so a consumer states `aria-expanded`/`aria-current`/`aria-controls`/`aria-label` itself. This component
-// deliberately states NO aria of its own: the name-and-mark unglue rule (#1214-1 — the accessible-name
+// deliberately states NO aria of its own: the name-and-mark unglue rule (the accessible-name
 // computation concatenates adjacent INLINE nodes with nothing between, so "Appearance"+"Modified" announced
 // as one token) is a fact about the caller's OWN marks, and a band that guessed a name would be a second,
 // invisible home for the copy.
@@ -140,7 +140,7 @@ export interface BandProps
    *  a full CONTENT pane, where a figure parked several hundred px from the name it counts stops reading as
    *  its count. */
   readonly censusAlign?: "trailing" | "label";
-  /** State marks — `Badge`s, never a voice (the #1214-2 ruling: a state drawn in a NAME's register is read
+  /** State marks — `Badge`s, never a voice (the ruling: a state drawn in a NAME's register is read
    *  as a second name of equal rank). They ride INSIDE the control, so they are part of its name. */
   readonly marks?: ReactNode;
 }
@@ -176,7 +176,7 @@ export function Band({ label, chevron, icon, count, censusAlign = "trailing", ma
           for the gutter-column measurement, and that ordering is part of this anatomy). */}
       <Icon {...(chevron === "reserved" ? { className: "invisible" } : {})} icon={CHEVRON_GLYPH[chevron]} size="sm" />
       {icon === undefined ? null : <Icon icon={icon} size="sm" />}
-      {/* A BAND IS NOT A SECOND KICKER (#1839 · side-eye 2026-09-06 F23, live for a third review running).
+      {/* A BAND IS NOT A SECOND KICKER (side-eye 2026-09-06 F23, live for a third review running).
           This label wore `interactiveKicker` and the LIST's shelf headings wear `kicker`: 13px/600/CAPS
           against 10.5px/600/CAPS, same weight, same case, 2.5px apart, and the only difference between them
           was tracking. Two type registers that far apart in intent — a SHELF is a heading over doors, a BAND
@@ -184,7 +184,7 @@ export function Band({ label, chevron, icon, count, censusAlign = "trailing", ma
           shelf is the caps register, so the band leaves it. `label` is the voice for a NAME at the readable
           13px step, and being un-tracked and un-cased separates the two on THREE axes (case, weight, tracking)
           without inventing a size — the type scale is closed and this change spends nothing from it.
-          #1106'S RULING SURVIVES; ITS INPUT LEFT. That fix gave `interactiveKicker` back its trailing tracking
+          THE RULING SURVIVES; ITS INPUT LEFT. That fix gave `interactiveKicker` back its trailing tracking
           column because a tracked label inside a `truncate` box was clipping "Regex scripts" by 0.42px on the
           271px both-panels pane. The voice keeps it for its dozen other consumers; this band no longer has a
           trailing tracking column to reclaim, so the clip is gone by construction rather than by compensation. */}

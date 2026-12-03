@@ -227,57 +227,16 @@ test("a gate cite names a loaded rule or a test file, or is refused", () => {
 // mode, or a number directly after `port`, `mode`, `0o` or `0x` — is not matched.
 const BOARD_CITE = /(?<!port )(?<!mode )(?<!0o)(?<!0x)\([1-9]\d{3}(?:[/,]\s*[1-9]\d{3})*\)|(?<!port )(?<!mode )(?<!0o)(?<!0x)\([1-9]\d{3}(?=[/,])|#\d{4}\b/gu;
 
-// The checked-in debt ledger: one entry per cited line, path and trimmed line text. It may only shrink; the gate
-// refuses a cite the baseline does not name and a baseline entry the tree no longer cites.
-const BASELINE = "tests/tooling/law-rule-citations.baseline.txt";
-const BASELINE_COUNT = /^# (\d+) cited lines\b/u;
-
 function boardCites(sources: readonly Source[]): string[] {
   return sources.flatMap((source) => {
     const kind = SCRIPT_KINDS[extname(source.path)];
     return (kind === undefined ? [] : scriptComments(source, kind)).flatMap(({ line, text }) =>
-      [...text.matchAll(BOARD_CITE)].map(([cite]) => `${source.path}:${String(line)} ${cite}`),
+      text.split("\n").flatMap((part, offset) => [...part.matchAll(BOARD_CITE)].map(([cite]) => `${source.path}:${String(line + offset)} ${cite}`)),
     );
   });
 }
 
-/** One entry per comment line carrying a cite: its path and trimmed text, the baseline's unit. */
-function citedLines(sources: readonly Source[]): string[] {
-  const entries = new Set<string>();
-  for (const source of sources) {
-    const kind = SCRIPT_KINDS[extname(source.path)];
-    if (kind === undefined) {
-      continue;
-    }
-    for (const { text } of scriptComments(source, kind)) {
-      for (const part of text.split("\n")) {
-        BOARD_CITE.lastIndex = 0;
-        if (BOARD_CITE.test(part)) {
-          entries.add(`${source.path}\t${part.trim()}`);
-        }
-      }
-    }
-  }
-  return [...entries];
-}
-
-/** The two refusals: a cite the baseline does not name, and a baseline entry the tree no longer cites. */
-function baselineDelta(found: ReadonlySet<string>, baseline: ReadonlySet<string>): { unbudgeted: string[]; stale: string[] } {
-  return {
-    unbudgeted: [...found].filter((entry) => !baseline.has(entry)),
-    stale: [...baseline].filter((entry) => !found.has(entry)),
-  };
-}
-
-function readBaseline(): { count: number; entries: Set<string> } {
-  const rows = readFromRepo(BASELINE)
-    .split("\n")
-    .filter((line) => line !== "");
-  const count = Number(BASELINE_COUNT.exec(rows[0] ?? "")?.[1] ?? Number.NaN);
-  return { count, entries: new Set(rows.slice(1)) };
-}
-
-test("no tracked comment cites a board or issue number outside the checked-in baseline", { timeout: 120_000 }, () => {
+test("no tracked comment cites a board or issue number", { timeout: 120_000 }, () => {
   const { paths } = trackedFiles();
   const scripts = [...paths].filter((path) => SCRIPT_KINDS[extname(path)] !== undefined && !path.startsWith(VENDORED));
   // A scan that read no file would pass every cite; the set holds a script from each package tier and tooling.
@@ -290,24 +249,7 @@ test("no tracked comment cites a board or issue number outside the checked-in ba
       "tooling/src/doc/cli.ts",
     ]),
   );
-  const found = new Set(citedLines(scripts.map((path) => ({ path, text: readFromRepo(path) }))));
-  const baseline = readBaseline();
-  // A baseline whose header and body disagree is not a ledger.
-  expect(baseline.entries.size).toBe(baseline.count);
-  const { unbudgeted, stale } = baselineDelta(found, baseline.entries);
-  // A cite the baseline does not name is new debt: fix the line, never add it here.
-  expect(unbudgeted).toStrictEqual([]);
-  // A baselined line that no longer cites is cleared debt: delete its entry in the same change.
-  expect(stale).toStrictEqual([]);
-});
-
-test("a cite outside the baseline is refused, and a fixed baseline entry must go", () => {
-  const baseline = new Set(["packages/x/src/a.ts\t// current (4442)", "packages/x/src/b.ts\t// fixed (4443)"]);
-  const found = new Set(["packages/x/src/a.ts\t// current (4442)", "packages/client/src/c.tsx\t// new (4444)"]);
-  expect(baselineDelta(found, baseline)).toStrictEqual({
-    unbudgeted: ["packages/client/src/c.tsx\t// new (4444)"],
-    stale: ["packages/x/src/b.ts\t// fixed (4443)"],
-  });
+  expect(boardCites(scripts.map((path) => ({ path, text: readFromRepo(path) })))).toStrictEqual([]);
 });
 
 test("a board or issue cite in a comment is refused", () => {

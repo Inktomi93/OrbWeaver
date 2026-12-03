@@ -153,7 +153,7 @@ export interface ForeignInputs {
    *  which ARE the databank defaults (byte-identical to pre-wire); the real compose op always supplies it. */
   readonly databankRetrieval?: DatabankRetrievalSettings | undefined;
   /** The host's `UserSettings.databank.slotTokenBudget` — the `{{databank}}` slot's share of the turn.
-   *  Absent ⇒ the gather uses its baked default (4096, byte-identical to pre-wire). */
+   *  Absent ⇒ the gather uses its baked default of 4096 bytes, byte-identical to pre-wire). */
   readonly databankSlotTokenBudget?: number | undefined;
 }
 

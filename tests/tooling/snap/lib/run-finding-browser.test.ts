@@ -1,4 +1,4 @@
-// The app's instrumentation console line, READ (#1372). Snap carried the whole `%c`-formatted string —
+// The app's instrumentation console line, READ. Snap carried the whole `%c`-formatted string
 // terminal colour arguments included — as a finding's `what`, which made five ambient annotation rows
 // 5.3 KB of a 17 KB `--map` run. This is the parse that replaced it, pinned on the exact shapes the
 // client logger emits (captured from a live /chats run, 2026-09-04) plus the two ways it can be wrong.
@@ -31,7 +31,7 @@ test("a line with no budget and no separate subject states only what it measured
   );
 });
 
-// #1385 item 4: a `FINDING error | ResizeObserver loop …` printed beside `RESULT console-errors=0` and
+// item 4: a `FINDING error | ResizeObserver loop …` printed beside `RESULT console-errors=0` and
 // exit 0, and nothing on the row said whether to file it. That pairing is not a contradiction —
 // `console-errors` counts PAGE-CONSOLE errors and `page-errors` counts uncaught exceptions, while the
 // diagnostics ring also carries browser-log lines, CDP audit issues and the app's own console ring. The

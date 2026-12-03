@@ -276,7 +276,7 @@ export function CommittedSettingsTab({ chatId, roomOverrides, isHost, background
           </Stack>
         </QueryBoundary>
       </DisclosureSection>
-      {/* REGEX (#1742) — "what regex runs in this room, in run order, and every lever that changes it", the
+      {/* REGEX — "what regex runs in this room, in run order, and every lever that changes it", the
           sibling of Injections and World books it was designed as
           (owner-approved 2026-09-05). It sits with the member-readable racks and NOT in the host band for the
           Documents/World books reason: the room's own tier is member-READABLE (`regex.listForChat` is
@@ -382,7 +382,7 @@ function HostControls({
               </QueryBoundary>
             </DisclosureSection>
           )}
-          {/* `Appearance` IS GONE (#1742). It held one control — the display-tier broadcast switch (D121-E) —
+          {/* `Appearance` IS GONE. It held one control — the display-tier broadcast switch (D121-E)
             which is a REGEX control, and it now sits at the foot of the Regex section's `On screen` group
             beside the display scripts it governs. Its posture key and `reserveKey` retired with it: an
             unknown persisted section id is dropped on the store's next write

@@ -131,7 +131,7 @@ function label(action: SnapAction): string | null {
   return `${step.kind} ${step.selector ?? "(entry window)"}`;
 }
 
-/** The perf artifact's completeness stamp, DERIVED from the gaps the collector just recorded (#1507).
+/** The perf artifact's completeness stamp, DERIVED from the gaps the collector just recorded.
  *
  *  It used to be the literal `completeness: "complete"`, six lines below the loop that pushes a gap for a
  *  page whose `__perfMeter` was absent or malformed — so a run that captured NO timing data at all filed
@@ -198,7 +198,7 @@ async function collectPerfEvidence(
   const reports = data.flatMap(buildReports);
   const disposition = ratePostureDisposition(ctx.ratePosture, "Snap --perf per-step timing columns");
   // ONLY a `withheld` posture (an unproven browser) suppresses this arm's vote. A LOADED box measures and
-  // is LABELLED instead (#1616) — the timing columns below are printed either way.
+  // is LABELLED instead — the timing columns below are printed either way.
   const withheld = disposition.disposition === "withheld" ? disposition.reason : null;
   const loadSuspect = disposition.disposition === "load-suspect" ? disposition.reason : null;
   const timingPolicy = snapTimingPolicy(ctx.ratePosture);
@@ -222,7 +222,7 @@ async function collectPerfEvidence(
 }
 
 /** The arm's RESULT member. `load-suspect` is a MEASURED run whose numbers nothing may promote — the
- *  timing table is printed in full beside it (#1616). */
+ *  timing table is printed in full beside it. */
 function perfStatus(gaps: readonly EvidenceGap[], withheld: string | null, loadSuspect: string | null, timingPolicy: TimingEvidencePolicy): string {
   if (gaps.length > 0) {
     return "REFUSED";
@@ -390,7 +390,7 @@ export const INTERACTION_PERF_ARM = {
           if (withheld !== null) {
             print(`WITHHELD (${withheld})`);
           } else {
-            // MEASURED EITHER WAY (#1616): the table prints under load too, with the label above it so a
+            // MEASURED EITHER WAY: the table prints under load too, with the label above it so a
             // reader cannot mistake the numbers for a verdict.
             if (loadSuspect !== null) {
               print(`LOAD-SUSPECT (${loadSuspect})`);

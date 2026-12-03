@@ -29,7 +29,7 @@ export interface SliderProps<Value extends number | readonly number[] = number>
    * the thumb (`SliderThumb.js`, the aria-labelledby prop falls back to the label id ONLY while
    * aria-label is null), so a seal that passed both shipped two independent name sources over one control —
    * the pixels said one thing and the accessibility tree announced the other, with nothing to keep them
-   * in step (#1019). A range keeps its per-thumb names because one visible label cannot name two ends.
+   * in step. A range keeps its per-thumb names because one visible label cannot name two ends.
    */
   thumbLabels?: readonly string[];
   /**
@@ -71,7 +71,7 @@ export function Slider<Value extends number | readonly number[] = number>(props:
   const count = thumbCount(rootProps.value ?? rootProps.defaultValue);
   const isRange = count > 1;
   const hasLabel = label !== undefined && label !== null;
-  // ONE NAMING PATH (§13.10 N1, #1019): a rendered <Slider.Label> names the single thumb through Base UI's
+  // ONE NAMING PATH (§13.10 N1): a rendered <Slider.Label> names the single thumb through Base UI's
   // own association, so the string form is passed ONLY where no label is rendered. A range always names its
   // endpoints itself — one label cannot say "minimum" and "maximum".
   const thumbAriaLabels = isRange || !hasLabel ? thumbLabels : undefined;
@@ -104,7 +104,7 @@ export function Slider<Value extends number | readonly number[] = number>(props:
             never saw it). Base UI positions each thumb `position:absolute` at `insetInlineStart: <pct>` /
             `top: 50%` against its nearest positioned ancestor — the Control (`relative` in variants.ts),
             whose content box is exactly the track's box, so the geometry is unchanged. */}
-        {/* STAMP SITE (#1097): the THUMB. `tone` repaints the indicator AND the thumb, and the thumb is
+        {/* STAMP SITE: the THUMB. `tone` repaints the indicator AND the thumb, and the thumb is
             the interactive element (role=slider, the knob the tap-target census targets) — the indicator
             is decorative fill no census keys on. */}
         {Array.from({ length: count }, (_unused, index) => (

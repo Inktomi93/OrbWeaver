@@ -1,4 +1,4 @@
-// The `bug-reports` reader through the REAL binary (#1184), against a planted report directory.
+// The `bug-reports` reader through the REAL binary, against a planted report directory.
 //
 // The three clauses this exists to hold are all about a reader that must never quietly mislead:
 //   · a ZERO-report listing is a NAMED empty — it states the directory it scanned and how a report is made,

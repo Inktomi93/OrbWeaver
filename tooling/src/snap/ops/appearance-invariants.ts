@@ -246,7 +246,7 @@ function evaluatePixels(policy: AppearanceHistoricalRow, receipt: AppearanceInva
     if (numericCounts.some((count) => !validCount(count)) || pixel.candidates <= 0 || pixel.inViewport <= 0 || pixel.sampled !== 1) {
       errors.push(`pixel selector ${pixel.selector} has an invalid or empty sampled population`);
     }
-    // `fill-sample` (#1111) is a framebuffer verdict exactly like `pixel-sample` — it reads decoded
+    // `fill-sample` is a framebuffer verdict exactly like `pixel-sample` — it reads decoded
     // pixels — it just measures a FILL-ONLY subject's own painted channel instead of its ink. Excluding
     // it would report a legitimately measured swatch/indicator as an instrument error.
     const framebuffer = pixel.method === "pixel-sample" || pixel.method === "fill-sample";

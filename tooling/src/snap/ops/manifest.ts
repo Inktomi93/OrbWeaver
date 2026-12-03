@@ -119,7 +119,7 @@ interface SnapCoreCaptureEvidence {
     readonly navError: string | null;
     readonly stepFailures: number;
     readonly navFailures: number;
-    /** #1344 — the structured, redacted rows behind those two counters. */
+    /** The structured, redacted rows behind those two counters. */
     readonly driveFailures: readonly DriveFailure[];
     readonly fileActions: CaptureOutcome["fileActions"];
     readonly mapError: string | null;
@@ -142,13 +142,13 @@ type ManifestInput = Omit<SnapManifest, "schemaVersion" | "diagnosticRedaction" 
   };
 };
 
-/** THE MANIFEST'S TOP-LINE VIEWPORT IS THE ONE THE BROWSER GOT (#1678), not the one argv carried.
+/** THE MANIFEST'S TOP-LINE VIEWPORT IS THE ONE THE BROWSER GOT, not the one argv carried.
  *
  *  Reproduced on this tree before the fix: `pnpm snap --file … --mobile --json` wrote
  *  `environment: { device: "iPhone 14 Pro Max", viewport: { width: 1280, height: 800 } }` — a phone beside
  *  a desktop size — while the NESTED `environment.browser[0]` said 430x740 / DPR 3 / coarse in all three
  *  of requested, applied and actual. The top line echoed `opts.viewport`, which a device preset never
- *  touches (a descriptor supplies its own size at the context, #1668's `effectiveContextViewport`), so one
+ *  touches (a descriptor supplies its own size at the context, `effectiveContextViewport`), so one
  *  record answered the same question two ways and the argv-shaped answer was the one a reader saw first.
  *
  *  The APPLIED contract is the source for the same reason `scaleResultValue` uses it: it is the only value
@@ -303,7 +303,7 @@ async function writeManifest(name: string, input: ManifestInput): Promise<string
   return path;
 }
 
-/** The page-error ring's own verdict about itself (#1507).
+/** The page-error ring's own verdict about itself.
  *
  *  `BoundedEvidenceRing.receipts()` emits `[aggregate, ...one row per exact scope]`, and
  *  `browserEvidenceRetention` concatenates that per BROWSER CONTEXT — so the batch holds one AGGREGATE row
@@ -330,10 +330,10 @@ export function summarizePageErrorRetention(retention: BrowserEvidenceRetentionB
  * redaction boundary as the optional full manifest; it never performs another page read.
  *
  * `populations.pageErrors.dropped/complete` come from `summarizePageErrorRetention`'s read of the ring's
- * retention receipt (#1507-1), not a `dropped: 0, complete: true` literal. #1591 DECIDED that arm's floor
+ * retention receipt, not a `dropped: 0, complete: true` literal. DECIDED that arm's floor
  * is `summarizePageErrorRetention`'s own unit pin (tests/tooling/snap/ops/manifest.test.ts), not a
  * compiled red through the real CLI: the observable here (`evidence/core-capture.json`) only differs
- * after `BROWSER_PAGE_ERROR_CAP` (2048) page errors, and snap's CLI never threads `evidenceLimits`
+ * after `BROWSER_PAGE_ERROR_CAP` page errors, and snap's CLI never threads `evidenceLimits`
  * (`ProbeLaunchOptions`) through to `buildLaunchOptions` — the harness-only override this would need is a
  * new `process.env` read at that seam, which is a NEW `lint/style/noProcessEnv` suppression at the launch
  * seam (`snap/ops/session.ts` / `floor/browser/browser-context.ts` carry none today) in the same class as the
@@ -365,7 +365,7 @@ export async function writeCoreCaptureEvidence(input: ManifestInput, retention: 
       navError: capture.navError === null ? null : redactEvidenceText(capture.navError).text,
       stepFailures: capture.stepFailures,
       navFailures: capture.navFailures,
-      // #1344: the structured half of those two counters, so the browser-free reader can mint one FINDING
+      // The structured half of those two counters, so the browser-free reader can mint one FINDING
       // row per failed action instead of leaving the cause as a token on the RESULT line.
       driveFailures: capture.driveFailures.map((failure) => ({
         index: failure.index,
@@ -408,7 +408,7 @@ export async function writeCoreCaptureEvidence(input: ManifestInput, retention: 
           },
         ],
       },
-      // #1507: the page-error ring files a receipt ONLY when it actually lost something (or could not say)
+      // The page-error ring files a receipt ONLY when it actually lost something (or could not say)
       // — a complete population adds no row, so a clean run's artifact is byte-identical to before.
       ...(pageErrorRetention.complete
         ? []

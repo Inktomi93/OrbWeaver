@@ -11,7 +11,7 @@ export const tooltipVariants = tv({
     // The positioner is held to the room Base UI measures for it, so a popup that outgrows the screen at enlarged text sits inside the
     // collision padding instead of ending past the screen's edge.
     positioner: `pointer-events-none z-(--z-tooltip) ${CAP.available}`,
-    // The AT-REST description (#2455). `sr-only` is `position:absolute`, so this copy is out of flow: it
+    // The AT-REST description. `sr-only` is `position:absolute`, so this copy is out of flow: it
     // is not a flex/grid item anywhere a `<Tooltip>` is composed and costs its row no gap.
     description: "sr-only",
     // `max-w` is the prose measure: a tooltip sentence wraps at a readable line instead of spanning the

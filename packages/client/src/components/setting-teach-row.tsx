@@ -20,7 +20,7 @@
 // self-explanatory at rest (Chat & message handling: 2 of 11). S3 pulled inline prose out because rows
 // felt heavy; the measurement disproved it — rows did not get tighter, they got emptier. The gloss is the
 // leaf's own `teach.summary` first sentence, so the row and the teacher can never disagree, and the `i`'s
-// tooltip becomes the leaf's AFFECTS list: the gloss says WHAT, the `i` says MORE (re-drive #1099).
+// tooltip becomes the leaf's AFFECTS list: the gloss says WHAT, the `i` says MORE (re-drive).
 //
 // The row is a SUBGRID of its `SettingRowGroup` (the middle link of a three-link chain — see that file
 // for why): it spans all four of the section's tracks and re-exposes them, so the Field inside lands its
@@ -166,7 +166,7 @@ function SpanRowBody({ annotation, actions, label, children }: RowBodyProps & { 
       {/* The gloss takes its OWN full-width line, exactly as a `<Field>`'s description does in track mode:
           prose in a label track wraps to four lines and re-inflates the row the track set exists to
           tighten. The group's `max-w-(--reading-measure)` bounds the BLOCK; this paragraph carries its own
-          `--reading-measure-prose` (#1145), because a `ch` resolves in the element's own font and the
+          `--reading-measure-prose`, because a `ch` resolves in the element's own font and the
           group's cap is computed at the label step, not at the gloss's 10.5px one. */}
       {annotation === null ? null : (
         <Text className="col-span-full min-inline-0" cap="prose" data-slot="setting-row-gloss" voice="gloss">

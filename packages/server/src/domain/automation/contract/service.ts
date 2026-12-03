@@ -145,7 +145,7 @@ export interface AutomationContext {
    *  the event to the chat's `automation.stream` subscribers (member-visible chips + host-only fire/error). */
   readonly notify: EmitAutomationEvent;
   /** The per-USER bus sink — wired at compose to transport's `publishUserEvent`. A rule terminal's fire-ledger
-   *  signal rides it because the Den's reader is owner-scoped and not inside a chat (4621); see
+   *  signal rides it because the Den's reader is owner-scoped and not inside a chat; see
    *  `substrate/rule-feed.ts::notifyRuleTerminal` for which terminals announce there. */
   readonly emitUserEvent: EmitUserEvent;
 }

@@ -115,7 +115,7 @@ export function CorpusHomeSurface(): ReactElement {
       <Stack data-testid={testId("corpusHomeSurface")}>
         {/* The fallback is the surface's own SHAPE, not a sentence (§5 "loading is a naked sentence in a
             void") — `corpus-home-skeleton.tsx` carries the why. */}
-        {/* RESERVED (#1098). The skeleton already paints the surface's SHAPE; what it could not do is hold
+        {/* RESERVED. The skeleton already paints the surface's SHAPE; what it could not do is hold
             the surface's HEIGHT — corpus home settles into five analytics blocks well past the skeleton's
             own box, so returning here from the dossier jumped the CONTENT region. The custom skeleton is
             not re-filled (declared limit: only `SkeletonRows` `line` inverts its pitch) — it simply paints
@@ -145,8 +145,7 @@ function CorpusHomeBody(): ReactElement {
   });
   // The queue distinguishes not run from a measured zero (#164). workloads.list shares the invitation hook
   // input and does not suspend the surface. Pending conservatively means not run; a failed queue read is
-  // not evidence that a pass never ran. queueRead carries the failure/retry beside the plain boolean flags
-  // (#1546).
+  // not evidence that a pass never ran. queueRead carries the failure/retry beside the plain boolean flags.
   const runs = useQuery(trpc.workloads.list.queryOptions({}));
   const ranSuccessfully = (kind: string): boolean => (runs.data ?? []).some((row) => row.kind === kind && row.status === "succeeded");
   // KEYWORDS ARE THEIR OWN PASS (issue #164's lesson, applied one row up). The rail row said "Story themes &

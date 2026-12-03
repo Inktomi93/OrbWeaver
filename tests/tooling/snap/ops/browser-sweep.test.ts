@@ -1,4 +1,4 @@
-// SNAP'S SHUTDOWN SWEEP IS SCOPED TO THE LEASE IT MINTED (#2504) — the door-level half of the fix whose
+// SNAP'S SHUTDOWN SWEEP IS SCOPED TO THE LEASE IT MINTED — the door-level half of the fix whose
 // mechanism is pinned in tests/tooling/floor/process/run-marker.test.ts.
 //
 // THE DEFECT, MEASURED. `sweepOwnBrowsers()` took no argument and swept `currentRunMarker()`, which
@@ -10,7 +10,7 @@
 //
 // WHY A DOOR TEST AND NOT ONLY THE MECHANISM TEST: the bug was never in `sweepRunMarkerNow` — it was in
 // WHICH VALUE this door handed it. A pin on the mechanism alone stays green while the door reads an ambient
-// identity again, which is exactly how the drift survived #1848's own suite.
+// identity again, which is exactly how the drift survived own suite.
 
 import { expect, test } from "@orb/testkit/tooling";
 import type { RunMarkerDeps } from "@orb/tooling/floor/process/run-marker";

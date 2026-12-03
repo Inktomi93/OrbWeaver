@@ -62,7 +62,7 @@ function useRefineryContextState(): RefineryContextState | null {
  *  exact fact the list row shows, read from the same already-fetched `listSessions` cache (no new query,
  *  no suspense — the list surface owns the fetch).
  *
- *  WITH NO SESSION OPEN IT NAMES THE SECTION *AND ITS SIZE* (#1676, the #1670 class). On a phone the LIST pane
+ *  WITH NO SESSION OPEN IT NAMES THE SECTION *AND ITS SIZE* (the class). On a phone the LIST pane
  *  IS the screen and the ONE-NAME rule (shell.css) sheds the LIST band's title — and the census travels INSIDE
  *  that title (`components/list-pane-header.tsx`), so how many sessions you have was printed nowhere at all.
  *  The count goes back with the noun that survives, off the same one `useRefineryCensus` the band reads. */

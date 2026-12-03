@@ -1,4 +1,4 @@
-// THE BAND TABLE's pure rules (tooling/src/snap/lib/stage-bands.ts, design §3.6 / issue #1276): the
+// THE BAND TABLE's pure rules (tooling/src/snap/lib/stage-bands.ts, design §3.6): the
 // owner-ruled limits, the strand rule and its LIVE-SESSION fence, the allocator's five arms in the spec's
 // order, the exhaustion refusals, and the three-probe health verdict with its ERA rule. No git, no stack,
 // no `ss` — every observation the imperative half makes is an input here, which is why the arms can be
@@ -97,8 +97,8 @@ test("the stage TTL and cap default to the owner's ruling (60 min / 3), and the 
   expect(resolveStageLimits({ ttlMinEnv: "5", capEnv: "1" }).limits).toEqual({ ttlMs: 5 * MS_PER_MINUTE, cap: 1 });
 });
 
-// The cap's BASE is the box profile's since #1848 (tooling/concurrency-profile.json — the one home for
-// every cap since #1835, which this one was missed by: `ORB_DEDICATED_BOX=1` retuned the workers and left
+// The cap's BASE is the box profile's since (tooling/concurrency-profile.json — the one home for
+// every cap since then, which this one was missed by: `ORB_DEDICATED_BOX=1` retuned the workers and left
 // the stage cap at the shared-host 3). The ORDER is the claim: env beats profile beats module default,
 // and a REFUSED env value falls back to the PROFILE, never past it to the default — a typo in the
 // override must not also discard the box's configured answer.
@@ -345,7 +345,7 @@ test("with every band occupied, the LOWEST STRANDED row is reaped on acquire", (
   expect(allocation.kind === "reap" && allocation.band).toBe(7);
 });
 
-/** THE KEEPER IS NOT A FENCE (#1163 arm b). A stage now arms its own idle timer, and the one thing that
+/** THE KEEPER IS NOT A FENCE (arm b). A stage now arms its own idle timer, and the one thing that
  *  must NOT follow is a band nobody can reclaim when that timer dies — the strand rule already covers a
  *  dead OWNER pid, and this is the same property for a dead KEEPER pid: the allocator reads `lastUsedAt`
  *  and never asks whether a keeper exists, so the arm-(a) backstop is unchanged by construction. Both

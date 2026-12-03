@@ -96,7 +96,7 @@ test("a row is trusted only when its ownership facts parse", () => {
   expect(readSessionRow("")).toBeNull();
 });
 
-// THE SIBLING-ATTACH HALF OF THIS CASE IS GONE, not weakened (#1315). `sessionProbeAttachOptions` existed
+// THE SIBLING-ATTACH HALF OF THIS CASE IS GONE, not weakened. `sessionProbeAttachOptions` existed
 // so a SECOND instrument's process could attach to the daemon's browser and declare the same environment;
 // every sibling is now a snap ARM running inside the daemon's own call, so there is no second CDP client
 // left to keep in step. What still has to hold — and what the false clean would be — is that the ROW the

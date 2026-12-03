@@ -1,4 +1,4 @@
-// 4573 — the Den's Rule fires tab: what a rule the familiar authored actually did, read from the host's durable
+// The Den's Rule fires tab: what a rule the familiar authored actually did, read from the host's durable
 // fire ledger through the real composed procedure. The row names the rule at its stored name, says the effect from
 // the rule's own arms, and names the room it watches or says it watches every chat; a hand-authored rule's
 // fire never appears in it.
@@ -56,7 +56,7 @@ const openRuleFires = async (page: Page): Promise<void> => {
   await page.locator('[data-slot="context-bracket"]').getByRole("tab", { name: DEN_RULE_FIRES_TAB, exact: true }).click();
 };
 
-/** How many times the central seam has issued an invalidation for the tRPC path `path`, from the CT probe (4453). */
+/** How many times the central seam has issued an invalidation for the tRPC path `path`, from the CT probe. */
 async function seamReads(page: Page, path: string): Promise<number> {
   const readings = await page.evaluate(
     ([key, wanted]) => {
@@ -136,7 +136,7 @@ test("a fire that lands after the Rule fires tab opens appears without a remount
   await serveDenDoors({ page, corpus }, caller, DEN_PROCEDURES, { "stream.attach": servedRooms, "stream.detach": servedRooms });
 
   // A fire now announces on TWO planes: the chat's own automation room, and the OWNER's user room for the
-  // ledger the Den reads (4621). The band attaches the chat room, exactly as a tab with the Den and a chat both
+  // ledger the Den reads. The band attaches the chat room, exactly as a tab with the Den and a chat both
   // open does; the shell's root attaches the user room. The frames are scripted at the socket edge and held until
   // the durable fire has landed, so the tab is open and the ledger is empty when the events arrive.
   const release = Promise.withResolvers<void>();
@@ -167,7 +167,7 @@ test("a fire that lands after the Rule fires tab opens appears without a remount
   await expect(fires.getByRole("listitem")).toContainText(ROOM_RULE);
 });
 
-// 4621 — the chat room's own copy of a fire still moves the room's surfaces, but it is NOT the owner ledger's
+// The chat room's own copy of a fire still moves the room's surfaces, but it is NOT the owner ledger's
 // signal: the ledger moves from the user-room `firesChanged` alone. A tab hearing both rooms would otherwise
 // re-read one durable ledger twice for one fire.
 test("a chat room's own fire does not drive the owner's fire ledger", async ({ corpus, mount, page }) => {
@@ -218,7 +218,7 @@ test("a chat room's own fire does not drive the owner's fire ledger", async ({ c
   await expect(page.getByText(DEN_FIRES_EMPTY_TITLE, { exact: true })).toBeVisible();
 });
 
-// 4621 — the Den opened ALONE. There is no chat surface, so no automation room is attached and a chat-less rule has
+// The Den opened ALONE. There is no chat surface, so no automation room is attached and a chat-less rule has
 // no room at all; the owner's user room is the only live feed the ledger has. The fire must land with no remount
 // and no reconnect — a reconnect gap-heal would make the claim look true while the live path stayed broken, so the
 // probe pins that the ledger moved exactly ONCE, from the one event, after the read baseline.

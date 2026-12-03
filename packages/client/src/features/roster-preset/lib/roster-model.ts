@@ -16,11 +16,11 @@ export const ROSTER_COLLECTION_ID = "rosterPreset";
 /** A saved roster's SCENT — the one string a library row is scanned by: its census, then the names that
  *  census counts (`3 characters · 2 rules · Elara, Kael, Roan`).
  *
- *  IT IS THE SUBTITLE, AND THAT IS THE #1838 FIX. The census used to ride `markers` — `LibraryRow`'s
+ *  IT IS THE SUBTITLE, AND THAT IS THE FIX. The census used to ride `markers` — `LibraryRow`'s
  *  TITLE-LINE trailing slot — which docks at the row's right edge. That was invisible in the 307px LIST
- *  column and became a defect the moment #1725 moved these rows into a 990px CONTENT pane: the name's ink
+ *  column and became a defect the moment these rows moved into a 990px CONTENT pane: the name's ink
  *  ends near x=30 and its own count starts near the pane's edge, the same ink-to-ink hole measured at
- *  84–86% on the tag rows (side-eye 2026-09-06, #1824's twin). `markers` is for rest-visible STATUS
+ *  84–86% on the tag rows (side-eye 2026-09-06, a twin). `markers` is for rest-visible STATUS
  *  (Active / Global / a built-in lock) — a badge that earns the title line. A census is not a status: it
  *  is the quantity the NAME is counted by, and a figure parked several hundred px from that name stops
  *  reading as its count. the mock design §3.3 draws the roster subtitle as exactly this — "rosters: members ·

@@ -216,12 +216,12 @@ describe("design-audit contrast — #624: ONE classifier, shared with snap", () 
     expect(INACTIVE_KIND_EXPR).toContain("aria-disabled");
     expect(INACTIVE_KIND_EXPR).toContain("[inert]");
     expect(INACTIVE_KIND_EXPR.indexOf("[inert]")).toBeLessThan(INACTIVE_KIND_EXPR.indexOf(":disabled"));
-    // #1005 — EVERY arm is an ancestor test (`closest`, which matches the element itself first). A
+    // EVERY arm is an ancestor test (`closest`, which matches the element itself first). A
     // text-bearing CHILD of a disabled control is what both instruments actually sample, and an
     // `el.matches(…)` arm classifies it "none".
     expect(INACTIVE_KIND_EXPR).not.toContain(".matches(");
     expect(INACTIVE_KIND_EXPR.match(/node\.closest\(/gu)).toHaveLength(3);
-    // #1016 — and the NAMING relation, both spellings: a control's accessible name is part of the
+    // and the NAMING relation, both spellings: a control's accessible name is part of the
     // inactive component even when the DOM puts it outside the control's subtree. `~=` is load-bearing
     // (aria-labelledby is a TOKEN LIST — one control can name several ids).
     expect(INACTIVE_KIND_EXPR).toContain('aria-labelledby~="');

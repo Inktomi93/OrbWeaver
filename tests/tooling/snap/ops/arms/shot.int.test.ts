@@ -18,7 +18,7 @@ import { listeningAddress } from "../../../_server-address.ts";
 
 const BROWSER_TIMEOUT_MS = scaledBudget(60_000);
 
-// THE FILE-LEVEL CEILING (#1232 residue, measured 2026-09-03). vitest.config.ts states the law for this
+// THE FILE-LEVEL CEILING (residue, measured 2026-09-03). vitest.config.ts states the law for this
 // lane in as many words: its own `testTimeout` is a BACKSTOP and "every file in this lane sets its own
 // `vi.setConfig` from `scaledBudget(...)`". This file declared scaled ceilings for its CHILD PROCESSES
 // and never for the TESTS, so every arm here drove a real Chromium under the parallel lane's unscaled 5 s
@@ -88,14 +88,14 @@ test("--scale refuses loudly rather than silently writing a huge PNG or a nonsen
   expect(both.stdout).toContain("use --scale device");
 });
 
-// ── #1517 — the paint-completion signal a geometry comparison structurally cannot observe ──────────
+// ── the paint-completion signal a geometry comparison structurally cannot observe ──────────
 // An image with RESERVED layout space (explicit width/height, or an aspect-ratio box — the normal case in
 // this codebase) paints blank-then-content at IDENTICAL dimensions, so
 // `[scrollWidth, scrollHeight, clientWidth, clientHeight, body.scrollHeight, body.childElementCount]` is
 // byte-identical before and after it lands. The old settle saw two matching frames instantly and fired the
 // shutter on the blank frame.
 //
-// WHAT #1517 ALSO CLAIMED, AND WHAT THE TREE SAYS (re-derived 2026-09-05). The row named a webfont swap as
+// WHAT ALSO CLAIMED, AND WHAT THE TREE SAYS (re-derived 2026-09-05). The row named a webfont swap as
 // the second uncovered case. It is covered — by Playwright, not by us: `page.screenshot()` awaits
 // `document.fonts.ready` itself (receipt: a `page.screenshot: Timeout 30000ms exceeded … waiting for fonts
 // to load...` call log from a fixture whose font never resolved). Because Chromium resolves that promise

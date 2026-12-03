@@ -48,7 +48,7 @@ function openRecent(chatId: ChatId): void {
 export function HomeRecentsTileBody({ start }: { readonly start: ReactNode }): ReactElement {
   const trpc = useTRPC();
   const { data: page } = useSuspenseQuery(trpc.chat.listChats.queryOptions({ limit: HOME_RECENT_CHATS_LIMIT }));
-  // THE DOOR WARMS THE ROOM'S ROSTER (#1126, side-eye HOME H13). "Resume" is this surface's one focal
+  // THE DOOR WARMS THE ROOM'S ROSTER (side-eye HOME H13). "Resume" is this surface's one focal
   // action and it used to enter a room whose roster read was cold, so the character strip appeared only
   // after the transcript had painted and pushed it down 52px. The hook warms `chat.getChat` and nothing
   // else — the owner ruled the skeleton phase STAYS (its header carries the measured trade) — and it runs

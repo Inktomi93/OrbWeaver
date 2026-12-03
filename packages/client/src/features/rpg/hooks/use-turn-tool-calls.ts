@@ -40,7 +40,7 @@ const NO_RECORD: Pick<RpgTurnToolCallsView, "calls" | "failure"> = { calls: EMPT
 
 /**
  * The record for one selected variant in the room's shared query window: what the turn CALLED, and — when the
- * state round could not run at all — the sentence saying so (#1468 item 2). Both, because a record can be
+ * state round could not run at all — the sentence saying so (item 2). Both, because a record can be
  * present with an EMPTY call list: that is exactly the failed turn, and a caller reading only `calls` would
  * render nothing for the one turn the disclosure exists for.
  *

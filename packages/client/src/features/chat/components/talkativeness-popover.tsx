@@ -44,7 +44,7 @@ export function TalkativenessPopover({
   const initialFocusRef: RefObject<HTMLDivElement | null> = useRef(null);
   return (
     <Popover modal={true} onOpenChange={onOpenChange} open={open}>
-      {/* `modal` — this popover carries INPUT; the rule + its receipt live on `Popover` in @orb/ui's popover.tsx (#2444). */}
+      {/* `modal` — this popover carries INPUT; the rule + its receipt live on `Popover` in @orb/ui's popover.tsx. */}
       <PopoverTrigger
         render={
           <Button

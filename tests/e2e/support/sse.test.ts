@@ -1,5 +1,5 @@
-// tests/e2e/support/sse — the chat-room SSE collector's VERDICT, proven against a scripted loopback server
-// (#1505). Node-lane (vitest) for the same reason target-guard.test.ts is: the arms that matter must be
+// tests/e2e/support/sse — the chat-room SSE collector's VERDICT, proven against a scripted loopback server.
+// Node-lane (vitest) for the same reason target-guard.test.ts is: the arms that matter must be
 // provable without booting a stack or a model.
 //
 // The defect being pinned: the collector returned a bare array whether `until` was satisfied, the timer

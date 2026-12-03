@@ -9,12 +9,12 @@
 // Settings rows share ConfigSectionPartition with Content; the advanced cohort comes last in a nested
 // named group (#978). Band controls are siblings, never buttons inside the disclosure button.
 //
-// The pane's voice budget (#1169/#1714) is kicker for a non-control region name, interactiveKicker for a
+// The pane's voice budget is kicker for a non-control region name, interactiveKicker for a
 // controlling region name, CountText for a count, and gloss for prose. Names are the groups' aria-
 // labelledby targets. State is a Badge, never a second name in the same voice. This covers collection
 // member rows as well as bands.
 //
-// The #1099 band-height ruling protects no growth when modified state changes, not a preference for text
+// The band-height ruling protects no growth when modified state changes, not a preference for text
 // over a box. size=sm fixes the band height at h-(--size-control-sm) for both pointer classes; an internal Badge
 // cannot move it. The band-height CT retains that contract.
 
@@ -49,16 +49,16 @@ export interface ConfigListGroupProps {
   readonly saveFailedMarker: string;
   /** Subcategory ids inside THIS group whose section differs from its default — the `useConfigModified`
    *  SECTION grain, which the surface already derives for `@modified` and for the two marks above this row
-   *  (#1099 Errand A). The row is the level that NAMES the location, and it was the one level that stayed
+   *  (Errand A). The row is the level that NAMES the location, and it was the one level that stayed
    *  silent: the shelf said a group inside it changed, the band said which group, and then the reader
    *  opened nine section rows that all looked identical. Empty for a group with nothing modified. */
   readonly modifiedSubIds: ReadonlySet<string>;
-  /** Present when ANY section inside this group differs from its default — the band says so (#1099 Errand
+  /** Present when ANY section inside this group differs from its default — the band says so (Errand
    *  A). The host passes the WORD, exactly like `saveFailedMarker`, so the band owns no copy. */
   readonly modifiedMarker?: string;
   readonly onSelectGroup: (group: ConfigGroupDefinition) => void;
   readonly onSelectSub: (groupId: ConfigGroupId, subId: string) => void;
-  /** The SECTION's arrival focus target (#1218) — handed to the ACTIVE group only, so the reader lands on
+  /** The SECTION's arrival focus target — handed to the ACTIVE group only, so the reader lands on
    *  the map row that says where they are. Absent on every other group. */
   readonly bandRef?: RefObject<HTMLButtonElement | null>;
 }
@@ -114,7 +114,7 @@ function SectionsListGroup({
         open={open}
         unbuilt={unbuilt}
       />
-      {/* THE ROWS ARE AN OWNED, NAMED GROUP (#1214-3): a bare `div` is generic and transparent, so the
+      {/* THE ROWS ARE AN OWNED, NAMED GROUP: a bare `div` is generic and transparent, so the
           section rows announced as flat siblings of the band that owns them and the `aria-controls`
           relation below was the only thing saying otherwise. `role="group"` labelled BY THE BAND is the
           same anatomy the advanced fold already uses one level in. */}
@@ -199,18 +199,18 @@ interface SectionsBandProps {
   readonly modifiedMarker?: string;
   /** Its surface has not been built (the `{ placeholder: true }` arm) — the row says so and stays a door. */
   readonly unbuilt: boolean;
-  /** The band's own id — the NAME its expanded row group points at (#1214-3). */
+  /** The band's own id — the NAME its expanded row group points at. */
   readonly bandId: string;
   readonly bodyId: string;
   readonly onSelectGroup: (group: ConfigGroupDefinition) => void;
-  /** Present on the ACTIVE group only — the section's arrival focus target (#1218). */
+  /** Present on the ACTIVE group only — the section's arrival focus target. */
   readonly bandRef?: RefObject<HTMLButtonElement | null>;
 }
 
 /** A SETTINGS group's band. Its own component so the frame above reads as a dispatch (the collection arm's
  *  two bands are each one for the same reason). */
 function SectionsBand({ group, hasRows, open, active, modifiedMarker, unbuilt, bandId, bodyId, onSelectGroup, bandRef }: SectionsBandProps): ReactElement {
-  // THE UNBUILT ARM NEEDS NO STATED NAME — MEASURED, NOT ASSUMED (#1169). The obvious reading of #1214-1
+  // THE UNBUILT ARM NEEDS NO STATED NAME — MEASURED, NOT ASSUMED. The obvious reading of
   // is that the unbuilt marker is the same welding defect as the modified one and owes the same
   // `aria-label`. It is not: run red-first against the unmodified source, a deferred band already
   // announced "Connections Not built yet" as two words. The modified arm needed the stated name because
@@ -232,7 +232,7 @@ function SectionsBand({ group, hasRows, open, active, modifiedMarker, unbuilt, b
       aria-controls={hasRows ? bodyId : undefined}
       aria-current={hasRows || !active ? undefined : "true"}
       aria-expanded={hasRows ? open : undefined}
-      // THE NAME AND THE MARK, UNGLUED (#1214-1) — the collection band's landed fix, arriving here for the
+      // THE NAME AND THE MARK, UNGLUED — the collection band's landed fix, arriving here for the
       // same reason: the accessible-name computation concatenates adjacent inline nodes with NOTHING in
       // between, so a modified Appearance group announced as "AppearanceModified", one token. The separator
       // is a SPACE, never a comma or a dash: the band VISIBLY reads "Appearance Modified" and a name must
@@ -245,9 +245,9 @@ function SectionsBand({ group, hasRows, open, active, modifiedMarker, unbuilt, b
       // low-vision reader can read. `text-muted-foreground` is the house's own recessive text token, so the
       // row recedes exactly as far as every other stood-down label and no further: it keeps its box, its
       // focus ring, its tab stop and its click, because a row nobody can open is how a finished feature gets
-      // mistaken for a broken one (the #1043 class, from the other direction). The CHASSIS classes that used
+      // mistaken for a broken one (the class, from the other direction). The CHASSIS classes that used
       // to be spelled here — `w-full`, NOT `flex-1` (#978 F1) among them — are `Band`'s now; that fix's one
-      // home moved with the anatomy (#1723), which is what stops the next copy from missing it.
+      // home moved with the anatomy, which is what stops the next copy from missing it.
       ink={unbuilt ? "muted" : undefined}
       chevron={chevron}
       data-config-group={group.id}
@@ -257,9 +257,9 @@ function SectionsBand({ group, hasRows, open, active, modifiedMarker, unbuilt, b
       {...(unbuilt ? { "data-config-unbuilt": "" } : {})}
       label={group.label}
       // IN WORDS, INSIDE THE BAND'S OWN NAME — a mark only the sighted reader gets is half a mark. The
-      // unbuilt phrase's ONLY remaining home is here (#1043): CONTENT's status band is gone, and a library
+      // unbuilt phrase's ONLY remaining home is here: CONTENT's status band is gone, and a library
       // the reader has not filled says its own `emptyText` instead. The modified mark says when something
-      // inside the group changed (#1099 Errand A). Both ride INSIDE the control, so both are part of its name.
+      // inside the group changed (Errand A). Both ride INSIDE the control, so both are part of its name.
       marks={
         <>
           {unbuilt ? (

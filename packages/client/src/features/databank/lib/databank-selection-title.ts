@@ -3,7 +3,7 @@
 // already made; `null` until it lands ⇒ the shell prints the section label rather than a blank bar.
 
 //
-// WITH NO DOCUMENT OPEN IT NAMES THE SECTION *AND ITS SIZE* (#1676, the #1670 class). On a phone the LIST pane
+// WITH NO DOCUMENT OPEN IT NAMES THE SECTION *AND ITS SIZE* (the class). On a phone the LIST pane
 // IS the screen and the ONE-NAME rule (shell.css) sheds the LIST band's title — and the census travels INSIDE
 // that title (`components/list-pane-header.tsx`), so the bank's size was printed nowhere at all. The count
 // goes back with the noun that survives, off the SAME bank-health read the band prints from.
@@ -23,7 +23,7 @@ export function useDatabankSelectionTitle(): ScreenTitle | null {
   // exactly the same reason (`section-registry.ts`, `NO_SELECTION_TITLE`).
   const census = useDatabankListCensus();
   const title = data?.name ?? "";
-  // THE CENSUS IS THE NO-SELECTION ARM, gated on the SELECTION rather than on "did a name land" (#1676):
+  // THE CENSUS IS THE NO-SELECTION ARM, gated on the SELECTION rather than on "did a name land":
   // with a member open this screen is that member's, so an unlanded name heals to the shell's section label,
   // never to the library's size — a true number about the wrong screen is not an improvement on a blank one.
   if (documentId !== null) {

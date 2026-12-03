@@ -52,7 +52,7 @@ function worstAnnotation(rows: readonly SnapCompositeFinding[]): string {
 const CONSOLE_ANNOTATION_CHANNEL = "orb-attribution";
 
 /** The collapse used to take the first word of EVERY annotation's text as its tag, which is a tag only for
- *  the console rows above. #1616's run-global load-suspect annotation reads "the app-snapshot arm MEASURED
+ *  the console rows above. The run-global load-suspect annotation reads "the app-snapshot arm MEASURED
  *  on a loaded box …", so on any contended box the receipt printed `annotations  the=1 perf=1` — a key
  *  named "the", in the one line whose job is to say what the annotations ARE. A non-console row is named by
  *  its DISPOSITION REASON (`load-suspect`), which is the thing it actually is. */
@@ -68,7 +68,7 @@ function annotationTag(row: SnapCompositeFinding): string {
   return reason === "" ? "other" : reason;
 }
 
-/** ONE line for every ambient annotation (#1372) — counts by tag, the worst value, and the reader that
+/** ONE line for every ambient annotation — counts by tag, the worst value, and the reader that
  *  expands them. They stay in run.json in full; what changes is whether an unasked-for measurement gets
  *  to outweigh the evidence the argv actually requested. */
 function printAnnotationCollapse(rows: readonly SnapCompositeFinding[], index: SnapRunIndex): void {
@@ -89,7 +89,7 @@ function printFindingReceipt(index: SnapRunIndex, path: string): void {
   const collapse = !measuringArmRequested(index);
   const findings = collapse ? all.filter((row) => row.severity !== "annotation") : all;
   for (const finding of findings.slice(0, FINDING_DISPLAY_CAP)) {
-    // #1369 — cite the run by the id the RUN line above just printed, not by its absolute index path
+    // Cite the run by the id the RUN line above just printed, not by its absolute index path
     // twice per row. `run.json` keeps the absolute form.
     const evidence = findingEvidenceDisplay(finding, path);
     const conflicts = finding.conflicts.length === 0 ? "none" : finding.conflicts.join("; ");

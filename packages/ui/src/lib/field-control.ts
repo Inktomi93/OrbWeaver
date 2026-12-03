@@ -15,7 +15,7 @@
 export const FIELD_CONTROL_BOX = "inline-full min-inline-0 rounded-control border border-input-border bg-field-fill text-foreground";
 
 // THE TYPE STEP IS `text-field`, A POINTER-CONDITIONAL TOKEN, AND THAT IS WHY THERE IS NO MEDIA QUERY
-// AND NO VARIANT ANYWHERE NEAR THIS LINE (#1868, §4b axis 3).
+// AND NO VARIANT ANYWHERE NEAR THIS LINE (§4b axis 3).
 //
 // The defect: iOS Safari ZOOMS THE VIEWPORT IN when a control whose computed font-size is under 16px takes
 // focus, and never zooms back out on blur. `--text-body` is 15px, so every Input, every Textarea and the

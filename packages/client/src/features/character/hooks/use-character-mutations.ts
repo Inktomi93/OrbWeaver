@@ -73,7 +73,7 @@ export const useBulkArchiveCharacters = createEntityMutation<inferInput<Trpc["ch
 
 /** §4.6 bulk: attach a tag to many. `busDriven` — `charactersChanged` covers `character.list`.
  *
- *  THE PARTIAL BATCH IS ERRORS-AS-DATA (#1694): the verb RESOLVES `{applied, failed}` rather than
+ *  THE PARTIAL BATCH IS ERRORS-AS-DATA: the verb RESOLVES `{applied, failed}` rather than
  *  throwing on a partial batch (`character-refusal-notice.ts`'s header on the original defect this
  *  mirrors), so a fire-and-forget `.mutate()` call site would otherwise drop a half-failed apply on the
  *  floor — the siblings that committed refresh via the bus, and nothing ever says the rest did not. */
@@ -88,7 +88,7 @@ export const useBulkAddCardTag = createEntityMutation<inferInput<Trpc["character
  *  `busDriven` — the verb emits `charactersChanged` (its OWN event family, unlike a generic tag detach which
  *  would leave the character chips stale), so the bus echo reconciles the acting + other devices; NOT an
  *  `invalidates` entry (the star-toggle precedent — a self-invalidate would double-refetch). Same
- *  errors-as-data `refusal` as the attach (#1694). */
+ *  errors-as-data `refusal` as the attach. */
 export const useBulkRemoveCardTag = createEntityMutation<
   inferInput<Trpc["character"]["bulkRemoveCardTag"]>,
   inferOutput<Trpc["character"]["bulkRemoveCardTag"]>

@@ -221,7 +221,7 @@ const TEST_IDS = {
   refineryVerdictBanner: "refinery-verdict-banner",
   /** The word-primary state/tone chip the refinery surfaces share. It is the chip's OWN identity because
    *  its `data-tone` is no longer the chip's: `Text` stamps its resolved recipe arm there through the ui
-   *  package's variant-axis seam (#1080/#1097), so a bare `[data-tone]` now matches every Text on the row
+   *  package's variant-axis seam, so a bare `[data-tone]` now matches every Text on the row
    *  and can no longer state "this row wears no chip". */
   refineryChip: "refinery-chip",
   refineryHeroGauge: "refinery-hero-gauge",

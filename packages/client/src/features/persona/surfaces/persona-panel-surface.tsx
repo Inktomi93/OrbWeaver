@@ -51,7 +51,7 @@ export interface PersonaPanelSurfaceProps {
 /** The Identity widget's render, keyed to the lens `personaChrome.body(presentation)` asks for. */
 export function PersonaPanelSurface({ presentation }: PersonaPanelSurfaceProps): ReactElement {
   return (
-    // DELIBERATELY UNRESERVED (#1098): both lenses are floating bodies, so nothing in page flow sits below
+    // DELIBERATELY UNRESERVED: both lenses are floating bodies, so nothing in page flow sits below
     // this to shift. The quiet fixed Avatar is the considered wait, and it never resizes.
     <QueryBoundary
       resetKeys={[]}

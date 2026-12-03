@@ -46,7 +46,7 @@ interface ShellState {
    *  (`no-raw-matchmedia` bars it outside app-shell). Device-transient, never persisted.
    *
    *  THE `false` BELOW IS A PRE-MOUNT DEFAULT, NOT A DEVICE ANSWER, and `useShellLayout` seeds the real
-   *  one DURING ITS OWN RENDER so no reader in the shell's first commit ever sees it (#1741 — a
+   *  one DURING ITS OWN RENDER so no reader in the shell's first commit ever sees it (a
    *  passive-effect-only publish landed after the subtree's layout effects, and the config LIST's
    *  once-per-mount arrival default acted on the stale desktop reading). */
   readonly mobileViewport: boolean;
@@ -177,7 +177,7 @@ const useShellStore = createPersistedStore<ShellState, PersistedShellState>("she
 // ── The write API — intent-named module actions (the store handle never escapes this file). ──
 
 /**
- * THE ONE DOOR FOR A CONTENT SWAP (#1795, UI-Arch §4a) — every `#state` action that replaces what the
+ * THE ONE DOOR FOR A CONTENT SWAP (UI-Arch §4a) — every `#state` action that replaces what the
  * CONTENT pane shows (section · room · library entity) writes through here, never through
  * `withViewTransition` directly, because a swap owes TWO things: the hand-driven crossfade (the router
  * cannot fire at a constant route — `lib/view-transition.ts`), and the FLOAT LIFETIME. The transition
@@ -348,7 +348,7 @@ export function setOpenOverlayPanel(panel: OverlayPanelRequest): void {
  *
  *  AN UNCHANGED REGIME IS NOT A STATE CHANGE, and spelling that out is what makes the arrival seed legal:
  *  `useShellLayout` publishes from a lazy `useState` initializer so the value is true for the subtree's
- *  FIRST commit (#1741), and a later mount of that hook under an already-subscribed tree would otherwise
+ *  FIRST commit, and a later mount of that hook under an already-subscribed tree would otherwise
  *  notify every shell-store reader from inside another component's render. */
 export function setMobileViewport(isMobile: boolean): void {
   if (useShellStore.getState().mobileViewport === isMobile) {

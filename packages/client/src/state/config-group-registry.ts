@@ -49,7 +49,7 @@ export function isTeachNone(decl: SettingTeachDecl): decl is { readonly none: st
 /** One labelled option of an enum-valued leaf — structurally the row a `SelectOption`/picker cell already
  *  is, DECLARED here so `#state` owns no UI type and the teacher never learns what a Select is.
  *
- *  IT IS A REFERENCE, NEVER A SECOND TABLE (#1099 F15): the leaf points at the SAME items array its visible
+ *  IT IS A REFERENCE, NEVER A SECOND TABLE (F15): the leaf points at the SAME items array its visible
  *  control renders, so the pane and the control cannot drift. A hand-written twin map here would be exactly
  *  the drift the teacher law exists to prevent — the defect was the pane printing the WIRE value ("md.")
  *  under a control reading "Medium", and a duplicate map fixes it once and rots on the next option.
@@ -154,7 +154,7 @@ export type ConfigSearchRow = {
 //  The `surface` arm (a feature-owned opaque render hosting its own hand-stamped anchors) was retired by
 //  §6.8: it was the old nav map beside the new one, in five groups.
 //
-//  THE PLACEHOLDER ARM HAS ZERO PRODUCTION OCCUPANTS TODAY (#1713, re-derived 2026-09-05 —
+//  THE PLACEHOLDER ARM HAS ZERO PRODUCTION OCCUPANTS TODAY (re-derived 2026-09-05
 //   ruling 3): `automation` graduated to a real surface at `e6ec0317f7` and no group literal on
 //  the tree declares `{ placeholder: true }`. Kept as live declared intent, not speculative dead code — its
 //  ONLY subject is a synthetic placeholder group a CT
@@ -225,7 +225,7 @@ export function isCollectionGroup(def: ConfigGroupDefinition): def is Collection
  *  as of #925 it has two readers that must agree: CONTENT renders the coming-soon body, and the LIST paints
  *  the row that opens it as a quiet, marked, still-clickable door. Feature READINESS is a fact about this
  *  arm and nothing else — a library the user has simply not filled is a `collection` group with a count of
- *  zero, and conflating the two is the defect #1043 was filed on. */
+ *  zero, and conflating the two is the defect was filed on. */
 export function isPlaceholderGroup(def: ConfigGroupDefinition): boolean {
   return "placeholder" in def.body;
 }
@@ -233,7 +233,7 @@ export function isPlaceholderGroup(def: ConfigGroupDefinition): boolean {
 /** Does this group render a body the CONTENT surface's `GroupBody` arm can draw — the section registry's
  *  sections or the honest placeholder's coming-soon copy?
  *
- * ═══ THIS WAS `isPushingGroup`, AND SPLITTING IT IS THE POINT (#1725, stickler F15) ═══════════════════
+ * ═══ THIS WAS `isPushingGroup`, AND SPLITTING IT IS THE POINT (stickler F15) ═══════════════════
  * One predicate answered two questions that used to have the same answer: "does CONTENT have a body to
  * draw for this group" and "does activating it take over the screen on a phone". A collection answered
  * `false` to both — its CONTENT was a MEMBER, so a band tap left the phone on the LIST.

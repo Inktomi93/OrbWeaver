@@ -1,4 +1,4 @@
-// THE FILE-ORIGIN FENCE, AT ITS ACTUAL BOUNDARY (#1538 item 4).
+// THE FILE-ORIGIN FENCE, AT ITS ACTUAL BOUNDARY (item 4).
 //
 // The header over `isFileOriginNoise`/`isFileOriginRequest` used to claim ONE narrowing rule for both
 // halves — "the two URLs must be IDENTICAL" — which is true only of the CONSOLE half. A `CapturedRequest`
@@ -28,7 +28,7 @@ function consoleError(text: string): CapturedConsole {
   return { type: "error", text, location: null, line: `[error] ${text}` } satisfies CapturedConsole;
 }
 
-// #2431 instrument plant: the VENDORED DevTools frontend the appearance/cascade pass loads enables the
+// instrument plant: the VENDORED DevTools frontend the appearance/cascade pass loads enables the
 // `Autofill` domain the pinned browser does not expose, so its protocol client logs two method-not-found
 // errors per attach — measured on `pnpm snap home --cascade …` 2026-09-19 as `counted(console-errors)` on a
 // page whose product surface had none, i.e. two false console errors on EVERY `--matrix` cell. The call site

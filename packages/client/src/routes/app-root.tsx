@@ -4,7 +4,7 @@
 // bus, the aria announcer, the ?join handoff, first-run persona, the character gallery host). The ONE
 // sanctioned composition route — it may import feature front doors (G1 exempts it, like router.tsx→auth); a
 // `sections={{…}}`/`modals={{…}}` god-map is RED. The notifications bell is no longer wired here — it's a
-// registered `topbar.trail` chrome widget (`notificationsChrome`), and since #1627 it carries no capability
+// registered `topbar.trail` chrome widget (`notificationsChrome`), and since it carries no capability
 // gate at all: the inbox has single-human sources.
 
 import { AriaAnnouncer } from "@orb/ui/aria-announcer";
@@ -32,7 +32,7 @@ import { AppRootSessionBoundary } from "./app-root-session-boundary/index.ts";
 
 export function AppRoot(): ReactElement {
   // Single-user renders neither remaining multi-human surface: the character bar's humans row ("People" is the
-  // roster's HUMAN SUBSET, not a tab) and the /join landing below. The BELL left this list with #1627 — its
+  // roster's HUMAN SUBSET, not a tab) and the /join landing below. The BELL left this list because its
   // inbox has single-human sources — so the capability now gates only those two, and both read it through
   // `useMultiHumanCapable` (#476's ONE hint-backed read, adopted here when the bell stopped being its
   // consumer). A device that has never been told still answers FALSE while the config is in flight, so

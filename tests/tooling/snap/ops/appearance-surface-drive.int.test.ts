@@ -1,4 +1,4 @@
-// @instrument-proof: #1104 — an appearance row whose SURFACE never comes up must refuse BY NAME. The drive
+// @instrument-proof: an appearance row whose SURFACE never comes up must refuse BY NAME. The drive
 // that found this reported `--matrix` as NO VERDICT with nothing saying which row, which surface or which
 // settle subject was missing, because a bare `Timeout … exceeded` from the selector wait travelled up as an
 // unattributed throw. A timeout is never a verdict; a named refusal is.
@@ -100,7 +100,7 @@ test("a chat row opens the provisioned room by id, and the list's top row only w
   expect(await openedChats(null)).toEqual(["latest"]);
 });
 
-// @instrument-proof: #2402 — ONE `scrollIntoView` IS NOT A VERDICT. The chat list re-pins to its latest
+// @instrument-proof: ONE `scrollIntoView` IS NOT A VERDICT. The chat list re-pins to its latest
 // turn once the virtualizer has measured, which landed AFTER the drive's single scroll and put the one row
 // `dark-name-time-short-bubble` judges ~4100px above the fold; the census then classified a legitimately
 // mounted sample as `offViewport:1` and `pnpm snap --matrix` refused the whole run at that cell (measured
@@ -161,7 +161,7 @@ async function anchor(body: string): Promise<{ readonly failure: Error | null; r
       failure = error instanceof Error ? error : new Error(String(error));
     }
     // A page-level EXPRESSION string, never `locator.evaluate("(element) => …")`: that spelling returns the
-    // function itself and measures nothing (#2402's root cause, pinned in the drive's header).
+    // function itself and measures nothing (root cause, pinned in the drive's header).
     const top = await page.evaluate("document.querySelector('#subject').getBoundingClientRect().top");
     return { failure, top: typeof top === "number" ? top : null };
   } finally {
@@ -188,11 +188,11 @@ test("a surface that never stops scrolling away refuses by name with the rect it
   expect(message).toContain(ANCHOR_ROW.id);
   expect(message).toContain("attribution");
   expect(message).toContain("NO VERDICT");
-  // The geometry is the whole point of the refusal: `offViewport:1` with no rect is what made #2402 unreadable.
+  // The geometry is the whole point of the refusal: `offViewport:1` with no rect is what made unreadable.
   expect(message).toContain("Last measured rect=");
 });
 
-// @instrument-proof: #2430 — A CANDIDATE'S OWN COMPUTED `display` IS BLIND TO A HIDDEN ANCESTOR. The anchor
+// @instrument-proof: A CANDIDATE'S OWN COMPUTED `display` IS BLIND TO A HIDDEN ANCESTOR. The anchor
 // picked "the first candidate whose own computed display/visibility is not none/hidden", and CSS resolves a
 // child of a `display:none` subtree to its DECLARED value, so an unrendered node passed that filter, handed
 // back an all-zero rect and could never be anchored. On desktop the row `opposite-os-app-prepaint` judges a
@@ -223,7 +223,7 @@ test("an ancestor-hidden candidate with nothing rendered behind it refuses as UN
   expect(message).toContain("reaches no rendered candidate to anchor on");
 });
 
-// @instrument-proof: #2437 — a population=0 miss must name the WHOLE row's subject census. The
+// @instrument-proof: a population=0 miss must name the WHOLE row's subject census. The
 // hover-pointer twin reported `bubble` population 0 and stopped there; the cause was that EVERY subject of
 // the row was 0 (each one is scoped through the same relational `:has(... :not([data-pinned]) ...)` row,
 // and every header carried the attribute that fence excludes), which the one-subject message could not say. A lane

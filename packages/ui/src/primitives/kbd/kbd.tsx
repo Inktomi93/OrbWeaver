@@ -16,6 +16,6 @@ export interface KbdProps extends ComponentProps<"kbd">, VariantProps<typeof kbd
  * Usage: `<Kbd>⌘K</Kbd>` · `<span className="flex gap-field"><Kbd>⌘</Kbd><Kbd>K</Kbd></span>`
  */
 export function Kbd({ className, size, ...props }: KbdProps): ReactElement {
-  // The className AND the `data-size` axis stamp, from ONE selection object (#1080).
+  // The className AND the `data-size` axis stamp, from ONE selection object.
   return <kbd data-slot="kbd" {...variantProps(kbdVariants, { size }, className)} {...props} />;
 }

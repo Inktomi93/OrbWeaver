@@ -5,16 +5,16 @@
 // `| - |` delimiter rows, no pipe alignment), passes YAML frontmatter through verbatim, and preserves
 // existing prose line breaks (no reflow — see the law doc).
 //
-// WIDENING STATUS (#2144, owner ruling — widen CHECK AND FORMAT to all tracked markdown, CLASS BY CLASS,
+// WIDENING STATUS (owner ruling — widen CHECK AND FORMAT to all tracked markdown, CLASS BY CLASS,
 // each class its own reviewed diff so conventions are honoured rather than flattened): class 1 =
-// `.claude/rules` + `.claude/agents` (#2161, landed); class 2 = `.claude/skills/**` + `tooling/**`
-// (below); class 3 = the tracked markdown at the REPO ROOT (#2173, below) — the entry points every
+// `.claude/rules` + `.claude/agents` (landed); class 2 = `.claude/skills/**` + `tooling/**`
+// (below); class 3 = the tracked markdown at the REPO ROOT (below) — the entry points every
 // session loads, admitted by PATH so a third root file could not be missed by an enumeration.
 // Every class is partitioned by AUTHORSHIP first, and the partition has FOUR questions, not three:
 // hand-authored · vendored · generated · and IS THIS FILE A SOURCE FOR A GENERATOR. Formatting a file
 // something else DERIVES FROM is a coupled-site change.
 //
-// THE DEFAULT SCOPE IS THE LIVING DOC CORPUS, AND IT IS ONE POPULATION SERVING BOTH DOORS (#2059).
+// THE DEFAULT SCOPE IS THE LIVING DOC CORPUS, AND IT IS ONE POPULATION SERVING BOTH DOORS.
 // `--check` (`pnpm doc format --check`) and `--write` (`pnpm format:docs`) both resolve through `formatTargets`, so
 // a tree missing here is missing from BOTH: it is neither checked nor formattable, and `pnpm format:docs`
 // silently declines to touch it. That was the defect — the scope was one docs subtree alone, so the
@@ -26,22 +26,22 @@
 // The corpus is TRACKED files, the same source of truth the catalog uses (`ops/tree.ts#trackedDocs`) — an
 // untracked draft is not a document, and a glob would sweep one in.
 //
-// THREE FIDELITY LAWS, ENFORCED AT `formatMarkdown` BELOW — the judgements live in `lib/format-fidelity.ts`
-// (#2067, #2068, #2235). A formatter that is merely
+// THREE FIDELITY LAWS, ENFORCED AT `formatMarkdown` BELOW — the judgements live in `lib/format-fidelity.ts`.
+// A formatter that is merely
 // render-preserving is not enough for THIS corpus: the docs are law, agents enforce law by GREPPING it,
 // and `pnpm format:docs` runs over the whole living tree unattended.
-//   1. SEARCH FIDELITY (#2068) — a format must not change which literals the corpus contains. Measured
+//   1. SEARCH FIDELITY — a format must not change which literals the corpus contains. Measured
 //      on the pre-widening tree (`6fa0d97efb^`): one pass added 369 backslash escapes, and 25 distinct
 //      snake_case identifiers LOST grep hits (`NOT_FOUND` 6 → 0 as `NOT\_FOUND`). `dropInertEscapes`
 //      below removes the escapes CommonMark provably cannot need; the predicate is stated there.
-//   2. RENDER FIDELITY (#2067) — remark's own round trip is NOT total. Measured on the same tree: 10 of
+//   2. RENDER FIDELITY — remark's own round trip is NOT total. Measured on the same tree: 10 of
 //      350 files re-parse to a DIFFERENT tree after one pass, the destructive shape being a GFM table
 //      whose body rows carry more cells than its header row (an unescaped `|` inside a code span inside
 //      a cell is how they get there) — serialization sizes the delimiter row to the widest row and the
 //      table GAINS columns. So every write is verified by re-parsing: a file whose tree moves is NOT
 //      written and is REPORTED (`refused`), because silently rewriting what a law doc renders as is the
 //      worst thing this tool could do. Fixing such a file is an authoring fix, never a formatter fix.
-//   3. SOURCE FIDELITY (#2235) — the two laws above BOTH judge the render, and a loss that happened at
+//   3. SOURCE FIDELITY — the two laws above BOTH judge the render, and a loss that happened at
 //      PARSE time is invisible to them by construction: they compare the damage to itself. The measured
 //      instance is a code span split by a bare `|` inside a table cell, which comes back as literal
 //      escaped backticks at exit 0 with no refusal at all. `escapeDeltaRefusal` (lib/format-fidelity.ts) is the third
@@ -64,7 +64,7 @@ refuseDirectInvocation(import.meta.url, "pnpm doc format <--check|--write>");
 const LIVING_TREES = [...DOC_TOOL_TREE_PREFIXES] as const;
 
 /**
- * CLASS 1 of the population widening (#2161; owner ruling on #2144, 2026-09-12: widen CHECK AND FORMAT
+ * CLASS 1 of the population widening (owner ruling on, 2026-09-12: widen CHECK AND FORMAT
  * to all tracked markdown, CLASS BY CLASS, each class its own reviewed diff so conventions are honoured
  * rather than flattened). These are the instruction files every lane auto-loads and every dispatch
  * reads, and they sat outside BOTH doors — neither checked nor formattable — while reading exactly like
@@ -90,7 +90,7 @@ function isInstructionFile(path: string): boolean {
 }
 
 /**
- * CLASS 2 of the widening (#2144): the SKILLS a role loads on demand, and the `tooling/` guides the
+ * CLASS 2 of the widening: the SKILLS a role loads on demand, and the `tooling/` guides the
  * constitution cites as law (`tooling/src/ui-audit/ops/walker/RULE-AUTHORING.md`).
  * Recursive, unlike class 1 — both trees nest `reference/` material that is read exactly like its parent.
  *
@@ -100,7 +100,7 @@ function isInstructionFile(path: string): boolean {
 const CLASS_2_TREES = [".claude/skills/", "tooling/"] as const;
 
 /**
- * THE GENERATED INDEX IS ADMITTED, and the route there is the durable part (#2178, closing the #2144
+ * THE GENERATED INDEX IS ADMITTED, and the route there is the durable part (closing the
  * widening). `.claude/skills/snap-driving/reference/flags.md` is DERIVED
  * by a generator, and it was fenced out of this population because some of its rows were not canonical,
  * so the format check and the generator's freshness check could not both be green.
@@ -123,7 +123,7 @@ function isClass2File(path: string): boolean {
 }
 
 /**
- * CLASS 3 (#2173): the tracked markdown at the REPO ROOT — the entry points every session loads
+ * CLASS 3: the tracked markdown at the REPO ROOT — the entry points every session loads
  * (`AGENTS.md`, `README.md`). A PATH rule, not an enumeration, so a new root file is owned from birth.
  *
  * A root entry point may carry an `@path` import line — a harness DIRECTIVE the loader resolves, not
@@ -153,7 +153,7 @@ function visibleAt(text: string, index: number): string {
 }
 
 /**
- * THE PREDICATE (#2068). `mdast-util-to-markdown`'s `safe()` escapes every character that COULD begin a
+ * THE PREDICATE. `mdast-util-to-markdown`'s `safe` escapes every character that COULD begin a
  * construct anywhere, ignoring the neighbours that decide whether it can begin one HERE. Two of those
  * escapes are provably inert in this corpus's serializer settings, and both land inside identifiers,
  * which is precisely what breaks a grep:

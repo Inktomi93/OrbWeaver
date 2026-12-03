@@ -16,7 +16,7 @@ const TAP_COARSE_WARN_PX = 44; // WCAG 2.5.5 (AAA) — recommended touch target 
 const TAP_COARSE_FAIL_PX = 32; // below this even a coarse pointer can't reliably hit — hard floor
 const TAP_FINE_MIN_PX = 24; // WCAG 2.5.8 (AA) — the only target-size floor a mouse actually owes
 
-/** The one declaration this rule honours (#1381). Spelled once; the client stamps the same literal. */
+/** The one declaration this rule honours. Spelled once; the client stamps the same literal. */
 const RULED_SUB_FLOOR = "sub-floor-ok";
 
 /** A PRICED, RECORDED sub-floor decision, declared on the control itself — and honoured at FINE POINTER
@@ -79,8 +79,8 @@ interface TapTargetPopulationResult {
 interface JudgedTapTarget {
   readonly input: TapTargetInput;
   readonly finding: Finding | null;
-  /** Excluded by a rendered sub-floor ruling (#1381). Carried on the row rather than re-derived, so the
-   *  DENOMINATOR and the accounting cannot disagree about it — the defect #1566 caught was exactly that
+  /** Excluded by a rendered sub-floor ruling. Carried on the row rather than re-derived, so the
+   *  DENOMINATOR and the accounting cannot disagree about it — the defect caught was exactly that
    *  split: `excluded(ruledSubFloor=1)` beside a printed "(2 affected of 3 judged)", because only the
    *  accounting subtracted the exclusion and the per-group `measured` set did not. One predicate, one
    *  evaluation, two readers. */
@@ -140,7 +140,7 @@ function targetPopulationFindings(groups: ReadonlyMap<string, readonly JudgedTap
   for (const group of groups.values()) {
     // THE DENOMINATOR IS WHAT THIS RULE ACTUALLY JUDGED. A truncated extent is an absent measurement and
     // a ruled sub-floor is a proven exclusion — different polarities, same consequence here: neither was
-    // judged, so neither may be counted in the "N affected of M judged" a reader acts on (#1566).
+    // judged, so neither may be counted in the "N affected of M judged" a reader acts on.
     const measured = group.filter(({ input, ruledOut }) => input.extentTruncated !== true && !ruledOut);
     const failures = measured.filter((row) => row.finding !== null);
     const first = failures[0];
@@ -181,7 +181,7 @@ export function checkTapTargetPopulations(inputs: readonly TapTargetInput[], poi
   if (identityRows !== 0 && identityRows !== inputs.length) {
     throw new Error(`INSTRUMENT ERROR: tap-target identity is partial (${String(identityRows)}/${String(inputs.length)})`);
   }
-  // ONE evaluation of the ruling predicate, read by both the denominator and the accounting (#1566).
+  // ONE evaluation of the ruling predicate, read by both the denominator and the accounting.
   const judged: JudgedTapTarget[] = inputs.map((input) => ({
     input,
     finding: checkTapTarget(input, pointerCoarse),
@@ -190,7 +190,7 @@ export function checkTapTargetPopulations(inputs: readonly TapTargetInput[], poi
   const nestedOwned = nestedOwnedTargets(judged);
   const result = targetPopulationFindings(targetDecisionGroups(judged, nestedOwned));
   const extentTruncated = inputs.filter((input) => input.extentTruncated === true).length;
-  // EXCLUDED, NOT WITHHELD, and never a silent skip (#1381): the control MEASURED fine and declared a
+  // EXCLUDED, NOT WITHHELD, and never a silent skip: the control MEASURED fine and declared a
   // recorded ruling placing it outside this rule's population at fine pointer — that is proof of
   // inapplicability, the exact polarity `excluded` carries. A truncated extent, by contrast, is an absent
   // measurement and stays `withheld`. Both are counted, so the denominator still names every candidate.

@@ -33,9 +33,9 @@ import { createGatedStore } from "./create-gated-store.ts";
  *  which is false here, and the autosave panes that produce `blocked` have no Save button to wait on.
  *
  *  `unreadable` = the entity's STORED blob could not be read, so the server refuses every write derived
- *  from it (`stored_config_unreadable`, the #471/#1026 guard) and the driver never even attempts one. It is
+ *  from it (`stored_config_unreadable`, the guard) and the driver never even attempts one. It is
  *  a fifth state and not an `error` because the two demand opposite affordances: `error` owns Retry, and a
- *  retry here CANNOT succeed — the bytes are what they are. Before #1716 this rendered as a defaults-looking
+ *  retry here CANNOT succeed — the bytes are what they are. Before this rendered as a defaults-looking
  *  form that said "Saved" until the user typed, then a generic failure with a Retry that failed forever. */
 export const SAVE_LIFECYCLE_STATES = ["saved", "saving", "unsaved", "blocked", "error", "unreadable"] as const;
 export type SaveLifecycleState = (typeof SAVE_LIFECYCLE_STATES)[number];
@@ -62,7 +62,7 @@ const EMPTY_IDS: readonly string[] = [];
  *  `unsaved` sits below `blocked` (an invalid field cannot be saved at all) and above `saving` (the reader's
  *  Save press is still owed). `unreadable` outranks even `error` because it EXPLAINS the errors underneath
  *  it: when the stored blob cannot be read every section refuses identically, and naming a retryable failure
- *  over a refusal that no retry can clear is the wrong verb on the loudest line (#1716). It carries no id list
+ *  over a refusal that no retry can clear is the wrong verb on the loudest line. It carries no id list
  *  on purpose — the condition is the whole blob's, so every reporting section is in it and there is nothing to
  *  jump TO. */
 function foldAggregate(

@@ -62,7 +62,7 @@ function htmlTrustEdit(value: string): { trustHtml: boolean | null; interactiveH
  *  reads as one: its own door since #841, where it is not three paragraphs at the bottom of a colour editor. */
 export function CharacterTrustTab({ characterId }: CharacterAppearanceTabProps): ReactElement {
   return (
-    // RESERVED (#1098) — the Trust tab settles into the render-policy rows; its sibling Look tab is keyed
+    // RESERVED — the Trust tab settles into the render-policy rows; its sibling Look tab is keyed
     // for the same reason, and two tabs in one panel that resize differently is the worse half of it.
     <ContextTabBody>
       <QueryBoundary

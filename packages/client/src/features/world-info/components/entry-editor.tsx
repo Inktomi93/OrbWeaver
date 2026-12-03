@@ -133,7 +133,7 @@ function EntryEditorBody({ entry, session, onDeleted }: EntryEditorBodyProps): R
           <AutosaveStatus state={session.status} onRetry={session.retrySave} />
           <DeleteEntryAction
             title={entry.title}
-            // The editor closes when the entry is GONE, not when the delete is SENT (#1501). Back to back,
+            // The editor closes when the entry is GONE, not when the delete is SENT. Back to back,
             // a rejected delete still tore down the editor — so the entry survived, the reader was ejected
             // from it, and the only trace was a toast over a list that still had the row.
             onDelete={(): void => {
@@ -182,7 +182,7 @@ function EntryEditorBody({ entry, session, onDeleted }: EntryEditorBodyProps): R
             label={WORLD_INFO_KEYWORD_TRIGGERS_NAME}
             description="Enter or comma commits a keyword. Matched case-insensitively, whole-word, against recent messages."
           >
-            {/* No `aria-label` (#1621, the Combobox family): the chip input is the Field's sole
+            {/* No `aria-label` (the Combobox family): the chip input is the Field's sole
                 `Field.Control`, so the label reaches it through Base UI's `aria-labelledby`, which outranks
                 the attribute — it was the same string, unreachable. A
                 `getByLabel("Keyword triggers")` read resolves identically. Measured per family. */}
@@ -294,7 +294,7 @@ function InertActivationList({ metadata }: { readonly metadata: WorldEntry["meta
 }
 
 /** The delete affordance (a destructive kebab-free inline button → AlertDialog confirm). `onDelete` MAY
- *  return a promise (#1563b, widened #1632): `ConfirmDialog.onConfirm` awaits it and becomes the retry
+ *  return a promise (widened): `ConfirmDialog.onConfirm` awaits it and becomes the retry
  *  surface. `() => void` accepted an async handler anyway, so the type contradicted the behaviour. */
 function DeleteEntryAction({ title, onDelete }: { readonly title: string; readonly onDelete: () => void | Promise<void> }): ReactElement {
   return (

@@ -58,7 +58,7 @@ export interface WorkloadRowProps {
   readonly viewerIsOwner: boolean;
   /** Whether the viewer is offered Cancel and Retry on this row ({@link viewerActsOnRow}). */
   readonly viewerActs: boolean;
-  /** MAY return a promise (#1563b, widened #1632): it is this row's `ConfirmDialog.onConfirm`, which awaits
+  /** MAY return a promise (widened): it is this row's `ConfirmDialog.onConfirm`, which awaits
    *  it — the confirm holds open busy, closes on resolve, and stays open with the reason on rejection.
    *  `() => void` accepted an async handler anyway, so the declared type said the opposite of what happens. */
   readonly onCancel: () => void | Promise<void>;

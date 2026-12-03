@@ -1,4 +1,4 @@
-// THE DEV SERVER'S HUD IS NOT THE PRODUCT (#2429 item 2) — the planted control for the hide script every
+// THE DEV SERVER'S HUD IS NOT THE PRODUCT (item 2) — the planted control for the hide script every
 // probe context installs (`DEV_SERVER_HUD`, tooling/src/floor/browser/browser-context.ts).
 //
 // THE DEFECT, reproduced in the control. `vite-plugin-checker` mounts a

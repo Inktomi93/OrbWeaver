@@ -38,7 +38,7 @@ const SEEDED_BG_OPTION = "Charlotte's study";
  *  the APPLIED seed theme lands on the DOCUMENT ELEMENT — `use-appearance-root-effects.ts` sets
  *  `data-theme` on `document.documentElement`, nowhere else.
  *
- *  IT IS `html`, NOT "the ThemeScope", AND THAT MATTERED (#2245). This file asserted a bare
+ *  IT IS `html`, NOT "the ThemeScope", AND THAT MATTERED. This file asserted a bare
  *  `[data-theme="mocha"]` and took `.first()`, which matched the Mocha CARD'S OWN PREVIEW BOX
  *  (`theme-mini-surface.tsx` stamps the seed's block on each swatch so it paints itself) — an element that
  *  is in the DOM whatever theme is applied. The spec is NAMED for render truth and that one assertion never
@@ -98,7 +98,7 @@ test.describe("settings render-truth (no-clear-needed) — #16", () => {
     await page.getByRole("button", { name: CONFIG_SECTION_LABEL, exact: true }).click();
     await page.getByRole("button", { name: appearanceGroup.label }).click();
     // The shipped looks render as CARDS; picking one applies it (the `selectedThemeId` patch).
-    // THE CARD IS A RADIO, NOT A BUTTON (#2245). The looks collection is a `RadioGroupPicker`
+    // THE CARD IS A RADIO, NOT A BUTTON. The looks collection is a `RadioGroupPicker`
     // (appearance-looks-section.tsx) whose items carry the theme name; the only BUTTON carrying "Mocha" is
     // that card's own ⋯, accessible-named "Theme actions: Mocha". A substring role=button lookup therefore
     // resolved UNIQUELY — to the kebab — so this line opened a modal `ThemeRowMenu` instead of applying the

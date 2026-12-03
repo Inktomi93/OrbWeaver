@@ -12,7 +12,7 @@
 // that picks it. A bundle that takes over an installed plugin under another name carries the server's refusal, which
 // the screen shows and both install answers stay disabled behind.
 //
-// APPROVE-ALL, like the install card (#1855): the approval grants the whole declared ask. Approve names the pin the
+// APPROVE-ALL, like the install card: the approval grants the whole declared ask. Approve names the pin the
 // screen was rendered for, so a session the buddy changed after this render is refused and re-reviewed, never
 // installed unseen.
 //

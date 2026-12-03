@@ -1,6 +1,6 @@
 // SectionTopbarTitle — resolves what the MOBILE topbar calls the current screen: whatever the active
 // section's `SectionDefinition.useSelectionTitle` resolves — the OPEN member's own name, or the roster's own
-// name plus its census where the section carries one (#1670) — else the section label (side-eye P2: every
+// name plus its census where the section carries one — else the section label (side-eye P2: every
 // section but chats named the SECTION over a member, because only chats supplied a topbar `header` node).
 //
 // A component, not a hook call in `useShellLayout`: `useSelectionTitle` is a PER-SECTION hook, so the caller

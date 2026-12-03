@@ -45,7 +45,7 @@ function useIsBoxOwner(): boolean {
 export function MultiUserSection({ anchorId, sectionId }: { readonly anchorId: string; readonly sectionId: string }): ReactElement {
   const firstBootRows = useFirstBootRows({ wide: 27, narrow: 25 });
   return (
-    // RESERVED (#1098) — the seating switch plus the login-page posture — a small but fixed knob stack.
+    // RESERVED — the seating switch plus the login-page posture — a small but fixed knob stack.
     <QueryBoundary
       resetKeys={[]}
       fallback={<SkeletonRows count={4} />}

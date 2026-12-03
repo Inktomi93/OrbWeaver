@@ -53,7 +53,7 @@ const SNAP_CLI = fileURLToPath(new URL("../cli.ts", import.meta.url));
  *  died mid-call), or when the daemon goes MUTE for `silenceMs` — all three are the caller's "I could not
  *  measure", never a verdict.
  *
- *  `silenceMs` is REQUIRED (#1508). This door had no clock at all: a daemon that ACCEPTED the connection
+ *  `silenceMs` is REQUIRED. This door had no clock at all: a daemon that ACCEPTED the connection
  *  and then wrote nothing held its caller forever — including `pingOk`, which the boot poll awaits
  *  unwrapped, so `SESSION_CEILINGS_MS.boot` was checked only after a wait that never ended and the boot
  *  ceiling was unreachable. It bounds SILENCE, not duration: every event restarts the clock, so a

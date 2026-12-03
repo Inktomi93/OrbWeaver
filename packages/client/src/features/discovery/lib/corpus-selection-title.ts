@@ -3,7 +3,7 @@
 // The client-feature boundary prevents a sideways character-helper import.
 //
 // With no dossier selected, the surviving mode noun carries useCorpusCensus, the same census the list band
-// reads. The phone one-name rule sheds that band's title, so the size otherwise disappears (#1676).
+// reads. The phone one-name rule sheds that band's title, so the size otherwise disappears.
 
 import { useGatedQuery, useTRPC } from "#data";
 import type { CorpusDestination, ScreenTitle } from "#lib";
@@ -27,7 +27,7 @@ export function useCorpusSelectionTitle(active: boolean): ScreenTitle | null {
     return { name: artifactTitle };
   }
   const name = data?.name ?? "";
-  // THE CENSUS IS THE NO-SELECTION ARM, gated on the SELECTION rather than on "did a name land" (#1676):
+  // THE CENSUS IS THE NO-SELECTION ARM, gated on the SELECTION rather than on "did a name land":
   // with a member open this screen is that member's, so an unlanded name heals to the shell's section label,
   // never to the library's size — a true number about the wrong screen is not an improvement on a blank one.
   if (characterId !== null) {

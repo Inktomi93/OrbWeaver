@@ -2,7 +2,7 @@
 // and nothing else. The grid-cell half of the ruled pair whose row half is `SELECTION_RAIL` — E2's
 // "ring for a selected grid cell; left rail plus tint for a selected list row".
 //
-// WHY IT IS A FRAGMENT AND NOT EACH CELL'S OWN CLASSES (#1840, side-eye 2026-09-06 E2). The census found
+// WHY IT IS A FRAGMENT AND NOT EACH CELL'S OWN CLASSES (side-eye 2026-09-06 E2). The census found
 // FIVE rendered selection idioms where two are ruled, and two of the five were the same job painted twice:
 // `PickerCell` (the ratified one — #929/E6) drew a 2px inset ring, while `MediaGrid` drew an OUTSET ring
 // PLUS the rationed `--shadow-glow` PLUS a gradient `::after` border ring in globals.css PLUS a check

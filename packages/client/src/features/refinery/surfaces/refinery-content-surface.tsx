@@ -92,10 +92,10 @@ export function RefineryContentSurface(): ReactElement {
       {sessionId === null ? (
         <RefineryStartPane />
       ) : (
-        // THE #885 SEAM (side-eye class, verbatim to #1133's editor fix): opening a session used to show a
+        // THE SEAM (side-eye class, verbatim to editor fix): opening a session used to show a
         // bare "Loading the session…" sentence — no box reserved — while the getSession → character.get
         // WATERFALL and the dense three-lane workbench's own multi-pass settle ran underneath it, so
-        // everything below the sentence moved when the pipeline finally arrived (#1188). `reserveKey` wraps
+        // everything below the sentence moved when the pipeline finally arrived. `reserveKey` wraps
         // the fallback in the box this device saw the workbench settle at last time and re-measures on every
         // commit, so a keyed mount never moves what sits below it. `SessionPane` (not `RefinerySessionPane`
         // itself) owns the suspending reads so the boundary's Suspense actually catches them.
@@ -124,7 +124,7 @@ function RefinerySessionPane({ sessionId }: { sessionId: RefinerySessionId }): R
   const deps = { trpc, invalidation };
   // SUSPENDING — the boundary above is this pane's Suspense: the session gates the whole workbench, and
   // the character read is a genuine waterfall off it (its id lives on the session), so both throw their
-  // promise instead of a manual `.data === undefined` branch with no reserved box (#1188).
+  // promise instead of a manual `.data === undefined` branch with no reserved box.
   const { data: view } = useSuspenseQuery(trpc.refinery.getSession.queryOptions({ sessionId }));
   const { data: card } = useSuspenseQuery(trpc.character.get.queryOptions({ characterId: view.characterId }));
   const runs = useRefineryRuns(sessionId);
@@ -394,7 +394,7 @@ function rewriteEntriesFor(
   if (rewriteRun === null || rewriteRun.stage !== "rewrite") {
     return [];
   }
-  // PARSED, NOT CAST (#1503). `run.payload` is open JSON off the wire, and the cast it used to carry
+  // PARSED, NOT CAST. `run.payload` is open JSON off the wire, and the cast it used to carry
   // (`as { fields: never[] }`) asserted a shape nothing had checked: a run whose payload had drifted — a
   // custom-schema run, a row written by an older build, a partial write — reached `reviewEntriesOf` with
   // `fields` undefined and threw INSIDE a live render, taking the whole surface down rather than showing an

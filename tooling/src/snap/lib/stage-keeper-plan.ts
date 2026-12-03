@@ -1,4 +1,4 @@
-// THE STAGE'S OWN IDLE TIMER, ruled purely (issue #1163
+// THE STAGE'S OWN IDLE TIMER, ruled purely (
 // arm b): what ONE poll decides, how often to poll, how much time is left on a band, and the exact lines
 // the timer prints when it reaps or refuses. No I/O — ops/stage-keeper.ts observes the box and acts.
 //
@@ -95,7 +95,7 @@ export function reservedRowPorts(row: StageRow): readonly number[] {
   return [row.serverPort, row.vitePort].filter((port) => reservedPort(port) !== undefined);
 }
 
-/** THE line the timer writes when it fires — one line, naming what it reaped and whose (#1163). */
+/** THE line the timer writes when it fires — one line, naming what it reaped and whose. */
 export function stageKeeperReapLine(row: StageRow, nowMs: number, ttlMs: number): string {
   return (
     `[snap-stage] TIMER REAPED band ${row.band} — stage ${shortSha(row.sha)} owned by ${row.checkout} ` +

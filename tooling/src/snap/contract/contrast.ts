@@ -4,7 +4,7 @@
 import type { CoverStack, Rgb } from "../../floor/instrument/wcag.ts";
 
 /** One printed CONTRAST/CONTRAST-EDGE line and whether it reddens the run. Homed HERE, not in types.ts,
- *  since #1346: the capture sheet in types.ts carries the structured reading beside these lines, and two
+ *  because the capture sheet in types.ts carries the structured reading beside these lines, and two
  *  files cannot import each other (dep-cruiser `no-circular`). */
 export interface ContrastOutcome {
   line: string;
@@ -36,13 +36,13 @@ export interface ContrastMeasured {
   // pixel-samples the composite instead of trusting a fabricated baseline.
   backdrop: { kind: "flat"; color: string } | { kind: "transparent" } | { kind: "indeterminate" };
   hasText: boolean;
-  /** Does the subject paint INK OF ITS OWN that `color` describes (#1111)? An `<svg>` in the subtree draws
+  /** Does the subject paint INK OF ITS OWN that `color` describes? An `<svg>` in the subtree draws
    *  with `currentColor`, so `getComputedStyle().color` is its real paint and the ink arm stays honest for
    *  an icon-only control. Everything else with no text paints only its own box, and reading `color` there
    *  measures an INHERITED value the eye never sees — that subject goes to the FILL arm. */
   hasIconInk: boolean;
   /** Is `color` the ::placeholder colour of an EMPTY field that actually carries a placeholder string
-   *  (#2429 item 2)? That ink is real rendered text — the only text an empty composer paints — so the
+   *  (item 2)? That ink is real rendered text — the only text an empty composer paints — so the
    *  subject belongs to the INK arm at the TEXT threshold, not to the fill arm. The in-page script has
    *  always resolved the pseudo-element's colour here; before this flag existed nothing downstream knew
    *  it had, and `isFillSubject` (no textContent, no <svg>) sent the reading to the fill arm instead. */
@@ -57,7 +57,7 @@ export interface ContrastMeasured {
    *  them, so the ink takes their composite too. */
   cover: CoverStack | null;
   box: { x: number; y: number; width: number; height: number };
-  /** The four corner radii in CSS px (#1111). The FILL arm needs the SHAPE, not the box: a background is
+  /** The four corner radii in CSS px. The FILL arm needs the SHAPE, not the box: a background is
    *  clipped to the rounded border box, so a pill's box corners show what is painted BEHIND it — counting
    *  those as one of the subject's own channels read the switch thumb at 7.44:1 on the ember accent it
    *  does not paint. Percentages are resolved in-page against the box. */
@@ -95,7 +95,7 @@ export interface ContrastFillGeometry {
   readonly feather: number;
 }
 
-/** The loudest painted channel of a FILL-ONLY subject, measured against the band outside its box (#1111).
+/** The loudest painted channel of a FILL-ONLY subject, measured against the band outside its box.
  *  `channel` names WHICH population carried it: `fill` = the colour most of the box is, `inset-edge` = a
  *  minority population (an inset ring, a border, a focus outline) that beats the fill — the distinction a
  *  reviewer needs, because a 3:1 carried by 4% of the box is a hairline affordance, not a filled state. */
@@ -118,7 +118,7 @@ interface ContrastFillSample {
  *  answered with a coincidental number, so "I could not measure" has to be its own printed outcome.
  *
  *  IT IS DISCRIMINATED, not told apart by key presence. Two readers depend on that: a malformed value can
- *  no longer fall through to the measured arm (the #1004 fix one contract over), and a `catch` returning
+ *  no longer fall through to the measured arm (the fix one contract over), and a `catch` returning
  *  this is a failure-DISCRIMINATED outcome a caller cannot misread —
  *  a bare `{ refusal }` reads as success data with an error sitting beside it. */
 interface ContrastFillRefusal {
@@ -128,7 +128,7 @@ interface ContrastFillRefusal {
 
 /** The capture MACHINERY failed — `page.screenshot()` threw (twice: ops/contrast-fill.ts retries once on
  *  the same page before minting this) or the buffer would not decode. An INSTRUMENT fault, discriminated
- *  separately from `ContrastFillRefusal` (#1758): a `Page.captureScreenshot` protocol error under
+ *  separately from `ContrastFillRefusal`: a `Page.captureScreenshot` protocol error under
  *  contention is a DIFFERENT class from "I measured and there is nothing to see" — folding the two into
  *  one `refused` reason string made a reason-string pin red on a transient CDP message that has nothing
  *  to do with the fixture. The caller prints `status: "instrument-error"`, the same class
@@ -140,7 +140,7 @@ interface ContrastFillCaptureFailed {
 
 export type ContrastFillReading = ContrastFillSample | ContrastFillRefusal | ContrastFillCaptureFailed;
 
-// ── THE EDGE ARM (#1346) ──────────────────────────────────────────────────────────────────────────────
+// ── THE EDGE ARM ──────────────────────────────────────────────────────────────────────────────
 // WCAG 1.4.11 is a question about a BOUNDARY: the visual affordance that says "this is a field" must clear
 // 3:1 against what it sits on. Neither existing arm answers it. The ink arm measures the subject's `color`
 // (its text), the fill arm measures the loudest channel of its INTERIOR against the band outside — and on
@@ -189,7 +189,7 @@ export type ContrastEdgeSideReading =
 
 /** The whole subject's reading: one row per side, plus the refusal that applies to all of them. `refused`
  *  is a DOMAIN no-verdict (an empty/off-screen box); `capture-failed` is the SAME instrument-fault class
- *  `ContrastFillCaptureFailed` names (#1758) — `page.screenshot()`/the pixel decode failed twice, never a
+ *  `ContrastFillCaptureFailed` names — `page.screenshot`/the pixel decode failed twice, never a
  *  claim about the border itself. Kept as a separate arm from `refused` so a reason-string pin cannot red
  *  on a transient CDP message. */
 export type ContrastEdgeReading =

@@ -1,4 +1,4 @@
-// The CONSOLE-ERROR RING (#1095) — the dev-only capture of everything the browser reports as broken:
+// The CONSOLE-ERROR RING — the dev-only capture of everything the browser reports as broken:
 // `console.error` calls, uncaught `error` events, and unhandled promise rejections. It exists because
 // NOTHING in this client held them before: a caught RENDER error reaches the server (lib/client-error-report.ts
 // → the `clientError` procedure → the pino ring → `/api/_debug/errors`), but a bare `console.error`, a

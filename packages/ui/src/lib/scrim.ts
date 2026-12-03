@@ -16,7 +16,7 @@
 // contract from the standard overlay fade.
 import { OVERLAY_MOTION } from "./overlay-motion.ts";
 
-// THE iOS ARM IS BASE UI'S OWN, AND IT IS NOT OPTIONAL (#1868). Their vendored docs put `min-height:
+// THE iOS ARM IS BASE UI'S OWN, AND IT IS NOT OPTIONAL. Their vendored docs put `min-height:
 // 100dvh` plus `@supports (-webkit-touch-callout: none) { position: absolute }` on EVERY backdrop —
 // Dialog (8 occurrences), AlertDialog (4), Drawer (4), Combobox (1) — under the comment "iOS 26+: Ensure
 // the backdrop covers the entire visible viewport." A `position: fixed` backdrop is laid against the

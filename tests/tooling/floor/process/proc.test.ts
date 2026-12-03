@@ -13,7 +13,7 @@ import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { settle } from "@orb/tooling/floor/process/stop-escalation";
 import { vi } from "vitest";
 
-// The ambient-env WINDOW pins live beside their door in process-env.test.ts (#1848 moved the door out of
+// The ambient-env WINDOW pins live beside their door in process-env.test.ts (moved the door out of
 // proc.ts); what stays here is the SPAWN/SIGNAL half — the only half proc.ts still owns.
 
 const IDLE_CHILD = ["-e", "setTimeout(() => {}, 30_000)"] as const;
@@ -67,7 +67,7 @@ test.skipIf(process.platform === "win32")("killGroup absorbs only ESRCH from pro
   expect(() => child.killGroup("SIGTERM")).not.toThrow();
 });
 
-// The external `kill` binary is BANNED as a process-group door (#1254, 2026-09-02): procps-ng 4.0.4 parses
+// The external `kill` binary is BANNED as a process-group door (2026-09-02): procps-ng 4.0.4 parses
 // `kill -TERM -4570` as `kill(-4, SIGTERM)` — the pgid's FIRST DIGIT — so with seven-digit pids starting
 // in 1 the stage teardown became `kill(-1)`, every process the user owns, and logged the owner out twice
 // (strace receipts on the row). `kill -TERM -- -4570` parses correctly, but the repo has ONE door for a

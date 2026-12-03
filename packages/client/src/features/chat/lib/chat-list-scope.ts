@@ -43,9 +43,9 @@ export function formatMonthLabel(value: string): string | null {
 const FILTERS_LABEL = "Filters";
 
 /**
- * ONE TRIGGER, BOTH FACTS (#1718 arm A, owner-ruled) — the accessible name of the phone Filters disclosure.
+ * ONE TRIGGER, BOTH FACTS (arm A, owner-ruled) — the accessible name of the phone Filters disclosure.
  *
- * #1350's PRINCIPLE SURVIVES, ITS INPUT CHANGED: "a disclosure whose TRIGGER carries the bound when one is
+ * THE PRINCIPLE SURVIVES, ITS INPUT CHANGED: "a disclosure whose TRIGGER carries the bound when one is
  * set, so folding never hides state" was written when the month bound had a trigger of its own. It has not,
  * since the two stacked disclosures (the month bound's and the faces strip's) became one row — a
  * `--size-control-sm` trigger is 44px at a coarse pointer, so the pane was paying that twice for two

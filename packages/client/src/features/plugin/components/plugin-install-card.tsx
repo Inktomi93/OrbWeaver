@@ -20,7 +20,7 @@
 // INSTALL act forwards the server's own sentence, because by then the fetch has already succeeded once and
 // its refusals (already-installed, a re-fetch that now fails) are host-readable and leak-free.
 //
-// APPROVE-ALL / DENY (#1855, owner ruling). The prior model had per-grant toggles that defaulted to all
+// APPROVE-ALL / DENY (owner ruling). The prior model had per-grant toggles that defaulted to all
 // checked. The owner ruled that the consent surface shows what the plugin requests and offers exactly two
 // choices: approve all or cancel. Per-grant cherry-picking was conceptually honest but practically useless —
 // unchecking capabilities the plugin declares rarely leaves a working plugin, and it taught people to tick
@@ -75,7 +75,7 @@ type InstallSource =
 type PluginInstallSourceKind = InstallSource["kind"];
 
 /** The pick→confirm→install state. `manifest` and `source` travel together: the source decides which verb
- *  installs it. The grant is always the full declared set (#1855: approve-all/deny). */
+ *  installs it. The grant is always the full declared set (approve-all/deny). */
 type InstallState =
   | { readonly step: "pick" }
   | { readonly step: "reading"; readonly sourceKind: PluginInstallSourceKind; readonly sourceLabel: string }
@@ -167,7 +167,7 @@ function BuiltAgainstLine({ manifest }: { readonly manifest: PluginManifest }): 
   );
 }
 
-/** The roll-up line at the decision point (#1855: always the full declared set). */
+/** The roll-up line at the decision point (always the full declared set). */
 export function GrantSummary({ capabilities }: { readonly capabilities: readonly PluginCapability[] }): ReactElement | null {
   const summary = grantSummaryLine(capabilities);
   return summary === null ? null : <Text voice="label">{summary}</Text>;
@@ -258,7 +258,7 @@ export function PluginInstallCard(): ReactElement {
     if (state.step !== "confirm" || selecting) {
       return;
     }
-    // #1855: approve-all/deny — always grant the full declared set.
+    // Approve-all/deny — always grant the full declared set.
     const grant = [...state.manifest.capabilities];
     const source = state.source;
     // The installed plugin appears, off, in the Installed section of this page; no toast repeats it (client-architecture-state-and-gates.md §11).

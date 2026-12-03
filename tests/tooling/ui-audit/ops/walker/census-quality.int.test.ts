@@ -1,4 +1,4 @@
-// The QUALITY censuses' two #1317 corrections, proven through the real CLI against a file:// fixture.
+// The QUALITY censuses' two corrections, proven through the real CLI against a file:// fixture.
 //
 // WHY THIS TIER. Both live inside collectSamplesJs — a hand-written JS string evaluated in a browser —
 // so nothing below the CLI can reach them, and both are about what the walker SELECTS rather than about
@@ -98,7 +98,7 @@ auditRuleTest(
   },
 );
 
-// ── #1783: the POSITIONED arm applies the SAME paint fence the in-flow arm applies ────────────
+// ── the POSITIONED arm applies the SAME paint fence the in-flow arm applies ────────────
 
 auditRuleTest(
   [

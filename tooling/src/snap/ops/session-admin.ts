@@ -54,7 +54,7 @@ async function askStatus(home: string, root: string, row: SessionRow): Promise<E
           status = event;
         }
       },
-      // A status round trip is a handshake, so it takes the PING silence (#1508): before this door had a
+      // A status round trip is a handshake, so it takes the PING silence: before this door had a
       // clock, one wedged daemon hung `--session-status` for every row behind it, forever.
       SESSION_CEILINGS_MS.pingSilence,
     );
@@ -138,7 +138,7 @@ async function closeSession(name: string, force: boolean): Promise<number> {
   // a daemon that does not answer close is reaped and the receipt is printed as "did not close cleanly — reaped" (session-admin.ts:160). Ends if the reap stops being unconditional after a refused close.
   try {
     // The close grace, not the ping silence: a closing daemon is releasing a browser, and this is already
-    // the number this file waits for that (#1508 — the door itself used to wait forever instead).
+    // the number this file waits for that (the door itself used to wait forever instead).
     await sessionRequest(sessionSocketPath(home, name), adminRequest("close", root, force), () => undefined, SESSION_CLOSE_GRACE_MS);
     answered = true;
   } catch {

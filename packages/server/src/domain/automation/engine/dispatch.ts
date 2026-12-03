@@ -113,7 +113,7 @@ interface RuleCtx {
 /** Announce one rule's lifecycle terminal. `substrate/rule-feed.ts::notifyRuleTerminal` owns the answer to
  *  "to whom": the chat's feedback bus when there is a room, PLUS the owner-scoped `firesChanged` arm for the
  *  two terminals that wrote a fire row — which is what lets a Den with no chat surface (and a chat-less rule
- *  with no room) move its ledger at all (4621). */
+ *  with no room) move its ledger at all. */
 function notifyRuleEvent(rc: RuleCtx, type: "ruleFired" | "ruleErrored" | "ruleAutoDisabled"): void {
   notifyRuleTerminal(rc.ctx, { type, chatId: rc.chatId, ruleId: rc.rule.id, ownerId: rc.rule.ownerId });
 }

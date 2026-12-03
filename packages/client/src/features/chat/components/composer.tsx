@@ -370,7 +370,7 @@ export function Composer({
               // screen reader announces the highlighted offer without focus ever leaving the textarea.
               {...slashCompletionAria(stripOpen)}
               aria-activedescendant={activeSlashOptionId}
-              // SOFT-KEYBOARD HYGIENE (#1871 item 6, owner ruling 2026-09-19). NOTHING upstream sets these:
+              // SOFT-KEYBOARD HYGIENE (item 6, owner ruling 2026-09-19). NOTHING upstream sets these:
               // `@orb/ui`'s Textarea renders a plain <textarea> through Base UI `Field.Control`, and
               // Field.Control sets no input-hygiene attribute at all (in @base-ui/react 1.7.0 the three
               // components that DO are OTPFieldInput, AriaCombobox — `autoCorrect: 'off'` +

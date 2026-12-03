@@ -1,4 +1,4 @@
-// THE `--theme` READINESS GATE (#1227) — the second half of "is this capture of the app I asked for?".
+// THE `--theme` READINESS GATE — the second half of "is this capture of the app I asked for?".
 //
 // THE LIE IT ENDS (measured): `data-app-ready` goes up when the initial reads settle, but the ACTIVE
 // THEME lands one hop later — `use-selected-theme.ts` reads `config.theme.selectedThemeId` out of the
@@ -102,7 +102,7 @@ export function themeStampExit(outcomes: readonly Pick<CaptureOutcome, "themeSta
  *  refusal — "absent" and "the wrong theme" are different findings and the operator needs to be told which
  *  one happened. Returns a RECEIPT rather than a bare verdict: `polls` is how many times the attribute was
  *  actually read, so "the ungated arm never touched the page" is a fact the instrument REPORTS instead of
- *  something a caller has to infer by timing the call (#1252). */
+ *  something a caller has to infer by timing the call. */
 export async function awaitThemeStamp(page: Page, evidence: SettingsShimEvidence | undefined): Promise<ThemeStampReceipt> {
   const expectation = themeStampExpectation(evidence);
   if (expectation.kind === "ungated") {

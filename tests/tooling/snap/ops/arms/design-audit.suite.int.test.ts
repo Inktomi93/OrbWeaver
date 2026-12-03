@@ -2,7 +2,7 @@
 // through the real `pnpm snap … --design-audit` door and requires the verdict; the twin cases prove the
 // red is the plant and not the harness. Three of them are the census's own reproductions
 // (2026-09-04 §2.1/§2.2/§2.3) — they were RED on
-// `main@32350c768f` before this fold and are the receipts #1324/#1325/#1326 close.
+// `main@32350c768f` before this fold and are the receipts close.
 //
 // @instrument-absence-proof: a walk that censused nothing, a reveal action that did not land, and a
 // selector the emitted finding cannot be reopened by are each reported as an ABSENCE (exit 2, or a named
@@ -42,7 +42,7 @@ function page(body: string, head = ""): string {
 }
 
 /** The `report <path>` line the arm prints — the artifact is where a collapsed finding's other instances
- *  live, and reading it is the point of filing one (#1342). */
+ *  live, and reading it is the point of filing one. */
 function reportPath(stdout: string): string {
   const line = stdout.split("\n").find((entry) => entry.startsWith("report "));
   expect(line, `no report line in:\n${stdout}`).toBeTypeOf("string");
@@ -79,7 +79,7 @@ test("a planted 1:1 contrast defect REDs the arm, and its white-on-black twin ex
   }
 });
 
-// ── #1325: snap's own --contrast was blind to a fixed painted layer; the arm never was ────────────────
+// ── snap's own --contrast was blind to a fixed painted layer; the arm never was ────────────────
 
 /** The census's §2.1 control: a `position:fixed; z-index:-1` WHITE band under white text. No DOM ancestor
  *  of the text carries it, so an ancestor-only resolver composites against the black body and reports
@@ -106,7 +106,7 @@ test("#1325 — a fixed contentless painted layer is seen by BOTH doors now: --c
   await expect(audited).toExitWith(EXIT.violations);
 });
 
-// ── #1324: the accessible-name key was spec-INVERTED in both homes ────────────────────────────────────
+// ── the accessible-name key was spec-INVERTED in both homes ────────────────────────────────────
 
 /** The census's §2.2 control. Pair one shares `aria-label="Same label"` under DIFFERENT `aria-labelledby`
  *  targets; pair two carries different `aria-label`s under the SAME one. accname 1.2 puts 2B
@@ -147,7 +147,7 @@ test("#1324 — the door census reads aria-labelledby BEFORE aria-label: Alpha/B
   expect(aria.stdout).not.toContain('"Same label"');
 });
 
-// ── #1326: an emitted finding selector nobody can reopen ──────────────────────────────────────────────
+// ── an emitted finding selector nobody can reopen ──────────────────────────────────────────────
 
 /** The census's §2.2(b) control: two identical seven-deep subtrees with no id/testid/slot, each ending in
  *  an undersized button whose ONLY distinguishing mark is its aria-label. `describe()` climbed six steps
@@ -167,7 +167,7 @@ test("#1326 — every emitted finding selector resolves to exactly one element, 
   // emitted selector matches. A `-1`/`>1` row would print a SELECTOR block naming it.
   expect(audited.stdout).toMatch(/selectors-proven=[1-9]\d*/u);
   expect(audited.stdout).toContain("selectors-ambiguous=0");
-  // #1538: the proof cap's remainder is published on EVERY run, including the zero. Without the pair a
+  // The proof cap's remainder is published on EVERY run, including the zero. Without the pair a
   // truncated proof list is indistinguishable from a complete one on the machine line.
   expect(audited.stdout).toContain("selectors-unproven=0");
   expect(audited.stdout).not.toContain("proof cap truncated the list");
@@ -190,9 +190,9 @@ test("#1326 — every emitted finding selector resolves to exactly one element, 
   ]);
 });
 
-// ── #1361 / the new border-contrast rule ──────────────────────────────────────────────────────────────
+// ── / the new border-contrast rule ──────────────────────────────────────────────────────────────
 
-/** A field whose DECLARED boundary is invisible against what it sits on (#1361's live class, planted:
+/** A field whose DECLARED boundary is invisible against what it sits on (live class, planted:
  *  `#2a2a2a` on `#232323` is ~1.1:1), beside a twin whose border clears 1.4.11's 3:1. */
 const BORDER_FIXTURE = page(
   '<main style="background:#232323;color:#fff;padding:24px">' +
@@ -250,7 +250,7 @@ test("a page the app declares a FAILURE SURFACE is refused on sight, tables and 
   expect(refused.stdout).not.toMatch(/^POPULATION/mu);
 });
 
-// ── #1538: the typed FACT names WHICH verdict channel, and the help text stops overclaiming ──────────
+// ── the typed FACT names WHICH verdict channel, and the help text stops overclaiming ──────────
 
 /** The design-audit arm's typed run fact, read out of the immutable index the run just wrote. */
 async function auditFact(stdout: string): Promise<Record<string, unknown>> {
@@ -318,7 +318,7 @@ test("#1538 — the five verdict channels are INDEPENDENT: one withheld channel 
 // The spawned CLI stays the door here: `budgets.ts` reads the cap knob once at import, so only a child process can
 // carry a lowered cap.
 test("#1538 — a TRUNCATED selector proof publishes its remainder end-to-end, and never reads as a clean sweep", async ({ runCli, scratch }) => {
-  // THE TRUNCATION, REACHED (#1566). The shipped cap is 64 distinct emitted selectors — roughly 13 firing
+  // THE TRUNCATION, REACHED. The shipped cap is 64 distinct emitted selectors — roughly 13 firing
   // rules on a planted page, which is expensive to build and fragile against every future rule change. The
   // HARNESS knob lowers the cap for this one child process instead (`budgets.ts`), so the SAME code path
   // that truncates in production truncates here, on a fixture that emits more than one selector.
@@ -355,7 +355,7 @@ test("#1538 — --design-audit's help states the selector proof's LIMIT instead 
   const help = await runSnap(["--help"], { timeoutMs: CLI_TIMEOUT_MS });
 
   // The old text promised "each with a locatable selector" while `/config` printed two unresolvable ones
-  // and exited 0 (deliberately — #1326 keeps an instrument limit out of the app's verdict). The claim
+  // and exited 0 (deliberately — keeps an instrument limit out of the app's verdict). The claim
   // moves, not the exit code.
   expect(help.stdout).not.toContain("each with a locatable selector");
   expect(help.stdout).toContain("selectors-ambiguous / selectors-unproven");
@@ -370,7 +370,7 @@ test("the arm is OFF by default: an ordinary snap run neither walks nor claims a
   expect(plain.stdout).not.toContain("census=");
 });
 
-// ── #1659: `--eval` IS the positive-control channel, because it now runs BEFORE the walk ─────────────
+// ── `--eval` IS the positive-control channel, because it now runs BEFORE the walk ─────────────
 //
 // The defect this pins, reported by a lane that spent four runs on it: three `--eval` plants (two
 // `<style>` blocks and a real appended `<div>` whose `getBoundingClientRect` came back live) left the
@@ -422,7 +422,7 @@ test("#1659 FENCE (green before the fix too) — a trailing --eval still settles
   // guarantee — the expression still reads a SETTLED page, `data-app-ready` included — nor (b) double-run
   // them, which is exactly what handing the same list to the page-arm pass again would do. A second
   // execution prints `"runs": 2`; a pre-settle read prints a `ready` that is not `settled`.
-  // The DEFECT proof for #1659 is the arm above (a planted element entering the census).
+  // The DEFECT proof for is the arm above (a planted element entering the census).
   const file = await plant(scratch, "eval-once.html", page('<main><p style="font-size:16px">settled</p></main>'));
   const run = await runSnap(["--file", file, "--design-audit", "--eval", EVAL_ONCE, ...QUIET], { timeoutMs: CLI_TIMEOUT_MS });
 

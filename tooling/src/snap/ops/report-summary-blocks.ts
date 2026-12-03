@@ -45,7 +45,7 @@ function assertionSummary(assertions: readonly AssertionOutcome[]): string {
   return `passed=${assertions.length - failed.length} failed=${failed.length} no-match=${noMatch}`;
 }
 
-/** ONE DERIVED LINE PER ACTIVE ARM, at the top of the end card (#1345).
+/** ONE DERIVED LINE PER ACTIVE ARM, at the top of the end card.
  *
  *  The RESULT line carries ~40 tokens and answers every axis; it does not answer "so what did the arm I
  *  asked for find". These lines do, in the arm's own vocabulary, before the reader has to parse anything.

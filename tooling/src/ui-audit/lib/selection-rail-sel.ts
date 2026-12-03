@@ -1,7 +1,7 @@
 // The ratified SELECTION-RAIL carrier set, as a CSS selector — the population design-audit's two §6
 // accent-border bans are exempt on (owner ruling 2026-08-22, issue #485).
 //
-// WHY IT IS A MODULE AND NOT A LINE IN THE WALKER (#1823). The walker is a JS SOURCE STRING (ops/walker/
+// WHY IT IS A MODULE AND NOT A LINE IN THE WALKER. The walker is a JS SOURCE STRING (ops/walker/
 // core.ts, `WALKER_PRIMITIVES`), so a selector spelled there is unreachable from any test: the only way to
 // prove the exemption still declines an UNSELECTED carrier and a NON-carrier rounded box is to run the
 // same string a browser runs. Hoisting it here — the `INTERACTIVE_SELECTOR_JS` precedent, interpolated at
@@ -11,8 +11,8 @@
 // `[data-selected]` says it is in the selection STATE. Drop the state half and an unselected row's
 // hardcoded accent goes unjudged; drop the slot half and the exemption becomes the rule's real target.
 //
-// THE RULING SURVIVES — ITS INPUT GAINED A CARRIER (#1823). #485 exempted the idiom while it had exactly
-// one carrier, the `ListRow`; #1725 left the config LIST with no marked location at all — every
+// THE RULING SURVIVES — ITS INPUT GAINED A CARRIER. The exemption covered the idiom while it had exactly
+// one carrier, the `ListRow`; the config LIST was left with no marked location at all — every
 // `[data-slot=config-band]` painted `rgba(0,0,0,0)` in every state, the `aria-current="true"` one included
 // (side-eye 2026-09-06, runs main-1922535 / main-1952313) — and the fix gave the config BAND the identical
 // class pair through `@orb/ui`'s `SELECTION_RAIL` fragment, on a `Button` that cannot inherit ListRow's

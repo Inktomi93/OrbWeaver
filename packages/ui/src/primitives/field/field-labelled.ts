@@ -4,7 +4,7 @@
 // `LabelableContext` and writes `aria-labelledby={labelId}` (`@base-ui/react` 1.7
 // `field/control/FieldControl.js`), and that context is not exported. A control that must NAME ITSELF when
 // nothing else does — `FileDropzone`, whose real `<input type="file">` otherwise announces the UA's
-// "Choose File" (#1660) — has to know which case it is in, because pointing its own `aria-labelledby` at
+// "Choose File" — has to know which case it is in, because pointing its own `aria-labelledby` at
 // its instruction line unconditionally would SHADOW the Field's label at every bound-field site.
 //
 // This MIRRORS Base UI rather than replacing it: the label wiring stays Base UI's, this only reports

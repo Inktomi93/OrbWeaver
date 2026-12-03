@@ -3,7 +3,7 @@
 // hidden from the printed grammar block (still indexed — see below). Help, the generated flag index
 // (`.claude/skills/snap-driving/reference/flags.md`) and
 // tests all consume these descriptors rather than searching unrelated prose for tokens — one flag, one
-// summary, one group, read from the SAME registry (#1329).
+// summary, one group, read from the SAME registry.
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
 import { armFlags } from "./arms/registry.ts";
 import { OPTIONAL_SELECTOR_FLAGS, OPTIONAL_VALUE_FLAGS, PAGE_TARGET_FLAGS, REQUIRED_VALUE_FLAGS } from "./flags-classes.ts";
@@ -11,7 +11,7 @@ import { nonArmFlagKind, nonArmFlagMeta, nonArmFlagUniverse } from "./flags-meta
 
 refuseDirectInvocation(import.meta.url, "pnpm snap --help");
 
-/** The entries snap SPAWNS for itself: the session daemon and the band idle timer (#1163 arm b). Both are
+/** The entries snap SPAWNS for itself: the session daemon and the band idle timer (arm b). Both are
  *  real accepted flags — they are hidden from the printed grammar and the generated index because an
  *  operator typing one would be starting a background process by hand, not asking for evidence. */
 export const INTERNAL_FLAGS: ReadonlySet<string> = new Set(["--session-daemon", "--stage-keeper", "--stage-waiter"]);
@@ -57,7 +57,7 @@ function armGrammarOf(flag: string): SnapFlagDescriptor["grammar"] {
   return "boolean";
 }
 
-/** Every accepted flag (arm + non-arm), one row each — the 116-flag universe of #1329. `FLAG_HANDLERS`
+/** Every accepted flag (arm + non-arm), one row each — the 116-flag universe. `FLAG_HANDLERS`
  *  already carries the arm flags spread in (`ops/flags-handlers.ts`'s `...armFlagHandlers()`), so keying
  *  off `Object.keys(FLAG_HANDLERS)` union `nonArmFlagUniverse()` would double-count; instead this reads
  *  the arm registry directly for its rows and the non-arm universe for the rest. */

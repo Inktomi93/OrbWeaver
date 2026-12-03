@@ -5,7 +5,7 @@
 // cap and made the state-pairing seam impossible to review. ops/walker.ts concatenates both strings into
 // one IIFE, so this split adds no browser boundary or copied machinery.
 //
-// THE COHORT IS AN AUTHORED HOME, NOT A PARENT NODE (#1059). This was the one relational family still
+// THE COHORT IS AN AUTHORED HOME, NOT A PARENT NODE. This was the one relational family still
 // keyed on the raw `choice.parentElement`, and a parent node is an INSTANCE — the exact thing
 // `ops/walker/target-identity.ts` exists to stop ("Selector strings are presentation and contain
 // nth-of-type instance positions; grouping them would turn one repeated component into N fake repairs").
@@ -19,7 +19,7 @@
 // wrappers. #987's one-sided ruling is UNCHANGED: a genuinely twin-less cohort of two or more carriers
 // is still withheld. What changed is its INPUT — which carriers ARE one cohort.
 //
-// A COMPONENT PART IS NOT A CHOICE (#1150) — the same ruling, the same shape of correction, one layer
+// A COMPONENT PART IS NOT A CHOICE — the same ruling, the same shape of correction, one layer
 // down. Base UI publishes its state vocabulary on EVERY PART of a component, not only on the root that
 // owns the decision: `Radio.Indicator` republishes the root's `data-checked`/`data-unchecked`
 // (https://base-ui.com/react/components/radio, the Root vs. Indicator data-attribute tables) and its `keepMounted` defaults
@@ -39,8 +39,8 @@
 // in the denominator), never withheld. A genuinely nested INDEPENDENT control keeps its own aria state and
 // keeps its own cohort; a genuinely one-sided cohort of real carriers is still withheld (#987 :208 intact).
 //
-// THE COMPARISON REFERENCE IS NOT AN INDEX (#1808, from #1504 claim 2) — the third correction of the
-// same shape, one layer down again. #1059 fixed WHICH carriers are one cohort and #1150 fixed WHICH of
+// THE COMPARISON REFERENCE IS NOT AN INDEX (from claim 2) — the third correction of the
+// same shape, one layer down again. An earlier pass fixed WHICH carriers are one cohort and fixed WHICH of
 // them own the choice; this fixes which of them the delta is measured AGAINST. It was
 // `group.unselected[0]`, i.e. document order, with no check that the unselected members paint alike
 // before one speaks for all of them — so a cohort holding one atypical sibling reported the wrong channel

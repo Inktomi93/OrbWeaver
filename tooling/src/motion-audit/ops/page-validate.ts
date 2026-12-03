@@ -1,4 +1,4 @@
-// motion-audit's PAGE→NODE seam validators (#1004) — the `__orb` bridge reads, settled instead of cast.
+// motion-audit's PAGE→NODE seam validators — the `__orb` bridge reads, settled instead of cast.
 //
 // THE SILENT ARM IS THIS TOOL'S WHOLE PROBLEM. Every read here feeds a BUDGET comparison, and a budget
 // answers "pass" to missing evidence by arithmetic: an absent `cls` compares `undefined > budget` →
@@ -71,7 +71,7 @@ export function motionSnapshot(value: unknown): MotionSnapshot | null {
     validateLoaf(loaf, `${label} loafs row ${String(index)}`);
   }
   pageNumberFields(record, ["cls", "worstBlocking", "worstShift"], label);
-  // The optional split members — #109's three-way and #1071's observed twin. Optional because a `--ref`
+  // The optional split members — three-way and observed twin. Optional because a `--ref`
   // bundle legitimately predates either; validated the moment a value IS present, because a NaN or a
   // string here reaches a `>` comparison and answers it `false`, i.e. clean.
   for (const field of ["virtualizedCls", "nonVirtualizedCls", "observedCls", "observedVirtualizedCls", "observedNonVirtualizedCls"]) {

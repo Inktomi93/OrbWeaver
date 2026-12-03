@@ -45,7 +45,7 @@ const PLANTED_CASES = 9;
 const RESOURCE_FETCH_BATCH = 6;
 const RESOURCE_FETCH_ATTEMPTS = 3;
 const RESOURCE_FETCH_RETRY_MS = 250;
-/** All THREE DevTools ceilings ride `budget()` (#1266, #1508): asset fetch, license-notice fetch and the
+/** All THREE DevTools ceilings ride `budget`: asset fetch, license-notice fetch and the
  *  frontend navigation are ceilings a healthy materialisation never reaches, so stretching them under load
  *  costs nothing, stops a contended box reading as a broken pin, and no fetch here can hang unbounded. */
 const CEILINGS_MS = budgets({ resourceFetchTimeout: 30_000, frontendNavTimeout: 30_000 });
@@ -331,7 +331,7 @@ async function exerciseClosure(page: Page, pin: DevToolsAssetPin, frontendOrigin
       timeout: CEILINGS_MS.frontendNavTimeout,
     });
     await frontend.waitForTimeout(FRONTEND_ATTACH_MS);
-    // #1004 — this object IS the attach proof for the whole materialisation; a malformed one used to
+    // This object IS the attach proof for the whole materialisation; a malformed one used to
     // satisfy the three checks below by way of undefined comparisons.
     const proof = devToolsDiscoveryProof(await frontend.evaluate(DISCOVERY_BRIDGE));
     if (proof.inspectedUrl !== "about:blank" || !proof.fixture || proof.rows.length !== PLANTED_CASES) {

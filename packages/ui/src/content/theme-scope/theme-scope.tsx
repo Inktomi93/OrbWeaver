@@ -95,7 +95,7 @@ export function ThemeScope({ tokens, children, box, className, density, ambientB
   // base surface's polarity, when known) rides `style` too so a custom LIGHT theme flips native
   // controls AND the light-dark() intent arms to their light values instead of the seed's dark scheme.
   //
-  // `color` (#2424) rides it for the same reason one step further: a scope that paints its OWN surface
+  // `color` rides it for the same reason one step further: a scope that paints its OWN surface
   // must also restate the ink descendants take by INHERITANCE, or they keep the ink resolved ABOVE the
   // scope (`.shell-grid`'s `color: var(--color-foreground)`) against a surface this scope painted — the
   // measured 1.13:1 typed composer under a Light app theme in a card-themed room. Neither is a custom

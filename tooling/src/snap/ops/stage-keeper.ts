@@ -1,4 +1,4 @@
-// THE STAGE'S OWN IDLE TIMER — #1163 arm (b), the owner's design in one sentence: "with snap, when it
+// THE STAGE'S OWN IDLE TIMER — arm (b), the owner's design in one sentence: "with snap, when it
 // doesn't use the default stack and spawns its own — make a timer; each interaction resets the timer; if
 // the timer expires it tears itself down." Re-raised 2026-09-05: "there's supposed to be a whole
 // mechanism, not just 60 minute idle."
@@ -84,7 +84,7 @@ export function armStageKeeper(home: string, row: StageRow): StageRow {
   }
   // A LOG FILE, NEVER A PIPE, and the reason is the launcher as much as the child (`floor/process/proc.ts`
   // `spawnNicedChild`): with no `logPath` the child gets `["ignore","pipe","pipe"]`, and (a) the keeper's
-  // first write after this snap call exits would be EPIPE — losing the one line #1163 asks it to print —
+  // first write after this snap call exits would be EPIPE — losing the one line asks it to print
   // while (b) the parent's stream handles stay referenced, so `child.unref()` alone does NOT let a short
   // `snap` call's event loop drain. This is the session daemon's shape, applied to the second detached
   // child snap owns.

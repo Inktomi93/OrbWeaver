@@ -43,7 +43,7 @@ import { regexNotAppliedDescription, regexNotAppliedTitle } from "./regex-stop-c
  *  user asked for that didn't happen).
  *
  *  It takes the whole PAYLOAD rather than the code because `settings_adjusted` is one code over ten
- *  provider-degradation classes (#1440): the class, the dropped knob, and the value the provider actually
+ *  provider-degradation classes: the class, the dropped knob, and the value the provider actually
  *  used are the notice, and none of them can be recovered from the code. */
 export function warningNotice(warning: ChatWarning): NotifyNotice {
   // THE CARRIER LEAVES FIRST, and the split is not stylistic: biome's type service does not narrow a

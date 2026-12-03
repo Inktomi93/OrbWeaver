@@ -32,7 +32,7 @@ export async function runAudit(
   });
   await pauseDropTracking(page, true);
   let stepFailed = opts.selector !== null && measuredClick === null;
-  // Set only where the native click actually dispatched — see AuditData.measuredInput (#1071).
+  // Set only where the native click actually dispatched — see AuditData.measuredInput.
   let measuredInput = false;
   try {
     await cdp.send("Tracing.start", {

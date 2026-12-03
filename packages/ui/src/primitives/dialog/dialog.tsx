@@ -45,7 +45,7 @@ export function DialogPopup(props: DialogPopupProps): ReactElement {
     <BaseDialog.Portal container={container ?? portalContainer} keepMounted={keepMounted}>
       <BaseDialog.Backdrop className={sized.backdrop()} data-slot="dialog-backdrop" forceRender={forceRender} />
       <BaseDialog.Viewport className={sized.viewport()} data-slot="dialog-viewport">
-        {/* STAMP SITE (#1097): the POPUP. `size` widths/heights the popup (the viewport only gets the
+        {/* STAMP SITE: the POPUP. `size` widths/heights the popup (the viewport only gets the
             matching gutter), and the popup is the painted dialog surface a census targets. */}
         <BaseDialog.Popup className={sized.popup({ className })} data-slot="dialog-popup" {...variantAttrs(dialogVariants, { size })} {...rest}>
           {children}

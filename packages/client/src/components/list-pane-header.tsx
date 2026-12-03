@@ -1,6 +1,6 @@
 // ListPaneHeader — the client-shared LIST chrome-band cluster (D12). The content
 // a section definition's `useListHeader` slot feeds into `.shell-panel-header`: the section title at the DISPLAY
-// step (#1136, see the heading), a live count, and the panel's ONE primary action (D66 A2).
+// step (see the heading), a live count, and the panel's ONE primary action (D66 A2).
 //
 // Minted because three landed headers hand-copied the identical `Row(Heading micro/caps/semibold + Text
 // micro/mono/muted)` cluster (chat · corpus · analytics) and the character screen's modal band adds two more
@@ -76,7 +76,7 @@ export function ListPaneHeader({ title, count, actions }: ListPaneHeaderProps): 
             here (`LIST_PANE_TITLE_ID`), so the complementary landmark says whatever the band says. It is
             what makes a pane that SWAPS its contents (Characters → a character's chats) stop announcing
             the section it used to hold. The rationale + the single-instance argument live at the constant. */}
-        {/* THE BAND'S NAME IS THE SURFACE'S DISPLAY SLOT (#1136). A 10.5px caps KICKER would make the pane's own
+        {/* THE BAND'S NAME IS THE SURFACE'S DISPLAY SLOT. A 10.5px caps KICKER would make the pane's own
             `<h2>` SMALLER than the body text under it and leave the largest type anywhere on a rail surface at
             16px, which `flat-type-hierarchy` reds.
             THE STEP IS FORCED, NOT CHOSEN: the rule's floor is max/min >= 2.0 and the min on these surfaces
@@ -101,14 +101,14 @@ export function ListPaneHeader({ title, count, actions }: ListPaneHeaderProps): 
           <Text as="span" className="shrink-0" voice="masthead">
             {title}
           </Text>
-          {/* THE COUNT RIDES `label`, NOT `micro` (#1136): beside a 24px name a 10.5px datum is not quiet, it is
+          {/* THE COUNT RIDES `label`, NOT `micro`: beside a 24px name a 10.5px datum is not quiet, it is
               unreadable; the step is a legibility call. It wears the title's family (an unlabelled mono figure
               beside a sans name reads as a stray datum) with tabular figures so it does not jitter. The census
               gives its room, and is not painted at all when it would be cut. */}
           {hasCensus ? <CutCensus>{count}</CutCensus> : null}
         </Heading>
       </Row>
-      {/* THE ACTION IS WRAPPED SO THE SHELL CAN COUNTER IT (#2463), and the wrapper is the marker rather
+      {/* THE ACTION IS WRAPPED SO THE SHELL CAN COUNTER IT, and the wrapper is the marker rather
           than a box with a job of its own. The band is `justify-content: space-between`, so this child is
           pinned to the LIST PANE's end edge — and that edge MOVES on a context toggle, because the pane is
           anchored to the rail and the #242 squeeze changes its WIDTH (307 → 272 at 1280x800). A reflow is
@@ -117,7 +117,7 @@ export function ListPaneHeader({ title, count, actions }: ListPaneHeaderProps): 
           on every context toggle and stayed there while every box around it eased.
           A MARKER AND NOT `:last-child`: with no action this cluster's identity `Row` is the last child,
           and it is START-aligned — countering it would manufacture the excursion the rule erases, which is
-          the failure the topbar trail already recorded (#1316). The wrapper renders only WITH an action, so
+          the failure the topbar trail already recorded. The wrapper renders only WITH an action, so
           shell.css's mobile band-shed test (`:not(:has(> *:not([data-slot="list-pane-identity"])))`) reads
           exactly what it read before: one non-identity child iff the pane has a primary action. */}
       {actions === undefined || actions.length === 0 ? null : (

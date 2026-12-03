@@ -79,7 +79,7 @@ function validateLoadFlagValue(flag: string, raw: string, errors: string[]): voi
 
 /** The two MCP-retiring arms refuse a bad value rather than silently running the default arm: a run that
  *  asked for `--lighthouse mobile` and audited desktop is the same false-receipt class as a throttle flag
- *  that no-ops (#1198). */
+ *  that no-ops. */
 function validateLighthouseFlagValue(flag: string, raw: string, errors: string[]): void {
   if (flag === "--lighthouse" && parseLighthouseDevice(raw) === null) {
     errors.push(`--lighthouse expects ${LIGHTHOUSE_DEVICE_SPELLINGS.join(" | ")}, got ${JSON.stringify(raw)}`);

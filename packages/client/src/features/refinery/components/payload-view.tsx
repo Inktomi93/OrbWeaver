@@ -155,7 +155,7 @@ export function PayloadView({ plan, payload, pending = false, arrived = false }:
 /** The author's tone TINT on an enum member (word-primary: the member is the signal, the tint is secondary — but
  *  the mock's banner IS tinted, so the tone must paint, not just ride a data attribute). It tints the banner card
  *  and a row's member ink alike.
- *  It rides `data-hint-tone`, never `data-tone` (#1113 = #1097's chip fix, whose header holds the reasoning:
+ *  It rides `data-hint-tone`, never `data-tone` (= chip fix, whose header holds the reasoning:
  *  `data-tone` is the recipe-arm channel the ui-audit walker reads as AUTHORED IDENTITY). */
 const HINT_TONE: Record<string, NonNullable<ComponentProps<typeof Card>["tone"]>> = {
   good: "success",

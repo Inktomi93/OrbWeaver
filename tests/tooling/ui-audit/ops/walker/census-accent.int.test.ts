@@ -1,4 +1,4 @@
-// THE ACCENT-EDGE CENSUS SEES BOTH SPELLINGS (#1103), proven through the real CLI against a file://
+// THE ACCENT-EDGE CENSUS SEES BOTH SPELLINGS, proven through the real CLI against a file://
 // fixture.
 //
 // `ops/walker/census-accent.ts` collects the `side-tab` / `border-accent-on-rounded` population. Until
@@ -11,7 +11,7 @@
 // The three arms below are the tooling/src/ui-audit/ops/walker/RULE-AUTHORING.md checklist in one fixture: the codebase's own idiom must
 // FIRE (step 2), the adjacent pseudo idiom the rule does NOT ask about — the full-box gradient RING at
 // packages/ui/src/styles/globals.css:377 — must stay SILENT (step 3), and the ratified illustrated-picker
-// art exemption (#1642, #1151) must reach the new channel the day it lands rather than being re-opened by
+// art exemption must reach the new channel the day it lands rather than being re-opened by
 // this repair (step 4: a printed `excluded`, not a silent skip).
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -96,11 +96,11 @@ auditRuleTest(
   },
 );
 
-// ── #1834: the RENAMED `selectionRail` field still recognizes BOTH ratified carriers ────────────────
+// ── the RENAMED `selectionRail` field still recognizes BOTH ratified carriers ────────────────
 // `AccentBorderInput.listRowSelected` → `selectionRail` (and the disposition reason
 // `ratifiedListRowSelection` → `ratifiedSelectionRail`) is a pure rename — the walker's selector
 // (`SELECTION_RAIL_SEL`, lib/selection-rail-sel.ts) already covers `[data-slot='list-row-root']`,
-// `[data-slot='list-row-body']` and `[data-slot='config-band']` since #1823. This plant proves the
+// `[data-slot='list-row-body']` and `[data-slot='config-band']` since then. This plant proves the
 // rename did not silently narrow the population back to one carrier, and that the exemption still keys
 // on BOTH halves of the predicate — an unselected band with the identical geometry stays judged.
 auditRuleTest(

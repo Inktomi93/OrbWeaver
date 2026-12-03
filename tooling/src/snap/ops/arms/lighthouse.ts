@@ -307,12 +307,12 @@ function lighthousePairs(outcome: LighthouseOutcome | null): ResultPair[] {
   ];
 }
 
-/** THE AUDIT ARM (#1198), and the reason `ArmNeeds.debuggingPort` exists. It is the ONE arm that needs the
+/** THE AUDIT ARM, and the reason `ArmNeeds.debuggingPort` exists. It is the ONE arm that needs the
  *  launch to have done something for it — a Chrome `--remote-debugging-port` endpoint on THIS run's
  *  browser — and it takes that endpoint from its run context rather than reaching back into the launcher,
  *  which is what lets `ops/session.ts` read the registry to decide whether to provide one.
  *
- *  #1259 closed here: the endpoint is now the SAME one a stateful session publishes (a persistent profile
+ *  The gap closed here: the endpoint is now the SAME one a stateful session publishes (a persistent profile
  *  launched with `--remote-debugging-port=0`, read back out of `DevToolsActivePort`), so
  *  `--session x --lighthouse desktop` audits the session's own live page instead of being refused. */
 export const LIGHTHOUSE_ARM = {

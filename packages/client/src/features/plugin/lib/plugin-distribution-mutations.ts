@@ -1,4 +1,4 @@
-// Additional #0081 distribution doors. The Git update shares the lifecycle module's connection-freshness
+// Additional distribution doors. The Git update shares the lifecycle module's connection-freshness
 // dependency because replacing a running bundle can remove or change contributed providers.
 
 import type { inferInput, inferOutput } from "@trpc/tanstack-react-query";

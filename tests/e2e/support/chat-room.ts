@@ -461,7 +461,7 @@ export async function openDetailPanel(page: Page): Promise<void> {
  *  `aria-current` in the toolbar named "Game state". Exact-name matched, so the lookup cannot widen onto some
  *  other control that merely contains the label.
  *
- *  The `.or()` wraps the FULL PATH of each arm (container→control), not just the container (#2251): chaining
+ *  The `.or` wraps the FULL PATH of each arm (container→control), not just the container: chaining
  *  a lookup onto an `.or()` union searches only the first-matched branch.
  */
 export async function openContextTab(page: Page, label: string): Promise<void> {
@@ -483,7 +483,7 @@ export async function openContextTab(page: Page, label: string): Promise<void> {
  *  DOM, not merely hidden, so the section's heading does not exist until its band is pressed. Group behavior
  *  lives inside the host-ops band, which is the one section that defaults CLOSED while its own children stay
  *  open, so ONE press reaches it. Skipping that walk is what made this helper's heading gate fail with
- *  `element(s) not found` in four specs (#1851); the walker itself is the CT side's, shared. */
+ *  `element(s) not found` in four specs; the walker itself is the CT side's, shared. */
 export async function openGroupBehaviorSection(page: Page): Promise<void> {
   await openContextTab(page, CHAT_CONTEXT_TAB_LABELS.settings);
   await openContextSections(page, HOST_BAND, CHAT_GROUP_BEHAVIOR_NAME);
@@ -523,7 +523,7 @@ export async function openMemberRowMenu(page: Page, displayName: string): Promis
  *  only address of a room is the list row; the in-memory Query cache does NOT survive a reload, so whatever
  *  the room renders afterwards was read from the server — which is the persistence proof the callers want.
  *
- *  THE ACTIVE CHAT IS RESTORED ON RELOAD, AND ASSUMING OTHERWISE IS #1846. This helper used to state that
+ *  THE ACTIVE CHAT IS RESTORED ON RELOAD, AND ASSUMING OTHERWISE IS. This helper used to state that
  *  "a reload returns to the landing state" and unconditionally click `rows.first()`. That premise is false
  *  on the tree: `active-chat-store.ts` is a `createPersistedStore` whose `partialize` keeps `handle`, and
  *  its migrate restores any valid COMMITTED handle — so after `page.reload()` the room is already open and

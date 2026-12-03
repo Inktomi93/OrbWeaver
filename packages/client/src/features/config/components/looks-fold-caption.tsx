@@ -3,9 +3,9 @@
 // group def, so the config host renders it blind in its own fiber (the `useSearchRows` posture) and the
 // current look's name is read cache-first — the Looks section above it already loaded both queries.
 //
-// THE NAME IS ALWAYS THE ROW'S OWN (#1671). No selection means the row the SERVER flags as default, read
+// THE NAME IS ALWAYS THE ROW'S OWN. No selection means the row the SERVER flags as default, read
 // off the same collection every other name here comes from — never a mirrored "Hearth" literal, which is
-// the #1667 defect (a rename on the server put a stale word in this sentence with every gate green). A
+// the defect (a rename on the server put a stale word in this sentence with every gate green). A
 // dangling `selectedThemeId` lands on the same arm, which is what the seeder's heal and the shell's
 // `use-selected-theme` already do with one. And because the read is a plain `useQuery`, the collection can
 // still be in flight on a cold open: with no row to name, the caption drops its tail rather than inventing

@@ -21,7 +21,7 @@ export interface ProgressProps extends Omit<BaseRootProps, "className"> {
 export function Progress(props: ProgressProps): ReactElement {
   const { label, showValue = false, formatValue, ...rest } = props;
   const hasLabel = label !== undefined && label !== null;
-  // The readout is Base UI's OWN formatted string, never re-derived. Base UI 1.7 (#5095) computes it
+  // The readout is Base UI's OWN formatted string, never re-derived. Base UI 1.7 computes it
   // from `valueToPercent(value, min, max)` clamped to 0–100 — the SAME number that drives the
   // indicator's width — and runs it through Intl. A local `value / max` recompute disagreed with the
   // rendered bar on any custom `min` (min=20/max=100/value=60 → bar 50%, label "60%") and on any

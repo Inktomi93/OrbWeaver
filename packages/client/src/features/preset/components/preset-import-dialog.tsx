@@ -78,7 +78,7 @@ export function PresetImportDialog({ open, onOpenChange, onPreview, onImport, bu
   const onFile = (chosen: File): void => {
     reset();
     setChosenName(chosen.name);
-    // EVERY PICK GETS A TOKEN, AND ONLY THE CURRENT ONE MAY WRITE (#1502). The read and the preview are promises per
+    // EVERY PICK GETS A TOKEN, AND ONLY THE CURRENT ONE MAY WRITE. The read and the preview are promises per
     // selection with no cancellation: pick a large file, change your mind and pick a small one, and the two race —
     // LAST TO RESOLVE wins, which is not the same thing as LAST PICKED. The dialog would then summarize (and, on
     // confirm, IMPORT) a file the user had already replaced. The token is a ref rather than state because the

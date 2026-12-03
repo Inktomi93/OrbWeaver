@@ -1,4 +1,4 @@
-// THE `--design-audit` ARM: the deterministic UI defect scan, as one of Snap's arms (#1315).
+// THE `--design-audit` ARM: the deterministic UI defect scan, as one of Snap's arms.
 //
 // THE SCAN HAS NO CLI OF ITS OWN. It is `pnpm snap <route> --design-audit`, and through Snap a caller
 // gets for free: the isolated
@@ -67,16 +67,16 @@ function failOnHandler(args: Args, rest: string[]): void {
 }
 
 /** The artifact — the whole report, registered under this arm so `ops/run-bundle.ts` binds it to the
- *  arm's fact and `--report … --problems` can read it without the source (#1342). `completeness` is
+ *  arm's fact and `--report … --problems` can read it without the source. `completeness` is
  *  BOUNDED exactly when the walker truncated a census: a `censusCaps` row with `dropped > 0` means the
- *  scan completed but only `cap` carriers left the page, which makes the verdict partial (#1038). */
+ *  scan completed but only `cap` carriers left the page, which makes the verdict partial. */
 /** `complete`, or the gap with a `verdict` discriminator in front of it — the exact shape the retired
  *  CLI's artifact carried, so every downstream reader of a design-audit report survives the fold. */
 function verdictField(gap: EvidenceGap | null): "complete" | { readonly verdict: "NO VERDICT"; readonly evidence: string; readonly detail: string } {
   return gap === null ? "complete" : { verdict: "NO VERDICT", ...gap };
 }
 
-/** The same channel, as the typed run FACT spells it (#1538): a flat enum, and `no-verdict` when there is
+/** The same channel, as the typed run FACT spells it: a flat enum, and `no-verdict` when there is
  *  no measurement at all — an absent walk reached no channel, so none of them may read `complete`. */
 function factVerdict(measurement: DesignAuditMeasurement | null, channel: keyof DesignAuditMeasurement["verdicts"]): "complete" | "no-verdict" {
   return measurement !== null && measurement.verdicts[channel] === null ? "complete" : "no-verdict";
@@ -129,7 +129,7 @@ async function writeAuditArtifact(name: string, opts: Args, measurement: DesignA
         // refused, because a JSON consumer reading a CLEAN geometry verdict is entitled to the numbers
         // that made it clean (ui-audit/contract/samples-evidence.ts `DocumentFrameInput`).
         documentFrame: measurement.samples === null ? null : measurement.samples.documentFrame,
-        // THE SIX NAMED CHANNELS (#1087 F1; the sixth by lane cb-audit-viewport). One field per channel,
+        // THE SIX NAMED CHANNELS (F1; the sixth by lane cb-audit-viewport). One field per channel,
         // because "NO VERDICT" without WHICH-half is not actionable: a truncated census is repaired by
         // raising a bound, a broken forced-state pass by fixing the harness, a crushed frame by auditing
         // at a wider viewport. `complete` is only ever written over a channel the walk actually reached —
@@ -147,7 +147,7 @@ async function writeAuditArtifact(name: string, opts: Args, measurement: DesignA
         shellState: measurement.shellState,
         surfaceStateAccounting: measurement.surfaceState,
         drive: measurement.drive,
-        // #1326: every emitted selector, and how many elements it actually resolves to. #1538: plus the
+        // every emitted selector, and how many elements it actually resolves to — plus the
         // remainder the proof cap never asked about, so a truncated list cannot read as a complete one.
         selectorProof: measurement.selectorProof,
         selectorsUnproven: measurement.selectorsUnproven,
@@ -285,7 +285,7 @@ export const DESIGN_AUDIT_ARM = {
                 p3: measurement?.counts.P3 ?? 0,
                 census: measurement?.census ?? 0,
                 failOn: opts.failOn,
-                // ALL SIX CHANNELS (#1538) — a fact-only consumer must be able to tell a truncated
+                // ALL SIX CHANNELS — a fact-only consumer must be able to tell a truncated
                 // census from a broken forced-state pass from a crushed frame, which one boolean cannot
                 // say. A measurement that does not exist is `no-verdict` on every channel, not silently
                 // complete.

@@ -18,7 +18,7 @@ import { classifyDebugPosture } from "../lib/verdicts.ts";
 refuseDirectInvocation(import.meta.url, "pnpm stack <verb> prod");
 
 const DEFAULT_PORT = DEV_PORTS.server;
-// A CEILING, load-scaled through the one policy (#1232): the literal is the QUIET-BOX base.
+// A CEILING, load-scaled through the one policy: the literal is the QUIET-BOX base.
 const CEILINGS_MS = budgets({ probeTimeout: 2000 });
 export const POLL_INTERVAL_MS = 500;
 export const MS_PER_SECOND = 1000;

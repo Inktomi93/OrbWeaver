@@ -125,9 +125,9 @@ const BUS_FILTERS: BusFilterMap = {
   // so a device that was dark through a fan learns about it on its next attach — and `chatOpened` re-fires
   // on EVERY (re)attach (reopen, reconnect, shed-restart), which is exactly the moment that gap closes.
   //
-  // THE HEAL IS DERIVED OVER `ROOM_ENTITY_KINDS`, NEVER HAND-LISTED (#2494, owner ruling 2026-09-20). It
-  // shipped naming `getMemberCard` and nothing else, and then stood still while `regex` (#1733) and
-  // `databank` (#2471) joined the kind tuple — two member-visible room reads a dark co-member could never
+  // THE HEAL IS DERIVED OVER `ROOM_ENTITY_KINDS`, NEVER HAND-LISTED (owner ruling 2026-09-20). It
+  // shipped naming `getMemberCard` and nothing else, and then stood still while `regex` and
+  // `databank` joined the kind tuple — two member-visible room reads a dark co-member could never
   // catch up on. `roomEntityHealReads` folds `ROOM_ENTITY_HEAL_FILTERS`, whose mapped type makes a sixth
   // kind fail tsc until it states its heal. The live-only ECONOMY survives unchanged; what changed is that
   // the heal it depends on now covers every kind that has a member-visible room read. Each arm's reads are
@@ -142,8 +142,8 @@ const BUS_FILTERS: BusFilterMap = {
   // of the measured chat-open waterfall: `getChat` landed with the canon at ~60ms and this event re-fetched
   // it 24ms later, at ~300ms of round-trip, for a row nothing could have changed. It is the SAME argument
   // BOOT-4X already made for the reconnect gap-heal, at room granularity — which is why the answer comes
-  // from the room registry's own live-edge ledger rather than a second clock here. #2494 brought the
-  // member-card read under that same gate: it had stayed ungated from before #514, and a first attach
+  // from the room registry's own live-edge ledger rather than a second clock here. The same gate now covers the
+  // member-card read: it had stayed ungated before that, and a first attach
   // cannot have missed a fan either (the dialog is not even open in that commit).
   chatOpened: (e, trpc) => (roomWasDark(e.chatId) ? [trpc.chat.getChat.queryFilter({ chatId: e.chatId }), ...roomEntityHealReads(e.chatId, trpc)] : []),
   historyTruncated: (e, trpc) => [trpc.chat.getChat.queryFilter({ chatId: e.chatId })],
@@ -186,7 +186,7 @@ const BUS_FILTERS: BusFilterMap = {
     //     host device instead of only the tab that toggled.
     // Free when the panel is closed: `invalidateQueries` is a no-op for a key with no cache entry.
     trpc.databank.listActiveForChat.queryFilter({ chatId: e.chatId }),
-    // `chat.listEffectiveRegex` (#1742) — the SAME two drivers as the rack above: the ROSTER (each seated
+    // `chat.listEffectiveRegex` — the SAME two drivers as the rack above: the ROSTER (each seated
     // character is its own tier group) and the write (`chat.setRegexAllow` emits this catch-all, which is
     // why its mutation is `busDriven`). Host-gated ⇒ free for a member.
     trpc.chat.listEffectiveRegex.queryFilter({ chatId: e.chatId }),

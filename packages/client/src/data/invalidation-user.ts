@@ -54,7 +54,7 @@ export const USER_BUS_FILTERS: UserBusFilterMap = {
   ],
   worldInfoChanged: (_e, trpc) => [trpc.worldInfo.pathFilter(), trpc.tag.pathFilter()],
   // The library plane. The Regex section's body is a CHAT read, so `trpc.regex.pathFilter()` alone left the
-  // HOST's own section stale after every one of the host's own writes (#1733's room plane covers the others).
+  // HOST's own section stale after every one of the host's own writes (room plane covers the others).
   regexChanged: (_e, trpc) => [trpc.regex.pathFilter(), trpc.chat.listEffectiveRegex.pathFilter()],
   tagsChanged: (_e, trpc) => [trpc.tag.pathFilter(), trpc.character.pathFilter(), trpc.chat.getMemberCard.pathFilter()],
   // Themes live under the settings router but are a distinct read surface.
@@ -156,7 +156,7 @@ export const USER_BUS_FILTERS: UserBusFilterMap = {
   // subset (event-bus coverage survey H3). The `documentId` hint is deliberately UNUSED here — a root
   // path-invalidate is what the surface needs and it costs one refetch either way.
   //
-  // Note what this row does NOT do, and this is the correction #2471 was filed for: it does not repaint the
+  // Note what this row does NOT do, and this is the correction was filed for: it does not repaint the
   // chat rack for a NON-OWNER participant, and it never could — a user-bus event reaches ONE user's channel
   // by construction, so a host's attach repaints the HOST. The wording here used to say the room's half
   // "rides `chatUpdated`", which was true of only PART of it: `chatUpdated` carries the rack for MEMBERSHIP
@@ -191,7 +191,7 @@ export const USER_BUS_FILTERS: UserBusFilterMap = {
   connectionsChanged: (_e, trpc) => [trpc.connection.pathFilter(), trpc.rpg.getGame.pathFilter(), trpc.buddy.hatchModels.pathFilter()],
   // A rebuild starting or ending also moves whether search is paused, which the vector role rows read beside the jobs.
   workloadsChanged: (_e, trpc) => [trpc.workloads.list.pathFilter(), trpc.search.spaceStatus.pathFilter()],
-  // The automation fire ledger (4621). The Den's Rule fires tab is owner-scoped and lives OUTSIDE any chat, so the
+  // The automation fire ledger. The Den's Rule fires tab is owner-scoped and lives OUTSIDE any chat, so the
   // per-chat automation room cannot drive it — and a chat-less (owner-GLOBAL) rule has no room at all. This is that
   // tab's ONE live driver: the fire row is durable, so the event only says to re-read. Path-level because the ledger
   // read is one call; the per-chat map deliberately no longer names it, so a client hearing both rooms re-reads once.

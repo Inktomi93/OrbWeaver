@@ -634,7 +634,7 @@ export const gridVariants = tv({
       // arm above can express it, and the SIZING IS THE FIX: a settings row's control starts at a column
       // the TOKEN decides, so the distance from a name to its control stops being a function of the PANE.
       // That distance was the defect — `row-void` fired 8x on Config at 63-77% of the row in every pane
-      // state EXCEPT the one that narrowed the content column to ~520px (#1099 G6), i.e. it was
+      // state EXCEPT the one that narrowed the content column to ~520px (G6), i.e. it was
       // `justify-between` against a window width. MEASURED after: 0 row-void findings in ALL FOUR pane
       // states, and the label-to-control gap on the Appearance pane went 557px -> 34px.
       //
@@ -684,7 +684,7 @@ export const gridVariants = tv({
       // reading shape). Every arm above is auto-FIT: equal tracks, count chosen by width. This one is
       // deliberately UNEQUAL and its two tracks are both required — a lead column you read and a rail you
       // reach into. `fr` on both, no max-width cap, so the pair FILLS its pane instead of centring inside
-      // it; the lead's own prose caps itself at `--reading-measure-prose` (#1145 — the teaching/body
+      // it; the lead's own prose caps itself at `--reading-measure-prose` (the teaching/body
       // measure; the transcript keeps the wider `--reading-measure`), which is where a measure belongs (on
       // the paragraph, not on the page).
       //
@@ -705,7 +705,7 @@ export const gridVariants = tv({
       // three-pane state (484px) and the phone column stacked, which is where one column is right.
       //
       // A SEPARATE ARM, not a retune of `lead`: `lead`'s other consumer WAS the
-      // config welcome hearth (retired by #1210), whose own CT declared the `@4xl` width as the one its split had
+      // config welcome hearth (retired by), whose own CT declared the `@4xl` width as the one its split had
       // to engage at. Moving the
       // shared value would change a surface nobody measured. Reach for `leadEarly` when the pane holding the
       // split is a docked CONTENT region rather than a whole page.
@@ -752,7 +752,7 @@ export const gridVariants = tv({
       // whatever the labels or the pane become. The values still share ONE x, because it is one grid rather
       // than a per-row measurement.
       readout: "grid-cols-[max-content_1fr]",
-      // A CENTRED MEASURE WITH A LEADING ANNOTATION GUTTER (added 2026-09-05, #1728 arm B). Three tracks:
+      // A CENTRED MEASURE WITH A LEADING ANNOTATION GUTTER (added 2026-09-05, arm B). Three tracks:
       // the MIDDLE one is the reading column and it is centred by construction (the two `1fr` rails are
       // equal at every width, whatever the middle track resolves to), and track 1 hangs a chip at its
       // TRAILING edge — `justify-self: end` on the occupant — so the chip sits immediately beside the
@@ -771,7 +771,7 @@ export const gridVariants = tv({
       //
       // §13.7 R2, VERBATIM AND CITED: "a second consumer graduates it into a named composite; until then it
       // stays a variant member". Until a second surface asks for this shape, it stays exactly this row —
-      // one `cols` member, no primitive — under the ruling that minted it (#1728 arm B, owner 2026-09-05).
+      // one `cols` member, no primitive — under the ruling that minted it (arm B, owner 2026-09-05).
       //
       // THE CROSSOVER IS IN THE MEMBER, because it is a property of the SHAPE and not of one caller: a chip
       // can only hang in a margin where a margin exists. Below `@min-[52rem]` the template is the TWO-track

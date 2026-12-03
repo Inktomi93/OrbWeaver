@@ -24,7 +24,7 @@ test("--goto is DECODED in Node, so the page receives one concrete method", () =
   // The bridge does not understand the namespaced spelling; parseGotoTarget (_kit/flags.ts) picks the arm.
   expect(decodeNavCall("goto", "config:appearance")).toEqual({ method: "openConfig", args: ["appearance"] });
   expect(decodeNavCall("goto", "config:appearance.sizing")).toEqual({ method: "openConfig", args: ["appearance", "sizing"] });
-  // The THIRD leg (#1176 widened the bridge to `openConfig(group, sub?, setting?)`; #1639 made it
+  // The THIRD leg (widened the bridge to `openConfig(group, sub?, setting?)`; made it
   // reachable from the CLI): without it no probe could ever drive to one setting LEAF.
   expect(decodeNavCall("goto", "config:appearance.sizing.density")).toEqual({ method: "openConfig", args: ["appearance", "sizing", "density"] });
   expect(decodeNavCall("goto", "modal:you")).toEqual({ method: "openModal", args: ["you"] });

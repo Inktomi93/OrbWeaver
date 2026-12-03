@@ -94,7 +94,7 @@ export function AddConnectionDialog({ open, onOpenChange, trpc, invalidation, re
       open={open}
       title={ADD_DIALOG_COPY[step.kind].title}
     >
-      {/* DELIBERATELY UNRESERVED (#1098): a dialog body sizes itself around its content. */}
+      {/* DELIBERATELY UNRESERVED: a dialog body sizes itself around its content. */}
       <QueryBoundary resetKeys={[step.kind]} fallback={<WebSpinner label="Checking key storage…" />}>
         {step.kind === "limits" ? (
           <ConnectionLimitsStep

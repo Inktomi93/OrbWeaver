@@ -1,17 +1,17 @@
-// THE FILL ARM's pure half (#1111): read a fill-only element's PAINTED CHANNELS out of a decoded
+// THE FILL ARM's pure half: read a fill-only element's PAINTED CHANNELS out of a decoded
 // framebuffer and measure the loudest of them against the surround it sits on. The browser half (the
 // padded screenshot, the sharp decode) is ops/contrast-fill.ts; the WCAG math is the fleet kernel.
 //
 // THE LIE IT ENDS. `--contrast` resolved every subject's foreground through `getComputedStyle().color`.
 // On an element that paints ONLY a background — a switch thumb, a swatch cell, a bare indicator — that is
 // the INHERITED TEXT colour of a node with no text: a number with nothing to do with what is on screen,
-// which does not move when the fill does. Measured on #1090: `[data-slot=switch-thumb]` read 16.26:1
+// which does not move when the fill does. Measured on: `[data-slot=switch-thumb]` read 16.26:1
 // BEFORE and AFTER its fill changed from `bg-foreground` to `bg-muted-foreground/80`, and two side-eye
 // reports cited that number as the OFF-state loudness. A coincidental ink ratio is worse than no ratio,
 // because it is quotable.
 //
 // WHAT IS MEASURED INSTEAD, and why it is a CHANNEL rather than "the background colour":
-//   · A fill-only control is not one colour. The Characters Opening strip's SELECTED state (#1132) is a
+//   · A fill-only control is not one colour. The Characters Opening strip's SELECTED state is a
 //     2px INSET RING over the same fill as unselected — a whole-box median reports the unselected colour
 //     and calls a working affordance invisible. So the interior is bucketed into its painted populations
 //     and the one FURTHEST from the surround wins; the report names which it was and how much of the box
@@ -177,7 +177,7 @@ export function readFillChannels(image: ContrastPixelImage, geometry: ContrastFi
   if (neighbour.share < MIN_SURROUND_SHARE) {
     return {
       kind: "refused",
-      // NAMES A FLAG THAT EXISTS (#1346). This sentence used to end at "measure the specific edge", which
+      // NAMES A FLAG THAT EXISTS. This sentence used to end at "measure the specific edge", which
       // no arm could do — a reviewer hand-rolled luminance in `--eval` and got garbage off a transparent
       // pane. `--contrast-edge` is that measurement, per side.
       refusal: `the subject borders more than one surface — its largest neighbour is only ${(neighbour.share * PERCENT).toFixed(0)}% of the band, so any single ratio would average colours nothing on screen paints; measure the boundary itself with --contrast-edge <selector> (per side, WCAG 1.4.11), or target a child that sits on one surface`,

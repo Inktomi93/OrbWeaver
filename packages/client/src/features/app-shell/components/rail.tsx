@@ -9,7 +9,7 @@
 // The bar's curation is EFFECTIVE, not declared (`mobileBarCuration`, #state, #484): standing in an
 // overflow section swaps it into the last standing tab's slot, so exactly one VISIBLE tab is ever current.
 //
-// ONE NAMED EXCEPTION TO "SAME DOM" — the brand/Home affordance (#1790, see the block comment at its
+// ONE NAMED EXCEPTION TO "SAME DOM" — the brand/Home affordance (see the block comment at its
 // second render site below for the receipts): it is two DOM nodes (`RailBrand` desktop, `RailButton`
 // mobile), CSS-toggled so exactly one is ever exposed at a given width. Every other rail entry reflows a
 // single node; brand does not, because its two presentations are genuinely different chrome-row contracts
@@ -152,7 +152,7 @@ function sheetBadgeId(entryId: string): string {
  * "N unread" the moment the read lands, which is the AT equivalent of a badge appearing, and the sheet's
  * own inbox heading ("Notifications (N unread)") names the count for anyone who opens it.
  *
- * THE NAME HALF OF THAT RULING SURVIVES — ITS INPUT CHANGED (#1129). A name is still a string the parent
+ * THE NAME HALF OF THAT RULING SURVIVES — ITS INPUT CHANGED. A name is still a string the parent
  * must hold, and the count still never leaves the hook that owns it. What changed is that being spoken does
  * not require being a name: the tab `aria-describedby`s this node by ID, so the count is durable in the a11y
  * tree instead of living only in the instant the live region fired. It had to be, because `aria-label`
@@ -174,15 +174,15 @@ function SheetBadgeCount({ entryId, label, useBadge }: { readonly entryId: strin
   }
   return (
     <>
-      {/* A DOT, NOT A NUMBER (#1815, owner ruling — the phone mirrors the bell). The desktop trigger dropped
-          its counted pill at #1798 ("ugly as fuck" on a 16px glyph); this is the same mark on the same
+      {/* A DOT, NOT A NUMBER (owner ruling — the phone mirrors the bell). The desktop trigger dropped
+          its counted pill at ("ugly as fuck" on a 16px glyph); this is the same mark on the same
           signal, so the app has ONE notification affordance rather than a dot in the topbar and a number on
           the tab. What the count MEANT also widened with it (`useBadge` is `unread || actionable` now, not
           unread) — which is a second reason the visible number had to go: "3" beside a door whose sheet
           marks everything read on open is a figure a reader can watch change for reasons they did not cause.
           The COUNT SURVIVES IN THE SPOKEN DESCRIPTION below; see its note for why that is not a mismatch. */}
       <IndicatorDot tone="primary" variant="solid" aria-hidden={true} />
-      {/* THE SPOKEN COUNT IS BOTH AN ANNOUNCEMENT AND A DURABLE FACT (#1129). `role="status"` says it the
+      {/* THE SPOKEN COUNT IS BOTH AN ANNOUNCEMENT AND A DURABLE FACT. `role="status"` says it the
           moment it lands; the tab's `aria-describedby` (RailButton) points HERE, so a reader who focuses the
           door a second later — or arrives after the read settled — still hears it. Before that, `aria-label`
           overrode the button's whole subtree for name computation and this node was reachable only in the
@@ -190,14 +190,14 @@ function SheetBadgeCount({ entryId, label, useBadge }: { readonly entryId: strin
           It names WHAT it counts with the ENTRY'S OWN label (the registry's string, never a feature read —
           app-shell may not import a feature), so "3 waiting" is no longer an unattributed number.
 
-          THE COUNT STAYS SPOKEN WHILE THE VISIBLE MARK IS A DOT (#1815), and the asymmetry is the point
+          THE COUNT STAYS SPOKEN WHILE THE VISIBLE MARK IS A DOT, and the asymmetry is the point
           rather than a drift. A sighted reader resolves "there is a dot" by opening the sheet, which is one
           tap away and shows the rows themselves; for a screen-reader user this description IS the rest-state
           signal, and "Notifications: 3 waiting" is the difference between deciding to make that trip and
           not. Dropping the number here to match the pixels would have been a pure a11y loss with no product
           gain — the owner's ruling is about an ugly pill in the chrome, not about withholding the figure.
 
-          THE WORD IS "WAITING", NOT "UNREAD", and it had to move with `useBadge` (#1815): the count is
+          THE WORD IS "WAITING", NOT "UNREAD", and it had to move with `useBadge`: the count is
           `unread || actionable` now, so a row that has been READ and still wants a decision is in it —
           "unread" would have been a false sentence spoken to the one reader who cannot see the rows. It is
           also the registry contract's own word (`ChromeEntry.useBadge`: "how many items this entry has
@@ -241,7 +241,7 @@ export function Rail({ activeSection, onSelectSection, onOpenModal, inert }: Rai
   // the modal registry (no parallel id), the same mechanism the twin-DOM rail used.
   //
   // THIS LOOKUP IS NOT AN ESCAPE PATH, AND A CENSUS OF `useModalRegistry()` CALLERS MUST NOT RE-FILE IT AS
-  // ONE (owner ruling 2026-09-06, #1789). The You button is the INTRINSIC DOOR to the mobile projection of
+  // ONE (owner ruling 2026-09-06). The You button is the INTRINSIC DOOR to the mobile projection of
   // the chrome registry, exactly as a panel toggle is the intrinsic door to its panel — D73 keeps the
   // frame's own grammar intrinsic, and making the projection's own door an entry INSIDE that projection
   // would be circular (it would list itself, and the sheet would offer a row that opens the sheet). So
@@ -274,10 +274,9 @@ export function Rail({ activeSection, onSelectSection, onOpenModal, inert }: Rai
 
       {/* The brand cell is `display:none` below 48rem, so the brand section rides the mobile bar as its
           FIRST tab instead — the `mobileOnly` mechanism the You tab already uses.
-          Exactly one of the two is ever displayed, so there is no duplicate affordance in the a11y tree
-          (#1790).
+          Exactly one of the two is ever displayed, so there is no duplicate affordance in the a11y tree.
 
-          RECORDED EXCEPTION, NOT AN OVERSIGHT (#1790): every other rail entry reflows ONE `RailButton`
+          RECORDED EXCEPTION, NOT AN OVERSIGHT: every other rail entry reflows ONE `RailButton`
           node across the `@media` (icon+label always in the DOM, CSS moves/hides the label); brand is
           the one entry that does not, because its two presentations are not one control resized — they
           are different chrome-row CONTRACTS. Desktop's `RailBrand` is a full-bleed header CELL (the

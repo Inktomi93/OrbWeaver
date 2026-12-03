@@ -29,7 +29,7 @@
 // The deck is an instrument ISLAND inside the form-tier editor (§2 — the density law's sanctioned reverse
 // nesting). OUTPUT/CONTEXT/ADVANCED live in params-limits.tsx.
 //
-// EVERY NON-KNOB ROW IS A SHARED-TRACK ROW (#1770). The deck's `<Field>` rows used to sit in
+// EVERY NON-KNOB ROW IS A SHARED-TRACK ROW. The deck's `<Field>` rows used to sit in
 // `FieldLayout orientation="horizontal"`'s DEFAULT `block` arm — a flex `justify-between` against the pane
 // with a `w-(--width-control-col)` dock — so the distance from a name to its control was whatever the
 // window happened to be: `design-audit` filed five `row-void`s on this tab at 46-57% of a 544px row
@@ -97,8 +97,8 @@ export function ParamsDeck({ form, capability, chatConnectionId, chatWire, effec
           rather than a one-sided void. Nothing else moves: the label cell, the numeric twin and the reset are
           fixed-width by token, so capping the row caps exactly the cell that was over-growing.
 
-          THIS IS THE TOKEN'S ONE RATIFIED EXCEPTION, AND IT HAS NOW BEEN AUDITED AS ONE (#1682, refused).
-          `--width-content-col` has eight consumers; #1664 gave seven of them the token's full stated
+          THIS IS THE TOKEN'S ONE RATIFIED EXCEPTION, AND IT HAS NOW BEEN AUDITED AS ONE (refused).
+          `--width-content-col` has eight consumers; the audit gave seven of them the token's full stated
           consumption (`mx-auto w-full max-w-(--width-content-col) @cq-64:max-w-(--width-content-col-wide)`),
           and a count over the remaining spellings read this site as the eighth oversight. It is not: an
           INSTRUMENT whose only flexing cell is a control track holds the cap and does NOT breathe, which is

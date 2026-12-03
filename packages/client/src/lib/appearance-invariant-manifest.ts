@@ -34,7 +34,7 @@ const ACTION_BUTTONS = `${ACTIONS_ROW} button:not([disabled])`;
 const BACKGROUND_LAYER = '[data-slot="theme-background-layer"]';
 const SCRIM = '[data-slot="theme-background-scrim"]';
 const LIST_PANEL = '.shell-panel[data-panel-side="list"]';
-// THE PANE'S GLASS IS NOT ON THE PANE (#1154, re-pointed at #2431). Both glass declarations — the
+// THE PANE'S GLASS IS NOT ON THE PANE (re-pointed at the carrier). Both glass declarations — the
 // backdrop-filter and the translucent tint — moved onto a `::before` fill carrier at `z-index: -1` so the
 // pane itself is not a backdrop root. The invariant is unchanged and so is its subject; only the box
 // carrying the paint moved, so the row names the carrier the way CSS does.
@@ -48,7 +48,7 @@ const SHELL_CONTENT = ".shell-content";
 const THEME_INK = `:is(.shell-topbar-title, ${LIST_PANEL_INK})`;
 const MATRIX_FIXTURE_INK = "--orb-matrix-fixture-ink";
 const DIALOG_VIEWPORT = '[data-slot="dialog-viewport"]';
-// THE PREVIEW OF THE OPTION YOU HAVE NOT PICKED (#929/#1099 F9). Density's spacing art used to be ONE
+// THE PREVIEW OF THE OPTION YOU HAVE NOT PICKED (F9). Density's spacing art used to be ONE
 // detached box following the DRAFT value; it is now folded into each option, so `[data-slot=
 // "density-preview"]` alone resolves to TWO nodes and a `population: "one"` subject would be an instrument
 // lying about which one it sampled. Narrowing to the UNCHECKED cell keeps both checks that lean on this

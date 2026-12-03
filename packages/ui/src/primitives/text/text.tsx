@@ -146,10 +146,10 @@ export function Text({
   ...rest
 }: TextProps): ReactElement {
   const Component = TEXT_ELEMENTS[as];
-  // The className AND the `data-size`/`data-tone` axis stamp, from ONE selection object (#1080). Spread
+  // The className AND the `data-size`/`data-tone` axis stamp, from ONE selection object. Spread
   // LAST, after `{...rest}`, deliberately: the seam is the ONE writer of those two attributes, so a call
   // site can no longer hand-write a `data-tone` in a private vocabulary that the walker would then read as
-  // an authored recipe arm (#1097 — the refinery-chip collision).
+  // an authored recipe arm (the refinery-chip collision).
   return (
     <Component
       data-slot="text"

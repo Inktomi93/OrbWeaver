@@ -172,7 +172,7 @@ function r3(ctx: AppearanceCheckContext): readonly AppearanceInvariantCheck[] {
     ),
     check(
       "glass-wins-elevation",
-      // THE CARRIER, NOT THE PANE (#1154 moved the paint, #2431 re-pointed the check). The pane itself now
+      // THE CARRIER, NOT THE PANE (moved the paint, re-pointed the check). The pane itself now
       // declares `background: none` and no filter, so asking it these two questions answered
       // `rgba(0, 0, 0, 0)/none` on every cell — a true statement about the wrong box.
       style(current, "list-panel-glass", "backdropFilter") !== "none" && style(current, "list-panel-glass", "backgroundColor") !== "",

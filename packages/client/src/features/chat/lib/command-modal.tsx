@@ -18,7 +18,7 @@ function CommandModalBody(): ReturnType<typeof CommandPaletteSurface> {
 export const commandModal: ModalDefinition = {
   id: "command",
   title: COMMAND_MODAL_TITLE,
-  // The trigger IS the ⌘K chip's chrome entry (#1789): `order: -10` is where the chip's lead position in
+  // The trigger IS the ⌘K chip's chrome entry: `order: -10` is where the chip's lead position in
   // the trail is spelled — ahead of every feature-contributed widget, which start at 0 — and `mobile:
   // "sheet"` is the ruled phone fate (the chip is desktop-shaped and a 320px row cannot afford it, side-eye
   // P1; the You sheet lists it as a row instead). Both used to be JSX positions in app-shell.tsx.

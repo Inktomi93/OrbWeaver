@@ -27,7 +27,7 @@ export function Container({
   ...props
 }: ContainerProps): ReactElement {
   const named: CSSProperties | undefined = name === undefined ? style : { ...style, containerName: name };
-  // The className AND the `data-size` axis stamp, from ONE selection object (#1080). `size` has no
+  // The className AND the `data-size` axis stamp, from ONE selection object. `size` has no
   // `defaultVariants` arm here, so an unset container stamps nothing rather than a guessed default.
   return (
     <div

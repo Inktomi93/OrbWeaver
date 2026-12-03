@@ -24,7 +24,7 @@ const link: MotionStaticExpectedLink = { candidateId: candidateVariant.id, contr
 
 // `measuredInput` mirrors the cell's own variant: the ruled candidate is a reduced ENTRY cell (selector
 // null ⇒ no trusted input, so the #109 spec total is the honest basis), while the paired control is the
-// full-motion INTERACTION cell that dispatches a real click (#1071).
+// full-motion INTERACTION cell that dispatches a real click.
 function data(reduced: boolean, frames: number, app: boolean, measuredInput: boolean): AuditData {
   const viewport = { width: 430, height: 932 };
   return {

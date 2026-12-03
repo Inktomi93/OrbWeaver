@@ -17,7 +17,7 @@
 // mandatory rather than a nicety: one visible census that ignored the filters beside it would be the exact
 // #490 defect this section inherited from the other.
 //
-// ONE VISIBLE CENSUS *PER REGIME* (#1670) — #518's ruling survives, its INPUT changed. This band is the one
+// ONE VISIBLE CENSUS *PER REGIME* — ruling survives, its INPUT changed. This band is the one
 // home on the DESKTOP; on a phone the ONE-NAME rule (shell.css) sheds this band's title, and the census
 // travels inside it, so the library's size was printed NOWHERE. The phone's copy now rides the topbar's
 // screen title (`lib/character-selection-title.ts`), which is the noun that survives there — still exactly
@@ -36,7 +36,7 @@ import { newCharacterDoorRef } from "../lib/new-character-door.ts";
 
 export function useCharactersListHeader(): ListPaneHeaderView {
   const count = useCharacterCensus();
-  // ON A PHONE THE BAND CARRIES NO ACTION, AND SO THE BAND GOES (#1669 arm A, owner-ruled 2026-09-05). The
+  // ON A PHONE THE BAND CARRIES NO ACTION, AND SO THE BAND GOES (arm A, owner-ruled 2026-09-05). The
   // ONE-NAME rule had already shed the title here; the `action` slot was the only thing left keeping a 48px
   // chrome row alive, and shell.css's "…AND THE BAND GOES WITH IT WHEN NOTHING IS LEFT" `:has()` chain sheds
   // the row the moment nothing but the identity cluster is in it. The cluster is not deleted — it MOVES to

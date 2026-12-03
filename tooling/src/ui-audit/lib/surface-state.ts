@@ -10,7 +10,7 @@ import { assertCensusAccounting } from "./population.ts";
 const NO_SHELL_REASON = "no-shell-mounted";
 const MODE_UNRESOLVED_REASON = "mode-unresolved";
 const PANEL_NOT_RENDERED_REASON = "panel-not-rendered";
-/** The #1122 exclusion: the ACTIVE SECTION declares it has no such pane, so no mode in the space is
+/** The exclusion: the ACTIVE SECTION declares it has no such pane, so no mode in the space is
  *  reachable on this surface by any arm. Spelled in the rule-population reason vocabulary (camelCase,
  *  like `srOnly`/`flatBackdrop`) because it is a MEASURED FACT ABOUT THE SUBJECT, not a fact about the
  *  probe's own reach — which is what the three kebab reasons above all are. */
@@ -41,10 +41,10 @@ function censusOfSpace(space: readonly string[], observed: string | null, exclud
  *  wholesale; a mounted shell missing that side's `.shell-panel` entirely (should not happen —
  *  `PanelChrome` renders both sides unconditionally, `app-shell.tsx`) excludes it under its OWN reason, so
  *  a genuine wiring regression there stays visible instead of folding into "withheld"; and a rendered pane
- *  the ACTIVE SECTION DECLARES IT DOES NOT HAVE excludes it under #1122's reason.
+ *  the ACTIVE SECTION DECLARES IT DOES NOT HAVE excludes it under reason.
  *
  *  `available === null` deliberately does NOT exclude: an unpublished declaration is a broken publish, not
- *  an inapplicability, and it keeps the pre-#1122 conservative WITHHELD arm. The loud refusal for it lives
+ *  an inapplicability, and it keeps the previous conservative WITHHELD arm. The loud refusal for it lives
  *  at the seam that reads the bridge (`ops/page-validate.ts`), so this pure builder stays total. */
 function panelExcludedReason(noShell: boolean, panel: { readonly mode: string | null; readonly available: boolean | null } | null): string | null {
   if (noShell) {
@@ -58,7 +58,7 @@ function panelExcludedReason(noShell: boolean, panel: { readonly mode: string | 
 
 /** `null` (or an unmounted shell — `section: null`/no panels at all) EXCLUDES every SHELL axis outright:
  *  that is a PROVEN fact about the route (the landing/auth screen, or a boot still in flight), not a
- *  guess. The SECOND proven arm (#1122) is per-pane: a section that DECLARES a pane unavailable excludes
+ *  guess. The SECOND proven arm is per-pane: a section that DECLARES a pane unavailable excludes
  *  that pane's whole mode space.
  *  The DRIVE axis is exempt from every exclusion arm on purpose (contract/surface-state.ts states why): the
  *  regime is an argv fact this run always knows, so it is judged even when no shell mounted. */

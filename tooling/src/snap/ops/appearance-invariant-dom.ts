@@ -200,7 +200,7 @@ function browserAppearanceCensus(input: BrowserProbeInput): AppearanceDomSnapsho
       parentSlots,
     };
   };
-  /** IS THIS NODE INSIDE A `display:none` SUBTREE (#2430)? A candidate's OWN computed `display` resolves to
+  /** IS THIS NODE INSIDE A `display:none` SUBTREE? A candidate's OWN computed `display` resolves to
    *  its DECLARED value in there, so `style.display === "none"` is false for a node that is not rendered at
    *  all, and the census filed it under `offViewport` — the one bucket whose stated reason ("it scrolled out
    *  of view") is the opposite of the truth. The chain walk is the test, NOT `checkVisibility()`: that one
@@ -235,10 +235,10 @@ function browserAppearanceCensus(input: BrowserProbeInput): AppearanceDomSnapsho
     return facts;
   };
   const classifyElement = (policy: BrowserSubjectPolicy, element: BrowserElement, census: MutableSubjectCensus, matchIndex: number): void => {
-    // A PSEUDO SUBJECT IS STYLED ON THE CARRIER, MEASURED ON ITS HOST (#2431). `getComputedStyle` takes the
+    // A PSEUDO SUBJECT IS STYLED ON THE CARRIER, MEASURED ON ITS HOST. `getComputedStyle` takes the
     // pseudo as its second argument — without it the reader silently answers the HOST's paint, which is how
     // `light-art-scrim-glass-elevation` read `rgba(0,0,0,0)/none` off a pane whose glass has lived on
-    // `::before` since #1154. A generated box has no `getBoundingClientRect`/`elementFromPoint` of its own,
+    // `::before` since then. A generated box has no `getBoundingClientRect`/`elementFromPoint` of its own,
     // so geometry and the hit test stay the host's — which is why a pseudo subject is declared `carrier`,
     // the one sample kind that asks a subject for its paint and nothing else.
     const style = browser.getComputedStyle(element, policy.pseudo);

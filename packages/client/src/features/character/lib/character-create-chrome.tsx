@@ -1,5 +1,5 @@
 // characterCreateChrome and characterImportChrome — the Characters pane's PRIMARY and its secondary, as registered
-// `topbar.trail` widgets on a phone (owner ruling 2026-09-05, #1669 arm A).
+// `topbar.trail` widgets on a phone (owner ruling 2026-09-05, arm A).
 //
 // WHY A SECTION'S ACTION IS SHELL CHROME AT ALL. Measured on an isolated stage at 430×740 DPR3 coarse: the
 // first character row started at y=280 of a 740px phone — 37.8% of the screen spent before the thing the
@@ -11,7 +11,7 @@
 // identity cluster is in it. So the actions MOVE, to the one row a phone always paints, and the band goes.
 //
 // THE GATE IS THE BAND'S OWN CONDITION, spelled three ways because all three have to hold:
-//   · `mobileViewport` — the desktop band is untouched and still carries these exact doors (#1669 rules
+//   · `mobileViewport` — the desktop band is untouched and still carries these exact doors (rules
 //     only the phone; `use-characters-list-header.tsx` renders `CharacterImportDoor` and `CharacterNewDoor` there).
 //     NOT a mobile MODE: it is the same affordances, in the one place a phone has room for them.
 //   · the active section IS Characters — these are SECTION-scoped entries in a shell-global zone, and the

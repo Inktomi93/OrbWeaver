@@ -13,7 +13,7 @@
 //   · a group at rest → the ROSTER: one entry per setting row currently in the CONTENT viewport
 //     (label · gloss · its value in the control's display words), re-derived as the scroll-spy's window
 //     moves. NEVER a jump list: the context pane is not navigation (`UI-Architecture-and-Layout.md` §4.2),
-//     and the LIST already homes every one of those doors (#1101) — a roster entry carries no door;
+//     and the LIST already homes every one of those doors — a roster entry carries no door;
 //   · a group at rest whose visible rows are not settings (a jobs table, a collection) → the SECTION the
 //     reader is in and its own lesson, falling back to the group's own;
 //   · nothing at all → the section's `empty` arm (never a blank pane).
@@ -68,7 +68,7 @@ import { TEACHER_TAB_DEFS } from "./config-teacher-tabs.tsx";
 
 /** The GROUP lesson — synthesized from the def (its `description` is its own head, §3.5). It offers NO
  *  doors: this pane used to publish the group's sections as a nine-row jump list — the LIST's own rows,
- *  restated 900px to its right (side-eye re-drive G2, #1101 — `design-audit --panels both-docked` filed
+ *  restated 900px to its right (side-eye re-drive G2 — `design-audit --panels both-docked` filed
  *  8 × `duplicate-action-door`, and that arm is the only one that renders both panes at once). Being the
  *  map is the LIST's job. */
 function groupLesson(group: ConfigGroupDefinition): ConfigTeachView {
@@ -87,7 +87,7 @@ function groupLesson(group: ConfigGroupDefinition): ConfigTeachView {
 /** Resolve a `related` ref into a walkable door — the label is the TARGET LEAF's own, the opener is the
  *  cross-section deep link. The compose door's `assertTeachHonesty` already proved every ref resolves to a
  *  declared leaf, so the fallback here is type-narrowing, not a real absence. A door NEVER wears a section's
- *  name: that is the LIST's row, and a knob is the only thing this pane may point at (#1101). */
+ *  name: that is the LIST's row, and a knob is the only thing this pane may point at. */
 function relatedDoor(ref: CatalogSettingRef, sections: readonly ConfigSectionContribution[]): ConfigTeachDoor {
   const target = sections.find((c) => c.anchor === ref.group && c.nav.id === ref.sub);
   const leaf = (target?.nav.settings ?? []).find((s) => s.id === ref.setting);
@@ -146,7 +146,7 @@ function focusLesson(
 /** The lesson for a group with NOTHING focused: the section the reader is in — the scroll-spy's current
  *  row, the same fact the LIST lights (CONTEXT follows CONTENT, `UI-Architecture-and-Layout.md` §4.2
  *  physics 1). A section that declares no lesson of its own falls through to `fallback` (the group's), which
- *  is a paragraph. Neither arm offers a door: the jump list is the LIST's job (#1101). */
+ *  is a paragraph. Neither arm offers a door: the jump list is the LIST's job. */
 function readingLesson(
   group: ConfigGroupDefinition,
   readingSub: string | null,
@@ -176,7 +176,7 @@ function focusedLeafAddress(focus: ConfigFocus | null): CatalogSettingRef | null
 }
 
 /**
- * A STORED VALUE IN THE CONTROL'S OWN WORDS (#1099 F15 — the pane said "md.", the control said "Medium").
+ * A STORED VALUE IN THE CONTROL'S OWN WORDS (F15 — the pane said "md.", the control said "Medium").
  *
  * `options` is the leaf's declared reference to the SAME items array its control renders, so this is a
  * lookup, never a second label map. The fallbacks are the honest ones for the shapes that have no option

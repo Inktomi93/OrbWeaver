@@ -49,7 +49,7 @@ export const sliderVariants = tv({
       "rounded-full border border-border block-(--size-slider-thumb) inline-(--size-slider-thumb)",
       // The 24px knob is below the coarse floor, so its hit area is lifted to the touch-target square without changing the box.
       TOUCH_TARGET_PSEUDO,
-      // THE KNOB'S CENTERING IS LAYOUT, NOT A RESTING TRANSFORM (#1187, design-audit `off-grid-transform`
+      // THE KNOB'S CENTERING IS LAYOUT, NOT A RESTING TRANSFORM (design-audit `off-grid-transform`
       // P3 on settings:chat-behavior --mobile). Base UI positions each thumb with an INLINE
       // `inset-inline-start: <pct>%; top: 50%; translate: -50% -50%` (slider/thumb/SliderThumb.js) — a
       // transform that is live at REST, which docs/law/integer-line-boxes.md §9 Law 2 refuses: a transformed box is
@@ -57,8 +57,8 @@ export const sliderVariants = tv({
       // snapped by the paint. The rule's own prescribed repair is "express rest geometry as layout
       // instead", and that is exactly this: the SAME half-a-thumb, spent as margin.
       //
-      // MECHANISM CORRECTION, recorded rather than silently followed: #1187 proposed quantizing the
-      // translate with `--dimension-device-pixel` (the #1120 family). That cannot be the fix — `-50%` of a
+      // MECHANISM CORRECTION, recorded rather than silently followed: proposed quantizing the
+      // translate with `--dimension-device-pixel` (the family). That cannot be the fix — `-50%` of a
       // 24px knob IS 12px, an integer at every DPR, so the −0.078 device-px landing the audit measured is
       // the vendor's PERCENTAGE inset resolving against a fractional control width, which no round() on
       // the translate can reach. Taking the transform out is the fix that holds: the box lands in the same

@@ -55,7 +55,7 @@ export type {
   StageSweepVerdict,
 } from "./contract/stage.ts";
 export { rowOwner } from "./contract/stage.ts";
-// The `--theme` readiness gate (#1227) — the pure expectation/refusal halves plus the browser wait, so a
+// The `--theme` readiness gate — the pure expectation/refusal halves plus the browser wait, so a
 // pin can drive the SHIPPED wait against a late-stamping page without a dev stack.
 export type { ThemeStampExpectation, ThemeStampReceipt } from "./contract/theme-stamp.ts";
 export type { Args, SnapAction } from "./contract/types.ts";
@@ -75,7 +75,7 @@ export {
 } from "./lib/heap-analysis.ts";
 export { HeapDevToolsParser, withHeapDevToolsParser } from "./lib/heap-devtools.ts";
 // The Lighthouse + request-log arms' PURE halves — what their unit pins exercise without a browser, and
-// what a later stateful snap-session substrate composes with its own page (#1198/#1199).
+// what a later stateful snap-session substrate composes with its own page.
 export {
   auditedCount,
   auditNodes,
@@ -110,7 +110,7 @@ export {
   stageKeeperReservedRefusal,
   stageKeeperVerdict,
 } from "./lib/stage-keeper-plan.ts";
-// `shortSha`/`stageRowBaseUrl` are the row's DERIVED fields (#1276 stopped storing them — a serialized copy
+// `shortSha`/`stageRowBaseUrl` are the row's DERIVED fields (stopped storing them — a serialized copy
 // of a derived value is a second home that drifts), so every consumer derives them through this door.
 export {
   shortSha,
@@ -122,7 +122,7 @@ export {
   stageRowBaseUrl,
   urlTargetsStageBand,
 } from "./lib/stage-plan.ts";
-// #1837's boot-dead latch: which stage row this run bound and whether this run BOOTED it — the one fence
+// THE boot-dead latch: which stage row this run bound and whether this run BOOTED it — the one fence
 // that keeps the boot-dead teardown off a stage a run merely REUSED (#324's warm-across-runs rule), bar a
 // stage already warming.
 export { boundStageRow, markStageSettled, markStageUnsettled, registerStageRunBinding, takeStageOutcome } from "./lib/stage-run-binding.ts";
@@ -166,21 +166,21 @@ export { runSessionAdmin } from "./ops/session-admin.ts";
 export { runSessionCall, sessionRouteErrors } from "./ops/session-client.ts";
 export { runSessionDaemon } from "./ops/session-daemon.ts";
 // The isolated stage is snap-OWNED plumbing. Its second consumer (#678, design-audit's own `--isolated`)
-// went away when that CLI folded into the `--design-audit` arm (#1315) — the arm rides snap's stage the
+// went away when that CLI folded into the `--design-audit` arm — the arm rides snap's stage the
 // way every other arm does. The export stays a front-door member for scripts and tests.
 export { ensureStage } from "./ops/stage.ts";
 export { tryResolveRef } from "./ops/stage-git.ts";
-// The band idle timer (#1163 arm b): `armStageKeeper` is `ensureStage`'s, `runStageKeeper` is ops/internal-entry.ts's
+// The band idle timer (arm b): `armStageKeeper` is `ensureStage`'s, `runStageKeeper` is ops/internal-entry.ts's
 // dispatch target for the `--stage-keeper` entry, and both are front-door members so a committed proof
 // can drive the SHIPPED timer against a planted row instead of re-spelling its rules.
 export { armStageKeeper, runStageKeeper, stageKeeperAlive } from "./ops/stage-keeper.ts";
-// #1186: the band-ownership door — perf-meter/motion-audit ask it before they trust a `--base`. The table
+// The band-ownership door — perf-meter/motion-audit ask it before they trust a `--base`. The table
 // readers ride beside it: a proof plants rows in a scratch home rather than the box's real band table.
 export { markerRoot as stageMarkerRoot, readBands, setStageKeeper, stageBandVerdictFor, withBandsLock, writeBands } from "./ops/stage-marker.ts";
-// The bounded reap ledger (#1163): which ARM ended a stage. `--stage-status` prints it; a proof reads it.
+// The bounded reap ledger: which ARM ended a stage. `--stage-status` prints it; a proof reads it.
 export { describeStageReaps, readStageReaps, recordStageReap } from "./ops/stage-reap-log.ts";
 export { cloneMigratedStageDb, cloneStageDb } from "./ops/stage-source.ts";
-// The readiness verdict (#1837): a one-shot run's own exit runs it (ops/command.ts) — a stage this run BOOTED
+// The readiness verdict: a one-shot run's own exit runs it (ops/command.ts) — a stage this run BOOTED
 // that never served a settled app is kept warming for one retry or torn down. Front-door members so a proof can plant a booted row
 // and drive the SHIPPED teardown.
 export { settleStageReadiness, tearDownStageRow } from "./ops/stage-teardown.ts";

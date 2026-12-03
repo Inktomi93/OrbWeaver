@@ -47,7 +47,7 @@ const RELATIONAL_SAMPLE_FAMILIES: Readonly<Record<RelationalSampleFamily, true>>
 const RELATIONAL_FAMILY_KEYS = Object.keys(RELATIONAL_SAMPLE_FAMILIES) as readonly RelationalSampleFamily[];
 
 /** Every NON-relational array family the walker returns, derived from `RawSamples` the same way the
- *  relational half above is derived from `RelationalSamples` (#1317 item 6). The relational members are
+ *  relational half above is derived from `RelationalSamples` (item 6). The relational members are
  *  excluded because `RawSamples extends RelationalSamples`, so the two maps stay disjoint and no family
  *  can be counted twice. */
 type FlatSampleFamily = Exclude<
@@ -131,7 +131,7 @@ export function censusTotal(samples: RawSamples): number {
   return flat + relational;
 }
 
-/** THE CAP GAP (#1038) — a census that stopped PUSHING and reads complete.
+/** THE CAP GAP — a census that stopped PUSHING and reads complete.
  *
  *  Five walker censuses carried a silent representative bound (`shadowGlows` 200, `accentBorders` 200,
  *  `radialGlows` 100, `motionStatics` 100, `bgPatterns` 50) and four more carried one whose families are
@@ -169,7 +169,7 @@ export function censusCapGap(samples: RawSamples): EvidenceGap | null {
   };
 }
 
-/** THE INSTRUMENT-ORIGIN PAGE ERROR (#1317 item 1). `session.pageErrors` carries two KINDS
+/** THE INSTRUMENT-ORIGIN PAGE ERROR (item 1). `session.pageErrors` carries two KINDS
  *  (`floor/browser/browser-contract.ts` `BrowserPageError`): `runtime` — an uncaught exception the APP threw,
  *  which `checkScriptErrors` files as a `script-error` P0 — and `instrument`, which is this harness
  *  announcing that ITS OWN setup failed (`floor/browser/browser-capture.ts` pushes
@@ -203,7 +203,7 @@ export function walkFailureGap(navError: string): EvidenceGap {
   };
 }
 
-/** THE PAGE-LEVEL NAV GAP (#1081). An HTTP error or a dead response is a fact about the ORIGIN, and it used
+/** THE PAGE-LEVEL NAV GAP. An HTTP error or a dead response is a fact about the ORIGIN, and it used
  *  to be reported as a violation (exit 1) with the whole report printed under it — census 0, an empty
  *  findings table, `population-verdict=complete`, a surface-state declaration reading `unmounted`. None of
  *  that was measured: `ops/drive.ts` returns `samples: null` on a nav error, so every table below it is the
@@ -216,7 +216,7 @@ export function navErrorGap(navError: string): EvidenceGap {
   };
 }
 
-/** THE ACTIONS GAP (#1081). The argv-ordered queue is how a run REACHES its subject, so a failed action means
+/** THE ACTIONS GAP. The argv-ordered queue is how a run REACHES its subject, so a failed action means
  *  the walk censused a different surface than the one that was asked for — `ops/drive.ts` already prints the
  *  failing action and its reason. Reporting findings from the surface it happened to be standing on is worse
  *  than reporting nothing: they are true of a page nobody asked about, filed under the name of one nobody
@@ -228,7 +228,7 @@ export function actionsFailedGap(actionsFailed: number, actionCount: number): Ev
   };
 }
 
-/** THE FAILURE-SURFACE GAP (#1081) — the arm that made this file's own opening paragraph literally true.
+/** THE FAILURE-SURFACE GAP — the arm that made this file's own opening paragraph literally true.
  *
  *  MEASURED through the real CLI against the dev stack (`pnpm snap /__no-such-route__ --design-audit`):
  *  the run

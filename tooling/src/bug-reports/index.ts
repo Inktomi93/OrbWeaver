@@ -1,7 +1,7 @@
-// `bug-reports` — the READER for the dev bug-found button's durable captures (#1095 wrote them, #1184 made
+// `bug-reports` — the READER for the dev bug-found button's durable captures (wrote them, made
 // them findable). Programmatic surface; `cli.ts` is the argv door and `pnpm bug:reports` is the front door.
 //
-// WHY A TOOL AT ALL: the artifacts are GITIGNORED per the #1095 contract (they carry whatever the page and
+// WHY A TOOL AT ALL: the artifacts are GITIGNORED per the contract (they carry whatever the page and
 // the server's flight recorders held, so they are the owner's raw evidence and never committed). That makes
 // them invisible to every normal way an agent session finds things — no tree grep, no file listing in a diff,
 // nothing. The owner's words at filing: "so we don't forget that it exists." A named pnpm script IS the

@@ -44,12 +44,12 @@ import type { RegexScriptId, RosterPresetId, WorldBookId } from "@orb/kit/ids";
 import type { ReactNode } from "react";
 
 /** Member count above which rows are virtualized. This is a rendering budget, not the filter visibility
- *  gate (#1725): each library now has its own pane and its filter is always drawn. The old shared-scroll-
+ *  gate: each library now has its own pane and its filter is always drawn. The old shared-scroll-
  *  column chrome budget no longer applies.
  */
 export const COLLECTION_LARGE_GROUP = 30;
 
-/** ═══ `COLLECTION_WINDOW_MAX_HEIGHT` WAS RE-BOUND, NOT RETUNED, AND THEN DELETED (#1725, the mock design §5.4) ══
+/** ═══ `COLLECTION_WINDOW_MAX_HEIGHT` WAS RE-BOUND, NOT RETUNED, AND THEN DELETED (the mock design §5.4) ══
  *  It was `"max-h-(--height-scroll-lg)"` — a 384px CAP, spelled once for all three row files. Its premise: three collapsible
  *  bands shared ONE list scroll column, so an uncapped first library pushed every sibling band below the
  *  fold. The owner moved the members into their own pane, so there are no siblings to protect.
@@ -61,7 +61,7 @@ export const COLLECTION_LARGE_GROUP = 30;
  *  landing is a `min-h-0 flex-1` column inside that pane and each library's windowed arm is `min-h-0 flex-1`
  *  inside the landing, which is the `character-library-body.tsx` chain verbatim. The window is therefore as
  *  tall as the pane at every width instead of 384px at all of them, and the row past the old fold is
- *  reachable (the #1133 stranded-tail class). Nothing re-spells a height, so there is nothing left to home. */
+ *  reachable (the stranded-tail class). Nothing re-spells a height, so there is nothing left to home. */
 
 /** A collection member: the one id kind each of the host's libraries holds. The host never reads which kind a member is;
  *  the owner parses it in its own id space. */
@@ -70,7 +70,7 @@ export type CollectionMemberId = RegexScriptId | RosterPresetId | WorldBookId;
 /** ONE library-level FACT the landing states — what is TRUE OF THE LIBRARY, in the library's own words,
  *  and (when the fact is about one member) a real door to it.
  *
- *  ═══ WHY THIS REPLACED THE PREVIEW WALL (#1209, owner ruling 2026-09-02) ══════════════════════════
+ *  ═══ WHY THIS REPLACED THE PREVIEW WALL (owner ruling 2026-09-02) ══════════════════════════
  *  The landing used to draw a ranked top-N chip WALL. Measured on the live surface: with Tags active,
  *  CONTENT's only interactive element was "New tag" — the twelve chips were inert text restating the
  *  twelve rows the LIST already showed in the same order, and "+16 more" named sixteen members reachable
@@ -104,7 +104,7 @@ export interface CollectionInsight {
   readonly open?: { readonly label: string; readonly memberId: CollectionMemberId; readonly run: () => void };
 }
 
-/** ONE library's member CENSUS as the host knows it — the number, or why there is no number (#1546).
+/** ONE library's member CENSUS as the host knows it — the number, or why there is no number.
  *
  *  IT MODELS FAILURE BECAUSE ABSENCE ALONE IS A LIE. This was a bare `number | undefined`, so a census
  *  whose read had FAILED and one that had not landed yet were the same value, and every host arm that
@@ -197,7 +197,7 @@ export interface CollectionContribution {
   /** The group count for the band ("TAGS · 412") — a cache-first hook, same call discipline. It also drives
    *  the host's filter affordance at {@link COLLECTION_LARGE_GROUP}.
    *
-   *  ═══ THE OPTIONAL-HOOK LAW FOR EVERY HOST OF THIS SEAM (#1203 P0, 2026-09-02) ═══════════════════
+   *  ═══ THE OPTIONAL-HOOK LAW FOR EVERY HOST OF THIS SEAM (P0, 2026-09-02) ═══════════════════
    *  This field and {@link insights} are OPTIONAL HOOKS, so a contribution's hook SET is part of its
    *  identity: a library that has library-level facts to state declares one and its neighbour may not.
    *  (Measured on the pair that existed when this was minted: tags/regex/world-info declared a preview
@@ -208,10 +208,10 @@ export interface CollectionContribution {
    *  "Rendered fewer/more hooks than expected" invariant violation escapes every route boundary and
    *  white-screens the whole shell (measured: switching Tags→Rosters on the config CONTENT landing; the
    *  Tags→Regex pair survived only because those two happen to declare equal hook counts). Both host sites
-   *  key today: `config-content-surface.tsx`'s landing (the only host since the Hearth retired, #1210).
+   *  key today: `config-content-surface.tsx`'s landing (the only host since the Hearth retired).
    *
    *  It answers a {@link CollectionCount}, never a bare number: a census that FAILED and one still settling
-   *  are different states and the host draws different arms for them (#1546). */
+   *  are different states and the host draws different arms for them. */
   readonly useCount?: () => CollectionCount;
   /** The library's own LANDING FACTS (see {@link CollectionInsight}) — what the CONTENT pane says about a
    *  populated library, and the one thing neither the band nor the blurb nor the LIST carries: the band
@@ -237,7 +237,7 @@ export interface CollectionContribution {
    *  kind only, so a kind switch swaps WHICH implementation runs. Identical hook shapes make that a change
    *  of query key rather than a change of hook set — the reason this can resolve without a keyed remount.
    *
-   *  REQUIRED, and that is the same law stated in the type (#1219, the #1203 class): the caller is
+   *  REQUIRED, and that is the same law stated in the type (the class): the caller is
    *  `useConfigSelectionTitle`, which runs inside a PERSISTENT host it cannot key, so an OPTIONAL field
    *  makes the call `useMemberTitle?.()` — a hook whose EXISTENCE varies by contribution. Switching from a
    *  collection that declares it to one that does not would change the hook COUNT mid-mount, which React

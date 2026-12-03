@@ -188,7 +188,7 @@ export function Markdown({
   // byte-identical, minus the dead classes. (Don't spell the replaced gap utility here — Tailwind
   // scans comments, and the literal would resurrect it as an unused rule.)
   //
-  // THE BLOCKQUOTE, taken the #1085 way (`blockquote-component.tsx`). Streamdown styles it with its own
+  // THE BLOCKQUOTE, taken the way (`blockquote-component.tsx`). Streamdown styles it with its own
   // utilities, and those generated nothing, so a quote rendered with `border-left-width: 0 · padding-left: 0 ·
   // margin-top: 0` — italic + muted, byte-identical to how this seal paints NARRATION (`[&_em]:text-narration`).
   // Quoted content and the narrator's voice became the same rendering, on a surface whose entire voice system is
@@ -205,7 +205,7 @@ export function Markdown({
   // same reason: `text-code` (13px, the token) and `py-tight` (4px, matching the `px-tight` already here),
   // never the vendor's `text-sm`/`0.125rem`.
   //
-  // #1085 — THE SAME FAMILY'S THIRD AND WORST CASE, PAID A DIFFERENT WAY, ON PURPOSE. Streamdown's
+  // THE SAME FAMILY'S THIRD AND WORST CASE, PAID A DIFFERENT WAY, ON PURPOSE. Streamdown's
   // list elements carry the same never-compiled utilities, and preflight zeroes list-style/margin/padding
   // on `ul`/`ol`, so every chat list rendered as flat unmarked text (owner-observed live). Here the seal
   // takes the ELEMENTS over (`components`, see `list-components.tsx` for the full ruling) instead of
@@ -213,10 +213,10 @@ export function Markdown({
   // rather than a compiled layer over dead vendor residue. Inline code is owned the same way now
   // (`inline-code-component.tsx`), through Streamdown's `inlineCode` slot. The unscanned-dist ruling is untouched — the values are house tokens.
   //
-  // H19 — THE FAMILY'S FOURTH CASE (side-eye HOME 2026-09-02), taken the #1085 way. Streamdown's `hr` is
+  // H19 — THE FAMILY'S FOURTH CASE (side-eye HOME 2026-09-02), taken the way. Streamdown's `hr` is
   // `cn("my-6 border-border", …)`, so a message containing `---` rendered `[css] dead class · .my-6` in
   // the transcript AND a rule flush against the prose on both sides (preflight zeroes margins). Owned, for
-  // the #1085 test: one vendor `jsx` call, no branch behind it, so owning it removes the dead class from
+  // the test: one vendor `jsx` call, no branch behind it, so owning it removes the dead class from
   // the DOM rather than out-painting it. Its spacing is the descendant variant above, and
   // `rule-component.tsx` states why that one is a margin where the blockquote's is padding.
   //
@@ -236,7 +236,7 @@ export function Markdown({
         plugins={{ code: MARKDOWN_SHIKI_PLUGIN, math: MARKDOWN_MATH_PLUGIN }}
         // Incomplete-markdown repair is a streaming concern only; a settled body must render as-authored.
         parseIncompleteMarkdown={mode === "streaming"}
-        // ALWAYS passed since #1085 — the seal owns the three list elements (`list-components.tsx`) and,
+        // ALWAYS passed since then — the seal owns the three list elements (`list-components.tsx`) and,
         // since H19, the thematic break (`rule-component.tsx`); the dialogue paragraph joins that map
         // rather than replacing it. Both arms are module-level constants: Streamdown's Block memo compares
         // `components` key by key, so a stable identity is what keeps a settled block from re-rendering on

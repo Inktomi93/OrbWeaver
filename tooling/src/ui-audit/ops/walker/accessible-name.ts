@@ -1,12 +1,12 @@
 // ui-audit in-page walker — segment: THE ACCESSIBLE-NAME SOURCE SET **and the one name KEY over it**.
 //
-// Split out of census-interactive.ts at #1009: the resolvers below are
+// Split out of census-interactive.ts at: the resolvers below are
 // not a census, they are the SOURCE SET the accessible-name census and the door census both read — one
 // resolver per way a control can carry a name, so neither consumer re-derives one and the two cannot
 // drift apart (the door census reading a different source set than the name census is exactly the shape
 // that let a `<label for>`-named control be filed unnamed AND be an unnameable door at the same time).
 //
-// #1324 — THE PRECEDENCE WAS INVERTED IN BOTH HOMES, AND THIS SEGMENT IS NOW THE ONE KEY. The door
+// THE PRECEDENCE WAS INVERTED IN BOTH HOMES, AND THIS SEGMENT IS NOW THE ONE KEY. The door
 // census composed its comparison key `aria-label || labelledby || …` and snap's surface map composed
 // `aria-label` before `aria-labelledby` too (tooling/src/snap/lib/map-browser.ts). accname 1.2 puts
 // step 2B (aria-labelledby) BEFORE step 2C (aria-label), so both homes had it backwards, identically.

@@ -170,7 +170,7 @@ test("--isolated does not retry or mark the stage BOOT-DEAD for a not-found rend
   }
 });
 
-// @instrument-proof: #2445 — snap could not dispatch a TOUCH tap. `--click` is a CDP MOUSE dispatch even
+// @instrument-proof: snap could not dispatch a TOUCH tap. `--click` is a CDP MOUSE dispatch even
 // under `--mobile`, so it fires pointerenter/mouseover and opens hover-only affordances a finger never can:
 // a side-eye pass on a settings pane read 104/104 tap candidates clean while 15 HintTriggers were inert on
 // touch, because the only verb available was the one that cannot tell the two apart. Every touch-interaction
@@ -277,11 +277,11 @@ test("--tap leaves a mouse-only tooltip shut and still activates an ordinary but
   try {
     const tapped = await driveTouchFixture(["/", "--tap", "#hint", "--tap", "#door"], server.base);
 
-    // The context the verb requires is REAL, not merely requested (#1668 composes the descriptor into the
+    // The context the verb requires is REAL, not merely requested (composes the descriptor into the
     // context; without hasTouch `locator.tap()` throws and every arm below would be vacuous).
     expect(tapped.maxTouchPoints, "the --mobile descriptor must carry hasTouch or there is no touchscreen to tap with").toBeGreaterThan(0);
     expect(tapped.stepFailures, "both taps must have landed").toBe(0);
-    // THE FINDING #2445 IS ABOUT: a finger gets no explanation.
+    // THE FINDING IS ABOUT: a finger gets no explanation.
     expect(tapped.popupMounted, "a mouseOnly tooltip must not open under a touch tap").toBe(false);
     // …and the same tap IS a real activation, so the arm above is a statement about the tooltip, not about
     // a verb that does nothing.

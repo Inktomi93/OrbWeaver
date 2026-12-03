@@ -18,7 +18,7 @@ export async function hasOrbBridge(page: Page): Promise<boolean> {
   return bridgePresence(await page.evaluate(() => globalThis.__orb !== undefined));
 }
 
-// #1004 — the three bridge reads are VALIDATED at the seam, not cast. Same reason the presence probe
+// the three bridge reads are VALIDATED at the seam, not cast. Same reason the presence probe
 // above exists: every one of these feeds a budget, and a budget reads missing or wrong-shaped evidence
 // as a pass (`undefined > budget` is false). ops/page-validate.ts carries the full argument.
 export async function readMotion(page: Page): Promise<MotionSnapshot | null> {
@@ -27,7 +27,7 @@ export async function readMotion(page: Page): Promise<MotionSnapshot | null> {
 export async function readAnimations(page: Page): Promise<readonly AnimationRecord[]> {
   return animationRecords(await page.evaluate(() => globalThis.__orb?.animations() ?? []));
 }
-/** The TRANSIENT half (#1070). `animations()` above is a SAMPLER — a 130–360ms transition launched by the
+/** The TRANSIENT half. `animations` above is a SAMPLER — a 130–360ms transition launched by the
  *  measured click is finished ~2s before it runs — so the flag ring is what carries the population the
  *  dirty-animation budget was written for. Checkpoint-scoped: `resetEvidence` (already called before the
  *  measured click) clears it, so this read is exactly the measured window's raises. */

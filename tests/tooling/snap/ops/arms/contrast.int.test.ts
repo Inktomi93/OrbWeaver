@@ -35,7 +35,7 @@ test("structured contrast proves pixel sampling and refuses the same-count occlu
       passed: true,
     });
 
-    // String-body evaluate — a node-world test cannot type an in-page callback (type-worlds #1351).
+    // String-body evaluate — a node-world test cannot type an in-page callback (type-worlds).
     await page.evaluate(`document.body.insertAdjacentHTML("beforeend", '<div class="cover"></div>')`);
     const occluded = await captureContrastEvidence(page, ["p"], true, VIEWPORT);
     expect(occluded).toHaveLength(1);
@@ -132,7 +132,7 @@ test("a text under a tint in its own opacity group is judged at the composite th
   }
 });
 
-// #1005 — the WCAG 1.4.3 exemption must reach the ANCESTOR control. The label of a real disabled control
+// the WCAG 1.4.3 exemption must reach the ANCESTOR control. The label of a real disabled control
 // is a CHILD element (`<button disabled><span>…</span></button>`), and the element-scoped classifier
 // (`el.matches(":disabled")`) called that span "none" — so snap measured and reported a control it has
 // always claimed to SKIP, on the same markup design-audit was filing P1s for. 3.45:1 is deliberately

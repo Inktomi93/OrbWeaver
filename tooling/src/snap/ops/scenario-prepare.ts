@@ -54,7 +54,7 @@ export function parseScenarioSpec(source: string, fallbackName: string): Scenari
 }
 
 function scenarioCheckpointArgs(globalArgs: Args, spec: ScenarioSpec): Args[] {
-  // The PARTITION and refusal rows live in lib/session-plan.ts since #1231 — ONE table serves a
+  // The PARTITION and refusal rows live in lib/session-plan.ts since then — ONE table serves a
   // scenario's checkpoints and a stateful session's calls, so the two cannot disagree about lifetime ownership.
   return spec.checkpoints.map((checkpoint) => {
     const args = parseSnapArgs([...spec.defaults, ...checkpoint.args], { scenarioCheckpoint: true });

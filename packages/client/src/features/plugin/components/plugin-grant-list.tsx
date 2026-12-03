@@ -1,7 +1,7 @@
 // plugin-grant-list — THE SECURITY SURFACE of the plugin feature: the list of everything a bundle is
 // asking for, and what of it is already granted.
 //
-// IT IS READ-ONLY, AND THAT IS AN OWNER RULING, NOT A MISSING FEATURE (#1855, landed `6f6b9ba61f`). This
+// IT IS READ-ONLY, AND THAT IS AN OWNER RULING, NOT A MISSING FEATURE (landed `6f6b9ba61f`). This
 // component used to carry an EDITABLE arm — an `onToggle` prop that made each row a live checkbox and let a
 // person cherry-pick a subset — and both of its call sites (the install card's confirm block and the row's
 // re-consent notice) drove it. The owner replaced that with APPROVE-ALL / DENY on both surfaces: "unchecking
@@ -48,7 +48,7 @@
 // away from its own label (side-eye 2026-08-29 P2-2; the same primitive's geometry stranded a checkbox ~370px
 // once before, `field-forces-a11y-suppression` layout sibling). A control-leading Field variant was REJECTED
 // as the fix: it would grow a sealed primitive's axis for one consumer.
-// THE `<label htmlFor>` HIT TARGET LEFT WITH THE EDITABLE ARM (#1855). While the rows were live, the name,
+// THE `<label htmlFor>` HIT TARGET LEFT WITH THE EDITABLE ARM. While the rows were live, the name,
 // the pills AND the consequence sat inside a bare `<label htmlFor>` so the whole text block toggled the box
 // — P2-2's other half, "a security decision should not demand an 18px aim". With nothing to toggle there is
 // no target to widen, and a `<label>` over a non-interactive checkbox would advertise one. The ADJACENCY
@@ -79,7 +79,7 @@
 // update)" suffix stays GONE from the label text — the "New" badge beside it said the identical thing 8px
 // away (P3-5's redundancy half).
 //
-// TRUTH-REPAIR (#1855): the paragraph above argues against a generated `aria-labelledby` that Base UI derived
+// TRUTH-REPAIR: the paragraph above argues against a generated `aria-labelledby` that Base UI derived
 // from the WRAPPING `<label htmlFor>`. That wrapper is gone with the editable arm, so there is no generated
 // name left to outrank — the explicit `aria-labelledby` is now simply the only name, and it still names
 // exactly the label node plus the "New" pill. The ruling holds unchanged; what it was competing with does
@@ -87,7 +87,7 @@
 // pills out of the name (a bare `aria-label`-less checkbox would fall back to the same subtree run-on the
 // moment anything re-wraps this row). One claim it can no longer make: an UNGRANTED row has no checkbox at
 // all now, so its "New" mark rides no accessible NAME — it is the plain adjacent text beside "Not granted",
-// which is the shape #1855 chose when it made those rows statements rather than questions.
+// which is the shape chosen when those rows became statements rather than questions.
 //
 // A ROW THAT IS NOT GRANTED renders a "Not granted" word-mark instead of a disabled checkbox
 // (side-eye #650 P1-3). A `disabled` Checkbox still computes `cursor:pointer` (the shared selection-control
@@ -142,7 +142,7 @@ export interface PluginGrantListProps {
   readonly netHosts: readonly string[];
   /**
    * What the server already recorded as granted. The difference between it and `declared` is what a person
-   * is being asked to approve (#1855: as a whole, or not at all).
+   * is being asked to approve (as a whole, or not at all).
    */
   readonly granted: readonly PluginCapability[];
   /** CAPABILITIES that are new versus the previous grant — the re-consent highlight. */
@@ -231,7 +231,7 @@ function GrantRow({ capability, checked, isNew, roleUnset }: GrantRowProps): Rea
   // silently swallowed the pills and the consequence.
   const nameIds = isNew ? `${nameId} ${newMarkId}` : nameId;
   const labelBlock = (
-    // NO `cursor-pointer` ANY MORE (#1855): it rode the editable arm, where the whole block was the toggle's
+    // NO `cursor-pointer` ANY MORE: it rode the editable arm, where the whole block was the toggle's
     // hit target. Nothing here is clickable, and a pointer cursor over a statement is the same false
     // affordance the disabled-checkbox finding (#650 P1-3) is about, one property down.
     <Stack gap="tight">
@@ -268,10 +268,10 @@ function GrantRow({ capability, checked, isNew, roleUnset }: GrantRowProps): Rea
         ) : null}
       </Row>
       {/* The measure caps the consequence line (side-eye 2026-08-29 residual P2): inside the re-consent
-          callout these ran edge-to-edge near ~90ch. THE TOKEN, NOT `max-w-(--reading-measure-min)` (#1175): Tailwind's utility
+          callout these ran edge-to-edge near ~90ch. THE TOKEN, NOT `max-w-(--reading-measure-min)`: Tailwind's utility
           is 65 CSS `ch`, and a CSS `ch` is the ZERO-GLYPH advance — 1.43-1.56 typographic characters in Geist
           — so 65ch reads 93-101 law characters and never satisfied the 65-75 band this comment used to claim
-          it did. `--reading-measure-prose` (47ch) is the derived teaching/body measure (#1145), and it rides
+          it did. `--reading-measure-prose` (47ch) is the derived teaching/body measure, and it rides
           the PARAGRAPH because a `ch` resolves in the element's own font. */}
       <Text cap="prose" id={consequenceId} prose={true} voice="gloss">
         {copy.consequence}
@@ -339,7 +339,7 @@ function ProviderRow({ label, host, added, changed }: ProviderRowProps): ReactEl
   );
 }
 
-/** The reach list — always read-only (#1855: the consent decision is approve-all or deny, never per row).
+/** The reach list — always read-only (the consent decision is approve-all or deny, never per row).
  *  Drawn at three moments: the install confirm, the upgrade re-consent notice, and an installed row's
  *  "what it can do" disclosure. */
 export function PluginGrantList({

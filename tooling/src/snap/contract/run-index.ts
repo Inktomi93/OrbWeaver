@@ -111,7 +111,7 @@ export interface SnapFindingEvidenceRef {
   readonly scope: InstrumentEvidenceScope;
 }
 
-/** WHETHER A ROW'S EVIDENCE VOTED (#1385 item 4). A composite finding is display-only correlation, so
+/** WHETHER A ROW'S EVIDENCE VOTED (item 4). A composite finding is display-only correlation, so
  *  a `FINDING error` printed beside `console-errors=0` is not a contradiction — it means the row's
  *  evidence reached snap through a channel that counter does not count (a page error, a CDP audit issue,
  *  the app's own console ring). Saying nothing left the reader to decide whether to file it; the row now
@@ -199,7 +199,7 @@ export interface SnapRunIndex {
  *  `PrunedRun` — one home, one shape. */
 export type { PrunedRun as SnapPrunedRun } from "../../floor/artifacts/run-retention.ts";
 
-/** `--reports`' own filters (#1345). The list is a NAVIGATION surface — ten slots have to map back to the
+/** `--reports`' own filters. The list is a NAVIGATION surface — ten slots have to map back to the
  *  ten commands that made them — so it takes a window (`--last`) and a lane, and nothing else: any
  *  narrower question is a `--report` on one run. */
 export interface SnapRunListQuery {

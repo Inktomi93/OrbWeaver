@@ -5,7 +5,7 @@
 // WHAT IT FIXES — an ACCOUNTING defect, not a slow test. `support/node/fixtures.ts` loads the composition root
 // through a DYNAMIC import inside the `app` fixture body (deliberately: a kit/ui/client test must not pay,
 // or crash on, the server env parse). Vitest charges fixture setup to the TEST's wall clock, so the FIRST
-// test in a composed-real file pays the whole server module graph inside `testTimeout` (`budget(5000)`),
+// test in a composed-real file pays the whole server module graph inside `testTimeout` (`budget`),
 // while every later test in that file pays 0ms — the graph is already in that file's registry. Importing
 // it here moves the same work into vitest's untimed IMPORT phase, where module loading belongs.
 //

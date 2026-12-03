@@ -1,4 +1,4 @@
-// The dev server's `/@fs/` path filter (#1483) — a ROOT-CONFIG pin, hence a flat `tests/tooling/` file
+// The dev server's `/@fs/` path filter — a ROOT-CONFIG pin, hence a flat `tests/tooling/` file
 // (`packages/client/vite.config.ts` is not under a `src/`, so no mirror path exists).
 //
 // WHY THIS IS A TEST AND NOT A READING OF THE ARRAY. `server.fs.allow` is the whole workspace root — the
@@ -29,7 +29,7 @@ const serves = async (relative: string): Promise<boolean> => await devServerServ
 
 describe("the dev server's /@fs/ deny list", () => {
   test.each([
-    // The three classes that were reachable before #1483, all under the ONE runtime data dir.
+    // The three classes that were reachable before, all under the ONE runtime data dir.
     ["data/cache/variants/01m0jprjygf6fv5s6j2f2366d6/512.avif", "a derived image variant — the same CAS blob /api/blob owner-gates"],
     ["data/reports/import-1786225291863.md", "an import report — another user's library, in prose"],
     ["data/backups/orbweaver.db.backup-1787470062790", "a FULL database copy: the `.backup-<ts>` suffix matches no `*.db` glob"],

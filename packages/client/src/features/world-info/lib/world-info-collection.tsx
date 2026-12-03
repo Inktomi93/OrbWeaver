@@ -42,7 +42,7 @@ export const worldInfoCollection: CollectionContribution = {
   },
   importFile: { label: WORLD_INFO_IMPORT_BOOK_NAME, accept: "application/json", useRun: useImportWorldInfoMember },
   list: (view) => <WorldInfoCollectionRows view={view} />,
-  // The WHOLE view: the editor draws the drill row out of `library` too (#1747, §3.4).
+  // The WHOLE view: the editor draws the drill row out of `library` too (§3.4).
   detail: (view) => <WorldInfoMemberSurface view={view} />,
   // Same question as the regex arm asks, in the same words — one grammar across the workspace's context band.
   context: { kind: "body", title: "Where it fires", render: (view) => <WorldInfoContextBody memberId={view.memberId} /> },

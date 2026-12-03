@@ -108,7 +108,7 @@ test("trace:tail refuses an unrecognised token instead of tailing UNAUTHENTICATE
 });
 
 test("trace:render refuses a SECOND trace instead of rendering only the first", async ({ runCli, scratch }) => {
-  // Red-first receipt (#1116, measured on the unmodified source): `render a.json b.json` printed a's
+  // Red-first receipt (measured on the unmodified source): `render a.json b.json` printed a's
   // waterfall and exited 0 — cli.ts passed `rest[0]` and dropped the rest, so b's ✗ badge was never shown
   // and the operator read a clean run for a trace nobody looked at. ONE trace per invocation is the tool's
   // own stated grammar (`pnpm trace:render [<file>|-]`), so the second positional is misuse, not a queue.

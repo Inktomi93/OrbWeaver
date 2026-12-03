@@ -1,7 +1,7 @@
 // Analyzer-owned problem rows for the Snap motion artifact. This module imports the verdict engine's
 // thresholds so the browser-free report never duplicates or re-derives motion policy.
 //
-// THE EXEMPTION ROW (#1780). #1647 landed the bounded input-dispatch layout-frame carve-out as DATA in
+// THE EXEMPTION ROW. The verdict engine landed the bounded input-dispatch layout-frame carve-out as DATA in
 // `motion-audit/lib/verdicts.ts` (`loafTotals().boundedInputDispatchExempt`), but nothing here read it, so
 // an excused run printed `loaf-style-layout-count 0` with no way to tell it from a run that never did any
 // style/layout work at all. The carve-out and the FAILING row are mutually exclusive by construction —

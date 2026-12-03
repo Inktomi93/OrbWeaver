@@ -313,7 +313,7 @@ describe("Orb semantic controls", () => {
     expect(codes(wrongType)).toContain("alias.type");
   });
 
-  // #1872 — `orb.rootFloor` is the extension that emits `max(<rem>, <rem at the 16px root>px)`, so a token
+  // `orb.rootFloor` is the extension that emits `max(<rem>, <rem at the 16px root>px)`, so a token
   // that does not scale with the root has no floor to hold. BOTH directions: the extension is admitted at all
   // (a positive control — otherwise the refusal below could be the closed-extension check firing), and a `px`
   // token carrying it is refused by its own code.

@@ -3,7 +3,7 @@
 // like `lib/run-provenance.ts`'s handoff to the run-index writer: typed, set once, taken once, never
 // reconstructed from argv or from a mutable band table after the fact.
 //
-// WHY IT CARRIES `booted` AND NOT JUST THE ROW (#1837). #324's ruling stands and this file exists to keep
+// WHY IT CARRIES `booted` AND NOT JUST THE ROW. The ruling stands and this file exists to keep
 // it standing: "the fix is NOT teardown at run completion — staying warm across runs (and across checkouts,
 // #108's `shared-reuse`) is the whole feature". Tearing down a stage this run merely REUSED — ours warm, or
 // a sibling checkout's at the same sha — is precisely the harm that ruling forbids, and it would be a harm
@@ -55,7 +55,7 @@ export function registerStageRunBinding(bound: StageRunBinding): void {
   settled = false;
 }
 
-/** The stage row this run bound, or null. The BAND-CLAIM guard's entitlement input (#2441): the allocator
+/** The stage row this run bound, or null. The BAND-CLAIM guard's entitlement input: the allocator
  *  already decided this run may read this band — including arm 2's `shared-reuse` of a sibling's row at our
  *  sha — so the guard asks "did my own allocation hand me this band?" instead of re-deriving entitlement
  *  from the shared table, which is what made it call the allocator's own answer `foreign`. */

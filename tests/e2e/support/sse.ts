@@ -17,7 +17,7 @@
 // used to be `chat.streamMessages`), the exact path a real member's browser bus rides — so what this
 // consumer receives IS what a member receives, byte for byte.
 //
-// THE VERDICT (#1505): a collection says HOW it stopped. It used to return a bare array whether `until` held,
+// THE VERDICT: a collection says HOW it stopped. It used to return a bare array whether `until` held,
 // the timer fired or the server closed the socket, and it dropped unreadable frames silently — so a spec's
 // absence assertion (`not.toContain(<the hidden truth>)`) passed on a stream that delivered nothing. Values
 // that feed an assertion are read through `requireSatisfied`, which refuses every other verdict by name.

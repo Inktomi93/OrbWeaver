@@ -187,7 +187,7 @@ export function renderRowNameRow(args: {
  *  The surface passes `stickyAttribution` so the name stays within the live turn while the stream flows
  *  under it. The shared frame gives live and settled identity the same row-bounded pin.
  *
- *  ARIA: plain text inside the ghost ROW's own live region, and nothing more. Post-#1499 the transcript
+ *  ARIA: plain text inside the ghost ROW's own live region, and nothing more. Post- the transcript
  *  CONTAINER is explicitly `aria-live="off"` (its implicit `role="log"` politeness announced every
  *  historical row a scroll-back remounted) and the live region moved to the append point — the last row,
  *  which is the ghost while a turn streams (`@orb/ui/message-list`'s `announce.ts` owns that rule). The name

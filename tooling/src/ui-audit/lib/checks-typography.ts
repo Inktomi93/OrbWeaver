@@ -10,8 +10,8 @@ const LINE_LENGTH_TEXT_MIN = 80;
 /** LAW-CHARACTERS per line above which the line-return gets hard to find — the design law's own unit
  *  (skill §2: "65-75 characters, counted by AVERAGE GLYPH ADVANCE"), not the CSS `ch` unit. The two are
  *  NOT the same number: a `0` advance is 0.6625em in Geist while running prose averages 0.42-0.46em, so
- *  one CSS ch is ~1.5 law-characters (#1145, owner ruling 2026-09-02) and a rule denominated in `ch`
- *  passes a 117-character paragraph under a "75" ceiling — the #1183 blindness.
+ *  one CSS ch is ~1.5 law-characters (owner ruling 2026-09-02) and a rule denominated in `ch`
+ *  passes a 117-character paragraph under a "75" ceiling — the blindness.
  *
  *  The ceiling still sits ABOVE the ratified token, which is #464's surviving principle: the ratified
  *  PROSE measure is `--reading-measure-prose: 47ch` = 67-73 law-characters at both ends of the Geist
@@ -20,12 +20,12 @@ const LINE_LENGTH_TEXT_MIN = 80;
 const LINE_LENGTH_MAX_CHARS = 80;
 
 /** The TRANSCRIPT arm's ceiling, in CSS `ch` — the unit `--reading-measure: 75ch` is authored in. The
- *  transcript is deliberately the WIDE measure (#1145: dialogue is short attributed lines, not continuous
+ *  transcript is deliberately the WIDE measure (dialogue is short attributed lines, not continuous
  *  body copy), so it is judged against its OWN token in its own unit rather than against the law band;
  *  75 law-characters there would fire on every correctly-capped message bubble. */
 const TRANSCRIPT_MAX_CH = 75;
 
-/** The chat transcript's reading surface — the subject of `--reading-measure` (#1145's split).
+/** The chat transcript's reading surface — the subject of `--reading-measure` (split).
  *  DELIBERATELY NOT `GRID_EXEMPTIONS.readingSurface` (lib/checks-grid.ts), even though both resolve to the
  *  same DOM node today: that row is the line-box law's exemption (a user-owned CONTINUOUS
  *  line-height multiplier is exempt from it) and this one is the measure SPLIT (the transcript
@@ -113,7 +113,7 @@ function chPerLine(input: TextStyleInput): number | null {
 /** LAW-CHARACTERS per rendered line: the box width over the AVERAGE GLYPH ADVANCE of this element's own
  *  running text, measured on the page's own canvas in the element's own font (ops/walker/census-text.ts).
  *  This is the unit skill §2 counts in, and it is NOT the `ch` count above — the average advance of real
- *  prose is ~2/3 of a `0`, so the same box holds ~1.5x as many law-characters as it does `ch` (#1183). */
+ *  prose is ~2/3 of a `0`, so the same box holds ~1.5x as many law-characters as it does `ch`. */
 function lawCharsPerLine(input: TextStyleInput): number | null {
   const glyphAdvancePx = input.glyphAdvancePx ?? 0;
   if (glyphAdvancePx <= 0) {
@@ -126,7 +126,7 @@ function lawCharsPerLine(input: TextStyleInput): number | null {
 /** IS THIS SAMPLE BODY PROSE? The tags are the structural half (`p`/`li`/`td`/…) and the VOICE is the
  *  authored half: `<Text as="span" voice="gloss">` renders a settings-row description that every reader
  *  reads in lines and no prose TAG covers, and excluding it is how a rule reporting `notProseTag=55` over
- *  64 text samples reached `affected=0` on a surface with a 117-character paragraph on it (#1183). */
+ *  64 text samples reached `affected=0` on a surface with a 117-character paragraph on it. */
 function isProse(input: TextStyleInput): boolean {
   return input.isProseTag || PROSE_VOICES.has(input.ownVoice ?? "");
 }
@@ -295,7 +295,7 @@ type TextStyleRuleId = (typeof TEXT_STYLE_RULE_IDS)[number];
 /** Per-rule disposition over the shared text census. EXCLUDED is reserved for the measured facts that
  *  put a sample outside a rule's own population — clipped `sr-only` text paints no pixels at all, a
  *  heading is not body copy, a caps-recipe voice is caps by law (`capsVoiceRecipe`), a node that is neither a prose tag nor a prose VOICE has no reading measure
- *  (`notProseTag` unlabelled · `chromeVoice` authored-as-chrome, #1183), an element with no own text has no
+ *  (`notProseTag` unlabelled · `chromeVoice` authored-as-chrome), an element with no own text has no
  *  alignment to judge, a `line-height: normal` computed value is no authored leading step to compare
  *  against the ramp, and RENDERED CAPS are the ratified micro-caps voice `tracking.micro` pairs with
  *  (`rendersAsCaps` above, issue #148). The rules' own thresholds — short text, zero tracking, a leading
@@ -335,7 +335,7 @@ const TEXT_STYLE_EXCLUSIONS: Readonly<Record<TextStyleRuleId, (input: TextStyleI
   "justified-text": (input) => (input.directTextLen === 0 ? "noOwnText" : null),
   "line-length": (input) => {
     if (!isProse(input)) {
-      // TWO LABELS, NOT ONE (#1183): an element carrying an authored CHROME voice is PROVED out of the
+      // TWO LABELS, NOT ONE: an element carrying an authored CHROME voice is PROVED out of the
       // reading population by the app's own vocabulary, while an untagged, unvoiced node is merely markup
       // this rule cannot claim. Collapsing them printed `notProseTag=55` — a number that says nothing
       // about whether the census is right or the surface is unlabelled.

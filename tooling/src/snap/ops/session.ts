@@ -35,7 +35,7 @@ const DEBUG_TOKEN_KEY = "orb:debug-token";
 const DEVTOOLS_ASSET_ROOT = fileURLToPath(new URL("../lib/devtools-frontend", import.meta.url));
 const CASCADE_RUNTIMES = new WeakMap<ProbeSession, DevToolsCascadeRuntime>();
 // The profile dir whose `DevToolsActivePort` names a session's debugging endpoint — ONE mechanism for
-// every consumer (#1259, phase 3). It used to be two: this map for the session/cascade path (Chrome picks
+// every consumer (phase 3). It used to be two: this map for the session/cascade path (Chrome picks
 // the port, we read it back) plus a `LIGHTHOUSE_PORTS` map for the audit arm, which RESERVED a loopback
 // port and passed `--remote-debugging-port=<n>` at launch. Two writers of one launch argument is
 // last-wins-and-silent, so phase 1 could only refuse the pair (`--session` + `--lighthouse`, exit 3). The
@@ -208,7 +208,7 @@ interface LaunchProfile {
   readonly debugging: DebuggingProfile | null;
 }
 
-/** ONE persistent profile per launch, and WHO ASKS FOR IT IS DERIVED (#1259). `armLaunchNeeds(opts)` reads
+/** ONE persistent profile per launch, and WHO ASKS FOR IT IS DERIVED. `armLaunchNeeds(opts)` reads
  *  every enabled arm's declared `needs` (contract/arms.ts): `--cascade` needs the SDK runtime, and
  *  `--lighthouse` needs a debugging endpoint — which the cascade profile already publishes, so a run that
  *  wants both gets one browser with one endpoint instead of the two incompatible ones phase 1 had to
@@ -391,8 +391,8 @@ export async function debuggingEndpointFor(session: ProbeSession): Promise<strin
 
 /** The Chrome debugging PORT this run's browser published, or null when it published none — the
  *  `ArmProvisions.debuggingPort` an arm declaring `needs.debuggingPort` receives. A null is what makes the
- *  Lighthouse arm REFUSE rather than attach to somebody else's browser. ONE reader for one mechanism
- *  (#1259): the reserve-a-port path that used to answer this for `--lighthouse` alone is gone. */
+ *  Lighthouse arm REFUSE rather than attach to somebody else's browser. ONE reader for one mechanism.
+ *  The reserve-a-port path that used to answer this for `--lighthouse` alone is gone. */
 export async function debuggingPortFor(session: ProbeSession): Promise<number | null> {
   const profileDir = DEBUG_PROFILES.get(session);
   return profileDir === undefined ? null : await readDebuggingPort(profileDir);

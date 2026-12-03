@@ -3,13 +3,13 @@
 // shows exactly what landed, deduped, was skipped (unknown kind), or failed. Pure presentation over the
 // hook's summary — no reads, no state.
 //
-// NOTES (#1598/#1709) — the planes an import deliberately did NOT assert (today's one member: a re-upload
+// NOTES — the planes an import deliberately did NOT assert (today's one member: a re-upload
 // whose embedded lorebook was KEPT because the character already holds a primary book the owner may have
 // edited). Two homes, because the two import arms carry them at different granularities: the BUNDLE arm's
-// `summary.notes` is already flattened batch-wide (#1710 — no per-file list exists to hang them off); the
+// `summary.notes` is already flattened batch-wide (no per-file list exists to hang them off); the
 // CARD arm's are per-file and ride `outcome.notes` beside the per-file detail it already renders. Neither
 // is a toast — an import that silently kept the wrong plane is exactly the "book kept" surprise this
-// pairs with (#1598's whole reason for existing).
+// pairs with (whole reason for existing).
 
 import { Check, Icon, TriangleAlert } from "@orb/ui/icons";
 import { Row, Stack } from "@orb/ui/layout";

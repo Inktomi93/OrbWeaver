@@ -41,7 +41,7 @@ import { scaledBudget } from "../../_load-budget.ts";
 const CLI_TIMEOUT_MS = scaledBudget(120_000);
 const RUN_LANE_ENV = "ORB_RUN_LANE";
 const RUN_AGENT_ENV = "ORB_RUN_AGENT";
-/** The planted quiet-box reading this file drives the CLI under (#1651). */
+/** The planted quiet-box reading this file drives the CLI under. */
 const QUIET_BOX = "0.2/24";
 const PLANTED_STARTED_AT = "2026-09-03T12:00:00.000Z";
 vi.setConfig({ testTimeout: CLI_TIMEOUT_MS, hookTimeout: CLI_TIMEOUT_MS });
@@ -140,7 +140,7 @@ interface RunIndex {
     readonly completeness: string;
     readonly conflicts: readonly string[];
     readonly occurrences: number;
-    /** WHETHER THE ROW VOTED (#1385 item 4) — and the field the #1616 load-suspect annotation is read by:
+    /** WHETHER THE ROW VOTED (item 4) — and the field the load-suspect annotation is read by:
      *  `counted: false` with `reason: "load-suspect"` is a measured number nothing may promote. */
     readonly disposition: { readonly counted: boolean; readonly reason: string };
     readonly next: string;
@@ -177,7 +177,7 @@ function git(root: string, args: readonly string[]): void {
   execFixtureGit(root, args);
 }
 
-/** The checkout identity this suite is RUNNING in, derived independently of the code under test (#1333):
+/** The checkout identity this suite is RUNNING in, derived independently of the code under test:
  *  `git worktree list --porcelain` names the PRIMARY checkout first, where run-bundle-files.ts derives the
  *  same fact from `--git-common-dir`. Hard-coding `kind: "primary"` made the round-trip case red inside
  *  every lane worktree — the identity was correct on both sides, only the premise was. */
@@ -236,7 +236,7 @@ async function openSlot(
   };
 }
 
-/** The ROW THAT MENTIONS AN ARM (#1566). Every other planted diagnostic is prose the attribution parser
+/** The ROW THAT MENTIONS AN ARM. Every other planted diagnostic is prose the attribution parser
  *  ignores, which is exactly why this suite could not reach the dedup regression: with no arm-attributed
  *  console draft in the fixture, the pre-fix `described` set had nothing to sweep in and the population
  *  never moved. This one carries the client logger's fixed `%c<time> [tag]%c` grammar over `console-api`,
@@ -275,13 +275,13 @@ test("a completed run writes a self-consistent index and its receipt READ comman
   const file = join(scratch, "bundle.html");
   await writeFile(file, '<!doctype html><html data-app-ready="settled"><body><main><button id="x">x</button></main></body></html>');
   const argv = ["--file", file, "--aria", "--map", "--json", "--no-deadcss", "--no-failure-evidence"];
-  // A LANE NAME UNIQUE TO THIS RUN (#1744). The listing below asks the reader to find THIS run, and
+  // A LANE NAME UNIQUE TO THIS RUN. The listing below asks the reader to find THIS run, and
   // `--reports` shows the newest 20 across EVERY registered worktree of the repo — measured on this box:
   // 302 slots in one lane's checkout alone, `RUNS OMITTED valid=3761 total=3781` on main. A fixed lane
   // name is not enough either (a sibling worktree running this same file mints one too), so the lane
   // carries the scratch dir's mkdtemp suffix: one run, one lane, `matched=1`.
   const lane = `bundle-lane-${basename(scratch)}`;
-  // A PLANTED QUIET BOX (#1651). Every rate arm is labelled `load-suspect` above per-core loadavg 1.0
+  // A PLANTED QUIET BOX. Every rate arm is labelled `load-suspect` above per-core loadavg 1.0
   // (≥ 24 on this 16c/24t box) and the run then carries a run-global `annotation` finding — correct
   // behaviour, and it made the "no findings" assertion below a reading of the HOST rather than of snap
   // (green quiet, red at loadavg 34: v-K8's receipt). The instrument under test is a CHILD PROCESS, so the
@@ -320,7 +320,7 @@ test("a completed run writes a self-consistent index and its receipt READ comman
     completenessDetail: expect.stringContaining("capture manifest"),
   });
   const armFacts = index.results?.batches.flatMap((batch) => batch.arms) ?? [];
-  // Since #1342 every page arm FILES what it prints: the aria and map facts bind their own evidence file
+  // Since every page arm FILES what it prints: the aria and map facts bind their own evidence file
   // (evidence/aria.json, evidence/map.json) beside the shared capture manifest — bound by producerArm,
   // never handed in. An arm fact whose artifacts list is only the manifest would mean the writer is gone.
   expect(armFacts.find((fact) => fact.arm === "aria")?.artifacts).toEqual(["evidence/aria.json", captureManifest?.relativePath]);
@@ -379,7 +379,7 @@ test("a completed run writes a self-consistent index and its receipt READ comman
     expect(armReport.stdout).not.toMatch(/^DIAGNOSTIC\s+\[/gmu);
   }
 
-  // NARROWED BY LANE, NEVER BY "THE NEWEST N" (#1744): an unfiltered `--reports` shows the newest 20 runs
+  // NARROWED BY LANE, NEVER BY "THE NEWEST N": an unfiltered `--reports` shows the newest 20 runs
   // of every registered worktree, so this row's presence was really a claim about how many snap children
   // the rest of the battery happened to finish in between — green alone, red under co-scheduling. The
   // filter is the product's own answer (the omission line advertises it), and `matched=1 of N` proves the
@@ -567,7 +567,7 @@ test("same-SHA worktrees retain checkout and byte-sensitive dirty identity; exac
   expect(runLines.at(-1)).toContain("RUN history-03 ");
   expect(nonEmpty(runLines).some((line) => line.includes("history-02"))).toBe(false);
   expect(lines.filter((line) => line.startsWith("RUNS OMITTED"))).toEqual([
-    // #1345 — the omission line now names the two filters that widen/narrow the window.
+    // The omission line now names the two filters that widen/narrow the window.
     "RUNS OMITTED valid=7 total=27 showing-newest=20; widen with --last N, narrow with --lane <name>, or inspect a known run with pnpm snap --report <exact-run-id> --problems",
   ]);
   expect(lines.filter((line) => line.startsWith("RUN INDEX SKIPPED"))).toEqual([
@@ -817,7 +817,7 @@ test("multi-arm diagnostics round-trip preserves severity/caps and keeps trace.z
   expect(nonEmpty(receiptLines.filter((line) => line.startsWith("FINDING    "))).every((line) => line.startsWith("FINDING    error"))).toBe(true);
   // THE PRINTED DENOMINATOR IS THE INDEXED POPULATION — derived from the run's own index rather than
   // written down, because a LITERAL here is only ever right until the fixture changes size. That is not a
-  // hypothetical: the previous literal (`51`) was stale and this suite was RED on main before #1566
+  // hypothetical: the previous literal (`51`) was stale and this suite was RED on main before
   // touched it, while the run itself printed `50 of 55`. The population was 55 both before and after the
   // dedup fix, so no count could ever have fenced that regression; the assertion that CAN is the one
   // below, which names the row by its arm.
@@ -826,7 +826,7 @@ test("multi-arm diagnostics round-trip preserves severity/caps and keeps trace.z
     `FINDINGS   omitted=${String(expectedFindings - 5)} of ${String(expectedFindings)}; full population in run.json and READ below`,
   );
 
-  // THE #1566 FENCE. `dead-css` is REFUSED here and no analyzer wrote a problem row for it, so it owns a
+  // THE FENCE. `dead-css` is REFUSED here and no analyzer wrote a problem row for it, so it owns a
   // per-arm row — unless a console line that merely MENTIONS it (the `[css]`-tagged draft this fixture
   // now plants, `ARM_ATTRIBUTED_TEXT`) is allowed to count as "a producer already described this arm".
   // Pre-fix that annotation deleted this row; the count did not move, which is exactly why a bare
@@ -854,7 +854,7 @@ test("multi-arm diagnostics round-trip preserves severity/caps and keeps trace.z
   expect(report.stdout).toContain("DIAGNOSTICS  omitted=5 highest-severity rows shown");
   expect(report.stdout.match(/^PROBLEM\s+/gmu)).toHaveLength(20);
   expect(report.stdout).toContain("PROBLEMS     omitted=6 of 26 analyzer-owned rows");
-  // Same derived population as the receipt above (#1566) — the reader's row cap differs, the DENOMINATOR
+  // Same derived population as the receipt above — the reader's row cap differs, the DENOMINATOR
   // does not, so both surfaces must move together when the arm rows do.
   expect(report.stdout).toContain(`FINDINGS     omitted=${String(expectedFindings - 20)} of ${String(expectedFindings)} indexed rows`);
   expect(report.stdout).toContain("planted highest-severity problem beyond the source-order display cap");
@@ -964,7 +964,7 @@ test("named session on an isolated stage preserves multi-context diagnostic iden
   expect(filtered.stdout).not.toContain("context-zero-warning");
 });
 
-// #2419: EVERY CAPTURE IN A SLOT FILES ITS OWN DIAGNOSTIC ARTIFACT. The writer used to ignore its `name`
+// EVERY CAPTURE IN A SLOT FILES ITS OWN DIAGNOSTIC ARTIFACT. The writer used to ignore its `name`
 // and write one slot-global `browser-diagnostics/diagnostics.json` with `flag:"wx"`, so the SECOND capture
 // in a run — which is every `--matrix` cell after v01, and every repeat call into a session daemon — threw
 // EEXIST and aborted the run. The fix names the file after the capture and disambiguates a REPEATED name
@@ -1192,7 +1192,7 @@ test("composite findings correlate the same unsafe-port failure across diagnosti
   expect(unsafe).toMatchObject({
     severity: "error",
     arms: ["requests"],
-    // Channel order follows the DRAFT order, and #1344 moved the core-capture producer to the head of it
+    // Channel order follows the DRAFT order, and moved the core-capture producer to the head of it
     // so a run's own drive failures cannot lose a severity tie to a console row. Same finding, same
     // channels, same correlation — only the union's insertion order moved.
     channels: ["requests", "browser-diagnostics", "har"],
@@ -1202,7 +1202,7 @@ test("composite findings correlate the same unsafe-port failure across diagnosti
   });
   expect(unsafe?.evidence.map((evidence) => evidence.source).toSorted()).toEqual(["console-api", "core-capture", "har", "network"]);
   expect(nonEmpty(present(unsafe).evidence).every((evidence) => scopeMatches(evidence.scope, { context: 0, page: 0, window: "7" }))).toBe(true);
-  // #1372 — an instrumentation line is TYPED at the producer: the `%c` timestamp prefix and the trailing
+  // An instrumentation line is TYPED at the producer: the `%c` timestamp prefix and the trailing
   // colour arguments are terminal configuration, not evidence, and carrying them cost ~250 bytes a row.
   // The attribution (arm + channel) is unchanged; what the row SAYS is now the reading.
   const perfRow = index.findings.find((finding) => finding.what.startsWith("perf slow commit Region"));

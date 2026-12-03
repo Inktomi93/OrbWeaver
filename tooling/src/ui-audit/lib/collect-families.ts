@@ -1,6 +1,6 @@
 // The eight FAMILY CHECKERS the collect dispatcher runs — one function per `DesignAuditRuleFamily`,
 // each wiring its rules through the rung the RUNG ASSIGNMENT TABLE in collect.ts's header assigns them.
-// Split out of collect.ts (#1027) when that table grew a row per registered rule:
+// Split out of collect.ts when that table grew a row per registered rule:
 // collect.ts keeps the table and the closed dispatcher (the facts a reader comes
 // to it for), this file keeps the wiring those facts describe.
 //
@@ -75,18 +75,18 @@ export function a11yFindings(samples: RawSamples): FamilyCheckResult {
   // The roled-element census is EVERY explicitly-roled visible box, so `control-aspect` publishes a
   // partition (the roles this lens does not govern are a closed exclusion) rather than a bare zero.
   const controlAspects = partitionedFindings("control-aspect", samples.controlAspects ?? [], classifyControlAspect);
-  // The boundary census is the SAME shape one rule over (#1361/#1315): every censused form control is
+  // The boundary census is the SAME shape one rule over: every censused form control is
   // partitioned, so a surface whose fields all declare no border prints `excluded(noDeclaredBorder=N)`
   // rather than a zero a reader cannot tell from a census that never ran.
   const borderContrasts = partitionedFindings("border-contrast", samples.borderContrasts ?? [], classifyBorderContrast);
   const names = partitionedFindings("aria-name", samples.accessibleNames, classifyAccessibleName);
-  // #2452: the census is EVERY visible Base UI tooltip trigger and most of them are proven out of scope
+  // The census is EVERY visible Base UI tooltip trigger and most of them are proven out of scope
   // (the tooltip repeats the control's own name, or a description already resolves), so this publishes a
   // PARTITION — a clean surface prints its exclusions rather than a zero a reader cannot tell from a
   // census that never ran. A fine-pointer pass withholds the whole population by name.
   const unreachableHints = partitionedFindings("unreachable-hint", samples.unreachableHints ?? [], classifyUnreachableHint);
   const tabIndexes = totalJudge("tabindex-positive", samples.tabIndexes, checkTabIndexSmell);
-  // Accounting-only (#1077): no items, no checker — `census-interactive.ts`'s `restHiddenRevealFine`
+  // Accounting-only: no items, no checker — `census-interactive.ts`'s `restHiddenRevealFine`
   // count is the whole rule, carried entirely on `relationalAccounting`'s WITHHELD reason.
   const revealCoverage = accountedFindings<never>("reveal-coverage", [], () => null, {
     census: samples.relationalAccounting?.["reveal-coverage"],
@@ -175,7 +175,7 @@ export function mediaFindings(samples: RawSamples): FamilyCheckResult {
   const state = emptyFamilyResult();
   const buriedRasters = checkBuriedRasterPopulations(samples.buriedRasters ?? []);
   const distorted = partitionedFindings("distorted-image", samples.images, classifyImageDistortion);
-  // Accounting-only (#1079): canvas ink is EXCLUDED, never a silent zero (census-collision.ts's count).
+  // Accounting-only: canvas ink is EXCLUDED, never a silent zero (census-collision.ts's count).
   const canvasInk = accountedFindings<never>("canvas-ink", [], () => null, { census: samples.relationalAccounting?.["canvas-ink"], samplesAreJudged: false });
   const brokenImages = walkerProvenFindings("broken-image", samples.brokenImages, checkBrokenImage, { samples });
   runArray(state, () => distorted.findings);

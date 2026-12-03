@@ -1,4 +1,4 @@
-// The NON-ARM half of the flag summary/group registry (#1329). An arm flag carries its `summary`/`group`
+// The NON-ARM half of the flag summary/group registry. An arm flag carries its `summary`/`group`
 // on its own `ArmFlagSpec` row (contract/arms.ts) — required there, so tsc refuses a new arm flag with no
 // summary (`pnpm typecheck`). The flags dispatched by `ops/flags-handlers.ts`/`ops/flags-session.ts`/`ops/flags-stage.ts` are
 // plain `Record<string, Handler>` tables (house style for a hand-listed dispatch family), which gives no
@@ -13,7 +13,7 @@
 // `group` names match the section headings in `.claude/skills/snap-driving/reference/flags.md` (the ONE
 // vocabulary a flag's group is drawn from); `summary` is one line, ≤160 chars, no trailing period.
 //
-// `summary` IS MARKDOWN, because its only render is a table cell in that generated index (#2178). Code-ish
+// `summary` IS MARKDOWN, because its only render is a table cell in that generated index. Code-ish
 // tokens therefore take CODE SPANS — ``​`__orb`​``, ``​`selector=path[,path]`​`` — and that is load-bearing, not
 // decoration: inside a code span `_` and `[` are literal, so the docs formatter leaves them alone. Written
 // bare they are correctly escaped to `\_\_orb` / `path\[,path]`, which renders identically and is
@@ -103,10 +103,10 @@ const NON_ARM_FLAG_SUMMARIES: Readonly<Record<string, NonArmFlagMeta>> = {
   "--drop-files": { group: "Reach", summary: "`selector=path[,path]` — dispatch dragenter/dragover/drop with a real DataTransfer" },
   "--goto": {
     group: "Reach",
-    // DERIVED, NEVER RE-SPELLED (#2482): the one home is `floor/instrument/argv.ts`'s GOTO_TARGET_GRAMMAR, the same
+    // DERIVED, NEVER RE-SPELLED: the one home is `floor/instrument/argv.ts`'s GOTO_TARGET_GRAMMAR, the same
     // string `parseGotoTarget` refuses with. The hand-spelled copy this replaced promised "a dotted settings
     // address group.sub.setting", a form the parser has never accepted (and whose `settings` word retired at
-    // #2447), and a lane that followed it lost the time to the section arm's unrelated refusal.
+    // ), and a lane that followed it lost the time to the section arm's unrelated refusal.
     summary: `SPA navigation through \`__orb.nav\` — ${GOTO_TARGET_GRAMMAR}`,
   },
   "--open-chat": { group: "Reach", summary: "open a room by id, exact title, latest, or current" },

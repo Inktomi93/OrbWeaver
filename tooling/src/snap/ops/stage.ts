@@ -17,13 +17,13 @@
 // `--stage-down` work from anywhere and a collision REFUSES with a name instead of silently killing a
 // sibling's stage.
 //
-// EVERY LANE GETS ITS OWN STAGE (issue #1276, design §3.6). There used to be ONE band, so two lanes wanting
+// EVERY LANE GETS ITS OWN STAGE (design §3.6). There used to be ONE band, so two lanes wanting
 // a stage was a refusal by construction — four were blocked in a single afternoon (2026-09-02). There are
 // now ten registered bands (`floor/host/ports.ts`) and a locked ALLOCATOR: this checkout's own row, else a
 // sibling's healthy row at our sha, else the lowest free band, else the lowest stranded one (reaped on
 // acquire), else an exit-2 refusal naming every row with its idle age. The decision is
 // lib/stage-bands.ts's, the census + the claim are ops/stage-census.ts's; this file boots what it is given.
-// Arm 2 is REAL and not decorative: until #2441 the `--base` ownership guard called the row this allocator
+// Arm 2 is REAL and not decorative: until the `--base` ownership guard called the row this allocator
 // had just handed out `foreign` and exited 2 ("nothing was measured"), so the arm could never complete a
 // run. `ensureStage`'s single exit publishes the bound row (`lib/stage-run-binding.ts`) and THAT is what
 // entitles the read — the guard's `shared` claim, with a printed line naming whose tree answered.
@@ -56,7 +56,7 @@
 // `stageSweepVerdict`/`rowIsDangling`, lib/stage-plan.ts `orphanStageDirs`); the sweep NEVER touches a band
 // process it cannot positively identify as a stage, which is what keeps a sibling's live stage safe.
 //
-// AND THE STAGE NOW EXPIRES ITSELF (issue #1163 arm b, 2026-09-05). The three arms above are all
+// AND THE STAGE NOW EXPIRES ITSELF (arm b, 2026-09-05). The three arms above are all
 // PULL-driven — a lane must want a band, or an operator must run the sweep — so a box with idle lanes kept
 // full stacks resident for hours (measured: bands stranded 2h56m / 4h51m / 1h37m with live servers and no
 // sessions). `ensureStage` now ARMS the band's own idle timer at its single exit (`armStageKeeper`), and
@@ -360,7 +360,7 @@ export function ensureStage(opts: EnsureStageOpts, ops: EnsureStageOps = REAL_EN
   const root = ops.repoRoot();
   const home = ops.markerRoot(root);
   const resolved = resolveStageRow(root, opts, ops);
-  // ARM (b) (#1163): every path below yields a LIVE row, and every live row gets the band's own idle
+  // ARM (b): every path below yields a LIVE row, and every live row gets the band's own idle
   // timer — armed here, at the ONE exit, so no future arm can forget it. Idempotent: a warm reuse whose
   // keeper is still running spawns nothing (ops/stage-keeper.ts).
   // A seeding run's mark was written inside the allocation lock: by the claim for a booted band, by the acquire for our own.
@@ -454,7 +454,7 @@ function resolveStageRow(root: string, opts: EnsureStageOpts, ops: EnsureStageOp
     };
   }
   if (allocation.kind === "reap") {
-    // LAZY REAP-ON-ACQUIRE (#1163 arm a): the band was already claimed for us inside the lock, so this
+    // LAZY REAP-ON-ACQUIRE (arm a): the band was already claimed for us inside the lock, so this
     // tears down the corpse that was on it. `git worktree remove` is repo-wide, so a sibling checkout's
     // stranded worktree is removable from here (#108) — and it is a strand by the sweep's own rule: past
     // the TTL, no live session, stage-rooted.
@@ -469,7 +469,7 @@ function resolveStageRow(root: string, opts: EnsureStageOpts, ops: EnsureStageOp
     refuseUnconfirmedStop(allocation.row, stop);
     removeStageDir(allocation.row.checkout, allocation.row);
     // The row is NOT cleared here — the lock already replaced it with our claim — so this arm records its
-    // own ledger entry rather than going through `tearDownStageRow` (#1163). The strand's old keeper, if
+    // own ledger entry rather than going through `tearDownStageRow`. The strand's old keeper, if
     // one is still running, sees a row naming a different keeper at its next poll and RELEASES.
     recordStageReap(home, allocation.row, "acquire", nowMs);
   }

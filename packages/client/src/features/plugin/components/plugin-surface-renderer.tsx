@@ -118,7 +118,7 @@ interface PluginSurfaceSink {
 }
 
 /**
- * THE DRAFT'S IDENTITY: which FIELDS this spec has, in order — never what they currently hold (#1502).
+ * THE DRAFT'S IDENTITY: which FIELDS this spec has, in order — never what they currently hold.
  *
  * `values` is a name-keyed draft seeded ONCE at mount, and this component is not remounted when the spec
  * under a given `surfaceId` is replaced. So a surface that swapped its form kept the previous form's draft:

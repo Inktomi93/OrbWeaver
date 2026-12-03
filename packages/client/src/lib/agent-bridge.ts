@@ -108,7 +108,7 @@ const ORB_RING_REGISTRY = {
  *  not publish one". Never defaults to `true`: a missing declare that read as "available" would be the
  *  exact silent-guess this attribute exists to end.
  *
- *  EXPORTED because `shell()` is not the only reader (#1149): `dev/agent-nav/panel-request.ts` names the same
+ *  EXPORTED because `shell` is not the only reader: `dev/agent-nav/panel-request.ts` names the same
  *  tri-state in its refusal for a `"docked"` request that never landed. One parser for one attribute — a
  *  second `getAttribute("data-panel-available") === "true"` elsewhere is the drift where the `null` arm
  *  quietly becomes `false` and a shell that published nothing gets accused of declaring nothing. */
@@ -164,7 +164,7 @@ export function installAgentDebugHandle(queryClient: QueryClient, handles: OrbAg
       mode: p.getAttribute("data-panel-mode"),
       // The section's PANE DECLARATION, not a resolved mode: an unavailable pane and a merely-collapsed
       // one both render `data-panel-mode="collapsed"`, and every probe outside React could only guess
-      // between them (#1122). `null` = the attribute was absent, which readers must treat as a broken
+      // between them. `null` = the attribute was absent, which readers must treat as a broken
       // publish rather than as "unavailable".
       available: panelAvailability(p),
     })),

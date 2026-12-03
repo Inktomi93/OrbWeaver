@@ -1,6 +1,6 @@
 /** The RESULT-line row formatters `ops/run.ts` prints — pure shapes over the run's inputs, homed here rather
  *  than in the runner: surface-state DECLARE + ACCOUNT rows
- *  (#148 item 2, the drive axis #1059) and the reach rows (#653/#797). */
+ *  (item 2, the drive axis) and the reach rows. */
 
 import type { CensusReachInput } from "../contract/samples.ts";
 import type { RelationalCensusAccountingInput } from "../contract/samples-populations.ts";
@@ -13,7 +13,7 @@ import { surfaceStateAxisLabel } from "./surface-state.ts";
  *  label for every configuration this run did NOT visit, named rather than folded into a clean-looking
  *  silence. `NO-VERDICT` mirrors `population-verdict`'s own hyphenated single-token spelling.
  *
- *  ONLY `withheld` IS `NO-VERDICT` (#1122). EXCLUDED is a REACHED verdict — "measured facts prove the
+ *  ONLY `withheld` IS `NO-VERDICT`. EXCLUDED is a REACHED verdict — "measured facts prove the
  *  space inapplicable" — and printing it as NO-VERDICT was the polarity that put three unclosable
  *  `NO-VERDICT` axes beside `population-verdict=complete` on every Home run. It is not folded into
  *  `complete` either: `complete` claims this run REACHED every configuration in the space, and on an
@@ -29,7 +29,7 @@ export function surfaceStateRows(shellState: ShellStateSnapshot | null, accounti
     ["panel-list-axis", axisVerdict(accounting.panelList)],
     ["panel-context-mode", shellState?.panels.find((p) => p.side === "context")?.mode ?? "unmounted"],
     ["panel-context-axis", axisVerdict(accounting.panelContext)],
-    // THE DRIVE AXIS (#1059): which REGIME this run measured. A driven population and a rest population
+    // THE DRIVE AXIS: which REGIME this run measured. A driven population and a rest population
     // are not comparable, so the machine line states it rather than leaving it to be inferred from
     // `actions=` — contract/surface-state.ts carries the why.
     ["drive-state", drive],

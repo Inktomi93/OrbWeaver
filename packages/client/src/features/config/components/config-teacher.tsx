@@ -68,7 +68,7 @@ function KickerBlock({ kicker, children }: { readonly kicker: string; readonly c
  *  (the row's ⋯ is fine-pointer chrome). Modified ⇒ the pair + Reset; at default ⇒ the honest one-liner,
  *  NO button (a verb only where there is something to do — the pin-not-crown rule).
  *
- *  The two values arrive already in the CONTROL'S OWN WORDS (#1099 F15): the host resolves them through the
+ *  The two values arrive already in the CONTROL'S OWN WORDS (F15): the host resolves them through the
  *  leaf's declared option table before they cross the seam, so this block prints "Medium" where the picker
  *  says "Medium". It used to format raw stored values here and printed "md.". */
 function TeacherValueBlock({ value }: { readonly value: ConfigTeachValue }): ReactElement {
@@ -103,7 +103,7 @@ function TeacherValueBlock({ value }: { readonly value: ConfigTeachValue }): Rea
  *  reader can currently SEE, in the order the content pane paints them; the set (and therefore the COUNT)
  *  re-derives as the scroll-spy's window moves.
  *
- *  NO ENTRY IS A DOOR (#1101): the LIST is the map, and a roster row that scrolled its setting into view
+ *  NO ENTRY IS A DOOR: the LIST is the map, and a roster row that scrolled its setting into view
  *  would restate the LIST 900px to its right. The entries are read-only prose — name, what it does, what
  *  it is set to — which is exactly what the reader who has just arrived on a surface needs and what the
  *  one-at-a-time inspector could not give them for the seven rows they had not touched. */

@@ -1,4 +1,4 @@
-// @instrument-proof: snap's TERMINAL OUTPUT is an agent-facing contract (#1344 #1345 #1347). Every one of
+// @instrument-proof: snap's TERMINAL OUTPUT is an agent-facing contract. Every one of
 // these pins is a call an agent spent re-reading snap's own logs on the 2026-09-04 /chats dogfood: the
 // answer buried at line 61 behind 32 lines of boot console, a failed `--wait-for` visible only as one
 // token among ~40 on the RESULT line, and ten run slots that could not be mapped back to the ten commands
@@ -25,7 +25,7 @@ vi.setConfig({ testTimeout: CLI_TIMEOUT_MS, hookTimeout: CLI_TIMEOUT_MS });
 
 const QUIET = ["--no-shot", "--no-deadcss", "--no-failure-evidence"];
 
-/** A PLANTED QUIET BOX for every CLI child here (#1651's class, surfaced again by this suite). Above
+/** A PLANTED QUIET BOX for every CLI child here (class, surfaced again by this suite). Above
  *  per-core loadavg 1.0 — the fleet's ordinary state while lanes run — every rate arm labels itself
  *  `load-suspect` and the run gains a run-global annotation, which BOTH breaks the 4 KB budget (its reason
  *  paragraph is ~600 bytes) and joins the annotation collapse, so the `annotations` line stops starting
@@ -37,16 +37,16 @@ beforeEach(() => {
 
 /** The stdout budget a single-action run must stay inside. The Bash tool truncates long output, and a
  *  truncated snap run loses its END CARD — the one block that carries the verdict and the findings.
- *  4 KB, not 8 (#1369): at 8 KB the four annotation rows of a real /chats run were 42% of the file,
+ *  4 KB, not 8: at 8 KB the four annotation rows of a real /chats run were 42% of the file,
  *  because each printed the run's absolute index path TWICE. The rows are unchanged; their citations
  *  are now the run id the reader can hand straight back to `--report`.
  *
- *  WHAT THE BUDGET MEASURES (ruled here, #1556 + #1675):
+ *  WHAT THE BUDGET MEASURES (ruled here):
  *  the AGENT-READABLE BODY — every line whose length is
  *  a function of THIS run's own arms and findings. The two PROVENANCE lines below are excluded, because
  *  their length is a function of HOW MANY OTHER RUNS happen to be live on this checkout, which is a
  *  property of the box and not of snap's output contract: co-scheduled with another snap-spawning suite, a
- *  run gains a `CONCURRENT` line plus its `concurrency=` twin (~230 bytes measured, #1675) and a budget
+ *  run gains a `CONCURRENT` line plus its `concurrency=` twin (~230 bytes measured) and a budget
  *  that counted them turned a green contract into a red one on load alone. They are not unmeasured — the
  *  arm below pins them against a PLANTED racing slot, and the exclusion is proven to remove exactly those
  *  two lines and nothing else. */
@@ -112,7 +112,7 @@ test("a FINDING row cites the run by id, not by twice the absolute index path", 
   const file = join(scratch, "agent-readable-citation.html");
   await writeFile(file, FIXTURE);
 
-  // `--motion` so an annotation prints as a ROW rather than collapsing (#1372) — the citation claim is
+  // `--motion` so an annotation prints as a ROW rather than collapsing — the citation claim is
   // about the rows, so the run has to have one.
   const run = await runCli("snap", ["--file", file, "--eval", "1", "--motion", "#present", ...QUIET], { timeoutMs: CLI_TIMEOUT_MS });
   const runId = /^RUN {8}(\S+) /mu.exec(run.stdout)?.[1];
@@ -337,7 +337,7 @@ test("#1556/#1675 — the 4 KB budget measures the agent-readable body; the raci
     // carrying a census here.
     // The planted racer must be IN the census — never that it is the only one or the first: this file runs
     // beside its own siblings, each of which is a real live snap run, and pinning position made this arm
-    // fail under exactly the co-scheduling #1675 is about.
+    // fail under exactly the co-scheduling is about.
     const concurrent = run.stdout.split("\n").find((line) => line.startsWith("CONCURRENT"));
     expect(concurrent, `the planted racing slot did not reach the run's census:\n${run.stdout}`).toContain(racingId);
     const provenance = run.stdout.split("\n").find((line) => line.startsWith("PROVENANCE"));

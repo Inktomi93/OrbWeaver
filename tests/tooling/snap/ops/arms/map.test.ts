@@ -1,7 +1,7 @@
 // @instrument-proof: the `map=` / `map-dom-fallbacks=` RESULT pairs count EVERY page's rows. Reading the
 //   first outcome that carried a map made a multi-page run print one page's population as the run's, so a
 //   reader comparing the RESULT line against the emitted fact saw two different numbers for one run
-//   (#1509) — and the smaller one looked like a smaller surface, not like a truncated count.
+//   and the smaller one looked like a smaller surface, not like a truncated count.
 // @instrument-absence-proof: with `--map` off, and with the flag on but every page failing to capture,
 //   the pairs stay "no"/"0" rather than borrowing a neighbour's population.
 

@@ -1,4 +1,4 @@
-// THE STAGE TIMER'S RULES (tooling/src/snap/lib/stage-keeper-plan.ts, #1163 arm b, design §3.6). Pure —
+// THE STAGE TIMER'S RULES (tooling/src/snap/lib/stage-keeper-plan.ts, arm b, design §3.6). Pure
 // every arm hands the verdict its own frozen instant, so "sixty-one minutes idle" is exactly that rather
 // than that minus however long the run took, and a re-run cannot drift.
 //

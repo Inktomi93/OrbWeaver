@@ -3,7 +3,7 @@
 // @instrument-absence-proof: neither hint fires on a shape where the queue position is correct — a hint on
 // a legitimate run is noise that trains an operator to ignore the gap list.
 //
-// #2439: `snap <route> --wheel-burst <sel>=100:10 --motion` reports `frames-raw=0/0 measured-input=0` and
+// `snap <route> --wheel-burst <sel>=100:10 --motion` reports `frames-raw=0/0 measured-input=0` and
 // refuses. That is the CORRECT arithmetic over an EMPTY window and it reads as a smooth one: `--motion`
 // takes its own argv position, and a selector-less window opens after the reach actions AND after
 // `__orb.resetEvidence()`, so every frame the burst caused is discarded before the window starts. The fix

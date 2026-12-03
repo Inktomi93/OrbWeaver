@@ -83,7 +83,7 @@ test("a rejection after a terminal timeout is owned instead of becoming unhandle
   }
 });
 
-// #1832 — THE OUTER WAIT MAY NOT BE SHORTER THAN THE RECOVERY IT BOUNDS. The daemon's recovery awaits a CDP
+// THE OUTER WAIT MAY NOT BE SHORTER THAN THE RECOVERY IT BOUNDS. The daemon's recovery awaits a CDP
 // ack (up to its own 500ms-base window) and THEN a reload commit, and the timed-out work rejects only once
 // that reload destroys its context. The old outer race gave the whole sequence ONE ack-sized window, so a
 // recovery that legitimately used its ack budget declared the session TERMINAL and the next call re-booted

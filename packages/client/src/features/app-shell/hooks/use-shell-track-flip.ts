@@ -17,7 +17,7 @@
 // whether anything interpolates. shell.css turns either attribute into the same `--<track>-flip-dir`
 // sign, so no distance is spelled twice.
 //
-// THE ATTRIBUTES ARE TRANSIENT, AND THAT IS A REQUIREMENT, NOT TIDINESS (#2449 -> #2456). The LIST arm
+// THE ATTRIBUTES ARE TRANSIENT, AND THAT IS A REQUIREMENT, NOT TIDINESS (two tracks now write it). The LIST arm
 // used to SET `data-list-flip` and never remove it, which was invisible while it was the only track:
 // a second `animation` rule keyed on a permanently-present second attribute wins the cascade forever and
 // `animation` does not compose across rules, so the context track's FLIP silently DELETED the list
@@ -144,7 +144,7 @@ function settleWithoutMotion(grid: HTMLDivElement, direction: Partial<Record<Pan
  *
  *  THE NO-ANIMATION ARM IS SYNCHRONOUS, not a frame hop and not a timeout: the phone block cancels every
  *  FLIP rule (`animation: none`), so on a phone nothing starts, no `animationend` ever fires, and the
- *  attribute would otherwise sit on the grid until the next toggle — which is the exact state #2456
+ *  attribute would otherwise sit on the grid until the next toggle — which is the exact state
  *  exists to abolish. `getAnimations()` flushes pending STYLE (never layout — the #151 wrong fix forced
  *  layout here and made `.shell-main` jolt for two frames), which is the same recalculation the animation's own creation needs, so asking immediately is
  *  both cheap and conclusive. It also costs no `requestAnimationFrame`: the shell's rAF budget is

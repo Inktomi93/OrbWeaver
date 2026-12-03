@@ -1,4 +1,4 @@
-// The CONSUMER half of the variant-axis stamp (#1080), through real computed layout: does an authored
+// The CONSUMER half of the variant-axis stamp, through real computed layout: does an authored
 // stamp actually SPLIT the #983 decision population?
 //
 // The audit's F8 finding was a collapse — two different authored size arms of ONE primitive inside ONE

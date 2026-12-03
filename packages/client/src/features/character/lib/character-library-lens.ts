@@ -34,7 +34,7 @@ export function loadedProgressLabel(loaded: number, totalCount: number | null): 
   return totalCount === null || loaded >= totalCount ? null : `${String(loaded)} of ${String(totalCount)} loaded`;
 }
 
-// `partialGroupingLabel` USED TO LIVE HERE and is gone with the defect it described (#1696). It was the
+// `partialGroupingLabel` USED TO LIVE HERE and is gone with the defect it described. It was the
 // blanket caveat over the categorized view — "the counts below are this page's, not the library's" — which
 // was the honest thing to say while the counts really were the page's. The counts are the server's census
 // now (`character.listTagGroups`), so a sentence disclaiming them would be false; what survives of #493's

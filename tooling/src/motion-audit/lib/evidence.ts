@@ -28,7 +28,7 @@ export function appReadyTimeoutGap(url: string, timeoutMs: number): EvidenceGap 
   };
 }
 
-/** THE LOAD WITHHOLD (#1040, carried into #1232 section 7.1). motion-audit's ONLY verdict member is a measured RATE
+/** THE LOAD WITHHOLD (carried into section 7.1). motion-audit's ONLY verdict member is a measured RATE
  *  (dropped frames / total), and load does not scale a rate - it destroys it: identical code read 47.54%
  *  at per-core 1.04, then 10%, then clean. So on a contended box this instrument does not vote at all. It
  *  is deliberately the SAME evidence-gap shape as a missing bridge: "the run is not a verdict" is one
@@ -77,7 +77,7 @@ function framePopulationGap(data: AuditData, windowMs: number): EvidenceGap {
   };
 }
 
-/** The one #109-shaped optional field that must NOT degrade gracefully (#1071). The other optional
+/** The one -shaped optional field that must NOT degrade gracefully. The other optional
  *  snapshot members fall back to STRICTER behavior when a `--ref` bundle predates them: an absent
  *  `virtualizedCls` reads as "nothing was virtualized", which reproduces the pre-#109 verdict. This one
  *  is the opposite — the fallback (`cls`) is precisely the number Chrome emptied of the measured click's
@@ -91,7 +91,7 @@ export function observedClsGap(): EvidenceGap {
   };
 }
 
-/** The TRANSIENT animation population is unobservable on this page (#1070). Not a soft degrade: the
+/** The TRANSIENT animation population is unobservable on this page. Not a soft degrade: the
  *  dirty-animation budget's other input is a `document.getAnimations()` SAMPLE at window end, and every
  *  house duration is 130/220/360ms — so without the flag ring the budget is a continuous-loop detector
  *  and a clean verdict from it would be the blindness this instrument was fixed to remove. */

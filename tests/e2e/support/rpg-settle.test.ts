@@ -1,4 +1,4 @@
-// tests/e2e/support/rpg-settle — the live-loop settle predicate, proven with FIXTURES (#1493). Node-lane
+// tests/e2e/support/rpg-settle — the live-loop settle predicate, proven with FIXTURES. Node-lane
 // (vitest) for the same reason target-guard.test.ts is: the arms that matter must be provable without a
 // model, a stack, or a GPU — and the defect being pinned is precisely an arm that was true before anything
 // ran, which no live run reliably catches (it just makes the assertions after it flaky).

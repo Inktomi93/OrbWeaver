@@ -27,7 +27,7 @@ import { AdminLinkSsoDialog } from "./admin-link-sso-dialog.tsx";
 export function AdminLinkSsoSection({ anchorId }: { readonly anchorId: string }): ReactElement {
   const firstBootRows = useFirstBootRows({ wide: 2, narrow: 2 });
   return (
-    // RESERVED (#1098) — an admin section that settles into the linkable-account list.
+    // RESERVED — an admin section that settles into the linkable-account list.
     <QueryBoundary
       resetKeys={[]}
       fallback={<SkeletonRows count={3} />}

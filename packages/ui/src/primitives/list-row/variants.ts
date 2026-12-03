@@ -47,7 +47,7 @@ export const listRowVariants = tv({
     // Selected reads as a 2px left ember bar + the primary tone's tint
     // (rides the accent, so custom themes retint it), not a flat `--color-accent` fill (north-star §4 N2).
     //
-    // THE LEFT EMBER BAR IS OWNER-RATIFIED (2026-08-22, issue #485) AND ITS SPELLING LEFT THIS FILE (#1823).
+    // THE LEFT EMBER BAR IS OWNER-RATIFIED (2026-08-22) AND ITS SPELLING LEFT THIS FILE.
     // `border-l-2` + `data-selected:border-l-primary` on a `rounded-control` row is the textbook shape of
     // design-audit's two §6 absolute bans (`side-tab` + `border-accent-on-rounded`), and it fired on every
     // list in the app — because it IS the app-wide selection idiom, not a decorative card tell. The owner
@@ -58,8 +58,8 @@ export const listRowVariants = tv({
     // re-reds the whole tree in the design audit.
     //
     // The two declarations now come from `SELECTION_RAIL` (lib/selection-rail.ts) because the idiom gained a
-    // carrier that is NOT a ListRow — the config band, a `Button`, which cannot inherit it by composition
-    // (#1823). Three hand-copies of a ratified pair is how a ratified pair drifts.
+    // carrier that is NOT a ListRow — the config band, a `Button`, which cannot inherit it by composition.
+    // Three hand-copies of a ratified pair is how a ratified pair drifts.
     body: [
       "group group/body flex flex-auto items-center gap-row rounded-control px-row py-field outline-none min-block-(--size-control-md) min-inline-0",
       `${SELECTION_RAIL} ${DISABLED_STATE} ${DISABLED_GROUP}`,
@@ -149,7 +149,7 @@ export const listRowVariants = tv({
       mono: {},
       body: { titleQualifier: "font-sans", titleSeparator: "font-sans" },
     },
-    // THE STACKING ARM (#2486). A row whose controls are REST-VISIBLE cannot buy the identity any width by
+    // THE STACKING ARM. A row whose controls are REST-VISIBLE cannot buy the identity any width by
     // hiding them, and below roughly twice the cluster's own width the two stop fitting on one line at all:
     // at the 486px settings body the connections row rendered a 52-character name as
     // "local-light · encoder · jinaai…" while the switch beside it spelled its own label in full. Truncating

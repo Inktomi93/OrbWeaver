@@ -415,7 +415,7 @@ export const HEAP_ARM = {
     },
     // This arm files as it measures — every snapshot, comparison and retainer walk lands as its own
     // declared artifact under `heap` (`artifactFile`/`registerInstrumentArtifact` above), which is what
-    // binds them to this fact. Nothing it prints is unfiled (#1342 audit).
+    // binds them to this fact. Nothing it prints is unfiled (audit).
     evidence: (): Promise<void> => Promise.resolve(),
     facts: (input): readonly ArmFactEmission<"heap">[] => {
       if (!heapRequested(input.opts)) {

@@ -6,10 +6,10 @@
 // a feature.
 //
 // The cluster itself is the shared `ListPaneHeader` composite (§11.2); the count READ moved out to
-// `hooks/use-analytics-census.ts` with #1676, because the phone topbar reads it too — the two rulings below
+// `hooks/use-analytics-census.ts` with, because the phone topbar reads it too — the two rulings below
 // are that read's, and they moved with it.
 //
-// ONE VISIBLE CENSUS *PER REGIME* (#1676, the #1670 class). On a phone the ONE-NAME rule (shell.css) sheds
+// ONE VISIBLE CENSUS *PER REGIME* (the class). On a phone the ONE-NAME rule (shell.css) sheds
 // this band's title and the census travels INSIDE it (`list-pane-header.tsx`: "THE COUNT TRAVELS WITH THE
 // TITLE"), so the leaderboard's size was printed NOWHERE there. It now also rides the topbar's screen title
 // (`lib/analytics-selection-title.ts`), the noun that survives.

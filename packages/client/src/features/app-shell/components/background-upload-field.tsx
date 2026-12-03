@@ -52,7 +52,7 @@ export function BackgroundUploadField({ currentHash, onUploaded }: BackgroundUpl
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  // THE PREVIEW FOLLOWS THE PERSISTED HASH (#1520 item 4). `useState(currentHash)` seeds ONCE, so every later
+  // THE PREVIEW FOLLOWS THE PERSISTED HASH (item 4). `useState(currentHash)` seeds ONCE, so every later
   // change to the prop — the caller picking a different library entry, a reset, a two-device echo — left this
   // Avatar showing whatever was persisted when the field first mounted. Adjusted during render (React's own
   // "a prop changed and some state derived from it must change too" shape), not in an effect: an effect would
@@ -71,7 +71,7 @@ export function BackgroundUploadField({ currentHash, onUploaded }: BackgroundUpl
     }
     setLoading(true);
     setUploadError(null);
-    // THE SUCCESS AFFORDANCE IS PER-ATTEMPT (#1520 item 4). `success` was set true and never reset, so a
+    // THE SUCCESS AFFORDANCE IS PER-ATTEMPT (item 4). `success` was set true and never reset, so a
     // failed re-upload after any earlier success painted the dropzone's success state and the Field's error
     // simultaneously — the control telling the reader both things at once about one attempt.
     setSuccess(false);

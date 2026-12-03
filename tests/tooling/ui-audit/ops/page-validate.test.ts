@@ -1,4 +1,4 @@
-// The fact-walk and shell-bridge PAGE→NODE seams refuse loudly (#1004). Each malformed payload below is a
+// The fact-walk and shell-bridge PAGE→NODE seams refuse loudly. Each malformed payload below is a
 // shape the walker string can actually produce — a segment renamed a key, a segment returned a scalar,
 // the bridge answered with a stale object — and every one of them used to travel through
 // `as RawSamples` / `as ShellStateSnapshot | null` untouched, surfacing (measured) either as an opaque
@@ -106,7 +106,7 @@ describe("the __orb.shell() bridge seam", () => {
     expect(() => shellStateSnapshot({ ...shell, panels: [{ side: 1, mode: "docked", available: true }] })).toThrow(/INSTRUMENT ERROR.*side\/mode/u);
   });
 
-  // #1122 · THE DECLARATION IS REQUIRED, AND ITS ABSENCE IS A LOUD REFUSAL, NEVER A DEFAULT. `available`
+  // THE DECLARATION IS REQUIRED, AND ITS ABSENCE IS A LOUD REFUSAL, NEVER A DEFAULT. `available`
   // is the only thing that lets the surface-axis census say EXCLUDED instead of WITHHELD on a pane the
   // active section structurally does not have, so a build that does not publish `data-panel-available`
   // (panel-chrome.tsx) must STOP the run at exit-2 rather than silently fall back to the old guess — the

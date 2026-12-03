@@ -24,7 +24,7 @@ const THEMES = [
 const MATRIX_TEST_TIMEOUT_MS = scaledBudget(60_000); // measured 22.3s at load ~30 (2026-09-02 fold train), 14s quiet
 // Every case here plans the full carrier x theme matrix (3-7s each on a quiet box); on the contended box the
 // battery runs on, the 5s default timed out 5 of 7 in one run — the budget applies to the whole file, not
-// only the identity case that first needed it (#1008).
+// only the identity case that first needed it.
 vi.setConfig({ testTimeout: MATRIX_TEST_TIMEOUT_MS });
 const MINTED_CUSTOM_THEMES = [THEMES[2], THEMES[3]] as const;
 const FORBIDDEN_FLAGS = ["--fill", "--upload", "--drop-files", "--click", "--dom-click", "--force-click", "--hover"] as const;

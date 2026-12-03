@@ -1,4 +1,4 @@
-// The DriveFailure recording (#1344), moved out of drive.ts: WHAT a failed
+// The DriveFailure recording, moved out of drive.ts: WHAT a failed
 // drive action says, in the operator's own argv — the flag each queued action was typed as, the failure
 // row minted for it, and the one-line label a retry/print uses to name the step.
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
@@ -8,14 +8,14 @@ import { scrubPrivateText } from "../lib/private-values.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm snap <route>");
 
-/** `--wait`'s own failure row (#1344). It is index -1 because it runs BEFORE the argv queue exists: it is
+/** `--wait`'s own failure row. It is index -1 because it runs BEFORE the argv queue exists: it is
  *  the readiness precondition, not a queued action, and a reader who sees `step 0` beside it should not
  *  believe the queue ran at all. */
 export function waitDriveFailure(selector: string, message: DiskSafeText): DriveFailure {
   return { index: -1, kind: "wait", flag: "--wait", subject: selector, reason: failureReason(message) };
 }
 
-/** The FLAG each queued action was typed as (#1344). A failure row names the argv the operator must
+/** The FLAG each queued action was typed as. A failure row names the argv the operator must
  *  correct, not the internal kind — `--wait-for`, not `waitfor`. Mapped-Record, so a new step kind cannot
  *  ship without its spelling. */
 const STEP_FLAG: Record<Step["kind"], string> = {

@@ -1,4 +1,4 @@
-// One probe connection per route. Sonnet-5 everywhere: it is priced below Opus and its cache minimum (1024)
+// One probe connection per route. Sonnet-5 everywhere: it is priced below Opus and its cache minimum
 // is well under the fixture's prefix. Keys are the main `.env`'s `*_PROBE_KEY` family.
 import type { CacheCase, CacheRoute, RouteRefusal, RouteSpec } from "../contract/types.ts";
 import { CACHE_ROUTES } from "../contract/types.ts";

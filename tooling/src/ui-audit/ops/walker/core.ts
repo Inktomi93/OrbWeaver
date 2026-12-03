@@ -15,7 +15,7 @@ refuseDirectInvocation(import.meta.url, "pnpm snap <route> --design-audit");
  *  (describe/anchorOf) machinery, and the opacity/visibility/visually-hidden predicates. Nothing here
  *  touches the document at declaration time, which is what makes it composable OUTSIDE the whole-page
  *  walk — `WALKER_RESOLVE`'s backdrop resolver needs exactly `RGB_RE` + `isVisible` from this segment,
- *  and snap's per-selector `--contrast` arm composes the pair for ONE element (#1325). Running the
+ *  and snap's per-selector `--contrast` arm composes the pair for ONE element. Running the
  *  census half for a single target would walk every node on the page and install this walk's mutation
  *  observer on a live `--session` page, which is why the split exists rather than a second resolver. */
 export const WALKER_PRIMITIVES = `  var INTERACTIVE_SELECTOR = ${INTERACTIVE_SELECTOR_JS};

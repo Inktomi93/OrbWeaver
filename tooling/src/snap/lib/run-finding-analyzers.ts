@@ -16,7 +16,7 @@ function isAnalyzerArtifact(candidate: SnapRunArtifact): candidate is AnalyzerAr
   return isSnapAnalyzerProducer(candidate.producer);
 }
 
-/** `exemption` is NEVER an error (#1780): the row exists to say WHY a measurement that would have failed
+/** `exemption` is NEVER an error: the row exists to say WHY a measurement that would have failed
  *  was excused, so promoting it would manufacture the very finding the carve-out ruled out. It reads as an
  *  annotation, which `run-findings.ts` carries without severity and without a count. */
 function analyzerProblemSeverity(problem: SnapAnalyzerProblem): FindingDraft["severity"] {
@@ -114,11 +114,11 @@ export async function lighthouseFindingDrafts(artifacts: readonly SnapRunArtifac
     // composite display files parser drift as a finding: run-finding-common.ts:81 malformedFinding keeps the caught error in `conflicts` on an error-severity finding that collectSnapFindings files in run.json (ops/run-bundle.ts:154). Ends if malformedFinding stops retaining the caught error.
     try {
       for (const audit of failedAudits(await readJson(artifact.path))) {
-        // axe already wrote the diagnosis and captured the element (#1347). Printing the selectors alone
+        // axe already wrote the diagnosis and captured the element. Printing the selectors alone
         // made every a11y finding a two-call errand: read the row, then go re-measure what axe measured.
         const explanation = [...new Set(audit.nodes.map((node) => node.explanation).filter((value) => value !== null))].join(" · ");
         const where = audit.nodes.map((node) => (node.snippet === null ? node.selector : `${node.selector} ${node.snippet}`)).join(" | ");
-        // #1381: the per-node triage hint for the one audit whose heuristic over-fires on a correct
+        // The per-node triage hint for the one audit whose heuristic over-fires on a correct
         // name/description split. Null for every other audit and for every node that carries no
         // `aria-describedby`, so the row is unchanged except where the hint is the missing fact.
         const triage = nameMismatchTriage(audit.id, audit.nodes);

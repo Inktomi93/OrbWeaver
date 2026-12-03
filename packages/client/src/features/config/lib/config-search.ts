@@ -9,7 +9,7 @@
 // The FILTER half (`filterConfigEntries`) is pure over a parsed query + the derived modified map, so the
 // token semantics are unit-testable without a browser: `@shelf:`/`@in:` narrow by address, `@plugin:` narrows
 // to the plugins group and searches the slug, `@modified` keeps only entries that differ from their
-// defaults AT THEIR OWN GRAIN — a leaf answers for its own key, never for its section's (#1099 F16)
+// defaults AT THEIR OWN GRAIN — a leaf answers for its own key, never for its section's (F16)
 // (`use-modified-sections.ts` derives both grains; this file only consumes them).
 
 import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
@@ -152,7 +152,7 @@ export function shelfMatches(shelf: ConfigShelf, typed: string): boolean {
   return CONFIG_SHELF_LABELS[shelf].toLowerCase() === typed;
 }
 
-/** THE VERDICT IS READ AT THE ENTRY'S OWN GRAIN (#1099 F16). A LEAF answers for ITSELF — the section grain
+/** THE VERDICT IS READ AT THE ENTRY'S OWN GRAIN (F16). A LEAF answers for ITSELF — the section grain
  *  used to answer for it, so `@modified` returned every sibling of a changed setting and three of five rows
  *  were unmodified. A section answers for its own sub; a group-level hit for any of its sections. Exported
  *  because the results list marks every row it renders with the SAME verdict the filter applies. */

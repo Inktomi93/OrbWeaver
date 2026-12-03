@@ -121,7 +121,7 @@ test("seed:demo populates the marquee demo shapes against a fresh db", async () 
   const chunkCount = await db.$count(documentChunks);
   expect(chunkCount).toBeGreaterThan(0);
 
-  // Regex scripts: 4 rows total, one attached at EACH of the four tiers (#1725 boards 04/05, #1742's
+  // Regex scripts: 4 rows total, one attached at EACH of the four tiers (boards 04/05,
   // room Regex section) — a fresh demo db must show every tier populated, not just the global rack.
   expect(await db.$count(regexScripts)).toBeGreaterThanOrEqual(4);
   expect(await db.$count(globalRegexScripts)).toBeGreaterThanOrEqual(1);

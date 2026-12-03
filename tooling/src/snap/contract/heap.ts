@@ -200,7 +200,7 @@ const heapProblemSchema: z.ZodType<SnapAnalyzerProblem> = z.object({
   threshold: z.string(),
   detail: z.string(),
 });
-// #1652: the limit-receipt shape's ONE home is `floor/artifacts/artifact-out.ts` — imported, never re-spelled.
+// The limit-receipt shape's ONE home is `floor/artifacts/artifact-out.ts` — imported, never re-spelled.
 const heapIdentitySchema: z.ZodType<HeapSnapshotIdentity> = z.object({
   label: z.string(),
   rawPath: z.string(),

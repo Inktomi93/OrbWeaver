@@ -65,7 +65,7 @@ export function knobIssue(knob: RulePresetKnobDescriptor, value: RulePresetKnobV
     case "text": {
       // Mirrors the server's OWN floor (`substrate/presets.ts::resolveText`), not a blanket "never
       // empty" — a `minLength: 0` knob (`storyPacing`'s "Standing direction", "" = none) is validly
-      // blank, and blocking it here would make a documented-optional field unreachable (#1387).
+      // blank, and blocking it here would make a documented-optional field unreachable.
       if (knob.minLength === 0) {
         return null;
       }

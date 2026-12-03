@@ -37,7 +37,7 @@ export function CharacterDoor({ placeholder, label, chosenName, disabled = false
   const [open, setOpen] = useState(false);
   return (
     <Popover modal={true} onOpenChange={setOpen} open={open}>
-      {/* `modal` — this popover carries INPUT; the rule + its receipt live on `Popover` in @orb/ui's popover.tsx (#2444). */}
+      {/* `modal` — this popover carries INPUT; the rule + its receipt live on `Popover` in @orb/ui's popover.tsx. */}
       <PopoverTrigger
         render={
           <Button data-testid={testId("refineryCharacterDoor")} disabled={disabled} variant="outline" size="sm">

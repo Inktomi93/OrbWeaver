@@ -7,10 +7,10 @@ import { expect, test } from "@orb/testkit/tooling";
 import type { RunSlot } from "@orb/tooling/floor/artifacts/artifacts";
 import { scaledBudget } from "../../_load-budget.ts";
 
-// ── #2221: FINISHING IS NOT PUBLISHING ────────────────────────────────────────────────────────────────
+// ── FINISHING IS NOT PUBLISHING ────────────────────────────────────────────────────────────────
 //
 // THE DEFECT. `publishRunSlot` was the ONLY unlinker of the `.inflight` marker, and TWO run shapes finish
-// without publishing: a GATE-SCOPED run (#1964) and a NON-VERDICT run (#2167). Both left a marker behind
+// without publishing: a GATE-SCOPED run and a NON-VERDICT run. Both left a marker behind
 // forever, `abandonedRuns` reports a marker whose pid is gone as a run that DIED, and `check:show` refused
 // the published pointer on exactly that signal — so a complete verdict was reported as "that run never
 // finished". Measured on main 2026-09-12 over `reports/runs/structure/` (N=32): 17 slots carried a marker
@@ -58,7 +58,7 @@ test("an adopted run slot transfers its in-flight ownership without minting anot
   expect(readdirSync(join(root, "reports", "runs", "ct"))).toEqual([slot.runId]);
 });
 
-// ── THE PRUNE RACE (#1029 adversarial verification, 2026-09-02) ────────────────────────────────────────
+// ── THE PRUNE RACE (adversarial verification, 2026-09-02) ────────────────────────────────────────
 //
 // WHAT THE TWO CASES ABOVE COULD NOT SEE. Both run on a FRESH root, where the ring never reaches capacity
 // and `pruneRuns` deletes nothing — so `statSync(...).mtimeMs`, the one per-slot read in the prune chain
@@ -170,7 +170,7 @@ test("concurrent publishers pruning ONE over-capacity ring never throw at each o
   }
 });
 
-// ── THE PLANTED CONTROL: the pre-#1029 fixed-path writer, driven the same way, LOSES a run ─────────────
+// ── THE PLANTED CONTROL: the pre-fix fixed-path writer, driven the same way, LOSES a run ─────────────
 
 /** The writer every instrument used to be: an in-flight stub, then the finished report, both at ONE path
  *  shared by every process on the checkout. */
@@ -201,7 +201,7 @@ test("PLANTED CONTROL: the old fixed-path writer loses one of two concurrent run
   expect(existsSync(join(root, "reports", "runs"))).toBe(false);
 });
 
-// ── RETENTION IS BY AGE, NOT BY COUNT ALONE (#1341) ────────────────────────────────────────────────────
+// ── RETENTION IS BY AGE, NOT BY COUNT ALONE ────────────────────────────────────────────────────
 //
 // THE DEFECT THESE PIN. `pruneRuns` kept the ten newest slots per instrument plus any slot a published
 // pointer still resolves into. A `--no-shot` / `--eval` / `--text` run publishes NO pointer (`out=(none)`),
@@ -279,19 +279,19 @@ test("past the age floor the count cap applies, and the pruned run is RECORDED r
   expect(Number.isFinite(Date.parse(ledger[0]?.prunedAt ?? ""))).toBe(true);
 });
 
-// ── #2262: CLOSING IS NOT PUBLISHING, AND IT IS NOT PRUNING EITHER ────────────────────────────────────
+// ── CLOSING IS NOT PUBLISHING, AND IT IS NOT PRUNING EITHER ────────────────────────────────────
 //
-// THE DEFECT. `closeRunSlot` was `publishRunSlot(root, slot, [])`. The honest NAME was the point of #2221
+// THE DEFECT. `closeRunSlot` was `publishRunSlot(root, slot, [])`. The honest NAME was the point of
 // — a bare `publishRunSlot(…, [])` on a non-publishing path reads as a mistake and gets "tidied" back into
 // the bug — and that ruling stands. What the delegation carried with it was a SIDE EFFECT: publishing ends
 // with `pruneRuns`, so every run that merely CLOSED pruned the evidence ring too.
 //
 // WHY THAT IS A DEFECT AND NOT MERELY UNTIDY. `closeRunSlot`'s two callers are precisely the runs with no
-// standing to delete anybody's evidence: a GATE-SCOPED run (#1964) and a NON-VERDICT run (#2167). The
-// gate-scoped one is the #1584 per-conversion floor — cheap, narrow and run constantly — and it publishes
+// standing to delete anybody's evidence: a GATE-SCOPED run and a NON-VERDICT run. The
+// gate-scoped one is the per-conversion floor — cheap, narrow and run constantly — and it publishes
 // no pointer, so it adds nothing to the ring while evicting from it. `pruneRuns` spares the in-flight, the
 // just-finished and any slot a pointer resolves into; an older WHOLE-CORPUS verdict that no longer holds
-// `latest` is none of those, so a burst of `--check <id>` floors can retire exactly the evidence #1341
+// `latest` is none of those, so a burst of `--check <id>` floors can retire exactly the evidence
 // exists to keep.
 //
 // THE CONTRACT: closing and publishing share the UNLINK (and the honest empty `.published` manifest) and
@@ -317,12 +317,12 @@ test("a CLOSED run drops its marker and prunes NOTHING — only a publisher may 
   );
   A.closeRunSlot(closing);
 
-  // THE HALF #2221 WON, still true: the marker is gone, so `abandonedRuns` cannot report this finished run
+  // THE HALF WON, still true: the marker is gone, so `abandonedRuns` cannot report this finished run
   // as one that DIED.
   expect(existsSync(join(closing.dir, ".inflight"))).toBe(false);
   expect(A.abandonedRuns(root, CLOSE_INSTRUMENT)).toEqual([]);
 
-  // THE #2262 HALF: the aged slot a publisher would have retired is untouched, and nothing was recorded as
+  // THE HALF: the aged slot a publisher would have retired is untouched, and nothing was recorded as
   // pruned — a run that declines to speak for the corpus does not get to decide what evidence survives.
   expect(existsSync(join(base, "ancient-00"))).toBe(true);
   expect(A.prunedRuns(root, CLOSE_INSTRUMENT)).toEqual([]);
