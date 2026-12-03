@@ -373,7 +373,7 @@ test("a stated window beside a guessed max output adds with no limits step", asy
   expect(calls.count("connection.capabilities")).toBeGreaterThan(0);
   const view = await caller.connection.capabilities({ connectionId: (await addedConnection(caller, PROXY_PROVIDER)).id, listFacts: true });
   // The premise: the window is stated and only the max output is a guess, beside an image answer that is a guess too.
-  expect(view.capability).toMatchObject({ generation: { output: { maxTokensEstimated: true }, modalitiesEstimated: true } });
+  expect(view.capability).toMatchObject({ generation: { output: { maxTokensEstimated: true }, modalitiesEstimated: ["image", "video"] } });
   expect(view.capability.kind === "generation" ? view.capability.generation.context.windowEstimated : null).toBeUndefined();
 });
 

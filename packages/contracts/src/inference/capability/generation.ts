@@ -5,6 +5,7 @@
 
 // Strip mode: these schemas also read stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import { z } from "zod";
+import type { Modality } from "../modalities.ts";
 import { modalitySchema } from "../modalities.ts";
 import { PROMPT_CACHE_FORMATS, PROMPT_CACHE_RETENTIONS, PROMPT_CACHE_TTLS } from "../prompt-cache.ts";
 import { WIRE_SCHEMA_MODES } from "../wire-subset.ts";
@@ -362,6 +363,19 @@ export const toolsCapabilitySchema = z
   .strip();
 export type ToolsCapability = z.infer<typeof toolsCapabilitySchema>;
 
+/** The members of the closed modality axis a chat turn can CARRY: `image` gates the multimodal send and `video`
+ *  likewise. `audio` and `file` stay in the axis for an embedder and for the media a message may hold, but no request
+ *  path sends them, so a generation row cannot declare them until one does. This tuple IS the declarable set; the
+ *  `input` schema below refuses a row or manifest that names a member outside it. */
+export const GENERATION_INPUT_MODALITIES = ["text", "image", "video"] as const satisfies readonly Modality[];
+export type GenerationInputModality = (typeof GENERATION_INPUT_MODALITIES)[number];
+export const generationInputModalitySchema = z.enum(GENERATION_INPUT_MODALITIES) satisfies z.ZodType<GenerationInputModality>;
+
+/** The generation-carriable members of a catalog's modality list, in the list's order. */
+export function generationInputOf(modalities: readonly Modality[]): GenerationInputModality[] {
+  return modalities.filter((modality): modality is GenerationInputModality => (GENERATION_INPUT_MODALITIES as readonly Modality[]).includes(modality));
+}
+
 export const generationCapabilitySchema = z
   .object({
     reasoning: reasoningCapabilitySchema,
@@ -376,9 +390,9 @@ export const generationCapabilitySchema = z
      *  `samplingDefaults`, and read before it: a server's advertised default never reaches a turn on this route. */
     routeSamplingDefaults: z.partialRecord(z.enum(SAMPLING_RANGE_KNOBS), z.number()).optional(),
     verbosity: z.array(verbositySchema).optional(),
-    /** What a chat turn may CARRY. `image` gates the multimodal send, `video` likewise; `audio`/`file`
-     *  are captured truth no consumer sends yet. */
-    input: z.array(modalitySchema),
+    /** What a chat turn may CARRY, from {@link GENERATION_INPUT_MODALITIES}. `image` gates the multimodal send, `video`
+     *  likewise; a row naming `audio` or `file` is refused, because no request path sends one. */
+    input: z.array(generationInputModalitySchema),
     /** Present ⇒ offers `tools[]`, subject to the stated turn conditions (the shape and its docs: {@link toolsCapabilitySchema}). */
     tools: toolsCapabilitySchema.optional(),
     output: z
@@ -450,8 +464,10 @@ export const generationCapabilitySchema = z
         sendsWindow: z.boolean().optional(),
       })
       .strip(),
-    /** The catalog handed a modality string the parser did not know (§5.4's unknown-value rule). */
-    modalitiesEstimated: z.boolean().optional(),
+    /** The `input` members that are a GUESS — a floor's fail-closed set, or a member the endpoint posture added — so a
+     *  surface can say which member is assumed instead of marking the whole set from one fact. Absent ⇒ every member
+     *  was stated. (A catalog's unknown word is dropped by the parser; the members left are the stated ones.) */
+    modalitiesEstimated: z.array(generationInputModalitySchema).optional(),
     moderated: z.boolean().optional(),
     /** The route shortens the chat on the provider's side when a preset asks (`providerContextCompression`). A
      *  route fact, stamped after synthesis like `reasoning.seedable`. */

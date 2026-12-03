@@ -1,4 +1,14 @@
-import { capabilitySchema, EMBEDDING_FLOOR, GENERATION_FLOOR, modelKindSchema, RERANK_FLOOR, TASK_DEFS, TASKS, tasksOfKind } from "@orb/contracts/inference";
+import {
+  capabilitySchema,
+  EMBEDDING_FLOOR,
+  GENERATION_FLOOR,
+  generationCapabilitySchema,
+  modelKindSchema,
+  RERANK_FLOOR,
+  TASK_DEFS,
+  TASKS,
+  tasksOfKind,
+} from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 
 test("canonical capability floors retain their complete payloads through parsing and serialization", () => {
@@ -43,6 +53,18 @@ test("a capability refuses another kind's payload", () => {
     { code: "unrecognized_keys", keys: ["generation"] },
   ]);
   expect(capabilitySchema.parse({ kind: "embedding", embedding: EMBEDDING_FLOOR })).toEqual({ kind: "embedding", embedding: EMBEDDING_FLOOR });
+});
+
+// 4647: a generation row may declare only what a request path carries; audio and file are not among them.
+test("generation input refuses a modality no turn routes, and estimation is attributable per member", () => {
+  for (const modality of ["audio", "file"]) {
+    expect(generationCapabilitySchema.safeParse({ ...GENERATION_FLOOR, input: ["text", modality] }).success).toBe(false);
+  }
+  // 4648: a discovered member and a guessed member read apart in one set.
+  const parsed = generationCapabilitySchema.parse({ ...GENERATION_FLOOR, input: ["text", "image"], modalitiesEstimated: ["image"] });
+  expect(parsed.input).toEqual(["text", "image"]);
+  expect(parsed.modalitiesEstimated).toEqual(["image"]);
+  expect(generationCapabilitySchema.safeParse({ ...GENERATION_FLOOR, modalitiesEstimated: ["audio"] }).success).toBe(false);
 });
 
 test("the canonical kinds parse and partition all production tasks", () => {

@@ -16,7 +16,7 @@ import type {
   RerankCapability,
   SamplingCapability,
 } from "@orb/contracts/inference";
-import { EFFORT_LEVELS, parseModalities } from "@orb/contracts/inference";
+import { EFFORT_LEVELS, generationInputOf, parseModalities } from "@orb/contracts/inference";
 
 type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
 
@@ -111,14 +111,17 @@ function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Generatio
   const supported = new Set(entry.supportedParameters);
   const input = parseModalities(entry.inputModalities);
   const output = parseModalities(entry.outputModalities);
-  const inputModalities = input.modalities.length > 0 ? [...input.modalities] : ["text" as const];
+  // A word the parser does not know is dropped; the members it kept are the catalog's own statement. Only the `text`
+  // fallback a row with no carriable input lands on is this tier's guess, and it is marked as that member.
+  const statedInput = generationInputOf(input.modalities);
+  const inputModalities = statedInput.length > 0 ? statedInput : ["text" as const];
   const outputModalities = output.modalities.length > 0 ? [...output.modalities] : ["text" as const];
   const cap = outputCapOf(entry);
   return {
     sampling: samplingFromOr(supported),
     ...(entry.reasoning !== null && entry.reasoning !== undefined ? { reasoning: reasoningFromOr(entry.reasoning) } : {}),
     input: inputModalities,
-    ...(input.estimated || output.estimated ? { modalitiesEstimated: true } : {}),
+    ...(statedInput.length === 0 ? { modalitiesEstimated: ["text" as const] } : {}),
     ...(supported.has("tools") ? { tools: { parallel: true } } : {}),
     output: {
       ...(cap === undefined ? {} : { maxTokens: { min: MIN_OUTPUT, max: cap } }),
