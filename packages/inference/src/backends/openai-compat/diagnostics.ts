@@ -173,7 +173,14 @@ export async function listOpenAiCompatModels(req: ListModelsRequest, deps: Diagn
   try {
     const models: ModelCatalogEntry[] =
       connection.provider.dialect === "openrouter"
-        ? openRouterEntries(await fetchOpenRouterCatalog({ fetch: deps.fetch, baseUrl, signal: req.signal }))
+        ? openRouterEntries(
+            await fetchOpenRouterCatalog({
+              fetch: deps.fetch,
+              baseUrl,
+              signal: req.signal,
+              warn: (message) => deps.log.warn({ providerId: connection.providerId }, message),
+            }),
+          )
         : (
             await fetchEndpointModels({
               scheduleTimeout: deps.scheduleTimeout,

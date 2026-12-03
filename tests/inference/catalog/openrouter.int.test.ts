@@ -1,11 +1,13 @@
 // @subject packages/inference/src/catalog/openrouter.ts
 // The OpenRouter catalog is three lists. A failed embeddings or rerank list still lets the add dialog list the chat
-// models, and never reaches the catalog mirror, whose stored snapshot the resolve path reads kinds from.
+// models, and never reaches the catalog mirror, whose stored snapshot the resolve path reads kinds from. A row one
+// list carries but the schema cannot read costs that row alone, and the skip is reported on the catalog's warn line.
 import type { ModelListing } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, TASK_DEFS } from "@orb/contracts/inference";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { fetchOpenRouterCatalog } from "#inference/catalog/openrouter.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const OPENROUTER = BUILTIN_PROVIDERS.find((provider) => provider.dialect === "openrouter");
@@ -49,6 +51,17 @@ function catalogHost(down: ReadonlySet<ListName>): typeof fetch {
   };
 }
 
+/** A chat row one field past what the schema reads: the update a vendor ships without warning. */
+const UNREADABLE_CHAT_ROW = { id: "vendor/unreadable-model", ["top_provider"]: { ["max_completion_tokens"]: "unbounded" } };
+
+/** The same host with one chat row the schema cannot read beside the good one. */
+function catalogHostWithUnreadableChat(): typeof fetch {
+  return (input, init) => {
+    const list = listNameOf(new URL(new Request(input, init).url));
+    return Promise.resolve(Response.json({ data: list === "chat" ? [UNREADABLE_CHAT_ROW, ROWS.chat] : [ROWS[list]] }));
+  };
+}
+
 /** The add dialog's model-list read for OpenRouter, through the production connection verb. */
 async function draftList(root: ServerTestHarness): Promise<ModelListing> {
   return await root.services.connection.draftCatalogModels({
@@ -62,9 +75,34 @@ function listedIds(listing: ModelListing): readonly string[] {
   return listing.listed ? listing.models.map((model) => model.id) : [];
 }
 
+/** The built-in row's catalog host: the decoder builds its URL from it, and the scripted host never dials it. */
+function openRouterBaseUrl(): string {
+  const baseUrl = openRouter().baseUrl;
+  if (baseUrl === undefined) {
+    throw new Error("the built-in OpenRouter row carries no baseUrl");
+  }
+  return baseUrl;
+}
+
 test("every list answering lists all three kinds", async () => {
   await using root = await createRuntimeRoot({ providerFetch: catalogHost(new Set<ListName>()) });
   expect(listedIds(await draftList(root))).toEqual([CHAT_MODEL, EMBEDDING_MODEL, RERANK_MODEL]);
+});
+
+test("a chat row the schema cannot read is skipped and reported, and never costs the models beside it", async () => {
+  const host = catalogHostWithUnreadableChat();
+  await using root = await createRuntimeRoot({ providerFetch: host });
+  // The add dialog lists every readable row: the unreadable one is the only casualty.
+  expect(listedIds(await draftList(root))).toEqual([CHAT_MODEL, EMBEDDING_MODEL, RERANK_MODEL]);
+
+  // The same read names the skip on the catalog's warn line: the count, and the field that could not be read.
+  const warnings: string[] = [];
+  await fetchOpenRouterCatalog({ fetch: host, baseUrl: openRouterBaseUrl(), signal: new AbortController().signal, warn: (message) => warnings.push(message) });
+  expect(warnings).toEqual([
+    expect.stringMatching(
+      /^inference: OpenRouter models: skipped 1 of 2 rows the schema cannot read — vendor\/unreadable-model: top_provider\.max_completion_tokens: /u,
+    ),
+  ]);
 });
 
 test.for(KIND_LISTS)("the add dialog lists the chat models when only the %s list fails", async (failed) => {

@@ -1,4 +1,5 @@
-// Native discovery contributes API-advertised limits and methods; curated rows own model capabilities.
+// Native discovery contributes API-advertised limits and methods; curated rows own model capabilities. Each row
+// of the list decodes alone: one the schema cannot read is skipped and reported, never fatal to the page.
 import type { ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
 import { z } from "zod";
 import { googleBaseUrl, googleModelId } from "../backends/google/model.ts";
@@ -6,29 +7,32 @@ import { fetchJson } from "../backends/http/fetch-json.ts";
 import { bareCatalogEntry, failedListing, listingOf } from "../backends/wire/model-listing.ts";
 import type { ModelsDial } from "../contract/diagnostics.ts";
 import { ProviderError } from "../contract/errors.ts";
+import { decodeRows, reportSkipped } from "./rows.ts";
+
+/** The fields of one listed model this reader keeps. */
+const modelRowSchema = z
+  .object({
+    name: z.string(),
+    displayName: z.string().optional(),
+    inputTokenLimit: z.number().positive().optional(),
+    outputTokenLimit: z.number().positive().optional(),
+    supportedGenerationMethods: z.array(z.string()),
+    thinking: z.boolean().optional(),
+    maxTemperature: z.number().optional(),
+    topP: z.number().optional(),
+    topK: z.number().optional(),
+  })
+  .strip();
+type GoogleModelRow = z.infer<typeof modelRowSchema>;
 
 const modelsSchema = z
   .object({
-    models: z.array(
-      z
-        .object({
-          name: z.string(),
-          displayName: z.string().optional(),
-          inputTokenLimit: z.number().positive().optional(),
-          outputTokenLimit: z.number().positive().optional(),
-          supportedGenerationMethods: z.array(z.string()),
-          thinking: z.boolean().optional(),
-          maxTemperature: z.number().optional(),
-          topP: z.number().optional(),
-          topK: z.number().optional(),
-        })
-        .strip(),
-    ),
+    models: z.array(z.unknown()),
     nextPageToken: z.string().optional(),
   })
   .strip();
 
-function catalogEntry(row: z.infer<typeof modelsSchema>["models"][number]): ModelCatalogEntry[] {
+function catalogEntry(row: GoogleModelRow): ModelCatalogEntry[] {
   let kind: ModelCatalogEntry["kind"];
   if (row.supportedGenerationMethods.includes("embedContent")) {
     kind = "embedding";
@@ -53,6 +57,8 @@ export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetc
     throw new ProviderError({ kind: "invalid", retryable: false, message: "Google model discovery requires an API key" });
   }
   const rows: ModelCatalogEntry[] = [];
+  const skipped: string[] = [];
+  let listed = 0;
   const seen = new Set<string>();
   let pageToken: string | undefined;
   do {
@@ -69,7 +75,10 @@ export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetc
       signal: dial.signal,
     });
     const page = modelsSchema.parse(result.json);
-    rows.push(...page.models.flatMap(catalogEntry));
+    const decoded = decodeRows(page.models, modelRowSchema);
+    rows.push(...decoded.rows.flatMap(catalogEntry));
+    skipped.push(...decoded.skipped);
+    listed += page.models.length;
     pageToken = page.nextPageToken;
     if (pageToken !== undefined) {
       if (seen.has(pageToken)) {
@@ -78,6 +87,7 @@ export async function fetchGoogleModels(dial: ModelsDial, fetchImpl: typeof fetc
       seen.add(pageToken);
     }
   } while (pageToken !== undefined);
+  reportSkipped(dial.warn, dial.label, listed, skipped);
   return rows;
 }
 

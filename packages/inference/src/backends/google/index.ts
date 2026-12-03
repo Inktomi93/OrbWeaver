@@ -9,6 +9,7 @@ import type {
   GoogleChatRequest,
   ListModelsRequest,
   ModelsDial,
+  Resolved,
   StructuredRequest,
   SummarizeRequest,
 } from "#contract";
@@ -22,20 +23,27 @@ import { runGoogleEmbed, runGoogleImageEmbed } from "./embed.ts";
 import { runGoogleGenerateImage } from "./images.ts";
 
 const AUTH_FAILURE = /\b401\b|\b403\b|unauthor|forbidden|api.key.not.valid/iu;
-function dialOf(req: ListModelsRequest): ModelsDial {
+
+/** Where a listed row this reader cannot decode is reported, named by the connection's provider. */
+function warnOf(connection: Pick<Resolved, "providerId">, log: GoogleBackendDeps["log"]): (message: string) => void {
+  return (message) => log.warn({ providerId: connection.providerId }, message);
+}
+
+function dialOf(req: ListModelsRequest, warn: (message: string) => void): ModelsDial {
   return {
     baseUrl: req.connection.baseUrl,
     secret: req.connection.credential.secret,
     secrets: resolvedScrubSet(req.connection),
     label: "Google models",
     signal: req.signal,
+    warn,
   };
 }
 
 async function probe(req: DiagnosticRequestCommon, deps: GoogleBackendDeps): Promise<CredentialHealth> {
   const checkedAt = deps.now();
   try {
-    await fetchGoogleModels(dialOf(req), deps.fetch);
+    await fetchGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch);
     return { status: "ok", checkedAt };
   } catch (err) {
     const reason = scrubbedReason(err, resolvedScrubSet(req.connection));
@@ -66,6 +74,6 @@ export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {
     imageEmbed: (req) => runGoogleImageEmbed(req, deps),
     generateImage: (req) => runGoogleGenerateImage(req, deps),
     probe: (req) => probe(req, deps),
-    listModels: (req) => listGoogleModels(dialOf(req), deps.fetch),
+    listModels: (req) => listGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch),
   };
 }

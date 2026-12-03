@@ -511,6 +511,10 @@ const TEST_CONSTANT_HOMES = {
     "buildEndWhy and buildDetail: the event a build's end raises and the sentence it tells the familiar's model, which the reaction suite asserts",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
   "packages/inference/src/catalog/keys.ts": "endpointDetectKey: the store key a detecting row's server answer sits under, which detect suites read back",
+  "packages/inference/src/catalog/openrouter.ts":
+    "fetchOpenRouterCatalog: the keyless catalog read its suite drives over a scripted list, whose per-row skip report no inference door forwards",
+  "packages/inference/src/catalog/google.ts":
+    "fetchGoogleModels: the native Google list read its suite drives over a scripted page, whose per-row skip report no inference door forwards",
   "packages/inference/src/catalog/detect.ts":
     "detectServer and proxyModelReady: the detection probes and the proxy readiness a suite drives through a scripted fetch, which no inference door forwards",
   "packages/inference/src/contract/runtime.ts":

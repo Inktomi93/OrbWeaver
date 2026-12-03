@@ -133,6 +133,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
           secrets: resolvedScrubSet({ credential: { secret: key }, transport: null }),
           label: `${provider.id} models`,
           signal: draft.signal,
+          warn: (message) => deps.warn({ providerId: provider.id }, message),
         },
         deps.fetch,
       );
