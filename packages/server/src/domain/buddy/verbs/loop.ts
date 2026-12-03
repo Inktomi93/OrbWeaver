@@ -646,11 +646,18 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
     return unrunCall(call, `refused: ${stop.reason}`);
   };
   // The backstop after a backend's round: it ends the turn on the stop a call met, or on one the round's last call
-  // tripped.
+  // tripped. It also enforces the step's own round ceiling: past it the runtime would end the turn as its own error,
+  // dropping every round's record and spend, so the gate stops the turn while it is still a success and the step stores
+  // and charges before the build ends at the named step limit.
+  let rounds = 0;
   const afterRound = async (): Promise<string | null> => {
+    rounds += 1;
     const next = nextSend(backendCalls);
     gated.last = (await gate(backendCalls, { sent: estimate.sent, next })) ?? gated.last;
     estimate.sent += next;
+    if (gated.last === null && rounds >= BUDDY_ROUNDS_MAX) {
+      gated.last = { reason: `the step ran its ${String(BUDDY_ROUNDS_MAX)}-round limit`, stop: { end: "step-limit" } };
+    }
     return gated.last?.reason ?? null;
   };
   const tools: ChatTurnInput["tools"] =
