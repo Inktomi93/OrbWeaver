@@ -3,10 +3,9 @@
 // Sequential by design (staged effects are order-dependent). Never throws for a per-call failure — every
 // outcome is a ToolCallRecord the model reads and self-corrects on; result is always a JSON document.
 
-import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { ToolCallInput } from "@orb/inference";
 import type { ToolCallBatch, ToolExecutionContext } from "../contract/params.ts";
-import type { RegisteredTool, ResolvedToolSet, RunOutcome } from "../contract/results.ts";
+import type { ExecutedToolCall, RegisteredTool, ResolvedToolSet, RunOutcome } from "../contract/results.ts";
 import type { ToolUseContext, ToolUseService } from "../contract/service.ts";
 import { checkToolCapability } from "../substrate/capability.ts";
 
@@ -49,9 +48,9 @@ async function runCall<E extends ToolExecutionContext>(ctx: ToolUseContext, entr
 }
 
 export function createExecuteToolCalls(ctx: ToolUseContext): ToolUseService["executeToolCalls"] {
-  return async <E extends ToolExecutionContext>(set: ResolvedToolSet<E>, calls: ToolCallBatch, exec: E): Promise<readonly ToolCallRecord[]> => {
+  return async <E extends ToolExecutionContext>(set: ResolvedToolSet<E>, calls: ToolCallBatch, exec: E): Promise<readonly ExecutedToolCall[]> => {
     const byName = new Map(set.entries.map((entry) => [entry.name, entry]));
-    const records: ToolCallRecord[] = [];
+    const records: ExecutedToolCall[] = [];
     for (const call of calls) {
       const startedAt = ctx.clock();
       const entry = byName.get(call.name);

@@ -22,6 +22,12 @@ function wireToolOf(definition: ChatToolDefinition): WireTool {
   return wire;
 }
 
+/** The declarations an array wire sends for `definitions`, in order. A caller that budgets the prompt's tool bytes
+ *  counts this projection, never the registered definitions: the zod shape is registered, never serialized. */
+export function wireToolsOf(definitions: readonly ChatToolDefinition[]): readonly WireTool[] {
+  return definitions.map(wireToolOf);
+}
+
 /** The declarations an array wire sends: the executable tools first, then the terminal ones — one `tools[]`,
  *  told apart downstream by NAME only (the caller's partition). `null` ⇒ no tool rides, so the request carries
  *  neither `tools` nor `toolChoice`. */
@@ -29,7 +35,7 @@ function arrayWireTools(tools: ChatTurnTools | undefined): readonly WireTool[] |
   if (tools === undefined || (tools.offer === undefined && tools.terminal === undefined)) {
     return null;
   }
-  return [...(tools.offer?.definitions.map(wireToolOf) ?? []), ...(tools.terminal ?? [])];
+  return [...wireToolsOf(tools.offer?.definitions ?? []), ...(tools.terminal ?? [])];
 }
 
 /** The HISTORY-ARRAY wires (chat-completions / anthropic-messages): the transcript travels as real rows, the

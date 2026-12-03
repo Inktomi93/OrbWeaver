@@ -7,9 +7,9 @@
 
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, builtinProvider, providerDefSchema } from "@orb/contracts/inference";
 import { estimateTokens, windowInputRoom } from "@orb/kit/tokens";
-import { finiteReplies, present } from "@orb/testkit/iso";
+import { finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -20,11 +20,17 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  freshDb,
+  SECRET_BOX_TEST_KEY,
+  seedAdminProvider,
+  seedMissingBuddyCompanion,
 } from "@orb/testkit/node/composed";
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { buddyOutputCap, clipNote, TOOL_RESULT_CHARS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { voiceText } from "#server/domain/buddy/substrate/companion.ts";
+import { BUDDY_CHAT_PROMPT } from "#server/domain/buddy/substrate/prompt.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 const USAGE = { promptTokens: 40, completionTokens: 8 };
@@ -197,6 +203,173 @@ test("a chat turn budgets its prompt, voice and tools beside the history, so an 
   expect(history).toStrictEqual([second]);
 });
 
+// The two hosted wire shapes a non-Anthropic chat connection sends. Both call a chat tool, so the round that answers
+// the call replays the transport provenance the vendor requires: Gemini's thought signature on the functionCall, and
+// OpenRouter's reasoning_details beside the assistant turn.
+const GOOGLE_CHAT_SIGNATURE = "private-chat-google-signature";
+const googleChatPartSchema = z.looseObject({
+  ["functionCall"]: z.looseObject({ id: z.string().optional(), name: z.string(), args: z.record(z.string(), z.unknown()) }).optional(),
+  text: z.string().optional(),
+  thoughtSignature: z.string().optional(),
+});
+const googleChatBodySchema = z.object({ contents: z.array(z.object({ role: z.string(), parts: z.array(googleChatPartSchema) })) });
+
+/** The generateContent stream as the vendor documents it: one part per frame, then the finish with its usage. */
+function googleChatStream(parts: readonly z.infer<typeof googleChatPartSchema>[]): Response {
+  const frames = [
+    ...parts.map((part) => ({ candidates: [{ content: { role: "model", parts: [part] } }] })),
+    {
+      candidates: [{ content: { role: "model", parts: [] }, finishReason: "STOP" }],
+      usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 10, totalTokenCount: 110 },
+    },
+  ];
+  return new Response(frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+}
+
+test("a chat turn on Google keeps its call's thought signature and the next round replays it", { tags: ["slow"], timeout: 120_000 }, async () => {
+  const definition = providerDefSchema.parse({
+    id: "controlled-chat-google",
+    label: "Controlled chat Google endpoint",
+    wire: "google-generative-ai",
+    auth: "endpoint",
+    apis: ["google-generative-ai"],
+    catalog: "url",
+    metered: true,
+  });
+  const callArguments = { condition: "true", global: false };
+  const answers = [
+    googleChatStream([{ ["functionCall"]: { id: "chat-google-call", name: "check_condition", args: callArguments }, thoughtSignature: GOOGLE_CHAT_SIGNATURE }]),
+    googleChatStream([{ text: "Done." }]),
+  ];
+  const bodies: unknown[] = [];
+  let next = 0;
+  const google: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method !== "POST" || !new URL(request.url).pathname.endsWith(":streamGenerateContent")) {
+      throw new Error(`unscripted provider URL: ${request.url}`);
+    }
+    bodies.push(await request.json());
+    const answer = answers[next];
+    next += 1;
+    if (answer === undefined) {
+      throw new Error("the provider was asked for more answers than the case scripted");
+    }
+    return answer;
+  };
+  await using root = await createServerHarness({
+    pluginSpawn: spawn,
+    providerFetch: google,
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+    networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+    startJobs: false,
+  });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+  await seedAdminProvider(root, definition, root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: definition.id, key: "controlled-chat-google-key" });
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: definition.id,
+    credentialId: credential.id,
+    baseUrl: "http://127.0.0.1:8712/v1beta",
+    model: "controlled-chat-google-model",
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: {
+        input: ["text"],
+        context: { window: 32_000 },
+        output: { modalities: ["text"], maxTokens: { min: 1, max: 8192 } },
+        tools: { parallel: false },
+        reasoning: { replay: "signed" },
+      },
+      features: { detectServer: false },
+    },
+  });
+  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
+
+  await expect(caller.buddy.chat({ text: "Check that rule." })).resolves.toStrictEqual({ reply: "Done." });
+  expect(bodies).toHaveLength(2);
+  const parts = googleChatBodySchema.parse(bodies[1]).contents.flatMap((content) => content.parts);
+  expect(parts.filter((part) => part["functionCall"]?.name === "check_condition").map((part) => part.thoughtSignature)).toStrictEqual([GOOGLE_CHAT_SIGNATURE]);
+});
+
+const OPENROUTER_CHAT_DETAIL = {
+  type: "reasoning.encrypted",
+  data: "chat-provider-opaque-reasoning-blob",
+  id: "chat-rs_1",
+  format: "anthropic-claude-v1",
+  index: 0,
+} as const;
+const openRouterChatBodySchema = z.object({
+  messages: z.array(
+    z.looseObject({ role: z.string(), ["reasoning_details"]: z.json().optional(), ["tool_calls"]: z.array(z.object({ id: z.string() })).optional() }),
+  ),
+});
+
+function openRouterChatSse(...frames: readonly object[]): Response {
+  const lines = frames.map((fields) => `data: ${JSON.stringify({ id: "gen-chat", choices: [{ index: 0, delta: fields, ["finish_reason"]: null }] })}`);
+  return new Response(`${[...lines, terminalSseLine({ finishReason: "stop", delta: {} })].join("\n\n")}\n\ndata: [DONE]\n\n`, {
+    headers: { "content-type": "text/event-stream" },
+  });
+}
+
+test("a chat turn on OpenRouter keeps the details a call carried and the next round replays them", { tags: ["slow"], timeout: 120_000 }, async () => {
+  const hostedUrl = `${(builtinProvider("openrouter")?.baseUrl ?? "").replace(/\/$/u, "")}/chat/completions`;
+  const callArguments = JSON.stringify({ condition: "true", global: false });
+  const bodies: z.infer<typeof openRouterChatBodySchema>[] = [];
+  const openRouter: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.url !== hostedUrl) {
+      throw new Error(`unscripted provider URL: ${request.url}`);
+    }
+    const body = openRouterChatBodySchema.parse(await request.json());
+    bodies.push(body);
+    if (bodies.length === 1) {
+      return openRouterChatSse(
+        { role: "assistant", ["reasoning_details"]: [OPENROUTER_CHAT_DETAIL] },
+        { ["tool_calls"]: [{ index: 0, id: "chat-openrouter-call", type: "function", function: { name: "check_condition", arguments: callArguments } }] },
+      );
+    }
+    return openRouterChatSse({ role: "assistant", content: "Done." });
+  };
+  await using root = await createServerHarness({
+    pluginSpawn: spawn,
+    providerFetch: openRouter,
+    secretBoxKey: SECRET_BOX_TEST_KEY,
+    networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+    startJobs: false,
+  });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: "controlled-chat-openrouter-key" });
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "openrouter",
+    credentialId: credential.id,
+    baseUrl: null,
+    model: "controlled-chat-openrouter-model",
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: true }, reasoning: { replay: "signed" } },
+      features: { detectServer: false },
+    },
+  });
+  await caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
+
+  await expect(caller.buddy.chat({ text: "Check that rule." })).resolves.toStrictEqual({ reply: "Done." });
+  expect(bodies).toHaveLength(2);
+  const assistant = present(bodies[1]).messages.find((message) => message.role === "assistant");
+  expect(assistant?.["reasoning_details"]).toStrictEqual([OPENROUTER_CHAT_DETAIL]);
+});
+
 test("a chat turn cancelled mid-round ends on the caller's signal and stores no reply", { tags: ["slow"], timeout: 120_000 }, async () => {
   // The round never reaches a completion: the edge holds the request open, so the plan is spent before the abort.
   using replies = finiteReplies("chat-cancel", []);
@@ -345,6 +518,63 @@ test("the room counts the system prompt and the tools beside the record, so a re
   expect(history).toStrictEqual(["second question"]);
 });
 
+test("the room counts the voice beside the prompt and the tools, so an exchange two tokens over is trimmed", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const first = "first question";
+  const answer = "Noted.";
+  const second = "second question";
+  // No reply reports usage, so the fit weighs the whole old exchange by the record's own estimate beside the prefix.
+  using replies = finiteReplies("chat-voice-room", [
+    { text: answer, toolCalls: [] },
+    { text: "Second.", toolCalls: [] },
+  ]);
+  const sent: SentRequest[] = [];
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: (body) => {
+      sent.push(requestSchema.parse(JSON.parse(body)));
+      return replies.take();
+    },
+  });
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+  await bindWindow(root, principal, 64_000);
+
+  await caller.buddy.chat({ text: first });
+  // The reacted turn moved the familiar, so the next turn's voice is read from the same view the turn reads, never from
+  // the first request: its voice is the one before the reaction, and a prefix built from it is not this turn's prefix.
+  const view = await caller.buddy.companion();
+  const voice = voiceText({
+    name: view.name,
+    personality: view.personality,
+    temperament: view.temperament,
+    bond: view.bond.tier,
+    mood: view.mood,
+    stats: view.stats,
+  });
+  const prefix = estimateTokens(BUDDY_CHAT_PROMPT) + estimateTokens(voice) + estimateTokens(JSON.stringify(present(present(sent[0]).tools)));
+  const exchange = estimateTokens(first) + estimateTokens(answer) + estimateTokens(second);
+  // Two tokens under the record's send: a prefix without the voice, or with the voice subtracted, still lets the old
+  // exchange in, and only the voice's own count added to the prefix keeps it out.
+  await bindWindow(root, principal, exactWindowForRoom(exchange + prefix - 2));
+
+  await caller.buddy.chat({ text: second });
+  const history = present(sent[1])
+    .messages.filter((message) => message.role !== "system")
+    .map((message) => textOf(message.content));
+  expect(history).toStrictEqual([second]);
+});
+
 test("a reported exchange exactly at the prompt room still goes: the fit stops only past the room", {
   tags: ["slow"],
   timeout: 120_000,
@@ -465,4 +695,41 @@ test("a chat tool answer past the cap stores the clipped length and the note nam
   expect(total).toBeGreaterThan(TOOL_RESULT_CHARS_MAX);
   expect(tool.result.length).toBe(TOOL_RESULT_CHARS_MAX + clipNote(total - TOOL_RESULT_CHARS_MAX, total).length);
   expect(tool.result.endsWith(clipNote(total - TOOL_RESULT_CHARS_MAX, total))).toBe(true);
+});
+
+test("a chat turn on a buddy whose companion row is gone sends the prompt alone, never a phantom voice", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("chat-no-companion", [{ text: "Still here.", toolCalls: [], usage: USAGE }]);
+  const sent: SentRequest[] = [];
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: (body) => {
+      sent.push(requestSchema.parse(JSON.parse(body)));
+      return replies.take();
+    },
+  });
+  // The store loses the companion row after the hatch minted the agent; a later hatch would write one, but a backup
+  // restore or a fault between the two writes leaves a buddy the companion verbs call a broken store. Chat still runs.
+  using held = await freshDb();
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false, db: held.db });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+  const agentUserId = await root.app.sessions.findAgentPrincipal(principal.userId);
+  if (agentUserId === null) {
+    throw new Error("the hatch made no agent principal");
+  }
+  await seedMissingBuddyCompanion(held.db, agentUserId);
+
+  await expect(caller.buddy.chat({ text: "Are you there?" })).resolves.toStrictEqual({ reply: "Still here." });
+  const system = present(present(sent[0]).messages.find((message) => message.role === "system"));
+  expect(textOf(system.content)).toBe(BUDDY_CHAT_PROMPT.trim());
 });

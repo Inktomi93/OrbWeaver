@@ -20,7 +20,7 @@
 
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatTurnInput, ToolCallInput } from "@orb/inference";
-import { generationOf, resolveCarryReasoning } from "@orb/inference";
+import { generationOf, resolveCarryReasoning, wireToolsOf } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
 import { BUDDY_ROLE_GATED_CHAT_TOOLS, BUDDY_ROUNDS_MAX, clipToolResult, roundCeilingReason } from "../contract/loop.ts";
@@ -65,7 +65,7 @@ async function executeChatCall(
   signal: AbortSignal,
 ): Promise<ToolEntry> {
   const record = await offer.execute(call, { area: "chat", principal, chatId: null, turnId: null, membership: null, automationDepth: 0, signal });
-  const clipped = clipToolResult(record.result ?? "");
+  const clipped = clipToolResult(record.result);
   return {
     kind: "tool",
     toolCallId: call.toolCallId,
@@ -102,7 +102,9 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
   const { ctx, owner, principal, offer, signal } = round;
   const definitions = offerTools && offer.definitions.length > 0 ? offer.definitions : undefined;
   const prefix =
-    estimateTokens(BUDDY_CHAT_PROMPT) + estimateTokens(round.voice) + (definitions === undefined ? 0 : estimateTokens(JSON.stringify(definitions)));
+    estimateTokens(BUDDY_CHAT_PROMPT) +
+    estimateTokens(round.voice) +
+    (definitions === undefined ? 0 : estimateTokens(JSON.stringify(wireToolsOf(definitions))));
   const generation = generationOf(round.resolved);
   const entries = windowOf(await selectChatEntries(ctx.buddyDb, owner.ownerUserId), promptRoomOf(round.size, generation, round.params.maxOutputTokens), prefix);
   const copy = sendCopy(entries, round.size, resolveCarryReasoning(round.params, generation, []));
