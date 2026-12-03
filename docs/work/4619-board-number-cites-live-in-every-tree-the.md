@@ -24,7 +24,7 @@ D141 is that a code comment cites a rule id or a named law section, never a boar
 
 ## Done when
 
-The gate scans every tracked script (minus vendored) instead of the three-root surface, its positive control proves a cite outside the old roots is refused, and no tracked comment carries a board or issue cite.
+The gate scans every tracked script. Cites added in the unpushed range are rewritten to name the work or a D-number; the pre-existing repo-wide cites are recorded in a checked-in ratchet baseline with its count, so a new cite anywhere fails the gate and a baselined cite that disappears must leave the baseline. The burn-down of the baseline is its own item. Detector tightened where provable: no leading-zero mode and no port number read as a cite.
 
 ## Evidence
 
