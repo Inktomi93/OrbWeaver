@@ -64,7 +64,7 @@ export interface OrbCssHandle {
 export type OrbBuddyTraceResult = { readonly ok: true; readonly trace: BuddyTraceRead } | { readonly ok: false; readonly reason: string };
 
 /** One build's trace through the OWNER-only production read: its loop steps, its workbench commands and refusals, and
- *  each step's provider request and reply (4442/4443). A build with the wire capture off answers every request arm
+ *  each step's provider request and reply. A build with the wire capture off answers every request arm
  *  `not-captured`, which is the honest absence and not an empty request. The id arrives from page JavaScript, so it is
  *  `unknown` here and is parsed where the read is built: a wrong-branded, malformed or non-string id refuses with a
  *  sentence instead of reaching the transport. */

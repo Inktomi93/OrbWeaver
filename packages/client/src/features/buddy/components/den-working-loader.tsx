@@ -19,6 +19,7 @@ const BUILD_LOADER: Readonly<Record<BuildState, BuildLoader>> = {
   capped: null,
   "failed-checks": null,
   "step-limit": null,
+  truncated: null,
   "provider-failed": null,
   failed: null,
   stopped: null,

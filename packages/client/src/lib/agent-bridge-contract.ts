@@ -303,8 +303,8 @@ export interface OrbDebugHandle {
    *  a refused read answers `{ok:false, reason}` with the HTTP status, never a throw. */
   readonly automationFires: OrbAgentHandles["automationFires"];
   /** ONE build's trace through the production, OWNER-only `buddy.trace` read: its loop steps, the workbench commands
-   *  it ran and every refusal it met, joined with the provider request and reply each step's wire entry carries
-   *  (4442/4443). `buddy(workloadId, limit?)` answers `{ok:true, trace}` or `{ok:false, reason}`; a build with the wire
+   *  it ran and every refusal it met, joined with the provider request and reply each step's wire entry carries.
+   *  `buddy(workloadId, limit?)` answers `{ok:true, trace}` or `{ok:false, reason}`; a build with the wire
    *  capture off reports each step's request `not-captured`, never an empty request body. */
   readonly buddy: OrbAgentHandles["buddy"];
   /** The durable-local namespace's bound identity (`state/durable-local.ts`) — `null` before the viewer

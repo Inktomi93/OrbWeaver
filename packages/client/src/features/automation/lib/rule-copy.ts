@@ -5,7 +5,7 @@
 // per-arm result / error / preview the contract documents at `contract/results.ts:31` — was never rendered
 // at all, while the Run-now error toast pointed the host AT the fire log to find it.
 //
-// VOCABULARY (owner ruling, #599): bare "preset" means a GENERATION preset in this app, so nothing here
+// VOCABULARY (owner ruling): bare "preset" means a GENERATION preset in this app, so nothing here
 // says it — these are rule presets, and a rule is a "rule".
 //
 // THE DISPATCHES ARE SWITCHES, NOT OBJECT LITERALS: the wire vocabularies are snake_case (`set_variable`)
@@ -13,7 +13,7 @@
 // switch is exhaustive over its closed tuple with a `never` default, so a new trigger/arm/outcome fails `tsc`
 // HERE until it is given copy (§5.5). `fireOutcomeView` (the outcome→badge dispatch) now lives in `#lib`
 // (`fire-outcome-copy.ts`): it was co-located here until B11 added a second fire surface (the room Activity
-// log), and 4573's Den row is a THIRD surface in ANOTHER feature, which `client-features-no-cross` forbids
+// log), and the Den's fire row is a THIRD surface in ANOTHER feature, which `client-features-no-cross` forbids
 // this file from serving. The whole outcome vocabulary moved to the shared door rather than being re-spelled.
 //
 // The trigger and arm phrases, the scope label and the rule gloss live in `@orb/contracts/automation` and reach

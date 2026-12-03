@@ -22,23 +22,28 @@ const AUTOMATION_BUS_FILTERS: AutomationBusFilterMap = {
   suggestionRaised: nothing,
   suggestionResolved: nothing,
   // Both terminals follow a durable fire-log write. Reconcile the rule's status, its disclosure, and the
-  // room-wide Activity tab from the same signal so a visible list never freezes at its first read.
+  // room-wide Activity tab from the same signal so a visible list never freezes at its first read. The
+  // Den's Rule fires tab reads the same ledger through the owner-scoped `listBuddyFires`, so it moves too.
   ruleFired: (event, trpc) => [
     trpc.automation.listRules.queryFilter({ chatId: event.chatId }),
     trpc.automation.listFires.queryFilter({ ruleId: event.ruleId }),
+    trpc.automation.listBuddyFires.pathFilter(),
     trpc.automation.listChatActivity.queryFilter({ chatId: event.chatId }),
   ],
   ruleErrored: (event, trpc) => [
     trpc.automation.listRules.queryFilter({ chatId: event.chatId }),
     trpc.automation.listFires.queryFilter({ ruleId: event.ruleId }),
+    trpc.automation.listBuddyFires.pathFilter(),
     trpc.automation.listChatActivity.queryFilter({ chatId: event.chatId }),
   ],
   // Auto-disable can also follow a corrupt stored action with no new fire row. Only the rule projection moves;
   // an error terminal that did write a fire row has already invalidated both activity reads above.
   ruleAutoDisabled: (event, trpc) => [trpc.automation.listRules.queryFilter({ chatId: event.chatId })],
-  // Rule deletion cascades its durable fire rows, so the room-wide Activity projection moves with the set.
+  // Rule deletion cascades its durable fire rows, so the room-wide Activity projection moves with the set,
+  // and so does the owner-scoped fire ledger the Den's Rule fires tab reads.
   rulesChanged: (event, trpc) => [
     trpc.automation.listRules.queryFilter({ chatId: event.chatId }),
+    trpc.automation.listBuddyFires.pathFilter(),
     trpc.automation.listChatActivity.queryFilter({ chatId: event.chatId }),
   ],
 };
@@ -51,5 +56,10 @@ export function automationEventFilters(event: AutomationBusEvent, trpc: Trpc): r
 
 /** Every durable read the live-only automation room can move, for reconnect gap-heal. */
 export function allAutomationRoomFilters(chatId: ChatId, trpc: Trpc): readonly InvalidateQueryFilters[] {
-  return [trpc.automation.listRules.queryFilter({ chatId }), trpc.automation.listFires.pathFilter(), trpc.automation.listChatActivity.queryFilter({ chatId })];
+  return [
+    trpc.automation.listRules.queryFilter({ chatId }),
+    trpc.automation.listFires.pathFilter(),
+    trpc.automation.listBuddyFires.pathFilter(),
+    trpc.automation.listChatActivity.queryFilter({ chatId }),
+  ];
 }

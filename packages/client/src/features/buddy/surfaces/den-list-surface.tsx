@@ -54,7 +54,7 @@ import {
   denReviewProposalName,
   SESSION_DELETE_DESCRIPTION,
 } from "../lib/buddy-copy.ts";
-import { BUILD_STATE_VOCABULARY, buildState, sessionBuild } from "../lib/den-model.ts";
+import { BUILD_STATE_VOCABULARY, buildState, isBuildActive, sessionBuild } from "../lib/den-model.ts";
 
 function SessionRows({ search, listRootRef }: { readonly search: string; readonly listRootRef: RefObject<HTMLElement | null> }): ReactElement {
   const trpc = useTRPC();
@@ -119,7 +119,11 @@ function SessionRows({ search, listRootRef }: { readonly search: string; readonl
         />
       ) : null}
       {shown.map((session) => {
-        const state = buildState(sessionBuild(builds, session.id), { proposal: waitingIds.has(session.id), asking: session.asking });
+        const build = sessionBuild(builds, session.id);
+        const state = buildState(build, { proposal: waitingIds.has(session.id), asking: session.asking });
+        // A live build still commits onto its branch as it ends, so the server refuses to delete it (`DomainConflictError`,
+        // "your familiar is already building"). The row does not offer an act the server would refuse.
+        const buildActive = build !== null && isBuildActive(build);
         return (
           <LibraryRow
             key={session.id}
@@ -129,11 +133,15 @@ function SessionRows({ search, listRootRef }: { readonly search: string; readonl
             subtitleLead={<StatusChip vocabulary={BUILD_STATE_VOCABULARY} status={state} />}
             onSelect={(): void => selectDenSubjectFromList({ kind: "session", sessionId: session.id })}
             selected={sessionOnShow === session.id}
-            actions={{
-              name: session.name,
-              ...rowFocus.delete(session.id, (): Promise<void> => deleteSession(session)),
-              deleteDescription: SESSION_DELETE_DESCRIPTION,
-            }}
+            {...(buildActive
+              ? {}
+              : {
+                  actions: {
+                    name: session.name,
+                    ...rowFocus.delete(session.id, (): Promise<void> => deleteSession(session)),
+                    deleteDescription: SESSION_DELETE_DESCRIPTION,
+                  },
+                })}
           />
         );
       })}

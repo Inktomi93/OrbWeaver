@@ -32,7 +32,7 @@ import {
 import type { AgentAction } from "@orb/contracts/identity";
 import type { ConfigGroupId } from "@orb/contracts/settings-catalog";
 import { isConfigGroupId } from "@orb/contracts/settings-catalog";
-import type { BuddyBuildResult, BuddyFailedCheck, WorkloadStatus } from "@orb/contracts/workloads";
+import type { BuddyFailedCheck, WorkloadStatus } from "@orb/contracts/workloads";
 import type { BuddyBranchId, BuddyDraftId } from "@orb/kit/ids";
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { jsonObjectOf, parseJsonText } from "@orb/kit/json";
@@ -101,7 +101,7 @@ interface DenChoice {
   readonly recommended: boolean;
 }
 
-/** The ask a session is waiting on: the newest assistant step's `ask_user` call that no tool entry answers (4463). A
+/** The ask a session is waiting on: the newest assistant step's `ask_user` call that no tool entry answers. A
  *  compaction only shortens what a step sends, so it is not a thing that answers. `undefined` when nothing waits on the
  *  user. */
 export function openAskOf(
@@ -280,8 +280,6 @@ function callLine(entry: ToolEntry): LogLine[] {
 /** How the session's newest build ended, as far as the console closes on it. */
 export interface DenEnding {
   readonly state: BuildState;
-  /** The build's own end, where `state` collapses several: a cut-off reply shows as `stopped` and closes on the cut. */
-  readonly end: BuddyBuildResult["end"] | null;
   readonly failedCheck: BuddyFailedCheck | null;
   /** The estimate a limit stop inside a step weighed, as the build's result keeps it. */
   readonly limitEstimate: number | null;
@@ -399,7 +397,7 @@ export interface SessionWaits {
 
 /** The state the Den shows for the session's newest build and what waits on the user. A question holds its build's turn
  *  open, so it outranks every state the row reports, `running` included; a proposal to review is a finished build's
- *  next step and outranks the rest, as the inbox does (4463). */
+ *  next step and outranks the rest, as the inbox does. */
 export function buildState(build: BuddyBuildRow | null, waits: SessionWaits): BuildState {
   if ((build === null || build.status === "succeeded") && waits.proposal) {
     return "proposal";
@@ -431,10 +429,10 @@ export function buildState(build: BuddyBuildRow | null, waits: SessionWaits): Bu
           return "step-limit";
         case "provider-failed":
           return "provider-failed";
-        // A build its model stopped writing waits for the user to continue it, like the other stops that are not its
-        // own doing; the console names the cut from the row's own end (`DenEnding.end`).
+        // A build its model stopped writing is its own state: it waits for the user to continue it, and the chip,
+        // the Workshop's controls and the console's closing note all read the same word.
         case "truncated":
-          return "stopped";
+          return "truncated";
         // A build abandoned at its question and no longer asking is stopped, like one the user stopped.
         case "asked":
           return "stopped";
@@ -458,6 +456,8 @@ export const BUILD_STATE_POSE: Readonly<Record<BuildState, BuddyPose>> = {
   "step-limit": "thinking",
   // The model was out of reach, not the buddy at fault: no hurt pose.
   "provider-failed": "thinking",
+  // A cut-off reply waits on the user to continue it, as a step-limited build does.
+  truncated: "thinking",
   failed: "hurt",
   stopped: "idle",
 };
@@ -473,15 +473,16 @@ export const BUILD_STATE_VOCABULARY = {
   capped: { label: BUILD_STATE_WORDS.capped, tone: "warning" },
   "failed-checks": { label: BUILD_STATE_WORDS["failed-checks"], tone: "destructive" },
   "step-limit": { label: BUILD_STATE_WORDS["step-limit"], tone: "warning" },
+  truncated: { label: BUILD_STATE_WORDS.truncated, tone: "warning" },
   "provider-failed": { label: BUILD_STATE_WORDS["provider-failed"], tone: "warning" },
   failed: { label: BUILD_STATE_WORDS.failed, tone: "destructive" },
   stopped: { label: BUILD_STATE_WORDS.stopped, tone: "neutral" },
 } as const;
 
-/** A build that stopped at the step limit, or whose model could not be reached: the Workshop offers Continue. A build
- *  stopped at the project limit continues when the user raises the limit instead. */
+/** A build that stopped at the step limit, whose model was cut off mid-reply, or whose model could not be reached: the
+ *  Workshop offers Continue. A build stopped at the project limit continues when the user raises the limit instead. */
 export function buildWaitsToContinue(state: BuildState): boolean {
-  return state === "step-limit" || state === "provider-failed";
+  return state === "step-limit" || state === "truncated" || state === "provider-failed";
 }
 
 /** The buddy's mood as the habitat shows it: its companion mood, or asleep, which outranks every mood. */
@@ -532,6 +533,7 @@ export const HATCH_TEMPERAMENT_EMOTE = {
 const SESSION_AT_REST: Readonly<Record<BuildState, boolean>> = {
   idle: true,
   stopped: true,
+  truncated: true,
   queued: false,
   building: false,
   proposal: false,

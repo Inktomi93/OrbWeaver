@@ -127,9 +127,11 @@ export function denCommandName(command: DenCommand): string {
   return `${DEN_COMMANDS[command].command}: ${DEN_COMMANDS[command].does}`;
 }
 
-export const DEN_HELP_LINE = "/build opens Changes · /talk opens the chat · /compact shortens this session · /new starts a session";
+/** /help's answer: every command in the registry's own order and words, so a new command or a reworded verb cannot
+ *  leave it stale. It is the chips' label chain (`denCommandName`), not a second restatement. */
+export const DEN_HELP_LINE = (Object.keys(DEN_COMMANDS) as DenCommand[]).map(denCommandName).join(" · ");
 
-/** The command palette's door to the Den's list: an ACTION, never a console command, and it carries no count (4428). */
+/** The command palette's door to the Den's list: an ACTION, never a console command, and it carries no count. */
 export const DEN_PALETTE_INBOX_LABEL = "Open inbox";
 export const DEN_PALETTE_INBOX_DESCRIBE = "Show what waits for your approval";
 
@@ -164,7 +166,7 @@ export function denCheckFailedLine(exitCode: number): string {
   return `Checks failed (exit ${String(exitCode)}).`;
 }
 
-/** The units an activity row's collapsed line counts, in the one order it counts them (item 4439): the offered tools'
+/** The units an activity row's collapsed line counts, in the one order it counts them: the offered tools'
  *  categories — a command, an edit, a tool — and the reasoning between them. */
 export const DEN_ACTIVITY_UNITS = ["command", "edit", "thought", "tool"] as const;
 /** A stored tool call's verdict, as an expanded row names it. */
@@ -180,15 +182,15 @@ export const DEN_RUNNING_EDIT = "Writing a file…";
 export const DEN_RUNNING_TOOL = "Running a tool…";
 /** The word a row wears while something in it is still at work. */
 export const DEN_ACTIVITY_LIVE = "working";
-/** A question the familiar is waiting on: the row names who it waits for, never a tool id (4463). */
+/** A question the familiar is waiting on: the row names who it waits for, never a tool id. */
 export const DEN_WAITING_ANSWER = "Waiting for your answer…";
 /** The marker a row wears while a question it holds is unanswered. */
 export const DEN_ACTIVITY_WAITING = "waiting";
 /** The console's line while the server waits on an answer whose step is not stored yet (the agent-sdk wire, D370): the
- *  question cannot print, so the prompt takes the user's answer and the line says so (4508). */
+ *  question cannot print, so the prompt takes the user's answer and the line says so. */
 export const DEN_ANSWER_WAITED_LINE = "Your familiar is waiting on your answer. Type it here.";
 /** The console's line for a build that stopped at a question nobody answered: the question stays in the log, its choices
- *  are gone, and a message starts the next build (4508). */
+ *  are gone, and a message starts the next build. */
 export const DEN_ASK_CLOSED_LINE = "This build stopped at that question. Send a message to start the next one.";
 /** The names an expanded call prints its own arguments and its answer under. */
 export const DEN_CALL_SCRIPT = "command";
@@ -225,7 +227,7 @@ export const DEN_LIST_UNHATCHED_DESCRIPTION = "Hatch one and its sessions show h
 export const DEN_LIST_UNHATCHED_BESIDE_DESCRIPTION = "Hatch one in the form beside this list, and its sessions show here.";
 export const DEN_FAMILIAR_TAB = "Familiar";
 export const DEN_MEMORIES_TAB = "Memories";
-/** 4573 — the familiar's own rule-fire readout: which rule it made fired, what that rule does, and how the fire ended. */
+/** The familiar's own rule-fire readout: which rule it made fired, what that rule does, and how the fire ended. */
 export const DEN_RULE_FIRES_TAB = "Rule fires";
 export const DEN_RULE_FIRES_HEADING = "Rule fires";
 /** The list's accessible name: the tab's own word, so a screen reader can say what the rows belong to. */
@@ -233,7 +235,7 @@ export const DEN_RULE_FIRES_LIST_NAME = "Rule fires";
 export const DEN_FIRES_LOADING_NAME = "Loading your familiar's rule fires";
 export const DEN_FIRES_EMPTY_TITLE = "No rule has fired yet";
 export const DEN_FIRES_EMPTY_DESCRIPTION = "When a rule your familiar made fires, this tab shows the rule, what it did and how it ended.";
-/** A fire row's room line: the room a chat-scoped rule watches (4576). */
+/** A fire row's room line: the room a chat-scoped rule watches. */
 export function denFireRoomLine(roomName: string): string {
   return `In ${roomName}`;
 }
@@ -247,8 +249,8 @@ export const DEN_VIEW_WORDS = { console: "Console", changes: "Changes" } as cons
 export const DEN_CONTEXT_EMPTY_DESCRIPTION = "Once your familiar hatches, it lives here: its room, its care, its stats and what it builds.";
 export const DEN_LIST_LOADING_NAME = "Loading your familiar's sessions";
 /** The familiar's pane while its own read is in flight: a hatch has just landed and the read starts then, so the pane says
- *  what it is doing in words, in the line slot the familiar's own line settles into (4447), beside stand-in bars that hold
- *  the shape it settles into (4473). */
+ *  what it is doing in words, in the line slot the familiar's own line settles into, beside stand-in bars that hold
+ *  the shape it settles into. */
 export const DEN_LOADING_LINE = "Loading your familiar…";
 export const DEN_LIST_SKIP = "Skip to sessions";
 export const DEN_SEARCH_NAME = "Search sessions";
@@ -388,6 +390,7 @@ export const BUILD_STATE_WORDS = {
   capped: "Stopped at its limit",
   "failed-checks": "Checks failed",
   "step-limit": "Stopped at the step limit",
+  truncated: "Waiting for you to continue",
   "provider-failed": "Couldn't reach its model",
   failed: "Failed",
   stopped: "Stopped",
@@ -410,7 +413,7 @@ export const BUDDY_ON_FAILED = "Couldn't change your familiar's switch.";
 export const BUDDY_OFF_TITLE = "Your familiar is turned off";
 export const BUDDY_OFF_DESCRIPTION = "Its sessions, memories and permissions are kept. Turn it on to use it again.";
 export const BUDDY_SETTINGS_ERROR_LABEL = "your familiar's settings";
-/** 4573 — the rule-fire readout's failure label, in the noun-phrase shape `QueryErrorState` takes. */
+/** The rule-fire readout's failure label, in the noun-phrase shape `QueryErrorState` takes. */
 export const DEN_FIRES_ERROR_LABEL = "your familiar's rule fires";
 
 export const CONTEXT_SIZE_HEADING = "Context size";

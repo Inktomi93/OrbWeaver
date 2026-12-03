@@ -1,7 +1,7 @@
-// 4573 — the familiar's RULE FIRES tab: what a rule the familiar authored actually did, read from the host's
+// The familiar's RULE FIRES tab: what a rule the familiar authored actually did, read from the host's
 // durable fire ledger (`automation.listBuddyFires`), never inferred from a transcript. The read is owner-scoped
 // and spans every room and the library, so it needs no chat on show; each row names the rule at the name it
-// holds now, what that rule does in its own stored arms, the room it watches (4576), the terminal the fire
+// holds now, what that rule does in its own stored arms, the room it watches, the terminal the fire
 // reached and when.
 //
 // The row's words come from `#lib` (`fireOutcomeView`, `ruleActsLine`, `ruleGloss`, `deriveChatTitle`): the
@@ -52,7 +52,7 @@ function assertNeverRoom(room: never): string {
 }
 
 // A corrupt arm blob is `[]` for the same reason a rule with no arms is, and `ruleActsLine` would print a bare
-// "Runs X: ." for it. `ruleGloss` owns the honest unreadable line (#1558), so the row borrows it instead of
+// "Runs X: ." for it. `ruleGloss` owns the honest unreadable line, so the row borrows it instead of
 // re-spelling a second "can't be read" sentence.
 function FireRow({ fire }: { readonly fire: BuddyFireView }): ReactElement {
   const view = fireOutcomeView(fire.outcome);

@@ -542,6 +542,25 @@ test("a session's delete from its row asks first, Cancel leaves it, and Delete r
   expect((await caller.buddy.listSessions()).map((session) => session.name)).toStrictEqual([OTHER_SESSION]);
 });
 
+test("a session running a build offers no Delete from its row", async ({ corpus, mount, page }) => {
+  using replies = finiteReplies<Scripted>("settings-delete-session-active", []);
+  await using root = await buddyCorpusHarness(() => replies.take());
+  const caller = await buddyUser(root, true);
+  const busy = await caller.buddy.startSession({ name: SESSION });
+  await caller.buddy.startSession({ name: OTHER_SESSION });
+  // A queued build owns the session's workspace; with the harness's jobs off it stays active until run.
+  await caller.buddy.send({ sessionId: busy.id, text: "Build me a thing." });
+  await serveDen({ page, corpus }, caller);
+  await denViewport(page, WIDTH);
+  await mount<typeof DenStory>(STORY, {});
+
+  await expect(sessionRow(page, SESSION)).toBeVisible();
+  // Delete would pull the workspace out from under the run, so the busy row offers no actions at all.
+  await expect(page.getByRole("button", { name: rowActionsName(SESSION), exact: true })).toHaveCount(0);
+  // A session with no live build keeps its Delete.
+  await expect(page.getByRole("button", { name: rowActionsName(OTHER_SESSION), exact: true })).toHaveCount(1);
+});
+
 test("deleting the familiar asks first and says what goes, and the Den becomes the hatch offer", async ({ corpus, mount, page }) => {
   using replies = finiteReplies<Scripted>("settings-delete-buddy", []);
   await using root = await buddyCorpusHarness(() => replies.take());

@@ -2,10 +2,10 @@
 // command runs that command; anything else is a message to the familiar. A command the Den does not know prints its
 // refusal under the prompt and sends nothing. The log fills the pane and keeps its newest line in view; an open
 // question's choices sit pinned with the prompt under it. /build opens the Changes tab and /talk the chat with the
-// familiar. The Den's LIST is not a console command at all (4428): an action to run is different from a live count, so
+// familiar. The Den's LIST is not a console command at all: an action to run is different from a live count, so
 // the list is the bell's door and the command palette's "Open inbox" row, and the count rides the bell and the rail.
 //
-// The session's wait on the user is ONE derivation (`denQuestion`, 4508): a stored ask a running build still holds is
+// The session's wait on the user is ONE derivation (`denQuestion`): a stored ask a running build still holds is
 // OPEN, and its choices and the prompt are the answer; a server waiting with no stored step — the agent-sdk wire stores a
 // step at its turn's end (D370) — is WAITING, and the console says so in words, because the question cannot print; a
 // stored ask no build holds is LAPSED, so its question stays in the log, its choices are gone, and the prompt starts the
@@ -67,7 +67,7 @@ export interface DenConsoleProps {
 }
 
 // The line the console adds for a wait its own question cannot carry: the worded wait on the agent-sdk wire, or the closed
-// build whose question stayed unanswered (4508). An open question's choices and a quiet session add nothing.
+// build whose question stayed unanswered. An open question's choices and a quiet session add nothing.
 function DenQuestionNote({ question, waitId }: { readonly question: DenQuestion; readonly waitId: string }): ReactElement | null {
   if (question.kind === "waiting") {
     return (
@@ -182,11 +182,10 @@ function submitHandler(deps: {
   };
 }
 
-/** The transcript's ending view from the build row; a build that has not finished has no end to name. */
+/** The transcript's ending view from the build row. */
 function endingOf(build: ReturnType<typeof useDenSessionBuild>["build"], state: DenEnding["state"]): DenEnding {
   return {
     state,
-    end: build?.result?.end ?? null,
     failedCheck: build?.result?.failedCheck ?? null,
     limitEstimate: build?.result?.limitEstimate ?? null,
     error: build?.error ?? null,
@@ -207,14 +206,14 @@ export function DenConsole({ sessionId, onNewSession, lead }: DenConsoleProps): 
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const busyId = useId();
   const answerId = useId();
-  // The step the model is generating right now (4437): its text and reasoning arrive as live frames and print under the
+  // The step the model is generating right now: its text and reasoning arrive as live frames and print under the
   // stored transcript; the moment the step's own entry lands, the tail is empty and the stored rows say the same thing.
   const live = useBuddyBuildStream(busy ? (build?.id ?? null) : null, sessionId);
   // The session's one wait: the record's open ask while a running build holds it, the server's wait with no stored step,
-  // and a stored ask no build holds any more (4508).
+  // and a stored ask no build holds any more.
   const question = denQuestion(transcript, { asking, held });
   const rows = denTranscript(transcript, ending, live, question);
-  // A question holds the build open; the prompt is its answer while the server waits, stored step or not (4463). A lapsed
+  // A question holds the build open; the prompt is its answer while the server waits, stored step or not. A lapsed
   // ask is no answer at all: the prompt starts the next build.
   const responds = question.kind === "open" || question.kind === "waiting";
   const describedBy = promptDescription(question, busy, responds, { wait: answerId, busy: busyId });

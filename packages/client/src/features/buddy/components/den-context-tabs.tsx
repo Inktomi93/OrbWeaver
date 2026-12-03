@@ -6,8 +6,7 @@
 // The companion read starts when the pane mounts — after a hatch, that is AFTER the app is ready — so a pending pane
 // loads in the shape it settles into and names what it loads in words: the band is its room's own frame under a shimmer,
 // over the familiar's name, line and bond, and the Familiar tab is its care row, stats meters and lines under its own
-// wait. The hatch payoff is never a silent stack of text bars where the room belongs (4447, 4473;
-// UI-Architecture-and-Layout.md §4.3 rule 7).
+// wait. The hatch payoff is never a silent stack of text bars where the room belongs (UI-Architecture-and-Layout.md §4.3 rule 7).
 
 import { BUDDY_STATS } from "@orb/contracts/buddy";
 import type { BuddyBranchId } from "@orb/kit/ids";
@@ -31,8 +30,8 @@ import { DenFires } from "./den-fires.tsx";
 import { DenMemories } from "./den-memories.tsx";
 import { DenBand, DenFamiliarTab } from "./den-perch.tsx";
 
-// The scene's host: `relative` is the ONE positioning string a feature keeps — it paints nothing and only opens the
-// containing block the shimmer's `placed="fill"` resolves against (UI-Density-Law §4.3; 4522).
+// The scene's host: `relative` paints nothing and only opens the containing block the shimmer's `placed="fill"`
+// resolves against (UI-Density-Law §4.3).
 const SCENE_HOST = "relative";
 
 function Guarded({
@@ -150,7 +149,7 @@ function DenFiresLoading(): ReactElement {
   );
 }
 
-/** 4573 — the familiar-authored rules' fires, read from the host's durable ledger. */
+/** The familiar-authored rules' fires, read from the host's durable ledger. */
 export function DenFiresBody(): ReactElement {
   return (
     <ContextTabBody kind="sections">

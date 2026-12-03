@@ -16,7 +16,7 @@ import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery } from "#data";
 import { PROVIDER_TASK_LABELS } from "#lib";
 import { explainRows } from "../lib/connection-explain-model.ts";
-import { CONNECTION_EXPLAIN_GLOSS, CONNECTION_EXPLAIN_LABEL, CONNECTION_EXPLAIN_TASK_NAME } from "../lib/credentials-names.ts";
+import { CONNECTION_EXPLAIN_GLOSS, CONNECTION_EXPLAIN_LABEL, CONNECTION_EXPLAIN_READ_LABEL, CONNECTION_EXPLAIN_TASK_NAME } from "../lib/credentials-names.ts";
 
 export interface ConnectionExplainProps {
   readonly connectionId: UserConnectionId;
@@ -62,7 +62,7 @@ export function ConnectionExplain({ connectionId, tasks, trpc }: ConnectionExpla
       </Row>
       <QueryBoundary
         fallback={<SkeletonRows count={3} />}
-        renderError={(_error, retry): ReactElement => <QueryErrorState label="what this task sends" onRetry={retry} />}
+        renderError={(_error, retry): ReactElement => <QueryErrorState label={CONNECTION_EXPLAIN_READ_LABEL} onRetry={retry} />}
         resetKeys={[connectionId, selected]}
       >
         <ExplainFacts connectionId={connectionId} task={selected} trpc={trpc} />

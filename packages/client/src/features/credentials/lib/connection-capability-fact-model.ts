@@ -1,7 +1,7 @@
 // "What this server accepts" — the capability half of the connection editor's fact-row grammar
 // (`connection-fact-model.ts` owns the grammar and the quirk rows). A capability row cannot be attributed per
 // field, so it states the folded value, "assumed" where the fold marks a floor guess, and the baseline the fold
-// would use without the declaration — computed on CURRENT evidence, never a stored prior (4527).
+// would use without the declaration — computed on CURRENT evidence, never a stored prior.
 
 import type { Capability, DeclaredCapability } from "@orb/contracts/inference";
 import { embeddingCapabilitySchema, REASONING_MODES, RERANK_MIN_WINDOW_TOKENS, rerankCapabilitySchema } from "@orb/contracts/inference";
@@ -20,7 +20,7 @@ const UNSTATED_SOURCE = "nobody has stated it, so it counts as no. Override it i
 const ASSUMED_SUFFIX = " (assumed)";
 /** The resolver raised a declared number to a floor (a reranker window below its minimum), so the folded value is not
  *  the one the user typed; the row says which one is in effect and why, and names the undeclared fold as CURRENT
- *  evidence rather than as a prior reading (4527). */
+ *  evidence rather than as a prior reading. */
 const RAISED_OVERRIDE_SOURCE = (asked: string, floor: string, prior: string): string =>
   `Your override of ${asked} is under the ${floor}-token minimum, so ${floor} is used. Without it, the current connection facts fold to ${prior}.`;
 /** A route whose request sends the window runs the preset's Max context, so that is the window's one home. */

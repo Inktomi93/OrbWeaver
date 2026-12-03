@@ -4,7 +4,7 @@
 // `budget_refused` rather than silence. Host-only by construction — the whole Rules section mounts only for
 // a host.
 //
-// THE ROW RENDERS `detail` (side-eye #621 P1-5). `FireView.detail` is documented at
+// THE ROW RENDERS `detail`. `FireView.detail` is documented at
 // `domain/automation/contract/results.ts:31` as carrying the per-arm results / the error / the rendered
 // previews, and it was never read: the log showed a badge, the RAW `turnCompleted` wire discriminator, and
 // a relative stamp — while the Run-now toast for an action error literally said "see the fire log". That
@@ -15,7 +15,7 @@
 // The outcome → label/tone dispatch (`fireOutcomeView`) is an EXHAUSTIVE switch over `AUTOMATION_FIRE_OUTCOMES`
 // (§5.5 string-union dispatch) homed at the shared client door, `#lib/fire-outcome-copy.ts`: a new terminal
 // fails `tsc` there until it declares its copy and tone, so the log can never silently render a raw enum value.
-// It left this feature's copy lib when 4573's Den row became its THIRD surface in ANOTHER feature, which
+// It left this feature's copy lib when the Den's fire row became its THIRD surface in ANOTHER feature, which
 // `client-features-no-cross` forbids `lib/rule-copy.ts` to serve — `fireDetailLine` stayed here, because only
 // this feature's two fire logs render it.
 

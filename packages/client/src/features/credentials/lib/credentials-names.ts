@@ -221,6 +221,16 @@ export function connectionExplainGuess(kind: "window" | "output", reads: string)
 /** The one miss a fact can name in place of a source: the list was read and has no row for this model. */
 export const CONNECTION_EXPLAIN_CATALOG_MISS = "The model catalog lists no row for this model, so this number is a guess.";
 
+/** The explain block's words for a fact the resolver recorded nothing about, and for an empty sampler set. */
+export const CONNECTION_EXPLAIN_NO_SOURCE = "no source recorded";
+export const CONNECTION_EXPLAIN_NONE_STATED = "none stated";
+/** The tool facts as the explain row reads them, and the note that goes with a server-forced choice. */
+export const CONNECTION_EXPLAIN_TOOLS_PARALLEL = "yes, several at once";
+export const CONNECTION_EXPLAIN_TOOLS_ONE = "yes, one at a time";
+export const CONNECTION_EXPLAIN_TOOLS_SILENCE = "Tools silence this model's prose on its server.";
+/** What the block's read failure names as the thing that did not load. */
+export const CONNECTION_EXPLAIN_READ_LABEL = "what this task sends";
+
 /** A fact row's controls, named for the fact: the override door, the typed value, its save and its reset. */
 export function factOverrideName(fact: string): string {
   return `Override ${fact}`;
