@@ -74,6 +74,8 @@ async function rowSheet(reply: RowReply, key: Color): Promise<Uint8Array> {
 export function hatchWire(
   rows: { readonly take: () => RowReply },
   structuredReplies: ReadonlyMap<string, string> = new Map(),
+  /** The physical body of every chat request the run sends, for a case that reads the prompt and format it carries. */
+  onChat?: (requestBody: string) => void,
 ): { readonly execute: typeof fetch; readonly edits: string[]; readonly generations: number[] } {
   const edits: string[] = [];
   const generations: number[] = [];
@@ -83,6 +85,13 @@ export function hatchWire(
     chatText: "",
     structuredReplies,
     images: [],
+    ...(onChat === undefined
+      ? {}
+      : {
+          completion: (requestBody: string) => {
+            onChat(requestBody);
+          },
+        }),
   });
   const execute: typeof fetch = async (input, init) => {
     const request = new Request(input, init);

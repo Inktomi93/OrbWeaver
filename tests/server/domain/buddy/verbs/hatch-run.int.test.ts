@@ -26,7 +26,6 @@ import {
 import sharp from "sharp";
 import { vi } from "vitest";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { HATCH_LOCK_FORMAT_NAME } from "#server/domain/buddy/verbs/hatch-run.ts";
 import { buddyModel } from "../buddy-model.ts";
 import type { HatchCaller } from "../hatch-run-harness.ts";
 import { DRAWN_ROWS, drawer, drawWholeRun, MIRRORED_ROW, switchOn } from "../hatch-run-harness.ts";
@@ -128,6 +127,7 @@ test("a run packs to one sheet the familiar wears, and a failed row is redrawn a
   await expect(caller.buddy.drawnPets()).resolves.toStrictEqual([{ ...packed.pet, number: 1 }]);
   // The packed sheet is the atlas the Den plays.
   const sheet = await root.services.assets.readOwnedAssetBytes(principal, packed.pet.sheetAssetId);
+  expect(sheet.mime).toBe("image/png");
   const { width, height } = await sharp(Buffer.from(sheet.bytes)).metadata();
   expect([width, height]).toStrictEqual([BUDDY_OWN_SHEET_ATLAS.width, BUDDY_OWN_SHEET_ATLAS.height]);
 
@@ -161,9 +161,85 @@ test("a canonical image redrawn while a row is being drawn leaves that row unwri
   expect(wire.edits).toStrictEqual(["idle", "idle"]);
 });
 
+test("every hatch run door refuses by name while the instance switch is off, and a refused start writes no run", async () => {
+  using plan = finiteReplies<RowReply>("rows", []);
+  const wire = hatchWire(plan);
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false });
+  const { caller } = await drawer(root);
+  const owner = await root.internalCallerFor(root.ownerId);
+  await owner.settings.updateAppSettings({ partial: { buddyEnabled: false } });
+  const off = refused(BUDDY_OP_CODES.disabled);
+  await expect(caller.buddy.hatchRun()).rejects.toMatchObject(off);
+  await expect(caller.buddy.draftHatchLock({ brief: "a green owl with a lantern" })).rejects.toMatchObject(off);
+  await expect(caller.buddy.drawHatchCanonical()).rejects.toMatchObject(off);
+  await expect(caller.buddy.startHatch({ lock: LOCK, symmetric: true })).rejects.toMatchObject(off);
+  // The start is judged before its write: switched on again, the caller still owns no run.
+  await owner.settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  await expect(caller.buddy.hatchRun()).resolves.toBeNull();
+});
+
+test("a mirror row the user draws is drawn, never mirrored", SLOW, async () => {
+  using plan = finiteReplies<RowReply>("rows", [{ row: MIRRORED_ROW }]);
+  const wire = hatchWire(plan);
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false });
+  await switchOn(root);
+  const { caller } = await drawer(root);
+  await caller.buddy.startHatch({ lock: LOCK, symmetric: true });
+  const canonical = present((await caller.buddy.drawHatchCanonical()).canonical).assetId;
+  await caller.buddy.approveHatchCanonical({ canonicalAssetId: canonical });
+  const drawn = await caller.buddy.drawHatchRow({ row: MIRRORED_ROW });
+  // The row is a mirror's source, but a picture of its own is what the run holds for it.
+  await expect(caller.buddy.hatchRun()).resolves.toMatchObject({ rows: { [MIRRORED_ROW]: { kind: "drawn", sheetAssetId: drawn.sheetAssetId } } });
+});
+
+test("a pack into a familiar that already hatched dresses it at once", SLOW, async () => {
+  using plan = finiteReplies<RowReply>(
+    "rows",
+    DRAWN_ROWS.map((row): RowReply => ({ row })),
+  );
+  const wire = hatchWire(plan);
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false });
+  await switchOn(root);
+  const { caller } = await drawer(root);
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+  await caller.buddy.startHatch({ lock: LOCK, symmetric: true });
+  await drawWholeRun(caller);
+  const packed = await caller.buddy.packHatch();
+  if (!packed.packed) {
+    throw new Error(`the run did not pack: ${JSON.stringify(packed.problems)}`);
+  }
+  await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: packed.pet });
+});
+
+test("a reply that is no lock is refused as no draft, never as a provider fault", SLOW, async () => {
+  using plan = finiteReplies<RowReply>("rows", []);
+  const wire = hatchWire(plan, new Map([["buddy_hatch_lock", "no lock here"]]));
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false });
+  await switchOn(root);
+  const { caller, principal } = await drawer(root);
+  const text = await caller.connection.create({
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, output: { structured: true } },
+      features: { detectServer: false },
+    },
+  });
+  await root.services.connection.setBinding({ principal, task: "summarize", connectionId: text.id });
+  await expect(caller.buddy.draftHatchLock({ brief: "a green owl with a lantern" })).rejects.toMatchObject(refused(BUDDY_OP_CODES.hatchNoDraft));
+});
+
 test("the four lines are drafted on the caller's own structured model, and without one the draft is refused", SLOW, async () => {
   using plan = finiteReplies<RowReply>("rows", []);
-  const wire = hatchWire(plan, new Map([[HATCH_LOCK_FORMAT_NAME, JSON.stringify(LOCK)]]));
+  // The wire keys by the literal name the product must put on the format: a renamed constant finds no reply.
+  let request = "";
+  const wire = hatchWire(plan, new Map([["buddy_hatch_lock", JSON.stringify(LOCK)]]), (body) => {
+    request = body;
+  });
   await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: wire.execute, startJobs: false });
   await switchOn(root);
   const { caller, principal } = await drawer(root);
@@ -184,6 +260,18 @@ test("the four lines are drafted on the caller's own structured model, and witho
   });
   await root.services.connection.setBinding({ principal, task: "summarize", connectionId: text.id });
   await expect(caller.buddy.draftHatchLock({ brief })).resolves.toStrictEqual(LOCK);
+  // The wire's format name is the literal, and the prompt carries each of the four lines.
+  expect(request).toContain('"buddy_hatch_lock"');
+  for (const line of [
+    "You write the identity lock for a small animated desktop pet",
+    "never personality words, which an image model draws literally",
+    "identity: species or body type, colours, markings, and countable features",
+    "expression: what the eyelids, pupils and mouth do",
+    "style: the medium (pixel art, flat vector, painted)",
+    "view: the camera angle and how the body faces it",
+  ]) {
+    expect(request).toContain(line);
+  }
   // Drafting starts nothing: the user still approves the lines.
   await expect(caller.buddy.hatchRun()).resolves.toBeNull();
 });
