@@ -7,9 +7,11 @@
 // role-gated chat tool is withheld from a turn whose human lacks its role, so it is neither offered nor resolvable.
 //
 // A chat turn is never metered by a workspace limit (D364): it charges the spend ledger like any model call, and its
-// usage is on its own record. It runs inside the request, one tool round after another, up to a fixed number of rounds;
-// the last round is offered no tools, so the turn always ends on a reply. The caller's request signal is the turn's
-// cancel: it threads through the connection, every round and every tool call, and an aborted turn ends as
+// usage is on its own record. It runs inside the request, one tool round after another, up to `BUDDY_ROUNDS_MAX`: a wire
+// that hands its calls back is offered no tools on the turn's last round, and a wire that owns the tool loop is stopped
+// by the same round gate a build step uses, while the turn is still a success frame — so the round's reply, calls and
+// usage are stored and charged instead of lost to the runtime's own max-turns error. The caller's request signal is the
+// turn's cancel: it threads through the connection, every round and every tool call, and an aborted turn ends as
 // `BUDDY_OP_CODES.cancelled` instead of spending another round on a client that has gone. The buddy's voice is
 // written per turn: the chat area is one running thread with no chat to hang a stored block on, and its mood moves with
 // every turn it talks.
@@ -21,7 +23,7 @@ import type { ChatTurnInput, ToolCallInput } from "@orb/inference";
 import { generationOf, resolveCarryReasoning } from "@orb/inference";
 import { estimateTokens } from "@orb/kit/tokens";
 import type { BuddyLoopEntry, BuddyLoopEntryWrite, BuddyTranscriptEntry } from "../contract/loop.ts";
-import { BUDDY_ROLE_GATED_CHAT_TOOLS, BUDDY_ROUNDS_MAX, clipToolResult } from "../contract/loop.ts";
+import { BUDDY_ROLE_GATED_CHAT_TOOLS, BUDDY_ROUNDS_MAX, clipToolResult, roundCeilingReason } from "../contract/loop.ts";
 import type { BuddyChatParams, ListBuddySessionsParams } from "../contract/params.ts";
 import type { BuddyChatReply, BuddyContext, BuddyService, BuddyToolOffer, RecordHostEvent } from "../contract/service.ts";
 import { appendChatEntries, selectChatEntries } from "../persistence/chat.ts";
@@ -94,8 +96,9 @@ interface ChatRound {
   readonly voice: string;
 }
 
-// One model round: send the window, store the reply and every call's result. Answers whether the model called a tool.
-async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readonly reply: string; readonly called: boolean }> {
+// One model round: send the window, store the reply and every call's result. Answers whether the model called a tool,
+// and whether the round gate ended the turn at its ceiling.
+async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readonly reply: string; readonly called: boolean; readonly stopped: boolean }> {
   const { ctx, owner, principal, offer, signal } = round;
   const definitions = offerTools && offer.definitions.length > 0 ? offer.definitions : undefined;
   const prefix =
@@ -104,6 +107,16 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
   const entries = windowOf(await selectChatEntries(ctx.buddyDb, owner.ownerUserId), promptRoomOf(round.size, generation, round.params.maxOutputTokens), prefix);
   const copy = sendCopy(entries, round.size, resolveCarryReasoning(round.params, generation, []));
   const backendCalls: ToolEntry[] = [];
+  // A backend that owns the tool loop counts its rounds here: past the ceiling the runtime would end the turn as its
+  // own max-turns error, dropping every round's record and spend. The gate stops the turn while it is still a success
+  // frame, so the reply, the calls and the usage below store and charge.
+  let stopped = false;
+  let rounds = 0;
+  const afterRound = (): Promise<string | null> => {
+    rounds += 1;
+    stopped = rounds >= BUDDY_ROUNDS_MAX;
+    return Promise.resolve(stopped ? roundCeilingReason("chat turn") : null);
+  };
   const tools: ChatTurnInput["tools"] =
     definitions !== undefined
       ? {
@@ -116,6 +129,7 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
               backendCalls.push(entry);
               return { text: entry.result, isError: entry.isError };
             }),
+            afterRound,
           },
         }
       : undefined;
@@ -159,7 +173,7 @@ async function runRound(round: ChatRound, offerTools: boolean): Promise<{ readon
   for (const call of calls) {
     await appendChatEntries(ctx.buddyDb, owner, [await executeChatCall(offer, principal, call, signal)], ctx.now());
   }
-  return { reply: result.reply, called: calls.length > 0 };
+  return { reply: result.reply, called: calls.length > 0, stopped };
 }
 
 export function createChatVerbs(ctx: BuddyContext, react: RecordHostEvent): Pick<BuddyService, "chat" | "chatTranscript"> {
@@ -179,8 +193,8 @@ export function createChatVerbs(ctx: BuddyContext, react: RecordHostEvent): Pick
         await stampSeen(ctx.db, agentUserId, sentAt);
         await appendChatEntries(ctx.buddyDb, owner, [{ kind: "user", text }], sentAt);
         for (let index = 1; ; index += 1) {
-          const { reply, called } = await runRound(round, index < BUDDY_ROUNDS_MAX);
-          if (!called) {
+          const { reply, called, stopped } = await runRound(round, index < BUDDY_ROUNDS_MAX);
+          if (stopped || !called) {
             await react(owner, { event: "talk", record: String(sentAt) });
             return { reply };
           }
