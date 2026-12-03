@@ -10,7 +10,7 @@ import type { Capability } from "@orb/contracts/inference";
 import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, embedDtypeOf, embedSpaceOf } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
-import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -169,7 +169,7 @@ test("the same OpenRouter embedder mints one generation id warm and cold", async
   const coldCapability = cold.capability.kind === "embedding" ? cold.capability.embedding : null;
   // Positive control: the cold read fell back to the floor and marked it guessed, so the pair is not trivially equal.
   expect(coldCapability).toMatchObject({ maxInputTokens: EMBEDDING_FLOOR.maxInputTokens, windowEstimated: true });
-  expect(coldCapability?.maxInputTokens).not.toBe(CONTEXT_LENGTH);
+  expect(present(coldCapability).maxInputTokens).not.toBe(CONTEXT_LENGTH);
 
   expect(generationOfSnapshot(root, cold)).toBe(generationOfSnapshot(root, warm));
 });
