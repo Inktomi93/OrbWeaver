@@ -264,6 +264,22 @@ test(
   },
 );
 
+test("a later hatch keeps the soul its first hatch asked for and calls no model", SLOW, async () => {
+  using replies = finiteReplies("voice-second-hatch", [soul({ name: "Moss", personality: "Quiet and kind." })]);
+  const { options, sent } = voiceEdge(replies);
+  await using root = await createServerHarness(options);
+  const member = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+  const connectionId = await buddyModel(caller);
+
+  await caller.buddy.hatch({ grants: ["build"], soul: true, connectionId });
+  expect(sent).toHaveLength(1);
+  // The form asks again, but the companion the hatch finds keeps its own soul: the hatch asks no second time.
+  await caller.buddy.hatch({ grants: ["build"], soul: true, connectionId });
+  expect(sent).toHaveLength(1);
+  expect((await caller.buddy.companion()).name).toBe("Moss");
+});
+
 test(
   "a soul that fails, does not validate or cleans to nothing leaves the canned soul; a hatch without one calls no model and speaks the same way",
   SLOW,

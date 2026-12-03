@@ -90,4 +90,18 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     ],
     reason: "the chat area's one running thread: the prompt-room fit, the round ceiling, the cancel and the clipped tool answer",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/hatch.ts",
+    tests: [
+      "tests/server/domain/buddy/persistence/hatch.int.test.ts",
+      "tests/server/domain/buddy/verbs/companion.int.test.ts",
+      "tests/server/domain/buddy/verbs/hatch-cancel.int.test.ts",
+      "tests/server/domain/buddy/verbs/hatch-models.int.test.ts",
+      "tests/server/domain/buddy/verbs/needs-input.int.test.ts",
+      "tests/server/domain/buddy/verbs/toggle.int.test.ts",
+      "tests/server/domain/buddy/verbs/voice.int.test.ts",
+    ],
+    reason:
+      "the opt-in: the model judge and its picker, the mint-keep-rollback of the buddy, the soul's cancel arm, and what the status reads as work, ask or sleep",
+  },
 ];

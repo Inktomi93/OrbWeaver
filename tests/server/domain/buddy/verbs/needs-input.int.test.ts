@@ -20,6 +20,7 @@ import { BUDDY_TASK } from "@orb/contracts/inference";
 import type { NotificationEvent } from "@orb/contracts/notifications";
 import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import type { FiniteReplies } from "@orb/testkit/iso";
 import { finiteReplies } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -36,7 +37,7 @@ import {
 } from "@orb/testkit/node/composed";
 import type { BuddyLoopEntryWrite } from "#server/domain/buddy/contract/loop.ts";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
-import { selectBuild } from "#server/domain/buddy/persistence/builds.ts";
+import { beginBuild, selectBuild } from "#server/domain/buddy/persistence/builds.ts";
 import { appendLoopEntries, sessionAsks, sessionWaits } from "#server/domain/buddy/persistence/loop.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued, startBuild } from "./build-run.ts";
@@ -410,6 +411,47 @@ test("a running build reads working, and idle once it ends", SLOW, async () => {
   builtResult(await runBuild(root, principal, { sessionId, text: "Say hello." }));
   expect(seen).toStrictEqual(["working"]);
   expect(await activity(caller)).toBe("idle");
+});
+
+test("a build whose runner is gone still reads working until its row ends", async () => {
+  using replies = finiteReplies("open build", []);
+  const { options } = askEdge(replies);
+  using held = await freshBuddyDb();
+  await using root = await createServerHarness({ ...options, buddyDb: held.db });
+  const { principal, caller, sessionId } = await askBuddy(root);
+  const agentUserId = await root.app.sessions.findAgentPrincipal(principal.userId);
+  if (agentUserId === null) {
+    throw new Error("the hatch made no agent principal");
+  }
+  // A restart leaves the row and loses the in-memory run: the row alone is what makes the build read working.
+  await beginBuild(held.db, {
+    owner: { ownerUserId: principal.userId, agentUserId },
+    workloadId: root.idSource.typeId(ID_PREFIX.workload),
+    branchId: sessionId,
+    preamble: () => Promise.resolve(""),
+    entries: [],
+    at: root.clock.now(),
+  });
+  expect(await activity(caller)).toBe("working");
+});
+
+test("a live build is working for its own user and never for another's", SLOW, async () => {
+  using replies = finiteReplies("foreign run", [done("Done.")]);
+  const { options, control } = askEdge(replies);
+  await using root = await createServerHarness(options);
+  const { principal, caller, sessionId } = await askBuddy(root);
+  const neighbour = await root.actor();
+  const neighbourCaller = await root.internalCallerFor(neighbour.id);
+  await neighbourCaller.buddy.hatch({ grants: [], connectionId: await buddyModel(neighbourCaller) });
+  let mine: BuddyActivity | undefined;
+  let peer: BuddyActivity | undefined;
+  control.onCall = async (): Promise<void> => {
+    mine = await activity(caller);
+    peer = await activity(neighbourCaller);
+  };
+  builtResult(await runBuild(root, principal, { sessionId, text: "Say hello." }));
+  expect(mine).toBe("working");
+  expect(peer).toBe("idle");
 });
 
 test(

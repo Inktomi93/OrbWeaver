@@ -140,6 +140,20 @@ test("a hatch stores the grants its form names, and a later hatch replaces them"
   expect(await caller.buddy.grants()).toStrictEqual(["test-run"]);
 });
 
+test("a refused re-hatch keeps the buddy its user already held", async () => {
+  await using root = await createServerHarness();
+  const member = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+  const model = await buddyModel(caller);
+  await caller.buddy.hatch({ grants: ["build"], connectionId: model });
+
+  // The rollback is the FIRST hatch's alone: a user who already holds a buddy keeps it when the later bind refuses.
+  vi.spyOn(root.services.connection, "setBinding").mockRejectedValueOnce(new Error("the row went between the judge and the bind"));
+  await expect(caller.buddy.hatch({ grants: ["test-run"], connectionId: model })).rejects.toThrow("the row went between the judge and the bind");
+  expect(await footprintOf(root, member.id)).toStrictEqual({ agents: 1, buddyBindings: 1 });
+  expect(await caller.buddy.status()).toMatchObject({ hatched: true });
+});
+
 test("a grant write the database refuses takes the buddy back with it, binding and all; the next hatch lands", async () => {
   await using root = await createServerHarness();
   const member = await root.actor();

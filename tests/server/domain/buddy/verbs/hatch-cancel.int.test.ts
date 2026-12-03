@@ -21,6 +21,7 @@ import {
   createServerHarness,
   SECRET_BOX_TEST_KEY,
 } from "@orb/testkit/node/composed";
+import { vi } from "vitest";
 import { buddyModel } from "../buddy-model.ts";
 
 const USAGE = { promptTokens: 100, completionTokens: 10 };
@@ -205,6 +206,76 @@ test("a soul retry cancelled after the first attempt answered still charges that
   // The companion stands on its canned soul, and what the answered attempt spent is on the owner's ledger.
   expect((await hosted.caller.buddy.companion()).personality).not.toBe("");
   expect((await root.services.stats.overview(hosted.principal.userId))?.costUsd).toBe(STEP_USD);
+});
+
+test("a hatch cancelled before its soul begins resolves on the canned soul and asks no model", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("hatch-pre-aborted", []);
+  let chatCalls = 0;
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: () => replies.take(),
+  });
+  const edge: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method === "POST" && request.url.endsWith("/chat/completions")) {
+      chatCalls += 1;
+    }
+    return await provider.execute(request);
+  };
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: edge, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  const connectionId = await buddyModel(caller);
+
+  const cancelled = new AbortController();
+  cancelled.abort(new Error("the client went away before the hatch"));
+  await expect(
+    root.services.buddy.hatch({ principal, form: { grants: [], connectionId, name: "Pip", soul: true }, signal: cancelled.signal }),
+  ).resolves.toBeUndefined();
+
+  // The companion stands on the canned soul, and no model heard of a soul no one was reading.
+  expect(chatCalls).toBe(0);
+  const companion = await caller.buddy.companion();
+  expect(companion.name).toBe("Pip");
+  expect(companion.personality).not.toBe("");
+});
+
+test("a soul whose model cannot be resolved faults the hatch instead of reading as a cancel", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  using replies = finiteReplies("hatch-resolve-fault", []);
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: () => replies.take(),
+  });
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  const connectionId = await buddyModel(caller);
+
+  // The cancel arm alone forgives a soul: a resolution that fails for any other reason is the caller's fault to see.
+  vi.spyOn(root.services.connection, "resolve").mockRejectedValueOnce(new Error("the resolver broke"));
+  await expect(
+    root.services.buddy.hatch({ principal, form: { grants: [], connectionId, name: "Pip", soul: true }, signal: new AbortController().signal }),
+  ).rejects.toThrow("the resolver broke");
+  // The buddy the hatch committed before its soul stands with the canned soul; only the call failed.
+  expect((await caller.buddy.companion()).name).toBe("Pip");
 });
 
 test("a soul retry that faults after the first attempt answered still charges that attempt's spend", {
