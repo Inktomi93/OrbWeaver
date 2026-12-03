@@ -11,14 +11,19 @@ import type { CorpusPlayback } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
+import {
+  UTILITY_PRESET_DEFAULTS_LABEL,
+  UTILITY_PRESET_LABEL,
+  UTILITY_PRESET_SAME_AS_CHAT_LABEL,
+} from "#client/features/credentials/components/utility-preset-select.tsx";
 import type { UtilityPresetStory } from "./_utility-preset-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_utility-preset-stories/UtilityPresetStory";
 // The picker's visible label is drawn as a sibling and names the field through `aria-label`, so the test reads the
 // production string it passes; the Utility row owns this copy.
-const UTILITY_PRESET = "Utility preset";
-const TASK_DEFAULTS = "Task defaults";
-const SAME_AS_CHAT = "Same as chat";
+const UTILITY_PRESET = UTILITY_PRESET_LABEL;
+const TASK_DEFAULTS = UTILITY_PRESET_DEFAULTS_LABEL;
+const SAME_AS_CHAT = UTILITY_PRESET_SAME_AS_CHAT_LABEL;
 const NAMED = "Terse";
 const DELETED = "Gone";
 const READS = [

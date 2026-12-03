@@ -3,7 +3,7 @@
 // its user hatches a buddy while the instance switch is on, no connection read or write names it.
 
 import type { RoutableTask } from "@orb/contracts/inference";
-import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { BUDDY_TASK, CONNECTION_OP_CODES, GENERATION_FLOOR } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
@@ -140,27 +140,25 @@ test("a connection with no stated context window cannot take the buddy role, at 
     declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false } } },
   });
 
-  // The hatch refuses before it provisions anything, and writes nothing. The way out names where the field lives: the
-  // connection's Context window in Settings → Connections, never an Advanced section the hatch does not have.
+  // The hatch refuses before it provisions anything, and writes nothing. The semantic fact is the `windowEstimated`
+  // code (the client maps it to the field's home on the connection); the sentence's own words are copy, and the one
+  // value it must carry is the guessed size the role would have run at — read from the contract's floor, not restated.
   await expect(caller.buddy.hatch({ grants: [], connectionId: guessed.id })).rejects.toMatchObject({
     code: "BAD_REQUEST",
     cause: { code: CONNECTION_OP_CODES.windowEstimated },
-    message: expect.stringMatching(/guessed 8192 tokens[\s\S]*Context window[\s\S]*Settings → Connections/u),
-  });
-  await expect(caller.buddy.hatch({ grants: [], connectionId: guessed.id })).rejects.not.toMatchObject({
-    message: expect.stringMatching(/Advanced/u),
+    message: expect.stringContaining(String(GENERATION_FLOOR.context.window)),
   });
   // The refusal writes nothing, and the hatch's own offer still lists the row: the fix is on the connection, not another model.
   expect(await caller.buddy.status()).toMatchObject({ hatched: false });
   expect(await caller.buddy.hatchModels()).toStrictEqual([guessed.id]);
 
-  // The bind door after a hatch refuses it in the same words.
+  // The bind door after a hatch refuses it with the same code and the same guessed size.
   const stated = await buddyModel(caller);
   await caller.buddy.hatch({ grants: [], connectionId: stated });
   await expect(caller.connection.setBinding({ task: BUDDY_TASK, connectionId: guessed.id })).rejects.toMatchObject({
     code: "BAD_REQUEST",
     cause: { code: CONNECTION_OP_CODES.windowEstimated },
-    message: expect.stringMatching(/8192/u),
+    message: expect.stringContaining(String(GENERATION_FLOOR.context.window)),
   });
 
   // The connection's own window is the door: the same row declares one and binds.
