@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-`packages/inference/src/resolve/resolve-task.ts:473` calls `resolveApi(behaved, …)` — the detected row — so a custom provider that declares `responses` and sets `features.detectServer` is re-validated against the detected built-in row's apis once detection identifies vLLM, LM Studio, llama.cpp or Ollama, and the connection is refused (`coherence.ts:13,21-26`). The comment ten lines up (`:621-622`) says facts go through the behaved row and identity stays the registered row's; the route list is being decided as a fact. The write path checks `apis` against the registered row (`connection-patch.ts:45-49`), the resolve path against a different one.
+`resolve-task.ts:473` calls `resolveApi(behaved, …)` and `:626` calls `connectionTasks(behaved, …)` — the detected row — so a custom provider that declares `responses` and sets `features.detectServer` is re-validated against the detected built-in row's routes once detection identifies vLLM, LM Studio, llama.cpp or Ollama, and the connection is refused (`coherence.ts:13,21-26`). The comment at `:621-622` says facts go through the behaved row and identity stays the registered row's. The route list also arrives through `behave-as.ts:73-77`, which returns the detected row carrying its own `apis` and `serves`; the write path checks against the registered row (`connection-patch.ts:45-49`).
 
 ## Why
 
