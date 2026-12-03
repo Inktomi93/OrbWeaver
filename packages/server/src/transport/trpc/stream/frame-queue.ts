@@ -11,16 +11,18 @@
 //                  (`onShed`). Legal only for a DURABLE (resumable) room, and the restart is what makes it legal: the
 //                  pump's own high-water mark has already passed the shed rows, so nothing but a replay from
 //                  the delivered cursor can refill them — with the identical per-viewer verdict.
-//   • `collapse` — keep at most ONE pending frame per (room, event type), newest payload wins, FIFO position
-//                  preserved. Legal only for a channel whose client handler is a pure INVALIDATION trigger
-//                  (N identical `chatsChanged` invalidate exactly like 1). A channel that carries CONTENT either is
-//                  resumable, so that it lags, or its frames FOLD: a `stream` increment (one chunk of a run's
-//                  generated output) is CONTENT, so it is keyed by its delta kind and CONCATENATES onto the pending
-//                  increment of that kind instead of being replaced — newest-wins would drop painted words under
-//                  backpressure. The fold is TAIL-ONLY: once any other frame is queued behind an increment, the next
-//                  increment starts its own frame, so the wire order stays the generation order. The bound is the
-//                  whole queue's: a collapse push for a new (room, type) that finds it full announces the lag too,
-//                  with no cursor.
+//   • `collapse` — keep at most ONE collapsible pending frame per (room, event type): newest payload wins at the
+//                  pending frame's own position, and the collapse is a NO-OP once any frame is queued behind it —
+//                  the newer payload takes its own place at the tail, so it never moves backwards past content
+//                  published after it (4605). Legal only for a channel whose client handler is a pure INVALIDATION
+//                  trigger (N identical `chatsChanged` invalidate exactly like 1). A channel that carries CONTENT
+//                  either is resumable, so that it lags, or its frames FOLD: a `stream` increment (one chunk of a
+//                  run's generated output) is CONTENT, so it is keyed by its delta kind and CONCATENATES onto the
+//                  pending increment of that kind instead of being replaced — newest-wins would drop painted words
+//                  under backpressure. The fold is TAIL-ONLY: once any other frame is queued behind an increment,
+//                  the next increment starts its own frame, so the wire order stays the generation order. The bound
+//                  is the whole queue's: a collapse push for a new (room, type) that finds it full announces the lag
+//                  too, with no cursor.
 // That "pure invalidation trigger" property is not expressible to tsc: it is the review question for any new
 // room source that declares `resumable: false`. A frame that carries content must say how the queue keeps it whole:
 // `stream` folds. A live-only room whose queue is FULL still sheds like any other, and the client heals that from
@@ -163,9 +165,12 @@ export function createFrameQueue(opts: FrameQueueOptions): FrameQueue {
     bump();
   }
 
-  /** `collapse`: at most ONE pending frame per (room, type). An invalidation's newest payload wins at its pending
-   *  position; a `stream` increment is the header's exception — its text is content, so it FOLDS by concatenation and
-   *  only onto the queue's tail, so later text can never jump ahead of a frame queued between. */
+  /** `collapse`: at most ONE collapsible pending frame per (room, type). An invalidation's newest payload wins at
+   *  the pending frame's own position, but only while that frame is the queue's tail — once anything is queued
+   *  behind it the collapse is a no-op and the frame takes its own place at the tail, so a newer payload never
+   *  lands ahead of content published after it (the header's ruling; the next increment must not fold across it).
+   *  A `stream` increment is the other exception — its text is content, so it FOLDS by concatenation, only onto the
+   *  tail. */
   function pushCollapsing(ref: StreamRoomRef, key: string, frame: StreamDataFrame): void {
     const collapseKey = collapseKeyOf(frame);
     if (isStreamIncrement(frame)) {
@@ -177,8 +182,8 @@ export function createFrameQueue(opts: FrameQueueOptions): FrameQueue {
       pushTail(ref, key, collapseKey, frame);
       return;
     }
-    const at = items.findIndex((item) => item.key === key && item.collapseKey === collapseKey);
-    if (at !== -1) {
+    const at = items.findLastIndex((item) => item.key === key && item.collapseKey === collapseKey);
+    if (at !== -1 && at === items.length - 1) {
       items[at] = { key, collapseKey, frame };
       return;
     }
