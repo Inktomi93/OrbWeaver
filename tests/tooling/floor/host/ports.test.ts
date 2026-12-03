@@ -17,7 +17,6 @@ import {
   E2E_OIDC_ISSUER_PORT,
   E2E_PORT_OFFSET_STRIDE,
   E2E_PORTS,
-  ENGINE_PORTS,
   e2eRunPorts,
   FIXTURE_PORTS,
   RESERVED_PORT_NUMBERS,
@@ -50,7 +49,7 @@ test("the band range clears every port the design names by number", () => {
   // §3.6's exclusion list, spelled as LITERALS on purpose: this test is the place the design's numbers and
   // the module's numbers are checked against each other, so deriving both sides from the module would make
   // the assertion circular.
-  const designExclusions = [8790, 5175, 8796, 8797, 8798, 8799, 5181, 5182, 5183, 3100, 8701, 8702, 8703, 8788, 5173];
+  const designExclusions = [8790, 5175, 8796, 8797, 8798, 8799, 5181, 5182, 5183, 3100, 8788, 5173];
   expect(overlap(designExclusions, STAGE_BAND_PORT_NUMBERS)).toEqual([]);
   // …and the same literals really are the rows this module declares — an exclusion list that had drifted
   // from the registry would clear the bands for free.
@@ -97,13 +96,12 @@ test("the registry carries the pairs its consumers used to spell by hand", () =>
   expect(E2E_PORTS.local).toEqual({ server: 8799, vite: 5183 });
   expect(E2E_FIXTURE_PROVIDER_PORT).toBe(8797);
   expect(CT_VITE_PORT).toBe(3100);
-  expect(ENGINE_PORTS).toEqual({ embed: 8701, rerank: 8702, generate: 8703 });
 });
 
 test("a reserved port names its owner, and an unreserved one names nobody", () => {
   expect(reservedPort(DEV_PORTS.server)?.owner).toBe("dev stack");
   expect(reservedPort(CT_VITE_PORT)?.role).toBe("vite");
-  expect(reservedPort(ENGINE_PORTS.generate)?.role).toBe("engine");
+  expect(reservedPort(E2E_FIXTURE_PROVIDER_PORT)?.role).toBe("provider");
   // A band port is deliberately NOT reserved — that is what makes it allocatable.
   expect(reservedPort(8888)).toBeUndefined();
 });
@@ -116,14 +114,14 @@ function runPortList(offset: number): number[] {
   return [...Object.values(ports.stacks).flatMap((pair) => [pair.server, pair.vite]), ports.oidcIssuer, ports.fixtureProvider];
 }
 
-const DEV_AND_ENGINE_PORTS: ReadonlySet<number> = new Set([DEV_PORTS.server, DEV_PORTS.vite, ...Object.values(ENGINE_PORTS)]);
+const DEV_PORT_NUMBERS: ReadonlySet<number> = new Set([DEV_PORTS.server, DEV_PORTS.vite]);
 const BASE_RUN_PORTS = [...Object.values(E2E_PORTS).flatMap((pair) => [pair.server, pair.vite]), E2E_OIDC_ISSUER_PORT, E2E_FIXTURE_PROVIDER_PORT];
 
 test("offset 0 is the registry's base e2e rows", () => {
   expect(runPortList(0)).toEqual(BASE_RUN_PORTS);
 });
 
-test("an offset run shifts every e2e port together and none lands on dev, an engine, a reserved row or a band", () => {
+test("an offset run shifts every e2e port together and none lands on dev, a reserved row or a band", () => {
   // POSITIVE CONTROL: the base run IS reserved, so the instrument must find it there.
   expect(overlap(runPortList(0), RESERVED_PORT_NUMBERS)).toEqual(runPortList(0));
 
@@ -132,7 +130,7 @@ test("an offset run shifts every e2e port together and none lands on dev, an eng
     const shifted = runPortList(offset);
     expect(shifted).toEqual(BASE_RUN_PORTS.map((port) => port + offset));
     expect(new Set(shifted).size).toBe(shifted.length);
-    expect(overlap(shifted, DEV_AND_ENGINE_PORTS)).toEqual([]);
+    expect(overlap(shifted, DEV_PORT_NUMBERS)).toEqual([]);
     expect(overlap(shifted, RESERVED_PORT_NUMBERS)).toEqual([]);
     expect(overlap(shifted, STAGE_BAND_PORT_NUMBERS)).toEqual([]);
   }

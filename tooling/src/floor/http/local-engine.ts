@@ -1,20 +1,17 @@
-// The box's local generation engine as a stage connection: the one home for the endpoint a stack dials, its provider
-// id, the model the engine lists, and the lanes it reports running. `snap --stage-connection local` and the e2e global
-// setup both resolve their connection through `resolveLocalEngineModel`, so the two cannot drift on which endpoint or
-// which model, and a live case asks the same endpoint whether its lane survived.
+// The box's local generation engine as a stage connection: the one home for its provider id, the model the engine
+// lists, and the lanes it reports running. The endpoint is NOT here — it is a run input the caller passes, because
+// orbweaver neither starts nor reserves the operator's engine. `snap --stage-connection local` and the e2e global
+// setup both resolve their connection through `resolveLocalEngineModel`, so the two cannot drift on which model, and a
+// live case asks the same endpoint whether its lane survived.
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { effectiveHttpPort } from "@orb/kit/http-endpoint";
 import { z } from "zod";
 import { budget } from "../host/load-budget.ts";
-import { ENGINE_PORTS } from "../host/ports.ts";
 import type { OrbApi } from "./stage-trpc.ts";
 import { stageRefusalReason } from "./stage-trpc.ts";
 
 /** The provider id the engine's connection row is authored under, and its model list is read under. */
 export const LOCAL_ENGINE_PROVIDER = "vllm";
-
-/** The generation engine every stack adopts. `/v1` is spelled out so the row is what a user would type. */
-export const LOCAL_ENGINE_BASE_URL = `http://127.0.0.1:${String(ENGINE_PORTS.generate)}/v1`;
 
 type ConnectionDeclaration = NonNullable<Parameters<OrbApi["connection"]["create"]["mutate"]>[0]["declared"]>;
 
@@ -122,9 +119,11 @@ const RUNNING_READ_BASE_MS = 3000;
  * A STATUS READ, NOT A SELECTION: `/running` answers what is loaded, while `/v1/models` through llama-swap's proxy
  * selects the lane it names and unloads whatever else the engine held. That is why a live case may ask this one and
  * must never ask the listing.
+ *
+ * `baseUrl` is the run's engine address (`…/v1`); the status route lives at the same origin.
  */
-export async function engineRunningLanes(): Promise<readonly EngineRunningLane[] | undefined> {
-  const root = new URL(LOCAL_ENGINE_BASE_URL).origin;
+export async function engineRunningLanes(baseUrl: string): Promise<readonly EngineRunningLane[] | undefined> {
+  const root = new URL(baseUrl).origin;
   try {
     const response = await fetch(`${root}/running`, { signal: AbortSignal.timeout(budget(RUNNING_READ_BASE_MS)) });
     if (!response.ok) {

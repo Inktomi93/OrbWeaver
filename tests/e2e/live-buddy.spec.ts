@@ -8,8 +8,8 @@
 // with what the model said. A model that will not do the thing leaves the case waiting on that fact until its budget ends,
 // which is the red it should be.
 //
-// The live engine (ENGINE_PORTS.generate) must serve a model that makes tool calls. Run:
-//   E2E_LIVE=1 pnpm e2e tests/e2e/live-buddy.spec.ts
+// The live engine must serve a model that makes tool calls; the run names its address and its lane. Run:
+//   E2E_LIVE=1 E2E_LOCAL_ENGINE_URL=http://127.0.0.1:<port>/v1 E2E_LOCAL_ENGINE_MODEL=<lane> pnpm e2e tests/e2e/live-buddy.spec.ts
 // Skipped without E2E_LIVE=1 (`playwright.config.ts` drops `@live`).
 
 import type { AutomationActionType } from "@orb/contracts/automation";
@@ -74,7 +74,7 @@ import {
 } from "./support/buddy.ts";
 import { openChatByTitle, waitForAppReady } from "./support/chat-room.ts";
 import { expect, test } from "./support/corpus-test.ts";
-import { BUDDY_PHONE_PROJECT, E2E_RUN_TOKEN } from "./support/modes.ts";
+import { BUDDY_PHONE_PROJECT, E2E_RUN_TOKEN, localEngineBaseUrl } from "./support/modes.ts";
 import { runIds, runName } from "./support/run-names.ts";
 import {
   CASE_BUDDY_BUILD_MS,
@@ -292,7 +292,7 @@ async function skipIfEngineSwapped(rig: BuddyRig, what: string): Promise<void> {
   if (rig.engineLane === null) {
     return;
   }
-  const spoiled = engineSwapSpoiling(rig.engineLane, await engineRunningLanes());
+  const spoiled = engineSwapSpoiling(rig.engineLane, await engineRunningLanes(localEngineBaseUrl()));
   if (spoiled === null) {
     return;
   }

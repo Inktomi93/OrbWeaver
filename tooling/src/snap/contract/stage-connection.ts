@@ -10,7 +10,8 @@ import type { ProviderKeyName } from "../../floor/process/operator-keys.ts";
 import { operatorKeyNamesForProvider, providerIdForKeyName } from "../../floor/process/operator-keys.ts";
 import type { PrivateText } from "./disk-safe-argv.ts";
 
-/** The choice that binds the box's local generation engine; it needs no key. */
+/** The choice that binds the box's local generation engine; it needs no key, and its base URL is the run's
+ *  `LOCAL_ENGINE_URL` — this repository reserves no port for an engine it does not start. */
 export const STAGE_LOCAL_ENGINE = "local";
 
 /** Every seeded credential and connection label starts with this; a later run finds its own rows by the label. */

@@ -20,7 +20,7 @@ import type {
 } from "@orb/testkit/browser/spec";
 import type { TrpcRequestFilter } from "@orb/testkit/node/helpers";
 import { isTrpcRequestFor, matchesTrpcRequestInput } from "@orb/testkit/node/helpers";
-import { LOCAL_ENGINE_BASE_URL, LOCAL_ENGINE_PROVIDER, resolveLocalEngineModel, TOOLS_DECLARED_CAPABILITY } from "@orb/tooling/floor/http/local-engine";
+import { LOCAL_ENGINE_PROVIDER, resolveLocalEngineModel, TOOLS_DECLARED_CAPABILITY } from "@orb/tooling/floor/http/local-engine";
 import type { Page, Route } from "@playwright/test";
 import { localBackendUnavailableReason } from "./backend-probe.ts";
 import { DEV_TARGET_ALLOWED, E2E_DEBUG_TOKEN, E2E_LOCAL_ENGINE_FALLBACK_MODEL, E2E_LOCAL_ENGINE_LABEL, SINGLE_USER } from "./modes.ts";
@@ -322,16 +322,22 @@ export async function pinChatToTape(peer: { readonly baseUrl: string; readonly m
   };
 }
 
-/** The row to author for the local engine, with its model resolved the way the PANE resolves one (§7.4): ask the
- *  endpoint's own `/v1/models` server-side, take the first id it lists, else write the declared fallback with no model
- *  check — the product's typed-id arm, not a fabrication. A fleet that is down must not abort the non-live suite, which
- *  only needs the row and its binding to exist; a `@live` spec against a down fleet fails on its own turn.
+/** The row to author for the local engine at `baseUrl` — the run's own engine address — with its model resolved the way
+ *  the PANE resolves one (§7.4): ask that endpoint's `/v1/models` server-side, take the first id it lists, else write the
+ *  declared fallback with no model check — the product's typed-id arm, not a fabrication. A fleet that is down must not
+ *  abort the non-live suite, which only needs the row and its binding to exist; a `@live` spec against a down fleet fails
+ *  on its own turn.
  *
  *  `readFacts: false` writes a PINNED row without dialing. A `/v1/models` request through llama-swap's proxy selects the
  *  lane it names first and unloads a concurrent run's model, so the setup — which seeds this row on every live boot and
  *  knows the lane from the run's env (`setupEngineModel`) — must not make it. The role bindings that follow read held
  *  facts, where a cold row answers by the provider's declared kind, so the seed needs no probe. */
-export async function engineConnectionInput(client: TrpcClient, pinnedModel?: string, options: { readonly readFacts?: boolean } = {}): Promise<NewConnection> {
+export async function engineConnectionInput(
+  client: TrpcClient,
+  baseUrl: string,
+  pinnedModel?: string,
+  options: { readonly readFacts?: boolean } = {},
+): Promise<NewConnection> {
   // A pin is the scorecard's door: the same cases measured on another lane of the one engine. It is not checked
   // against the listing, because llama-swap answers `/v1/models` with one lane while accepting other lanes by name. A
   // lane it does not LIST has no window the engine states, though, and the hatch refuses a guessed one — so pin an id
@@ -342,19 +348,19 @@ export async function engineConnectionInput(client: TrpcClient, pinnedModel?: st
     // that skipped the call was refused as a guessed window even for a model the engine states one for. A caller that
     // must not dial at all (the e2e setup) opts out and lets the hatch's own facts read answer.
     if (options.readFacts !== false) {
-      await client.connection.draftCatalogModels.mutate({ providerId: LOCAL_ENGINE_PROVIDER, baseUrl: LOCAL_ENGINE_BASE_URL });
+      await client.connection.draftCatalogModels.mutate({ providerId: LOCAL_ENGINE_PROVIDER, baseUrl });
     }
     return {
       label: E2E_LOCAL_ENGINE_LABEL,
       providerId: LOCAL_ENGINE_PROVIDER,
       credentialId: null,
-      baseUrl: LOCAL_ENGINE_BASE_URL,
+      baseUrl,
       model: pinnedModel,
       allowBackground: true,
     };
   }
   const { model, listed } = await resolveLocalEngineModel(client, {
-    baseUrl: LOCAL_ENGINE_BASE_URL,
+    baseUrl,
     fallbackModel: E2E_LOCAL_ENGINE_FALLBACK_MODEL,
     admit: false,
   });
@@ -362,7 +368,7 @@ export async function engineConnectionInput(client: TrpcClient, pinnedModel?: st
     label: E2E_LOCAL_ENGINE_LABEL,
     providerId: LOCAL_ENGINE_PROVIDER,
     credentialId: null,
-    baseUrl: LOCAL_ENGINE_BASE_URL,
+    baseUrl,
     model,
     ...(listed ? { modelCheck: "listed" } : {}),
     // `summarize` is `spend: "background"`; without this the binding is refused inline (`canFund`, F5).

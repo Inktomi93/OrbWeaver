@@ -8,13 +8,7 @@
 // allowlist, because a cloned allowlist names the source box's hosts and a multi-user stage starts with none.
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
-import {
-  LOCAL_ENGINE_BASE_URL,
-  LOCAL_ENGINE_PROVIDER,
-  localEngineDeclaration,
-  resolveLocalEngineModel,
-  TOOLS_DECLARED_CAPABILITY,
-} from "../../floor/http/local-engine.ts";
+import { LOCAL_ENGINE_PROVIDER, localEngineDeclaration, resolveLocalEngineModel, TOOLS_DECLARED_CAPABILITY } from "../../floor/http/local-engine.ts";
 import type { OrbApi } from "../../floor/http/stage-trpc.ts";
 import type { ProviderKeyName } from "../../floor/process/operator-keys.ts";
 import { MAIN_ENV_FILE, operatorKey, operatorKeyNamesForProvider, readMainEnv } from "../../floor/process/operator-keys.ts";
@@ -34,6 +28,11 @@ refuseDirectInvocation(import.meta.url, "pnpm snap <route>");
 const LOCAL_ENGINE_TASK = "chat";
 const LOCAL_ENGINE_LABEL = `${STAGE_CONNECTION_LABEL_PREFIX} local engine`;
 
+/** The env variable (process env, else the main checkout's `.env`) that names the local engine's base URL. The run is
+ *  the ONLY source of that address: orbweaver neither starts nor reserves the operator's engine, so `local` cannot
+ *  carry a port of its own. */
+export const LOCAL_ENGINE_URL_ENV = "LOCAL_ENGINE_URL";
+
 // What every seeded row says about itself: the familiar's build loop is every step a tool call and keeps running
 // after the tab closes, so a row the hatch may pick declares tools and funds background work.
 const SEEDED_DECLARATION = { declared: TOOLS_DECLARED_CAPABILITY, allowBackground: true } as const;
@@ -45,7 +44,13 @@ type ConnectionDraft = Parameters<OrbApi["connection"]["create"]["mutate"]>[0] &
  *  main checkout's `.env`. */
 export function resolveStageConnectionSeed(choice: StageConnectionChoice): StageConnectionSeed {
   if (choice === STAGE_LOCAL_ENGINE) {
-    return { kind: "local", baseUrl: LOCAL_ENGINE_BASE_URL };
+    const baseUrl = operatorKey(LOCAL_ENGINE_URL_ENV, readMainEnv())?.trim() ?? "";
+    if (baseUrl === "") {
+      throw new Error(
+        `--stage-connection ${STAGE_LOCAL_ENGINE}: ${LOCAL_ENGINE_URL_ENV} is set in neither the environment nor the main checkout's ${MAIN_ENV_FILE}`,
+      );
+    }
+    return { kind: "local", baseUrl };
   }
   const mainEnv = readMainEnv();
   if (isStageKeyChoice(choice)) {

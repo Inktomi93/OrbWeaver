@@ -6,8 +6,7 @@ import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { createServerHarness, servePhysicalPeer } from "@orb/testkit/node/composed";
 import { expect, test } from "@orb/testkit/tooling";
-import { ENGINE_PORTS } from "../../../../tooling/src/floor/host/ports.ts";
-import { LOCAL_ENGINE_BASE_URL, LOCAL_ENGINE_PROVIDER, resolveLocalEngineModel } from "../../../../tooling/src/floor/http/local-engine.ts";
+import { LOCAL_ENGINE_PROVIDER, resolveLocalEngineModel } from "../../../../tooling/src/floor/http/local-engine.ts";
 import { connectOrb, stageRefusalReason } from "../../../../tooling/src/floor/http/stage-trpc.ts";
 
 const ENGINE_MODEL = "local-engine-listed-model";
@@ -16,8 +15,10 @@ const LOOPBACK = "127.0.0.1";
 /** The window a vLLM engine states on its model card. */
 const ENGINE_WINDOW = 32_768;
 
-test("the shared endpoint is the box's generation engine under the vllm provider", () => {
-  expect([LOCAL_ENGINE_PROVIDER, LOCAL_ENGINE_BASE_URL]).toEqual(["vllm", `http://${LOOPBACK}:${String(ENGINE_PORTS.generate)}/v1`]);
+// The address is the caller's (each case below passes its own peer), so the only fixed fact is the wire identity the
+// row is authored under — the id the engine's listing and the wire captures are read under.
+test("the local engine is seeded under the vllm provider", () => {
+  expect(LOCAL_ENGINE_PROVIDER).toBe("vllm");
 });
 
 /** A multi-user stage's allowlist floor is empty, so a loopback engine is refused until it is admitted. */
