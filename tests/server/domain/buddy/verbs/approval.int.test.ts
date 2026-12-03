@@ -305,7 +305,7 @@ test("an approval names the reviewed head: a head that moved after the review is
 
   await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Tweak it." });
   await expect(member.caller.buddy.installSession({ sessionId: member.sessionId, pin: pluginOf(reviewed).pin, enable: false })).rejects.toMatchObject({
-    cause: { code: BUDDY_OP_CODES.approvalStale },
+    cause: { code: BUDDY_OP_CODES.approvalStale, message: "your familiar changed this session after you reviewed it; review it again" },
   });
   // A pin with the right head and another bundle is refused the same way.
   const current = await member.caller.buddy.reviewSession({ sessionId: member.sessionId });
@@ -315,7 +315,9 @@ test("an approval names the reviewed head: a head that moved after the review is
       pin: { ...pluginOf(current).pin, digest: pluginOf(reviewed).pin.digest },
       enable: false,
     }),
-  ).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.approvalStale } });
+  ).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.approvalStale, message: "this session's plugin is not the one you reviewed; review it again" },
+  });
   expect(await member.caller.plugin.list()).toEqual([]);
 
   const installed = await member.caller.buddy.installSession({ sessionId: member.sessionId, pin: pluginOf(current).pin, enable: false });
@@ -482,4 +484,39 @@ test("the approval doors refuse the owner, an admin, a room host and a co-member
     expect(await buddyNotices(other), label).toEqual([]);
   }
   expect(await member.caller.buddy.installSession({ sessionId: member.sessionId, pin, enable: false })).toMatchObject({ slug: "weather-note" });
+});
+
+test("a session whose source does not compile is refused as no build, in the compiler's own words", SLOW, async () => {
+  using replies = finiteReplies("uncompilable", [
+    writeFile(PLUGIN_MANIFEST_ENTRY, manifest("1.0.0")),
+    writeFile("main.ts", 'export const version: number = "one";\n'),
+    done("I wrote it but did not build."),
+  ]);
+  await using build = await buildRoot(replies);
+  const { root, member } = build;
+
+  expect(builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Make it." }))).toMatchObject({ end: "replied" });
+  await expect(member.caller.buddy.reviewSession({ sessionId: member.sessionId })).rejects.toMatchObject({
+    cause: {
+      code: BUDDY_OP_CODES.notBundle,
+      message: expect.stringMatching(/^this session does not compile, so it has no build to install:\n\S/),
+    },
+  });
+});
+
+test("a session whose built output no longer matches its source is refused as no build of its current source", SLOW, async () => {
+  using replies = finiteReplies("stale build", [
+    writeFile(PLUGIN_MANIFEST_ENTRY, manifest("1.0.0")),
+    writeFile("main.ts", "const version = 1;\nvoid version;\n"),
+    bash("build"),
+    writeFile("main.ts", "const version = 2;\nvoid version;\n"),
+    done("Built it, then edited it."),
+  ]);
+  await using build = await buildRoot(replies);
+  const { root, member } = build;
+
+  expect(builtResult(await runBuild(root, member.principal, { sessionId: member.sessionId, text: "Make it." }))).toMatchObject({ end: "replied" });
+  await expect(member.caller.buddy.reviewSession({ sessionId: member.sessionId })).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.notBundle, message: "this session holds no build of its current source; build it first" },
+  });
 });
