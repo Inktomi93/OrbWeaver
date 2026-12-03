@@ -7,6 +7,7 @@ import { expect, test } from "@orb/testkit/tooling";
 import { inheritedProcessEnv } from "@orb/tooling/floor/process/process-env";
 import { ModuleKind, ScriptTarget, transpileModule } from "typescript";
 import { z } from "zod";
+import { workflowJobs } from "./_workflow-support.ts";
 
 const FAKES = `
 import { writeFileSync } from "node:fs";
@@ -16,6 +17,7 @@ Object.defineProperty(process, "platform", { value: "win32" });
 globalThis.fetch = async () => ({ ok: process.env.CASE !== "endpoint-failure" });
 export const RUN_MARKER_ENV = "ORB_RUN_MARKER";
 export const devMarkerPreload = () => "";
+export const slowestModuleLines = () => [];
 export function spawnFullPriorityChild(command) {
   events.push("spawn:" + command);
   let finish;
@@ -135,3 +137,102 @@ for (const [scenario, status] of [
     );
   });
 }
+
+// The capture door: it must keep the assertions the workflow used to spell out, pass Snap's verdict through,
+// and when its ceiling fires it must end the step by name — the child is never waited on past the bound.
+const CAPTURE_FAKES = `
+import { writeFileSync } from "node:fs";
+const events = [];
+const outcome = { code: Number(process.env.CHILD_CODE), signal: null, error: undefined };
+let finishOverrun;
+const overrun = new Promise((resolve) => { finishOverrun = resolve; });
+process.on("exit", () => writeFileSync(process.env.PROOF_PATH, JSON.stringify(events)));
+export const EXIT = { clean: 0, violations: 1, toolError: 2, misuse: 3 };
+export const budget = () => Number(process.env.CEILING_MS);
+export const loadKillMessage = (kill) => "ORB-LOAD-KILL: " + kill.what + " exceeded " + kill.budgetMs + "ms";
+export const inheritedProcessEnv = () => ({ ...process.env });
+export const slowestModuleLines = (log) => log.includes("vite:transform") ? ["transform 15386.5ms /src/features/user-admin/components/restart-server-control.tsx"] : [];
+export const setTimeout = (_ms, value) => Promise.resolve(value);
+export function spawnFullPriorityChild(command, args, options) {
+  events.push("spawn:" + command + ":" + args.join(" ") + ":log=" + options.logPath);
+  return { pid: 100, stdout: null, unref() { events.push("unref"); },
+    wait() { return process.env.CASE === "overrun" ? overrun : Promise.resolve(outcome); }, kill() {}, killGroup() {} };
+}
+export function observeProcessGroup(pid) {
+  events.push("observe:" + pid);
+  return { platform: "linux", signal(signal) { events.push("signal:" + signal); if (signal === "SIGKILL") finishOverrun(outcome); }, signalRoot() {}, alive: () => false, rootAlive: () => false };
+}
+`;
+
+const captureScript = (repoRoot: string, scratch: string): { readonly fake: string; readonly entry: string; readonly proof: string } => {
+  const fake = join(scratch, "capture-fakes.mjs");
+  const entry = join(scratch, "capture.mjs");
+  const proof = join(scratch, "proof.json");
+  writeFileSync(fake, CAPTURE_FAKES);
+  writeFileSync(
+    join(scratch, "contributor-dev.log"),
+    "2026-12-03T17:21:22.303Z vite:transform 15386.50ms /src/features/user-admin/components/restart-server-control.tsx\n",
+  );
+  writeFileSync(join(scratch, "contributor-snap.log"), "NAV START /\nnav=OK\n");
+  const source = transpileModule(readFileSync(join(repoRoot, "scripts/ci/contributor-capture.ts"), "utf8"), {
+    compilerOptions: { module: ModuleKind.ESNext, target: ScriptTarget.ESNext },
+  }).outputText.replace(/from "(?:@orb\/tooling[^"]+|node:timers\/promises)"/gu, `from ${JSON.stringify(pathToFileURL(fake).href)}`);
+  writeFileSync(entry, source);
+  return { fake, entry, proof };
+};
+
+const runCapture = (
+  paths: { readonly entry: string; readonly proof: string },
+  scratch: string,
+  env: Readonly<Record<string, string>>,
+): { readonly status: number | null; readonly stdout: string; readonly stderr: string } =>
+  spawnSync(process.execPath, [paths.entry], {
+    encoding: "utf8",
+    env: inheritedProcessEnv({ ["RUNNER_TEMP"]: scratch, ["PROOF_PATH"]: paths.proof, ["DEV_ORIGIN"]: "http://localhost:5173", ...env }),
+  });
+
+for (const [scenario, childCode] of [
+  ["clean", 0],
+  ["red", 1],
+] as const) {
+  test(`the bounded capture passes Snap's ${scenario} verdict through`, ({ repoRoot, scratch }) => {
+    const paths = captureScript(repoRoot, scratch);
+    const result = runCapture(paths, scratch, { ["CASE"]: "verdict", ["CHILD_CODE"]: String(childCode), ["CEILING_MS"]: "600000" });
+    expect(result.status, result.stderr).toBe(childCode);
+    const events = z.array(z.string()).parse(JSON.parse(readFileSync(paths.proof, "utf8")));
+    // The argv the workflow used to spell out is the capture's contract: cold start against the live origin,
+    // and the same assertions on the rendered Home surface.
+    expect(events[0]).toContain("--cold-start --base http://localhost:5173 --map --aria --json --out contributor-home");
+    expect(events).toEqual([expect.stringContaining("spawn:pnpm"), "observe:100"]);
+    expect(result.stdout).toContain("CAPTURE wall=");
+  });
+}
+
+test("the bounded capture ends by name at its ceiling instead of waiting for the child", ({ repoRoot, scratch }) => {
+  const paths = captureScript(repoRoot, scratch);
+  const result = runCapture(paths, scratch, { ["CASE"]: "overrun", ["CHILD_CODE"]: "0", ["CEILING_MS"]: "20" });
+  expect(result.status, result.stderr).toBe(2);
+  const events = z.array(z.string()).parse(JSON.parse(readFileSync(paths.proof, "utf8")));
+  expect(events[0]).toContain("--cold-start --base http://localhost:5173 --map --aria --json --out contributor-home");
+  expect(events).toEqual([expect.stringContaining("spawn:pnpm"), "observe:100", "signal:SIGTERM", "signal:SIGKILL", "unref"]);
+  expect(result.stderr).toContain("ORB-LOAD-KILL: the contributor Home capture");
+  expect(result.stderr).toContain("CAPTURE_OVERRUN wall=");
+  expect(result.stderr).toContain("MODULE_EVIDENCE transform 15386.5ms /src/features/user-admin/components/restart-server-control.tsx");
+  expect(result.stderr).toContain("SNAP_TAIL nav=OK");
+  // The uploaded artifact and the job summary read the snap log, so the reason must land there too.
+  expect(readFileSync(join(scratch, "contributor-snap.log"), "utf8")).toContain("CAPTURE_OVERRUN");
+});
+
+test("each dev step in the contributor job carries a step bound and runs its bounded door", ({ repoRoot }) => {
+  const steps = workflowJobs(repoRoot, "contributor")["contributor"]?.steps ?? [];
+  const ready = steps.find((step) => step.run?.includes("pnpm ci:contributor-ready"));
+  const capture = steps.find((step) => step.run?.includes("pnpm ci:contributor-capture"));
+  const captureRun = capture?.run ?? "";
+  // Positive first: the step exists and runs the bounded door, so the negative below is about a real command.
+  expect(captureRun).toContain("pnpm ci:contributor-capture");
+  expect(ready?.run ?? "").toContain("pnpm ci:contributor-ready");
+  expect(ready?.["timeout-minutes"]).toBeDefined();
+  expect(capture?.["timeout-minutes"]).toBeDefined();
+  // The raw invocation is what consumed a six-hour job cap once; the step must not spell it again.
+  expect(captureRun).not.toContain("pnpm snap");
+});

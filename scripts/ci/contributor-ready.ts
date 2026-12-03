@@ -1,9 +1,9 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { awaitDevClientReady, devMarkerPreload } from "@orb/tooling/dev";
+import { awaitDevClientReady, devMarkerPreload, slowestModuleLines } from "@orb/tooling/dev";
 import { closeProbeSession, launchProbeSession } from "@orb/tooling/floor/browser/browser";
 import type { ChildExit, FullPriorityChild } from "@orb/tooling/floor/process/proc";
 import { spawnFullPriorityChild } from "@orb/tooling/floor/process/proc";
@@ -14,10 +14,12 @@ import type { Request } from "@playwright/test";
 const HEALTH_PROBE_TIMEOUT_MS = 5000;
 const STARTUP_TIMEOUT_MS = 600_000;
 const POLL_INTERVAL_MS = 1000;
+const MODULE_EVIDENCE_COUNT = 5;
 const { RUNNER_TEMP, HEALTHZ, DEV_ORIGIN } = inheritedProcessEnv();
 if (RUNNER_TEMP === undefined || HEALTHZ === undefined || DEV_ORIGIN === undefined) {
   throw new Error("Contributor CI requires RUNNER_TEMP, HEALTHZ and DEV_ORIGIN");
 }
+const DEV_LOG = join(RUNNER_TEMP, "contributor-dev.log");
 const preload = join(RUNNER_TEMP, "contributor-marker.mjs");
 writeFileSync(preload, devMarkerPreload(join(RUNNER_TEMP, "contributor-dev.marker"), pathToFileURL(resolve("tooling/src/floor/process/run-marker.ts")).href));
 // The native dev proof owns its marker, not a surrounding tool's inherited run.
@@ -28,7 +30,7 @@ childEnv["NODE_OPTIONS"] = [childEnv["NODE_OPTIONS"], `--import=${pathToFileURL(
 const child = spawnFullPriorityChild("pnpm", ["dev"], {
   detached: process.platform !== "win32",
   env: childEnv,
-  logPath: join(RUNNER_TEMP, "contributor-dev.log"),
+  logPath: DEV_LOG,
 });
 const state = { exited: false };
 child.wait().then(
@@ -53,6 +55,24 @@ const ready = async (url: string): Promise<boolean> => {
     return false;
   }
 };
+// An overrun must name what spent the time. The dev log is the dev server's own record of it, and without
+// this the only thing a reader gets is an anonymous deadline hours after the fact.
+const reportSlowestModules = (when: string): void => {
+  if (!existsSync(DEV_LOG)) {
+    console.error("MODULE_EVIDENCE none: no dev log at", DEV_LOG);
+    return;
+  }
+  const lines = slowestModuleLines(readFileSync(DEV_LOG, "utf8"), MODULE_EVIDENCE_COUNT);
+  if (lines.length === 0) {
+    console.error("MODULE_EVIDENCE none: no vite:load/vite:transform lines in", DEV_LOG);
+    return;
+  }
+  console.error(`MODULE_EVIDENCE ${when}; slowest modules first:`);
+  for (const line of lines) {
+    console.error("MODULE_EVIDENCE", line);
+  }
+};
+const startedAt = Date.now();
 let sampler: FullPriorityChild | undefined;
 let samplerExit: Promise<ChildExit> | undefined;
 if (process.platform === "win32") {
@@ -83,11 +103,14 @@ try {
       throw new Error("pnpm dev exited before both endpoints answered");
     }
     if (Date.now() >= deadline) {
+      reportSlowestModules("the readiness budget fired");
       throw new Error("server and Vite readiness timed out");
     }
     await sleep(POLL_INTERVAL_MS);
   }
-  console.log("READY server", HEALTHZ, "Vite", DEV_ORIGIN);
+  // The origin answers only after `devPreparation` drained the authenticated graph (proven by
+  // tests/tooling/vite-dev-preparation.int.test.ts), so this line's number IS the graph preparation.
+  console.log(`READY server ${HEALTHZ} Vite ${DEV_ORIGIN} after ${String(Date.now() - startedAt)} ms`);
   // A fresh Vite checkout must finish its cold module transforms before Snap's bounded navigation.
   const session = await launchProbeSession({
     headless: true,
@@ -121,6 +144,7 @@ try {
         }));
         writeFileSync(join(RUNNER_TEMP, "contributor-pending.json"), JSON.stringify(observations, null, 2));
         console.error("CLIENT_PENDING_COUNT", observations.length);
+        reportSlowestModules("the client settle fired with requests still pending");
         throw error;
       }
       console.log("READY client mounted without degraded readiness");
