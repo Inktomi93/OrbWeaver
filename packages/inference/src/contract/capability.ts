@@ -32,6 +32,9 @@ export interface Evidence {
   readonly declared?: DeclaredCapability | null | undefined;
   readonly measured?: readonly CapabilityOverride[] | undefined;
   readonly advertised?: NonNullable<CapabilityOverride["generation"]> | Partial<EmbeddingCapability> | Partial<RerankCapability> | undefined;
+  /** Whether the advertised tier actually read a model list for this row. A builtin catalog, a wire with no list and
+   *  a mirror the warm could not fill all read none — their empty advertised arm is "no list", not "no row". */
+  readonly catalogRead: boolean;
   readonly curated?: readonly CapabilityOverride[] | undefined;
 }
 

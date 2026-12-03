@@ -159,9 +159,9 @@ function synthesizeGeneration(family: ModelFamily, evidence: Evidence, trace?: E
   const byTier = patchesByTier(evidence, (row) => row.generation, evidence.advertised as GenerationPatch | undefined, declared);
   const patches = inFoldOrder(byTier);
   for (const tier of FOLD_ORDER) {
-    // A tier with no advertised patch is the model list answering NO ROW for this model, which a guessed floor
-    // below it must be able to name.
-    if (tier === "advertised" && byTier.advertised.length === 0) {
+    // A list that WAS read and carries no row for this model is a named miss a guessed floor below it can cite. A wire
+    // that reads no list, or a mirror the warm could not fill, has no catalog to miss.
+    if (tier === "advertised" && byTier.advertised.length === 0 && evidence.catalogRead) {
       trace?.catalogMiss();
     }
     for (const patch of byTier[tier]) {

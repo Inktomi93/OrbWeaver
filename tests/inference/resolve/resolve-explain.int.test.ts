@@ -4,17 +4,20 @@
 // the floor it replaced in the record; a model list with no row for the model is a named miss, not a bare number.
 
 import type { CapabilityExplanation, ExplainedFact } from "@orb/contracts/inference";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedRecallRoom } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { recordRequest } from "@orb/testkit/node/helpers";
-import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
+import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
 const HOSTED_MODEL = "vendor/explain-model";
 const HOSTED_WINDOW = 750_000;
 const FLOOR_WINDOW = 8192;
 const FLOOR_MAX_OUTPUT = 4096;
 const OLLAMA_MODEL = "qwen-explain:latest";
+const ROUTE_MODEL = "vendor/route-model";
+const DEEPSEEK_MODEL = "deepseek-v4-flash";
 const DECLARED_WINDOW = 32_768;
 const DECLARED_MAX_OUTPUT = 1234;
 const TEMPERATURE = 0.3;
@@ -125,11 +128,36 @@ test("a declared window keeps the floor it replaced, and the winning values are 
 
   const outputFact = factOf(explanation, "maxOutput");
   expect(outputFact.value).toMatchObject({ max: DECLARED_MAX_OUTPUT, estimated: false, declared: true });
-  expect(outputFact.attempts[0]).toMatchObject({ source: "kind-floor", value: FLOOR_MAX_OUTPUT, won: false });
-  expect(outputFact.attempts.at(-1)).toMatchObject({ source: "declared", value: DECLARED_MAX_OUTPUT, won: true });
-  expectOneWinner(outputFact);
+  expect(outputFact.attempts).toEqual([
+    { source: "kind-floor", outcome: "stated", value: FLOOR_MAX_OUTPUT, won: false },
+    { source: "declared", outcome: "stated", value: DECLARED_MAX_OUTPUT, won: true },
+  ]);
   const samplers = factOf(explanation, "samplers");
   expect(samplers.value["temperature"]).toEqual({ min: 0, max: 1 });
+  // The curated Ollama row states a sampler envelope first; the connection's declaration replaces it.
+  expect(samplers.attempts.map(({ source, outcome, won }) => ({ source, outcome, won }))).toEqual([
+    { source: "kind-floor", outcome: "stated", won: false },
+    { source: "curated", outcome: "stated", won: false },
+    { source: "declared", outcome: "stated", won: true },
+  ]);
+  expect(samplers.attempts.at(-1)?.value).toEqual({ temperature: { min: 0, max: 1 } });
+  // The curated Ollama row states tools; the endpoint posture adds the local silence fact at its own stage.
+  expect(factOf(explanation, "tools").attempts.map(({ source, outcome, won }) => ({ source, outcome, won }))).toEqual([
+    { source: "kind-floor", outcome: "stated", won: false },
+    { source: "curated", outcome: "stated", won: false },
+    { source: "endpoint-posture", outcome: "stated", won: true },
+  ]);
+  expect(factOf(explanation, "structured").attempts).toEqual([
+    { source: "kind-floor", outcome: "stated", value: null, won: false },
+    { source: "curated", outcome: "stated", value: true, won: true },
+  ]);
+  // A declaration that restates the floor's value still wins the fact, because it STATED it.
+  expect(factOf(explanation, "reasoning").attempts).toEqual([
+    { source: "kind-floor", outcome: "stated", value: { mode: "none", enabled: false }, won: false },
+    { source: "declared", outcome: "stated", value: { mode: "none", enabled: false }, won: true },
+  ]);
+  expectOneWinner(windowFact);
+  expectOneWinner(outputFact);
   expectOneWinner(samplers);
   for (const fact of explanation.facts) {
     expectOneWinner(fact);
@@ -166,6 +194,67 @@ test("a declared window keeps the floor it replaced, and the winning values are 
   });
 });
 
+test("a route-stated sampler records the route stage, above every tier", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: catalog([{ id: ROUTE_MODEL }]) });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: "vllm", key: RUNTIME_KEY });
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "vllm",
+    credentialId: credential.id,
+    baseUrl: RUNTIME_ENDPOINT,
+    model: ROUTE_MODEL,
+    declared: { kind: "generation", features: { detectServer: false, antislop: true } },
+  });
+  const explanation = await root.services.connection.explain({
+    principal,
+    connectionId: connection.id,
+    task: "chat",
+    signal: new AbortController().signal,
+  });
+
+  // The antislop switch is the route's alone: the sampler block the curated fold held gains the two list cells at
+  // `route`, and the route's attempt is the winner.
+  const samplers = factOf(explanation, "samplers");
+  expect(samplers.attempts.map(({ source, outcome, won }) => ({ source, outcome, won }))).toEqual([
+    { source: "kind-floor", outcome: "stated", won: false },
+    { source: "curated", outcome: "stated", won: false },
+    { source: "route", outcome: "stated", won: true },
+  ]);
+  expect(samplers.attempts.at(-1)?.value).toMatchObject({ slopList: true, slopStrength: true });
+  expect(present(samplers.attempts.at(-2)).value).not.toMatchObject({ slopList: true });
+  // No tier states an output cap, so the fact keeps the floor and is marked as the estimate it is.
+  const output = factOf(explanation, "maxOutput");
+  expect(output.value).toMatchObject({ estimated: true, declared: false });
+  expect(output.attempts.map((attempt) => attempt.source)).toEqual(["kind-floor"]);
+  // A fact the route left alone records no `route` attempt, so an unchanged stage can never claim a source.
+  expect(factOf(explanation, "reasoning").attempts.map((attempt) => attempt.source)).not.toContain("route");
+});
+
+test("DeepSeek's prefix-flag continue records the route's reasoning seed above the curated fold", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: catalog([{ id: DEEPSEEK_MODEL }]) });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: "deepseek", key: RUNTIME_KEY });
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "deepseek",
+    credentialId: credential.id,
+    baseUrl: null,
+    model: DEEPSEEK_MODEL,
+  });
+  const explanation = await root.services.connection.explain({
+    principal,
+    connectionId: connection.id,
+    task: "chat",
+    signal: new AbortController().signal,
+  });
+
+  const reasoning = factOf(explanation, "reasoning");
+  expect(reasoning.value).toMatchObject({ seedable: true });
+  expect(reasoning.attempts.at(-1)).toMatchObject({ source: "route", outcome: "stated", won: true });
+  expectOneWinner(reasoning);
+});
+
 test("a hosted model list's window is the advertised source, above the floor it replaced", async () => {
   await using root = await createRuntimeRoot({ providerFetch: catalog([HOSTED_ROW]) });
   const principal = await root.principalFor(root.ownerId);
@@ -184,13 +273,65 @@ test("a hosted model list's window is the advertised source, above the floor it 
     signal: new AbortController().signal,
   });
   const windowFact = factOf(explanation, "window");
-  expect(windowFact.value).toMatchObject({ window: HOSTED_WINDOW, estimated: false });
+  expect(windowFact.value).toMatchObject({ window: HOSTED_WINDOW, estimated: false, declared: false, sendsWindow: false });
   expect(windowFact.attempts.map((attempt) => attempt.source)).toEqual(["kind-floor", "advertised"]);
   expect(windowFact.attempts[0]).toMatchObject({ value: FLOOR_WINDOW, won: false });
   expect(windowFact.attempts.at(-1)).toMatchObject({ source: "advertised", value: HOSTED_WINDOW, won: true });
+  // OpenRouter's advertised tier states a default output cap; nothing declares one.
+  const outputFact = factOf(explanation, "maxOutput");
+  expect(outputFact.value).toMatchObject({ estimated: false, declared: false });
+  expect(outputFact.attempts.map((attempt) => attempt.source)).toEqual(["kind-floor", "advertised"]);
   expect(explanation.task).toBe("chat");
   expect(explanation.model).toBe(HOSTED_MODEL);
   expect(explanation.capability).toMatchObject({ kind: "generation" });
+});
+
+/** Every attempt that says the advertised tier was consulted and carried no row. */
+function catalogMisses(explanation: CapabilityExplanation): readonly { readonly source: string; readonly outcome: string }[] {
+  return explanation.facts.flatMap((fact) => fact.attempts.filter((attempt) => attempt.outcome === "catalog-miss"));
+}
+
+test("a wire that reads no model list records no catalog miss", async () => {
+  // The runtime's warm still dials the anthropic catalog, so a list may be held; the advertised tier never reads it on
+  // this wire, so no fact may claim "the catalog lists no row for this model".
+  await using root = await createRuntimeRoot({ providerFetch: catalog([HOSTED_ROW]) });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: "anthropic", key: RUNTIME_KEY });
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "anthropic",
+    credentialId: credential.id,
+    baseUrl: null,
+    model: "claude-opus-5",
+  });
+  const explanation = await root.services.connection.explain({
+    principal,
+    connectionId: connection.id,
+    task: "chat",
+    signal: new AbortController().signal,
+  });
+  expect(explanation.facts.length).toBeGreaterThan(0);
+  expect(catalogMisses(explanation)).toEqual([]);
+});
+
+test("a catalog the warm could not read records no catalog miss", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.reject(new Error("the catalog host is down")) });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: RUNTIME_KEY });
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "openrouter",
+    credentialId: credential.id,
+    baseUrl: null,
+    model: HOSTED_MODEL,
+  });
+  const explanation = await root.services.connection.explain({
+    principal,
+    connectionId: connection.id,
+    task: "chat",
+    signal: new AbortController().signal,
+  });
+  expect(catalogMisses(explanation)).toEqual([]);
 });
 
 test("a model list with no row for the model names the miss instead of showing a bare floor", async () => {
