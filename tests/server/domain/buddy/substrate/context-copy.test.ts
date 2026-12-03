@@ -7,10 +7,106 @@
 // `carriedEntries` that keeps reasoning on the `off` rung (the carry case).
 // @subject packages/server/src/domain/buddy/substrate/context.ts
 
+import type { ChatReasoningPart } from "@orb/contracts/chat";
+import { mintToolCallId } from "@orb/contracts/chat";
+import { estimateTokens } from "@orb/kit/tokens";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { buddyStepCopies, entryTag } from "@orb/testkit/node/arbitraries";
 import fc from "fast-check";
-import { sendCopy, visibleEntries } from "#server/domain/buddy/substrate/context.ts";
+import type { BuddyLoopEntry, BuddyStepUsage, BuddyToolCall } from "#server/domain/buddy/contract/loop.ts";
+import { BATCH_NUDGE_AFTER, TRIM_START_SHARE } from "#server/domain/buddy/contract/loop.ts";
+import { compactionCopy, recordTokensOf, sendCopy, sendingTokens, spendOf, transcriptOf, visibleEntries } from "#server/domain/buddy/substrate/context.ts";
+import { BATCH_NUDGE_LINE, CONTINUE_LINE } from "#server/domain/buddy/substrate/prompt.ts";
+
+const usage = (tokensIn: number | null, tokensOut: number | null, costUsd: number | null = null): BuddyStepUsage => ({ tokensIn, tokensOut, costUsd });
+const thinking = (...texts: readonly string[]): readonly ChatReasoningPart[] => texts.map((text) => ({ type: "reasoning", text }));
+
+let nextCall = 0;
+function mintCall(name: string, args: Readonly<Record<string, unknown>>): BuddyToolCall {
+  nextCall += 1;
+  return { toolCallId: mintToolCallId(`call-${String(nextCall)}`), name, arguments: JSON.stringify(args) };
+}
+
+function user(seq: number, text: string): BuddyLoopEntry {
+  return { kind: "user", seq, text };
+}
+
+function step(seq: number, text: string, calls: readonly BuddyToolCall[], usageRow: BuddyStepUsage): Extract<BuddyLoopEntry, { readonly kind: "assistant" }> {
+  return { kind: "assistant", seq, text, reasoning: [], calls, usage: usageRow, restatement: false };
+}
+
+function answer(seq: number, made: BuddyToolCall, result: string, isError = false): BuddyLoopEntry {
+  return {
+    kind: "tool",
+    seq,
+    toolCallId: made.toolCallId,
+    name: made.name,
+    arguments: made.arguments,
+    result,
+    isError,
+    seen: [],
+    asked: [],
+    ran: [],
+    checks: [],
+  };
+}
+
+const TOOL_TRIMMED = "of tool output; run the command again, or logs, to see it";
+const trimNote = (chars: number, what: string): string => `[trimmed from this copy: ${String(chars)} characters ${what}]`;
+
+function callArguments(copy: ReturnType<typeof sendCopy>): ReadonlyMap<string, string> {
+  return new Map(
+    copy.history.flatMap((message) => message.content).flatMap((part) => (part.type === "tool-call" ? [[part.toolCallId, part.arguments] as const] : [])),
+  );
+}
+
+function toolResults(copy: ReturnType<typeof sendCopy>): ReadonlyMap<string, string> {
+  return new Map(
+    copy.history.flatMap((message) => message.content).flatMap((part) => (part.type === "tool-result" ? [[part.toolCallId, part.content] as const] : [])),
+  );
+}
+
+// Six steps: two single-message steps, two steps that answer a call, and a kept tail. A size of 0 trims the first
+// four blocks and keeps the newest two, so one call of each kind is cut and one is left whole.
+function longRecord(): {
+  readonly entries: readonly BuddyLoopEntry[];
+  readonly firstWrite: BuddyToolCall;
+  readonly bashLookup: BuddyToolCall;
+  readonly secondWrite: BuddyToolCall;
+  readonly lastLookup: BuddyToolCall;
+  readonly results: Readonly<Record<"first" | "bash" | "second" | "last", string>>;
+} {
+  const firstWrite = mintCall("write", { path: "/work/a.txt", content: "hello" });
+  const bashLookup = mintCall("bash", { script: "echo hi", content: "keep" });
+  const secondWrite = mintCall("write", { path: "/work/b.txt", content: "later" });
+  const lastLookup = mintCall("bash", { script: "echo bye" });
+  const results = {
+    first: "write output that is long enough to matter",
+    bash: "bash output that is long enough to matter",
+    second: "second write output",
+    last: "third output",
+  } as const;
+  return {
+    entries: [
+      user(1, "first"),
+      step(2, "one", [firstWrite, bashLookup], usage(10, 1)),
+      answer(3, firstWrite, results.first),
+      answer(4, bashLookup, results.bash),
+      user(5, "second"),
+      step(6, "two", [secondWrite], usage(10, 1)),
+      answer(7, secondWrite, results.second),
+      user(8, "third"),
+      step(9, "three", [lastLookup], usage(10, 1)),
+      answer(10, lastLookup, results.last),
+    ],
+    firstWrite,
+    bashLookup,
+    secondWrite,
+    lastLookup,
+    results,
+  };
+}
 
 test("visibleEntries keeps exactly the record after the newest successful compaction", () => {
   fc.assert(
@@ -116,4 +212,146 @@ test("the copy answers every call after it, in the record's own step order", () 
       }
     }),
   );
+});
+
+test("the record's size counts a step's reply, its thinking and every call's arguments", () => {
+  const made = mintCall("bash", { script: "echo hi" });
+  const entries = [{ ...step(1, "look", [made], usage(10, 1)), reasoning: thinking("a fairly long reasoning sentence here") }];
+  expect(recordTokensOf(entries)).toBe(estimateTokens(["look", "a fairly long reasoning sentence here", made.arguments].join("\n")));
+});
+
+test("the fill counts from the newest step that reported its prompt, not a later step that reported none", () => {
+  const entries = [user(1, "u"), step(2, "first", [], usage(100, 10)), step(3, "second", [], usage(null, null))];
+  expect(sendingTokens(entries, 0)).toBe(100 + 10 + estimateTokens("second"));
+});
+
+test("a trim cuts an old block whole: its write body and each result become the note, and a non-write call keeps its bytes", () => {
+  const { entries, firstWrite, bashLookup, secondWrite, lastLookup, results } = longRecord();
+  const copy = sendCopy(entries, 0, "off");
+  const args = callArguments(copy);
+  expect(JSON.parse(args.get(firstWrite.toolCallId) ?? "{}")).toEqual({ path: "/work/a.txt", content: trimNote("hello".length, "written") });
+  expect(args.get(bashLookup.toolCallId)).toBe(bashLookup.arguments);
+  expect(JSON.parse(args.get(secondWrite.toolCallId) ?? "{}")).toEqual({ path: "/work/b.txt", content: trimNote("later".length, "written") });
+  expect(args.get(lastLookup.toolCallId)).toBe(lastLookup.arguments);
+  const answered = toolResults(copy);
+  expect(answered.get(firstWrite.toolCallId)).toBe(trimNote(results.first.length, TOOL_TRIMMED));
+  expect(answered.get(bashLookup.toolCallId)).toBe(trimNote(results.bash.length, TOOL_TRIMMED));
+  expect(answered.get(secondWrite.toolCallId)).toBe(trimNote(results.second.length, TOOL_TRIMMED));
+  expect(answered.get(lastLookup.toolCallId)).toBe(results.last);
+});
+
+test("trimming starts past the share, never at it", () => {
+  const { entries, firstWrite, secondWrite, lastLookup, results } = longRecord();
+  const copy = sendCopy(entries, recordTokensOf(entries) / TRIM_START_SHARE, "off");
+  expect(callArguments(copy).get(firstWrite.toolCallId)).toBe(firstWrite.arguments);
+  expect(callArguments(copy).get(secondWrite.toolCallId)).toBe(secondWrite.arguments);
+  expect(toolResults(copy).get(firstWrite.toolCallId)).toBe(results.first);
+  expect(toolResults(copy).get(lastLookup.toolCallId)).toBe(results.last);
+});
+
+test("a trim block never reaches the first step it keeps", () => {
+  const first = mintCall("bash", { script: "ls" });
+  const kept = mintCall("write", { path: "/work/c.txt", content: "keep" });
+  const entries = [
+    { kind: "compaction", seq: 1, summary: "so far", openState: "here", throughSeq: 0, manual: false, usage: usage(5, 1) },
+    step(2, "restated", [first], usage(10, 1)),
+    answer(3, first, "the first result"),
+    user(4, "go"),
+    step(5, "later", [kept], usage(10, 1)),
+    answer(6, kept, "the kept result"),
+    user(7, "and then"),
+  ] satisfies readonly BuddyLoopEntry[];
+  const copy = sendCopy(entries, 0, "off");
+  expect(callArguments(copy).get(kept.toolCallId)).toBe(kept.arguments);
+  expect(toolResults(copy).get(kept.toolCallId)).toBe("the kept result");
+  expect(toolResults(copy).get(first.toolCallId)).toBe(trimNote("the first result".length, TOOL_TRIMMED));
+});
+
+test("the copy asks a reply to continue, and asks for batches only after single bash lookups", () => {
+  const lookupRecord = (callsOf: (index: number) => readonly BuddyToolCall[]): readonly BuddyLoopEntry[] => {
+    const entries: BuddyLoopEntry[] = [user(1, "go")];
+    let seq = 1;
+    for (let index = 0; index < BATCH_NUDGE_AFTER; index += 1) {
+      seq += 1;
+      const calls = callsOf(index);
+      entries.push(step(seq, `look ${String(index)}`, calls, usage(10, 1)));
+      for (const made of calls) {
+        seq += 1;
+        entries.push(answer(seq, made, "ok"));
+      }
+    }
+    return entries;
+  };
+  const textsOf = (entries: readonly BuddyLoopEntry[]): readonly string[] =>
+    sendCopy(entries, 10_000_000, "off").history.flatMap((message) => message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])));
+
+  expect(textsOf(lookupRecord(() => [mintCall("bash", { script: "ls" })]))).toContain(BATCH_NUDGE_LINE);
+  expect(textsOf(lookupRecord(() => [mintCall("bash", { script: "ls" }), mintCall("write", { path: "/work/x", content: "x" })]))).not.toContain(
+    BATCH_NUDGE_LINE,
+  );
+  expect(textsOf(lookupRecord(() => [mintCall("write", { path: "/work/y", content: "y" })]))).not.toContain(BATCH_NUDGE_LINE);
+
+  const reply = [user(1, "hi"), step(2, "done", [], usage(10, 1))];
+  expect(sendCopy(reply, 10_000_000, "off").history.at(-1)).toEqual({ role: "user", content: [{ type: "text", text: CONTINUE_LINE }] });
+});
+
+test("the cache pin covers the last row the record wrote, above the copy's own tail", () => {
+  const made = mintCall("bash", { script: "ls" });
+  const answered = [user(1, "hi"), step(2, "look", [made], usage(10, 1)), answer(3, made, "ok")];
+  expect(sendCopy(answered, 10_000_000, "off").cacheBreakpointDepth).toBe(0);
+  const replied = [...answered, step(4, "done", [], usage(20, 5))];
+  expect(sendCopy(replied, 10_000_000, "off").cacheBreakpointDepth).toBe(1);
+});
+
+test("a step with nothing to say sends no empty assistant row", () => {
+  const entries = [user(1, "hi"), step(2, "", [], usage(null, null))];
+  expect(sendCopy(entries, 10_000_000, "off").history).toEqual([
+    { role: "user", content: [{ type: "text", text: "hi" }] },
+    { role: "user", content: [{ type: "text", text: CONTINUE_LINE }] },
+  ]);
+});
+
+test("a compaction copy writes every tool block as text, keeps every text part, and reads a tool row as the user's", () => {
+  const first = mintCall("bash", { script: "ls" });
+  const second = mintCall("bash", { script: "ok" });
+  const entries = [
+    user(1, "ask"),
+    step(2, "working", [first], usage(10, 1)),
+    answer(3, first, "boom", true),
+    step(4, "", [second], usage(10, 1)),
+    answer(5, second, "fine"),
+    step(6, "done", [], usage(10, 1)),
+  ];
+  const copy = compactionCopy(entries, 10_000_000);
+  const parts = copy.flatMap((message) => message.content);
+  expect(nonEmpty(parts).every((part) => part.type === "text")).toBe(true);
+  const texts = parts.flatMap((part) => (part.type === "text" ? [part.text] : []));
+  expect(texts).toEqual(
+    expect.arrayContaining([
+      "ask",
+      "working",
+      `[called bash ${first.arguments}]`,
+      "[failed: boom]",
+      `[called bash ${second.arguments}]`,
+      "[result: fine]",
+      "done",
+      CONTINUE_LINE,
+    ]),
+  );
+  expect(copy.map((message) => message.role)).not.toContain("tool");
+  expect(copy.find((message) => message.content.some((part) => part.type === "text" && part.text === "[failed: boom]"))?.role).toBe("user");
+  expect(copy.find((message) => message.content.some((part) => part.type === "text" && part.text === "done"))?.role).toBe("assistant");
+});
+
+test("spend counts every reported token, and money only on a metered connection", () => {
+  expect(spendOf([usage(100, 10, 0.25), usage(50, 5, 0.5)], true)).toEqual({ tokens: 165, costUsd: 0.75 });
+  expect(spendOf([usage(100, 10, 0.25)], false)).toEqual({ tokens: 110, costUsd: null });
+});
+
+test("the transcript reads a step's reasoning parts as one string", () => {
+  const made = mintCall("bash", { script: "ls" });
+  const entry = { ...step(1, "hi", [made], usage(10, 1)), reasoning: thinking("one", "two") };
+  const [transcript] = transcriptOf([entry]);
+  expect(transcript?.kind).toBe("assistant");
+  expect(transcript?.kind === "assistant" ? transcript.reasoning : null).toBe("onetwo");
 });
