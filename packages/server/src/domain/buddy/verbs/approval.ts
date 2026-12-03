@@ -318,16 +318,14 @@ async function consumeProposals(
 }
 
 // Install and enable: the plugin starts on the reach the install read back from the approved bundle, never a reach the
-// caller names. One that does not start stays installed and off, and the user hears why instead of a success.
+// caller names. One that does not start stays installed and off, and the user hears the activation's own error instead
+// of a success.
 async function enabledAsApproved(ctx: BuddyContext, principal: Principal, installed: PluginView): Promise<PluginView> {
-  const view = await ctx.enableInstalledPlugin(principal, installed);
-  if (view.status !== "enabled") {
-    throw new DomainOperationError(
-      BUDDY_OP_CODES.notEnabled,
-      `your plugin is installed but did not start${view.lastError === null ? "" : `: ${view.lastError}`}; it stays off`,
-    );
+  const outcome = await ctx.enableInstalledPlugin(principal, installed);
+  if (!outcome.ok) {
+    throw new DomainOperationError(BUDDY_OP_CODES.notEnabled, `your plugin is installed but did not start: ${outcome.error}; it stays off`);
   }
-  return view;
+  return outcome.view;
 }
 
 export function createApprovalVerbs(

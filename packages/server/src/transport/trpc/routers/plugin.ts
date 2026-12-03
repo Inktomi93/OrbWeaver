@@ -238,16 +238,19 @@ export const pluginRouter = t.router({
       }),
     )
     .output(strictTwin(pluginViewSchema))
-    .mutation(({ ctx, input }) =>
-      ctx.services.plugin.setGrant({
-        caller: ctx.auth,
-        pluginId: input.pluginId,
-        grant: input.grant,
-        acknowledgedNetHosts: input.acknowledgedNetHosts,
-        acknowledgedProviderIds: input.acknowledgedProviderIds,
-        acknowledgedMatchAutomationEvents: input.acknowledgedMatchAutomationEvents,
-        enable: input.enable,
-      }),
+    .mutation(
+      async ({ ctx, input }) =>
+        (
+          await ctx.services.plugin.setGrant({
+            caller: ctx.auth,
+            pluginId: input.pluginId,
+            grant: input.grant,
+            acknowledgedNetHosts: input.acknowledgedNetHosts,
+            acknowledgedProviderIds: input.acknowledgedProviderIds,
+            acknowledgedMatchAutomationEvents: input.acknowledgedMatchAutomationEvents,
+            enable: input.enable,
+          })
+        ).view,
     ),
 
   setEnabled: authedProcedure

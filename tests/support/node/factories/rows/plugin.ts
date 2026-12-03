@@ -54,8 +54,8 @@ export async function seedInstalledPluginRows(root: ServerProducerRoot, params: 
 export async function seedPluginGrantRows(root: ServerProducerRoot, params: Parameters<PluginService["setGrant"]>[0]): Promise<SeededInstalledPluginRows> {
   const db = root.db;
   const setGrant = root.services.plugin.setGrant;
-  const outcome = await setGrant(params);
-  return { outcome, ...(await capturePluginRows(db, params.caller.userId, outcome.id)) };
+  const { view } = await setGrant(params);
+  return { outcome: view, ...(await capturePluginRows(db, params.caller.userId, view.id)) };
 }
 
 /** The returned slug is the distribution PK; each recipient keeps its own canonical install and CAS ownership. */

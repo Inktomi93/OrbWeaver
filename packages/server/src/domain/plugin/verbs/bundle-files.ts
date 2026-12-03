@@ -71,7 +71,7 @@ export function createInstallOrUpgrade(
     if (!upgraded.reconsentPending) {
       return upgraded;
     }
-    return await deps.setGrant({
+    const { view } = await deps.setGrant({
       caller,
       pluginId: existing.id,
       grant,
@@ -81,5 +81,6 @@ export function createInstallOrUpgrade(
       // An approved update keeps the plugin as on or off as it was before the update.
       enable: existing.status === "enabled",
     });
+    return view;
   };
 }

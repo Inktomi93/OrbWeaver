@@ -60,13 +60,13 @@ async function activate(root: ServerTestHarness, slug: string, capabilities: rea
     capabilities,
   });
   const installed = await root.services.plugin.install({ caller, bundle: makePluginBundle(manifest, `${PRELUDE}\n${source}`, root.clock.now()), grant: [] });
-  const enabled = await root.services.plugin.setGrant({ caller, pluginId: installed.id, grant: capabilities, acknowledgedNetHosts: [], enable: true });
+  const { view } = await root.services.plugin.setGrant({ caller, pluginId: installed.id, grant: capabilities, acknowledgedNetHosts: [], enable: true });
   const lines = await root.services.plugin.getLog({ caller, pluginId: installed.id });
   return {
     caller,
     pluginId: installed.id,
-    status: enabled.status,
-    lastError: enabled.lastError,
+    status: view.status,
+    lastError: view.lastError,
     log: lines.map(({ level, message }) => (level === WARN ? WARN : message)),
   };
 }

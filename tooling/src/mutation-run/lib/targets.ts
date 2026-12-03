@@ -43,6 +43,12 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason: "the system prompt and its assembly, the one string the model always receives",
   },
   {
+    file: "packages/server/src/domain/buddy/substrate/side-turn.ts",
+    tests: ["tests/server/domain/buddy/substrate/side-turn.test.ts"],
+    reason:
+      'the one structured side turn: the bounded retry with its appended issues, the usage of every answered attempt, and the one-item reply whose absent item fails the turn instead of answering ""',
+  },
+  {
     file: "packages/server/src/domain/buddy/substrate/companion.ts",
     reason: "the hatch's defaults, the mood's decay and hold, the bond tiers, sleep and the ceiling, and the voice block every step sends",
   },
@@ -77,7 +83,8 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
       "tests/server/domain/buddy/verbs/provider-key.int.test.ts",
       "tests/server/domain/buddy/verbs/instance-settings.int.test.ts",
     ],
-    reason: "the approval screen and its two answers: the per-item pin, the diff base, the install doors and every refusal they write",
+    reason:
+      "the approval screen and its two answers: the per-item pin, the diff base, the install doors and every refusal they write; a failed activation answers its own error from the typed `SetGrantResult.activation`, so no branch reads the row's nullable `lastError`",
   },
   {
     file: "packages/server/src/domain/buddy/verbs/chat.ts",
@@ -109,7 +116,7 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     file: "packages/server/src/domain/buddy/verbs/hatch-run.ts",
     tests: ["tests/server/domain/buddy/persistence/drawn-sheets.int.test.ts", "tests/server/domain/buddy/verbs/hatch-run.int.test.ts"],
     reason:
-      "the draw-your-own run: the disabled gate, the lock draft's wire name and prompt, the canonical approval and the stale row, the drawn row and the mirror, and the pack that dresses the familiar",
+      "the draw-your-own run: the disabled gate, the lock draft's wire name and prompt, the canonical approval and the stale row, the drawn row and the mirror, and the pack that dresses the familiar; the lock's one-item reply is read by `sideTurnReplyOf`, whose absent-item case the substrate test forces",
   },
   {
     file: "packages/server/src/domain/buddy/verbs/agent-tools.ts",
@@ -130,7 +137,7 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
       "tests/server/domain/buddy/verbs/instance-settings.int.test.ts",
     ],
     reason:
-      "the settings and automation-rule experts: the catalog listing and its seats, the rule index and its presets, the corrupt-row and missing-reference refusals, and both full-answer boundaries",
+      "the settings and automation-rule experts: the catalog listing and its seats, the rule index and its presets, the corrupt-row and missing-reference refusals, and both full-answer boundaries; the catalog placement check is a registration-time assertion whose gap message the suite forces with a phantom setting",
   },
   {
     file: "packages/server/src/domain/buddy/verbs/fork.ts",
@@ -194,7 +201,7 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     file: "packages/server/src/domain/buddy/verbs/react.ts",
     tests: ["tests/server/domain/buddy/verbs/reactions.int.test.ts"],
     reason:
-      "a host event's reaction: the pool line by event key, the cooldown and its failure bypass, the switch, one line per event, the model's own cleaned line and its refusals, and the question-held build that says nothing",
+      "a host event's reaction: the pool line by event key, the cooldown and its failure bypass, the switch, one line per event, the model's own cleaned line and its refusals, the question-held build that says nothing, and a refused model-line write that logs its event and lands the pool line",
   },
   {
     file: "packages/server/src/domain/buddy/verbs/delete.ts",

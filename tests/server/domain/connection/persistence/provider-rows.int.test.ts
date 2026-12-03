@@ -57,7 +57,7 @@ async function installAcme(root: ServerTestHarness, owner: UserId, label: string
     acknowledgedNetHosts: [],
     enable: true,
   });
-  return { pluginId: installed.id, status: outcome.status };
+  return { pluginId: installed.id, status: outcome.view.status };
 }
 
 const ACME_PLUGIN_ID = PLUGIN_PROVIDER;

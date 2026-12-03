@@ -42,6 +42,7 @@ import {
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
 import { TOOL_RESULT_CHARS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { requireSettingsPlaced } from "#server/domain/buddy/verbs/expert-tools.ts";
 import { HOST_COMMAND_ACTION } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
 
@@ -1120,4 +1121,18 @@ test("find_rules lists a list that fills exactly one tool result and refuses one
   // The boundary itself: `<=` lists a list of exactly one tool result and refuses one past it.
   expect(JSON.stringify(listed.answer).length).toBe(cap);
   expect(listed.answer).toHaveLength(rows);
+});
+
+test("a setting the buddy may propose and no catalog leaf writes fails registration, naming each gap", () => {
+  // The shipped pair is gap-free. The forced case adds the two ways a reference can miss the catalog: a proposable
+  // setting no leaf writes, and a non-proposable one no leaf writes. Only the first is a gap — the second is the
+  // filter's control, so dropping it widens this message and fails here. Two proposable phantoms prove the gaps are
+  // joined, not merely concatenated.
+  const phantomProposable = { section: "chat", key: "phantomNoLeaf", schema: z.string(), proposable: true } as const;
+  const phantomSecondProposable = { section: "chat", key: "phantomSecondNoLeaf", schema: z.string(), proposable: true } as const;
+  const phantomNotProposable = { section: "chat", key: "phantomNotProposable", schema: z.string(), proposable: false } as const;
+  expect(() => requireSettingsPlaced(CONFIG_CATALOG, buddySettingsReference())).not.toThrow();
+  expect(() => requireSettingsPlaced(CONFIG_CATALOG, [...buddySettingsReference(), phantomProposable, phantomSecondProposable, phantomNotProposable])).toThrow(
+    "the buddy's settings tools cannot place: chat.phantomNoLeaf is explained to the buddy and no catalog leaf writes it; chat.phantomSecondNoLeaf is explained to the buddy and no catalog leaf writes it",
+  );
 });

@@ -209,7 +209,7 @@ type PluginService = NativeServerTestHarness["services"]["plugin"];
 interface InstalledGuest {
   readonly caller: Awaited<ReturnType<NativeServerTestHarness["principalFor"]>>;
   readonly pluginId: Awaited<ReturnType<PluginService["install"]>>["id"];
-  readonly enable: () => ReturnType<PluginService["setGrant"]>;
+  readonly enable: () => Promise<PluginView>;
   readonly invoke: (name: string) => ReturnType<PluginService["invokeUiCommand"]>;
   readonly disable: () => ReturnType<PluginService["setEnabled"]>;
   readonly log: () => ReturnType<PluginService["getLog"]>;
@@ -235,8 +235,16 @@ export async function installGuest(
     capabilities,
   });
   const installed = await root.services.plugin.install({ caller, bundle: makePluginBundle(manifest, source, root.clock.now()), grant: [] });
-  const enable = (): ReturnType<PluginService["setGrant"]> =>
-    root.services.plugin.setGrant({ caller, pluginId: installed.id, grant: manifest.capabilities, acknowledgedNetHosts: [], enable: true });
+  const enable = async (): Promise<PluginView> => {
+    const { view } = await root.services.plugin.setGrant({
+      caller,
+      pluginId: installed.id,
+      grant: manifest.capabilities,
+      acknowledgedNetHosts: [],
+      enable: true,
+    });
+    return view;
+  };
   const rpc = await root.internalCallerFor(root.ownerId);
   return {
     caller,

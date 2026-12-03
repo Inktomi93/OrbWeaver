@@ -48,7 +48,7 @@ async function installLabelled(root: ServerTestHarness, label: string): Promise<
   const manifest = manifestLabelled(label);
   const installed = await root.services.plugin.install({ caller, bundle: makePluginBundle(manifest, "orb.host(1);", root.clock.now()), grant: [] });
   const outcome = await root.services.plugin.setGrant({ caller, pluginId: installed.id, grant: manifest.capabilities, acknowledgedNetHosts: [], enable: true });
-  return { pluginId: installed.id, status: outcome.status };
+  return { pluginId: installed.id, status: outcome.view.status };
 }
 
 test("a tombstone stored before its task retired still refuses a changed definition, and the same definition re-claims", {

@@ -41,8 +41,8 @@ test("an unhandled guest rejection logs once with its message, and a handled one
     capabilities: [STORAGE],
   });
   const installed = await root.services.plugin.install({ caller, bundle: makePluginBundle(manifest, SOURCE, root.clock.now()), grant: [] });
-  const enabled = await root.services.plugin.setGrant({ caller, pluginId: installed.id, grant: [STORAGE], acknowledgedNetHosts: [], enable: true });
-  expect(enabled.status).toBe("enabled");
+  const { view } = await root.services.plugin.setGrant({ caller, pluginId: installed.id, grant: [STORAGE], acknowledgedNetHosts: [], enable: true });
+  expect(view.status).toBe("enabled");
 
   const readLog = (): ReturnType<typeof root.services.plugin.getLog> => root.services.plugin.getLog({ caller, pluginId: installed.id });
   // The positive control: the handler attached after the reporting drain ran.

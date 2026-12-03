@@ -127,7 +127,7 @@ test("a failed consent publication leaves the grant committed and releases the s
   const nextSubject = await installConsentSubject(root, "consent-next");
   await using refusal = await refuseWrites(root.db, { table: notifications, event: "INSERT", message: "consent publication refused" });
   try {
-    expect(await root.services.plugin.setGrant(subject)).toMatchObject({ id: subject.pluginId, reconsentPending: true });
+    expect((await root.services.plugin.setGrant(subject)).view).toMatchObject({ id: subject.pluginId, reconsentPending: true });
     expect(await consentCount(root)).toBeUndefined();
   } finally {
     await refusal.lift();

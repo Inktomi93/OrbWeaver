@@ -6,6 +6,7 @@ import type { AgentAction } from "@orb/contracts/identity";
 import { CSRF_HEADER } from "@orb/contracts/identity";
 import type { InboxView } from "@orb/contracts/notifications";
 import { AUTOMATION_NOTICE_COOLDOWN_SECONDS, AUTOMATION_NOTICE_MESSAGE_MAX } from "@orb/contracts/notifications";
+import type { PluginView } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema, pluginToolWireName } from "@orb/contracts/plugin";
 import { streamConnectInputSchema } from "@orb/contracts/stream";
 import type { Db } from "@orb/db";
@@ -99,7 +100,7 @@ interface ReaderAdmission {
   readonly cookie: string;
   readonly token: NonNullable<ReturnType<typeof readSessionCookie>>;
   readonly seededPending: Awaited<ReturnType<ServerTestHarness["services"]["plugin"]["list"]>>;
-  readonly answeredPending: readonly Awaited<ReturnType<ServerTestHarness["services"]["plugin"]["setGrant"]>>[];
+  readonly answeredPending: readonly PluginView[];
 }
 interface ProducerCapture {
   readonly rule: Awaited<ReturnType<typeof seedAutomationRuleRows>>;
@@ -425,14 +426,13 @@ async function admitReader(root: ServerTestHarness, actors: NotificationActors, 
   const seededPending = (await root.services.plugin.list({ caller: actors.reader })).filter((plugin) => plugin.reconsentPending);
   const answeredPending: ReaderAdmission["answeredPending"][number][] = [];
   for (const plugin of seededPending) {
-    answeredPending.push(
-      await root.services.plugin.setGrant({
-        caller: actors.reader,
-        pluginId: plugin.id,
-        grant: plugin.declaredCapabilities,
-        acknowledgedNetHosts: plugin.netHosts ?? [],
-      }),
-    );
+    const { view } = await root.services.plugin.setGrant({
+      caller: actors.reader,
+      pluginId: plugin.id,
+      grant: plugin.declaredCapabilities,
+      acknowledgedNetHosts: plugin.netHosts ?? [],
+    });
+    answeredPending.push(view);
   }
   return { cookie, token, identity: await captureCorpusCookieIdentity(root, expected, cookie), seededPending, answeredPending };
 }

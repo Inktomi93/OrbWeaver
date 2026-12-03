@@ -17,7 +17,7 @@ export async function seedPluginProvidersRows(
 ): Promise<readonly SeededPluginProvider[]> {
   const db = root.db;
   const setGrant = root.services.plugin.setGrant;
-  const view = await setGrant(params);
+  const view = (await setGrant(params)).view;
   if (view.status !== "enabled") {
     throw new Error(`production plugin activation did not enable provider capture: ${view.status}`);
   }

@@ -40,11 +40,10 @@ import { writePet } from "../persistence/companion.ts";
 import type { HatchRunRecord } from "../persistence/hatch.ts";
 import { approveCanonical, insertDrawnSheet, replaceHatchRun, selectHatchRun, writeCanonical, writeHatchRow } from "../persistence/hatch.ts";
 import { chargeSpend } from "../persistence/spend.ts";
-import { NO_USAGE } from "../substrate/connection.ts";
 import { CANONICAL_KEY, HATCH_KEYS, HatchSheetError } from "../substrate/hatch/matte.ts";
 import { extractRow, packHatchRun, prepareCanonical, referenceOnKey, rowLayout } from "../substrate/hatch/pipeline.ts";
 import { canonicalPrompt, rowPrompt } from "../substrate/hatch/prompts.ts";
-import { runSideTurn } from "../substrate/side-turn.ts";
+import { runSideTurn, sideTurnReplyOf } from "../substrate/side-turn.ts";
 
 type HatchVerbs = Pick<
   BuddyService,
@@ -194,7 +193,7 @@ async function draftLock(ctx: BuddyContext, { principal, brief, signal }: DraftB
       responseFormat: LOCK_FORMAT,
       signal,
     });
-    return { text: result.items[0]?.text ?? "", usage: result.items[0]?.usage ?? NO_USAGE };
+    return sideTurnReplyOf(result.items);
   });
   // Every side turn is charged, a reply that answered and never validated included.
   await chargeSpend(ctx, principal.userId, answer.usage, resolved.provider.metered);

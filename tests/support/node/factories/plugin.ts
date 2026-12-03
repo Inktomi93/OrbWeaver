@@ -1,6 +1,6 @@
 // Plugin seeds run the production verbs and return their outcomes; rows-tier twins in `rows/plugin.ts` read the rows.
 
-import type { PluginManifest } from "@orb/contracts/plugin";
+import type { PluginManifest, PluginView } from "@orb/contracts/plugin";
 import { PLUGIN_MAIN_ENTRY, PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
 import type { adminDistributedPlugins } from "@orb/db";
 import { MS_PER_SECOND } from "@orb/kit/time";
@@ -17,7 +17,7 @@ export interface SeededInstalledPlugin {
 }
 
 export interface SeededPluginGrant {
-  readonly outcome: Awaited<ReturnType<PluginService["setGrant"]>>;
+  readonly outcome: PluginView;
 }
 
 export interface SeededDistributedPlugin {
@@ -80,7 +80,8 @@ export async function seedInstalledPlugin(root: ServerProducerRoot, params: Para
 
 /** The actual grant and activation outcome, including a contained activation failure, is the seed's result. */
 export async function seedPluginGrant(root: ServerProducerRoot, params: Parameters<PluginService["setGrant"]>[0]): Promise<SeededPluginGrant> {
-  return { outcome: await root.services.plugin.setGrant(params) };
+  const { view } = await root.services.plugin.setGrant(params);
+  return { outcome: view };
 }
 
 /** Publish to every user; the publication outcome names the slug each recipient's own install carries. */
