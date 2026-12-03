@@ -1,16 +1,23 @@
 // The whole-tree ESLint parts in `scripts/eslint-parts.ts` are the parts CI lints, every whole-tree lint command runs
-// them, and together they lint every file a whole-tree run lints, each once. The file sets come from ESLint's own
+// them, and together they lint every file a whole-tree run lints, each once. The file sets come from the runner's own
 // enumeration, with every rule filtered out and a parser that reads nothing, so no typed program loads.
 // @subject scripts/eslint-parts.ts
 import { join, relative } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
 import { TEST_WORLDS, worldSpecs } from "@orb/tooling/floor/testing/test-worlds";
-import type { Linter } from "eslint";
 import { ESLint } from "eslint";
 import ts from "typescript";
 import { parse } from "yaml";
 import { z } from "zod";
-import { ESLINT_LINT_SCRIPT, ESLINT_PARTS, ESLINT_PARTS_SCRIPT } from "../../scripts/eslint-parts.ts";
+import {
+  chunked,
+  ESLINT_CONFIG_FLAG,
+  ESLINT_LINT_SCRIPT,
+  ESLINT_PART_FILES_PER_PROCESS,
+  ESLINT_PARTS,
+  ESLINT_PARTS_SCRIPT,
+  enumeratedFiles,
+} from "../../scripts/eslint-parts.ts";
 import { read, workflowJobs } from "./_workflow-support.ts";
 
 const RUNNER = "scripts/eslint-parts.ts";
@@ -22,36 +29,6 @@ function runLines(repoRoot: string, workflow: string): string[] {
 }
 
 const lefthookConfig = z.object({ "pre-push": z.object({ commands: z.record(z.string(), z.object({ run: z.string() })) }) });
-
-// `pnpm lint:eslint` passes this flag; the enumeration loads the same config the same way.
-const CONFIG_FLAG = "unstable_native_nodejs_ts_config";
-
-// A parser that returns an empty program: which files ESLint lints does not depend on what they hold.
-const EMPTY_PROGRAM_PARSER: Linter.Parser = {
-  parseForESLint: (text: string) => ({
-    ast: {
-      type: "Program",
-      body: [],
-      sourceType: "module",
-      range: [0, text.length],
-      loc: { start: { line: 1, column: 0 }, end: { line: 1, column: 0 } },
-      tokens: [],
-      comments: [],
-    },
-  }),
-};
-
-async function lintedFiles(repoRoot: string, targets: readonly string[], ignorePatterns: readonly string[]): Promise<string[]> {
-  const eslint = new ESLint({
-    cwd: repoRoot,
-    flags: [CONFIG_FLAG],
-    ignorePatterns: [...ignorePatterns],
-    ruleFilter: (): boolean => false,
-    overrideConfig: { languageOptions: { parser: EMPTY_PROGRAM_PARSER } },
-  });
-  const results = await eslint.lintFiles([...targets]);
-  return results.map(({ filePath }) => relative(repoRoot, filePath).replaceAll("\\", "/"));
-}
 
 test("the CI eslint matrix runs exactly the parts the pre-push runner runs, through that runner", ({ repoRoot }) => {
   const parts = workflowJobs(repoRoot, "ci")["eslint"]?.strategy?.matrix;
@@ -73,13 +50,21 @@ test("pre-push and the contributor workflow lint the whole tree through the part
 });
 
 test("the parts lint every file a whole-tree run lints, and no file twice", { timeout: 300_000 }, async ({ repoRoot }) => {
-  const whole = await lintedFiles(repoRoot, ["."], []);
-  const byPart = await Promise.all(ESLINT_PARTS.map((part) => lintedFiles(repoRoot, part.targets, part.ignorePatterns)));
+  const whole = await enumeratedFiles(repoRoot, { targets: ["."], ignorePatterns: [] });
+  const byPart = await Promise.all(ESLINT_PARTS.map((part) => enumeratedFiles(repoRoot, part)));
   const linted = byPart.flat();
   const twice = linted.filter((file, index) => linted.indexOf(file) !== index);
   expect(whole.length).toBeGreaterThan(0);
   expect(twice).toEqual([]);
   expect(linted.toSorted()).toEqual(whole.toSorted());
+});
+
+test("a part lints in processes of at most the file bound, each file in exactly one", () => {
+  const files = Array.from({ length: 2 * ESLINT_PART_FILES_PER_PROCESS + 1 }, (_, index) => `tests/file-${index}.ts`);
+  const chunks = chunked(files, ESLINT_PART_FILES_PER_PROCESS);
+  expect(chunks.map((chunk) => chunk.length)).toEqual([ESLINT_PART_FILES_PER_PROCESS, ESLINT_PART_FILES_PER_PROCESS, 1]);
+  expect(chunks.flat()).toEqual(files);
+  expect(chunked([], ESLINT_PART_FILES_PER_PROCESS)).toEqual([]);
 });
 
 // The root files each test world's tsconfig names, as tsc resolves its `include` and `exclude`.
@@ -92,10 +77,10 @@ const parserProject = z.object({ languageOptions: z.object({ parserOptions: z.ob
 
 test("a test-world file takes its own world's project, so no part builds two test-world programs", { timeout: 300_000 }, async ({ repoRoot }) => {
   const worlds = TEST_WORLDS.map((world) => ({ world, files: worldFiles(repoRoot, world) }));
-  const eslint = new ESLint({ cwd: repoRoot, flags: [CONFIG_FLAG] });
+  const eslint = new ESLint({ cwd: repoRoot, flags: [ESLINT_CONFIG_FLAG] });
   const projectOf = async (file: string): Promise<readonly string[]> =>
     parserProject.parse(await eslint.calculateConfigForFile(join(repoRoot, file))).languageOptions?.parserOptions?.project ?? [];
-  const byPart = await Promise.all(ESLINT_PARTS.map(async (part) => ({ part, files: await lintedFiles(repoRoot, part.targets, part.ignorePatterns) })));
+  const byPart = await Promise.all(ESLINT_PARTS.map(async (part) => ({ part, files: await enumeratedFiles(repoRoot, part) })));
   const wrong: string[] = [];
   const builds = new Map<string, Set<string>>();
   for (const { part, files } of byPart) {
