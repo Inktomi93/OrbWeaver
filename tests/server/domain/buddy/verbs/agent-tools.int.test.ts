@@ -104,9 +104,25 @@ test(
     expect(entries.map((entry) => entry.isError)).toStrictEqual([false, false, false, false, true, false, true, true, true]);
     expect(JSON.parse(entries[0]?.result ?? "null")).toStrictEqual({ path: "notes.txt", characters: content.length });
     expect(JSON.parse(entries[2]?.result ?? "null")).toStrictEqual({ path: "seen.txt" });
+    // Each refusal names the path and what was wrong: the model reads it and retries against the same workspace.
+    expect(JSON.parse(entries[6]?.result ?? "null")).toStrictEqual({
+      error: "edit: the old text occurs 2 times in dup.txt; include more of it so it occurs once",
+    });
+    expect(JSON.parse(entries[7]?.result ?? "null")).toStrictEqual({ error: 'edit: /work holds no file "absent.txt"' });
+    expect(JSON.parse(entries[8]?.result ?? "null")).toStrictEqual({ error: 'write: "../escape.txt" is not a path inside /work' });
     expect(await fileText(buddy, "seen.txt")).toBe("five\n");
     expect(await fileText(buddy, "notes.txt")).toBe(content);
     expect(await fileText(buddy, "dup.txt")).toBe("x x\n");
+    // Every commit names the call that made it, and the bash run keeps its own one line: the Den's history is read
+    // newest first, with the session's root named for the session.
+    expect((await buddy.caller.buddy.sessionHistory({ sessionId: buddy.sessionId })).entries.map((entry) => entry.message)).toStrictEqual([
+      "write dup.txt",
+      "edit seen.txt",
+      "edit seen.txt",
+      "workbench run",
+      "write notes.txt",
+      "tools",
+    ]);
     const listed = await buddy.root.services.buddy.runWorkbench({ principal: buddy.principal, sessionId: buddy.sessionId, script: "ls /work; ls /" });
     expect(listed).toMatchObject({ kind: "finished", stdout: expect.not.stringContaining("escape") });
   },
@@ -119,7 +135,9 @@ test("an edit never rewrites a file that is not UTF-8 text", SLOW, async () => {
 
   await build(buddy, "Touch the binary.");
 
-  expect((await toolEntries(buddy)).map((entry) => entry.isError)).toStrictEqual([false, true]);
+  const entries = await toolEntries(buddy);
+  expect(entries.map((entry) => entry.isError)).toStrictEqual([false, true]);
+  expect(JSON.parse(entries[1]?.result ?? "null")).toStrictEqual({ error: "edit: bin.dat is not UTF-8 text; use write to replace it" });
   const stored = await buddy.root.services.buddy.runWorkbench({ principal: buddy.principal, sessionId: buddy.sessionId, script: "base64 bin.dat" });
   expect(stored).toMatchObject({ kind: "finished", stdout: `${bytes.toString("base64")}\n` });
 });
@@ -134,7 +152,11 @@ test("a write or an edit with no workspace-write grant changes nothing, and an e
   await buddy.caller.buddy.setGrants({ actions: [] });
   await build(buddy, "Write while revoked.");
 
-  expect((await toolEntries(buddy)).map((entry) => entry.isError)).toStrictEqual([false, true, true]);
+  const entries = await toolEntries(buddy);
+  expect(entries.map((entry) => entry.isError)).toStrictEqual([false, true, true]);
+  // The grant refusal reads the same on both verbs, each under its own call's name.
+  expect(JSON.parse(entries[1]?.result ?? "null")).toStrictEqual({ error: "write: refused: the familiar holds no grant for workspace-write" });
+  expect(JSON.parse(entries[2]?.result ?? "null")).toStrictEqual({ error: "edit: refused: the familiar holds no grant for workspace-write" });
   expect(await fileText(buddy, "kept.txt")).toBe("alpha\n");
   expect(await fileText(buddy, "late.txt")).toBe("");
 });
@@ -147,7 +169,14 @@ test("a write past the workspace byte cap and a run the host stops are refused a
 
   await build(buddy, "Overfill the workspace.");
 
-  expect((await toolEntries(buddy)).map((entry) => entry.isError)).toStrictEqual([true, true, false]);
+  const entries = await toolEntries(buddy);
+  expect(entries.map((entry) => entry.isError)).toStrictEqual([true, true, false]);
+  // A write past the run's own /work cap says which cap and what the file set would weigh; the stopped run says which
+  // limit ended it and why.
+  expect(JSON.parse(entries[0]?.result ?? "null")).toStrictEqual({
+    error: "write: the workspace would hold 8388609 bytes, over the 8388608-byte limit",
+  });
+  expect(JSON.parse(entries[1]?.result ?? "null")).toStrictEqual({ error: "the run stopped (heap): the run passed its 256 MiB heap limit" });
   expect(await fileText(buddy, "big.txt")).toBe("");
   expect(await fileText(buddy, "small.txt")).toBe("ok\n");
 });

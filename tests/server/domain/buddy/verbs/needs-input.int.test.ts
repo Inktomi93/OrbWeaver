@@ -22,7 +22,7 @@ import { BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
 import type { FiniteReplies } from "@orb/testkit/iso";
-import { finiteReplies } from "@orb/testkit/iso";
+import { finiteReplies, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -34,6 +34,7 @@ import {
   createCorpusProviderExecution,
   createServerHarness,
   freshBuddyDb,
+  freshDb,
 } from "@orb/testkit/node/composed";
 import type { BuddyLoopEntryWrite } from "#server/domain/buddy/contract/loop.ts";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
@@ -217,6 +218,49 @@ test("a build abandoned at its question ends asked, stores no answer, and raises
   expect(await activity(caller)).toBe("asking");
 });
 
+test("a question whose notice cannot be recorded still opens and holds its turn", SLOW, async () => {
+  using replies = finiteReplies("ask notice fault", [ask(QUESTION), done("Showing Lisbon.")]);
+  const { options } = askEdge(replies);
+  // The main database refuses the question's own row: the ask must open anyway and wait on the answer, and the fault
+  // must be on the record with the session it belongs to.
+  using held = await freshDb((client) => ({
+    get closed(): boolean {
+      return client.closed;
+    },
+    execute: async (statement) => {
+      const args = typeof statement === "string" ? [] : (statement.args ?? []);
+      if (args.some((arg) => arg === "buddy-needs-input")) {
+        throw new Error("the inbox is down");
+      }
+      return await client.execute(statement);
+    },
+    batch: (statements) => client.batch(statements),
+    migrate: (statements) => client.migrate(statements),
+    close: (): void => {
+      client.close();
+    },
+  }));
+  // The test record logs silently; the fault is read off the root's ring, so this root has to emit errors.
+  await using root = await createServerHarness({ ...options, db: held.db, logLevel: "error" });
+  const { principal, caller, sessionId } = await askBuddy(root);
+
+  const { id } = await root.services.buddy.send({ principal, sessionId, text: "Make me a weather plugin." });
+  const ran = runQueued(root, principal, id);
+  // The ask is published before its notice is attempted, so wait on the fault's own record rather than the ask slot.
+  const failures = (): readonly string[] =>
+    root.observability.logLines(100).filter((line) => line.includes("the question's notice failed; the build still waits"));
+  await expect.poll(failures, { timeout: 30_000 }).toHaveLength(1);
+  expect(await activity(caller)).toBe("asking");
+  // The failed row is no notice at all, and the build still waits: the question is the ask slot, not the inbox row.
+  expect(await buddyNotices(caller)).toStrictEqual([]);
+  expect(present(failures()[0])).toContain(sessionId);
+
+  // The answer is still the call's result and resumes that same build.
+  expect((await root.services.buddy.send({ principal, sessionId, text: "Lisbon." })).id).toBe(id);
+  expect(builtResult(await ran).end).toBe("replied");
+  expect(await buddyNotices(caller)).toStrictEqual(["buddy-build-landed"]);
+});
+
 test("an answer that wins as the build stops is the call's result, and the build ends cancelled, never asked", SLOW, async () => {
   using replies = finiteReplies("ask answered then cancelled", [ask(QUESTION), done("Showing Lisbon.")]);
   const { options, control } = askEdge(replies);
@@ -227,9 +271,14 @@ test("an answer that wins as the build stops is the call's result, and the build
   // so the answer is already the ask call's result while the build is still finishing.
   let calls = 0;
   let cancel: (() => Promise<unknown>) | undefined;
+  // The status the ask slot reads at the moment the answer resumes the build, before the cancel lands on its next call.
+  let activityAtResume: BuddyActivity | undefined;
   control.onCall = async (): Promise<void> => {
     calls += 1;
     if (calls === 2) {
+      // The answer cleared the run's ask slot before it resumed the build: a slot left holding the settled ask would
+      // read asking while the build works.
+      activityAtResume = await activity(caller);
       await cancel?.();
     }
   };
@@ -240,8 +289,9 @@ test("an answer that wins as the build stops is the call's result, and the build
   await waitingForTheQuestion(caller);
   expect((await root.services.buddy.send({ principal, sessionId, text: "Lisbon." })).id).toBe(id);
   await ran;
-  // The cancel really landed after the answer resumed the build.
+  // The cancel really landed after the answer resumed the build, and the resumed build never read asking.
   expect(calls).toBe(2);
+  expect(activityAtResume).toBe("working");
 
   const answeredCall = (await caller.buddy.transcript({ sessionId })).findLast((entry) => entry.kind === "tool" && entry.name === BUDDY_ASK_TOOL);
   expect(answeredCall).toMatchObject({ kind: "tool", name: BUDDY_ASK_TOOL, isError: false });
