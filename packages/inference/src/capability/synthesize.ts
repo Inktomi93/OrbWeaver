@@ -199,7 +199,7 @@ function synthesizeGeneration(family: ModelFamily, evidence: Evidence, trace?: E
   };
 }
 
-/** The input cap and its provenance (4639/4643). A vendor that states only the pair — total context and max output —
+/** The input cap and its provenance. A vendor that states only the pair — total context and max output —
  *  states the input limit too: window − output. A row marks that rule `inputDerived`; an explicit `maxInputTokens`
  *  from any tier outranks it and clears the mark. The arithmetic needs BOTH halves stated: a guessed window or a
  *  guessed cap derives nothing, so the leaf stays unstated rather than invented (D68). */

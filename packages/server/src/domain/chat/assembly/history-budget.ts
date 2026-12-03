@@ -21,7 +21,7 @@ interface HistoryBudget {
   /** The model's trustworthy TOTAL context window in tokens. Undefined when unknown (custom-openai's
    *  placeholder) — then only `softMaxTokens` can impose a ceiling. */
   readonly windowTokens?: number | undefined;
-  /** The most input the model accepts, where a tier stated it (4639/4643). It already excludes the reply on a
+  /** The most input the model accepts, where a tier stated it. It already excludes the reply on a
    *  vendor that states the pair, so it is NOT reduced by the reserve again. Undefined ⇒ the window less the
    *  reserve alone. */
   readonly maxInputTokens?: number | undefined;
