@@ -121,4 +121,14 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason:
       "the familiar's own tools: the write and edit refusals, the shown-text set, the ask slot and its notice, the run's step trace, and the trial a call's ran names",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/expert-tools.ts",
+    tests: [
+      "tests/server/domain/buddy/verbs/expert-reach.int.test.ts",
+      "tests/server/domain/buddy/verbs/expert-tools.int.test.ts",
+      "tests/server/domain/buddy/verbs/instance-settings.int.test.ts",
+    ],
+    reason:
+      "the settings and automation-rule experts: the catalog listing and its seats, the rule index and its presets, the corrupt-row and missing-reference refusals, and both full-answer boundaries",
+  },
 ];

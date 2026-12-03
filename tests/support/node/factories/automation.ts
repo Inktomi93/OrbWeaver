@@ -1,8 +1,12 @@
-// Automation seeds run the production verbs and return their outcomes; rows-tier twins in `rows/automation.ts` read the rows.
+// Automation seeds run the production verbs and return their outcomes; rows-tier twins in `rows/automation.ts` read the
+// rows. The one fixture no verb can produce, an unreadable stored rule, is named for what it is and planted by
+// `seedUndecodableAutomationRule`.
 
 import { automationRuleToolsSchema, fireViewSchema, rulePresetViewSchema, ruleViewSchema } from "@orb/contracts/automation";
-import type { automationFires, automationOwnerBudgets, automationRuleState, automationRules, globalVariables } from "@orb/db";
+import type { automationFires, automationOwnerBudgets, automationRuleState, globalVariables } from "@orb/db";
+import { automationRules } from "@orb/db";
 import type { ServicesResult } from "@orb/server/entry/compose";
+import { sql } from "drizzle-orm";
 import type { ServerProducerRoot } from "../server.ts";
 
 export type AutomationService = ServicesResult["services"]["automation"];
@@ -19,6 +23,18 @@ export async function seedAutomationRule(
   params: Parameters<AutomationService["createRule"]>[0],
 ): Promise<Awaited<ReturnType<AutomationService["createRule"]>>> {
   return await root.services.automation.createRule(params);
+}
+
+/** Run the owner's rule creation, then replace its stored actions with bytes the schema cannot decode. The create and
+ *  update doors decode through that schema, so no verb can write this row: it is the only door to the read surfaces'
+ *  unreadable-rule arm, and it is named for the state rather than for a table. */
+export async function seedUndecodableAutomationRule(
+  root: ServerProducerRoot,
+  params: Parameters<AutomationService["createRule"]>[0],
+): Promise<Awaited<ReturnType<AutomationService["createRule"]>>> {
+  const created = await root.services.automation.createRule(params);
+  await root.db.run(sql`UPDATE ${automationRules} SET actions = ${JSON.stringify([{ not: "an arm" }])} WHERE id = ${created.id}`);
+  return created;
 }
 
 export interface SeededCreatedAutomationRule {
