@@ -55,5 +55,6 @@ export function exitForCounts(counts: StatusCounts): number {
   if (counts.NotMeasured > 0) {
     return EXIT.toolError;
   }
-  return counts.Killed + counts.Timeout === 0 ? EXIT.violations : EXIT.clean;
+  // A timeout is the runner giving up, never a case that proves the mutant wrong; a run that killed nothing is violations.
+  return counts.Killed === 0 ? EXIT.violations : EXIT.clean;
 }
