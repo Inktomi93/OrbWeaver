@@ -176,6 +176,7 @@ export const ACCOUNT_BALANCE_READ_LABEL = "the balance";
 /** The connection facts a test reaches by name; each is the fact row's own name. */
 export const FACT_NAMES = {
   contextWindow: "context window",
+  maxInput: "max input",
   maxOutput: "max output",
   samplers: "samplers",
   toolCalls: "tool calls",

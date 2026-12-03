@@ -214,6 +214,7 @@ function OutputCluster({
                   hint={maxContextHint(capability.context, {
                     window: turn.context.window,
                     reserveOutputTokens: Math.min(limits.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS, heldTo ?? Number.POSITIVE_INFINITY),
+                    maxInputTokens: turn.context.maxInputTokens,
                     maxContextTokens: limits.maxContextTokens,
                     windowGuessed,
                   })}
@@ -417,12 +418,18 @@ function OutputRows({ form, capability }: { readonly form: AppForm; readonly cap
  *  room beside the reply. On a route that sends the window, the knob sets it rather than capping below it. */
 function maxContextHint(
   context: GenerationCapability["context"],
-  turn: { readonly window: number; readonly reserveOutputTokens: number; readonly maxContextTokens: number | undefined; readonly windowGuessed: boolean },
+  turn: {
+    readonly window: number;
+    readonly reserveOutputTokens: number;
+    readonly maxInputTokens: number | undefined;
+    readonly maxContextTokens: number | undefined;
+    readonly windowGuessed: boolean;
+  },
 ): string {
   const { window, settable } = context;
-  const { window: turnWindow, reserveOutputTokens, maxContextTokens, windowGuessed } = turn;
-  // The room is the turn's own: a guessed window yields to the preset's Max context tokens, so the guess is shown but never counted against.
-  const room = windowInputRoom(turnWindow, reserveOutputTokens);
+  const { window: turnWindow, reserveOutputTokens, maxInputTokens, maxContextTokens, windowGuessed } = turn;
+  // The room is the turn's own: a guessed window yields to the preset's Max context tokens, so the guess is shown but never counted against. A stated input cap already excludes the reply, so it is not reduced by the reserve again.
+  const room = windowInputRoom(turnWindow, reserveOutputTokens, maxInputTokens);
   const base =
     settable === undefined
       ? presetMaxContextHint(groupThousands(window), groupThousands(room), windowGuessed)

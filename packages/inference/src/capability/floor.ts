@@ -15,6 +15,13 @@ import type { Capability, ChatApi, Dialect, EndpointFeatures, GenerationCapabili
 import { acceptsAssistantPrefill } from "@orb/contracts/inference";
 import type { ServedWindow, ServerToolChoice } from "../contract/capability.ts";
 
+/** The context at a clamped window: a stated input cap never sits above the window it is measured against, and a
+ *  pair-derived value the clamp moved is no longer the vendor's window − output arithmetic, so its mark goes too. */
+function clampInputToWindow(context: GenerationCapability["context"], window: number): GenerationCapability["context"] {
+  const { maxInputTokens, inputDerived: _derived, ...rest } = context;
+  return maxInputTokens === undefined || maxInputTokens <= window ? context : { ...rest, maxInputTokens: window };
+}
+
 /** A server that states its model's trained maximum clamps any larger window to it at load (Ollama), so a
  *  declared or advertised window above it would budget the history fit past what the server evaluates. */
 export function clampToTrainedWindow(capability: Capability, trained: number | undefined): Capability {
@@ -22,7 +29,7 @@ export function clampToTrainedWindow(capability: Capability, trained: number | u
     return capability;
   }
   const { windowDeclared: _replaced, ...context } = capability.generation.context;
-  return { kind: "generation", generation: { ...capability.generation, context: { ...context, window: trained } } };
+  return { kind: "generation", generation: { ...capability.generation, context: { ...clampInputToWindow(context, trained), window: trained } } };
 }
 
 /** A route that sends no window runs the server's own, so a larger declared window would budget the history fit past
@@ -34,7 +41,10 @@ export function clampToServedWindow(capability: Capability, served: ServedWindow
   const { windowEstimated: _replaced, windowDeclared: _declared, ...context } = capability.generation.context;
   return {
     kind: "generation",
-    generation: { ...capability.generation, context: { ...context, window: served.window, ...(served.estimated ? { windowEstimated: true } : {}) } },
+    generation: {
+      ...capability.generation,
+      context: { ...clampInputToWindow(context, served.window), window: served.window, ...(served.estimated ? { windowEstimated: true } : {}) },
+    },
   };
 }
 

@@ -66,7 +66,15 @@ import {
 import { CRED_REVOKED_REASONS, REVOKED_KEY_CAUSES } from "@orb/contracts/credentials";
 import type { ParticipantRoleState } from "@orb/contracts/identity";
 import type { GenerationCapability, UnavailableCause } from "@orb/contracts/inference";
-import { acceptsAssistantPrefill, acceptsImageInput, acceptsVideoInput, outputCeilingOf, turnsLevelFor, windowForPreset } from "@orb/contracts/inference";
+import {
+  acceptsAssistantPrefill,
+  acceptsImageInput,
+  acceptsVideoInput,
+  maxInputTokensOf,
+  outputCeilingOf,
+  turnsLevelFor,
+  windowForPreset,
+} from "@orb/contracts/inference";
 import type { GuidedActionKind, PromptConfig, TemplateDefId, UserMacroSpec } from "@orb/contracts/preset";
 import {
   DEFAULT_FORMAT_STRINGS,
@@ -1401,6 +1409,7 @@ async function fitShapedHistory(args: {
   const systemTokens = estimateTokens([args.assembled.static, args.assembled.dynamic].join("\n\n"));
   const budget = buildHistoryBudget({
     windowTokens: args.capability?.context.window ?? Number.POSITIVE_INFINITY,
+    maxInputTokens: args.capability === undefined ? undefined : maxInputTokensOf(args.capability),
     maxContextTokens: params.maxContextTokens,
     maxOutputTokens: params.maxOutputTokens,
     systemTokens,

@@ -422,14 +422,23 @@ export const generationCapabilitySchema = z
     /** The `width:height` aspect ratios the image call may ask for, each in lowest terms. Absent ⇒ the model states none and the
      *  wire sends the ratio unchecked. */
     imageAspectRatios: z.array(z.string().regex(IMAGE_ASPECT_RATIO_PATTERN)).optional(),
-    /** `window` = usable context in tokens. `windowEstimated` marks a FALLBACK GUESS (cold catalog, no
-     *  declared window) — the history FIT still runs against it, but a "used / window" surface must say so. */
+    /** `window` = the model's TOTAL context in tokens (input + output), the quantity a vendor states as "context
+     *  length" and every route advertises. `windowEstimated` marks a FALLBACK GUESS (cold catalog, no declared
+     *  window) — the history FIT still runs against it, but a "used / window" surface must say so. */
     context: z
       .object({
         window: z.number(),
         windowEstimated: z.boolean().optional(),
         /** `window` is the connection's own `declared` override: the user stated it. Read through {@link contextLimitSource}. */
         windowDeclared: z.boolean().optional(),
+        /** The most INPUT a request may carry, where a vendor states it (`Maximum input tokens`) or it follows from
+         *  the vendor's own pair: window − max output. NOT the total `window`: the history fit, the buddy substrate
+         *  and the preset hint read this for prompt room, and subtracting the reply reserve from `window` on a route
+         *  whose input cap already excludes it loses that room twice. Read through {@link maxInputTokensOf}. */
+        maxInputTokens: z.int().positive().optional(),
+        /** `maxInputTokens` is the vendor's pair arithmetic (`window − output.maxTokens.max`), not a separately stated
+         *  figure. A surface showing it says so. */
+        inputDerived: z.boolean().optional(),
         /** The route sends the window with each request (Ollama's native `num_ctx`), so a preset's Max context tokens
          *  sets the window the server runs, up to `max`, the model's trained maximum. Absent (another route, or a server
          *  that states no trained maximum) ⇒ the window stands and the preset can only lower the fit. Read through

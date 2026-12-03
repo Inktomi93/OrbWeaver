@@ -1,6 +1,7 @@
 // @subject packages/inference/src/capability/sources/curated/openai.ts
 // One GPT-6 generation carries its point releases: gpt-6.2-sol (and gpt-6.2-astra) inherit the 6 family's stated
-// window and its Chat Completions tool restriction instead of falling to the 8,192-token family floor.
+// total window and its Chat Completions tool restriction instead of falling to the 8,192-token family floor. The
+// vendor states only the pair (total context and max output), so the row marks the input cap derived from it.
 // OpenRouter's catalog states its own 1,050,000-token window for the slug, and the advertised tier wins there.
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -39,8 +40,10 @@ test("a GPT-6 point release resolves the generation's stated window and tool res
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.reject(new Error("the capability read must not reach the network")) });
   const generation = await directGeneration(root, "gpt-6.2-sol");
 
-  expect(generation.context.window).toBe(922_000);
+  expect(generation.context.window).toBe(1_050_000);
   expect(generation.context.windowEstimated).toBeUndefined();
+  expect(generation.context.maxInputTokens).toBe(922_000);
+  expect(generation.context.inputDerived).toBe(true);
   expect(generation.output.maxTokens).toEqual({ min: 1, max: 128_000 });
   expect(generation.output.maxTokensEstimated).toBeUndefined();
   expect(generation.tools).toBeUndefined();
@@ -57,8 +60,9 @@ test("a dated snapshot of the point release keeps the same generation facts", as
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.reject(new Error("the capability read must not reach the network")) });
   const generation = await directGeneration(root, "gpt-6.2-sol-2026-11-17");
 
-  expect(generation.context.window).toBe(922_000);
+  expect(generation.context.window).toBe(1_050_000);
   expect(generation.context.windowEstimated).toBeUndefined();
+  expect(generation.context).toMatchObject({ maxInputTokens: 922_000, inputDerived: true });
   expect(generation.tools).toBeUndefined();
 });
 
@@ -80,7 +84,7 @@ test("the OpenRouter catalog's stated window wins over the curated one for the s
     throw new Error(`${SOL} resolved as ${capability.kind}`);
   }
 
-  expect(capability.generation.context.window).toBe(1_050_000);
+  expect(capability.generation.context).toMatchObject({ window: 1_050_000, maxInputTokens: 922_000, inputDerived: true });
   expect(capability.generation.context.windowEstimated).toBeUndefined();
   expect(capability.generation.output.maxTokens).toEqual({ min: 1, max: 128_000 });
   expect(capability.generation.tools).toEqual({ parallel: true });

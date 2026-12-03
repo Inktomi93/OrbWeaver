@@ -99,18 +99,30 @@ export function outputCeilingOf(capability: GenerationCapability): number | unde
   return contextLimitSource(capability) === "guessed" ? undefined : windowReplyCeiling(capability.context.window);
 }
 
+/** The most input a request may carry on this model: the stated input cap, never above the total context the same
+ *  capability states, or `undefined` when no tier stated one. The history fit, the buddy substrate and the preset
+ *  hint read this; `context.window` alone is the total and is not input room. */
+export function maxInputTokensOf(capability: GenerationCapability): number | undefined {
+  const { maxInputTokens, window } = capability.context;
+  return maxInputTokens === undefined ? undefined : Math.min(maxInputTokens, window);
+}
+
 /** The window a turn sends and budgets. On a route whose window the request sets, the preset's Max context tokens, at
  *  least {@link SETTABLE_WINDOW_FLOOR} and at most the model's trained maximum, and stated rather than estimated; it
  *  beats a declared window, because it is the per-chat choice of what that route sends. On a route whose window is a
  *  guess, the preset's Max context tokens is the window, because the user's number outranks a guess. Anywhere else, or
- *  with no preset window, the resolved one stands. */
+ *  with no preset window, the resolved one stands. A stated input cap rides along; {@link maxInputTokensOf} bounds it
+ *  by the window the turn actually runs. */
 export function windowForPreset(capability: GenerationCapability, maxContextTokens: number | undefined): GenerationCapability {
   if (maxContextTokens === undefined) {
     return capability;
   }
   const { settable, windowEstimated: guessed, windowDeclared: _declared, ...context } = capability.context;
   if (settable !== undefined) {
-    return { ...capability, context: { window: Math.min(Math.max(maxContextTokens, SETTABLE_WINDOW_FLOOR), settable.max), settable } };
+    const window = Math.min(Math.max(maxContextTokens, SETTABLE_WINDOW_FLOOR), settable.max);
+    // The input cap rides the window it belongs to: a preset lowering the total may not leave a larger input cap
+    // behind, and `maxInputTokensOf` bounds it again wherever the room is read.
+    return { ...capability, context: { ...context, settable, window } };
   }
   return guessed === true ? { ...capability, context: { ...context, window: maxContextTokens } } : capability;
 }

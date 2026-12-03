@@ -20,7 +20,7 @@
 
 import type { ChatContentPart } from "@orb/contracts/chat";
 import type { GenerationCapability } from "@orb/contracts/inference";
-import { outputCeilingOf, windowForPreset } from "@orb/contracts/inference";
+import { maxInputTokensOf, outputCeilingOf, windowForPreset } from "@orb/contracts/inference";
 import type { CarryReasoning } from "@orb/contracts/preset";
 import { DEFAULT_MAX_OUTPUT_TOKENS } from "@orb/contracts/preset";
 import type { BuddyBuildSpend } from "@orb/contracts/workloads";
@@ -43,9 +43,11 @@ function outputReserveOf(generation: GenerationCapability, maxOutputTokens: numb
 }
 
 /** The prompt room beside that reply: the context size over the reply cap, discounted by the shared estimator
- *  headroom chat's history fit applies. */
+ *  headroom chat's history fit applies. A model that states its input cap bounds the room with it; the cap already
+ *  excludes the reply on a vendor that states the pair, so the reserve is not held out of it twice. */
 export function promptRoomOf(size: number, generation: GenerationCapability, maxOutputTokens: number | undefined): number {
-  return windowInputRoom(size, outputReserveOf(generation, maxOutputTokens));
+  const inputCap = maxInputTokensOf(generation);
+  return windowInputRoom(size, outputReserveOf(generation, maxOutputTokens), inputCap);
 }
 
 /** The size the loop runs on. It clamps to the model's window by the rule a preset's Max context clamps by

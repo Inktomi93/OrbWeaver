@@ -8,7 +8,7 @@ import { makeCapability, makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { capabilityFactRows } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
 import type { FactRow } from "#client/features/credentials/lib/connection-fact-model.ts";
-import { grouped } from "#client/features/credentials/lib/connection-fact-model.ts";
+import { grouped, tokens } from "#client/features/credentials/lib/connection-fact-model.ts";
 
 const WINDOW_PATH = "generation.context.window";
 
@@ -51,4 +51,36 @@ test("a raised override names the value asked for, the floor in effect, and the 
   expect(row.source).toContain(grouped(512));
   expect(row.source).toContain(grouped(1024));
   expect(row.source).toContain(grouped(262_144));
+});
+
+const MAX_INPUT_PATH = "generation.context.maxInputTokens";
+
+/** A generation fold whose input cap (and its provenance mark) the resolver stated. */
+function generationWithInput(maxInputTokens: number, inputDerived: boolean): Capability {
+  return makeCapability(
+    makeGenerationCapability({
+      context: { window: 1_050_000, maxInputTokens, ...(inputDerived ? { inputDerived: true } : {}) },
+    }),
+  );
+}
+
+test("a derived max input names the vendor's pair arithmetic, and a stated one does not", () => {
+  const derived = capabilityFactRows(generationWithInput(922_000, true), null, generationWithInput(922_000, true)).find(
+    (candidate) => candidate.path === MAX_INPUT_PATH,
+  );
+  if (derived === undefined) {
+    throw new Error("the editor draws no max-input row");
+  }
+  expect(derived.value).toBe(tokens(922_000));
+  expect(derived.estimated).toBe(false);
+  expect(derived.source).toContain("window − max output");
+
+  // The fold clears the mark when a tier states the number itself, so the row must not repeat the derivation.
+  const stated = capabilityFactRows(generationWithInput(900_000, false), null, generationWithInput(900_000, false)).find(
+    (candidate) => candidate.path === MAX_INPUT_PATH,
+  );
+  if (stated === undefined) {
+    throw new Error("the editor draws no stated max-input row");
+  }
+  expect(stated.source).not.toContain("window − max output");
 });

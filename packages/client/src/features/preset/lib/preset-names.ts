@@ -297,10 +297,12 @@ export const PRESET_VERBATIM_TAIL_LABEL = "Messages kept word-for-word";
 export const PRESET_MAX_OUTPUT_LABEL = "Max output tokens";
 export const PRESET_MAX_CONTEXT_LABEL = "Max context tokens";
 
-/** The readout's capability row for the model's reply cap, and the tag a limit no tier stated carries (the kind
- *  floor's guess, not the model's own number). */
+/** The readout's capability rows for the model's input and reply caps, and the tags a limit no tier stated (the kind
+ *  floor's guess) or one the vendor's pair only implies carries. */
+export const PRESET_READOUT_MAX_INPUT_LABEL = "Max input";
 export const PRESET_READOUT_OUTPUT_CAP_LABEL = "Output cap";
 export const PRESET_ESTIMATED_LIMIT_SUFFIX = "estimated";
+export const PRESET_DERIVED_INPUT_SUFFIX = "derived · window − max output";
 
 /** The Prompt rack's one line when entries above Chat History change between turns on a connection that caches. */
 export function presetCacheBustersLine(count: number): string {

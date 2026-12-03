@@ -13,6 +13,7 @@ import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../roles/runti
 
 const HOSTED_MODEL = "vendor/explain-model";
 const HOSTED_WINDOW = 750_000;
+const HOSTED_OUTPUT = 16_384;
 const FLOOR_WINDOW = 8192;
 const FLOOR_MAX_OUTPUT = 4096;
 const OLLAMA_MODEL = "qwen-explain:latest";
@@ -27,6 +28,7 @@ const HOSTED_ROW = {
   id: HOSTED_MODEL,
   name: "Explain witness",
   ["context_length"]: HOSTED_WINDOW,
+  ["top_provider"]: { ["max_completion_tokens"]: HOSTED_OUTPUT },
   architecture: { ["input_modalities"]: ["text"], ["output_modalities"]: ["text"] },
   pricing: { prompt: "0.000001", completion: "0.000002" },
   ["supported_parameters"]: ["temperature"],
@@ -277,9 +279,9 @@ test("a hosted model list's window is the advertised source, above the floor it 
   expect(windowFact.attempts.map((attempt) => attempt.source)).toEqual(["kind-floor", "advertised"]);
   expect(windowFact.attempts[0]).toMatchObject({ value: FLOOR_WINDOW, won: false });
   expect(windowFact.attempts.at(-1)).toMatchObject({ source: "advertised", value: HOSTED_WINDOW, won: true });
-  // OpenRouter's advertised tier states a default output cap; nothing declares one.
+  // OpenRouter's advertised tier states the output cap the row carries; nothing declares one.
   const outputFact = factOf(explanation, "maxOutput");
-  expect(outputFact.value).toMatchObject({ estimated: false, declared: false });
+  expect(outputFact.value).toMatchObject({ max: HOSTED_OUTPUT, estimated: false, declared: false });
   expect(outputFact.attempts.map((attempt) => attempt.source)).toEqual(["kind-floor", "advertised"]);
   expect(explanation.task).toBe("chat");
   expect(explanation.model).toBe(HOSTED_MODEL);

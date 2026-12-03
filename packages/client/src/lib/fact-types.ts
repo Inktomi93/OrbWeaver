@@ -87,6 +87,10 @@ export interface FactLeaf {
   readonly unset?: string;
   /** The flag (a dotted path from the same root) the fold sets when this value is a floor guess. */
   readonly estimatedBy?: string;
+  /** The flag (a dotted path from the same root) the fold sets when this value is ARITHMETIC the vendor's own pair
+   *  states (a max input that is its context window less its output cap), so the row names the derivation instead
+   *  of reading as a separately reported figure. */
+  readonly derivedBy?: string;
   /** What the server must be for a yes to be true, and what a wrong yes costs, drawn under the row at all times. */
   readonly needs?: string;
   /** Present ⇒ an unset row shows only for the server whose row id passes this (the row the connection is served as, the
