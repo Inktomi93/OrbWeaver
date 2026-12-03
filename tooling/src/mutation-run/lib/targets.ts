@@ -189,4 +189,10 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason:
       "the pane's reads: the connection's own pricing and metered flag, the workspace limit against spend, the latest build's spend and turns over assistant and compaction rows, and a cancel, a forbidden row and a real fault kept apart from no model",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/react.ts",
+    tests: ["tests/server/domain/buddy/verbs/reactions.int.test.ts"],
+    reason:
+      "a host event's reaction: the pool line by event key, the cooldown and its failure bypass, the switch, one line per event, the model's own cleaned line and its refusals, and the question-held build that says nothing",
+  },
 ];
