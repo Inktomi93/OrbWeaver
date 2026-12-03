@@ -160,7 +160,7 @@ function ChatRestamp({ chat, personas }: { readonly chat: ChatDetail; readonly p
       },
     );
   };
-  // The blast radius is visible copy, bound by `aria-describedby`: a tooltip is unreadable on a phone (#2443).
+  // The blast radius is visible copy, bound by `aria-describedby`: a tooltip is unreadable on a phone.
   return (
     <Stack gap="field">
       <Button

@@ -1,11 +1,11 @@
 // notificationsChrome — the registered topbar.trail widget for the notifications bell.
 // IT HAS NO VISIBILITY GATE: the bell mounts for every authed principal.
 //
-// #1627 (2026-09-05) retired the gate this entry was born with. `useVisible` read `multiHumanCapable`
+// (2026-09-05) retired the gate this entry was born with. `useVisible` read `multiHumanCapable`
 // because the inbox backend was multi-human-only (every notification SOURCE was
 // invite/kick/host-handoff, and the router 404'd on a single-user deployment). That premise is dead:
 // `plugin-disabled` (a plugin the crash policy auto-disabled) and `automation-notice` (a rule that
-// auto-disabled itself) write durable rows on a single-user box, and the plugin CONSENT prompt (#924/#1041)
+// auto-disabled itself) write durable rows on a single-user box, and the plugin CONSENT prompt
 // rides this bell too — so the trio widened to `authedProcedure` and the inbox room's attach belt came off.
 // That ruling survives where it still applies: `notifications.presence` and the invites router are still
 // belted, which is why the character bar's People section and the /join landing still consult the capability.
@@ -48,8 +48,8 @@ export const notificationsChrome: ChromeEntry = {
   // The mobile bar's You tab — the sheet's own door — carries this signal. It is the SAME read the bell
   // makes (one producer; react-query dedupes the key, so this is a second reader, not a second source).
   //
-  // IT IS THE UNION, NOT THE UNREAD COUNT (#1815, owner ruling ARM A — mirror the bell on the phone).
-  // `waitingCount` is `unread || actionable`, exactly the predicate behind the desktop dot (#1799), and the
+  // IT IS THE UNION, NOT THE UNREAD COUNT (owner ruling ARM A — mirror the bell on the phone).
+  // `waitingCount` is `unread || actionable`, exactly the predicate behind the desktop dot, and the
   // reason the phone specifically needs the second half is the SHEET LENS: opening the sheet marks every row
   // read on mount, so an unread-only tell went dark the first time a reader looked and never came back —
   // even with an invite still sitting there undecided. The pending half is server-derived

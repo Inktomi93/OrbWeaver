@@ -19,7 +19,7 @@ export function gapPxFor(token: GapToken | undefined): number {
   if (token === undefined) {
     return 0;
   }
-  // The virtualizer's `gap` option is a px NUMBER. Since #1640 the spacing tokens are `snapped`, so
+  // The virtualizer's `gap` option is a px NUMBER. Since the spacing tokens are `snapped`, so
   // `TOKENS[...].value` is the `round(up, …, 1px)` CSS string and parsing it yields NaN — the generated
   // numeric companion is the one home for build/runtime consumers (the ramp.ts precedent, §3b).
   return LENGTH_BASE_PX[`spacing.${token}`];

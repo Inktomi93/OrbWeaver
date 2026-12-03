@@ -1,7 +1,7 @@
 // Dev/test-only class-merge evidence. Winner recovery replays the injected configured merger; this file
 // never classifies Tailwind syntax or imports tailwind-merge internals.
 //
-// ITS SCROLL COST IS DEV-ONLY AND EXPECTED (#2438, measured 2026-09-19). A 25-tick wheel burst over the
+// ITS SCROLL COST IS DEV-ONLY AND EXPECTED (measured 2026-09-19). A 25-tick wheel burst over the
 // longest stage transcript books 22 long tasks / 1706 ms / worst 128 ms / 77 ms BLOCKING on a dev build and
 // 5 / 278 ms / worst 61 ms / 11 ms on the PROD bundle of the same commit, same room, same db, same scroll
 // geometry — so this tracer, `content-growth.ts`'s dev logging, jsxDEV/createElement and the HMR client are
@@ -102,8 +102,8 @@ function replayConflicts(input: readonly CssClassOccurrence[], output: string, m
       instrumentErrors.add(`${INSTRUMENT_ERROR}: configured merger dropped occurrence ${loser.index} without a replayable later winner`);
       continue;
     }
-    // A CROSS-GROUP eviction is NEVER a receipt (#2460). The pair has a replayable winner, so the old
-    // code filed it as an ordinary conflict — which is exactly how #2450's `text-field` dropped by
+    // A CROSS-GROUP eviction is NEVER a receipt. The pair has a replayable winner, so the old
+    // code filed it as an ordinary conflict — which is exactly how `text-field` dropped by
     // `text-foreground` read as a legitimate size override for as long as it shipped. The merger putting
     // two different class groups in one group is an INSTRUMENT fault, and the trace fails loud on it.
     const classification = classify(loser.className, winner.className);

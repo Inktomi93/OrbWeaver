@@ -106,7 +106,7 @@ export function TeachingState({ onStart, starting, resume }: TeachingStateProps)
             is 75ch resolved at the element's OWN font size, so a 75ch cap inherited from the Stack let a
             10.5px child run to ~87 characters. `reading` is the voice for the content itself, and its own
             note says the cap belongs on the PARAGRAPH — so it moves here, where the two now agree.
-            SINCE #1145 the token here is `--reading-measure-prose`, not the house one: 75 CSS `ch` is
+            SINCE the token here is `--reading-measure-prose`, not the house one: 75 CSS `ch` is
             ~117 of the characters the design law counts, so the wide measure could never satisfy it. The
             Stack, Card and steps Grid around this paragraph take the content pane's column: they bound a
             picker and three step cards, which are layout, not a line of prose. */}

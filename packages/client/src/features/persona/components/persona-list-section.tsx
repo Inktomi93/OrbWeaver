@@ -14,7 +14,7 @@ import { PersonaList } from "./persona-list.tsx";
 export function PersonaListSection({ anchorId }: { readonly anchorId: string }): ReactElement {
   return (
     <Stack gap="row" id={anchorId}>
-      {/* RESERVED (#1098). This is a CONFIG section with every later Personas section stacked under it, and
+      {/* RESERVED. This is a CONFIG section with every later Personas section stacked under it, and
           it settles into a list of portrait rows — a one-line sentence in its place is the boot-CLS shape
           (F14): everything below jumps by the whole list when the read lands. `avatar-row` is the settled
           anatomy (portrait + name + gloss), so the wait looks like what arrives. */}

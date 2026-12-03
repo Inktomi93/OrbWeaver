@@ -29,7 +29,7 @@
 //
 // D294 — portraits go through the `Avatar` primitive (`CharacterShelfFace`); no prose is drawn over art.
 //
-// #1662 — RECENTLY CHATTED IS A RESUME SHELF, not a second way to open a card (owner-ruled 2026-09-05).
+// RECENTLY CHATTED IS A RESUME SHELF, not a second way to open a card (owner-ruled 2026-09-05).
 // Its faces used to press `onOpen(id)`, the SAME door the library row one pane over already offers, so
 // design-audit's `duplicate-action-door` paired the two on five populations and AT heard "<character>"
 // twice. The shelf that says "sorted by last chat" and prints "chatted 3h ago" now OPENS THAT ROOM
@@ -124,7 +124,7 @@ function justAddedFacesOf(characters: readonly CharacterRow[]): ShelfFace[] {
  *  read anything. */
 export function CharacterLibraryWelcome(): ReactElement {
   return (
-    // THE SCROLL BOX IS THE PANE'S, NOT THE FRAME'S (#1748, the #1133 hoist). Under the reservation's
+    // THE SCROLL BOX IS THE PANE'S, NOT THE FRAME'S (the hoist). Under the reservation's
     // auto-height measuring Stack a scroller's `h-full` resolves to `auto` and the landing stops scrolling,
     // so the box is the content pane above the boundary and `LandingFrame` keeps only the chrome it can author
     // from the read, its block inset included. The `Container` sits on the pane's column, so the CONTAINER-queried
@@ -153,7 +153,7 @@ type CharacterRow = CharacterListPage["items"][number];
 /** The recent page's never-chatted TAIL, narrowed away — a type predicate rather than a `!== null` filter so
  *  the stamp below reads a `number`, not a `number | null` it would have to re-check.
  *
- *  IT NARROWS THE ROOM TOO (#1662). The two columns are one fact from one subquery pair (`lastChatId` is
+ *  IT NARROWS THE ROOM TOO. The two columns are one fact from one subquery pair (`lastChatId` is
  *  WHICH room `lastChattedAt` maxed over), so a row carrying a stamp and no room is a shape the read cannot
  *  produce — but this shelf's whole cell is now a door INTO that room, so the predicate that admits a face
  *  is the predicate that proves the door. */
@@ -177,7 +177,7 @@ const WEEK_LINE_NAMES = 3;
  *  into the second-longest paragraph on the pane. Three is the artboard's own roll-call; past that the line
  *  says how many more, which is the fact a reader can act on.
  *
- *  THE SEPARATOR IS A MIDDLE DOT, NOT A COMMA (side-eye 2026-09-02 nit 17, #1139): a character name may
+ *  THE SEPARATOR IS A MIDDLE DOT, NOT A COMMA (side-eye 2026-09-02 nit 17): a character name may
  *  CONTAIN a comma — the seeded roster ships "Calamity, Doomblade of the Ninth Epoch" — so a comma-joined
  *  roll printed four names where three exist. The middle dot is a separator no name can spell. The
  *  count/roll join is a colon for the same reason the rest of this pane has none: an em-dash is a copy tell. */
@@ -189,7 +189,7 @@ function weekLine(added: readonly CharacterRow[]): string {
   return `${count} added this week: ${roll}.`;
 }
 
-/** WHICH ROWS THE WEEK LINE MAY CLAIM (side-eye 2026-09-02 nit 17, #1139). Two suppressions, each because
+/** WHICH ROWS THE WEEK LINE MAY CLAIM (side-eye 2026-09-02 nit 17). Two suppressions, each because
  *  the sentence would otherwise assert something untrue or empty:
  *
  *  1. A `provenance: "shipped"` row arrived WITH the app — the pane's own fresh-install arm labels that set
@@ -366,7 +366,7 @@ function LandingFrame({
   readonly children: ReactElement | null;
 }): ReactElement {
   return (
-    // THE SCROLL BOX AND ITS `Container` LIVE ABOVE THE BOUNDARY (#1748) — `character-library-welcome.tsx`'s
+    // THE SCROLL BOX AND ITS `Container` LIVE ABOVE THE BOUNDARY — `character-library-welcome.tsx`'s
     // own header carries why. What is left here is the chrome the read authors: the lead, the doors, the shelves.
     <Stack gap="section" paddingBlock="section">
       {/* THE DOORS DROP BELOW THE LEAD ON A NARROW PANE (measured at 430, 2026-08-30): held on one line by
@@ -382,7 +382,7 @@ function LandingFrame({
           {/* The measure rides the PARAGRAPH, not its box: a `ch` resolves against the element's OWN
                 font, so the same cap on the Stack above was computed at the heading's step and let this
                 13px line run to 114 characters (design-audit `line-length`, measured at 1280). The token
-                is `--reading-measure-prose` (#1145): the house `--reading-measure`'s 75 CSS `ch` is ~117
+                is `--reading-measure-prose`: the house `--reading-measure`'s 75 CSS `ch` is ~117
                 of the characters that 114 was counted in, so it was never the right ceiling for prose. */}
           <Text cap="prose" voice="quiet">
             {gloss}

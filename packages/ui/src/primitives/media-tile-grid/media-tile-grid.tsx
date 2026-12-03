@@ -96,7 +96,7 @@ function MediaTile({
  * the subtitle together with no boundary ("World RPrickrocka · 7.4k↓"). A comma keeps both halves in the
  * name, and distinct.
  *
- * WHY THE BADGE IS IN IT (#1698, side-eye 2026-09-05, the hub-ingested arm). An explicit name REPLACES the
+ * WHY THE BADGE IS IN IT (side-eye 2026-09-05, the hub-ingested arm). An explicit name REPLACES the
  * node's content, so everything on the tile that is not title-or-subtitle fell silently outside it —
  * including the BADGE, which is the tile's only statement of STATE. Measured on the Card Atlas hub: every
  * result announced `Illyria, damagecontrol · 2.8k↓` whether or not it was already in the library, on the one

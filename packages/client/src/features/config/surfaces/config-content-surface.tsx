@@ -4,7 +4,7 @@
 // save-status footer below the scroller (SET-SEAMS §3) · an ACTIVE collection's own landing · the section's
 // teaching frame, never null.
 //
-// THE COLLECTION LANDING (#1099 F5, extended by #925's species contract) is what makes a collection band a
+// THE COLLECTION LANDING (F5, extended by species contract) is what makes a collection band a
 // DOOR rather than a caption: activating a library used to have nowhere to go at zero, and at any other
 // population it fell through to the four-library WELCOME — a pane that talks about every library except by
 // name the one the reader just opened. It now answers for ITS library at every population, out of the
@@ -272,7 +272,7 @@ function ContentArm({ groups, selection, active, collection }: ContentArmProps):
   if (active !== null) {
     return (
       <SaveStatusHostContext value={true}>
-        {/* #1716: the gate is transparent while `user_settings.config` reads fine. When it does not, the
+        {/* The gate is transparent while `user_settings.config` reads fine. When it does not, the
             whole pane is showing schema defaults and every section's save is refused server-side, so the
             gate states that ONCE here (never per section) and stands every autosave driver below it down.
             It wraps the SECTION-BODY arm only — the MEMBER arm above is a preset/world-book/theme editor,
@@ -284,7 +284,7 @@ function ContentArm({ groups, selection, active, collection }: ContentArmProps):
     );
   }
   if (collection !== null) {
-    // KEYED BY THE COLLECTION (#1203 P0). A `CollectionContribution` declares OPTIONAL hooks (`useCount`,
+    // KEYED BY THE COLLECTION (P0). A `CollectionContribution` declares OPTIONAL hooks (`useCount`,
     // `insights.useInsights`), so its hook SET is a property of the contribution — a library with facts to
     // state declares one and its neighbour may not. Without a key React reuses ONE fiber for every library, so a
     // switch changed the hook count mid-fiber and threw "Rendered fewer/more hooks than expected" straight
@@ -294,7 +294,7 @@ function ContentArm({ groups, selection, active, collection }: ContentArmProps):
     // fiber. The seam states this law for every future host (`collection-contracts.ts`, `useCount`).
     return <ConfigCollectionLanding group={collection} key={collection.id} />;
   }
-  // NOTHING ACTIVE — the ONE state left after the Hearth retired (#1210). The arrival default makes a group
+  // NOTHING ACTIVE — the ONE state left after the Hearth retired. The arrival default makes a group
   // active before the first paint and a phone never paints CONTENT unpushed, so this arm is reached only by
   // an explicit `clearActiveConfigGroup` (the shell's mobile Back, a rail bounce). It is the section's own
   // teaching frame and nothing else: the retired welcome's launcher grid was a second, unreachable rendering
@@ -413,14 +413,14 @@ function GroupBody({ group }: { readonly group: ConfigGroupDefinition }): ReactN
         >
           {/* #297's explicit custom arm: the fine-tuning knobs behind ONE named disclosure, collapsed by
               default — the caption names what the knobs ride on ("your changes, on top of <look>"). */}
-          {/* The label and the caption are NAMED SEPARATELY (#1099 G5): as bare siblings they concatenated
+          {/* The label and the caption are NAMED SEPARATELY (G5): as bare siblings they concatenated
               into "Customize this lookadvanced · your changes, on top of Hearth" — the browser's real
               computed name, and the trigger resolved only as a DOM path in `snap --map`, i.e. it had no
               stable semantic identity for a primary door. `aria-labelledby` over the two ids joins them
               with a space and keeps every visible word in the name (§13.10 N2). */}
           <CollapsibleTrigger aria-labelledby={fold.caption === undefined ? foldLabelId : `${foldLabelId} ${foldCaptionId}`} size="control">
             <Row align="center" gap="field" wrap={true} minWidth="shrinks">
-              {/* `interactiveKicker`, NOT `kicker` (#1216 class, #1632 item 3): this label IS the visible
+              {/* `interactiveKicker`, NOT `kicker` (class, item 3): this label IS the visible
                   name of a control, and `kicker` rides `--text-micro` (10.5px), under the 11px functional
                   floor for interactive copy. The voice beside it keeps the tracked instrument register while
                   taking the readable 13px label step — the "Add background" door's landed verdict, applied to

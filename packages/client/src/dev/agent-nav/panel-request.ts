@@ -40,10 +40,10 @@ function readPanelDomMode(panel: PanelName): string | null {
 /** Why a `"docked"` request failed to land, named from the SECTION'S OWN DECLARATION rather than guessed
  *  from the failure.
  *
- *  THE RULING SURVIVES — ITS INPUT CHANGED (#1149). The old wording ("the active section LIKELY declares no
+ *  THE RULING SURVIVES — ITS INPUT CHANGED. The old wording ("the active section LIKELY declares no
  *  pane") was correct when it was written: a pane the section does not declare and a pane that is merely
  *  collapsed both render `data-panel-mode="collapsed"`, and the declaration itself lived only in a React
- *  context this module cannot reach. Since #1122 the shell PUBLISHES it (`data-panel-available`, the same
+ *  context this module cannot reach. Since the shell PUBLISHES it (`data-panel-available`, the same
  *  attribute `__orb.shell()`'s panel rows carry), so the hedge is no longer honesty — it is a caller being
  *  told to go and check something the page already stated. It is kept for exactly the case it was minted
  *  for: `null`, a shell that published no declaration at all, where inference is still all there is.

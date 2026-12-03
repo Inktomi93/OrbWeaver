@@ -55,7 +55,7 @@ function isWorkloadFilter(value: unknown): value is WorkloadFilter {
 export function WorkloadsJobsSection({ anchorId }: { readonly anchorId: string }): ReactElement {
   const firstBootRows = useFirstBootRows({ wide: 5, narrow: 5 });
   return (
-    // RESERVED (#1098) — a config section that settles into the job table — the longest block in Workloads.
+    // RESERVED — a config section that settles into the job table — the longest block in Workloads.
     <QueryBoundary
       resetKeys={[]}
       fallback={<SkeletonRows count={4} />}

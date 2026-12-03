@@ -10,8 +10,8 @@ import type { Tone } from "#tokens";
 // carries the matching SCOPED exemption, keyed on slot identity AND `data-selected` TOGETHER
 // (tooling/src/ui-audit/ops/walker/core.ts `SELECTION_RAIL_SEL` + lib/checks-decor.ts).
 //
-// WHY IT IS A FRAGMENT AND NOT A LIST-ROW DETAIL (#1823). It was spelled three times — twice inside
-// `list-row/variants.ts` (the `body` slot and the `rowTint:"row"` arm) and, from #1823, once more on the
+// WHY IT IS A FRAGMENT AND NOT A LIST-ROW DETAIL. It was spelled three times — twice inside
+// `list-row/variants.ts` (the `body` slot and the `rowTint:"row"` arm) and once more on the
 // config BAND, which is a `Button` rather than a `ListRow` and therefore cannot inherit it by composition.
 // A rail whose carriers each keep their own copy is a rail that drifts: the E2 selection-idiom collapse
 // ("ring for a selected grid cell; left rail plus tint for a selected list row") is only true while every

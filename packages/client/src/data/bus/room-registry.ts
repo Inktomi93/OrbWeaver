@@ -250,7 +250,7 @@ function createRoomRegistry(): RoomRegistry {
     }
     const firstSubscriber = entry.subscribers.size === 1 && !reclaimed;
     // EVERY JOIN ANNOUNCES; THE DEDUPE DECIDES WHETHER IT REACHES THE WIRE. Gating this on "first
-    // subscriber" was the durable-replay hole (#1484): a second hook joining an ALREADY-ATTACHED room with
+    // subscriber" was the durable-replay hole: a second hook joining an ALREADY-ATTACHED room with
     // a LOWER `sinceSeq` — a chat surface resuming from its stored high-water mark beside a live-only
     // sibling that got there first — was added to the Set and nothing re-announced it, so the room stayed
     // attached at the HIGHER cursor and every event between the two cursors was never replayed to it. The

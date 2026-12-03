@@ -24,7 +24,7 @@ export interface ConfigRowAnnotation {
   /** The VISIBLE one-line gloss, rendered as the Field's description — so it is on screen at rest AND in
    *  `aria-describedby`. This is the E5 half: 16 of 24 Config rows meant nothing at rest without it. */
   readonly gloss: ReactNode;
-  /** The `i` tooltip. It answers "MORE", never "what" — the gloss already said what (re-drive #1099). */
+  /** The `i` tooltip. It answers "MORE", never "what" — the gloss already said what (re-drive). */
   readonly hint: ReactNode;
   /** Activating the `i` reveals the teacher on this row (owner ruling F-6: the pane is never forced open
    *  by focus alone — the `i` is the door). */

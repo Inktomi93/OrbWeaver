@@ -11,7 +11,7 @@ import { tv } from "#lib";
 // `inset-y-0 end-0`, NOT `inset-block-0 inset-inline-end-0`: the latter two are not Tailwind utilities at
 // all, so they compile to NOTHING and the band shrink-to-fits its own start inset instead of reaching the
 // host's edge (measured — it ended 490px short of a 1200px host, and no lint or type says a word).
-// THE CROP IS OFF-CENTRE ON PURPOSE (#1121, side-eye HOME 2026-09-02 H7). `bg-center` + `cover` on a
+// THE CROP IS OFF-CENTRE ON PURPOSE (side-eye HOME 2026-09-02 H7). `bg-center` + `cover` on a
 // SQUARE portrait in a narrow band takes the middle vertical slice — which is the face: at 1920 the
 // measured 33x132 band rendered "a strip of hair and part of an eye, cut vertically at the card's edge".
 // A band this component paints is CHROMA, never a datum (see the header), and a face fragment reads as a

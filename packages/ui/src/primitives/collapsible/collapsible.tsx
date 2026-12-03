@@ -52,7 +52,7 @@ export function CollapsibleTrigger({
   ...rest
 }: CollapsibleTriggerProps): ReactElement {
   return (
-    // STAMP SITE (#1097): the TRIGGER, not the root. `size` IS the trigger's tap box (`text` vs the
+    // STAMP SITE: the TRIGGER, not the root. `size` IS the trigger's tap box (`text` vs the
     // `control` floor), and the tap-target census reads the axis off the interactive element itself.
     <BaseCollapsible.Trigger
       className={collapsibleVariants({ instant: false, size, touchFloor }).trigger({

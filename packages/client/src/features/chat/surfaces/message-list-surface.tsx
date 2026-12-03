@@ -80,7 +80,7 @@ import { CHAT_PRINT_COVERAGE } from "../lib/transcript-copy.ts";
 /** Initial row-height model. A flat 96px guess made a 3k-character RPG turn look like a one-line bubble,
  *  so the bottom-anchored virtualizer mounted and parsed too many multi-KB rows before measurement caught up.
  *
- *  THE COEFFICIENT IS CALIBRATED, NOT CHOSEN (#1181). A row's settled height is genuinely UNKNOWABLE before
+ *  THE COEFFICIENT IS CALIBRATED, NOT CHOSEN. A row's settled height is genuinely UNKNOWABLE before
  *  layout — it depends on wrapping, markdown structure, code blocks and inline media, and measured across 16
  *  rows in 5 rooms this model over-estimates 6 of them and under-estimates 10. That residual error is
  *  irreducible and is NOT the defect. The defect was that the error had a SIGN: at 0.24px/char the model came

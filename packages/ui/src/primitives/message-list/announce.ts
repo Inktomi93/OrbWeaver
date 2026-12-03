@@ -8,7 +8,7 @@
 // BUT `role="log"` carries an IMPLICIT `aria-live="polite"`, and the element carrying it is the SCROLL
 // CONTAINER of a virtualizer: scrolling back through history MOUNTS historical rows inside that region,
 // and every one of them is an "addition" a screen reader then reads out as newly-arrived content. A
-// reader paging back through a long thread was read the whole thread at it (#1499).
+// reader paging back through a long thread was read the whole thread at it.
 //
 // So the container declares `aria-live="off"` EXPLICITLY (the implicit politeness of `role="log"` cannot
 // be dropped by omission) and the live region moves to the APPEND POINT — the last row. What that buys,

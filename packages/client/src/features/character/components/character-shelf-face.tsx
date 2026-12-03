@@ -46,13 +46,13 @@ export interface CharacterShelfFaceProps {
   /** The caption element's id — minted ONCE per shelf and suffixed by this face's id, never a hook in a map. */
   readonly captionId: string;
   /** WHAT PRESSING THIS FACE DOES — `null` = it OPENS her in the editor beside the list, which is what
-   *  every shelf but one does; a value = it RESUMES the room named here (#1662). See {@link ShelfFaceResume}. */
+   *  every shelf but one does; a value = it RESUMES the room named here. See {@link ShelfFaceResume}. */
   readonly resume: ShelfFaceResume | null;
   readonly onOpen: (id: CharacterId) => void;
 }
 
 /**
- * THE RESUME DOOR (#1662, owner-ruled 2026-09-05). The Recently-chatted shelf pressed `onOpen(id)` — the
+ * THE RESUME DOOR (owner-ruled 2026-09-05). The Recently-chatted shelf pressed `onOpen(id)` — the
  * SAME door the library row beside it offers, so design-audit's `duplicate-action-door` paired the two on
  * five populations: a button named "<character>" in the list and a button named "<character>" on the
  * landing, one verb wearing two homes on one plane. The landing's shelf is the one that had a second thing
@@ -76,7 +76,7 @@ export function CharacterShelfFace({ id, name, avatarHash, starred, stamp, capti
         // STARRED IS PART OF THE NAME, not a silent decoration (the `invisible-is-the-finding` rule): the
         // mark is the only thing on the cell that says it, and on Recently chatted — where the shelf's own
         // eyebrow does not — a sighted reader gets a fact a screen-reader user would not. The VERB leads it
-        // now (#1662) — see {@link characterFaceName}.
+        // now — see {@link characterFaceName}.
         aria-label={characterFaceName(name, stamp, starred, resume !== null)}
         caption="start"
         variant="ghost"

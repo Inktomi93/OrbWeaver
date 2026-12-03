@@ -19,7 +19,7 @@ export function Switch({ className, tone, id, name, ...rest }: SwitchProps): Rea
   const slots = switchVariants({ tone });
   const identity = useFieldIdentity(id, name);
   return (
-    // STAMP SITE (#1097): the ROOT. The root IS the switch (role=switch, the tap target); `tone` paints
+    // STAMP SITE: the ROOT. The root IS the switch (role=switch, the tap target); `tone` paints
     // both root and thumb, and the AUTHORED `data-tone` sits beside Base UI's RUNTIME `data-checked`
     // without shadowing it — the stamped vocabulary is closed to four names Base UI never emits.
     <BaseSwitch.Root className={cn(slots.root(), className)} data-slot="switch-root" {...variantAttrs(switchVariants, { tone })} {...identity} {...rest}>

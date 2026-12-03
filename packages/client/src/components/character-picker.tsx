@@ -70,7 +70,7 @@ export type CharacterPickerProps = {
   /** Skeleton row count for the loading fallback. @defaultValue 5 */
   readonly skeletonCount?: number;
   /**
-   * The OWNER's surface-box id (#885/#1748). Many owners mount this picker, so it can never mint a
+   * The OWNER's surface-box id. Many owners mount this picker, so it can never mint a
    * key of its own — one literal here would hand all of them the same remembered box, a copy-paste collision
    * hidden behind a shared composite. Each owner mints its own; omitted, the boundary reserves nothing, as before.
    */
@@ -104,7 +104,7 @@ export type CharacterPickerProps = {
 /** The searchable character picker body — a QueryBoundary + cmdk Command over `character.list`. */
 export function CharacterPicker(props: CharacterPickerProps): ReactElement {
   return (
-    // THE KEY IS THE CALLER'S (#1748 — the pass-through design §1.4 prescribed). The ruling that this file
+    // THE KEY IS THE CALLER'S (the pass-through design §1.4 prescribed). The ruling that this file
     // may not mint one SURVIVES: many owners, one literal, one box for all of them. What changed is that
     // every owner now supplies its own, so the reservation is reachable without the collision.
     <QueryBoundary

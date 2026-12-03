@@ -7,7 +7,7 @@
 // adjacent steps of one ramp BY CONSTRUCTION. Adjacent derived tones are ~0.05 apart in OKLCH L and top
 // out around 1.14:1 on either polarity (`ramp-neighbour-contrast-ceiling`), which is exactly what the
 // re-drive measured: cell1↔cell2 at 1.090 (Hearth) · 1.078 (Mocha) · 1.044 (Light), i.e. 66.7% of every
-// strip was one apparent colour (#1099 F2). The 3:1 receipt is unreachable from ramp neighbours by
+// strip was one apparent colour (F2). The 3:1 receipt is unreachable from ramp neighbours by
 // physics, so the fix is CHOOSING DIFFERENT MEMBERS, never nudging values — the owner's own second
 // sighting says the same thing: *"a theme preview should show what actually DIFFERS between themes …
 // which at minimum means the base surface, the ACCENT, and the INK."*
@@ -33,8 +33,8 @@
 // CUSTOM CSS IS NEVER INJECTED HERE. A theme's `css` stays global owner CSS; the thumbnail shows the
 // GOVERNED, clamped palette — which is also the only thing that can be shown honestly at 100px.
 //
-// IT IS NOT PROMOTED TO A SHARED CLIENT TIER, AND THAT IS A RULING, NOT AN ACCIDENT (#1152, 2026-09-05).
-// The ruling SURVIVES #2447 — its INPUT changed. It was recorded as "it stays in `features/settings`"; that
+// IT IS NOT PROMOTED TO A SHARED CLIENT TIER, AND THAT IS A RULING, NOT AN ACCIDENT (2026-09-05).
+// The ruling SURVIVES — its INPUT changed. It was recorded as "it stays in `features/settings`"; that
 // feature no longer exists (owner ruling 2026-09-19 folded it whole into `features/config`), so the file
 // travelled with the Looks section it serves and the ruling's MECHANISM — one feature-local reader, no
 // promotion to `#components`/`#lib` — is unchanged and is what the sentence now says. #920's cold

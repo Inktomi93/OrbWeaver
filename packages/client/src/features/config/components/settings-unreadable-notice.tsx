@@ -1,4 +1,4 @@
-// THE SETTINGS PANE'S "your settings couldn't be read" GATE (#1716/#1771) — the ONE place the whole
+// THE SETTINGS PANE'S "your settings couldn't be read" GATE — the ONE place the whole
 // settings surface learns that `user_settings.config` cannot be read, and the ONE place its repair door is.
 //
 // WHY IT WRAPS RATHER THAN SITS BESIDE. The condition is the BLOB's, not any one section's: when the
@@ -10,7 +10,7 @@
 // mirror, no teardown flush, and a status line that reads "Can't save — this couldn't be read" instead of
 // "Saved" over a form that cannot save.
 //
-// THE DOOR IS `settings.resetUserConfig` (#1771), and until that verb existed there was NONE. Every other
+// THE DOOR IS `settings.resetUserConfig`, and until that verb existed there was NONE. Every other
 // settings write read-merges the stored blob and is therefore correctly refused: the section autosave, the
 // per-leaf "Reset <label> to its default" (`use-config-leaf.ts` writes through `updateUserSettingsSection`),
 // and the backup restore. The per-leaf Reset is not even OFFERED here — it renders only on a `modified` row,

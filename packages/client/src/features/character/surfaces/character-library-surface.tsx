@@ -150,7 +150,7 @@ export function CharacterLibrarySurface(): ReactElement {
   // (#518, `use-library-scope.ts`). It used to be resolved here, which is why the band could not answer the
   // lens at all: the band is a sibling shell region and cannot see this pane's props.
   const scope = useLibraryScope();
-  // The GROUP-BY-TAG census (#1696) — asked for ONLY in the mode that renders it, over the scope resolved
+  // The GROUP-BY-TAG census — asked for ONLY in the mode that renders it, over the scope resolved
   // one line up, so the buckets and the rows can never be answers about different libraries.
   const tagGroups = useCharacterTagGroups(viewMode === "categorized");
   const collection = useCharacterLibraryCollection({ trpc }, { sort: sortMode, scope: scope.args });
@@ -159,18 +159,18 @@ export function CharacterLibrarySurface(): ReactElement {
   const duplicate = useDuplicateCharacter({ trpc, invalidation });
   const remove = useRemoveCharacter({ trpc, invalidation });
 
-  // THE RESUME TARGET IS ON THE ROW (#1662). It used to be a client fold: a `listChats` page of 100 rooms,
+  // THE RESUME TARGET IS ON THE ROW. It used to be a client fold: a `listChats` page of 100 rooms,
   // read on every library mount, reverse-indexed into `characterId -> chatId` (`resumeTargets`, retired in
   // the same change) — so a character outside that window silently fell through to "start a new chat" from
   // a CTA that said resume. `CharacterSummary.lastChatId` is the SAME total order (recency -> updatedAt ->
-  // id, #1503) computed over her WHOLE library by the read that already selects her, so the door costs no
+  // id) computed over her WHOLE library by the read that already selects her, so the door costs no
   // request at all and cannot go stale against the stamp beside it.
 
   // The rows are the SERVER's answer whole — no client pass. The only thing left to derive is the view fold.
   const items: readonly CharacterCardItem[] = collection.items;
   // The strip's own read: the caller's starred characters, independent of the pane's current FILTER lens (a
   // shortcut must not vanish because you typed in the search box) — but NOT independent of the archived
-  // axis (#1503). Archiving is not a filter, it is putting a character away, and a strip that kept offering
+  // axis. Archiving is not a filter, it is putting a character away, and a strip that kept offering
   // a one-click shortcut to someone the library below had just hidden made the archive read as a no-op.
   // The axis is lifted off the one resolved scope, never re-derived from the store.
   const archivedAxis = scope.args.archived === undefined ? {} : { archived: scope.args.archived };

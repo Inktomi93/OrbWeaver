@@ -1,4 +1,4 @@
-// The Corpus Labels phone title: the open tag's name, else the mode and its census (the #1676 rule — the
+// The Corpus Labels phone title: the open tag's name, else the mode and its census (the rule — the
 // census rides the noun that survives on a phone). An inactive mode fetches nothing.
 
 import type { ScreenTitle } from "#lib";

@@ -1,4 +1,4 @@
-// THE STANDING STATE "this row's stored config could not be read, so nothing here can be saved" (#1716) —
+// THE STANDING STATE "this row's stored config could not be read, so nothing here can be saved"
 // one component, both surfaces (the preset editor and the settings pane), because the two used to look
 // identical to a user and were identically silent.
 //
@@ -10,7 +10,7 @@
 // stored row, true on arrival and unchanged by anything on screen, so it must not interrupt a screen-reader
 // user mid-sentence the way a failed write does. And a retry is the one affordance that would be a lie —
 // the bytes are what they are, so the only verbs are the REPAIR DOORS the surface passes in as `doors`
-// (`preset.resetToDefault` / import; `settings.resetUserConfig`, #1771).
+// (`preset.resetToDefault` / import; `settings.resetUserConfig`).
 //
 // THE DOORS ARE THE CALLER'S, deliberately: they are per-surface verbs with per-surface confirms, and the
 // copy already knows whether replacing the blob is the FIRST door or a destructive last resort
@@ -34,7 +34,7 @@ export function StoredConfigUnreadableNotice({ copy, doors }: StoredConfigUnread
   return (
     <Stack aria-live="polite" data-slot="stored-config-unreadable" gap="tight" role="status">
       {/* `voice="label"` and not `gloss`: this is the sentence that says why the screen below is not your
-          data, which the aggregate save footer's own #1099 F25 finding already ruled must not be rendered
+          data, which the aggregate save footer's own F25 finding already ruled must not be rendered
           at the bottom of the type ramp. */}
       <Text tone="destructive" voice="label">
         {copy.headline}

@@ -149,7 +149,7 @@ export function resolveRowContent(args: {
   );
 }
 
-/** THE ROW'S CARRIED PALETTE, OVER THE WHOLE CONTENT COLUMN (#2425) — the one home both the settled row
+/** THE ROW'S CARRIED PALETTE, OVER THE WHOLE CONTENT COLUMN — the one home both the settled row
  *  and the streaming ghost mount it through.
  *
  *  It used to wrap the BUBBLE only, which was correct for the seven `inside` skins (their header is the
@@ -259,7 +259,7 @@ export function renderRowBubble(args: {
       roomSheets={args.roomSheets}
     />
   );
-  // #2425 — THE SPEAKER SCOPE IS THE CONTENT COLUMN'S, NOT THE BUBBLE'S. It used to wrap this function's
+  // THE SPEAKER SCOPE IS THE CONTENT COLUMN'S, NOT THE BUBBLE'S. It used to wrap this function's
   // return, which put an `outside` header (tide's, the one skin whose header is a SIBLING above the box)
   // OUTSIDE the carried palette: its pinned band resolved `--color-reading-band` from the VIEWER's theme
   // while the prose one line below rode the CARRIED one — measured live 2026-09-19 as a neutral

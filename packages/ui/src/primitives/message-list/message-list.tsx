@@ -320,7 +320,7 @@ export function MessageList<T>({
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLLIElement>({
     count: items.length,
     getScrollElement: () => scrollRef.current,
-    // EVERY LENGTH HANDED TO THE VIRTUALIZER IS AN INTEGER, AND THAT IS A CRISPNESS INVARIANT (#1362 —
+    // EVERY LENGTH HANDED TO THE VIRTUALIZER IS AN INTEGER, AND THAT IS A CRISPNESS INVARIANT (
     // docs/law/integer-line-boxes.md Law 3), not defensiveness. `directDomUpdatesMode: "position"` makes
     // react-virtual write `el.style.top = ${item.start}px` on every row, and `item.start` is the running
     // sum of paddingStart + Σ(size + gap). virtual-core already rounds MEASURED sizes (its own
@@ -403,7 +403,7 @@ export function MessageList<T>({
 
   // The content-growth signal both `contentHeightPx` effects key on — virtual-core's own written number,
   // never a ResizeObserver on the box it writes. The mechanism, and the two timing facts the shape
-  // produces, are `./content-growth.ts`'s header (#1384).
+  // produces, are `./content-growth.ts`'s header.
   const contentHeightPx = virtualizer.getTotalSize();
 
   // The tail-adjustment veto (see `follow-yield.ts` for WHY — it is the fix for the 12px march that
@@ -756,7 +756,7 @@ export function MessageList<T>({
       ref={setScrollNode}
       role="log"
       aria-label={ariaLabel}
-      // OFF is explicit because `role="log"` implies polite — `announce.ts` owns the whole rule (#1499).
+      // OFF is explicit because `role="log"` implies polite — `announce.ts` owns the whole rule.
       aria-live="off"
       onScroll={onScrollTracked}
       className={messageListVariants({ height, paddingInlineNarrow, className })}

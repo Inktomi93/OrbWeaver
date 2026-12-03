@@ -13,7 +13,7 @@ import { StatusChip } from "#components";
 import { useTurnToolCallsForVariant } from "../hooks/use-turn-tool-calls.ts";
 import { RPG_TOOL_CALL_VERDICT_LABELS, turnToolCallsCount, turnToolCallsName } from "../lib/rpg-names.ts";
 
-/** WHY the args are not this reader's to see, said as a sentence rather than as the enum (#1690). A mapped
+/** WHY the args are not this reader's to see, said as a sentence rather than as the enum. A mapped
  *  Record over the tuple, so a second withhold reason fails `tsc` here instead of rendering as nothing. */
 const WITHHELD_LABEL: Record<RpgToolCallWithholdReason, string> = {
   unparseable: "Arguments not shown: the model did not send readable ones.",
@@ -39,7 +39,7 @@ export interface TurnToolCallsDisclosureProps {
 export function TurnToolCallsDisclosure({ message }: TurnToolCallsDisclosureProps): ReactElement | null {
   const { calls, failure } = useTurnToolCallsForVariant(message.chatId, message.selectedVariantId);
   // A record with an EMPTY call list is not "nothing to show" — it is the turn whose state round could not RUN
-  // (#1468 item 2), and returning null there would restore the exact silence this disclosure exists to end:
+  // (item 2), and returning null there would restore the exact silence this disclosure exists to end:
   // the model call that records state failed, and the reader saw a turn that simply did nothing.
   if (calls.length === 0 && failure === null) {
     return null;
@@ -107,7 +107,7 @@ function CallLine({ call }: { readonly call: RpgToolCallDisclosure }): ReactElem
           ))}
         </Stack>
       )}
-      {/* #1690 — SAID, not silently empty. The server withholds args it could not belt for this viewer, and a
+      {/* — SAID, not silently empty. The server withholds args it could not belt for this viewer, and a
           reader who is told nothing about that reads the absence as "the model sent nothing". */}
       {withheld === null ? null : (
         <Text flow="block" data-slot="turn-tool-call-withheld" voice="gloss">

@@ -1,7 +1,7 @@
 // The first-run persona gate: an account that cannot SPEAK YET must name its {{user}} persona before
 // chatting. Mounted as an AppShell sibling on `/`. Forced — no close affordance.
 //
-// TRIGGER: the viewer owns no persona AT ALL, or owns one that no pointer names (#1570). The second arm is
+// TRIGGER: the viewer owns no persona AT ALL, or owns one that no pointer names. The second arm is
 // the recovery half: `persona.create` and the `seeds` write are two round trips, so an interruption between
 // them leaves a persona with `currentPersonaId`/`defaultPersonaId` both null — a viewer who owns a persona
 // and cannot use it, in a state no other surface in the app offers to fix. Deriving the trigger from the
@@ -12,7 +12,7 @@
 //
 // PINNED IN TWO PLACES, AND A TRIGGER CHANGE DRIVES BOTH: `first-run-persona-dialog.ct.tsx` owns the arms;
 // the app-root route CT mounts this as an AppShell sibling in EVERY one of its journeys, so
-// a viewer this gate does not stand down for blocks that whole file behind a modal (#1644 — the pointer
+// a viewer this gate does not stand down for blocks that whole file behind a modal (the pointer
 // trigger above landed while the route CT still seeded a persona ROW with the all-null default seeds, and
 // four of its six tests timed out against the overlay for a day before anything named the file).
 
@@ -57,7 +57,7 @@ export function FirstRunPersonaDialog(): ReactElement | null {
   const setSeed = useSetPersonaSeed({ trpc, invalidation, failureShownInline: "the first-run persona dialog's own error toast" });
   const personasQuery = useQuery(trpc.persona.list.queryOptions());
   const personas = personasQuery.data ?? [];
-  // THE TRIGGER IS "CAN THIS VIEWER SPEAK", NOT "DOES A ROW EXIST" (#1570). A create-succeeds / seed-fails
+  // THE TRIGGER IS "CAN THIS VIEWER SPEAK", NOT "DOES A ROW EXIST". A create-succeeds / seed-fails
   // run leaves a persona with NO pointer, and the in-session `createdId` below cannot survive a reload — so
   // before this the orphan was permanent: the gate saw a non-empty library and stood down, and no other
   // surface in the app offers to write `currentPersonaId`. The pointer is server state, so the recovery is
@@ -81,7 +81,7 @@ export function FirstRunPersonaDialog(): ReactElement | null {
   const [pending, setPending] = useState(false);
   // Closes the gate the instant BOTH writes resolve, without waiting for the bus-driven refetch echo.
   const [done, setDone] = useState(false);
-  // THE PERSONA THIS SESSION ALREADY CREATED (#1501). Create and seed were awaited under ONE generic catch,
+  // THE PERSONA THIS SESSION ALREADY CREATED. Create and seed were awaited under ONE generic catch,
   // so a create-succeeds / seed-fails run left an orphan persona with no `currentPersonaId` pointer, told the
   // reader to "try again" — which would have minted a SECOND persona — and then unmounted the gate anyway the
   // moment `persona.list` echoed a non-empty library. Holding the id makes the retry retry the half that

@@ -1,4 +1,4 @@
-// The #1598 explicit RESTORE-embedded-book door — `POST /api/import/restore-card-lorebook`. Raw fetch (a
+// The explicit RESTORE-embedded-book door — `POST /api/import/restore-card-lorebook`. Raw fetch (a
 // Hono multipart route, not tRPC), the `import-characters.ts` shape: ONE card file's bytes, matched
 // server-side against the character those exact bytes imported as (an ordinary re-upload through
 // `/api/import` now KEEPS an edited primary book — this is the separate, explicitly-asked-for door that
@@ -18,7 +18,7 @@ import { throwHttpError } from "./http-error.ts";
 
 const BAD_REQUEST = 400;
 
-/** POST one card file's bytes to the #1598 restore route and return the server's verdict (`replaced:false` means
+/** POST one card file's bytes to the restore route and return the server's verdict (`replaced:false` means
  *  the character held no primary book and the card's book landed fresh). The 400 "this
  *  card doesn't match anything of yours" arm still carries a real JSON body and is read as data, never
  *  thrown — only a whole-request rejection (a status the route never uses for its own refusal) throws. */

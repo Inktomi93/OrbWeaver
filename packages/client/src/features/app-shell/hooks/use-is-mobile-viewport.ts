@@ -181,7 +181,7 @@ export function useIsContextContentConstrained(): boolean {
 }
 
 /** `true` when the viewport is at/below `dimension.shell-content-floor` — the width at which the reader's
- *  chat-width dial is DEAD (#1871 item 4, owner ruling 2026-09-19). `--width-shell-content` is
+ *  chat-width dial is DEAD (item 4, owner ruling 2026-09-19). `--width-shell-content` is
  *  `clamp(<floor>, <chatWidthPct>dvw, 100dvw)`, so once the viewport reaches the floor even the 100% end of
  *  the dial resolves to the floor and every position paints the same track. The dial's own section hides it
  *  here rather than offering a control that cannot move.

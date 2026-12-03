@@ -60,7 +60,7 @@ export function WorldInfoCollectionRows({ view }: { readonly view: CollectionLis
   };
 
   const onDelete = (id: WorldBookId): void => {
-    // CLEAR THE SELECTION WHEN THE BOOK IS ACTUALLY GONE (#1501). The ruling survives — its INPUT changed:
+    // CLEAR THE SELECTION WHEN THE BOOK IS ACTUALLY GONE. The ruling survives — its INPUT changed:
     // the reason for clearing is still "CONTENT must not hold a dead editor over a deleted id", and that
     // reason only applies once the id IS deleted. Clearing synchronously ALSO fired on a rejected delete,
     // which threw the reader out of a book that still exists and gave them no way to see it had failed

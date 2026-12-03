@@ -264,7 +264,7 @@ function BugReportFrame({ presentation, open, onOpenChange, children }: BugRepor
   }
   return (
     <Popover modal={true} onOpenChange={onOpenChange} open={open}>
-      {/* `modal` — this popover carries INPUT; the rule + its receipt live on `Popover` in @orb/ui's popover.tsx (#2444). */}
+      {/* `modal` — this popover carries INPUT; the rule + its receipt live on `Popover` in @orb/ui's popover.tsx. */}
       <Tooltip>
         <TooltipTrigger
           render={

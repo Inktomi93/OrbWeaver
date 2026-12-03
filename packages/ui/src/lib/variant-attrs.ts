@@ -1,4 +1,4 @@
-// THE VARIANT-AXIS STAMP (#1080, owner ruling 2026-09-02) — a primitive's resolved `tv()` axis choices,
+// THE VARIANT-AXIS STAMP (owner ruling 2026-09-02) — a primitive's resolved `tv` axis choices,
 // emitted as `data-*` attributes on the element it skins.
 //
 // WHY IT EXISTS. `@orb/ui` expresses its variant axes as CLASS STRINGS only, so nothing in the rendered

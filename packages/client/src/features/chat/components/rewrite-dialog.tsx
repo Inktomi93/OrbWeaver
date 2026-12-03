@@ -112,7 +112,7 @@ export function RewriteDialog({
       submit={{ label: COMPOSER_REWRITE_SUBMIT_NAME, onSubmit: onApply, disabled: !canApply }}
     >
       <Stack gap="block">
-        {/* No `aria-label` (#1621, the Textarea family): this box is its Field's sole `Field.Control`, so Base
+        {/* No `aria-label` (the Textarea family): this box is its Field's sole `Field.Control`, so Base
             UI reaches it with the label's `aria-labelledby`, which outranks an `aria-label` — the attribute
             named nothing and repeated the label it lost to. MEASURED per family; the computed name is unchanged
             (role+name still finds "Correction instruction"). The Switch below is

@@ -50,7 +50,7 @@ export const textVariants = tv({
       // A kicker that is itself the visible label of a control. Interactive copy needs the readable label
       // step (13px) while retaining the compact, tracked instrument register of the band it belongs to.
       //
-      // IT GIVES BACK ITS TRAILING TRACKING COLUMN (#1106, 2026-09-02). `letter-spacing` is added AFTER the
+      // IT GIVES BACK ITS TRAILING TRACKING COLUMN (2026-09-02). `letter-spacing` is added AFTER the
       // last glyph too, so a tracked label's inline box reserves one `--tracking-micro` (1.04px at this
       // step) of space that paints nothing — and this voice's label is a CONTROL label inside a `truncate`
       // box competing for width with siblings, so that dead column is charged against the text. MEASURED on
@@ -93,7 +93,7 @@ export const textVariants = tv({
       // last spoken line ends up set at the same 10.5px as a footnote. Rides `--color-prose-body` (the
       // per-theme reading ink, warmer than `foreground` and dimmer than pure white on a dark backdrop) and
       // the body leading. Pair it with `cap="prose"` — the TEACHING/BODY measure, not
-      // the transcript's wider one (#1145): a reading line is capped on the PARAGRAPH, never on the page.
+      // the transcript's wider one: a reading line is capped on the PARAGRAPH, never on the page.
       // Only the chat transcript itself takes `--reading-measure`; see the token's own $description for
       // why one CSS `ch` is ~1.5 of the characters the design law counts.
       reading: "font-sans text-body leading-body font-normal tracking-normal text-prose-body",

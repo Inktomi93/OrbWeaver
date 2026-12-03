@@ -1,5 +1,5 @@
 // SettingTrackRow — the subgrid chain's MIDDLE LINK for a surface that is not the config workspace
-// (#1770; promoted out of `features/preset` at #980 F13, where it was `ParamsRow`).
+// (promoted out of `features/preset` at F13, where it was `ParamsRow`).
 //
 // WHY IT EXISTS. `SettingRowGroup` (#932) declares FOUR tracks — label · control · actions · slack — and a
 // `track`-aligned `<Field>` spans exactly the first two. On the config surface the third item per row is

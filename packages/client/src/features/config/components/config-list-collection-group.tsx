@@ -1,6 +1,6 @@
 // A COLLECTION group in the Settings LIST — the BAND, and nothing else.
 //
-// ═══ THE OWNER MOVED THE MEMBERS (#1725, ruling 2026-09-05, verbatim) ══════════════════════════════════
+// ═══ THE OWNER MOVED THE MEMBERS (ruling 2026-09-05, verbatim) ══════════════════════════════════
 // "k but tag list under in list is kinda a no go that needs to move into content when clicking onto tags,
 // same thing for regex and world info is what im trying to say right now its mixed and looks weird" · "so
 // that means content will need to be redesigned for those interfaces to properly be consistent" · on the
@@ -20,7 +20,7 @@
 // `interactiveKicker` label. The only deltas from `SectionsBand` are that the chevron is never drawn (there
 // is nothing to unfold, so no `aria-expanded` either) and that this band carries a live census.
 //
-// AND IT IS NOW STRUCTURALLY TRUE RATHER THAN HAND-MATCHED (#1723): "same Button, same box, same gutter,
+// AND IT IS NOW STRUCTURALLY TRUE RATHER THAN HAND-MATCHED: "same Button, same box, same gutter,
 // same label" was four sentences that a second copy could stop honouring — and one had (`TemplateCluster`
 // in `features/preset`, which called itself a borrow of this anatomy and shipped a 16px band). The chassis
 // lives in `#components`' `Band`; this file states only its two deltas, and the class strings that carry
@@ -31,23 +31,23 @@
 //    because there is nothing in this pane to disclose. The owner ruled WHERE the members live, so the
 //    ruling's mechanism (one act, never a select-then-toggle pair that could land closed) is exactly what
 //    survives: `selectConfigGroup` still lands CONTENT on the library in one act.
-//  · The 2026-08-06 P2 / #1099 F5 ruling that a zero-member band must still be a CONTROL — a first-run
+//  · The 2026-08-06 P2 / F5 ruling that a zero-member band must still be a CONTROL — a first-run
 //    reader could once neither click nor TAB to the library they came for, because interactivity was decided
 //    by population. INTACT and now structural: there is one band, so population cannot reach the question.
-//  · #1211's "a library that says nothing about being empty reads as a feature that was never built". Its
+//  · "a library that says nothing about being empty reads as a feature that was never built". Its
 //    COPY half survives verbatim and its ADDRESS changed: the sentence is `emptyText` on the CONTENT landing
 //    (F5 arm A, board 07), and the band still states the honest `0` beside it.
 //  · D212 `band=Import` and the band's create `+`. Both were band chrome because the band was the
 //    library's only chrome in this workspace. The library has a pane now, so they move to its control row
 //    (the mock design §3.2) — one home each, in the pane the reader is looking at. The C-2 no-aggregate-primary
 //    ruling is untouched; only the address changed.
-//  · The VOICE BUDGET is the pane's, not per-species (#1714) — `interactiveKicker` names this band because a
+//  · The VOICE BUDGET is the pane's, not per-species — `interactiveKicker` names this band because a
 //    band is a control that names a region, `datum` is its tabular count. Its ONE home is
 //    `config-list-group.tsx`'s header and it governs this file.
 //
 // `aria-current` IS `"true"`, NOT the mock design §3.1's `"location"` — a deliberate, stated deviation. The
 // settings band beside it (`config-list-group.tsx`) says `"true"`, and one pane announcing its two band
-// kinds with two different tokens is precisely the drift #1714 spent a lane removing. The token is not a
+// kinds with two different tokens is precisely the drift spent a lane removing. The token is not a
 // visible property, so "must match the mockups" is not at stake; if the owner wants `location`, it is a
 // two-line change at BOTH bands, never at one.
 
@@ -62,7 +62,7 @@ export interface CollectionListGroupProps {
   /** The EFFECTIVE active group is this one — the band is the location, whether or not a member is open.
    *  Nothing renders below it in this pane any more, so there is no child to hold `aria-current` instead. */
   readonly active: boolean;
-  /** The SECTION's arrival focus target (#1218) — handed to the ACTIVE group only, whichever species it is. */
+  /** The SECTION's arrival focus target — handed to the ACTIVE group only, whichever species it is. */
   readonly bandRef?: RefObject<HTMLButtonElement | null>;
 }
 
@@ -70,7 +70,7 @@ export function CollectionListGroup({ group, active, bandRef }: CollectionListGr
   const collection = group.body.collection;
   // The BAND reads the number only. A census that failed has no number, which is the same thing the band
   // draws for one that has not landed — a bare "TAGS" with no figure, never a fabricated `0`. The FAILURE
-  // half is the LANDING's to say (#1546): it is the pane the reader is looking at, and it is the surface
+  // half is the LANDING's to say: it is the pane the reader is looking at, and it is the surface
   // that can carry a retry without turning a one-line band into an error state.
   const count = collection.useCount?.().count;
 
@@ -95,7 +95,7 @@ export function CollectionListGroup({ group, active, bandRef }: CollectionListGr
         chevron="reserved"
         // THE CENSUS RIDES THE TRAILING EDGE (the mock design §3.1): the label truncates and the count must not, so
         // the count is what claims the remainder. `undefined` draws nothing at all — the band never fabricates
-        // a `0`, and the LANDING owns the failure half (#1546).
+        // a `0`, and the LANDING owns the failure half.
         {...(count === undefined ? {} : { count })}
         data-config-group={group.id}
         data-slot="config-band"

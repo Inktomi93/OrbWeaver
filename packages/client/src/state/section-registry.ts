@@ -148,7 +148,7 @@ interface SectionDefinitionBase {
   /** The shell calls every section useSelectionTitle hook unconditionally inside a component keyed on the
    *  active section. It may read that section cache. Null falls back to the section label rather than
    *  blanking the bar. An open member is named; with none open a section may name its roster and census
-   *  because the phone one-name rule sheds the list band (#1670). No-list sections explicitly use
+   *  because the phone one-name rule sheds the list band. No-list sections explicitly use
    *  NO_SELECTION_TITLE; an optional field would require a conditional hook call.
    */
   readonly useSelectionTitle: () => ScreenTitle | null;

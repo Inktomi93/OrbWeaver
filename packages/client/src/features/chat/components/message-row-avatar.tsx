@@ -43,7 +43,7 @@ export function renderRowAvatar(args: {
   readonly alignToInsideHeader: boolean;
   /** The row sits mirrored at the trailing edge (`rowMirrored`): the weld rounds its other outer edge. */
   readonly mirrored: boolean;
-  /** #1728 arm B — this row's skin seats its column with `columnPlacement: "gutterCentred"`, so at/above
+  /** arm B — this row's skin seats its column with `columnPlacement: "gutterCentred"`, so at/above
    *  the `@4xl` crossover the chip lives in a `1fr` RAIL beside the centred column rather than in flow
    *  beside it. A rail is wider than the chip, so the chip has to hug the column's edge or it drifts to
    *  the far side of the margin: `justify-self-end` for a leading chip, `justify-self-start` for a

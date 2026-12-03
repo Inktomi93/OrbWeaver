@@ -32,7 +32,7 @@ export type RailButtonProps = {
    *  (`sheetOverflowChrome`). Rendered inside the button beside the icon, exactly where the desktop bell
    *  puts its own badge. */
   readonly badge?: ReactNode;
-  /** Ids of the nodes that SPEAK this control's badge — the tab's accessible DESCRIPTION (#1129). `aria-label`
+  /** Ids of the nodes that SPEAK this control's badge — the tab's accessible DESCRIPTION. `aria-label`
    *  is this button's whole name, so a count rendered inside it is invisible to name computation and its
    *  `role="status"` announcement is unrecoverable once it has been made; an id reference carries the count
    *  into what the control says about itself WITHOUT the count leaving the per-entry hook that owns it. A

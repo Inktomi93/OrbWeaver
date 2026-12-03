@@ -4,7 +4,7 @@
 // PURE + PROP-DRIVEN, the `gen-duration.ts` precedent: these unit-test without a render, and the row stays
 // a formatter over data it is handed.
 //
-// THE OUTCOME NOTICE WAS KILLED (#1876, owner ruling). The "cut off — length cap" badge caused confusion
+// THE OUTCOME NOTICE WAS KILLED (owner ruling). The "cut off — length cap" badge caused confusion
 // (not role-gated, an edit triggered it, unreadable on some themes) and was removed entirely.
 // `messageOutcomeNotice`, `MessageOutcomeNotice` and the supporting types were deleted in the same commit.
 // A stop the reader pressed is not that notice: it reads the stored abort reason, never a finish reason or an edit, and

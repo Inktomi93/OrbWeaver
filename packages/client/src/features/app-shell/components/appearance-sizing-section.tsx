@@ -81,7 +81,7 @@ function SizingBody({
           section does not own. */}
       <ConfigTeachScope value={{ group: "appearance", sub: APPEARANCE_SIZING_SUBCATEGORY }}>
         <SettingRowGroup>
-          {/* A DEAD DIAL IS NOT OFFERED (#1871 item 4, owner ruling 2026-09-19). The shell stamps
+          {/* A DEAD DIAL IS NOT OFFERED (item 4, owner ruling 2026-09-19). The shell stamps
               `clamp(var(--dimension-shell-content-floor), <chatWidthPct>dvw, 100dvw)`, so at or below that
               floor the clamp's MIN wins at EVERY position of this slider and dragging it changes nothing.
               The row keeps its lead (`span`) so the setting still teaches where it went — what is withheld
@@ -114,7 +114,7 @@ function SizingBody({
           </SettingRow>
           {/* SEEN, NOT READ (#866 §7.8, owner-acked): density/elevation OUTCOMES are spatial, so both are
               ILLUSTRATED PICKERS in the shared picker-cell grid (#929 E6) — every option visible at rest,
-              with its own picture. Density's spacing art is folded INTO each option (#1099 F9: the old
+              with its own picture. Density's spacing art is folded INTO each option (F9: the old
               two-option segment did not fit its 200px group and stacked, and its live preview showed only
               the option already picked); each cell's box wears `data-density`, and tiers.css's symmetric
               map re-scopes the four spacing tokens, so the picture IS the definition. Both rows are `span`

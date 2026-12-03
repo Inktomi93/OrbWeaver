@@ -16,7 +16,7 @@
 // red confirm on a maintenance sweep teaches the wrong thing about the one control here that IS destructive.
 // The sweep, its confirm copy and its toast live in `use-owner-sweep.tsx`, shared with the re-extract banner.
 //
-// ONE VISIBLE CENSUS *PER REGIME* (#1676, the #1670 class). On a phone the ONE-NAME rule (shell.css) sheds
+// ONE VISIBLE CENSUS *PER REGIME* (the class). On a phone the ONE-NAME rule (shell.css) sheds
 // this band's title and the census travels INSIDE it (`list-pane-header.tsx`: "THE COUNT TRAVELS WITH THE
 // TITLE"), so the bank's size was printed NOWHERE there. It now also rides the topbar's screen title
 // (`lib/databank-selection-title.ts`), the noun that survives — and the read below moved to
@@ -57,7 +57,7 @@ const MAINTENANCE_LABEL = DATABANK_MAINTENANCE_NAME;
 
 export function useDatabankListHeader(): ListPaneHeaderView {
   const health = useDatabankBankHealth();
-  // ONE spelling of the number, shared with the phone topbar's screen title (#1676) — see the hook.
+  // ONE spelling of the number, shared with the phone topbar's screen title — see the hook.
   const census = useDatabankCensus();
   const sweep = useOwnerSweep();
   // NEITHER SWEEP IS OFFERED OVER AN EMPTY BANK (side-eye 2026-08-19 P3). Both items were enabled at zero
@@ -68,7 +68,7 @@ export function useDatabankListHeader(): ListPaneHeaderView {
   // unknown bank is the defect). N-6: and the closed door SAYS SO — see the group labels below, which is
   // where the reason has to live because a disabled item cannot be hovered.
   //
-  // THAT RULING SURVIVES; ITS INPUT CHANGED (#1500). `(census?.total ?? 0) === 0` folded three states into
+  // THAT RULING SURVIVES; ITS INPUT CHANGED. `(census?.total?? 0) === 0` folded three states into
   // one — settling, empty, and FAILED — so a bank-health failure told a reader with two hundred documents to
   // "add a document first", on the one control whose predicate is how many they have. The closed door is
   // unchanged in all three; what the door SAYS is now derived from which of them it is, and the failed arm

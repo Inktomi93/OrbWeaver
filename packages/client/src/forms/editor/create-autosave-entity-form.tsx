@@ -98,7 +98,7 @@ export function createAutosaveEntityForm<TValues extends object, TKey extends st
     // clean echo below; either path recomputes). `undefined` server (a create/loading) → an ungated read.
     const baselineHash = serverValues === undefined ? undefined : hashServerBaseline(canonical(serverValues));
 
-    // "No write from this subtree can land" (#1716) — a CONTEXT rather than a prop so the fact reaches every
+    // "No write from this subtree can land" — a CONTEXT rather than a prop so the fact reaches every
     // form under one provider (a settings pane stacks a dozen self-owned section forms and not one of them
     // can save while `user_settings.config` is unreadable). Read here, at the Session, because that is where
     // the driver and the teardown flush live — the two things that must not arm.
@@ -215,7 +215,7 @@ export function createAutosaveEntityForm<TValues extends object, TKey extends st
         // display-only mount must not write anywhere, and a crash draft it can never save is only a
         // future stale-draft heal. The status fold below keeps it from ever reading "Saved" over an edit.
         //
-        // `unwritable` joins it (#1716) for the same three reasons and one more: the server REFUSES every
+        // `unwritable` joins it for the same three reasons and one more: the server REFUSES every
         // write derived from an unreadable stored row, so arming the debounce would spend a request per
         // keystroke-burst on a guaranteed 400, walk the circuit breaker toward a trip, and land the user on
         // an `error` whose Retry cannot ever succeed. The status fold reports `unreadable` instead.
@@ -325,7 +325,7 @@ export function createAutosaveEntityForm<TValues extends object, TKey extends st
           timerRef.current = undefined;
         }
         if (skipTeardownFlush(discardRef, unwritableRef)) {
-          return; // a staged reseed/discard, or an unwritable subtree (#1716) — see the predicate's TSDoc
+          return; // a staged reseed/discard, or an unwritable subtree — see the predicate's TSDoc
         }
         if (form.state.isValid && unsaved(form.state.values, lastSavedRef.current)) {
           // same swallow as the debounce driver above — the editor has unmounted, so the injected save's errorToast is the only surface for the failure and the draft mirror holds the edit for retry. Ends if the injected save stops wiring an errorToast.

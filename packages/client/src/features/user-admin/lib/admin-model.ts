@@ -66,7 +66,7 @@ export const ADMIN_USER_SORT_ITEMS: SelectItems<AdminUserSort> = ADMIN_USER_SORT
 // The Admin pane's ACCESSIBLE-NAME builders. Every per-row control here repeats the row's handle (or the
 // handle) because the pane renders N otherwise-identical controls, and an unqualified name would hand a
 // reader N identical subjects. They are exported — and the specs IMPORT them rather than re-spelling the
-// literal — so a copy change is a compile error rather than a locator that silently stops matching (#2261).
+// literal — so a copy change is a compile error rather than a locator that silently stops matching.
 
 /** One user row's ⋯ trigger. `kes actions` — the pane's own grammar, not the library `Actions for <x>`. */
 export function userActionsName(handle: Handle): string {

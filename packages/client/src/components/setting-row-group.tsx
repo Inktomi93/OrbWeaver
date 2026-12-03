@@ -2,7 +2,7 @@
 // (#932). It is the top link of the subgrid chain: GROUP declares the three tracks → `SettingRow` spans
 // all three and re-exposes them → the `<Field>` inside spans the first two.
 //
-// WHY IT EXISTS AT ALL (the measured defect, re-drive #1099 G6): `design-audit`'s `row-void` fired 8× on
+// WHY IT EXISTS AT ALL (the measured defect, re-drive G6): `design-audit`'s `row-void` fired 8× on
 // the Appearance pane at 63-77% of the row — min 543px, median 647px, max 703px of an 829px row between a
 // label and the control it names — in the default pane state, in `context-only`, in `focus`, in all four
 // appearance presets and in both themes, and ZERO times in `both-docked`, the one state that narrows the

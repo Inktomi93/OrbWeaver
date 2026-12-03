@@ -14,7 +14,7 @@
 // A COLLAPSED BODY IS DEFERRED PAST THE BOOT COMMIT, AND ITS MOUNT DOES NOT RIDE THE OPEN'S CLICK FRAME
 // (#895) — see `bodyMounted` below for the measurement that split those into two different requirements.
 //
-// A PANE CAN BE THE SCREEN'S PRIMARY CONTENT, AND THEN IT IS THE `main` LANDMARK (#1349) — see
+// A PANE CAN BE THE SCREEN'S PRIMARY CONTENT, AND THEN IT IS THE `main` LANDMARK — see
 // `primaryContent` below. This is a RENDERING of the shell's own one-shell fact, never a second guess at
 // what "mobile" means: `ShellLayout.listIsPrimaryContent` decides, one flag, for every section at once.
 //
@@ -46,13 +46,13 @@ export type PanelChromeProps = {
    *  Published as `data-panel-available` because the declaration is otherwise UNREACHABLE outside React:
    *  before it, `agent-nav/panel-request.ts` could only infer the answer from a write that failed to land
    *  ("the active section LIKELY declares no pane") and design-audit's SURFACE-AXIS census had to call an
-   *  unreachable mode WITHHELD on a section that structurally cannot have it (#1122). `panel-request.ts`
+   *  unreachable mode WITHHELD on a section that structurally cannot have it. `panel-request.ts`
    *  now READS this attribute and refuses without hedging; the "likely" wording survives only where the
-   *  declaration is absent (#1149). `false` does NOT change what renders:
+   *  declaration is absent. `false` does NOT change what renders:
    *  `"unavailable"` is still not a fourth `PanelMode` (the pane resolves `collapsed`, the topbar ships no
    *  toggle — section-registry.ts). This attribute is a DECLARE, not a behaviour. */
   readonly available: boolean;
-  /** IS THIS PANE THE SCREEN'S PRIMARY CONTENT right now (#1349 — `ShellLayout.listIsPrimaryContent`)?
+  /** IS THIS PANE THE SCREEN'S PRIMARY CONTENT right now (`ShellLayout.listIsPrimaryContent`)?
    *  `true` ⇒ the aside carries `main` instead of its `complementary` role and becomes the skip link's
    *  target, because on the phone landing the content column it would otherwise defer to is
    *  `display:none` behind this pane. The shell decides; this component only renders the decision. */
@@ -108,7 +108,7 @@ export function PanelChrome({
   // warming on hover/focus it costs a reader who never opens the pane exactly nothing, which is what the
   // original ruling was protecting. Once mounted the body stays mounted, so closing still preserves its
   // state and the transform animation is untouched.
-  // ONCE-MOUNTED-STAYS-MOUNTED (#1796 investigation, closed): the body is deferred past the boot commit
+  // ONCE-MOUNTED-STAYS-MOUNTED (investigation, closed): the body is deferred past the boot commit
   // (a227aa1b4d), then stays mounted even while collapsed. This is DELIBERATE:
   //  1. State preservation — closing/reopening is instant with no remount cost.
   //  2. TanStack Query subscriptions keep data warm — the pane reopens with current data.
@@ -129,7 +129,7 @@ export function PanelChrome({
     <aside
       className="shell-panel"
       ref={ref}
-      // THE PANE THAT IS THE SCREEN IS THE MAIN LANDMARK (#1349). Not a second `main`: in this state the
+      // THE PANE THAT IS THE SCREEN IS THE MAIN LANDMARK. Not a second `main`: in this state the
       // content column is `display:none` (shell.css's ONE-SHELL arm), so exactly one main is EXPOSED in
       // either state. `tabIndex={-1}` for the same reason `<main>` carries it — the skip link lands here.
       {...(primaryContent ? { role: "main", tabIndex: -1 } : {})}

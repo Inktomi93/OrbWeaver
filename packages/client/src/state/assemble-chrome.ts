@@ -9,7 +9,7 @@
 // PLACEMENT_ZONE maps the `MODAL_TRIGGER_PLACEMENTS` that surface as chrome: `rail.end` (the rail's footer
 // affordances, §E-3 single-DOM cutover) and `topbar.trail` (the ⌘K command palette).
 //
-// TRUTH REPAIR, #1789 (owner ruling 2026-09-06): `topbar.trail` used to be DELIBERATELY unmapped, with the
+// TRUTH REPAIR, (owner ruling 2026-09-06): `topbar.trail` used to be DELIBERATELY unmapped, with the
 // topbar rendering a bespoke ⌘K chip off its own `useModalRegistry()` lookup — the §E-2 note called that a
 // VISIBLE change deferred to N1's skin pass. It is no longer deferred, and the deferral had a cost D73 does
 // not tolerate: the zone's CONTENTS and its ORDER came from a second place, so the ONE registry could not

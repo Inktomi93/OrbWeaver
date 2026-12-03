@@ -1,4 +1,4 @@
-// useCharacterTagGroups — the library's GROUP-BY-TAG census (#1696), over the SAME resolved scope the pane's
+// useCharacterTagGroups — the library's GROUP-BY-TAG census, over the SAME resolved scope the pane's
 // rows are paged with.
 //
 // WHY IT IS A SECOND READ AND NOT A FIELD ON THE PAGE. `character.list` is an INFINITE query: its answer is

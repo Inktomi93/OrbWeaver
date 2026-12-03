@@ -1,5 +1,5 @@
 // Roving focus gives the tag-chip cloud and Opening strip one tab stop, with arrows within the group (WAI-
-// APG toolbar model, #491/#1132). Large vocabularies must not require one Tab per offscreen chip to reach
+// APG toolbar model). Large vocabularies must not require one Tab per offscreen chip to reach
 // the panel exit.
 //
 // Do not compose ToolbarButton through render: its full control skin would compete with the ratified pill

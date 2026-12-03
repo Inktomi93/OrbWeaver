@@ -20,7 +20,7 @@ export function useChatContextResetKeys(): readonly unknown[] {
 export function useChatContextState(): CommittedChatContext | null {
   const chatId = useActiveChatId();
   // #476's ONE read of this capability, hint-backed: a device that has been told answers in its FIRST
-  // frame instead of rendering the single-human arm for the whole flight of `/api/auth/config` (#1627 —
+  // frame instead of rendering the single-human arm for the whole flight of `/api/auth/config` (
   // adopted here when the bell, this hook's predecessor as the hint's consumer, lost its gate). The server
   // always wins the instant the read lands, and a device that has never been told falls back to FALSE,
   // which is exactly the raw read this replaces. A RENDER hint only: `chat.participants`, the invite verbs

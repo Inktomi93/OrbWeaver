@@ -18,7 +18,7 @@
 // …)` collapses the band to zero width the moment the host is narrower than the measure. That is what
 // makes "desktop hierarchy only" a property of the recipe rather than a rule someone has to remember.
 //
-// …AND THAT SENTENCE WAS TRUE OF THE DESKTOP DEFAULT ITSELF (#1121, side-eye HOME 2026-09-02 H7). At the
+// …AND THAT SENTENCE WAS TRUE OF THE DESKTOP DEFAULT ITSELF (side-eye HOME 2026-09-02 H7). At the
 // 75ch measure the recipe's own "narrow surface" arm swallowed the 1280x800 shipped default — the home
 // hero's band measured ZERO pixels wide there and 33px at 1920, so the ruling the component exists to
 // serve (#205, "the hero gets its room's art") fired at no width anyone runs. The clause survives; its

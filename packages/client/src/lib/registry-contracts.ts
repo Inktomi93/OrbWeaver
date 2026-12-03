@@ -333,7 +333,7 @@ export interface ConfigTeachDoor {
  *  fine-pointer chrome). `null` on the view ⇒ the focused subject has no per-leaf binding (a section, a
  *  group, a composite row) and About teaches without the block.
  *
- *  `current`/`defaultValue` ARE DISPLAY STRINGS, NOT THE STORED VALUES (#1099 F15): they were raw `unknown`s
+ *  `current`/`defaultValue` ARE DISPLAY STRINGS, NOT THE STORED VALUES (F15): they were raw `unknown`s
  *  the teacher formatted, and the teacher cannot reach a control's option table — so the pane printed
  *  "Using the default — md." beside a control reading "Medium". This file's law already said the host
  *  flattens to display data; the value block was the one place that did not. The MODIFIED verdict and the
@@ -351,7 +351,7 @@ export interface ConfigTeachValue {
  *  its one-line gloss, and its value in the control's own display words.
  *
  *  IT CARRIES NO DOOR, deliberately — the context pane is never navigation (`UI-Architecture-and-Layout.md`
- *  §4.2, #1101): a roster entry that scrolled its row into view would be the LIST's job restated 900px to
+ *  §4.2): a roster entry that scrolled its row into view would be the LIST's job restated 900px to
  *  its right, which is the exact duplicate-door defect the jump list was deleted for. */
 export interface ConfigRosterEntry {
   /** `sub/setting` — the address, stable across a re-derive, and the React key. */

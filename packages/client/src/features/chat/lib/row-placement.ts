@@ -23,7 +23,7 @@ const GUTTER_RAILS = ["none", "leading", "trailing"] as const;
 export type GutterRail = (typeof GUTTER_RAILS)[number];
 
 /** WHICH GRID RAIL this row's identity chip sits in under `columnPlacement: "gutterCentred"`, or `"none"`
- *  for an `anchored` skin whose body is still a flex line (#1728 arm B). A bare helper, not inlined, so
+ *  for an `anchored` skin whose body is still a flex line (arm B). A bare helper, not inlined, so
  *  `MessageRow` and `GhostMessageRow` read the SAME decision and neither pays for it in complexity. */
 export function gutterRailFor(skin: RowSkin, role: MessageRole): GutterRail {
   if (skin.columnPlacement === "anchored" || skin.chipPlacement === "header") {

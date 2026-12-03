@@ -20,7 +20,7 @@
 // composing it stays a pure data object (the character/preset/world-info library-surface precedent); writes
 // the choice out via onSelect/onNewChat.
 //
-// BOTH `new chat` DOORS STAY — the ONE ruled exception to "never two doors at once" (#1361 item 2, owner
+// BOTH `new chat` DOORS STAY — the ONE ruled exception to "never two doors at once" (item 2, owner
 // 2026-09-05). The Characters precedent (`character/components/character-create-actions.tsx`) is the general
 // law: the landing there mints doors ONLY in the arm where the band's are off screen, because two doors on
 // one plane is the more-than-one-home IA class. This pane is the exception the owner ruled: the LIST band's
@@ -92,9 +92,9 @@ type ChatListItem = inferOutput<Trpc["chat"]["listChats"]>["items"][number];
 
 const SKELETON_ROW_COUNT = 5;
 
-// THE MONTH BOUND LIVES IN ITS OWN COMPONENT (`components/chat-list-month-filter.tsx`) since #1350 — the
-// direction ruling (#490/#1348) and the native-picker record (#500/#522) are stated there, at the code that
-// carries them. The FOLD is no longer that component's: since #1718 arm A a phone puts BOTH secondary
+// THE MONTH BOUND LIVES IN ITS OWN COMPONENT (`components/chat-list-month-filter.tsx`) since then — the
+// direction ruling and the native-picker record are stated there, at the code that
+// carries them. The FOLD is no longer that component's: since arm A a phone puts BOTH secondary
 // filters behind ONE `ChatListPhoneFilters` row, and this surface picks the arm.
 const SKIP_TO_LIST_LABEL = "Skip to chats";
 const SEARCH_LABEL = CHAT_SEARCH_NAME;
@@ -119,7 +119,7 @@ export function ChatListSurface({ onSelect, onNewChat }: ChatListSurfaceProps): 
   const clearSearch = (): void => setChatListSearch("");
   const clearMonth = (): void => setChatListMonth("");
   const characterFilter = useChatListCharacterFilter();
-  // The shell's published viewport regime — which of the two filter ARMS this pane composes (#1718 arm A).
+  // The shell's published viewport regime — which of the two filter ARMS this pane composes (arm A).
   // Not a mobile mode: the same two controls, in the same order, behind a disclosure only where the pane is
   // the whole screen and the pixels have to be bought back.
   const isMobile = useMobileViewport();
@@ -254,7 +254,7 @@ function ChatListBody({
   if (collection.isEmpty && query === "") {
     return (
       <EmptyState
-        // THE SECOND RULED `new chat` DOOR (#1361 item 2) — see this file's header for why it stands beside
+        // THE SECOND RULED `new chat` DOOR (item 2) — see this file's header for why it stands beside
         // the LIST band's `New` when the general law is one door per plane, and why no allowance table row
         // is minted for it.
         action={

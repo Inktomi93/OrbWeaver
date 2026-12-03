@@ -29,7 +29,7 @@ export interface CharacterRelationsTabProps {
 
 const RELATION_SKELETON_ROWS = 2;
 
-// A RELATION SECTION IS ATOMIC, so a failed half fails the whole (#1500). Both reads feed one control: the
+// A RELATION SECTION IS ATOMIC, so a failed half fails the whole. Both reads feed one control: the
 // attached list IS the section's answer, and the catalogue is what the picker offers. With either one unknown
 // every affordance states something false — an empty `attached` says "none linked" about a character that may
 // have five. The section's own boundary settles both reads together and offers the re-read.

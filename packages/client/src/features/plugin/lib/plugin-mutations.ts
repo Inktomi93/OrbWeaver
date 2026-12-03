@@ -198,7 +198,7 @@ export const useUpgradePluginFromStoredUrl = createEntityMutation<
 });
 
 /**
- * #1740 — the SEEDED-EXAMPLE one-click: upgrade an installed showcase plugin to the copy this build SHIPS. The
+ * the SEEDED-EXAMPLE one-click: upgrade an installed showcase plugin to the copy this build SHIPS. The
  * twin of `useUpgradePluginFromStoredUrl` in every way that matters (same server `upgrade` verb underneath, so a
  * reach-widening bundle still lands the row `disabled` pending re-consent, and the caller reads the returned
  * `PluginView` rather than assuming it kept running) — only the byte source differs, which is why the

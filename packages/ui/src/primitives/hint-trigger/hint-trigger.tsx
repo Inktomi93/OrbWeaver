@@ -32,7 +32,7 @@ export interface HintTriggerProps {
  *  2026-08-09 report card — was duplicated verbatim in both): an info-icon ghost button that discloses
  *  its hint.
  *
- *  THE PRESS IS A REAL DOOR, NOT AN OPTIONAL ONE (#2443, side-eye 2026-09-19). Base UI 1.7.0 builds the
+ *  THE PRESS IS A REAL DOOR, NOT AN OPTIONAL ONE (side-eye 2026-09-19). Base UI 1.7.0 builds the
  *  tooltip's hover interaction with `mouseOnly: true` (`tooltip/trigger/TooltipTrigger.js:147`) and its
  *  focus fallback returns early unless the trigger matches `:focus-visible`
  *  (`floating-ui-react/hooks/useFocus.js:104`) — a tap produces neither, so at 92 `hint=` call sites this
@@ -43,7 +43,7 @@ export interface HintTriggerProps {
  *  surfaces never stack. The `onClick` escape hatch takes the press instead, because its caller's own pane
  *  is the richer disclosure.
  *
- *  AND THE HINT IS A DESCRIPTION AT REST — owned by the TOOLTIP SEAL since #2455, not by this atom. #2443
+ *  AND THE HINT IS A DESCRIPTION AT REST — owned by the TOOLTIP SEAL since then, not by this atom.
  *  fixed the dangling `aria-describedby` here with a second, always-resolving `sr-only` id of its own,
  *  because the seal's id named a popup that is unmounted while closed. The seal now renders that node
  *  itself for every `<Tooltip>` in the app, so this component's private copy is gone: keeping it would put

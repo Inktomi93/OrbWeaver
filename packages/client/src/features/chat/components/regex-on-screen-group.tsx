@@ -56,7 +56,7 @@ import { HostDisplayScriptsControl } from "./host-display-scripts-control.tsx";
 import { RegexRowAnchor } from "./regex-row-anchor.tsx";
 import { RegexStopReason } from "./regex-stop-mark.tsx";
 
-/** The config group the script library lives in — the `⋯ → Open in library` destination (#1725). */
+/** The config group the script library lives in — the `⋯ → Open in library` destination. */
 const REGEX_COLLECTION = "regex";
 
 /** A row's source word for the viewer's own scripts. */

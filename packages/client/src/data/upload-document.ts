@@ -5,7 +5,7 @@
 // response is validated against the canonical contracts `uploadResultSchema`, including its document and
 // dispositions, rather than trusting a successful HTTP status as proof of a usable body.
 //
-// SO ARE THE DISPOSITIONS (#1488). They used to ride as a typed PASS-THROUGH — a `as { outcome: … }`
+// SO ARE THE DISPOSITIONS. They used to ride as a typed PASS-THROUGH — a `as { outcome: … }`
 // assertion read straight off the parsed JSON, which is a claim about the body rather than a check of it. A
 // 2xx says the upload succeeded, not that the body is the shape it promised, so a version skew or a proxy's
 // own JSON could drive the caller's created-vs-duplicate UI off a value nothing validated. All three closed

@@ -6,9 +6,9 @@ import { SELECTION_CONTROL, tv } from "#lib";
 // disabled, read-only cursor, invalid border/ring, and the ::before touch-target hit area); the
 // checkbox layers its rounding, glyph text color, and the checked/indeterminate fill.
 //
-// `tone` RATIONS THE ACCENT — THE SWITCH'S OWN AXIS, ONE SELECTION CONTROL OVER (#1110, owner ruling
+// `tone` RATIONS THE ACCENT — THE SWITCH'S OWN AXIS, ONE SELECTION CONTROL OVER (owner ruling
 // 2026-09-02). `accent` (default) is the byte-identical ember-on-checked skin and stays the polarity
-// #1090 ruled: the ON state carries the accent. `quiet` is the BULK-DEFAULT arm — for a group whose
+// ruled: the ON state carries the accent. `quiet` is the BULK-DEFAULT arm — for a group whose
 // default is ALL-SELECTED, where the accent would be spent eleven times on the unremarkable default.
 // Backup & Restore's "Include" fieldset is that group and the only caller: eleven checked boxes, all
 // checked before the user has decided anything, were the loudest ink in the pane.

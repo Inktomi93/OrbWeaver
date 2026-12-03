@@ -41,7 +41,7 @@ const CANCELLED_MESSAGE = "The import was cancelled.";
 export function BundleWorkloadTracker({ workloadId, onProgress, onSucceeded, onFailed }: BundleWorkloadTrackerProps): null {
   const trpcClient = useTRPCClient();
   const id = workloadId;
-  // NOTHING THIS TRACKER STARTED MAY SPEAK AFTER IT IS GONE (#1570). Two halves, and the timer was only one
+  // NOTHING THIS TRACKER STARTED MAY SPEAK AFTER IT IS GONE. Two halves, and the timer was only one
   // of them:
   //   · the retry `setTimeout` had no cancel, so a tracker torn down mid-ladder still fired up to ~1s later;
   //   · the `workloads.get` REQUEST itself has no cancel either — an unmount while it is in flight still ran
@@ -52,7 +52,7 @@ export function BundleWorkloadTracker({ workloadId, onProgress, onSucceeded, onF
   // cleanup so there is one teardown to reason about. Read and written only in callbacks and that cleanup,
   // never during render.
   //
-  // Two arms to hold: both are red against this file's pre-#1570 shape (8efdc3f533^): an unmount
+  // Two arms to hold: both are red against this file's pre-fix shape (8efdc3f533^): an unmount
   // while the read is in flight reported `onSucceeded` on a gone caller, and a read that failed after teardown
   // scheduled another attempt. Reaching `reconcile` needs a socket DROP AND RE-ATTACH (`onSocketLive` is
   // deliberately not fired on a room's first live edge — `use-workload-subscription.ts` / BOOT-4X), which the
@@ -74,7 +74,7 @@ export function BundleWorkloadTracker({ workloadId, onProgress, onSucceeded, onF
   }, []);
 
   /**
-   * RE-DERIVE THE RUN AFTER A GAP — AND DO NOT GO PERMANENTLY SILENT IF THAT READ FAILS (#1503).
+   * RE-DERIVE THE RUN AFTER A GAP — AND DO NOT GO PERMANENTLY SILENT IF THAT READ FAILS.
    *
    * The #222/#248 ruling stands and is preserved: a failed READ is not a failed IMPORT, so nothing here may
    * turn a transient read error into a terminal claim about the run. What the ruling did NOT cover is that

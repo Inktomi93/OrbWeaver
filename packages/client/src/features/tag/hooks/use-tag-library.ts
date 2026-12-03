@@ -50,7 +50,7 @@ export function useTagCensus(enabled = true): number | undefined {
 }
 
 /**
- * THE TAG LIBRARY'S OWN LANDING FACTS (#1209): what no finder row can state. An unused tag is the library's
+ * THE TAG LIBRARY'S OWN LANDING FACTS: what no finder row can state. An unused tag is the library's
  * own failure mode, and in a list sorted by use it sits at the far end of the scroll. The per-type rows are
  * the taxonomy's reach: how many tags label each kind of thing. `undefined` while the read settles.
  */

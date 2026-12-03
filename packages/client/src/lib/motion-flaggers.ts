@@ -206,10 +206,10 @@ function flagDirtyAnimationsOn(el: Element): void {
     const dirty = props.filter((p) => !COMPOSITOR_SAFE_PROPS.has(p));
     const label = surfaceLabelOf(el);
     // The launch-time facts a pull-side consumer needs to apply its OWN owner/lifecycle policy to a
-    // transition that will be over before any sampler could see it (#1070). The lifecycle binder runs
+    // transition that will be over before any sampler could see it. The lifecycle binder runs
     // on `transitionrun`, which precedes `transitionstart`, so the Base UI state is already bound here.
     const animation = animationRecordOf(anim);
-    // THE RATIFIED-LIFECYCLE ALLOWANCE (#1069, the twin of #953's audit-side one). The accordion /
+    // THE RATIFIED-LIFECYCLE ALLOWANCE (the twin of audit-side one). The accordion /
     // collapsible panel height lifecycle is guide §4.2 item 3 — BUILT, and §3.7's own text sanctions it
     // ("Base UI ships `--accordion-panel-height` … so you can transition `height`"). This channel
     // convicted it anyway on every first open, app-wide, because the allowance had landed on the PULL

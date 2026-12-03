@@ -56,7 +56,7 @@ function diffRateLimits(baseline: ResolvedRateLimits, draft: Draft): RateLimits 
 export function RateLimitsSection({ anchorId, sectionId }: { readonly anchorId: string; readonly sectionId: string }): ReactElement {
   const firstBootRows = useFirstBootRows({ wide: 7, narrow: 9 });
   return (
-    // RESERVED (#1098) — an admin settings section that settles into one row per limit.
+    // RESERVED — an admin settings section that settles into one row per limit.
     <QueryBoundary
       resetKeys={[]}
       fallback={<SkeletonRows count={4} />}

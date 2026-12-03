@@ -9,7 +9,7 @@
 // incl. its custom CSS is unrecoverable, so a misclick under Export must not fire it). A COMPONENT, not
 // part of the section surface, so the destructive <AlertDialog> stays legal (`orb/surface-consumes-container` refuses a surface's own modal root).
 //
-// A11Y / TESTABILITY NOTE (#2252): the trigger's accessible name is `Theme actions: <name>`, NOT
+// A11Y / TESTABILITY NOTE: the trigger's accessible name is `Theme actions: <name>`, NOT
 // `Actions for <name>`. The bare `Actions for Mocha` pattern collides with Playwright's default
 // substring matching on the theme card's own name (`role=radio, name="Mocha"`): `getByRole("button",
 // { name: "Mocha" })` silently matches the kebab instead of failing, then opens a modal backdrop that
@@ -33,7 +33,7 @@ export interface ThemeRowMenuProps {
   readonly onEdit: () => void;
   readonly onDuplicate: () => void;
   readonly onExport: () => void;
-  /** MAY return a promise (#1563b, widened #1632): it reaches `RowActionsMenu.destructive.onConfirm` →
+  /** MAY return a promise (widened): it reaches `RowActionsMenu.destructive.onConfirm` →
    *  `ConfirmDialog.onConfirm`, which awaits it — the confirm holds open busy and stays open with the reason
    *  on rejection. `() => void` accepted an async handler anyway, so the type said the opposite. */
   readonly onDelete: RowDestructiveAction["onConfirm"];

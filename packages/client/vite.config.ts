@@ -249,7 +249,7 @@ function orbWorkspaceExportsRestart(): Plugin {
     name: "orb:workspace-exports-restart",
     apply: "serve",
     configureServer(server): void {
-      // NO per-file `watcher.add(pkgJson)` here any more (#2462): a path added to chokidar ONE FILE AT A
+      // NO per-file `watcher.add(pkgJson)` here any more: a path added to chokidar ONE FILE AT A
       // TIME goes permanently deaf after the second unlink+create, and git writes that way — so the add
       // that used to live here stopped delivering on exactly the second merge that moved an export, the
       // case this plugin exists for. `orb:workspace-source-watch` below watches the whole package
@@ -270,7 +270,7 @@ function orbWorkspaceExportsRestart(): Plugin {
   };
 }
 
-// ── Workspace SOURCE watch — the per-file watcher goes deaf, so watch the directory (#2462) ──────
+// ── Workspace SOURCE watch — the per-file watcher goes deaf, so watch the directory ──────
 // Vite watches everything OUTSIDE `root` ONE PATH AT A TIME: `ensureWatchedFile()`
 // (vite/dist/node/chunks/node.js) fires `watcher.add(file)` for each transformed module that does not
 // start with `<root>/`, which is every `@orb/{kit,contracts,ui}` source file the client imports.
@@ -286,7 +286,7 @@ function orbWorkspaceExportsRestart(): Plugin {
 // later regeneration, `touch` or merge can dislodge it. Reproduced end-to-end against this exact config
 // (a dev server + `curl /@fs/<packages/ui/src/tokens/index.ts>`, 30 cycles): cycle 1 fresh, cycles 2-30
 // stale. It surfaced on the GENERATED token map because every merge train regenerates that file, but
-// nothing about it is token-specific — it is the whole out-of-root source graph (#2462).
+// nothing about it is token-specific — it is the whole out-of-root source graph.
 //
 // So: watch the three package DIRECTORIES. Vite's own resolved chokidar `ignored` already excludes
 // `**/node_modules/**`, `**/.git/**` and the cache dir, so this is ~190 directories of first-party
@@ -489,7 +489,7 @@ async function withCompilerTransformCache(pluginPromise: ReturnType<typeof babel
  *   • `*.db` (+ `-wal`/`-shm`) / `*.sqlite*` — the SQLite database, ANYWHERE under the root (a test
  *     fixture db, a package-local scratch db), which is why these stay globstar-prefixed.
  *   • `<root>/data/**` — THE ENTIRE RUNTIME DATA DIR, denied wholesale rather than file-class by
- *     file-class (#1483). It is the one place on disk that is neither source nor build output: the
+ *     file-class. It is the one place on disk that is neither source nor build output: the
  *     database, the CAS blob store, derived image variants, import reports, and whatever the next feature
  *     drops there. Enumerating its classes had already fallen behind reality twice over — `data/assets/**`
  *     was denied but the variant cache (the SAME CAS images, re-encoded) and the import reports
@@ -720,7 +720,7 @@ export default defineConfig(({ mode }) => {
             devCspMirror(),
           ]),
       // Dev-serve only: keeps the watcher's coverage of @orb/{kit,contracts,ui} alive across git's
-      // unlink+create writes (#2462) — installed BEFORE the restart plugin, which now leans on it.
+      // unlink+create writes — installed BEFORE the restart plugin, which now leans on it.
       orbWorkspaceSourceWatch(),
       // Dev-serve only: self-heals a live session across a workspace export move (#32, see above).
       orbWorkspaceExportsRestart(),

@@ -11,7 +11,7 @@
 // JUMP to the failing section (which renders its own inline retry at its anchor) — never a retry-all.
 // Nothing reported ⇒ renders NOTHING, so a pane whose sections don't report is byte-identical to before.
 //
-// IT SPEAKS AT THE READING STEP, NOT THE SMALLEST ONE (#1099 F25). Every arm used to be the `gloss` voice —
+// IT SPEAKS AT THE READING STEP, NOT THE SMALLEST ONE (F25). Every arm used to be the `gloss` voice
 // 10.5px, muted, the bottom of the type ramp — for the sentence that says whether the thing you just
 // changed is SAFE. `label` is the step for a fact you are meant to read (13px, foreground), and it is one
 // voice across all three arms so the receipt does not shrink when it turns out to be good news. The
@@ -149,7 +149,7 @@ export function ConfigSaveFooter(): ReactElement | null {
     return null;
   }
   if (aggregate === "unreadable") {
-    // #1716: the stored settings blob cannot be read, so every section beneath this footer is refusing
+    // The stored settings blob cannot be read, so every section beneath this footer is refusing
     // identically and none of them is a place to jump TO — there is no locate arm, and the pane's own
     // `SettingsUnreadableGate` above the sections carries the REASON and the repair door. This line is the
     // aggregate STATE, and it exists because without it the footer read "Saved" over a pane where nothing

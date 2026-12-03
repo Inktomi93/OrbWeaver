@@ -1,6 +1,6 @@
 // AN ACTIVE COLLECTION'S CONTENT — the LIBRARY: its glance, its control row, its facts and its MEMBER ROWS.
 //
-// ═══ THE OWNER MOVED THE MEMBERS HERE (#1725, ruling 2026-09-05) ══════════════════════════════════════
+// ═══ THE OWNER MOVED THE MEMBERS HERE (ruling 2026-09-05) ══════════════════════════════════════
 // "tag list under in list is kinda a no go that needs to move into content when clicking onto tags, same
 // thing for regex and world info … right now its mixed and looks weird" · "so that means content will need
 // to be redesigned for those interfaces to properly be consistent" · "redesign approved it can be built to
@@ -14,7 +14,7 @@
 // the bulk toggle — every one of them a control the reader can only be looking at while looking at the
 // library it belongs to.
 //
-// ITS HOOKS ARE UNCONDITIONAL FOR ONE CONTRIBUTION'S FIBER, WHICH IS WHY THE MOUNT IS KEYED (#1203 P0 — the
+// ITS HOOKS ARE UNCONDITIONAL FOR ONE CONTRIBUTION'S FIBER, WHICH IS WHY THE MOUNT IS KEYED (P0 — the
 // clause survives this rewrite unchanged and matters MORE now, because this component calls more optional
 // hooks than it used to). `useCount?.()`, `insights?.useInsights()` and the declared-or-not `bulkSelect` /
 // `importFile` runners are optional-hook calls: their COUNT is fixed per contribution and varies BETWEEN
@@ -23,15 +23,15 @@
 // Any future host of this seam inherits the law; it is a property of the CONTRACT, not of this component.
 //
 // ═══ THE RULINGS THAT SURVIVE WITH A CHANGED INPUT ════════════════════════════════════════════════════
-//  · #1099 F5 arm A — a zero-member library shows its own `emptyText` + one create door, in CONTENT. It was
+//  · F5 arm A — a zero-member library shows its own `emptyText` + one create door, in CONTENT. It was
 //    already here and it is untouched (board 07).
-//  · #1546's settling/failed split — a failed census states its error with a retry; a settling one draws no
+//  · settling/failed split — a failed census states its error with a retry; a settling one draws no
 //    verdict. INTACT. What changed is the CREATE verb inside the settling arm: it used to be withheld
 //    ("the arm is not yet known"), and that was safe only because "the band's own `+` is on screen
 //    throughout, so nothing is unreachable during that beat". The band's `+` moved here, so withholding it
 //    would now make create genuinely unreachable for the beat — the capability lie the F5 ruling bans. The
 //    control row therefore draws at every arm except the failure one, which has nothing to control.
-//  · #1209's "the landing states what the LIST structurally cannot" — the facts stay, and they are still
+//  · "the landing states what the LIST structurally cannot" — the facts stay, and they are still
 //    drawn ONCE. They said what the LIST could not; they now say what the ROWS do not, which is the same
 //    sentence about a different neighbour.
 //  · The 30-member filter gate and `COLLECTION_WINDOW_MAX_HEIGHT` are DELETED WITH THEIR PREMISE, not
@@ -47,7 +47,7 @@
 // from the list to open its editor." The stickler's §5.3 says such copy must be REPLACED rather than
 // deleted; the approved board 02 draws no sentence in this position, and "must match the mockups" is the
 // newer and higher word. The sentence's JOB was to say where the members are, and the members are now the
-// next thing on the pane — a line restating that would be the affordance-shaped text #1209 removed from
+// next thing on the pane — a line restating that would be the affordance-shaped text removed from
 // this very surface. Deleted with its one reader; the fork is recorded in the build report.
 
 import { Button } from "@orb/ui/button";
@@ -93,7 +93,7 @@ export function ConfigCollectionLanding({ group }: { readonly group: CollectionG
     );
   }
   if (count === 0) {
-    // #1845 — the zero-member arm opens on the SAME register as the populated arm (#1839 residual). The
+    // The zero-member arm opens on the SAME register as the populated arm (residual). The
     // populated arm opens with `ConfigPaneGlance` at the `focal` headline step; the old EmptyState title
     // used `text-title` — a smaller step — so the two arms opened at different registers. The fix: the
     // glance IS the pane's heading and the EmptyState carries the teaching below it.
@@ -102,7 +102,7 @@ export function ConfigCollectionLanding({ group }: { readonly group: CollectionG
         <ConfigPaneGlance blurb={true} group={group} level={2} />
         <EmptyState
           action={<CollectionCreate collection={collection} />}
-          // THE READER WITH NOTHING GETS THE MOST TEACHING, NOT THE LEAST (#1213). The glance above names
+          // THE READER WITH NOTHING GETS THE MOST TEACHING, NOT THE LEAST. The glance above names
           // the library and states its purpose; the empty state teaches that it IS empty and offers the verb.
           description={collection.emptyText}
           measure="wide"
@@ -114,7 +114,7 @@ export function ConfigCollectionLanding({ group }: { readonly group: CollectionG
     );
   }
   return (
-    // THE LANDING IS THE PANE'S COLUMN, NOT A BLOCK INSIDE IT (#1725, the mock design §5.4). `min-h-0 flex-1` binds
+    // THE LANDING IS THE PANE'S COLUMN, NOT A BLOCK INSIDE IT (the mock design §5.4). `min-h-0 flex-1` binds
     // it to the CONTENT pane's own scroller: this column takes the pane's free space, and each library's `VirtualList`
     // takes this column's. When the chrome above leaves less than the list's floor, the list holds its floor and
     // overflows this box into the pane's scroller (overflow is visible), so the pane scrolls the window into view.
@@ -122,7 +122,7 @@ export function ConfigCollectionLanding({ group }: { readonly group: CollectionG
       {/* `level={2}`: this glance IS the pane's identity, so its name is the pane's heading. */}
       <ConfigPaneGlance blurb={true} group={group} level={2} />
       <CollectionControlRow collection={collection} filter={filter} label={group.label} onFilterChange={setFilter} />
-      {/* THE FACTS THE ROWS DO NOT STATE (#1209). A settling read (`undefined`) draws no facts at all — the
+      {/* THE FACTS THE ROWS DO NOT STATE. A settling read (`undefined`) draws no facts at all — the
           same "not a verdict" discipline the count arms follow — and a library that declares none simply
           lands on its glance, its controls and its rows. */}
       {insights === undefined || insights.length === 0 ? null : <CollectionInsightList insights={insights} />}
@@ -338,7 +338,7 @@ function isFirstDoorTo(insights: readonly CollectionInsight[], memberId: Collect
 /** The library's own facts, in ONE grammar for every collection: the statement (`label` · `value`) and, when
  *  the fact is about a single member, the door that opens it.
  *
- *  A ROW IS DATA UNLESS IT HAS A DOOR, which is the whole point of #1209: what this replaced was twelve
+ *  A ROW IS DATA UNLESS IT HAS A DOOR, which is the whole point of: what this replaced was twelve
  *  chips that LOOKED like targets and were text, over members the LIST was already showing. So a fact with
  *  no `open` renders as a labelled value — no border, no hover, nothing that reads as pressable — and a fact
  *  WITH one renders a real `Button` whose accessible name is the contribution's own ("Open strip ooc"). The

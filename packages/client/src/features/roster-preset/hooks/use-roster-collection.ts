@@ -12,14 +12,14 @@ import { openModal, selectCollectionMember } from "#state";
 import { ROSTER_COLLECTION_ID } from "../lib/roster-model.ts";
 
 /** The group band's live census ("ROSTERS · 4"), whose Retry re-asks the rows' read too. A FAILED read says so
- *  rather than reading as absence (#1546 — see {@link CollectionCount}). */
+ *  rather than reading as absence (see {@link CollectionCount}). */
 export function useRosterCount(): CollectionCount {
   const trpc = useTRPC();
   return useCollectionCount(useQuery(trpc.rosterPreset.count.queryOptions()), trpc.rosterPreset.list.queryFilter());
 }
 
 /**
- * THE ROSTER LIBRARY'S OWN LANDING FACTS (the `insights` seam, #1209).
+ * THE ROSTER LIBRARY'S OWN LANDING FACTS (the `insights` seam).
  *
  * WHAT THE LIST CANNOT SAY. A row names one roster; what no row states is what the library is FOR at a
  * glance — how many of these rosters carry the room's automation rules with them (B10's rider: applying a

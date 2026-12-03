@@ -37,7 +37,7 @@ const STABLE_WIDTH_STYLE: CSSProperties = { width: "min(var(--available-width), 
 const CAPPED_WIDTH_STYLE: CSSProperties = { maxInlineSize: "min(var(--available-width), var(--container-cq-24))" };
 
 /**
- * WHICH POPOVERS TAKE `modal`, AND WHY — the one home for that call (#2444, side-eye 2026-09-19).
+ * WHICH POPOVERS TAKE `modal`, AND WHY — the one home for that call (side-eye 2026-09-19).
  *
  * A non-modal popover leaves the page HIT-LIVE underneath it. Measured at 430x740 with the bug-report form
  * open at `y=68..502`: `elementFromPoint` at `y=540..620` returned the live composer cluster and its

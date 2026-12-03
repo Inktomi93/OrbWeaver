@@ -3,7 +3,7 @@
 // `data/use-display-scripts.ts` states the idiom and why `usePrefetchQuery` is unusable with tRPC's
 // `queryOptions()` output; `data/use-open-refinery.ts` is the DECIDING flavour).
 //
-// WHY (#1126, side-eye HOME 2026-09-02 H13). Home's hearth island is the surface's ONE focal action, and
+// WHY (side-eye HOME 2026-09-02 H13). Home's hearth island is the surface's ONE focal action, and
 // "Resume" was measured at ~600ms of crunch — ~240ms of nothing, ~360ms of skeleton, then text — plus a
 // 52px jump. The jump is a COLD READ, not a layout defect: `ChatCharacterBar` reads `chat.getChat`
 // NON-suspending, deliberately (its own header: the strip is decoration and must never block the
@@ -69,11 +69,11 @@ export function usePrefetchRoom(chatId: ChatId | null): void {
 
 /**
  * The IMPERATIVE twin of {@link usePrefetchRoom}, for a door the reader ARRIVES AT rather than one the
- * surface mounts (#1180): a chats-LIST row warms on hover-rest / press / focus, not on mount.
+ * surface mounts: a chats-LIST row warms on hover-rest / press / focus, not on mount.
  *
  * Why a second shape rather than the hook: the list is N rows and only one of them is the room you are
  * about to open. `usePrefetchRoom` fires on MOUNT, which is right for home's single hero and wrong here —
- * warming every rendered row would spend the pane's connection budget on a bet nobody placed (the #1126
+ * warming every rendered row would spend the pane's connection budget on a bet nobody placed (the
  * ruling, same words). So the caller decides WHEN, and this returns the stable "warm that one" callback.
  *
  * Same key, same ruling: `chat.getChat` only. `chat.listMessages` is deliberately not warmed — the owner

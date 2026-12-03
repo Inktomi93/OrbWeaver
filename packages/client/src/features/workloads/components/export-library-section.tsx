@@ -34,7 +34,7 @@ import {
 } from "../lib/workloads-names.ts";
 import { StExportPreviewSummary } from "./import-preview-summary.tsx";
 
-/** THE "INCLUDE" GROUP IS A BULK DEFAULT, SO IT SPENDS NO ACCENT (#1110, owner ruling 2026-09-02).
+/** THE "INCLUDE" GROUP IS A BULK DEFAULT, SO IT SPENDS NO ACCENT (owner ruling 2026-09-02).
  *  Every exportable kind starts SELECTED — that is the useState seed below and it is the right default —
  *  so the accent skin painted eleven saturated squares before the user had decided anything, making the
  *  unremarkable default the loudest ink in the pane. The tone is chosen ONCE, here, for the whole

@@ -3,7 +3,7 @@
 // carve-out (a controlled Input in a Dialog, not a form factory) still applies — this only dedupes the
 // two identical wrappers around it.
 //
-// #2350 — migrated to `FormDialog` PROMPT mode. The anatomy is unchanged: a controlled Input plus
+// migrated to `FormDialog` PROMPT mode. The anatomy is unchanged: a controlled Input plus
 // Cancel/Save. The migration removed the raw `@orb/ui/dialog` import, so a raw root import here is a
 // `orb/dialog-via-composite` ERROR in eslint.config.js.
 

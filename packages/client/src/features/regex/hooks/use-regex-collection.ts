@@ -14,14 +14,14 @@ import { useCreateRegexScript, useImportRegexScriptFile } from "./use-regex-libr
 import { makeRegexScriptDefaults } from "./use-regex-script-form.ts";
 
 /** The group band's live census — a NON-suspending read beside the rows' own, whose Retry re-asks both. A FAILED
- *  read says so rather than reading as absence (#1546 — see {@link CollectionCount}). */
+ *  read says so rather than reading as absence (see {@link CollectionCount}). */
 export function useRegexCount(): CollectionCount {
   const trpc = useTRPC();
   return useCollectionCount(useQuery(trpc.regex.countScripts.queryOptions()), trpc.regex.listScripts.queryFilter());
 }
 
 /**
- * THE REGEX LIBRARY'S OWN LANDING FACTS (the `insights` seam — #1209 replaced the preview wall with these).
+ * THE REGEX LIBRARY'S OWN LANDING FACTS (the `insights` seam — replaced the preview wall with these).
  *
  * WHAT THE LIST CANNOT SAY. A script's row carries its name and its find pattern; what it cannot state is
  * the shape of the LIBRARY — how much of it is armed everywhere, how much of it is switched OFF (a disabled

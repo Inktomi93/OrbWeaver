@@ -44,7 +44,7 @@ export function createSavedEntityForm<TValues extends object>(config: SavedEntit
     const savedRef = useRef<TValues | null>(null);
     const [saveTick, setSaveTick] = useState(0);
     /**
-     * WHICH SUBMISSION IS ALLOWED TO RE-BASELINE (#1503).
+     * WHICH SUBMISSION IS ALLOWED TO RE-BASELINE.
      *
      * The re-baseline is `form.reset(savedRef.current)` — it OVERWRITES every field with a server row. A
      * bare `savedRef` makes that "whichever save resolved last", which is not the same as "the last save

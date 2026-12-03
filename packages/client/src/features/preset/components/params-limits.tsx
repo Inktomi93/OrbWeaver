@@ -25,7 +25,7 @@
 // applies. ADVANCED is the deck's ONE collapsed disclosure (genuinely rare escape hatches).
 //
 // The `<Field>` rows here ride `SettingRowGroup` + `SettingTrackRow` for the reason params-deck.tsx's header
-// states (#1770 — `row-void`); what stays OUTSIDE a group is anything that is not a label/control pair:
+// states (`row-void`); what stays OUTSIDE a group is anything that is not a label/control pair:
 // the KnobGrids (their own track set), the stop-sequence `Fieldset` (a group, not a row), the compaction
 // gloss and the vertical `Summary instructions` textarea.
 

@@ -47,7 +47,7 @@ type PublishState =
 /** The section body — mounted at the Plugins pane's sections anchor, admin-gated by its contribution def. */
 export function PluginDistributeSection({ anchorId }: { readonly anchorId: string }): ReactElement {
   return (
-    // RESERVED (#1098) — a config section that settles into the published-plugin list; it sits above the
+    // RESERVED — a config section that settles into the published-plugin list; it sits above the
     // rest of the Plugins pane, so its read landing moved every section below it.
     <QueryBoundary
       resetKeys={[]}

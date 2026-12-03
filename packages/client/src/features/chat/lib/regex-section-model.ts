@@ -1,5 +1,5 @@
 // The room's Regex section — its PURE projection of `chat.listEffectiveRegex`
-// (owner-approved 2026-09-05, #1742).
+// (owner-approved 2026-09-05).
 //
 // THE CLIENT NEVER RE-UNIONS AND NEVER RE-RANKS (the mock design §7.1). The read already answers both halves —
 // the per-tier LISTING (including the tiers this room switched off) and the EFFECTIVE run order — so
@@ -19,7 +19,7 @@
 // So: the occurrence that earned the rank wins, and only when NOTHING claimed a rank (the master is off, or
 // every holding tier is off, or the library row is disabled) does the earliest listing tier draw it.
 
-// WHAT THE TIERS ARE CALLED lands here too (#1754) — `regexTierLabels` below — because the naming has two
+// WHAT THE TIERS ARE CALLED lands here too — `regexTierLabels` below — because the naming has two
 // sources (the wire's server-resolved preset name, the roster's seat names) and four readers (lever, kicker,
 // provenance, `+N` chip), and a per-reader join would be that decision spelled four times.
 
@@ -120,7 +120,7 @@ export function regexSwitchedOffDisplay(view: EffectiveRegexView): readonly Rege
  * provenance line AND the `+N` chip's naming (which names OTHER tiers and therefore cannot take a scope's
  * name from the group it is rendering in).
  *
- * TWO SOURCES, ONE MAP, AND THE SPLIT IS THE POINT (#1754). The PRESET tier's name can only come off the
+ * TWO SOURCES, ONE MAP, AND THE SPLIT IS THE POINT. The PRESET tier's name can only come off the
  * WIRE (`RegexTierGroupView.label`): its key is the bare word `preset`, and the only preset name reachable
  * here is the viewer's own active one, which is NOT the preset this room's turn
  * assembles whenever the rpg GM redirect fires — naming the wrong preset on the one surface built to say

@@ -133,7 +133,7 @@ export const ZONE_ITEMS: readonly { readonly value: string; readonly label: stri
  *  pure carrier) declares no such field, so offering it would write a shape the contract rejects. The
  *  absence IS the answer; nothing is disabled.
  *
- *  TRIGGER-FILTERING IS A SEPARATE AXIS (#1462 fold, #1736): `trigger` is declared on ALL THREE branches
+ *  TRIGGER-FILTERING IS A SEPARATE AXIS (fold): `trigger` is declared on ALL THREE branches
  *  — the three plain markers (`world_info_before`/`world_info_after`/`chat_history`) carry it too (ST
  *  sets `injection_trigger` on every prompt-manager entry, and the assembler honours it —
  *  `sectionTriggers`/`hasActiveMarker`/the pivot's own `sendHistory`). A caller deciding the Triggers

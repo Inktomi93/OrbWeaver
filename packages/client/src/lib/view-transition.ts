@@ -17,7 +17,7 @@
 // tier up — `MODAL_CONTENT_LIFETIME` (state/modal-slot-ids.ts) declares it per slot, `withContentSwap`
 // (state/shell-store.ts) applies it. A `#state` action that swaps what CONTENT shows calls THAT; this
 // function stays the wrapper for a transition that is not a content swap (and the one `withContentSwap`
-// itself composes) — UI-Arch §4a, #1795.
+// itself composes) — UI-Arch §4a.
 // DOM access rides `globalThis` with self-contained structural types (not the `dom` lib): the node
 // typecheck lane (vitest `test:types`) follows imports into this file through the lib barrel, and
 // the root tsconfig deliberately has no `dom` lib — browser reality is unchanged, the types are

@@ -311,15 +311,15 @@ function outputRole(node: JsonObject, path: string, diagnostics: TokenContractDi
 }
 
 /**
- * `$extensions["orb.rootFloor"]` — THE ROOT FLOOR (#1872). The emitted value is `max(<authored>, <authored at the 16px root>px)`, so `--appearance-font-scale` can only ever ENLARGE it.
+ * `$extensions["orb.rootFloor"]` — THE ROOT FLOOR. The emitted value is `max(<authored>, <authored at the 16px root>px)`, so `--appearance-font-scale` can only ever ENLARGE it.
  *
  * WHY IT IS A FLAG AND NOT AN OPERAND: the floor is the token's OWN authored value, never a second number.
  * A hand-written floor could differ from the authored size, and a face/leading PAIR floored to two
- * unrelated numbers changes the resolved ratio — which is exactly what #1872 forbids. Deriving it makes
+ * unrelated numbers changes the resolved ratio — which is exactly what forbids. Deriving it makes
  * the floored region ratio-identical to the authored design by construction: below `--appearance-font-scale` 1 every
  * floored token in a pair pins at its own 16px-root px, so face:leading is the authored ratio exactly.
  *
- * WHY IT DOES NOT REACH THE `@media (pointer: fine)` ARM (unlike the snapping belt, #1640): the floor
+ * WHY IT DOES NOT REACH THE `@media (pointer: fine)` ARM (unlike the snapping belt): the floor
  * answers a COARSE-pointer platform fact (iOS Safari zooms a focused control typed under 16px and never
  * zooms back), and the fine arms are deliberately BELOW that floor — flooring them would enlarge every
  * desktop form and delete the dense step. The belt is a rendering invariant and applies to both arms; this

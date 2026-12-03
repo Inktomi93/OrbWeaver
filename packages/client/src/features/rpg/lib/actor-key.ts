@@ -15,8 +15,8 @@ export function actorKey(actor: RpgActorView): string {
  * that actor's block runs through the tracker kit's `subject` grammar ("Mira Vitality value", "Add
  * condition to Mira").
  *
- * A DISPLAY NAME IS NOT UNIQUE (#1531). Two participant entries may legally carry the same name — #1366 keys
- * distinct SPELLINGS distinctly, and identical spellings stay allowed — and when they do, the whole #1383
+ * A DISPLAY NAME IS NOT UNIQUE. Two participant entries may legally carry the same name — the actor key tells
+ * distinct SPELLINGS distinctly, and identical spellings stay allowed — and when they do, the whole
  * repair collapses back to what it was built to fix: two groups with one accessible name and byte-identical
  * control names across them, on an EDITING surface. So a colliding name is qualified by its POSITION in the
  * participant list the reader is hearing, which is the one disambiguator that is speakable (an actor key read aloud

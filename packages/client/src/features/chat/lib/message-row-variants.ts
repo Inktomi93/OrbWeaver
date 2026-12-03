@@ -56,7 +56,7 @@ const HEADER_PLACEMENTS = ["inside", "outside"] as const;
 type HeaderPlacement = (typeof HEADER_PLACEMENTS)[number];
 
 const COLUMN_PLACEMENTS = ["anchored", "gutterCentred"] as const;
-/** WHERE THIS SKIN SEATS THE READING COLUMN AGAINST THE IDENTITY GUTTER (#1728 arm B, owner 2026-09-05).
+/** WHERE THIS SKIN SEATS THE READING COLUMN AGAINST THE IDENTITY GUTTER (arm B, owner 2026-09-05).
  *
  *  `anchored` — the row body is a flex line and the gutter is part of it, so the pair (chip + column) is
  *  placed as one unit against the track's leading or trailing edge. Right for the BUBBLE family, whose rows
@@ -126,7 +126,7 @@ interface RowSkinFields {
   /** The track the row rides (`Track`, chat-track.tsx): the room's own, or echo's, which adds its art pane. */
   readonly track: Extract<TrackName, "chat" | "echo">;
   readonly rowAlign: RowAlign;
-  /** {@link ColumnPlacement} — how this skin seats the reading column against the identity gutter (#1728). */
+  /** {@link ColumnPlacement} — how this skin seats the reading column against the identity gutter. */
   readonly columnPlacement: ColumnPlacement;
   /** {@link ChipPlacement} — where the identity chip sits. */
   readonly chipPlacement: ChipPlacement;

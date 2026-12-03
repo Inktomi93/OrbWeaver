@@ -55,7 +55,7 @@ export interface ConfigListSurfaceProps {
 export function ConfigListSurface({ groups, preserveContentFocus }: ConfigListSurfaceProps): ReactElement {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const bandRef = useRef<HTMLButtonElement>(null);
-  // ARRIVAL FOCUS LANDS ON A CONTROL THE READER CAN SEE (#1218). This pane used to take the landing focus on
+  // ARRIVAL FOCUS LANDS ON A CONTROL THE READER CAN SEE. This pane used to take the landing focus on
   // its own scroll container — a `tabIndex={-1}` box with `outline-none`, so the Tab-walk receipt read
   // `:focus-visible` true over `outline: none` and a keyboard reader arrived somewhere with no indicator at
   // all. The recorded rule for such a stop is that it must NOT paint a ring (every section surface's focus
@@ -77,7 +77,7 @@ export function ConfigListSurface({ groups, preserveContentFocus }: ConfigListSu
   // The failing sections' rows (§3): the aggregate footer is read-only, so the LOCATION of a failure is
   // carried by a marker on the section's own row (and its own inline retry at its anchor).
   const sectionRegistry = useConfigSectionRegistry();
-  // MODIFIED PROPAGATES UP (#1099 Errand A): one changed setting used to be announced by a 2px rail beside
+  // MODIFIED PROPAGATES UP (Errand A): one changed setting used to be announced by a 2px rail beside
   // its own row and by NOTHING at any level above it, so restoring a setting you regret started with a
   // blind hunt through nine collapsed groups. The verdict is already derived per section for `@modified`;
   // the band and the shelf simply read the same map, so the three marks cannot disagree.
@@ -126,7 +126,7 @@ export function ConfigListSurface({ groups, preserveContentFocus }: ConfigListSu
               {/* The shelf's kicker keeps being the shelf's NAME (`aria-labelledby` still points at it
                   alone); the mark is content beside it, so the group's name does not change under the
                   reader as they edit.
-                  THE MARK IS A BADGE, NOT A SECOND KICKER (#1214-2). As a `Text voice="kicker"` it was
+                  THE MARK IS A BADGE, NOT A SECOND KICKER. As a `Text voice="kicker"` it was
                   typographically IDENTICAL to the shelf's own name — same step, same tracking, same 8.45:1
                   ink — so the header read as two labels of equal rank ("USER MODIFIED") and a reader had no
                   way to tell the name from the state. A `Badge` is the house's own state chrome: its own
@@ -146,7 +146,7 @@ export function ConfigListSurface({ groups, preserveContentFocus }: ConfigListSu
                   erroredSubIds={erroredSubIds}
                   group={group}
                   key={group.id}
-                  // THE SECTION GRAIN, DOWN TO THE ROW (#1169): `useConfigModified` derives BOTH grains in one
+                  // THE SECTION GRAIN, DOWN TO THE ROW: `useConfigModified` derives BOTH grains in one
                   // pass and the LIST spent only the group one, so the mark propagated up to the shelf and
                   // stopped one level above the row that names the location. Same map, same verdict, one more
                   // reader — nothing is re-derived.
@@ -192,7 +192,7 @@ export function ConfigListSurface({ groups, preserveContentFocus }: ConfigListSu
  *    auto-selected group would push CONTENT over the LIST and the reader would arrive inside a settings body
  *    they never chose, with the map behind a Back button. On a phone the LIST *is* the screen, which is the
  *    same posture the amendment asks for on the desktop: arrive on what you came for.
- *    THIS CONDITION IS ONLY AS TRUE AS THE REGIME IT READS (#1741). `useMobileViewport()` is the shell's
+ *    THIS CONDITION IS ONLY AS TRUE AS THE REGIME IT READS. `useMobileViewport` is the shell's
  *    published mirror, and while that publish lived only in a PASSIVE effect the mirror still said `false`
  *    at the moment this layout effect ran — the guard was written, shipped, and silently inert on every
  *    phone. `use-shell-layout.ts` now seeds the regime during its own render (see its note); a future

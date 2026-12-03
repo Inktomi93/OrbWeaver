@@ -46,7 +46,7 @@ interface ConfirmDialogBaseProps<C extends string = string, K extends string = s
   /** The confirm button's tone. @defaultValue "destructive" */
   readonly confirmTone?: "destructive" | "primary";
   /**
-   * Fires on confirm click. RETURN THE VERB'S SETTLE and this dialog becomes its retry surface (#1563).
+   * Fires on confirm click. RETURN THE VERB'S SETTLE and this dialog becomes its retry surface.
    *
    * ═══ WHY THE RETURN VALUE IS THE CONTRACT ═════════════════════════════════════════════════════════
    * This used to close via `AlertDialogClose` REGARDLESS of outcome, which made a whole class of failure
@@ -103,13 +103,13 @@ type ConfirmSurfaceProps = ConfirmDialogBaseProps &
 /**
  * Does this `onConfirm` return value name work that is still in flight?
  *
- * PROBING FOR THE THENABLE, not for `undefined` (#1632 item 6). `void` is a TYPE-level erasure, never a
+ * PROBING FOR THE THENABLE, not for `undefined` (item 6). `void` is a TYPE-level erasure, never a
  * runtime one: TypeScript happily assigns `() => number` to `() => void`, so a handler DECLARED `(): void`
  * whose body ends in an expression — `onClick={(): void => setOpen(false)}` is fine, but
  * `(): void => list.push(x)` returns a number — hands this component a value that is neither `undefined`
  * nor a promise. The old `settle === undefined` test let such a value through to `settle.then(…)`, which is
  * a TypeError inside a click handler: the confirm neither closes nor reports, i.e. the exact dead-end the
- * #1563 retry surface exists to remove. No live call site does this today (all 25 `onConfirm` sites read),
+ * retry surface exists to remove. No live call site does this today (all 25 `onConfirm` sites read),
  * so this is a widened FLOOR rather than a bug fix — the seam accepts `void` from callers it cannot see the
  * bodies of, and the honest question at a boundary like that is "can I await it", never "is it undefined".
  */
@@ -146,7 +146,7 @@ function ConfirmSurface({
 }: ConfirmSurfaceProps): ReactElement {
   const cancel = useRef<HTMLButtonElement>(null);
   // The dialog owns its open state in BOTH entry shapes, because a close that must wait for an outcome
-  // cannot be Base UI's to make (#1563). Controlled callers are unaffected: `open` still wins, and every
+  // cannot be Base UI's to make. Controlled callers are unaffected: `open` still wins, and every
   // transition — theirs, the trigger's, Cancel's, ours — goes out through their `onOpenChange`.
   const [selfOpen, setSelfOpen] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -227,7 +227,7 @@ function ConfirmSurface({
                 </Button>
               }
             />
-            {/* NOT an `AlertDialogClose` (#1563): the close is this component's to decide once the outcome
+            {/* NOT an `AlertDialogClose`: the close is this component's to decide once the outcome
                 is known. Cancel stays one, because abandoning is done the moment it is pressed. */}
             <Button disabled={settling ? true : confirmDisabled} tone={confirmTone} loading={settling ? true : confirmLoading} onClick={onConfirmClick}>
               {confirmLabel}

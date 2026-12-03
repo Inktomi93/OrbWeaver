@@ -65,7 +65,7 @@ export function DatabankContextBody(): ReactElement {
     <ContextTabBody>
       {/* The shell wraps a `tabs` context in a boundary but NOT a `single` body (section-context-host), so this
           panel owns the one its suspending reads need, inside its column so the pending, failed and gone arms keep its inset.
-          DELIBERATELY UNRESERVED (#1098) — and the reason is a HAZARD, not a preference. `MeasuredSettle`'s
+          DELIBERATELY UNRESERVED — and the reason is a HAZARD, not a preference. `MeasuredSettle`'s
           effect carries NO dependency array (`components/query-boundary.tsx`), so it re-measures the wrapper on
           EVERY commit; a commit in which the child is a one-line pending arm is remembered exactly like a
           settled one, and the rail thereafter reserves a box that lies about its own content.

@@ -69,7 +69,7 @@ const ADD_CONNECTION_CONTROL_ID = configSettingControlId("connections", ADD_CONN
 export function ConnectionsListSection({ anchorId }: { readonly anchorId: string }): ReactElement {
   const firstBootRows = useFirstBootRows({ wide: 6, narrow: 7 });
   return (
-    // RESERVED (#1098) — a config section that settles into one row per connection.
+    // RESERVED — a config section that settles into one row per connection.
     <QueryBoundary
       resetKeys={[]}
       fallback={<SkeletonRows count={3} />}

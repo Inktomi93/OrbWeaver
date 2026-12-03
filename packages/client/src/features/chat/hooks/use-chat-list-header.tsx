@@ -9,17 +9,17 @@
 // stay put while the count settles, instead of the whole band suspending. New opens the `newChat` modal —
 // the same handler the surface's empty-state News use.
 //
-// THE COUNT IS THE SERVER'S CENSUS, not a row tally (2026-08-09) — and it MOVED OUT of this file (#1676).
+// THE COUNT IS THE SERVER'S CENSUS, not a row tally (2026-08-09) — and it MOVED OUT of this file.
 // `listChats` is keyset-paged, so `items.length` would be "loaded so far"; the census read that fixes that,
 // with the #490 lens rules it grew, is now `useChatCensus`, because the phone topbar reads it too.
 //
-// ONE VISIBLE CENSUS *PER REGIME* (#1676, the #1670 class). On a phone the ONE-NAME rule (shell.css) sheds
+// ONE VISIBLE CENSUS *PER REGIME* (the class). On a phone the ONE-NAME rule (shell.css) sheds
 // this band's title and the census travels INSIDE it (`list-pane-header.tsx`: "THE COUNT TRAVELS WITH THE
 // TITLE"), so the roster's size was printed NOWHERE there. It now rides the topbar's screen title
 // (`lib/chats-selection-title.ts`), the noun that survives — still exactly one visible census, in both
 // regimes, and both readers call the one hook so the lens rules are not re-derived.
 //
-// NEW STAYS HERE *AND* IN THE PANE'S EMPTY STATE (#1361 item 2, owner-ruled 2026-09-05) — the ONE ruled
+// NEW STAYS HERE *AND* IN THE PANE'S EMPTY STATE (item 2, owner-ruled 2026-09-05) — the ONE ruled
 // exception to "never two doors at once". This one is the band's chrome affordance and its kicker supplies
 // the noun ("New", the #864 band idiom); the other is the only thing on an otherwise empty pane. The full
 // ruling, and the receipt for why NEITHER enforcement half of the `duplicate-action-door` family can carry

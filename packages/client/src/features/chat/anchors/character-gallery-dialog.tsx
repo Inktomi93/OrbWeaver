@@ -165,12 +165,12 @@ export function CharacterGalleryDialog({ open, onOpenChange, characterId, charac
   const openLightbox = (activated: MediaGridItem<GalleryItemId>): void => {
     setLightboxId(activated.id);
   };
-  // BOTH DIALOGS CLOSE ON THE REMOVAL, NOT ON THE REQUEST (#1501). The confirm and the lightbox were
+  // BOTH DIALOGS CLOSE ON THE REMOVAL, NOT ON THE REQUEST. The confirm and the lightbox were
   // dismissed on the same tick as `.mutate`, so a rejected remove left the image in the gallery, the reader
   // back at the grid, and nothing on screen to retry from — the toast was the only evidence, over a grid that
   // still showed the image they had just confirmed deleting. On failure the confirm stays open, which IS the
   // retry.
-  // THE CONFIRM IS THE RETRY SURFACE FOR ITS OWN VERB (#1563), so the settle is RETURNED to it rather than
+  // THE CONFIRM IS THE RETRY SURFACE FOR ITS OWN VERB, so the settle is RETURNED to it rather than
   // handled here: `ConfirmDialog` holds open while this is in flight, closes itself on success, and on
   // rejection stays open with the reason and its own button as the retry. Only the LIGHTBOX close is this
   // surface's own business — the removed image's own frame outlives the confirm.

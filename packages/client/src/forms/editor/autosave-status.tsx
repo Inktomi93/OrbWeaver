@@ -55,7 +55,7 @@ export function AutosaveStatus({ state, onRetry, retryable = true }: AutosaveSta
     );
   }
   if (state === "unreadable") {
-    // THE ONE ARM WITH NO VERB (#1716). The stored row cannot be read, so the server refuses every write
+    // THE ONE ARM WITH NO VERB. The stored row cannot be read, so the server refuses every write
     // derived from it and the driver never attempts one — a Retry here is the affordance that lies, which
     // is exactly why this is a fifth state and not `error`. POLITE, like `blocked` and unlike `error`: it
     // is a standing property of the row, true before the reader touched anything, and the surface's own

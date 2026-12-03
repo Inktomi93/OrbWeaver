@@ -216,7 +216,7 @@ export const MARKDOWN_SHIKI_PLUGIN = {
   supportsLanguage: (language): boolean => language in LANGUAGE_LOADERS,
   highlight(options: HighlightOptions, callback?: (result: ShikiHighlightResult) => void): ShikiHighlightResult | null {
     // the unfired callback is the
-    // RESOLVED state, not a dropped one — re-derived against the vendor 2026-09-04 (#1498 item 2). Streamdown's
+    // RESOLVED state, not a dropped one — re-derived against the vendor 2026-09-04 (item 2). Streamdown's
     // `HighlightedCodeBlockBody` seeds `useState(raw)` with a synchronous PLAIN-TEXT result (its `CodeBlock`
     // memoizes `{bg:"transparent", fg:"inherit", tokens: <one span per line>}` and passes it as `raw`, also as
     // the lazy chunk's Suspense fallback), so a callback that never fires leaves the fence rendered as

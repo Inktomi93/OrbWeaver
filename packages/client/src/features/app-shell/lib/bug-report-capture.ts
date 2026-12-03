@@ -1,4 +1,4 @@
-// THE IN-PAGE CAPTURE (#1095) — the dev bug button's data half: read every `__orb` census + the browser's own
+// THE IN-PAGE CAPTURE — the dev bug button's data half: read every `__orb` census + the browser's own
 // facts, slice them to the owner's window through the shared `@orb/kit/evidence-window` engine, and POST the
 // bundle to `/api/_debug/bug-report`.
 //
@@ -56,7 +56,7 @@ const NO_BRIDGE_REASON = "window.__orb was not installed — this page is not a 
 /** Where the report was taken from — the URL as a fact, the shell as the answer (see `BugReportRoute`).
  *
  *  This function is the DOM READ only. The reduction that drops the query string and fragment lives in the
- *  DOM-free sibling (`bug-report-bundle.ts::bugReportRouteFrom`, #1535) so a node unit lane can hand it an
+ *  DOM-free sibling (`bug-report-bundle.ts::bugReportRouteFrom`) so a node unit lane can hand it an
  *  OAuth-callback URL and watch the code not come out; hand it `globalThis.location` whole and let the
  *  reducer decide what survives. */
 function readRoute(shell: unknown): BugReportRoute {
@@ -112,9 +112,9 @@ function readAppearanceCarriers(): Pick<BugReportEnvironment, "appearance" | "ap
 
 /** The browser facts a rendered defect is usually a function of.
  *
- *  POINTER COARSENESS IS REPORTED TWICE, HONESTLY NAMED (#1182). `maxTouchPoints` and `pointerCoarse` are
+ *  POINTER COARSENESS IS REPORTED TWICE, HONESTLY NAMED. `maxTouchPoints` and `pointerCoarse` are
  *  different signals — a touchscreen laptop can report touch points while its active pointer is a mouse —
- *  and were conflated only while no sanctioned `(pointer: coarse)` read existed (#1095 shipped
+ *  and were conflated only while no sanctioned `(pointer: coarse)` read existed (shipped
  *  `maxTouchPoints` alone rather than mislabel it). `coarsePointerNow()` is now the ONE `@orb/ui/lib`
  *  one-home the `no-raw-matchmedia` gate allows for this query; both fields ship so a reader who sees the
  *  two disagree learns something instead of the report silently picking one. */
@@ -206,7 +206,7 @@ export type BugReportSubmission = { readonly ok: true; readonly id: string; read
 
 /** The gate's own words for WHICH arm refused (`foundation/observability/debug/routes.ts` — it names the
  *  admin-session arm and the token arm separately). Read from the body because "an admin session or
- *  x-debug-token" told the owner nothing actionable while the SESSION arm was the one refusing (#1193). A
+ *  x-debug-token" told the owner nothing actionable while the SESSION arm was the one refusing. A
  *  non-gate failure (a proxy 502, an HTML error page) has no such body — then the status alone is the honest
  *  answer, and inventing a cause for it would be worse than saying less. */
 async function refusalReason(response: Response): Promise<string | null> {

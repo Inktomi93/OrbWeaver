@@ -33,7 +33,7 @@ interface DisplayedSaveState {
   /** `hasUnsavedEdits(values, lastSaved)` — an edit the driver has not yet written (the debounce window). */
   readonly unsaved: boolean;
   /** `SaveUnwritableContext` — the STORED row cannot be read, so the server refuses every write derived
-   *  from this form and the driver never arms (#1716). Not a failure and not a held write: a fact about
+   *  from this form and the driver never arms. Not a failure and not a held write: a fact about
    *  the row that no edit, retry or valid field can change. */
   readonly unwritable: boolean;
 }
@@ -44,7 +44,7 @@ interface DisplayedSaveState {
  * derivation, every autosave surface, no editor able to forget it).
  *
  * Order is the law, strongest fact about the WRITE first:
- *  0. `unreadable` — the stored row cannot be read, so NO write from this form can ever land (#1716). It
+ *  0. `unreadable` — the stored row cannot be read, so NO write from this form can ever land. It
  *     outranks `error` because it explains it: the first refused save sets `error`, whose Retry cannot
  *     succeed, and offering that retry is the defect. Above `blocked` too — a valid field does not make
  *     this form writable.
@@ -89,7 +89,7 @@ function takeDiscard(discardRef: RefObject<boolean>): boolean {
  * cleanup stays one branch (`noExcessiveCognitiveComplexity` is a real ceiling on that component):
  *
  *  • a staged reseed/discard — the pre-reseed edit is dropped, never written back (the F2 write-back vector);
- *  • an UNWRITABLE subtree (#1716) — the stored row cannot be read, so the server refuses every write
+ *  • an UNWRITABLE subtree — the stored row cannot be read, so the server refuses every write
  *    derived from it. A flush there is a guaranteed 400 fired from a component that has already unmounted,
  *    with no status left to report it. The `unreadable` status was the honest disclosure while the form was
  *    on screen.

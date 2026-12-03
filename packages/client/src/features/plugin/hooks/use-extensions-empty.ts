@@ -40,7 +40,7 @@ const PENDING: ExtensionsEmptyView = { settled: false, reason: null, awaitingPlu
  * nothing installed → something is asking for consent → something FAILED to start → everything is switched
  * off → the plugins that ARE running simply bring no page.
  *
- * WHY `some-errored` OUTRANKS `all-off` (#1865): an `errored` row is not `enabled`, so before this arm existed
+ * WHY `some-errored` OUTRANKS `all-off`: an `errored` row is not `enabled`, so before this arm existed
  * a box whose page-bringing plugin had died fell through to "Your plugins are turned off" or "install a plugin
  * with page surfaces" — both of which blame the reader for a failure that was ours. Not turning a plugin on is
  * a choice; a plugin dying is not, so the failure is the fact that gets said.

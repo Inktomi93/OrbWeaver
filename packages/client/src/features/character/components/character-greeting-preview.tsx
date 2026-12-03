@@ -118,7 +118,7 @@ const OPENING_PILL_SELECTOR = '[data-slot="greeting-opening"]';
  * The "Opening 1 / 2 / …" strip (rendered only for a multi-greeting card) — the control that decides which
  * greeting the bubble below is showing.
  *
- * IT IS THE RATIFIED TOOLBAR IDIOM (#112), COPIED FROM THE CONTEXT PANE (#1132, side-eye 2026-09-02 F2). It
+ * IT IS THE RATIFIED TOOLBAR IDIOM, COPIED FROM THE CONTEXT PANE (side-eye 2026-09-02 F2). It
  * shipped as four bare `<Button>`s and MEASURED that way it announced nothing at all: no `role`, no
  * `aria-pressed`/`aria-selected`/`aria-current` on any of the four, `tabIndex 0` on every one (four stops, no
  * arrow arm) — and the ONLY paint separating the active pill from the other three was `secondary`'s 1px

@@ -212,7 +212,7 @@ function resolveSuggestions(trigger: MacroTrigger | null, suggestions: readonly 
  * count so a non-sighted user learns the popup appeared at all (which is the affordance `aria-expanded`
  * was pretending to carry). The textarea remains the one tab stop; the highlight moves with Arrow keys.
  *
- * ACCESSIBLE-NAME SOURCE, Field-wrapped vs Field-LESS (#1645). Wrapped in a real `<Field label>`
+ * ACCESSIBLE-NAME SOURCE, Field-wrapped vs Field-LESS. Wrapped in a real `<Field label>`
  * (`macro-field.tsx`'s `<MacroField>`), Base UI's `Field.Control` wires `aria-labelledby`, which OUTRANKS
  * whatever this component sets on the control itself — so a regression at the `aria-label` prop is
  * invisible from a Field-wrapped mount (measured: a pin on the control's own name stays green under a planted `aria-label={placeholder}` fall-through). TWO real

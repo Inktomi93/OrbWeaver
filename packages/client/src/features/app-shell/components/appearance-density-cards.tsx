@@ -1,4 +1,4 @@
-// The density PICKER as ILLUSTRATED CELLS (#866 §7.8 seen-not-read, rebuilt for #929 E6 / #1099 F9).
+// The density PICKER as ILLUSTRATED CELLS (§7.8 seen-not-read, rebuilt for E6 / F9).
 //
 // WHAT IT REPLACES, AND WHY. Density was a `SegmentField` (a two-option ToggleGroup) with a SEPARATE live
 // preview underneath it. Two defects fell out of that one shape. (1) The segment did not fit: measured

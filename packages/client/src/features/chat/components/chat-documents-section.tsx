@@ -51,7 +51,7 @@ import { AddChatDocumentDialog } from "./add-chat-document-dialog.tsx";
 
 /** The four states of "does the running arrangement place the slot" — `resolving` is its own value, not a
  *  collapsed `false`, so the warning never flashes on a preset that turns out to carry the slot, and so a CT
- *  can barrier on a SETTLED answer instead of racing the two reads. `unknown` is the SETTLED failure (#1520
+ *  can barrier on a SETTLED answer instead of racing the two reads. `unknown` is the SETTLED failure (
  *  item 3) — also its own value, for the same reason one step further out: a read that failed has an answer,
  *  and the answer is "we could not find out". Rendered as a `data-` attribute. */
 const SLOT_STATES = ["resolving", "placed", "missing", "unknown"] as const;
@@ -74,7 +74,7 @@ function isUnresolvablePreset(error: unknown): boolean {
  * SERVER-side, so an UNRESOLVABLE id resolves the same way here rather than warning about a preset that will
  * never run. Both reads are cache-first and already warm on any real session.
  *
- * THAT RULING SURVIVES; ITS INPUT CHANGED (#1520 item 3). It was written for the case it names — a stale or
+ * THAT RULING SURVIVES; ITS INPUT CHANGED (item 3). It was written for the case it names — a stale or
  * unowned id — and applied to `preset.isError` WHOLESALE, which also catches a 500 and a dropped socket. So a
  * transient failure read exactly like "you have no custom preset", the built-in (which DOES place the slot)
  * stood in for a preset nobody had read, and the "Not reaching the prompt" warning was silently withheld from
@@ -132,7 +132,7 @@ export function ChatDocumentsSection({ chatId, isHost }: ChatDocumentsSectionPro
   const detach = useDetachDocumentFromChat({ trpc, invalidation });
   const [pickerOpen, setPickerOpen] = useState(false);
   const { data: rows } = useSuspenseQuery(trpc.databank.listActiveForChat.queryOptions({ chatId }));
-  // THE SET THIS SURFACE HAS ALREADY ASKED FOR, held until every write it queued has settled (#1520 item 2).
+  // THE SET THIS SURFACE HAS ALREADY ASKED FOR, held until every write it queued has settled (item 2).
   //
   // THE FILED MECHANISM IS PARTLY REFUTED, AND THE SYMPTOM SURVIVES IT. The issue read this as two toggles
   // deriving from one stale query snapshot; they do not, because `useSetChatDocumentVisibility` is OPTIMISTIC

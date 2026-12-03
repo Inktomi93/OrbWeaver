@@ -106,7 +106,7 @@ const NATIVE_HEX_RE = /^#[0-9a-f]{6}$/iu;
 // stays unset.
 const FALLBACK_NATIVE_HEX = "#808080";
 
-/** The refusal NAMES the colour it refused (#1358). The old copy ("Enter a valid color…") described the
+/** The refusal NAMES the colour it refused. The old copy ("Enter a valid color…") described the
  *  grammar and not the input, which is the same silence the defect was about: a user who typed a word the
  *  browser cannot resolve got a generic rule back and no statement that THEIR value was the problem. */
 const REFUSED_ECHO_MAX = 40;
@@ -124,7 +124,7 @@ function unrenderableMessage(draft: string): string {
  * The editable color field — a swatch trigger that opens a popover with a native
  * `<input type="color">` plus a hex text field, the always-present keyboard/SR-operable
  * alternative. `isRenderableColor` (the kit predicate, not re-derived) rejects an injected value AND a
- * colour the browser cannot resolve (#1358 — `notacolorxx` used to commit, persist, and paint nothing)
+ * colour the browser cannot resolve (`notacolorxx` used to commit, persist, and paint nothing)
  * inline, before it reaches `onValueChange`; the inline error names the refused value. A "Reset to default"
  * button emits the empty `""` sentinel for the consumer's own clear semantic; deleting the hex
  * field mid-typing never fires a clear (a transiently-empty draft fails the commit gate).

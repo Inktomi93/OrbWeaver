@@ -23,7 +23,7 @@ import { CredentialKeyRow } from "./credential-key-row.tsx";
 export function ConnectionsKeysSection({ anchorId }: { readonly anchorId: string }): ReactElement {
   const firstBootRows = useFirstBootRows({ wide: 4, narrow: 4 });
   return (
-    // RESERVED (#1098) — a config section that settles into the saved-key library, with every later Connections section stacked under it.
+    // RESERVED — a config section that settles into the saved-key library, with every later Connections section stacked under it.
     <QueryBoundary
       resetKeys={[]}
       fallback={<SkeletonRows count={3} />}

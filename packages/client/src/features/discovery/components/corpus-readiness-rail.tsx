@@ -60,7 +60,7 @@ export interface CorpusReadinessRailProps {
   readonly stages: readonly CorpusReadinessStage[];
   /** Render the re-run door. True only once the passes have run — see the header. */
   readonly showRerun: boolean;
-  /** THE QUEUE READ every row's ran/not-run half comes from (#1546). When it FAILED, three rows read
+  /** THE QUEUE READ every row's ran/not-run half comes from. When it FAILED, three rows read
    *  "unknown" rather than "not run" and the rail — the surface's one home for what has and has not run —
    *  is where that says so and where the retry lives. */
   readonly queue: { readonly failed: boolean; readonly onRetry: () => void };
@@ -119,7 +119,7 @@ export function CorpusReadinessRail({ stages, showRerun, queue }: CorpusReadines
         ))}
       </Stack>
       <ModelRunConfirmDialog {...passes.confirm} />
-      {/* THE READ BEHIND THE RAIL'S OWN VERDICTS, WHEN IT BROKE (#1546). Three of the five rows read
+      {/* THE READ BEHIND THE RAIL'S OWN VERDICTS, WHEN IT BROKE. Three of the five rows read
           "unknown" in this state, which is honest but inert on its own — the reader is owed what could not
           be asked and a way to ask again. It sits UNDER the rows and above the re-run for the reason the
           rows are ordered as they are: it qualifies the readings above it. The shared read-error block, not
@@ -204,7 +204,7 @@ function CorpusReadinessRerun(): ReactElement {
           </Text>
         </Stack>
       )}
-      {/* THE JOBS DOOR RECEDES BEHIND THE ONE PRIMARY (#1256, 2026-09-02 — the #1141/#1244/#1249 fork,
+      {/* THE JOBS DOOR RECEDES BEHIND THE ONE PRIMARY (2026-09-02 — the fork,
           seventh instance). It renders beside `Run the passes again` — the column's one warm/filled
           control per this file's own "ONE primary" ruling above — and #969 flipped `ghost` to
           `text-current`, so it now paints at the same weight as that primary. The primitive keeps

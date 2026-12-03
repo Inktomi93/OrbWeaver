@@ -36,7 +36,7 @@ export interface MemberPersonRow {
   /** D16 — how much of the room's canon this member may read (`full` = all of it, the default;
    *  `from-join` = only from their own join point). The host flips it from this row's menu. */
   readonly historyVisibility: JoinHistoryVisibility;
-  /** Live presence (#1039): `true` online · `false` offline · **`null` = NOT KNOWN**, which is its own
+  /** Live presence: `true` online · `false` offline · **`null` = NOT KNOWN**, which is its own
    *  state and never a synonym for offline. Null is what a surface that never asked, a read still in
    *  flight, and a deployment that refuses the read all produce — the row renders no indicator at all
    *  there rather than asserting an absence it cannot see. Server-derived from the live socket ref-count;
@@ -99,7 +99,7 @@ export interface MemberRowActions {
   readonly onRequestRemovalFocus?: ((key: string) => void) | undefined;
 }
 
-/** The presence CLAUSE of a person row's accessible name (#1039) — the whole non-colour channel, since the
+/** The presence CLAUSE of a person row's accessible name — the whole non-colour channel, since the
  *  dot itself is `aria-hidden`. UNKNOWN (`null`) contributes NOTHING: claiming "offline" for a read that
  *  never resolved is the one lie this field can tell. Split out of {@link rowAccessibleName} because the
  *  three-way state needs a branch, and a nested ternary is banned house-wide (biome `noNestedTernary`). */
@@ -127,7 +127,7 @@ export function rowAccessibleName(row: MemberPersonRow | MemberCharacterRow): st
     const nominated = row.pendingNominee ? ", nominated as host" : "";
     // The non-default D16 posture is state, so it rides the accessible NAME (the character row's ", muted" precedent).
     const history = row.historyVisibility === "from-join" ? ", limited history" : "";
-    // Presence is the row's NON-COLOUR channel (#1039): the dot is `aria-hidden` decoration, so this word
+    // Presence is the row's NON-COLOUR channel: the dot is `aria-hidden` decoration, so this word
     // is the whole announcement — a colour-blind or screen-reader user reads the state a sighted one sees.
     return `${row.displayName}: ${role}${you}${nominated}${history}${presenceClause(row.online, row.lastSeenAt)}`;
   }
@@ -144,7 +144,7 @@ export interface MemberRowSources {
   readonly pendingHostUserId: UserId | null;
   /** The live turn's voiced speaker (`turnStarted.speakerCharacterId`) — never a token read (§7.1). */
   readonly respondingCharacterId: CharacterId | null;
-  /** The presence read (`notifications.presence`, #1039), or `null` while presence is unknown — unresolved,
+  /** The presence read (`notifications.presence`), or `null` while presence is unknown — unresolved,
    *  unasked, or refused by the deployment. */
   readonly presence: RosterPresence | null;
 }

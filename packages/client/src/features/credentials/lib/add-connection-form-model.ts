@@ -212,7 +212,7 @@ export const ADD_DIALOG_COPY: Record<(typeof ADD_DIALOG_STEPS)[number], { readon
   "add-utility": { title: "Add a Utility model", description: "One provider, one model, for background work. A cheaper model is fine." },
 };
 
-/** The draft a model-list answer is ABOUT (#1502: a verdict must carry the inputs it was taken for, so an
+/** The draft a model-list answer is ABOUT (a verdict must carry the inputs it was taken for, so an
  *  edited provider, URL or key retires it in the same commit). The provider is part of it because the list is
  *  read under that provider, and a saved key opens only under the provider it was saved for. */
 export function draftKeyOf(

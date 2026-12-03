@@ -55,7 +55,7 @@ type ScheduleItem = inferOutput<Trpc["workloads"]["listSchedules"]>[number];
 export function SchedulesSection({ anchorId }: { readonly anchorId: string }): ReactElement {
   const firstBootRows = useFirstBootRows({ wide: 4, narrow: 3 });
   return (
-    // RESERVED (#1098) — a config section that settles into one row per schedule.
+    // RESERVED — a config section that settles into one row per schedule.
     <QueryBoundary
       resetKeys={[]}
       fallback={<SkeletonRows count={3} />}

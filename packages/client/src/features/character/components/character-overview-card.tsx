@@ -108,7 +108,7 @@ function OverviewBody({ characterId }: CharacterOverviewCardProps): ReactElement
 
   return (
     <>
-      {/* THE INSTRUCTION LEADS THE PANE (side-eye 2026-09-02 nit 27, #1139). This line explains what the pane
+      {/* THE INSTRUCTION LEADS THE PANE (side-eye 2026-09-02 nit 27). This line explains what the pane
           DOES — pick a field over there, read it here — and it sat BELOW Origin, Activity and Tags, i.e.
           after everything it introduces, where a reader who needed it had already scrolled past the answer.
           It moves; nothing else about it does. It is still the one place the character's own NAME is spoken
@@ -216,7 +216,7 @@ const IMPORTED_SOURCE = "Imported";
 function sourceLabel({ provenance, importedFrom }: { readonly provenance: CharacterProvenance; readonly importedFrom: string | null }): string {
   switch (provenance) {
     case "imported": {
-      // A PLUGIN-FUNNEL import (#1702, e.g. the Card Atlas hub browser) stamps `importedFrom` as
+      // A PLUGIN-FUNNEL import (e.g. the Card Atlas hub browser) stamps `importedFrom` as
       // `plugin:<pluginId>:<contentHash>` — a deterministic, unspoofable identity string, but not one a
       // reader should ever see raw. Print the plugin instead; a file-upload import still shows its filename.
       const plugin = parsePluginImportedFrom(importedFrom);

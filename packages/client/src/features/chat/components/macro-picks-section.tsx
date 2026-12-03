@@ -71,7 +71,7 @@ function pickOf(values: UserMacroValues, macro: string, input: string): PickValu
 }
 
 /**
- * ONE macro's stored bag with every select-family pick its DEFINITION no longer declares dropped (#1582).
+ * ONE macro's stored bag with every select-family pick its DEFINITION no longer declares dropped.
  *
  * A stored pick outlives its definition — an author renaming or deleting an option leaves the persisted bag
  * naming a value nothing offers — and the TURN already ignores it: kit's `resolveStaticInput` falls to the
@@ -142,7 +142,7 @@ interface InputControlProps {
   readonly input: UserMacroInputDef;
   readonly value: PickValue | undefined;
   readonly onPick: (next: PickValue | undefined) => void;
-  /** The server's refusal of the pick THIS control just sent, said beside the control (#1582). `undefined`
+  /** The server's refusal of the pick THIS control just sent, said beside the control. `undefined`
    *  on every other control, so one refused knob never marks the whole pane. */
   readonly error: string | undefined;
 }
@@ -373,7 +373,7 @@ export function MacroPicksSection({ chatId }: MacroPicksSectionProps): ReactElem
   }
 
   // The bag the pane RENDERS and rebuilds from — stale picks dropped, so a knob shows the default the turn
-  // will actually resolve and no unrelated edit flushes a value the server would refuse (#1582).
+  // will actually resolve and no unrelated edit flushes a value the server would refuse.
   const values = livePicks(data.macros, data.values);
 
   const pick = (macro: string, input: string, next: PickValue | undefined): void => {

@@ -5,7 +5,7 @@
 // but hoverable). Only the PERSISTENT unavailable gate carries a reason; the transient pending/empty
 // disablements do not.
 //
-// THE UNAVAILABLE REASON HAS ONE HOME (#2443, side-eye 2026-09-19). It used to sit in a native `title` AND
+// THE UNAVAILABLE REASON HAS ONE HOME (side-eye 2026-09-19). It used to sit in a native `title` AND
 // in the tooltip while `aria-label` stayed the constant "Send message" — two homes for one concept, and
 // NEITHER reaches a phone: a `title` is invisible on touch and only a description to AT, and Base UI 1.7.0's
 // tooltip is `mouseOnly: true` with a `:focus-visible`-gated focus fallback, so a tap opens nothing
@@ -72,9 +72,9 @@ export function ComposerSendControl(props: ComposerSendControlProps): ReactEleme
   const ownReason = props.unavailableStatedBy === undefined ? props.availability.reason : undefined;
   const describedBy = props.unavailableStatedBy ?? (ownReason === undefined ? undefined : ownReasonId);
   // `describesTrigger={false}`: this control already owns the reason's ONE description home (the `sr-only`
-  // line below, or the element that states the refusal) and the tooltip is its visible twin. #2455 made the seal describe every trigger with its
+  // line below, or the element that states the refusal) and the tooltip is its visible twin. The seal was made to describe every trigger with its
   // own text; taking it here would restore the "two homes for one concept" this control's header records
-  // as the #2443 defect — and with no reason the tooltip is the bare name "Send message".
+  // as the defect — and with no reason the tooltip is the bare name "Send message".
   return (
     <Tooltip describesTrigger={false}>
       <TooltipTrigger

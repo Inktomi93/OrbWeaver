@@ -1,4 +1,4 @@
-// The bank's ONE census read, in two shapes. Its own module since #1676 because it now has TWO readers: the
+// The bank's ONE census read, in two shapes. Its own module since because it now has TWO readers: the
 // LIST chrome band (`hooks/use-databank-list-header.tsx`) and the phone topbar's screen title
 // (`lib/databank-selection-title.ts`), which is where the count lives once the ONE-NAME rule (shell.css) sheds
 // the band's title. One query key, so the second reader costs no request.
@@ -26,7 +26,7 @@ export function useDatabankBankHealth(): UseQueryResult<BankHealth, TrpcReadErro
 }
 
 /** Just the number, in ONE spelling. `undefined` = unread OR failed — an honest absence, and the state in
- *  which no reader prints a count and the owner-wide sweeps stay closed (#1500). */
+ *  which no reader prints a count and the owner-wide sweeps stay closed. */
 export function useDatabankCensus(): number | undefined {
   return useDatabankBankHealth().data?.total;
 }

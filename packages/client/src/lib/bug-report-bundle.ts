@@ -1,4 +1,4 @@
-// The BUG-REPORT BUNDLE builder (#1095) — the CLIENT half of the dev top-rail bug button: the owner's note
+// The BUG-REPORT BUNDLE builder — the CLIENT half of the dev top-rail bug button: the owner's note
 // plus every in-page evidence source, sliced to the window they asked for and annotated with what that slice
 // could and could not honestly cover.
 //
@@ -76,12 +76,12 @@ export function clipCapturedText(text: string | null): string | null {
  * Reduce a live `Location` to the route facts a report may carry: ORIGIN + PATH, never the query string or
  * the fragment.
  *
- * SECURITY (#1535, the #1473 class): a bug-report artifact is a durable file an owner attaches to an issue or
+ * SECURITY (the class): a bug-report artifact is a durable file an owner attaches to an issue or
  * hands to an agent, and the only scrub the server applies to it is BY VALUE over env-derived secret literals
  * (`foundation/observability/debug/bug-report.ts::secretLiterals`) — which cannot see a credential that rode
  * in on a URL. A report taken on an OAuth callback (`?code=…&state=…`), an invite-accept route, or any
  * future token-in-query link would have written that credential into the artifact verbatim, and the capture
- * shipped `href` (the WHOLE url) as well as `search` and `hash`. #1473 already made this exact reduction for
+ * shipped `href` (the WHOLE url) as well as `search` and `hash`. An earlier fix made this exact reduction for
  * the client-error TELEMETRY line (`foundation/observability/client-error.ts::pathOnly`); the artifact is the
  * same class and was missed.
  *
@@ -110,7 +110,7 @@ export interface BugReportEnvironment {
    *  it: the two are different signals and a reader who sees them disagree learns something. `> 0` ⇒ the
    *  device has touch hardware. */
   readonly maxTouchPoints: number;
-  /** `(pointer: coarse)`, via `coarsePointerNow()` (#1182) — the CSS question itself: is the PRIMARY
+  /** `(pointer: coarse)`, via `coarsePointerNow` — the CSS question itself: is the PRIMARY
    *  pointer coarse right now. See `maxTouchPoints`'s doc for why both ship. */
   readonly pointerCoarse: boolean;
   readonly prefersReducedMotion: boolean;

@@ -16,7 +16,7 @@
 // SHOW-EVERYTHING ([[no-separate-reduced-modes]]): all four icons ALWAYS render — a phase-unavailable icon
 // is aria-disabled (Base UI `focusableWhenDisabled` keeps it hoverable) with its reason in the tooltip, in
 // the control's `aria-describedby` description, and — for the band-wide send refusal — as visible copy at a
-// coarse pointer (#2443). A no-connection refusal is stated once, by the next-turn line (`refusalStatedBy`).
+// coarse pointer. A no-connection refusal is stated once, by the next-turn line (`refusalStatedBy`).
 // Response is never disabled (it generates a reply against any tail), which is why it hosts
 // empty-send-generate.
 //
@@ -311,7 +311,7 @@ export function ComposerGuidedCluster(props: ComposerGuidedClusterProps): ReactE
         onToggle={rewrite.toggle}
         onApply={rewrite.apply}
       />
-      {/* THE REFUSAL IS VISIBLE WHERE NO TOOLTIP CAN OPEN (#2443). When the cluster is off for a PERSISTENT
+      {/* THE REFUSAL IS VISIBLE WHERE NO TOOLTIP CAN OPEN. When the cluster is off for a PERSISTENT
             cause, every icon here and the Send beside them carry the same one reason — and on a phone that
             reason had no carrier at all: Base UI's tooltip is `mouseOnly: true` with a `:focus-visible`-gated
             focus fallback, and an aria-disabled Base UI Button swallows its own click, so there is no press

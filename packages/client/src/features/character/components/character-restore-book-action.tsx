@@ -1,4 +1,4 @@
-// The #1598 explicit RESTORE door, surfaced (#1709): "put this card's own embedded world book back",
+// The explicit RESTORE door, surfaced: "put this card's own embedded world book back",
 // beside the read-only import metadata it belongs next to in the Provenance facet. A file picker (the
 // card's ORIGINAL bytes — the route matches on the character those exact bytes imported as) → a confirm
 // naming exactly what it overwrites → the existing `/api/import/restore-card-lorebook` POST. Owner-gated
@@ -8,7 +8,7 @@
 // Only offered on an IMPORTED character (`importedFrom !== null` — a hand-authored card has no card file to
 // restore from). The refusal the server returns for a card that doesn't match anything this owner imported
 // is DATA, not a throw (`restoreCardLorebook`'s doc) — thrown here inside `onConfirm` so `ConfirmDialog`'s
-// own in-dialog failure/retry surface renders it verbatim (#1563's contract), instead of a second ad hoc
+// own in-dialog failure/retry surface renders it verbatim (contract), instead of a second ad hoc
 // error UI.
 
 import { Button } from "@orb/ui/button";

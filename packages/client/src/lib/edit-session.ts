@@ -1,5 +1,5 @@
 // ONE OPEN IN-PLACE EDIT, and what its commit does — the client's single home for the two-writer decision
-// every editable-in-place surface makes (#1485 · #1502 · #1561).
+// every editable-in-place surface makes.
 //
 // THE DEFECT CLASS THIS EXISTS AGAINST. An in-place editor seeds its draft ONCE, when it opens, and never
 // reseeds it — deliberately, because reseeding destroys keystrokes the user can still see. The natural

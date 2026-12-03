@@ -45,7 +45,7 @@ export function RegexMemberSurface({ view }: { readonly view: CollectionMemberVi
   const { back } = view;
   if (row === undefined) {
     // Reachable for real: another device deleted this script while it was open here (the regex verbs are
-    // bus-driven, so the list refetches under the editor). The EXIT rides along (#1747): the drill row is
+    // bus-driven, so the list refetches under the editor). The EXIT rides along: the drill row is
     // this surface's, so the gone-member arm owes it too or a drilled reader is stranded.
     // action={null}: the regex member editor's GONE arm — the open script was deleted on another device (the regex verbs are bus-driven, so the list refetches under the editor). The next step is picking another row in the sibling roster, which is on screen. Ends if this surface can be reached without its sibling roster.
     return (
@@ -90,7 +90,7 @@ function RegexMemberEditorBody({
 
   return (
     <EditorPage focusTarget={true} data-slot="regex-member-editor" gap="block" ref={surfaceRef} tabIndex={-1}>
-      {/* THE DRILL ROW (#1747, the mock design §3.4, board 05): `← Back to <library>` · the script's name · the
+      {/* THE DRILL ROW (the mock design §3.4, board 05): `← Back to <library>` · the script's name · the
           member's own verbs. The autosave readout takes the trailing cluster because it is what this
           surface has there — a STATUS, and this editor's only report that a keystroke landed.
           THE BOARD'S "Test against a sample" IS NOT BUILT AS A VERB and is deliberately not invented

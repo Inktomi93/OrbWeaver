@@ -515,7 +515,7 @@ function joinedWithAnd(items: readonly string[]): string {
 }
 
 /** U8 2b — the auto update-check vocabulary, ONE home so the row and its CT read the same words. It spans every
- *  update source (`PluginView.updateSource`, #1740/#0081): a remembered bundle URL, a remembered Git
+ *  update source (`PluginView.updateSource`): a remembered bundle URL, a remembered Git
  *  repository, or the copy Orbweaver ships for a seeded example. A hand-uploaded plugin has none and never
  *  shows these. `CHECK_FOR_UPDATES_LABEL` triggers the check; the verdicts map 1:1 to `PluginUpdateCheck`
  *  (a showcase row can only reach `unreachable` by dropping out of the batch — nothing was fetched for it). */

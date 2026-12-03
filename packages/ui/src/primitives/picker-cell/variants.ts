@@ -2,7 +2,7 @@ import { COLOR_MOTION, CORNER, DISABLED_STATE, FIELD_STACK, FOCUS_RING, SELECTIO
 
 // picker-cell — the ONE cell anatomy every single-choice PICTURE picker in this app wears (#929 E6).
 //
-// WHY IT EXISTS (the measured defect, re-drive #1099 E6): five picker families disagreed about what a
+// WHY IT EXISTS (the measured defect, re-drive E6): five picker families disagreed about what a
 // choice-you-look-at is — theme cards at 828.8x66 full-width slabs, chat-style cards at 270.9x117 and
 // 270.9x130 with a last row of 410.4x117, elevation at 271x76, density at 114x34 over 90x34, background
 // at 103.6 square. Same job, five geometries, and three of the five were flex-wrap pretending to be a
@@ -41,7 +41,7 @@ export const pickerCellVariants = tv({
     // a cell that fills its row track gives equal HEIGHTS even when one gloss wraps to two lines.
     // `@container` (inline-size containment) makes the frame a query container so the art aperture can
     // derive its height from the frame's content-box width via `cqw` and pixel-snap it with CSS `round()`
-    // (#1836): `aspect-ratio` produces fractional heights from non-integer widths (a third of a container
+    // `aspect-ratio` produces fractional heights from non-integer widths (a third of a container
     // minus gaps is always a runtime fraction), and every later section on the same scrollable pane
     // INHERITS the sub-pixel offset. The declared `round(nearest, …, 1px)` length is what CSS can round.
     frame: [
@@ -52,7 +52,7 @@ export const pickerCellVariants = tv({
       COLOR_MOTION,
       "hover:border-ring",
       FOCUS_RING,
-      // THE RING IS THE SHARED FRAGMENT (#1840): `SELECTION_RING_CHECKED` is the app-wide selected-CELL
+      // THE RING IS THE SHARED FRAGMENT: `SELECTION_RING_CHECKED` is the app-wide selected-CELL
       // idiom's one spelling, beside `SELECTION_RAIL`'s row half — this cell was its reference carrier and
       // `MediaGrid` now paints the same two declarations instead of its own four layers. `ring-inset` keeps
       // the ring INSIDE the border box (a 2px outset ring grows the cell's painted footprint and nudges its
@@ -65,7 +65,7 @@ export const pickerCellVariants = tv({
     // its art has computed anything. `bg-background` is the ground a feature's art draws on — the same
     // surface the real thing paints on, so a diagram is never floating on the card tone.
     //
-    // Height is an EXPLICIT `round()` length, NOT `aspect-ratio` (#1836): the frame is `@container`
+    // Height is an EXPLICIT `round` length, NOT `aspect-ratio`: the frame is `@container`
     // (inline-size), so `100cqw` = the frame's content-box width = the art's own width (it is `w-full`).
     // `round(nearest, 100cqw * <ratio>, 1px)` pixel-snaps the height that `aspect-ratio` left fractional.
     // The variant `shape` sets the height; `w-full` sets the width; the combination replaces aspect-ratio.
@@ -77,7 +77,7 @@ export const pickerCellVariants = tv({
     label: "min-inline-0",
     meta: "shrink-0",
     // 13px, muted — NOT `voice="gloss"` (10.5px). `undersized-ui-text` fired 8x of 16 judged on the
-    // chat-style cards' glosses (#1099 F31): copy inside an interactive cell is read at the control's
+    // chat-style cards' glosses (F31): copy inside an interactive cell is read at the control's
     // register, so it takes the label step and carries its quiet only in tone.
     description: "min-inline-0",
     // The check rides the frame's top-trailing corner, in the band `corners` keeps above the art, out of the footer's flow.

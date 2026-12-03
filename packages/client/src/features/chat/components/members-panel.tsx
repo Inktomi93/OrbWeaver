@@ -56,7 +56,7 @@
 // So a new word costs a line at a narrower width, never a truncation and never a neighbour's label. If a
 // change would push a single door past ~256px, THAT is the point to come back and re-decide.
 //
-// THE CLIFFS ARE PINNED BY MEASUREMENT, NOT BY WIDTH (#1044). These two thresholds moved ~2px when the
+// THE CLIFFS ARE PINNED BY MEASUREMENT, NOT BY WIDTH. These two thresholds moved ~2px when the
 // face changed and no product code did; the CT used to assert a line count at 368, 1.4px above the then
 // one-line cliff, and it red on unmodified main twice. It now SWEEPS for both cliffs and asserts them as
 // inequalities against the pane's ends — so the numbers above are documentation, and the pane-relative

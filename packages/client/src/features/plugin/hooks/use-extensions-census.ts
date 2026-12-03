@@ -1,4 +1,4 @@
-// useExtensionsCensus — the registered-pages census, in ONE spelling. Its own module since #1676 because it
+// useExtensionsCensus — the registered-pages census, in ONE spelling. Its own module since because it
 // has TWO readers: the LIST chrome band (`hooks/use-extensions-list-header.tsx`) and the phone topbar's
 // screen title (`lib/use-extensions-selection-title.ts`), which is where the count lives once the ONE-NAME
 // rule (shell.css) sheds the band's title.

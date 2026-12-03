@@ -12,7 +12,7 @@ export function useCharacterCensus(): number | string | undefined {
   // and the rows disagree" is the defect this whole change exists to close.
   const scope = useLibraryScope();
 
-  // THE BASELINE CARRIES THE ARCHIVED AXIS TOO (#1503). "Not narrowed" is a claim about the FILTER lens —
+  // THE BASELINE CARRIES THE ARCHIVED AXIS TOO. "Not narrowed" is a claim about the FILTER lens
   // search, favourites, tags — and archived is not one of those: it decides which rows EXIST for this pane
   // at all. Leaving it off the baseline made the bare census count rows the list refuses to show (the
   // default is `archived: false`, so a library with 40 characters and 8 archived printed 40 over 32 rows,

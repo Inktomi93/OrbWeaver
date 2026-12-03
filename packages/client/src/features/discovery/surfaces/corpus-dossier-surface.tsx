@@ -60,7 +60,7 @@ export function CorpusDossierSurface({ characterId, onBack }: CorpusDossierSurfa
     // No height/scroll/inset of its own — the CONTENT region owns all three for both corpus surfaces
     // (`corpus-content.tsx`, the Configuration precedent).
     <Stack data-testid={testId("corpusDossierSurface")}>
-      {/* RESERVED (#1098), joining its four already-keyed siblings (`corpus.map` / `.browse` / `.visuals`
+      {/* RESERVED, joining its four already-keyed siblings (`corpus.map` / `.browse` / `.visuals`
           / `.similarity`) — the drill-in was the one corpus surface still collapsing the CONTENT region to
           a sentence between the list and the dossier. Neither this surface nor its body owns a scroll box
           (`corpus-content.tsx` does, above the boundary), so the measuring wrapper is layout-inert here. */}
@@ -124,7 +124,7 @@ function DossierBody({ characterId, onBack }: { readonly characterId: CharacterI
           {facet !== "" ? <Text voice="gloss">{facet}</Text> : null}
           {/* A MEASURE CAP ON THE PROSE (P2-8): the pitch measured 109ch and the neighbour gloss 165ch on a
               wide pane, against the 65-75ch reading law. The cap belongs on the PARAGRAPH, never on the
-              page. The token is `--reading-measure-prose` since #1145 — the masthead's headline one section
+              page. The token is `--reading-measure-prose` since then — the masthead's headline one section
               up keeps `--reading-measure`, because the law's band is about BODY line length and a display
               line is not body copy. */}
           {dossier.elevatorPitch !== null ? (

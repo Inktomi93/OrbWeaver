@@ -29,7 +29,7 @@ type WorldInfoSettingsForm = UserSettings["worldInfo"];
 /** The World-info settings section body — mounted at the chat-behavior pane's contributed-sections anchor. */
 export function WorldInfoSettingsSection({ anchorId, sectionId }: { readonly anchorId: string; readonly sectionId: string }): ReactElement {
   return (
-    // RESERVED (#1098). The settled child is the WHOLE section — heading, two number fields and the save
+    // RESERVED. The settled child is the WHOLE section — heading, two number fields and the save
     // status — so a one-line sentence in its place moved every contributed section below it on the
     // chat-behavior pane when the settings read landed. Three `line` rows is the settled anatomy, and the
     // box re-fills the count once this device has measured the section.

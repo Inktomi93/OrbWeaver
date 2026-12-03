@@ -77,7 +77,7 @@ export function makeCharactersSection(chatsProjection: (view: CharacterChatsProj
     listSearchPlaceholder: "Search characters…",
     // How the SHELL reads "is someone open?" — the mobile ONE-SHELL rule's input + its back affordance.
     selection: characterSectionSelection,
-    // …and what the phone topbar calls this screen: the open character, else `Characters · <census>` (#1670).
+    // …and what the phone topbar calls this screen: the open character, else `Characters · <census>`.
     useSelectionTitle: useCharactersSelectionTitle,
     content: () => (
       <>

@@ -53,7 +53,7 @@ export function CharacterFacetInspector({ characterId }: CharacterFacetInspector
     return <CharacterOverviewCard characterId={characterId} />;
   }
   return (
-    // THE SCROLL BOX IS THE TAB'S, NOT THE BODY'S (#1748, the #1133 hoist). The box only has a height
+    // THE SCROLL BOX IS THE TAB'S, NOT THE BODY'S (the hoist). The box only has a height
     // because an ancestor flex chain gives it one, and `reserveKey`'s auto-height measuring Stack severs
     // that chain wherever the scroller sits UNDER the boundary; hoisted, the measuring wrapper sits INSIDE
     // the scroller, the chain is unbroken, and the scroller survives the read.

@@ -35,16 +35,16 @@ export interface ChatListRowProps {
   readonly actions: ChatListRowActions;
 }
 
-/** How long a fine pointer must REST on a row before it counts as intent (#1180). The chats pane is a
+/** How long a fine pointer must REST on a row before it counts as intent. The chats pane is a
  *  scroll-and-scan list, so a travel-through must warm nothing — sweeping a 30-row pane would spend the
  *  pane's connection budget on 29 rooms nobody opened, which is the same objection that kept home's
- *  also-open list unwarmed (#1126). `setting-teach-row.tsx`'s 350ms rest is the precedent this borrows;
+ *  also-open list unwarmed. `setting-teach-row.tsx`'s 350ms rest is the precedent this borrows;
  *  shorter here because the payload is a passive fetch rather than a visible focus move, and it still
  *  has to land ahead of the click. */
 const HOVER_INTENT_DELAY_MS = 120;
 
 export function ChatListRow({ actions, chat, selected, onSelect, portraits, qualifier, titleQualifier }: ChatListRowProps): ReactElement {
-  // THE ROW WARMS THE ROOM IT OPENS (#1180, the chats-list twin of #1126/H13). `ChatCharacterBar` reads
+  // THE ROW WARMS THE ROOM IT OPENS (the chats-list twin of /H13). `ChatCharacterBar` reads
   // `chat.getChat` non-suspending, so on a cold click it renders `null`, then appears once the roster
   // lands and pushes the transcript down by its own 40px plus the room stack's 12px gap — measured on
   // this door at main 3fbbcbf9ed: `[cls] shift 0.0225 · div[aria-label=Example — Midnight Run] moved
@@ -88,7 +88,7 @@ export function ChatListRow({ actions, chat, selected, onSelect, portraits, qual
   const rowName = chatRowActionName(displayTitle, qualifier ?? timeLib.formatRelativeCompact(chat.lastMessageAt ?? chat.updatedAt));
   return (
     // A PASSIVE OBSERVATION WRAPPER, not a layout one — `display:contents`, so it generates no box and the
-    // virtualizer measures exactly the height it measured before (the transcript's own settle is #1181's
+    // virtualizer measures exactly the height it measured before (the transcript's own settle is
     // subject and must not move here). Events still reach it: pointer and focus events bubble the DOM
     // ancestor chain whether or not an ancestor generates a box. `Stack` rather than a raw `<div>` because
     // feature code composes from `@orb/ui` primitives, and `setting-teach-row.tsx` is the ratified

@@ -14,7 +14,7 @@ export interface ChatBusDeps {
   readonly invalidate: Invalidation["invalidate"];
   /** Optional user-visible surfacing for domain warnings (e.g. `image_dropped`). Takes the whole PAYLOAD,
    *  not the bare code: `settings_adjusted` carries the structured detail naming WHICH provider setting was
-   *  ignored or clamped, and the copy mapper cannot write that notice from the code alone (#1440). */
+   *  ignored or clamped, and the copy mapper cannot write that notice from the code alone. */
   readonly onWarning?: (warning: ChatWarning, chatId: ChatId) => void;
   /** Optional user-visible surfacing for a turn abort (the `onWarning` injected-callback precedent). The
    *  bus sees EVERY turnAborted (incl. detached auto-mode turns), so it is the one place a stale-lock

@@ -55,7 +55,7 @@ export interface CorpusAnalysisInput {
    *  this, and the rail used to print the reassuring one for both (issue #164 item 4). */
   readonly duplicatesEverRan: boolean;
   /**
-   * DID THE QUEUE READ THE THREE `*EverRan` FLAGS COME FROM ACTUALLY ANSWER? (#1546.)
+   * DID THE QUEUE READ THE THREE `*EverRan` FLAGS COME FROM ACTUALLY ANSWER?
    *
    * One field rather than three widened flags, because there is one fact: all three are `some(row => …)`
    * over a single `workloads.list` result, so a failure moves them together and stating it three times
@@ -131,7 +131,7 @@ export interface CorpusAnalysisState {
 type CorpusPassCount = number | "pending" | "unavailable";
 
 /**
- * WHETHER A PASS HAS EVER SUCCEEDED — and the third answer the rail owes when nobody can say (#1546).
+ * WHETHER A PASS HAS EVER SUCCEEDED — and the third answer the rail owes when nobody can say.
  *
  * Every `*EverRan` fact on this rail is read off ONE `workloads.list` query, and that read can FAIL. Until
  * this existed the failure collapsed into `false`, so a broken queue printed "not run" for five passes that
@@ -193,7 +193,7 @@ function duplicatesDatum(everRan: CorpusPassRan, found: number, identical: numbe
   return identical === 0 ? passPart : `${passPart} · ${formatCount(identical)} identical`;
 }
 
-/** A pass's ran/not-ran flag READ IN THE LIGHT OF THE QUEUE THAT PRODUCED IT (#1546). A `false` flag means
+/** A pass's ran/not-ran flag READ IN THE LIGHT OF THE QUEUE THAT PRODUCED IT. A `false` flag means
  *  "the queue holds no successful run of this pass", which is only "it never ran" when the queue ANSWERED.
  *  ONE place makes that call, so the five rows cannot disagree about it. */
 function passRan(flag: boolean, queueRead: CorpusAnalysisInput["queueRead"]): CorpusPassRan {
@@ -204,7 +204,7 @@ function passRan(flag: boolean, queueRead: CorpusAnalysisInput["queueRead"]): Co
 }
 
 /** The shared reading of a pass: it has not run · nobody could ask · it ran and found nothing · what it
- *  found. The fourth state is the queue read's own failure (#1546) — and it only reaches the datum when the
+ *  found. The fourth state is the queue read's own failure — and it only reaches the datum when the
  *  pass produced NOTHING, because output IS evidence the pass ran, whatever the queue says. */
 function passDatum(everRan: CorpusPassRan, found: number, foundLabel: string): string {
   if (everRan === false) {

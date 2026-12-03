@@ -1,10 +1,10 @@
-// The ROOM's regex writes (#1742) — the four the Regex section is allowed to make, and no others.
+// The ROOM's regex writes — the four the Regex section is allowed to make, and no others.
 //
 // FOUR WRITES, THREE AUTHORITIES, one file so the section's whole write surface is readable at once
 // (the approved design: "It writes exactly four things"):
 //   • `chat.setRegexAllow` — the per-chat master and the per-tier allows. HOST authority over the ROOM
 //     (these decide which scripts the shared assembly runs), ONE lever per call because the verb writes ONE
-//     metadata JSON path (#1450).
+//     metadata JSON path.
 //   • `regex.updateScript {enabled}` — the row switch. This is the LIBRARY row's own flag, i.e. OFF
 //     EVERYWHERE; the row says so in its accessible name and a flip that reaches beyond this chat raises the
 //     Undo toast. Not a room write at all — which is exactly why the section labels it differently.
@@ -12,7 +12,7 @@
 //
 // EVERY ONE IS `busDriven`, like every other regex/chat write: `setRegexAllow` emits `chatUpdated` (which
 // invalidates `chat.listEffectiveRegex`, `invalidation.ts`) and the three regex verbs emit `regexChanged`,
-// which #1733's room fan turns into the room-entity `regex` filter set (`invalidation-reads.ts`). So no call
+// which room fan turns into the room-entity `regex` filter set (`invalidation-reads.ts`). So no call
 // site hand-invalidates and a second device repaints from the same tick.
 //
 // NO OPTIMISTIC ARM, deliberately, and this is the one place it is worth saying: the section is an HONESTY

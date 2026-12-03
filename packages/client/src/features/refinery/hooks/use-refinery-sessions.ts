@@ -46,7 +46,7 @@ export function useRefinerySessions(): UseQueryResult<SessionList, TrpcReadError
 }
 
 /**
- * THE SESSIONS CENSUS — ONE spelling, TWO readers (#1676): the LIST chrome band
+ * THE SESSIONS CENSUS — ONE spelling, TWO readers: the LIST chrome band
  * (`surfaces/refinery-list-surface.tsx`) and the phone topbar's screen title (`lib/refinery-section.tsx`),
  * which is where the count lives once the ONE-NAME rule (shell.css) sheds the band's title.
  *

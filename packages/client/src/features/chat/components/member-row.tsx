@@ -13,7 +13,7 @@
 // mark is `aria-hidden` visually (a quiet pulse, never `aria-live` — no per-turn SR chatter) and rides
 // the row's accessible DESCRIPTION instead.
 //
-// THE PRESENCE DOT (#1039) IS DECORATION, AND THAT IS THE A11Y ARGUMENT, NOT A SHORTCUT. The row body is a
+// THE PRESENCE DOT IS DECORATION, AND THAT IS THE A11Y ARGUMENT, NOT A SHORTCUT. The row body is a
 // Button carrying an explicit `aria-label`, so an `aria-label` on anything INSIDE it is never announced —
 // which is why the dot is `aria-hidden` and the word "online"/"offline" rides `rowAccessibleName` instead
 // (a labelled dot is its own accname owner; this one is not).
@@ -162,7 +162,7 @@ export function MemberRow(props: MemberRowProps): ReactElement {
   );
 }
 
-/** The live-presence indicator for a human seat (#1039) — filled = online, hollow ring = offline, ABSENT =
+/** The live-presence indicator for a human seat — filled = online, hollow ring = offline, ABSENT =
  *  unknown. Purely visual: the announced state is the row's accessible name (see the file header), so this
  *  is `aria-hidden` and must never grow a label of its own (it would be swallowed by the row Button's
  *  `aria-label` anyway, i.e. a label that reads as coverage and announces nothing). */
@@ -345,7 +345,7 @@ function HandoffConfirm({
         // whose characters silently vanish. A non-game room has no preset for it to reach. The room's regex
         // scripts ride `copyCharacters` server-side for the same reason.
         //
-        // ALL FOUR CLASSES ARE NAMED HERE (#1762). The label used to say three and quietly carried the GM
+        // ALL FOUR CLASSES ARE NAMED HERE. The label used to say three and quietly carried the GM
         // voice as well — one flag, four kinds of property, and the box named the ones that were easy to
         // say. "world books" rather than "worldbooks" is this app's own spelling for the noun everywhere
         // else it is shown. The RECEIVING side now states the same four with counts (the nomination's

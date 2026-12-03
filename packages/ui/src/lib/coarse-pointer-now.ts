@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { MEDIA_QUERIES } from "#tokens";
 
-// The primary input's capability reads: the ONE sanctioned `(pointer: coarse)` media query on the tree (#1182) and the
+// The primary input's capability reads: the ONE sanctioned `(pointer: coarse)` media query on the tree and the
 // `(hover: hover)` query that `hover-capable` compiles to, each in two spellings: a point-in-time read (SSR/absent-safe, no
 // subscription, the shape of `reduced-motion-now.ts`) and a subscribed hook for surfaces that must re-render together when
 // the input changes.

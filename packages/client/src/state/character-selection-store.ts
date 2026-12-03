@@ -16,7 +16,7 @@ const characterSelection = createDrillSelectionStore<CharacterId, string>("chara
 // The selection swaps CONTENT (the welcome state ⇄ her editor), which is a section-internal structural
 // transition: it rides the shell's ONE content-swap door (`withContentSwap`), which carries BOTH halves of
 // a swap — the hand-rolled View Transition (the router's VT cannot fire on a reducer change at a constant
-// URL) and the #1795 float lifetime, since a CONTENT-scoped float is about the card being left and goes
+// URL) and the float lifetime, since a CONTENT-scoped float is about the card being left and goes
 // with it. Calling `withViewTransition` from here directly would take only the first half. The drill
 // factory swaps through the same door, so these wrappers join its transition; `prefers-reduced-motion`
 // removes the transition inside the wrapper.

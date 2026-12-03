@@ -36,7 +36,7 @@ const configListHeader = (): { readonly title: string } => ({ title: CONFIG_SECT
 /**
  * The section's `SectionSelection` seam — the shell's mobile ONE-SHELL input, and its BACK stack.
  *
- * ═══ THE STACK IS THREE RUNGS DEEP NOW (#1725, owner ruling 2026-09-05; stickler F9) ══════════════════
+ * ═══ THE STACK IS THREE RUNGS DEEP NOW (owner ruling 2026-09-05; stickler F9) ══════════════════
  * It used to be two, over two facts: an open MEMBER, or an active group whose body is the screen. A
  * collection was deliberately absent from the second — `isPushingGroup` answered `false` for the whole
  * species, which is what kept a phone on the LIST after a band tap, because a collection's CONTENT was a
@@ -101,7 +101,7 @@ export function makeConfigSection(groups: ConfigGroupRegistry): SectionDefinitio
     // user pick a KIND from a menu before reaching the library they already opened. The search rides the
     // LIST body's top, not this 48px band (fork F-11).
     //
-    // WHERE that create verb sits MOVED with the members (#1725): it was the LIST band's trailing `+`, and
+    // WHERE that create verb sits MOVED with the members: it was the LIST band's trailing `+`, and
     // it is the CONTENT library's own primary now — one home, in the pane the library occupies. The C-2
     // ruling is untouched; only the create's address changed, which is the same sentence the members'
     // address change is.

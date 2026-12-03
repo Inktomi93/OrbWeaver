@@ -52,7 +52,7 @@ export interface PresetLibrarySurfaceProps {
 export function PresetLibrarySurface({ onSelectPreset }: PresetLibrarySurfaceProps): ReactElement {
   const surfaceRef = useRef<HTMLDivElement>(null);
   useFocusListArrival(surfaceRef);
-  // The search box is pane CHROME and now renders above the boundary (#1748), so its value is read here.
+  // The search box is pane CHROME and now renders above the boundary, so its value is read here.
   // It was already SECTION state rather than the list's own (`preset-search-store.ts`) — the chrome band's
   // census answers off the same lens — so nothing about ownership changes, only which side of the read it
   // is read on. The list below still reads it (deferred) for the filter.
@@ -98,8 +98,7 @@ function PresetList({
   // never by cause (boot-veil.tsx's #429 ruling), so the pane's compositor-owned translate was the victim,
   // not the offender: there is no layout-property transition on this aside to find, and `animations()`
   // reading 0 at SETTLE is that translate having finished. `useSuspenseQueries` issues both in one pass and
-  // suspends once. Same idiom and same reason as `character/components/character-library-welcome.tsx`
-  // (#1134).
+  // suspends once. Same idiom and same reason as `character/components/character-library-welcome.tsx`.
   //
   // WHAT IT BOUGHT, MEASURED RATHER THAN CLAIMED (isolated stage, home → Presets, 4x CPU, n=2 per arm; at
   // 1x NEITHER arm drops a frame at all): HEAD flagged 2 drops / 60+84ms and 1 / 114ms, this tree flags

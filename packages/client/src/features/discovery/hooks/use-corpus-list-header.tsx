@@ -16,9 +16,9 @@
 // is the band's own existing idiom for a count that is a subset (`use-analytics-list-header.tsx`
 // prints it), and `distilledCensus` is the one
 // home the CONTEXT band shares so the two cannot drift. The read itself moved to `hooks/use-corpus-census.ts`
-// with #1676 — see below.
+// — see below.
 //
-// ONE VISIBLE CENSUS *PER REGIME* (#1676, the #1670 class). On a phone the ONE-NAME rule (shell.css) sheds
+// ONE VISIBLE CENSUS *PER REGIME* (the class). On a phone the ONE-NAME rule (shell.css) sheds
 // this band's title and the census travels INSIDE it (`list-pane-header.tsx`: "THE COUNT TRAVELS WITH THE
 // TITLE"), so the catalog's size was printed NOWHERE there. It now also rides the topbar's screen title
 // (`lib/corpus-selection-title.ts`), the noun that survives — still exactly one visible census on screen,

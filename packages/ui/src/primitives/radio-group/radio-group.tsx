@@ -139,7 +139,7 @@ export interface RadioGroupPickerItemProps extends Omit<RadioRootProps, "childre
  *
  * NAMING (§13.10 N1): the name is the VISIBLE label via `aria-labelledby`, and the gloss is
  * `aria-describedby` — never an `aria-label` that silently overrides the pixels. That is the same wiring
- * the chat-style cards were corrected to in #1022, preserved here.
+ * the chat-style cards were corrected to in, preserved here.
  */
 export function RadioGroupPickerItem({
   className,

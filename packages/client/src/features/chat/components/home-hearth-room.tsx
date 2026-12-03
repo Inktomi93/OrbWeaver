@@ -41,7 +41,7 @@
 // the contract from the other side. The one composition
 // cost is stated plainly: the trailing "Resume →" hint now ends at the reading measure instead of at the
 // island's far edge, because that edge is the art's.
-// WHICH MEASURE, AND WHY IT IS THE LOW ONE (#1121, side-eye HOME 2026-09-02 H7): at 75ch the band's own
+// WHICH MEASURE, AND WHY IT IS THE LOW ONE (side-eye HOME 2026-09-02 H7): at 75ch the band's own
 // `min(100%, …)` collapsed it to ZERO width at the shipped 1280 default (measured `[773, 175, 0, 132]`),
 // so the ruling above never fired at the width most people run, and 1920 got a 33px slice of a face. Both
 // halves of the pair moved to `--reading-measure-min` — the design law's low reading bound, 65ch — which
@@ -153,7 +153,7 @@ export function HomeHearthRoom({
           `max-w-(--reading-measure)` caps the whole column, not just the excerpt: it is what keeps every
           ink — including the trailing "Resume →", which used to ride the island's far edge — out of the
           art band, and it is the same measure the band starts at. */}
-      {/* THE PAIR MOVED DOWN ONE MEASURE, TOGETHER (#1121, side-eye HOME 2026-09-02 H7). The guarantee
+      {/* THE PAIR MOVED DOWN ONE MEASURE, TOGETHER (side-eye HOME 2026-09-02 H7). The guarantee
           above is unchanged and is still geometric — the column is capped at a measure and the band begins
           at that same measure plus one clearance — but the measure it names is now `--reading-measure-min`
           (65ch) rather than `--reading-measure` (75ch), because at the SHIPPED 1280 default the wider one

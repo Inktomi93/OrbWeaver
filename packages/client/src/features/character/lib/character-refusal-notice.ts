@@ -33,7 +33,7 @@ const CHARACTER_HANDLE_CONFLICT_COPY = "You already have a character with that n
 
 const CHARACTER_HANDLE_RESERVED_COPY = "That name is reserved for group rooms. Pick a different name and try again.";
 
-// The honest copy for `CHARACTER_STALE_BASIS` (#1551) — surfaced wherever a `character.update` carrying
+// The honest copy for `CHARACTER_STALE_BASIS` — surfaced wherever a `character.update` carrying
 //  `expectedBasis` refuses (today: the refinery apply path). The refusal is TOTAL — nothing was written, the
 //  OTHER edit stands — so the copy names the fix (reload, re-apply) rather than hedging about partial state,
 //  matching the server's own reason (`domain/character/verbs/update.ts`'s message) in the app's voice.
@@ -72,7 +72,7 @@ export function characterRefusalCopy(error: unknown): string | null {
 
 /**
  * The `refusal` config for `useBulkAddCardTag`/`useBulkRemoveCardTag` (`create-entity-mutation.ts`'s
- * EDITSNAP-OK errors-as-data arm, #1694): the two bulk card-tag verbs no longer THROW on a partial batch —
+ * EDITSNAP-OK errors-as-data arm): the two bulk card-tag verbs no longer THROW on a partial batch
  * they RESOLVE with `{applied, failed}` — so a mutation that "succeeded" can still be half a refusal, and
  * that half must not go silent the way an unread return value would. Names the split and the first
  * failure's own (never-raw) message; a fully-applied batch is `null` (no toast — the ordinary bus-driven

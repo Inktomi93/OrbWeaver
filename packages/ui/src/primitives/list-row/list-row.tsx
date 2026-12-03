@@ -193,7 +193,7 @@ export type ListRowProps = ListRowPropsBase &
          * Lets the `actions` cluster drop to its OWN LINE beneath the identity once the row itself is narrower
          * than {@link ListRowProps.stackActionsAt} — a container query on the row's own box, never the viewport's. For a row whose
          * controls are REST-VISIBLE and therefore cannot buy the identity any width by hiding: below that width
-         * the name and the cluster stop fitting on one line, and the name is what loses (#2486, measured at the
+         * the name and the cluster stop fitting on one line, and the name is what loses (measured at the
          * 486px settings body). Mutually exclusive with `actionsFloat`, which answers the same squeeze for a
          * cluster that is hidden at rest. The stacked cluster is still a SIBLING of the body — stacking is a
          * layout arm, never a change to what the row's `<button>` contains (#512).

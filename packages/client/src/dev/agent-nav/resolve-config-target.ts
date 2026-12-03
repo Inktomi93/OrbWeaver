@@ -1,4 +1,4 @@
-// The #1638 leg of `__orb.nav.openConfig`: validate that `sub`/`setting` NAME a real section/leaf, which
+// The leg of `__orb.nav.openConfig`: validate that `sub`/`setting` NAME a real section/leaf, which
 // `isConfigGroup` (agent-nav/index.ts) cannot — that check is structural (closed group-id vocabulary), and
 // there is no static vocabulary for a section/leaf id. The only runtime index is the config-section
 // registry the compose door assembles (`compose/config-sections.ts`), so this file is pure OVER a registry

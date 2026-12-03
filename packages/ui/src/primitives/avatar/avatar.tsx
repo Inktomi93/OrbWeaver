@@ -49,7 +49,7 @@ export function Avatar(props: AvatarProps): ReactElement {
   const seed = hueSeed ?? alt;
   const initials = typeof children === "string" ? children : undefined;
   return (
-    // STAMP SITE (#1097): the ROOT. `size` is the only stamped axis this recipe declares and the root is
+    // STAMP SITE: the ROOT. `size` is the only stamped axis this recipe declares and the root is
     // the box it sizes — the element a contrast/geometry census targets; image and fallback are its fill.
     <BaseAvatar.Root
       className={slots.root({ className })}

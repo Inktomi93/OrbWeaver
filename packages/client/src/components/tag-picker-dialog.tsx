@@ -13,7 +13,7 @@
 // read lands. The suggestions, the create-or-attach line and the `Create "x"` confirm
 // wait for a known library, so an unresolved library never invites duplicate creation.
 //
-// Suggestions omit already attached tags, but the exact-name decision examines the whole library (#1488).
+// Suggestions omit already attached tags, but the exact-name decision examines the whole library.
 // An attached exact match refuses both confirm and Enter and explains why. A case-insensitive existing
 // match submits the library's canonical spelling, not the typed spelling.
 

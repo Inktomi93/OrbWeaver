@@ -112,10 +112,10 @@ export function PresetEditorSurface({ presetId, onRevealSection }: PresetEditorS
       role="region"
       tabIndex={-1}
       parts={
-        // RESERVED (#1098). The editor IS the CONTENT pane, so the read landing used to collapse the pane to a one-line
+        // RESERVED. The editor IS the CONTENT pane, so the read landing used to collapse the pane to a one-line
         // sentence and pop it back to a full form, taking the scrollbar and the reader's scroll position with it. The
         // remembered box holds the pane across a preset switch; the authored count is only the first-boot guess. The scroll
-        // box is the pane ABOVE this boundary, so the measuring wrapper sits INSIDE the scroller and cannot flatten it (#1133).
+        // box is the pane ABOVE this boundary, so the measuring wrapper sits INSIDE the scroller and cannot flatten it.
         <QueryBoundary
           resetKeys={[presetId]}
           fallback={
@@ -195,8 +195,8 @@ function PresetEditor({ presetId, onRevealSection }: PresetEditorSurfaceProps): 
   const connectionsQuery = useQuery(trpc.connection.list.queryOptions());
   const target = capabilityQuery.data;
 
-  // #1716: the stored blob could not be read, so `preset.config` above is a STAND-IN and every config write
-  // derived from it is refused server-side (`stored_config_unreadable`, the #1026 guard on
+  // the stored blob could not be read, so `preset.config` above is a STAND-IN and every config write
+  // derived from it is refused server-side (`stored_config_unreadable`, the guard on
   // `updatePresetRow`). The context stands the autosave driver down — no debounce, no crash-draft mirror,
   // no teardown flush, and the header's status reads "Can't save — this couldn't be read" instead of
   // "Saved" over an editor showing defaults. It is scoped to the FORM, not the surface: the header's
@@ -270,7 +270,7 @@ interface PresetEditorBodyProps {
   readonly editorConnection: string | undefined;
   readonly effective: EffectiveProfileRow | undefined;
   readonly reset: ReturnType<typeof useResetPreset>;
-  /** #1716: the stored blob's read verdict — `null` = read faithfully, a failure kind = the body below is a
+  /** the stored blob's read verdict — `null` = read faithfully, a failure kind = the body below is a
    *  stand-in and nothing here can be saved. Carried down so the state is stated INSIDE the capped content
    *  column, above the view bodies, exactly where the built-in copy-on-write notice already stands. */
   readonly configUnreadable: VersionedParseFailure | null;
@@ -350,7 +350,7 @@ function PresetEditorBody({
             says otherwise — after tabbing Params→Prompt→Actions→Data, TWO panels held the notice at once.
             One notice per tab-visit is a paragraph the DOM accumulates and a locator cannot resolve. */}
         {/* THE UNREADABLE STATE, in the same capped column and above the same view bodies as the
-            copy-on-write notice below it (#1716) — the edit that cannot be saved happens on any of the five
+            copy-on-write notice below it — the edit that cannot be saved happens on any of the five
             tabs, so the sentence cannot live inside one of them. Its doors are the header's Reset and the
             library's Import, which the copy names; for a from-a-newer-version blob the copy deliberately
             does NOT lead with Reset, because that blob is intact data this build merely cannot read. */}

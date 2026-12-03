@@ -25,7 +25,7 @@ import { REGEX_IMPORT_SCRIPT_NAME, REGEX_NEW_SCRIPT_NAME, REGEX_SCRIPT_NAME_FIEL
 export const regexCollection: CollectionContribution = {
   emptyText: "A script finds a pattern in text and replaces it, in messages or in the prompt.",
   useCount: useRegexCount,
-  // The landing's library-level FACTS (#1209): how much of the library is switched OFF and when it was
+  // The landing's library-level FACTS: how much of the library is switched OFF and when it was
   // last touched — two questions a rules library answers and its LIST of rows cannot.
   insights: { useInsights: useRegexInsights },
   useMemberTitle: useRegexMemberTitle,
@@ -38,7 +38,7 @@ export const regexCollection: CollectionContribution = {
   importFile: { label: REGEX_IMPORT_SCRIPT_NAME, accept: "application/json", useRun: useImportRegexMember },
   bulkSelect: { label: REGEX_SELECT_SCRIPTS_NAME, useMode: useRegexBulkMode },
   list: (view) => <RegexCollectionRows view={view} />,
-  // The WHOLE view: the editor draws the drill row out of `library` too (#1747, §3.4).
+  // The WHOLE view: the editor draws the drill row out of `library` too (§3.4).
   detail: (view) => <RegexMemberSurface view={view} />,
   // The band's title names what the pane ANSWERS, not the shell's neutral "Details" — the mock drew it
   // "WHERE IT RUNS".

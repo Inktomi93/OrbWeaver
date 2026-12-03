@@ -148,7 +148,7 @@ export function characterCountPhrase(count: number): string {
 /** The row controls' accessible names carry what the badges only SHOW (side-eye P2-1: nine tab stops and
  *  not one announced that applying this roster switches automation on in the room).
  *
- *  #1032 adds the THIRD thing an apply carries. `RosterPresetSummary.hasGroupConfig` was served by
+ *  adds the THIRD thing an apply carries. `RosterPresetSummary.hasGroupConfig` was served by
  *  `rosterPreset.list` and read by no client file, so a roster whose apply also rewrites the room's reply
  *  mode, speaker labels and card visibility looked identical to one that only adds seats — the same
  *  under-report P2-1 filed for the rules, one field over. "Group behavior" is the SETTINGS SECTION's own

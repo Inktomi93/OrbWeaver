@@ -63,7 +63,7 @@ export function ArgInput({
   if (spec.type === "enum") {
     return (
       <Field description={spec.describe} label={argLabel(spec)}>
-        {/* The `aria-label` STAYS, for a DIFFERENT reason than the Switch above (#1632 item 1, refusing a
+        {/* The `aria-label` STAYS, for a DIFFERENT reason than the Switch above (item 1, refusing a
             sweep that read this as the Input arm's twin): it is dead on the TRIGGER — the Field's
             `aria-labelledby` outranks it, measured per family —
             but `select.tsx`'s hidden-input effect sources that input's ONLY name from this attribute and
@@ -81,7 +81,7 @@ export function ArgInput({
   }
   return (
     <Field description={spec.describe} label={argLabel(spec)}>
-      {/* No `aria-label` (#1587): the Field's label reaches this control through Base UI's `aria-labelledby`,
+      {/* No `aria-label`: the Field's label reaches this control through Base UI's `aria-labelledby`,
           which outranks it, so `spec.name` named nothing — the cell announces `argLabel(spec)`, the visible
           label including the required marker, which is the richer of the two anyway. */}
       <Input onValueChange={onChange} value={value} {...(landing === undefined ? {} : { ref: landing.input })} />

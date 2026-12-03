@@ -19,7 +19,7 @@ function genDurationMs(startedAt: number | null, finishedAt: number | null): num
 }
 
 /** The quiet-metadata format for ANY millisecond duration in this row: sub-second → whole `Nms`, else
- *  `N.Ns` (one decimal). Extracted (#1032) so the `ttftMs` readout beside the timer prints in the SAME
+ *  `N.Ns` (one decimal). Extracted so the `ttftMs` readout beside the timer prints in the SAME
  *  shape as the timer itself — two spellings of "a duration" in one `·`-separated row would read as two
  *  different kinds of number.
  */

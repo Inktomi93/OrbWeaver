@@ -113,7 +113,7 @@ export function SwipeStrip({ message, foot }: SwipeStripProps): ReactElement {
   const current = idx + 1;
   const busy = swipe.isPending || selectVariant.isPending;
 
-  // THE BACK EDGE WRAPS; THE FORWARD EDGE DOES NOT (#1874 Finding B, owner-reported 2026-09-07: "you
+  // THE BACK EDGE WRAPS; THE FORWARD EDGE DOES NOT (Finding B, owner-reported 2026-09-07: "you
   // can't hit left swipe arrow when at 1 out of X to loop back around to X"). Both ends used to be
   // hard-stopped, so at `1 / X` the ‹ was a control the reader reaches for that refuses to move.
   //

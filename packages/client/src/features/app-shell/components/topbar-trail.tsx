@@ -1,7 +1,7 @@
 // TopbarTrailChrome — the `topbar.trail` LENS over the one assembled chrome registry (D73: the rail, the
 // topbar and the You sheet are blind lenses over the SAME resolved list). It filters the zone and renders
 // each entry in its native trail form; it never sorts (the canonical `(order, id)` algebra has ONE home, in
-// `state/assemble-chrome.ts`) and it never looks a modal up (#1789 — the shell used to render a bespoke ⌘K
+// `state/assemble-chrome.ts`) and it never looks a modal up (the shell used to render a bespoke ⌘K
 // chip from its own `useModalRegistry()` lookup, ahead of these widgets, so the zone's contents AND its
 // order came from a second place the registry could not answer for).
 //
@@ -66,7 +66,7 @@ function TrailMenuEntry({ entry }: { readonly entry: TrailChromeEntry }): ReactN
 
 /**
  * ONE trail entry, dispatched over the whole `ChromeEntryBehavior` union — the lens is TOTAL, which is the
- * repair #1789 landed: it used to render `null` for every non-widget entry, so `topbar.trail` could not
+ * repair that landed: it used to render `null` for every non-widget entry, so `topbar.trail` could not
  * express a modal trigger at all and the ⌘K chip had to live outside the registry to exist.
  *
  * `false` from `useVisible` ⇒ render NOTHING (no gap — preserves the notification bell's no-flash rule).

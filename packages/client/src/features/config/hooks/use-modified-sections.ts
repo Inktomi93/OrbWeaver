@@ -5,7 +5,7 @@
 // "floor is unknowable once overridden" rule). So `@modified` costs a contribution NOTHING and can never
 // lie about a key it does not own.
 //
-// TWO GRAINS, ONE PASS (#1099 F16). The section grain alone made `@modified` answer for every LEAF of a
+// TWO GRAINS, ONE PASS (F16). The section grain alone made `@modified` answer for every LEAF of a
 // modified section: one changed setting returned five rows, three of them unmodified. So the same walk also
 // resolves each declared leaf's OWN `key` through the same claim — the identical compare `use-config-leaf.ts`
 // runs for a row's stripe — and reports it as the leaf's search-entry id (`group::sub::setting`). A leaf that

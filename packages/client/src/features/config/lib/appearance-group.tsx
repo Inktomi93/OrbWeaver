@@ -5,7 +5,7 @@
 // app-shell; library → character — so the config host renders the `appearance`-anchored contributions and
 // DERIVES the pane's nav from them.
 //
-// The def is host-owned (`features/config` since #2447 folded `features/settings` in) because the host owns
+// The def is host-owned (`features/config` since folded `features/settings` in) because the host owns
 // the SHELL, not the knobs. There is nothing left here to grow: adding an appearance section is one line at
 // the door plus a section in its owner.
 

@@ -55,7 +55,7 @@ export interface CharacterLibraryBodyProps {
    *  matches rather than disguising page size as a result count.
    */
   readonly loadedProgress: string | null;
-  /** The GROUP-BY-TAG census (#1696) — the buckets and their LIBRARY sizes under the current lens, or `null`
+  /** The GROUP-BY-TAG census — the buckets and their LIBRARY sizes under the current lens, or `null`
    *  while `character.listTagGroups` is in flight. Only the categorized arm reads it, and only that arm's
    *  hook asks for it. */
   readonly tagGroups: ListCharacterTagGroupsResult | null;

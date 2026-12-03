@@ -17,7 +17,7 @@ export const accordionVariants = tv({
     chevron: "shrink-0 text-muted-foreground transition-transform duration-(--motion-base) ease-out-expo group-data-panel-open:rotate-180",
     // `transition-all` was catching inherited non-compositor properties too (`scrollbarColor` —
     // the app's `[anim]` flagger convicted this panel OVER BUDGET on every fold). The panel only
-    // ever animates `height` (the ratified #953/#1069 lifecycle allowance, guide §4.2 item 3) —
+    // ever animates `height` (the ratified lifecycle allowance, guide §4.2 item 3)
     // naming it keeps the sanctioned motion and drops everything `all` swept in by accident.
     // The fold hides content on the block axis only, and a field step past the panel's edge, where an inline hint trigger bleeds
     // (`orb-fold-clip` in styles/primitives.css). The inline axis stays visible, so the focus ring of a control flush with the

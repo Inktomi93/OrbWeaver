@@ -111,7 +111,7 @@ export interface ClampedTheme {
   readonly vars: Readonly<Record<string, string>>;
   readonly colorScheme?: "light" | "dark";
   /**
-   * THE SCOPE'S INHERITED INK (#2424). A carried palette that paints its own surface must also RESTATE
+   * THE SCOPE'S INHERITED INK. A carried palette that paints its own surface must also RESTATE
    * `color`, or every element inside it that takes its ink by INHERITANCE keeps whatever the document
    * resolved above the scope. `.shell-grid` resolves `color: var(--color-foreground)` ABOVE every scope
    * (the over-art reading plates pair their own ink for the same reason), so under a LIGHT app
@@ -583,7 +583,7 @@ function absentProseInkOn(raw: unknown, field: keyof ThemeScopeTokens, backgroun
 }
 
 /**
- * The INHERITED-INK restatement (#2424), gated on the emit that makes it meaningful. `--color-foreground`
+ * The INHERITED-INK restatement, gated on the emit that makes it meaningful. `--color-foreground`
  * is emitted only by `surfaceVarsOn` — i.e. only for a CARRIED background — so this is present exactly
  * where the scope owns BOTH halves of the pairing. It reads the EMITTED MAP rather than re-deriving the
  * condition from `t.background`, so the gate and the emit can never disagree.

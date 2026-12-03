@@ -11,7 +11,7 @@ export function SwitchField(props: BoundFieldShellProps): ReactElement {
   const { field, fieldProps } = useBoundField<boolean>(props);
   return (
     <Field {...fieldProps}>
-      {/* No `control-has-associated-label` suppression since #1633: `jsx-a11y`'s components map now resolves
+      {/* No `control-has-associated-label` suppression since: `jsx-a11y`'s components map now resolves
           `Switch` to `input`, which that rule's `ignoreElements` carries, so the render-time FieldRootContext
           `aria-labelledby` injection the rule is structurally blind to no longer costs a directive here.
           `SelectField` still pays one — `Select` maps to `select`, which the list does not carry. */}

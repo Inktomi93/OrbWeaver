@@ -181,7 +181,7 @@ function snappedSerialization(length: string): string {
 }
 
 /**
- * The ROOT FLOOR's ONE serialization (#1872, `orb.rootFloor` — the ruling is on `rootFloorFlag` in
+ * The ROOT FLOOR's ONE serialization (`orb.rootFloor` — the ruling is on `rootFloorFlag` in
  * token-contract.ts). `1.5rem` → `max(1.5rem, 24px)`: the token keeps scaling UP with `--appearance-font-scale` and
  * can no longer scale DOWN past the size it was authored at.
  *
@@ -189,7 +189,7 @@ function snappedSerialization(length: string): string {
  * face/leading PAIR on its authored ratio: below `--appearance-font-scale` 1 both members pin at their own 16px-root
  * px, so `--leading-field / --text-field` is 24/16 = the authored 1.5 at EVERY stop of the slider, the same
  * number it resolves to at 1.0. Flooring a face alone would have driven that ratio to 1.0 at scale 0.8,
- * which is the shape #1872 explicitly refuses.
+ * which is the shape explicitly refuses.
  *
  * Composes with the device-pixel belt — a snapped token wraps this: `round(up, max(1.5rem, 24px), 1px)`.
  */
@@ -222,7 +222,7 @@ function renderPortableToken(token: TransformedToken, contractToken: ContractTok
       // integer at the 16px root and emitted through round() so every --appearance-font-scale value — the slider is
       // continuous — resolves the box back onto the device-pixel grid. Identity at the default scale.
       //
-      // THE STRATEGY IS `up`, NOT THE DEFAULT `nearest` (#1160, measured 2026-09-05). Snapping to the
+      // THE STRATEGY IS `up`, NOT THE DEFAULT `nearest` (measured 2026-09-05). Snapping to the
       // NEAREST integer may round a box DOWN by up to half a pixel while the paired font size scales
       // continuously, which drops the resolved RATIO below the ratified leading floor
       // (`LEADING_FLOOR` = leading.label / text.label = 16/13 ≈ 1.2308) — a defect no authored value can
@@ -379,13 +379,13 @@ export function renderGeneratedCss(
  * The narrowed values live in `tokens.json` (`$extensions["orb.pointerFine"]`) — this script carries
  * no design literals.
  *
- * THE BELT REACHES THIS BLOCK TOO (#1640). A fine override REPLACES the `@theme` value, so a snapped
+ * THE BELT REACHES THIS BLOCK TOO. A fine override REPLACES the `@theme` value, so a snapped
  * token whose fine arm is emitted bare is unbelted on exactly the pointer most sessions use — which is
- * where #1143's off-grid switch thumb lived (`--spacing-switch-thumb` 1.125rem × 0.875 font-scale =
+ * where the off-grid switch thumb lived (`--spacing-switch-thumb` 1.125rem × 0.875 font-scale =
  * 15.75px, halved by `items-center` to a 7.875px offset). Every override of a snapped token therefore
  * carries the same `round(up, …, 1px)` serialization as its base arm; anything else is half a belt.
  *
- * THE ROOT FLOOR DELIBERATELY DOES NOT (#1872) — and the asymmetry with the belt above is the point. The
+ * THE ROOT FLOOR DELIBERATELY DOES NOT — and the asymmetry with the belt above is the point. The
  * belt is a RENDERING invariant (a box must land on device pixels at every pointer), so it follows the
  * token. The floor answers a COARSE-POINTER PLATFORM fact (iOS's focus zoom), and every fine arm in this
  * block is authored BELOW that floor on purpose — the fine field steps are 15px and 13px. Flooring them

@@ -11,7 +11,7 @@
 // tooltip, so it keeps `title` — see composer-utility-menu.tsx).
 // The reason string is unchanged and still composed "<Label> — <reason>"; only its carrier is now singular.
 //
-// AND THE TOOLTIP IS NOT THE ONLY CARRIER ANY MORE (#2443, side-eye 2026-09-19). Base UI 1.7.0 builds the
+// AND THE TOOLTIP IS NOT THE ONLY CARRIER ANY MORE (side-eye 2026-09-19). Base UI 1.7.0 builds the
 // tooltip's hover with `mouseOnly: true` (`tooltip/trigger/TooltipTrigger.js:147`) and its focus fallback
 // returns early unless the trigger matches `:focus-visible` (`floating-ui-react/hooks/useFocus.js:104`), so
 // a TAP opens nothing — and the mobile composer is seven icon-only controls with zero visible text, which
@@ -84,7 +84,7 @@ export function GuidedIconButton(props: GuidedIconButtonProps): ReactElement {
   const description = useControlDescription(detail, refusalStatedBy);
   return (
     // `describesTrigger={false}`: this control owns its description below (`ControlDetail`), and the
-    // tooltip string DELIBERATELY leads with the label. #2455 made the tooltip seal describe every trigger
+    // tooltip string DELIBERATELY leads with the label. The tooltip seal was made to describe every trigger
     // with its own text at rest; taking that here would announce "<Label> — <detail>" on top of the
     // detail, which is the exact double `resolveGuidedDetail` exists to prevent.
     <Tooltip describesTrigger={false}>
@@ -146,7 +146,7 @@ function useControlDescription(detail: string | undefined, refusalStatedBy: stri
   return detail === undefined ? { triggerProps: {}, own: undefined } : { triggerProps: { "aria-describedby": id }, own: { id, detail } };
 }
 
-/** The touch/AT carrier for a composer control's reason or cue (#2443): announced as the control's
+/** The touch/AT carrier for a composer control's reason or cue: announced as the control's
  *  DESCRIPTION, so it reaches a pointer that cannot open a tooltip without displacing the name a
  *  voice-control user says. Renders nothing when the tooltip carries only the name. */
 function ControlDetail({ description }: { readonly description: ControlDescription }): ReactElement | null {
@@ -244,7 +244,7 @@ export function ImpersonateGuidedButton({
               disabled={disabled}
               data-testid={testId("composerGuidedImpersonate")}
               render={
-                // The name rides the BUTTON, not the trigger (#1021): the trigger renders this element, so it
+                // The name rides the BUTTON, not the trigger: the trigger renders this element, so it
                 // is one DOM node and one string — and an icon-only Button now states its own name.
                 <GlyphButton
                   aria-label={name}
@@ -339,7 +339,7 @@ export function ResponseGuidedButton({
               disabled={!idle}
               data-testid={testId("composerGuidedResponse")}
               render={
-                // The name rides the BUTTON, not the trigger (#1021) — same node, same string.
+                // The name rides the BUTTON, not the trigger — same node, same string.
                 <GlyphButton
                   aria-label={name}
                   type="button"
