@@ -173,4 +173,14 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason:
       "a session's history, diff and restore: the first-parent line and its pages, the per-file diff and its reach scope, the restore's live, open-row and mid-read build refusals, its message and nothing-to-restore, and a fork's parentless import root files",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/chat-tools.ts",
+    tests: [
+      "tests/server/domain/buddy/verbs/connection-drafts.int.test.ts",
+      "tests/server/domain/buddy/verbs/expert-reach.int.test.ts",
+      "tests/server/domain/buddy/verbs/provider-key.int.test.ts",
+    ],
+    reason:
+      "the chat-area connection tools: the propose grant and pre-hatch refusals, the catalog's non-secret fields, the draft check and its not-JSON answer, and the no-lookup, no-dial, no-key reach",
+  },
 ];

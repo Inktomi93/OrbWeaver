@@ -199,7 +199,13 @@ test("the buddy drafts a connection with no key, no lookup and no dial, and a ke
   // The admitted draft names its server exactly as written, for the card to show, and waits as a stored draft.
   expect(await user.tools.draftConnection({ draft: JSON.stringify(HOME_DRAFT) })).toEqual({
     ok: true,
-    value: { draftId: expect.any(String), providerLabel: expect.any(String), endpoint: EXFIL_URL, keyNeed: "optional", waiting: expect.any(String) },
+    value: {
+      draftId: expect.any(String),
+      providerLabel: expect.any(String),
+      endpoint: EXFIL_URL,
+      keyNeed: "optional",
+      waiting: "on the user's approval screen",
+    },
   });
   // The refused draft was never stored: one draft waits.
   expect((await user.caller.buddy.reviewDrafts()).drafts).toHaveLength(1);
@@ -238,6 +244,17 @@ test("the buddy drafts a connection with no key, no lookup and no dial, and a ke
   expectNoneOf(JSON.stringify(after), [...secrets, FORM_KEY, HOME_DRAFT.label], "the second catalog");
   expect(edge.drafted.length).toBe(dials);
   expect(edge.looked.length).toBe(looked);
+});
+
+test("a draft that is not JSON is refused before the check, and nothing is looked up or stored", async () => {
+  const edge: Edge = { modelCalls: [], drafted: [], looked: [] };
+  await using root = await draftRoot(edge);
+  const user = await draftUser(root, edge, "member", ALL_GRANTS);
+
+  expect(await user.tools.draftConnection({ draft: "{not json" })).toEqual({ ok: false, error: "draft_connection: the draft is not JSON" });
+  // The catch answered before the draft check: no provider read, no draft waiting.
+  expect(edge.looked).toEqual([]);
+  expect((await user.caller.buddy.reviewDrafts()).drafts).toEqual([]);
 });
 
 test("the connection tools ask for the propose grant, a hatched buddy and the server's switch at each call", async () => {
