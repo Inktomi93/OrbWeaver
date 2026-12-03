@@ -207,6 +207,8 @@ test("the buddy sleeps past its user's idle timer, and the greeting names what e
   });
   root.clock.advance(2 * MS_PER_MINUTE);
   await expect(caller.buddy.companion()).resolves.toMatchObject({ asleep: true, pose: "sleeping", animation: cozyRow("sleeping") });
+  // The settings chip reads the same sleep through `buddy.status`, not only the Den's companion read.
+  await expect(caller.buddy.status()).resolves.toMatchObject({ hatched: true, activity: "asleep" });
 
   // The greeting names the build that ended while the user was away, and is a read: the buddy stays asleep.
   await expect(caller.buddy.greet()).resolves.toStrictEqual({

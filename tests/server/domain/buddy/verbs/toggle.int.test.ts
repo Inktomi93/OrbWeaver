@@ -25,6 +25,19 @@ import { runQueued } from "./build-run.ts";
 const USAGE = { promptTokens: 100, completionTokens: 10 };
 const OFF = { cause: { code: BUDDY_OP_CODES.off } };
 
+test("the toggle refuses while the instance switch is off, by that reason, and reads as unhatched once it returns", async () => {
+  await using root = await createServerHarness();
+  const member = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+  const owner = await root.internalCallerFor(root.ownerId);
+  await owner.settings.updateAppSettings({ partial: { buddyEnabled: false } });
+  // The switch is judged before the agent row, so an unhatched caller hears the instance, never "hatch first".
+  await expect(caller.buddy.setOn({ on: false })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.disabled } });
+  // The control: on again, the same caller is refused for never having hatched.
+  await owner.settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  await expect(caller.buddy.setOn({ on: false })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notHatched } });
+});
+
 test("a buddy turned off refuses its doors by name and its role takes no model; turned on, it answers again", {
   tags: ["slow"],
   timeout: 120_000,

@@ -24,7 +24,7 @@ import {
 import { terminalSseLine } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
-import { buddyOutputCap } from "#server/domain/buddy/contract/loop.ts";
+import { buddyOutputCap, clipNote, TOOL_RESULT_CHARS_MAX } from "#server/domain/buddy/contract/loop.ts";
 import { buddyModel } from "../buddy-model.ts";
 
 const USAGE = { promptTokens: 40, completionTokens: 8 };
@@ -38,6 +38,17 @@ function windowForRoom(room: number): number {
     }
   }
   throw new Error(`no window gives a ${String(room)}-token prompt room`);
+}
+
+/** The smallest window whose prompt room is EXACTLY `room`: the fit's strict `>` makes equality observable, and a
+ *  one-token overshoot would hide it. */
+function exactWindowForRoom(room: number): number {
+  for (let size = 1; size < 1_000_000; size += 1) {
+    if (windowInputRoom(size, buddyOutputCap(undefined, size)) === room) {
+      return size;
+    }
+  }
+  throw new Error(`no window gives an exact ${String(room)}-token prompt room`);
 }
 
 // A server with no grammar on its tool calls returns whatever name the model wrote. The corpus refuses an unoffered
@@ -95,6 +106,11 @@ test("a chat turn that names bash is answered unknown by the registry and touche
   expect(record.map((entry) => entry.kind)).toStrictEqual(["user", "assistant", "tool", "assistant"]);
   const tool = present(record.find((entry) => entry.kind === "tool"));
   expect([tool.name, tool.isError, JSON.parse(tool.result)]).toStrictEqual(["bash", true, { error: "unknown tool: bash" }]);
+  // A chat call saw, asked, ran and checked nothing: those slots belong to a workspace build, and a phantom entry here
+  // would show the user work that never happened.
+  expect(tool).toMatchObject({ seen: [], asked: [], ran: [], checks: [] });
+  // The chat area is the answer itself, never a restatement of a compaction it has none of.
+  expect(record.filter((entry) => entry.kind === "assistant").map((entry) => entry.restatement)).toStrictEqual([false, false]);
   // No workspace exists for the call to have run in.
   await expect(caller.buddy.listSessions()).resolves.toStrictEqual([]);
 });
@@ -227,4 +243,226 @@ test("a chat turn cancelled mid-round ends on the caller's signal and stores no 
   // message it was answering and no assistant entry.
   await expect(turn).rejects.toMatchObject({ code: BUDDY_OP_CODES.cancelled });
   expect((await caller.buddy.chatTranscript()).map((entry) => entry.kind)).toStrictEqual(["user"]);
+});
+
+test("a record past the room keeps the newest message whole, and a trim starts at a user message, never an answer", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // One token per non-ASCII codepoint: the first message alone is past the room these turns bind.
+  const long = "é".repeat(40_000);
+  using replies = finiteReplies("chat-trim", [
+    { text: "Noted.", toolCalls: [] },
+    { text: "Second.", toolCalls: [] },
+    { text: "Third.", toolCalls: [] },
+  ]);
+  const sent: SentRequest[] = [];
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: (body) => {
+      sent.push(requestSchema.parse(JSON.parse(body)));
+      return replies.take();
+    },
+  });
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+  await bindWindow(root, principal, 64_000);
+
+  // The user's turn, without the system row the wire prepends: what the model is actually shown of the record.
+  const historyOf = (request: SentRequest): readonly string[] =>
+    request.messages.filter((message) => message.role !== "system").map((message) => textOf(message.content));
+
+  // The newest message always goes, however far past the room it is: dropping it would answer nothing.
+  await caller.buddy.chat({ text: long });
+  expect(historyOf(present(sent[0]))).toStrictEqual([long]);
+
+  // A room that holds the three small entries beside the fixed prefix, and nothing of the 40k-token question.
+  const measured = present(sent[0]);
+  const prefix =
+    estimateTokens(textOf(measured.messages.find((message) => message.role === "system")?.content)) + estimateTokens(JSON.stringify(measured.tools));
+  const room = ["Noted.", "second question", "Second.", "third question"].reduce((sum, text) => sum + estimateTokens(text), prefix) + 8000;
+  await bindWindow(root, principal, windowForRoom(room));
+
+  // The trim starts at the newest user message: the answer before it fits, but an answer is not a boundary.
+  await caller.buddy.chat({ text: "second question" });
+  expect(historyOf(present(sent[1]))).toStrictEqual(["second question"]);
+
+  // Two exchanges fit beside the prefix, and the trim starts at the second question, never cutting an answer from its call.
+  await caller.buddy.chat({ text: "third question" });
+  expect(historyOf(present(sent[2]))).toStrictEqual(["second question", "Second.", "third question"]);
+});
+
+test("the room counts the system prompt and the tools beside the record, so a record sixteen tokens over is trimmed", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const first = "é".repeat(3000);
+  using replies = finiteReplies("chat-prefix", [
+    { text: "Noted.", toolCalls: [] },
+    { text: "Second.", toolCalls: [], usage: USAGE },
+  ]);
+  const sent: SentRequest[] = [];
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: (body) => {
+      sent.push(requestSchema.parse(JSON.parse(body)));
+      return replies.take();
+    },
+  });
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+  await bindWindow(root, principal, 64_000);
+
+  await caller.buddy.chat({ text: first });
+  const measured = present(sent[0]);
+  const prefix =
+    estimateTokens(textOf(measured.messages.find((message) => message.role === "system")?.content)) + estimateTokens(JSON.stringify(measured.tools));
+  const oldExchange = estimateTokens(first) + estimateTokens("Noted.") + estimateTokens("second question");
+  // Sixteen tokens under the record's send: a prefix that counts only the prompt, or only the prompt and voice, still lets
+  // the old question in; counting the tools too is what trims it.
+  await bindWindow(root, principal, windowForRoom(oldExchange + prefix - 16));
+
+  await caller.buddy.chat({ text: "second question" });
+  const history = present(sent[1])
+    .messages.filter((message) => message.role !== "system")
+    .map((message) => textOf(message.content));
+  expect(history).toStrictEqual(["second question"]);
+});
+
+test("a reported exchange exactly at the prompt room still goes: the fit stops only past the room", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const first = "first question";
+  // One token per non-ASCII codepoint, so the newest question's own length is the only variable in the measure.
+  const second = "é".repeat(60);
+  using replies = finiteReplies("chat-exact-room", [
+    { text: "Noted.", toolCalls: [], usage: USAGE },
+    { text: "Second.", toolCalls: [], usage: USAGE },
+  ]);
+  const sent: SentRequest[] = [];
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: (body) => {
+      sent.push(requestSchema.parse(JSON.parse(body)));
+      return replies.take();
+    },
+  });
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+  await bindWindow(root, principal, 64_000);
+  await caller.buddy.chat({ text: first });
+
+  // The old answer reported its usage, so the fit measures this slice by the report alone: its prompt (40) and reply
+  // (8) plus the newest question (60). That exact room is not PAST the room, so the strict check keeps the exchange;
+  // a `>=` check would drop the half before the newest question.
+  const room = USAGE.promptTokens + USAGE.completionTokens + estimateTokens(second);
+  await bindWindow(root, principal, exactWindowForRoom(room));
+  await caller.buddy.chat({ text: second });
+  const history = present(sent[1])
+    .messages.filter((message) => message.role !== "system")
+    .map((message) => textOf(message.content));
+  expect(history).toStrictEqual([first, "Noted.", second]);
+});
+
+test("a chat turn is offered tools on every round but its last, where the round gate withholds them", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  const call = { name: "check_condition", argumentsJson: JSON.stringify({ condition: "true", global: false }) };
+  const calling = { text: "", toolCalls: [call] };
+  using replies = finiteReplies("chat-last-round", [
+    calling,
+    calling,
+    calling,
+    calling,
+    calling,
+    calling,
+    calling,
+    { text: "Done.", toolCalls: [], usage: USAGE },
+  ]);
+  const sent: SentRequest[] = [];
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: (body) => {
+      sent.push(requestSchema.parse(JSON.parse(body)));
+      return replies.take();
+    },
+  });
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+  await bindWindow(root, principal, 64_000);
+
+  // A wire that hands its calls back runs one round per request; its eighth is BUDDY_ROUNDS_MAX, so it is offered no
+  // tools and the model's text answer ends the turn.
+  await expect(caller.buddy.chat({ text: "keep calling" })).resolves.toStrictEqual({ reply: "Done." });
+  expect(sent).toHaveLength(8);
+  expect((present(sent[0]).tools ?? []).length).toBeGreaterThan(0);
+  expect(present(sent[7]).tools ?? []).toStrictEqual([]);
+});
+
+test("a chat tool answer past the cap stores the clipped length and the note naming what was cut", {
+  tags: ["slow"],
+  timeout: 120_000,
+}, async () => {
+  // The model names a settings key no row has, and the refusal echoes it: the answer is past the cap without a workspace.
+  const key = "k".repeat(9000);
+  using replies = finiteReplies("chat-clip", [
+    { text: "", toolCalls: [{ name: "explain_setting", argumentsJson: JSON.stringify({ section: "x", key }) }] },
+    { text: "Done.", toolCalls: [], usage: USAGE },
+  ]);
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: () => replies.take(),
+  });
+  await using root = await createServerHarness({ pluginSpawn: spawn, providerFetch: provider.execute, startJobs: false });
+  await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const member = await root.actor();
+  const principal = await root.principalFor(member.id);
+  const caller = await root.internalCallerFor(member.id);
+  await caller.buddy.hatch({ grants: [], connectionId: await buddyModel(caller) });
+  await bindWindow(root, principal, 64_000);
+
+  await caller.buddy.chat({ text: "explain that setting" });
+  const tool = present((await caller.buddy.chatTranscript()).find((entry) => entry.kind === "tool"));
+  const total = present(tool.clipped);
+  expect(total).toBeGreaterThan(TOOL_RESULT_CHARS_MAX);
+  expect(tool.result.length).toBe(TOOL_RESULT_CHARS_MAX + clipNote(total - TOOL_RESULT_CHARS_MAX, total).length);
+  expect(tool.result.endsWith(clipNote(total - TOOL_RESULT_CHARS_MAX, total))).toBe(true);
 });

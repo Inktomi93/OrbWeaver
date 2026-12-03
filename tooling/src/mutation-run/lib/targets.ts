@@ -78,4 +78,30 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     ],
     reason: "the approval screen and its two answers: the per-item pin, the diff base, the install doors and every refusal they write",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/chat.ts",
+    tests: [
+      "tests/server/domain/buddy/verbs/chat.int.test.ts",
+      "tests/server/domain/buddy/verbs/chat-rounds.int.test.ts",
+      "tests/server/domain/buddy/verbs/connection-drafts.int.test.ts",
+      "tests/server/domain/buddy/verbs/instance-settings.int.test.ts",
+      "tests/server/domain/buddy/verbs/preset-knobs.int.test.ts",
+      "tests/server/domain/buddy/verbs/voice.int.test.ts",
+    ],
+    reason: "the chat area's one running thread: the prompt-room fit, the round ceiling, the cancel and the clipped tool answer",
+  },
+  {
+    file: "packages/server/src/domain/buddy/verbs/hatch.ts",
+    tests: [
+      "tests/server/domain/buddy/persistence/hatch.int.test.ts",
+      "tests/server/domain/buddy/verbs/companion.int.test.ts",
+      "tests/server/domain/buddy/verbs/hatch-cancel.int.test.ts",
+      "tests/server/domain/buddy/verbs/hatch-models.int.test.ts",
+      "tests/server/domain/buddy/verbs/needs-input.int.test.ts",
+      "tests/server/domain/buddy/verbs/toggle.int.test.ts",
+      "tests/server/domain/buddy/verbs/voice.int.test.ts",
+    ],
+    reason:
+      "the opt-in: the model judge and its picker, the mint-keep-rollback of the buddy, the soul's cancel arm, and what the status reads as work, ask or sleep",
+  },
 ];

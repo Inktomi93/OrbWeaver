@@ -9,6 +9,7 @@ import type { UserConnectionId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, createServerHarness } from "@orb/testkit/node/composed";
+import { vi } from "vitest";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
@@ -82,4 +83,14 @@ test("the hatch offers nothing while the instance switch is off", async () => {
   // Positive control: switched back on, the same caller is offered its model.
   await owner.settings.updateAppSettings({ partial: { buddyEnabled: true } });
   expect(await caller.buddy.hatchModels()).toStrictEqual([tooled]);
+});
+
+test("a judge that fails for a reason other than a refusal fails the read, never hiding the row", async () => {
+  await using root = await createServerHarness();
+  const member = await root.actor();
+  const caller = await root.internalCallerFor(member.id);
+  await generationRow(caller, { tools: true, allowBackground: true });
+  // A failure the picker has no category for is not a row to drop: the read reports it.
+  vi.spyOn(root.services.connection, "judgeBuddyModel").mockRejectedValueOnce(new Error("the judge broke"));
+  await expect(caller.buddy.hatchModels()).rejects.toThrow("the judge broke");
 });
