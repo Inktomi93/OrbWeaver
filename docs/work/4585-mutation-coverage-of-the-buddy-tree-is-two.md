@@ -51,4 +51,37 @@ The pure, high-churn substrates are swept in a named order (context, prompt, com
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Every file the plan names has a verdict and a `MUTATION_TARGETS` row in `tooling/src/mutation-run/lib/targets.ts`. The sweep ran in the `mutation-sweep` lane. The full records — verdict tables, survivors, equivalences and named-uncovered reasons — are in `reports/lanes/2026-12-02-mutation-sweep.md` (substrates and portability) and `reports/lanes/2026-12-02-mutation-sweep-verbs.md` (verbs). Each target's JSON and HTML pair is in `reports/mutation/targets/` under its path with `/` written `__`.
+
+| File | Before (total / covered) | After (total / covered) | Killed / Survived / Timeout / No cov | Final run |
+| - | - | - | - | - |
+| `substrate/context.ts` | 78.38 / 78.80 | 97.30 / 97.83 | 180 / 4 / 0 / 1 | 28m17s |
+| `substrate/prompt.ts` | 85.16 / 86.51 | 100.00 / 100.00 | 128 / 0 / 0 / 0 | 12m28s |
+| `substrate/companion.ts` | 45.80 / 48.39 | 100.00 / 100.00 | 131 / 0 / 0 / 0 | 9m19s |
+| `persistence/loop.ts` | 75.76 / 79.37 | 87.88 / 87.88 | 56 / 8 / 2 / 0 | 5m11s |
+| `primitives/serde/buddy/index.ts` | 75.81 / 75.81 | 91.94 / 91.94 | 57 / 5 / 0 / 0 | 4m34s |
+| `substrate/portability.ts` | 95.00 / 95.80 | 99.17 / 100.00 | 119 / 0 / 0 / 1 | 8m26s |
+| `verbs/portability.ts` | 87.41 / 87.41 | 98.60 / 98.60 | 134 / 2 / 7 / 0 | 15m05s |
+| `persistence/portability.ts` | 84.04 / 84.04 | 89.36 / 89.36 | 84 / 10 / 0 / 0 | 8m23s |
+| `verbs/approval.ts` | 83.51 / 89.01 | 98.45 / 99.48 | 191 / 1 / 0 / 2 | 7m29s |
+| `verbs/memory.ts` | 89.74 / 89.74 | 97.44 / 97.44 | 76 / 2 / 0 / 0 | 2m32s |
+| `verbs/chat.ts` | 64.29 / 68.35 | 85.71 / 90.00 | 70 / 8 / 2 / 4 | 5m00s |
+| `verbs/hatch.ts` | 74.24 / 81.67 | 93.94 / 95.38 | 62 / 3 / 0 / 1 | 2m52s |
+| `verbs/hatch-run.ts` | 67.65 / 75.41 | 98.53 / 100.00 | 67 / 0 / 0 / 1 | 7m39s |
+| `verbs/fork.ts` | 55.43 / 60.00 | 90.22 / 90.22 | 83 / 9 / 0 / 0 | 4m34s |
+| `verbs/agent-tools.ts` | 57.80 / 64.29 | 77.06 / 83.17 | 81 / 17 / 3 / 8 | 10m18s |
+| `verbs/expert-tools.ts` | 74.53 / 82.29 | 93.40 / 94.74 | 198 / 11 / 0 / 3 | 8m44s |
+| `verbs/drafts.ts` | 88.89 / 94.12 | 94.44 / 94.44 | 34 / 2 / 0 / 0 | 1m33s |
+| `verbs/sessions.ts` | 73.68 / 82.35 | 94.74 / 94.74 | 18 / 1 / 0 / 0 | 1m18s |
+| `verbs/history.ts` | 71.74 / 78.57 | 100.00 / 100.00 | 46 / 0 / 0 / 0 | 1m56s |
+| `verbs/pane-reads.ts` | 83.33 / 83.33 | 100.00 / 100.00 | 18 / 0 / 0 / 0 | 1m12s |
+| `verbs/chat-tools.ts` | 56.00 / 77.78 | 76.00 / 82.61 | 19 / 4 / 0 / 2 | 1m03s |
+| `verbs/react.ts` | — | 80.77 / 91.30 | 21 / 2 / 0 / 3 | 1m05s |
+| `verbs/delete.ts` | 90.91 / 90.91 | 100.00 / 100.00 | 11 / 0 / 0 / 0 | 48s |
+| `verbs/set-grants.ts` | — | 100.00 / 100.00 | 3 / 0 / 0 / 0 | 58s |
+| `verbs/trace.ts` | 38.46 / 62.50 | 84.62 / 84.62 | 11 / 2 / 0 / 0 | 1m57s |
+| `verbs/pet.ts` | — | 100.00 / 100.00 | 7 / 0 / 0 / 0 | 36s |
+
+A dash means the first run decided: the existing cases already covered the file, so no weak case needed correcting. Scores count a timeout as detected and exclude `CompileError` mutants as instrumentation-only. Across the swept set the final runs kill 1,905 of 2,036 tested mutants: 94.25 total and 95.47 covered.
+
+Open coverage after the sweep: 91 survivors and 26 no-coverage mutants, each with its recorded reason in the two lane reports; 14 timeouts are disclosed there. For the rest of the buddy tree, the plan's exclusion list above is the full statement: every file left out is a declaration, the drawn-sheet pipeline, a persistence helper other than the two swept, or the loop and workbench runner runs kept from before. No file the plan names lacks a run.

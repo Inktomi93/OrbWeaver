@@ -167,4 +167,64 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason:
       "the session verbs: the taken name as a conflict while the session-cap refusal stays distinct, the live-build delete refusal, the fork origin on a listing, and the caller's own-user scope over list, delete and files",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/history.ts",
+    tests: ["tests/server/domain/buddy/verbs/session-history.int.test.ts"],
+    reason:
+      "a session's history, diff and restore: the first-parent line and its pages, the per-file diff and its reach scope, the restore's live, open-row and mid-read build refusals, its message and nothing-to-restore, and a fork's parentless import root files",
+  },
+  {
+    file: "packages/server/src/domain/buddy/verbs/chat-tools.ts",
+    tests: [
+      "tests/server/domain/buddy/verbs/connection-drafts.int.test.ts",
+      "tests/server/domain/buddy/verbs/expert-reach.int.test.ts",
+      "tests/server/domain/buddy/verbs/provider-key.int.test.ts",
+    ],
+    reason:
+      "the chat-area connection tools: the propose grant and pre-hatch refusals, the catalog's non-secret fields, the draft check and its not-JSON answer, and the no-lookup, no-dial, no-key reach",
+  },
+  {
+    file: "packages/server/src/domain/buddy/verbs/pane-reads.ts",
+    tests: ["tests/server/domain/buddy/verbs/pane-reads.int.test.ts"],
+    reason:
+      "the pane's reads: the connection's own pricing and metered flag, the workspace limit against spend, the latest build's spend and turns over assistant and compaction rows, and a cancel, a forbidden row and a real fault kept apart from no model",
+  },
+  {
+    file: "packages/server/src/domain/buddy/verbs/react.ts",
+    tests: ["tests/server/domain/buddy/verbs/reactions.int.test.ts"],
+    reason:
+      "a host event's reaction: the pool line by event key, the cooldown and its failure bypass, the switch, one line per event, the model's own cleaned line and its refusals, and the question-held build that says nothing",
+  },
+  {
+    file: "packages/server/src/domain/buddy/verbs/delete.ts",
+    tests: ["tests/server/domain/buddy/persistence/purge.int.test.ts", "tests/server/domain/buddy/verbs/sessions.int.test.ts"],
+    reason:
+      "deleting a buddy and the orphan sweep: every buddy-database table and the build workloads emptied while another user's rows and other work stay, the drawings and hatch run unlisted, the principal and workspace gone so the next hatch is empty, and both orphan arms (a missing agent and a missing owner)",
+  },
+  {
+    file: "packages/server/src/domain/buddy/verbs/trace.ts",
+    tests: [
+      "tests/server/domain/buddy/verbs/build.int.test.ts",
+      "tests/server/domain/buddy/verbs/loop-wires.int.test.ts",
+      "tests/server/domain/buddy/verbs/hatch-run.int.test.ts",
+    ],
+    reason:
+      "the two process-wide trace reads: the owner gate asked at the verb as well as the router, a build's records and steps bounded by the caller's limit, and the hatch fires filtered to the caller and bounded by the limit",
+  },
+  {
+    file: "packages/server/src/domain/buddy/verbs/pet.ts",
+    tests: ["tests/server/domain/buddy/persistence/drawn-pets.int.test.ts", "tests/server/domain/buddy/verbs/pet.int.test.ts"],
+    reason:
+      "the pet door and the drawings list: the caller's own hatched familiar dressed with an owned sheet or a bundled creature, the drawn sheets newest first and capped at the newest, and a switched-off instance listing none",
+  },
+  {
+    file: "packages/server/src/domain/buddy/verbs/set-grants.ts",
+    tests: [
+      "tests/server/domain/buddy/verbs/agent-tools.int.test.ts",
+      "tests/server/domain/buddy/verbs/grants.int.test.ts",
+      "tests/server/domain/buddy/verbs/run-workbench.int.test.ts",
+    ],
+    reason:
+      "the approval set: a replaced whole set read back in the tuple's order, a subset answered without the actions left out, and the read refused before a hatch and while the instance switch is off",
+  },
 ];

@@ -9,6 +9,7 @@
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
+import type { BuddyDb } from "@orb/db";
 import type { BuddyBranchId, CharacterHandle, UserId } from "@orb/kit/ids";
 import { castId, ID_PREFIX } from "@orb/kit/ids";
 import { finiteReplies, present } from "@orb/testkit/iso";
@@ -22,7 +23,9 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  freshBuddyDb,
   SECRET_BOX_TEST_KEY,
+  seedBuddyLoopEntry,
   seedChatInvite,
   seedInvitedChatParticipant,
 } from "@orb/testkit/node/composed";
@@ -50,6 +53,17 @@ const PRICED: Declared = {
   generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
   features: { detectServer: false, pricing: PRICING },
 };
+/** A row of the wrong kind for the buddy's chat task: binding it is a real resolve failure, never "no model". */
+const EMBEDDING: Declared = { kind: "embedding", embedding: { dims: 3 }, features: { detectServer: false } };
+/** A compaction entry's body, as the build path writes one: spend the pane counts among a build's turns. */
+const COMPACTION = {
+  kind: "compaction",
+  summary: "so far",
+  openState: "here",
+  throughSeq: 0,
+  manual: false,
+  usage: { tokensIn: 7, tokensOut: 2, costUsd: null },
+} as const;
 
 interface Member {
   readonly principal: Principal;
@@ -65,7 +79,7 @@ interface PaneRoot extends AsyncDisposable {
   readonly bindModel: (member: Member, declared: Declared, hosted?: "hosted") => Promise<void>;
 }
 
-async function paneRoot(replies: { readonly take: () => Completion }): Promise<PaneRoot> {
+async function paneRoot(replies: { readonly take: () => Completion }, buddyDb?: BuddyDb): Promise<PaneRoot> {
   await using construction = new AsyncDisposableStack();
   const provider = createCorpusProviderExecution({
     modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
@@ -81,6 +95,7 @@ async function paneRoot(replies: { readonly take: () => Completion }): Promise<P
       providerFetch: (input, init) => provider.execute(new Request(input, init)),
       startJobs: false,
       secretBoxKey: SECRET_BOX_TEST_KEY,
+      ...(buddyDb === undefined ? {} : { buddyDb }),
     }),
   );
   await (await root.internalCallerFor(root.ownerId)).settings.updateAppSettings({ partial: { buddyEnabled: true } });
@@ -220,7 +235,8 @@ test("the owner role, an admin, a room host and a co-member meet an unknown id's
 
 test("budget carries the bound connection's own pricing, the session's workspace limit against its spend, and its latest build's steps", SLOW, async () => {
   using replies = finiteReplies("budget", [REPLY, REPLY]);
-  await using pane = await paneRoot(replies);
+  const held = await freshBuddyDb();
+  await using pane = await paneRoot(replies, held.db);
   const { root } = pane;
   const user = await pane.member();
   const session = await user.caller.buddy.startSession({ name: "limits" });
@@ -264,17 +280,32 @@ test("budget carries the bound connection's own pricing, the session's workspace
 
   // The latest build wins and its spend counts its own steps only; the workspace's spend counts both.
   const second = await runBuild(root, principal, { sessionId: session.id, text: "Two." });
-  const after = await caller.buddy.budget({ sessionId: session.id });
+  const after = await caller.buddy.budget({ sessionId });
   expect(after.build).toMatchObject({ workloadId: second.id, spend: { tokens: USAGE_TOKENS, costUsd: null } });
   expect(after.workspace?.spent).toStrictEqual({ tokens: 2 * USAGE_TOKENS, usd: null });
   expect((await caller.buddy.budget({})).build).toBeNull();
+
+  // A compaction after the build's start is one of its turns, not only its spend: the read counts both kinds.
+  await seedBuddyLoopEntry(held.db, { branchId: sessionId, seq: 50, body: COMPACTION, at: root.clock.now() });
+  expect((await caller.buddy.budget({ sessionId })).build?.turns).toContainEqual({ seq: 50, spend: { tokens: 9, costUsd: null } });
 
   // A money-only limit on a connection with no cost shows no limit and stops nothing.
   await caller.buddy.setLimit({ sessionId: session.id, limit: { tokens: null, usd: 0.01 } });
   expect((await caller.buddy.budget({ sessionId: session.id })).workspace?.limit).toBeNull();
   // The control: on a connection with a cost the same limit shows.
   await pane.bindModel(user, UNPRICED, "hosted");
-  expect((await caller.buddy.budget({ sessionId: session.id })).workspace?.limit).toStrictEqual({ tokens: null, usd: 0.01 });
+  expect((await caller.buddy.budget({ sessionId })).workspace?.limit).toStrictEqual({ tokens: null, usd: 0.01 });
+
+  // A row edited to a kind that cannot serve the chat task after it was bound is a real failure, not "no model".
+  const bound = present((await caller.buddy.budget({ sessionId })).connection);
+  await caller.connection.update({ connectionId: bound.connectionId, patch: { declared: EMBEDDING } });
+  const live = new AbortController();
+  await expect(root.services.buddy.budget({ principal, sessionId, signal: live.signal })).rejects.toMatchObject({ kind: "forbidden" });
+
+  // The caller's cancel ends the read as a cancel, never as "no model".
+  const stopped = new AbortController();
+  stopped.abort();
+  await expect(root.services.buddy.budget({ principal, sessionId, signal: stopped.signal })).rejects.toMatchObject({ code: BUDDY_OP_CODES.cancelled });
 });
 
 test("testRunBudgets reads the buddy principal's Worker share while its run holds one, and no other user's", SLOW, async () => {
