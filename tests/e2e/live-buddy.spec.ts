@@ -16,7 +16,7 @@ import type { AutomationActionType } from "@orb/contracts/automation";
 import { ruleActsLine } from "@orb/contracts/automation";
 import { BUDDY_ASK_TOOL, buddyAskArgumentsSchema } from "@orb/contracts/buddy";
 import type { AgentAction } from "@orb/contracts/identity";
-import { PLUGIN_MANIFEST_ENTRY } from "@orb/contracts/plugin";
+import { PLUGIN_MANIFEST_ENTRY, pluginSlugSchema } from "@orb/contracts/plugin";
 import type { CatalogGroup } from "@orb/contracts/settings-catalog";
 import { CONFIG_CATALOG, catalogLeavesOf } from "@orb/contracts/settings-catalog";
 import type { AutomationRuleId, BuddyBranchId, CharacterHandle, ChatId } from "@orb/kit/ids";
@@ -650,11 +650,14 @@ test("a plugin the familiar builds installs and enables from its Den review, the
   test.skip(test.info().project.name === BUDDY_PHONE_PROJECT, PHONE_SKIP);
   test.setTimeout(CASE_BUDDY_BUILD_MS);
   // A plugin's id is its install key, and the manifest check admits `[a-z0-9][a-z0-9-]{1,19}` — twenty characters at
-  // most. The run token keeps it apart from every earlier run's row; a `runName` would not fit.
-  const slug = `e2e-${E2E_RUN_TOKEN}`;
+  // most. The run token is far longer, so only its tail rides: the tail is this run's, and it keeps the row apart from
+  // every earlier run's. The id is parsed against that grammar here, so a prompt that asks for an impossible one fails
+  // the case before a model ever reads it.
+  const pluginId = `e2e-${E2E_RUN_TOKEN.slice(-8)}`;
+  pluginSlugSchema.parse(pluginId);
   await using rig = await buddyRig({ hatch: true, grants: BUILD_GRANTS, ...scorecardArm() });
   const session = await startBuddySession(`${BUDDY_SCRATCH_PREFIX}install`);
-  await sendToBuddy(session.id, pluginPrompt(slug));
+  await sendToBuddy(session.id, pluginPrompt(pluginId));
 
   await noticeAfterBuild(rig, "buddy-proposal-waiting", session.id);
   // 4588 — the diagnosis this case would print must be the BUILD's transcript, and reading the chat turn's instead is the
@@ -677,10 +680,13 @@ test("a plugin the familiar builds installs and enables from its Den review, the
 
   // The review's manifest id is the host's record of what the builder wrote — the id the install mints the row under.
   // The prompt's id is only a wish: a model may name the plugin its own way, so the row is looked up by the review's.
+  // That id still has to be one the manifest pattern (the install funnel's own grammar) admits; one it refuses would
+  // red this case for the instrument's reason, not the model's.
   const builtId = plugin?.review.manifest.id ?? "";
   if (builtId === "") {
     throw new Error("e2e: the plugin review names no manifest id");
   }
+  expect(pluginSlugSchema.safeParse(builtId).success, `the built plugin's id "${builtId}" must match the manifest pattern`).toBe(true);
 
   const installResponse = page.waitForResponse((answer) => answer.url().includes("/api/trpc/buddy.installSession"));
   await review.getByRole("button", { name: BUDDY_INSTALL_ENABLE_NAME, exact: true }).click();
