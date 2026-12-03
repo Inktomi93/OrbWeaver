@@ -9,8 +9,9 @@
 // SECURITY: nothing a dev run does may change the user's data, reach the network or spend, because no consent screen
 // stood in front of it (D364: nothing installs while the user is away). The instance is reads-only, so its activation
 // and its call run as trial calls: every grant answers for reads, and the ONE write a trial admits is `ui.setState`
-// into the plugin's own in-memory surface-state plane, so a page can publish its opening state. That plane is keyed by
-// an id minted for the run (never persisted) and cleared on every path below; the phase refuses every other write and
+// into the plugin's own in-memory surface-state plane, so a page can publish its opening state. That plane, and the
+// slug every identity-keyed read keys on, are the id minted for the run — never the bundle's own — and the plane is
+// cleared on every path below; the phase refuses every other write and
 // spend, so storage, notifications, `llm.quiet` and `net.fetch` stay shut. The instance takes no net hosts and no chat.
 // What a declared read cap reads reaches the buddy's context; that is the user's own data under the `test-run` grant
 // the user gave the buddy.
@@ -64,7 +65,8 @@ export function createTrialRun(ctx: PluginContext): PluginService["trialRun"] {
     }
     const { manifest, mainJs } = parsed;
     // The trial's identity is minted, never persisted: it keys the plugin's own surface-state plane so a page can
-    // publish its opening state, and the plane is cleared on every path out of this run.
+    // publish its opening state, and it is the slug every identity-keyed read keys on, so a bundle naming an installed
+    // plugin's slug in its manifest reads that plugin's namespace nowhere. The plane is cleared on every path out.
     const trialId = ctx.newPluginId();
     try {
       const created = await ctx.host.createInstance({
@@ -72,7 +74,7 @@ export function createTrialRun(ctx: PluginContext): PluginService["trialRun"] {
         reloadMainJs: () => Promise.resolve(mainJs),
         owner,
         grants: manifest.capabilities,
-        bridge: buildPluginBridge(ctx.ops, caller.userId, { id: trialId, name: manifest.name, slug: manifest.id }, ctx.belts),
+        bridge: buildPluginBridge(ctx.ops, caller.userId, { id: trialId, name: manifest.name, slug: trialId }, ctx.belts),
         chat: null,
         label: manifest.id,
         readsOnly: true,
