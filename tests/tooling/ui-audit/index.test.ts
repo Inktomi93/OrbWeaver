@@ -526,7 +526,7 @@ test("the ruled candidate is EXCLUDED with a named reason, never a silent skip",
 });
 
 test("the PRINTED denominator excludes the ruled control too — the row and the accounting cannot disagree", () => {
-  // #1566: only `checkTapTargetPopulations` subtracted the exclusion. `targetPopulationFindings` computed
+  // Only `checkTapTargetPopulations` subtracted the exclusion. `targetPopulationFindings` computed
   // its per-group `measured` set from `extentTruncated` alone, so a group holding one ruled control beside
   // two failing ones printed "2 affected of 3 judged" next to `judged=2 … excluded(ruledSubFloor=1)` —
   // the same run stating two different denominators, and the one a reader ACTS on was the wrong one.
@@ -828,7 +828,7 @@ auditRuleTest(
     expect(skipped).toHaveLength(1);
     expect(skipped[0]?.rule).toBe("skipped-heading");
     expect(skipped[0]?.severity).toBe("P2");
-    // #1317 item 5 — cli.ts's own law: every finding carries a LOCATABLE selector. This one used to
+    // item 5 — cli.ts's own law: every finding carries a LOCATABLE selector. This one used to
     // report the TAG (`h3`), which addresses nothing on a page with more than one h3.
     expect(skipped[0]?.selector).toBe("main > section:nth-of-type(2) > h3");
     const clean = checkHeadingOrder([
@@ -996,13 +996,13 @@ test("code contexts and sr-only text are exempt from the type floors", () => {
 // #464 (kept, because it is the FIRST half of the same lesson): this rule once divided by a GUESSED
 // character width (fontSize × 0.5), so every measure came out ~15% long and it filed an "86 chars" P3
 // against a paragraph that was 75.0 CSS ch — the house's own ratified measure at the time. The fix was to
-// MEASURE the denominator instead of guessing it. #1183 is the second half: measuring the wrong denominator
+// MEASURE the denominator instead of guessing it. This is the second half: measuring the wrong denominator
 // is the same defect wearing a receipt.
 //
-// #1183/#1145 — THE TWO UNITS. `ch` is the '0' advance (0.6625em in Geist); a character of running prose
+// THE TWO UNITS. `ch` is the '0' advance (0.6625em in Geist); a character of running prose
 // averages ~0.44em, so one CSS ch is ~1.5 law-characters and the SAME BOX has two legitimate numbers. The
 // pair below is measured Geist at 15px: 9.94px per `ch`, 6.6px per average glyph. Every arm here pins which
-// unit its ceiling is in, because the whole #1183 defect was a law-character ceiling compared to a `ch`
+// unit its ceiling is in, because the whole defect was a law-character ceiling compared to a `ch`
 // count — 75ch read as "75", passed, and the paragraph was 117 characters wide.
 const GEIST_CH_15PX_TRUE = 9.94;
 const GEIST_GLYPH_15PX = 6.6;
@@ -1023,11 +1023,11 @@ auditRuleTest(
   },
 );
 
-// #464's ruling SURVIVES — ITS INPUT CHANGED (owner ruling 2026-09-02, #1145). "The instrument may not
+// THE ruling SURVIVES — ITS INPUT CHANGED (owner ruling 2026-09-02). "The instrument may not
 // indict the ratified measure" is still law; what moved is WHICH token is ratified for WHICH surface. The
 // transcript keeps `--reading-measure: 75ch` and is judged in `ch`, so the original pin holds verbatim in
 // that arm. Everything else takes `--reading-measure-prose: 47ch`, so a 75ch TEACHING paragraph is 117
-// law-characters and IS the finding — the exact paragraph #1183 was filed over.
+// law-characters and IS the finding — the exact paragraph was filed over.
 test("the 75ch transcript measure stays clean, while the same box as PROSE fires at its real character count", () => {
   const box = 75 * GEIST_CH_15PX_TRUE;
   const transcript = checkTextStyle({
@@ -1080,7 +1080,7 @@ test("line-length reports REAL characters, and refuses a verdict when the advanc
   expect(transcriptUnmeasured.map((f) => f.rule)).not.toContain("line-length");
 });
 
-// #1183 — THE POPULATION, not just the ceiling. `<Text as="span" voice="gloss">` is a settings-row
+// THE POPULATION, not just the ceiling. `<Text as="span" voice="gloss">` is a settings-row
 // description: prose by the reading-surface law, invisible to a prose-TAG census, and 55 of 64 samples on
 // the surface that produced the row left as `notProseTag`.
 test("a prose VOICE on a non-prose tag is judged, and an authored chrome voice is excluded by its own name", () => {
@@ -1812,7 +1812,7 @@ test("the page size census remains descriptive rather than prescribing a hierarc
 // hover-revealed, so two rows' doors are on one plane at once.
 
 /** A door as the walker emits it; `list`/`item` default to the not-in-a-list case. `toolbarKey` is null
- *  throughout: the view-switch-cell exclusion (#1705) is a DOM fact, so its proof is the rendered fixture in
+ *  throughout: the view-switch-cell exclusion is a DOM fact, so its proof is the rendered fixture in
  *  `ops/walker/census-interactive.int.test.ts`, not a hand-built sample. */
 function door(selector: string, path: string, list: string | null = null, item: string | null = null): ActionDoorInput {
   return { selector, role: "button", name: "more message actions", path, listKey: list, itemKey: item, toolbarKey: null, choiceGroup: null };
@@ -1874,7 +1874,7 @@ test("duplicate-action-door stays observable and bounded above six distinct auth
   expect(findings[0]?.representatives).toHaveLength(6);
 });
 
-// ── #1720: DUPLICATE_DOOR_ALLOWANCES — the runtime rule's own ruled-pairing home ──────────────────────
+// ── DUPLICATE_DOOR_ALLOWANCES — the runtime rule's own ruled-pairing home ──────────────────────
 // Every test below passes a FABRICATED allowance table (never the module's empty production
 // `DUPLICATE_DOOR_ALLOWANCES`, which stays empty per the header receipt in
 // tooling/src/ui-audit/lib/checks-duplicate-door.ts) so the mechanism is pinned without minting a
@@ -2133,9 +2133,9 @@ test("settled population accounting closes explicit semantic exclusions without 
   expect(populationEvidenceGap({ "obscured-target": withheld })?.detail).toContain("unaskable=1");
 });
 
-// #1385 item 2: a NO-VERDICT that names a reason and no way out costs its reader a trip through the walker
+// item 2: a NO-VERDICT that names a reason and no way out costs its reader a trip through the walker
 // source to learn whether the run was recoverable at all. The selection-idiom withhold on a rest-arm audit
-// is the recurring instance (#1114 makes it STRUCTURAL there), so it names the driven arm that closes it.
+// is the recurring instance (makes it STRUCTURAL there), so it names the driven arm that closes it.
 test("a withheld reason with a known remedy prints it; one without keeps the bare NO-VERDICT text", () => {
   const withheldAs = (reason: string): RulePopulationAccounting => ({
     candidates: 1,
@@ -2351,20 +2351,20 @@ test("collectFindings on an all-clean bundle (incl. a present main landmark) ret
 
 test("family populations are the exact detector dispatches, including both decor detectors", () => {
   expect(collectAudit(EMPTY_SAMPLES).familyScans).toEqual({
-    // 9 since border-contrast joined the a11y family with #1315's --contrast-edge carry-over (its
+    // 9 since border-contrast joined the a11y family with --contrast-edge carry-over (its
     // per-side border ink vs the composited surround is a WCAG 1.4.11 non-text-contrast judgement),
-    // and reveal-coverage (#1077) is an accounting-only ninth dispatch beside it. 10 since #2452's
+    // and reveal-coverage is an accounting-only ninth dispatch beside it. 10 since
     // unreachable-hint — the coarse-pointer reachability of a tooltip's content — joined the same family.
     a11y: 10,
     // 4 since the forced-state family joined colour: contrast · gray-on-color · quiet-state · hover-contrast.
     color: 4,
-    // 3 since #1027 split the accent-border detector into its two RULE dispatches (side-tab ·
+    // 3 since split the accent-border detector into its two RULE dispatches (side-tab ·
     // border-accent-on-rounded), each publishing its own rung-2 population over the shared census.
     decor: 3,
     // 4 since buried-raster joined media (distorted-image · broken-image · buried-raster), and
-    // canvas-ink (#1079) is an accounting-only fourth dispatch beside it.
+    // canvas-ink is an accounting-only fourth dispatch beside it.
     media: 4,
-    // 7 for the same #1027 reason: radial-halo · radial-spotlight-glow · stripe-background ·
+    // 7 for the same reason: radial-halo · radial-spotlight-glow · stripe-background ·
     // grid-line-background · icon-tile-stack · layout-transition · bounce-easing are seven RULES
     // sharing three walker censuses, and a scan is a rule dispatch, not a detector call.
     ornament: 7,
@@ -2373,7 +2373,7 @@ test("family populations are the exact detector dispatches, including both decor
     // 2's resolved half) joined.
     quality: 12,
     structure: 8,
-    // 10 since #1027: the two rung-4 type floors ride one dispatch, then the six per-element rules
+    // 10 since: the two rung-4 type floors ride one dispatch, then the six per-element rules
     // (line-length · tight-leading · justified-text · all-caps-body · wide-tracking · crushed-tracking)
     // each own a rung-2 partition over the shared text census, plus caveat-outweighed, the page font
     // census, and the Law-4 runtime backstop (off-grid-text).
@@ -2381,7 +2381,7 @@ test("family populations are the exact detector dispatches, including both decor
   });
 });
 
-// ── THE CLI CONTRACT MOVED (#1315) ──────────────────────────────────────────────────────────────
+// ── THE CLI CONTRACT MOVED ──────────────────────────────────────────────────────────────
 // This dir has no argv door any more: the scan is `pnpm snap <route> --design-audit`, so the grammar
 // pins that lived here (the argv-ordered nav/click queue, the unknown-flag refusal, `--mobile`'s
 // device-not-viewport rule, the shared environment/artifact families) are snap's parser's — they are
@@ -2461,7 +2461,7 @@ test("hover-contrast never double-reports an element that already fails at REST 
   expect(hoverContrastPopulations([alreadyBad], hoverScan()).excluded["restAlreadyFails"]).toBe(1);
 });
 
-// #1320, with its premise CORRECTED by the red-first probe. The row expected `assertCensusAccounting` on
+// The control was written with its premise CORRECTED by the red-first probe. The row expected `assertCensusAccounting` on
 // the INCOMING census to catch over-counts the old hand-rolled guard could not see. It does not: both
 // over-count arms below ALREADY threw against the unmodified source, because the pass is count-preserving
 // (each input leaves `judged` for exactly one `withheld`/`excluded` bucket), so

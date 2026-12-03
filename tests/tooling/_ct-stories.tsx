@@ -322,7 +322,7 @@ export function WalkerBoxCarriedIsolatedControlStory(): ReactElement {
  *   · ISOLATED — the same glyph with nothing beside it. Its pseudo is the only thing at those pixels, so
  *     it keeps its full extent. Removing the ancestor credit must NOT touch this (it is #662/#665's
  *     surviving half).
- *   · ROW-WRAPPED — the live geometry: a prose column at the row's `+30px`. Since #2300 scoped ancestor
+ *   · ROW-WRAPPED — the live geometry: a prose column at the row's `+30px`. Since scoped ancestor
  *     credit to the pseudo's measured rect, prose OUT THERE contests nothing the glyph ever owned, and
  *     this arm's extent must EQUAL the isolated one. That equality is the finding, not a weakening: the
  *     old gap between these two arms was the isolated glyph's fabricated wrapper credit, not the row's
@@ -381,7 +381,7 @@ export function WalkerRowWrappedGlyphStory(): ReactElement {
  *  pass after the fix. A glyph-sm Button's visible box is far under the floor (packages/ui/src/primitives
  *  /glyph-button/variants.ts glyphBox — `size-(--size-glyph-sm)`), and the floor is carried entirely by its overflowing
  *  `::before` (`TOUCH_TARGET_PSEUDO` — `before:size-(--size-touch-target)`, `before:absolute`; it was an `::after`
- *  until #1843 moved it off the CTA ring's layer) — no DOM node of its own, so where an ancestor clips it
+ *  until it was moved off the CTA ring's layer) — no DOM node of its own, so where an ancestor clips it
  *  the box underneath is the only thing that can answer. Isolated (no sibling in the probe band) and inset
  *  from x=0 for the same reasons as the box-carried stage above — this stage is the one shape that MUST
  *  still measure the full floor once ancestor credit is scoped to pseudo-carried controls only.
@@ -643,7 +643,7 @@ export function WalkerReadingMeasureStory(): ReactElement {
       {/* The boxes are sized in `ch`, so the BROWSER supplies the ground truth in whatever font resolves —
           and the two arms are the two ratified tokens: 47ch is `--reading-measure-prose`, 75ch is
           `--reading-measure` (the transcript's). The same 75ch box appears TWICE, once as teaching copy and
-          once inside a message bubble, because after the #1145 split its verdict depends on which. */}
+          once inside a message bubble, because after the split its verdict depends on which. */}
       <p data-testid={storyTestId("measure47chProse")} style={{ width: "47ch" }}>
         {prose}
       </p>
@@ -653,7 +653,7 @@ export function WalkerReadingMeasureStory(): ReactElement {
       <div data-slot="message-bubble" style={{ width: "75ch" }}>
         <p data-testid={storyTestId("measure75chTranscript")}>{prose}</p>
       </div>
-      {/* The POPULATION half of #1183: a settings-row description is a `<Text as="span" voice="gloss">`,
+      {/* The POPULATION half of: a settings-row description is a `<Text as="span" voice="gloss">`,
           which is prose by the reading-surface law and invisible to a prose-TAG census. Its chrome twin
           (`voice="label"`, the name of a datum) is the control that the widening is not "everything". */}
       <span data-testid={storyTestId("measureGlossVoice")} data-voice="gloss" style={{ display: "block", width: "75ch" }}>
@@ -666,8 +666,8 @@ export function WalkerReadingMeasureStory(): ReactElement {
   );
 }
 
-/** THE PSEUDO-CARRIED PROMOTION stage (#1172). `promoted-layer-offset` walked ELEMENTS only, so when the
- *  shell panes moved their glass onto a `::before` fill layer (#1154) the whole cohort left the census
+/** THE PSEUDO-CARRIED PROMOTION stage. `promoted-layer-offset` walked ELEMENTS only, so when the
+ *  shell panes moved their glass onto a `::before` fill layer the whole cohort left the census
  *  silently — `candidates=1` became `candidates=0`, which reads exactly like a surface with nothing to
  *  judge. Three subjects, one per arm:
  *   - `pseudo-promoted` — an absolutely-positioned host on a HALF PIXEL whose `::before` carries
@@ -1095,7 +1095,7 @@ export function WalkerTruncationAffordanceStory(): ReactElement {
   );
 }
 
-/** The FINE-POINTER FLOOR stage (#1067) — the shape every selection control in this app wears, and the one
+/** The FINE-POINTER FLOOR stage — the shape every selection control in this app wears, and the one
  *  the probe ladder could not measure.
  *
  *  `@orb/ui`'s Checkbox/Radio keep an 18px visible box at every pointer and lift the hit area onto a centred
@@ -1120,7 +1120,7 @@ export function WalkerTruncationAffordanceStory(): ReactElement {
  *  under the floor, box-carried, so no ancestor may speak for it — and it must keep failing: a ladder rung
  *  that credited it would trade the false positive for a false clean. The stage is inset from the viewport
  *  edges so `probeFrameFits` never withholds a verdict. */
-/** #1829 — THE COARSE TWIN OF THE STORY BELOW, and the rung it exercises is the LADDER'S TOP one.
+/** THE COARSE TWIN OF THE STORY BELOW, and the rung it exercises is the LADDER'S TOP one.
  *
  *  `measureHitExtent` publishes `2 x radius` and sampled the ring AT the radius, so a target of extent
  *  exactly `2r` — which occupies `[c - r, c + r)` — was asked about the neighbour's first pixel and never
@@ -1190,7 +1190,7 @@ export function WalkerFinePointerFloorStory(): ReactElement {
   );
 }
 
-/** THE MECHANISM STAGE for `unreachable-hint` (#2452). The census reads two attributes it does not own:
+/** THE MECHANISM STAGE for `unreachable-hint`. The census reads two attributes it does not own:
  *  Base UI's `data-base-ui-tooltip-trigger` and `@orb/ui`'s `data-tooltip-describes`. A hand-written HTML
  *  fixture can spell both and prove nothing about whether the SHIPPED component still emits them — which
  *  is the blindness RULE-AUTHORING.md step 2 exists to prevent — so this stage mounts the real seal in all

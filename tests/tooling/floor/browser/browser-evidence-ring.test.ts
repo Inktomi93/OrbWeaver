@@ -111,7 +111,7 @@ test("protected oldest evidence may exceed capacity but receipt and limit stay e
   expect(reconciled.limits.flatMap((limit) => limit.events)).toContainEqual(expect.objectContaining({ kind: "eviction", omitted: 1 }));
 });
 
-// #1652: `InstrumentArtifactLimitReceipt` now has ONE schema home (`floor/artifacts/artifact-out.ts`) — the ring's
+// `InstrumentArtifactLimitReceipt` now has ONE schema home (`floor/artifacts/artifact-out.ts`) — the ring's
 // `browserEvidenceRetentionBatchSchema` imports it rather than re-spelling a looser copy. Before this fix
 // the ring's own bare `z.number()`/`z.string()` silently ACCEPTED a negative `omitted` and an empty
 // `kind`/`path` that the declaration reader (artifact-out.ts) already refuses.

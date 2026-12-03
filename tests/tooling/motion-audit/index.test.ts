@@ -100,10 +100,10 @@ function auditData(over: Partial<AuditData> = {}): AuditData {
     traceEventCount: 900,
     stepFailed: false,
     reachFailures: 0,
-    // Default = an ENTRY window (no trusted input), which is what every pre-#1071 case in this file
+    // Default = an ENTRY window (no trusted input), which is what every earlier case in this file
     // measured. The interaction arms below set it explicitly.
     measuredInput: false,
-    // Default = no TRANSIENT raises, so every pre-#1070 case keeps the end-of-window sample's exact
+    // Default = no TRANSIENT raises, so every earlier case keeps the end-of-window sample's exact
     // arithmetic. The transient arms below plant them explicitly.
     flags: [],
     ...over,
@@ -360,7 +360,7 @@ test("unconfirmed Select intent and non-Select portals remain ordinary style/lay
   expect(loafOverBudget(nonSelect)).toBe(true);
 });
 
-// ── #1647: the bounded input-dispatch layout-frame exemption (#1316's proposal) ─────────────────────
+// ── the bounded input-dispatch layout-frame exemption (proposal) ─────────────────────
 /** The measured shape: React's `dispatchDiscreteEvent` handling the click, no forced mid-script reflow,
  *  and the frame's own `styleAndLayoutStart` at/after the script's end (the render-phase tail). */
 function dispatchScript(over: Partial<Loaf["scripts"][number]> = {}): Loaf["scripts"][number] {
@@ -632,7 +632,7 @@ test("a ready page WITH the bridge yields no gap — the audit may speak", () =>
   expect(apparatusGap({ url: APPARATUS_URL, ready: true, bridge: true, readyTimeoutMs: READY_MS })).toBeNull();
 });
 
-// ── #1071: the INTERACTION-CELL CLS basis ────────────────────────────────────────────────────────────
+// ── the INTERACTION-CELL CLS basis ────────────────────────────────────────────────────────────
 // THE PAID FALSE PASS, replayed. motion-stats.ts:26-35 records it: the docked LIST panel toggle moved
 // `.shell-main` 272px across 7 entries — 0.207 of instability — and EVERY entry carried
 // `hadRecentInput: true`, because motion-audit's measured click is a REAL CDP dispatch and the Layout
@@ -668,7 +668,7 @@ test("the SAME receipt on an ENTRY window keeps the #109 arithmetic exactly — 
 
 test("virtual-row reconciliation inside the click's own 500ms is still NOT an app defect (#109 holds)", () => {
   // The regression the observed split exists to prevent: a click that opens a chat settles the message
-  // list within its own input window. Budgeting on raw `observedCls` would trade #1071's false PASS for
+  // list within its own input window. Budgeting on raw `observedCls` would trade false PASS for
   // a false FAIL nothing an app fix could move.
   const motion = snapshot({
     cls: 0,
@@ -696,7 +696,7 @@ test("a real app shift inside the input window still fails even when virtualized
 
 test("an interaction against a bundle with no observed total REFUSES — it never falls back to `cls`", () => {
   // The one #109-shaped optional field that must not degrade gracefully: the fallback (`cls`) IS the
-  // #1071 lie. `--isolated --ref <pre-#1071 sha>` + --selector gets an instrument error, not a verdict.
+  // lie. `--isolated --ref <pre-fix sha>` + --selector gets an instrument error, not a verdict.
   const legacy = snapshot({ cls: 0.0177, virtualizedCls: 0, nonVirtualizedCls: 0.0177 });
   expect(clsBudgeted(legacy, true)).toBeNull();
   expect(clsOverBudget(legacy, true)).toBe(false);
@@ -722,7 +722,7 @@ test("observedClsTotals derives the remainder when only the two halves are serve
   expect(observedClsTotals(null)).toBeNull();
 });
 
-// ── #1070: the TRANSIENT animation census ────────────────────────────────────────────────────────────
+// ── the TRANSIENT animation census ────────────────────────────────────────────────────────────
 // `__orb.animations()` is a SAMPLE taken when the measured window closes. Every house duration is
 // 130/220/360ms and the default window is 2,500ms, so a dirty transition launched by the measured click
 // is finished ~2s before the sample: the dirty-animation budget was a continuous-LOOP detector, and its
@@ -754,7 +754,7 @@ test("a dirty transition that ENDED before the window sample is still budgeted (
 });
 
 test("the #953 allowance is applied to the transient population UNCHANGED — the console verdict is not read", () => {
-  // The flag says `overBudget: true` (guide §3.7's console policy, #1069's fork). motion-audit re-judges
+  // The flag says `overBudget: true` (guide §3.7's console policy, fork). motion-audit re-judges
   // the raw facts: an exactly attributed Base UI height lifecycle leaves the budget, here as it does in
   // the active sample. Reading `overBudget` instead would import the open fork into this exit code.
   const ratified = animFlag({
@@ -831,7 +831,7 @@ test("a counterfeit Base UI tuple in the TRANSIENT population is an attribution 
   expect(animationTotals([], [counterfeit]).gaps.map((gap) => gap.evidence)).toEqual(["Base UI animation attribution"]);
 });
 
-// -- #1127 I3 - A PERCENTAGE IS ONLY A VERDICT OVER A POPULATION THAT CAN CARRY ONE -----------------
+// -- I3 - A PERCENTAGE IS ONLY A VERDICT OVER A POPULATION THAT CAN CARRY ONE -----------------
 // side-eye retraction R-2, measured on the live app 2026-09-02 via `motion-audit --matrix`: the
 // suppressed-motion cells printed `dropped-frames=30.77%` (of 13 frames) and `36.36%` (of 11) while
 // their FULL-MOTION twins read `5.45% of 55` and `3.39% of 59`. Nothing was wrong with the arithmetic --
@@ -857,8 +857,8 @@ test("#1127 the measured suppressed-motion cells are COLLAPSED and their full-mo
   expect(framePopulationBasis(59)).toBe("verdict");
 });
 
-// -- #1148 - AND A POPULATION THAT CANNOT CARRY THE RATE MINTS NEITHER ARM OF IT ------------------
-// #1127 taught the PRINTER that `36.36% of 11` is "not a frames verdict"; the VERDICT kept gating on it,
+// -- - AND A POPULATION THAT CANNOT CARRY THE RATE MINTS NEITHER ARM OF IT ------------------
+// The PRINTER was taught that `36.36% of 11` is "not a frames verdict"; the VERDICT kept gating on it,
 // so the same eleven-frame suppressed-motion cell still minted a FAIL off four slow frames -- the tool
 // contradicting its own receipt on the same page of output. The frames arm is now skipped over a
 // collapsed/uncomputable population and the RESULT says `frames-budget=unjudged`; every OTHER budget

@@ -48,7 +48,7 @@ test("--map computes the accessible name the a11y tree does: non-rendered arms c
 
 // The map's `actionability` column is the promise "you can click this NOW". `stateOf` seeded `disabled`
 // from the native property and then let ANY `aria-disabled` overwrite it, so a natively disabled control
-// carrying `aria-disabled="false"` was published as `actionable` — a handle the browser refuses (#1509).
+// carrying `aria-disabled="false"` was published as `actionable` — a handle the browser refuses.
 // aria-disabled is an ARIA-TREE claim; the native property is what the browser enforces, so native wins
 // unless aria says true.
 const DISABLED_HTML = `<!doctype html><html data-app-ready="settled"><body>

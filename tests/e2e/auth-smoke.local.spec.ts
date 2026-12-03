@@ -49,7 +49,7 @@ test("bad credentials mint no session (login is a real gate)", async ({ baseURL 
   await expect(loginLocal(baseURL ?? "", castId<Handle>(LOCAL_MEMBER.handle), "wrong-password")).rejects.toThrow(NO_SESSION_COOKIE);
 });
 
-// THE /api/_debug REFUSAL, end-to-end on a booted stack (#1193). It lives HERE, on a real logged-in
+// THE /api/_debug REFUSAL, end-to-end on a booted stack. It lives HERE, on a real logged-in
 // NON-ADMIN, because that is the only refusal this harness can actually construct: every mode-project runs
 // `NODE_ENV=development` + `AUTH_FALLBACK=owner` and every request reaches the server on a LOOPBACK socket,
 // so an "un-credentialed caller" is the box OPERATOR by construction (this file's first test asserts exactly
@@ -75,7 +75,7 @@ test("a logged-in NON-ADMIN is refused /api/_debug, and the refusal NAMES the ar
   const refused = await fetch(`${origin}/api/_debug/info`, { headers: member.headers });
   expect(refused.status, "a member's session must never open the diagnostics door").toBe(401);
 
-  // The #1193 message half, proven at the wire: an owner staring at "HTTP 401" needs to know WHICH arm said
+  // The message half, proven at the wire: an owner staring at "HTTP 401" needs to know WHICH arm said
   // no. The token clause is asserted too — this stack HAS a DEBUG_TOKEN configured, so a 404 here would mean
   // the surface was off and the 401 above proved nothing.
   const body: unknown = await refused.json();

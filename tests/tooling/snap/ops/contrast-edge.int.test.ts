@@ -1,4 +1,4 @@
-// THE BORDER ARM (#1346). WCAG 1.4.11 is a question about a BOUNDARY, and until this arm no flag answered
+// THE BORDER ARM. WCAG 1.4.11 is a question about a BOUNDARY, and until this arm no flag answered
 // it: `--contrast` measures the subject's ink, the fill arm measures its interior against the band outside,
 // and on a bordered field sitting on the surface it fills with, the fill arm refused with
 // `NO VERDICT (fill-only, undecodable) — … measure the specific edge` — a remedy naming a flag that did not

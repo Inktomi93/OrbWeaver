@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@orb/testkit/tooling";
-// Devtime build/verify machinery at the @orb/ui package ROOT — no `exports` subpath by design (#1847).
+// Devtime build/verify machinery at the @orb/ui package ROOT — no `exports` subpath by design.
 import { assertTokenContract } from "@orb/ui/token-contract";
 import { Scanner } from "@tailwindcss/oxide";
 import { compile } from "tailwindcss";

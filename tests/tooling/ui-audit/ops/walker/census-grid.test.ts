@@ -1,4 +1,4 @@
-// LAW 4's POPULATION GATE, EXECUTED (#1156) — the arms the CLI cannot reach.
+// LAW 4's POPULATION GATE, EXECUTED — the arms the CLI cannot reach.
 //
 // `off-grid-text` judged SCREEN-READER-ONLY text: the predicate that names it lived inside
 // census-text.ts's sample literal, so the grid census never asked, and a node the browser paints nowhere

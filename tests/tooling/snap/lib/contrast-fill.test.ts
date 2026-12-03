@@ -1,4 +1,4 @@
-// THE FILL ARM's pixel math (#1111), on planted framebuffers — every branch of "which painted channel
+// THE FILL ARM's pixel math, on planted framebuffers — every branch of "which painted channel
 // carries this control, and when is there no channel to carry it".
 //
 // The browser half is proved in tests/tooling/snap/ops/contrast-fill.int.test.ts against a real Chromium;
@@ -71,7 +71,7 @@ test("a solid fill is measured against the band outside the box — the switch-t
 
 test("a 2px INSET RING beats the fill it sits on, and is named as the minority channel it is", () => {
   // The fill is the surround's own colour: without the channel split this control measures 1.00:1 and a
-  // working selected-state affordance (#1132) reads as invisible.
+  // working selected-state affordance reads as invisible.
   const image = plant(
     CLIP.width,
     CLIP.height,

@@ -1,6 +1,6 @@
 // Snap's perf RATE is one arm among independent verdict members. These planted load readings exercise
 // the real arm capture and RESULT-pair functions: contention MEASURES and LABELS (owner ruling
-// 2026-09-05, #1616 — the arm used to skip the `page.evaluate` entirely and publish nothing, which on a
+// 2026-09-05 — the arm used to skip the `page.evaluate` entirely and publish nothing, which on a
 // box that is never quiet meant no number ever), while the quiet twin collects the same evidence
 // unlabelled. Neither path contributes a pass/fail count, and `load-suspect` moves no exit code.
 // The one remaining WITHHELD cause is an unproven/software browser — no number exists there at all.

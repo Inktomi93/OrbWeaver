@@ -1,11 +1,11 @@
-// THE PROOF CAP'S REMAINDER IS A PUBLISHED FACT, NOT A SILENT TRUNCATION (#1538 item 1).
+// THE PROOF CAP'S REMAINDER IS A PUBLISHED FACT, NOT A SILENT TRUNCATION (item 1).
 //
 // `proveSelectors` declares in prose that "the remainder is reported UNPROVEN rather than silently counted
 // as unique". It was not: the `.slice(0, 64)` dropped the tail and returned only the proofs, so above the
 // cap the 65th distinct emitted selector onward read exactly like a clean sweep — the false clean this
 // whole proof exists to prevent, one layer up.
 //
-// WHY A PROBLEM ROW AND NOT A GAP. #1326 ruled that selector locatability belongs to the INSTRUMENT and
+// WHY A PROBLEM ROW AND NOT A GAP. The ruling holds that selector locatability belongs to the INSTRUMENT and
 // rides as its own row rather than reddening the app's verdict (design-audit-problems.ts's own header).
 // A bound this instrument chose for itself is the same class of fact, so the remainder is published on
 // the SELECTOR line, in `selectors-unproven`, and here — never as a run-level NO VERDICT about the app.

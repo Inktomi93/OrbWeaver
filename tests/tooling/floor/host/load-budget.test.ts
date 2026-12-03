@@ -7,7 +7,7 @@
 //   T14 a FORCED-LOAD reading LABELS a rate arm `load-suspect`, naming the loadavg — and it still
 //       MEASURES (D343: label, don't withhold). Never a red, never a skip;
 //   T15 a QUIET reading leaves factor 1, every budget BYTE-IDENTICAL to its base and the arm `complete`.
-//       This is the positive control that the LABEL cannot become a way to stop MEASURING (#1040/#1616)
+//       This is the positive control that the LABEL cannot become a way to stop MEASURING
 //       and that scaling cannot become a way to stop failing — without it T14 is satisfied by a stub that
 //       always labels;
 //   T16 a genuinely HUNG subject under the SAME forced load still dies at its scaled ceiling, with a
@@ -59,7 +59,7 @@ const readQuiet = (): typeof QUIET => QUIET;
 test("T14 — a rate arm on a forced-load reading is LOAD-SUSPECT with the loadavg receipt, never a red", () => {
   const verdict = judgeRateLoad("motion-audit's dropped-frame rate", readLoaded);
   expect(verdict.disposition).toBe("load-suspect");
-  // THE HALF THE #1616 RULING ADDED: the arm MEASURED. `hasMeasurement` is what every caller keys its
+  // THE HALF THE RULING ADDED: the arm MEASURED. `hasMeasurement` is what every caller keys its
   // "print the number" branch on, and a label that answered false here would be the old withhold wearing a
   // new name.
   expect(hasMeasurement(verdict)).toBe(true);
@@ -81,7 +81,7 @@ test("T14 — a rate arm on a forced-load reading is LOAD-SUSPECT with the loada
 });
 
 test("T14 — the RESULT-line summary is DERIVED from the arms' own pairs, in every case they print", () => {
-  // ONE LINE ANSWERS "was anything measured under load?" (#1616 done-criterion 1) — and it is derived, not
+  // ONE LINE ANSWERS "was anything measured under load?" (done-criterion 1) — and it is derived, not
   // accumulated a second time, because a summary with its own counter is how a run comes to disagree with
   // its own arms. The case-insensitive read is load-bearing: motion prints `motion=LOAD-SUSPECT` (its
   // status vocabulary is upper-case) while snap's perf arms print the member lower-case.
@@ -104,7 +104,7 @@ test("T14 — the RESULT-line summary is DERIVED from the arms' own pairs, in ev
 });
 
 test("T14 — the WITHHELD member survives for the one cause that yields NO number", () => {
-  // #1616 retired the LOAD withhold, not the member: an unproven/software-rendered browser still produces
+  // The LOAD withhold was retired, not the member: an unproven/software-rendered browser still produces
   // nothing to label (snap/lib/rate-posture.ts). This pins the collapse rule both ways.
   const withheld = { disposition: "withheld", reason: "SOFTWARE-ACCELERATION-WITHHOLD: …" } as const;
   expect(hasMeasurement(withheld)).toBe(false);
@@ -117,7 +117,7 @@ test("T14 — the WITHHELD member survives for the one cause that yields NO numb
 test("T14 — the CT channel stamps the LABEL where the REPORTER can see it, and never skips", () => {
   // The CT twin of `task.meta`: a green CT carries no output at all, so an un-annotated load-suspect run is
   // a silent green. `annotateRateLoad` is the ONLY thing that makes it legible to ct-flaky-reporter — and
-  // it MUST NOT skip: the test runs, the number exists, only its threshold stands down (#1616).
+  // it MUST NOT skip: the test runs, the number exists, only its threshold stands down.
   const annotations: { type: string; description?: string }[] = [];
   const info = { annotations };
   const loaded = annotateRateLoad(info, "a CT-measured rate", readLoaded);
@@ -169,7 +169,7 @@ test("a new load epoch reads a module's ceilings again, once, as a fresh process
 
 test("T15 — the boundary is computeLoadFactor's own, not a second constant", () => {
   // Per-core EXACTLY 1.0 is the first contended reading: the factor leaves 1, so the LABEL fires. The
-  // 47.54% false red (#1040) was taken at per-core 1.04 — the first hair above this line.
+  // 47.54% false red was taken at per-core 1.04 — the first hair above this line.
   expect(computeLoadFactor(24, 24)).toBe(1);
   expect(judgeMeasurementLoad({ loadavg1: 24, cpuCount: 24 }, "x").disposition).toBe("complete");
   expect(computeLoadFactor(24.96, 24)).toBeGreaterThan(1);
@@ -197,7 +197,7 @@ test("T15 — the RESULT pairs report the reading a run was judged on", () => {
   expect(loadLine()).toMatch(/^load=\d+\.\d+\/\d+ budget-factor=\d+\.\d{2}$/u);
 });
 
-// #1283: the tuple twin of loadLine — the shape a `printVerdict` `pairs` array spreads directly (an
+// The tuple twin of loadLine — the shape a `printVerdict` `pairs` array spreads directly (an
 // instrument's RESULT line, snap's included, carries these as key/value pairs rather than a joined string).
 test("T14/T15 — loadResultPairs carries the same two figures as loadLine, as key/value tuples", () => {
   expect(loadResultPairs(readQuiet)).toEqual([
@@ -214,7 +214,7 @@ test("T14/T15 — loadResultPairs carries the same two figures as loadLine, as k
   expect(factor?.[0]).toBe("budget-factor");
 });
 
-// ── #1666: the honesty stamp certifies THE NUMBER, not the process ────────────────────────────────
+// ── the honesty stamp certifies THE NUMBER, not the process ────────────────────────────────
 //
 // The first cut keyed `(planted)` off "is ORB_BOX_LOAD set", so it certified readings it had never seen:
 // under a planted env, an injected reader's own figure came back stamped. A stamp that can be wrong is
@@ -292,7 +292,7 @@ test("T16 — a kill is told from an ordinary red, in BOTH node kill shapes", ()
   expect(isLoadKill(new Error("expected [] to equal [ 'x' ]"))).toBe(false);
 });
 
-// ── #1985: the DENOMINATOR is the cores this process tree may USE, not the cores the box has ─────────
+// ── the DENOMINATOR is the cores this process tree may USE, not the cores the box has ─────────
 //
 // THE DEFECT THIS PINS. A suite carrying `scaledBudget(60_000)`, timed out
 // under concurrent lanes and passed under lighter load inside ONE session on ONE commit — and the scaling
@@ -331,7 +331,7 @@ test("#1985 — effectiveCpuCount is bounded by the quota AND by the physical co
   // A sub-core quota still leaves a usable divisor — a 0 here would make computeLoadFactor return 1 forever.
   const tiny = (path: string): string => (path === "/proc/self/cgroup" ? "0::/app.scope\n" : "10000 100000");
   expect(effectiveCpuCount(tiny)).toBe(1);
-  // Unbounded ⇒ the physical count, so the pre-#1985 behaviour is exactly what an unfenced box still gets.
+  // Unbounded ⇒ the physical count, so the pre-fix behaviour is exactly what an unfenced box still gets.
   expect(effectiveCpuCount(() => "max 100000")).toBe(physical);
 });
 

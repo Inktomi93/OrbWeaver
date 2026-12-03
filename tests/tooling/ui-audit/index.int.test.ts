@@ -2,7 +2,7 @@
 // cli over a file:// base must exit 1 with a `contrast` finding; the white-on-black twin must exit 0 —
 // the deterministic scan cannot be a green-that-cannot-fail, and a misuse typo must never scan at all.
 //
-// THE DOOR IS `pnpm snap <route> --design-audit` (#1315). This suite kept its home, its fixtures and every
+// THE DOOR IS `pnpm snap <route> --design-audit`. This suite kept its home, its fixtures and every
 // assertion it could — the walker, the rule engine and the printed blocks did not move, so the POPULATION
 // rows, the findings table and the `census=`/`reached=` denominators are byte-identical. What changed is
 // the ENVELOPE: `RESULT design-audit` is now `RESULT snap` carrying `design-audit=measured`, and the three
@@ -112,7 +112,7 @@ auditRuleTest(
     await expect(res).toExitWith(0);
     // The denominator says the verdict was MEASURED, not skipped: one candidate, judged, nothing withheld.
     expect(res.stdout).toContain("POPULATION   off-theme-font candidates=1 judged=1 affected=1");
-    // #1345 — every owned counter is still accounted for inline, but the rules with NOTHING to judge ride
+    // Every owned counter is still accounted for inline, but the rules with NOTHING to judge ride
     // one line that NAMES them instead of ~40 rows of zeros (~5 KB of a 9.5-17 KB report). Both
     // directions: the fold line exists and names rules, and no zero-candidate row survives beside it.
     expect(res.stdout).toMatch(/^POPULATION {3}nothing-to-judge=\d+ rule\(s\) with candidates=0: \S/mu);
@@ -503,7 +503,7 @@ test("an unknown flag is CLI misuse before any browser boots", async ({ runCli }
 
 // ── the ISOLATED STAGE mode (#678): a lane must be able to audit its OWN branch ─────────────────────────
 //
-// THE THREE ARGV REFUSALS MOVED WITH THE FLAGS (#1315). `--ref`/`--isolated`/`--dirty` are SNAP's — they
+// THE THREE ARGV REFUSALS MOVED WITH THE FLAGS. `--ref`/`--isolated`/`--dirty` are SNAP's — they
 // always were (one lifecycle owner) — and the folded scan rides them like every
 // other arm instead of re-deriving the conflict table. Their pins are `tests/tooling/snap/ops/parse.test.ts`
 // (an unresolvable ref, `--base` beside a stage flag, `--ref` beside `--dirty`), where they are asserted
@@ -590,7 +590,7 @@ test("the SAME page over the SAME origin with the readiness flag audits normally
   }
 });
 
-// ── #1081: an ERROR BOUNDARY IS NOT A SURFACE, and neither is a page that never loaded ───────────────
+// ── an ERROR BOUNDARY IS NOT A SURFACE, and neither is a page that never loaded ───────────────
 //
 // @instrument-absence-proof: THE LIE, reproduced 2026-09-01 through the real CLI against the dev stack —
 // the scan of `/__no-such-route__` printed all 48 POPULATION rows, filed `landmark-missing` P2
@@ -913,7 +913,7 @@ test("--upload refuses a path OUTSIDE the repo/scratchpad boundary — loudly, n
   const res = await runSnap(["--file", join(scratch, "upload.html"), "--upload", "#wrap=/etc/hostname", ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
   expect(res.stdout).toContain("STEP FAILED");
   expect(res.stdout).toContain("boundary");
-  // Exit 2, not 1, since #1081: a refused upload is an action that did not land, so the surface the walk
+  // Exit 2, not 1, since: a refused upload is an action that did not land, so the surface the walk
   // would have scanned is not the populated one this run names. The refusal is unchanged and still loud —
   // what changed is that it no longer prints findings and populations about the empty dropzone underneath.
   await expect(res).toExitWith(2);
@@ -1276,7 +1276,7 @@ auditRuleTest(
   },
 );
 
-// ── #1826: the CHEAPEST SIX of the owed planted RENDERED positive controls ───────────────────
+// ── the CHEAPEST SIX of the owed planted RENDERED positive controls ───────────────────
 // `broken-image`/`repeated-container-text`/`edge-flush-cards` already carry the SILENT arm above
 // (`healthyQualityNeighboursPage`); this fixture is their FIRES twin, past each rule's own defect
 // threshold, driven through the same real CLI.
@@ -1686,7 +1686,7 @@ auditRuleTest(
     await writeFile(join(scratch, "one-idiom.html"), selectionPage([RING, RING, RING, RING]));
     const res = await runSnap(["--file", join(scratch, "one-idiom.html"), ...AUDIT], { timeoutMs: CLI_TIMEOUT_MS });
     expect(res.stdout).not.toMatch(/^P2\s+selection-idiom/mu);
-    // ONE cohort, not four (#1059): the four regions are four instances of the same authored component in
+    // ONE cohort, not four: the four regions are four instances of the same authored component in
     // the same authored home, and the cohort key is `claim + home + state` now rather than the raw parent
     // node. Every one of the four selected carriers is still compared against the cohort's unselected
     // base — the vocabulary count this test fences is unchanged — so what moved is the denominator, which
@@ -1950,7 +1950,7 @@ auditRuleTest(
   },
 );
 
-// ── border-contrast (#1361 folded into #1315): WCAG 1.4.11 over a form control's DECLARED boundary ───
+// ── border-contrast (folded into): WCAG 1.4.11 over a form control's DECLARED boundary ───
 //
 // @instrument-proof: the failing and the clearing field differ ONLY in `border-color` — same tag, same
 // fill, same surround, same box — so a rule that fired on the shape rather than on the measurement would
@@ -2249,7 +2249,7 @@ test("a candidate whose rest state does NOT read back is WITHHELD, never publish
   expect(report.findings.filter(({ rule }) => rule === "hover-contrast")).toEqual([]);
   // A withheld candidate is a NO VERDICT run, not a quieter clean one.
   expect(res.stdout).toContain("notRestored=");
-  // #1345 — and the RESULT line NAMES the withheld rule and its reason. `population-verdict=NO-VERDICT`
+  // and the RESULT line NAMES the withheld rule and its reason. `population-verdict=NO-VERDICT`
   // alone sent a 2026-09-04 review to the report JSON through a python heredoc to learn which rule and why.
   expect(res.stdout).toContain("population-verdict=NO-VERDICT");
   expect(res.stdout).toMatch(/population-withheld=\S*hover-contrast:notRestored×\d+/u);
@@ -2342,7 +2342,7 @@ test("a forced-state pass that BREAKS is a NO VERDICT run, not a green one with 
   await expect(res).toExitWith(2);
 });
 
-// ── unreachable-hint (#2452): a tooltip no coarse pointer can open, with nothing else carrying its words ──
+// ── unreachable-hint: a tooltip no coarse pointer can open, with nothing else carrying its words ──
 // THE MECHANISM, PLANTED IN THE SHIPPED SHAPE (RULE-AUTHORING.md step 2). The census selects Base UI's own
 // `[data-base-ui-tooltip-trigger]` (TooltipTrigger.js:244) and reads `@orb/ui`'s published decision
 // `data-tooltip-describes` (packages/ui/src/primitives/tooltip/tooltip.tsx). Both attributes are spelled
@@ -2455,7 +2455,7 @@ test("a name-repeating tooltip is excluded, and a FINE pointer excludes the popu
   // pass is a pointer the defect cannot exist on, and saying so by name is what keeps a desktop run from
   // claiming it checked a touch affordance.
   //
-  // THE FINE ARM IS AN EXCLUSION (#2468). It landed as a WITHHOLDING, which made every desktop audit of
+  // THE FINE ARM IS AN EXCLUSION. It landed as a WITHHOLDING, which made every desktop audit of
   // every surface carrying a visible tooltip trigger a NO VERDICT — measured `finePointer=17` on
   // `--goto characters`. The second assertion pair below is the defect proof and the reason this arm
   // cannot silently regress: naming the pointer must cost the run nothing.

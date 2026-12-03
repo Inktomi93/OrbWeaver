@@ -1,4 +1,4 @@
-// THE DEADLINE PINS for the two async spawn doors (#1508). `proc.test.ts` mocks `node:child_process` to
+// THE DEADLINE PINS for the two async spawn doors. `proc.test.ts` mocks `node:child_process` to
 // pin signal OWNERSHIP; this file spawns REAL children with REAL descendants, because the two defects
 // here are only visible in the process tree:
 //
@@ -8,7 +8,7 @@
 //      so a command that forks descendants left them RUNNING after the caller had already seen
 //      `timedOut: true` — orphans that go on to pollute a later run's measurements.
 //
-// SINCE #2197 IT ALSO HOLDS THE SYNC DOORS' CAPTURE PINS (bottom of the file) — `execNicedSync` /
+// SINCE IT ALSO HOLDS THE SYNC DOORS' CAPTURE PINS (bottom of the file) — `execNicedSync` /
 // `execNicedSyncBuffer`. Same reason those live here rather than in `proc.test.ts`: that file MOCKS
 // `node:child_process` wholesale to pin signal ownership, so `execFileSync` there is a `vi.fn()` returning
 // undefined and no capture behaviour is observable through it. A real child that writes to stderr and exits
@@ -208,14 +208,14 @@ test("spawnNiced: a child that beats its timeout keeps its own exit code (#1508 
   expect(result.stdout).toBe("ok");
 });
 
-// ── THE SYNC DOORS' CAPTURE CONTRACT (#2197 / #2211) ──────────────────────────────────────────────────
+// ── THE SYNC DOORS' CAPTURE CONTRACT ──────────────────────────────────────────────────
 //
 // WHAT NODE ALREADY DOES, MEASURED BEFORE ANYTHING WAS WRITTEN HERE — because the row that sent this work
 // asserted the opposite and a pin built on its letter would have been a fence wearing a defect proof's
 // clothes. Three shapes, `withCapturedStderr` live vs. deleted, counting how many times the child's own
 // stderr text appears in the THROWN MESSAGE:
 //
-//   shape                                  helper deleted   unconditional append   TODAY (#2272)
+//   shape helper deleted unconditional append TODAY
 //   execNicedSync,       plain exit 2            1                   2                   1
 //   execNicedSyncBuffer, plain exit 2            1                   2                   1
 //   execNicedSync,       ENOBUFS kill            0                   1                   1
@@ -223,9 +223,9 @@ test("spawnNiced: a child that beats its timeout keeps its own exit code (#1508 
 // So on an ordinary non-zero exit node's own `checkExecSyncError` already builds
 // `Command failed: <argv>\n<stderr>` — for a Buffer stderr too — and the UNCONDITIONAL append duplicated
 // it. On an **ENOBUFS kill** node throws a different error whose message carries no stderr at all, and the
-// helper is the only reason the diagnosis is in the text. That kill is exactly the #2211/#2212 incident
+// helper is the only reason the diagnosis is in the text. That kill is exactly the incident
 // shape (the ceiling that made the whole-repo lint tier unobtainable), so the helper is right to exist and
-// its GENERAL application was the redundancy. **The third column is the fix (#2272, 2026-09-13):** the
+// its GENERAL application was the redundancy. **The third column is the fix (2026-09-13):** the
 // helper appends only where node has not, so every shape now carries the reason exactly once. Both halves
 // are pinned below, each labelled for what it is.
 //
@@ -320,7 +320,7 @@ test("#2197 FENCE (not a defect proof) — a plain non-zero exit carries its std
 
   expect(message).toContain(DIAGNOSIS);
   expect(message).toContain("Command failed");
-  // WAS `>= 1`, NOW EXACTLY 1 (#2272). The loose bound was chosen deliberately while the helper appended
+  // WAS `>= 1`, NOW EXACTLY 1. The loose bound was chosen deliberately while the helper appended
   // unconditionally and therefore DOUBLED this — pinning the 2 would have made the de-duplication read as
   // a regression. The de-duplication has landed (`withCapturedStderr` appends only where node has not), so
   // the honest bound is the one the property always wanted: the reason appears ONCE.
@@ -348,7 +348,7 @@ test("#2197 NEGATIVE CONTROL — a child that fails SILENTLY gets no appended no
   expect(message).not.toContain(ON_STDOUT);
 });
 
-// ── #2272: ONE DIAGNOSIS, ONE COPY — and the helper still repairs the shape node cannot ────────────────
+// ── ONE DIAGNOSIS, ONE COPY — and the helper still repairs the shape node cannot ────────────────
 //
 // TWO APPENDERS ON ONE MESSAGE. Node's `checkExecSyncError` composes `Command failed: <argv>\n<stderr>`
 // for every COMPLETED non-zero exit; `withCapturedStderr` appended the same text again, so every
@@ -381,7 +381,7 @@ test("#2272 — the ordinary non-zero exit carries its stderr EXACTLY ONCE, thro
 test("#2272 CONTROL — the de-duplication does NOT cost the ENOBUFS repair: still exactly one, where node gives zero", () => {
   // THE DIRECTION THAT MAKES THE ARM ABOVE MEAN SOMETHING. A "fix" that simply deleted the append would
   // also satisfy `toBe(1)` on a completed exit — and would take this shape from 1 back to 0, silently
-  // restoring the #2211 incident in which the ceiling kill's diagnosis was unreadable. The child is
+  // restoring the incident in which the ceiling kill's diagnosis was unreadable. The child is
   // TERMINATED at a 1KiB ceiling, node throws an ENOBUFS error whose message carries the argv and nothing
   // else, and the helper is the entire reason the reason is in the text.
   let thrown: unknown;

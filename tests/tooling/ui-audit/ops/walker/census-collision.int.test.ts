@@ -36,7 +36,7 @@ test("truncated text instances collapse by authored decision without erasing a l
   });
 });
 
-// ── #1079 (orb-ui audit F7): ECharts canvas ink is EXCLUDED by name, never a silent zero ─────────────
+// ── (orb-ui audit F7): ECharts canvas ink is EXCLUDED by name, never a silent zero ─────────────
 //
 // Chart/BarList/Heatmap/Histogram/Scatter/StatFigure all route through chart.tsx's <canvas> — pixels a
 // DOM census cannot read (no OCR). A pane with real chart ink and zero findings must still say the ink

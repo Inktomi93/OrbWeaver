@@ -10,7 +10,7 @@ const VALUE_BY_FLAG: Readonly<Record<string, string>> = {
   "--out": "family-control",
 };
 
-// ONE PARSER, and that IS the fold's receipt (#1315). This roster carried snap + design-audit while the
+// ONE PARSER, and that IS the fold's receipt. This roster carried snap + design-audit while the
 // sibling CLIs existed; every one of them is now a snap ARM, so a second parser here would be a second
 // argv grammar the fold exists to delete. The family enforcement is unchanged and still two-sided: a
 // planted member reds the parser that does not consume it, and every real member must parse clean.

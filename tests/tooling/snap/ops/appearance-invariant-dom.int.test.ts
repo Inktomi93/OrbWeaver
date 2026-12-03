@@ -57,11 +57,11 @@ test("an opacity-zero control retains withheld facts without entering the sample
   }
 });
 
-// #2431 instrument plant: a subject whose selector names a PSEUDO CARRIER must be sampled ON THE CARRIER.
+// instrument plant: a subject whose selector names a PSEUDO CARRIER must be sampled ON THE CARRIER.
 // `querySelectorAll` cannot select a pseudo, so the census answered `candidates: 0` for it, and
 // `getComputedStyle(el)` with no second argument reads the HOST — which is how the shell row
 // `light-art-scrim-glass-elevation` read `rgba(0, 0, 0, 0)/none` off a pane whose glass has lived on
-// `::before` since #1154. The subject below is shaped exactly like that row's: the HOST paints nothing and
+// `::before` since then. The subject below is shaped exactly like that row's: the HOST paints nothing and
 // the carrier paints the glass, so a reader still addressing the host cannot pass by accident.
 const CARRIER_ROW: AppearanceHistoricalRow = {
   id: "light-art-scrim-glass-elevation",
@@ -96,7 +96,7 @@ test("a pseudo-carrier subject is reached through its host and sampled on the ca
   }
 });
 
-// #2430 instrument plant: a candidate hidden by an ANCESTOR is DISPLAY-NONE, not "scrolled away". CSS
+// instrument plant: a candidate hidden by an ANCESTOR is DISPLAY-NONE, not "scrolled away". CSS
 // resolves a child of a `display:none` subtree to its own DECLARED `display`, so the census's
 // `style.display === "none"` test never fired for it and the node landed in `offViewport` with an all-zero
 // rect — the one bucket whose reason ("the subject scrolled out of view") is the opposite of the truth, and

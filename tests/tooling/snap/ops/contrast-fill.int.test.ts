@@ -1,10 +1,10 @@
-// THE FILL ARM (#1111) — the planted controls for the false clean `--contrast` used to print, and for
+// THE FILL ARM — the planted controls for the false clean `--contrast` used to print, and for
 // every neighbour that must NOT change arms.
 //
 // THE DEFECT, reproduced in the first case. `--contrast` resolved every subject's foreground through
 // `getComputedStyle().color`. On an element that paints only a background — a switch thumb, a swatch
 // cell, a bare indicator — that is the INHERITED text colour of a node with no text, so the printed ratio
-// is between a colour the element never paints and a backdrop that is its OWN fill. Measured on #1090:
+// is between a colour the element never paints and a backdrop that is its OWN fill. Measured on:
 // `[data-slot=switch-thumb]` read 16.26:1 before AND after its fill changed, and two side-eye reports
 // quoted that number as the OFF-state loudness. The planted markup below has the same shape: an
 // almost-invisible fill (~1.2:1 against the track it sits in) under an inherited white ink that reads
@@ -12,7 +12,7 @@
 // FAILS.
 //
 // IT READS NO FILE UNDER `reports/`, AND MUST NOT START. The fill arm decodes an IN-MEMORY
-// `page.screenshot()` buffer, so this pin needs no artifact on disk — and since #1164 the instruments'
+// `page.screenshot` buffer, so this pin needs no artifact on disk — and since the instruments'
 // fixed artifact paths are SYMLINKS into per-run slots, where a glob or a `stat` sees a link rather than
 // the PNG. If a future case ever needs a written shot, open it BY PATH; never glob or stat `reports/`.
 //
@@ -33,7 +33,7 @@ const VIEWPORT = { width: 400, height: 240 } as const;
  *  paints (or does not paint) its own fill over a near-black track — the polarity that makes an ink
  *  reading loud and a fill reading quiet, so an arm mix-up is a visible verdict flip and never a wobble.
  *  `#quiet` and `#ring` carry the SAME fill: only the inset ring tells them apart, which is exactly the
- *  Characters Opening selected-state shape (#1132). */
+ *  Characters Opening selected-state shape. */
 const PAGE = `
   <style>
     body { margin: 0; background: #0a0a0a; color: #ffffff; font: 16px sans-serif; }
@@ -75,7 +75,7 @@ test("a fill-only subject is measured on its FILL, not on the inherited ink that
     expect(quiet?.evidence.foreground).toMatchObject({ r: 20, g: 20, b: 20 });
     expect(quiet?.evidence.fillChannel).toMatchObject({ kind: "fill" });
 
-    // ── the INSET RING (#1132): identical fill, and the 2px ring is what makes the state visible. A
+    // ── the INSET RING: identical fill, and the 2px ring is what makes the state visible. A
     // whole-box median would call this the same 1.2:1 as its neighbour; the channel split must credit it.
     const [ring] = await captureContrastEvidence(page, ["#ring"], false, VIEWPORT);
     expect(ring?.outcome.line).toContain("FILL ");
@@ -175,7 +175,7 @@ test("a page.screenshot() failure retries once, and a persisting failure is an i
   }
 });
 
-// ── THE EMPTY FIELD (#2429 item 2) ────────────────────────────────────────────────────────────────────
+// ── THE EMPTY FIELD (item 2) ────────────────────────────────────────────────────────────────────
 // THE DEFECT, reproduced below. An empty `<textarea>` renders no `textContent` and carries no `<svg>`, so
 // `isFillSubject` handed the composer to the FILL arm — which measures the box against the band around it
 // and never judges the one thing a person reads in an empty composer: the PLACEHOLDER. The in-page script
@@ -240,7 +240,7 @@ test("an EMPTY field with a placeholder is judged on its PLACEHOLDER INK, at the
   }
 });
 
-// ── THE FILLED <input> (#2466) ────────────────────────────────────────────────────────────────────────
+// ── THE FILLED <input> ────────────────────────────────────────────────────────────────────────
 // THE DEFECT, reproduced below. The empty-field fix above reaches a `<textarea>hello</textarea>` because
 // that value IS a text node. An `<input>`'s is not: it lives in the value PROPERTY, it is not the `value`
 // ATTRIBUTE either (typing never writes the attribute back), and `textContent` is empty for both. So a

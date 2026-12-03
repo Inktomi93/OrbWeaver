@@ -1,4 +1,4 @@
-// The PURE half of snap's Lighthouse arm (#1198): what the accounting block and the RESULT line are
+// The PURE half of snap's Lighthouse arm: what the accounting block and the RESULT line are
 // derived from. The browser-backed proof that the arm bites on a real page is the sibling
 // tests/tooling/snap/ops/arms/lighthouse.int.test.ts; these pins fix the READING of a report — the arms that
 // a real run cannot produce on demand (a runtime error, a truncated render, a missing category).
@@ -67,7 +67,7 @@ test("a list-shaped details block is walked into, and a row with no node still c
   expect(nodes.nodes).toEqual([{ selector: "#a", explanation: null, snippet: null }]);
 });
 
-// #1347 — axe writes the diagnosis and captures the element; snap read neither until 2026-09-04, so an
+// axe writes the diagnosis and captures the element; snap read neither until 2026-09-04, so an
 // a11y FINDING row named three selectors a reviewer then had to go re-measure by hand.
 test("a blamed node carries axe's explanation and its snippet, collapsed to one line", () => {
   const nodes = auditNodes({

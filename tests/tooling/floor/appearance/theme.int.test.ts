@@ -23,7 +23,7 @@ import { listeningAddress } from "../../_server-address.ts";
 // 4-up: tests/tooling/floor/<role> → repo root (re-derived at the P2 relocation — the depth-derived-root class).
 const ROOT = fileURLToPath(new URL("../../../..", import.meta.url));
 const SNAP_CLI = fileURLToPath(new URL("../../../../tooling/src/snap/cli.ts", import.meta.url));
-// LOAD-SCALED, not fixed (#1040) — the same fixed-ceiling defect as its appearance.int sibling, and the
+// LOAD-SCALED, not fixed — the same fixed-ceiling defect as its appearance.int sibling, and the
 // same remedy: a real browser drive's wall clock is the box's to set. No rate arms here (every assertion
 // is a DOM/byte fact), so this file scales its budget and never withholds. It runs in the parallel tooling project.
 const RUN_TIMEOUT_MS = scaledBudget(60_000, 4);
@@ -48,7 +48,7 @@ const EMPTY_ORB_CONSOLE = "<script>globalThis.__orb={consoleErrors:()=>({records
 // ROW through a CHAINED `settings.getTheme` (use-selected-theme.ts), and only then does `[data-theme]` get
 // stamped — `dataThemeOf`'s rule, seed-and-owns-a-block, lowercased.
 //
-// THE ORDER IS THE CONTRACT, not decoration (#1227/#1250): the app HOLDS readiness across that chain (the
+// THE ORDER IS THE CONTRACT, not decoration: the app HOLDS readiness across that chain (the
 // boot-critical read, #282) precisely so nothing samples the default palette in the gap, so `data-app-ready`
 // is set LAST here. Before this, the stub set readiness immediately and never stamped at all — which is why
 // snap's theme-stamp gate refused it: the fixture, not the gate, was the thing that had drifted from the app.
@@ -184,7 +184,7 @@ test("--theme <name> flips the SELECTION the page reads, resolved against the ac
   expect(light.stdout).toContain('\\"sibling\\":\\"2\\"');
   expect(light.stdout).toContain('\\"density\\":\\"comfortable\\"');
   // …and the flip REACHED THE PAINT: the chained row read ran and the palette the shell selects on is the
-  // one that was asked for. A selection that never becomes a `[data-theme]` stamp is the #1227 defect — a
+  // one that was asked for. A selection that never becomes a `[data-theme]` stamp is the defect — a
   // run that samples the DEFAULT palette while reporting the theme on its RESULT line.
   expect(getThemeReads).toBeGreaterThan(0);
   expect(light.stdout).toContain('\\"theme\\":\\"light\\"');

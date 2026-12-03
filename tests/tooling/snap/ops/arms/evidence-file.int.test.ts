@@ -1,4 +1,4 @@
-// EVERY PAGE ARM FILES WHAT IT PRINTS (#1342). A run's end card names `EVIDENCE <run.json>` as the receipt
+// EVERY PAGE ARM FILES WHAT IT PRINTS. A run's end card names `EVIDENCE <run.json>` as the receipt
 // a review cites; before this, the values behind that receipt were on the reviewer's terminal and nowhere
 // else.
 //

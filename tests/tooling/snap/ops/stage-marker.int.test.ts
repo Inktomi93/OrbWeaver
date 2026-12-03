@@ -1,10 +1,10 @@
-// THE BAND TABLE's I/O and its concurrency (tooling/src/snap/ops/stage-marker.ts, design §3.6 / #1276) —
+// THE BAND TABLE's I/O and its concurrency (tooling/src/snap/ops/stage-marker.ts, design §3.6 /)
 // real files over a tmpdir and real child PROCESSES over the real mutex. Nothing here boots a stack: the
 // table is JSON, the lock is a directory, and the parts that need genuine parallelism get genuine
 // processes rather than a promise that pretends.
 //
 // A SUITE NEVER WRITES THE BOX'S REAL TABLE. Every case passes an explicit tmpdir home (the same rule the
-// pre-#1276 marker cases followed): writing `<main>/.cache/snap-stage/bands.json` from a test would evict a
+// earlier marker cases followed): writing `<main>/.cache/snap-stage/bands.json` from a test would evict a
 // live sibling lane's stage.
 //
 // PLANTED CONTROLS, BOTH DIRECTIONS:
@@ -475,7 +475,7 @@ test("FOUR CONCURRENT PROCESSES CLAIM FOUR DISTINCT BANDS, and no two share a po
   expect(new Set(ports).size, "no two stages may share a port").toBe(ports.length);
 });
 
-// ── the lock's own release, racing a concurrent allocator (#1732) ────────────────────────────────────
+// ── the lock's own release, racing a concurrent allocator ────────────────────────────────────
 //
 // A direct `rmSync(lockDir, { recursive: true, force: true })` on the LIVE lock name is not atomic
 // against a concurrent write into that same path: its readdir→unlink→rmdir sequence can see `pid`

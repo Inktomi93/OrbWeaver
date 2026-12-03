@@ -1,4 +1,4 @@
-// THE PERMANENT PIN for the radial-wash rules' STOP LIST (#1808, from #1504 claim 4).
+// THE PERMANENT PIN for the radial-wash rules' STOP LIST (from claim 4).
 //
 // THE LIE. `extractRadialStopArgs` filtered a gradient's args with `isStopArg` — "does `findColorToken`
 // read a colour out of this?" — and then checked `RADIAL_MIN_STOPS` against the POST-FILTER length. That

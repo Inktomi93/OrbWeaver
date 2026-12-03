@@ -5,7 +5,7 @@
 // the two non-kill paths are untouched (solo behavior unchanged); and the pure factor is unit-checked with
 // injected loadavg/core values so the "quiet box → factor 1 → solo budgets unchanged" contract is nailed.
 //
-// It ALSO pins the module's third lever, the #1040 WITHHOLD (bottom of the file) — the arm for measured
+// It ALSO pins the module's third lever, the WITHHOLD (bottom of the file) — the arm for measured
 // RATES, which scaling cannot save and which must decline to vote instead of false-redding or, worse,
 // having its budget widened.
 import { expect, test } from "@orb/testkit/tooling";
@@ -120,7 +120,7 @@ test("isLoadKill rejects a plain assertion-style error — the two are never con
   expect(isLoadKill("not even an error")).toBe(false);
 });
 
-// ── THE LABEL (#1040 measured it, #1616 ruled on it) ─────────────────────────────────────────────────
+// ── THE LABEL (measured it, ruled on it) ─────────────────────────────────────────────────
 // The PERMANENT planted control for the third lever. The loaded condition is FORCED through the injected
 // box reader rather than by spinning the box — a control that needed a load-avg of 40 to fire would be a
 // control nobody can run. Both directions, because a label that never fires and a label that always fires
@@ -131,7 +131,7 @@ const LOADED_BOX = { loadavg1: 40, cpuCount: 24 } as const;
 const QUIET_BOX = { loadavg1: 8, cpuCount: 24 } as const;
 
 /** A stand-in for vitest's own test context. It still carries a `skip` recorder — not because the seam
- *  calls it, but because "nothing was skipped" is now an ASSERTION (#1616): the old code called
+ *  calls it, but because "nothing was skipped" is now an ASSERTION: the old code called
  *  `ctx.skip`, and a regression to it must red here rather than quietly removing an arm from the fleet. */
 function fakeCtx(): { ctx: LabellableTest & { skip: (note?: string) => void }; skips: string[] } {
   const skips: string[] = [];
@@ -172,7 +172,7 @@ test("a LOAD-SUSPECT arm stamps its reason on the REPORTER-VISIBLE meta channel 
   // box it was measured on, so without this stamp the label is invisible in reports/test-report.json.
   expect(loaded.ctx.task.meta[LOAD_SUSPECT_META_KEY]).toContain(LOAD_SUSPECT_MARKER);
   expect(verdict.disposition).toBe("load-suspect");
-  // THE #1616 RULING, pinned: the arm is NOT skipped — it returns, so the caller measures and prints its
+  // THE RULING, pinned: the arm is NOT skipped — it returns, so the caller measures and prints its
   // number and only its THRESHOLD stands down. A skip here would be the old behaviour wearing a new name.
   expect(loaded.skips, "labelRateLoad must never skip — the ruling is measure-and-label").toEqual([]);
 
@@ -188,7 +188,7 @@ test("a LOAD-SUSPECT arm stamps its reason on the REPORTER-VISIBLE meta channel 
 test("labelRateLoad reads the REAL box when no reader is injected", () => {
   // The default path is what every measured-rate suite actually calls; an injected-only proof would leave
   // `readBoxLoad` unexercised. The verdict depends on this box's load, so assert the SHAPE and that the
-  // two levers agree about it — never a fixed outcome, which would be a flake of exactly the kind #1040
+  // two levers agree about it — never a fixed outcome, which would be a flake of exactly the kind
   // is about.
   const box = readBoxLoad();
   expect(box.cpuCount).toBeGreaterThan(0);

@@ -1,4 +1,4 @@
-// snap's page→node seams refuse loudly (#1004). One test per converted seam, each asserting the arm
+// snap's page→node seams refuse loudly. One test per converted seam, each asserting the arm
 // that used to be SILENT rather than merely the obviously-broken one.
 
 import { expect, test } from "@orb/testkit/tooling";
@@ -18,9 +18,9 @@ import {
 /** A COMPLETE measured arm — every field `contrastFacts` declares it will refuse without. Kept in field
  *  order with the reader (`tooling/src/snap/ops/page-validate.ts`) so a new required field shows up here as
  *  a gap rather than as a mystery throw: `hasIconInk` and `radii` were added to the read at 08be78e0cf
- *  (#1111) and this fixture was not swept, so the arm this test exists to prove PASSES was throwing the
- *  refusal the arm below exists to prove it throws (#1246). The two fields are the ICON-INK and SHAPE
- *  channels of #1111's fill arm — an `<svg>` subtree paints with `currentColor`, and a background is
+ *  and this fixture was not swept, so the arm this test exists to prove PASSES was throwing the
+ *  refusal the arm below exists to prove it throws. The two fields are the ICON-INK and SHAPE
+ *  channels of fill arm — an `<svg>` subtree paints with `currentColor`, and a background is
  *  clipped to the rounded border box — so a fixture without them is not a measured subject at all. */
 const MEASURED = {
   color: "rgb(1, 2, 3)",
@@ -29,7 +29,7 @@ const MEASURED = {
   backdrop: { kind: "flat", color: "rgb(255, 255, 255)" },
   hasText: true,
   hasIconInk: false,
-  // #2429 item 2's channel: whether `color` is the ::placeholder ink of an EMPTY field. A field is the
+  // item 2's channel: whether `color` is the::placeholder ink of an EMPTY field. A field is the
   // one subject whose ink depends on its VALUE, so a fixture without this field is not a measured subject
   // either — and the swept-fixture failure this header describes is exactly what it produced here.
   placeholderInk: false,

@@ -146,7 +146,7 @@ test("launch provisions are asked for only by the arms this argv turned on", () 
   expect(armLaunchNeeds(parseSnapArgs(["/chats"]))).toEqual({});
   expect(armLaunchNeeds(parseSnapArgs(["/chats", "--lighthouse", "desktop"]))).toEqual({ debuggingPort: true });
   expect(armLaunchNeeds(parseSnapArgs(["/chats", "--cascade", "p=color"]))).toEqual({ devtoolsSdk: true });
-  // #1259: ONE mechanism, so the pair composes instead of being refused.
+  // ONE mechanism, so the pair composes instead of being refused.
   expect(armLaunchNeeds(parseSnapArgs(["/chats", "--lighthouse", "desktop", "--cascade", "p=color"]))).toEqual({ debuggingPort: true, devtoolsSdk: true });
 });
 
@@ -233,7 +233,7 @@ test("the optional-inline classes are entirely arm-owned, which is why they exis
   expect(parseSnapArgs(["/chats", "--map", ".rail"]).mapSelector).toBe(".rail");
 });
 
-/** #1259: the refusal that stood through phase 1 is GONE, and the pair is a legal argv. */
+/** the refusal that stood through phase 1 is GONE, and the pair is a legal argv. */
 test("--session with --lighthouse is no longer refused — one debugging endpoint, one browser", () => {
   const args = parseSnapArgs(["--session", "p-x", "--lighthouse", "desktop"]);
   expect(args.errors).toEqual([]);

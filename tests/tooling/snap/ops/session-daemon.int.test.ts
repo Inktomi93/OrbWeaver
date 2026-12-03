@@ -77,7 +77,7 @@ const QUIET = ["--no-shot"];
 const SLOW_EVAL = "new Promise((resolve) => setTimeout(() => resolve('slow-done'), 4000))";
 /** T5 ACTIVE's long call: beyond that case's 9s idle TTL, and it rides the NAVIGATING watchdog (180s
  *  base, `sessionCallWatchdogBaseMs`) because its argv carries `--file` — the 5s non-navigating ceiling
- *  never applies to it. The pair moved from 1.2s TTL / 2s eval on 2026-09-05 (#1744): an idle TTL is
+ *  never applies to it. The pair moved from 1.2s TTL / 2s eval on 2026-09-05: an idle TTL is
  *  never load-scaled (the ONE policy's IDLE class), so the only way the arm survives co-scheduling is a
  *  TTL the HARNESS's own gap cannot beat — a fresh snap CLI child costs 0.83-2.85s on this box at
  *  loadavg ~30, which at 1.2s reaped the daemon between the long call and the next one and turned the
@@ -387,7 +387,7 @@ test("T5 — a tiny TTL reaps an idle daemon; a call inside the window resets it
 });
 
 test("T5 ACTIVE — a call longer than the TTL keeps its daemon, rearms only after settling, and close cannot rearm it", async ({ plantedTree, runCli }) => {
-  // 9s, not the original 1.2s (#1744) — see ACTIVE_TTL_EVAL: the TTL has to outlast the harness's own
+  // 9s, not the original 1.2s — see ACTIVE_TTL_EVAL: the TTL has to outlast the harness's own
   // child-spawn gap, which an idle TTL may never be load-scaled to cover.
   const r = await rig(plantedTree, runCli, envOf([[SESSION_TTL_KEY, "0.15"]]));
   const a = uniq("t5-active");
@@ -563,7 +563,7 @@ test("T9 — the same argv one-shot vs through a session yields identical RESULT
     const viaSession = await r.snap(["--session", a, ...argv]);
     await expect(oneShot).toExitWith(EXIT.clean);
     await expect(viaSession).toExitWith(EXIT.clean);
-    // load/budget-factor (#1283, §7.1) are a reading of THIS PROCESS's box at THIS instant, not a fact
+    // load/budget-factor (§7.1) are a reading of THIS PROCESS's box at THIS instant, not a fact
     // about the drive — excluded from the parity check for the same reason `out` is: two separate CLI
     // invocations legitimately disagree on it without the two paths having measured anything differently.
     const { out: _oneOut, load: _oneLoad, "budget-factor": _oneFactor, "rate-posture": _oneRatePosture, ...onePairs } = pairsOf(oneShot.stdout);
@@ -716,7 +716,7 @@ test("T8 — a --design-audit session call measures the session's DECLARED viewp
   const r = await rig(plantedTree, runCli);
   const a = uniq("audit-viewport");
   try {
-    // The promise #1321 made and the fold has to keep: the audit describes the environment the SESSION
+    // The promise made and the fold has to keep: the audit describes the environment the SESSION
     // was booted with. Before the fold this was a second CDP client attaching to the daemon's browser and
     // re-declaring the viewport; now the arm runs inside the daemon's own call, so the only way it can
     // measure 700x900 is if the daemon's page really is 700x900.
@@ -798,7 +798,7 @@ test("attach — attachProbeSession drives the owner's LIVE page over the sessio
   }
 });
 
-// ── #2504: a daemon inside a marked run may not take the run down with it ───────────────────────────
+// ── a daemon inside a marked run may not take the run down with it ───────────────────────────
 // THE DEFECT, AT THE SEAM IT WAS REPORTED AT. `pnpm test:tools` with `ORB_RUN_MARKER` set and its owner
 // alive: `Killed`, exit 137, 11 files, NO summary. Unset, same tree, same command: 556 files and a
 // published verdict. The killer was this suite's own daemons: reparented (so `selfAndAncestors` excludes
@@ -818,7 +818,7 @@ function chromiumPidsCarrying(marker: string): readonly number[] {
 }
 
 test("T-scope — a daemon's shutdown reaps its own browser and leaves the RUN THAT CONTAINS IT standing (#2504)", async ({ plantedTree, runCli }) => {
-  // FROZEN CLOCK (#1975): the minted-at segment is opaque — `MARKER_RE` matches it and nothing reads it —
+  // FROZEN CLOCK: the minted-at segment is opaque — `MARKER_RE` matches it and nothing reads it
   // so identity here is the pid plus the crypto nonce, never elapsed time.
   const outer = mintRunMarker(process.pid, FROZEN_AT_MS);
   const r = await rig(plantedTree, runCli, envOf([[RUN_MARKER_ENV, outer]]));
@@ -831,7 +831,7 @@ test("T-scope — a daemon's shutdown reaps its own browser and leaves the RUN T
   try {
     expect(await until(() => markedPids(outer).includes(siblingPid as number)), "the planted sibling must be IN RANGE of the outer marker").toBe(true);
     await expect(await r.snap(["--session", name, "--file", r.fixture, "--eval", "1", ...QUIET])).toExitWith(EXIT.clean);
-    // #1848 IS PRESERVED: the daemon's browser carries the OUTER marker too, so that run's kill path still
+    // IS PRESERVED: the daemon's browser carries the OUTER marker too, so that run's kill path still
     // reaches it. If this is zero the narrowing went too far and the orphan leak is back.
     expect(chromiumPidsCarrying(outer).length, "the session browser must still carry the outer run's marker").toBeGreaterThan(0);
 

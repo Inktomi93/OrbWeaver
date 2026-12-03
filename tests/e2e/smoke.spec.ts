@@ -39,7 +39,7 @@ const LOGIN_FIELD = new RegExp(`^(?:${RegExp.escape(ACCOUNT_HANDLE_FIELD_NAME)}|
 const APP_URL = /\/$/u;
 const APP_READY = `html[${APP_READY_ATTR}]`;
 // The not-found boundary's FAILURE-SURFACE DECLARE (`lib/app-failure-surface.tsx`) — what design-audit
-// reads to refuse a route that resolved to nothing (#1081).
+// reads to refuse a route that resolved to nothing.
 const NOT_FOUND_DECLARE = '[data-app-failure="not-found"]';
 // The read-error block every home tile's `QueryBoundary` renders (`data/query-error-state.tsx`).
 const QUERY_ERROR = '[data-slot="query-error"]';
@@ -108,7 +108,7 @@ test("a path that is NOT a section still renders the not-found surface", { tag: 
   await page.goto("/definitely-not-a-section");
   // The alias resolves the segment against the SECTION vocabulary and throws notFound on a miss — a typo
   // must never be silently absorbed into the app (that is how a dead link looks like a working one).
-  // IT DECLARES ITSELF (#1081). `data-app-failure` is the app telling an instrument that this is not
+  // IT DECLARES ITSELF. `data-app-failure` is the app telling an instrument that this is not
   // one of its surfaces: design-audit reads it and refuses (`tooling/src/ui-audit/lib/evidence.ts`
   // `failureSurfaceGap`), because before the declare existed `design-audit /__no-such-route__` printed a
   // full population table over this boundary and exited 0. The stamp is a cross-tree contract with no
@@ -158,7 +158,7 @@ test("the selected corpus clone serves the captured room identity, content and v
   await page.goto("/chats");
   // The corpus room can be outside the virtualized viewport; search through the real server-backed control.
   await page.getByRole("textbox", { name: CHAT_SEARCH_NAME, exact: true }).fill(title);
-  // Rooms that share a title carry a " · <qualifier>" suffix in their row name (2175), so the row is matched by its title prefix.
+  // Rooms that share a title carry a " · <qualifier>" suffix in their row name, so the row is matched by its title prefix.
   const row = new RegExp(`^${RegExp.escape(title)}(?: · |$)`, "u");
   await expect(page.getByRole("list", { name: CHAT_LIST_NAME, exact: true }).getByRole("button", { name: row }).first()).toBeVisible();
 });

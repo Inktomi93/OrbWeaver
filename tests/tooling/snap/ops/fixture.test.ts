@@ -31,7 +31,7 @@ test("resolveFixtureTarget defaults to the fixture's OFFSET pair, not the dev st
   expect(target.baseUrl).toBe(FIXTURE_BASE_URL_DEFAULT);
   expect(target.serverPort).toBe(FIXTURE_PORTS.server);
   // The whole point of the offset pair: coexistence with the dev stack. Both pairs come from the ONE port
-  // registry now (#1271), so this asserts the registry rows are distinct rather than two local literals.
+  // registry now, so this asserts the registry rows are distinct rather than two local literals.
   expect(FIXTURE_PORTS.server).not.toBe(DEV_PORTS.server);
   expect(FIXTURE_PORTS.vite).not.toBe(DEV_PORTS.vite);
 });
@@ -114,7 +114,7 @@ test("resolveFixtureUsers refuses an unknown handle instead of guessing a passwo
   expect("error" in bad && bad.error).toContain('unknown fixture handle "stranger"');
 });
 
-// ── the port-owner verdict (#1507): "could not ask" is not "yes" ─────────────────────────────────────
+// ── the port-owner verdict: "could not ask" is not "yes" ─────────────────────────────────────
 //
 // `livePortOwnerIsLocalAuth` returned `boolean | null` and its OWN header said null meant "can't prove
 // it's the fixture, same as a mismatch" — while `fixtureStatus` refused only on `false`. So every

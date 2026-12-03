@@ -3,7 +3,7 @@
 // @instrument-absence-proof: a run that filed no page-error receipt may not report a clean, complete zero —
 // "we never measured" is not "nothing was dropped".
 //
-// #1507: `writeCoreCaptureEvidence` used to publish `pageErrors: { dropped: 0, complete: true }` as a
+// `writeCoreCaptureEvidence` used to publish `pageErrors: { dropped: 0, complete: true }` as a
 // LITERAL, over a `BoundedEvidenceRing` that has always counted its own evictions per scope. The lie only
 // showed up once the evidence mattered — a run noisy enough to overflow the ring is exactly the run whose
 // missing page errors change the verdict. The receipts below come from the REAL ring, not hand-built JSON,

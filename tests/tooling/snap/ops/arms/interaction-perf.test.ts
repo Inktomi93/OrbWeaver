@@ -2,7 +2,7 @@
 // recorded, in both directions.
 // @instrument-absence-proof: a run that captured no timing data may not file the stamp a clean run files.
 //
-// #1507: `collectPerfEvidence` wrote `completeness: "complete"` as a LITERAL six lines below the loop that
+// `collectPerfEvidence` wrote `completeness: "complete"` as a LITERAL six lines below the loop that
 // pushes an evidence gap for every page whose in-page `__perfMeter` was absent or malformed. So the run
 // that measured NOTHING published the same "complete" stamp as the run that measured everything, and every
 // downstream reader — the run index, `--problems`, a review lane grepping for bounded evidence — believed

@@ -1,11 +1,11 @@
-// The RUNG-2 POPULATION PINS (#1027). Every rule the rung table moved off rung 1 owes a TWO-DIRECTION
+// The RUNG-2 POPULATION PINS. Every rule the rung table moved off rung 1 owes a TWO-DIRECTION
 // receipt here: one planted candidate the rule JUDGES, and one it declines with a NAMED reason — so a
 // classifier that quietly stops partitioning (every candidate judged, or every candidate excluded) goes
 // red instead of printing a smaller-but-clean-looking denominator, which is the exact false clean the
 // #987 population contract exists to end.
 //
 // These assert the ACCOUNTING only. Emission is pinned by the rule's own firing/silence proofs in
-// tests/tooling/ui-audit/index.test.ts, and #1027 changed no threshold, severity or message.
+// tests/tooling/ui-audit/index.test.ts, and changed no threshold, severity or message.
 
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@orb/testkit/tooling";
@@ -134,7 +134,7 @@ const ACCENT_BASE = {
 
 test("both accent-border rules share ONE census and both COUNT every ratified exemption", () => {
   // An exemption is counted, never dropped: widening one has to be visible in the denominator instead of
-  // arriving as a quieter clean run. `illustratedPickerArt` (#1642) joins the two #485/#188-era rows.
+  // arriving as a quieter clean run. `illustratedPickerArt` joins the two -era rows.
   const rows = rowsFor({
     accentBorders: [
       ACCENT_BASE,
@@ -274,7 +274,7 @@ const TEXT_BASE: TextStyleInput = {
   hyphens: "manual",
   rectWidth: 400,
   chWidthPx: 8,
-  // The law-character denominator the prose arm judges in (#1183) — a `ch` is ~1.5 of these, which is why
+  // The law-character denominator the prose arm judges in — a `ch` is ~1.5 of these, which is why
   // the two live side by side rather than one being derived from the other.
   glyphAdvancePx: 5.3,
   isProseTag: true,
@@ -284,7 +284,7 @@ const TEXT_BASE: TextStyleInput = {
   srOnly: false,
 };
 
-// Each reason gets its OWN label, and each measure ARM its own withholding (#1183): an unlabelled node and
+// Each reason gets its OWN label, and each measure ARM its own withholding: an unlabelled node and
 // an authored chrome voice are different facts about the population, and a blind `ch` advance and a blind
 // glyph advance are different facts about the instrument.
 test("line-length partitions its whole census — two exclusion labels, and each arm withholds under its own denominator", () => {

@@ -115,7 +115,7 @@ test("the workspace export watcher restarts on watched changes and logs restart 
       },
     },
   });
-  // THIS PLUGIN ADDS NOTHING TO CHOKIDAR ANY MORE (#2462). It used to `watcher.add()` each of the three
+  // THIS PLUGIN ADDS NOTHING TO CHOKIDAR ANY MORE. It used to `watcher.add` each of the three
   // package.json paths, and this arm asserted the three adds; a path added ONE FILE AT A TIME goes
   // permanently deaf after the second unlink+create and git writes that way, so `orb:workspace-source-watch`
   // took over by watching the package DIRECTORIES (its own arms:

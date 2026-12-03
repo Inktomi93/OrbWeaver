@@ -1,4 +1,4 @@
-// The PURE half of snap's request-log arm (#1199): URL filtering and explicit bounded-ring receipts.
+// The PURE half of snap's request-log arm: URL filtering and explicit bounded-ring receipts.
 
 import { expect, test } from "@orb/testkit/tooling";
 import type { RequestLogEntry, RequestLogReceipt } from "../../../../tooling/src/snap/index.ts";

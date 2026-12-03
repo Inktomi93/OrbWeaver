@@ -1,4 +1,4 @@
-// The rpg live-loop SETTLE predicate (#1493) — pure, so the branch a live spec polls on can be proven with
+// The rpg live-loop SETTLE predicate — pure, so the branch a live spec polls on can be proven with
 // fixtures instead of with a model.
 //
 // THE RULING THIS PRESERVES (rpg-lite-loop.spec.ts, verbatim in its own comment): "EITHER the state moved (a
@@ -15,7 +15,7 @@
 // raised from the `finally` around `writeFlush` on every arm (wrote / backstop-dropped / staged-nothing /
 // threw). That is true only AFTER the thing the poll claims to wait for.
 //
-// FIX-BACK (#1493, verifier chunk L): the first cut barriered on the `flush` phase, which reads like the write
+// FIX-BACK (verifier chunk L): the first cut barriered on the `flush` phase, which reads like the write
 // boundary and is NOT — `resolveStateRound` raises it at DISPATCH, before the round runs and long before
 // anything is written, so that barrier still returned ahead of the extraction (later than tick one, but still
 // racing). The `flushed` phase was added for exactly this reader.
@@ -70,7 +70,7 @@ export function rpgTurnSettled(input: RpgSettleInput): boolean {
  *  is raised after `writeFlush` returns, whether or not the delta was empty, and including when the contract
  *  backstop REFUSED the write (`droppedReason`), which is still "the extraction settled" and is caught by the
  *  error-ring arm instead. The `flush` phase is deliberately NOT accepted: it is the DISPATCH receipt naming
- *  the vehicle, true before the round has run (#1493 fix-back). */
+ *  the vehicle, true before the round has run (fix-back). */
 export function hasRpgFlush(records: readonly { readonly event: { readonly phase: string } }[]): boolean {
   return records.some((record) => record.event.phase === "flushed");
 }

@@ -126,7 +126,7 @@ const E2E_TEST_END_PATTERN = `(?:${E2E_TEST_SUFFIX_PATTERN})$`;
 export const E2E_DEBUG_TOKEN = "orbweaver-e2e-debug-token-insecure";
 
 /**
- * EACH MODE'S OWN record + server/client log dir (`STACK_RUN_DIR`) — the #1851 instrument gap.
+ * EACH MODE'S OWN record + server/client log dir (`STACK_RUN_DIR`) — the instrument gap.
  *
  * All three mode stacks used to leave `STACK_RUN_DIR` unset, so all three wrote `.cache/stack/server.log`,
  * `client.log` AND `stack.pgid`. When `smoke.spec.ts` got `ECONNREFUSED 127.0.0.1:8796` in the 2026-09-06
@@ -332,7 +332,7 @@ export const SINGLE_USER: ModeProject = {
     CREDENTIALS_KEY,
     LOCAL_INITIAL_PASSWORD: "orbweaver-dev-password",
     WIRE_CAPTURE: "on",
-    // The rpg flight recorder (#1493): `rpg-lite-loop.spec.ts`'s live-loop poll needs ONE observable that
+    // The rpg flight recorder: `rpg-lite-loop.spec.ts`'s live-loop poll needs ONE observable that
     // becomes true only after the state round SETTLED, and the `flush` trace event is it — the arm it used
     // before (an empty debug-error ring) is true on tick one, so the barrier never barriered. Cheap: an
     // in-memory ring plus the host-only /api/_debug/rpg/traces route, both no-ops when this key is absent.

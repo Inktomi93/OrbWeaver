@@ -10,7 +10,7 @@
 //   • BE/DB = `rpg.getTrackerView` — the persisted-snapshot projection. There is NO rpg raw-TABLE debug dump,
 //           so this projection READS the `rpg_snapshots` rows live — it is the rpg-plane DB witness AND the
 //           flush/snapshot RESULT at once. (The rpg FLIGHT RECORDER is a separate instrument and is now ON for
-//           this harness — `RPG_TRACE=on` in support/modes.ts, #1493: its `flushed` event is the only observable
+//           this harness — `RPG_TRACE=on` in support/modes.ts: its `flushed` event is the only observable
 //           that says the state round SETTLED — the WRITE BOUNDARY's own settle, not the `flush` DISPATCH receipt
 //           beside it, which is true before the round runs — and that is what the live-loop poll below barriers on.)
 //           Plus `rpg.getGame`/`getConfigView`/`listJournal`/`listCheckpoints` for the sibling reads.
@@ -474,7 +474,7 @@ test("rpg-lite (born default): a recorded character turn + state capture moves t
           after = await getTrackerView(chatId);
           // Settled once the barrier releases: EITHER the state moved (a beat / location / condition landed)
           // OR the extraction produced an empty delta and canon is intact (pre-seeded location still present).
-          // Both are terminal — an empty delta is an accepted outcome, never a code defect. THE RULING SURVIVES; ITS INPUT CHANGED (#1493): the empty-delta arm used to be
+          // Both are terminal — an empty delta is an accepted outcome, never a code defect. THE RULING SURVIVES; ITS INPUT CHANGED: the empty-delta arm used to be
           // `(await fetchDebugErrors()).length === 0`, which is true on TICK ONE — an empty error ring is the
           // app's normal state, so this "wait for the flush" returned before the state round had run and every
           // assertion below raced it. The arm now OBSERVES the write boundary through the rpg flight recorder's

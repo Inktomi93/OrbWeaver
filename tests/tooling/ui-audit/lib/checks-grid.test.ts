@@ -243,7 +243,7 @@ describe("design-audit promoted-layer-offset (crispness Law 3)", () => {
     }
   });
 
-  // #1172 — a promotion carried by a ::before is the SAME defect with a DIFFERENT repair site. The pseudo
+  // a promotion carried by a ::before is the SAME defect with a DIFFERENT repair site. The pseudo
   // has no box of its own to move, so a message telling the reader to "give the layer an integer offset"
   // names a thing they cannot edit. Both arms are pinned because getting only one right is how the pseudo
   // cohort ended up invisible in the first place.

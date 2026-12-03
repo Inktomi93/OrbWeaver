@@ -1,4 +1,4 @@
-// #1301 compile-time trust-boundary controls: arm/schema/data and identity brands must not mix.
+// compile-time trust-boundary controls: arm/schema/data and identity brands must not mix.
 import { expectTypeOf, test } from "vitest";
 import type { z } from "zod";
 import type { ArtifactRef, ContextIndex, PageIndex } from "../../../../tooling/src/floor/artifacts/artifact-scope.ts";

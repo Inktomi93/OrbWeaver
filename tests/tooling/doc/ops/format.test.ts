@@ -1,4 +1,4 @@
-// The docs formatter's TWO FIDELITY LAWS (#2067, #2068) — the permanent pin for a tool that was caught
+// The docs formatter's TWO FIDELITY LAWS — the permanent pin for a tool that was caught
 // editing the corpus lossily while reading as a cosmetic pass.
 //
 // WHY THESE FIXTURES: every one is reduced from a REAL byte diff measured by running the unmodified
@@ -71,7 +71,7 @@ test("SEARCH FIDELITY: a backslash INSIDE a code span is literal content and sur
 
 test("OVERFLOW ROW: a table whose body out-widths its header is REFUSED, not silently widened", ({ scratch }) => {
   // THE PLANTED POSITIVE CONTROL. This arm's corpus count is ZERO by design — the three live instances
-  // were repaired in #2104 and every older one was already normalized — so a real-tree receipt would be
+  // were repaired in and every older one was already normalized — so a real-tree receipt would be
   // an unmeasurable zero. The fixture is the defect reduced: an unescaped `|` inside a code span inside
   // a cell splits that row to 3 cells under a 2-cell header, and GFM DROPS the third. The formatter's
   // instinct is to widen the header to match, which makes the dropped cell appear under a blank heading
@@ -238,11 +238,11 @@ test("IDEMPOTENCE: a second pass over formatted bytes changes nothing", ({ scrat
 });
 
 test("ESCAPE DELTA: a code span split by bare pipes in a cell is REFUSED, not cemented as literal backticks", ({ scratch }) => {
-  // THE #2235 DEFECT, reduced. An author writes a code span inside a table cell and the span contains a
+  // THE DEFECT, reduced. An author writes a code span inside a table cell and the span contains a
   // bare `|`. The pipe is a CELL BOUNDARY before it is content, so the parse never forms the span: the
   // backticks land in `text` nodes as literal characters, split across three cells. The serializer then
   // escapes them, and the author's code span is written back as literal escaped backticks — the exact
-  // byte shape #2145 was filed to repair on `.claude/agents/ux-reviewer.md`.
+  // byte shape was filed to repair on `.claude/agents/ux-reviewer.md`.
   //
   // BOTH EXISTING GUARDS ARE BLIND BY CONSTRUCTION, which is why this arm exists:
   //   · the overflow census fires only when a body row out-widths its HEADER, and here the header is

@@ -1,9 +1,9 @@
-// The forced-state pass's FAILURE arm — the one `ops/hover.ts` recorded as having no fixture (#1093).
+// The forced-state pass's FAILURE arm — the one `ops/hover.ts` recorded as having no fixture.
 //
 // MIRRORS `ops/hover.ts`, the Node half of the pass. Its header states the divergence it keeps on
 // purpose: a group that throws mid-force is demoted to a per-group WITHHOLDING rather than aborting the
-// run (#1031), and `forceFailedGroups` publishes the complete count so a glow-only group's failure cannot
-// contribute zero (#1087 F2). Both of those are VERDICT behaviour, and neither was pinnable: a group
+// run, and `forceFailedGroups` publishes the complete count so a glow-only group's failure cannot
+// contribute zero (F2). Both of those are VERDICT behaviour, and neither was pinnable: a group
 // fails only when CDP or the page throws mid-pass, which no static `file://` document produces. The
 // recorded refusal was a fault hook inside this instrument — "exactly the class of change that makes a
 // tool lie about itself" — and the recorded closer was a CDP fault injector at the probe layer.
@@ -42,7 +42,7 @@ const ONE_SUBJECT_FIXTURE = `<style>
 <span class="solo-label">self-driven label</span>`;
 
 /** TWO subjects over one painted element — two groups, so an OCCURRENCE-scoped fault fails one and
- *  leaves the other measured. That is the shape #1031's demotion ruling is about, and a fault injector
+ *  leaves the other measured. That is the shape demotion ruling is about, and a fault injector
  *  without an occurrence selector could only ever produce the whole-run arm. */
 const TWO_SUBJECT_FIXTURE = `<style>
 .pair-label { color: #8a8a8a; }
@@ -104,7 +104,7 @@ test("an OCCURRENCE-scoped fault fails one group and leaves the other measured �
 }) => {
   const { res, report } = await auditFixture({ scratch, runCli, name: "force-partial", body: TWO_SUBJECT_FIXTURE, fault: "DOM.requestNode@1" });
 
-  // The #1031 ruling made visible: one bad node is a bad node, not a broken instrument — the surviving
+  // The ruling made visible: one bad node is a bad node, not a broken instrument — the surviving
   // group keeps its measurement while the failed one is withheld.
   expect(report.hoverPass?.forceFailedGroups).toBe(1);
   expect(report.populationAccounting?.["hover-contrast"]?.withheld["forceFailed"]).toBe(1);

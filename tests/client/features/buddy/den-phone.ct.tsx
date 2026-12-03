@@ -1,4 +1,4 @@
-// The Den on a phone (4364) through the production app root over a real server root, opened the way a phone opens it:
+// The Den on a phone through the production app root over a real server root, opened the way a phone opens it:
 // the You tab, then the Den row. At 360 and 390 nothing spills sideways, pixel frames never nest, every control meets
 // the touch floor, the scene's art pixels are whole, and the composer stays on screen with the pane scrolled to its top.
 // The perch shows with no session too, and the cocoon in its corner plays its idle before the hatch, wiggles when

@@ -2,7 +2,7 @@
 // `INACTIVE_KIND_EXPR` interpolation + lib/checks-color.ts's exempt arm) rather than through the classifier
 // string alone — a string assertion cannot see the defect this file exists to pin.
 //
-// THE DEFECT (#1005, measured 2026-09-01 by tests/ui/variant-arm-matrix): the shared classifier was
+// THE DEFECT (measured 2026-09-01 by tests/ui/variant-arm-matrix): the shared classifier was
 // ELEMENT-SCOPED (`el.matches(":disabled")`), so the text-bearing element inside a disabled control — a
 // `<span>` label inside a disabled `<button>`, the placeholder span inside a disabled Select — matched none
 // of its arms, classified "none", and was judged against the 4.5:1 AA floor the exemption absorbs. Every
@@ -105,7 +105,7 @@ auditRuleTest(
   },
 );
 
-// ── THE NAMING RELATION (#1016) ──────────────────────────────────────────────
+// ── THE NAMING RELATION ──────────────────────────────────────────────
 // WCAG 1.4.3 exempts "text that is part of an inactive user interface component", and a control's own
 // accessible NAME is part of it even when the DOM puts the name outside the control's subtree — the
 // normal shape for a slider (Base UI's Slider.Label is a plain <div> the thumb points at) and for any
@@ -266,7 +266,7 @@ auditRuleTest(
   },
 );
 
-// ── #1078 (orb-ui audit F6): mask paint is INVISIBLE to getComputedStyle, so a masked ancestor withholds ──
+// ── (orb-ui audit F6): mask paint is INVISIBLE to getComputedStyle, so a masked ancestor withholds ──
 //
 // The scroll-fade recipes in packages/ui/src/styles/globals.css put `mask-image` on the SCROLLING CONTAINER, not
 // on the text — CSS masking composites the whole subtree, so a descendant text node's PAINTED alpha fades
@@ -312,7 +312,7 @@ auditRuleTest(
   },
 );
 
-// ── `distorted-image`'s background-image sizing mode (#1825) ────────────────────────────────
+// ── `distorted-image`'s background-image sizing mode ────────────────────────────────
 //
 // A 2:1 raster (100x50) painted as a `background-image` on a 1:1 box (100x100). Under the DEFAULT
 // `background-size: auto` the image paints at its own natural size — exactly like `object-fit: none` —

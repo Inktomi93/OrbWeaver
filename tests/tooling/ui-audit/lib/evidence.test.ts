@@ -234,7 +234,7 @@ test("a walk that collected nothing in ANY family is still zero — the refusal 
   expect(censusTotal(NOTHING_WALKED)).toBe(0);
 });
 
-// A REGRESSION FENCE, honestly labelled (#1317 item 6): the flat half of `censusTotal` moved from a
+// A REGRESSION FENCE, honestly labelled (item 6): the flat half of `censusTotal` moved from a
 // hand-written sum to a mapped-type Record whose enforcement is tsc (a family added to `RawSamples`
 // without a counted/not-counted classification REDs the compiler). That enforcement is not runtime-
 // observable, so these two arms pin only that the MEANING did not move with the shape: a SUBJECT census
@@ -246,7 +246,7 @@ test("the census denominator counts subject families and not detector families",
   expect(censusTotal({ ...oneText, shadowGlows: [{ selector: "div", boxShadow: "0 0 8px red", textShadow: "none", backdropColor: null }] })).toBe(1);
 });
 
-// @instrument-absence-proof: THE INSTRUMENT BLAMING THE APP (#1317 item 1). `session.pageErrors` carries
+// @instrument-absence-proof: THE INSTRUMENT BLAMING THE APP (item 1). `session.pageErrors` carries
 // two kinds and ops/run.ts used to flatten both through `pageErrorText` into `checkScriptErrors`, so a
 // FAILURE OF THIS HARNESS ("browser diagnostic setup failed: …", pushed by floor/browser/browser-capture.ts
 // from a wire-up promise with no awaiter) was filed as a `script-error` P0 DEFECT OF THE PAGE and exited

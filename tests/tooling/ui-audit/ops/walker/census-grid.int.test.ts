@@ -1,4 +1,4 @@
-// The DEVICE-PIXEL GRID census (#1031 item 1) — the last census with no integration pin.
+// The DEVICE-PIXEL GRID census (item 1) — the last census with no integration pin.
 //
 // WHY IT NEEDS ONE AND WHY AT THIS TIER. Every decision this census makes is a RUNTIME product that
 // authorship cannot see: `gridDeviceFrac` multiplies a CSS landing by the live `devicePixelRatio`,

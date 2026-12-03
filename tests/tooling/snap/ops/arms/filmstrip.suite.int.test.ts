@@ -448,7 +448,7 @@ test("filmstrip interference refuses before allocating a run slot", async ({ run
   }
 });
 
-/** THE RECORD DOOR IS GONE, SO ITS RECIPE PIN IS TOO (owner ruling 2026-09-04, #1315: no doors, no
+/** THE RECORD DOOR IS GONE, SO ITS RECIPE PIN IS TOO (owner ruling 2026-09-04: no doors, no
  *  shims). This asserted that the deleted screen-record tool printed
  *  `RECORD RETIRED` plus an exact translated `pnpm snap … --pause 900 --filmstrip` recipe — an argv
  *  TRANSLATION layer, which is the thing the ruling deleted. The screen-record tool no longer

@@ -1,10 +1,10 @@
 // THE VITEST SEAM of the ONE load policy (NOT a test file — no `.test` suffix). The POLICY itself moved DOWN to `@orb/tooling/floor/host/load-budget` on
-// 2026-09-02 (#1232): the box reading, the factor, the
+// 2026-09-02: the box reading, the factor, the
 // wall-clock `budget()`, the rate judgment, the two markers and the kill message are shared with the
 // INSTRUMENTS, the two runner configs and the stack launcher, and a policy that lives under `tests/` can
 // serve none of them. What stays here is exactly what only vitest can use:
 //   • the `TaskMeta` augmentation + `labelRateLoad` (stamping a LOAD-SUSPECT arm where the json reporter
-//     can see it — stderr alone records the reason NOWHERE in reports/test-report.json). Since #1616 it
+//     can see it — stderr alone records the reason NOWHERE in reports/test-report.json). Since it
 //     LABELS and returns; it no longer skips, so the arm's numbers still get measured and printed and
 //     only its THRESHOLD assertions stand down;
 //   • the CHILD RUNNERS (`runNodeWithBudget` / `runPnpmWithBudget` / `spawnNodeWithBudget`), the shape a
@@ -29,7 +29,7 @@ import type { TaskMeta } from "vitest";
 import type { TimingCapability } from "../../tooling/src/floor/host/timing-capability.ts";
 import { timingCapability } from "../../tooling/src/floor/host/timing-capability.ts";
 
-// THE VITEST DOOR for a mis-spelled planted-box knob (#1666). The policy module deliberately does NOT throw
+// THE VITEST DOOR for a mis-spelled planted-box knob. The policy module deliberately does NOT throw
 // on a bad `ORB_BOX_LOAD` — it is read inside instrument IMPORT GRAPHS, where a throw exits 1 ("violations")
 // before any handler exists — so each door refuses in its own idiom: an instrument CLI exits 3 from
 // `runTool`, and a vitest worker throws HERE, at import, where the runner reports it as a failure naming the
@@ -59,8 +59,8 @@ export {
 // is legible in `reports/test-report.json` for passing tests (see `labelRateLoad`).
 declare module "vitest" {
   interface TaskMeta {
-    /** The #1040 load reason, set by `labelRateLoad` when the box was loaded while the arm measured
-     *  (#1616 — it labels the number now; it does not skip the test). */
+    /** The load reason, set by `labelRateLoad` when the box was loaded while the arm measured
+     *  (it labels the number now; it does not skip the test). */
     orbLoadSuspect?: string;
     orbTiming?: TimingCapability;
     orbTimingReading?: string;
@@ -83,7 +83,7 @@ export interface LabellableTest {
   readonly task: { readonly meta: TaskMeta };
 }
 
-/** LABEL a MEASURED-RATE arm when the box is loaded — never skip it (#1616, owner ruling). On a loaded box
+/** LABEL a MEASURED-RATE arm when the box is loaded — never skip it (owner ruling). On a loaded box
  *  this stamps the reason into `task.meta` (the reporter-visible channel) and shouts it on stderr, then
  *  RETURNS the verdict so the caller can measure, print its numbers, and gate only its THRESHOLD
  *  assertions on `isJudgeableMeasurement(verdict)`. On a quiet box it returns `complete` and the caller
@@ -121,7 +121,7 @@ export interface ChildBudgetOpts {
  *  Fatal exits throw ordinary errors while timeout kills alone carry LOAD_KILL_MARKER.
  *
  *  WHERE THE COMMITTED PINS ARE, stated because a verifier receipt has already claimed there are none
- *  (#2197; the claim was *"Nothing under `tests/` exercises `runCommandWithBudget`'s error path"* on the
+ *  (the claim was *"Nothing under `tests/` exercises `runCommandWithBudget`'s error path"* on the
  *  strength of a grep that returns three hits). All four outcomes are pinned in
  *  `tests/tooling/load-budget.int.test.ts`: the finish arm at `:67-70`, the exit-1 arm at `:76-80`, the
  *  kill arm at `:54-65`, and the exit-2 arm at `:82-86` — which drives
@@ -148,7 +148,7 @@ function runCommandWithBudget(run: CommandBudget): string {
       encoding: "utf8",
       maxBuffer: opts.maxBuffer,
       timeout: budgetMs,
-      // #2197 — THE TRIPLE STAYS; ITS ORIGINAL STATED REASON DID NOT SURVIVE MEASUREMENT (corrected
+      // THE TRIPLE STAYS; ITS ORIGINAL STATED REASON DID NOT SURVIVE MEASUREMENT (corrected
       // 2026-09-13, node v26.5.0). This comment used to say *"execFileSync's DEFAULT leaves the child's
       // stderr inherited by the parent, so `err.stderr` is null"*. It is false: the default is
       // `["pipe","pipe","pipe"]`, so `err.stderr` is ALREADY a populated string with no `stdio` option at

@@ -131,7 +131,7 @@ describe("design-audit buried-raster", () => {
   });
 });
 
-// ── distorted-image: the two BOUNDARY questions the rule never asked (#1808, from #1504 claim 3) ──────
+// ── distorted-image: the two BOUNDARY questions the rule never asked (from claim 3) ──────
 //
 // `distorted-image` compares a rendered box's aspect against its source raster's, and took BOTH of its
 // inputs on trust. The `object-fit` keyword was tested against a two-member set (`cover`/`contain`) that
@@ -170,7 +170,7 @@ describe("design-audit distorted-image — only input the rule can actually judg
   });
 
   // `backgroundSizeMode` carries the REAL background-size disposition a background-image sample's
-  // placeholder `objectFit: "fill"` cannot (#1825) — "auto" (every axis auto) is excluded exactly like
+  // placeholder `objectFit: "fill"` cannot — "auto" (every axis auto) is excluded exactly like
   // `object-fit: none`, and its ABSENCE (an `<img>` sample) must not be mistaken for "auto".
   test("backgroundSizeMode: auto cannot stretch — excluded, never a finding", () => {
     const input = distorted({ backgroundSizeMode: "auto" });

@@ -1,4 +1,4 @@
-// #1296: HAR is real correlated CDP Network evidence, never the shallow Playwright request summary.
+// HAR is real correlated CDP Network evidence, never the shallow Playwright request summary.
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -186,7 +186,7 @@ test("real CDP Network evidence produces complete redacted HAR across redirects,
       selectNetworkBodies(pages, "/binary");
       selectNetworkBodies(pages, "/large");
       await session.page.goto(`${server.base}/start?api_key=${SECRET}&sig=${NETWORK_CANARIES.sig}&X-Amz-Credential=${NETWORK_CANARIES.amz}`);
-      // LOAD-SCALED (#1758): 700ms/50ms are the QUIET-BOX bases. Under contention the browser PROCESS
+      // LOAD-SCALED: 700ms/50ms are the QUIET-BOX bases. Under contention the browser PROCESS
       // itself is contention-starved, not just this node event loop — the popup's own `setTimeout(…, 100)`
       // fetch (fired from a page window.open'd during the main settle) needs real wall-clock headroom to
       // actually run, or its network activity never lands in the HAR and the `_orb.pageIndex === 1`

@@ -1,4 +1,4 @@
-// Consolidated #1298 acceptance: CLI lifecycle ownership, strict modal dispatch, explicit refusal
+// Consolidated acceptance: CLI lifecycle ownership, strict modal dispatch, explicit refusal
 // redirects, report parsing, scenario/session lifetime truth, and descriptor-owned help completeness.
 
 import { readFile, writeFile } from "node:fs/promises";
@@ -58,7 +58,7 @@ test("the public report arm spelling perf canonicalizes to the typed interaction
   expect(parseSnapReportArgs(["--report", "latest", "--arm", "interaction-perf"]).query?.arm).toBe("interaction-perf");
 });
 
-/** THE PERF-METER DOOR'S RECIPE PIN IS RETIRED WITH THE DOOR (#1315). It asserted that
+/** THE PERF-METER DOOR'S RECIPE PIN IS RETIRED WITH THE DOOR. It asserted that
  *  the perf meter's full legacy dialect printed a shell-safe modern Snap
  *  recipe for every legacy word — an argv TRANSLATION layer, which is exactly what the owner's
  *  no-doors/no-shims ruling deleted. What survives is one rung weaker and one rung honester: the door
@@ -157,7 +157,7 @@ test("approved cleanup has one accepted spelling and each retired spelling refus
     expect(FLAG_HANDLERS[replacement]).toBeDefined();
     expect(parseSnapArgs([oldFlag]).errors).toContainEqual(expect.stringContaining(`did you mean ${replacement}`));
   }
-  // THE SIBLING CLIs' SPELLINGS ARE A DIFFERENT CASE and left this table at #1315 (owner ruling): the
+  // THE SIBLING CLIs' SPELLINGS ARE A DIFFERENT CASE and left this table at (owner ruling): the
   // product is unlaunched, so nobody outside this repo ever typed `--jsclick`/`--wheelburst`/`--cycles`
   // and there is no one to refuse by name. They must still be GONE from the handler map, which is the
   // half that would otherwise rot into a silently-accepted second spelling.

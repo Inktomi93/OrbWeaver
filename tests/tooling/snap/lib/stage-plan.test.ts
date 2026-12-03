@@ -1,11 +1,11 @@
 // Fixture tests for the PURE derivation core of `snap --isolated` (tooling/src/snap/lib/stage-plan.ts) —
 // no git, no worktree, no stack: sha/port/path derivation, the reuse-vs-rebuild staleness rule, the #108
-// cross-checkout ownership rules PER ROW, the heartbeat, the teardown consent and the #1186 band claim,
+// cross-checkout ownership rules PER ROW, the heartbeat, the teardown consent and the band claim,
 // plus a smoke that the stage dir lands under a gitignored path. The imperative worktree/install/boot
 // orchestration is deliberately NOT exercised here (it spins a real stack — out of the CI-tier's remit;
 // this file's home is tests/tooling/ per docs/law/Spine-Testing.md §2, a test of a scripts/ tool).
 //
-// THE TABLE'S OWN RULES MOVED (#1276): the allocator, the limits, the strand/TTL rule with its live-session
+// THE TABLE'S OWN RULES MOVED: the allocator, the limits, the strand/TTL rule with its live-session
 // fence and the three-probe health verdict are lib/stage-bands.ts's, pinned at
 // tests/tooling/snap/lib/stage-bands.test.ts; the table's file I/O, its mutex and the legacy migration are
 // pinned at tests/tooling/snap/ops/stage-marker.int.test.ts. This file keeps what stage-plan still owns.
@@ -71,7 +71,7 @@ test("shortSha truncates to SHORT_SHA_LEN and trims surrounding whitespace", () 
 
 test("band 0 is the pair the single-band era used, and no band collides with the DEV pair", () => {
   // The hand-picked 8888/5273 of the one-band era is now band 0 of the registry — the numbers did not
-  // move, the TABLE did (#1276). The full disjointness proof is tests/tooling/floor/host/ports.test.ts.
+  // move, the TABLE did. The full disjointness proof is tests/tooling/floor/host/ports.test.ts.
   expect(stageBandPorts(0)).toEqual({ server: 8888, vite: 5273 });
   expect(stageBandPorts(1)).toEqual({ server: 8898, vite: 5283 });
   for (let band = 0; band < STAGE_BAND_COUNT; band += 1) {
@@ -112,7 +112,7 @@ test("two sessions of one checkout at one sha get separate stage dirs, so --stag
 
 // ── stageDecision (the staleness rule)──────────────────────────────────────────────────────────────────
 
-/** One band-table ROW. `shortSha`/`baseUrl` are gone on purpose (#1276): they are functions of `sha` and
+/** One band-table ROW. `shortSha`/`baseUrl` are gone on purpose: they are functions of `sha` and
  *  `vitePort`, and a serialized copy of a derived value is a second home that drifts. */
 function active(over: Partial<StageRow> = {}): StageRow {
   return {
@@ -259,7 +259,7 @@ test("a stage staged from a worktree is visible from main, and vice versa (one s
   expect(seenFromMain?.checkout).toBe(LANE_CHECKOUT);
   expect(seenFromMain?.dir).toContain(LANE_CHECKOUT);
 
-  // Direction 2: main boots one on ANOTHER band, and both rows stand — which is the whole of #1276.
+  // Direction 2: main boots one on ANOTHER band, and both rows stand — which is the whole point.
   writeRow(markerHome, active({ band: 3, checkout: MAIN_CHECKOUT }));
   expect(readBands(markerHome).map((entry) => entry.checkout)).toEqual([LANE_CHECKOUT, MAIN_CHECKOUT]);
 });
@@ -485,7 +485,7 @@ test("only a process.env read of the tripwire counts: a comment, or a longer var
   expect(readsIsolationTarget("const target = process.env.VITE_API_TARGET_OTHER;")).toBe(false);
 });
 
-// ── the BAND CLAIM (#1186) ──────────────────────────────────────────────────────────────────────────
+// ── the BAND CLAIM ──────────────────────────────────────────────────────────────────────────
 // A refused `snap --isolated` leaves the band with its PREVIOUS owner, and `perf-meter --base
 // http://localhost:5273` chained behind it happily measured that sibling checkout's tree (lane
 // p-home-perf, 2026-09-02: three AFTER receipts taken off another lane's stage, discarded). The claim is
@@ -501,7 +501,7 @@ test("a base at ANY stage band is judged against that band's owner; anything els
   // …and the ones that must refuse. BOTH band ports count: a `--url` may name the server half directly.
   expect(stageBandClaim("http://localhost:5273/chat", LANE_CHECKOUT, rows)).toBe("foreign");
   expect(stageBandClaim("http://localhost:8888/api/health", LANE_CHECKOUT, rows)).toBe("foreign");
-  // #1276 widened the door from ONE hardcoded pair to the whole range: band 4 is arbitrated identically.
+  // The door was widened from ONE hardcoded pair to the whole range: band 4 is arbitrated identically.
   expect(stageBandClaim(`http://localhost:${stageBandPorts(4).vite}`, MAIN_CHECKOUT, rows)).toBe("foreign");
   expect(stageBandClaim(`http://localhost:${stageBandPorts(4).vite}`, LANE_CHECKOUT, rows)).toBe("ours");
   // No row is NOT permission: nothing accounts for whoever is serving that port.
@@ -509,12 +509,12 @@ test("a base at ANY stage band is judged against that band's owner; anything els
   expect(stageBandClaim("http://localhost:5273", LANE_CHECKOUT, [])).toBe("unowned");
 });
 
-// ── the SHARED arm (#2441) ──────────────────────────────────────────────────────────────────────────
+// ── the SHARED arm ──────────────────────────────────────────────────────────────────────────
 // The allocator's arm 2 hands a lane "a sibling's healthy row at our sha" (`bandAccess` → `shared-reuse`)
 // and this guard then called that exact row `foreign` and exited 2 with "nothing was measured", so a lane
 // whose `--ref` matched a live sibling's stage — at main tip, every lane — could never run an isolated
 // snap. Both arms are pinned here: the allocation this run actually made is READABLE, and a band nobody
-// handed us is still the #1186 refusal.
+// handed us is still the refusal.
 test("a SIBLING's band this run's own allocation bound is SHARED, not foreign (#2441)", () => {
   const siblings = [active({ band: 0, checkout: MAIN_CHECKOUT })];
   const bound = active({ band: 0, checkout: MAIN_CHECKOUT });

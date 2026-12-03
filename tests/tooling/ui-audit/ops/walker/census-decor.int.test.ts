@@ -1,4 +1,4 @@
-// THE OVERLAY-SURFACE EXEMPTION IS A ROLE TEST (#1317 item 7 — the #552 shape), proven through the real
+// THE OVERLAY-SURFACE EXEMPTION IS A ROLE TEST (item 7 — the shape), proven through the real
 // CLI against a file:// fixture.
 //
 // `isExcludedCardContext` (ops/walker/census-decor.ts) drops a candidate that IS a popup surface, because
@@ -113,7 +113,7 @@ auditRuleTest(
   },
 );
 
-// ── #1075 (orb-ui audit F3): the house media-zoom idiom — group-hover on the WRAPPER, not the <img> ──
+// ── (orb-ui audit F3): the house media-zoom idiom — group-hover on the WRAPPER, not the <img> ──
 //
 // media-tile-grid's cover span carries `group-hover:scale-105` (packages/ui/src/primitives/
 // media-tile-grid/variants.ts:43); the <img> inside it carries no transform class of its own. The

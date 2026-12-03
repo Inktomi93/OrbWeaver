@@ -1,4 +1,4 @@
-// THE EXECUTED PROOF FOR #1633 — the `jsx-a11y` components map and `control-has-associated-label`'s
+// THE EXECUTED PROOF FOR — the `jsx-a11y` components map and `control-has-associated-label`'s
 // `ignoreElements` are ONE decision, and reading either list alone is a green that cannot see it.
 //
 // The mechanism, source-pinned at eslint-plugin-jsx-a11y 6.10.2
@@ -9,7 +9,7 @@
 // list for months while every `<Switch>` inside a `<Field>` was still RED, and why six call sites carried a
 // measured-DEAD `aria-label` as a lint obligation.
 //
-// #1633 remapped `Switch` to `input`. This file exists because that fix is a CONFIG VALUE with no gate: the
+// The policy remapped `Switch` to `input`. This file exists because that fix is a CONFIG VALUE with no gate: the
 // `eslint-grant-liveness` policy only audits `files`/`ignores` selectors, so nothing else in the repo notices
 // if a later edit flips the map back, widens `ignoreElements` with `"button"`, or drops the entry entirely.
 // Each of the three was measured and rejected, and each rejection is an arm below — the cheap-looking fixes

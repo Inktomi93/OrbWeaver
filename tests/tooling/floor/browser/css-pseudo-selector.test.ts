@@ -1,7 +1,7 @@
-// #2431: the split that lets a rendered reader address a PSEUDO CARRIER. Its whole job is a boundary — the
+// the split that lets a rendered reader address a PSEUDO CARRIER. Its whole job is a boundary — the
 // suffix is taken only where CSS means "this generated box IS the subject", never where a pseudo merely
 // appears inside the host's match condition. Both arms matter: the first is what unblocked
-// `light-art-scrim-glass-elevation` after #1154 moved the shell panes' glass onto `::before`; the second is
+// `light-art-scrim-glass-elevation` after moved the shell panes' glass onto `::before`; the second is
 // what keeps `:has(a::before)` addressed to the host it actually names.
 
 import { expect, test } from "@orb/testkit/tooling";

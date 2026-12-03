@@ -5,7 +5,7 @@
 // EXCLUDED rather than guessing; a mounted shell missing one side entirely (should not happen — both
 // `PanelChrome`s render unconditionally) excludes only that one side under its own reason.
 //
-// The DRIVE axis (#1059) rides the same accounting and is pinned here too: it is the one axis that is
+// The DRIVE axis rides the same accounting and is pinned here too: it is the one axis that is
 // never excluded, because the regime a run measured is an argv fact rather than a shell reading — an
 // unmounted shell was still reached either at rest or under an action queue.
 
@@ -106,7 +106,7 @@ test("an unmounted shell excludes every SHELL axis but still JUDGES the drive re
   expect(surfaceStateAxisLabel(accounting.drive)).toBe("withheld");
 });
 
-// ── #1122 · A DECLARED-UNAVAILABLE PANE IS EXCLUDED, NOT WITHHELD ───────────────────────────────────
+// ── · A DECLARED-UNAVAILABLE PANE IS EXCLUDED, NOT WITHHELD ───────────────────────────────────
 // The polarity side-eye caught on every Home run: `SURFACE-AXIS panel-list … withheld(docked=1 overlay=1)`
 // and `panel-list-axis=NO-VERDICT` on a section whose definition says `panels: { list: "unavailable",
 // context: "unavailable" }` — WITHHELD means "the rule applies and the instrument could not judge it", so
@@ -193,7 +193,7 @@ test("#1122 the RESULT line prints NO-VERDICT only for WITHHELD; excluded and co
 });
 
 // THE PRINTED LINE ITSELF, captured off stdout rather than re-derived — the reviewer reads the console,
-// so the console is what this pins. The receipt the #1122 fix owes verbatim:
+// so the console is what this pins. The receipt the fix owes verbatim:
 // `SURFACE-AXIS panel-list candidates=3 judged=0 withheld() excluded(sectionDeclaresNoPane=3) - excluded`.
 function capturedSurfaceStateLines(shellState: ShellStateSnapshot): string[] {
   const lines: string[] = [];

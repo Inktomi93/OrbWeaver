@@ -1,4 +1,4 @@
-// @instrument-proof: WHICH DEVICE DID THIS RUN MEASURE? (#1668). `--mobile --viewport 320x740` kept the
+// @instrument-proof: WHICH DEVICE DID THIS RUN MEASURE?. `--mobile --viewport 320x740` kept the
 // size and silently dropped `pointer: coarse` + DPR 3 + the mobile UA — a lane reading "320 coarse" was
 // measuring a DESKTOP at 320 and reporting chrome numbers ~40px short of the touch floor, with no warning
 // and no refusal. The cause was one line of argv policy (`ops/flags-handlers.ts`: `--viewport` set
@@ -23,7 +23,7 @@ vi.setConfig({ testTimeout: CLI_TIMEOUT_MS, hookTimeout: CLI_TIMEOUT_MS });
 
 const QUIET = ["--no-shot", "--no-deadcss", "--no-failure-evidence"];
 
-/** A planted quiet box (#1651's class): a contended host labels the rate arms `load-suspect` and adds a
+/** A planted quiet box (class): a contended host labels the rate arms `load-suspect` and adds a
  *  run-global annotation, none of which is about the device contract these arms pin. */
 beforeEach(() => {
   vi.stubEnv(BOX_LOAD_ENV, "0.2/24");

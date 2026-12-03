@@ -1,4 +1,4 @@
-// The authored-identity VOCABULARY, pinned to its emitter (#1080).
+// The authored-identity VOCABULARY, pinned to its emitter.
 //
 // `TARGET_VARIANT_ATTRS` is the walker's whole answer to "are these two rendered targets the same authored
 // decision?" — and it is raw browser JS inside a template literal, so it CANNOT import the vocabulary it

@@ -3,7 +3,7 @@
 // @instrument-absence-proof: a genuinely IDENTICAL tree still hashes identically (hashing the raw bytes
 //   did not just make the digest noisy), and a clean tree still reads `clean`.
 //
-// HONESTLY LABELLED: THIS IS A FENCE, NOT A DEFECT PROOF. #1509 item 7 reported that `git()`'s
+// HONESTLY LABELLED: THIS IS A FENCE, NOT A DEFECT PROOF. Item 7 reported that `git`'s
 // unconditional `.trim()` let two dirty trees differing only by trailing whitespace hash identically. The
 // trim is real and the digest did hash the trimmed value — but the collision is UNREACHABLE, and this file
 // passed against the unmodified HEAD source. Measured (`git diff --binary HEAD --` over `y\n` vs `y  \n`):

@@ -1,4 +1,4 @@
-// THE ASSERTION ARM'S NO-MATCH REFUSAL (#1343). A `--expect-*` whose selector resolves to NOTHING has not
+// THE ASSERTION ARM'S NO-MATCH REFUSAL. A `--expect-*` whose selector resolves to NOTHING has not
 // tested its requirement — it failed to ASK it — and the two outcomes must not read the same way.
 //
 // THE DEFECT THIS PINS. Side-eye's cold-agent dogfood (2026-09-04) ran
@@ -97,7 +97,7 @@ const DUPLICATE_FIXTURE = `<!doctype html><html data-app-ready="settled"><head><
   <div class="twin">Save</div>
 </body></html>`;
 
-// #1509: `--expect-visible` asked `locator.first().isVisible()`, so the HIDDEN twin — first in document
+// `--expect-visible` asked `locator.first.isVisible`, so the HIDDEN twin — first in document
 // order — answered for the whole population and the flag reported FAIL about an element the user can see.
 // Every other assertion in this file already goes through `visibleLocators`; this one did not.
 test("--expect-visible judges the whole population, not whichever match happens to be first", { timeout: 2 * BROWSER_TIMEOUT_MS }, async ({

@@ -2,7 +2,7 @@
 // run slot and, beside them, the retention ring's `.pruned.jsonl` ledger (`floor/artifacts/run-retention.ts`).
 // `localSnapRunIndexPaths` read every `readdir` entry as a slot and statted `<entry>/run.json`, which over
 // the ledger raises ENOTDIR rather than ENOENT — so `pnpm snap --reports` exited 2 with TOOL ERROR on
-// every checkout whose ring had ever fired. Found 2026-09-04 by the #1315 fold's floor; the repair is
+// every checkout whose ring had ever fired. Found 2026-09-04 by the fold's floor; the repair is
 // that a NON-DIRECTORY entry simply has no run index, and this is the pin that keeps it that way.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";

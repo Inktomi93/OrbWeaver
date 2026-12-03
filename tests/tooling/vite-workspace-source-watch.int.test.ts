@@ -1,4 +1,4 @@
-// The dev server's watch coverage of the SIBLING workspace packages (#2462) — a ROOT-CONFIG pin, hence a
+// The dev server's watch coverage of the SIBLING workspace packages — a ROOT-CONFIG pin, hence a
 // flat `tests/tooling/` file (`packages/client/vite.config.ts`
 // is not under a `src/`, so no mirror path exists — the same standing as `vite-fs-deny.test.ts`).
 //

@@ -1,9 +1,9 @@
-// THE RENDERED INSTRUMENTS' RUN SLOTS (#1164) — the planted-control proof that two concurrent runs of one
+// THE RENDERED INSTRUMENTS' RUN SLOTS — the planted-control proof that two concurrent runs of one
 // rendered instrument (snap/design-audit/record/motion-audit/perf-meter) keep BOTH sets of artifacts, that
 // the published `reports/<kind>/<name>` pointer only ever names a COMPLETE run, and that the retention ring
 // never deletes evidence a live pointer still names.
 //
-// THE DEFECT. #1029 slotted the VERDICT instruments and left these writing into fixed shared dirs, on the
+// THE DEFECT. An earlier change slotted the VERDICT instruments and left these writing into fixed shared dirs, on the
 // reasoning that a caller NAMES those artifacts with `--out`. Measured 2026-09-02: the naming is a BRIEF
 // CONVENTION, not a mechanism — two side-eye lanes on one checkout both took the default name and produced
 // a `root.png` neither could claim. Proven against HEAD's own module before the fix, with the same shape as
@@ -11,7 +11,7 @@
 // pixels raced to ONE file, and the slower writer's shot was simply gone.
 //
 // WHY A SPAWNED CHILD, NOT AN IN-PROCESS CALL: the class is a race between two PROCESSES over one path (the
-// #1029 sibling file makes the same argument for the verdict instruments). The child drives the REAL seam —
+// sibling file makes the same argument for the verdict instruments). The child drives the REAL seam
 // `withInstrumentRun` + `artifactFile`, exactly what an instrument's cli.ts and ops do — against a PLANTED
 // root, so no case here touches the repo's own reports/ tree.
 import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
@@ -146,7 +146,7 @@ test("a reader mid-run gets the PREVIOUS complete artifact — the pointer moves
   const slot = beginInstrumentRun("snap", root);
   writeFileSync(await artifactFile("snaps", "home", ".png"), "pixels-from-this-run");
   // Mid-run: this run's pixels are on disk in its own slot, and the published path a reader opens has not
-  // moved a byte. Pre-#1164 the shot was written straight over the shared path — a reader arriving here
+  // moved a byte. Pre- the shot was written straight over the shared path — a reader arriving here
   // got THIS run's half-written PNG under the previous run's name.
   expect(readFileSync(join(slot.dir, "snaps", "home.png"), "utf8")).toBe("pixels-from-this-run");
   expect(readFileSync(alias, "utf8")).toBe("pixels-from-earlier");
@@ -178,7 +178,7 @@ test("a run whose completion throws still closes its slot, so the process's next
   await expect(withInstrumentRun("snap", () => Promise.resolve(0), root)).resolves.toBe(0);
 });
 
-// ── THE PLANTED CONTROL: the pre-#1164 fixed-path writer, driven the same way, LOSES a run ─────────────
+// ── THE PLANTED CONTROL: the pre-fix fixed-path writer, driven the same way, LOSES a run ─────────────
 
 /** What every rendered instrument used to do: resolve ONE shared `reports/snaps/<out>.png` up front,
  *  capture, then write the pixels there. This is the shape, replayed by hand, that the first case above
@@ -200,7 +200,7 @@ test("PLANTED CONTROL: the old fixed-path shot writer loses one of two concurren
   await Promise.all([spawnNiced(process.execPath, [writer, root, "run-A", "800"]), spawnNiced(process.execPath, [writer, root, "run-B", "400"])]);
 
   // ONE file, ONE run's pixels: B finished first and A wrote over it. B's shot is gone, its RESULT line
-  // still names the path, and nothing in either run can tell. That is the #1164 defect.
+  // still names the path, and nothing in either run can tell. That is the defect.
   expect(readFileSync(join(root, "reports", "snaps", "root.png"), "utf8")).toBe("pixels-from-run-A");
   expect(readdirSync(join(root, "reports"))).toEqual(["snaps"]);
 });

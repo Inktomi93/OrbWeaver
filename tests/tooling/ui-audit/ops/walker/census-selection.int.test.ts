@@ -1,6 +1,6 @@
 // Adversarial selection-delta controls for #984 through real computed paint.
 //
-// #1059 moved the cohort key from the raw `parentElement` to `claim + authoredTargetHome + state` (the
+// The cohort key moved from the raw `parentElement` to `claim + authoredTargetHome + state` (the
 // walker's own shared identity, `ops/walker/target-identity.ts`). Two controls below pin BOTH directions
 // of that: a twin sitting in a SIBLING presentation wrapper — a virtualized grid's per-row div, the live
 // shape that made Settings -> Appearance a permanent NO VERDICT — is now one cohort and JUDGED, while a
@@ -24,7 +24,7 @@ test("selection-idiom ignores invariant base paint when selected and unselected 
     timeoutMs: RELATIONAL_CLI_TIMEOUT_MS,
   });
   expect(res.stdout, "absolute card paint is not a selection treatment when the unselected twin shares it").not.toMatch(/^P2\s+selection-idiom/mu);
-  // ONE cohort, not three (#1059): these are three instances of the SAME authored component in the same
+  // ONE cohort, not three: these are three instances of the SAME authored component in the same
   // authored home, which the home key now says out loud. All six carriers still get compared — every
   // selected member is measured against the cohort's unselected base — so the invariant-paint claim this
   // test exists for is unchanged; only the denominator stopped counting one component three times.
@@ -86,7 +86,7 @@ test("selection-idiom aggregates delta vocabularies across checked, selected, an
   expect(res.stdout).toContain("ringx1 · fillx1 · bar-leftx1");
 });
 
-// ── the virtualized-wrapper controls (#1059), both directions ────────────────
+// ── the virtualized-wrapper controls, both directions ────────────────
 
 /** A virtualized grid in miniature: ONE authored cell family, split across per-row presentation wrappers
  *  exactly as `@orb/ui`'s MediaGrid splits `[data-slot=media-grid-cell]` under `[data-slot=media-grid-row]`.
@@ -120,7 +120,7 @@ test("a cohort that is genuinely one-sided ACROSS those wrappers is still one co
   await expect(res).toExitWith(0);
 });
 
-// ── the component-PART controls (#1150), all three directions ────────────────
+// ── the component-PART controls, all three directions ────────────────
 
 /** The RATIFIED picture picker (#981) as it ACTUALLY renders, copied attribute-for-attribute off the live
  *  Appearance settings surface: Base UI's `Radio.Root` renders AS `PickerCell` through `render`, so ONE
@@ -132,7 +132,7 @@ test("a cohort that is genuinely one-sided ACROSS those wrappers is still one co
  *
  *  THE SELECTED PAINT IS AUTHORED PER GROUP HERE, NOT THE APP'S `ring-inset`. The shipped cell paints
  *  selection with a 2px INSET ring plus a 1px border-colour change, and this census vetoes inset box-shadow
- *  (#1076, open) while `SELECT_BAR_MIN_PX` rejects a 1px border — so the real cell judges to signature
+ *  (open) while `SELECT_BAR_MIN_PX` rejects a 1px border — so the real cell judges to signature
  *  "none". These fixtures pin THIS rule's part/carrier partition and that a picker cell's channels are
  *  counted at all; they deliberately do not depend on the vetoed channel. */
 function radioGroupPicker(slot: string, selectedPaint: string): string {
@@ -187,7 +187,7 @@ test("a NESTED control that owns its own aria state is a carrier, not a part —
   expect(res.stdout).not.toContain("selection-idiom: unmatched");
 });
 
-// A REFUSAL THAT NAMES NO SUBJECT CANNOT BE CHASED (#1704).
+// A REFUSAL THAT NAMES NO SUBJECT CANNOT BE CHASED.
 //
 // Three design-audit passes on Characters (2026-08-30, 09-02, 09-05) all ended `population-verdict=
 // NO-VERDICT` on `selection-idiom: unmatchedUnselected×2`, and the DRIVEN arm ended on the same string. The
@@ -233,7 +233,7 @@ test("the aria-pressed toolbar idiom keeps registering after the part partition"
   expect(res.stdout).not.toContain("INSTRUMENT ERROR");
 });
 
-// ── #1076 (orb-ui audit F4): the ratified inset ring is a recognised selection channel ──────────────
+// ── (orb-ui audit F4): the ratified inset ring is a recognised selection channel ──────────────
 //
 // selectionDeltaSignature's box-shadow test vetoed ANY box-shadow containing the substring "inset" —
 // the RATIFIED persistent-state ring (`data-pressed:inset-ring-2 inset-ring-ring`,
@@ -251,7 +251,7 @@ test("selection-idiom recognizes an inset box-shadow ring as its own channel", a
   expect(res.stdout, "an inset ring must register as its own treatment, not read as 'none'").toContain("ringx1 · inset-ringx1 · bar-leftx1");
 });
 
-// ── #1808 (from #1504 claim 2): the comparison BASE is the cohort's modal rest paint ────────────────
+// ── (from claim 2): the comparison BASE is the cohort's modal rest paint ────────────────
 //
 // `var baseEl = group.unselected[0]` made the whole cohort's verdict a function of DOCUMENT ORDER. The
 // first unselected member in the DOM was the sole reference for every selected member, with no check
@@ -343,7 +343,7 @@ test("a box-shadow combining an unchanged outer ring with a new inset ring count
   expect(res.stdout, "the mixed shadow must not register as a compound inset-ring+shadow signature").not.toContain("shadowx");
 });
 
-// THE ALL-CHOSEN COHORT IS THE OTHER ONE-SIDED SHAPE, AND IT NEEDS THE OPPOSITE DRIVE (#1840).
+// THE ALL-CHOSEN COHORT IS THE OTHER ONE-SIDED SHAPE, AND IT NEEDS THE OPPOSITE DRIVE.
 //
 // Measured on Backup & Restore (side-eye 2026-09-06): eleven checkboxes, every one checked because the
 // group's default is "include everything" (`export-library-section.tsx` seeds every exportable kind), which

@@ -1,4 +1,4 @@
-// THE PROBE LADDER MUST BE ABLE TO SAY EVERY NUMBER THE RULE JUDGES (#1067).
+// THE PROBE LADDER MUST BE ABLE TO SAY EVERY NUMBER THE RULE JUDGES.
 //
 // `measureHitExtent` grows a control's extent outward one radius at a time and publishes `2 x radius`, so
 // `HIT_PROBE_RADII` is not a sampling detail — it is the closed VOCABULARY of answers the tap-target rule
@@ -20,7 +20,7 @@
 // and every set comparison then passes vacuously (the census-tier lesson).
 //
 // The RENDERED half — that a real `@orb/ui` Checkbox in a real list measures >= 24 while a real 22px box
-// still fails — is `tests/tooling/design-audit-walker.ct.tsx` (#1067); only a browser can prove that. This
+// still fails — is `tests/tooling/design-audit-walker.ct.tsx`; only a browser can prove that. This
 // file is the coupling: it goes red when a floor moves and no rung follows it.
 
 import { nonEmpty } from "@orb/testkit/iso";
@@ -30,7 +30,7 @@ import { checkTapTarget } from "../../../../../tooling/src/ui-audit/lib/checks-a
 import { WALKER_HIT_EXTENT } from "../../../../../tooling/src/ui-audit/ops/walker/hit-extent.ts";
 
 const LADDER_PATTERN = /var HIT_PROBE_RADII = \[([^\]]+)\]/;
-/** #1829: the ring must be sampled INSIDE the rung. A target of extent `2r` occupies `[c - r, c + r)`, so
+/** The ring must be sampled INSIDE the rung. A target of extent `2r` occupies `[c - r, c + r)`, so
  *  the coordinate `c + r` is the neighbour's first pixel and the top rung is unreachable without an inset.
  *  Both halves are derived from the walker string — the constant AND the ring that must consume it, because
  *  a declared-but-unused inset reads exactly like a fixed walker. */
@@ -100,7 +100,7 @@ describe("the hit-extent ladder and the tap-target floors", () => {
     expect(ladderOf(WALKER_HIT_EXTENT.replace("var HIT_PROBE_RADII", "var RENAMED_RADII"))).toEqual([]);
   });
 
-  // #1829 — the rung being IN the ladder is not enough; the ring must be able to LAND on it. Measured
+  // The rung being IN the ladder is not enough; the ring must be able to LAND on it. Measured
   // 2026-09-06: an @orb/ui Checkbox at a coarse pointer answers `self` on all four cardinals at +/-21.5px
   // and answers a sibling label at +/-22px, so probing AT r=22 published 32 against a 44px floor and filed
   // a P2 no design change could clear. The RENDERED half is design-audit-walker.ct.tsx's coarse describe;

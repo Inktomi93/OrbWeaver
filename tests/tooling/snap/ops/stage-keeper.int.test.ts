@@ -1,4 +1,4 @@
-// THE STAGE TEARS ITSELF DOWN (#1163 arm b, tooling/src/snap/ops/stage-keeper.ts) — the SHIPPED keeper
+// THE STAGE TEARS ITSELF DOWN (arm b, tooling/src/snap/ops/stage-keeper.ts) — the SHIPPED keeper
 // process, spawned as the real `snap --stage-keeper <band>` cli entry, against a PLANTED loopback stage.
 //
 // NOTHING HERE BOOTS A STACK, AND NOTHING HERE TOUCHES A REAL BAND (design §8: node + loopback servers
@@ -170,7 +170,7 @@ function plantRow(home: string, stage: PlantedStage, stampIso: string, over: Par
  *  child with neither `logPath` nor `onOutput` two pipes nobody reads: the keeper's first write after its
  *  launcher exits would be EPIPE, and the launcher's own stream handles would keep its event loop
  *  referenced. Reading the LOG here is therefore not a convenience — it is the proof that the shipped
- *  detachment shape delivers the one line #1163 asks the timer to print. */
+ *  detachment shape delivers the one line asks the timer to print. */
 function startKeeper(home: string): { readonly child: NicedChild; readonly log: () => string } {
   const logPath = stageKeeperLogPath(home, BAND);
   mkdirSync(dirname(logPath), { recursive: true });

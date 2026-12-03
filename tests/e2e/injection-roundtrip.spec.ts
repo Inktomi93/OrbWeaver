@@ -33,7 +33,7 @@ import { CASE_TWO_LIVE_TURNS_MS, WAIT_SHORT_MS, WAIT_SURFACE_MS, WAIT_UI_MS } fr
  *  AND THAT SECTION IS A CLOSED DISCLOSURE (#830, `545e28ff60`) — the tab opens as an INDEX and a closed Base
  *  UI panel is REMOVED from the DOM, so "Add injection" does not exist until the kicker is pressed
  *  (measured: 0 collapsed / 1 expanded). This helper asserted the button straight after the tab click and so
- *  failed with `element(s) not found` from the day the index landed (#1851). The kicker carries a live count
+ *  failed with `element(s) not found` from the day the index landed. The kicker carries a live count
  *  chip ("Injections 2"), which is why the walker matches by PREFIX. */
 async function openInjectionsTab(page: Page): Promise<void> {
   await openDetailPanel(page);
@@ -75,7 +75,7 @@ async function contentValues(page: Page): Promise<readonly string[]> {
 }
 
 test("injection: add → reload persists; remove → reload gone", async ({ page }) => {
-  // THE 60s PROJECT DEFAULT IS NOT THIS TEST'S BUDGET, AND NOBODY HAD EVER FOUND OUT (#1851). Until the
+  // THE 60s PROJECT DEFAULT IS NOT THIS TEST'S BUDGET, AND NOBODY HAD EVER FOUND OUT. Until the
   // disclosure walk above was fixed this test died at second ~10 on a missing "Add injection" button, so its
   // real cost had never been paid once. It is a THREE-RELOAD roundtrip: the room bootstrap (which may drive
   // one real start-chat turn), then add → reload → re-open → read, remove → reload → re-open → read. Measured

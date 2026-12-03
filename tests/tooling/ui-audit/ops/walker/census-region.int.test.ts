@@ -43,8 +43,8 @@ test("quiet-state counts a compatible resolved ON/OFF cohort as judged", async (
   expect(res.stdout).not.toContain("INSTRUMENT ERROR");
 });
 
-// #1068 — THE PARTITION MUST BE INDEPENDENT OF THE AXIS IT PARTITIONS. quiet-state groups an authored
-// cohort by `claim + authoredTargetHome` (#1059's key) and then splits it again by RESOLVED BACKDROP so a
+// THE PARTITION MUST BE INDEPENDENT OF THE AXIS IT PARTITIONS. The quiet-state arm groups an authored
+// cohort by `claim + authoredTargetHome` (key) and then splits it again by RESOLVED BACKDROP so a
 // comparison never crosses paint contexts. On every state carrier whose own state PAINTS — a Base UI
 // switch track under its thumb, a selected list row under its checkbox — that second split is a
 // restatement of the state axis, so the cohort could only ever come out one-sided. The four controls
@@ -94,7 +94,7 @@ test("quiet-state does not split a cohort by the selection tint of its own conta
 });
 
 test("quiet-state still splits one authored cohort across genuinely different paint contexts", async ({ runSnap, scratch }) => {
-  // ANTI-COLLAPSE FENCE (green before and after #1068, deliberately): the same authored component in two
+  // ANTI-COLLAPSE FENCE (green before and after, deliberately): the same authored component in two
   // differently-painted panels is still two paint contexts, because neither panel's fill is a state.
   await writeFile(
     join(scratch, "distinct-contexts.html"),
@@ -135,7 +135,7 @@ test("quiet-state records a cohort that paints no fill of its own as a closed ex
   await expect(res).toExitWith(0);
 });
 
-// ── #1155: the paint UNDER a state carrier, and the checked-only PART cohort ────────────────────────
+// ── the paint UNDER a state carrier, and the checked-only PART cohort ────────────────────────
 // Measured on the live Settings -> Appearance (2026-09-02, `pnpm snap / --goto config:appearance --design-audit
 // --viewport 1280x2200`): all three surviving quiet-state cohorts came back `withheld(unresolved)` with
 // ONE cause — `resolveBackdrop` refused `paint-layer-over-base`, and the layer it named was the checked
@@ -174,7 +174,7 @@ test("quiet-state resolves the paint under a checked cell whose own indicator is
   // The cells are JUDGED — a layer inside a carrier is painted OVER that carrier's own fill and can never
   // be between it and the surface beneath it. The indicator cohort is a checked-only component PART, so
   // its missing OFF twin is a closed component fact (`keepMounted:false`), not missing evidence: the
-  // #1150 vocabulary, one rule over.
+  // vocabulary, one rule over.
   expect(res.stdout).toContain(
     "POPULATION   quiet-state candidates=2 judged=1 affected=0 populations=0 representatives=0 withheld() excluded(nestedStatePart=1)",
   );
@@ -183,7 +183,7 @@ test("quiet-state resolves the paint under a checked cell whose own indicator is
 });
 
 test("quiet-state still withholds when a real layer is painted between the carrier and its base", async ({ runSnap, scratch }) => {
-  // ANTI-WIDENING FENCE (withheld before and after #1155's fix, deliberately): a contentless painted scrim
+  // ANTI-WIDENING FENCE (withheld before and after fix, deliberately): a contentless painted scrim
   // that is a SIBLING of the cells does sit between them and the section's fill and does cover their
   // boxes, so the paint under the CELLS is genuinely unmeasured and their cohort is still withheld.
   // #987's polarity is intact — only the two false vetoes (the carrier's own subtree, and a sibling that

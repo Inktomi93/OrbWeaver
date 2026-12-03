@@ -1,4 +1,4 @@
-// EVERY VOTING ARM OWES A ROW, AND EVERY ROW OWES ITS DISPOSITION (#1385 items 4 and 5).
+// EVERY VOTING ARM OWES A ROW, AND EVERY ROW OWES ITS DISPOSITION (items 4 and 5).
 //
 // Two dogfood complaints, one layer. (5) a red `--contrast` run printed two `CONTRAST … FAIL` lines and
 // exactly one composite finding: `run failed with no structured problem row … conflicts="producer-specific
@@ -148,7 +148,7 @@ test("a LOAD-SUSPECT arm annotates even a PASSING run, and the annotation can ne
 });
 
 test("a failing arm gets its row even BESIDE another error row — the arm rows are not a fallback (#1566)", async () => {
-  // The defect: #1385 emitted these inside the "no error draft at all" branch, so a contrast failure
+  // The defect: emitted these inside the "no error draft at all" branch, so a contrast failure
   // alongside an unrelated page error got no row of its own. The page error is a DIFFERENT fact, and the
   // arm that actually voted went unexplained on the end card.
   const findings = await collectSnapFindings(
@@ -162,7 +162,7 @@ test("a failing arm gets its row even BESIDE another error row — the arm rows 
 });
 
 test("a console line that merely MENTIONS an arm does not cost that arm its own problem row", async () => {
-  // THE REGRESSION THIS FILE MISSED ONCE (#1566 review). The first dedup counted EVERY draft's arms as
+  // THE REGRESSION THIS FILE MISSED ONCE (review). The first dedup counted EVERY draft's arms as
   // "described", including the console-attributed ANNOTATION rows — so this exact fixture (a failing
   // `motion` arm beside the app's own `[drop]` console line, which is attributed to `motion`) lost the
   // arm's error row and fell through to the fallback, whose text claims the producer evidence was absent
@@ -211,7 +211,7 @@ test("an arm a PRODUCER already described gets no second row — de-duplicated b
   expect(nonEmpty(findings).some((row) => row.what === "dropped frames over budget")).toBe(false);
 });
 
-// #1780: the exemption row is a note about a measurement that did NOT fail. Two things it must never do:
+// The exemption row is a note about a measurement that did NOT fail. Two things it must never do:
 // redden a clean run, and spend the agent-readable body budget on its 580-byte condition list.
 test("an EXEMPTION problem row reads as a non-counting annotation naming the carve-out, not as an error", async () => {
   const artifact = join(SLOT_DIR, "motion", "motion.json");

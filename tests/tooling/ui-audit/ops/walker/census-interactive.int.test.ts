@@ -1,4 +1,4 @@
-// The NATIVE LABEL association, proven through the whole instrument (#1009). The accessible-name census
+// The NATIVE LABEL association, proven through the whole instrument. The accessible-name census
 // (ops/walker/census-interactive.ts) read aria-label / aria-labelledby / visible text / title / alt and
 // nothing else, so a control named the way HTML has always named controls — `<label for=…>` — was filed
 // `aria-name` P1 "exposes no accessible name", and carried an EMPTY door name besides.
@@ -136,7 +136,7 @@ auditRuleTest(
   },
 );
 
-// ── the NAME-TEXT source: accname step 2A, both directions (#1317 item 8) ────
+// ── the NAME-TEXT source: accname step 2A, both directions (item 8) ────
 // `hasVisibleText` was `textContent.trim().length > 0`, which counts text inside an `aria-hidden="true"`
 // subtree — the exact text the accessible-name computation EXCLUDES. The house shape for an icon-only
 // control is a decorative glyph marked aria-hidden, so a genuinely nameless control read as named and
@@ -182,7 +182,7 @@ auditRuleTest(
   },
 );
 
-// ── the view-switch cell (#1705) ─────────────────────────────────────────────
+// ── the view-switch cell ─────────────────────────────────────────────
 // On home, `nav[aria-label=Primary] > button "Chats"` NAVIGATES THE APP while `#context-cell-chats` inside
 // `toolbar "Character"` REPAINTS THE CONTEXT REGION with this character's chats. Two regions, two verbs,
 // one noun (UI-Architecture-and-Layout.md §4.1–4.3) — so the rule's premise ("one verb wants one home per
@@ -311,7 +311,7 @@ auditRuleTest(
   },
 );
 
-// ── #1074 (orb-ui audit F2): textarea + summary enter the base interactive population ───────────────
+// ── (orb-ui audit F2): textarea + summary enter the base interactive population ───────────────
 //
 // INTERACTIVE_SELECTOR (ops/walker/core.ts) omitted `textarea` and `summary` while five sibling census
 // vocabularies already carried both, so a native <textarea> (Textarea/MacroTextarea) and a <summary>
@@ -379,7 +379,7 @@ auditRuleTest(
   },
 );
 
-// ── #1077 (orb-ui audit F5): a rest-hidden reveal cluster is NAMED at fine pointer ───────────────────
+// ── (orb-ui audit F5): a rest-hidden reveal cluster is NAMED at fine pointer ───────────────────
 //
 // ROW_REVEAL (opacity-0 at rest, group-hover/focus-within/pointer-coarse:opacity-100 revealed) fails
 // `isVisible`'s opacity gate at fine-pointer rest and was silently dropped from every offered-control
@@ -387,7 +387,7 @@ auditRuleTest(
 // severity ever fires) — its job is to name the gap: present with a count when a rest-hidden reveal
 // control exists, absent entirely when none does.
 //
-// THE COUNT IS AN EXCLUSION, NOT A WITHHOLDING (#2468). It shipped as withheld, and since ROW_REVEAL is
+// THE COUNT IS AN EXCLUSION, NOT A WITHHOLDING. It shipped as withheld, and since ROW_REVEAL is
 // the house row-actions idiom that made EVERY list surface a permanent fine-pointer NO VERDICT — 30 of
 // them on `--goto characters`, recoverable by no operator action. The third assertion in the firing arm
 // is the defect proof: naming the cluster must cost the run nothing. See census-collision.ts's emit

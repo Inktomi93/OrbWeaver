@@ -1,4 +1,4 @@
-// @instrument-proof: ONE DEFINITION OF THE EFFECTIVE TAP TARGET (#1678). The house has two
+// @instrument-proof: ONE DEFINITION OF THE EFFECTIVE TAP TARGET. The house has two
 // implementations of "how big is this control really", and a row asked whether they disagree:
 //
 //   · design-audit's walker — `ops/walker/hit-extent.ts`: an `elementFromPoint` RING at half-extents
@@ -28,7 +28,7 @@ configureRelationalCliBudget();
  *  44px `::after`; `.row` takes the coarse floor so stacked pseudos have room (the #869 fix). `.bare` is
  *  the same text-height box with NEITHER — a genuine sub-target.
  *
- *  `.ringed` is the #2300 NEGATIVE CONTROL — the pre-#1843 `data-cta` glyph button, rebuilt from the
+ *  `.ringed` is the NEGATIVE CONTROL — the previous `data-cta` glyph button, rebuilt from the
  *  cascade that produced it. The hit area was an `::after` (`glyphBox` at bb8b535fb8:
  *  `after:absolute after:top-1/2 after:left-1/2 after:size-(--size-touch-target) after:-translate-*`) and so is the
  *  CTA gradient ring (`globals.css [data-slot="button"][data-cta]::after`), which is UNLAYERED and
@@ -79,13 +79,13 @@ const CT_WALK_EVAL = `(() => {
   return out.join(" ");
 })()`;
 
-/** THE DISCRIMINATING DOCUMENT (#2300, rework — the first one could not fail).
+/** THE DISCRIMINATING DOCUMENT (rework — the first one could not fail).
  *
  *  `DOCUMENT` above cannot exercise ancestor credit AT ALL, and three probes with two planted controls
- *  proved it (cb-v-hit-geometry, 2026-09-13): reverting the walker to the pre-#2300 existence-only
+ *  proved it (cb-v-hit-geometry, 2026-09-13): reverting the walker to the pre-fix existence-only
  *  predicate, deleting its `pointer-events` clause, and disabling the kit's credit each left the suite
  *  10/10 GREEN. On that DOM every hit pseudo SELF-REPORTS, so ownership clause 1 answers and clause 2 —
- *  the entire subject of #2300 — never runs; and `ringed-glyph` is capped by `hitForwards` against a 25px
+ *  the entire subject of — never runs; and `ringed-glyph` is capped by `hitForwards` against a 25px
  *  wrapper under both predicates, so it is a finding either way. A control that passes against the defect
  *  it was written to catch is a fence, not a proof.
  *
@@ -179,7 +179,7 @@ test("#1678 — a pseudo-carried coarse floor is NOT a tap-target finding, and a
   // THE OTHER DIRECTION, in the same invocation: a control with no floor still fires, so the arm above is
   // not satisfied by a rule that stopped reporting.
   expect(flagged, "a bare 18px control is a real sub-target and must still fire").toContain("[data-slot=bare-value]");
-  // #2300, the negative control the class never had: a pseudo that cannot take a pointer carries no
+  // The negative control the class never had: a pseudo that cannot take a pointer carries no
   // target, however outward its rect is. Before ancestor credit was geometry-scoped this control was
   // credited with its wrapper's extent and reported nothing.
   expect(flagged, "the pre-#1843 CTA-ringed glyph offers a 25px box and an untappable ring — it must fire").toContain("[data-slot=ringed-glyph]");
@@ -201,7 +201,7 @@ test("#1678 — the CT kit's walk reaches the SAME VERDICT on the same DOM, in t
   const walked = (slot: string): { readonly x: number; readonly y: number } => {
     // ANNOTATED: `RegExp.exec` returns `RegExpExecArray | null`, but biome's own inference drops the null
     // arm for a pattern built from a template — without the type it calls the optional chain below
-    // unnecessary while tsc calls its absence an error (the same disagreement #1659 hit on an optional
+    // unnecessary while tsc calls its absence an error (the same disagreement hit on an optional
     // `disposition`).
     const match: RegExpExecArray | null = new RegExp(`${slot}=(\\d+)x(\\d+)`, "u").exec(run.stdout);
     const x = Number(match?.[1] ?? Number.NaN);
@@ -214,7 +214,7 @@ test("#1678 — the CT kit's walk reaches the SAME VERDICT on the same DOM, in t
 
   // THE AGREEMENT IS ON THE VERDICT, NOT ON THE NUMBER: the auditor publishes a BOUNDED ring
   // (`2 x radius`, radii [11,12,16,22], so 44 is its ceiling) while the kit's 1px walk reports the pixels
-  // it actually walked. Until #2300 the kit's walk was UNBOUNDED as well — once a pseudo merely EXISTED,
+  // it actually walked. Until the kit's walk was UNBOUNDED as well — once a pseudo merely EXISTED,
   // any ancestor containing the control owned the point, so it ran to the ROW's own edges and measured
   // 103x76 here. Geometry-scoped credit stops it at the pseudo, which is why the number moved and the
   // verdict did not.
@@ -224,7 +224,7 @@ test("#1678 — the CT kit's walk reaches the SAME VERDICT on the same DOM, in t
   // …and it refuses to credit an ANCESTOR for a control with no pseudo (the #662/#665 rule both sides
   // share), which is exactly why the auditor reports that one.
   expect(Math.min(walked("bare-value").x, walked("bare-value").y), "a control with no floor must NOT reach 44").toBeLessThan(44);
-  // #2300's negative control, in the same run and on the same DOM as the auditor's verdict above: an
+  // THE negative control, in the same run and on the same DOM as the auditor's verdict above: an
   // untappable ring is not a hit area, so the walk must stay on the 25px box. This is the arm that read
   // 161x161 before the fix — the same number it read for the FIXED control, which is what made it useless.
   const ringed = walked("ringed-glyph");
@@ -281,7 +281,7 @@ test("#2300 — ancestor credit, on a DOM where credit is the only thing that ca
   const flagged = tapTargetSelectors(report);
 
   // THE TWO ARMS THAT RED WHEN THE CREDIT STOPS BEING A MEASUREMENT. Both are sub-floor controls that the
-  // pre-#2300 predicate published at the 44px rung by crediting the stage they sit in.
+  // pre-fix predicate published at the 44px rung by crediting the stage they sit in.
   expect(flagged, "a 30px pseudo on a 20px box owns 30px — the ancestor beyond it is not the control's target").toContain("[data-slot=credit-capped]");
   expect(flagged, "an untappable 60px pseudo carries NO target, however outward its rect is").toContain("[data-slot=credit-unreachable]");
   // …and the two that must NOT fire, in the same run: the clipped pseudo is exactly what ancestor credit
@@ -317,8 +317,8 @@ test("#2300 — the same DOM through the KIT's walk: the numbers, and the envelo
   expect(extents["credit-selfreporting"], "clause 1 answers the whole way").toBe("44x44");
 
   // THE CROSS-HOME PIN, and the honest form of it. The two published EXTENTS cannot be compared directly
-  // — a rung-quantised ring against a 1px walk, "the numbers differ by design" since #1678 — but the
-  // #2300 RULE is the credit envelope, and that must be one answer. Both are computed here from the two
+  // — a rung-quantised ring against a 1px walk, "the numbers differ by design" since then — but the
+  // RULE is the credit envelope, and that must be one answer. Both are computed here from the two
   // homes' REAL sources, on the same elements, in the same page.
   //
   // THE COMPARISON IS ON RAW COORDINATES (Leg 3). It used to be on values the page had already rounded to
