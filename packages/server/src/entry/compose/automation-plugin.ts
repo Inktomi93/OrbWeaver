@@ -292,6 +292,7 @@ export async function buildAutomationPlugin(deps: AutomationPluginComposeDeps): 
       await chat.applyProseRewrite({ principal: await resolveOwnerPrincipal(authorUserId), chatId, messageId, variantId, expectedContentHash, content });
     },
     notify: automationNotify,
+    emitUserEvent: deps.emitUserEvent,
   });
   await automationEnabled.reload();
   await automationTransforms.reload();

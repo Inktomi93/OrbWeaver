@@ -46,6 +46,7 @@ import { holdsChatHostAuthority, holdsOwnerAuthority } from "../persistence/auth
 import { commitReservedFire, finalizeReservedFire, insertFire, releaseFireReservation, reserveFireBudget } from "../persistence/fires.ts";
 import { disableRule, recordRuleError, stampRuleFired } from "../persistence/rules.ts";
 import { evaluatePredicate, ruleClock } from "../substrate/dry-run.ts";
+import { notifyRuleTerminal } from "../substrate/rule-feed.ts";
 import { AUTOMATION_SUGGESTION_TTL_MS, invitesOnRefusal, summarizeRateRefusal } from "../substrate/suggestions.ts";
 import { checkBudget } from "./budget-gate.ts";
 import { buildCelEnv } from "./cel-env.ts";
@@ -109,21 +110,12 @@ interface RuleCtx {
   readonly deps: DispatchDeps;
 }
 
-/** Announce one rule's lifecycle terminal on the per-CHAT feedback bus — and NOTHING for an owner-global
- *  rule, which has no room to announce into. `substrate/rule-feed.ts` carries the full argument for the
- *  lifecycle verbs' twin of this; here it is inline because these three members are id-only rule events the
- *  dispatch owns, and routing them through a shared helper would only move a two-line branch.
- *
- *  THE GLOBAL LANE IS NOT LEFT BLIND BY THIS: the fire LOG is durable and scope-agnostic (`automation_fires`
- *  has a nullable `chat_id`), so every terminal this would have announced is still readable per rule, and the
- *  one terminal a host must not MISS — the 20-error auto-disable — additionally rides the durable inbox
- *  (`notifyAutoDisabled`), which is per-USER and needs no room. */
+/** Announce one rule's lifecycle terminal. `substrate/rule-feed.ts::notifyRuleTerminal` owns the answer to
+ *  "to whom": the chat's feedback bus when there is a room, PLUS the owner-scoped `firesChanged` arm for the
+ *  two terminals that wrote a fire row — which is what lets a Den with no chat surface (and a chat-less rule
+ *  with no room) move its ledger at all (4621). */
 function notifyRuleEvent(rc: RuleCtx, type: "ruleFired" | "ruleErrored" | "ruleAutoDisabled"): void {
-  const chatId = rc.chatId;
-  if (chatId === null) {
-    return;
-  }
-  rc.ctx.notify({ type, chatId, ruleId: rc.rule.id });
+  notifyRuleTerminal(rc.ctx, { type, chatId: rc.chatId, ruleId: rc.rule.id, ownerId: rc.rule.ownerId });
 }
 
 /** Write a fire-log row for a rule×event terminal. */
