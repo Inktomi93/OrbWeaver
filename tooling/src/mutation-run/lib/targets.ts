@@ -66,4 +66,16 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     file: "packages/server/src/domain/buddy/persistence/portability.ts",
     reason: "the backup's reads and a restore's writes: the held-id lookups, the whole-part insert, and the unreadable-row guard",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/approval.ts",
+    tests: [
+      "tests/server/domain/buddy/verbs/approval.int.test.ts",
+      "tests/server/domain/buddy/verbs/apply-proposals.int.test.ts",
+      "tests/server/domain/buddy/verbs/discard-proposals.int.test.ts",
+      "tests/server/domain/buddy/verbs/draft-refusals.int.test.ts",
+      "tests/server/domain/buddy/verbs/provider-key.int.test.ts",
+      "tests/server/domain/buddy/verbs/instance-settings.int.test.ts",
+    ],
+    reason: "the approval screen and its two answers: the per-item pin, the diff base, the install doors and every refusal they write",
+  },
 ];

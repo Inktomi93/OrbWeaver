@@ -22,7 +22,7 @@ import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness, makePluginBundle } from "@orb/testkit/node/composed";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
@@ -169,9 +169,15 @@ test.for([
   });
 
   const forged = { ...screen.pin, items: [{ path: BUDDY_SETTINGS_PROPOSAL_PATH, digest: digestOf(file) }] };
+  // The screen's own issue is what the approval names back, so a refusal that dropped it would read differently.
   await expect(
     buddy.caller.buddy.applyProposals({ sessionId: buddy.sessionId, pin: forged, items: [BUDDY_SETTINGS_PROPOSAL_PATH], timeZone: UTC_TIME_ZONE }),
-  ).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.approvalRefused } });
+  ).rejects.toMatchObject({
+    cause: {
+      code: BUDDY_OP_CODES.approvalRefused,
+      message: `your familiar's proposal no longer passes its check:\n${present(screen.issues[0])}`,
+    },
+  });
   expect((await buddy.caller.settings.getUserSettings()).config).toStrictEqual(before);
 
   // The same forged shape over an allowed change applies, so the refusal above is the allowlist's.
@@ -322,8 +328,12 @@ test("a pin over an older snapshot is refused for the plugin and for a file, and
 
   // Today's digests over yesterday's snapshot: what the pin names is not what it reviewed.
   const forged = { ...current, pin: { ...current.pin, snapshotId: older.pin.snapshotId } };
-  for (const item of [BUDDY_PLUGIN_ITEM, rulePath("count"), rulePath("absent")]) {
-    await expect(apply(buddy, forged, [item])).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.approvalStale } });
+  for (const [item, message] of [
+    [BUDDY_PLUGIN_ITEM, "this session's plugin is not the one you reviewed; review it again"],
+    [rulePath("count"), `your familiar changed ${rulePath("count")} after you reviewed it; review it again`],
+    [rulePath("absent"), `${rulePath("absent")} is not on the screen you reviewed; review it again`],
+  ] as const) {
+    await expect(apply(buddy, forged, [item])).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.approvalStale, message } });
   }
   expect(await buddy.caller.plugin.list()).toEqual([]);
   expect(await buddy.caller.automation.listOwnerRules()).toEqual([]);
@@ -343,9 +353,12 @@ test("a pin that names a file which is no proposal is refused at approval, and t
 
   // The pin is the client's to send: it may name any file of the snapshot with its real digest, a plain file included.
   const forged = { ...screen.pin, items: [{ path: "notes.txt", digest: createHash("sha256").update("x").digest("hex") }] };
+  // A file no kind owns parses to no items and no issue, so the refusal is the bare check line.
   await expect(
     buddy.caller.buddy.applyProposals({ sessionId: buddy.sessionId, pin: forged, items: ["notes.txt"], timeZone: UTC_TIME_ZONE }),
-  ).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.approvalRefused } });
+  ).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.approvalRefused, message: "your familiar's proposal no longer passes its check:\n" },
+  });
   expect(await buddy.caller.automation.listOwnerRules()).toEqual([]);
 
   expect((await apply(buddy, screen, [rulePath("count")])).applied).toEqual([rulePath("count")]);
@@ -374,7 +387,12 @@ test("a plugin that lost its manifest after the review is refused as no bundle, 
   const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
 
   await buddy.run(`rm /work/${PLUGIN_MANIFEST_ENTRY}`);
-  await expect(apply(buddy, screen, [BUDDY_PLUGIN_ITEM])).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notBundle } });
+  await expect(apply(buddy, screen, [BUDDY_PLUGIN_ITEM])).rejects.toMatchObject({
+    cause: {
+      code: BUDDY_OP_CODES.notBundle,
+      message: `this session holds no ${PLUGIN_MANIFEST_ENTRY} to install; build the plugin first`,
+    },
+  });
   expect(await buddy.caller.plugin.list()).toEqual([]);
 
   await buddy.run(writeFile(PLUGIN_MANIFEST_ENTRY, PLUGIN_MANIFEST));
@@ -385,7 +403,12 @@ test("a proposal file that is not text shows as an issue on an otherwise empty s
   await using root = await createServerHarness();
   const buddy = await buddyOf(root);
   const empty = await buddy.caller.buddy.startSession({ name: "empty" });
-  await expect(buddy.caller.buddy.reviewSession({ sessionId: empty.id })).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.notBundle } });
+  await expect(buddy.caller.buddy.reviewSession({ sessionId: empty.id })).rejects.toMatchObject({
+    cause: {
+      code: BUDDY_OP_CODES.notBundle,
+      message: `this session holds no ${PLUGIN_MANIFEST_ENTRY} and no proposal to review`,
+    },
+  });
 
   // A lone 0xff byte is not UTF-8; printf's octal escape would write the code point as two valid bytes.
   await buddy.run(`mkdir -p /work/${BUDDY_RULE_PROPOSALS_DIR} && printf '/w==' | base64 -d > /work/${rulePath("binary")}`);
@@ -446,12 +469,14 @@ test("an install made after the review stales the screen at both doors, and a fr
   const otherScreen = await buddy.caller.buddy.reviewSession({ sessionId: other.id });
   await buddy.caller.buddy.installSession({ sessionId: other.id, pin: present(otherScreen.plugin).pin, enable: false });
 
-  const stale = { cause: { code: BUDDY_OP_CODES.approvalStale } };
+  const stale = { cause: { code: BUDDY_OP_CODES.approvalStale, message: "your installed plugin changed after you reviewed this; review it again" } };
   await expect(apply(buddy, screen, [BUDDY_PLUGIN_ITEM])).rejects.toMatchObject(stale);
   await expect(buddy.caller.buddy.installSession({ sessionId: buddy.sessionId, pin: present(screen.plugin).pin, enable: false })).rejects.toMatchObject(stale);
 
-  // The control: the same session reviewed again names the install it would replace, and applies.
+  // The control: the same session reviewed again names the install it would replace, and applies. The session never
+  // installed, so the install it read is the row's own (`outside`), never a snapshot this session wrote.
   const fresh = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+  expect(present(fresh.plugin).diffBase).toBe("outside");
   expect(present(fresh.plugin).pin.installedDigest).not.toBeNull();
   expect(await apply(buddy, fresh, [BUDDY_PLUGIN_ITEM])).toMatchObject({ plugin: { slug: PLUGIN_MANIFEST.id } });
 });
@@ -592,4 +617,131 @@ test("a proposed rule preset mints the library's own set under the familiar's or
   const afterKill = new Map((await buddy.caller.automation.listOwnerRules()).map((row) => [row.id, row.enabled]));
   expect(proposed.map((row) => afterKill.get(row.id))).toEqual(proposed.map(() => false));
   expect(afterKill.get(own.id)).toBe(true);
+});
+
+test("a file that is no proposal is never read as one, though its bytes are not UTF-8", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  // The plugin's own image bytes sit beside a proposal and are not text; only the proposal files are read as proposals.
+  await buddy.run(`${writeFile(rulePath("count"), rule("Count edits"))} && mkdir -p /work/assets && printf '/w==' | base64 -d > /work/assets/icon.bin`);
+
+  const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+  expect(screen.issues).toEqual([]);
+  expect(screen.proposals).toMatchObject([{ path: rulePath("count") }]);
+});
+
+test("a pin over two proposal files that no longer parse is refused with every issue, each on its own line", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await buddy.run(`mkdir -p /work/${BUDDY_RULE_PROPOSALS_DIR} && printf 'no' > /work/${rulePath("first")} && printf 'no' > /work/${rulePath("second")}`);
+  const [head] = (await buddy.caller.buddy.sessionHistory({ sessionId: buddy.sessionId })).entries;
+  const pin = {
+    snapshotId: present(head).id,
+    installedDigest: null,
+    items: [rulePath("first"), rulePath("second")].map((path) => ({ path, digest: createHash("sha256").update("no").digest("hex") })),
+  };
+
+  await expect(
+    buddy.caller.buddy.applyProposals({ sessionId: buddy.sessionId, pin, items: [rulePath("first"), rulePath("second")], timeZone: UTC_TIME_ZONE }),
+  ).rejects.toMatchObject({
+    cause: {
+      code: BUDDY_OP_CODES.approvalRefused,
+      message: `your familiar's proposal no longer passes its check:\n${rulePath("first")}: not valid JSON\n${rulePath("second")}: not valid JSON`,
+    },
+  });
+});
+
+test("an install changed outside the buddy reads as outside, never as the snapshot the session installed", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await buddy.run(writePlugin("// v1"));
+  const installed = present((await apply(buddy, await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId }), [BUDDY_PLUGIN_ITEM])).plugin);
+  // The owner's own door moves the install after the approval: the session's last install snapshot no longer matches it.
+  await root.services.plugin.upgrade({
+    caller: buddy.principal,
+    pluginId: installed.id,
+    bundle: makePluginBundle({ ...PLUGIN_MANIFEST, version: "1.1.0" }, "// v2\n", root.clock.now()),
+  });
+
+  const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+  expect(screen.plugin).toMatchObject({ diffBase: "outside" });
+});
+
+test("a fork of an install reads as the import it came from, and as outside once that install moves", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await buddy.run(writePlugin("// v1"));
+  const installed = present((await apply(buddy, await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId }), [BUDDY_PLUGIN_ITEM])).plugin);
+  const fork = await buddy.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId: installed.id } });
+
+  expect(present((await buddy.caller.buddy.reviewSession({ sessionId: fork.id })).plugin)).toMatchObject({ diffBase: "import", files: [] });
+
+  // The install moves outside the buddy: the import still holds the forked bundle, so the base is the row itself.
+  await root.services.plugin.upgrade({
+    caller: buddy.principal,
+    pluginId: installed.id,
+    bundle: makePluginBundle({ ...PLUGIN_MANIFEST, version: "1.1.0" }, "// v2\n", root.clock.now()),
+  });
+  expect(present((await buddy.caller.buddy.reviewSession({ sessionId: fork.id })).plugin)).toMatchObject({ diffBase: "outside" });
+});
+
+test("a fork whose install was replaced by the same bytes under a new row reads as outside, not as its import", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await buddy.run(writePlugin("// v1"));
+  const installed = present((await apply(buddy, await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId }), [BUDDY_PLUGIN_ITEM])).plugin);
+  const fork = await buddy.caller.buddy.forkPlugin({ name: "fork", source: { kind: "install", pluginId: installed.id } });
+
+  // The same bytes under a new row are not the plugin this fork came from: identity, not bytes, names the base.
+  await buddy.caller.plugin.uninstall({ pluginId: installed.id });
+  await root.services.plugin.install({ caller: buddy.principal, bundle: makePluginBundle(PLUGIN_MANIFEST, "// v1", root.clock.now()), grant: [] });
+  expect(present((await buddy.caller.buddy.reviewSession({ sessionId: fork.id })).plugin)).toMatchObject({ diffBase: "outside" });
+});
+
+test("a hand-made pin over a bundle that names no display name is refused under the name it reuses, never as undefined", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await root.services.plugin.install({ caller: buddy.principal, bundle: makePluginBundle(PLUGIN_MANIFEST, "// tally", root.clock.now()), grant: [] });
+  // A valid update to the same id gives the screen the install digest the later hand-made pin reuses.
+  await buddy.run(`${writeFile(PLUGIN_MANIFEST_ENTRY, { ...PLUGIN_MANIFEST, version: "2.0.0" })} && printf '%s' '// tally' > /work/${PLUGIN_MAIN_ENTRY}`);
+  const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
+  const { installedDigest } = present(screen.plugin).pin;
+
+  // The familiar rewrites the manifest without a display name; no review can produce this pin, so the client made it.
+  const nameless = {
+    id: PLUGIN_MANIFEST.id,
+    version: "2.1.0",
+    hostVersion: PLUGIN_HOST_VERSIONS[0],
+    entry: PLUGIN_MAIN_ENTRY,
+    description: PLUGIN_MANIFEST.description,
+    capabilities: [],
+  };
+  await buddy.run(writeFile(PLUGIN_MANIFEST_ENTRY, nameless));
+  const [head] = (await buddy.caller.buddy.sessionHistory({ sessionId: buddy.sessionId })).entries;
+  const bundle = new Map([
+    [PLUGIN_MANIFEST_ENTRY, Buffer.from(JSON.stringify(nameless))],
+    [PLUGIN_MAIN_ENTRY, Buffer.from("// tally")],
+  ]);
+  const digest = createHash("sha256")
+    .update(
+      [...bundle.keys()]
+        .toSorted()
+        .map(
+          (path) =>
+            `${path}\0${createHash("sha256")
+              .update(present(bundle.get(path)))
+              .digest("hex")}\n`,
+        )
+        .join(""),
+    )
+    .digest("hex");
+
+  await expect(
+    buddy.caller.buddy.installSession({ sessionId: buddy.sessionId, pin: { snapshotId: present(head).id, digest, installedDigest }, enable: false }),
+  ).rejects.toMatchObject({
+    cause: {
+      code: BUDDY_OP_CODES.approvalRefused,
+      message: `this plugin uses the id of your installed plugin "Tally" 1.0.0 under the name "", so installing it would replace "Tally"; ask your familiar to give it its own id, or to keep the name "Tally"`,
+    },
+  });
 });

@@ -70,6 +70,9 @@ test("turning a file down takes it out of the session and applies nothing, while
   const before = (await buddy.caller.settings.getUserSettings()).config.chat;
 
   await discard(buddy, screen, [BUDDY_SETTINGS_PROPOSAL_PATH]);
+  // The answer is its own snapshot on the session, recorded as the answer it was.
+  const [turnedDown] = (await buddy.caller.buddy.sessionHistory({ sessionId: buddy.sessionId })).entries;
+  expect(turnedDown).toMatchObject({ kind: "discard", message: "turned down proposals" });
 
   expect((await buddy.caller.settings.getUserSettings()).config.chat).toEqual(before);
   expect(await buddy.caller.automation.listOwnerRules()).toEqual([]);
@@ -80,6 +83,8 @@ test("turning a file down takes it out of the session and applies nothing, while
   const waiting = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
   expect((await apply(buddy, waiting, [rulePath("count")])).applied).toEqual([rulePath("count")]);
   expect(await buddy.caller.automation.listOwnerRules()).toMatchObject([{ name: "Count edits", enabled: true }]);
+  const [applied] = (await buddy.caller.buddy.sessionHistory({ sessionId: buddy.sessionId })).entries;
+  expect(applied).toMatchObject({ kind: "apply", message: "approved proposals" });
 });
 
 test("an answer is pinned: a file edited after the review is refused stale and stays, and a second answer on the same pin is refused whichever came first", async () => {
@@ -89,7 +94,9 @@ test("an answer is pinned: a file edited after the review is refused stale and s
   const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
 
   await buddy.run(writeFile(rulePath("second"), rule("Second, renamed")));
-  await expect(discard(buddy, screen, [rulePath("second")])).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.approvalStale } });
+  await expect(discard(buddy, screen, [rulePath("second")])).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.approvalStale, message: `your familiar changed ${rulePath("second")} after you reviewed it; review it again` },
+  });
   expect((await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId })).proposals).toHaveLength(2);
 
   // Discard then apply on one pin: the file is already gone, so the apply is stale and creates nothing.
@@ -123,7 +130,9 @@ test("the session's plugin is never turned down, and no file was taken out by th
   );
   const screen = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
 
-  await expect(discard(buddy, screen, [BUDDY_PLUGIN_ITEM, rulePath("count")])).rejects.toMatchObject({ cause: { code: BUDDY_OP_CODES.approvalRefused } });
+  await expect(discard(buddy, screen, [BUDDY_PLUGIN_ITEM, rulePath("count")])).rejects.toMatchObject({
+    cause: { code: BUDDY_OP_CODES.approvalRefused, message: "a plugin is installed or left in the session; it is not turned down here" },
+  });
   const after = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
   expect(after.pin.snapshotId).toBe(screen.pin.snapshotId);
   expect(after.proposals).toMatchObject([{ path: rulePath("count") }]);
