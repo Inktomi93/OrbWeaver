@@ -266,7 +266,7 @@ async function draftTurn(
   who: Who,
   tool: string,
   args: Readonly<Record<string, string>>,
-): Promise<{ readonly offered: readonly string[]; readonly answer: unknown; readonly drafts: number }> {
+): Promise<{ readonly offered: readonly string[]; readonly answer: { readonly isError: boolean; readonly result: string }; readonly drafts: number }> {
   using replies = finiteReplies<CorpusProviderCompletion>(`instance-draft-${who}`, [
     { text: "", toolCalls: [{ name: tool, argumentsJson: JSON.stringify(args) }], usage: USAGE },
     { text: "Done.", toolCalls: [], usage: USAGE },
@@ -316,6 +316,7 @@ test("an admin's chat turn is offered the instance settings draft tool and its d
   const drafted = await draftTurn("admin", BUDDY_INSTANCE_SETTINGS_TOOL, { json: JSON.stringify(instanceFile([{ key: "promptCacheMinDepth", value: 4 }])) });
   expect(drafted.offered).toContain(BUDDY_INSTANCE_SETTINGS_TOOL);
   expect(drafted.answer).toMatchObject({ isError: false });
+  expect(JSON.parse(drafted.answer.result)).toMatchObject({ draftId: expect.any(String), waiting: "on the user's approval screen" });
   expect(drafted.drafts).toBe(1);
 });
 
@@ -340,4 +341,29 @@ test("a refused agent grant refuses the kind by its action's name", async () => 
       value: instanceFile([{ key: "promptCacheMinDepth", value: 4 }]),
     }),
   ).toEqual({ kind: "refused", issues: [agentRefusalLabel("not-granted", "settings")] });
+});
+
+test("the instance settings tool refuses unparseable JSON by name", SLOW, async () => {
+  const unparsed = await draftTurn("admin", BUDDY_INSTANCE_SETTINGS_TOOL, { json: "not json" });
+  expect(unparsed.answer.isError).toBe(true);
+  expect(unparsed.answer.result).toContain(`${BUDDY_INSTANCE_SETTINGS_TOOL}: the json is not valid JSON: `);
+  expect(unparsed.drafts).toBe(0);
+});
+
+test("the instance settings tool shows every refusal on its own line", SLOW, async () => {
+  const twoIssues = await draftTurn("admin", BUDDY_INSTANCE_SETTINGS_TOOL, {
+    json: JSON.stringify(
+      instanceFile([
+        { key: "logLevel", value: "debug" },
+        { key: "discreetLogin", value: true },
+      ]),
+    ),
+  });
+  expect(twoIssues.answer).toEqual({
+    isError: true,
+    result: JSON.stringify({
+      error: `${BUDDY_INSTANCE_SETTINGS_TOOL}: refused:\ndraft: ${BUDDY_REFUSAL_SUBJECT} never proposes logLevel: observability\ndraft: ${BUDDY_REFUSAL_SUBJECT} never proposes discreetLogin: sign-in and SSO`,
+    }),
+  });
+  expect(twoIssues.drafts).toBe(0);
 });

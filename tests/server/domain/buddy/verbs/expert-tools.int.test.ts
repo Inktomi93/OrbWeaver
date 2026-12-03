@@ -22,6 +22,7 @@ import type { AgentAction, Principal, UserRole } from "@orb/contracts/identity";
 import { agentRefusalLabel } from "@orb/contracts/identity";
 import { BUDDY_TASK } from "@orb/contracts/inference";
 import { CONFIG_CATALOG } from "@orb/contracts/settings-catalog";
+import type { ToolHandlerResult } from "@orb/contracts/tool-use";
 import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { createSeededIds, finiteReplies, present } from "@orb/testkit/iso";
@@ -37,6 +38,7 @@ import {
   createServerHarness,
   seedChatInvite,
   seedInvitedChatParticipant,
+  seedUndecodableAutomationRule,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
 import { TOOL_RESULT_CHARS_MAX } from "#server/domain/buddy/contract/loop.ts";
@@ -59,7 +61,8 @@ const ids = createSeededIds();
 // fails here by its own name.
 const ruleIndexAnswer = z.object({
   fields: z.array(z.object({ field: z.string(), meaning: z.string() })),
-  cel: z.object({ roots: z.array(z.object({ root: z.string() })), globalRule: z.string() }),
+  howToAsk: z.string(),
+  cel: z.object({ roots: z.array(z.object({ root: z.string() })), globalRule: z.string(), templates: z.string() }),
   budgets: z.array(z.object({ field: z.string() })),
 });
 const triggerPageAnswer = z.object({
@@ -285,6 +288,10 @@ test("describe_rule pages its teaching, every answer inside one tool result", SL
     expect(entry.meaning).not.toBe("");
   }
   expect(taught.cel.roots.map((entry) => entry.root)).toEqual(AUTOMATION_CEL_ROOTS.map((entry) => entry.root));
+  // The index teaches how to page and what the templates evaluate against; an empty answer would leave the model
+  // without either door.
+  expect(taught.howToAsk).toContain('"trigger"');
+  expect(taught.cel.templates).toContain("{{expr::");
   // Both halves of the scope sentence are the derived sets: a root added to the table reaches the teaching verbatim,
   // never through a hand-spelled list that can fall behind.
   expect(taught.cel.globalRule).toContain(`may not name ${CHAT_KEYED_CEL_ROOTS.join(", ")}`);
@@ -312,6 +319,9 @@ test("describe_rule pages its teaching, every answer inside one tool result", SL
   // The reaction trigger's own facts are what a reaction rule can select on, and they are taught as such.
   expect(present(triggers.triggers.find((entry) => entry.trigger.type === "reactionsChanged")).fields).toContain("reaction.emoji");
   expect(JSON.stringify(triggerPage.answer).length).toBeLessThanOrEqual(TOOL_RESULT_CHARS_MAX);
+  // One field per page: the trigger page carries no action catalogue and no CEL teaching.
+  expect(triggerPage.answer).not.toHaveProperty("actions");
+  expect(triggerPage.answer).not.toHaveProperty("cel");
 
   const actionPage = await member.turn();
   expect(actionPage.isError).toBe(false);
@@ -332,10 +342,14 @@ test("describe_rule pages its teaching, every answer inside one tool result", SL
     expect(schemaText).toContain(JSON.stringify(type));
   }
   expect(JSON.stringify(actionPage.answer).length).toBeLessThanOrEqual(TOOL_RESULT_CHARS_MAX);
+  expect(actionPage.answer).not.toHaveProperty("triggers");
+  expect(actionPage.answer).not.toHaveProperty("cel");
 
   const celPage = await member.turn();
   expect(celPage.isError).toBe(false);
   expect(celPage.answer).toMatchObject({ field: "predicateCel", cel: { roots: AUTOMATION_CEL_ROOTS } });
+  expect(celPage.answer).not.toHaveProperty("triggers");
+  expect(celPage.answer).not.toHaveProperty("actions");
 
   expect(await member.turn()).toEqual({ isError: true, answer: { error: "describe_rule: a rule proposal has no field notAField" } });
   // A field the object inherits from Object.prototype is no field of a rule: the answer never reads a built-in as a schema.
@@ -399,6 +413,7 @@ test(
     const presets = await member.turn();
     expect(presets.isError).toBe(false);
     expect(presets.answer).toMatchObject({
+      howToPropose: expect.stringContaining('"preset"'),
       rulePresets: expect.arrayContaining([
         expect.objectContaining({
           id: "livingLibrary",
@@ -428,6 +443,7 @@ test(
     const explained = await member.turn();
     expect(explained.isError).toBe(false);
     expect(explained.answer).toMatchObject({
+      howToTune: expect.stringContaining('mode "edit"'),
       id: created.id,
       name: "Count edits",
       scope: "Every chat",
@@ -597,7 +613,7 @@ test("draft_proposal stores a draft the user applies, refuses an excluded settin
   );
   await using root7 = await chatRoot(replies7);
   const drafted = await chatTurn(root7);
-  expect(drafted.answer).toMatchObject({ isError: false, answer: { draftId: expect.any(String) } });
+  expect(drafted.answer).toMatchObject({ isError: false, answer: { draftId: expect.any(String), waiting: "on the user's approval screen" } });
   expect((await drafted.caller.settings.getUserSettings()).config.chat.enterSends).toBe(true);
   const waiting = await drafted.caller.buddy.reviewDrafts();
   expect(waiting.drafts).toMatchObject([{ kind: "settings", view: [{ key: "enterSends", before: true, after: false }] }]);
@@ -628,6 +644,7 @@ test("a user's buddy sees no admin pane, answers it as a pane that does not exis
     ...toolPlan("list_pane", { group: "admin" }),
     ...toolPlan("list_pane", { group: "no-such-pane" }),
     ...toolPlan("link_setting", { group: "admin", sub: "multi-user", setting: "local-multi-user" }),
+    ...toolPlan("link_setting", { group: "admin", sub: "multi-user" }),
     ...toolPlan("draft_proposal", ADMIN_DRAFT),
   ]);
   await using root = await chatRoot(replies);
@@ -645,6 +662,11 @@ test("a user's buddy sees no admin pane, answers it as a pane that does not exis
   expect(await member.turn()).toEqual({
     isError: true,
     answer: { error: "link_setting: there is no place admin/multi-user/local-multi-user in Settings; list_pane lists them" },
+  });
+  // A section address names no setting: the refusal names the two parts it was given, with no trailing slash.
+  expect(await member.turn()).toEqual({
+    isError: true,
+    answer: { error: "link_setting: there is no place admin/multi-user in Settings; list_pane lists them" },
   });
   expect(await member.turn()).toEqual(ADMIN_DRAFT_REFUSAL);
   expect((await member.caller.buddy.reviewDrafts()).drafts).toEqual([]);
@@ -765,4 +787,291 @@ test("a role change applies at the buddy's next step: an admin demoted mid-turn 
     { isError: false, answer: expect.objectContaining({ group: "admin" }) },
     { isError: true, answer: { error: "list_pane: there is no pane admin; list_pane with no group lists them" } },
   ]);
+});
+
+test("find_settings with no section lists every section, not none, through the handler the registrar mounts", SLOW, async () => {
+  await using root = await createServerHarness({ pluginSpawn: spawn, startJobs: false });
+  const owner = await root.internalCallerFor(root.ownerId);
+  await owner.settings.updateAppSettings({ partial: { buddyEnabled: true } });
+  const principal = await root.principalFor(root.ownerId);
+  await owner.buddy.hatch({ grants: [...DRAFT_GRANTS], connectionId: await buddyModel(owner) });
+  const tools = new Map<string, (args: unknown) => Promise<ToolHandlerResult>>();
+  root.services.buddy.registerChatTools((def) => {
+    tools.set(def.name, (args) =>
+      def.handler(def.argsSchema.parse(args), {
+        area: "chat",
+        principal,
+        chatId: null,
+        turnId: null,
+        membership: null,
+        automationDepth: 0,
+        signal: new AbortController().signal,
+      }),
+    );
+  });
+  // The chat record clips an answer past TOOL_RESULT_CHARS_MAX, and the all-sections listing is past it, so the
+  // handler is read where the registrar mounts it: the answer itself, whole.
+  const answer = await present(tools.get("find_settings"))({});
+  const rows = z.array(z.object({ section: z.string(), key: z.string() })).parse(answer.ok ? answer.value : undefined);
+  expect(rows).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ section: "chat", key: "enterSends" }),
+      expect.objectContaining({ section: "theme", key: "selectedThemeId" }),
+    ]),
+  );
+});
+
+test("explain_setting resolves a seat through the section its leaf declares, and every listing refuses a reference it does not hold", SLOW, async () => {
+  using replies = finiteReplies("expert-references", [
+    ...toolPlan("explain_setting", { section: "chat-behavior", key: "scanDepth" }),
+    ...toolPlan("explain_setting", { section: "app", key: "enterSends" }),
+    ...toolPlan("list_rule_presets", { presetRef: "no-such-preset" }),
+    ...toolPlan("explain_rule", { ruleRef: "missing-rule" }),
+    ...toolPlan("find_rules", { query: "stryker" }),
+  ]);
+  await using root = await chatRoot(replies);
+  const member = await memberOf(root);
+  // A rule exists, so the missing-reference refusals below are the reference's and not an empty list's.
+  await member.caller.automation.createRule({
+    name: "Count edits",
+    chatId: null,
+    trigger: automationTriggerFor("character.updated"),
+    actions: [{ type: "set_variable", scope: "global", key: "edits", op: "inc" }],
+    creationRequestId: ids.typeId(ID_PREFIX.automationRuleCreation),
+    timeZone: UTC_TIME_ZONE,
+  });
+
+  // The pane's own key sits in another section: the seat resolves through the leaf's declared section.
+  const seated = await member.turn();
+  expect(seated.isError).toBe(false);
+  expect(seated.answer).toMatchObject({
+    section: "worldInfo",
+    key: "scanDepth",
+    place: { group: "chat-behavior", sub: "world-info", setting: "scan-depth" },
+  });
+
+  // A section that does not hold the key is refused, never answered from the key's real section.
+  expect(await member.turn()).toEqual({
+    isError: true,
+    answer: { error: "explain_setting: there is no setting app.enterSends; find_settings lists them by section, and list_pane names each row's own section" },
+  });
+  expect(await member.turn()).toEqual({
+    isError: true,
+    answer: { error: "list_rule_presets: there is no rule preset no-such-preset; list_rule_presets with no presetRef lists them" },
+  });
+  expect(await member.turn()).toEqual({
+    isError: true,
+    answer: { error: "explain_rule: there is no rule missing-rule in a chat you host; find_rules lists the rules you can tune" },
+  });
+
+  // A rule's null description and null chat title are no query match: the row carries no text to match.
+  expect(await member.turn()).toEqual({ isError: false, answer: [] });
+});
+
+test("find_rules lists a rule whose stored actions cannot be decoded as empty and untunable, and explain_rule says the user edits it", SLOW, async () => {
+  let edge: ((input: string | URL | Request, init?: RequestInit) => Promise<Response>) | undefined;
+  await using root = await createServerHarness({
+    pluginSpawn: spawn,
+    providerFetch: async (input, init) => await present(edge)(input, init),
+    startJobs: false,
+  });
+  const member = await memberOf(root);
+  const created = await seedUndecodableAutomationRule(root, {
+    principal: member.principal,
+    name: "Unreadable",
+    chatId: null,
+    trigger: automationTriggerFor("character.updated"),
+    actions: [{ type: "set_variable", scope: "global", key: "edits", op: "inc" }],
+    creationRequestId: ids.typeId(ID_PREFIX.automationRuleCreation),
+    timeZone: UTC_TIME_ZONE,
+  });
+  // eslint-disable-next-line no-restricted-syntax -- the scripted calls name the row, so the plan cannot precede the root that plants it; a reply plan owns no server resource, and no provider call runs at this root's shutdown, so judging it first changes nothing.
+  using replies = finiteReplies("expert-corrupt-rule", [...toolPlan("find_rules", {}), ...toolPlan("explain_rule", { ruleRef: created.id })]);
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: () => replies.take(),
+  });
+  edge = async (input, init): Promise<Response> => await provider.execute(new Request(input, init));
+
+  const listed = await member.turn();
+  expect(listed.isError).toBe(false);
+  expect(listed.answer).toEqual([expect.objectContaining({ id: created.id, name: "Unreadable", actions: [], actionsCorrupt: true, fingerprint: null })]);
+
+  const explained = await member.turn();
+  expect(explained.isError).toBe(false);
+  expect(explained.answer).toMatchObject({
+    id: created.id,
+    actions: [],
+    actionsCorrupt: true,
+    acts: null,
+    tunable: false,
+    why: "this rule's stored actions cannot be read, so it cannot be tuned; the user edits it in the rule editor",
+  });
+  expect(explained.answer).not.toHaveProperty("editable");
+});
+
+test("draft_proposal refuses unparseable JSON by name and shows every refusal on its own line", SLOW, async () => {
+  using replies = finiteReplies("expert-draft-refusals", [
+    ...toolPlan("draft_proposal", { kind: "settings", json: "not json" }),
+    ...toolPlan("draft_proposal", {
+      kind: "settings",
+      json: JSON.stringify({
+        changes: [
+          { section: "chat", key: "runCardScripts", value: true },
+          { section: "app", key: "localMultiUser", value: true },
+        ],
+      }),
+    }),
+  ]);
+  await using root = await chatRoot(replies);
+  const member = await memberOf(root);
+
+  const unparsed = await member.turn();
+  expect(unparsed.isError).toBe(true);
+  expect(JSON.stringify(unparsed.answer)).toContain("draft_proposal: the json is not valid JSON: ");
+
+  // Two refused changes are two lines: a joined refusal the model reads as one sentence hides the second fault.
+  const twoIssues = await member.turn();
+  expect(twoIssues).toEqual({
+    isError: true,
+    answer: {
+      error: `draft_proposal: refused:\ndraft: ${BUDDY_REFUSAL_SUBJECT} may not propose chat.runCardScripts\ndraft: ${BUDDY_REFUSAL_SUBJECT} may not propose app.localMultiUser`,
+    },
+  });
+  expect((await member.caller.buddy.reviewDrafts()).drafts).toEqual([]);
+});
+
+test("explain_rule hands over a rule whose editable fields fill exactly one tool result", SLOW, async () => {
+  let edge: ((input: string | URL | Request, init?: RequestInit) => Promise<Response>) | undefined;
+  await using root = await createServerHarness({
+    pluginSpawn: spawn,
+    providerFetch: async (input, init) => await present(edge)(input, init),
+    startJobs: false,
+  });
+  const member = await memberOf(root);
+  const arms = (
+    lengths: readonly number[],
+  ): { readonly type: "set_variable"; readonly scope: "global"; readonly key: string; readonly op: "set"; readonly value: string }[] =>
+    lengths.map((length) => ({ type: "set_variable", scope: "global", key: "edits", op: "set", value: "x".repeat(length) }));
+  // The probe measures every byte the fixed row costs; the target adds the room left under the cap in its four arms.
+  const probe = await member.caller.automation.createRule({
+    name: "Exact",
+    chatId: null,
+    trigger: automationTriggerFor("character.updated"),
+    actions: arms([1, 1, 1, 1]),
+    creationRequestId: ids.typeId(ID_PREFIX.automationRuleCreation),
+    timeZone: UTC_TIME_ZONE,
+  });
+  // eslint-disable-next-line no-restricted-syntax -- the scripted calls name the rows, so the plans cannot precede the root that creates them; a reply plan owns no server resource.
+  using probeReplies = finiteReplies("expert-explain-rule-exact-probe", toolPlan("explain_rule", { ruleRef: probe.id }));
+  const probeProvider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: () => probeReplies.take(),
+  });
+  edge = async (input, init): Promise<Response> => await probeProvider.execute(new Request(input, init));
+  const probed = await member.turn();
+  expect(probed.isError).toBe(false);
+  const room = TOOL_RESULT_CHARS_MAX - JSON.stringify(probed.answer).length;
+  const shares = [0, 1, 2, 3].map((index) => 1 + Math.floor(room / 4) + (index < room % 4 ? 1 : 0));
+  const target = await member.caller.automation.createRule({
+    name: "Exact",
+    chatId: null,
+    trigger: automationTriggerFor("character.updated"),
+    actions: arms(shares),
+    creationRequestId: ids.typeId(ID_PREFIX.automationRuleCreation),
+    timeZone: UTC_TIME_ZONE,
+  });
+  // eslint-disable-next-line no-restricted-syntax -- the scripted call names the row, so the plan cannot precede the root that creates it; a reply plan owns no server resource, and no provider call runs at this root's shutdown, so judging it first changes nothing.
+  using targetReplies = finiteReplies("expert-explain-rule-exact", toolPlan("explain_rule", { ruleRef: target.id }));
+  const targetProvider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: () => targetReplies.take(),
+  });
+  edge = async (input, init): Promise<Response> => await targetProvider.execute(new Request(input, init));
+
+  const explained = await member.turn();
+  expect(explained.isError).toBe(false);
+  // The boundary itself: the answer is exactly one tool result long, so `<=` keeps it whole.
+  expect(JSON.stringify(explained.answer).length).toBe(TOOL_RESULT_CHARS_MAX);
+  expect(explained.answer).toMatchObject({ tunable: true, editable: expect.any(Object) });
+});
+
+test("find_rules lists a list that fills exactly one tool result and refuses one a character longer", SLOW, async () => {
+  let edge: ((input: string | URL | Request, init?: RequestInit) => Promise<Response>) | undefined;
+  // Both plans name no row, so they are declared above the root: a plan is judged when disposed, and disposal runs in
+  // reverse, so the root closes first.
+  using probeReplies = finiteReplies("expert-find-rules-exact-probe", toolPlan("find_rules", {}));
+  using replies = finiteReplies("expert-find-rules-exact", toolPlan("find_rules", {}));
+  await using root = await createServerHarness({
+    pluginSpawn: spawn,
+    providerFetch: async (input, init) => await present(edge)(input, init),
+    startJobs: false,
+  });
+  const member = await memberOf(root);
+  const action = { type: "set_variable", scope: "global", key: "edits", op: "inc" } as const;
+  const create = async (name: string): Promise<void> => {
+    await member.caller.automation.createRule({
+      name,
+      chatId: null,
+      trigger: automationTriggerFor("character.updated"),
+      actions: [action],
+      creationRequestId: ids.typeId(ID_PREFIX.automationRuleCreation),
+      timeZone: UTC_TIME_ZONE,
+    });
+  };
+  await create("R");
+  const probeProvider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: () => probeReplies.take(),
+  });
+  edge = async (input, init): Promise<Response> => await probeProvider.execute(new Request(input, init));
+  const probed = await member.turn();
+  expect(probed.isError).toBe(false);
+  // A one-row list is the brackets and separators plus the row; the row's fixed bytes are what the other names do not touch.
+  const fixed = JSON.stringify(probed.answer).length - 3;
+  const cap = TOOL_RESULT_CHARS_MAX;
+  let rows = 2;
+  for (; rows <= 80; rows += 1) {
+    const names = cap - 2 - rows * fixed - (rows - 1);
+    if (names >= 1 + (rows - 1) && names <= 1 + (rows - 1) * AUTOMATION_RULE_NAME_MAX_CHARS) {
+      break;
+    }
+  }
+  expect(rows).toBeLessThanOrEqual(80);
+  const rest = cap - 2 - rows * fixed - (rows - 1) - 1;
+  const each = Math.floor(rest / (rows - 1));
+  for (let index = 0; index < rows - 1; index += 1) {
+    await create("a".repeat(each + (index < rest % (rows - 1) ? 1 : 0)));
+  }
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: () => replies.take(),
+  });
+  edge = async (input, init): Promise<Response> => await provider.execute(new Request(input, init));
+
+  const listed = await member.turn();
+  expect(listed.isError).toBe(false);
+  // The boundary itself: `<=` lists a list of exactly one tool result and refuses one past it.
+  expect(JSON.stringify(listed.answer).length).toBe(cap);
+  expect(listed.answer).toHaveLength(rows);
 });
