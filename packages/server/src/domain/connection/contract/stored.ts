@@ -13,7 +13,15 @@ type ConnectionRow = typeof userConnections.$inferSelect;
 export type StoredConnectionRow = Pick<ConnectionRow, Exclude<keyof ConnectionRow, ConnectionJsonField>> & Record<ConnectionJsonField, string | null>;
 
 const featuresSchema = declaredCapabilitySchema.shape.features.unwrap();
+const declaredGenerationSchema = declaredCapabilitySchema.shape.generation.unwrap();
 const storedDeclaredSchema = declaredCapabilitySchema.extend({
+  generation: declaredGenerationSchema
+    .extend({
+      // 4648 turned the modality estimate from one boolean into the members it guessed. A stored `true` names no
+      // member, so it reads as unset and the row re-derives the estimate instead of failing the whole read.
+      modalitiesEstimated: declaredGenerationSchema.shape.modalitiesEstimated.catch(undefined),
+    })
+    .optional(),
   features: featuresSchema
     .extend({
       // A declared path an earlier build stored before the plain-path parse reads as unset, so the row falls back to its

@@ -51,3 +51,18 @@ test("a stored declared path the parse now refuses reads as unset, a plain one a
     expect(await db.get<{ declared: string }>(sql`select declared from user_connections where id = ${row.id}`)).toEqual({ declared: declaration });
   }
 });
+
+test("a stored boolean modality estimate reads as unset instead of failing the row", async ({ db, ownerCaller }) => {
+  const row = await ownerCaller.connection.create({
+    providerId: providerIdSchema.parse("openrouter"),
+    credentialId: null,
+    baseUrl: null,
+    model: modelIdSchema.parse("openai/gpt-4o-mini"),
+  });
+  // Another build stored the old whole-set boolean; the members it named are still readable beside it.
+  const declaration = JSON.stringify({ kind: "generation", generation: { input: ["text", "image"], modalitiesEstimated: true } });
+  await db.run(sql`update user_connections set declared = ${declaration} where id = ${row.id}`);
+
+  expect((await ownerCaller.connection.get({ connectionId: row.id })).declared).toEqual({ kind: "generation", generation: { input: ["text", "image"] } });
+  expect(await db.get<{ declared: string }>(sql`select declared from user_connections where id = ${row.id}`)).toEqual({ declared: declaration });
+});
