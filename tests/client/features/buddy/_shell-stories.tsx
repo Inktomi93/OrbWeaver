@@ -1,6 +1,7 @@
+import type { ChatRoomSurfaceState } from "@orb/client/lib";
 import { openBuddySession, setActiveSection, useConfigTarget } from "@orb/client/state";
-import type { BuddyBranchId } from "@orb/kit/ids";
-import { CtClientProviders, installInvalidationProbe } from "@orb/testkit/browser";
+import type { BuddyBranchId, ChatId } from "@orb/kit/ids";
+import { CtClientProviders, chatSurfaceContributors, installInvalidationProbe } from "@orb/testkit/browser";
 import type { ThemeScopeProps } from "@orb/ui/theme-scope";
 import { ThemeScope } from "@orb/ui/theme-scope";
 import type { ReactElement } from "react";
@@ -50,6 +51,25 @@ export function DenStory({
   return (
     <CtClientProviders {...(probeInvalidations ? { configureQueryClient: installInvalidationProbe } : {})}>
       {tokens === undefined ? app : <ThemeScope tokens={tokens}>{app}</ThemeScope>}
+    </CtClientProviders>
+  );
+}
+
+/** The production app root on the Den AND the room's one above-composer control band. The Den is not inside a
+ *  chat, so the automation room the Rule fires read follows is attached only by a mounted chat surface; a spec
+ *  that scripts a live fire mounts both here, exactly as a tab with the Den and a chat both open would. */
+export function DenLiveFiresStory({ chatId }: { readonly chatId: ChatId }): ReactElement {
+  const band = chatSurfaceContributors.list().find((contribution) => contribution.anchor === "above-composer");
+  if (band === undefined || band.anchor !== "above-composer") {
+    throw new Error("the chat surface registry has no above-composer contribution");
+  }
+  const state: ChatRoomSurfaceState = { chatId };
+  return (
+    <CtClientProviders>
+      <ConfigTargetReadout />
+      <OpenDen deepLink={undefined} />
+      <AppRoot />
+      {band.body(state)}
     </CtClientProviders>
   );
 }
