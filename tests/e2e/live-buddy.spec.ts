@@ -24,6 +24,7 @@ import { castId, ID_PREFIX } from "@orb/kit/ids";
 import { parseJsonText } from "@orb/kit/json";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { noticeToast, SECTION_LABELS } from "@orb/testkit/ct";
+import { engineRunningLanes, engineSwapSpoiling } from "@orb/tooling/floor/http/local-engine";
 import type { Locator, Page } from "@playwright/test";
 import {
   DEN_CHAT_LOG_NAME,
@@ -54,7 +55,6 @@ import { BUDDY_DIFF_BASE_LINE, BUDDY_FILES_HEADING, BUDDY_INSTALL_ENABLE_NAME, b
 import { buddyCardApplyName } from "#client/lib/buddy-card-names.ts";
 import { BUDDY_FILE_CHANGE_LABEL } from "#client/lib/buddy-names.ts";
 import { contextPaneLabel } from "#client/lib/context-pane-names.ts";
-import { CONTROL_MODE_WORD } from "#client/lib/injection-copy.ts";
 import type { BuddyNoticeType, BuddyRig } from "./support/buddy.ts";
 import {
   activeBuddyBuilds,
@@ -64,6 +64,7 @@ import {
   buddyNotice,
   buddyOutcome,
   buddyRig,
+  buildsPhase,
   denOf,
   latestBuddyBuild,
   openDen,
@@ -184,21 +185,43 @@ async function waitingRuleDraft(chatId: ChatId, arm: AutomationActionType): Prom
   );
 }
 
+type BuddyTranscriptEntry = Awaited<ReturnType<typeof trpc.buddy.transcript.query>>[number];
+
+/** The calls a transcript records, printed one per line. A failed call's own answer is the only place the host says why
+ *  it refused, so a live case that times out prints it. Both transcript reads use this one shape. */
+function callLines(transcript: readonly BuddyTranscriptEntry[]): string[] {
+  return transcript.flatMap((entry) => {
+    if (entry.kind === "assistant") {
+      return entry.calls.map((call) => `${call.name}(${call.arguments.slice(0, 300)})`);
+    }
+    return entry.kind === "tool" ? [`${entry.name}${entry.isError ? ` REFUSED: ${entry.result.slice(0, 800)}` : ""}`] : [];
+  });
+}
+
 /** What the HOST recorded of the familiar's chat turn: the tool calls it made and the drafts now waiting. A live case
  *  that times out says this, never only that a predicate stayed false. The familiar's prose is not read: it is the
  *  thing under test, and only a host fact may decide the case. */
 async function whatTheFamiliarDid(): Promise<string> {
   const { drafts, issues } = await trpc.buddy.reviewDrafts.query();
-  const transcript = await trpc.buddy.chatTranscript.query();
-  const calls = transcript.flatMap((entry) => {
-    if (entry.kind === "assistant") {
-      return entry.calls.map((call) => `${call.name}(${call.arguments.slice(0, 300)})`);
-    }
-    // A failed call's own answer is the only place the host says why it refused: a live case that times out prints it.
-    return entry.kind === "tool" ? [`${entry.name}${entry.isError ? ` REFUSED: ${entry.result.slice(0, 800)}` : ""}`] : [];
-  });
+  const calls = callLines(await trpc.buddy.chatTranscript.query());
   const waiting = drafts.map((card) => `${card.kind} ${JSON.stringify(card.view).slice(0, 400)}`);
   return `waiting drafts: ${waiting.length === 0 ? "none" : waiting.join(" | ")}; issues: ${issues.join(" | ") || "none"}; calls: ${calls.join(" | ") || "none"}`;
+}
+
+/** What the HOST recorded of `sessionId`'s BUILD: its steps and the calls it made, read from the session's own
+ *  transcript (`buddy.transcript`). A build's calls are never in `buddy.chatTranscript` — that read answers the chat
+ *  turn's transcript, so a diagnosis taken from it said `calls: none` about a build that had made twenty (4588). */
+async function whatTheBuildDid(sessionId: BuddyBranchId): Promise<string> {
+  const transcript = await trpc.buddy.transcript.query({ sessionId });
+  const calls = callLines(transcript);
+  return `build steps: ${String(transcript.length)}; calls: ${calls.join(" | ") || "none"}`;
+}
+
+/** How many calls the session's BUILD transcript records. Read separately from {@link whatTheBuildDid} so a case can
+ *  fail when calls exist and the diagnosis says none — the regression that read the chat turn instead (4588). */
+async function buildCallCount(sessionId: BuddyBranchId): Promise<number> {
+  const transcript = await trpc.buddy.transcript.query({ sessionId });
+  return transcript.flatMap((entry) => (entry.kind === "assistant" ? entry.calls : [])).length;
 }
 
 /** Open the Den's chat area — where every chat-area draft waits — and return the card titled `title`. */
@@ -257,29 +280,71 @@ function watchToast(page: Page, copy: string): Promise<boolean> {
  *  verdict. `buddy-journey`'s tape rule is the same posture: a case with no verdict is skipped under a name, not failed. */
 const BUDDY_BUILD_STILL_RUNNING = "buddy-build-still-running";
 
+/** The outcome a case reports when the engine stopped serving the lane it pinned: another lane is resident in its place,
+ *  so a turn that timed out may have been evicted rather than refused. A distinct name, like
+ *  {@link BUDDY_BUILD_STILL_RUNNING}, so a swap is never counted as a model verdict. */
+const BUDDY_ENGINE_SWAPPED = "buddy-engine-swapped";
+
+/**
+ * Skip the case when the engine stopped serving the lane this rig pinned, and return otherwise — including when the
+ * engine did not answer, because a probe that cannot tell must leave the failure the case actually saw to be reported.
+ * The rule itself is {@link engineSwapSpoiling}'s, proved by `tests/tooling/floor/http/local-engine.test.ts`.
+ */
+async function skipIfEngineSwapped(rig: BuddyRig, what: string): Promise<void> {
+  if (rig.engineLane === null) {
+    return;
+  }
+  const spoiled = engineSwapSpoiling(rig.engineLane, await engineRunningLanes());
+  if (spoiled === null) {
+    return;
+  }
+  const why = `${BUDDY_ENGINE_SWAPPED}: ${what}; the engine reports ${spoiled} and ${rig.engineLane} is not resident`;
+  test.info().annotations.push({ type: BUDDY_ENGINE_SWAPPED, description: why });
+  test.skip(true, why);
+}
+
 /**
  * Wait for the session's build to end, then read the notice of `type` it raised.
  *
  * NO CASE BUDGET IS PROPORTIONAL TO THE BUILD'S CAP: a live build is bounded by `LOOP_STEPS_MAX` model steps, each
  * with the provider's own deadline, so a legitimate build can outlast any whole-case allowance. A build still alive at
  * this budget is therefore reported under its own name and skips the case — a red here must mean the model did not do
- * the thing, and the familiar's own transcript rides the skip reason so a still-running run still leaves a cause.
+ * the thing, and the build's own transcript rides the skip reason so a still-running run still leaves a cause.
  */
-async function noticeAfterBuild(type: BuddyNoticeType, sessionId: BuddyBranchId): Promise<void> {
+async function noticeAfterBuild(rig: BuddyRig, type: BuddyNoticeType, sessionId: BuddyBranchId): Promise<void> {
+  // A send returns its build's ref before the row is necessarily listed, so a wait that reads "no ACTIVE build" is
+  // true for a build that has not been listed yet — the case would then judge a notice the build never had a chance
+  // to raise (4588's first live run returned this wait in 317 ms). The wait therefore needs a row to exist AND settle:
+  // absent is "not yet", never "done".
   const ended = await expect
-    .poll(async () => (await activeBuddyBuilds()).length, { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() })
-    .toBe(0)
+    .poll(async () => (await buildsPhase(sessionId)) === "ended", { timeout: WAIT_BUDDY_BUILD_MS, intervals: slowPoll() })
+    .toBe(true)
     .then(
       () => true,
       () => false,
     );
   if (!ended) {
+    const phase = await buildsPhase(sessionId);
     // A build that has since ended was not slow: the poll failed for some other reason, and that is the failure to
     // report. A liveness read that throws here propagates as itself.
-    if ((await activeBuddyBuilds()).length === 0) {
+    if (phase === "ended") {
       throw new Error(`the build ended, but its liveness read never settled to zero within ${String(WAIT_BUDDY_BUILD_MS)}ms`);
     }
-    const why = `${BUDDY_BUILD_STILL_RUNNING}: the build was still running at the ${String(WAIT_BUDDY_BUILD_MS)}ms budget; ${await whatTheFamiliarDid()}`;
+    // A row the list never showed, though the send returned its ref, is a read or visibility failure — never a slow
+    // model, and never a skip that would hide it.
+    if (phase === "absent") {
+      throw new Error(`e2e: no build row was listed for ${sessionId} within ${String(WAIT_BUDDY_BUILD_MS)}ms, though its send returned a workload ref`);
+    }
+    // A build the engine swapped out was not slow and did not fail: it lost its lane mid-run. Name that and skip.
+    await skipIfEngineSwapped(rig, `the build was still running at the ${String(WAIT_BUDDY_BUILD_MS)}ms budget`);
+    // 4588 — a build that made calls may never be diagnosed as `calls: none`: that string means the helper read the chat
+    // turn's transcript, and this run must red on it rather than skip with the wrong cause. The count is read FIRST
+    // because a live transcript only grows: a later diagnosis read sees at least these calls.
+    const madeCalls = await buildCallCount(sessionId);
+    const why = `${BUDDY_BUILD_STILL_RUNNING}: the build was still running at the ${String(WAIT_BUDDY_BUILD_MS)}ms budget; ${await whatTheBuildDid(sessionId)}`;
+    if (madeCalls > 0 && why.includes("calls: none")) {
+      throw new Error(`e2e: the build made calls, but its diagnosis says none (4588): ${why}`);
+    }
     test.info().annotations.push({ type: BUDDY_BUILD_STILL_RUNNING, description: why });
     test.skip(true, why);
   }
@@ -388,7 +453,7 @@ test("a build that ends on failed checks shows the checker's output in the Den",
 
 test("a build that writes a plugin raises the waiting notice, lands in the Den inbox, and its review shows the diff", { tag: "@live" }, async ({ page }) => {
   test.setTimeout(CASE_BUDDY_BUILD_MS);
-  await using _rig = await buddyRig({ hatch: true, grants: BUILD_GRANTS });
+  await using rig = await buddyRig({ hatch: true, grants: BUILD_GRANTS });
   const session = await startBuddySession(`${BUDDY_SCRATCH_PREFIX}plugin`);
   const copy = await noticeCopy("buddy-proposal-waiting", session.id);
 
@@ -396,7 +461,7 @@ test("a build that writes a plugin raises the waiting notice, lands in the Den i
   const toastShown = watchToast(page, copy);
   await sendToBuddy(session.id, PLUGIN_PROMPT);
 
-  await noticeAfterBuild("buddy-proposal-waiting", session.id);
+  await noticeAfterBuild(rig, "buddy-proposal-waiting", session.id);
   expect((await trpc.buddy.listProposals.query()).map((waiting) => waiting.id)).toContain(session.id);
   const { plugin } = await trpc.buddy.reviewSession.query({ sessionId: session.id });
   expect(plugin).not.toBeNull();
@@ -443,9 +508,18 @@ test("the familiar finds a setting by its effect and the draft it leaves, applie
     await using rig = await buddyRig({ hatch: true, grants: ["settings"], ...scorecardArm() });
     await trpc.buddy.chat.mutate({ text: SETTING_PROMPT });
 
-    await expect
+    const drafted = await expect
       .poll(async () => (await waitingSettingsDraft("chat", "offerChoices", true)) !== undefined, { timeout: WAIT_LIVE_TURN_MS, intervals: slowPoll() })
-      .toBe(true);
+      .toBe(true)
+      .then(
+        () => true,
+        () => false,
+      );
+    if (!drafted) {
+      // A live case that fails must say what the host saw, never only that a predicate stayed false (4578).
+      await skipIfEngineSwapped(rig, `no settings draft after ${String(WAIT_LIVE_TURN_MS)}ms`);
+      throw new Error(`e2e: no settings draft for chat.offerChoices after ${String(WAIT_LIVE_TURN_MS)}ms. ${await whatTheFamiliarDid()}`);
+    }
     const label = settingLabel("chat", "offerChoices");
     const card = await openDenDraft(page, label);
     await card.getByRole("button", { name: buddyCardApplyName(label), exact: true }).click();
@@ -496,6 +570,7 @@ test("the familiar authors an opener rule for a room, it fires there, and the ki
       );
     if (!drafted) {
       // A live case that fails must say what the host saw, never only that false was not true.
+      await skipIfEngineSwapped(rig, `no quick-reply rule draft after ${String(WAIT_LIVE_TURN_MS)}ms`);
       throw new Error(`e2e: no quick-reply rule draft for ${chat.id}. ${await whatTheFamiliarDid()}`);
     }
     const draft = await waitingRuleDraft(chat.id, "surface_quick_reply");
@@ -530,33 +605,14 @@ test("the familiar authors an opener rule for a room, it fires there, and the ki
     await expect.poll(async () => await firedCount(seeded.id), { timeout: WAIT_LIVE_TURN_MS, intervals: slowPoll() }).toBeGreaterThan(0);
     await expect.poll(async () => await firedCount(authored.id), { timeout: WAIT_LIVE_TURN_MS, intervals: slowPoll() }).toBeGreaterThan(0);
 
-    // The chips are the rule's OWN choices, rendered as the band names them: the mode word, then the label.
+    // 4601 — the rule's OWN stored choices are the host fact this case owns. Their rendering is the client's, proved
+    // deterministically by `chat-controls-band-chip-reach.ct.tsx` (it routes an automation frame); here the live band's
+    // room subscribes a beat after the chat stream's attach fires `chatOpened`, and that bus event has no replay, so a
+    // re-open adds another fire but never the missed frame — a race no retry can win, and one the stored row already
+    // answers: a rule that fired with no choices surfaced nothing.
     const quickReply = authored.actions.find((action) => action.type === "surface_quick_reply");
     const chips = quickReply?.type === "surface_quick_reply" ? quickReply.choices : [];
-    const first = chips[0];
-    if (first === undefined) {
-      throw new Error("e2e: the applied rule carries no quick-reply choices");
-    }
-    const chipName = (choice: typeof first): string => `${CONTROL_MODE_WORD[choice.mode]} ${choice.label}`;
-    const chip = page.getByRole("button", { name: chipName(first), exact: true });
-    const chipsShown = async (): Promise<boolean> =>
-      await expect(chip)
-        .toBeVisible({ timeout: WAIT_UI_MS })
-        .then(
-          () => true,
-          () => false,
-        );
-    // The automation room is live-only and attaches a beat after the chat stream's own attach can fire the rule, so a
-    // first open is allowed to land before the band is subscribed; each re-open is another real attach and another fire.
-    let shown = await chipsShown();
-    for (let attempt = 0; attempt < 2 && !shown; attempt += 1) {
-      await openChatByTitle(page, room);
-      shown = await chipsShown();
-    }
-    expect(shown, "the rule's own chips surfaced in the room").toBe(true);
-    for (const choice of chips.slice(1)) {
-      await expect(page.getByRole("button", { name: chipName(choice), exact: true })).toBeVisible({ timeout: WAIT_UI_MS });
-    }
+    expect(chips.length, "the applied rule carries the quick-reply choices it was asked for").toBeGreaterThan(0);
 
     // 4573 — the same fire, where the familiar lives. The Den reads the host's durable ledger, never the
     // transcript, so the row names the rule at its stored name and says its effect from the rule's own arms.
@@ -602,7 +658,13 @@ test("a plugin the familiar builds installs and enables from its Den review, the
   const session = await startBuddySession(`${BUDDY_SCRATCH_PREFIX}install`);
   await sendToBuddy(session.id, pluginPrompt(slug));
 
-  await noticeAfterBuild("buddy-proposal-waiting", session.id);
+  await noticeAfterBuild(rig, "buddy-proposal-waiting", session.id);
+  // 4588 — the diagnosis this case would print must be the BUILD's transcript, and reading the chat turn's instead is the
+  // regression: the build's calls live in `buddy.transcript`, so a chat read answered `calls: none` for a build that had
+  // made twenty. The build has ended here; a lag between the workload row and the transcript's last write is polled, and
+  // the helper's own output is the second half — it must never print the words the chat read printed.
+  await expect.poll(async () => buildCallCount(session.id), { timeout: WAIT_UI_MS, intervals: slowPoll() }).toBeGreaterThan(0);
+  expect(await whatTheBuildDid(session.id), "the diagnosis reads the build's transcript, not the chat turn's").not.toContain("calls: none");
   const { plugin } = await trpc.buddy.reviewSession.query({ sessionId: session.id });
   expect(plugin, "the build left a plugin review").not.toBeNull();
 

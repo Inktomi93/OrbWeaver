@@ -107,6 +107,17 @@ export function ctHostSlotPool(label: string, env?: NodeJS.ProcessEnv): HostSlot
   return { name: CT_HOST_POOL_NAME, label, slots: readConcurrencyProfile(env).ctRunnersHostWide, waitBaseMs: readStageBudgets(env).ctHostWaitMs };
 }
 
+/** The engine pool's name: its directory is `<runtime>/orb-engine-slots/`. */
+const ENGINE_HOST_POOL_NAME = "engine";
+
+/** THE ENGINE POOL, one slot for the whole box: llama-swap keeps one lane resident, so two live suites that pinned
+ *  different lanes evict each other and the later one measures a model it never named (4587). A live run holds this
+ *  from its first boot to its teardown; a second live run QUEUES here instead of taking the first one's lane, and the
+ *  queue is the pool's — load-scaled, in arrival order, never a refusal. */
+export function engineHostSlotPool(label: string, env?: NodeJS.ProcessEnv): HostSlotPool {
+  return { name: ENGINE_HOST_POOL_NAME, label, slots: 1, waitBaseMs: readStageBudgets(env).defaultMs };
+}
+
 /** Is `pid` waiting in this pool's queue right now? A caller watching a child boot reads it so time the
  *  child spends queued is not charged to the child's own boot budget. Only a ticket whose beat is fresh by
  *  the queue's own rule counts: a hung waiter stops beating, and must not pause its caller's clock forever. */

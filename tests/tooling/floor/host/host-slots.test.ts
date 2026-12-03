@@ -23,7 +23,15 @@ import { join } from "node:path";
 import process from "node:process";
 import { expect, test } from "@orb/testkit/tooling";
 import type { HostSlotHolder, HostSlotLease, HostSlotPool } from "@orb/tooling/floor/host/host-slots";
-import { acquireHostSlot, HOST_POOL_ROOT_ENV, hostPoolDir, hostPoolRoot, hostSlotQueued, tryAcquireHostSlot } from "@orb/tooling/floor/host/host-slots";
+import {
+  acquireHostSlot,
+  engineHostSlotPool,
+  HOST_POOL_ROOT_ENV,
+  hostPoolDir,
+  hostPoolRoot,
+  hostSlotQueued,
+  tryAcquireHostSlot,
+} from "@orb/tooling/floor/host/host-slots";
 import { runTempBase } from "@orb/tooling/floor/process/run-temp-root";
 
 /** A disposable per-user runtime dir — the pool's real root is $XDG_RUNTIME_DIR, so this IS the seam. */
@@ -59,6 +67,12 @@ test("the pool directory is derived from $XDG_RUNTIME_DIR — per-USER, never pe
   // The fallback is the OS temp dir from before any run folder redirected it, which exists on every platform; a literal `/tmp` does not on Windows.
   expect(hostPoolRoot({}), "no XDG_RUNTIME_DIR").toBe(runTempBase());
   expect(hostPoolRoot({ [HOST_POOL_ROOT_ENV]: "   " }), "an empty value is not a directory").toBe(runTempBase());
+});
+
+test("the engine pool is ONE box-wide slot, because the engine keeps one lane resident (4587)", () => {
+  // The number IS the fix: a second slot lets two live suites each pin a lane, and llama-swap evicts the first — the
+  // later run then measures a model it never named. Raising this to "speed up a merge train" reinstates that defect.
+  expect(engineHostSlotPool("a live suite")).toMatchObject({ name: "engine", slots: 1 });
 });
 
 test("a free pool hands out a slot immediately, and the slot file names its holder", async () => {
