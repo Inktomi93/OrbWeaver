@@ -3,13 +3,7 @@
 // that makes every property's seed deterministic is `@orb/tooling/floor/testing/fast-check-setup`, installed
 // once through the root Vitest config (Spine-Testing §11).
 
-export type {
-  BuddyStepCopyInput,
-  BuiltBuddyPart,
-  GenerationRequest,
-  SnapshotGraphInput,
-  ToolResultInput,
-} from "./buddy.ts";
+export type { BuiltBuddyPart } from "./buddy.ts";
 export {
   arbitrarySnapshotGraphs,
   buddyParts,

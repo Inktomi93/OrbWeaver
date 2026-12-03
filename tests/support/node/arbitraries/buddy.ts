@@ -257,7 +257,7 @@ function recordOf(segments: readonly Segment[]): BuddyLoopEntry[] {
 }
 
 /** A record, the context size a step runs on, and the reasoning rung it sends: the three inputs of `sendCopy`. */
-export interface BuddyStepCopyInput {
+interface BuddyStepCopyInput {
   readonly entries: readonly BuddyLoopEntry[];
   readonly size: number;
   readonly carry: CarryReasoning;
@@ -537,7 +537,7 @@ export const buddyParts: fc.Arbitrary<BuiltBuddyPart> = fc.oneof(buddyAgentParts
 // ---- the tool-result bounds -----------------------------------------------------------------------------------------
 
 /** One result as a call hands it back, the verbatim flag that decides the store path, and the prompt room left. */
-export interface ToolResultInput {
+interface ToolResultInput {
   readonly result: string;
   readonly verbatim: boolean;
   /** `undefined` for the ordinary (non-verbatim) path, which reads no room. */
@@ -561,7 +561,7 @@ export const toolResultInputs: fc.Arbitrary<ToolResultInput> = fc
   );
 
 /** One model as the loop reads it, and the context size the user asked for (or the default). */
-export interface GenerationRequest {
+interface GenerationRequest {
   readonly generation: GenerationCapability;
   readonly requested: number | null;
 }
@@ -596,7 +596,7 @@ export const generationRequests: fc.Arbitrary<GenerationRequest> = fc
 // ---- snapshot graphs ------------------------------------------------------------------------------------------------
 
 /** A snapshot graph and the roots or head a caller walks from. */
-export interface SnapshotGraphInput {
+interface SnapshotGraphInput {
   readonly graph: readonly BuddySnapshotNode[];
   readonly roots: readonly BuddySnapshotId[];
   readonly headId: BuddySnapshotId;

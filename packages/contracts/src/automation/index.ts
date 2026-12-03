@@ -1249,13 +1249,13 @@ export const fireViewSchema = z.strictObject({
 }) satisfies z.ZodType<FireView>;
 
 /** The room a fire's rule watches: its own (with chat's naming inputs), every chat, or one the owner has left. */
-export const buddyFireRoomSchema = z.discriminatedUnion("scope", [
+const buddyFireRoomSchema = z.discriminatedUnion("scope", [
   z.strictObject({ scope: z.literal("room"), room: visibleRoomRefSchema }),
   z.strictObject({ scope: z.literal("everyChat") }),
   z.strictObject({ scope: z.literal("left"), chatId: typeIdSchema(ID_PREFIX.chat) }),
 ]) satisfies z.ZodType<BuddyFireRoom>;
 
-/** The familiar-rule fire row: the fire, its rule's name, the arms that rule stores, and the room it watches. */
+/** The familiar-rule fire row: the fire, its rule's name, the choices that rule stores, and the room it watches. */
 export const buddyFireViewSchema = z.strictObject({
   ...fireViewSchema.shape,
   ruleName: z.string(),

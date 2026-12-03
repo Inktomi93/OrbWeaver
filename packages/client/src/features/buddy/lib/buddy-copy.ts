@@ -268,7 +268,7 @@ function waitingCount(waiting: number): string {
 }
 
 /** How many changes wait for the user, as the rail entry's name says it. */
-export function denInboxCountName(waiting: number): string {
+function denInboxCountName(waiting: number): string {
   return `${waitingCount(waiting)} for your approval`;
 }
 

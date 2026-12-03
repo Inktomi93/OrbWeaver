@@ -1,7 +1,7 @@
 ---
 kind: law
 status: active
-updated: 2026-11-08
+updated: 2026-12-02
 ---
 
 # UI platform rulings: styling, fonts, appearance, browser floor and evidence
@@ -68,3 +68,15 @@ Split off [UI-Density-Law.md](UI-Density-Law.md) for the 48 KiB law cap; it keep
 - Verify a visible change with isolated before and after captures and geometry checks. Explain each intended difference and get rendered review. Keep no committed screenshot corpus.
 - Keep real-device checks open for notch insets, keyboard with dynamic viewport, standalone status bar, theme colour, rubber-banding, focus zoom, Dynamic Type, Safari punctuation and macOS font rendering. Playwright WebKit on Linux reproduces none of them.
 - Do not keep a hand-maintained styling inventory that duplicates generated contracts.
+
+### 8.6 Density CT assertions
+
+`legacy-source/ui/density-tier.suite.ct.tsx` is reference-only; it is not part of this repository's test or CI population. Rebuilt CTs read rendered values:
+
+1. `getComputedStyle(card).paddingTop` equals the document-resolved `--spacing-row` under `tier="instrument"` — resolve the var from the same document, never compare to a hardcoded px.
+2. RELATIONAL: for the same primitive, form-tier padding > instrument-tier padding. This survives any future token retune; an absolute assertion does not.
+3. `borderRadius` under `tier="instrument"` equals resolved `--radius-base`, and a nested elevated card equals `--radius-card`.
+4. CD3: a fixture surface contains exactly ONE focal-marked element.
+5. Nesting: a `form` Surface inside an `instrument` Surface resolves form steps for its own subtree — this proves the descendant selector, not just the root.
+
+Mount once per test (a second `mount()` throws) — N tests, never N mounts in one.
