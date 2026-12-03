@@ -6,7 +6,7 @@
 // seeded fixture unreproducible.
 //
 // WHY EXAMPLES SHIP INSTALLED AT ALL. A plugin surface with an empty list teaches nobody what a plugin is.
-// The set is one per ARCHETYPE — one EVENT-driven (Research Familiar), one TOOL-registering (Oracle Deck),
+// The set is one per ARCHETYPE — one EVENT-driven (Reference Desk), one TOOL-registering (Oracle Deck),
 // and seven more — so the Settings → Plugins pane opens on working, readable, adaptable things instead of a
 // dropzone.
 //
