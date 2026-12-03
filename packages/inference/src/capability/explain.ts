@@ -15,7 +15,9 @@ import type {
   ReasoningCapability,
   SamplingCapability,
   ToolsCapability,
+  TurnsCapability,
 } from "@orb/contracts/inference";
+import { TURNS_FLOOR } from "@orb/contracts/inference";
 
 type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
 type FoldTier = Exclude<EvidenceTier, "family-floor" | "kind-floor">;
@@ -28,7 +30,7 @@ interface Attempt<Value> {
   readonly value: Value | null;
 }
 
-/** The six generation facts as the trace compares them: marks (`windowEstimated`, `settable`, …) are the final
+/** The seven generation facts as the trace compares them: marks (`windowEstimated`, `settable`, …) are the final
  *  capability's own, never a stage's, so they cannot mask a stage that changed only a mark. */
 interface RawFacts {
   readonly window: number;
@@ -37,6 +39,7 @@ interface RawFacts {
   readonly tools: ToolsCapability | null;
   readonly structured: boolean | null;
   readonly reasoning: ReasoningCapability;
+  readonly turns: TurnsCapability;
 }
 
 function rawFactsOf(generation: GenerationCapability): RawFacts {
@@ -47,6 +50,7 @@ function rawFactsOf(generation: GenerationCapability): RawFacts {
     tools: generation.tools ?? null,
     structured: generation.output.structured ?? null,
     reasoning: generation.reasoning,
+    turns: generation.turns ?? TURNS_FLOOR,
   };
 }
 
@@ -72,6 +76,9 @@ function statedFacts(patch: GenerationPatch): ReadonlySet<CapabilityFact> {
   if (patch.reasoning !== undefined) {
     stated.add("reasoning");
   }
+  if (patch.turns !== undefined) {
+    stated.add("turns");
+  }
   return stated;
 }
 
@@ -82,6 +89,7 @@ export class ExplanationTrace {
   private readonly tools: Attempt<ToolsCapability>[] = [];
   private readonly structured: Attempt<boolean>[] = [];
   private readonly reasoning: Attempt<ReasoningCapability>[] = [];
+  private readonly turns: Attempt<TurnsCapability>[] = [];
 
   /** The per-kind floor: the value every fact starts at, before any evidence. */
   floor(floor: GenerationCapability): void {
@@ -91,6 +99,7 @@ export class ExplanationTrace {
     this.tools.push({ source: "kind-floor", outcome: "stated", value: floor.tools ?? null });
     this.structured.push({ source: "kind-floor", outcome: "stated", value: floor.output.structured ?? null });
     this.reasoning.push({ source: "kind-floor", outcome: "stated", value: floor.reasoning });
+    this.turns.push({ source: "kind-floor", outcome: "stated", value: floor.turns ?? TURNS_FLOOR });
   }
 
   /** The advertised tier was consulted and the model list carries no row for this model: record the miss at the
@@ -102,6 +111,7 @@ export class ExplanationTrace {
     this.tools.push({ source: "advertised", outcome: "catalog-miss", value: null });
     this.structured.push({ source: "advertised", outcome: "catalog-miss", value: null });
     this.reasoning.push({ source: "advertised", outcome: "catalog-miss", value: null });
+    // `turns` gets no miss: a catalog never advertises turn cells, so its silence is not evidence about them.
   }
 
   /** One applied fold patch, with the capability AFTER it merged (a nested block keeps the cells below it). */
@@ -125,6 +135,9 @@ export class ExplanationTrace {
     }
     if (stated.has("reasoning")) {
       this.reasoning.push({ source: tier, outcome: "stated", value: facts.reasoning });
+    }
+    if (stated.has("turns")) {
+      this.turns.push({ source: tier, outcome: "stated", value: facts.turns });
     }
   }
 
@@ -156,6 +169,9 @@ export class ExplanationTrace {
     }
     if (!isDeepStrictEqual(from.reasoning, to.reasoning)) {
       this.reasoning.push({ source, outcome: "stated", value: to.reasoning });
+    }
+    if (!isDeepStrictEqual(from.turns, to.turns)) {
+      this.turns.push({ source, outcome: "stated", value: to.turns });
     }
   }
 
@@ -192,6 +208,11 @@ export class ExplanationTrace {
       { fact: "tools", attempts: withWinner(this.tools), value: generation.tools ?? null },
       { fact: "structured", attempts: withWinner(this.structured), value: generation.output.structured ?? null },
       { fact: "reasoning", attempts: withWinner(this.reasoning), value: generation.reasoning },
+      {
+        fact: "turns",
+        attempts: withWinner(this.turns),
+        value: { ...(generation.turns ?? TURNS_FLOOR), estimated: [...(generation.turnsEstimated ?? [])] },
+      },
     ];
   }
 }

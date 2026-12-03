@@ -15,7 +15,8 @@ import { FACT_NAMES, VECTOR_WIDTH_FACT_NAME } from "./credentials-names.ts";
  *  mock's invented strings — see `connection-fact-model.ts`'s header. */
 const CAPABILITY_SOURCE = "what this server and model report";
 /** A floor guess, not a report — the history fit still runs against it, so the user is told to correct it. */
-const ASSUMED_SOURCE = "assumed, because the server doesn't report it. Override it with your server's real value.";
+const OVERRIDE_HINT = "Override it with your server's real value.";
+const ASSUMED_SOURCE = `assumed, because the server doesn't report it. ${OVERRIDE_HINT}`;
 /** The vendor states the pair (total context and max output) and not a separate input figure, so this one is its
  *  arithmetic. Never called "stated": the two numbers it reads are. */
 const DERIVED_SOURCE = "derived, because the vendor states only its context window and max output: window − max output.";
@@ -78,8 +79,8 @@ const GENERATION_LEAVES: readonly FactLeaf[] = [
     format: tokens,
     estimatedBy: "generation.output.maxTokensEstimated",
   },
-  // The endpoint posture widens an undescribed row to image + video and marks the guess; a server that states
-  // its modalities (D292) clears the mark, so the row reads reported only when something reported it.
+  // The endpoint posture widens an undescribed row to image + video and names the members it guessed; a server that
+  // states its modalities (D292) clears the mark, so the row reads reported only when something reported it.
   { path: INPUT_PATH, name: "takes", edit: { kind: "list" }, estimatedBy: "generation.modalitiesEstimated" },
   { path: "generation.output.modalities", name: "gives back", edit: { kind: "list" } },
   { path: "generation.reasoning.enabled", name: FACT_NAMES.thinking, edit: { kind: "boolean" } },
@@ -148,6 +149,11 @@ function overriddenCapabilitySource(leaf: FactLeaf, baseline: Capability, values
   return `your override; without it, the current connection facts fold to ${priorText}`;
 }
 
+/** A floor guess either marks the value whole (`true`) or names the members it guessed (the input modality set). */
+function assumedSource(estimate: unknown): string {
+  return Array.isArray(estimate) && estimate.length > 0 ? `assumed: ${estimate.map((member) => String(member)).join(", ")}. ${OVERRIDE_HINT}` : ASSUMED_SOURCE;
+}
+
 /** One stated leaf's row. A declared value is never a floor guess, so only an un-overridden row can read assumed. */
 function statedCapabilityRow(
   leaf: FactLeaf,
@@ -158,7 +164,8 @@ function statedCapabilityRow(
   // An override already stored keeps its Reset, so the row can be cleared back to the preset's home.
   const settableMax = leaf.path === WINDOW_PATH && capability.kind === "generation" ? capability.generation.context.settable?.max : undefined;
   const setElsewhere = !overridden && settableMax !== undefined;
-  const estimated = !(overridden || setElsewhere) && leaf.estimatedBy !== undefined && readPath(capability, leaf.estimatedBy) === true;
+  const estimate = overridden || setElsewhere || leaf.estimatedBy === undefined ? undefined : readPath(capability, leaf.estimatedBy);
+  const estimated = estimate === true || (Array.isArray(estimate) && estimate.length > 0);
   const derived = !(overridden || setElsewhere) && leaf.derivedBy !== undefined && readPath(capability, leaf.derivedBy) === true;
   let source = CAPABILITY_SOURCE;
   if (overridden) {
@@ -168,7 +175,7 @@ function statedCapabilityRow(
   } else if (settableMax !== undefined) {
     source = PRESET_WINDOW_SOURCE(grouped(settableMax));
   } else if (estimated) {
-    source = ASSUMED_SOURCE;
+    source = assumedSource(estimate);
   }
   return {
     path: leaf.path,

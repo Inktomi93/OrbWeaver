@@ -11,7 +11,7 @@ import type {
   RoutableTask,
   UserConnection,
 } from "@orb/contracts/inference";
-import { modalitySchema, modelCatalogEntrySchema, PREFILL_MODES, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { generationInputModalitySchema, modalitySchema, modelCatalogEntrySchema, PREFILL_MODES, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { SettingsKvPort } from "@orb/contracts/settings";
 import type { PluginId, UserCredentialId, UserId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
@@ -107,7 +107,7 @@ const endpointModelSchema = z
      *  list states it. Not `contextLength`: a local server bounds a pooled reranker by its physical batch. */
     rerankInputTokens: z.number().int().positive().optional(),
     /** What a chat turn may carry, where the server's native model info states it (D292). Absent ⇒ not stated. */
-    input: z.array(modalitySchema).optional(),
+    input: z.array(generationInputModalitySchema).optional(),
     /** What the model returns, where a hosted list states a model that does not answer in text (an image model).
      *  Absent ⇒ not stated, and the floor's text stands. */
     output: z.array(modalitySchema).optional(),

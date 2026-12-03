@@ -7,8 +7,8 @@
 // trailing assistant row is continued, and the server's sampler defaults. Every native read is optional
 // evidence: a server that does not answer it still lists, the reason goes to `warn`, and the facts stay unreported.
 
-import type { Modality, ModelInfoApi, ModelKind } from "@orb/contracts/inference";
-import { EFFORT_LEVELS, parseModalities } from "@orb/contracts/inference";
+import type { GenerationInputModality, ModelInfoApi, ModelKind } from "@orb/contracts/inference";
+import { EFFORT_LEVELS, generationInputOf, parseModalities } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { z } from "zod";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
@@ -163,15 +163,17 @@ function listedPriceOf(
   };
 }
 
-/** What a turn may carry: the list's modality names where it states known ones, else its image and video flags. */
+/** What a turn may carry: the list's modality names where it states known ones, else its image and video flags.
+ *  `audio`/`file` are dropped even where a server states them — no request path sends one, so a generation row
+ *  must not claim it. */
 function hostedInput(
   listed: readonly string[] | undefined,
   flags: { readonly vision?: boolean | undefined; readonly video?: boolean | undefined },
-): Modality[] | undefined {
+): GenerationInputModality[] | undefined {
   if (listed !== undefined) {
-    const { modalities } = parseModalities(listed);
-    if (modalities.length > 0) {
-      return [...modalities];
+    const carriable = generationInputOf(parseModalities(listed).modalities);
+    if (carriable.length > 0) {
+      return carriable;
     }
   }
   if (flags.vision === undefined && flags.video === undefined) {
@@ -874,7 +876,8 @@ function thinkingDescriptor(raw: { readonly values: readonly unknown[]; readonly
 const llamaCppPropsSchema = z.looseObject({
   /** `router` on the multi-model router, whose bare `/props` describes no model. */
   role: z.string().optional(),
-  modalities: z.looseObject({ vision: z.boolean().optional(), video: z.boolean().optional(), audio: z.boolean().optional() }).optional(),
+  // `audio` is not declared: the server may report it, but no request path sends audio, so it never reaches a row.
+  modalities: z.looseObject({ vision: z.boolean().optional(), video: z.boolean().optional() }).optional(),
   /** Per-template booleans (`supports_tools`, `supports_system_role`, …), kept whole. */
   chat_template_caps: z.record(z.string(), z.boolean()).optional(),
   default_generation_settings: z
@@ -912,17 +915,9 @@ function llamaCppBuild(buildInfo: string | undefined): number | undefined {
   return match?.[1] === undefined ? undefined : Number.parseInt(match[1], 10);
 }
 
-function modalitiesOf(flags: {
-  readonly vision?: boolean | undefined;
-  readonly video?: boolean | undefined;
-  readonly audio?: boolean | undefined;
-}): Modality[] {
-  return [
-    "text",
-    ...(flags.vision === true ? ["image" as const] : []),
-    ...(flags.video === true ? ["video" as const] : []),
-    ...(flags.audio === true ? ["audio" as const] : []),
-  ];
+/** A model's carriable modality set from its projector flags, text always first. */
+function modalitiesOf(flags: { readonly vision?: boolean | undefined; readonly video?: boolean | undefined }): GenerationInputModality[] {
+  return ["text", ...(flags.vision === true ? ["image" as const] : []), ...(flags.video === true ? ["video" as const] : [])];
 }
 
 const SERVER_DEFAULT_VALUE = z.union([z.number(), z.string(), z.boolean(), z.array(z.string())]);
@@ -936,7 +931,7 @@ function serverDefaultsOf(params: Readonly<Record<string, unknown>> | undefined)
 
 interface LlamaCppServerFacts {
   readonly window: number | null;
-  readonly input: readonly Modality[] | undefined;
+  readonly input: readonly GenerationInputModality[] | undefined;
   readonly tools: EndpointModel["tools"];
   readonly structured: boolean | undefined;
   readonly templateCaps: EndpointModel["templateCaps"];
@@ -962,12 +957,12 @@ function llamaCppServerFacts(props: z.infer<typeof llamaCppPropsSchema> | null):
 }
 
 /** A router row states its own modalities without loading the model; a single-model row takes the server's. */
-function llamaCppRowInput(listed: readonly string[] | undefined, server: LlamaCppServerFacts): readonly Modality[] | undefined {
+function llamaCppRowInput(listed: readonly string[] | undefined, server: LlamaCppServerFacts): readonly GenerationInputModality[] | undefined {
   if (listed === undefined) {
     return server.input;
   }
-  const { modalities } = parseModalities(listed);
-  return modalities.length > 0 ? modalities : server.input;
+  const carriable = generationInputOf(parseModalities(listed).modalities);
+  return carriable.length > 0 ? carriable : server.input;
 }
 
 function refusalMessage(answer: FetchJsonResult): string {
@@ -1091,7 +1086,6 @@ async function withLlamaCppInfo(args: EndpointFetchArgs, raw: readonly RawRow[],
 const koboldCppVersionSchema = z.looseObject({
   version: z.string().optional(),
   vision: z.boolean().optional(),
-  audio: z.boolean().optional(),
   /** A text model is loaded. */
   llm: z.boolean().optional(),
   /** A separate embeddings model is loaded (`--embeddingsmodel`). */
@@ -1132,7 +1126,8 @@ async function withKoboldCppInfo(args: EndpointFetchArgs, rows: readonly Endpoin
   const props = await nativeRead(args, () => read("/props").then((json) => koboldCppPropsSchema.parse(json)));
   const replyLength = await nativeRead(args, () => read("/api/v1/config/max_length").then((json) => koboldCppValueSchema.parse(json).value));
   const structured = versionAtLeast(version?.version, KOBOLDCPP_STRUCTURED_FLOOR);
-  const input = version?.vision === undefined ? undefined : modalitiesOf({ vision: version.vision, audio: version.audio });
+  // A stated audio projector is not carriable: no generation request sends audio, so only vision reaches the row.
+  const input = version?.vision === undefined ? undefined : modalitiesOf({ vision: version.vision });
   const window = props?.n_ctx ?? props?.default_generation_settings?.n_ctx ?? null;
   const kind = koboldCppKind(version);
   const out: EndpointModel[] = [];

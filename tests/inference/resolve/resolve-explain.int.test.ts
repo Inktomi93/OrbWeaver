@@ -4,6 +4,7 @@
 // the floor it replaced in the record; a model list with no row for the model is a named miss, not a bare number.
 
 import type { CapabilityExplanation, ExplainedFact } from "@orb/contracts/inference";
+import { SYSTEM_ROW_PLACEMENT } from "@orb/contracts/inference";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { seedRecallRoom } from "@orb/testkit/node/composed";
@@ -361,4 +362,33 @@ test("a model list with no row for the model names the miss instead of showing a
   ]);
   expect(windowFact.attempts[0]?.won).toBe(true);
   expect(windowFact.attempts[1]?.won).toBe(false);
+});
+
+test("a wrong system-row placement is explained by the curated row that folds it", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: catalog([]) });
+  const principal = await root.principalFor(root.ownerId);
+  // The endpoint route keeps `turnsEstimated` (a hosted route strips it), so the guessed cells stay attributable.
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: RUNTIME_ENDPOINT,
+    model: "gemini-2.5-flash",
+  });
+  const explanation = await root.services.connection.explain({
+    principal,
+    connectionId: connection.id,
+    task: "chat",
+    signal: new AbortController().signal,
+  });
+
+  const turns = factOf(explanation, "turns");
+  expect(turns.value).toMatchObject({ midConversationSystem: false, historySystemRows: false, roleHandlingFloor: "strict" });
+  // A system row inside the delivered history folds: the floor's strict placement, and the two cells the floor guessed.
+  expect(SYSTEM_ROW_PLACEMENT[turns.value.roleHandlingFloor]).toBe("fold");
+  expect(turns.value.estimated).toEqual(["assistantPrefill", "roleHandlingFloor"]);
+  const winner = turns.attempts.findLast((attempt) => attempt.won);
+  expect(winner).toMatchObject({ source: "curated", outcome: "stated" });
+  expect(winner?.value).toMatchObject({ midConversationSystem: false, historySystemRows: false });
+  expectOneWinner(turns);
 });

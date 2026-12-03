@@ -56,7 +56,7 @@ export const anthropicRows = [
     },
     kind: "generation",
     generation: {
-      input: ["text", "image", "file"],
+      input: ["text", "image"],
       tools: {
         parallel: true,
       },

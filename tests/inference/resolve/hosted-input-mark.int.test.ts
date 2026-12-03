@@ -1,7 +1,8 @@
 // @subject packages/inference/src/capability/floor.ts
-// A hosted route keeps the fail-closed text-only input for a model nothing describes, and marks it assumed, so the
-// editor and the add step can tell it from a model whose list or row states text only. An endpoint row's own server
-// posture is unchanged: an undescribed model there opens to image and video, also marked.
+// A hosted route keeps the fail-closed text-only input for a model nothing describes, and names that member assumed,
+// so the editor and the add step can tell it from a model whose list or row states text only. An endpoint row's own
+// server posture is unchanged: an undescribed model there opens to image and video, and the mark names those two
+// members alone. A catalog member no request path carries (audio, file) never reaches the capability.
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_ENDPOINT, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
@@ -32,7 +33,7 @@ async function inputOf(providerId: string, model: string, rows: readonly Record<
 }
 
 test("a hosted model nothing describes reads as text only, marked assumed", async () => {
-  expect(await inputOf("nanogpt", PLAIN_MODEL)).toEqual({ input: ["text"], modalitiesEstimated: true });
+  expect(await inputOf("nanogpt", PLAIN_MODEL)).toEqual({ input: ["text"], modalitiesEstimated: ["text"] });
 });
 
 test("a hosted model whose list states text only carries no mark", async () => {
@@ -45,10 +46,15 @@ test("a model a hosted catalog states as text only carries no mark", async () =>
   expect(await inputOf("openrouter", PLAIN_MODEL, [stated])).toEqual({ input: ["text"], modalitiesEstimated: undefined });
 });
 
-test("a hosted model a curated row describes carries no mark", async () => {
-  expect(await inputOf("google", "gemini-2.5-flash")).toEqual({ input: ["text", "image", "video", "audio", "file"], modalitiesEstimated: undefined });
+test("a hosted row that names audio or file keeps only the members a turn routes", async () => {
+  const stated = { id: PLAIN_MODEL, architecture: { ["input_modalities"]: ["text", "image", "audio", "file"], ["output_modalities"]: ["text"] } };
+  expect(await inputOf("nanogpt", PLAIN_MODEL, [stated])).toEqual({ input: ["text", "image"], modalitiesEstimated: undefined });
 });
 
-test("an undescribed model on the user's own server still opens to image and video, marked", async () => {
-  expect(await inputOf("vllm", PLAIN_MODEL)).toEqual({ input: ["text", "image", "video"], modalitiesEstimated: true });
+test("a hosted model a curated row describes carries no mark", async () => {
+  expect(await inputOf("google", "gemini-2.5-flash")).toEqual({ input: ["text", "image", "video"], modalitiesEstimated: undefined });
+});
+
+test("an undescribed model on the user's own server opens to image and video, naming those members assumed", async () => {
+  expect(await inputOf("vllm", PLAIN_MODEL)).toEqual({ input: ["text", "image", "video"], modalitiesEstimated: ["image", "video"] });
 });

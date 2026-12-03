@@ -1,8 +1,8 @@
 // A model that rejects two sampling knobs together gets the first-listed one and a conflict warning for the other;
-// a model that declares no such pair keeps both.
+// a model that declares no such pair keeps both, and a row that misspells a knob in the pair is refused at parse.
 // @subject packages/inference/src/funnel/resolve-chat.ts
 
-import { WARNING_CODE } from "@orb/contracts/inference";
+import { capabilityOverrideSchema, WARNING_CODE } from "@orb/contracts/inference";
 import { resolveChat } from "@orb/inference";
 import { makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -24,4 +24,12 @@ test("a model that declares no exclusive pair keeps both knobs and warns of noth
   const resolved = resolveChat(INTENT, makeGenerationCapability({ sampling: KNOBS }));
   expect(resolved.sampling).toEqual({ temperature: 0.7, topP: 0.9 });
   expect(resolved.warnings).toEqual([]);
+});
+
+test("an exclusion pair is spelled in sampler knobs, so a row that misspells one is refused at parse", () => {
+  const row = capabilityOverrideSchema.parse({ generation: { sampling: { exclusive: [["temperature", "topP"]] } } });
+  expect(row.generation?.sampling?.exclusive).toEqual([["temperature", "topP"]]);
+  expect(() => capabilityOverrideSchema.parse({ generation: { sampling: { exclusive: [["temperatur", "topP"]] } } })).toThrow(
+    /invalid option: expected one of/i,
+  );
 });

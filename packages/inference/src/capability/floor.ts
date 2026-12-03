@@ -5,14 +5,15 @@
 //     hosted catalogs carry it absent (co-emits, 6/6 measured). Fails closed on an unmeasured wire.
 //   • D143(c) as amended by D292: PERMISSIVE modalities for an endpoint row that nobody described. A row whose
 //     `declared` block or whose server (the advertised tier) states an input list is taken at its word; a row
-//     that states none gets image + video with `modalitiesEstimated`, never a bare text-only floor (the engine
-//     refuses a part it cannot take; a hidden knob refuses one it could).
-//   • A hosted route keeps the fail-closed text-only floor for a model nothing describes, marked
-//     `modalitiesEstimated`, so the editor and the add step can tell it from a model stated as text only.
+//     that states none gets image + video, with `modalitiesEstimated` naming those two and not `text` (the kind
+//     floor), never a bare text-only floor (the engine refuses a part it cannot take; a hidden knob refuses one it
+//     could).
+//   • A hosted route keeps the fail-closed text-only floor for a model nothing describes, with
+//     `modalitiesEstimated: ["text"]`, so the editor and the add step can tell it from a model stated as text only.
 //   • `turnsEstimated` survives only on an endpoint row: every hosted route keeps the fail-closed turns floor.
 
 import type { Capability, ChatApi, Dialect, EndpointFeatures, GenerationCapability, ProviderDef } from "@orb/contracts/inference";
-import { acceptsAssistantPrefill } from "@orb/contracts/inference";
+import { acceptsAssistantPrefill, GENERATION_INPUT_MODALITIES } from "@orb/contracts/inference";
 import type { ServedWindow, ServerToolChoice } from "../contract/capability.ts";
 
 /** The context at a clamped window: a stated input cap never sits above the window it is measured against, and a
@@ -144,7 +145,8 @@ export function applyEndpointPosture(provider: ProviderDef, capability: Capabili
     // fail-closed floor, because its SDK or API refuses what the floor folds (a mid-history system row on Gemini).
     const { turnsEstimated: _localOnly, ...hosted } = capability.generation;
     const unstated = !(modalitiesStated || rowsStateInput) && hosted.input.length <= 1;
-    return { kind: "generation", generation: unstated ? { ...hosted, modalitiesEstimated: true } : hosted };
+    // Nothing stated the set, so every member standing is the floor's guess, named member by member.
+    return { kind: "generation", generation: unstated ? { ...hosted, modalitiesEstimated: [...hosted.input] } : hosted };
   }
   let generation: GenerationCapability = capability.generation;
   const tools: GenerationCapability["tools"] = generation.tools;
@@ -152,7 +154,10 @@ export function applyEndpointPosture(provider: ProviderDef, capability: Capabili
     generation = { ...generation, tools: { ...tools, silencesProse: true } };
   }
   if (!modalitiesStated && generation.input.length <= 1) {
-    generation = { ...generation, input: ["text", "image", "video"], modalitiesEstimated: true };
+    // The posture owns the members it adds: `text` is the kind floor every row starts from, and image/video are the
+    // permissive widen, so the estimated set names exactly those two.
+    const added = GENERATION_INPUT_MODALITIES.filter((modality) => modality !== "text");
+    generation = { ...generation, input: [...GENERATION_INPUT_MODALITIES], modalitiesEstimated: [...added] };
   }
   return { kind: "generation", generation };
 }

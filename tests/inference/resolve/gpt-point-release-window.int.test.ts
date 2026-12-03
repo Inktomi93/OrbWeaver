@@ -1,8 +1,9 @@
 // @subject packages/inference/src/capability/sources/curated/openai.ts
 // One GPT-6 generation carries its point releases: gpt-6.2-sol (and gpt-6.2-astra) inherit the 6 family's stated
-// total window and its Chat Completions tool restriction instead of falling to the 8,192-token family floor. The
-// vendor states only the pair (total context and max output), so the row marks the input cap derived from it.
-// OpenRouter's catalog states its own 1,050,000-token window for the slug, and the advertised tier wins there.
+// total window, its Chat Completions tool restriction and its explicit prompt-cache rows instead of falling to the
+// 8,192-token family floor or paying full price on every repeated prefix. The vendor states only the pair (total
+// context and max output), so the window row marks the input cap derived from it. OpenRouter's catalog states its
+// own 1,050,000-token window for the slug, and the advertised tier wins there.
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
@@ -64,6 +65,24 @@ test("a dated snapshot of the point release keeps the same generation facts", as
   expect(generation.context.windowEstimated).toBeUndefined();
   expect(generation.context).toMatchObject({ maxInputTokens: 922_000, inputDerived: true });
   expect(generation.tools).toBeUndefined();
+});
+
+test("a GPT-6.2 point release resolves the generation's explicit prompt-cache markers", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: () => Promise.reject(new Error("the capability read must not reach the network")) });
+  for (const model of ["gpt-6.2-sol", "gpt-6.2-astra"]) {
+    const generation = await directGeneration(root, model);
+    expect(generation.turns).toMatchObject({
+      promptCacheKey: true,
+      explicitPromptCache: true,
+      promptCacheFormat: "openai-breakpoint",
+      cacheMinTokens: 1024,
+      cacheRetentionSeconds: 1800,
+      promptCacheDefaultEnabled: false,
+      providerImplicitPromptCache: true,
+      disablesImplicitPromptCache: true,
+      cacheRetentionRefresh: true,
+    });
+  }
 });
 
 test("the OpenRouter catalog's stated window wins over the curated one for the same slug", async () => {

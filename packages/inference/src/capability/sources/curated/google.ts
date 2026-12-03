@@ -24,7 +24,7 @@ export const googleRows = [
     },
     kind: "generation",
     generation: {
-      input: ["text", "image", "video", "audio", "file"],
+      input: ["text", "image", "video"],
       sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, topK: { min: 1, max: 64 }, seed: true, stop: true },
       reasoning: { mode: "none", enabled: false, replay: "none" },
     },

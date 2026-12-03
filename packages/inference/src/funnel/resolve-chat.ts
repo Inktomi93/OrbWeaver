@@ -16,6 +16,7 @@ import type {
   ResolvedWarning,
   SamplerKnob,
   SamplerStage,
+  SamplingCapability,
   SamplingRangeKnob,
   Verbosity,
 } from "@orb/contracts/inference";
@@ -489,7 +490,7 @@ function knownQuality(quality: UserIntent["quality"], warnings: ResolvedWarning[
 /** The exclusive-pair rule (§8.7): for each declared pair, when BOTH resolved, keep the first-listed and
  *  drop the other with `sampling_knob_conflict`. Runs AFTER gating so a knob the model never exposed is
  *  not "in conflict" with anything. */
-function dropExclusive(sampling: ResolvedSampling, pairs: readonly (readonly [string, string])[] | undefined, warnings: ResolvedWarning[]): ResolvedSampling {
+function dropExclusive(sampling: ResolvedSampling, pairs: SamplingCapability["exclusive"], warnings: ResolvedWarning[]): ResolvedSampling {
   if (pairs === undefined || pairs.length === 0) {
     return sampling;
   }
@@ -499,7 +500,7 @@ function dropExclusive(sampling: ResolvedSampling, pairs: readonly (readonly [st
       out.delete(drop);
       warnings.push({
         code: "sampling_knob_conflict",
-        knob: drop as AdjustedKnob,
+        knob: drop,
         message: `${drop} ignored: this model rejects ${keep} and ${drop} together — ${keep} kept`,
       });
     }
