@@ -45,7 +45,7 @@ const llamaSwapModelsSchema = z.looseObject({ data: z.array(z.looseObject({ ["ow
 const llamaSwapRunningSchema = z.looseObject({ running: z.array(z.looseObject({ model: z.string(), state: z.string() })) });
 /** The proxy's own lane list (`/models`): a row per lane it is configured to serve, with the window it states for that
  *  lane (`context_length`, and `context_window` from the release that added the spelling) and the aliases it routes to
- *  it. A lane it has never loaded states neither window, and a malformed `meta` costs only the aliases. */
+ *  it. A lane it has never loaded states neither window, or both as null. A malformed `meta` costs only the aliases. */
 const LANE_LIST_PATH = "/models";
 const llamaSwapLanesSchema = z.looseObject({
   data: z.array(
@@ -183,7 +183,9 @@ export async function fetchProxyLane(args: DetectArgs & { readonly model: ModelI
     }
     const lane = lanes.data.data.find((row) => row.id === args.model || row.meta?.llamaswap?.aliases?.includes(args.model) === true);
     const window = lane?.context_length ?? lane?.context_window;
-    if (lane === undefined || window === undefined) {
+    // A null under both spellings is a lane with no window to read; appending it would claim a catalog row for the
+    // model that states nothing, when the honest answer is "the lane list states no window".
+    if (lane === undefined || window === undefined || window === null) {
       return;
     }
     // Both branches are the proxy's own spelling of the name the connection carries: its id, or the alias it routes it by.
