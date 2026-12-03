@@ -285,7 +285,7 @@ export type ReasoningCapability = z.infer<typeof reasoningCapabilitySchema>;
 
 // Turn/message-array capabilities, keyed on (wire-shape × model). Every cell is MEASURED or fail-closed
 //  (D68/D69): absent `turns` ⇒ `TURNS_FLOOR`.
-const turnsCapabilitySchema = z
+export const turnsCapabilitySchema = z
   .object({
     /** The wire continues a DELIVERED trailing-assistant row. `true` authorizes the transport to send its
      *  continuation spelling (`features.prefill`); a template-driven engine that lacks it silently renders

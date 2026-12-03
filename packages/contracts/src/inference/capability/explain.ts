@@ -18,10 +18,10 @@ import type { Task } from "../tasks.ts";
 import { taskSchema } from "../tasks.ts";
 import type { Capability } from "./capability.ts";
 import { capabilitySchema } from "./capability.ts";
-import { reasoningCapabilitySchema, samplingCapabilitySchema, toolsCapabilitySchema } from "./generation.ts";
+import { ESTIMABLE_TURNS, reasoningCapabilitySchema, samplingCapabilitySchema, toolsCapabilitySchema, turnsCapabilitySchema } from "./generation.ts";
 
 /** The facts a generation connection explains. A kind with no generation facts answers an empty list. */
-export const CAPABILITY_FACTS = ["window", "maxOutput", "samplers", "tools", "structured", "reasoning"] as const;
+export const CAPABILITY_FACTS = ["window", "maxOutput", "samplers", "tools", "structured", "reasoning", "turns"] as const;
 export type CapabilityFact = (typeof CAPABILITY_FACTS)[number];
 
 /** Every stage that can decide a generation fact, in the order the resolver applies them. */
@@ -78,6 +78,12 @@ const maxOutputFactValueSchema = z.strictObject({
   declared: z.boolean(),
 });
 
+/** The turn cells a request is built from, and the cells still holding the fail-closed floor's guess. */
+const turnsFactValueSchema = z.strictObject({
+  ...turnsCapabilitySchema.shape,
+  estimated: z.array(z.enum(ESTIMABLE_TURNS)).readonly(),
+});
+
 const explainedFactSchema = z.discriminatedUnion("fact", [
   z.strictObject({
     fact: z.literal("window"),
@@ -108,6 +114,11 @@ const explainedFactSchema = z.discriminatedUnion("fact", [
     fact: z.literal("reasoning"),
     attempts: z.array(attemptSchema(reasoningCapabilitySchema)).readonly(),
     value: reasoningCapabilitySchema,
+  }),
+  z.strictObject({
+    fact: z.literal("turns"),
+    attempts: z.array(attemptSchema(turnsCapabilitySchema)).readonly(),
+    value: turnsFactValueSchema,
   }),
 ]);
 export type ExplainedFact = z.infer<typeof explainedFactSchema>;

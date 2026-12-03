@@ -3,8 +3,8 @@
 // and the marks come from the capability it returned — so the block never shows a value the resolver did not
 // produce and never re-reads a fact from the capability's marks.
 
-import type { CapabilityExplanation, ExplainedFact } from "@orb/contracts/inference";
-import { SAMPLER_KNOBS } from "@orb/contracts/inference";
+import type { CapabilityExplanation, EstimableTurn, ExplainedFact } from "@orb/contracts/inference";
+import { SAMPLER_KNOBS, SYSTEM_ROW_PLACEMENT } from "@orb/contracts/inference";
 import { samplerKnobWords } from "#lib";
 import { NOT_STATED, tokens } from "./connection-fact-model.ts";
 import {
@@ -41,6 +41,7 @@ const FACT_NAME: Readonly<Record<ExplainedFact["fact"], string>> = {
   tools: FACT_NAMES.toolCalls,
   structured: FACT_NAMES.structuredOutput,
   reasoning: FACT_NAMES.thinking,
+  turns: FACT_NAMES.turns,
 };
 
 export function explainRows(explanation: CapabilityExplanation): readonly ExplainRow[] {
@@ -66,6 +67,8 @@ function factLineOf(fact: ExplainedFact): FactLine {
       return { value: structuredWord(fact.value), note: undefined };
     case "reasoning":
       return reasoningLine(fact);
+    case "turns":
+      return turnsLine(fact);
   }
 }
 
@@ -113,6 +116,30 @@ function reasoningLine(fact: Extract<ExplainedFact, { readonly fact: "reasoning"
     value: enabled ? mode : "off",
     note: effortLevels === undefined ? undefined : `Effort levels: ${effortLevels.join(", ")}.`,
   };
+}
+
+/** The estimable turn cells in the words the value line above them uses, so an assumption note reads like its fact. */
+const TURN_CELL_NAME: Readonly<Record<EstimableTurn, string>> = {
+  assistantPrefill: "prefill",
+  midConversationSystem: "mid-history system",
+  historySystemRows: "system inside history",
+  roleHandlingFloor: "role handling",
+};
+
+/** The turn cells that decide where a delivered row may sit, in the words a person can check against a refusal. */
+function turnsLine(fact: Extract<ExplainedFact, { readonly fact: "turns" }>): FactLine {
+  const { assistantPrefill, midConversationSystem, historySystemRows, roleHandlingFloor, estimated } = fact.value;
+  const value = [
+    `role handling ${roleHandlingFloor} (system rows ${SYSTEM_ROW_PLACEMENT[roleHandlingFloor]})`,
+    `prefill ${yesNo(assistantPrefill)}`,
+    `mid-history system ${yesNo(midConversationSystem)}`,
+    `system inside history ${yesNo(historySystemRows)}`,
+  ].join("; ");
+  return { value, note: estimated.length === 0 ? undefined : `Assumed: ${estimated.map((cell) => TURN_CELL_NAME[cell]).join(", ")}.` };
+}
+
+function yesNo(value: boolean): string {
+  return value ? "yes" : "no";
 }
 
 /** A fact still standing on a guess says why when the model list was read and had no row for this model. */

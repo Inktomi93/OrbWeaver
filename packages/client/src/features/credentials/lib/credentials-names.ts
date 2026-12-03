@@ -183,6 +183,7 @@ export const FACT_NAMES = {
   structuredOutput: "structured output",
   thinking: "thinking",
   thinkingDial: "thinking dial",
+  turns: "message handling",
 } as const;
 
 /** A count fact's line under its Override field. */
