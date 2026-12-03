@@ -218,6 +218,27 @@ export function scorecardArm(): BuddyScorecardArm {
 }
 
 /**
+ * The hosted arm a spec names by provider and model, with the key read by NAME through the operator table — the same
+ * door {@link scorecardArm} uses, so no value is ever printed or stored here. A provider the operator holds no key for
+ * is refused before any call, so a caller can record its cells as unmeasurable instead of failing at the hatch.
+ */
+export function hostedArmFor(providerId: string, model: string): BuddyRigHosted {
+  const names = operatorKeyNamesForProvider(providerId);
+  const mainEnv = readMainEnv();
+  for (const name of names) {
+    const key = operatorKey(name, mainEnv);
+    if (key !== null) {
+      return { providerId, model, key };
+    }
+  }
+  throw new Error(
+    `e2e: no operator key reaches provider ${providerId}: ${
+      names.length === 0 ? "the provider has no key name" : `${names.join(" and ")} are set in neither the environment nor the main checkout's .env`
+    }`,
+  );
+}
+
+/**
  * Store the hosted arm's key as a credential and return the connection input that names it. The credential's removal is
  * deferred on the rig's stack BEFORE the connection's own defer registers, so the stack unwinds connection-first and no
  * row ever references a deleted credential. A stack with no credential storage refuses the arm here, before any call.
