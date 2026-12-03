@@ -239,7 +239,7 @@ test("a rule watching asset.created fires on the hatch's own sheet write and rea
   await switchOn(root);
   const { caller, principal } = await drawer(root);
   const { caller: other } = await drawer(root);
-  // The hatcher's own rule, watching the one domain event a familiar's own action raises (4505).
+  // The hatcher's own rule, watching the one domain event a familiar's own action raises.
   const rule = await root.services.automation.createRule({
     principal,
     chatId: null,
@@ -276,7 +276,7 @@ test("a rule watching asset.created fires on the hatch's own sheet write and rea
   await expect(caller.buddy.hatchTrace()).resolves.toStrictEqual({ records: [fireOf(redrawn), fireOf(canonical)] });
 
   // A plain upload by the same user fires the same rule and writes no hatch record: the join is the HATCH's. The miss
-  // is not silent (4539): the writer retries once on the next turn, then refuses the join by asset and rule in the log.
+  // is not silent: the writer retries once on the next turn, then refuses the join by asset and rule in the log.
   using warn = vi.spyOn(root.logger, "warn");
   const uploaded = await root.services.assets.store({
     automationDepth: 0,

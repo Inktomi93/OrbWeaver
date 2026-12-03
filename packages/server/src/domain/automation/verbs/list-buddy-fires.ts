@@ -1,4 +1,4 @@
-// verb: listBuddyFires — the caller's OWN familiar-authored rules' recent fire log, newest first (4573). The
+// verb: listBuddyFires — the caller's OWN familiar-authored rules' recent fire log, newest first. The
 // Den's answer to "did the rule my familiar made actually do anything, and what": the durable fire ledger, never
 // a transcript.
 //

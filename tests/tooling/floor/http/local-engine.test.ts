@@ -1,6 +1,6 @@
 // @subject tooling/src/floor/http/local-engine.ts
 // The engine's status read: the lanes llama-swap reports running, and the contract that anything short of a real answer
-// is "cannot tell" (`undefined`) rather than an engine with nothing resident. The swap classifier (4587) reads that
+// is "cannot tell" (`undefined`) rather than an engine with nothing resident. The swap classifier reads that
 // distinction literally: a dead probe must leave the failure the case saw, and an engine that genuinely answers "no
 // lanes" must not be reported as a swap that never happened.
 import { expect, test } from "@orb/testkit/tooling";

@@ -8,7 +8,7 @@
 // off the wire (`isSynthesizedFinish`, whose comment carries the measurement) — is a TRUNCATED turn and fails
 // closed, never an empty success. An `error` part is re-thrown for the caller's classifier, EXCEPT the
 // openai-compatible chat SDK's own "Response stream ended without a finish reason." sentinel: that sentence IS
-// its missing-finish verdict, raised as an error part on flush, and is typed `truncated` here (4523).
+// its missing-finish verdict, raised as an error part on flush, and is typed `truncated` here.
 // A tool-input triple is dropped by contract (the terminal `tool-call` part is mandatory), and a stream that
 // opens one and never sends that call fails closed by the same rule.
 
@@ -42,8 +42,8 @@ const errorPartStatusSchema = z.looseObject({ status: z.number().int().min(HTTP_
  *  any chunk carried a `finish_reason` — `new InvalidResponseDataError({ data: void 0, message: … })` (its
  *  dist `index.js`, the `flush` arm). The SDK emits that error part BEFORE its synthesized finish part, so the
  *  fold sees the error first; without this arm the raw SDK Error escapes to the HTTP classifier, which has no
- *  status to read and floors it to `unknown` (non-retryable), ending the build `failed` on a cut it can name
- *  (4523). The sentence is the SDK's and the scripted plain-dialect case in
+ *  status to read and floors it to `unknown` (non-retryable), ending the build `failed` on a cut it can name.
+ *  The sentence is the SDK's and the scripted plain-dialect case in
  *  `tests/inference/conformance/streaming-completion.suite.int.test.ts` pins it, so an SDK rewording reds there
  *  instead of silently re-flooring every cut. No other wire emits this name+sentence: provider words arrive as
  *  plain JSON payloads, and Anthropic's own `InvalidResponseDataError` is a message-sequence violation. */
@@ -451,8 +451,8 @@ function reasoningPartsOf(acc: Accumulator): readonly ReasoningContentPart[] {
  * sentinel arm in `applyControlPart` exists: its `doStream` leaves `finishReason` UNDEFINED, and when no chunk
  * ever carried a `finish_reason` its `flush` enqueues an `InvalidResponseDataError` (`data: void 0`, message
  * "Response stream ended without a finish reason.") BEFORE the synthesized finish part. The fold therefore
- * sees the error part first and never reaches this guard; the sentinel arm types that sentence `truncated`
- * (4523). (The same package's legacy `/completions` path initialises `{ unified: "other" }`, and the responses
+ * sees the error part first and never reaches this guard; the sentinel arm types that sentence `truncated`.
+ * (The same package's legacy `/completions` path initialises `{ unified: "other" }`, and the responses
  * transport `@ai-sdk/openai@4.0.99` does too — both reach {@link isSynthesizedFinish}; only the chat route
  * needed the arm.)
  *

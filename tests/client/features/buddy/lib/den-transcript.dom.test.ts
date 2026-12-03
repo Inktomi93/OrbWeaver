@@ -1,4 +1,4 @@
-// The Den console's transcript (4439): the user's line and the familiar's reply are messages, and EVERY run of reasoning
+// The Den console's transcript: the user's line and the familiar's reply are messages, and EVERY run of reasoning
 // and tool calls between two messages is ONE activity row. Its collapsed line counts only finished work, in one fixed
 // order; while nothing has finished it names the first running item; expanding it shows each thought, each call with its
 // status, its exact arguments and the full stored answer, never the JSON the answer arrived in.
@@ -212,7 +212,7 @@ test("an ask holds the step where the model wrote it, so the call after it print
   const rows = rowsOf([step]);
 
   // The ask is the record's first call, so it prints first and its question closes the run there. The bash call has not
-  // run: the ask holds the turn until the user answers (4512).
+  // run: the ask holds the turn until the user answers.
   expect(rows.map((row) => row.kind)).toEqual(["activity", "message"]);
   const run = activity(rows[0]);
   expect(run).toMatchObject({ waiting: true, live: false });
@@ -238,7 +238,7 @@ test("a lapsed ask keeps its question and prints no call, because no build holds
   const rows = denTranscript([step, bash], ENDED, NO_LIVE_TAIL, { kind: "lapsed", toolCallId: mintToolCallId("call-1-ask_user") });
 
   // The bash ran before the question. The ask never runs as work, so it is no call and no wait — only its question, which
-  // the person still needs to read. Nothing in the row reads as live or waiting (4508).
+  // the person still needs to read. Nothing in the row reads as live or waiting.
   expect(rows.map((row) => row.kind)).toEqual(["activity", "message"]);
   const run = activity(rows[0]);
   expect(run).toMatchObject({ waiting: false, live: false, label: "1 command" });

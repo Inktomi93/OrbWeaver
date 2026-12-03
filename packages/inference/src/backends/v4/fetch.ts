@@ -18,7 +18,7 @@
 //      echo its upstream body (`debug.echo_upstream_body`) gets that body too: the payload rides the FIRST SSE
 //      frame, so the same branch reads the head to the SSE line bound instead and records the frame's echo
 //      beside the request, independent of the reply tap. The gate is the FINAL outgoing body, never the
-//      incoming frame: a provider that echoes unasked must not fill the ring (4468).
+//      incoming frame: a provider that echoes unasked must not fill the ring.
 //
 //      REJECTED ALTERNATIVE, so nobody re-derives it: `includeRawChunks` + the V4 `raw` stream part cannot
 //      carry this capture. `includeRawChunks` only decides whether the OR provider re-emits each
@@ -486,7 +486,7 @@ export function wrapFetch(args: WrapFetchArgs): typeof fetch {
     }
     // Tapped BEFORE any translation or reshaping: the capture's whole claim is that it holds the literal wire, and
     // both re-spell a non-OpenAI reply onto the SDK's schema. The echo gate is this send's FINAL body, so a
-    // provider that echoes a request nobody asked about leaves no field behind (4468).
+    // provider that echoes a request nobody asked about leaves no field behind.
     const echoAsked = asksEcho(prepared.capturedBody);
     const taps = capturesReply(args) || echoAsked;
     const tapped = taps ? tapResponse(res, args, prepared.capturedBody, echoAsked) : res;

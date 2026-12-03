@@ -656,7 +656,7 @@ function refusalCases(): readonly {
   ];
 }
 
-/** One refusal the HOST decides, with the code a build trace keeps for it (4442). */
+/** One refusal the HOST decides, with the code a build trace keeps for it. */
 interface HostRefusalCase {
   readonly refusal: HostRefusal;
   readonly command: HostCommand;

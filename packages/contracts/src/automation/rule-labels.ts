@@ -154,7 +154,7 @@ export function ruleActsLine(rule: {
  *  the only place a user learns what a rule does — follows the rule onto the row. A hand-authored rule with
  *  no description falls back to WHEN it looks + WHAT it does, never a discriminator and an arm count.
  *
- *  THE FALLBACK MAY NOT SAY "does nothing" WHEN IT MEANS "cannot be read" (#1558). `actions` is `[]` in both
+ *  THE FALLBACK MAY NOT SAY "does nothing" WHEN IT MEANS "cannot be read". `actions` is `[]` in both
  *  cases and only `actionsCorrupt` separates them, so the empty-arm phrasing — a statement about what the
  *  AUTHOR configured — is simply false of an unreadable blob. The unreadable arm names the trigger it still
  *  honestly knows and stops there; the row's error notice carries the rest. */

@@ -1,6 +1,6 @@
 // @subject packages/client/src/features/credentials/lib/connection-capability-fact-model.ts
 // The override row's source says where its baseline came from. The baseline is the fold WITHOUT the declaration,
-// re-synthesized on current evidence, so a save that moves the model id moves it too (4527): the sentence may name
+// re-synthesized on current evidence, so a save that moves the model id moves it too: the sentence may name
 // the current fold, but it must never present that fold as a prior reading of the row.
 
 import type { Capability, DeclaredCapability } from "@orb/contracts/inference";
@@ -26,7 +26,7 @@ function windowRow(capability: Capability, declared: DeclaredCapability | null, 
 }
 
 test("a window override on a re-saved model id names the current fold, never a prior reading", () => {
-  // The reported case (4527): the row read 8,192 (the assumed floor) before a save that changed the model id and the
+  // The reported case: the row read 8,192 (the assumed floor) before a save that changed the model id and the
   // window together; the undeclared fold on the new evidence is 262,144. The sentence must be a function of the
   // baseline the row ACTUALLY received — move the fold and the words follow. A stored prior would read the same for
   // both baselines.

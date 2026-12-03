@@ -21,7 +21,7 @@
 // behind a live but stuck run at one extra run per ceiling, and never more than two past the cap. A pool
 // whose correctness is STRICT EXCLUSION declares `overflow: false` and never admits an overflow run at any
 // ceiling, proven by `tests/tooling/floor/host/host-slots.test.ts` ("the engine pool NEVER overflows"): the
-// engine pool is that pool (4587), because a second live suite pins its own lane and llama-swap evicts the
+// engine pool is that pool, because a second live suite pins its own lane and llama-swap evicts the
 // holder's — the overflow run is the same defect after a wait. Liveness still reclaims a dead holder's
 // slot, so strict exclusion is not a wedge.
 //
@@ -71,7 +71,7 @@ export interface HostSlotPoolIdentity {
  *  box has a legitimately longer queue and a ceiling written for a quiet one would admit the overflow run
  *  exactly when it matters most. `overflow` says whether that wait may ever end in an overflow run: every
  *  pool treats it as a load valve EXCEPT the engine pool, whose correctness is strict one-slot exclusion
- *  (4587/4611) and which therefore states `false`. The flag is required so a new pool states its intent
+ *  and which therefore states `false`. The flag is required so a new pool states its intent
  *  instead of inheriting one. */
 export interface HostSlotPool extends HostSlotPoolIdentity {
   readonly waitBaseMs: number;
@@ -126,11 +126,11 @@ export function ctHostSlotPool(label: string, env?: NodeJS.ProcessEnv): HostSlot
 const ENGINE_HOST_POOL_NAME = "engine";
 
 /** THE ENGINE POOL, one slot for the whole box: llama-swap keeps one lane resident, so two live suites that pinned
- *  different lanes evict each other and the later one measures a model it never named (4587). A live run holds this
+ *  different lanes evict each other and the later one measures a model it never named. A live run holds this
  *  from its first boot to its teardown; a second live run QUEUES here instead of taking the first one's lane, and the
  *  queue is the pool's — load-scaled, in arrival order, never a refusal. `overflow: false` is what makes that hold:
  *  an engine lease lasts a whole live run (hours), so the inherited 90-minute overflow ceiling used to admit the
- *  second suite and reinstate exactly the swap this pool exists to prevent (4611). */
+ *  second suite and reinstate exactly the swap this pool exists to prevent. */
 export function engineHostSlotPool(label: string, env?: NodeJS.ProcessEnv): HostSlotPool {
   return { name: ENGINE_HOST_POOL_NAME, label, slots: 1, waitBaseMs: readStageBudgets(env).defaultMs, overflow: false };
 }

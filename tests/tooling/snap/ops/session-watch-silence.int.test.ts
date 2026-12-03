@@ -1,4 +1,4 @@
-// @instrument-proof: a session call whose `--watch` window outlasts the client's mute ceiling (#4448). The client
+// @instrument-proof: a session call whose `--watch` window outlasts the client's mute ceiling. The client
 // bounded SILENCE, not work, at 120000ms, so `--watch 210000 --every 30000` died with
 // `SESSION DEAD … the session daemon sent nothing for 120000ms` before the watch ever printed its first tick.
 //

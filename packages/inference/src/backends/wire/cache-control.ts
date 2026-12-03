@@ -98,7 +98,7 @@ export function effectiveProviderRouting<T extends OpenRouterRouting>(
 // one group against its own producer; its prefill is never a target (`computeHistoryBreakpoint` returns `undefined`
 // below depth 1). A BUILD copy is different: `sendCopy` pins the last row the RECORD wrote, which is a stored row
 // rather than a volatile tail, and a record that ends on a stored tool row covers depth 0 — so 0 is a PLACEABLE
-// depth the placer must honour for that shape, never a depth it can assume it is not asked for (4544).
+// depth the placer must honour for that shape, never a depth it can assume it is not asked for.
 
 /** One delivered wire row as the breakpoint placer sees it. */
 interface CacheBreakpointRow {

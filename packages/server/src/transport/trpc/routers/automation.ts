@@ -176,7 +176,7 @@ export const automationRouter = t.router({
       }),
     ),
 
-  // 4573 — the Den's fire read (4573): the fires the caller's OWN familiar-authored rules raised, across every
+  // The Den's fire read: the fires the caller's OWN familiar-authored rules raised, across every
   // room and the library, newest first. Owner-scoped and id-less, the `listOwnerRules` posture: the scope is
   // `ctx.auth.userId`, so there is no other author's lane to name and nothing for a gate to refuse.
   listBuddyFires: authedProcedure

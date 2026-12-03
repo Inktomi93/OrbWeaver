@@ -1567,7 +1567,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     runChatTurn: async (input) => {
       const result = await executor.runChatTurn(toChatRequest(input));
       // A build has no chat, so the chat engine's two outcome call sites never run for it: the step's reply is recorded
-      // here instead, under the SAME ref its request capture carries, so one step's request and answer join (4443).
+      // here instead, under the SAME ref its request capture carries, so one step's request and answer join.
       // Capture off means no sink was wired anywhere, so this arm writes nothing at all.
       if (wireCaptureOn && input.buddyStep !== undefined) {
         recordTurnOutcome(deps.rings.turnOutcomes, buddyTurnOutcome({ step: input.buddyStep, at: now(), model: input.connection.model, result }), wireSpill);

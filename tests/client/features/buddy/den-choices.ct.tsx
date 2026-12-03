@@ -2,7 +2,7 @@
 // ends its turn with an ask carrying choices leaves the question and its choices in the console. A tap sends the choice's
 // label as the user's reply through the door the typed reply takes, and the choices go once a build holds the session. An
 // ask with no choices shows none. A server waiting on an answer whose step is not stored yet says so in words, and a build
-// stopped at its question keeps the question while its choices go (4508), so no tap becomes a bare prompt.
+// stopped at its question keeps the question while its choices go, so no tap becomes a bare prompt.
 // An offered answer is a full-width block whose label breaks anywhere, so the longest
 // label the contract allows — a sentence or one unbroken run — stays inside the pane at a phone and a desktop width.
 // @subject packages/client/src/features/buddy/components/den-console.tsx
@@ -278,7 +278,7 @@ test("a server waiting on an answer with no stored step says so in words, and th
   await mount<typeof DenStory>(STORY, {});
 
   // No question can print, so the console says the familiar waits and the prompt is the answer — never the busy note that
-  // says sending waits (4508).
+  // says sending waits.
   await expect(page.getByText(DEN_ANSWER_WAITED_LINE, { exact: true })).toBeVisible();
   await expect(page.getByRole("group", { name: DEN_CHOICES_NAME, exact: true })).toHaveCount(0);
   await expect(page.getByText(DEN_BUSY_NOTE, { exact: true })).toHaveCount(0);
@@ -306,7 +306,7 @@ test("a build stopped at its question keeps the question and drops its choices, 
   const running = runBuild(root, build.id);
   await questionOpen(caller, session.id);
   // The user stops the build while its question is open: no answer ever lands, so the record keeps the ask and the server
-  // still reads the session as asking (4508).
+  // still reads the session as asking.
   await caller.workloads.cancel({ id: build.id });
   await running;
   await serveDenDoors({ page, corpus }, caller, DEN_PROCEDURES);

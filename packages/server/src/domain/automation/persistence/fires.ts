@@ -17,7 +17,7 @@ import { stampRuleFiredAfterReservationStatement } from "./rules.ts";
 const DEFAULT_FIRE_LIMIT = 50;
 
 /** One joined fire before its room is resolved: the view minus the room, plus the rule's own scope id the
- *  `listBuddyFires` verb resolves through chat's present-membership read (4576). */
+ *  `listBuddyFires` verb resolves through chat's present-membership read. */
 export type BuddyFireRow = Omit<BuddyFireView, "room"> & { readonly chatId: ChatId | null };
 
 type FireRow = typeof automationFires.$inferSelect;

@@ -257,7 +257,7 @@ test("the console's question is open only while a running build holds it, and a 
     ],
   });
   // A build the user stopped holds nothing, though the server still reads its stored ask: the question stays in the log,
-  // and its choices do not come back to be sent as a bare label (4508).
+  // and its choices do not come back to be sent as a bare label.
   expect(denQuestion([open], { asking: true, held: false })).toStrictEqual({ kind: "lapsed", toolCallId: mintToolCallId("call-open") });
   // The agent-sdk wire stores a step at its turn's end (D370), so it reads asking with no question to print.
   expect(denQuestion([], { asking: true, held: false })).toStrictEqual({ kind: "waiting" });

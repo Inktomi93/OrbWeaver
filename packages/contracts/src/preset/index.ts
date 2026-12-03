@@ -711,7 +711,7 @@ export function statedIntent(intent: UserIntent, capability: GenerationCapabilit
 
 /** Folds the EFFECTIVE generation params at the ONE seam — the value every resolver and fit-budget reads: the preset's
  *  `params`, with the host's custom stops joined onto its stop set, Set-deduped. With no custom stops the preset's
- *  params are returned BY REFERENCE. Chat's turn pipeline and the buddy's build step both fold here (3804, 4483). */
+ *  params are returned BY REFERENCE. Chat's turn pipeline and the buddy's build step both fold here. */
 export function foldGenerationParams(base: UserIntent, extras: readonly string[] | undefined): UserIntent {
   const extraStops = extras ?? [];
   if (extraStops.length === 0) {
@@ -781,7 +781,7 @@ export type RolePresetParams = Pick<UserIntent, RolePresetField> & { readonly re
 export type ResolveUtilityPresetParams = (userId: UserId) => Promise<RolePresetParams | undefined>;
 
 /** A user's buddy-role preset params, `undefined` under the loop's own defaults. The preset domain owns the verb; the
- *  buddy loop takes it as an injected op and folds it exactly as a chat turn folds a preset (4483). */
+ *  buddy loop takes it as an injected op and folds it exactly as a chat turn folds a preset. */
 export type ResolveBuddyPresetParams = (userId: UserId) => Promise<RolePresetParams | undefined>;
 
 /** A user's preset prompt config by id, or `null` when the preset is absent. */

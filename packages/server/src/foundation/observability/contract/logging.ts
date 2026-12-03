@@ -30,7 +30,7 @@ export interface ObservabilityRings {
   readonly wireCaptures: BoundedRing<WireCapture>;
   /** The per-turn outcome metadata the wire-capture arm records; empty while capture is off. */
   readonly turnOutcomes: BoundedRing<WireOutcome>;
-  /** A buddy build's own trace (4442): its loop steps, workbench commands and refusals, keyed by the step ref the wire
+  /** A buddy build's own trace: its loop steps, workbench commands and refusals, keyed by the step ref the wire
    *  capture carries too. Written with capture on OR off — the loop's records never depend on a provider body. */
   readonly buddyTrace: BoundedRing<BuddyTraceRecord>;
 }

@@ -2,7 +2,7 @@
 // buddy's model scripted at the HTTP edge: idle wears nothing, a running build breathes and reduced motion stills it, a
 // question wears the attention mark and its notification's Answer opens the question in the Den, and a sleeping buddy
 // is named and wears nothing. The waiting count is the rail's and the bell's: the console lists no inbox command, and
-// the palette's "Open inbox" row is an action with no count (4428). On a phone the Den folds into the You sheet, so the
+// the palette's "Open inbox" row is an action with no count. On a phone the Den folds into the You sheet, so the
 // You tab carries the question.
 // Layer: CT, because the subject is what the rail shows and says for each server state. Red: a state the rail draws
 // with the wrong mark or name, a pulse that keeps running under reduced motion, or an Answer that lands off the question.

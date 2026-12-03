@@ -11,7 +11,7 @@
 // @instrument-proof: the named and silent fixtures differ ONLY by the status region's text node, so a
 // PASS that ignored words reds the silent arm, and a FAIL that fired on every bar reds the named arm.
 // The settled fixture (no bars) is the third state, and a selector matching nothing is a NO-MATCH refusal
-// like every other requirement about a MATCHED element (#1343's contract, not a second one).
+// like every other requirement about a MATCHED element (the contract, not a second one).
 
 import { expect, test } from "@orb/testkit/tooling";
 import { EXIT } from "@orb/tooling/floor/cli/exit-contract";

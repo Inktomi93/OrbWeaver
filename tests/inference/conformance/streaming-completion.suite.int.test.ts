@@ -38,7 +38,7 @@ for (const route of CONFORMANCE_CHAT_ROUTES) {
     // resolution — which is the arm that ships a blank message as canon.
     const { error, value } = await settledProviderError(() => driveChat(route, { script: { ...terminatedScript(wire), stop: null } }));
     expect(value, "resolved a truncated stream instead of failing closed").toBeUndefined();
-    // The kind names the cut on every wire, so a caller can retake the turn rather than blame the provider (4498).
+    // The kind names the cut on every wire, so a caller can retake the turn rather than blame the provider.
     expect(error?.kind, "truncated-stream error kind").toBe("truncated");
     expect(error?.retryable, "truncated-stream retryability").toBe(true);
   });
@@ -62,7 +62,7 @@ test("openai-compat/chat-completions — the plain dialect's cut is truncated, n
   // the reducer already reads as a cut. The plain `@ai-sdk/openai-compatible` dialect ends the same way with no
   // finish reason, but its flush enqueues the SDK's sentinel as an ERROR part first; re-throwing that Error into
   // the HTTP classifier (which has no status to read) floors it to `unknown`, and the build ends `failed`. The
-  // wire CAN tell: the SDK's own sentence names the end, so the reducer must classify it `truncated` (4498/4523).
+  // wire CAN tell: the SDK's own sentence names the end, so the reducer must classify it `truncated`.
   const { error, value } = await settledProviderError(() =>
     driveChat({ wire: "openai-compat", api: "chat-completions" }, { providerId: "openai", script: { deltas: DELTAS, stop: null, tokensIn: 11, tokensOut: 7 } }),
   );

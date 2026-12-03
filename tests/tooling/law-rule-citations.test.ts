@@ -220,12 +220,17 @@ test("a gate cite names a loaded rule or a test file, or is refused", () => {
   expect(deadGateCites(gateSpans(sources), live)).toStrictEqual(["packages/x/src/a.ts:1 ghost-gate", "docs/law/Law.md:2 retired-check"]);
 });
 
-// D141: a code comment cites a `D<n>` id or a named law section, never an issue or board number. The buddy surface was
-// the one tree still doing it; its landed item files are deleted, so every number pointed at nothing.
-const BUDDY_SURFACE = ["packages/server/src/domain/buddy/", "packages/server/src/primitives/serde/buddy/", "packages/contracts/src/buddy/"] as const;
-// The shapes the surface used: `(4442)`, `(4442/4443)`, `(4497, 4498)`, `#4393`, and a list that runs long enough to
-// close on the next line (`(4483,` then `D370)`), whose lead is all one line can prove.
-const BOARD_CITE = /\(\d{4}(?:[/,]\s*\d{4})*\)|\(\d{4}(?=[/,])|#\d{4}\b/gu;
+// D141: a code comment cites a `D<n>` id or a named law section, never an issue or board number. This gate covers every
+// tracked comment, not a surface: a landed item's file is deleted, so the number points at nothing in any tree.
+// The shapes seen: a parenthesized id, id pairs and lists, a hash-prefixed id, and a list that wraps to the next line,
+// whose lead is all one line can prove. A four-digit fact that is provably not a cite — a leading zero such as a file
+// mode, or a number directly after `port`, `mode`, `0o` or `0x` — is not matched.
+const BOARD_CITE = /(?<!port )(?<!mode )(?<!0o)(?<!0x)\([1-9]\d{3}(?:[/,]\s*[1-9]\d{3})*\)|(?<!port )(?<!mode )(?<!0o)(?<!0x)\([1-9]\d{3}(?=[/,])|#\d{4}\b/gu;
+
+// The checked-in debt ledger: one entry per cited line, path and trimmed line text. It may only shrink; the gate
+// refuses a cite the baseline does not name and a baseline entry the tree no longer cites.
+const BASELINE = "tests/tooling/law-rule-citations.baseline.txt";
+const BASELINE_COUNT = /^# (\d+) cited lines\b/u;
 
 function boardCites(sources: readonly Source[]): string[] {
   return sources.flatMap((source) => {
@@ -236,33 +241,89 @@ function boardCites(sources: readonly Source[]): string[] {
   });
 }
 
-test("no comment in the buddy surface cites a board or issue number", () => {
+/** One entry per comment line carrying a cite: its path and trimmed text, the baseline's unit. */
+function citedLines(sources: readonly Source[]): string[] {
+  const entries = new Set<string>();
+  for (const source of sources) {
+    const kind = SCRIPT_KINDS[extname(source.path)];
+    if (kind === undefined) {
+      continue;
+    }
+    for (const { text } of scriptComments(source, kind)) {
+      for (const part of text.split("\n")) {
+        BOARD_CITE.lastIndex = 0;
+        if (BOARD_CITE.test(part)) {
+          entries.add(`${source.path}\t${part.trim()}`);
+        }
+      }
+    }
+  }
+  return [...entries];
+}
+
+/** The two refusals: a cite the baseline does not name, and a baseline entry the tree no longer cites. */
+function baselineDelta(found: ReadonlySet<string>, baseline: ReadonlySet<string>): { unbudgeted: string[]; stale: string[] } {
+  return {
+    unbudgeted: [...found].filter((entry) => !baseline.has(entry)),
+    stale: [...baseline].filter((entry) => !found.has(entry)),
+  };
+}
+
+function readBaseline(): { count: number; entries: Set<string> } {
+  const rows = readFromRepo(BASELINE)
+    .split("\n")
+    .filter((line) => line !== "");
+  const count = Number(BASELINE_COUNT.exec(rows[0] ?? "")?.[1] ?? Number.NaN);
+  return { count, entries: new Set(rows.slice(1)) };
+}
+
+test("no tracked comment cites a board or issue number outside the checked-in baseline", { timeout: 120_000 }, () => {
   const { paths } = trackedFiles();
-  const surface = [...paths].filter(
-    (path) => BUDDY_SURFACE.some((root) => path.startsWith(root)) && SCRIPT_KINDS[extname(path)] !== undefined && !path.startsWith(VENDORED),
-  );
-  // A scan that read no file would pass every cite; the surface holds a file of each of its three trees.
-  expect(surface).toEqual(
+  const scripts = [...paths].filter((path) => SCRIPT_KINDS[extname(path)] !== undefined && !path.startsWith(VENDORED));
+  // A scan that read no file would pass every cite; the set holds a script from each package tier and tooling.
+  expect(scripts).toEqual(
     expect.arrayContaining([
       "packages/server/src/domain/buddy/trace.ts",
       "packages/server/src/primitives/serde/buddy/index.ts",
       "packages/contracts/src/buddy/trace.ts",
+      "packages/client/src/components/band.tsx",
+      "tooling/src/doc/cli.ts",
     ]),
   );
-  const cited = boardCites(surface.map((path) => ({ path, text: readFromRepo(path) })));
-  expect(cited).toStrictEqual([]);
+  const found = new Set(citedLines(scripts.map((path) => ({ path, text: readFromRepo(path) }))));
+  const baseline = readBaseline();
+  // A baseline whose header and body disagree is not a ledger.
+  expect(baseline.entries.size).toBe(baseline.count);
+  const { unbudgeted, stale } = baselineDelta(found, baseline.entries);
+  // A cite the baseline does not name is new debt: fix the line, never add it here.
+  expect(unbudgeted).toStrictEqual([]);
+  // A baselined line that no longer cites is cleared debt: delete its entry in the same change.
+  expect(stale).toStrictEqual([]);
+});
+
+test("a cite outside the baseline is refused, and a fixed baseline entry must go", () => {
+  const baseline = new Set(["packages/x/src/a.ts\t// current (4442)", "packages/x/src/b.ts\t// fixed (4443)"]);
+  const found = new Set(["packages/x/src/a.ts\t// current (4442)", "packages/client/src/c.tsx\t// new (4444)"]);
+  expect(baselineDelta(found, baseline)).toStrictEqual({
+    unbudgeted: ["packages/client/src/c.tsx\t// new (4444)"],
+    stale: ["packages/x/src/b.ts\t// fixed (4443)"],
+  });
 });
 
 test("a board or issue cite in a comment is refused", () => {
-  const source: Source = {
-    path: "packages/server/src/domain/buddy/a.ts",
-    text: "// one build's trace (4442), its reply (4442/4443), two outcomes (4497, 4498), a sheet #4393, a wrapped (4483,\nexport {};\n",
-  };
-  expect(boardCites([source])).toStrictEqual([
+  const sources: Source[] = [
+    {
+      path: "packages/server/src/domain/buddy/a.ts",
+      text: "// one build's trace (4442), its reply (4442/4443), two outcomes (4497, 4498), a sheet #4393, a wrapped (4483,\nexport {};\n",
+    },
+    { path: "packages/client/src/features/app-shell/probe.tsx", text: "// a client source outside the old surface (4442)\nexport {};\n" },
+  ];
+  expect(boardCites(sources)).toStrictEqual([
     "packages/server/src/domain/buddy/a.ts:1 (4442)",
     "packages/server/src/domain/buddy/a.ts:1 (4442/4443)",
     "packages/server/src/domain/buddy/a.ts:1 (4497, 4498)",
     "packages/server/src/domain/buddy/a.ts:1 #4393",
     "packages/server/src/domain/buddy/a.ts:1 (4483",
+    "packages/client/src/features/app-shell/probe.tsx:1 (4442)",
   ]);
 });

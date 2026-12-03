@@ -1,9 +1,9 @@
 // A local model the engine's proxy list leaves out still hatches when the model's own `/v1/models` card states its
 // window: the hatch reads the model's server the way a list read does, and behind a proxy it only does so while the
-// proxy reports the model loaded. A card that states no window keeps the refusal; a listed model keeps hatching (4572).
+// proxy reports the model loaded. A card that states no window keeps the refusal; a listed model keeps hatching.
 // A lane the engine is configured to serve but has not loaded is not in that card at all: it hatches on the window the
 // engine's own lane list (`/models`) states for it, a listing read that starts no model, and a lane no source states a
-// window for keeps the refusal (4575).
+// window for keeps the refusal.
 import { BUDDY_TASK, CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { nonEmpty } from "@orb/testkit/iso";

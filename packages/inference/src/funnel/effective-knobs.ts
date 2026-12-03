@@ -1,7 +1,7 @@
 // The EFFECTIVE-KNOB projection: `resolveChat`'s output LABELLED with the rung that produced each value. ONE home
 // for the label, two readers — the preset deck (`preset.resolveEffective`, which shows the editor what the next
-// turn sends) and a build step's trace record (4467, which shows an operator what a step that already ran was
-// told). A second copy of this comparison would drift from the funnel the moment either side moved.
+// turn sends) and a build step's trace record, which shows an operator what a step that already ran was
+// told. A second copy of this comparison would drift from the funnel the moment either side moved.
 //
 // It resolves NO policy of its own: the value of every knob is `resolveChat`'s, and `QUALITY_SAMPLING` /
 // `QUALITY_EFFORT` are read for the LABEL only (which rung produced the value the funnel already returned), never

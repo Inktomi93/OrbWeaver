@@ -4,7 +4,7 @@
 // reply-images decision all live here — never re-derived per backend. Clock-free, and pure but for the fresh turn id. Its second consumer
 // is `preset.resolveEffective` (the editor projects the very same call so the deck shows what the next turn
 // will actually send), and `effectiveKnobReadings` labels its output for that deck and for a build step's trace
-// record (4467), so a turn's value and its provenance have one home each. A side-generation item is a chat turn
+// record, so a turn's value and its provenance have one home each. A side-generation item is a chat turn
 // with the `side-gen` posture, so it takes this same resolution, mandatory clamp included.
 
 import { randomUUID } from "node:crypto";

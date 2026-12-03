@@ -1168,7 +1168,7 @@ export interface FireView {
   readonly firedAt: number;
 }
 
-/** Where a fire's rule watches (4576). A chat-scoped rule names its room only while its owner can still open it —
+/** Where a fire's rule watches. A chat-scoped rule names its room only while its owner can still open it —
  *  the room is chat's own naming shape, resolved through the owner's present memberships — and a room it can no
  *  longer open says that instead of reading as an owner-global rule. Every fire row answers the question. */
 export type BuddyFireRoom =
@@ -1176,7 +1176,7 @@ export type BuddyFireRoom =
   | { readonly scope: "everyChat" }
   | { readonly scope: "left"; readonly chatId: ChatId };
 
-/** One fire raised by a rule the caller's familiar authored (`listBuddyFires`) — the Den's read (4573). The
+/** One fire raised by a rule the caller's familiar authored (`listBuddyFires`) — the Den's read. The
  *  rule's name and its stored arms ride ON the fire row because a clean `fired` row's own `detail` is silent:
  *  the effect a person reads is the rule's, so it is projected from the rule the fire joined, never inferred
  *  from a transcript. A fire row always has a rule (the FK cascades), so both fields are present. */

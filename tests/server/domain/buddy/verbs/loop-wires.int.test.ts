@@ -425,7 +425,7 @@ test("a step's record reads the output cap the wire sends, the thinking budget's
   // would report the requested number as explicit.
   expect(cap.provenance).toBe("clamped");
   // And the vendor's own `max_tokens` is that shortened cap plus the budget its SDK adds back: the record and the wire
-  // read one resolution (4541).
+  // read one resolution.
   expect(present(vendor.bodies[0]).max_tokens).toBe(Number(cap.value) + Number(budget.value));
 });
 

@@ -1,4 +1,4 @@
-// The Den's rail glyph is its own (4474), through the production app root: the rail entry draws the paw print, and the
+// The Den's rail glyph is its own, through the production app root: the rail entry draws the paw print, and the
 // topbar's bug report still draws the bug, so one glyph never means both a familiar and a bug report. The registry
 // uniqueness rule is prose-only (UI-Architecture-and-Layout.md §4.3 rule 10): a topbar control paints its glyph inside a
 // body the registry does not own, so no check can see both. Layer: CT, because the subject is the two rendered glyphs.

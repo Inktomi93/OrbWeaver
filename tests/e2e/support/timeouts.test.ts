@@ -1,4 +1,4 @@
-// The live build ladder's one ordering rule (4578): the still-running report must land before the case's own cap,
+// The live build ladder's one ordering rule: the still-running report must land before the case's own cap,
 // or a slow build would be timed out by the harness instead of reported under its own name. Every other rung is a
 // wait a spec names; these two are the pair whose order decides whether the report is reachable at all.
 

@@ -14,7 +14,7 @@
 //   • `collapse` — keep at most ONE collapsible pending frame per (room, event type): newest payload wins at the
 //                  pending frame's own position, and the collapse is a NO-OP once any frame is queued behind it —
 //                  the newer payload takes its own place at the tail, so it never moves backwards past content
-//                  published after it (4605). Legal only for a channel whose client handler is a pure INVALIDATION
+//                  published after it. Legal only for a channel whose client handler is a pure INVALIDATION
 //                  trigger (N identical `chatsChanged` invalidate exactly like 1). A channel that carries CONTENT
 //                  either is resumable, so that it lags, or its frames FOLD: a `stream` increment (one chunk of a
 //                  run's generated output) is CONTENT, so it is keyed by its delta kind and CONCATENATES onto the

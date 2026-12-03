@@ -208,7 +208,7 @@ async function whatTheFamiliarDid(): Promise<string> {
 
 /** What the HOST recorded of `sessionId`'s BUILD: its steps and the calls it made, read from the session's own
  *  transcript (`buddy.transcript`). A build's calls are never in `buddy.chatTranscript` — that read answers the chat
- *  turn's transcript, so a diagnosis taken from it said `calls: none` about a build that had made twenty (4588). */
+ *  turn's transcript, so a diagnosis taken from it said `calls: none` about a build that had made twenty. */
 async function whatTheBuildDid(sessionId: BuddyBranchId): Promise<string> {
   const transcript = await trpc.buddy.transcript.query({ sessionId });
   const calls = callLines(transcript);
@@ -216,7 +216,7 @@ async function whatTheBuildDid(sessionId: BuddyBranchId): Promise<string> {
 }
 
 /** How many calls the session's BUILD transcript records. Read separately from {@link whatTheBuildDid} so a case can
- *  fail when calls exist and the diagnosis says none — the regression that read the chat turn instead (4588). */
+ *  fail when calls exist and the diagnosis says none — the regression that read the chat turn instead. */
 async function buildCallCount(sessionId: BuddyBranchId): Promise<number> {
   const transcript = await trpc.buddy.transcript.query({ sessionId });
   return transcript.flatMap((entry) => (entry.kind === "assistant" ? entry.calls : [])).length;
@@ -489,7 +489,7 @@ test("a build that writes a plugin raises the waiting notice, lands in the Den i
   await expect(review).toContainText(firstLine.trim());
 });
 
-// ── The scorecard's three fixed tasks (4548) ───────────────────────────────────────────────────────
+// ── The scorecard's three fixed tasks ───────────────────────────────────────────────────────
 // Every case waits on a host fact and never reads model prose: the setting's stored value, the rule's stored row and
 // its fire rows, the plugin's own row and its log ring. A model that talks about the change instead of making it leaves
 // no host fact and the case fails, which is exactly what its scorecard row must say.
@@ -514,7 +514,7 @@ test("the familiar finds a setting by its effect and the draft it leaves, applie
         () => false,
       );
     if (!drafted) {
-      // A live case that fails must say what the host saw, never only that a predicate stayed false (4578).
+      // A live case that fails must say what the host saw, never only that a predicate stayed false.
       await skipIfEngineSwapped(rig, `no settings draft after ${String(WAIT_LIVE_TURN_MS)}ms`);
       throw new Error(`e2e: no settings draft for chat.offerChoices after ${String(WAIT_LIVE_TURN_MS)}ms. ${await whatTheFamiliarDid()}`);
     }

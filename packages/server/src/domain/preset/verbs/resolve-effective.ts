@@ -5,7 +5,7 @@
 // ONE HOME, TWO CONSUMERS: the value of every knob below comes from `resolveChat(params, capability, { wire,
 // posture })` — literally the call every chat runner makes once per turn (`funnel/resolve-chat`) — and the
 // LABEL that says which rung produced it is `effectiveKnobReadings`, which lives beside the funnel because a
-// build step's trace record asks the same question of the same call (4467). This verb resolves NO policy of its
+// build step's trace record asks the same question of the same call. This verb resolves NO policy of its
 // own: `QUALITY_SAMPLING`/`QUALITY_EFFORT` are read for the LABEL only, never to compute a value.
 //
 // Read-only: no write, no audit, no event.

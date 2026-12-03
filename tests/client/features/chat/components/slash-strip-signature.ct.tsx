@@ -1,6 +1,6 @@
 // @subject packages/ui/src/primitives/option-strip/option-strip.tsx
 // The composer's slash strip on a phone: a command signature longer than the row ends in an ellipsis inside the row, never
-// cut at the viewport edge, and every offer stays inside the strip's own box. The inbox is not a slash command (4428):
+// cut at the viewport edge, and every offer stays inside the strip's own box. The inbox is not a slash command:
 // its door is the bell and the command palette's action row, so no offer here names it.
 import { seedShellState } from "@orb/testkit/browser/spec";
 import { ROOM_PROCEDURES, routeAuthConfig, routeTrpc, SECTION_PROCEDURES, SHELL_MOUNT_PROCEDURES, serveCorpusProcedures } from "@orb/testkit/ct";
