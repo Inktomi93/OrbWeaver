@@ -1,22 +1,24 @@
 // The ADVERTISED tier from an OpenRouter catalog row: the catalog is the truth about modalities, window,
-// output cap, moderation, the reasoning object (R0 — its `supportedEfforts` allowlist supersedes any family
-// effort list) and WHICH sampling knobs exist (`supported_parameters` gives NAMES, not ranges — the ranges are
-// the constants below, §8.7). Turn cells are NOT advertised: they come from the curated rows. NEITHER is
+// output cap WHEN IT STATES ONE, moderation, the reasoning object (R0 — its `supportedEfforts` allowlist
+// supersedes any family effort list) and WHICH sampling knobs exist (`supported_parameters` gives NAMES, not
+// ranges — the ranges are the constants below, §8.7). Turn cells are NOT advertised: they come from the curated rows. NEITHER is
 // `verbosity`: OR lists it on every Claude id, where Anthropic has no such knob, and NOT on `openai/gpt-5.4`,
 // where OR forwards `text.verbosity` upstream — an inverted list is not evidence, so the knob is a curated/measured
 // statement only. The sampling NAMES are advertised-tier evidence, never the last word: a dated measured row
 // outranks them where OR strips upstream what it lists (opus-5 / opus-4.8, `../measured/openrouter.ts`).
 
 import type {
+  CapabilityOverride,
   EffortLevel,
   EmbeddingCapability,
-  GenerationCapability,
   ModelCatalogEntry,
   ReasoningCapability,
   RerankCapability,
   SamplingCapability,
 } from "@orb/contracts/inference";
 import { EFFORT_LEVELS, parseModalities } from "@orb/contracts/inference";
+
+type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
 
 const TEMP_RANGE = { min: 0, max: 2 };
 const TOP_P_RANGE = { min: 0, max: 1 };
@@ -26,7 +28,6 @@ const REPETITION_RANGE = { min: 0, max: 2 };
 const MIN_P_RANGE = { min: 0, max: 1 };
 const TOP_A_RANGE = { min: 0, max: 1 };
 const MIN_OUTPUT = 1;
-const OUTPUT_CAP = 32_768;
 
 function isEffortLevel(value: string): value is EffortLevel {
   return (EFFORT_LEVELS as readonly string[]).includes(value);
@@ -79,14 +80,12 @@ export function samplingFromOr(supported: ReadonlySet<string>): SamplingCapabili
   };
 }
 
-/** The REAL per-model output cap when OR advertises it; else the window-derived estimate (D68:
- *  absence-degrades, never a guessed cap). Floored at MIN_OUTPUT so a bogus 0 cannot zero the range. */
-function outputCap(entry: ModelCatalogEntry): number {
+/** The REAL per-model output cap when OR advertises it; `undefined` when it states none (D68: absence-degrades,
+ *  never a guessed cap). The fold then leaves the kind floor's cap marked assumed. Floored at MIN_OUTPUT so a bogus
+ *  0 cannot zero the range. */
+function outputCapOf(entry: ModelCatalogEntry): number | undefined {
   const advertisedMax = entry.maxCompletionTokens;
-  if (advertisedMax !== undefined && advertisedMax !== null) {
-    return Math.max(MIN_OUTPUT, advertisedMax);
-  }
-  return Math.min(entry.contextLength ?? OUTPUT_CAP, OUTPUT_CAP);
+  return advertisedMax === undefined || advertisedMax === null ? undefined : Math.max(MIN_OUTPUT, advertisedMax);
 }
 
 /** The advertised partial for a NON-CHAT row: the catalog states the window (the per-pair context) and the
@@ -101,19 +100,20 @@ function advertisedVectorFromOpenRouter(entry: ModelCatalogEntry): Partial<Embed
 
 /** The advertised PARTIAL, shaped by the row's KIND: only what the catalog states. The window's absence marks
  *  the fold `windowEstimated` downstream (a cold snapshot is the norm on a fresh install). */
-export function advertisedFromOpenRouter(entry: ModelCatalogEntry): Partial<GenerationCapability> | Partial<EmbeddingCapability> | Partial<RerankCapability> {
+export function advertisedFromOpenRouter(entry: ModelCatalogEntry): GenerationPatch | Partial<EmbeddingCapability> | Partial<RerankCapability> {
   if (entry.kind === "embedding" || entry.kind === "rerank") {
     return advertisedVectorFromOpenRouter(entry);
   }
   return advertisedGenerationFromOpenRouter(entry);
 }
 
-function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Partial<GenerationCapability> {
+function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): GenerationPatch {
   const supported = new Set(entry.supportedParameters);
   const input = parseModalities(entry.inputModalities);
   const output = parseModalities(entry.outputModalities);
   const inputModalities = input.modalities.length > 0 ? [...input.modalities] : ["text" as const];
   const outputModalities = output.modalities.length > 0 ? [...output.modalities] : ["text" as const];
+  const cap = outputCapOf(entry);
   return {
     sampling: samplingFromOr(supported),
     ...(entry.reasoning !== null && entry.reasoning !== undefined ? { reasoning: reasoningFromOr(entry.reasoning) } : {}),
@@ -121,7 +121,7 @@ function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Partial<G
     ...(input.estimated || output.estimated ? { modalitiesEstimated: true } : {}),
     ...(supported.has("tools") ? { tools: { parallel: true } } : {}),
     output: {
-      maxTokens: { min: MIN_OUTPUT, max: outputCap(entry) },
+      ...(cap === undefined ? {} : { maxTokens: { min: MIN_OUTPUT, max: cap } }),
       ...(supported.has("structured_outputs") ? { structured: true } : {}),
       modalities: outputModalities,
     },

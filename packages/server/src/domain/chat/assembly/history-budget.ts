@@ -18,9 +18,13 @@ import { estimateTokens, windowInputRoom } from "@orb/kit/tokens";
 import type { SquashRow } from "./role-squash.ts";
 
 interface HistoryBudget {
-  /** The model's trustworthy context window in tokens. Undefined when unknown (custom-openai's
+  /** The model's trustworthy TOTAL context window in tokens. Undefined when unknown (custom-openai's
    *  placeholder) — then only `softMaxTokens` can impose a ceiling. */
   readonly windowTokens?: number | undefined;
+  /** The most input the model accepts, where a tier stated it (4639/4643). It already excludes the reply on a
+   *  vendor that states the pair, so it is NOT reduced by the reserve again. Undefined ⇒ the window less the
+   *  reserve alone. */
+  readonly maxInputTokens?: number | undefined;
   /** User's `maxContextTokens` working-set cap. Lowers the ceiling. */
   readonly softMaxTokens?: number | undefined;
   /** Tokens reserved for the completion — MUST mirror the runner's effective `max_tokens`. */
@@ -40,9 +44,9 @@ interface FitResult {
   /** The kept history's estimated token cost (message content + per-message overhead) — the "N used" the
    *  preview budget renders. Zero when there is no history. */
   readonly usedTokens: number;
-  /** The room the fit packs system + history into, the number it trims at: the hard window's input room after
-   *  the output reserve and the estimator discount, or the soft cap less the reserve, whichever is smaller.
-   *  `null` when neither is finite (no trustworthy ceiling ⇒ no trim). */
+  /** The room the fit packs system + history into, the number it trims at: the hard window's input room (the stated
+   *  input cap when there is one, else the window less the output reserve) after the estimator discount, or the soft
+   *  cap less the reserve, whichever is smaller. `null` when neither is finite (no trustworthy ceiling ⇒ no trim). */
   readonly ceilingTokens: number | null;
 }
 
@@ -50,17 +54,18 @@ interface FitResult {
 const PER_MESSAGE_OVERHEAD = 4;
 
 // The estimated tokens system + history may occupy. The model window is HARD (the server 400s or drops the oldest
-// kept rows past it) and the estimator's error is proportional, so the window's input room — what the output
-// reserve leaves, the reserve being an exact `max_tokens` — is discounted by `safeTokenWindow`. The soft cap is
-// the user's own working-set knob, measured in the same estimate the preview shows, so it is taken as stated.
-// A non-finite window (a preview with no resolved capability) is no hard window at all.
+// kept rows past it) and the estimator's error is proportional, so the window's input room — the stated input cap,
+// else what the output reserve leaves (the reserve being an exact `max_tokens`) — is discounted by `safeTokenWindow`.
+// A stated input cap already excludes the reply on a vendor that states the pair, so the reserve is not subtracted
+// from it twice. The soft cap is the user's own working-set knob, measured in the same estimate the preview shows,
+// so it is taken as stated. A non-finite window (a preview with no resolved capability) is no hard window at all.
 function hardWindowOf(budget: HistoryBudget): number | undefined {
   return budget.windowTokens !== undefined && Number.isFinite(budget.windowTokens) ? budget.windowTokens : undefined;
 }
 
 function hardRoomOf(budget: HistoryBudget): number {
   const window = hardWindowOf(budget);
-  return window === undefined ? Number.POSITIVE_INFINITY : windowInputRoom(window, budget.reserveOutputTokens);
+  return window === undefined ? Number.POSITIVE_INFINITY : windowInputRoom(window, budget.reserveOutputTokens, budget.maxInputTokens);
 }
 
 function softRoomOf(budget: HistoryBudget): number {
@@ -134,13 +139,15 @@ export function historyTurnTokens(turn: { readonly content: string; readonly ext
 }
 
 /** Build the `HistoryBudget` from the resolved knobs — the ONE fit-budget derivation the engine turn AND the
- *  previewFit read, so the boundary can't drift between them. `windowTokens` = the model's window;
+ *  previewFit read, so the boundary can't drift between them. `windowTokens` = the model's TOTAL window;
+ *  `maxInputTokens` = its stated input cap (`maxInputTokensOf`), undefined when no tier stated one;
  *  `maxContextTokens` = the user's soft cap (undefined ⇒ the window is the ceiling); the reserve is
  *  materialized from `maxOutputTokens` and held under `outputCeiling`, the model's stated `output.maxTokens.max`
  *  (undefined when no model resolved or the cap is a guess), because the wire clamps `max_tokens` to a stated cap; `systemTokens` = the
  *  assembled system-prompt cost. */
 export function buildHistoryBudget(args: {
   readonly windowTokens: number;
+  readonly maxInputTokens: number | undefined;
   readonly maxContextTokens: number | undefined;
   readonly maxOutputTokens: number | undefined;
   readonly systemTokens: number;
@@ -149,6 +156,7 @@ export function buildHistoryBudget(args: {
   const reserve = materializeOutputReserve(args.maxOutputTokens);
   return {
     windowTokens: args.windowTokens,
+    maxInputTokens: args.maxInputTokens,
     softMaxTokens: args.maxContextTokens,
     reserveOutputTokens: args.outputCeiling === undefined ? reserve : Math.min(reserve, args.outputCeiling),
     systemTokens: args.systemTokens,

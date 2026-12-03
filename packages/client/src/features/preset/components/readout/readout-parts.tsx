@@ -22,7 +22,13 @@ import { CONNECTIONS_LIST_ADDRESS, DIALOG_VERBS } from "#lib";
 import type { EffectiveProfileRow } from "#src/features/preset/lib/effective-knobs.ts";
 import { honoredKnobLabels, knobLabel, MIROSTAT_SKIPPED_GLOSS, provenanceSuffix, resolvedForLabel } from "#src/features/preset/lib/effective-knobs.ts";
 import { formatCount } from "#src/features/preset/lib/format-count.ts";
-import { PRESET_ESTIMATED_LIMIT_SUFFIX, PRESET_OPEN_CONNECTIONS_NAME, PRESET_READOUT_OUTPUT_CAP_LABEL } from "#src/features/preset/lib/preset-names.ts";
+import {
+  PRESET_DERIVED_INPUT_SUFFIX,
+  PRESET_ESTIMATED_LIMIT_SUFFIX,
+  PRESET_OPEN_CONNECTIONS_NAME,
+  PRESET_READOUT_MAX_INPUT_LABEL,
+  PRESET_READOUT_OUTPUT_CAP_LABEL,
+} from "#src/features/preset/lib/preset-names.ts";
 import { failureCause, resolveFailureCopy, resolveFailureMessage } from "#src/features/preset/lib/resolve-failure.ts";
 import { openConfigTo } from "#state";
 
@@ -219,6 +225,13 @@ export function CapabilityCard({
             identifier to Connections, which is its home. */}
         {model === undefined || modelName === undefined ? null : <DatumRow label="Model" value={modelName} />}
         <DatumRow label="Context window" suffix={contextWindowSuffix(capability.context)} value={formatKnobValue(capability.context.window)} />
+        {capability.context.maxInputTokens === undefined ? null : (
+          <DatumRow
+            label={PRESET_READOUT_MAX_INPUT_LABEL}
+            suffix={capability.context.inputDerived === true ? PRESET_DERIVED_INPUT_SUFFIX : null}
+            value={formatKnobValue(capability.context.maxInputTokens)}
+          />
+        )}
         <DatumRow
           label={PRESET_READOUT_OUTPUT_CAP_LABEL}
           suffix={capability.output.maxTokensEstimated === true ? PRESET_ESTIMATED_LIMIT_SUFFIX : null}

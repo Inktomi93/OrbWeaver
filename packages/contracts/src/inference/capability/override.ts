@@ -91,7 +91,10 @@ export type CapabilityOverrideInput = z.input<typeof capabilityOverrideSchema>;
 // or the send as a reply cap, so the write refuses it; curated and advertised evidence keep the wider number schema.
 const declaredTokenCount = z.number().int().positive();
 const declaredGeneration = deepPartialGeneration.extend({
-  context: deepPartialGeneration.shape.context.unwrap().extend({ window: declaredTokenCount.optional() }).optional(),
+  context: deepPartialGeneration.shape.context
+    .unwrap()
+    .extend({ window: declaredTokenCount.optional(), maxInputTokens: declaredTokenCount.optional() })
+    .optional(),
   output: deepPartialGeneration.shape.output
     .unwrap()
     .extend({ maxTokens: generationCapabilitySchema.shape.output.shape.maxTokens.extend({ max: declaredTokenCount }).optional() })

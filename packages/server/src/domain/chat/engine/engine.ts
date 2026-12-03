@@ -43,7 +43,7 @@ import {
   VARIANT_METADATA_SYSTEM_FINGERPRINT_KEY,
 } from "@orb/contracts/chat";
 import type { NormalizedFinishReason, ProviderId } from "@orb/contracts/inference";
-import { outputCeilingOf, projectGenerationUsage, windowForPreset } from "@orb/contracts/inference";
+import { maxInputTokensOf, outputCeilingOf, projectGenerationUsage, windowForPreset } from "@orb/contracts/inference";
 import type { ContinuePostfix, UserIntent } from "@orb/contracts/preset";
 import {
   DEFAULT_COMPACT_INSTRUCTIONS,
@@ -1069,6 +1069,7 @@ function preTurnFitUsage(args: {
   const generation = windowForPreset(generationOf(args.connection), args.maxContextTokens);
   const budget = buildHistoryBudget({
     windowTokens: generation.context.window,
+    maxInputTokens: maxInputTokensOf(generation),
     maxContextTokens: args.maxContextTokens,
     maxOutputTokens: args.maxOutputTokens,
     systemTokens: args.systemTokens,

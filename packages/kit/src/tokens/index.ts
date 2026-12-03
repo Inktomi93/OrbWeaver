@@ -80,10 +80,13 @@ export function safeTokenWindow(windowTokens: number): number {
 }
 
 /** The estimated tokens a prompt may occupy on a hard window once the reply's exact `max_tokens` is held back:
- *  the window's input room, discounted by {@link safeTokenWindow}. The history fit and every surface that states
- *  that room read it here. */
-export function windowInputRoom(windowTokens: number, reserveOutputTokens: number): number {
-  return safeTokenWindow(windowTokens - reserveOutputTokens);
+ *  the window's input room, discounted by {@link safeTokenWindow}. A model's stated INPUT cap bounds it too and is
+ *  not reduced by the reserve again — a vendor that states `window` and `max output` has already excluded the reply
+ *  from its max input, so subtracting it twice loses that room (GPT-6 class). The history fit and every surface that
+ *  states that room read it here. */
+export function windowInputRoom(windowTokens: number, reserveOutputTokens: number, maxInputTokens?: number): number {
+  const room = windowTokens - reserveOutputTokens;
+  return safeTokenWindow(maxInputTokens === undefined ? room : Math.min(maxInputTokens, room));
 }
 
 // The share of a hard window one reply may take: a reply above it leaves the prompt less room than the reply itself.

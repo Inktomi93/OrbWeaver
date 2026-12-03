@@ -16,6 +16,9 @@ import { FACT_NAMES, VECTOR_WIDTH_FACT_NAME } from "./credentials-names.ts";
 const CAPABILITY_SOURCE = "what this server and model report";
 /** A floor guess, not a report — the history fit still runs against it, so the user is told to correct it. */
 const ASSUMED_SOURCE = "assumed, because the server doesn't report it. Override it with your server's real value.";
+/** The vendor states the pair (total context and max output) and not a separate input figure, so this one is its
+ *  arithmetic. Never called "stated": the two numbers it reads are. */
+const DERIVED_SOURCE = "derived, because the vendor states only its context window and max output: window − max output.";
 const UNSTATED_SOURCE = "nobody has stated it, so it counts as no. Override it if your server supports it.";
 const ASSUMED_SUFFIX = " (assumed)";
 /** The resolver raised a declared number to a floor (a reranker window below its minimum), so the folded value is not
@@ -58,6 +61,15 @@ const GENERATION_LEAVES: readonly FactLeaf[] = [
     edit: { kind: "number", count: true },
     format: tokens,
     estimatedBy: "generation.context.windowEstimated",
+  },
+  // The window is the total a vendor states; the input cap is the most a request may carry. Where the vendor states
+  // only the pair, the resolver derives it and marks the arithmetic, so the row says which of the two it is.
+  {
+    path: "generation.context.maxInputTokens",
+    name: FACT_NAMES.maxInput,
+    edit: { kind: "number", count: true },
+    format: tokens,
+    derivedBy: "generation.context.inputDerived",
   },
   {
     path: MAX_TOKENS_PATH,
@@ -147,9 +159,12 @@ function statedCapabilityRow(
   const settableMax = leaf.path === WINDOW_PATH && capability.kind === "generation" ? capability.generation.context.settable?.max : undefined;
   const setElsewhere = !overridden && settableMax !== undefined;
   const estimated = !(overridden || setElsewhere) && leaf.estimatedBy !== undefined && readPath(capability, leaf.estimatedBy) === true;
+  const derived = !(overridden || setElsewhere) && leaf.derivedBy !== undefined && readPath(capability, leaf.derivedBy) === true;
   let source = CAPABILITY_SOURCE;
   if (overridden) {
     source = overriddenCapabilitySource(leaf, baseline, { declared: readPath(declared, leaf.path), folded: value });
+  } else if (derived) {
+    source = DERIVED_SOURCE;
   } else if (settableMax !== undefined) {
     source = PRESET_WINDOW_SOURCE(grouped(settableMax));
   } else if (estimated) {

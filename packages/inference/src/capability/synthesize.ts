@@ -183,6 +183,7 @@ function synthesizeGeneration(family: ModelFamily, evidence: Evidence, trace?: E
   const capStated = patches.some((patch) => patch.output?.maxTokens !== undefined);
   const { maxTokensEstimated: _priorCapFlag, ...output } = capability.output;
   capability = { ...capability, output: capStated ? output : { ...output, maxTokensEstimated: true } };
+  capability = withInputLimit(capability, patches, windowStated, capStated);
   capability = withDeclaredLimits(capability, declared);
   capability = withTurnsProvenance(
     capability,
@@ -196,6 +197,25 @@ function synthesizeGeneration(family: ModelFamily, evidence: Evidence, trace?: E
     capability: { kind: "generation", generation: gated },
     warnings: declaredOverridesMeasured(declared, byTier.measured),
   };
+}
+
+/** The input cap and its provenance (4639/4643). A vendor that states only the pair — total context and max output —
+ *  states the input limit too: window − output. A row marks that rule `inputDerived`; an explicit `maxInputTokens`
+ *  from any tier outranks it and clears the mark. The arithmetic needs BOTH halves stated: a guessed window or a
+ *  guessed cap derives nothing, so the leaf stays unstated rather than invented (D68). */
+function withInputLimit(
+  capability: GenerationCapability,
+  patches: readonly GenerationPatch[],
+  windowStated: boolean,
+  capStated: boolean,
+): GenerationCapability {
+  const explicit = patches.some((patch) => patch.context?.maxInputTokens !== undefined);
+  const { inputDerived: marked, ...context } = capability.context;
+  if (explicit || marked !== true || !windowStated || !capStated) {
+    return marked === undefined ? capability : { ...capability, context };
+  }
+  const maxInputTokens = Math.floor(context.window - capability.output.maxTokens.max);
+  return maxInputTokens > 0 ? { ...capability, context: { ...context, maxInputTokens, inputDerived: true } } : { ...capability, context };
 }
 
 /** Marks the limits the user's own `declared` block states, which the fold lets win over every other tier. A declared

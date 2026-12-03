@@ -38,6 +38,7 @@ import {
   acceptsImageInput,
   acceptsVideoInput,
   coEmitsProseWithTools,
+  maxInputTokensOf,
   outputCeilingOf,
   projectGenerationUsage,
   turnsLevelFor,
@@ -318,15 +319,19 @@ interface TurnPipelineResult {
  *  history is closed. The cap is a ceiling only: an unset ask must NOT fall back to it (the slider ceiling / on
  *  a self-hosted vLLM the whole window), which reserved the entire context and starved history (amnesia). */
 function fitBudget(args: RunTurnPipelineArgs, intent: UserIntent, systemTokens: number): ReturnType<typeof buildHistoryBudget> {
+  const generation = generationOf(args.connection);
   return buildHistoryBudget({
-    windowTokens: generationOf(args.connection).context.window,
+    windowTokens: generation.context.window,
+    // The stated input cap, when a tier stated one: it already excludes the reply, so the fit must not hold the
+    // reserve out of it a second time.
+    maxInputTokens: maxInputTokensOf(generation),
     // Context Size (ST `openai_max_context`): the user's soft ceiling. Unset ⇒ undefined ⇒ the fit's
     // `min(window, ∞)` resolves to the window, so context length and window line up by default.
     maxContextTokens: intent.maxContextTokens,
     // Materialized in `buildHistoryBudget` to a concrete response length, mirroring the runner's `max_tokens`.
     maxOutputTokens: intent.maxOutputTokens,
     systemTokens,
-    outputCeiling: outputCeilingOf(generationOf(args.connection)),
+    outputCeiling: outputCeilingOf(generation),
   });
 }
 
