@@ -324,12 +324,21 @@ function holdingHost(events: string[]): Host {
 const OPEN_AT_END = [
   [
     "a finished frame while a git commit is open",
-    `send(${COMMIT_REQUEST}); send(fin()); ${EXIT}`,
+    // The end frame waits a tick so the commit request is dispatched first: both frames in one chunk let the
+    // interpreter reach `fin` before the host has called `git.commit`, and the case would then assert an abort
+    // for a command it never opened.
+    `send(${COMMIT_REQUEST}); setTimeout(() => { send(fin()); ${EXIT} }, 250);`,
     20_000,
     "commit",
     { limit: "crashed", cause: "finished-while-open" },
   ],
-  ["an exit while a git commit is open", `send(${COMMIT_REQUEST}); ${EXIT}`, 20_000, "commit", { limit: "crashed", cause: "exited" }],
+  [
+    "an exit while a git commit is open",
+    `send(${COMMIT_REQUEST}); setTimeout(() => { ${EXIT} }, 250);`,
+    20_000,
+    "commit",
+    { limit: "crashed", cause: "exited" },
+  ],
   ["the deadline while a js command is open", `send(${JS_REQUEST}); ${STAY}`, 1500, "js", { limit: "deadline" }],
 ] as const;
 
