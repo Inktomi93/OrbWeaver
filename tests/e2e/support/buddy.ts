@@ -10,7 +10,7 @@ import type { NotificationType } from "@orb/contracts/notifications";
 import { ACTIVE_WORKLOAD_STATUSES, BUDDY_BUILD_WORKLOAD_KIND } from "@orb/contracts/workloads";
 import type { BuddyBranchId, UserConnectionId } from "@orb/kit/ids";
 import type { NewConnection } from "@orb/testkit/browser/spec";
-import { LOCAL_ENGINE_BASE_URL, TOOLS_DECLARED_CAPABILITY } from "@orb/tooling/floor/http/local-engine";
+import { TOOLS_DECLARED_CAPABILITY } from "@orb/tooling/floor/http/local-engine";
 import { operatorKey, operatorKeyNamesForProvider, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
 import { processEnvValue } from "@orb/tooling/floor/process/process-env";
 import type { Locator, Page } from "@playwright/test";
@@ -18,7 +18,7 @@ import { expect } from "@playwright/test";
 import { DEN_RAIL_NAMES, DEN_RAIL_STATE_PREFIX, DEN_SECTION_LABEL } from "#client/features/buddy/lib/buddy-copy.ts";
 import { contentRegionName } from "#client/lib/context-pane-names.ts";
 import { waitForAppReady } from "./chat-room.ts";
-import { DEV_TARGET_ALLOWED, setupEngineModel } from "./modes.ts";
+import { DEV_TARGET_ALLOWED, localEngineBaseUrl, setupEngineModel } from "./modes.ts";
 import { openRailSection } from "./shell-nav.ts";
 import { WAIT_STREAM_MS, WAIT_SURFACE_MS } from "./timeouts.ts";
 import type { TrpcClientOutput } from "./trpc.ts";
@@ -332,7 +332,11 @@ export async function buddyRig(options: {
       ? // The hatch's own binding write reads the engine's facts (`requireStatedWindow`'s listFacts), so the rig must
         // not make a second `/v1/models` listing: on llama-swap that request selects a lane and unloads a concurrent
         // run's model, which is why the e2e setup refuses to make it (`global-setup`).
-        { ...(await engineConnectionInput(trpc, engineArmLane(options.model), { readFacts: false })), label, declared: TOOLS_DECLARED_CAPABILITY }
+        {
+          ...(await engineConnectionInput(trpc, localEngineBaseUrl(), engineArmLane(options.model), { readFacts: false })),
+          label,
+          declared: TOOLS_DECLARED_CAPABILITY,
+        }
       : tapeConnectionInput(tape, label));
   const connection = await trpc.connection.create.mutate(input);
   construction.defer(async () => {
@@ -358,7 +362,7 @@ export async function buddyRig(options: {
   const stack = construction.move();
   // Only the row that points at THIS box's engine names a lane its `/running` can be asked about. A hosted arm's row
   // carries no base URL and a tape's carries the tape peer, so neither is ever probed for a swap it cannot suffer.
-  const engineLane = input.baseUrl === LOCAL_ENGINE_BASE_URL ? input.model : null;
+  const engineLane = input.baseUrl === localEngineBaseUrl() ? input.model : null;
   return { connectionId: connection.id, connectionLabel: label, model: input.model, engineLane, [Symbol.asyncDispose]: () => stack.disposeAsync() };
 }
 

@@ -38,6 +38,7 @@ import {
   E2E_LOCAL_ENGINE_LABEL,
   LOCAL_MEMBER,
   LOCAL_OWNER,
+  localEngineBaseUrl,
   SELECTED_CORPUS_FIXTURE,
   SELECTED_LOCAL_CORPUS_FIXTURE,
   selectedModeProjects,
@@ -127,6 +128,9 @@ async function pinChatConnection(baseUrl: string, fixtureBaseUrl?: string): Prom
     }
     return;
   }
+  // The engine this run dials — named by the run, never assumed. A live boot that names none is refused here, before
+  // any row is written, even when a surviving DB already holds the connection.
+  const engineUrl = localEngineBaseUrl();
   const existing = (await createTrpcClient(baseUrl).connection.list.query()).find((connection) => connection.label === E2E_LOCAL_ENGINE_LABEL);
   let row = existing;
   if (row === undefined) {
@@ -140,7 +144,7 @@ async function pinChatConnection(baseUrl: string, fixtureBaseUrl?: string): Prom
     }
     const client = createTrpcClient(baseUrl);
     row = await client.connection.create.mutate(
-      await engineConnectionInput(client, model === "" ? undefined : model, model === "" ? {} : { readFacts: false }),
+      await engineConnectionInput(client, engineUrl, model === "" ? undefined : model, model === "" ? {} : { readFacts: false }),
     );
   }
   for (const task of ["chat", "summarize"] as const) {

@@ -12,6 +12,7 @@
 // would only re-render the words under judgement.
 //
 //   E2E_LIVE=1 E2E_ALLOW_DEV_TARGET=0 E2E_PORT_OFFSET=30 \
+//   E2E_LOCAL_ENGINE_URL=<your engine's OpenAI-compatible base URL, /v1 included> \
 //   E2E_LOCAL_ENGINE_MODEL=<the lane the stack's chat binding names> \
 //   E2E_BUDDY_SCORECARD_MODEL=anthropic:claude-sonnet-5 \
 //   pnpm exec playwright test --config=playwright.config.ts tests/e2e/live-buddy-settings.spec.ts --project=single-user
