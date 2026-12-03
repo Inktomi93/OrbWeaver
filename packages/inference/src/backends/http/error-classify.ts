@@ -100,25 +100,63 @@ export function classifyHttpStatus(status: number | undefined): ErrorClassificat
 const CONTEXT_OVERFLOW_STATUSES: ReadonlySet<number> = new Set([HTTP_BAD_REQUEST, HTTP_PAYLOAD_TOO_LARGE, HTTP_UNPROCESSABLE]);
 
 /** The vendors' words for a prompt past the model's context window. Sources: Anthropic's "prompt is too long: N tokens
- *  \> M maximum", OpenAI's "maximum context length is N tokens", vLLM's and llama.cpp's "context length" refusals,
- *  Google's "input token count ... exceeds". A 400 that names none of them stays `invalid`: the classifier reads the
- *  body only as data, never as the message it reports. */
+ *  \> M maximum", OpenAI's "maximum context length is N tokens", vLLM's "maximum context length" refusal, llama.cpp's
+ *  "exceeds the available context size" (a build that omits its structured `type`), Google's "input token count ...
+ *  exceeds". A 400 that names none of them stays `invalid`. Only the refusal's own message fields are read
+ *  ({@link refusalProse}) — never text echoed back under `input`, `prompt` or `messages`. */
 const CONTEXT_OVERFLOW_BODY =
-  /prompt is too long|max(?:imum)? context length|context (?:length|window)|input (?:is )?too long|too many (?:input )?tokens|reduce the length of the messages/iu;
+  /prompt is too long|max(?:imum)? context length|context (?:length|window)|available context size|input (?:is )?too long|too many (?:input )?tokens|reduce the length of the messages/iu;
 
-// File-local: the reflected body as text, a string as given and a parsed object re-serialized.
-function bodyText(body: unknown): string {
+/** llama.cpp's structured refusal type, the better key where a body carries one. Vendor body recorded 2026-02-21
+ *  (ggml-org/llama.cpp issue 19774; commits d08f91a, 8c1c4ea): HTTP 400 with this `error.type`, an `error.message`
+ *  naming the prompt and available context, and `n_prompt_tokens` / `n_ctx` beside it. */
+const CONTEXT_OVERFLOW_TYPE = "exceed_context_size_error";
+const refusalTypeSchema = z.looseObject({ error: z.looseObject({ type: z.string() }) });
+
+// File-local: the reflected body as data — a string body is the wire's JSON, parsed once; a non-JSON string is the
+// refusal's own words, and an already-parsed object passes through.
+function bodyData(body: unknown): unknown {
+  return typeof body === "string" ? (parseJsonText(body) ?? body) : body;
+}
+
+/** The refusal's own words: an `error.message` envelope, a string `error`, a top-level `message`, or a non-JSON body.
+ *  Fields that carry the REQUEST (`input`, `prompt`, `messages`) are deliberately never read. */
+function refusalProse(body: unknown): string {
   if (typeof body === "string") {
     return body;
   }
-  return isRecord(body) ? JSON.stringify(body) : "";
+  if (!isRecord(body)) {
+    return "";
+  }
+  const words: string[] = [];
+  const inner = body["error"];
+  if (typeof inner === "string") {
+    words.push(inner);
+  } else if (isRecord(inner) && typeof inner["message"] === "string") {
+    words.push(inner["message"]);
+  }
+  if (typeof body["message"] === "string") {
+    words.push(body["message"]);
+  }
+  return words.join("\n");
+}
+
+// File-local: whether an HTTP failure is a prompt past the window — the structured type first, then the vendors' prose.
+function overflowsContext(error: unknown): boolean {
+  const body = bodyData(isRecord(error) ? readBody(error) : undefined);
+  const typed = refusalTypeSchema.safeParse(body);
+  if (typed.success && typed.data.error.type === CONTEXT_OVERFLOW_TYPE) {
+    return true;
+  }
+  return CONTEXT_OVERFLOW_BODY.test(refusalProse(body));
 }
 
 /**
  * Fallback classifier for when no HTTP status is present (connection failures, aborts, in-band SSE errors
  * with no code). Universal patterns every undici/node-fetch runner sees. `null` when nothing matches so the
  * caller can decide on the `unknown` floor.
- */ function classifyTransportName(name: string, message: string): ErrorClassification | null {
+ */
+function classifyTransportName(name: string, message: string): ErrorClassification | null {
   // ABORT WINS, and it is tested FIRST (belt to `abort-flatten.ts`'s braces): an error NAMED an abort is a
   // cancellation whatever its message says, so it can never be retried. Order matters — the transient regex
   // reads the MESSAGE too, and an abort whose message contains "connection"/"timeout" (the whole
@@ -286,11 +324,7 @@ function classifyHttpError(error: unknown): ErrorClassification & { status: numb
   }
   if (status !== undefined) {
     const table = classifyHttpStatus(status);
-    if (
-      table.kind === "invalid" &&
-      CONTEXT_OVERFLOW_STATUSES.has(status) &&
-      CONTEXT_OVERFLOW_BODY.test(bodyText(isRecord(error) ? readBody(error) : undefined))
-    ) {
+    if (table.kind === "invalid" && CONTEXT_OVERFLOW_STATUSES.has(status) && overflowsContext(error)) {
       return { kind: "context_overflow", retryable: false, status };
     }
     return { ...table, status };
