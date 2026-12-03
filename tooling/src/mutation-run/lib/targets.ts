@@ -167,4 +167,10 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason:
       "the session verbs: the taken name as a conflict while the session-cap refusal stays distinct, the live-build delete refusal, the fork origin on a listing, and the caller's own-user scope over list, delete and files",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/history.ts",
+    tests: ["tests/server/domain/buddy/verbs/session-history.int.test.ts"],
+    reason:
+      "a session's history, diff and restore: the first-parent line and its pages, the per-file diff and its reach scope, the restore's live, open-row and mid-read build refusals, its message and nothing-to-restore, and a fork's parentless import root files",
+  },
 ];
