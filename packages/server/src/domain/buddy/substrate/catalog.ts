@@ -115,31 +115,28 @@ export function visiblePlaceOf(allows: AllowsGlobal, setting: CatalogServedSetti
   return at === undefined ? undefined : visiblePlace(allows, at.group, at.sub, at.setting);
 }
 
-/** One visible leaf that names a settings key, with the settings section its section declares. */
+/** One visible leaf that names a settings key, with the settings namespace its section declares. Registration refuses a
+ *  keyed leaf whose section declares no namespace (`catalogKeyGaps`), so every leaf here carries one. */
 export interface CatalogKeyedLeaf {
   readonly address: CatalogAddress;
-  /** Absent when the leaf's section declares no settings namespace, so its key names nothing addressable. */
-  readonly settingsSection?: UserSettingsSection;
+  readonly settingsSection: UserSettingsSection;
   readonly key: string;
 }
 
 /** Every visible leaf under `group` whose wire key is `key`, in pane order. A section the human may not see is absent
- *  exactly as a place that does not exist is, so a seat resolved through here never leaks an admin pane. */
+ *  exactly as a place that does not exist is, so a seat resolved through here never leaks an admin pane. A section with
+ *  no settings namespace contributes no leaf: its keys would name nothing addressable. */
 export function visibleKeyedLeaves(allows: AllowsGlobal, group: string, key: string): readonly CatalogKeyedLeaf[] {
   if (!isPaneId(group)) {
     return [];
   }
-  return visibleSections(allows, group).flatMap(([sub, section]) =>
-    Object.entries(section.settings ?? {}).flatMap(([setting, leaf]): CatalogKeyedLeaf[] =>
-      leaf.key === key
-        ? [
-            {
-              address: { group, sub, setting },
-              ...(section.settingsSection === undefined ? {} : { settingsSection: section.settingsSection }),
-              key: leaf.key,
-            },
-          ]
-        : [],
-    ),
-  );
+  return visibleSections(allows, group).flatMap(([sub, section]) => {
+    const settingsSection = section.settingsSection;
+    if (settingsSection === undefined) {
+      return [];
+    }
+    return Object.entries(section.settings ?? {}).flatMap(([setting, leaf]): CatalogKeyedLeaf[] =>
+      leaf.key === key ? [{ address: { group, sub, setting }, settingsSection, key: leaf.key }] : [],
+    );
+  });
 }

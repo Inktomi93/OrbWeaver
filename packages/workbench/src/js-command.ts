@@ -2,7 +2,7 @@
 // no `console`, so a one-line prelude routes `console` to the guest's own log, and its lines come back as stdout
 // (info) and stderr (warn and error). The prelude shares the script's first line, so an error line number matches.
 import type { SnippetResult } from "@orb/contracts/plugin";
-import { PLUGIN_CAPABILITY_ERROR_NAME, PLUGIN_LOG_LEVELS } from "@orb/contracts/plugin";
+import { PLUGIN_CAPABILITY_ERROR_NAME, PLUGIN_LOG_LEVELS, pluginCapabilityRefused } from "@orb/contracts/plugin";
 import type { RunGuestScript, WorkbenchRefusal } from "./contract/index.ts";
 import type { HostResult } from "./host-result.ts";
 
@@ -25,10 +25,11 @@ function output(result: SnippetResult, onRefusal: ((refusal: Pick<WorkbenchRefus
   if (result.error !== undefined) {
     const where = result.errorLine === undefined ? "" : ` (line ${String(result.errorLine)})`;
     const line = `js: ${result.error}${where}`;
-    // A refused CAPABILITY is the sandbox saying no, which the build's trace keeps. A syntax error or a plain throw is
-    // the script's own bug: the model reads it, but calling it a refusal would blame the sandbox for the model's code.
-    if (result.errorName === PLUGIN_CAPABILITY_ERROR_NAME) {
-      onRefusal?.({ code: `guest:${result.errorName}`, detail: line });
+    // A refused CAPABILITY is the sandbox saying no, which the build's trace keeps. The host marks it on the result it
+    // minted; the guest's own `error.name` never decides it, because a script can throw an object that borrows the name.
+    // The record names the grant and never the guest's text, so a script cannot choose what the trace says.
+    if (result.refusedCapability !== undefined) {
+      onRefusal?.({ code: `guest:${PLUGIN_CAPABILITY_ERROR_NAME}`, detail: `js: ${pluginCapabilityRefused(result.refusedCapability)}` });
     }
     stderr += `${line}\n`;
   }

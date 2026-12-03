@@ -4,6 +4,8 @@
 // uncatchable exception back unchanged or release it. Between spans the window reads as passed (D346), so a build
 // outside any span meets the interrupt within one poll period. No production door builds outside a span, so the
 // build is planted here on a raw context.
+
+import { PluginCapabilityError } from "@orb/contracts/plugin";
 import { expect, test } from "@orb/testkit/node";
 import { PLUGIN_INVOCATION_CPU_MS } from "#server/infra/plugin-host/budgets.ts";
 import { installCpuGuard, withinCpuWindow } from "#server/infra/plugin-host/cpu-guard.ts";
@@ -13,6 +15,20 @@ import { getPluginQuickJS } from "#server/infra/plugin-host/module.ts";
 // Far past one interrupt poll period of builds, so the interrupt lands in one of them.
 const BUILDS = 50_000;
 const REFUSAL = { name: "PluginCapabilityError", message: "plugin capability not granted: ui.frame" };
+
+test("a capability refusal's mark names its grant, and a look-alike carries no mark", async () => {
+  const quickjs = await getPluginQuickJS();
+  using ctx = quickjs.newContext();
+  using marshal = createGuestMarshal(ctx);
+  installCpuGuard(ctx, PLUGIN_INVOCATION_CPU_MS, null);
+
+  using minted = withinCpuWindow(ctx, () => marshal.newHostError(new PluginCapabilityError("net.fetch")));
+  expect(withinCpuWindow(ctx, () => marshal.refusedCapabilityOf(minted))).toBe("net.fetch");
+  // A plain object under the class's name changes nothing: the mark is the host's proof, and a guest that never met a
+  // refusal has none to copy.
+  using lookAlike = withinCpuWindow(ctx, () => marshal.newHostError(REFUSAL));
+  expect(withinCpuWindow(ctx, () => marshal.refusedCapabilityOf(lookAlike))).toBeUndefined();
+});
 
 test("a host error built past the window fails as the guest's interrupt, and the same build inside a span crosses with its name and message", async () => {
   const quickjs = await getPluginQuickJS();

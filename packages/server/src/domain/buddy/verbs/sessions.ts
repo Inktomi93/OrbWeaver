@@ -112,13 +112,16 @@ export function createSessionVerbs(
     },
     deleteSession: async ({ principal, sessionId }: BuddySessionParams): Promise<void> => {
       await requireCallerAgent(ctx, principal.userId);
+      // The session must be the caller's before a live build can be reported in it: another user's branch reads as
+      // absent whatever is running on it, and a conflict would confirm the id names a live build.
+      if ((await selectSession(ctx.buddyDb, principal.userId, sessionId)) === undefined) {
+        throw new DomainNotFoundError(notFoundIdRef("buddy_branch", sessionId));
+      }
       // A live build still commits onto its branch as it ends; deleting the branch first leaves that commit no home.
       if (runs.has(sessionId)) {
         throw new DomainConflictError(BUDDY_MESSAGES.building);
       }
-      if (!(await deleteSessionBranch(ctx.buddyDb, principal.userId, sessionId))) {
-        throw new DomainNotFoundError(notFoundIdRef("buddy_branch", sessionId));
-      }
+      await deleteSessionBranch(ctx.buddyDb, principal.userId, sessionId);
     },
     sessionFiles: async ({ principal, sessionId }: BuddySessionParams): Promise<readonly BuddySessionFile[]> => {
       await requireCallerAgent(ctx, principal.userId);

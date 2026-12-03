@@ -39,11 +39,15 @@ test("snippet classification requires an error while legacy unclassified errors 
     { logLines: [], error: "legacy refusal" },
     { logLines: [], error: "syntax refusal", errorKind: "parse", errorLine: 2 },
     { logLines: ["started"], error: "runtime refusal", errorKind: "runtime" },
+    // The host's mark for a refusal it minted crosses beside the guest's own name, never instead of an error.
+    { logLines: [], error: "plugin capability not granted: net.fetch", errorKind: "runtime", refusedCapability: "net.fetch" },
   ]) {
     expect(snippetResultSchema.parse(value)).toEqual(value);
   }
   expect(snippetResultSchema.safeParse({ logLines: [], errorKind: "parse" }).success).toBe(false);
   expect(snippetResultSchema.safeParse({ logLines: [], errorLine: 2 }).success).toBe(false);
+  // A success carries no refusal: only the failure branch admits the host's mark.
+  expect(snippetResultSchema.safeParse({ logLines: [], refusedCapability: "net.fetch" }).success).toBe(false);
 });
 
 test("command enum declarations retain their options and native default checks", () => {

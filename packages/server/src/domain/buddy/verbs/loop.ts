@@ -73,10 +73,12 @@ import {
   BUDDY_FAILED_CHECKS_MAX,
   BUDDY_ROUNDS_MAX,
   COMPACT_AT_SHARE,
+  failedChecksReason,
   LOOP_STEPS_MAX,
   reportedTokens,
   SMALL_WINDOW_CORE_COMMANDS,
   storedToolResult,
+  unrunRefusal,
 } from "../contract/loop.ts";
 import type {
   BuddyBuildRunParams,
@@ -644,7 +646,7 @@ async function runStep(turn: LoopTurn, owned: OwnedSession, live: LiveRun, { ste
       return entry;
     }
     gated.last = stop;
-    return unrunCall(call, `refused: ${stop.reason}`);
+    return unrunCall(call, unrunRefusal(stop.reason));
   };
   // The backstop after a backend's round: it ends the turn on the stop a call met, or on one the round's last call
   // tripped. It also enforces the step's own round ceiling: past it the runtime would end the turn as its own error,
@@ -840,9 +842,14 @@ const END_EVENT = {
   asked: null,
 } as const satisfies Record<BuddyBuildResult["end"], { readonly event: BuddyEvent; readonly why: string | null } | null>;
 
-// What sets one build apart for the familiar's model: the session it worked in, named by its user, and why it ended.
-function buildDetail(owned: OwnedSession, why: string | null): string {
-  const where = `The build ran in the session named "${owned.session.name}".`;
+/** Why a build ended, as the familiar's own model hears it, or `null` for an end that raises no event. */
+export function buildEndWhy(end: BuddyBuildResult["end"]): string | null {
+  return END_EVENT[end]?.why ?? null;
+}
+
+/** What sets one build apart for the familiar's model: the session it worked in, named by its user, and why it ended. */
+export function buildDetail(sessionName: string, why: string | null): string {
+  const where = `The build ran in the session named "${sessionName}".`;
   return why === null ? where : `${why} ${where}`;
 }
 
@@ -859,7 +866,7 @@ async function recordEnd(
   if (ended === null) {
     return;
   }
-  await react(owned.owner, { event: ended.event, record: model.workloadId, detail: buildDetail(owned, ended.why) }, model);
+  await react(owned.owner, { event: ended.event, record: model.workloadId, detail: buildDetail(owned.session.name, buildEndWhy(end)) }, model);
 }
 
 // The admin's inactivity ceiling over a running build: once the user has been away past it, the build is cancelled
@@ -1165,7 +1172,7 @@ function roundGateOf(ctx: BuddyContext, loop: LoopRun, record: () => Promise<rea
       ...calls.flatMap((entry) => entry.checks),
     ];
     if (failingChecks(checks).length >= BUDDY_FAILED_CHECKS_MAX) {
-      return { reason: `${String(BUDDY_FAILED_CHECKS_MAX)} checks in a row failed`, stop: { end: "failed-checks" } };
+      return { reason: failedChecksReason(), stop: { end: "failed-checks" } };
     }
     try {
       await requireCallerAgent(ctx, loop.live.principal.userId);

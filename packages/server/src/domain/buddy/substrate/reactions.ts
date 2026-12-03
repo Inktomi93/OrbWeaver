@@ -41,6 +41,16 @@ export const REACTION_EVENT_DEFS = {
   "memory-kept": { bypassesCooldown: false, prompt: null },
 } as const satisfies Record<BuddyEvent, { readonly bypassesCooldown: boolean; readonly prompt: string | null }>;
 
+/** The host's account of an event as the familiar's model hears it: the event's own prompt and, when the caller has one,
+ *  the detail that sets this occurrence apart (a build's end reason and its session). `null` where only the pool speaks. */
+export function reactionHappened(event: BuddyEvent, detail: string | undefined): string | null {
+  const { prompt } = REACTION_EVENT_DEFS[event];
+  if (prompt === null) {
+    return null;
+  }
+  return detail === undefined ? prompt : `${prompt} ${detail}`;
+}
+
 // An FNV-shaped hash over the key's UTF-16 units, as `packages/kit/src/slug/index.ts` spells it without bitwise
 // operators: fixed and seedless, so a key picks the same line on every run and machine.
 const FNV_OFFSET_BASIS = 2_166_136_261;

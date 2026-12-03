@@ -453,7 +453,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/admin/contract/errors.ts": "ADMIN_OP_CODES: the refusal codes admin and sessions suites assert",
   "packages/server/src/domain/buddy/contract/errors.ts": "BUDDY_OP_CODES: the switch-off refusal the buddy hatch suite asserts",
   "packages/server/src/domain/buddy/contract/loop.ts":
-    "BUDDY_TOOL_NAMES, BUDDY_ASK_TOOL, BUDDY_FAILED_CHECKS_MAX and SMALL_WINDOW_TOKENS: the buddy's tools no rule can name, the run of failed checks that ends a build, and the size small-window starts below; clipToolResult, storedToolResult and TOOL_RESULT_CHARS_MAX: the tool-result clip and verbatim store the bounds property drives at the cap",
+    "BUDDY_TOOL_NAMES, BUDDY_ASK_TOOL, BUDDY_FAILED_CHECKS_MAX and SMALL_WINDOW_TOKENS: the buddy's tools no rule can name, the run of failed checks that ends a build, and the size small-window starts below; clipToolResult, storedToolResult, TOOL_RESULT_CHARS_MAX, clipNote, verbatimRefusal, unrunRefusal and failedChecksReason: the tool-result clip and verbatim store the bounds property drives at the cap, and the sentences the build suite asserts",
   "packages/server/src/domain/buddy/contract/workspace.ts":
     "BuddySnapshotNode: the node shape the snapshot-graph arbitrary generates and the closure and fork properties walk",
   // The unanswered-ask walk, and the record its cases hand it: no door lets a suite write a page of compactions between
@@ -475,7 +475,7 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/buddy/substrate/serial-calls.ts":
     "serialCalls: the one-at-a-time wrapper whose chain a rejecting call must not stall, which the suite holds open at a gate",
   "packages/server/src/domain/buddy/substrate/reactions.ts":
-    "reactionPool and poolLine: the pool a reaction draws from and the pick its key makes, which the pool suite drives one mood, stat and pack at a time",
+    "reactionPool, poolLine and reactionHappened: the pool a reaction draws from, the pick its key makes, and the sentence an event tells the model, which the pool suite drives one mood, stat and pack at a time",
   "packages/server/src/domain/buddy/substrate/history-diff.ts":
     "firstParentLine, countFileChanges and snapshotFileDiffs: the pure half of a session's history, whose line, counts and per-file text the unit suite drives with built maps",
   "packages/server/src/domain/buddy/substrate/reaction-pools.ts":
@@ -505,6 +505,10 @@ const TEST_CONSTANT_HOMES = {
     "canonicalPrompt and rowPrompt: the two instructions a run sends, which the prompt suite holds to the pack's own look",
   "packages/server/src/domain/buddy/verbs/hatch-run.ts":
     "HATCH_LOCK_FORMAT_NAME: the response format the lock draft names, which the run suite's model edge answers",
+  // A build's end raises a reaction whose sentence must be the host's own; the reaction suite asserts it on the
+  // wire, and no buddy door exports the mapping from an end to its event and why.
+  "packages/server/src/domain/buddy/verbs/loop.ts":
+    "buildEndWhy and buildDetail: the event a build's end raises and the sentence it tells the familiar's model, which the reaction suite asserts",
   "packages/server/src/domain/sessions/contract/results.ts": "INSERT_MISS_EVENTS: the security events an agent-handle login must raise and must not raise",
   "packages/inference/src/catalog/keys.ts": "endpointDetectKey: the store key a detecting row's server answer sits under, which detect suites read back",
   "packages/inference/src/catalog/detect.ts":

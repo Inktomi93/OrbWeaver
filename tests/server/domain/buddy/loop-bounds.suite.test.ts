@@ -13,7 +13,7 @@ import { estimateTokens } from "@orb/kit/tokens";
 import { expect, test } from "@orb/testkit/node";
 import { generationRequests, toolResultInputs } from "@orb/testkit/node/arbitraries";
 import fc from "fast-check";
-import { clipToolResult, SMALL_WINDOW_TOKENS, storedToolResult, TOOL_RESULT_CHARS_MAX } from "#server/domain/buddy/contract/loop.ts";
+import { clipNote, clipToolResult, SMALL_WINDOW_TOKENS, storedToolResult, TOOL_RESULT_CHARS_MAX, verbatimRefusal } from "#server/domain/buddy/contract/loop.ts";
 import { contextSizeOf } from "#server/domain/buddy/substrate/context.ts";
 
 test("a result at or under the cap is kept whole, and one past it keeps its head and names the cut", () => {
@@ -27,7 +27,7 @@ test("a result at or under the cap is kept whole, and one past it keeps its head
       } else {
         const dropped = result.length - TOOL_RESULT_CHARS_MAX;
         expected = {
-          text: `${result.slice(0, TOOL_RESULT_CHARS_MAX)}\n…[clipped: ${String(dropped)} of ${String(result.length)} characters dropped]`,
+          text: `${result.slice(0, TOOL_RESULT_CHARS_MAX)}${clipNote(dropped, result.length)}`,
           clipped: result.length,
         };
       }
@@ -47,10 +47,7 @@ test("a verbatim read is stored whole under the room, else refused by name — n
       } else if (tokens <= room) {
         expected = { text: result, shown: true };
       } else {
-        expected = {
-          text: `refused: this read returned ${String(result.length)} characters, about ${String(tokens)} tokens, past this step's ${String(room)}-token prompt room, so you were shown none of it. Read the file in ranges instead, such as: sed -n '1,200p' <path>`,
-          shown: false,
-        };
+        expected = { text: verbatimRefusal(result.length, tokens, room), shown: false };
       }
       expect(stored).toStrictEqual(expected);
     }),

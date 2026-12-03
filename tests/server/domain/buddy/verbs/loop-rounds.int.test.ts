@@ -15,7 +15,7 @@ import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, declaredCapabilitySchema } from "@orb/contracts/inference";
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { estimateTokens } from "@orb/kit/tokens";
-import { finiteReplies, present } from "@orb/testkit/iso";
+import { finiteReplies, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { OwnedBuddyDb, ServerTestHarness } from "@orb/testkit/node/composed";
 import {
@@ -436,7 +436,7 @@ test("a step that keeps calling stops at its own round ceiling, and the rounds i
   // already holds are the rounds the record shows.
   const ran = await toolRuns(buddy);
   expect(ran).toHaveLength(BUDDY_ROUNDS_MAX);
-  expect(ran.every(([, isError]) => !isError)).toBe(true);
+  expect(nonEmpty(ran).every(([, isError]) => !isError)).toBe(true);
   // Positive control: the host workspace holds exactly the rounds the record names. The runtime's own ceiling (one turn
   // per admitted round plus the reply) would have admitted one round more before erroring.
   const counted = await buddy.root.services.buddy.runWorkbench({ principal: buddy.principal, sessionId: buddy.sessionId, script: "wc -l < rounds.txt" });
