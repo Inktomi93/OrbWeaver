@@ -254,15 +254,26 @@ jobs:
           test "$(git rev-parse --is-shallow-repository)" = true || { echo "::error title=Installer clone::the install is not a shallow clone"; exit 1; }
           git describe --tags --exact-match --match 'v[0-9]*' HEAD
       - id: rewind
-        name: Rewind the install to the previous release, as an install made before the newest release
+        name: Rebuild the install at the previous release, as an install made before the newest release
         shell: bash
         working-directory: ${{ env.ORB_DIR }}
         run: |
           latest=$(git describe --tags --exact-match --match 'v[0-9]*' HEAD)
           previous=$(git ls-remote --tags --refs origin 'v[0-9]*' | sed 's|.*refs/tags/||' | sort -V | grep -B 1 -x "$latest" | head -n 1)
           test "$previous" != "$latest" || { echo "::error title=Installer update::no release before $latest"; exit 1; }
-          git fetch --quiet --depth 1 origin "+refs/tags/$previous:refs/tags/$previous"
-          git reset --quiet --hard "$previous"
+          # A shallow clone of the NEW release reset back to an old tag is a graph no install has: both commits sit at
+          # the shallow boundary as separate roots, so `git pull --ff-only` can never prove the fast-forward and fails
+          # with "Diverging branches". Build the older install the way one actually exists — a depth-1 clone AT that
+          # release, on the `release` branch, with the release branch as its upstream.
+          url=$(git remote get-url origin)
+          cd "$RUNNER_TEMP"
+          mv orbweaver orbweaver-newest
+          git clone --quiet --depth 1 --branch "$previous" "$url" orbweaver
+          cd orbweaver
+          git checkout --quiet -B release "$previous"
+          git config --add remote.origin.fetch "+refs/heads/release:refs/remotes/origin/release"
+          git fetch --quiet origin release
+          git branch --set-upstream-to=origin/release release
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
       - name: Run update.sh --no-start in the install
         if: runner.os != 'Windows'
