@@ -4,17 +4,28 @@
 // The buddy's sessions through the composed root and the tRPC door (D363, D365). A session is a branch in the buddy
 // database: a finished run commits its changes there and the next run starts from them. Every session verb acts for
 // its caller's own buddy only. Deleting a buddy removes its principal first and its workspace second, and the boot
-// sweep removes the workspace rows a removal left behind.
+// sweep removes the workspace rows a removal left behind. A session whose build is still running is never deleted:
+// the branch would lose the commit the build's end makes.
 
+import { BUDDY_TASK } from "@orb/contracts/inference";
 import { ID_PREFIX } from "@orb/kit/ids";
-import { nonEmpty, present } from "@orb/testkit/iso";
+import { finiteReplies, nonEmpty, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import {
+  CORPUS_EMBED_MODEL,
+  CORPUS_EMBEDDING_VECTOR,
+  CORPUS_PROVIDER_ENDPOINT,
+  CORPUS_STRUCTURED_REPLIES,
+  CORPUS_TEXT_MODEL,
+  createCorpusProviderExecution,
+  createServerHarness,
+} from "@orb/testkit/node/composed";
 import type { WorkbenchRunResult } from "@orb/workbench";
-import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { RUN_CHANGES } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
+import { runQueued } from "./build-run.ts";
 
 type Caller = Awaited<ReturnType<ServerTestHarness["internalCallerFor"]>>;
 type Session = Awaited<ReturnType<Caller["buddy"]["startSession"]>>;
@@ -89,6 +100,63 @@ test("another user's session is not found to every session verb, the owner and a
 
   await member.caller.buddy.deleteSession({ sessionId: session.id });
   expect(await member.caller.buddy.listSessions()).toEqual([]);
+});
+
+test("deleting a session while its build runs is refused, and the build's end still commits", { tags: ["slow"], timeout: 120_000 }, async () => {
+  const gate = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  using replies = finiteReplies("delete-while-building", [{ text: "Held.", toolCalls: [], usage: { promptTokens: 40, completionTokens: 8, costUsd: 0.01 } }]);
+  const provider = createCorpusProviderExecution({
+    modelIds: [CORPUS_EMBED_MODEL, CORPUS_TEXT_MODEL],
+    embedding: CORPUS_EMBEDDING_VECTOR,
+    chatText: "",
+    structuredReplies: CORPUS_STRUCTURED_REPLIES,
+    images: [],
+    completion: () => replies.take(),
+  });
+  let held = false;
+  const edge: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (!held && request.url.endsWith("/chat/completions")) {
+      held = true;
+      entered.resolve();
+      await gate.promise;
+    }
+    return await provider.execute(request);
+  };
+  await using root = await createServerHarness({ providerFetch: edge, startJobs: false });
+  await turnBuddyOn(root);
+  const buddy = await hatched(root, (await root.actor()).id);
+  const principal = await root.principalFor(buddy.id);
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "custom-openai",
+    credentialId: null,
+    baseUrl: CORPUS_PROVIDER_ENDPOINT,
+    model: CORPUS_TEXT_MODEL,
+    allowBackground: true,
+    declared: {
+      kind: "generation",
+      generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false } },
+      features: { detectServer: false },
+    },
+  });
+  await buddy.caller.connection.setBinding({ task: BUDDY_TASK, connectionId: connection.id });
+  const session = await buddy.caller.buddy.startSession({ name: "busy" });
+
+  const { id } = await buddy.caller.buddy.send({ sessionId: session.id, text: "Hold." });
+  const running = runQueued(root, principal, id);
+  await entered.promise;
+  // Released before any assertion, so a wrong answer fails on it rather than hanging the root's teardown.
+  const refused = await buddy.caller.buddy.deleteSession({ sessionId: session.id }).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  gate.resolve();
+  expect(refused).toMatchObject({ code: "CONFLICT", message: BUDDY_MESSAGES.building });
+  await running;
+  // The branch survived, so the build's end had a home for its commit.
+  expect((await buddy.caller.buddy.listSessions()).map((listed) => listed.id)).toEqual([session.id]);
 });
 
 test("the session verbs are refused before hatch", async () => {

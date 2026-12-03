@@ -7,7 +7,8 @@
 // The buddy writes its proposal files with a shell write, as the model does. Approving enables a rule; an approval is
 // pinned per item, so an edit to one file stales that file and no other; the kind's grant is re-read at approval; and
 // a file the allowlist refuses never reaches a card and is refused again at approval when a pin names it. A chat-area
-// draft goes through the host's write op, which stores only what its kind's parse admits, and applies the same way.
+// draft goes through the host's write op, which stores only what its kind's parse admits, and applies the same way; a
+// draft whose own kind refuses its card at the next review is an issue that names it, never a card.
 // The session's plugin is one more item on the same screen: approving it with a proposal installs it, and a pin over
 // an older snapshot is refused for the plugin and for a file alike.
 
@@ -542,6 +543,28 @@ test("a tune names the row and the fingerprint it read: the card shows the new c
     cause: { code: BUDDY_OP_CODES.approvalRefused },
   });
   expect((await buddy.caller.automation.listOwnerRules())[0]).toMatchObject({ cooldownSeconds: 30 });
+});
+
+test("a draft tune whose row moves after its card is an issue at the next review, never a card", async () => {
+  await using root = await createServerHarness();
+  const buddy = await buddyOf(root);
+  await buddy.run(writeFile(rulePath("count"), rule("Count edits")));
+  await apply(buddy, await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId }), [rulePath("count")]);
+  const row = present((await buddy.caller.automation.listOwnerRules())[0]);
+
+  const written = await root.services.buddy.writeDraft({ principal: buddy.principal, kind: "rule", value: tune(row, 600, automationRuleFingerprint(row)) });
+  if (written.kind !== "stored") {
+    throw new Error(`the draft was refused: ${written.issues.join("; ")}`);
+  }
+  expect((await buddy.caller.buddy.reviewDrafts()).drafts).toMatchObject([{ kind: "rule", path: written.draftId }]);
+
+  // The user's own editor moves the row after the card was built. The review re-reads the row through the update door's
+  // own check and shows the draft as an issue that names it, so the tap can never overwrite the edit the user made.
+  await buddy.caller.automation.updateRule({ ...automationRuleEditableOf(row), cooldownSeconds: 30, ruleId: row.id, timeZone: UTC_TIME_ZONE });
+  const review = await buddy.caller.buddy.reviewDrafts();
+  expect(review.drafts).toEqual([]);
+  expect(review.issues).toHaveLength(1);
+  expect(review.issues[0]).toContain(written.draftId);
 });
 
 test("a tune written against a row that already moved never reaches a card, and deleting a rule is refused by name while the rule stands", async () => {

@@ -143,4 +143,28 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason:
       "the familiar's facts: the capped and open build refusals, the timer's quiet and reported exits, the extraction's structured answer and retry, the spend and recall windows, and the delete's purge",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/drafts.ts",
+    tests: [
+      "tests/server/domain/buddy/persistence/drafts.int.test.ts",
+      "tests/server/domain/buddy/verbs/apply-proposals.int.test.ts",
+      "tests/server/domain/buddy/verbs/discard-drafts.int.test.ts",
+      "tests/server/domain/buddy/verbs/draft-refusals.int.test.ts",
+      "tests/server/domain/buddy/verbs/expert-reach.int.test.ts",
+      "tests/server/domain/buddy/verbs/instance-settings.int.test.ts",
+    ],
+    reason:
+      "the chat-area drafts: the write-time parse and card checks, the review's issue versus card split and its re-read grants, the apply's stale pin and per-kind ops, and the discard's own-user scope",
+  },
+  {
+    file: "packages/server/src/domain/buddy/verbs/sessions.ts",
+    tests: [
+      "tests/server/domain/buddy/persistence/workspace-caps.int.test.ts",
+      "tests/server/domain/buddy/verbs/fork-listing.int.test.ts",
+      "tests/server/domain/buddy/verbs/pane-reads.int.test.ts",
+      "tests/server/domain/buddy/verbs/sessions.int.test.ts",
+    ],
+    reason:
+      "the session verbs: the taken name as a conflict while the session-cap refusal stays distinct, the live-build delete refusal, the fork origin on a listing, and the caller's own-user scope over list, delete and files",
+  },
 ];
