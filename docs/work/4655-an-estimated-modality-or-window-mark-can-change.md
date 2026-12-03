@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-`primitives/embedding-generation`'s `connectionFingerprint` hashes the resolved capability and the folded features into the persisted generation id. The advertised tier supplies `windowEstimated`/`dimsEstimated`, and OpenRouter's mirror is memory until a warm — so after a restart, or after a catalog edit that only changes a mark, the capability folds differently, the generation id moves, search demands a reindex and the next write purges the old vectors. `EMBED_SPACE_FIELDS` assumes only a connection patch can move a space.
+`primitives/embedding-generation`'s `connectionFingerprint` hashes the resolved capability and the folded features into the persisted generation id. A user changing the model is supposed to move it — `EmbedSpaceChangePreview` and `reindexNeedsConfirm` warn and name what re-indexes. The bug is a move with no user action: the advertised tier supplies `windowEstimated`/`dimsEstimated`, and OpenRouter's mirror is memory until a warm, so after a restart or a catalog edit that only changes a mark the capability folds differently, the generation id moves, and a corpus reindexes behind the user's back. `EMBED_SPACE_FIELDS` assumes only a connection patch can move a space.
 
 ## Why
 
@@ -21,7 +21,7 @@ A display-level 'estimated' flag is not a fact about the model, and it must neve
 
 ## Done when
 
-The generation fingerprint excludes estimation marks (or the advertised inputs are stable across mirror warmth and a mark-only catalog edit), and a case pins an embedding connection's generation id identical with the OpenRouter mirror warm and cold and across a catalog that changes only a mark.
+Estimation marks never enter the generation fingerprint (the advertised inputs are stable across mirror warmth, or the marks are excluded), and a case pins an embedding connection's generation id identical with the OpenRouter mirror warm and cold and across a catalog that changes only a mark — while a real model change still produces `reindexNeedsConfirm` naming what re-indexes.
 
 ## Evidence
 
