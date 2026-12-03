@@ -6,6 +6,10 @@ import type { BuddyDenRoom } from "@orb/contracts/settings";
 import type { DenSessionView } from "#state";
 
 export const DEN_SECTION_LABEL = "Den";
+/** The familiar's preset picker: the labels of the two arms that mean "the loop's own sampling" and "the chat preset",
+ *  rather than a named preset. */
+export const DEN_PRESET_DEFAULTS_LABEL = "Loop defaults";
+export const DEN_PRESET_SAME_AS_CHAT_LABEL = "Same as chat";
 /** What every rail name that says a state starts with: the label, then the state. The bare label is the idle name. */
 export const DEN_RAIL_STATE_PREFIX = `${DEN_SECTION_LABEL}: `;
 /** The Den rail entry's name for each thing the buddy can be doing. Each starts with the label, which is the visible text on a phone.

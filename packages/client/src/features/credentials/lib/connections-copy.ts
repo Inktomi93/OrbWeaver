@@ -3,6 +3,12 @@
 /** The button that opens the add-connection dialog. */
 export const ADD_CONNECTION_NAME = "Add connection";
 
+/** The Utility role's preset picker: its label (the visible text, its hint subject and its field name) and the labels
+ *  of the two arms that mean "this surface's default" and "the chat preset". */
+export const UTILITY_PRESET_LABEL = "Utility preset";
+export const UTILITY_PRESET_DEFAULTS_LABEL = "Task defaults";
+export const UTILITY_PRESET_SAME_AS_CHAT_LABEL = "Same as chat";
+
 /** The row rail's label for the Model roles a connection's model can serve: a statement about the model. */
 export const CAN_SERVE_LABEL = "Can serve";
 

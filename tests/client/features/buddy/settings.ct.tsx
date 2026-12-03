@@ -32,7 +32,6 @@ import {
 } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
 import { z } from "zod";
-import { DEN_PRESET_DEFAULTS_LABEL, DEN_PRESET_SAME_AS_CHAT_LABEL } from "#client/features/buddy/components/den-preset.tsx";
 import {
   BUDDY_DELETE_ACTION,
   BUDDY_DELETE_CONFIRM_LABEL,
@@ -54,6 +53,8 @@ import {
   DEN_NEW_SESSION_ACTION,
   DEN_NO_SESSION_TITLE,
   DEN_OPEN_SETTINGS,
+  DEN_PRESET_DEFAULTS_LABEL,
+  DEN_PRESET_SAME_AS_CHAT_LABEL,
   DEN_SECTION_LABEL,
   FAMILIAR_SETTINGS_GROUP_LABEL,
   GRANTS_NOTE,

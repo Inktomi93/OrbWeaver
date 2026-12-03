@@ -15,12 +15,7 @@ import { useInvalidation, useSuspenseQueries, useTRPC } from "#data";
 import { rethrowUnlessTrpcFailure } from "#lib";
 import { configSettingLabel, configSubcategory } from "#state";
 import { useUpdateBuddySettings } from "../hooks/use-buddy-mutations.ts";
-
-/** This surface's words for the two arms of the shared picker that mean "the loop's default" and "the chat preset",
- *  rather than a named preset. Plain strings, exported so the CT names the row by the production words; a component
- *  module may export constants but not an object (`useComponentExportOnlyModules`). */
-export const DEN_PRESET_DEFAULTS_LABEL = "Loop defaults";
-export const DEN_PRESET_SAME_AS_CHAT_LABEL = "Same as chat";
+import { DEN_PRESET_DEFAULTS_LABEL, DEN_PRESET_SAME_AS_CHAT_LABEL } from "../lib/buddy-copy.ts";
 
 const MODEL = configSubcategory(CONFIG_CATALOG.buddy, "model");
 const PRESET_KEY = "preset";

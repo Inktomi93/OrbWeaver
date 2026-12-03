@@ -11,11 +11,7 @@ import type { CorpusPlayback } from "@orb/testkit/iso";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import type { Page } from "@playwright/test";
-import {
-  UTILITY_PRESET_DEFAULTS_LABEL,
-  UTILITY_PRESET_LABEL,
-  UTILITY_PRESET_SAME_AS_CHAT_LABEL,
-} from "#client/features/credentials/components/utility-preset-select.tsx";
+import { UTILITY_PRESET_DEFAULTS_LABEL, UTILITY_PRESET_LABEL, UTILITY_PRESET_SAME_AS_CHAT_LABEL } from "#client/features/credentials/lib/connections-copy.ts";
 import type { UtilityPresetStory } from "./_utility-preset-stories.tsx";
 
 const STORY = "tests/client/features/credentials/components/_utility-preset-stories/UtilityPresetStory";

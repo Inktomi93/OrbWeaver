@@ -9,14 +9,7 @@ import type { ReactElement } from "react";
 import { RolePresetSelect } from "#components";
 import { useInvalidation, useSuspenseQueries, useTRPC } from "#data";
 import { useSetUtilityPreset } from "../hooks/use-connections-mutations.ts";
-
-/** This surface's words: the picker's label (the visible text, its hint subject and its field name) and the labels of
- *  the two arms that mean "this surface's default" and "the chat preset". Plain strings, exported so the CT names the
- *  row by the production words; a component module may export constants but not an object
- *  (`useComponentExportOnlyModules`). */
-export const UTILITY_PRESET_LABEL = "Utility preset";
-export const UTILITY_PRESET_DEFAULTS_LABEL = "Task defaults";
-export const UTILITY_PRESET_SAME_AS_CHAT_LABEL = "Same as chat";
+import { UTILITY_PRESET_DEFAULTS_LABEL, UTILITY_PRESET_LABEL, UTILITY_PRESET_SAME_AS_CHAT_LABEL } from "../lib/connections-copy.ts";
 
 export function UtilityPresetSelect(): ReactElement {
   const trpc = useTRPC();
