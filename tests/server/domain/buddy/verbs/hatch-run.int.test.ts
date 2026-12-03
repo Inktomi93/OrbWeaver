@@ -362,6 +362,8 @@ test("a rule watching asset.created fires on the hatch's own sheet write and rea
   expect(redrawn).not.toBe(canonical);
   expect(await fires()).toStrictEqual(["fired", "fired"]);
   await expect(caller.buddy.hatchTrace()).resolves.toStrictEqual({ records: [fireOf(redrawn), fireOf(canonical)] });
+  // The read is capped by its limit: the newest fire only.
+  await expect(caller.buddy.hatchTrace({ limit: 1 })).resolves.toStrictEqual({ records: [fireOf(redrawn)] });
 
   // A plain upload by the same user fires the same rule and writes no hatch record: the join is the HATCH's. The miss
   // is not silent: the writer retries once on the next turn, then refuses the join by asset and rule in the log.

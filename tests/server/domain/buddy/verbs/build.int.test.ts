@@ -1531,6 +1531,8 @@ test("a build's trace names its steps, the command each ran, a refusal's own cod
     { runId: row.id, step: 2 },
     { runId: row.id, step: 3 },
   ]);
+  // The read is capped by its limit: the newest records only, not the whole ring.
+  expect((await build.admin.buddy.trace({ workloadId: row.id, limit: 1 })).records).toHaveLength(1);
   const [first, second, third] = [present(trace.steps[0]), present(trace.steps[1]), present(trace.steps[2])];
   expect(first.record).toMatchObject({
     kind: "step",

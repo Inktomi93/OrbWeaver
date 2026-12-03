@@ -201,4 +201,14 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason:
       "deleting a buddy and the orphan sweep: every buddy-database table and the build workloads emptied while another user's rows and other work stay, the drawings and hatch run unlisted, the principal and workspace gone so the next hatch is empty, and both orphan arms (a missing agent and a missing owner)",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/trace.ts",
+    tests: [
+      "tests/server/domain/buddy/verbs/build.int.test.ts",
+      "tests/server/domain/buddy/verbs/loop-wires.int.test.ts",
+      "tests/server/domain/buddy/verbs/hatch-run.int.test.ts",
+    ],
+    reason:
+      "the two process-wide trace reads: the owner gate asked at the verb as well as the router, a build's records and steps bounded by the caller's limit, and the hatch fires filtered to the caller and bounded by the limit",
+  },
 ];
