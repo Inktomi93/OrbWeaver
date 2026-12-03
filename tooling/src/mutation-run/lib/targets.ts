@@ -211,4 +211,10 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason:
       "the two process-wide trace reads: the owner gate asked at the verb as well as the router, a build's records and steps bounded by the caller's limit, and the hatch fires filtered to the caller and bounded by the limit",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/pet.ts",
+    tests: ["tests/server/domain/buddy/persistence/drawn-pets.int.test.ts", "tests/server/domain/buddy/verbs/pet.int.test.ts"],
+    reason:
+      "the pet door and the drawings list: the caller's own hatched familiar dressed with an owned sheet or a bundled creature, the drawn sheets newest first and capped at the newest, and a switched-off instance listing none",
+  },
 ];
