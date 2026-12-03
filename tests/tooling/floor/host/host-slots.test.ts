@@ -32,6 +32,7 @@ import {
   hostSlotQueued,
   tryAcquireHostSlot,
 } from "@orb/tooling/floor/host/host-slots";
+import { budget } from "@orb/tooling/floor/host/load-budget";
 import { runTempBase } from "@orb/tooling/floor/process/run-temp-root";
 
 /** A disposable per-user runtime dir — the pool's real root is $XDG_RUNTIME_DIR, so this IS the seam. */
@@ -40,7 +41,7 @@ function scratchRuntime(): NodeJS.ProcessEnv {
 }
 
 function poolOf(slots: number, waitBaseMs = 1): HostSlotPool {
-  return { name: "unit", label: "a unit test", slots, waitBaseMs };
+  return { name: "unit", label: "a unit test", slots, waitBaseMs, overflow: true };
 }
 
 /** Nobody is alive but the pids we name — the fake process table that makes the stale arm deterministic. */
@@ -72,7 +73,8 @@ test("the pool directory is derived from $XDG_RUNTIME_DIR — per-USER, never pe
 test("the engine pool is ONE box-wide slot, because the engine keeps one lane resident (4587)", () => {
   // The number IS the fix: a second slot lets two live suites each pin a lane, and llama-swap evicts the first — the
   // later run then measures a model it never named. Raising this to "speed up a merge train" reinstates that defect.
-  expect(engineHostSlotPool("a live suite")).toMatchObject({ name: "engine", slots: 1 });
+  // `overflow: false` is the other half: an overflow run is a second concurrent suite, the same defect after a wait.
+  expect(engineHostSlotPool("a live suite")).toMatchObject({ name: "engine", slots: 1, overflow: false });
 });
 
 test("a free pool hands out a slot immediately, and the slot file names its holder", async () => {
@@ -181,6 +183,93 @@ test("past the ceilings, waiters are admitted ONE AT A TIME in arrival order —
   leases.get(952)?.release();
   leases.get(953)?.release();
   holder.release();
+  rmSync(env[HOST_POOL_ROOT_ENV] ?? "", { recursive: true, force: true });
+});
+
+test("the engine pool NEVER overflows: a live holder keeps the one slot however long the waiter waits (4611)", async () => {
+  // The engine lease is held for a whole live run, which is hours, so the inherited 90-minute overflow ceiling
+  // admitted a SECOND suite onto the box: it pinned its own lane and llama-swap evicted the holder's (the 4587
+  // defect the one slot exists to prevent). Strict exclusion is this pool's correctness; overflow is not a valve.
+  const env = scratchRuntime();
+  const pool = engineHostSlotPool("a live suite", env);
+  // `budget()` stretches a base but never shrinks it, and the 90-minute base is above the absolute stretch
+  // ceiling: the ceiling this pool waits out is exactly `waitBaseMs` on every box, so the arithmetic is exact.
+  const ceilingMs = pool.waitBaseMs;
+  expect(budget(ceilingMs), "the engine ceiling is its declared base").toBe(ceilingMs);
+
+  let clockMs = 1_000_000;
+  const now = (): Date => new Date(clockMs);
+  const ticks = new Set<() => void>();
+  const beat = (tick: () => void): (() => void) => {
+    ticks.add(tick);
+    return () => ticks.delete(tick);
+  };
+  const holderPid = 710;
+  const held = await acquireHostSlot(pool, { env, pid: holderPid, alive: aliveOnly(holderPid, 711), now, beat });
+  expect(held.slot).toBe(1);
+
+  const notices: string[] = [];
+  const queued: HostSlotHolder[] = [];
+  const startedMs = clockMs;
+  // 60 s per poll, the review's repro cadence; the wait must cross the hard ceiling (twice the ceiling) and
+  // then give up, so the holder has to stay live across the whole run. Every lease beat ticks on each move.
+  const pollMs = 60_000;
+  const sleep = (): Promise<void> => {
+    clockMs += pollMs;
+    for (const tick of ticks) {
+      tick();
+    }
+    return clockMs - startedMs > ceilingMs * 3 ? Promise.reject(new Error(QUEUED)) : Promise.resolve();
+  };
+  await expect(
+    acquireHostSlot(pool, {
+      env,
+      pid: 711,
+      alive: aliveOnly(holderPid, 711),
+      now,
+      sleep,
+      beat,
+      onQueued: (holder) => queued.push(holder),
+      onNotice: (message) => notices.push(message),
+    }),
+    "the waiter must still be QUEUED past every ceiling, never admitted as an overflow run",
+  ).rejects.toThrow(QUEUED);
+  expect(clockMs - startedMs, "the wait really passed the first and the hard ceiling").toBeGreaterThan(2 * ceilingMs);
+  expect(
+    queued.map((h) => h.pid),
+    "it queued behind the live holder and named it",
+  ).toStrictEqual([holderPid]);
+  expect(notices, "no overflow run is announced, because none may start").toStrictEqual([]);
+  expect(existsSync(join(hostPoolDir(pool, env), "overflow.lock")), "no overflow file was taken").toBe(false);
+  expect(JSON.parse(readFileSync(join(hostPoolDir(pool, env), "1.lock"), "utf8")), "the holder still owns its slot").toMatchObject({ pid: holderPid });
+
+  // Strict exclusion is not a wedge: when the holder leaves, the queued run gets the ONE slot.
+  held.release();
+  const admitted = await acquireHostSlot(pool, { env, pid: 711, alive: aliveOnly(711), now });
+  expect(admitted.slot, "a released engine slot goes to the queued run").toBe(1);
+  admitted.release();
+  rmSync(env[HOST_POOL_ROOT_ENV] ?? "", { recursive: true, force: true });
+});
+
+test("a dead engine holder's slot is stolen, not overflowed past", async () => {
+  // The engine pool may never run two suites, but a killed holder must never wedge the box: liveness still
+  // reclaims the slot, and the reclaim prints its notice.
+  const env = scratchRuntime();
+  const dir = hostPoolDir(engineHostSlotPool("a live suite", env), env);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  writeFileSync(join(dir, "1.lock"), JSON.stringify({ pid: 712, startedAt: "x", label: "killed engine holder" }));
+  const notices: string[] = [];
+  const lease = await acquireHostSlot(engineHostSlotPool("a live suite", env), {
+    env,
+    pid: 713,
+    alive: aliveOnly(713),
+    ...fakeClock(),
+    onNotice: (message) => notices.push(message),
+  });
+  expect(lease.slot, "the dead holder's slot is reused, never an overflow run").toBe(1);
+  expect(notices.join("\n")).toContain("pid 712 (no such process)");
+  expect(existsSync(join(dir, "overflow.lock")), "no overflow file was taken").toBe(false);
+  lease.release();
   rmSync(env[HOST_POOL_ROOT_ENV] ?? "", { recursive: true, force: true });
 });
 
