@@ -52,7 +52,8 @@ interface MatrixCell {
  * - Anthropic carries both `claude-sonnet-5-5` and `claude-sonnet-5`; the 5.5 row is the current medium one, and its
  *   OpenRouter slug spells the version with a dot (`anthropic/claude-sonnet-5.5`).
  * - Google carries `gemini-3.5-flash`, the named medium row.
- * - OpenAI carries `gpt-5.5`; its OpenRouter slug keeps that id. The direct cell probes its own key at run time.
+ * - OpenAI is measured through OpenRouter only. The owner ruled the direct key out of the matrix for now, so
+ *   `openai/gpt-5.5` is the cell and no direct probe runs against that account.
  * - DeepSeek's direct list carries `deepseek-flash` and `deepseek-v4-pro`, not the named `deepseek-v4-flash`; that id
  *   exists as an OpenRouter slug (`deepseek/deepseek-v4-flash`), so the OpenRouter cell keeps the exact name.
  */
@@ -61,7 +62,6 @@ const CELLS: readonly MatrixCell[] = [
   { provider: "anthropic", route: "openrouter", providerId: "openrouter", model: "anthropic/claude-sonnet-5.5" },
   { provider: "google", route: "direct", providerId: "google", model: "gemini-3.5-flash" },
   { provider: "google", route: "openrouter", providerId: "openrouter", model: "google/gemini-3.5-flash" },
-  { provider: "openai", route: "direct", providerId: "openai", model: "gpt-5.5" },
   { provider: "openai", route: "openrouter", providerId: "openrouter", model: "openai/gpt-5.5" },
   { provider: "deepseek", route: "direct", providerId: "deepseek", model: "deepseek-flash" },
   { provider: "deepseek", route: "openrouter", providerId: "openrouter", model: "deepseek/deepseek-v4-flash" },
@@ -84,22 +84,6 @@ function recordOutcome(cell: MatrixCell, outcome: string, detail?: string): void
     type: MATRIX_CELL,
     description: JSON.stringify({ provider: cell.provider, route: cell.route, model: cell.model, outcome, ...(detail === undefined ? {} : { detail }) }),
   });
-}
-
-/**
- * The refusal a dead OpenAI operator key answers, or `null` when it works. The direct OpenAI cell is the one cell whose
- * key was found expired on 2026-12-02 (401 `expired_secret_key`); a matrix reports that as unmeasurable rather than
- * charging a hatch to a key the provider will refuse.
- */
-async function openaiKeyRefusal(key: string): Promise<string | null> {
-  const response = await fetch("https://api.openai.com/v1/models", {
-    headers: { authorization: `Bearer ${key}` },
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (response.ok) {
-    return null;
-  }
-  return `GET https://api.openai.com/v1/models -> ${String(response.status)} ${(await response.text()).slice(0, 400)}`;
 }
 
 /**
@@ -205,15 +189,6 @@ for (const [index, cell] of CELLS.entries()) {
       recordOutcome(cell, "unmeasurable", detail);
       test.skip(true, `unmeasurable: ${detail}`);
       return;
-    }
-
-    if (cell.provider === "openai" && cell.route === "direct") {
-      const refusal = await openaiKeyRefusal(arm.key);
-      if (refusal !== null) {
-        recordOutcome(cell, "unmeasurable", refusal);
-        test.skip(true, `unmeasurable: ${refusal}`);
-        return;
-      }
     }
 
     await using rig = await buddyRig({ hatch: true, grants: BUILD_GRANTS, hosted: arm });
