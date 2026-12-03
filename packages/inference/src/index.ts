@@ -82,7 +82,7 @@ export { requiresHubModelId, supportsManagedCompaction } from "./resolve/operati
 export { isResolveRefusal, NoConnectionError } from "./resolve/resolve-task.ts";
 // The chat turn's ONE neutral-to-backend projection: a caller hands over a history array and its tools as
 // definitions + an execute callback, and never branches on the connection's wire itself.
-export { toChatRequest } from "./roles/chat-request.ts";
+export { toChatRequest, wireToolsOf } from "./roles/chat-request.ts";
 // The two non-turn chat calls behind neutral inputs: a structured-output call and a forced tool round.
 export { carriesForcedToolRound, carriesStructured, forcesToolRound, runStructuredChat, toForcedToolRoundRequest } from "./roles/chat-rounds.ts";
 export { unavailableRefusal } from "./roles/role-clients.ts";

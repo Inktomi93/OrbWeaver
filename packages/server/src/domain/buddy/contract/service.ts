@@ -319,7 +319,10 @@ export type BuddyProposalOps = { readonly [K in BuddyProposalKind]: BuddyProposa
  *  takes only that area's context. */
 export interface BuddyToolOffer<Area extends AgentToolArea = "workspace"> {
   readonly definitions: readonly ChatToolDefinition[];
-  readonly execute: (call: ToolCallInput, exec: AgentToolExecutionData<Area> & { readonly signal: AbortSignal }) => Promise<ToolCallRecord>;
+  readonly execute: (
+    call: ToolCallInput,
+    exec: AgentToolExecutionData<Area> & { readonly signal: AbortSignal },
+  ) => Promise<ToolCallRecord & { readonly result: string }>;
 }
 
 /** How compose registers the buddy's tools into one area of the tool-use registry's agent partition. */

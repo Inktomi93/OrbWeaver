@@ -132,9 +132,10 @@ export function aggregateExit(exits: readonly number[], complete: boolean): numb
 const PERCENT = 100;
 
 // Stryker's mutation score: detected over detected and undetected. Compile errors, runtime errors and not-measured mutants stay out.
+// A timeout is the runner giving up, not a test case proving the mutant wrong, so it scores with the undetected.
 function mutationScore(counts: StatusCounts): number | null {
-  const detected = counts.Killed + counts.Timeout;
-  const valid = detected + counts.Survived + counts.NoCoverage;
+  const detected = counts.Killed;
+  const valid = detected + counts.Timeout + counts.Survived + counts.NoCoverage;
   return valid === 0 ? null : (detected * PERCENT) / valid;
 }
 

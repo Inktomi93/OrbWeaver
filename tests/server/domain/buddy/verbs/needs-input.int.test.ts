@@ -195,7 +195,7 @@ test("a build's ask holds its turn: the answer is the call's result and resumes 
   expect(await buddyNotices(caller)).toStrictEqual(["buddy-build-landed", "buddy-needs-input"]);
 });
 
-test("a build abandoned at its question ends asked, stores no answer, and raises no second notice", SLOW, async () => {
+test("a build abandoned at its question ends asked, stores no answer, raises no second notice, and the next message starts a new build", SLOW, async () => {
   using replies = finiteReplies("ask abandoned", [ask(QUESTION)]);
   const { options } = askEdge(replies);
   using held = await freshBuddyDb();
@@ -206,6 +206,11 @@ test("a build abandoned at its question ends asked, stores no answer, and raises
   const ran = runQueued(root, principal, id);
   await waitingForTheQuestion(caller);
   await caller.workloads.cancel({ id });
+  // The in-process cancel aborts the run's own signal at once, and the open wait ends with it, so the message below
+  // finds no live ask. It comes before `ran` settles: an abort the wait cannot end leaves the ask open, and this send
+  // would answer it and resume the cancelled build.
+  const sent = await root.services.buddy.send({ principal, sessionId, text: "Lisbon." });
+  expect(sent.id).not.toBe(id);
   await ran;
 
   // The ledger names the end the build reached: the question was abandoned, never answered.
@@ -299,6 +304,53 @@ test("an answer that wins as the build stops is the call's result, and the build
   // The answer closed the question, so the build's end is a cancel, not an abandonment at a question.
   expect((await selectBuild(held.db, principal.userId, id))?.outcome).toBe("cancelled");
   expect(await activity(caller)).toBe("idle");
+});
+
+test("a cancel that lands between the stored reply and its call opens no question", SLOW, async () => {
+  // One reply: the stopped build never makes the second call. A plan the stopped build overdraws is the failure it
+  // reports, so the mutant that opens the question anyway cannot pass by spending a reply no case scripted for it.
+  using replies = finiteReplies("ask cancelled before the call", [ask(QUESTION)]);
+  const { options } = askEdge(replies);
+  using held = await freshBuddyDb();
+  await using root = await createServerHarness({ ...options, buddyDb: held.db });
+  const { principal, caller, sessionId } = await askBuddy(root);
+
+  const { id } = await root.services.buddy.send({ principal, sessionId, text: "Make me a weather plugin." });
+  // The run's own stop signal, pulled at the one point between the stored step and the calls it holds: a step reports
+  // its entries after they are written, and its calls run only after that report.
+  const stop = new AbortController();
+  const storedStep = (async (): Promise<void> => {
+    for await (const event of root.app.workloadEvents.subscribeWorkloadEvents(id, stop.signal)) {
+      if (event.type === "progress" && event.progress.message === "step 1") {
+        stop.abort();
+        return;
+      }
+    }
+  })().then(
+    () => undefined,
+    () => undefined,
+  );
+  const ran = runQueued(root, principal, id, stop.signal);
+  const first = await Promise.race([
+    ran.then(() => "ended" as const),
+    (async (): Promise<"asking" | "never"> => {
+      // The notice is raised only after the ask is published, so a question that opened at all is visible here.
+      await waitingForTheQuestion(caller);
+      return "asking" as const;
+    })().catch(() => "never" as const),
+  ]);
+  if (first === "asking") {
+    // The stopped build opened the question anyway. Answer it so the run unwinds, then fail on that observation.
+    await root.services.buddy.send({ principal, sessionId, text: "Lisbon." });
+    await ran;
+  }
+  await storedStep;
+  expect(first).toBe("ended");
+  // The call never ran: the stored step keeps the question, no tool entry answered it, and the stop raised no notice.
+  const stored = await caller.buddy.transcript({ sessionId });
+  expect(stored.flatMap((entry) => (entry.kind === "tool" ? [entry.name] : []))).toStrictEqual([]);
+  expect(await buddyNotices(caller)).toStrictEqual([]);
+  expect((await selectBuild(held.db, principal.userId, id))?.outcome).toBe("asked");
 });
 
 test("the walk reads an open ask past a page of compactions, and a tool entry or a user's message closes it", async () => {
@@ -397,6 +449,13 @@ test("the walk reads an open ask past a page of compactions, and a tool entry or
   const carriedCall = mintToolCallId("walk-carried");
   await appendLoopEntries(held.db, { owner, branchId: carried }, [asked(carriedCall), answer(carriedCall), compaction, compaction, compaction], 6);
   expect(await sessionAsks(held.db, { ownerUserId: principal.userId, branchId: carried })).toBe(false);
+
+  // A wire that numbers its calls per completion reuses an id on the next round. Only a tool entry NEWER than the step
+  // answers it, so the older round's answer below the newest ask leaves that ask open.
+  const reused = (await caller.buddy.startSession({ name: "walk reused id" })).id;
+  const reusedCall = mintToolCallId("walk-reused");
+  await appendLoopEntries(held.db, { owner, branchId: reused }, [asked(reusedCall), answer(reusedCall), asked(reusedCall)], 8);
+  expect(await sessionAsks(held.db, { ownerUserId: principal.userId, branchId: reused })).toBe(true);
 
   // A page too short to hold an assistant step, and with no user message, is a record that is not waiting.
   const short = (await caller.buddy.startSession({ name: "walk short" })).id;

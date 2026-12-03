@@ -9,7 +9,10 @@ function mutants(...statuses: readonly MutantStatus[]): readonly { readonly stat
 
 test("a run that killed any mutant is clean, survivors or not", () => {
   expect(exitForCounts(countStatuses(mutants("Killed", "Survived", "Survived")))).toBe(EXIT.clean);
-  expect(exitForCounts(countStatuses(mutants("Timeout", "NoCoverage")))).toBe(EXIT.clean);
+});
+
+test("a timeout is the runner giving up, never a kill: a timeout-only run is violations", () => {
+  expect(exitForCounts(countStatuses(mutants("Timeout", "NoCoverage")))).toBe(EXIT.violations);
 });
 
 test("zero killed is never clean: an escaped sandbox and useless tests read the same", () => {

@@ -2,13 +2,12 @@
 // domain never loops (the recurse loop is chat's) and owns no tables. Chat consumes via injected ops
 // on ChatContext, never a sideways import.
 
-import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { Can } from "@orb/contracts/identity";
 import type { AgentToolArea, IsToolDrivableByOp, ListDrivableToolNamesOp, PluginToolHandle, ResolveToolsOp } from "@orb/contracts/tool-use";
 import type { ChatToolDefinition } from "@orb/inference";
 import type { Clock } from "@orb/kit/time";
 import type { AgentToolDefinition, PluginToolSpec, ToolCallBatch, ToolDefinition, ToolExecutionContext } from "./params.ts";
-import type { AgentToolSet, DrivableToolSet, ResolvedToolSet } from "./results.ts";
+import type { AgentToolSet, DrivableToolSet, ExecutedToolCall, ResolvedToolSet } from "./results.ts";
 
 export interface ToolUseContext {
   readonly can: Can;
@@ -43,7 +42,7 @@ export interface ToolUseService {
   readonly resolveDrivableTools: ResolveToolsOp<DrivableToolSet>;
   /** Run model-emitted calls sequentially, in array order; never throws for a per-call failure. A first-party set
    *  demands a chat-turn `exec`; only a {@link DrivableToolSet} runs under a nullable one. */
-  readonly executeToolCalls: <E extends ToolExecutionContext>(set: ResolvedToolSet<E>, calls: ToolCallBatch, exec: E) => Promise<readonly ToolCallRecord[]>;
+  readonly executeToolCalls: <E extends ToolExecutionContext>(set: ResolvedToolSet<E>, calls: ToolCallBatch, exec: E) => Promise<readonly ExecutedToolCall[]>;
   /** The resolved set as backend-neutral definitions (the cached JSON schema + the zod shape it came from).
    *  `@orb/inference` projects them onto whichever wire the turn rides — an array wire's `tools[]`, or the Agent
    *  SDK's in-process MCP server whose every invocation still funnels back through `executeToolCalls` (via the

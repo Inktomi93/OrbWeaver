@@ -3,10 +3,15 @@
 // erases each into a RegisteredTool whose run closes over the typed pair (schema + handler) — zero casts,
 // variance-sound by construction.
 
+import type { ToolCallRecord } from "@orb/contracts/chat";
 import type { AgentToolArea, ToolCapability, ToolSource } from "@orb/contracts/tool-use";
 import type { UserId } from "@orb/kit/ids";
 import type { ZodRawShape } from "zod";
 import type { AgentToolExecutionContext, ChatToolExecutionContext, ToolExecutionContext } from "./params.ts";
+
+/** A call whose handler has run: the wire record, with the result the one execute pipeline always writes. A caller
+ *  that reads `result` after `executeToolCalls` never re-checks it for null. */
+export type ExecutedToolCall = Omit<ToolCallRecord, "result"> & { readonly result: string };
 
 /** One erased call's terminal shape. */
 export type RunOutcome =
