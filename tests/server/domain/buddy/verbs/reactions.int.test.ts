@@ -20,6 +20,7 @@ import {
   buddyFavouriteFood,
 } from "@orb/contracts/buddy";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
+import { buddyReactions } from "@orb/db";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import type { FiniteReplies } from "@orb/testkit/iso";
 import { finiteReplies, present } from "@orb/testkit/iso";
@@ -32,6 +33,7 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  refuseWrites,
 } from "@orb/testkit/node/composed";
 import { z } from "zod";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
@@ -310,6 +312,24 @@ test("a landed build whose familiar's model refuses its line says the pool's lin
   const companion = await familiar.caller.buddy.companion();
   expect(companion.reaction).toMatchObject({ event: "landed", source: "pool" });
   expect(companion.reactions.map((reaction) => reaction.event)).toStrictEqual(["landed", "build-started"]);
+});
+
+test("a landed build whose model line the database refuses logs it and says the pool's line", SLOW, async () => {
+  const refusal = "the model reaction line's write is refused";
+  using replies = finiteReplies("reaction-model-refused", [slow(done("Done.")), said({ line: "Wags, we did it." })]);
+  const edge = edgeOver(replies);
+  // The ring feeds at the record's level, and an error line is what this case reads.
+  await using root = await createServerHarness({ ...edge.options, logLevel: "error" });
+  const familiar = await hatched(root, edge);
+  // Only the model's line is refused; the fallback the catch says must still land, so the trigger names its source.
+  await using _refused = await refuseWrites(root.db, { table: buddyReactions, event: "INSERT", when: "NEW.source = 'model'", message: refusal });
+  builtResult(await runBuild(root, familiar.principal, { sessionId: familiar.sessionId, text: "Build me a lantern." }));
+  const companion = await familiar.caller.buddy.companion();
+  expect(companion.reaction).toMatchObject({ event: "landed", source: "pool" });
+  expect(companion.reactions.map((reaction) => reaction.event)).toStrictEqual(["landed", "build-started"]);
+  // The catch names the event whose line it replaced, so a bare fault and a wrong event both fail here.
+  const logs = root.observability.logLines(100);
+  expect(logs.some((line) => line.includes("buddy: the familiar's model line failed; it says the pool line") && line.includes('"event":"landed"'))).toBe(true);
 });
 
 test("a build holding its question says no line of a landed build; the answer that lands it does", SLOW, async () => {

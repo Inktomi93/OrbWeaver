@@ -35,7 +35,7 @@ import type { PluginCapability } from "@orb/contracts/plugin";
 import { CapabilityNotGrantedError, PluginNetHostsUnacknowledgedError, PluginNotFoundError, PluginReachUnacknowledgedError } from "../contract/errors.ts";
 import type { PluginConsentPrompt } from "../contract/ops.ts";
 import type { SetPluginGrantParams } from "../contract/params.ts";
-import type { ActivationDeps, PluginContext, PluginService, UnansweredReach } from "../contract/service.ts";
+import type { ActivateOutcome, ActivationDeps, PluginContext, PluginService, UnansweredReach } from "../contract/service.ts";
 import { applyGrant, getById, toPluginView, unansweredReachOf } from "../persistence/plugins.ts";
 import { NO_UNANSWERED_REACH, normalizeGrant, ungrantableCapabilities, widenedNetHosts } from "../substrate/grants.ts";
 
@@ -137,11 +137,12 @@ export function createSetGrant(ctx: PluginContext, deps: ActivationDeps, consent
       unanswered: refusal.unanswered,
       updatedAt: ctx.now(),
     });
+    let activation: ActivateOutcome | null = null;
     if (wasEnabled || enable) {
       // Either a RESTORE of the state the owner already chose or the owner's approve-and-run; both come up
       // under the grant just written. A contained activation failure lands `errored` + `last_error` on the row
-      // (activate's own posture) and surfaces in the returned view — the grant write stands either way, which
-      // is the honest outcome: consent was given.
+      // (activate's own posture) and answers as `activation`; the grant write stands either way, which is the
+      // honest outcome: consent was given.
       //
       // WHILE A RE-CONSENT STILL STANDS, ITS REACH STAYS WITHHELD — the SAME rule `setEnabled` holds, at the SAME
       // `refusal.unanswered` set (empty on a COVERING grant → full reach restored; non-empty on a PARTIAL one →
@@ -153,7 +154,7 @@ export function createSetGrant(ctx: PluginContext, deps: ActivationDeps, consent
       // while a partial re-grant of a DISABLED row, then enable, withheld it. Same consent state, different
       // reach, decided only by whether the row happened to be on. Fail-closed and uniform: a standing
       // re-consent withholds its hosts everywhere until it is fully answered.
-      await deps.activate({ caller, pluginId, bundleAssetId: existing.bundleAssetId, grants: granted, withheld: refusal.unanswered });
+      activation = await deps.activate({ caller, pluginId, bundleAssetId: existing.bundleAssetId, grants: granted, withheld: refusal.unanswered });
     }
 
     // THE ASK IS ANNOUNCED WHERE IT IS RAISED AND ANSWERED. This verb is BOTH ends of the consent
@@ -167,6 +168,6 @@ export function createSetGrant(ctx: PluginContext, deps: ActivationDeps, consent
     if (row === undefined) {
       throw new PluginNotFoundError(pluginId);
     }
-    return toPluginView(row, ctx.showcase.slugs);
+    return { view: toPluginView(row, ctx.showcase.slugs), activation };
   };
 }

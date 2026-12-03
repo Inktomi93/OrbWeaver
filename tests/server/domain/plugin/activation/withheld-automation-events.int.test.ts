@@ -70,7 +70,7 @@ test("a refused automation opt-in stays off on re-enable, so a plugin-caused rep
     acknowledgedMatchAutomationEvents: upgraded.matchAutomationEvents,
     enable: true,
   });
-  expect(answered).toMatchObject({ status: "enabled", reconsentPending: false, matchAutomationEvents: true });
+  expect(answered.view).toMatchObject({ status: "enabled", reconsentPending: false, matchAutomationEvents: true });
   await requestTurn();
   await expect.poll(heard).toContain(`assistant:${ANSWERED_REPLY}`);
 });

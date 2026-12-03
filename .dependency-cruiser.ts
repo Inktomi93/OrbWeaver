@@ -454,6 +454,9 @@ const TEST_CONSTANT_HOMES = {
   "packages/server/src/domain/buddy/contract/errors.ts": "BUDDY_OP_CODES: the switch-off refusal the buddy hatch suite asserts",
   "packages/server/src/domain/buddy/contract/loop.ts":
     "BUDDY_TOOL_NAMES, BUDDY_ASK_TOOL, BUDDY_FAILED_CHECKS_MAX and SMALL_WINDOW_TOKENS: the buddy's tools no rule can name, the run of failed checks that ends a build, and the size small-window starts below; clipToolResult, storedToolResult, TOOL_RESULT_CHARS_MAX, clipNote, verbatimRefusal, unrunRefusal and failedChecksReason: the tool-result clip and verbatim store the bounds property drives at the cap, and the sentences the build suite asserts",
+  // No door runs the settings-tools registration check: it refuses before a tool exists, so the suite forces it here.
+  "packages/server/src/domain/buddy/verbs/expert-tools.ts":
+    "requireSettingsPlaced: the catalog placement assertion registration runs, which the expert-tools suite forces with a phantom setting",
   "packages/server/src/domain/buddy/contract/workspace.ts":
     "BuddySnapshotNode: the node shape the snapshot-graph arbitrary generates and the closure and fork properties walk",
   // The unanswered-ask walk, and the record its cases hand it: no door lets a suite write a page of compactions between
@@ -471,7 +474,7 @@ const TEST_CONSTANT_HOMES = {
     "BATCH_NUDGE_LINE, COMPACTION_INSTRUCTION and RESTATE_LINE: the rows the buddy loop suite finds at the end of a sent copy",
   "packages/server/src/domain/buddy/substrate/soul.ts": "soulLine and soulRequest: the soul line's cut and the request the soul suite reads back from the wire",
   "packages/server/src/domain/buddy/substrate/side-turn.ts":
-    "runSideTurn: the one structured side turn, whose bounded retry, appended correction and summed usage the door suite drives with scripted attempts",
+    "runSideTurn and sideTurnReplyOf: the one structured side turn and the one-item reply read from it, whose bounded retry, appended correction and summed usage the door suite drives with scripted attempts, and whose absent item the suite forces to a throw",
   "packages/server/src/domain/buddy/substrate/serial-calls.ts":
     "serialCalls: the one-at-a-time wrapper whose chain a rejecting call must not stall, which the suite holds open at a gate",
   "packages/server/src/domain/buddy/substrate/reactions.ts":

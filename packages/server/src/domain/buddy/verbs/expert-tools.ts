@@ -405,21 +405,27 @@ function linkSetting(allows: AllowsGlobal, args: z.infer<typeof linkSettingArgs>
 /** The draft write, injected by the service so this verb never imports another verb. */
 type WriteDraft = BuddyService["writeDraft"];
 
-export function createRegisterChatTools(ctx: BuddyContext, writeDraft: WriteDraft): (register: RegisterAgentTool<"chat">) => void {
-  // The settings tools explain a setting from its catalog leaf alone, so a proposable setting with no single leaf
-  // fails registration instead of leaving the buddy nothing true to say. They also name each row's own settings section
-  // and resolve a pane seat through it, so a keyed leaf whose key belongs to no setting of the section it declares fails
-  // here rather than teaching the model an address no door answers.
+/** The buddy's settings tools answer from catalog leaves alone, so the shipped catalog must place every setting they
+ *  explain: a proposable setting with no single leaf, or a keyed leaf whose key belongs to no setting of the section
+ *  it names, leaves the buddy an address no door answers. Both lists are static properties of the catalog and the
+ *  reference, so this is a registration-time assertion; both come in as arguments so a test can force the throw with a
+ *  synthetic reference instead of shipping a broken catalog. */
+export function requireSettingsPlaced(catalog: typeof CONFIG_CATALOG, reference: readonly BuddySettingReference[]): void {
   const gaps = [
     ...catalogServedGaps(
-      CONFIG_CATALOG,
-      buddySettingsReference().filter((entry) => entry.proposable),
+      catalog,
+      reference.filter((entry) => entry.proposable),
     ),
-    ...catalogKeyGaps(CONFIG_CATALOG, buddySettingsReference()),
+    ...catalogKeyGaps(catalog, reference),
   ];
   if (gaps.length > 0) {
     throw new Error(`the buddy's settings tools cannot place: ${gaps.join("; ")}`);
   }
+}
+
+export function createRegisterChatTools(ctx: BuddyContext, writeDraft: WriteDraft): (register: RegisterAgentTool<"chat">) => void {
+  // Fail registration rather than teach the model an address no door answers.
+  requireSettingsPlaced(CONFIG_CATALOG, buddySettingsReference());
   return (register) => {
     register({
       name: "find_settings",

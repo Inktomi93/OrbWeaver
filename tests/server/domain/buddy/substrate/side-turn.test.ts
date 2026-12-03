@@ -1,12 +1,13 @@
 // @subject packages/server/src/domain/buddy/substrate/side-turn.ts
 // One structured side turn: a reply that never validated retries ONCE with the issues appended, a wire that dropped the
-// response format still parses its fenced object, and every attempt that answered is counted whether or not it validated.
+// response format still parses its fenced object, every attempt that answered is counted whether or not it validated,
+// and a role client that answers no item for the one-item call fails the turn instead of handing the schema "".
 
 import { StructuredOutputError } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import type { BuddyStepUsage } from "#server/domain/buddy/contract/loop.ts";
-import { runSideTurn } from "#server/domain/buddy/substrate/side-turn.ts";
+import { runSideTurn, sideTurnReplyOf } from "#server/domain/buddy/substrate/side-turn.ts";
 
 const LINE_SCHEMA = z.strictObject({ line: z.string().min(1) });
 const PROMPT = "Say one line.";
@@ -47,4 +48,12 @@ test("an attempt that answered but failed validation still has its spend counted
     return Promise.resolve(attempt === 1 ? { text: "{}", usage: spent(7, 11) } : { text: '{"line":"again"}', usage: spent(2, 3) });
   });
   expect(answer).toEqual({ ok: true, payload: { line: "again" }, usage: spent(9, 14) });
+});
+
+test("a role client that answers no item for a one-item call fails the turn instead of inventing an empty reply", () => {
+  // The items of a structured batch are index-aligned with its inputs, so the one-input call a side turn sends answers
+  // exactly one; the role client breaking that contract is the only way to this state, and it is a throw, not "".
+  expect(() => sideTurnReplyOf([])).toThrow("the structured role client answered no item for a one-item call");
+  const usage = spent(4, 6);
+  expect(sideTurnReplyOf([{ text: '{"line":"kept"}', usage }])).toStrictEqual({ text: '{"line":"kept"}', usage });
 });

@@ -88,8 +88,8 @@ test("a new upload that names a retired task is refused, and an installed bundle
   });
   await root.db.run(sql`update plugins set bundle_asset_id = ${stored.assetId}, manifest = ${JSON.stringify(retired)} where id = ${installed.id}`);
 
-  const outcome = await root.services.plugin.setGrant({ caller, pluginId: installed.id, grant: ["storage.kv"], acknowledgedNetHosts: [], enable: true });
-  expect(outcome.status).toBe("enabled");
+  const { view } = await root.services.plugin.setGrant({ caller, pluginId: installed.id, grant: ["storage.kv"], acknowledgedNetHosts: [], enable: true });
+  expect(view.status).toBe("enabled");
   expect(root.app.runtime.providers.registry.get(PROVIDER, root.ownerId)?.serves).toEqual(SERVES);
 });
 

@@ -120,6 +120,10 @@ import type {
 import type { BuddyHatchTraceReadInput, BuddyTraceRecordInput } from "./trace.ts";
 import type { BuddySession } from "./workspace.ts";
 
+/** What the approve-and-run door answered: the started plugin, or the activation error that kept it installed and
+ *  off. The failure carries its own reason, so no caller reads the row's nullable `lastError` to find one. */
+export type EnableInstalledPluginResult = { readonly ok: true; readonly view: PluginView } | { readonly ok: false; readonly error: string };
+
 /** The DI bundle the verbs close over, wired at the composition root. */
 export interface BuddyContext {
   readonly db: Db;
@@ -237,9 +241,10 @@ export interface BuddyContext {
    *  plugin domain's install, upgrade and consent verbs. */
   readonly installPluginBundle: (caller: Principal, bundle: Uint8Array) => Promise<PluginView>;
   /** Turn on a plugin the caller just installed, through the plugin domain's own approve-and-run consent verb, granting
-   *  exactly the reach `view` declares: the reach the approval screen showed. A plugin that does not start comes back
-   *  in the view's status and error, never as a throw. */
-  readonly enableInstalledPlugin: (caller: Principal, view: PluginView) => Promise<PluginView>;
+   *  exactly the reach `view` declares: the reach the approval screen showed. A plugin that does not start answers
+   *  `ok: false` with the activation's own error, so the caller never reads the row's nullable `lastError` for a reason;
+   *  the grant write stands and the row stays installed and off. */
+  readonly enableInstalledPlugin: (caller: Principal, view: PluginView) => Promise<EnableInstalledPluginResult>;
   /** Bundle bytes as the plugin domain's install funnel reads them, and what they would widen on the caller's row. */
   readonly reviewPluginBundle: (caller: Principal, bundle: Uint8Array) => Promise<PluginBundleReview>;
   /** The notifications domain's durable write and live publish, for the end of a build. */

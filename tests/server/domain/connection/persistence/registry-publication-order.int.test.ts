@@ -145,7 +145,7 @@ test("an activation whose publish fails releases its claim link, so the install'
   const caller = await root.principalFor(root.ownerId);
   const installed = await root.services.plugin.install({ caller, bundle: makePluginBundle(manifest, "orb.host(1);", root.clock.now()), grant: [] });
   const outcome = await root.services.plugin.setGrant({ caller, pluginId: installed.id, grant: manifest.capabilities, acknowledgedNetHosts: [], enable: true });
-  expect(outcome.status).toBe("enabled");
+  expect(outcome.view.status).toBe("enabled");
   const linkedPlugins = async (): Promise<(string | null)[]> => (await root.db.select().from(pluginProviderClaims)).map((claim) => claim.pluginId);
   expect(await linkedPlugins()).toEqual([installed.id]);
   expect(registry.get(PLUGIN_PROVIDER, root.ownerId)?.label).toBe("Acme");

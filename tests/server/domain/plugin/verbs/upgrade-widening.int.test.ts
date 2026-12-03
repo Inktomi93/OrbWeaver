@@ -67,15 +67,17 @@ async function installEnabled(root: ServerTestHarness, enabled = true): Promise<
     upgrade: (version, over) =>
       root.services.plugin.upgrade({ caller: who, pluginId: installed.id, bundle: makePluginBundle(manifestOf(version, over), GUEST, root.clock.now()) }),
     approve: (card) =>
-      root.services.plugin.setGrant({
-        caller: who,
-        pluginId: installed.id,
-        grant: [],
-        acknowledgedNetHosts: [],
-        acknowledgedProviderIds: card.providers.map(({ id }) => id),
-        acknowledgedMatchAutomationEvents: card.matchAutomationEvents,
-        enable: true,
-      }),
+      root.services.plugin
+        .setGrant({
+          caller: who,
+          pluginId: installed.id,
+          grant: [],
+          acknowledgedNetHosts: [],
+          acknowledgedProviderIds: card.providers.map(({ id }) => id),
+          acknowledgedMatchAutomationEvents: card.matchAutomationEvents,
+          enable: true,
+        })
+        .then(({ view }) => view),
     offered: async () =>
       (await root.services.connection.providersAvailable({ principal: who })).map(({ provider }) => provider.id).filter((id) => DECLARABLE_IDS.has(id)),
   };
@@ -264,7 +266,9 @@ test("a covering grant that omits the reach echo answers nothing, and the row ke
   const unanswered = { status: "disabled", reconsentPending: true, widenedProviderIds: [ADDED_ID], widenedMatchAutomationEvents: true } as const;
   const rowOf = async (): Promise<PluginView | undefined> => (await root.services.plugin.list({ caller: plugin.who })).find(({ id }) => id === plugin.pluginId);
   const grantWith = (echo: Partial<Parameters<typeof root.services.plugin.setGrant>[0]>): Promise<PluginView> =>
-    root.services.plugin.setGrant({ caller: plugin.who, pluginId: plugin.pluginId, grant: [], acknowledgedNetHosts: [], enable: true, ...echo });
+    root.services.plugin
+      .setGrant({ caller: plugin.who, pluginId: plugin.pluginId, grant: [], acknowledgedNetHosts: [], enable: true, ...echo })
+      .then(({ view }) => view);
 
   // The domain default for an absent echo is "nothing confirmed", so each missing half refuses on its own.
   await expect(grantWith({})).rejects.toThrow(PluginReachUnacknowledgedError);

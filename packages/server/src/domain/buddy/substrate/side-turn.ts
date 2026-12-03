@@ -8,6 +8,7 @@
 // retry's trace name, the validation issues appended to the retry's prompt, and the usage every attempt that answered
 // spent.
 
+import type { SummarizeResultItem } from "@orb/contracts/providers";
 import { runStructuredTurn } from "@orb/inference";
 import type { z } from "zod";
 import type { StructuredLane } from "#foundation/observability";
@@ -20,6 +21,17 @@ import { addUsage, NO_USAGE } from "./connection.ts";
 export interface SideTurnReply {
   readonly text: string;
   readonly usage: BuddyStepUsage;
+}
+
+/** The reply one item answered. A structured batch's items are index-aligned with the inputs it was asked, so the
+ *  one-input call a side turn sends answers exactly one; a result with none is the role client breaking that
+ *  contract, and the turn fails on it instead of handing the schema an empty reply. */
+export function sideTurnReplyOf(items: readonly SummarizeResultItem[]): SideTurnReply {
+  const [item] = items;
+  if (item === undefined) {
+    throw new Error("the structured role client answered no item for a one-item call");
+  }
+  return { text: item.text, usage: item.usage };
 }
 
 /** A side turn as it ended. `usage` is what every attempt spent, `ok` or not, so the caller charges an attempt that

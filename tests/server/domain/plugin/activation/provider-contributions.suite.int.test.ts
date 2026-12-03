@@ -127,7 +127,7 @@ test("identical definitions are served to each owner, and a changed definition i
     acknowledgedProviderIds: upgraded.widenedProviderIds,
     enable: true,
   });
-  expect(approved).toMatchObject({ status: "errored", reconsentPending: false });
+  expect(approved.view).toMatchObject({ status: "errored", reconsentPending: false });
   expect(await offered(root, first)).toBe(false);
   expect(await offered(root, second)).toBe(true);
   expect((await root.services.connection.providersAvailable({ principal: second })).find((row) => row.provider.id === PROVIDER_ID)?.provider.label).toBe(

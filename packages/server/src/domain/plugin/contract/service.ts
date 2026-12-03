@@ -192,6 +192,14 @@ export type UnansweredReach = Omit<PluginReachWidening, "capabilities">;
 /** Activation result — success (resident + enabled), or a contained failure whose detail is on the errored row. */
 export type ActivateOutcome = { readonly ok: true } | { readonly ok: false; readonly error: string };
 
+/** What a re-consent answered: the row as it now stands, and the activation THIS call drove (`null` when it drove
+ *  none, i.e. the row was off and the caller did not ask to enable it). The outcome is the one typed answer to "did
+ *  it start, and if not why"; the row's status and `lastError` are that outcome's persistence, not a second source. */
+export interface SetGrantResult {
+  readonly view: PluginView;
+  readonly activation: ActivateOutcome | null;
+}
+
 /** The activation factories the lifecycle verbs (upgrade/setEnabled/uninstall) drive — built once per service
  *  over the shared registry and injected (the imagery verb-to-verb dep pattern). */
 export interface ActivationDeps {
@@ -467,8 +475,9 @@ export interface PluginService {
   readonly upgradeFromShowcase: (params: UpgradeFromShowcaseParams) => Promise<PluginView>;
   /** RE-CONSENT: replace the confirmed capability subset (⊆ the PERSISTED manifest's declared set). The
    *  explicit act that lets an owner allow a newly-declared capability after an upgrade WITHOUT uninstalling.
-   *  Never enables a disabled plugin; a resident instance is restarted so the running grants match the row. */
-  readonly setGrant: (params: SetPluginGrantParams) => Promise<PluginView>;
+   *  Never enables a disabled plugin on its own; a resident instance is restarted so the running grants match the
+   *  row, and an `enable` call answers the activation it drove. */
+  readonly setGrant: (params: SetPluginGrantParams) => Promise<SetGrantResult>;
   /** Activate (run `main.js`, register) or deactivate (dispose + deregister) — idempotent per target state. */
   readonly setEnabled: (params: SetPluginEnabledParams) => Promise<void>;
   /** Deactivate → delete the row (KV cascades) → reap the bundle asset. */

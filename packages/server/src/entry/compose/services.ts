@@ -1547,8 +1547,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     installPluginBundle: (caller, bundle) => automationPlugin.plugin.installOrUpgrade({ caller, bundle }),
     // The owner's approve-and-run, echoing exactly what the installed row declares, so the grant is never wider
     // than the bundle the approval screen showed.
-    enableInstalledPlugin: (caller, view) =>
-      automationPlugin.plugin.setGrant({
+    enableInstalledPlugin: async (caller, view) => {
+      const result = await automationPlugin.plugin.setGrant({
         caller,
         pluginId: view.id,
         grant: view.declaredCapabilities,
@@ -1556,7 +1556,14 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
         acknowledgedProviderIds: view.providers.map((provider) => provider.id),
         acknowledgedMatchAutomationEvents: view.matchAutomationEvents,
         enable: true,
-      }),
+      });
+      // `enable: true` always drives an activation (`wasEnabled || enable` in the verb), so a null outcome is the
+      // plugin service breaking its own contract: fail loud rather than report a start that never ran.
+      if (result.activation === null) {
+        throw new Error("the plugin service answered no activation for an approve-and-run");
+      }
+      return result.activation.ok ? { ok: true, view: result.view } : { ok: false, error: result.activation.error };
+    },
     reviewPluginBundle: (caller, bundle) => automationPlugin.plugin.reviewBundle({ caller, bundle }),
     emitNotification: createRecordAndPublishNotification((params) => notifications.record(params), liveBuses.notifications.publishNotification),
     trialPlugin: (input) => automationPlugin.plugin.trialRun(input),

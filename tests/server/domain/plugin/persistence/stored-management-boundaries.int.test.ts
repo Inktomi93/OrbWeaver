@@ -94,7 +94,7 @@ test("a foreign malformed manifest remains absent even for an actual admin and i
 test("valid stored management data still allows the explicit disabled grant act and projects the actual manifest", async ({ harness }) => {
   const { caller, view } = await installed(harness);
   harness.clock.advance(1000);
-  const granted = pluginViewSchema.parse(await harness.services.plugin.setGrant({ caller, pluginId: view.id, grant: [], acknowledgedNetHosts: [] }));
+  const granted = pluginViewSchema.parse((await harness.services.plugin.setGrant({ caller, pluginId: view.id, grant: [], acknowledgedNetHosts: [] })).view);
   expect(granted).toMatchObject({
     id: view.id,
     status: "disabled",
