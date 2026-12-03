@@ -6,6 +6,8 @@ import type { ChatApi, ModelKind, ProviderDef, UserConnection } from "@orb/contr
 import { coherentApis, connectionApiAllowed, connectionTasks } from "@orb/contracts/inference";
 import { ProviderError } from "../contract/errors.ts";
 
+/** The connection's chat route, or `null` for a row no chat task reaches. `provider` is the REGISTERED row: a detected
+ *  server supplies facts, never the routes a deployment's own row declares. */
 export function resolveApi(provider: ProviderDef, connection: UserConnection, kind: ModelKind): ChatApi | null {
   if (kind !== "generation" || connectionTasks(provider, kind).every((task) => task === "generateImage")) {
     return null;

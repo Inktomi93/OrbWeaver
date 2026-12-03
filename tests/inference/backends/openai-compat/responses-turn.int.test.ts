@@ -4,7 +4,7 @@
 // strict flag beating the SDK's default-on strictness, and the raw-reasoning dialect rewrite.
 // @subject packages/inference/src/backends/openai-compat/responses.ts
 import type { ProviderId } from "@orb/contracts/inference";
-import { providerIdSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { providerIdSchema, VLLM_PROVIDER_ID, WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
 import type { ChatEvent, ChatHistoryMessage, ChatResult } from "@orb/inference";
@@ -39,6 +39,23 @@ const toolsArray = z.array(z.object({ name: z.string(), type: z.string().optiona
 
 // The vendor's raw-reasoning delta event type, named once for the tape arms below.
 const DELTA_FRAME_TYPE = "response.reasoning_text.delta";
+
+// MEASURED vendor form (deepseek-v4-pro, 2026-11-17): `response.reasoning_text.delta/done` frames the SDK's chunk
+// union never models. vLLM's `/responses` streaming emits the same pair (`streaming_events.py`,
+// `ResponseReasoningTextDeltaEvent`), never a `reasoning_summary_*` event. The item-add frames keep the SDK's arm
+// fields; the extra vendor keys (`status`, `content`) ride zod's strip — the fact that matters is the missing type.
+const RAW_REASONING_FRAMES = [
+  { type: "response.created", response: { id: "resp-raw", ["created_at"]: 1, model: "m" } },
+  { type: "response.output_item.added", ["output_index"]: 0, item: { type: "reasoning", id: "rs-1", status: "in_progress" } },
+  { type: DELTA_FRAME_TYPE, ["item_id"]: "rs-1", ["output_index"]: 0, ["content_index"]: 0, delta: "Thinking " },
+  { type: DELTA_FRAME_TYPE, ["item_id"]: "rs-1", ["output_index"]: 0, ["content_index"]: 0, delta: "hard." },
+  { type: "response.reasoning_text.done", ["item_id"]: "rs-1", ["output_index"]: 0, ["content_index"]: 0, text: "Thinking hard." },
+  { type: "response.output_item.done", ["output_index"]: 0, item: { type: "reasoning", id: "rs-1", status: "completed" } },
+  { type: "response.output_item.added", ["output_index"]: 1, item: { type: "message", id: "msg-1" } },
+  { type: "response.output_text.delta", ["item_id"]: "msg-1", ["output_index"]: 1, delta: "391" },
+  { type: "response.output_item.done", ["output_index"]: 1, item: { type: "message", id: "msg-1" } },
+  { type: "response.completed", response: { id: "resp-raw", ["created_at"]: 1, model: "m", usage: { ["input_tokens"]: 10, ["output_tokens"]: 5 } } },
+];
 
 /** Narrow a rejected turn to its ProviderError; anything else is a failure of the test's premise. */
 function providerRejection(error: unknown): ProviderError {
@@ -234,21 +251,8 @@ test("a tool round sends the tool and returns the call with the vendor's own cal
 });
 
 test("the row's raw-reasoning dialect folds onto reasoning deltas; without the flag the vendor's reasoning silently drops", async () => {
-  // MEASURED vendor form (deepseek-v4-pro, 2026-11-17): `response.reasoning_text.delta/done` frames the
-  // SDK's chunk union never models. The item-add frames keep the SDK's arm fields; the extra vendor keys
-  // (`status`, `content`) ride zod's strip — the SDK-relevant fact is the missing reasoning event type.
-  const frames = [
-    { type: "response.created", response: { id: "resp-raw", ["created_at"]: 1, model: "m" } },
-    { type: "response.output_item.added", ["output_index"]: 0, item: { type: "reasoning", id: "rs-1", status: "in_progress" } },
-    { type: DELTA_FRAME_TYPE, ["item_id"]: "rs-1", ["output_index"]: 0, ["content_index"]: 0, delta: "Thinking " },
-    { type: DELTA_FRAME_TYPE, ["item_id"]: "rs-1", ["output_index"]: 0, ["content_index"]: 0, delta: "hard." },
-    { type: "response.reasoning_text.done", ["item_id"]: "rs-1", ["output_index"]: 0, ["content_index"]: 0, text: "Thinking hard." },
-    { type: "response.output_item.done", ["output_index"]: 0, item: { type: "reasoning", id: "rs-1", status: "completed" } },
-    { type: "response.output_item.added", ["output_index"]: 1, item: { type: "message", id: "msg-1" } },
-    { type: "response.output_text.delta", ["item_id"]: "msg-1", ["output_index"]: 1, delta: "391" },
-    { type: "response.output_item.done", ["output_index"]: 1, item: { type: "message", id: "msg-1" } },
-    { type: "response.completed", response: { id: "resp-raw", ["created_at"]: 1, model: "m", usage: { ["input_tokens"]: 10, ["output_tokens"]: 5 } } },
-  ];
+  // The vendor form the SDK's chunk union never models; the tape is shared with the vLLM row's own case below.
+  const frames = RAW_REASONING_FRAMES;
   const rawFetch: typeof fetch = () => {
     const sse = frames.map((f) => `event: ${f.type}\ndata: ${JSON.stringify(f)}\n\n`).join("");
     return Promise.resolve(new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } }));
@@ -360,6 +364,22 @@ test("the row's raw-reasoning dialect folds onto reasoning deltas; without the f
   // with itself.
   const refused = await send({ declaredFeatures: {} }, { fetch: () => Promise.resolve(new Response("bad request", { status: 400 })) }).catch(providerRejection);
   expect(rejectedTurn(refused, "400 classification control").kind).toBe("invalid");
+});
+
+// vLLM serves `/v1/responses` beside its chat route, and its stream carries reasoning in the same raw
+// `response.reasoning_text.*` spelling DeepSeek uses. The row now lists the route, so the connection is admitted;
+// its own `responsesReasoningStream: "text"` folds the frames the SDK's chunk union would drop silently.
+test("the vLLM row serves /responses and folds the raw reasoning its stream emits", async () => {
+  const rawFetch: typeof fetch = () =>
+    Promise.resolve(
+      new Response(RAW_REASONING_FRAMES.map((f) => `event: ${f.type}\ndata: ${JSON.stringify(f)}\n\n`).join(""), {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      }),
+    );
+  const sent = await send({ providerId: VLLM_PROVIDER_ID, model: "Qwen/Qwen3-32B", declaredFeatures: {} }, { fetch: rawFetch });
+  expect(sent.turn.reasoning).toBe("Thinking hard.");
+  expect(sent.turn.reply).toBe("391");
 });
 
 // The `/responses` protocol models no forced continuation (a trailing assistant input item reads

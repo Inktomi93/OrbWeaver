@@ -470,7 +470,7 @@ function connectionCapability(
   readonly warnings: readonly ResolvedWarning[];
 } {
   const declared = connection.declared;
-  const api = resolveApi(behaved, connection, kind);
+  const api = resolveApi(provider, connection, kind);
   const model = normalizeModelId(connection.model, provider.wire === "agent-sdk" ? ctx.agentSdkCatalog.get() : null);
   const factsModel = factsModelFor(ctx, behaved, model);
   const family = detectModelFamily(factsModel);
@@ -584,7 +584,9 @@ export async function modelTasks(
     held = kindFactsHeld(ctx, provider, behaved, connection);
   }
   const kind = (!held && options.cachedFacts === true ? options.coldAs : undefined) ?? statedKind(ctx, { provider: behaved, connection }) ?? "generation";
-  const tasks = connectionTasks(behaved, kind);
+  // The ceiling is the REGISTERED row's, not the detected server's: detection states facts, never the tasks a
+  // deployment's row declares it serves.
+  const tasks = connectionTasks(provider, kind);
   if (tasks.length === 0) {
     return [];
   }
@@ -618,12 +620,13 @@ async function resolveTaskFold(
       `provider "${connection.providerId}" is not registered (a plugin provider reads no-connection unless one of the owner's enabled plugins contributes it)`,
     );
   }
-  // Every fact read below goes through the behaved row; identity (`providerId`, `provider`, the credential and
-  // every refusal's wording) stays the registered row's.
+  // Every fact read below goes through the behaved row; identity (`providerId`, `provider`, the credential and every
+  // refusal's wording), the route list and the task ceiling stay the registered row's — detection never widens what a
+  // deployment's own row declares.
   const { behaved, credential } = await warmFacts(ctx, provider, connection, factsReachOf(args));
   const kind = kindOf(ctx, { task: args.task, provider: behaved, connection });
   const baselineKind = includeBaseline ? kindOf(ctx, { task: args.task, provider: behaved, connection, includeDeclared: false }) : undefined;
-  const served = connectionTasks(behaved, kind);
+  const served = connectionTasks(provider, kind);
   if (!served.includes(args.task)) {
     throw new ProviderError({
       kind: "forbidden",

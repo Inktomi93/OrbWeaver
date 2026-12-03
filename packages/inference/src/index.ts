@@ -521,8 +521,8 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
         const provider = requireProvider(registry.get(connection.providerId, connection.ownerId), connection.providerId);
         // The same discovered kind the resolve below reads, so the task it picks is one the row serves.
         const kind = (await discoveredKind(ctx, connection, listFacts === true ? "list" : "full")) ?? DEFAULT_MODEL_KIND;
-        const facts = behaveAs(ctx, provider, connection);
-        const tasks = connectionTasks(facts, kind);
+        // The ceiling is the registered row's; the detected server states facts, never what the row serves.
+        const tasks = connectionTasks(provider, kind);
         const task = tasks[0];
         if (task === undefined) {
           throw new ProviderError({

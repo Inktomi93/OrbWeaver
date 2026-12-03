@@ -184,12 +184,17 @@ export const BUILTIN_PROVIDER_ROWS = [
     wire: "openai-compat",
     dialect: "openai-compatible",
     auth: "endpoint",
-    apis: ["chat-completions"],
+    // Both chat protocols: the server answers `/v1/responses` beside `/v1/chat/completions` for the same model.
+    apis: ["chat-completions", "responses"],
     features: {
       // A vLLM server is often put behind llama-swap, which lists its models under `owned_by: "llama-swap"` and leaves
       // the window out. Probing names the proxy, and the resolver then reads the model's own server at its upstream for
       // the window it really runs, instead of falling back to the guessed one.
       detectServer: true,
+      // `/responses` streams reasoning as raw `response.reasoning_text.delta/done` frames on both its simple and
+      // Harmony paths (`entrypoints/openai/responses/streaming_events.py`), never a `reasoning_summary_*` event;
+      // the dialect rewrites that spelling onto the summary one the SDK folds (`responses-dialect.ts`).
+      responsesReasoningStream: "text",
       prefill: "continue-final-message",
       strictJson: "default-on",
       structuredMode: "guided-decoding",

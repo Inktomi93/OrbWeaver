@@ -323,7 +323,7 @@ export const anthropicRows = [
     },
   },
   {
-    match: { model: SONNET_5_5, wire: "anthropic-messages" },
+    match: { model: SONNET_5_5, provider: "anthropic", wire: "anthropic-messages" },
     generation: { reasoning: { offMode: "between-tools", displayModes: [...REASONING_DISPLAY_MODES] } },
     evidence: {
       tier: "curated",
@@ -529,6 +529,7 @@ export const anthropicRows = [
   {
     match: {
       model: "^(anthropic/)?claude[-/]",
+      provider: "anthropic",
       wire: "anthropic-messages",
     },
     generation: {
@@ -547,6 +548,7 @@ export const anthropicRows = [
   {
     match: {
       model: "^(anthropic/)?claude[-/]",
+      provider: "anthropic",
       wire: "anthropic-messages",
     },
     generation: {
@@ -579,6 +581,7 @@ export const anthropicRows = [
   {
     match: {
       model: SYSTEM_ROW_MODELS,
+      provider: "anthropic",
       wire: "anthropic-messages",
     },
     generation: {
@@ -595,6 +598,7 @@ export const anthropicRows = [
   {
     match: {
       model: SYSTEM_ROW_MODELS,
+      provider: "anthropic",
       wire: "anthropic-messages",
     },
     generation: {
@@ -631,6 +635,7 @@ export const anthropicRows = [
   {
     match: {
       model: TAIL_SYSTEM_MODELS,
+      provider: "anthropic",
       wire: "anthropic-messages",
     },
     generation: {
@@ -680,6 +685,7 @@ export const anthropicRows = [
   {
     match: {
       model: PREFILL_MODELS,
+      provider: "anthropic",
       wire: "anthropic-messages",
     },
     generation: {
