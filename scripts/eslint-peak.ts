@@ -5,7 +5,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { ESLINT_PEAK_DIR_PARAM } from "./eslint-parts.ts";
+import { ESLINT_PEAK_DIR_PARAM } from "./eslint-peak-dir.ts";
 
 const SAMPLE_INTERVAL_MS = 1000;
 
