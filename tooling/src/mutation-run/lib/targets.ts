@@ -110,4 +110,15 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason:
       "the draw-your-own run: the disabled gate, the lock draft's wire name and prompt, the canonical approval and the stale row, the drawn row and the mirror, and the pack that dresses the familiar",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/agent-tools.ts",
+    tests: [
+      "tests/server/domain/buddy/verbs/agent-partition.int.test.ts",
+      "tests/server/domain/buddy/verbs/agent-tools.int.test.ts",
+      "tests/server/domain/buddy/verbs/loop.int.test.ts",
+      "tests/server/domain/buddy/verbs/needs-input.int.test.ts",
+    ],
+    reason:
+      "the familiar's own tools: the write and edit refusals, the shown-text set, the ask slot and its notice, the run's step trace, and the trial a call's ran names",
+  },
 ];

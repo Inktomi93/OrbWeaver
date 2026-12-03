@@ -333,14 +333,46 @@ test("a small window loads only the core commands and a locked command loads for
   await using buddy = await loopBuddy(replies, 8000);
 
   expect(await buddy.caller.buddy.context({})).toMatchObject({ size: 8000, window: 8000, smallWindow: true, clampReason: null });
-  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Add one and one." }));
+  const row = await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Add one and one." });
+  builtResult(row);
 
   const tools = (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).filter((entry) => entry.kind === "tool");
   expect(tools.map((entry) => entry.asked)).toStrictEqual([["js"], []]);
+  // Asked and ran are different facts: the locked command was asked for and did nothing, and a `js` run reaches no trial,
+  // so neither call names anything in `ran`.
+  expect(tools.map((entry) => entry.ran)).toStrictEqual([[], []]);
   expect(tools.map((entry) => JSON.parse(entry.result))).toMatchObject([
     { exitCode: HOST_REFUSED_EXIT, stdout: "" },
     { exitCode: 0, stdout: "2\n" },
   ]);
+  // The two calls share the step ref the loop set, and the refused one ran no script, so only the run records a frame.
+  const trace = await (await buddy.root.internalCallerFor(buddy.root.ownerId)).buddy.trace({ workloadId: row.id });
+  expect(present(trace.steps[0]).frames.map((frame) => frame.step)).toStrictEqual([{ runId: row.id, step: 1 }]);
+});
+
+test("a host trial run is the one thing a call's ran names", { tags: ["slow"], timeout: 120_000 }, async () => {
+  const manifest = pluginManifestSchema.parse({
+    id: "weather-note",
+    name: "Weather note",
+    version: "1.0.0",
+    hostVersion: PLUGIN_HOST_VERSIONS[0],
+    entry: PLUGIN_MAIN_ENTRY,
+    description: "Shows the weather.",
+    capabilities: [],
+  });
+  using replies = finiteReplies("trial ran", [
+    step([{ name: "write", args: { path: PLUGIN_MANIFEST_ENTRY, content: JSON.stringify(manifest) } }]),
+    step([{ name: "write", args: { path: "main.ts", content: "// weather\n" } }]),
+    bash("build; run"),
+    done("Ran it."),
+  ]);
+  await using buddy = await loopBuddy(replies, 32_000);
+
+  builtResult(await runBuild(buddy.root, buddy.principal, { sessionId: buddy.sessionId, text: "Make me a weather note." }));
+
+  const tools = (await buddy.caller.buddy.transcript({ sessionId: buddy.sessionId })).filter((entry) => entry.kind === "tool");
+  // Only a run that reached the plugin host counts as ran: the two writes and the build's compile did not.
+  expect(tools.map((entry) => entry.ran)).toStrictEqual([[], [], ["run"]]);
 });
 
 test("a build offers every buddy tool, and the bash tool teaches every host command and git subcommand", async () => {
