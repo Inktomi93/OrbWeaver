@@ -27,7 +27,7 @@ export function createRegisterAgentTool(registry: ToolRegistry): <A, Area extend
       {
         name: def.name,
         description: def.description,
-        argsSchema: def.argsSchema,
+        argsSchema: () => def.argsSchema,
         // An agent entry carries no `can()` ceiling of the registry's: the registrant and `canAgent` decide each act.
         ceiling: () => ({ admitted: undefined }),
         handler: (args, exec) => def.handler(args, exec),

@@ -108,7 +108,8 @@ export function createRegisterPluginTool(registry: ToolRegistry): (spec: PluginT
         name: spec.name,
         description: spec.description,
         // Untrusted guest JSON Schema → zod (throws JsonSchemaLiftError on an unsupported construct — activation-fatal).
-        argsSchema: liftJsonSchema(spec.parameters),
+        // Deferred past the name and collision checks: the lift reads guest input, and a refused name must not spend it.
+        argsSchema: () => liftJsonSchema(spec.parameters),
         // PL-C: the invocation ceiling runs as the INSTALLING principal — the installer must be a present
         // participant of the chat this tool runs in (a plugin never reads a room its owner can't see). The SAME
         // resolved authority sets the guest handler's invocation-chat scope (membership admits it, host unlocks

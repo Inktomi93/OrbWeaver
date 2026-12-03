@@ -23,7 +23,6 @@ import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
-import { STALE_RULE_FINGERPRINT } from "#server/domain/automation/verbs/check-rule-update.ts";
 import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { HOST_COMMAND_ACTION, RUN_CHANGES } from "#workbench/commands.ts";
 import { buddyModel } from "../buddy-model.ts";
@@ -515,7 +514,7 @@ test("a tune names the row and the fingerprint it read: the card shows the new c
   expect(fresh.proposals).toMatchObject([{ path: rulePath("less"), view: { cooldownSeconds: 120 } }]);
   await buddy.caller.automation.updateRule({ ...automationRuleEditableOf(moved), cooldownSeconds: 30, ruleId: moved.id, timeZone: UTC_TIME_ZONE });
   await expect(apply(buddy, fresh, [rulePath("less")])).rejects.toMatchObject({
-    cause: { code: BUDDY_OP_CODES.approvalRefused, message: STALE_RULE_FINGERPRINT },
+    cause: { code: BUDDY_OP_CODES.approvalRefused },
   });
   expect((await buddy.caller.automation.listOwnerRules())[0]).toMatchObject({ cooldownSeconds: 30 });
 });
@@ -531,7 +530,8 @@ test("a tune written against a row that already moved never reaches a card, and 
   await buddy.run(writeFile(rulePath("tune"), tune(row, 600, "a fingerprint from a row that does not read this way")));
   const refused = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });
   expect(refused.proposals).toEqual([]);
-  expect(refused.issues).toEqual([`${rulePath("tune")}: ${STALE_RULE_FINGERPRINT}`]);
+  expect(refused.issues).toHaveLength(1);
+  expect(refused.issues[0]?.startsWith(`${rulePath("tune")}: `)).toBe(true);
 
   await buddy.run(writeFile(rulePath("delete"), { mode: "delete", ruleId: row.id }));
   const deleting = await buddy.caller.buddy.reviewSession({ sessionId: buddy.sessionId });

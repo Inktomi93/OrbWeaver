@@ -33,9 +33,9 @@
 // provenance sections render beneath it either way.
 //
 // THE WIRE IS SHARED, THE PROVENANCE IS THIS FILE'S. The prompt halves, the in-history injections, the tool
-// definitions and the send settings are drawn by `WireViewer` (`packages/client/src/components/wire-view.tsx`),
-// the one renderer a live build capture adapts to as well. The macro draws, the freezes, the authored text and the
-// macro slice are the chat's own provenance arms and stay here.
+// definitions and the send settings are drawn by `WireViewer` (`packages/client/src/components/wire-view.tsx`), the
+// renderer this snapshot adapts to. The macro draws, the freezes, the authored text and the macro slice are the
+// chat's own provenance arms and stay here.
 //
 // The read is mounted only while `open` (a suspending child under a `QueryBoundary`) — never eager per row — and immutable once committed
 // (`staleTime: Infinity`): an edit mints a new variant and a swipe appends one, so a variant's stamped prompt

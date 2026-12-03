@@ -136,9 +136,6 @@ export function recentWireCaptures(ring: BoundedRing<WireCapture>, filter: WireC
     if (filter.chatId !== undefined && capture.chatId !== filter.chatId) {
       continue;
     }
-    if (filter.buddyStep !== undefined && !sameStep(capture.buddyStep, filter.buddyStep)) {
-      continue;
-    }
     if (filter.providerId !== undefined && capture.providerId !== filter.providerId) {
       continue;
     }
@@ -210,18 +207,12 @@ export function buddyTurnOutcome(input: {
   };
 }
 
-/** Read recent outcomes, newest-first, optionally filtered by chatId or build step. */
-export function recentTurnOutcomes(
-  outcomeRing: BoundedRing<WireOutcome>,
-  filter: Pick<WireCaptureFilter, "chatId" | "buddyStep" | "limit"> = {},
-): WireOutcome[] {
+/** Read recent outcomes, newest-first, optionally filtered by chatId. */
+export function recentTurnOutcomes(outcomeRing: BoundedRing<WireOutcome>, filter: Pick<WireCaptureFilter, "chatId" | "limit"> = {}): WireOutcome[] {
   const limit = filter.limit ?? DEFAULT_READ_LIMIT;
   const out: WireOutcome[] = [];
   for (const outcome of outcomeRing.newestFirst()) {
     if (filter.chatId !== undefined && outcome.chatId !== filter.chatId) {
-      continue;
-    }
-    if (filter.buddyStep !== undefined && !sameStep(outcome.buddyStep, filter.buddyStep)) {
       continue;
     }
     out.push(outcome);
@@ -230,12 +221,6 @@ export function recentTurnOutcomes(
     }
   }
   return out;
-}
-
-/** Whether an entry's step ref IS the filter's: both halves, so a run filter with no step never matches a step and a
- *  step filter never matches another build's same-numbered step. */
-function sameStep(left: WireCapture["buddyStep"], right: WireCapture["buddyStep"]): boolean {
-  return left !== undefined && right !== undefined && left.runId === right.runId && left.step === right.step;
 }
 
 // ── SPILL ───────────────────────────────────────────────────────────────────────────────────────────────

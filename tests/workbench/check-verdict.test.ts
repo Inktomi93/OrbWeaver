@@ -4,7 +4,7 @@
 // traversing out of the workspace or naming the build directory itself refuses the whole compile as malformed.
 import { expect, test } from "@orb/testkit/node";
 import type { CheckVerdict } from "#workbench/check-protocol.ts";
-import { outcomeOf } from "#workbench/check-verdict.ts";
+import { outcomeOf, stopped } from "#workbench/check-verdict.ts";
 import { BUILD_OUTPUT_DIRECTORY } from "#workbench/commands.ts";
 import { WORK_BYTES_MAX } from "#workbench/limits.ts";
 
@@ -26,10 +26,7 @@ const verdict = ({ diagnostics = [], artifacts = [{ runtime: "main", path: MAIN_
   obsolete: [...obsolete],
 });
 
-const outsideRefusal = {
-  kind: "failed",
-  answer: { stdout: "", stderr: "check: the checker named an output outside the build directory\n", exitCode: 124 },
-} as const;
+const outsideRefusal = stopped("the checker named an output outside the build directory");
 
 test("a dist verdict compiles to its output bytes, obsolete paths and runtimes", () => {
   expect(
@@ -77,11 +74,11 @@ test("an obsolete path outside the build directory refuses the whole compile", (
   expect(outcomeOf(verdict({ obsolete: ["stale.js"] }))).toStrictEqual(outsideRefusal);
 });
 
-const OVER_CAP_LINE = "check: the checker named more output than /work holds\n";
+const overCapRefusal = stopped("the checker named more output than /work holds");
 
 test("an artifact set past the /work byte cap refuses the compile as more output than the workspace holds", () => {
   const onePast = outcomeOf(verdict({ artifacts: [{ runtime: "main", path: MAIN_OUTPUT, bytes: new Uint8Array(WORK_BYTES_MAX + 1) }] }));
-  expect([onePast.kind, onePast.kind === "failed" ? onePast.answer.stderr : undefined]).toStrictEqual(["failed", OVER_CAP_LINE]);
+  expect(onePast).toStrictEqual(overCapRefusal);
 
   // The cap is the set's total, as the child's own /work rule counts it: each artifact under the cap, the set over it.
   const half = new Uint8Array(Math.floor(WORK_BYTES_MAX / 2) + 1);
@@ -93,7 +90,7 @@ test("an artifact set past the /work byte cap refuses the compile as more output
       ],
     }),
   );
-  expect([summed.kind, summed.kind === "failed" ? summed.answer.stderr : undefined]).toStrictEqual(["failed", OVER_CAP_LINE]);
+  expect(summed).toStrictEqual(overCapRefusal);
 });
 
 test("the positive control: an artifact set exactly at the /work byte cap compiles", () => {
