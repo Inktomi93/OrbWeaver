@@ -759,7 +759,9 @@ class TurnAccumulator {
   private logAndBuildError(error: unknown): ProviderError {
     const perr = this.toProviderError(error);
     this.logTurn(false);
-    const spawnDeath = perr.kind === "server" || perr.kind === "unknown";
+    // A spawn death, a transport fault, and the message stream ending with no result frame are one class: the child
+    // died mid-turn, and its last stderr words are the diagnosis.
+    const spawnDeath = perr.kind === "server" || perr.kind === "unknown" || perr.kind === "truncated";
     const tail = spawnDeath ? this.ctx.stderrTail?.() : undefined;
     this.log.error(perr, {
       ...(tail !== undefined && tail.length > 0 ? { stderrTail: tail } : {}),

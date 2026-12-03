@@ -110,13 +110,20 @@ function statedKind(
     catalogKind = ctx.openRouterCatalog.get()?.find((entry) => entry.id === connection.model)?.kind;
   } else if (provider.wire === "google-generative-ai" || provider.wire === "openai-compat") {
     // Native discovery (Google's method list, a local server's model-info API) states a kind the generic list lacks.
-    catalogKind = endpointEntryFor(ctx, { provider, connection, model: connection.model })?.kind;
+    catalogKind = endpointEntryFor(ctx, { provider, connection, model: connection.model }).entry?.kind;
   }
   return (
     (args.includeDeclared === false ? undefined : connection.declared?.kind) ??
     catalogKind ??
     curatedKind({ model: connection.model, providerId: provider.id, wire: provider.wire })
   );
+}
+
+/** What the advertised tier found, and whether it read a list at all. */
+interface AdvertisedArm {
+  readonly patch: Evidence["advertised"];
+  /** False when the arm's source was a builtin catalog, a wire with no list, or a mirror holding nothing. */
+  readonly catalogRead: boolean;
 }
 
 /** The advertised tier for one (row × model) read as `kind`: a catalog row describes a chat model and an embedder
@@ -137,37 +144,44 @@ function advertisedFor(
     readonly model: ModelId;
     readonly kind: ModelKind;
   },
-): Evidence["advertised"] {
+): AdvertisedArm {
   if (provider.wire === "agent-sdk") {
-    const row = agentSdkRowFor(model, ctx.agentSdkCatalog.get());
-    return row === undefined ? undefined : advertisedFromAgentSdk(row);
+    const catalog = ctx.agentSdkCatalog.get();
+    const row = agentSdkRowFor(model, catalog);
+    return { patch: row === undefined ? undefined : advertisedFromAgentSdk(row), catalogRead: catalog !== null };
   }
   if (provider.dialect === "openrouter") {
-    const entry = ctx.openRouterCatalog.get()?.find((candidate) => candidate.id === model);
-    return entry === undefined ? undefined : advertisedFromOpenRouter(entry);
+    const catalog = ctx.openRouterCatalog.get();
+    const entry = catalog?.find((candidate) => candidate.id === model);
+    return { patch: entry === undefined ? undefined : advertisedFromOpenRouter(entry), catalogRead: catalog !== null };
   }
-  const entry = endpointEntryFor(ctx, { provider, connection, model });
+  const { entry, listRead } = endpointEntryFor(ctx, { provider, connection, model });
   if (provider.wire === "google-generative-ai") {
-    return googleAdvertised(entry, provider, model);
+    return { patch: googleAdvertised(entry, provider, model), catalogRead: listRead };
   }
-  return entry === undefined ? undefined : advertisedFromOpenAiCompat(entry, kind, behavedFeatures(registered, provider, connection));
+  return {
+    patch: entry === undefined ? undefined : advertisedFromOpenAiCompat(entry, kind, behavedFeatures(registered, provider, connection)),
+    catalogRead: listRead,
+  };
 }
 
-/** The endpoint mirror's row for this connection's model, on the two wires whose list the mirror holds. */
+/** The endpoint mirror's row for this connection's model, on the two wires whose list the mirror holds, beside whether
+ *  a list was there to read: a cold mirror or a wire with no endpoint list states `listRead: false` and no row. */
 function endpointEntryFor(
   ctx: ResolverContext,
   { provider, connection, model }: { readonly provider: ProviderDef; readonly connection: UserConnection; readonly model: ModelId },
-): EndpointModel | undefined {
+): { readonly entry: EndpointModel | undefined; readonly listRead: boolean } {
   const baseUrl = provider.wire === "openai-compat" || provider.wire === "google-generative-ai" ? catalogUrl(ctx, provider, connection) : null;
   if (baseUrl === null) {
-    return;
+    return { entry: undefined, listRead: false };
   }
   const catalogId = provider.wire === "google-generative-ai" ? googleModelId(model) : model;
   const reader = modelInfoApiOf(ctx, provider, connection);
-  return ctx
-    .endpointModels(baseUrl, reader, endpointMirrorTenant(connection))
-    .get()
-    ?.find((candidate) => sameModelId(reader, candidate.id, catalogId));
+  const list = ctx.endpointModels(baseUrl, reader, endpointMirrorTenant(connection)).get();
+  return {
+    entry: list?.find((candidate) => sameModelId(reader, candidate.id, catalogId)),
+    listRead: list !== null,
+  };
 }
 
 /** The window the server runs where the row's chat route sends none (`nativeChat: none` turns a native route that sends
@@ -407,7 +421,7 @@ function kindFactsHeld(ctx: ResolverContext, registered: ProviderDef, behaved: P
   if (ctx.endpointModels(baseUrl, reader, endpointMirrorTenant(connection)).get() === null) {
     return false;
   }
-  const entry = endpointEntryFor(ctx, { provider: behaved, connection, model: connection.model });
+  const { entry } = endpointEntryFor(ctx, { provider: behaved, connection, model: connection.model });
   // Only a native reader's probe can state a kind, and only where the list did not.
   return entry === undefined || reader === undefined || entry.probed === true || entry.kind !== undefined;
 }
@@ -469,19 +483,21 @@ function connectionCapability(
     nativeChat: features.nativeChat,
     samplerEnvelope: features.samplerEnvelope,
   };
+  const advertisedArm = advertisedFor(ctx, { provider: behaved, registered: provider, connection, model, kind });
   const evidence: Evidence = {
     declared,
     // Matched per (model × route) like the curated rows — a measurement through OpenRouter never reaches the
     // direct wire, and one for opus-5 never reaches haiku.
     measured: measuredRows(rowQuery),
-    advertised: advertisedFor(ctx, { provider: behaved, registered: provider, connection, model, kind }),
+    advertised: advertisedArm.patch,
+    catalogRead: advertisedArm.catalogRead,
     curated: curatedRows(rowQuery),
   };
   const synthesized = synthesizeCapability(kind, family, evidence, explanation);
   // The trained maximum rides the server's catalog entry. With no entry (a cold mirror the warm could not
   // fill, a model the list does not carry, a native read that failed) it is unknown, so the window stays as
   // declared or folded: there is no number to clamp to.
-  const entry = endpointEntryFor(ctx, { provider: behaved, connection, model });
+  const { entry } = endpointEntryFor(ctx, { provider: behaved, connection, model });
   // D292: the row's own declaration or its server's advertisement states what a turn may carry; only a row
   // nobody described gets the permissive posture.
   const advertisedInput = advertisedStatesInput(entry);
@@ -532,7 +548,7 @@ function connectionCapability(
           synthesizeCapability(baselineKind, family, {
             ...evidence,
             declared: undefined,
-            advertised: advertisedFor(ctx, { provider: behaved, registered: provider, connection, model, kind: baselineKind }),
+            advertised: advertisedFor(ctx, { provider: behaved, registered: provider, connection, model, kind: baselineKind }).patch,
           }).capability,
           advertisedInput,
           false,

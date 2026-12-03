@@ -69,7 +69,8 @@ const OLLAMA_SHOW = {
 const OLLAMA_RENDER = { ["_debug_info"]: { ["rendered_template"]: "{% for message in messages %}<|im_start|>" } };
 
 /** LM Studio's v0 REST list, as lmstudio.ai documents it: every row names its own object, load state and runtime
- *  format, and the window the model supports. Its `vlm` type is the image input an OpenAI-shaped list never states. */
+ *  format, the window the model supports, and — while loaded — the window this instance runs, which is routinely
+ *  below the maximum. Its `vlm` type is the image input an OpenAI-shaped list never states. */
 const LM_STUDIO_MODELS = {
   object: "list",
   data: [
@@ -81,8 +82,9 @@ const LM_STUDIO_MODELS = {
       arch: "qwen2_vl",
       ["compatibility_type"]: "gguf",
       quantization: "Q4_K_M",
-      state: "not-loaded",
-      ["max_context_length"]: 32_768,
+      state: "loaded",
+      ["max_context_length"]: 262_144,
+      ["loaded_context_length"]: 32_768,
     },
   ],
 };
@@ -311,7 +313,7 @@ test("an lm-studio row behind llama-swap names the proxy and takes the window an
   expect(asked).toContain("/running");
   expect(asked).toContain(`${UPSTREAM}/api/v0/models`);
   // The window its own v0 list states, which the proxy's relabelled list leaves out.
-  expect(window).toStrictEqual({ size: LM_STUDIO_MODELS.data[0]?.["max_context_length"], estimated: false });
+  expect(window).toStrictEqual({ size: LM_STUDIO_MODELS.data[0]?.["loaded_context_length"], estimated: false });
   expect(features?.["modelInfoApi"]).toBe(lmStudio?.features?.modelInfoApi);
   // Its `vlm` type: the image input no OpenAI-shaped list states.
   expect(capability?.kind === "generation" ? capability.generation.input : undefined).toContain("image");
@@ -417,7 +419,7 @@ test("LM Studio is named by its v0 REST list, which states the window the OpenAI
 
   expect(snapshot).toMatchObject({ value: { server: "lm-studio" } });
   expect(asked).toContain("/api/v0/models");
-  expect(window).toStrictEqual({ size: LM_STUDIO_MODELS.data[0]?.["max_context_length"], estimated: false });
+  expect(window).toStrictEqual({ size: LM_STUDIO_MODELS.data[0]?.["loaded_context_length"], estimated: false });
   expect(features?.["modelInfoApi"]).toBe(lmStudio?.features?.modelInfoApi);
   expect(capability?.kind === "generation" ? capability.generation.input : undefined).toContain("image");
 });

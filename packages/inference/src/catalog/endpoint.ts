@@ -1191,22 +1191,25 @@ async function listedModelFacts(args: EndpointFetchArgs, row: EndpointModel): Pr
 
 // ── LM Studio ────────────────────────────────────────────────────────────────────────────────────────
 
-/** The v0 REST list's rows: `type` says which route answers a model, and `max_context_length` is the window it
- *  supports. `type` is a plain string so a value LM Studio adds later states no kind instead of failing the read. */
+/** The v0 REST list's rows: `type` says which route answers a model, `max_context_length` is the window it supports,
+ *  and `loaded_context_length` is the window the loaded instance actually runs — routinely below the maximum, and
+ *  absent or null while the model is not loaded. `type` is a plain string so a value LM Studio adds later states no
+ *  kind instead of failing the read. */
 const lmStudioRowsSchema = z.looseObject({
   data: z.array(
     z.looseObject({
       id: z.string(),
       type: z.string().optional(),
       max_context_length: z.number().int().positive().nullable().optional(),
+      loaded_context_length: z.number().int().positive().nullable().optional(),
     }),
   ),
 });
 type LmStudioRow = z.infer<typeof lmStudioRowsSchema>["data"][number];
 
 /** LM Studio's v0 REST list, read beside `/v1/models`, which is OpenAI-shaped and states no window: what each model
- *  is and the window it supports. Behind llama-swap it is the only route that states either, because the proxy
- *  relabels every model with its own list. */
+ *  is, the window the loaded instance runs, and the maximum it supports. Behind llama-swap it is the only route that
+ *  states either, because the proxy relabels every model with its own list. */
 async function withLmStudioInfo(args: EndpointFetchArgs, rows: readonly EndpointModel[]): Promise<EndpointModel[]> {
   const read = nativeReader(args);
   const listed = await nativeRead(args, () => read("/api/v0/models").then((json) => lmStudioRowsSchema.parse(json).data));
@@ -1219,15 +1222,18 @@ async function withLmStudioInfo(args: EndpointFetchArgs, rows: readonly Endpoint
   return out;
 }
 
-/** What one v0 row states, as the fold's facts. A `decision` model answers neither chat route we send and no kind
- *  covers it, so its kind stays unstated rather than claimed as a chat model. */
+/** What one v0 row states, as the fold's facts. The RUNNING window is `loaded_context_length`; the trained maximum rides
+ *  `contextTrained`, which only clamps it down (an unloaded row states no running window and falls to the floor with
+ *  the estimate mark). A `decision` model answers neither chat route we send and no kind covers it, so its kind stays
+ *  unstated rather than claimed as a chat model. */
 function lmStudioFacts(info: LmStudioRow | undefined): Partial<EndpointModel> {
   if (info === undefined) {
     return {};
   }
   const kind = lmStudioKind(info.type);
   return {
-    contextLength: info.max_context_length ?? null,
+    contextLength: info.loaded_context_length ?? null,
+    contextTrained: info.max_context_length ?? undefined,
     ...(kind === undefined ? {} : { kind }),
     ...(info.type === "vlm" ? { input: modalitiesOf({ vision: true }) } : {}),
   };

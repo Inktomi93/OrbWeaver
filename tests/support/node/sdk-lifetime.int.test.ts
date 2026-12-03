@@ -694,6 +694,42 @@ test("default native stderr protects an oversized known opaque credential in app
   expect(nonEmpty(lines).some((line) => line.includes("N".repeat(32)))).toBe(false);
 });
 
+test("a turn that ends with no result frame logs the child's stderr tail", async () => {
+  await using harness = await createServerHarness({ logLevel: SDK_LOG_LEVEL, secretBoxKey: SECRET_BOX_TEST_KEY, sdkNative: nativeSdkOptions() });
+  const saved = await savedSummarizer(harness);
+  const principal = await harness.principalFor(harness.ownerId);
+  const { resolved } = await harness.app.runtime.resolve({
+    signal: new AbortController().signal,
+    task: "chat",
+    connectionId: saved.connectionId,
+    principal,
+    cachedFacts: true,
+  });
+  if (resolved.task !== "chat") {
+    throw new Error("the saved native connection did not resolve its chat task");
+  }
+  const failure = await harness.app.runtime.executor
+    .runChatTurn({
+      signal: new AbortController().signal,
+      api: "agent-sdk",
+      connection: { ...resolved, task: resolved.task },
+      posture: "side-gen",
+      params: {},
+      prompt: "SDK_NO_RESULT_FRAME",
+      systemPrompt: { static: "", dynamic: "" },
+    })
+    .then(
+      () => {
+        throw new Error("a stream with no result frame unexpectedly succeeded");
+      },
+      (error: unknown) => error,
+    );
+  expect(failure).toMatchObject({ kind: "truncated", retryable: true });
+  // The child died mid-turn: its own last words are the diagnosis, so the failure log carries the tail.
+  const lines = harness.observability.logLines().filter((line) => line.includes("sdk-no-result-tail:"));
+  expect(lines).toHaveLength(1);
+});
+
 const NATIVE_STARTUP_ARGS = ["--import", new URL("./sdk-native-startup-failure.ts", import.meta.url).href];
 
 test.each(["chat", "verify"] as const)("default native startup diagnostics use safe owned provenance for %s", async (operation) => {

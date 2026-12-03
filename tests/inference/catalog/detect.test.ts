@@ -206,6 +206,8 @@ test("a lane reached by an alias takes the connection's own id", async () => {
 const UNSTATED = [
   ["states neither window", { id: PINNED }],
   ["states a null window", { id: PINNED, ["context_length"]: null }],
+  // llama-swap unloads a lane as `null` under BOTH spellings; a null is no window, not a row to append.
+  ["states both spellings as null", { id: PINNED, ["context_length"]: null, ["context_window"]: null }],
   ["names another lane only", { id: ALIAS, ["context_length"]: WINDOW }],
 ] as const;
 

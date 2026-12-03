@@ -125,6 +125,12 @@ for await (const line of lines) {
     process.stderr.write("sdk-owned:holding\n");
     continue;
   }
+  if (prompt.includes("SDK_NO_RESULT_FRAME")) {
+    await new Promise((resolve) => process.stderr.write("sdk-no-result-tail: controlled stderr\n", resolve));
+    // Stdout ends and the child exits without a result frame: the turn is truncated, and its stderr is the diagnosis.
+    process.stdout.end();
+    process.exit(0);
+  }
   const common = { ["session_id"]: sessionId };
   write({
     ...common,
