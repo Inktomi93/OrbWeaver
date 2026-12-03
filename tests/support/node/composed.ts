@@ -79,6 +79,7 @@ export { plantTrigger, refuseWrites, withheldTable } from "./db-faults.ts";
 export { createTestEnv } from "./env.ts";
 export { makeAssetBytes, makeSizedImageBytes, seedAsset } from "./factories/asset.ts";
 export { seedAutomationRule, seedAutomationTestFires, seedUndecodableAutomationRule } from "./factories/automation.ts";
+export { seedOpenBuddyBuild } from "./factories/buddy.ts";
 export { seedCharacter } from "./factories/character.ts";
 export type { TranscriptLine } from "./factories/chat.ts";
 export { seedCallerInvite, seedChat, seedChatInvite, seedInvitedChatParticipant, seedTranscript, transcriptFile } from "./factories/chat.ts";

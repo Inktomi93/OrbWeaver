@@ -5,15 +5,17 @@
 // The buddy's memory as facts (owner ruling), through the composed root and the tRPC door with the model scripted at
 // its HTTP edge and the idle timer driven on the root's injected clock. A finished, idle session yields typed facts
 // through structured output; a reply outside the schema writes nothing; a planted key never reaches a fact; a short or
-// still-active session makes no memory call; every memory call draws on the workspace limit and none runs at it; a
-// pending fact is never recalled, keep makes it recallable, forget removes it, the buddy delete purges; an unused fact
-// drops after the window while a recalled one stays.
+// still-active session makes no memory call, and neither does one whose latest build never ended or whose buddy is gone
+// by the time the timer fires, where an unexpected lookup failure is reported; every memory call draws on the
+// workspace limit and none runs at it; a pending fact is never recalled, keep makes it recallable, forget removes it,
+// the buddy delete purges; an unused fact drops after the window while a recalled one stays.
 import { spawn } from "node:child_process";
 import type { BuddyMemoryKind } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { builtinProvider } from "@orb/contracts/inference";
 import { SIDE_GEN_POSTURES } from "@orb/contracts/preset";
 import type { BuddyBranchId } from "@orb/kit/ids";
+import { ID_PREFIX } from "@orb/kit/ids";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import { MS_PER_DAY, MS_PER_MINUTE } from "@orb/kit/time";
 import type { FiniteReplies } from "@orb/testkit/iso";
@@ -27,8 +29,11 @@ import {
   CORPUS_TEXT_MODEL,
   createCorpusProviderExecution,
   createServerHarness,
+  freshBuddyDb,
   SECRET_BOX_TEST_KEY,
+  seedOpenBuddyBuild,
 } from "@orb/testkit/node/composed";
+import { vi } from "vitest";
 import { z } from "zod";
 import { BUDDY_MEMORY_IDLE_MS, BUDDY_MEMORY_SPEAKER, BUDDY_MEMORY_UNUSED_WINDOW_MS } from "#server/domain/buddy/substrate/memory.ts";
 import { buddyModel } from "../buddy-model.ts";
@@ -539,6 +544,27 @@ test("a session stopped at its limit is not drawn, even once its limit is raised
   await expect(work.caller.buddy.listMemories()).resolves.toMatchObject([PREFERENCE]);
 });
 
+test("a build left open in the database, with no run alive, is not drawn", SLOW, async () => {
+  using replies = finiteReplies("open-build", [reply("One."), reply("Two.")]);
+  const { options, sent } = memoryEdge(replies);
+  using held = await freshBuddyDb();
+  await using root = await createServerHarness({ ...options, buddyDb: held.db });
+  const work = await memoryWorkspace(root);
+  await builds(root, work, ["One.", "Two."]);
+
+  // The second build ended and armed the timer. A later build's row is open because its end never landed, and no live
+  // run holds the session, so its missing end is the only refusal left.
+  await seedOpenBuddyBuild(held.db, {
+    branchId: work.sessionId,
+    workloadId: root.idSource.typeId(ID_PREFIX.workload),
+    at: root.clock.now(),
+  });
+
+  await idle(root);
+  expect(sent).toHaveLength(2);
+  await expect(work.caller.buddy.listMemories()).resolves.toStrictEqual([]);
+});
+
 test.for([
   ["the user turns the buddy off", false],
   ["the instance switch goes off", true],
@@ -567,6 +593,37 @@ test.for([
   expect(sent).toHaveLength(4);
   expect(userTextOf(sent[3])).toContain("User: One.");
   await expect(work.caller.buddy.listMemories()).resolves.toMatchObject([PREFERENCE]);
+});
+
+test("a timer whose buddy is gone by the time it fires stops quietly", SLOW, async () => {
+  using replies = finiteReplies("gone-at-fire", [reply("One."), reply("Two.")]);
+  const { options, sent } = memoryEdge(replies);
+  await using root = await createServerHarness(options);
+  const work = await memoryWorkspace(root);
+  await builds(root, work, ["One.", "Two."]);
+
+  await work.caller.buddy.delete();
+  using error = vi.spyOn(root.logger, "error");
+  await idle(root);
+  expect(error).not.toHaveBeenCalled();
+  expect(sent).toHaveLength(2);
+});
+
+test("a lookup that fails for a reason other than the buddy being gone is reported, not swallowed", SLOW, async () => {
+  using replies = finiteReplies("lookup-failure", [reply("One."), reply("Two.")]);
+  const { options, sent } = memoryEdge(replies);
+  await using root = await createServerHarness(options);
+  const work = await memoryWorkspace(root);
+  await builds(root, work, ["One.", "Two."]);
+
+  const failure = new Error("principal lookup failed");
+  using lookup = vi.spyOn(root.app.sessions, "findAgentPrincipal").mockRejectedValue(failure);
+  using error = vi.spyOn(root.logger, "error");
+  await idle(root);
+  expect(lookup).toHaveBeenCalled();
+  expect(sent).toHaveLength(2);
+  expect(error).toHaveBeenCalledTimes(1);
+  expect(error.mock.calls[0]?.[0]).toMatchObject({ err: failure, spanName: "buddy.memory.extract", sessionId: work.sessionId });
 });
 
 test("an extraction the provider refuses counts nothing and reads its entries again at the next one", SLOW, async () => {
