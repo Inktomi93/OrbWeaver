@@ -10,7 +10,7 @@ const SWEPT_IDS =
   "gpt-4\\.1(-mini|-nano)?|gpt-4o(-mini)?|gpt-5(-mini|-nano)?|gpt-5\\.[125]|gpt-5\\.4(-mini|-nano)?|gpt-5\\.6-(luna|sol|terra)|gpt-6-(astra|luna|sol)|gpt-6\\.1-sol|o3(-mini)?|o4-mini";
 const SWEPT_DIRECT_IDS = `^(${SWEPT_IDS}|o1)$`;
 const SWEPT_OPENROUTER_IDS = `^openai/(${SWEPT_IDS})$`;
-const EXPLICIT_CACHE_IDS = "gpt-(5\\.6-(luna|sol|terra)|6-(astra|luna|sol)|6\\.1-sol)";
+const EXPLICIT_CACHE_IDS = "gpt-(5\\.6-(luna|sol|terra)|6-(astra|luna|sol)|6\\.1-sol|6\\.2-(astra|sol))";
 const IMPLICIT_CACHE_IDS =
   "gpt-4o(-mini)?|gpt-4\\.1(-mini|-nano)?|gpt-5(-mini|-nano|-codex)?|gpt-5\\.1(-codex|-codex-max|-codex-mini|-chat-latest)?|gpt-5\\.(2|4|5(-pro)?)|o1|o3(-mini)?|o4-mini";
 const NATIVE_IMPLICIT_CACHE_IDS = "gpt-4o(-mini)?|gpt-4\\.1(-mini|-nano)?|gpt-5(-mini|-nano)?|gpt-5\\.1(-chat-latest)?|gpt-5\\.(2|4|5)|o1|o3(-mini)?|o4-mini";
@@ -91,8 +91,8 @@ export const openaiRows = [
     generation: { turns: { promptCacheKey: true } },
     evidence: {
       tier: "curated",
-      dated: "2026-10-05",
-      cite: "https://developers.openai.com/api/docs/guides/prompt-caching.md#prompt-cache-keys: GPT-5.6 and later accept optional prompt_cache_key for separate cache accounting; it is not required for routing",
+      dated: "2026-12-03",
+      cite: "https://developers.openai.com/api/docs/guides/prompt-caching.md#prompt-cache-keys: GPT-5.6 and later accept optional prompt_cache_key for separate cache accounting; it is not required for routing; developers.openai.com/api/docs/models/gpt-6.2-sol (read 2026-12-03): 'Cached input' and 'Cache writes' priced at 30-minute retention, so the 6.2 generation caches prompts",
     },
   },
   ...(["openai", "openrouter"] as const).map(
@@ -102,8 +102,8 @@ export const openaiRows = [
         generation: { turns: EXPLICIT_CACHE },
         evidence: {
           tier: "curated",
-          dated: "2026-10-05",
-          cite: "https://developers.openai.com/api/docs/guides/prompt-caching.md: GPT-5.6 and later explicit breakpoints, 1024 visible-input minimum, implicit-disable control and 30m minimum retention refreshed on reuse; https://openrouter.ai/docs/guides/best-practices/prompt-caching.md: OpenAI request controls and translated block markers",
+          dated: "2026-12-03",
+          cite: "https://developers.openai.com/api/docs/guides/prompt-caching.md: GPT-5.6 and later explicit breakpoints, 1024 visible-input minimum, implicit-disable control and 30m minimum retention refreshed on reuse; https://openrouter.ai/docs/guides/best-practices/prompt-caching.md: OpenAI request controls and translated block markers; developers.openai.com/api/docs/models/gpt-6.2-sol (read 2026-12-03): 'Cached input' and 'Cache writes' priced at 30-minute retention, so the 6.2 generation takes explicit cache markers",
         },
       }) as const,
   ),
