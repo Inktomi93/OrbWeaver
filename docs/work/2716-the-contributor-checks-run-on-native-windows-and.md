@@ -1,7 +1,7 @@
 ---
 kind: bug
 status: blocked
-updated: 2026-12-01
+updated: 2026-12-03
 priority: P2
 challenge: A
 scores: 3,2,0,3,2
@@ -26,4 +26,8 @@ The README promises the contributor commands run natively on macOS and Windows, 
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Read the weekly's failures from the runner logs: the newest red is `orb/no-role-comparison` at `packages/kit/src/regex/index.ts:98` on both macOS and Windows, and that file lints clean on main (fixed by `e7bfddf370`), so it is the release being behind main, not a platform defect.
+
+The two earlier cancellations hit the job's three-hour cap while the Home capture's Vite loads were taking about two minutes per module (the runner was under memory pressure); the job cap is now six hours, and the capture's cost is its own item.
+
+What remains unverifiable from this box: the Windows config-load failure in the eslint parts and the two OS-specific tooling cases. It still needs a run on native Windows and macOS, so it stays blocked on the owner.
