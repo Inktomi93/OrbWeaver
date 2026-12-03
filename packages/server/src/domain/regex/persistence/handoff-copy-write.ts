@@ -88,7 +88,7 @@ async function resolveHandoffScriptCopyPlan(db: Db, fromOwnerId: UserId, toOwner
   if (fromOwnerId === toOwnerId) {
     // Nothing transfers to yourself, and copying anyway would fork the room's own scripts. The caller
     // already refuses this accept, but a persistence factory's signature is the boundary the next wiring
-    // inherits (the `#1414 seam 4` posture in `portability-write`).
+    // inherits (the ` seam 4` posture in `portability-write`).
     return { attachments: [], mints: [] };
   }
   const sources = await ownedChatAttachments(db, fromOwnerId, chatId);

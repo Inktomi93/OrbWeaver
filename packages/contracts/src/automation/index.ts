@@ -773,7 +773,7 @@ export type AutomationBusEvent =
 
 /** The OWNER-scoped twin of `ruleFired`/`ruleErrored`: one rule wrote a fire row. It rides the per-USER bus
  *  (`@orb/contracts/user-bus`) because the read it moves — the Den's Rule fires tab (`listBuddyFires`) — is
- *  owner-scoped and NOT inside a chat, and a chat-less (owner-GLOBAL) rule has no room to publish into (4621).
+ *  owner-scoped and NOT inside a chat, and a chat-less (owner-GLOBAL) rule has no room to publish into.
  *  INVALIDATION ONLY: the fire row is the durable record, so the client re-reads the log and renders nothing off
  *  this event. `ruleId?` is the event's subject on a live terminal; it is absent when the event is the quiet-bulk
  *  coalescer's terminal or the reconnect gap-heal's bare discriminator, where the class is all that moved. */

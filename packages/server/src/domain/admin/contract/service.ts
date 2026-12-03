@@ -46,12 +46,12 @@ interface SessionAdminPort {
    *  import transport. Total by construction and idempotent — nothing durable depends on it, because the
    *  committed revoke is what `sessions.validate` refuses on the socket's next request. */
   readonly evictUserSockets: (userId: UserId) => void;
-  /** B5/#1707 — the injected bind-once link, UNEXECUTED, so the admin verb can commit the identity bind and
+  /** B5/ — the injected bind-once link, UNEXECUTED, so the admin verb can commit the identity bind and
    *  its audit row as ONE batch (before this the bind ran inside the sessions capability and its audit was
    *  the best-effort `audit` above, so a dead audit channel returned 200 for an unaudited SSO bind).
    *  Canonical home domain/sessions; admin only orders the statements. NON-EMPTY rows = bound. */
   readonly linkExternalIdStatement: (userId: UserId, externalId: ExternalId) => AwaitableBatchStmt<{ readonly id: UserId }[]>;
-  /** B5/#1707 — the companion read for a claim that bound nothing or whose batch rejected: names the
+  /** B5/ — the companion read for a claim that bound nothing or whose batch rejected: names the
    *  identity refusal from SETTLED durable state, or RETHROWS the caller's `failure` when durable state does
    *  not explain it (so a broken audit insert surfaces as itself, never as a fake identity refusal). The
    *  identity invariant (bind-once, U1 one-linking-site) stays the sessions verb's. */

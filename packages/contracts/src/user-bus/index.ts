@@ -36,7 +36,7 @@
 //     member NOT named after a noun the user edits: nothing here has a user-facing WRITE at all, the writer
 //     is a workload, and so no mutation exists anywhere for a client to hang an `invalidates` on. One coarse
 //     member rather than one per pass: every discovery read maps to the domain root regardless.
-//   • `firesChanged` is the automation FIRE LEDGER an owner's rules write (4621). The per-chat automation bus
+//   • `firesChanged` is the automation FIRE LEDGER an owner's rules write. The per-chat automation bus
 //     already announces a fire, but the Den's reader is not inside a chat and a chat-less rule has no room to
 //     announce into, so the ledger had no live driver at all for a cold Den. The write is owner-scoped, like
 //     every other member here; the rule id is the event's subject, and the fire row itself is the durable record.

@@ -45,7 +45,7 @@
 //    that wall that moves no wall: the HOST downloads the image (same `netHosts` allowlist, same SSRF guard),
 //    validates the BYTES (magic sniff, never the remote Content-Type), stores them into the installer's CAS,
 //    and hands back a bare assetId. Publish that id in state and bind it (`tilesFrom` covers, the detail
-//    `hero.assetFrom`) — the bytes never enter this realm. Art rides its OWN hourly belt (1200/plugin),
+//    `hero.assetFrom`) — the bytes never enter this realm. Art rides its OWN hourly belt (1200 per plugin),
 //    split from `net.fetch`'s (360/plugin), so a page of covers can never starve search itself; the
 //    `art_cache` below (ONE kv key, LRU-trimmed, 24 h TTL) is a SPEED cache — repeat pages paint instantly.
 //
@@ -2121,7 +2121,7 @@ async function addViaPng(result: AtlasRow): Promise<{ readonly characterId: stri
   }
 }
 
-/** A toast the ADD PATH may not die on (#1698). `host.ui.toast` is rate-limited to one notice every
+/** A toast the ADD PATH may not die on. `host.ui.toast` is rate-limited to one notice every
  *  `PLUGIN_TOAST_COOLDOWN_SECONDS` per plugin and REFUSES BY THROWING (the host's outbox is deliberate about
  *  that: a plugin over its floor should learn so). The add path used to `await` it mid-function, so a refused
  *  toast threw straight through `addToLibrary` — which silently skipped the provenance stamp below it, and
@@ -2139,7 +2139,7 @@ async function say(level: PluginToastLevel, message: string): Promise<void> {
 /** Add one card to the library: PNG-first (definition + avatar in one pass), JSON fold where the hub serves
  *  card JSON; then stamp + remember.
  *
- *  RETURNS THE OUTCOME, and that is the #1698 fix's other half. The detail page's owned line reads the stamp
+ *  RETURNS THE OUTCOME, and that is the fix's other half. The detail page's owned line reads the stamp
  *  this function has just written — so without the outcome, the instant a first-ever import
  *  succeeded the page said "Already in your library", i.e. the one moment the surface exists for reported
  *  that nothing had happened. Ownership-at-rest and what-just-happened are two different facts; the caller
@@ -2224,7 +2224,7 @@ async function publishBrowse(status: string, sourceKey?: SourceKey, loading = fa
 }
 
 /** What the detail page's owned line says. At REST it reports ownership; right after an add it reports the
- *  ADD (#1698). The two were one string, and the standing-ownership wording ("Already in your library") is a
+ *  ADD. The two were one string, and the standing-ownership wording ("Already in your library") is a
  *  lie about a card that has just this second been imported. */
 const OUTCOME_LINE = {
   added: "Added to your library.",
@@ -2577,7 +2577,7 @@ async function addAction(): Promise<void> {
   const outcome = await addToLibrary(openResult.result, openResult.raw);
   // Republish from the SESSION's own copy of the blurb rather than re-fetching the detail: the add arm
   // already spends up to one slow fetch, and the settlement wall prices a second one out of the invocation.
-  // The OUTCOME rides along so the page states what just happened (#1698) — `null` is the hub-refused arm,
+  // The OUTCOME rides along so the page states what just happened — `null` is the hub-refused arm,
   // which has already said its piece and leaves the rest state alone.
   await publishDetail(openResult.result, openResult.blurb, outcome ?? undefined);
 }

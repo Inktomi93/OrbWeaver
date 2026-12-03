@@ -11,7 +11,7 @@
 // owner-global surface (the Automation settings pane) reconciles through each mutation's own `invalidates`
 // instead. What `notifyRulesChanged` guarantees meanwhile is that no verb quietly invents a room.
 //
-// A RULE TERMINAL HAS BOTH ARMS (4621). `ruleFired`/`ruleErrored` follow a durable `automation_fires` write,
+// A RULE TERMINAL HAS BOTH ARMS. `ruleFired`/`ruleErrored` follow a durable `automation_fires` write,
 // and that ledger's reader — the Den's Rule fires tab (`listBuddyFires`) — is owner-scoped and NOT inside a
 // chat. The per-chat arm alone left a cold Den with no chat surface receiving nothing until a remount, and a
 // chat-less rule had no arm at all. So the terminal also announces on the per-USER bus as `firesChanged`. It

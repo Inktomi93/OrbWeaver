@@ -266,7 +266,7 @@ if (host.grants.includes("tools.register") && host.grants.includes("chat.read") 
         name: { type: "string", description: "The clock's name, e.g. 'the ritual'." },
         // `number`, NOT `integer`: the host lifts a guest schema to zod, and zod has no integer literal — so an
         // `integer` node carrying an `enum` is a typed refusal, which is activation-fatal for the whole plugin
-        // (it cost this example its entire runtime until #1865). The enum members ARE the constraint here; the
+        // (it cost this example its entire runtime until then). The enum members ARE the constraint here; the
         // three sizes are integers whether or not the node says so.
         segments: { type: "number", enum: CLOCK_SIZES, description: "Size when STARTING a new clock (default 6)." },
       },
