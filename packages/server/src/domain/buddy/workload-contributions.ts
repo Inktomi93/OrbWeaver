@@ -1,8 +1,9 @@
 // domain/buddy — the buddy's own background work, raised as a `WorkloadContribution`: the `buddy-build` kind (D364).
 //
-// The queue gives a build its limits. The default admission key holds one active build per user, the kind excludes
-// itself so builds run one at a time on the box until stage 1 sizing sets a counted cap, and the `agent` lane keeps a
-// long build from holding up anyone's interactive or sweep work. A build is re-runnable: a rerun finds the build it
+// The queue gives a build its limits. The default admission key holds one active build per user. The kind declares no
+// cross-kind exclusion: the singular lock is what serializes one owner's builds, and a build that holds its turn on a
+// question (D370) must never queue another owner's build behind it. The `agent` lane runs two at once (its own named
+// width) and keeps builds off anyone's interactive or sweep work. A build is re-runnable: a rerun finds the build it
 // began and continues it.
 //
 // SECURITY: a build's params, progress and result are its owner's alone (`ownerPrivate`), so no admin reads, cancels or
@@ -27,7 +28,6 @@ export function createBuddyWorkloadContribution(deps: BuddyWorkloadDeps): Worklo
     params: buddyBuildWorkloadParams,
     lane: "agent",
     resume: "idempotent-restart",
-    excludes: ["buddy-build"],
     ownerPrivate: true,
     admit: async ({ ownerId }) => await deps.admitBuild(ownerId),
     // The kind runs singular only, so the acting user is the row's owner.

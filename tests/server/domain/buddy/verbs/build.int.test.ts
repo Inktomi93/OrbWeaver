@@ -5,8 +5,9 @@
 // A buddy build (D364) through the composed root: `buddy.send` queues a `buddy-build` workload and the harness's
 // one-shot driver runs it, with the model scripted at its HTTP edge. A build stops before the step that would cross its
 // workspace's token limit and at its money limit, and a raised limit continues the same build; it stops after a run of
-// failed checks, on a cancel and at the instance switch; the queue holds one active build per user and runs
-// builds one at a time; a rerun after a restart continues the build it began; a cancel ends a build's open js guest
+// failed checks, on a cancel and at the instance switch; the queue holds one active build per user, and different
+// owners' builds run beside each other on the agent lane's two workers, a question held open included; a rerun after a
+// restart continues the build it began; a cancel ends a build's open js guest
 // through the plugin broker; and another user's build is invisible to an admin. The build's own trace (4442/4443) is
 // read here too: its steps, the reasoning each asked for, the compaction that cut the record and why, the command each
 // ran, a refusal's code, and — with the wire capture on — the request and reply each step carried, keyed by the one ref
@@ -15,7 +16,7 @@
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { BuddyStepRecord } from "@orb/contracts/buddy";
-import { BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME, buddyBashResultSchema } from "@orb/contracts/buddy";
+import { BUDDY_ASK_TOOL, BUDDY_REACTION_COOLDOWN_MS, BUDDY_REACTION_FORMAT_NAME, buddyBashResultSchema } from "@orb/contracts/buddy";
 import type { Principal } from "@orb/contracts/identity";
 import { BUDDY_TASK, builtinProvider, WARNING_CODE } from "@orb/contracts/inference";
 import { PLUGIN_CAPABILITY_ERROR_NAME } from "@orb/contracts/plugin";
@@ -67,6 +68,23 @@ type PluginSpawn = NonNullable<NonNullable<Parameters<typeof createServerHarness
 
 const USAGE = { promptTokens: 100, completionTokens: 10 };
 const STEP_TOKENS = USAGE.promptTokens + USAGE.completionTokens;
+// One idle poll period of the production worker's lane loops, and the real time one drive step gives the database work
+// started by a timer advance (the shape the import lane's worker case uses).
+const WORKER_POLL_MS = 2000;
+const DRIVE_STEP_MS = 10;
+const DRIVE_STEPS = 400;
+
+/** Advance the production worker's poll timers until `settled` holds; false when it never does within the step budget. */
+async function driveWorker(root: ServerTestHarness, settled: () => Promise<boolean>): Promise<boolean> {
+  for (let attempt = 0; attempt < DRIVE_STEPS; attempt += 1) {
+    if (await settled()) {
+      return true;
+    }
+    root.timers.advance(WORKER_POLL_MS);
+    await sleep(DRIVE_STEP_MS);
+  }
+  return await settled();
+}
 
 function step(calls: readonly { readonly name: string; readonly args: Record<string, unknown> }[], text = "", usage = USAGE): CorpusProviderCompletion {
   return { text, toolCalls: calls.map((call) => ({ name: call.name, argumentsJson: JSON.stringify(call.args) })), usage };
@@ -152,16 +170,18 @@ interface RootSeams {
   readonly wireCapture?: boolean;
   /** A case that reads the operator log raises the level from the test posture's `silent`. */
   readonly logLevel?: LogLevel;
+  /** A case that watches the production queue driver's own lanes runs with the harness's jobs, never the one-shot door. */
+  readonly startJobs?: boolean;
 }
 
 async function buildRoot(providerFetch: typeof fetch, bind: Bind = localModel, env: HarnessEnv = {}, seams: RootSeams = {}): Promise<BuildRoot> {
-  const { db, buddyDb, pluginSpawn = spawn, wireCapture, logLevel } = seams;
+  const { db, buddyDb, pluginSpawn = spawn, wireCapture, logLevel, startJobs = false } = seams;
   await using construction = new AsyncDisposableStack();
   const root = construction.use(
     await createServerHarness({
       pluginSpawn,
       providerFetch,
-      startJobs: false,
+      startJobs,
       secretBoxKey: SECRET_BOX_TEST_KEY,
       networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
       env,
@@ -469,36 +489,56 @@ test("a second build while one is active is refused by name, for any of the user
   expect(owners).toHaveLength(2);
 });
 
-test("builds run one at a time on the box: another user's queued build waits while one runs", { tags: ["slow"], timeout: 120_000 }, async () => {
-  const gate = Promise.withResolvers<void>();
-  const entered = Promise.withResolvers<void>();
-  using replies = finiteReplies("one-at-a-time", [done("First."), done("Second.")]);
-  const provider = corpus(replies);
-  let held = false;
-  const edge: typeof fetch = async (input, init) => {
-    const request = new Request(input, init);
-    if (!held && request.url.endsWith("/chat/completions")) {
-      held = true;
-      entered.resolve();
-      await gate.promise;
-    }
-    return await provider.execute(request);
-  };
-  await using build = await buildRoot(edge);
+test("another owner's build runs while the first waits on its question, and the same owner's second build is refused", {
+  tags: ["slow"],
+  timeout: 180_000,
+}, async () => {
+  using replies = finiteReplies("two-owners", [
+    step([{ name: BUDDY_ASK_TOOL, args: { question: "Which bar?" } }]),
+    step([{ name: BUDDY_ASK_TOOL, args: { question: "Which city?" } }]),
+    bash("echo first"),
+    done("First."),
+    bash("echo second"),
+    done("Second."),
+  ]);
+  // The real queue driver, with the harness's timers, so the case reads what the production lanes do.
+  await using build = await buildRoot(corpus(replies).execute, localModel, {}, { startJobs: true });
   const { root, member } = build;
   const someone = await build.another();
-  const first = await member.caller.buddy.send({ sessionId: member.sessionId, text: "First." });
-  const second = await someone.caller.buddy.send({ sessionId: someone.sessionId, text: "Second." });
+  // A landing speaks its own model line; this case reads the lanes' work, so neither owner speaks reactions and every
+  // scripted reply belongs to a build step.
+  for (const who of [member, someone]) {
+    await who.caller.settings.updateUserSettingsSection({ section: "buddy", patch: { reactions: false } });
+  }
+  const asking = async (who: Member): Promise<boolean> => (await who.caller.buddy.status()).activity === "asking";
+  const statusOf = async (who: Member, id: WorkloadId): Promise<string> => (await root.services.workloads.get({ caller: who.principal, id })).status;
 
-  const running = runQueued(root, member.principal, first.id);
-  await entered.promise;
-  // The second user's build is not claimed while the first runs: its run returns at once, still queued.
-  const meanwhile = await runQueued(root, someone.principal, second.id);
-  // Released before any assertion, so a wrong claim fails on its row rather than hanging the root's teardown.
-  gate.resolve();
-  expect(meanwhile).toMatchObject({ status: "queued" });
-  expect(builtResult(await running)).toMatchObject({ reply: "First." });
-  expect(builtResult(await runQueued(root, someone.principal, second.id))).toMatchObject({ reply: "Second." });
+  // The agent lane claims the first owner's build and parks it on its question.
+  const first = await member.caller.buddy.send({ sessionId: member.sessionId, text: "First." });
+  expect(await driveWorker(root, () => asking(member))).toBe(true);
+
+  // The second owner's build is claimed and reaches its own question while the first still holds its own: the kind no
+  // longer excludes itself, and the agent lane runs a second worker.
+  const second = await someone.caller.buddy.send({ sessionId: someone.sessionId, text: "Second." });
+  expect(await driveWorker(root, () => asking(someone))).toBe(true);
+  // Positive control: the first build has not finished, so the claim above was work run beside it.
+  expect(await asking(member)).toBe(true);
+
+  // The same owner's second build is still refused by the singular admission lock, never queued behind their own.
+  // (A text on the asking session would answer its question, so the second build is asked for from another session.)
+  const elsewhere = await member.caller.buddy.startSession({ name: "elsewhere" });
+  await expect(member.caller.buddy.send({ sessionId: elsewhere.id, text: "One more." })).rejects.toMatchObject({
+    code: "CONFLICT",
+    message: BUDDY_MESSAGES.building,
+  });
+
+  // Each answer resumes its own build, and both land.
+  await member.caller.buddy.send({ sessionId: member.sessionId, text: "The Lantern" });
+  expect(await driveWorker(root, async () => (await statusOf(member, first.id)) === "succeeded")).toBe(true);
+  await someone.caller.buddy.send({ sessionId: someone.sessionId, text: "The Spire" });
+  expect(await driveWorker(root, async () => (await statusOf(someone, second.id)) === "succeeded")).toBe(true);
+  expect(builtResult(await root.services.workloads.get({ caller: member.principal, id: first.id }))).toMatchObject({ end: "replied", reply: "First." });
+  expect(builtResult(await root.services.workloads.get({ caller: someone.principal, id: second.id }))).toMatchObject({ end: "replied", reply: "Second." });
 });
 
 test("a restore is refused while a build runs in the session, and goes through once the build ends", { tags: ["slow"], timeout: 120_000 }, async () => {

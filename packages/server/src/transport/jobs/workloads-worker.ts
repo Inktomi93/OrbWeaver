@@ -30,11 +30,12 @@
 // `pollIntervalMs` (2 s). That latency is BY DESIGN (see the constant below), not an oversight; do not build
 // on a sub-poll enqueue-to-dispatch invariant.
 //
-// LANES: each `WorkloadLane` gets its own independent loop (`laneConcurrency` workers each, default 1), and
-// each loop polls ONLY its lane's queue head. That is the whole fix for the head-blocking defect — a
-// 20-minute `import-st` on the `sweep` lane cannot delay a user's `databank-ingest` on `interactive`. The
-// per-lane loop stays sequential BY DESIGN (see the poll-loop comment); lanes are EXECUTION, the single-active
-// unique indexes are ADMISSION, and the two never interact.
+// LANES: each `WorkloadLane` gets its own independent loop (`laneConcurrency` workers each, default 1; the
+// `agent` lane runs its own named two), and each loop polls ONLY its lane's queue head. That is the whole fix
+// for the head-blocking defect — a 20-minute `import-st` on the `sweep` lane cannot delay a user's
+// `databank-ingest` on `interactive` — and the agent lane's second worker keeps one owner's build from queuing
+// behind another owner's held question. Each loop stays sequential BY DESIGN (see the poll-loop comment); lanes
+// are EXECUTION, the single-active unique indexes are ADMISSION, and the two never interact.
 
 import type { WorkloadLane, WorkloadRunnableRow } from "@orb/contracts/workloads";
 import { WORKLOAD_LANES } from "@orb/contracts/workloads";
@@ -54,12 +55,17 @@ const DEFAULT_POLL_INTERVAL_MS = 2000;
 const DEFAULT_BUSY_POLL_INTERVAL_MS = 200;
 // Periodic orphan-reap cadence. Slow — correctness recovery, not a hot path.
 const DEFAULT_REAP_INTERVAL_MS = 60_000;
-// Workers per lane. ONE keeps each lane's dispatch sequential (the DB single-active indexes are the real
-// guard, but a second worker in the same lane only adds claim races). Widening is a dep, not a migration.
+// Workers per lane, unless the lane names its own width below. ONE keeps each lane's dispatch sequential (the DB
+// single-active indexes are the real guard, but a second worker in the same lane only adds claim races). Widening is a
+// dep, not a migration.
 // COUPLING: memory-backfill admits a whole sweep and an import's scoped runs as distinct units
-// (domain/chat/workload-contributions.ts `memoryAdmissionKey`), and relies on the `sweep` lane running them one
-// at a time. A sweep lane wider than one would let two of them summarize the same block and pay for it twice.
+// (domain/chat/workload-contributions.ts `memoryAdmissionKey`), and relies on the `sweep` lane running them one at
+// a time. A sweep lane wider than one would let two of them summarize the same block and pay for it twice.
 const DEFAULT_LANE_CONCURRENCY = 1;
+// The agent lane's own width. A familiar's build holds its turn while its user answers a question (D370), and one
+// active build per owner is the admission lock's job; a single worker here would queue one owner's build behind
+// another owner's held question. Two is the width the ruling sets for this lane (D364), and no other kind runs here.
+const AGENT_LANE_CONCURRENCY = 2;
 
 /** The outcome of one poll tick — `ran` (a row was dispatched) + `backOff` (poll/queue trouble → wait the
  *  full idle period instead of the busy cadence, so a wedged row burns one warning per period, not a flood). */
@@ -226,7 +232,7 @@ export async function startWorkloadsWorker(deps: WorkloadsWorkerDeps): Promise<v
     };
 
     const loops = WORKLOAD_LANES.flatMap((lane) => {
-      const workers = deps.laneConcurrency?.[lane] ?? DEFAULT_LANE_CONCURRENCY;
+      const workers = deps.laneConcurrency?.[lane] ?? (lane === "agent" ? AGENT_LANE_CONCURRENCY : DEFAULT_LANE_CONCURRENCY);
       return Array.from({ length: workers }, () => runLane(lane));
     });
 

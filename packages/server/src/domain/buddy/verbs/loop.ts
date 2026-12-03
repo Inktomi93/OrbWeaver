@@ -6,7 +6,8 @@
 // `send` starts a build: a `buddy-build` workload, which runs the loop until the buddy replies with no tool call, the
 // step limit, its token or money cap, or a run of failed checks. An `ask_user` call holds its turn open until the user's
 // answer lands through `send`, which resumes that same build with the answer as the call's result — no second build, no
-// queue line. The workloads queue admits one active build per user and runs builds one at a time on the box. A build's
+// queue line. The workloads queue admits one active build per user, and the `agent` lane runs two at once, so one
+// owner's build parked on its question never holds up another owner's. A build's
 // record and spend are the session's entries after the one it started after, read back before every step, so a rerun
 // after a restart continues the build it began and no counter can drift from the record.
 //
