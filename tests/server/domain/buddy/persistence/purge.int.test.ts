@@ -263,13 +263,17 @@ test("deleting a buddy removes the hatch run its user drew in and every row it d
 test("the orphan sweep finds a buddy whose only rows are the facts it keeps, and removes them once its principal is gone", async () => {
   using held = await freshBuddyDb();
   await using root = await createServerHarness({ buddyDb: held.db, startJobs: false });
-  const [owner] = await hatchedMembers(root, 1);
-  if (owner === undefined) {
-    throw new Error("the case hatched no buddy");
+  const [owner, bystander] = await hatchedMembers(root, 2);
+  if (owner === undefined || bystander === undefined) {
+    throw new Error("the case hatched fewer than two buddies");
   }
   const agentUserId = await root.app.sessions.findAgentPrincipal(owner.userId);
   if (agentUserId === null) {
     throw new Error("the hatch minted no principal");
+  }
+  const liveAgent = await root.app.sessions.findAgentPrincipal(bystander.userId);
+  if (liveAgent === null) {
+    throw new Error("the bystander's hatch minted no principal");
   }
   const at = root.clock.now();
   await held.db.insert(buddySchema.buddyMemories).values({
@@ -293,4 +297,20 @@ test("the orphan sweep finds a buddy whose only rows are the facts it keeps, and
   expect(await root.app.sessions.deleteAgentPrincipal(owner.userId)).toBe(agentUserId);
   expect(await root.services.buddy.sweepOrphans()).toBe(1);
   expect(await factsOf()).toBe(0);
+
+  // A workspace whose owner's user row is gone while its agent still stands is the sweep's other arm: it purges too.
+  const ghost = root.idSource.userId();
+  await held.db.insert(buddySchema.buddyMemories).values({
+    id: root.idSource.typeId(ID_PREFIX.buddyMemory),
+    ownerUserId: ghost,
+    agentUserId: liveAgent,
+    kind: BUDDY_MEMORY_KINDS[0],
+    text: "Nobody owns this.",
+    useCount: 0,
+    lastUsedAt: at,
+    keptAt: at,
+    createdAt: at,
+  });
+  expect(await root.services.buddy.sweepOrphans()).toBe(1);
+  expect((await held.db.select().from(buddySchema.buddyMemories).where(eq(buddySchema.buddyMemories.ownerUserId, ghost))).length).toBe(0);
 });

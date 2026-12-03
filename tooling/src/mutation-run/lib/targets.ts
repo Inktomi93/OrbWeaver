@@ -195,4 +195,10 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason:
       "a host event's reaction: the pool line by event key, the cooldown and its failure bypass, the switch, one line per event, the model's own cleaned line and its refusals, and the question-held build that says nothing",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/delete.ts",
+    tests: ["tests/server/domain/buddy/persistence/purge.int.test.ts", "tests/server/domain/buddy/verbs/sessions.int.test.ts"],
+    reason:
+      "deleting a buddy and the orphan sweep: every buddy-database table and the build workloads emptied while another user's rows and other work stay, the drawings and hatch run unlisted, the principal and workspace gone so the next hatch is empty, and both orphan arms (a missing agent and a missing owner)",
+  },
 ];
