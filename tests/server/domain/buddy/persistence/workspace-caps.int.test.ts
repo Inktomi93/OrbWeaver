@@ -409,3 +409,16 @@ forEachNonEmpty(Object.keys(CAP_FILLS).filter(isCap), "workspace caps", (cap) =>
     expect(await fill.held(familiar)).toBe(max);
   });
 });
+
+test("a session part the account already holds restores nothing at the sessions cap, where it adds no branch", CASE, async () => {
+  using held = await freshBuddyDb();
+  await using root = await createServerHarness({ buddyDb: held.db });
+  const familiar = await familiarOf(root, held.db);
+  const backup = await sessionBackup(root, familiar);
+  const missing = BUDDY_WORKSPACE_CAPS.sessions - (await heldSessions(familiar));
+  await seedSessions(familiar, missing);
+  expect(await heldSessions(familiar)).toBe(BUDDY_WORKSPACE_CAPS.sessions);
+
+  // The file names the branch the account holds, so the restore adds no session; the cap must not refuse it.
+  expect(await buddyPort(root).importFile(familiar.ownerUserId, backup)).toMatchObject({ ok: true, created: false });
+});

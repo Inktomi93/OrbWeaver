@@ -12,12 +12,14 @@ import {
   BUDDY_MEMORY_KINDS,
   BUDDY_MOODS,
   BUDDY_PROPOSAL_KINDS,
+  BUDDY_REACTION_HISTORY_MAX,
   BUDDY_REACTION_SOURCES,
   BUDDY_TEMPERAMENT_DEFAULT,
   BUDDY_WORKSPACE_CAPS,
 } from "@orb/contracts/buddy";
 import { handleSchema } from "@orb/contracts/identity";
 import type { PortableParseFailure } from "@orb/contracts/portability";
+import { BUDDY_SCHEMA_KIND } from "@orb/contracts/portability";
 import { createIdSource, ID_PREFIX } from "@orb/kit/ids";
 import { createSeededIds, FROZEN_AT_MS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
@@ -213,6 +215,52 @@ test.for(CAP_CASES)("a part carrying %s up to their cap reads, and one past it i
   expect(parseBuddyPart(bytesOf(carrying(cap + 1)), RESTORED_AT)).toStrictEqual({ ok: false, reason: MALFORMED });
 });
 
+test("a fact's text is trimmed, and one with no visible character is refused", () => {
+  const padded = { ...memory(RESTORED_AT, null), text: "  dark themes  " };
+  const read = parseBuddyPart(bytesOf({ ...agentPart, memories: [padded] }), RESTORED_AT);
+  expect(read.ok && read.value.part === "agent" ? read.value.memories[0]?.text : null).toBe("dark themes");
+  expect(parseBuddyPart(bytesOf({ ...agentPart, memories: [{ ...memory(RESTORED_AT, null), text: "   " }] }), RESTORED_AT)).toStrictEqual({
+    ok: false,
+    reason: MALFORMED,
+  });
+});
+
+// The era rule: a field required from version N is refused on a part from before N, so an old file cannot smuggle a
+// newer era's rows past the version it names. The minimal v2 parts carry exactly one field too new for them.
+const V2_AGENT: Wire = {
+  schemaKind: BUDDY_SCHEMA_KIND,
+  schemaVersion: 2,
+  part: "agent",
+  ...header,
+  contextTokens: null,
+  drafts: [],
+};
+const V2_SESSION: Wire = {
+  schemaKind: BUDDY_SCHEMA_KIND,
+  schemaVersion: 2,
+  part: "session",
+  ...header,
+  branch: {
+    id: ids.typeId(ID_PREFIX.buddyBranch),
+    name: "kept",
+    headSnapshotId: headId,
+    installedSnapshotId: null,
+    createdAt: RESTORED_AT,
+    updatedAt: RESTORED_AT,
+  },
+  snapshots: [],
+  blobs: [],
+  builds: [],
+  logs: [],
+  entries: [],
+  limit: null,
+};
+
+test("a part from before an era is refused when it carries that era's field", () => {
+  expect(parseBuddyPart(bytesOf(V2_AGENT), RESTORED_AT)).toStrictEqual({ ok: false, reason: MALFORMED });
+  expect(parseBuddyPart(bytesOf(V2_SESSION), RESTORED_AT)).toStrictEqual({ ok: false, reason: MALFORMED });
+});
+
 // A session's snapshot graph and the blobs it names cannot be clipped without dropping a parent, a head or a file, so
 // their caps are the owner's workspace limits: production refuses to grow a workspace past either, so a legitimate box
 // always writes a part its own restore accepts. Those two shapes are production-sized, so the pin is the alignment.
@@ -292,6 +340,30 @@ const numberedEntry = (index: number): PortableBuddySession["entries"][number] =
   createdAt: RESTORED_AT,
 });
 const numberedCall = (index: number): PortableBuddySession["memoryCalls"][number] => ({ throughSeq: index + 1, tokens: 1, costUsd: 0, createdAt: RESTORED_AT });
+const numberedMemory = (index: number): PortableBuddyAgent["memories"][number] => ({
+  id: ids.typeId(ID_PREFIX.buddyMemory),
+  kind: BUDDY_MEMORY_KINDS[0],
+  text: `m${String(index)}`,
+  useCount: 0,
+  lastUsedAt: RESTORED_AT,
+  keptAt: null,
+  createdAt: RESTORED_AT,
+});
+const numberedReaction = (index: number): PortableBuddyAgent["reactions"][number] => ({
+  eventKey: `event-${String(index)}`,
+  event: BUDDY_EVENTS[0],
+  line: `l${String(index)}`,
+  source: BUDDY_REACTION_SOURCES[0],
+  at: RESTORED_AT,
+});
+const numberedLog = (index: number): PortableBuddySession["logs"][number] => ({
+  id: ids.typeId(ID_PREFIX.buddyBuildLog),
+  command: `cmd${String(index)}`,
+  stdout: new Uint8Array(),
+  stderr: new Uint8Array(),
+  exitCode: 0,
+  createdAt: RESTORED_AT,
+});
 
 test("the export's clip keeps the newest rows and drops a memory call whose entry it clipped", () => {
   const fitted = fitBuddyPart({
@@ -321,4 +393,35 @@ test("the export's clip keeps the newest rows and drops a memory call whose entr
   expect(agent.drawnSheets).toHaveLength(BUDDY_BACKUP_DRAWN_SHEETS_MAX);
   expect(agent.drawnSheets[0]?.createdAt).toBe(RESTORED_AT);
   expect(agent.drawnSheets.at(-1)?.createdAt).toBe(RESTORED_AT - (BUDDY_BACKUP_DRAWN_SHEETS_MAX - 1));
+});
+
+// The rest of the export's clips: the chat area's record, the facts, the reaction lines, the logs and the memory calls
+// all stop at their named caps, so a box that holds more than a file may carry still writes a part its restore accepts.
+test("the export's clip caps the chat record, the facts, the reaction lines, the logs and the memory calls", () => {
+  const agent = fitBuddyPart({
+    ...AGENT_PART,
+    chatEntries: Array.from({ length: BUDDY_BACKUP_ENTRIES_MAX + 1 }, (_row, index) => numberedEntry(index)),
+    memories: Array.from({ length: BUDDY_BACKUP_MEMORIES_MAX + 1 }, (_row, index) => numberedMemory(index)),
+    reactions: Array.from({ length: BUDDY_REACTION_HISTORY_MAX + 1 }, (_row, index) => numberedReaction(index)),
+  });
+  expect(agent.chatEntries).toHaveLength(BUDDY_BACKUP_ENTRIES_MAX);
+  // The record is oldest first: the newest rows stay.
+  expect(agent.chatEntries[0]?.seq).toBe(2);
+  expect(agent.memories).toHaveLength(BUDDY_BACKUP_MEMORIES_MAX);
+  expect(agent.memories[0]?.text).toBe("m0");
+  expect(agent.reactions).toHaveLength(BUDDY_REACTION_HISTORY_MAX);
+  // The lines are newest first: the newest stay.
+  expect(agent.reactions[0]?.line).toBe("l0");
+
+  const session = fitBuddyPart({
+    ...SESSION_PART,
+    logs: Array.from({ length: BUDDY_BACKUP_LOGS_MAX + 1 }, (_row, index) => numberedLog(index)),
+    entries: Array.from({ length: BUDDY_BACKUP_MEMORY_CALLS_MAX + 1 }, (_row, index) => numberedEntry(index)),
+    memoryCalls: Array.from({ length: BUDDY_BACKUP_MEMORY_CALLS_MAX + 1 }, (_row, index) => numberedCall(index)),
+  });
+  expect(session.logs).toHaveLength(BUDDY_BACKUP_LOGS_MAX);
+  // The logs are oldest first: the newest rows stay.
+  expect(session.logs[0]?.command).toBe("cmd1");
+  expect(session.memoryCalls).toHaveLength(BUDDY_BACKUP_MEMORY_CALLS_MAX);
+  expect(session.memoryCalls[0]?.throughSeq).toBe(2);
 });

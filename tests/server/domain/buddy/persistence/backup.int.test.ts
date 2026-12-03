@@ -64,10 +64,11 @@ import {
 } from "@orb/db/buddy-schema";
 import type { AssetId, BuddyBranchId, ExternalId, Handle, UserConnectionId, UserId } from "@orb/kit/ids";
 import { brandedId, ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
+import { UnreadableJsonText } from "@orb/kit/json";
 import { SECRET_SHAPE_MARKER } from "@orb/kit/secret-redaction";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import type { SeededIds } from "@orb/testkit/iso";
-import { createSeededIds, FIXTURE_ID_CURSOR, finiteReplies, nonEmpty, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
+import { createSeededIds, FIXTURE_ID_CURSOR, finiteReplies, PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { AuthModeRoot } from "@orb/testkit/node/auth";
 import { createAuthModeRoot } from "@orb/testkit/node/auth";
@@ -92,9 +93,9 @@ import {
   seedAsset,
 } from "@orb/testkit/node/composed";
 import { failOnExportNote } from "@orb/testkit/node/helpers";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
+import { BUDDY_MESSAGES, BUDDY_OP_CODES } from "#server/domain/buddy/contract/errors.ts";
 import { BUDDY_BACKUP_CLOCK_SKEW_MS } from "#server/primitives/serde/buddy/index.ts";
 import { builtResult, runBuild } from "../verbs/build-run.ts";
 
@@ -549,7 +550,24 @@ interface IdentityCase {
   readonly source: ActorSpec;
   readonly target: ActorSpec;
   readonly restores: boolean;
+  readonly refusal?: keyof typeof FOREIGN_OWNER_TEXTS;
 }
+
+// The sentence a file draws for each way it can name another account, as the import reports it (verbs/portability.ts
+// FOREIGN_OWNER_TEXT): a backup belongs to its maker, and this is what the user reads when it is not theirs.
+const FOREIGN_OWNER_TEXTS = {
+  "id-held": "this familiar was backed up by another account on this server, and a familiar restores only into the account that made it",
+  "no-identity":
+    "this familiar was backed up by another account, and its file is too old to name the account's sign-in, and a familiar restores only into the account that made it",
+  "made-by-sso-account":
+    "this familiar was backed up by an account that signs in through single sign-on, and this account signs in with a username, and a familiar restores only into the account that made it",
+  "made-by-local-account":
+    "this familiar was backed up by an account that signs in with a username, and this account signs in through single sign-on, and a familiar restores only into the account that made it",
+  "other-issuer": "this familiar was backed up by an account from another identity provider, and a familiar restores only into the account that made it",
+  "issuer-unknown":
+    "no identity provider verified this account's single sign-on identity, so this server cannot tell whether this familiar's single sign-on account is yours, and a familiar restores only into the account that made it",
+  "other-identity": "this familiar was backed up by an account that signs in as someone else, and a familiar restores only into the account that made it",
+} as const;
 
 // Every account is minted on its own box, so each case's handles and subjects are its own.
 const IDENTITY_CASES: readonly IdentityCase[] = [
@@ -561,24 +579,27 @@ const IDENTITY_CASES: readonly IdentityCase[] = [
     target: { handle: handle("fern-b"), externalId: subject("sub-fern") },
     restores: true,
   },
-  { label: "another handle", source: { handle: handle("reed") }, target: { handle: handle("rush") }, restores: false },
+  { label: "another handle", source: { handle: handle("reed") }, target: { handle: handle("rush") }, restores: false, refusal: "other-identity" },
   {
     label: "another SSO subject under the same handle",
     source: { handle: handle("sage"), externalId: subject("sub-sage-1") },
     target: { handle: handle("sage"), externalId: subject("sub-sage-2") },
     restores: false,
+    refusal: "other-identity",
   },
   {
     label: "an SSO subject against a local handle of the same text",
     source: { handle: handle("ivy-sso"), externalId: subject("ivy") },
     target: { handle: handle("ivy") },
     restores: false,
+    refusal: "made-by-sso-account",
   },
   {
     label: "a local handle against an SSO subject of the same text",
     source: { handle: handle("oak") },
     target: { handle: handle("oak-sso"), externalId: subject("oak") },
     restores: false,
+    refusal: "made-by-local-account",
   },
 ];
 
@@ -686,13 +707,23 @@ test("a backup restores on another box only into the account with the same login
   await using source = await ssoBox(sourceHeld.db);
   await using target = await ssoBox(targetHeld.db, createSeededIds(FIXTURE_ID_CURSOR));
 
-  for (const { label, source: made, target: restoring, restores } of IDENTITY_CASES) {
+  for (const { label, source: made, target: restoring, restores, refusal } of IDENTITY_CASES) {
     const backup = await actorBackup(source, made, label);
     const account = await target.actor(restoring);
 
     expect({ label, ...(await restoreInto({ root: target, buddyDb: targetHeld.db, userId: account.id }, backup)) }).toEqual({
       label,
       ...(restores ? restoredView(backup) : REFUSED),
+    });
+    // The refusal names the reason, not only its code: a refused restore writes nothing, so a second look costs no rows.
+    const again = await buddyPort(target).importFile(account.id, { filename: AGENT_FILE, bytes: backup.files.get(AGENT_FILE) ?? new Uint8Array() });
+    const refusalText = refusal === undefined ? "" : FOREIGN_OWNER_TEXTS[refusal];
+    // Both halves in the expectation, never an `expect` in a conditional: restored, or refused with the sentence present.
+    const shown = again.ok ? "" : again.error;
+    expect({ label, restored: again.ok, namesRefusal: refusalText === "" || shown.includes(refusalText) }).toEqual({
+      label,
+      restored: refusal === undefined,
+      namesRefusal: true,
     });
   }
 });
@@ -720,12 +751,24 @@ test("an SSO backup restores only where the same identity provider signs its sub
   // The box that verifies no provider cannot tell whose subject it holds, so it restores neither file.
   await (await plain.root.internalCallerFor(viaNone.userId)).buddy.delete();
   expect(await restoreInto({ root: plain.root, buddyDb: plainHeld.db, userId: viaNone.userId }, viaProvider)).toEqual(REFUSED);
+  expect(
+    await buddyPort(plain.root).importFile(viaNone.userId, {
+      filename: AGENT_FILE,
+      bytes: viaProvider.files.get(AGENT_FILE) ?? new Uint8Array(),
+    }),
+  ).toMatchObject({ ok: false, error: expect.stringContaining(FOREIGN_OWNER_TEXTS["issuer-unknown"]) });
 
   const account = await target.actor({ handle: handle("heron-target"), externalId: heron });
   const accountCaller = await target.internalCallerFor(account.id);
   const otherProvider = (bytes: Uint8Array): Uint8Array =>
     rewrittenHeader(bytes, (header) => ({ ...header, ownerIdentity: { ...loginIdentitySchema.parse(header.ownerIdentity), issuer: OTHER_ISSUER } }));
   expect(await restoreInto({ root: target, buddyDb: targetHeld.db, userId: account.id }, viaProvider, otherProvider)).toEqual(REFUSED);
+  expect(
+    await buddyPort(target).importFile(account.id, {
+      filename: AGENT_FILE,
+      bytes: otherProvider(viaProvider.files.get(AGENT_FILE) ?? new Uint8Array()),
+    }),
+  ).toMatchObject({ ok: false, error: expect.stringContaining(FOREIGN_OWNER_TEXTS["other-issuer"]) });
   // A file that names no provider restores by its subject on a box with exactly one provider.
   expect(await restoreInto({ root: target, buddyDb: targetHeld.db, userId: account.id }, viaNone)).toEqual(restoredView(viaNone));
   await accountCaller.buddy.delete();
@@ -756,7 +799,7 @@ test("a part from before parts named their maker's login restores by id only, an
   for (const [filename, bytes] of parts) {
     expect(await buddyPort(target.root).importFile(target.root.ownerId, { filename, bytes: preIdentityPart(bytes) })).toMatchObject({
       ok: false,
-      error: expect.stringContaining(BUDDY_OP_CODES.backupForeignOwner),
+      error: `${BUDDY_OP_CODES.backupForeignOwner}: ${FOREIGN_OWNER_TEXTS["no-identity"]} (${filename})`,
     });
   }
   expect(await agentIdOf(target.root, target.root.ownerId)).toBeUndefined();
@@ -802,7 +845,7 @@ test("a part whose id names another account on this box is that account's, even 
 
   expect(await buddyPort(root).importFile(account.id, { filename: "collide.json", bytes: recording(maker.id) })).toMatchObject({
     ok: false,
-    error: expect.stringContaining(BUDDY_OP_CODES.backupForeignOwner),
+    error: `${BUDDY_OP_CODES.backupForeignOwner}: ${FOREIGN_OWNER_TEXTS["id-held"]} (collide.json)`,
   });
   expect(await agentIdOf(root, account.id)).toBeUndefined();
   expect(await countsOf(held.db, account.id)).toEqual(NOTHING);
@@ -850,7 +893,7 @@ test("a restore while the instance switch is off writes nothing and names the sw
   ] as const) {
     expect(await buddyPort(root).importFile(root.ownerId, { filename, bytes })).toMatchObject({
       ok: false,
-      error: expect.stringContaining(BUDDY_OP_CODES.disabled),
+      error: `${BUDDY_OP_CODES.disabled}: ${BUDDY_MESSAGES.instanceOff}, so nothing of it was restored (${filename})`,
     });
   }
   expect((await restoreBundle(root, bundle)).failed).toBeGreaterThan(0);
@@ -860,6 +903,31 @@ test("a restore while the instance switch is off writes nothing and names the sw
   await setBuddyEnabled(root, true);
   expect(await restoreBundle(root, bundle)).toMatchObject({ status: "succeeded", failed: 0 });
   expect((await caller.buddy.listSessions()).map((restored) => restored.id)).toEqual([session.id]);
+});
+
+test("a disabled account cannot restore its own backup, and nothing of it is written", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root } = source;
+  const member = await root.actor();
+  const memberCaller = await root.internalCallerFor(member.id);
+  await memberCaller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, member.id) });
+  const session = await memberCaller.buddy.startSession({ name: "off" });
+  const files = await exportedFiles(root, member.id);
+  const before = await countsOf(held.db, member.id);
+  await root.services.admin.setEnabled({ principal: await root.principalFor(root.ownerId), userId: member.id, enabled: false });
+
+  // The parts are the account's own, so only the held-standing gate refuses them: a disabled account cannot hold a familiar.
+  for (const [filename, bytes] of [
+    [AGENT_FILE, files.get(AGENT_FILE) ?? new Uint8Array()],
+    [`session-${session.id}.json`, sessionFile(files, session.id)],
+  ] as const) {
+    expect(await buddyPort(root).importFile(member.id, { filename, bytes })).toMatchObject({
+      ok: false,
+      error: `${BUDDY_OP_CODES.backupRefused}: only an enabled account can hold a familiar (${filename})`,
+    });
+  }
+  expect(await countsOf(held.db, member.id)).toEqual(before);
 });
 
 test("a backup from an account that never hatched carries no buddy, and restores cleanly beside a buddy and onto a box without one", SLOW, async () => {
@@ -922,7 +990,11 @@ test("a part that is damaged, newer than this build or names another account's r
       { ...withFile(HASH_OF_A, "a"), snapshots: [{ ...rootSnapshot, files: { "../escape": HASH_OF_A } }] },
       "a path outside the workspace",
     ],
-    ["a loop entry no reader accepts", { ...part, entries: [{ seq: 1, body: { kind: "nonsense" }, createdAt: 1 }] }, "is not a record this version reads"],
+    [
+      "a loop entry no reader accepts",
+      { ...part, entries: [{ seq: 1, body: { kind: "nonsense" }, createdAt: 1 }] },
+      "loop entry 1 is not a record this version reads",
+    ],
     ["two builds at one place in the session", { ...part, builds: [build(), build()] }, "build ordinal 0 appears twice"],
   ] as const;
   for (const [label, forged, reason] of cases) {
@@ -1317,10 +1389,80 @@ test("the sheets the user's hatch runs packed travel in the backup, and a restor
     { pack: BUDDY_OWN_PET_PACK, sheetAssetId: second, number: 2 },
     { pack: BUDDY_OWN_PET_PACK, sheetAssetId: mine, number: 1 },
   ]);
+  // A held buddy and an unlisted sheet: the part's sheets are the whole of what the second restore creates.
+  await root.db.delete(buddyDrawnSheets).where(eq(buddyDrawnSheets.ownerUserId, root.ownerId));
+  expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes })).toMatchObject({ ok: true, created: true });
+  await expect(caller.buddy.drawnPets()).resolves.toStrictEqual([
+    { pack: BUDDY_OWN_PET_PACK, sheetAssetId: second, number: 2 },
+    { pack: BUDDY_OWN_PET_PACK, sheetAssetId: mine, number: 1 },
+  ]);
   // Listing a sheet dresses nothing and grants nothing: the companion keeps the pet the part carries.
   await expect(caller.buddy.companion()).resolves.toMatchObject({ pet: HATCH_FORM.pet });
   expect(await grantsOf(root, present(await agentIdOf(root, root.ownerId)))).toStrictEqual([]);
   await expect((await root.internalCallerFor(member.id)).buddy.drawnPets()).resolves.toStrictEqual([]);
+});
+
+test("a held buddy's restored reaction line counts as a creation, with and without a context size in the file", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root, caller } = source;
+  await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
+  const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
+  const restore = async (contextTokens: unknown, line: string): Promise<unknown> =>
+    await buddyPort(root).importFile(root.ownerId, {
+      filename: AGENT_FILE,
+      bytes: bytesOfWire({
+        ...part,
+        contextTokens,
+        reactions: [{ eventKey: line, event: BUDDY_EVENTS[0], line, source: BUDDY_REACTION_SOURCES[0], at: root.clock.now() }],
+      }),
+    });
+  const sized = { value: 100_000, updatedAt: root.clock.now() };
+
+  // With no context size in the file, the reaction line alone is the creation.
+  expect(await restore(null, "Back at the desk.")).toMatchObject({ ok: true, created: true });
+  // A size the box does not hold yet is a creation too; the same size again is not its own, so the second line is.
+  expect(await restore(sized, "Back at noon.")).toMatchObject({ ok: true, created: true });
+  expect(await restore(sized, "Back again.")).toMatchObject({ ok: true, created: true });
+  expect((await caller.buddy.companion()).reactions.map((reaction) => reaction.line).toSorted()).toStrictEqual(
+    ["Back again.", "Back at noon.", "Back at the desk."].toSorted(),
+  );
+});
+
+test("an export fails loudly on a stored body no JSON reads, naming the row", async () => {
+  using replies = finiteReplies("export-damaged", [done(CHAT_REPLY)]);
+  using held = await freshBuddyDb();
+  await using source = await box(held.db, { replies });
+  const { root, caller } = source;
+  const session = await livedIn(root, caller, held.db);
+  const [draft] = await held.db.select().from(buddyDrafts);
+  const [chatEntry] = await held.db.select().from(buddyChatEntries);
+  const [loopEntry] = await held.db.select().from(buddyLoopEntries).where(eq(buddyLoopEntries.branchId, session));
+  if (draft === undefined || chatEntry === undefined || loopEntry === undefined) {
+    throw new Error("the lived-in fixture wrote no row to damage");
+  }
+  const damaged = new UnreadableJsonText("{not json");
+
+  await held.db.update(buddyDrafts).set({ value: damaged }).where(eq(buddyDrafts.id, draft.id));
+  await expect(exportedFiles(root, root.ownerId)).rejects.toThrow(`draft ${draft.id} holds text that is not JSON`);
+  await held.db.update(buddyDrafts).set({ value: draft.value }).where(eq(buddyDrafts.id, draft.id));
+
+  await held.db.update(buddyChatEntries).set({ body: damaged }).where(eq(buddyChatEntries.seq, chatEntry.seq));
+  await expect(exportedFiles(root, root.ownerId)).rejects.toThrow(`chat entry ${String(chatEntry.seq)} holds text that is not JSON`);
+  await held.db.update(buddyChatEntries).set({ body: chatEntry.body }).where(eq(buddyChatEntries.seq, chatEntry.seq));
+
+  await held.db
+    .update(buddyLoopEntries)
+    .set({ body: damaged })
+    .where(and(eq(buddyLoopEntries.branchId, session), eq(buddyLoopEntries.seq, loopEntry.seq)));
+  await expect(exportedFiles(root, root.ownerId)).rejects.toThrow(`loop entry ${String(loopEntry.seq)} of ${session} holds text that is not JSON`);
+  await held.db
+    .update(buddyLoopEntries)
+    .set({ body: loopEntry.body })
+    .where(and(eq(buddyLoopEntries.branchId, session), eq(buddyLoopEntries.seq, loopEntry.seq)));
+
+  // Repaired, both parts export again.
+  expect((await exportedFiles(root, root.ownerId)).size).toBe(2);
 });
 
 // The agent part as its file spells it. Only the keys a case changes are named; the rest rides along as the export wrote it.
@@ -1433,6 +1575,24 @@ test("an agent part whose companion, draft, chat record or version is malformed 
       "a draft its kind's parse refuses",
       { ...part, drafts: [{ ...draft, value: { changes: [{ section: "chat", key: "runCardScripts", value: true }] } }] },
       `${BUDDY_OP_CODES.backupRefused}: ${draft.id}: ${BUDDY_REFUSAL_SUBJECT} may not propose chat.runCardScripts`,
+    ],
+    [
+      "a draft its kind's parse refuses two changes",
+      {
+        ...part,
+        drafts: [
+          {
+            ...draft,
+            value: {
+              changes: [
+                { section: "chat", key: "runCardScripts", value: true },
+                { section: "chat", key: "runCardScripts", value: false },
+              ],
+            },
+          },
+        ],
+      },
+      `${draft.id}: ${BUDDY_REFUSAL_SUBJECT} may not propose chat.runCardScripts; ${draft.id}: ${BUDDY_REFUSAL_SUBJECT} may not propose chat.runCardScripts`,
     ],
     ["one draft twice", { ...part, drafts: [draft, draft] }, `draft ${draft.id} appears twice`],
     ["a chat entry no reader accepts", { ...part, chatEntries: [{ ...entry, body: { kind: "nonsense" } }] }, `chat entry ${String(entry.seq)} is not a record`],
@@ -1695,9 +1855,12 @@ test("the same session restored again and again lands under a name of its own ea
   }
 
   const names = (await caller.buddy.listSessions()).map((listed) => listed.name);
-  expect(names).toHaveLength(4);
-  expect(new Set(names).size).toBe(4);
-  expect(nonEmpty(names).every((name) => name.length <= BUDDY_SESSION_NAME_MAX)).toBe(true);
+  // Each copy takes the next free suffix, clipped so the whole name stays within the limit.
+  const restoredNames = [1, 2, 3].map((attempt) => {
+    const suffix = ` (restored${attempt === 1 ? "" : ` ${String(attempt)}`})`;
+    return `${"n".repeat(BUDDY_SESSION_NAME_MAX - suffix.length)}${suffix}`;
+  });
+  expect(names.toSorted()).toEqual([...restoredNames, "n".repeat(BUDDY_SESSION_NAME_MAX)].toSorted());
 });
 
 test("a snapshot the user authored keeps its author through a backup, and the buddy's snapshots stay the buddy's", SLOW, async () => {
@@ -1941,6 +2104,29 @@ test("an agent part whose write fails after the hatch leaves no familiar and non
   expect(await buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes: saying("Back again.") })).toMatchObject({ ok: true, created: true });
   expect(await countsOf(held.db, root.ownerId)).toMatchObject({ memories: 1 });
   expect((await caller.buddy.companion()).reactions.map((reaction) => reaction.line)).toStrictEqual(["Back again."]);
+});
+
+test("a restore that fails after its writes keeps the buddy the account already holds", async () => {
+  using held = await freshBuddyDb();
+  await using source = await box(held.db);
+  const { root, caller } = source;
+  await caller.buddy.hatch({ grants: [], ...HATCH_FORM, connectionId: await boxModel(root, root.ownerId) });
+  const part = agentWireOf(present((await exportedFiles(root, root.ownerId)).get(AGENT_FILE)));
+  const kept = await buddyHeld(root, root.ownerId);
+  expect(kept).toMatchObject({ status: { hatched: true } });
+
+  await root.db.run(
+    sql`CREATE TRIGGER refuse_restored_line BEFORE INSERT ON buddy_reactions WHEN new.line = ${sql.raw(`'${TRIGGER_REFUSED_LINE}'`)} BEGIN SELECT RAISE(ABORT, ${sql.raw(`'${TRIGGER_REFUSAL}'`)}); END`,
+  );
+  const bytes = bytesOfWire({
+    ...part,
+    memories: [keptFactOf(root, KEPT_FACT)],
+    reactions: [{ eventKey: "restored", event: BUDDY_EVENTS[0], line: TRIGGER_REFUSED_LINE, source: BUDDY_REACTION_SOURCES[0], at: root.clock.now() }],
+  });
+
+  await expect(buddyPort(root).importFile(root.ownerId, { filename: AGENT_FILE, bytes })).rejects.toSatisfy(refusedByTrigger);
+  // The restore did not hatch this buddy, so the failure takes nothing back: the account keeps the familiar it held.
+  expect(await buddyHeld(root, root.ownerId)).toEqual(kept);
 });
 
 test("a session part whose build pairs an outcome with no end, or an end with no outcome, is refused by name and hatches nothing; paired, it restores", async () => {

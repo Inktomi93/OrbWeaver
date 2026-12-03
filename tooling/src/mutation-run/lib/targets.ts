@@ -31,4 +31,39 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
   { file: "packages/server/src/domain/stats/persistence/rebuild-from-canon.ts", reason: "the stats rebuild from canon" },
   { file: "packages/inference/src/resolve/resolve-task.ts", reason: "the resolver from task and principal to connection and model" },
   { file: "packages/server/src/domain/chat/context.ts", reason: "the chat context and the subsystem ops it binds" },
+  { file: "packages/server/src/domain/buddy/substrate/context.ts", reason: "the copy, trim and compaction arithmetic every step reads" },
+  {
+    file: "packages/server/src/domain/buddy/substrate/prompt.ts",
+    tests: [
+      "tests/server/domain/buddy/substrate/**/*.test.ts",
+      "tests/server/domain/buddy/verbs/loop.int.test.ts",
+      "tests/server/domain/buddy/verbs/loop-wires.int.test.ts",
+    ],
+    reason: "the system prompt and its assembly, the one string the model always receives",
+  },
+  {
+    file: "packages/server/src/domain/buddy/substrate/companion.ts",
+    reason: "the hatch's defaults, the mood's decay and hold, the bond tiers, sleep and the ceiling, and the voice block every step sends",
+  },
+  {
+    file: "packages/server/src/domain/buddy/persistence/loop.ts",
+    reason: "the session record's append and its backward walk for the newest unanswered ask",
+  },
+  {
+    file: "packages/server/src/primitives/serde/buddy/index.ts",
+    reason: "the backup part's schema, its caps and its export clip",
+  },
+  {
+    file: "packages/server/src/domain/buddy/substrate/portability.ts",
+    reason: "a session part's closure, its whole-graph check, and the refusal text a restore reports",
+  },
+  {
+    file: "packages/server/src/domain/buddy/verbs/portability.ts",
+    tests: ["tests/server/domain/buddy/persistence/backup.int.test.ts", "tests/server/domain/buddy/persistence/workspace-caps.int.test.ts"],
+    reason: "the restore front door: the foreign-owner refusals, the free session name, the hatch rollback and the workspace cap a part must pass",
+  },
+  {
+    file: "packages/server/src/domain/buddy/persistence/portability.ts",
+    reason: "the backup's reads and a restore's writes: the held-id lookups, the whole-part insert, and the unreadable-row guard",
+  },
 ];

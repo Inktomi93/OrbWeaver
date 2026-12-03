@@ -106,3 +106,43 @@ test("the strongest stat names the form, a form of its own per stat, and a tie g
 test("the voice opens by telling the buddy to show its traits in how it talks, never to recite them", () => {
   expect(linesOf(BASE)[0]).toBe(VOICE_SHOW_NOT_TELL);
 });
+
+test("a stat's three bands are the values' own: faint below three, clear from three, strong from five", () => {
+  // The voice's lines start at index 7 with the first stat, in `BUDDY_STATS` order.
+  const statsStart = 7;
+  const lineOfStat = (stat: BuddyStat, value: number): string => {
+    const stats = { ...ledBy("lore"), [stat]: value };
+    return linesOf({ ...BASE, stats })[statsStart + BUDDY_STATS.indexOf(stat)] ?? "";
+  };
+  // The band's own line, so a swap of two bands cannot pass by keeping the equality pattern.
+  expect([lineOfStat("wit", 0), lineOfStat("wit", 3), lineOfStat("wit", 5)]).toStrictEqual(["You rarely joke.", "You joke now and then.", "You joke often."]);
+  // The values between the floors read the band of the floor below them.
+  expect(lineOfStat("wit", 2)).toBe(lineOfStat("wit", 0));
+  expect(lineOfStat("wit", 4)).toBe(lineOfStat("wit", 3));
+});
+
+test("the form line names a title and a blurb for each leading stat", () => {
+  for (const stat of BUDDY_STATS) {
+    const form = linesOf({ ...BASE, stats: ledBy(stat) }).find((line) => line.startsWith(VOICE_FORM_OPENING));
+    expect(form, stat).toMatch(/^Your form is the .+: .+\.$/u);
+  }
+});
+
+test("every line of the voice block is non-empty for every member of every field", () => {
+  const variants: readonly CompanionVoice[] = [
+    BASE,
+    ...BUDDY_TEMPERAMENTS.map((temperament) => ({ ...BASE, temperament })),
+    ...BUDDY_BOND_TIERS.map((bond) => ({ ...BASE, bond })),
+    ...BUDDY_MOODS.map((mood) => ({ ...BASE, mood })),
+    ...BUDDY_STATS.flatMap((stat) => [0, 3, 5].map((value) => ({ ...BASE, stats: { ...BASE.stats, [stat]: value } }))),
+    { ...BASE, name: null },
+  ];
+  for (const voice of variants) {
+    const lines = linesOf(voice);
+    expect(lines, JSON.stringify(voice)).toHaveLength(13);
+    expect(
+      lines.filter((line) => line === ""),
+      JSON.stringify(voice),
+    ).toStrictEqual([]);
+  }
+});

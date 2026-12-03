@@ -37,7 +37,7 @@ import {
 import type { BuddyLoopEntryWrite } from "#server/domain/buddy/contract/loop.ts";
 import { BUDDY_FAILED_CHECKS_MAX } from "#server/domain/buddy/contract/loop.ts";
 import { selectBuild } from "#server/domain/buddy/persistence/builds.ts";
-import { appendLoopEntries, sessionAsks } from "#server/domain/buddy/persistence/loop.ts";
+import { appendLoopEntries, sessionAsks, sessionWaits } from "#server/domain/buddy/persistence/loop.ts";
 import { buddyModel } from "../buddy-model.ts";
 import { builtResult, runBuild, runQueued, startBuild } from "./build-run.ts";
 
@@ -315,6 +315,85 @@ test("the walk reads an open ask past a page of compactions, and a tool entry or
   expect(await sessionAsks(held.db, secondScope)).toBe(true);
   await appendLoopEntries(held.db, { owner, branchId: second }, [{ kind: "user", text: "Never mind." }], 4);
   expect(await sessionAsks(held.db, secondScope)).toBe(false);
+
+  const usageRow = { tokensIn: 1, tokensOut: 1, costUsd: null };
+  const refused = { kind: "compaction-refused" as const, manual: false, usage: usageRow };
+  const answer = (toolCallId: ToolCallId): BuddyLoopEntryWrite => ({
+    kind: "tool",
+    toolCallId,
+    name: BUDDY_ASK_TOOL,
+    arguments: JSON.stringify({ question: QUESTION }),
+    result: JSON.stringify({ answer: "Lisbon." }),
+    isError: false,
+    seen: [],
+    asked: [],
+    ran: [],
+    checks: [],
+  });
+
+  // The user's message is on the newest page and the ask sits on the page after it: the message still closes the question.
+  const boundary = (await caller.buddy.startSession({ name: "walk boundary" })).id;
+  await appendLoopEntries(
+    held.db,
+    { owner, branchId: boundary },
+    [asked(mintToolCallId("walk-user-next-page")), compaction, compaction, compaction, compaction, { kind: "user", text: "Never mind." }],
+    5,
+  );
+  expect(await sessionAsks(held.db, { ownerUserId: principal.userId, branchId: boundary })).toBe(false);
+
+  // The answer is the oldest row of a step-less page and its ask is on the page after it: the walk carries it across.
+  const carried = (await caller.buddy.startSession({ name: "walk carried" })).id;
+  const carriedCall = mintToolCallId("walk-carried");
+  await appendLoopEntries(held.db, { owner, branchId: carried }, [asked(carriedCall), answer(carriedCall), compaction, compaction, compaction], 6);
+  expect(await sessionAsks(held.db, { ownerUserId: principal.userId, branchId: carried })).toBe(false);
+
+  // A page too short to hold an assistant step, and with no user message, is a record that is not waiting.
+  const short = (await caller.buddy.startSession({ name: "walk short" })).id;
+  await appendLoopEntries(held.db, { owner, branchId: short }, [refused], 7);
+  expect(await sessionAsks(held.db, { ownerUserId: principal.userId, branchId: short })).toBe(false);
+});
+
+test("a non-ask call is no question, a live pending ask waits without a record, and an empty append writes nothing", async () => {
+  using replies = finiteReplies("ask walk edges", []);
+  const { options } = askEdge(replies);
+  using held = await freshBuddyDb();
+  await using root = await createServerHarness({ ...options, buddyDb: held.db });
+  const { principal, caller, sessionId } = await askBuddy(root);
+  const agentUserId = await root.app.sessions.findAgentPrincipal(principal.userId);
+  if (agentUserId === null) {
+    throw new Error("the hatch made no agent principal");
+  }
+  const owner = { ownerUserId: principal.userId, agentUserId };
+  const scope = { ownerUserId: principal.userId, branchId: sessionId };
+  const usageRow = { tokensIn: 1, tokensOut: 1, costUsd: null };
+
+  // A recorded step whose call is not the ask tool is a build at work, never one waiting on its user.
+  await appendLoopEntries(
+    held.db,
+    { owner, branchId: sessionId },
+    [
+      {
+        kind: "assistant",
+        text: "",
+        reasoning: [],
+        calls: [{ toolCallId: mintToolCallId("walk-bash"), name: "bash", arguments: "{}" }],
+        usage: usageRow,
+        restatement: false,
+      },
+    ],
+    8,
+  );
+  expect(await sessionAsks(held.db, scope)).toBe(false);
+
+  // The live half holds a question the record cannot show: the same branch waits with no ask entry at all.
+  const empty = (await caller.buddy.startSession({ name: "walk empty" })).id;
+  const emptyScope = { ownerUserId: principal.userId, branchId: empty };
+  expect(await sessionWaits(held.db, new Map([[empty, { pendingAsk: { question: QUESTION } }]]), emptyScope)).toBe(true);
+  expect(await sessionWaits(held.db, new Map(), emptyScope)).toBe(false);
+
+  // Appending no entries writes none and reads back as none.
+  await expect(appendLoopEntries(held.db, { owner, branchId: empty }, [], 9)).resolves.toStrictEqual([]);
+  await expect(appendLoopEntries(held.db, { owner, branchId: empty }, [], 10)).resolves.toStrictEqual([]);
 });
 
 test("a running build reads working, and idle once it ends", SLOW, async () => {
