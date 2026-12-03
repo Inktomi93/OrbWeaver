@@ -57,21 +57,23 @@ export function DenStory({
 
 /** The production app root on the Den AND the room's one above-composer control band. The Den is not inside a
  *  chat, so the automation room the Rule fires read follows is attached only by a mounted chat surface; a spec
- *  that scripts a live fire mounts both here, exactly as a tab with the Den and a chat both open would. */
-export function DenLiveFiresStory({ chatId }: { readonly chatId: ChatId }): ReactElement {
+ *  that scripts a live fire mounts both here, exactly as a tab with the Den and a chat both open would. The flag
+ *  installs the CT's invalidation probe (see {@link DenStory}) so a spec can count the ledger's live reads. */
+export function DenLiveFiresStory({ chatId, probeInvalidations = false }: { readonly chatId: ChatId; readonly probeInvalidations?: boolean }): ReactElement {
   const band = chatSurfaceContributors.list().find((contribution) => contribution.anchor === "above-composer");
   if (band === undefined || band.anchor !== "above-composer") {
     throw new Error("the chat surface registry has no above-composer contribution");
   }
   const state: ChatRoomSurfaceState = { chatId };
-  return (
-    <CtClientProviders>
+  const app = (
+    <>
       <ConfigTargetReadout />
       <OpenDen deepLink={undefined} />
       <AppRoot />
       {band.body(state)}
-    </CtClientProviders>
+    </>
   );
+  return <CtClientProviders {...(probeInvalidations ? { configureQueryClient: installInvalidationProbe } : {})}>{app}</CtClientProviders>;
 }
 
 /** The production app root, where the hatch prompt mounts and the rail wears the Den's state. */

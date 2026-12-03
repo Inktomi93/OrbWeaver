@@ -771,6 +771,17 @@ export type AutomationBusEvent =
   | { type: "ruleAutoDisabled"; chatId: ChatId; ruleId: AutomationRuleId }
   | { type: "rulesChanged"; chatId: ChatId };
 
+/** The OWNER-scoped twin of `ruleFired`/`ruleErrored`: one rule wrote a fire row. It rides the per-USER bus
+ *  (`@orb/contracts/user-bus`) because the read it moves — the Den's Rule fires tab (`listBuddyFires`) — is
+ *  owner-scoped and NOT inside a chat, and a chat-less (owner-GLOBAL) rule has no room to publish into (4621).
+ *  INVALIDATION ONLY: the fire row is the durable record, so the client re-reads the log and renders nothing off
+ *  this event. `ruleId?` is the event's subject on a live terminal; it is absent when the event is the quiet-bulk
+ *  coalescer's terminal or the reconnect gap-heal's bare discriminator, where the class is all that moved. */
+export interface AutomationFiresChanged {
+  type: "firesChanged";
+  ruleId?: AutomationRuleId;
+}
+
 export type { AnalysisState } from "./analysis-state.ts";
 export { analysisStateSchema } from "./analysis-state.ts";
 // The rule-PRESET wire slice: the committed id tuple + the picker's read model (knob descriptors).

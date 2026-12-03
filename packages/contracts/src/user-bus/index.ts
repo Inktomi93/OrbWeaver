@@ -36,12 +36,17 @@
 //     member NOT named after a noun the user edits: nothing here has a user-facing WRITE at all, the writer
 //     is a workload, and so no mutation exists anywhere for a client to hang an `invalidates` on. One coarse
 //     member rather than one per pass: every discovery read maps to the domain root regardless.
+//   • `firesChanged` is the automation FIRE LEDGER an owner's rules write (4621). The per-chat automation bus
+//     already announces a fire, but the Den's reader is not inside a chat and a chat-less rule has no room to
+//     announce into, so the ledger had no live driver at all for a cold Den. The write is owner-scoped, like
+//     every other member here; the rule id is the event's subject, and the fire row itself is the durable record.
 //
 // LAWS honored (mirrors the `ChatBusEvent` allowlist): every member is a closed object literal with at most one
-// optional branded id (`chatsChanged.chatId`) — no `unknown`/`Record`/index field a secret could ride in; no caller id (a subscriber only ever
+// optional branded id (`chatsChanged.chatId`, `firesChanged.ruleId`) — no `unknown`/`Record`/index field a secret could ride in; no caller id (a subscriber only ever
 // receives its OWN userId channel, derived server-side from the principal, never from client input).
 
 import type { ChatId, UserId } from "@orb/kit/ids";
+import type { AutomationFiresChanged } from "#automation";
 
 /** One coarse "a thing you own in domain X changed" event. The client invalidation map path-invalidates the whole
  *  domain regardless of which entity moved; only `chatsChanged` names its chat, because the chat-detail read keys on it. */
@@ -85,7 +90,10 @@ export type UserBusEvent =
   // A job you own was queued by the SYSTEM (an embed re-point's rebuild, a seed's sweep) rather than by a request
   // of yours: no client mutation exists to refresh the job list, so the start verb announces it. The
   // client path-invalidates `workloads.list`, and a run's own lifecycle rides its `workloads` room.
-  | { type: "workloadsChanged" };
+  | { type: "workloadsChanged" }
+  // The automation fire ledger (see the MEMBERSHIP note): the Den's Rule fires tab re-reads it. The shape is homed
+  // beside the per-chat `AutomationBusEvent` it twins, so both halves of one terminal are declared once.
+  | AutomationFiresChanged;
 
 /** Valid discriminators, derived from the union. The `satisfies Record<UserBusEvent["type"], true>` makes
  *  `tsc` error if a member is added without a matching entry. */
@@ -108,6 +116,7 @@ export const USER_BUS_EVENT_TYPES = {
   pluginSurfaceStateChanged: true,
   connectionsChanged: true,
   workloadsChanged: true,
+  firesChanged: true,
 } satisfies Record<UserBusEvent["type"], true>;
 
 /** The INJECTED emit op every mutating domain verb closes over (the house cross-feature-op pattern — the verb

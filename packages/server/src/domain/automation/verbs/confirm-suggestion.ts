@@ -52,6 +52,7 @@ import { askActorStillStands } from "../persistence/authority.ts";
 import { loadCallerRole } from "../persistence/canon-reads.ts";
 import { insertFireWithRuleStamp } from "../persistence/fires.ts";
 import { selectRuleRow } from "../persistence/rules.ts";
+import { notifyRuleTerminal } from "../substrate/rule-feed.ts";
 import type { ArmsResult } from "../substrate/run-now.ts";
 import { dispatchRuleNow, runStashedContinuation } from "../substrate/run-now.ts";
 import { automationChatLaneKey } from "../substrate/serial-lanes.ts";
@@ -202,9 +203,12 @@ async function runAnalysisAct(ctx: AutomationContext, pending: PendingSuggestion
     },
     outcome === "fired" ? nowMs : null,
   );
-  ctx.notify(
-    outcome === "fired" ? { type: "ruleFired", chatId: pending.chatId, ruleId: rule.id } : { type: "ruleErrored", chatId: pending.chatId, ruleId: rule.id },
-  );
+  notifyRuleTerminal(ctx, {
+    type: outcome === "fired" ? "ruleFired" : "ruleErrored",
+    chatId: pending.chatId,
+    ruleId: rule.id,
+    ownerId: rule.ownerId,
+  });
   refuseIfErrored(outcome);
 }
 
@@ -308,9 +312,12 @@ async function executeStashedArm(ctx: AutomationContext, pending: PendingSuggest
     },
     outcome === "fired" ? nowMs : null,
   );
-  ctx.notify(
-    outcome === "fired" ? { type: "ruleFired", chatId: pending.chatId, ruleId: rule.id } : { type: "ruleErrored", chatId: pending.chatId, ruleId: rule.id },
-  );
+  notifyRuleTerminal(ctx, {
+    type: outcome === "fired" ? "ruleFired" : "ruleErrored",
+    chatId: pending.chatId,
+    ruleId: rule.id,
+    ownerId: rule.ownerId,
+  });
   refuseIfErrored(outcome);
 }
 

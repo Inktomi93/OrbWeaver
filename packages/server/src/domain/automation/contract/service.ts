@@ -27,6 +27,7 @@ import type { ChatBusEvent, ResolveVisibleRoomsOp } from "@orb/contracts/chat";
 import type { DomainEvent } from "@orb/contracts/events";
 import type { Can, ResolveHostPrincipalOp, ResolveUserEnabled } from "@orb/contracts/identity";
 import type { ExecutePluginSuggestion } from "@orb/contracts/plugin";
+import type { EmitUserEvent } from "@orb/contracts/user-bus";
 import type { Db } from "@orb/db";
 import type { AutomationFireId, AutomationRuleId, ChatId, IdSource, UserId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
@@ -143,6 +144,10 @@ export interface AutomationContext {
   /** The automation feedback-bus sink — wired at compose to `publishAutomationEvent`, fanning
    *  the event to the chat's `automation.stream` subscribers (member-visible chips + host-only fire/error). */
   readonly notify: EmitAutomationEvent;
+  /** The per-USER bus sink — wired at compose to transport's `publishUserEvent`. A rule terminal's fire-ledger
+   *  signal rides it because the Den's reader is owner-scoped and not inside a chat (4621); see
+   *  `substrate/rule-feed.ts::notifyRuleTerminal` for which terminals announce there. */
+  readonly emitUserEvent: EmitUserEvent;
 }
 
 /** Service inputs exclude the two owner-built runtime operations. */

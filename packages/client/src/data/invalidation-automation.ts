@@ -22,18 +22,18 @@ const AUTOMATION_BUS_FILTERS: AutomationBusFilterMap = {
   suggestionRaised: nothing,
   suggestionResolved: nothing,
   // Both terminals follow a durable fire-log write. Reconcile the rule's status, its disclosure, and the
-  // room-wide Activity tab from the same signal so a visible list never freezes at its first read. The
-  // Den's Rule fires tab reads the same ledger through the owner-scoped `listBuddyFires`, so it moves too.
+  // room-wide Activity tab from the same signal so a visible list never freezes at its first read. The Den's Rule
+  // fires tab reads the same ledger, but through the OWNER-scoped `listBuddyFires`; that read is driven by the
+  // user-room `firesChanged` event instead (4621), never here — a client hearing both rooms would otherwise
+  // re-read one ledger twice.
   ruleFired: (event, trpc) => [
     trpc.automation.listRules.queryFilter({ chatId: event.chatId }),
     trpc.automation.listFires.queryFilter({ ruleId: event.ruleId }),
-    trpc.automation.listBuddyFires.pathFilter(),
     trpc.automation.listChatActivity.queryFilter({ chatId: event.chatId }),
   ],
   ruleErrored: (event, trpc) => [
     trpc.automation.listRules.queryFilter({ chatId: event.chatId }),
     trpc.automation.listFires.queryFilter({ ruleId: event.ruleId }),
-    trpc.automation.listBuddyFires.pathFilter(),
     trpc.automation.listChatActivity.queryFilter({ chatId: event.chatId }),
   ],
   // Auto-disable can also follow a corrupt stored action with no new fire row. Only the rule projection moves;

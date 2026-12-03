@@ -191,6 +191,11 @@ export const USER_BUS_FILTERS: UserBusFilterMap = {
   connectionsChanged: (_e, trpc) => [trpc.connection.pathFilter(), trpc.rpg.getGame.pathFilter(), trpc.buddy.hatchModels.pathFilter()],
   // A rebuild starting or ending also moves whether search is paused, which the vector role rows read beside the jobs.
   workloadsChanged: (_e, trpc) => [trpc.workloads.list.pathFilter(), trpc.search.spaceStatus.pathFilter()],
+  // The automation fire ledger (4621). The Den's Rule fires tab is owner-scoped and lives OUTSIDE any chat, so the
+  // per-chat automation room cannot drive it — and a chat-less (owner-GLOBAL) rule has no room at all. This is that
+  // tab's ONE live driver: the fire row is durable, so the event only says to re-read. Path-level because the ledger
+  // read is one call; the per-chat map deliberately no longer names it, so a client hearing both rooms re-reads once.
+  firesChanged: (_e, trpc) => [trpc.automation.listBuddyFires.pathFilter()],
 };
 
 /** The viewer triple: the server identity (`sessions.me`) plus the two reads a composed
