@@ -104,4 +104,10 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason:
       "the opt-in: the model judge and its picker, the mint-keep-rollback of the buddy, the soul's cancel arm, and what the status reads as work, ask or sleep",
   },
+  {
+    file: "packages/server/src/domain/buddy/verbs/hatch-run.ts",
+    tests: ["tests/server/domain/buddy/persistence/drawn-sheets.int.test.ts", "tests/server/domain/buddy/verbs/hatch-run.int.test.ts"],
+    reason:
+      "the draw-your-own run: the disabled gate, the lock draft's wire name and prompt, the canonical approval and the stale row, the drawn row and the mirror, and the pack that dresses the familiar",
+  },
 ];
