@@ -8,7 +8,7 @@ updated: 2026-12-02
 
 ## Context
 
-A build runs on the server while the user's tab is idle or closed, on a model the user assigned, and it can loop through check-and-fix rounds without anyone watching. The buddy reads untrusted text, so its output is never trusted to describe itself. D60 rules that the buddy proposes and the user approves. D155 rules that this product does not police the user's spend. A build still needs a stop for a loop that no person is watching, and a result that no one asked to see must not take over the screen.
+A build runs while the user's tab is idle or closed, on a model the user assigned, and can loop through check-and-fix rounds unwatched. The buddy reads untrusted text, so its output is never trusted to describe itself. D60 rules that the buddy proposes and the user approves. D155 rules that this product does not police the user's spend. A build still needs a stop for a loop that no person is watching, and a result that no one asked to see must not take over the screen.
 
 ## Decision
 
@@ -31,7 +31,7 @@ A buddy build is a durable, capped, unattended job.
 - The pane shows the limit and each step's spend. A build stops with a warning before a step would cross the token limit. A no-cost connection meets no money limit.
 - The limit guards an unattended loop, in the family D155 keeps beside the fire-rate cap and the runaway-loop freeze. It never polices the user's spend: the user raises it and the same build continues from its next step.
 - After a fixed number of failed check-and-fix rounds, the build stops and reports the failing output. A failure shows the real checker, build or run output, never a paraphrase.
-- One build is active per user. A server-wide cap limits concurrent buddy loops, and until that cap is measured the `agent` lane's named width of two is it. Stage 1 measures one warm compiler per active build on a standard runner and sets the number from the measurement. The build kind declares no cross-kind exclusion: the singular per-owner lock serializes one owner's builds, and a build parked on its question never queues another owner's build behind it.
+- One build is active per user. A server-wide cap limits concurrent buddy loops; until stage 1 measures it, the `agent` lane's width of two is the cap. The singular per-owner lock serializes one owner's builds, so a build parked on its question never queues another owner's; the kind declares no cross-kind exclusion.
 - Buddy test runs take a bounded share of the broker's Workers under D349 (and D347 and D348), so a build cannot starve the user's live plugins.
 
 **Approval stays with the user.**
