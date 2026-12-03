@@ -47,7 +47,7 @@ import { renderTrace } from "../lib/render.ts";
 refuseDirectInvocation(import.meta.url, "pnpm trace:render | pnpm trace:tail | pnpm trace:fire");
 
 // Cold compile of the server graph is bounded generously; a warm host is far under it.
-// A CEILING, load-scaled through the one policy (#1232): the literal is the QUIET-BOX base.
+// A CEILING, load-scaled through the one policy: the literal is the QUIET-BOX base.
 const CEILINGS_MS = budgets({ readyTimeout: 120_000 });
 const POLL_MS = 200;
 const SETTLE_MS = 100;
@@ -164,7 +164,7 @@ async function fireRequests(baseUrl: string, requests: readonly FireRequest[]): 
   return { requestIds, fired, failures, missingRid };
 }
 
-/** #1507: the misses are COUNTED and handed back, not just written to stderr. A run that rendered one of
+/** the misses are COUNTED and handed back, not just written to stderr. A run that rendered one of
  *  three traces used to print `traces=1` and exit clean — the two silent misses were the interesting half. */
 async function renderTraces(
   baseUrl: string,
@@ -257,7 +257,7 @@ export async function fireOp(argv: readonly string[]): Promise<number> {
         ["requests", batch.fired],
         ["failures", batch.failures],
         ["traces", unwired ? "UNWIRED" : rendered],
-        // The misses ride the RESULT line beside the hits (#1507): a partial recording is only readable
+        // The misses ride the RESULT line beside the hits: a partial recording is only readable
         // if the denominator is printed too.
         ["trace-misses", detailFailed],
       ],

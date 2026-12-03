@@ -252,7 +252,7 @@ async function runOwnedContexts(session: ProbeSession, opts: Args, users: readon
   const red = hasSnapFailure(failureSummary);
   const retention = browserEvidenceRetention(session);
   const artifacts = await finishSession(session, red, key, opts.failureEvidence);
-  // #1342: the multi-context path files its page arms' printed evidence on the same terms as the
+  // The multi-context path files its page arms' printed evidence on the same terms as the
   // single-context one — one write per RUN, over every context's outcomes.
   await writePageArmEvidence(pairInput);
   const manifestPath = await writeManifestIfRequested(opts, name, {
@@ -394,7 +394,7 @@ async function runOwnedContexts(session: ProbeSession, opts: Args, users: readon
     arms: [...pageArmFacts(pairInput, {}), ...arms.facts({})],
   });
   registerSnapResultPairs(terminal.pairs);
-  // #1227: a page whose requested THEME never stamped measured the default palette — exit 2, not a verdict.
+  // A page whose requested THEME never stamped measured the default palette — exit 2, not a verdict.
   return finalCode;
 }
 

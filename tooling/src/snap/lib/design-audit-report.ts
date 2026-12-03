@@ -1,7 +1,7 @@
 // THE DESIGN-AUDIT ARM'S TRANSCRIPT: the printed blocks and the RESULT pairs, derived from ONE
 // measurement object (ops/design-audit-walk.ts) so a number can never disagree with the table above it.
 //
-// THE PRINTERS ARE UI-AUDIT'S OWN, IMPORTED, NOT REWRITTEN (#1315). `printCensusReach`,
+// THE PRINTERS ARE UI-AUDIT'S OWN, IMPORTED, NOT REWRITTEN. `printCensusReach`,
 // `printObscuredScan`, `printSurfaceState`, `printPopulationAccounting`, `printBackdropRefusals` and
 // `printFindingsTable` move here UNCHANGED through the sibling's front door — which is what keeps the
 // byte-stability receipt this fold owes (1208 §10.3) provable: the same walk, the same rule engine, the
@@ -38,9 +38,9 @@ import { designAuditSelectorProofCap } from "./budgets.ts";
  *  that reads as "nothing was there". */
 const ABSENT = -1;
 
-/** `#1326`'s row. Printed only when something is NOT locatable — a clean sweep is already implied by the
+/** The proof cap's row. Printed only when something is NOT locatable — a clean sweep is already implied by the
  *  findings table, and a line per run saying "all 2 selectors resolve" is noise a reader learns to skip.
- *  #1538: an UNPROVEN remainder (the proof cap truncated the list) is the same class of not-locatable and
+ *  An UNPROVEN remainder (the proof cap truncated the list) is the same class of not-locatable and
  *  prints on its own line, because "we did not ask" must never be readable as "we asked and it was fine". */
 function printSelectorProof(proofs: readonly SelectorProof[], unproven: number): void {
   if (unproven > 0) {
@@ -65,7 +65,7 @@ function printSelectorProof(proofs: readonly SelectorProof[], unproven: number):
 }
 
 /** Everything the arm prints, in the order `runUiAudit` printed it. A terminal refusal prints its gap and
- *  nothing else: past that point every table below is a fold over samples that describe nothing (#1081). */
+ *  nothing else: past that point every table below is a fold over samples that describe nothing. */
 export function printDesignAudit(measurement: DesignAuditMeasurement, artifact: string | null): void {
   print(`URL          ${measurement.url}`);
   if (artifact !== null) {
@@ -296,7 +296,7 @@ export function designAuditPairs(enabled: boolean, measurement: DesignAuditMeasu
     ["no-verdict", measurement.backdropRefusals.length],
     ["selectors-proven", measurement.selectorProof.length],
     ["selectors-ambiguous", ambiguous],
-    // #1538: ALWAYS printed, including the 0 — the pair exists so a truncated proof list cannot look
+    // ALWAYS printed, including the 0 — the pair exists so a truncated proof list cannot look
     // like a clean one, and a pair that only appears when non-zero is unreadable as an absence.
     ["selectors-unproven", measurement.selectorsUnproven],
   ];

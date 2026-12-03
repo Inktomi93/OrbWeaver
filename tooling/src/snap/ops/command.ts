@@ -150,7 +150,7 @@ async function runParsed(opts: Args, argv: readonly string[], browser: SnapBrows
   }
   // The daemon opens ITS OWN run slot (instrument `snap-session` — the dead-session marker, design §3.8),
   // so it enters before the per-call slot below; the admin modes print and exit without a slot. The band
-  // idle timer (#1163 arm b) is the same kind of internal re-exec and opens no run slot at all.
+  // idle timer (arm b) is the same kind of internal re-exec and opens no run slot at all.
   const internalExit = await runInternalEntry(opts, argv);
   if (internalExit !== null) {
     return internalExit;
@@ -189,7 +189,7 @@ async function runParsed(opts: Args, argv: readonly string[], browser: SnapBrows
     );
   }
   // Everything this run writes lands in its OWN slot and is published as `reports/snaps/…` pointers when
-  // it finishes (#1164) — two concurrent snaps that took the same `--out` name keep both sets of pixels.
+  // it finishes — two concurrent snaps that took the same `--out` name keep both sets of pixels.
   // Wrapped HERE, not around the whole invocation: the help/misuse/argv legs above write no artifacts and
   // must not mint an empty slot.
   return await withInstrumentRun(
@@ -216,7 +216,7 @@ async function runParsed(opts: Args, argv: readonly string[], browser: SnapBrows
         return await runResolvedMode(opts, browser);
       } finally {
         // A stage THIS run booted that never served a settled app is kept for one warm retry when its server
-        // and vite still answer, else torn down here, at the one-shot run's own exit (#1837) — inside the
+        // and vite still answer, else torn down here, at the one-shot run's own exit — inside the
         // slot, so its stack log is preserved before the dir goes. Deliberately NOT on the `--session` leg
         // above: a session daemon owns its stage for the life of the session.
         settleStageReadiness();

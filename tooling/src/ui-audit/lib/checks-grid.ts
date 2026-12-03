@@ -117,7 +117,7 @@ export function checkPromotedLayerOffset(input: PromotedLayerOffsetInput): Findi
   }
   // A PSEUDO-CARRIED promotion is the same defect with a different repair site: the layer is generated
   // content with no box of its own to move, so the fix is the HOST's landing (or the pseudo's own inset),
-  // never "nudge the ::before". #1154's shell panes are the shape that made this arm exist (#1172).
+  // never "nudge the ::before". The shell panes are the shape that made this arm exist.
   const carrier = input.pseudo === undefined ? "this element promotes itself" : `this element's ${input.pseudo} promotes itself`;
   const repair =
     input.pseudo === undefined

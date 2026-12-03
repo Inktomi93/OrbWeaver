@@ -1,6 +1,6 @@
 // `--stage-status` / `--stage-down` / `--stage-sweep`: the engines status-style visibility read over EVERY
 // band, the deliberate teardown, and the SAFE reaper for a stage that outlived its use (#324, table-wide
-// since #1276). Works from ANY checkout — the table is shared and each row carries the owner's absolute
+// since then). Works from ANY checkout — the table is shared and each row carries the owner's absolute
 // dir (#108).
 //
 // THE STATUS READ LISTS ALL TEN BANDS, not just the caller's. That listing is what makes the exhaustion
@@ -15,7 +15,7 @@
 // its idle age (a reaper that eats a live stage is worse than no reaper). A live sibling's stage — bound
 // band, fresh `lastUsedAt`, or a live daemon — is reported and left alone, the #310 liveness-gate lesson.
 //
-// FOUR ARMS CAN NOW END A STAGE (#1163): its own idle timer, reap-on-acquire, this sweep and `--stage-down`.
+// FOUR ARMS CAN NOW END A STAGE: its own idle timer, reap-on-acquire, this sweep and `--stage-down`.
 // So the status read carries two more facts a bare band census cannot give: each row's TIMER (how long it
 // has left, or that its keeper pid is DEAD and only the pull arms cover it), and a `recent reaps` line off
 // the bounded ledger — because a reaped band leaves no row, and "free" and "taken from a lane ninety
@@ -61,7 +61,7 @@ refuseDirectInvocation(import.meta.url, "pnpm snap <route>");
 
 const MS_PER_MINUTE = 60_000;
 
-/** Which door decided the live-stage cap (#1848) — the profile's `stageCap`, or the env override. Read
+/** Which door decided the live-stage cap — the profile's `stageCap`, or the env override. Read
  *  fresh, because a status line is printed by a process whose env the operator may have just set. */
 function capSource(): string {
   const override = processEnvValue("ORB_STAGE_CAP");
@@ -142,7 +142,7 @@ export function stageStatus(): string {
   const limits = stageLimits();
   const occupied = views.filter((view) => view.row !== null).length;
   const lines = [
-    // The cap NAMES ITS SOURCE (#1848): its base is the box profile's `stageCap`, and `ORB_STAGE_CAP` is
+    // The cap NAMES ITS SOURCE: its base is the box profile's `stageCap`, and `ORB_STAGE_CAP` is
     // the override. An operator reading "cap 3" needs to know which of the two answered.
     `table       : ${occupied}/${STAGE_BANDS.length} band(s) occupied · cap ${limits.cap} live (${capSource()}) · idle TTL ${Math.round(limits.ttlMs / MS_PER_MINUTE)}m (ORB_STAGE_TTL_MIN)  (${join(home, BANDS_REL)})`,
     `this checkout: ${root}`,
@@ -153,7 +153,7 @@ export function stageStatus(): string {
     // A band with no row and nothing bound already reads "free"; appending "unbound" to it would make ten
     // lines of noise the operator has to skim past to find the one band that matters.
     const idle = view.row === null && !view.bandBound;
-    // The band's own idle timer (#1163 arm b) — how long it has left, or the fact that it is DEAD/absent,
+    // The band's own idle timer (arm b) — how long it has left, or the fact that it is DEAD/absent,
     // which is protection the operator would otherwise assume was there.
     const timer = view.row === null ? "" : ` · ${describeStageKeeper({ home, row: view.row, nowMs, ttlMs: limits.ttlMs }, pidAlive)}`;
     lines.push(idle ? describeStageBandRow(view, nowMs) : `${describeStageBandRow(view, nowMs)} · ${SWEEP_BAND_LINE[verdict]}${dangling}${timer}`);
@@ -162,7 +162,7 @@ export function stageStatus(): string {
   const dirs = stageDirs(root);
   lines.push(`stage dirs  : ${dirs.length === 0 ? "none" : dirs.join(", ")}`);
   lines.push(`reserved    : ${RESERVED_PORTS.map((row) => `:${row.port} ${row.owner}`).join(" · ")}`);
-  // WHICH ARM ENDED WHAT (#1163). A reaped band leaves no row, so "band 3 is free" and "band 3's own idle
+  // WHICH ARM ENDED WHAT. A reaped band leaves no row, so "band 3 is free" and "band 3's own idle
   // timer took it ninety seconds ago" are otherwise the same observation.
   lines.push(`recent reaps: ${describeStageReaps(home, nowMs, RECENT_REAPS_SHOWN)}`);
   // The session substrate's third reader (design §3.8): a dead session is loud on every status read.
@@ -188,7 +188,7 @@ export function sweepStages(): string {
       done.push(reconcileDanglingRow(root, home, view.row, nowMs));
     }
   }
-  // The fourth residue a strand leaves (#1848): a BROWSER whose snap run is gone. It survives every kill
+  // The fourth residue a strand leaves: a BROWSER whose snap run is gone. It survives every kill
   // in this file, because playwright gives each browser its own session.
   done.push(...sweepStrandedBrowsers());
   const orphanDirs = orphanStageDirs(stageDirs(root), { rowDirs: readBands(home).map((row) => row.dir), targetDir: null });
@@ -251,7 +251,7 @@ export function teardownStage(selection: TeardownSelection): string {
   if (selection.band !== null) {
     return results.length === 0 ? `no stage of yours on band ${selection.band} to tear down — \`--stage-status\` lists every band` : results.join("\n");
   }
-  // Same fourth residue as the sweep's (#1848): a browser whose snap run is gone survives every kill above,
+  // Same fourth residue as the sweep's: a browser whose snap run is gone survives every kill above,
   // because playwright gives each one its own session. `--stage-down` is a teardown too, so it reaps them.
   results.push(...sweepStrandedBrowsers());
   const dirs = stageDirs(root);

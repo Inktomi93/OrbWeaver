@@ -1,4 +1,4 @@
-// THE PAGE ARMS' FILING DOOR (#1342). A page arm's numbers reached the run index; its VALUES reached only
+// THE PAGE ARMS' FILING DOOR. A page arm's numbers reached the run index; its VALUES reached only
 // stdout — so the immutable slot a review cites carried `expressions: 1, failures: 0, artifacts: []` and
 // nothing a second reader could open.
 //

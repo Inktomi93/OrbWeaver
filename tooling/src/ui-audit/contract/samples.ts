@@ -89,7 +89,7 @@ export interface ContrastInput {
   /** An ancestor opacity group holds a painted background under this text. A pixel ring already shows that group's dim over
    *  the paint inside it, so a pixel-sampled text carrying this has no sound composite. */
   readonly dimmedGroupHoldsPaint?: boolean;
-  /** Text/ancestor carries `mask-image` (#1078, `.scroll-fade-x/-y`); absent = unmasked. */ readonly foregroundMasked?: boolean;
+  /** Text/ancestor carries `mask-image` (`.scroll-fade-x/-y`); absent = unmasked. */ readonly foregroundMasked?: boolean;
   /** The walker found this text clipped wholly out by its own scrollers, so its box holds a neighbour's pixels.
    *  Carried only for `unresolved` samples, the ones the pixel pass would otherwise sample there. */
   readonly clippedOut?: boolean;
@@ -98,7 +98,7 @@ export interface ContrastInput {
   readonly unseenInFrame?: string;
 }
 
-// `ImageDistortionInput` MOVED to contract/samples-media.ts (2026-09-06, #1825) — the same media family as
+// `ImageDistortionInput` MOVED to contract/samples-media.ts (2026-09-06) — the same media family as
 // `BuriedRasterInput`'s own home there; re-exported below so existing consumers are unchanged.
 export type { ImageDistortionInput } from "./samples-media.ts";
 
@@ -142,7 +142,7 @@ export type {
 
 // ── Heading order (impeccable `skipped-heading`; UIP §13.10 N7 is law here) ──
 export interface HeadingSample {
-  /** The walker's locatable selector for THIS heading (#1317 item 5). cli.ts's own law is that every
+  /** The walker's locatable selector for THIS heading (item 5). cli.ts's own law is that every
    *  finding carries a locatable selector; a skipped-heading whose selector read "h3" named a TAG, not
    *  an element, so a reader could not open the offender on any page with more than one h3 — which is
    *  every page. The walker holds the element and already spends describe() on every other family. */
@@ -188,7 +188,7 @@ export interface AccentBorderInput {
   readonly statusContext: boolean;
   /** The element carries the ratified SELECTION RAIL (`@orb/ui`'s `SELECTION_RAIL`) AND is selected — the
    *  owner-ratified idiom (#485); both halves required. The carrier set and the ruling: lib/selection-rail-sel.ts.
-   *  Renamed from `listRowSelected` (#1834): the config band gained the same rail in #1823, so the field
+   *  Renamed from `listRowSelected`: the config band gained the same rail in, so the field
    *  now names the FRAGMENT it covers rather than the one primitive it used to be scoped to. */
   readonly selectionRail: boolean;
   /** The element sits inside an ILLUSTRATED PICKER's art aperture — `@orb/ui`'s PickerCell
@@ -211,7 +211,7 @@ export interface AccentBorderInput {
 // aggregator closed a type-only `no-circular` loop. Re-exported here so existing consumers are unchanged.
 
 // ── Ornament censuses (patterns · icon tiles · static motion) ────────────────────────────────────────
-// `BgPatternInput` / `IconTileInput` / `MotionStaticInput` MOVED to contract/samples-ornament.ts (#1315),
+// `BgPatternInput` / `IconTileInput` / `MotionStaticInput` MOVED to contract/samples-ornament.ts,
 // one family per sibling. Re-exported below beside the other family doors; the import is load-bearing because `RawSamples`
 // composes these names (a bare `export … from` re-exports without binding them locally).
 export type { BgPatternInput, IconTileInput, MotionStaticInput } from "./samples-ornament.ts";
@@ -325,7 +325,7 @@ export interface RawSamples extends RelationalSamples {
   /** Named, offered, non-per-datum controls — the runtime dual-home lens (#252). Optional: absent from the
    *  fixture sample sets that predate it, where it reads as "no doors censused". */
   readonly actionDoors?: readonly ActionDoorInput[];
-  /** Visible Base UI tooltip triggers (#2452). Optional: absent from the fixture sample sets that
+  /** Visible Base UI tooltip triggers. Optional: absent from the fixture sample sets that
    *  predate the census, where it reads as "no tooltip trigger censused" and the rule publishes no row
    *  rather than a fabricated clean one. */
   readonly unreachableHints?: readonly UnreachableHintInput[];
@@ -377,7 +377,7 @@ export interface RawSamples extends RelationalSamples {
   readonly hoverStates?: readonly import("./samples-hover.ts").HoverContrastInput[];
   readonly hoverScan?: import("./samples-hover.ts").HoverScanInput;
   readonly buriedRasters?: readonly import("./samples-media.ts").BuriedRasterInput[];
-  /** Which capped censuses TRUNCATED, and by how much (#1038). REQUIRED, unlike the optional families
+  /** Which capped censuses TRUNCATED, and by how much. REQUIRED, unlike the optional families
    *  above, and deliberately so: an absent-reads-as-nothing-dropped field would restore the exact
    *  silence the ledger exists to end, so a walker that omits it is an instrument error at the seam
    *  (ops/page-validate.ts) rather than a run that reads uncapped-clean. */

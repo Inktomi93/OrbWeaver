@@ -166,13 +166,13 @@ function bump(counts: Record<string, number>, reason: string): void {
 
 /** Merges the walker/CDP census with the check's own dispositions into the ONE `hover-contrast` row.
  *
- *  #1317 item 10's RULING SURVIVES; ITS INPUT CHANGED (#1320). That review established that the
+ *  item 10's RULING SURVIVES; ITS INPUT CHANGED. That review established that the
  *  judged-vs-samples half is a SAMPLE-SEAM contract check and not a live-path one — `ops/hover.ts` sets
  *  `hoverScan.census.judged` to `inputs.length` and hands the same `inputs` here, so those two operands
  *  are one number and that comparison alone can only catch a `hoverScan` this function did not produce (a
  *  fixture sample set, or a future second producer). Still true, and still worth keeping.
  *
- *  #1320 asked for `assertCensusAccounting` over the INCOMING census as the missing live check. Measured
+ *  asked for `assertCensusAccounting` over the INCOMING census as the missing live check. Measured
  *  (red-first probe, tests/tooling/ui-audit/index.test.ts): it adds no REACH. This pass is
  *  count-preserving — every input leaves `judged` for exactly one withheld/excluded bucket — so
  *  `candidates = judged + withheld + excluded` on the outgoing row IS the incoming equation, and the two

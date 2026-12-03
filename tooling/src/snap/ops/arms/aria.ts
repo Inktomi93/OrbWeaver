@@ -119,7 +119,7 @@ export const ARIA_ARM = {
       ["aria", input.outcomes.some((outcome) => outcome.ariaText !== null) ? "yes" : "no"],
       ["aria-fails", ariaFailures(input)],
     ],
-    // #1342: the a11y TREE, not just "aria=yes". Without `--json` the printed snapshot lived only on the
+    // The a11y TREE, not just "aria=yes". Without `--json` the printed snapshot lived only on the
     // terminal, so a review citing the accessible name of a control had nothing behind the run path.
     evidence: async ({ outcomes }, slug): Promise<void> => {
       const rows = outcomes

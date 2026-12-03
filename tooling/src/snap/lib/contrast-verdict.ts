@@ -7,7 +7,7 @@ import type { ContrastEvidence, ContrastFacts, ContrastMeasured, ContrastOcclude
 
 export const BOLD_WEIGHT = 700;
 
-/** The tags whose EMPTINESS is a contrast fact (#2429 item 2): a field with a value paints that value, a
+/** The tags whose EMPTINESS is a contrast fact (item 2): a field with a value paints that value, a
  *  field without one paints its placeholder, and a field with neither paints no ink at all. The in-page
  *  script spells the same pair inline — it is a raw string evaluated in the browser and cannot import —
  *  so this constant is the Node-side half, not a second home for the rule. */
@@ -76,7 +76,7 @@ export function terminalEvidence(
   };
 }
 
-/** IS THIS SUBJECT'S FOREGROUND ITS FILL RATHER THAN ITS INK (#1111)? A subject with no text and no `<svg>`
+/** IS THIS SUBJECT'S FOREGROUND ITS FILL RATHER THAN ITS INK? A subject with no text and no `<svg>`
  *  paints only its own box: `getComputedStyle().color` there is an INHERITED value nothing on screen uses,
  *  and measuring it produced the defect — `[data-slot=switch-thumb]` read the same 16.26:1 before and after
  *  its fill changed, and both side-eye reports quoted it as the OFF-state loudness. Such a subject goes to
@@ -84,7 +84,7 @@ export function terminalEvidence(
  *  the exemptions (inactive / control-track / below the opacity floor) are decided FIRST and unchanged —
  *  the fill arm re-answers WHICH foreground to measure, never WHETHER a subject is exempt.
  *
- *  AN EMPTY FIELD WITH A PLACEHOLDER IS NOT ONE OF THEM (#2429 item 2). It renders no `textContent` and
+ *  AN EMPTY FIELD WITH A PLACEHOLDER IS NOT ONE OF THEM (item 2). It renders no `textContent` and
  *  carries no `<svg>`, so this predicate used to hand the composer to the fill arm — which measured the
  *  textarea's fill against the band around it and never judged the one thing a person reads in an empty
  *  composer. The in-page script already resolves `color` to the ::placeholder colour there; `placeholderInk`
@@ -93,7 +93,7 @@ export function isFillSubject(facts: ContrastMeasured): boolean {
   return !(facts.hasText || facts.hasIconInk || facts.placeholderInk);
 }
 
-/** Does this subject render TEXT — its own, or the placeholder an empty field paints (#2429 item 2)? The
+/** Does this subject render TEXT — its own, or the placeholder an empty field paints (item 2)? The
  *  threshold split: text is WCAG 1.4.3 (4.5:1, or 3:1 when large), a textless subject is the 1.4.11
  *  ui-component boundary (3:1). Placeholder ink is text and takes the text threshold. */
 export function rendersText(facts: ContrastMeasured): boolean {

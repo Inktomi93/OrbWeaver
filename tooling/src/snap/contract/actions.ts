@@ -12,7 +12,7 @@ type StepAction =
   | { kind: "click"; selector: string }
   // A real TOUCH tap (`Input.dispatchTouchEvent` through Playwright's touchscreen), not a mouse click
   // at a touch-sized viewport. `--click` is a CDP MOUSE dispatch even under `--mobile`, so it produces
-  // `pointerenter`/`mouseover` and opens a Base UI tooltip that no finger can open (#2445): every
+  // `pointerenter`/`mouseover` and opens a Base UI tooltip that no finger can open: every
   // touch-interaction question was answerable only from vendored source until this kind existed.
   // Refused without a touch-capable context — ops/parse.ts names why rather than silently degrading.
   | { kind: "tap"; selector: string }
@@ -94,7 +94,7 @@ export interface PagedExpr {
   page: number;
 }
 
-/** One drive-queue action that FAILED, structured (#1344).
+/** One drive-queue action that FAILED, structured.
  *
  *  Until 2026-09-04 a failed step left exactly two traces: a `STEP FAILED` line buried in the inline log,
  *  and `steps-failed=1` among the ~40 tokens of the RESULT line. A cold agent whose `--wait-for` selector

@@ -32,7 +32,7 @@ export interface BootTraceRetentionContext {
 /** \`dur\` is the LoAF frame duration (or the raw \`longtask\` duration on the fallback path);
  *  \`blockingDuration\`/\`worstScript\` are LoAF-only attribution, null on the \`longtask\` fallback.
  *
- *  \`worstScript\` IS AN ENTRY POINT, NOT A COST (#2439, and it misdirected #2427 the day it was filed).
+ *  \`worstScript\` IS AN ENTRY POINT, NOT A COST (and it misdirected the day it was filed).
  *  LoAF's \`scripts\` entries name the script that ENTERED the task — \`sourceFunctionName\`, else the
  *  \`invoker\` — and the duration they carry is the whole synchronous subtree that entry drove. A DOM
  *  handler that calls one setState therefore owns the entire re-render that follows, and reads here as

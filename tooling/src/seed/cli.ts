@@ -16,7 +16,7 @@ const USAGE = "usage: seed (demo [--fresh] [--force] | chat [--messages N] [--ch
 // Per-verb LAZY loaders, via ./index.ts (tooling-cli-via-index) — `demo`/`chat` pull in the server env
 // schema (domain verbs, db); `multi-user` only speaks HTTP. index.ts's loaders carry no eager op import, so
 // dispatching through them still pays the server-schema parse cost only for the verb that needs it,
-// including never for `multi-user` (#2407).
+// including never for `multi-user`.
 async function main(): Promise<number> {
   const [command, ...rest] = process.argv.slice(2);
   if (command === "demo") {

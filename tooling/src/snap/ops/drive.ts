@@ -51,7 +51,7 @@ async function appReadiness(page: Page, timeoutMs: number): Promise<AppReadiness
   if (!attached) {
     return "absent";
   }
-  // THE NOT-FOUND DISCRIMINATOR (#1837 misdiagnosis). An unknown route resolves through beforeLoad's
+  // THE NOT-FOUND DISCRIMINATOR (misdiagnosis). An unknown route resolves through beforeLoad's
   // `throw notFound()`, mounts the root's not-found boundary and settles `data-app-ready` on a cache
   // that never got a read — the exact shape `dataless` exists to catch, but this is the app correctly
   // saying "there is nothing here", not a boot placeholder. Checked BEFORE degraded/dataless so neither

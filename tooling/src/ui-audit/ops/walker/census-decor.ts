@@ -1,8 +1,8 @@
 // ui-audit in-page walker — segment: decor censuses: nested cards, gradient text, animated img-hover, bg patterns, icon tiles, static motion offenders.
 // The two GLOW families that used to sit between accent borders and bg patterns now live in
 // census-glow.ts (2026-09-01), with the pseudo-element sweep.
-// THE ACCENT-EDGE FAMILY LEFT TOO and this header claimed it for a day past the move (#1103,
-// truth-repaired 2026-09-06 under #1807): `accentBorders` is declared and filled ONLY in
+// THE ACCENT-EDGE FAMILY LEFT TOO and this header claimed it for a day past the move (
+// truth-repaired 2026-09-06 under): `accentBorders` is declared and filled ONLY in
 // census-accent.ts, which sweeps both the element's own border widths and the pseudo BAR spelling. This
 // file's only remaining accent business is the `artPane` context flag it shares with that census.
 // One IIFE, segmented by rule family: ops/walker.ts concatenates the
@@ -15,7 +15,7 @@ import { interactiveTagSelector } from "../../lib/checks-interactive.ts";
 refuseDirectInvocation(import.meta.url, "pnpm snap <route> --design-audit");
 
 /** The island's role list is wider than the base vocabulary's — every ARIA composite a nested
- *  interactive island can be — but the TAG portion is the one shared tuple (#1074), so textarea/summary
+ *  interactive island can be — but the TAG portion is the one shared tuple, so textarea/summary
  *  cannot drop out of this census while staying in the base one. */
 const INTERACTIVE_ISLAND_ROLES = ["button", "link", "menuitem", "option", "tab", "switch", "checkbox", "radio"];
 const INTERACTIVE_ISLAND_SELECTOR_VALUE = [...interactiveTagSelector(), ...INTERACTIVE_ISLAND_ROLES.map((role) => `[role=${role}]`)].join(",");

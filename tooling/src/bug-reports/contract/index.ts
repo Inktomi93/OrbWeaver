@@ -1,4 +1,4 @@
-// The `bug-reports` reader's result shapes (#1184). The ARTIFACT's own shape is not respelled here — it is
+// The `bug-reports` reader's result shapes. The ARTIFACT's own shape is not respelled here — it is
 // `@orb/kit/bug-report`, the one home the writer (`@orb/server`'s `/api/_debug/bug-report`) also reads.
 // These types are what the READER derives from it: the one-line summary the listing prints, and the
 // resolution verdict for a lookup by id or prefix.

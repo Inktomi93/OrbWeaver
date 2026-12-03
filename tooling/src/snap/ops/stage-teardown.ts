@@ -1,9 +1,9 @@
 // THE ONE TEARDOWN PATH every arm that ends a stage goes through — `--stage-down`, `--stage-sweep`, the
-// allocator's lazy reap-on-acquire, the stale-stage rebuild, and (since #1163) the stage's OWN idle timer.
+// allocator's lazy reap-on-acquire, the stale-stage rebuild, and (since then) the stage's OWN idle timer.
 // Split out of ops/stage.ts so the keeper can share it without a cycle: ops/stage.ts ARMS the keeper, so
 // the keeper must not import back from it.
 //
-// FOUR ARMS, ONE PATH, AND THAT IS THE POINT. The owner's #1163 ask is that a stage tear ITSELF down, and
+// FOUR ARMS, ONE PATH, AND THAT IS THE POINT. The owner's ask is that a stage tear ITSELF down, and
 // the only way a fifth teardown spelling does not become a fifth teardown BUG is for the timer to run the
 // exact sequence the operator's `--stage-down` runs: the staged tree's own launcher first, the band's
 // process group second, the dir third, the row last.
@@ -171,7 +171,7 @@ export function reapStrandedBand(home: string, view: StageBandView, deps: StageS
 }
 
 /** The row-less fallback: a band bound by a stage-rooted process no row accounts for (a killed-mid-write
- *  table, or a pre-#1276 stage). Stop its groups by the band's ports; never touch a holder we could not identify. */
+ *  table, or a previous stage). Stop its groups by the band's ports; never touch a holder we could not identify. */
 export function tearDownRowlessBand(view: StageBandView, deps: StageStopDeps = REAL_STOP_DEPS): readonly string[] {
   if (!(view.bandBound && view.bandIsStageRooted)) {
     return [];
@@ -184,7 +184,7 @@ export function tearDownRowlessBand(view: StageBandView, deps: StageStopDeps = R
   ];
 }
 
-/** Stop it, remove its dir, clear its row, and RECORD WHICH ARM did it (#1163). Ports come from the ROW,
+/** Stop it, remove its dir, clear its row, and RECORD WHICH ARM did it. Ports come from the ROW,
  *  because the stage being removed may sit on a different band than the one a caller is about to boot on;
  *  the dir is removed against the row's OWN checkout, so a sibling's stranded worktree is removable from
  *  here (`git worktree remove` is repo-wide — the #108 rule). */
@@ -195,7 +195,7 @@ export function tearDownStageRow(home: string, row: StageRow, arm: StageReapArm,
     print(`[snap-stage] band ${row.band} is NOT torn down — its stop is not confirmed; the row is kept for \`--stage-sweep\``);
     return stop;
   }
-  // The stage's stack dies by process group; a BROWSER never does (#1848 — playwright sessions it). Every
+  // The stage's stack dies by process group; a BROWSER never does (playwright sessions it). Every
   // arm that ends a stage therefore also reaps browsers whose own run is gone, which is the state a lane
   // torn down mid-drive leaves behind.
   for (const line of sweepStrandedBrowsers()) {
@@ -207,7 +207,7 @@ export function tearDownStageRow(home: string, row: StageRow, arm: StageReapArm,
   return stop;
 }
 
-/** THE FIFTH ARM, AND THE ONE THAT FIRES INSIDE A RUN (#1837). A stage whose app never settled — warm-up
+/** THE FIFTH ARM, AND THE ONE THAT FIRES INSIDE A RUN. A stage whose app never settled — warm-up
  *  re-navigation included (ops/drive.ts) — is not the warm asset #324's ruling protects. It never served an
  *  app, so leaving it up holds a band, a port pair and a ~7-process group for the full 60 min TTL and hands
  *  the same dead app to every later reuse; two lanes in one afternoon killed those groups by hand. #324's

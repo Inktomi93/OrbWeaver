@@ -2,7 +2,7 @@
 // motion-click arrives; this arm resolves geometry, resets in-page evidence, then owns exactly that click
 // and its observation window inside one CDP PipelineReporter trace.
 //
-// THIS BOX COMPOSITES, AND HEADLESS IS NOT THE REASON A WINDOW COMES BACK EMPTY (#2464). A REFUSED
+// THIS BOX COMPOSITES, AND HEADLESS IS NOT THE REASON A WINDOW COMES BACK EMPTY. A REFUSED
 // `--motion` with `frames-raw=0/0` was read as a headless limitation; it is not one. THE COMMITTED CONTROL,
 // re-runnable verbatim — a selector-bearing window on a moving surface, from a lane worktree:
 //   pnpm snap / --isolated --ref <sha> --goto chats --motion 'button[aria-label^="Chat actions for"]' --no-shot
@@ -184,7 +184,7 @@ async function measureMotionAction(
       };
       const evaluated = evaluateMotionAudit(data, opts.motionWindowMs, snapTimingPolicy(ratePosture));
       // `lib/motion-gaps.ts` decides when the hints ride and in what order: the CAUSE (nothing moved in this
-      // window) prints before the arithmetic it produced (a zero frame population), #2464.
+      // window) prints before the arithmetic it produced (a zero frame population).
       const gaps = orderMotionGaps([...evaluated.gaps, ...rateEvidenceGaps(ratePosture), ...crossfadeGaps(crossfade)], hints, data);
       // A crossfade flicker is a product failure whatever the timing posture, like a dirty animation.
       const pass = evaluated.budgetsPass && judgeCrossfade(crossfade).verdict !== "fail";
@@ -276,7 +276,7 @@ function motionPairs(opts: Args, snapshot: MotionMeasurement | null): readonly R
     ["frames-budgeted", frameToken(data.frames.budgeted.dropped, data.frames.budgeted.total)],
     ["frames-population-raw", framePopulationBasis(data.frames.raw.total)],
     ["frames-population-budgeted", framePopulationBasis(data.frames.budgeted.total)],
-    // UNJUDGED under load (#1616): the budget arithmetic still ran and every number above is printed, but
+    // UNJUDGED under load: the budget arithmetic still ran and every number above is printed, but
     // a threshold verdict on a loaded box is precisely the promotion the label exists to prevent.
     ["frames-budget", snapshot.loadSuspect !== null || !evaluation.framesBudgetJudged ? "unjudged" : "judged"],
     ["worst-blocking-raw", `${String(loaf.rawWorstBlocking)}ms`],

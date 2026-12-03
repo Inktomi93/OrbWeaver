@@ -57,7 +57,7 @@ refuseDirectInvocation(import.meta.url, "pnpm snap <route> --design-audit");
  *  walker.ts exports that fragment separately. WALKER_STATE_PAINT + WALKER_STATE_GLOW sit after RESOLVE,
  *  in that order, and before the census halves — the same var-initialization ordering collectSamplesJs
  *  obeys, and the glow half is what this pass's forced glow read calls (a SIBLING file) — and
- *  WALKER_GROUP_VARIANT (#1084) sits between them: it READS state-paint's strippers and is composed
+ *  WALKER_GROUP_VARIANT sits between them: it READS state-paint's strippers and is composed
  *  ONLY here, because the main walk builds no state pairs and would carry the bytes for nothing.
  *  The census itself is THREE segments in strict order — rules+pairs (HOVER_CENSUS), the denominator +
  *  grouping (HOVER_DENOMINATOR), the read/verify closures (HOVER_FORCE_READ) — one function scope, so
@@ -176,7 +176,7 @@ interface ForcedReads {
   readonly reads: ReadonlyMap<number, HoverForcedReadRow>;
   readonly failures: readonly string[];
   /** Every group that threw, not just the three quoted in `failures` — and not just the ones with
-   *  members, which is the arm `forceFailedMembers` is structurally blind to (#1031). */
+   *  members, which is the arm `forceFailedMembers` is structurally blind to. */
   readonly failedGroups: number;
   readonly forceFailedMembers: number;
   readonly subjectsForced: number;
@@ -186,7 +186,7 @@ interface ForcedReads {
 
 /** Every group, one at a time.
  *
- *  THE DIVERGENCE, STATED (#1031, reviewed 2026-09-01 and KEPT). The other five seams of this pass turn a
+ *  THE DIVERGENCE, STATED (reviewed 2026-09-01 and KEPT). The other five seams of this pass turn a
  *  throw into a whole-run `broke` outcome; this one demotes a throw to a per-group withholding. That is
  *  deliberate and it is not a weaker verdict: `withheld.forceFailed` is a non-cap reason, so
  *  `populationEvidenceGap` makes the run NO VERDICT exactly as `broke` would — while the groups that DID
@@ -197,7 +197,7 @@ interface ForcedReads {
  *  group with zero contrast members but a non-zero glow count — driven precisely so the state-gated glow
  *  arm is not silently dropped — contributes ZERO on failure. Its reason was printed as a `HOVER REFUSED`
  *  line that reddened nothing, so the run read complete. The count is now published whole, ops/run.ts
- *  raises it as its own evidence gap, and it is serialized on `hoverPass` (#1087 F2).
+ *  raises it as its own evidence gap, and it is serialized on `hoverPass` (F2).
  *
  *  STATED LIMIT — the FAILING arm has no fixture, and this is a real limit rather than a deferred one. A
  *  group fails only when CDP or the page throws mid-pass (`DOM.requestNode` on a node that detached

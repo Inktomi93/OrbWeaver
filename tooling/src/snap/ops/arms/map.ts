@@ -119,7 +119,7 @@ function mapOutput(enabled: boolean, outcomes: readonly CaptureOutcome[]): { rea
     return { count: "no", domFallbacks: "no" };
   }
   // AGGREGATED over every page, exactly as `facts()` below already does. Reading the FIRST outcome with a
-  // map made a multi-page run print one page's counts as the run's counts (#1509) — the RESULT pair and
+  // map made a multi-page run print one page's counts as the run's counts — the RESULT pair and
   // the emitted fact then disagreed about the same run.
   const entries = outcomes.flatMap((outcome) => outcome.mapResult ?? []);
   return { count: String(entries.length), domFallbacks: String(entries.filter((entry) => entry.source === "dom").length) };
@@ -201,7 +201,7 @@ export const MAP_ARM = {
         ["map-fails", mapFailures(input)],
       ];
     },
-    // #1342: the interactive surface itself. The RESULT line carried `map=37`; which 37 controls, and the
+    // The interactive surface itself. The RESULT line carried `map=37`; which 37 controls, and the
     // atlas/shell topology beside them, existed only on the terminal that ran it.
     evidence: async ({ outcomes }, slug): Promise<void> => {
       const rows = outcomes

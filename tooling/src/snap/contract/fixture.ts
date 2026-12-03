@@ -25,7 +25,7 @@ export interface AuthConfig {
   readonly multiHumanCapable?: boolean;
 }
 
-/** What the LIVE port owner says about its own auth mode. THREE outcomes, not two (#1507): the
+/** What the LIVE port owner says about its own auth mode. THREE outcomes, not two: the
  *  probe can also fail to ASK, and "could not ask" is not "answered no" and is certainly not "answered
  *  yes" — the arm the old `boolean | null` let `fixtureStatus` fall through as `{ up: true }`. Every
  *  unreadable arm carries the sentence a caller needs to act on it. */

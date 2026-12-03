@@ -42,7 +42,7 @@ export interface SessionRunProvenance {
  *  sibling's environment contract is the session's, never a guess, and what `--session-status` prints. */
 interface SessionEnvironment {
   readonly viewport: Viewport;
-  /** Whether that viewport was an explicit `--viewport` ask (#1668). A session BOOTS a context from this
+  /** Whether that viewport was an explicit `--viewport` ask. A session BOOTS a context from this
    *  row, so without the marker `--session-start --mobile --viewport 320x740` would hand every later call
    *  the device's own size and silently drop the override — the same lie one layer down. Optional: rows
    *  written before this field simply have no override. */
@@ -187,7 +187,7 @@ const SESSION_CALL_TARGETS = ["file", "route", "live"] as const;
 export type SessionCallTarget = (typeof SESSION_CALL_TARGETS)[number];
 
 /** What a sibling instrument's `--session <name>` resolved to: an attach target, or a printable refusal
- *  (#1285, §3.4/§5). The verdict itself has ONE home in lib/session-plan.ts; these are the shapes
+ *  (§3.4/§5). The verdict itself has ONE home in lib/session-plan.ts; these are the shapes
  *  ops/session-attach.ts converts it into, homed here because a type outside a type home is gate-RED. */
 export interface SessionAttachTarget {
   readonly ok: true;

@@ -18,7 +18,7 @@
 // paints the label while an ANCESTOR is in state: the split is at the selector's last state-bearing
 // COMPOUND, everything up to it naming the subject. Tailwind's compiled group variant
 // `.x:is(:where(.group):hover *)` names its subject INSIDE a functional pseudo, so no compound split
-// finds it — ops/walker/group-variant.ts derives that anchor instead (#1084), and refuses by name the
+// finds it — ops/walker/group-variant.ts derives that anchor instead, and refuses by name the
 // shapes it cannot. A subject's state background re-backs every text-bearing descendant, so those
 // ride along as candidates too.
 //

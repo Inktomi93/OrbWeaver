@@ -12,7 +12,7 @@ export interface AppearanceMutationIsolationEvidence {
   readonly continued: number;
   readonly section: string | null;
   readonly density: string | null;
-  /** WHERE THE READER FOUND THE INPUT, or why it could not (#2448). `section=null density=null` used to be
+  /** WHERE THE READER FOUND THE INPUT, or why it could not. `section=null density=null` used to be
    *  the ONLY trace of a body the reader had mis-shaped, and it reads exactly like "the client posted
    *  nothing" — which is what it was diagnosed as. A tRPC `httpBatchLink` POST body is a DICT keyed by the
    *  procedure's position in the comma-joined path (`arrayToDict`, the trpc client 11.23.0

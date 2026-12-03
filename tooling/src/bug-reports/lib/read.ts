@@ -1,4 +1,4 @@
-// Reading the captured bug reports off disk (#1184). Tool-internal: the directory scan, the bundle parse,
+// Reading the captured bug reports off disk. Tool-internal: the directory scan, the bundle parse,
 // and the summary derivation. `ops/` formats what this returns; nothing here prints.
 //
 // THE BUNDLE IS FOREIGN DATA. Its `client` half is `unknown` by contract (the page owns that shape and the

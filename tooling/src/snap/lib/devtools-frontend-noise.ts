@@ -1,4 +1,4 @@
-// THE VENDORED DEVTOOLS FRONTEND'S OWN PROTOCOL CHATTER, recognized in ONE place (#2431). The appearance
+// THE VENDORED DEVTOOLS FRONTEND'S OWN PROTOCOL CHATTER, recognized in ONE place. The appearance
 // pass and `--cascade` load the official DevTools frontend (`snap/lib/devtools-frontend`, served off an
 // ephemeral loopback origin under `/serve_rev/@<revision>/`) to read Chromium's own cascade. That frontend
 // boots its full panel set and enables the `Autofill` domain, which the pinned browser does not expose, so

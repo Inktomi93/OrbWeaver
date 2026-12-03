@@ -7,7 +7,7 @@ import type { CandidateDisposition, Finding } from "../contract/findings.ts";
 import type { AccessibleNameInput, HeadingSample, LandmarkInput, TabIndexInput, UnreachableHintInput } from "../contract/samples.ts";
 /** Any of aria-labelledby/aria-label/the NATIVE `<label>` association/visible text/title/alt satisfies
  *  "has a name"; the probe doesn't need the browser's exact precedence order since it never computes what
- *  the name IS. The native-label arm arrived at #1009: without it a control named by a `<label for>` alone
+ *  the name IS. The native-label arm arrived at: without it a control named by a `<label for>` alone
  *  — correct, lint-clean HTML — was a P1, and the census could not see the name at all. Measured scope: no
  *  live app surface relies on the native association alone (Base UI belts every one with aria-labelledby),
  *  so this closed a LATENT false-positive class rather than a live wall. */
@@ -41,7 +41,7 @@ export function classifyAccessibleName(input: AccessibleNameInput): CandidateDis
   return { kind: "judged", finding: checkAccessibleName(input) };
 }
 
-/** THE TELL, RE-DERIVED AFTER #2455 (#2452). The rule was designed against a DANGLING
+/** THE TELL, RE-DERIVED AFTER. The rule was designed against a DANGLING
  *  `aria-describedby` — the shape `@orb/ui`'s tooltip seal shipped until 2026-09-19, where every trigger
  *  pointed at a popup Base UI mounts only while open. That tell is gone: the seal now renders an
  *  always-mounted description node, so the surviving question is the one the defect was always about —
@@ -49,7 +49,7 @@ export function classifyAccessibleName(input: AccessibleNameInput): CandidateDis
  *  focus fallback gates on `:focus-visible`), IS THE TOOLTIP'S CONTENT REACHABLE BY ANY OTHER ROUTE?
  *
  *  The four routes, in the order this reads them: a rest-resolving description, a `title`/`aria-description`,
- *  the control's own visible text, and a press-openable door (#2443's Popover remedy). The seal's published
+ *  the control's own visible text, and a press-openable door (Popover remedy). The seal's published
  *  decision supplies the fifth answer, which is not a route but the absence of a question: `name` means the
  *  tooltip only repeats the control's accessible name, so there is nothing a user is missing.
  *
@@ -57,7 +57,7 @@ export function classifyAccessibleName(input: AccessibleNameInput): CandidateDis
  *  no decision, so the question stays open and the run is honestly NO VERDICT. `excluded` where measured
  *  facts prove the rule inapplicable.
  *
- *  THE POINTER IS AN EXCLUSION, NOT A WITHHOLDING (#2468, measured 2026-09-20). This arm shipped as
+ *  THE POINTER IS AN EXCLUSION, NOT A WITHHOLDING (measured 2026-09-20). This arm shipped as
  *  `withheld(finePointer)` on 2026-09-19, and the pointer is a fact the pass KNOWS about itself — so
  *  every desktop `--design-audit` of any surface carrying a visible tooltip trigger became a NO VERDICT
  *  the day it landed, whatever the surface actually looks like: on `--goto characters` at `(pruned from public history)` the
@@ -141,7 +141,7 @@ export function checkHeadingOrder(headings: readonly HeadingSample[]): Finding[]
       findings.push({
         rule: "skipped-heading",
         severity: "P2",
-        // The OFFENDING heading's own locatable selector, never the tag (#1317 item 5): "h3" is not a
+        // The OFFENDING heading's own locatable selector, never the tag (item 5): "h3" is not a
         // selector a reader can open on a page with more than one h3, which is every page.
         selector: h.selector,
         value: `h${prevLevel} "${prevText}" → h${h.level} "${h.text}"`,

@@ -131,7 +131,7 @@ export function resultToken(value: string): string {
   return value.replace(/\s+/gu, "-");
 }
 
-/** WHICH RULES were withheld, and WHY, on the RESULT line itself (#1345).
+/** WHICH RULES were withheld, and WHY, on the RESULT line itself.
  *
  *  `population-verdict=NO-VERDICT` on its own says a rule population was not completely judged and makes
  *  the reader go find out which: a 2026-09-04 review spent three calls and a python heredoc over the
@@ -164,7 +164,7 @@ export function backdropRefusalSummary(refusals: readonly BackdropRefusal[]): st
 /** Population verdicts bound presentation without losing the machine denominator. Print every owned
  * counter, including zero, so an absent/partial family cannot resemble a complete clean census.
  *
- * THE ZERO-CANDIDATE FOLD (#1345). The rule above is unchanged and still binding: every owned counter is
+ * THE ZERO-CANDIDATE FOLD. The rule above is unchanged and still binding: every owned counter is
  * accounted for inline, BY NAME. What changed is the SHAPE of the accounting for the one class that
  * carries no counters at all — a rule whose census offered zero candidates has nothing to judge, withhold
  * or exclude, so its full row is 130 characters saying `0` seven times. On a real route ~40 of the ~59
@@ -193,12 +193,12 @@ export function printPopulationAccounting(accounting: PopulationAccounting): voi
     const excluded = Object.entries(row.excluded)
       .map(([reason, count]) => `${reason}=${String(count)}`)
       .join(" ");
-    // `carried` prints ONLY where a census has an alternate route (#1172), and it is deliberately last:
+    // `carried` prints ONLY where a census has an alternate route, and it is deliberately last:
     // an empty `carried()` on the other ~47 rows would read as "this rule has a route and saw none of it".
     const carried = Object.entries(row.carried ?? {})
       .map(([route, count]) => ` carried(${route}=${String(count)})`)
       .join("");
-    // The withheld SUBJECTS ride a SEPARATE trailing segment (#1704), never inside `withheld(...)`: that
+    // The withheld SUBJECTS ride a SEPARATE trailing segment, never inside `withheld(...)`: that
     // token is a stable machine surface several suites read by value, and a NO-VERDICT that names its
     // subject must not cost a reader who was parsing the tally. Absent when nothing was withheld.
     const withheldAt = Object.entries(row.withheldSubjects ?? {})

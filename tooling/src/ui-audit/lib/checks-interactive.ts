@@ -1,4 +1,4 @@
-// The ONE importable interactive-element vocabulary for the ui-audit walker fleet (#1074, orb-ui
+// The ONE importable interactive-element vocabulary for the ui-audit walker fleet (orb-ui
 // mechanism audit F2). `INTERACTIVE_SELECTOR` (ops/walker/core.ts) omitted `textarea` and `summary`
 // while five sibling census vocabularies (`INTERACTIVE_CTX` core.ts, `INTERACTIVE_ISLAND_SELECTOR`
 // census-decor.ts, `CHILD_SUBSTANTIVE_SEL` census-quality.ts, `IMPLICIT_ROLES` census-interactive.ts)

@@ -1,7 +1,7 @@
-// The isolated-stage shapes (--isolated/--dirty): ports, paths, the shared BAND TABLE (#108 → #1276), and
+// The isolated-stage shapes (--isolated/--dirty): ports, paths, the shared BAND TABLE (→), and
 // the access/staleness/health/allocation verdict vocabularies.
 //
-// THE TABLE, NOT A MARKER. Until #1276 there was ONE row —
+// THE TABLE, NOT A MARKER. Until there was ONE row
 // `active.json` — because there was one band, so two lanes wanting a stage was a refusal by construction
 // (four lanes blocked in one afternoon, 2026-09-02). A `StageRow` is now ONE row of
 // `<main>/.cache/snap-stage/bands.json`, keyed by its band index in `floor/host/ports.ts`'s `STAGE_BANDS`, and
@@ -170,7 +170,7 @@ export interface StageRow {
   /** A run seeded a credential, a connection and a chat binding into this stage's db (`--stage-connection`, cache:check):
    *  only its owner reuses it, so no other checkout's run drives chat on that key. */
   readonly connectionSeeded?: true;
-  /** The stage's OWN idle timer (#1163 arm b): a detached, niced sleeper bound to this band that tears the
+  /** The stage's OWN idle timer (arm b): a detached, niced sleeper bound to this band that tears the
    *  stage down when nothing has used it for the TTL. Absent means no timer is armed — which is a degraded
    *  state, never a protected one: the keeper is NEVER a fence, so a row whose keeper pid is dead stays
    *  exactly as reapable by reap-on-acquire and `--stage-sweep` as it was before the timer existed. */
@@ -187,12 +187,12 @@ export interface StageKeeper {
 
 /** WHICH ARM ended a stage — the five teardown paths, named so `--stage-status` can answer "what happened
  *  to band 3?" after the row is gone:
- *   • `timer`     — the stage's own idle keeper (#1163 arm b);
+ *   • `timer` — the stage's own idle keeper (arm b);
  *   • `acquire`   — lazy reap-on-acquire: the next lane that needed a band took the strand (arm a);
  *   • `sweep`     — `--stage-sweep`, the deliberate reaper;
  *   • `down`      — `--stage-down`, an operator tearing down a stage they are finished with;
  *   • `boot-dead` — the run that BOOTED this stage never got a settled app out of it, warm-up navigation
- *     included (#1837), and its server and vite did not both answer; or the one warm retry of a `warming`
+ *     included, and its server and vite did not both answer; or the one warm retry of a `warming`
  *     stage missed readiness again. Distinct from `timer` on purpose: this stage was never warm, so it would
  *     otherwise hold its band, port pair and process group for the full TTL and hand the same dead app to
  *     every reuse. Never fires for a stage a run merely reused unless that stage is `warming` — that is
@@ -220,7 +220,7 @@ export interface StageReapsFile {
   readonly rows: readonly StageReapEntry[];
 }
 
-/** What ONE poll of the stage's own idle timer decides (#1163 arm b):
+/** What ONE poll of the stage's own idle timer decides (arm b):
  *   • `wait`    — something still accounts for this band (inside the TTL, a live session, or a connected
  *                 client): re-arm and poll again. The DEFAULT for every uncertainty.
  *   • `reap`    — idle past the TTL with no live session and no connected client: tear it down.
@@ -302,7 +302,7 @@ export interface StageBandView {
   readonly liveHolders: readonly StageHolder[];
 }
 
-/** How a checkout may use ONE band, given its row (issue #108, generalized per row by #1276):
+/** How a checkout may use ONE band, given its row (generalized per row):
  *   • `ours`         — no row, or we wrote it: the existing staleness rules apply unchanged.
  *   • `take-over`    — a foreign row whose band is NOT bound: a dead stage, reclaim it.
  *   • `shared-reuse` — a foreign, healthy stage at the SAME commit: identical frozen source, so point at
@@ -356,20 +356,20 @@ export interface StageHealthEvidence {
   readonly ageMs: number;
 }
 
-/** How the INVOKING checkout may read a `--base`/`--url` an instrument was pointed at (#1186). Every band
+/** How the INVOKING checkout may read a `--base`/`--url` an instrument was pointed at. Every band
  *  is a registered port pair and the table names each one's owner, so this is exact:
  *   • `not-the-band` — an ordinary base (the dev stack, a CT server): nothing to arbitrate.
  *   • `ours`         — a band whose row names THIS checkout: measure away.
- *   • `shared`       — a SIBLING's band the ALLOCATOR itself handed this run (#2441): readable, not ours.
+ *   • `shared` — a SIBLING's band the ALLOCATOR itself handed this run: readable, not ours.
  *   • `foreign`      — a band owned by another checkout: its pixels are not ours to report.
  *   • `unowned`      — a band port with no row accounting for it: whose tree is serving is unknowable.
  *
- *  WHY `shared` HAD TO EXIST (#2441). The allocator's arm 2 hands a lane "a sibling's healthy row at our
+ *  WHY `shared` HAD TO EXIST. The allocator's arm 2 hands a lane "a sibling's healthy row at our
  *  sha" (`bandAccess` → `shared-reuse`, #108: identical bytes, strictly cheaper than a 55 s boot) and this
  *  guard then called that exact row `foreign` and exited 2 with "nothing was measured" — so every lane
  *  whose `--ref` matched a live sibling's stage (at main tip, that is every lane) could never run an
  *  isolated snap, and the refusal's own advice ("boot your own stage") looped straight back into the reuse
- *  that produced it. #1186's RULING SURVIVES — its INPUT changed. The incident it was minted from is a
+ *  that produced it. RULING SURVIVES — its INPUT changed. The incident it was minted from is a
  *  chained instrument reading a band NOBODY handed it, and that is still `foreign`: `shared` is granted
  *  ONLY against the row this run's own allocation bound (`lib/stage-run-binding.ts`), never re-derived
  *  from the table, so a `--base` typed at a sibling's port is refused exactly as before. */
@@ -468,7 +468,7 @@ export interface StageArgs {
    *  orphaned stage dirs, then exit — the safe reaper (#324). A live stage, ours or a sibling's, is left
    *  standing; use --stage-down to tear down one you know you are finished with. Ignores the route. */
   stageSweep: boolean;
-  /** `--stage-keeper <band>`: the band idle timer's own entry (#1163 arm b), spawned by `ensureStage`, never typed. */
+  /** `--stage-keeper <band>`: the band idle timer's own entry (arm b), spawned by `ensureStage`, never typed. */
   stageKeeper: number | null;
   /** `--stage-wait <min>`: queue for a busy table; a detached waiter boots the stage in order. null = no wait. */
   stageWait: number | null;

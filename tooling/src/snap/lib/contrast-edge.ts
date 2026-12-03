@@ -1,4 +1,4 @@
-// THE EDGE ARM's pure half (#1346): read a subject's BORDER strip out of a decoded framebuffer, per side,
+// THE EDGE ARM's pure half: read a subject's BORDER strip out of a decoded framebuffer, per side,
 // and measure it against the surface immediately outside that side. The browser half (the padded clip, the
 // facts read, the printed lines) is ops/contrast-edge.ts; the WCAG math is the fleet kernel.
 //

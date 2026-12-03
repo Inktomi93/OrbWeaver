@@ -120,7 +120,7 @@ function splitTopLevelTokens(arg: string): string[] {
   return tokens;
 }
 
-/** THE THREE-WAY SPLIT THIS RULE ALWAYS OWED (#1808, from #1504 claim 4). `colour` = the reader read it;
+/** THE THREE-WAY SPLIT THIS RULE ALWAYS OWED (from claim 4). `colour` = the reader read it;
  *  `structural` = every token is prelude/position/math, i.e. the arg CARRIES no colour by construction;
  *  `unresolved` = neither — a colour-shaped arg the reader declined (`color-mix()` and `hwb()` come back
  *  null from `css-color.ts` BY DESIGN, per its header) or a token outside the grammar. Dropping the third
@@ -160,7 +160,7 @@ function closingParenIndex(value: string, openIdx: number): number {
  *  readable stops, which is this rule answering "no"). */
 type RadialStopScan = { readonly kind: "stops"; readonly args: readonly string[] } | { readonly kind: "unresolved" } | { readonly kind: "absent" };
 
-/** THE STOP LIST, WHOLE OR NOT AT ALL (#1808, from #1504 claim 4). This used to `.filter(isStopArg)` and
+/** THE STOP LIST, WHOLE OR NOT AT ALL (from claim 4). This used to `.filter(isStopArg)` and
  *  measure `RADIAL_MIN_STOPS` against the SURVIVORS, so a three-stop wash carrying one unreadable stop
  *  cleared the two-stop minimum and was judged on an incomplete gradient — while this docstring claimed
  *  "unparseable color spaces yield too few stops and refuse", which was true only when the unreadable
@@ -248,7 +248,7 @@ export function checkRadialGlow(input: RadialGlowInput): Finding | null {
  *
  *  - the owner-sanctioned effect carrier — `excluded`, a measured fact, and it is checked FIRST so an
  *    exempt carrier can never mint a NO VERDICT off a gradient nobody was going to judge anyway;
- *  - a gradient carrying a colour-shaped arg the ONE reader could not read — `withheld` (#1808). The
+ *  - a gradient carrying a colour-shaped arg the ONE reader could not read — `withheld`. The
  *    stops that DID parse are not a smaller gradient, they are a partial measurement, and the polarity
  *    law (contract/findings.ts) says absence of measurement is NO VERDICT.
  *

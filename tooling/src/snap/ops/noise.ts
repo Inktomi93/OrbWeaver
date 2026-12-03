@@ -100,7 +100,7 @@ export function partitionFailedRequests(requests: Iterable<CapturedRequest>): {
   return { failed, viteChurn, fileOrigin, navigationAborts };
 }
 
-/** HARNESS-INDUCED again, and the one the design-audit fold surfaced (#1315). Chromium treats every
+/** HARNESS-INDUCED again, and the one the design-audit fold surfaced. Chromium treats every
  *  `file://` document as its own opaque origin, and a CDP domain attach against one makes it log
  *  `Unsafe attempt to load URL <U> from frame with URL <U>` — where BOTH urls are the document itself —
  *  plus a matching request whose failure text is the bare `origin`. MEASURED 2026-09-04: a bare
@@ -110,7 +110,7 @@ export function partitionFailedRequests(requests: Iterable<CapturedRequest>): {
  *  failed requests into its verdict, so every `--file` mock audit exited 1 on an artifact of the
  *  instrument's own attach.
  *
- *  THE TWO HALVES NARROW DIFFERENTLY, and #1538 corrected this comment, which claimed one rule for both.
+ *  THE TWO HALVES NARROW DIFFERENTLY, and corrected this comment, which claimed one rule for both.
  *  The CONSOLE half is the narrow one: the message's two URLs must be IDENTICAL (a mock genuinely loading
  *  a sibling `file:///other.png` names two different URLs and stays a failure) and the scheme must be
  *  `file:`. The REQUEST half has no second URL to compare — a `CapturedRequest` carries one — so it
@@ -148,7 +148,7 @@ export function fileOriginNoiseCount(messages: readonly CapturedConsole[], reque
   return messages.filter(isFileOriginNoise).length + requests.length;
 }
 
-/** HARNESS-INDUCED, AND THE ONE THE MATRIX PAYS ON EVERY CELL (#2431): the vendored DevTools frontend's own
+/** HARNESS-INDUCED, AND THE ONE THE MATRIX PAYS ON EVERY CELL: the vendored DevTools frontend's own
  *  `Autofill` method-not-found pair. The recognizer and the whole reason it exists live in
  *  `lib/devtools-frontend-noise.ts`, on the bare (text, url) pair, because the FINDING row's disposition
  *  reader judges a different record shape and the two may not disagree. This is the `CapturedConsole` face

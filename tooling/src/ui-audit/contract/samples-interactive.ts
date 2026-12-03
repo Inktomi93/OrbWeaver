@@ -29,7 +29,7 @@ export interface TapTargetInput {
    *  still change a verdict (under the 44px widest floor); `checkTapTarget` withholds rather than minting a
    *  sub-target finding from it. Optional: absent from the fixture sample sets that predate it. */
   readonly extentTruncated?: boolean;
-  /** The control's own `data-target-floor` declaration, or null when it makes none (#1381).
+  /** The control's own `data-target-floor` declaration, or null when it makes none.
    *
    *  A PRICED SUB-FLOOR IS A RULING, AND A RULING MUST BE RENDERED TO BE READ. The disclosure trigger in
    *  the transcript footer stays a 16px text line at FINE pointer by a recorded density decision, and
@@ -53,14 +53,14 @@ export interface AccessibleNameInput {
   readonly ariaLabel: string | null;
   readonly ariaLabelledbyText: string | null;
   /** The text of every `<label>` the BROWSER associates with this control (`HTMLElement.labels` — both
-   *  `for=` and wrapping), or null. REQUIRED rather than optional on purpose (#1009): a name SOURCE a
+   *  `for=` and wrapping), or null. REQUIRED rather than optional on purpose: a name SOURCE a
    *  fixture can silently omit is how this census came to miss the association HTML has always used. */
   readonly nativeLabelText: string | null;
   readonly title: string | null;
   readonly altText: string | null;
 }
 
-/** ONE visible Base UI tooltip trigger, for `unreachable-hint` (#2452).
+/** ONE visible Base UI tooltip trigger, for `unreachable-hint`.
  *
  *  THE MECHANISM (RULE-AUTHORING.md step 1, re-derived on the tree 2026-09-19). The population is
  *  `[data-base-ui-tooltip-trigger]` — Base UI stamps it from `TooltipTrigger.js:244`, and stamps it
@@ -84,7 +84,7 @@ export interface UnreachableHintInput {
   /** The trigger's own rendered text: a control that says it on screen needs no second carrier. */
   readonly ownText: string;
   /** A press-openable disclosure ON this control — Base UI's Popover trigger declares
-   *  `aria-haspopup="dialog"` (`popover/trigger/PopoverTrigger.js:122`), which is what #2443's
+   *  `aria-haspopup="dialog"` (`popover/trigger/PopoverTrigger.js:122`), which is what
    *  HintTrigger remedy renders. */
   readonly pressDoor: boolean;
   readonly coarsePointer: boolean;
@@ -133,7 +133,7 @@ export interface ActionDoorInput {
   /** Per-run identity of the LIST ITEM (the row) this door lives in, or null. Doors sharing an `itemKey`
    *  are inside ONE row and stay judged by `path`: one action offered twice in one card is a real door. */
   readonly itemKey: string | null;
-  /** Per-run identity of the `role="toolbar"` this door lives in, or null (#1705). A toolbar cell is a VIEW
+  /** Per-run identity of the `role="toolbar"` this door lives in, or null. A toolbar cell is a VIEW
    *  SWITCH within one region, not a second door to the app-level action that shares its name — the ruling
    *  and its full rationale live on `checkDuplicateDoorPopulations` (lib/checks-quality.ts). REQUIRED, not
    *  optional, on the row-8 precedent in `ops/walker/RULE-AUTHORING.md`: an optional field lets a fixture
@@ -168,7 +168,7 @@ export interface ControlAspectInput {
   readonly animating: boolean;
 }
 
-// ── Form-control boundary (border-contrast, WCAG 1.4.11 — #1361/#1315) ──────────────────────────────
+// ── Form-control boundary (border-contrast, WCAG 1.4.11) ──────────────────────────────
 // The DECLARED boundary of a form control and the paint it is declared against. `sides` carries only the
 // sides that actually paint (a `none`/`hidden` style or a zero width is not a declared boundary), so an
 // EMPTY array is the closed `noDeclaredBorder` exclusion rather than a silent pass — the control made no

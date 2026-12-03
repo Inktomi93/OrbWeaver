@@ -212,7 +212,7 @@ async function captureCssEvidence(ctx: ArmRunContext): Promise<void> {
   await fileCssEvidence(outcomes);
 }
 
-/** #1342: the CASCADE RECEIPT, filed. This arm is a RUN arm, so it has no page-lifecycle `evidence` hook —
+/** The CASCADE RECEIPT, filed. This arm is a RUN arm, so it has no page-lifecycle `evidence` hook
  *  it files from its own measure step, which is the same contract: an artifact declared under `cascade`
  *  becomes this arm's fact reference in `ops/run-bundle.ts`. Before this, `--cascade`'s winning
  *  declarations and merge trace printed and then existed nowhere a cited run.json could reach. */
@@ -289,7 +289,7 @@ export const CASCADE_ARM = {
           const evidence = context?.outcomes.flatMap((outcome) => (outcome.cssEvidence === null ? [] : [outcome.cssEvidence])) ?? [];
           const receipts = evidence.flatMap((sheet) => sheet.cascade);
           const failures = receipts.filter((receipt) => receipt.status === "instrument-error").length;
-          // THE MERGE HALF OF THE VERDICT, IN THE FACT TOO (#2460). `failures` counts QUERY receipts, and a
+          // THE MERGE HALF OF THE VERDICT, IN THE FACT TOO. `failures` counts QUERY receipts, and a
           // #949 merge instrument-error — a cross-group eviction, say — leaves every query receipt `ok`
           // while making the whole sheet untrustworthy. ops/verdict.ts already folds that outcome into the
           // `css` summary member, so the RUN reds; before this, the arm's own filed fact still read

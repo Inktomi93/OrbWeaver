@@ -7,7 +7,7 @@ export { SECOND_HUMAN_HANDLE } from "./lib/fixture.ts";
 export { buildTranscript, parseChatArgs, parseDemoArgs, transcriptFilename } from "./lib/transcript.ts";
 
 // Per-verb LAZY loaders for cli.ts — `demo`/`chat` pull in the server env schema (domain verbs, db);
-// `multi-user` only speaks HTTP and must never pay that parse cost (#2407). No EAGER op export lives
+// `multi-user` only speaks HTTP and must never pay that parse cost. No EAGER op export lives
 // here (an eager `export … from "./ops/<verb>.ts"` would defeat the laziness the instant cli.ts imports
 // this barrel), so cli.ts dispatches through these instead of a raw `import("./ops/<verb>.ts")` and stays
 // on the one-front-door rule (tooling-cli-via-index) while keeping the per-verb load lazy.

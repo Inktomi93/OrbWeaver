@@ -17,7 +17,7 @@ export const LIGHTHOUSE_MODES = ["snapshot", "navigation"] as const;
 export type LighthouseMode = (typeof LIGHTHOUSE_MODES)[number];
 
 /** The categories the arm runs. Performance is deliberately absent: a snapshot has no navigation trace,
- *  so every metric audit would be `notApplicable` — and the census (#1195 §1) says the MCP's findings
+ *  so every metric audit would be `notApplicable` — and the census (§1) says the MCP's findings
  *  that snap could not reproduce were all a11y/best-practices/SEO. */
 export const LIGHTHOUSE_CATEGORIES = ["accessibility", "best-practices", "seo"] as const;
 
@@ -51,7 +51,7 @@ export interface LighthouseFailedAudit {
   readonly nodeCount: number;
   /** The first three of those nodes' selectors — enough to reach the defect with `--shot-of`. */
   readonly selectors: readonly string[];
-  /** The same first three nodes, carrying axe's explanation and snippet (#1347). */
+  /** The same first three nodes, carrying axe's explanation and snippet. */
   readonly nodes: readonly LighthouseAuditNode[];
 }
 

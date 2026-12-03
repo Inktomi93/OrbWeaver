@@ -9,7 +9,7 @@ import { CLIENT_DIST_INDEX_REL } from "./spawn-plan.ts";
 /**
  * Margin over the server's own bounded drain before we escalate to SIGKILL.
  *
- * ITS STATED PREMISE WAS FALSE AND IS RECORDED HERE RATHER THAN QUIETLY DROPPED (#1936). It used to read
+ * ITS STATED PREMISE WAS FALSE AND IS RECORDED HERE RATHER THAN QUIETLY DROPPED. It used to read
  * "the drain force-closes at its deadline and logs a warn, so anything past `drain + margin` is a process
  * that is not going to exit on its own" — which treats the HTTP drain as the only thing between SIGTERM and
  * exit. It is not. `entry/lifecycle.ts`'s `shutdown()` runs TWO UNBOUNDED stages AFTER the drain: the
@@ -24,12 +24,12 @@ import { CLIENT_DIST_INDEX_REL } from "./spawn-plan.ts";
  *   • one in-flight request → drain deadline at exactly 10.001 s, everything after it 15 ms; `down` wall
  *     11.5 s; outcome `deadline-hit`, NO escalation. An open stream therefore CANNOT produce the reported
  *     SIGKILL: {@link classifyDrainTail} treats the deadline warn as terminal.
- * The escalation requires the two unbounded stages to exceed this margin, and until #1936 nothing in the
+ * The escalation requires the two unbounded stages to exceed this margin, and until nothing in the
  * log said which stage a shutdown was in — `shutdown: http drained` / `closing the service graph` /
  * `db housekeeping` are the breadcrumbs added for exactly that, and they must stay non-terminal here.
  *
  * WHETHER TO WIDEN THIS, BOUND THOSE STAGES, OR MAKE THE WATCH PROGRESS-AWARE IS AN OWNER CALL, not a
- * number to invent: bounding the db pre-close means killing a checkpoint (#1376 deliberately preserves its
+ * number to invent: bounding the db pre-close means killing a checkpoint (deliberately preserves its
  * rejection), and extending on log growth alone would let a noisy wedged process defer SIGKILL forever.
  */
 export const DRAIN_MARGIN_MS = 5000;
@@ -61,7 +61,7 @@ export function classifyDist(opts: { readonly distIndexMtimeMs: number | null; r
   return { state: "fresh", message: "client bundle is newer than client/ui source" };
 }
 
-// ── Served-transform freshness (dev; #524, byte-exact since #2461) ───────────────────────────────────
+// ── Served-transform freshness (dev, byte-exact since then) ───────────────────────────────────
 
 /** vite's inline map: a base64 `application/json` data URL on the LAST line of a served dev transform. */
 const INLINE_SOURCEMAP_RE = /\/\/# sourceMappingURL=data:application\/json;(?:charset=[\w-]+;)?base64,([A-Za-z0-9+/]+={0,2})$/u;
@@ -79,7 +79,7 @@ const INLINE_SOURCEMAP_RE = /\/\/# sourceMappingURL=data:application\/json;(?:ch
  * (through the React-Compiler babel pass), `packages/kit/src/index.ts` and `packages/client/vite.config.ts`
  * — all four `sourcesContent[0] === readFileSync(file)`, non-ASCII included.
  *
- * WHY THIS MATTERS (#2461): export names are a COUNT of declarations, and the staleness that actually
+ * WHY THIS MATTERS: export names are a COUNT of declarations, and the staleness that actually
  * shipped was INSIDE one — `stack status` printed `fresh · carries all 6 of its value export(s)` over a
  * served token map that was missing `text.code-field` and `leading.code-field` entirely. Bytes catch that;
  * names structurally cannot.
@@ -148,7 +148,7 @@ export function classifyServedTransform(opts: {
   if (servedBody === null) {
     return { state: "unreachable", file: opts.file, message: `vite did not serve ${opts.file} — served-vs-disk freshness NOT measured` };
   }
-  // THE BYTE ARM FIRST (#2461). It answers for any module vite mapped — including a types-only one, which
+  // THE BYTE ARM FIRST. It answers for any module vite mapped — including a types-only one, which
   // the name arm can only call `unverifiable` — and it is the only arm that can see a change INSIDE a
   // declaration. `null` = this module came back without a map, so it falls through to the name arm rather
   // than inventing a verdict.

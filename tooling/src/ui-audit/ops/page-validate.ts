@@ -92,7 +92,7 @@ const RAW_SAMPLE_SHAPE: Record<keyof RawSamples, SeamKind> = {
 };
 
 // `isPlainObject` / `describePageValue` / `instrumentRefusal` come from `floor/browser/page-validate.ts`. This
-// file used to re-derive all three (#1317 item 3) — the "second copy of the contract that drifts" its own
+// file used to re-derive all three (item 3) — the "second copy of the contract that drifts" its own
 // header forbids one paragraph up, and the reason the shared primitives exist at all. The KIND TABLE
 // below stays local: it is THIS walk's contract, not a shared primitive.
 const SEAM_MATCHERS: Record<string, (value: unknown) => boolean> = {
@@ -128,7 +128,7 @@ export function rawSamples(parsed: unknown, label = "the in-page fact walk"): Ra
   return record as unknown as RawSamples;
 }
 
-/** THE FAILURE-SURFACE READ (#1081) — `[data-app-failure]`'s value, or `null` for "the app is not declaring
+/** THE FAILURE-SURFACE READ — `[data-app-failure]`'s value, or `null` for "the app is not declaring
  *  a failure surface", which is the healthy case and the one every audit expects. Same seam discipline as
  *  the reads above: the evaluate returns `unknown`, and a non-string non-null here would mean the page
  *  answered something the declare's contract does not allow, which is an instrument error rather than a
@@ -146,8 +146,8 @@ export function appFailureSurface(parsed: unknown, label = "the [data-app-failur
 }
 
 /** One `.shell-panel` row of the bridge read. `side`/`mode` are the rendered facts; `available` is the
- *  ACTIVE SECTION'S DECLARATION and is REQUIRED, because its absence is exit-2 rather than a default
- *  (#1122): it is the only thing that lets the SURFACE-AXIS census say EXCLUDED instead of WITHHELD on a
+ *  ACTIVE SECTION'S DECLARATION and is REQUIRED, because its absence is exit-2 rather than a default;
+ *  it is the only thing that lets the SURFACE-AXIS census say EXCLUDED instead of WITHHELD on a
  *  pane a section structurally does not have, so a build that does not publish `data-panel-available`
  *  (`panel-chrome.tsx`) must STOP the run instead of silently falling back to the old guess. `null` is the
  *  same class as absent — the pane rendered and declared nothing. */

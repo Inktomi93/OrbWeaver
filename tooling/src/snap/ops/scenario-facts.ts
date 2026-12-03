@@ -56,7 +56,7 @@ export interface ScenarioFactInput {
   readonly runArms: readonly RunArms[];
 }
 
-/** ASYNC since #1342: the per-checkpoint page-arm evidence is written here, where the checkpoint's name is
+/** ASYNC since: the per-checkpoint page-arm evidence is written here, where the checkpoint's name is
  *  in hand, and it must land before the run slot is published. */
 export async function registerScenarioFacts(input: ScenarioFactInput): Promise<void> {
   const { opts, spec, checkpoints, session, ratePosture, outcomes, plans, reportPlan, failedRequests, pageErrors, failures, retention, finalCode, runArms } =
@@ -127,7 +127,7 @@ export async function registerScenarioFacts(input: ScenarioFactInput): Promise<v
     const plan = plans[index] ?? reportPlan;
     const checkpointOpts = checkpoints[index] ?? opts;
     const checkpointInput = { opts: checkpointOpts, outcomes: [outcome], ctx: { ...plan, failed: [...failedRequests], totalPages: 1 } };
-    // #1342: one evidence file per CHECKPOINT, prefixed by its name — a scenario runs the same arms many
+    // One evidence file per CHECKPOINT, prefixed by its name — a scenario runs the same arms many
     // times and a shared basename would leave only the last checkpoint's values on disk.
     await writePageArmEvidence(checkpointInput, `${checkpoint}-`);
     registerSnapFactBatch({

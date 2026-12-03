@@ -124,7 +124,7 @@ ${WALKER_MUTATION_CARRIES}  var preWalkObserver = new MutationObserver(function 
 // WALKER_OBSCURED_REACH sits immediately after WALKER_CENSUS_COLLISION, whose function-scope half it
 // is: it reads that segment's `relationalAccounting` and writes the `obscured-target` row back into it.
 // It is a sibling FILE rather than an arm inside that one because the compositor-reach mechanism is its
-// own subject with its own committed proof (ops/walker/obscured-reach.ts's header states the #2491 mirror
+// own subject with its own committed proof (ops/walker/obscured-reach.ts's header states the mirror
 // this closed); the composition order is what makes the split free.
 //
 // WALKER_STATE_PAINT + WALKER_STATE_GLOW sit immediately after WALKER_RESOLVE, IN THAT ORDER, in BOTH

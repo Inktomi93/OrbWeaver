@@ -318,7 +318,7 @@ export async function runFullSeed(deps: RunFullSeedDeps): Promise<RunFullSeedRes
 
   const rolePolicy = createSessionsRolePolicy(env);
   const handles = rolePolicy.ownerHandles();
-  // #2481 — the owner is minted through `ensureUser` below, and this seeder never runs the boot sweep,
+  // The owner is minted through `ensureUser` below, and this seeder never runs the boot sweep,
   // so the per-user seed is the only thing that gives the seeded owner its local-light vector floor.
   // An owner whose encoder this seed binds gets its search sweeps enqueued once services exist (as boot does).
   const ownersBoundBeforeCompose: UserId[] = [];
@@ -370,7 +370,7 @@ export async function runFullSeed(deps: RunFullSeedDeps): Promise<RunFullSeedRes
     serverRestart: UNSUPERVISED_RESTART,
     share: NO_SHARE_RELAY,
     // The seeded local-light rows embed through the scripted cache (the owner's rows come from the per-user
-    // seed wired into `bootSessions` above — #2481; this seeder runs no boot sweep); there is
+    // seed wired into `bootSessions` above; this seeder runs no boot sweep); there is
     // no chat connection, so the best-effort turns below log `no-connection` and keep the greeting transcript.
     providerSeams: { localLight: { cache: fakeLocalLightCache(BUILT_IN_EMBED_DIMS) } },
   });

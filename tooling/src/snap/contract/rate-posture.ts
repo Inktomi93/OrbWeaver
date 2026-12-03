@@ -16,7 +16,7 @@ export interface SnapRatePosture {
   readonly acceleration: BrowserAccelerationEvidence;
   readonly accelerationError: string | null;
   readonly timing: TimingCapability;
-  /** The run's ONE box reading. `planted` rides ALONG (#1666): it is the provenance of THIS number, and
+  /** The run's ONE box reading. `planted` rides ALONG: it is the provenance of THIS number, and
    *  dropping it here would silently un-stamp snap's own RESULT line while every other receipt in the
    *  fleet still said `(planted)` — an under-claim, which is the dangerous direction for an honesty mark. */
   //  `| undefined` is REQUIRED, not noise: under `exactOptionalPropertyTypes` a `?:` field means "absent",

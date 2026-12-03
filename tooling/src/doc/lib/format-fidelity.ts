@@ -1,5 +1,5 @@
-// THE FIDELITY JUDGEMENTS behind `ops/format.ts#formatMarkdown` — render (#2067), overflow (#2104),
-// template-span (#2067) and source (#2235) — PURE over an mdast tree and the source bytes, which is what
+// THE FIDELITY JUDGEMENTS behind `ops/format.ts#formatMarkdown` — render, overflow,
+// template-span and source — PURE over an mdast tree and the source bytes, which is what
 // lets each law be held without the remark pipeline or a tree. Split out of the formatter:
 // the formatter's header states the laws and the order they run in, each function here
 // carries its own measured WHY, and the direction is one-way — this module imports nothing from `ops/`.
@@ -79,14 +79,14 @@ function tablesOf(tree: MarkdownNode): readonly MarkdownNode[] {
 }
 
 /**
- * THE OVERFLOW-ROW REFUSAL (#2104). A GFM body row with MORE cells than its header row does not render
+ * THE OVERFLOW-ROW REFUSAL. A GFM body row with MORE cells than its header row does not render
  * wide — the renderer DISCARDS the overflow, so that content is in the file, greppable, and invisible to
  * every reader. It is invisible to a rendered diff too, which is how it survives review.
  *
  * The formatter's untouched instinct is the worst possible answer: it sizes the delimiter row to the
  * WIDEST row, which widens the header, makes the dropped cells appear under a blank heading, and leaves
  * the table internally CONSISTENT — so no consistency check can ever see it again. Three law docs shipped
- * that way and one sat unread for months (#2067, repaired in #2104).
+ * that way and one sat unread for months (repaired in).
  *
  * DIRECTION IS THE WHOLE RULE, and only one direction is the defect. A row with FEWER cells than the
  * header is PADDED by GFM and renders exactly as written — never a finding. A row with MORE is dropped
@@ -98,7 +98,7 @@ function tablesOf(tree: MarkdownNode): readonly MarkdownNode[] {
  *
  * ITS CORPUS RECEIPT IS ZERO, DELIBERATELY. Measured 2026-09-12 over all 1106 tables in the living
  * corpus: 0 overflowing rows, and 0 rows in the harmless narrow direction either. This is a FORWARD
- * guard — the three live instances were repaired in #2104, and every older one was already NORMALIZED by
+ * guard — the three live instances were repaired in, and every older one was already NORMALIZED by
  * a past format run that widened its header, which is why a width check cannot see them (the roster
  * of the retired active-gates roster was uniformly 7 wide, header and all). The detector for
  * that residue is a TRAILING UNNAMED HEADER COLUMN, a separate arm with a 19-table blast radius that is
@@ -244,7 +244,7 @@ export function ambiguousTemplateLiteralRefusal(tree: MarkdownNode, source: stri
 }
 
 /**
- * THE ESCAPE-DELTA REFUSAL (#2235). The formatter's worst failure mode is not a refusal it gets wrong —
+ * THE ESCAPE-DELTA REFUSAL. The formatter's worst failure mode is not a refusal it gets wrong
  * it is a WRITE that looks like a cosmetic pass and is a silent content loss, because every later run
  * then launders the loss into "stable".
  *
@@ -253,7 +253,7 @@ export function ambiguousTemplateLiteralRefusal(tree: MarkdownNode, source: stri
  * backticks land in `text` nodes as literal characters, split across the cells the pipe created. The
  * serializer, correctly for a literal backtick, escapes them: a cell reading (backtick) --theme (angle)
  * name | id | none (angle) (backtick) is written back with every one of those four characters
- * backslash-escaped. That is the exact byte shape #2145 was filed to repair on .claude/agents/ux-reviewer.md, and
+ * backslash-escaped. That is the exact byte shape `.claude/agents/ux-reviewer.md` was filed to repair, and
  * `format --write` produced it at exit 0 with no refusal at all.
  *
  * WHY THE TWO STANDING GUARDS CANNOT SEE IT, and why the check could not be bolted onto either:

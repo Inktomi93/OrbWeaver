@@ -1,9 +1,9 @@
 // ui-audit in-page walker — segment: quality censuses: heading order, text overflow, repeated container
 // text, clipped overflow, edge-flush scroller cards.
-// THE CLIP CENSUS HAS TWO ARMS, not the "positioned children" this line claimed until 2026-09-06 (#1807
+// THE CLIP CENSUS HAS TWO ARMS, not the "positioned children" this line claimed until 2026-09-06 (
 // docs pass): a POSITIONED arm and a deliberately narrower IN-FLOW arm that judges only children which
 // ARE a control — in-flow TEXT spilling a clip is `text-overflow`'s finding, not this one's.
-// The paint fence that decides which children either arm may see is hoisted above the split (#1783); the
+// The paint fence that decides which children either arm may see is hoisted above the split; the
 // reasoning lives beside `clippedOverflows` below.
 // One IIFE, segmented by rule family: ops/walker.ts concatenates the
 // segments IN ORDER into collectSamplesJs, so scope/hoisting behavior is byte-identical to the
@@ -16,7 +16,7 @@ refuseDirectInvocation(import.meta.url, "pnpm snap <route> --design-audit");
 
 /** A "substantive child" needs a real navigation target on an anchor (`a[href]`, not bare `a`), and
  *  widens the role list to container roles a card body legitimately hosts — the TAG portion is still the
- *  one shared tuple (#1074), so textarea/summary cannot drop out of this census either. */
+ *  one shared tuple, so textarea/summary cannot drop out of this census either. */
 const CHILD_SUBSTANTIVE_ROLES = ["button", "dialog", "link", "listbox", "menu", "menuitem", "option", "tooltip"];
 const CHILD_SUBSTANTIVE_SEL_VALUE = [
   ...interactiveTagSelector({ anchorRequiresHref: true }),

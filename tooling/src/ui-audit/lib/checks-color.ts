@@ -84,7 +84,7 @@ export function paintedInk(color: Rgb, ring: Rgb): Rgb {
 }
 
 function contrastOutcome(input: ContrastInput): ContrastOutcome {
-  // A MASKED FOREGROUND IS UNRESOLVED, NEVER FLAT (#1078, orb-ui audit F6). `mask-image`
+  // A MASKED FOREGROUND IS UNRESOLVED, NEVER FLAT (orb-ui audit F6). `mask-image`
   // (`.scroll-fade-x`/`.scroll-fade-y`) fades the PAINTED alpha toward transparent at a live scroll
   // offset — `color`/`foregroundOpacity` still report the full-strength authored value, so resolving
   // this sample as if it were opaque would be a fabricated ratio, and pixel-sampling it would measure

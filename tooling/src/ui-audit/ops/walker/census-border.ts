@@ -1,8 +1,8 @@
 // ui-audit in-page walker — segment: THE FORM-CONTROL BOUNDARY CENSUS (`border-contrast`, WCAG 1.4.11).
 //
-// WHY IT EXISTS (#1361, folded into #1315 by the owner's ruling on the census's `--contrast-edge` row):
+// WHY IT EXISTS (folded into by the owner's ruling on the census's `--contrast-edge` row):
 // snap's `--contrast-edge` arm answers the boundary question for ONE selector a caller already suspects,
-// which means the defect has to be noticed by eye before the instrument can confirm it. #1361 was found
+// which means the defect has to be noticed by eye before the instrument can confirm it. This defect was found
 // exactly that way — the chat search field's border measured 1.69:1 dark / 1.77:1 light against the
 // surround on `[aria-label="Search chats"]`, and nothing swept for it. This census asks the same question
 // of EVERY form control on the surface, so the boundary a designer declared and the boundary a user can

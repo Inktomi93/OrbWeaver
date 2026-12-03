@@ -5,7 +5,7 @@
 // actually posted, and report what was attempted, what matched exactly, and what shape the body had —
 // while never letting the rated audit rewrite even the isolated stage database.
 //
-// IT IS THE FILE WHOSE READER LIED (#2448), which is why its body reader is EXPORTED and pinned rather
+// IT IS THE FILE WHOSE READER LIED, which is why its body reader is EXPORTED and pinned rather
 // than buried in the route handler: the old `Array.isArray(body)` premise published a pair of nulls that
 // read exactly like "the client posted no section", and a false accusation from the instrument is the
 // failure this seam exists to make impossible.
@@ -49,7 +49,7 @@ interface ReadMutationInput {
   readonly shape: string;
 }
 
-/** THE tRPC POST BODY IS A DICT, NOT AN ARRAY (#2448, source-pinned). `httpBatchLink` builds its body with
+/** THE tRPC POST BODY IS A DICT, NOT AN ARRAY (source-pinned). `httpBatchLink` builds its body with
  *  `arrayToDict` (the trpc client 11.23.0, dist/httpUtils-CAZsqwOQ.mjs:62-69): `{"0": input, "1": input}`,
  *  keyed by the procedure's POSITION in the comma-joined path segment — and this stack runs no transformer
  *  (there is no `{json:…}` envelope to unwrap). The old reader asked `Array.isArray(body)`, which is false
@@ -130,7 +130,7 @@ export async function driveOppositeDensity(page: Page, before: AppearanceDomSnap
       (response) => response.request().method() === "POST" && response.url().includes("/api/trpc/settings.updateUserSettingsSection"),
       { timeout: SNAP_CEILINGS_MS.step },
     );
-    // THE DENSITY OPTION IS A RADIO, NOT A BUTTON (#2437, measured 2026-09-19). The sizing surface renders
+    // THE DENSITY OPTION IS A RADIO, NOT A BUTTON (measured 2026-09-19). The sizing surface renders
     // each choice as a Base UI `Radio.Root` wearing `PickerCell` through its `render` prop
     // (packages/ui/src/primitives/picker-cell/picker-cell.tsx states the contract), so the accessible role
     // is `radio` on a `<span>`. `getByRole("button")` matched NOTHING: the click sat in Playwright's

@@ -87,7 +87,7 @@ export async function capture(args: CaptureArgs): Promise<CaptureOutcome> {
   try {
     markCallPhase("navigate");
     outcome.navError = plan.navigatePage === false ? null : await navigate(page, opts, plan.url, outcome.driveFailures);
-    // #1227: `data-app-ready` is not the whole readiness contract when a THEME was requested — the stamp
+    // `data-app-ready` is not the whole readiness contract when a THEME was requested — the stamp
     // lands one settings hop later, and everything below (the drive queue, every capture, the shot) would
     // otherwise sample the default palette under a themed label.
     markCallPhase("theme-stamp");
@@ -130,7 +130,7 @@ export async function capture(args: CaptureArgs): Promise<CaptureOutcome> {
     outcome.fileActions = driven.fileActions;
     markCallPhase("settle");
     await settlePage(page, opts);
-    // TRAILING EVALS RUN BEFORE THE RUN-ARM SETTLE HOOK (#1659), and that ordering is the whole reason
+    // TRAILING EVALS RUN BEFORE THE RUN-ARM SETTLE HOOK, and that ordering is the whole reason
     // `--eval` can be a positive control at all. They used to execute inside the page-arm pass on the line
     // BELOW, i.e. after `--design-audit`'s walk — so an operator who planted a `<style>` or an appended
     // `<div>` through `--eval` got a census byte-identical to the unplanted run while the eval demonstrably
@@ -206,7 +206,7 @@ export async function capturePages(args: CapturePagesArgs): Promise<CaptureOutco
     if (page === undefined) {
       throw new Error(`INSTRUMENT ERROR: page ${String(index)} is missing from the launched session`);
     }
-    // `--pages` tabs all live in context 0, so its settings-shim evidence is theirs (#1227).
+    // `--pages` tabs all live in context 0, so its settings-shim evidence is theirs.
     outcomes.push(
       await capture({
         page,

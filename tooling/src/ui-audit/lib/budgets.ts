@@ -1,9 +1,9 @@
 // The census-stability window — a floor and a ceiling, not sleeps. The CEILING is LOAD-SCALED at module
-// load through the one policy (`@orb/tooling/floor/host/load-budget`, #1232): the literal is the QUIET-BOX
+// load through the one policy (`@orb/tooling/floor/host/load-budget`): the literal is the QUIET-BOX
 // BASE and a contended box stretches it, so the int suites stop exiting 2 on synthetic pages purely
-// because five lanes were live (#1222).
+// because five lanes were live.
 //
-// THE NAV / WAIT-SELECTOR / CLICK CEILINGS ARE GONE (#1315), with the drive queue they belonged to: this
+// THE NAV / WAIT-SELECTOR / CLICK CEILINGS ARE GONE, with the drive queue they belonged to: this
 // dir stopped navigating and clicking when the scan became a Snap arm, and Snap's own `lib/budgets.ts`
 // owns those three (nav 15 s · wait 10 s · step 5 s) plus the throttled and isolated-stage variants a
 // drive actually needs. One drive, one budget table.
@@ -23,7 +23,7 @@ export const CENSUS_SETTLE_POLL_MS = 250;
  *  as proof. Measured against the fixture in tests/tooling/ui-audit/index.int.test.ts: a 400ms
  *  two-equal-readings rule called a page settled at ~900ms that filled at 1500ms. The surface checkpoint
  *  (tests/support/browser/surface-design-audit.ts) passes 0, because it has already proven its witnesses
- *  rendered and its DOM went quiet. NOT load-scaled: a settle is not a budget (#1232 §7.1). */
+ *  rendered and its DOM went quiet. NOT load-scaled: a settle is not a budget (§7.1). */
 export const CENSUS_OBSERVE_MIN_MS = 2000;
 /** The ceiling for a page that keeps CHANGING past the floor — a run still moving here is refused. Scaled,
  *  because it IS a ceiling: on a contended box a page legitimately keeps moving longer, and refusing it at

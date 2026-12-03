@@ -1,7 +1,7 @@
 // WHAT IS RUNNING, AND WHOSE IS IT — the observation half of the isolated stage, split out of ops/stage.ts.
 // One command family:
 // read the band ports' owners (ONE socket-table read for the whole table), read the box's ESTABLISHED
-// connections so a band can be asked whether anything is actually DRIVING it (#1163's interaction signal),
+// connections so a band can be asked whether anything is actually DRIVING it (interaction signal),
 // decide whether a bound port belongs to a STAGE, age a process, name the group a stop signals, take the THREE
 // health probes of design §3.6, and list the stage dirs on disk. Nothing here boots, tears down or judges —
 // ops/stage.ts orchestrates and lib/stage-plan.ts + lib/stage-bands.ts rule; these are the raw signals all
@@ -33,7 +33,7 @@ const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "::1", "[::1]"
 /** Is anything that is NOT one of this stage's own processes connected to its ports right now? Returns a
  *  DESCRIPTION of the first such peer (for the timer's log line) or null when nobody is.
  *
- *  THIS IS THE STAGE TIMER'S "SOMEBODY IS DRIVING IT" SIGNAL (#1163, design §3.6). `lastUsedAt` is stamped
+ *  THIS IS THE STAGE TIMER'S "SOMEBODY IS DRIVING IT" SIGNAL (design §3.6). `lastUsedAt` is stamped
  *  by table writes, and a one-shot drive writes the table ONCE and then holds a browser against the stage
  *  for as long as the run takes. A page holds vite's HMR websocket open for its whole life, so an
  *  established connection to a band port from a process that is not the stage's own IS the interaction.
@@ -124,7 +124,7 @@ export function processGroupTarget(pid: number): number | null {
 
 /** The served-probe child's ceiling. It fetches up to five modules from the stage's own vite, each with its
  *  own 3 s budget inside the child, so this is the child's whole life — a wedged probe must not hold a snap
- *  call open. Load-scaled through the one policy (#1232): the literal is the QUIET-BOX base. */
+ *  call open. Load-scaled through the one policy: the literal is the QUIET-BOX base. */
 const SERVED_PROBE_BASE_MS = 20_000;
 
 /** Probe 1 of 3: does the stage's SERVER answer /healthz? */

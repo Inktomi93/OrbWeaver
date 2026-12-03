@@ -1,6 +1,6 @@
 // snap/lib/motion-gaps — the motion arm's evidence GAPS and its load LABEL, pure over the rate posture and the
 // argv-ordered action queue. Split out of ops/arms/motion.ts when
-// #1616 turned load from a gap into a label; nothing here touches a browser or a file.
+// load turned from a gap into a label; nothing here touches a browser or a file.
 import type { EvidenceGap } from "../../floor/verdict/evidence.ts";
 import type { AuditData } from "../../motion-audit/index.ts";
 import { framePopulationBasis } from "../../motion-audit/index.ts";
@@ -9,7 +9,7 @@ import type { Args } from "../contract/types.ts";
 import type { SnapRatePosture } from "./rate-posture.ts";
 import { ratePostureDisposition } from "./rate-posture.ts";
 
-/** LOAD IS NO LONGER A GAP (#1616). An evidence gap says "this run could not measure", which reddens the
+/** LOAD IS NO LONGER A GAP. An evidence gap says "this run could not measure", which reddens the
  *  arm — and a loaded box now MEASURES. So only the acceleration arm (a browser that produces no
  *  meaningful rate at all) still yields a gap; the load reading rides `motionLoadSuspect` below, which
  *  labels the numbers instead of suppressing them. */
@@ -39,7 +39,7 @@ export function motionHintList(hints: MotionHints): EvidenceGap[] {
 }
 
 /**
- * THE CAUSE FIRST, THE ARITHMETIC SECOND (#2464). A selector-less window that opened after reach actions
+ * THE CAUSE FIRST, THE ARITHMETIC SECOND. A selector-less window that opened after reach actions
  * refuses on a ZERO FRAME POPULATION — correct arithmetic over an empty window — and the reason the window
  * was empty is the hint. Printed measured-gap-first, the operator reads "no frames composited" and
  * concludes the browser cannot composite; printed hint-first they read that nothing moved in the window
@@ -65,7 +65,7 @@ function actionLabel(entry: SnapAction): string {
   return entry.type === "eval" ? "--eval" : `--${entry.action.kind}`;
 }
 
-/** THE QUEUE POSITION, SAID OUT LOUD (#1385 item 1). `pnpm snap / --goto chats --motion '[sel]' --open-chat X`
+/** THE QUEUE POSITION, SAID OUT LOUD (item 1). `pnpm snap / --goto chats --motion '[sel]' --open-chat X`
  *  measures the surface that exists BEFORE `--open-chat` runs, because snap's action queue is argv-ordered
  *  and `--motion` takes its position in it like every other step. The measurement is therefore correct and
  *  the refusal ("nothing composited") is correct — and neither says the thing the operator needs, which is
@@ -115,7 +115,7 @@ const DISPATCHES_INPUT: Record<Step["kind"], boolean> = {
   wheelburst: true,
 };
 
-/** THE INPUT THAT RAN BEFORE THE WINDOW OPENED (#2439). `--wheel-burst <sel>=100:10 --motion` reads as
+/** THE INPUT THAT RAN BEFORE THE WINDOW OPENED. `--wheel-burst <sel>=100:10 --motion` reads as
  *  "measure that burst" and measures the opposite: `--motion` takes its own argv position like every other
  *  step, and a SELECTOR-LESS window opens after the reach actions AND after `__orb.resetEvidence()`
  *  (ops/arms/motion.ts calls that reset "post-reach evidence reset" in as many words). The burst's frames

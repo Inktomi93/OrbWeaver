@@ -26,7 +26,7 @@ function sumCounts(rule: string, kind: string, counts: Readonly<Record<string, n
   return total;
 }
 
-/** `carried` is a TAG over candidates, not a disposition (#1172), so it is settled against `candidates`
+/** `carried` is a TAG over candidates, not a disposition, so it is settled against `candidates`
  *  rather than inside the judged/withheld/excluded identity. A route tag exceeding the census it tags is
  *  the same class of broken counter as a negative one: the walk counted something it never censused. */
 function assertCarried(rule: string, carried: Readonly<Record<string, number>> | undefined, candidates: number): void {
@@ -102,7 +102,7 @@ export function settledPopulationAccounting(rule: string, row: RulePopulationAcc
 }
 
 /** THE REMEDY FOR A WITHHELD REASON, WHERE ONE EXISTS — the ONE home, keyed by the reason a walker
- *  withheld under (#1385 item 2). A NO-VERDICT that names a reason and no way out costs its reader a
+ *  withheld under (item 2). A NO-VERDICT that names a reason and no way out costs its reader a
  *  round trip through the walker source to learn whether the run was recoverable at all; the polarity law
  *  (absence of measurement = withheld) makes that reader-facing gap a recurring cost, not a one-off.
  *
@@ -137,7 +137,7 @@ export function populationEvidenceGap(accounting: PopulationAccounting): Evidenc
   for (const [rule, row] of Object.entries(accounting)) {
     const reasons = Object.entries(row.withheld).filter(([reason, count]) => !PRESENTATION_WITHHELD.has(reason) && count > 0);
     if (reasons.length > 0) {
-      // NAME THE SUBJECT (#1704). A NO-VERDICT that prints only `unmatchedUnselected=2` is a refusal
+      // NAME THE SUBJECT. A NO-VERDICT that prints only `unmatchedUnselected=2` is a refusal
       // nobody can chase: three passes on Characters ended on that exact string a week apart, and the
       // remedy below could not be tested against cohorts nobody could locate. The subjects are a bounded
       // representative sample (walker-side cap of 3) and the count beside them stays the complete number.

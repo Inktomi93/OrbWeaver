@@ -1,4 +1,4 @@
-// THE DESIGN-AUDIT WALK, re-hosted inside Snap (#1315). This is `ui-audit`'s `ops/run.ts` post-launch
+// THE DESIGN-AUDIT WALK, re-hosted inside Snap. This is `ui-audit`'s `ops/run.ts` post-launch
 // half and nothing else: the browser, the stage, the drive queue, the artifact slot and the RESULT line
 // all belong to Snap now, and the 14k-line rule engine stays a sibling tool dir entered through its
 // `index.ts` front door (the motion-audit precedent, 1208 §10.6/§12.3).
@@ -10,7 +10,7 @@
 // VERDICT: the walk, the pixel settle, the forced-state pass, the rule engine, the population
 // accounting and the printers.
 //
-// THE GAP LADDER IS THE SAME LADDER, in the same order, for the same reasons (#409/#653/#678/#808/#1081):
+// THE GAP LADDER IS THE SAME LADDER, in the same order, for the same reasons:
 // a run whose page never loaded, whose reveal action did not land, whose surface the app itself declares
 // a failure, or whose walk censused nothing, is NOT A VERDICT — exit 2 — never a clean report over a page
 // nobody asked for. The three PRE-MEASUREMENT refusals are terminal here exactly as they were terminal in
@@ -74,7 +74,7 @@ import { scrubPrivateText } from "../lib/private-values.ts";
 
 refuseDirectInvocation(import.meta.url, "pnpm snap <route> --design-audit");
 
-/** One EMITTED finding selector and how many elements it actually resolves to, proven in NODE (#1326).
+/** One EMITTED finding selector and how many elements it actually resolves to, proven in NODE.
  *  The walker's `describe()` climbs at most six steps and returns the path whether or not it is unique;
  *  measured 2026-09-04, two identical seven-deep subtrees produced ONE selector matching both, and the
  *  finding was unforwardable. Snap can ask Playwright, so it does — and MARKS the row rather than
@@ -93,13 +93,13 @@ interface DesignAuditHoverReceipt {
   readonly label: string;
 }
 
-/** THE SIX PARTIAL-VERDICT CHANNELS, EACH NAMED (#1038 · #1031 · #1087 F1 · #1317 item 1; the sixth by
+/** THE SIX PARTIAL-VERDICT CHANNELS, EACH NAMED (F1 · item 1; the sixth by
  *  lane cb-audit-viewport, 2026-09-20). `gaps` above is their filtered concatenation — what the printed
  *  receipt and the exit code ride — but a JSON consumer needs to know WHICH half of the run is unproven,
  *  and a flat list cannot answer that: a truncated census and a broken forced-state pass are both
  *  "NO VERDICT" and require different repairs. A `null` channel means COMPLETE. On a terminal run
  *  (`terminalGap`) every channel carries that gap: the walk never reached any of them, and "complete"
- *  over an unwalked page is the exact lie #1087 F1 was minted to end. */
+ *  over an unwalked page is the exact lie F1 was minted to end. */
 interface DesignAuditVerdicts {
   /** The page did not fit the width it was laid out at, so every geometry verdict describes a
    *  compressed layout (ui-audit/lib/evidence-viewport-frame.ts owns the whole argument). FIRST in the
@@ -119,7 +119,7 @@ export interface DesignAuditMeasurement {
    *  tap-target row means nothing without it, and the session-call promise (a named session's declared
    *  viewport is what the audit measures) is asserted through exactly these pairs. */
   readonly environment: BrowserEnvironmentEvidence | null;
-  /** Non-null when the run is NOT A VERDICT before any table could honestly print (#1081). */
+  /** Non-null when the run is NOT A VERDICT before any table could honestly print. */
   readonly terminalGap: EvidenceGap | null;
   readonly findings: readonly Finding[];
   readonly counts: Record<Severity, number>;
@@ -151,7 +151,7 @@ export interface DesignAuditMeasurement {
   readonly gaps: readonly EvidenceGap[];
   readonly verdicts: DesignAuditVerdicts;
   readonly selectorProof: readonly SelectorProof[];
-  /** Distinct emitted selectors the proof cap never asked about (#1538) — published, never assumed unique. */
+  /** Distinct emitted selectors the proof cap never asked about — published, never assumed unique. */
   readonly selectorsUnproven: number;
 }
 
@@ -196,10 +196,10 @@ function terminalMeasurement(url: string, gap: EvidenceGap, input: Pick<WalkInpu
  *  rows and each proof is a round trip, so the cap is declared and the remainder is reported UNPROVEN
  *  rather than silently counted as unique — an unasked question must never read like a clean answer.
  *
- *  #1538: the promise above was PROSE ONLY until now — the slice truncated and returned, nothing carried
+ *  The promise above was PROSE ONLY until now — the slice truncated and returned, nothing carried
  *  the dropped count, and above the cap the 65th selector onward read exactly like a clean sweep. The
  *  count now rides out with the proofs and is published (`selectors-unproven`, the SELECTOR line, and a
- *  problem row). It is deliberately NOT a run-level gap: #1326 ruled that selector locatability is an
+ *  problem row). It is deliberately NOT a run-level gap: ruled that selector locatability is an
  *  INSTRUMENT concern which rides as its own row rather than reddening the app's verdict, and a bound this
  *  instrument chose for itself is the same class of fact. */
 async function proveSelectors(page: Page, findings: readonly Finding[]): Promise<{ readonly proofs: readonly SelectorProof[]; readonly unproven: number }> {
@@ -208,7 +208,7 @@ async function proveSelectors(page: Page, findings: readonly Finding[]): Promise
   // proof exists to avoid rather than to create.
   // REPRESENTATIVES COUNT. A rung-4 rule collapses N rendered instances of one authored decision into one
   // row and lists the others under `representatives` — those are emitted selectors a reader will paste
-  // exactly like the row's own, and on the #1326 twin-subtree control they are the ONLY place the second
+  // exactly like the row's own, and on the twin-subtree control they are the ONLY place the second
   // instance appears. Proving the row alone would have been a proof of the easy half.
   const emitted = findings.flatMap((finding) => [finding.selector, ...(finding.representatives ?? [])]);
   const askable = [...new Set(emitted)].filter((selector) => selector !== PAGE_SUBJECT_SELECTOR);
@@ -239,7 +239,7 @@ async function readSamples(page: Page): Promise<{ readonly samples: RawSamples; 
   }
 }
 
-/** THE THREE PRE-MEASUREMENT REFUSALS (#1081), in their fixed order and terminal for one reason: past
+/** THE THREE PRE-MEASUREMENT REFUSALS, in their fixed order and terminal for one reason: past
  *  this point every table the arm prints is a fold over the samples, and in each of these cases those
  *  samples describe either nothing at all or a surface nobody asked for. Split out of the walk so the
  *  ORDER is one readable sequence rather than a branch inside a long function. */

@@ -149,7 +149,7 @@ function mergeDrafts(drafts: readonly FindingDraft[], indexPath: string): readon
     .toSorted((left, right) => SEVERITY_RANK[left.severity] - SEVERITY_RANK[right.severity] || right.occurrences - left.occurrences);
 }
 
-/** The arm states that OWE A PROBLEM ROW. `load-suspect` is deliberately ABSENT (#1616): its number was
+/** The arm states that OWE A PROBLEM ROW. `load-suspect` is deliberately ABSENT: its number was
  *  measured and is unpromotable, so it is an ANNOTATION (below) — a problem row for it would be exactly the
  *  promotion the ruling forbids, and it would make every loaded run "have findings". */
 const VOTING_ARM_STATES = new Set(["failed", "refused", "withheld"]);
@@ -157,7 +157,7 @@ const VOTING_ARM_STATES = new Set(["failed", "refused", "withheld"]);
 /** …and the arms that owe an ANNOTATION instead. Separate set, separate severity, never counted. */
 const ANNOTATED_ARM_STATES = new Set(["load-suspect", "recorded"]);
 
-/** THE LOAD-SUSPECT ANNOTATION (#1616 done-criterion 2). The arm measured on a loaded box, so the run's
+/** THE LOAD-SUSPECT ANNOTATION (done-criterion 2). The arm measured on a loaded box, so the run's
  *  reader is TOLD — an annotation carries into the findings surface without severity, without a count, and
  *  with `counted: false`, so nothing downstream can turn it into a verdict. It is emitted on EVERY run,
  *  passing or not: a load-suspect number on a green run is exactly the reading that would otherwise
@@ -184,7 +184,7 @@ function measurementAnnotations(input: SnapFindingInput): FindingDraft[] {
     }));
 }
 
-/** EVERY VOTING ARM OWES A ROW (#1385 item 5). A red `--contrast` run printed two `CONTRAST … FAIL` lines
+/** EVERY VOTING ARM OWES A ROW (item 5). A red `--contrast` run printed two `CONTRAST … FAIL` lines
  *  and one composite finding saying "run failed with no structured problem row" — the fallback below fired
  *  because no ANALYZER wrote a problem artifact, which is true of most arms and says nothing about whether
  *  the run explained itself. The arm verdicts already carry the arm, its state, its detail and its
@@ -233,7 +233,7 @@ function fallbackFinding(input: SnapFindingInput): FindingDraft {
 export async function collectSnapFindings(input: SnapFindingInput): Promise<readonly SnapCompositeFinding[]> {
   const diagnostics = diagnosticFindingDrafts(input.diagnosticsState, input.diagnostics, input.artifacts, input.indexPath);
   const drafts = [
-    // CORE FIRST (#1344). `mergeDrafts` sorts by severity then occurrence count, and `toSorted` is stable,
+    // CORE FIRST. `mergeDrafts` sorts by severity then occurrence count, and `toSorted` is stable,
     // so this array's order IS the tie-break among equally-severe rows. The run's own drive failures —
     // a step that never ran, a nav that never landed — must never lose that tie to a console row, because
     // they explain why the console rows describe the wrong surface.
@@ -243,23 +243,23 @@ export async function collectSnapFindings(input: SnapFindingInput): Promise<read
     ...(await lighthouseFindingDrafts(input.artifacts)),
     ...(await reactFindingDrafts(input.artifacts)),
     ...(await harFindingDrafts(input.artifacts)),
-    // OUTSIDE the `state !== "passed"` branch below, deliberately (#1616): a load-suspect arm is most
+    // OUTSIDE the `state!== "passed"` branch below, deliberately: a load-suspect arm is most
     // likely to appear on a PASSING run, and that is precisely the reading that must not vanish.
     ...measurementAnnotations(input),
   ];
   if (input.verdict.state !== "passed") {
-    // PER-ARM ROWS ARE NOT A FALLBACK (#1566). #1385 landed them inside the "no error row at all" branch,
+    // PER-ARM ROWS ARE NOT A FALLBACK. An earlier pass landed them inside the "no error row at all" branch,
     // which meant a contrast failure ALONGSIDE a page error got no row of its own — the page error is a
     // different fact, and the arm that voted still went unexplained. They are emitted whenever an arm is
     // in a voting state, and de-duplicated against the arms a PRODUCER already described: an analyzer
     // that wrote its own problem rows (design-audit, motion, heap, interaction-perf) has said everything
     // this row would, so a second one would be noise wearing the same arm's name.
     //
-    // "DESCRIBED" IS A PROVENANCE QUESTION, NOT A SEVERITY ONE (#1566 review). The first cut built this
+    // "DESCRIBED" IS A PROVENANCE QUESTION, NOT A SEVERITY ONE (review). The first cut built this
     // set from EVERY draft's arms, which swept in the console-attributed ANNOTATION rows — so a run whose
     // console merely MENTIONED an arm (`[drop] 70ms rendered frame` is attributed to `motion`) lost that
     // arm's own problem row, and with no error draft left the fallback fired saying "producer-specific
-    // actionable evidence was absent" beside the very evidence: the exact contradiction #1385 forbade,
+    // actionable evidence was absent" beside the very evidence: the exact contradiction forbade,
     // reintroduced one layer up. Severity cannot be the discriminator either — `interaction-perf` and
     // `heap` threshold rows are producer-written problem rows that render as ANNOTATIONS. The honest cut
     // is WHO WROTE IT: everything except the console-ring drafts is a producer describing its own arm.
@@ -267,7 +267,7 @@ export async function collectSnapFindings(input: SnapFindingInput): Promise<read
     const described = new Set(drafts.filter((row) => !observed.has(row)).flatMap((row) => row.arms));
     const arms = armVerdictDrafts(input).filter((row) => !row.arms.some((arm) => described.has(arm)));
     drafts.push(...arms);
-    // THE FALLBACK MUST NOT FIRE WHEN A ROW EXISTS (#1385 item 5) — its own text says actionable evidence
+    // THE FALLBACK MUST NOT FIRE WHEN A ROW EXISTS (item 5) — its own text says actionable evidence
     // was absent, and printing that beside a row that carries it is the instrument contradicting itself.
     if (!drafts.some((row) => row.severity === "error")) {
       drafts.push(fallbackFinding(input));

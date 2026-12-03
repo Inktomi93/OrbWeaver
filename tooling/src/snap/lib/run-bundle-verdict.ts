@@ -40,7 +40,7 @@ export function terminalSnapResultPairs(
   ];
 }
 
-/** WORST-FIRST. `load-suspect` sits between `withheld` and `absent` (#1616): a measured-but-unpromotable
+/** WORST-FIRST. `load-suspect` sits between `withheld` and `absent`: a measured-but-unpromotable
  *  number is MORE informative than "no number at all" and LESS of a verdict than an ordinary pass, so an
  *  arm that was load-suspect on any page reports that rather than the `passed` it must never claim. */
 const STATE_RANK: Readonly<Record<SnapArmState, number>> = {

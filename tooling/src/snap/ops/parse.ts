@@ -53,7 +53,7 @@ function sessionValidationPairs(args: Args, contextsMode: boolean, inheritedSess
       args.matrix && (args.pages > 1 || contextsMode || args.watchMs > 0 || args.baseline || args.diff),
       "--matrix does not combine with --pages/--contexts/--as/--watch/--baseline/--diff",
     ],
-    // #1127 I4: NAME WHAT IS STAGE-SCOPED AND WHY NO SUBSET ESCAPES IT. A lane whose sibling holds the
+    // I4: NAME WHAT IS STAGE-SCOPED AND WHY NO SUBSET ESCAPES IT. A lane whose sibling holds the
     // single band read the old one-liner as "pick the cells that don't need the stage" and had no way to
     // learn there are none: `ops/matrix-contract.ts` pins `custom-light`/`custom-dark` as REQUIRED theme
     // axis values (`representativeMatrixThemes` refuses outright unless a rated custom theme with custom
@@ -67,7 +67,7 @@ function sessionValidationPairs(args: Args, contextsMode: boolean, inheritedSess
   ];
 }
 
-/** The band idle timer's own entry (#1163 arm b). It is a whole PROCESS MODE, like `--session-daemon`: it
+/** The band idle timer's own entry (arm b). It is a whole PROCESS MODE, like `--session-daemon`: it
  *  polls one band until it reaps or releases and never navigates anything, so an argv that also asks for a
  *  mode is an ambiguous ask. A band outside the registry is refused before a timer exists for a pair
  *  nobody reserved — `stageBandPorts` would throw, and a thrown RangeError is not an operator message. */
@@ -257,7 +257,7 @@ function armValidationPairs(args: Args): ValidationPair[] {
   ];
 }
 
-/** `--tap`'s own door (#2445). A touch tap on a context with no touch support is not a degraded tap — it
+/** `--tap`'s own door. A touch tap on a context with no touch support is not a degraded tap — it
  *  is `locator.tap()` throwing "The page does not support tap" per step, i.e. a whole run of failed steps
  *  whose SHOTS still look like a drive that happened. The refusal names the device flag because the whole
  *  point of the verb is that `--click --mobile` is still a MOUSE: it fires pointerenter/mouseover and

@@ -49,10 +49,10 @@ export function buildReports(data: MeterData): StepReport[] {
   });
 }
 
-/** THE SEMANTICS LINE, PRINTED EVERY RUN (#2439). The column used to be headed `script` and to carry a
+/** THE SEMANTICS LINE, PRINTED EVERY RUN. The column used to be headed `script` and to carry a
  *  bare `fn`, which reads as "this function spent that time" — it is the opposite claim: LoAF attributes
  *  the task to the script that ENTERED it, and the cost printed beside it belongs to everything that entry
- *  synchronously drove. #2427 lost a profiling pass to exactly that read. The cell now carries its own
+ *  synchronously drove. A lane lost a profiling pass to exactly that read. The cell now carries its own
  *  `entry=` prefix so the token survives being quoted away from this legend, and the legend names the arm
  *  that DOES answer "which function is hot" — a separate `--cpu-profile` pass, separate because `--perf`
  *  refuses to combine with it (sampling overhead contaminates the interaction rates this table reports). */

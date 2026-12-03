@@ -1,4 +1,4 @@
-// The typed console-annotation parser (#1372), moved out of run-finding-browser.ts:
+// The typed console-annotation parser, moved out of run-finding-browser.ts:
 // the app's fixed console-line grammar and the finding drafts it produces from browser diagnostics.
 import { exactScope } from "../../floor/artifacts/artifact-scope.ts";
 import { refuseDirectInvocation } from "../../floor/cli/entrypoint.ts";
@@ -37,7 +37,7 @@ function diagnosticAttribution(row: DiskSafeBrowserDiagnostic): DiagnosticAttrib
   return { arm: "motion", tag };
 }
 
-/** The app's instrumentation console line, TYPED (#1372).
+/** The app's instrumentation console line, TYPED.
  *
  *  The client logger prints one fixed shape — `%c<time> [tag]%c <body> <css…>` — and snap was carrying the
  *  whole thing, CSS colour arguments included, as a finding's `what`. That is ~250 bytes per row of
@@ -122,7 +122,7 @@ function diagnosticCorrelation(row: DiskSafeBrowserDiagnostic): string {
   return `symptom:${findingSymptom(row.text)}`;
 }
 
-/** WHICH RESULT COUNTER, IF ANY, THIS DIAGNOSTIC ENTERED (#1385 item 4).
+/** WHICH RESULT COUNTER, IF ANY, THIS DIAGNOSTIC ENTERED (item 4).
  *
  *  A dogfood run printed `FINDING error | ResizeObserver loop …` beside `RESULT console-errors=0` and
  *  exited 0, and nothing on the row said whether the reader should file it. That pairing is not a
@@ -144,7 +144,7 @@ function diagnosticDisposition(row: DiskSafeBrowserDiagnostic, attribution: Diag
     // …EXCEPT where the verdict itself fenced the line out. `console-errors` is `verdictConsoleErrors`,
     // which subtracts the named harness-induced classes, so a row this reader calls `counted` while that
     // counter ignores it IS the contradiction this header warns about — printed on every `--matrix` cell by
-    // the vendored frontend's Autofill pair until #2431. The class's one recognizer decides both.
+    // the vendored frontend's Autofill pair until this recognizer covered it. The class's one recognizer decides both.
     return isDevToolsFrontendProtocolNoise(row.text, row.location?.url)
       ? { counted: false, reason: "devtools-frontend-noise" }
       : { counted: true, reason: "console-errors" };

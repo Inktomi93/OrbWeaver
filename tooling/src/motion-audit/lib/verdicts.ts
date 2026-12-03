@@ -10,7 +10,7 @@ export const DROPPED_FRAME_BUDGET_PCT = 5;
 /** Percentage-point base — one place, so the floor below and the report's per-frame weight agree. */
 const PERCENT = 100;
 
-/** THE FRAME-POPULATION RESOLUTION FLOOR (#1127 I3) — DERIVED from the budget above, never a chosen
+/** THE FRAME-POPULATION RESOLUTION FLOOR (I3) — DERIVED from the budget above, never a chosen
  *  number: at `total` frames one dropped frame is worth `100/total` percentage points, so below
  *  `100 / DROPPED_FRAME_BUDGET_PCT` frames a SINGLE frame already exceeds the entire budget and the
  *  percentage stops separating "this surface drops frames" from "one frame slipped".
@@ -51,8 +51,8 @@ export function clsTotals(motion: MotionSnapshot | null): { raw: number; virtual
 }
 
 /** The OBSERVED halves — every shift, input-adjacent included, with the same #109 virtual-row split.
- *  `null` ⇔ the served bundle predates #1071 and cannot answer. There is deliberately NO fallback to the
- *  spec totals: on an interaction window that fallback IS the #1071 false PASS. */
+ *  `null` ⇔ the served bundle predates and cannot answer. There is deliberately NO fallback to the
+ *  spec totals: on an interaction window that fallback IS the false PASS. */
 export function observedClsTotals(motion: MotionSnapshot | null): { raw: number; virtualized: number; budgeted: number } | null {
   if (motion === null || motion.observedCls === undefined) {
     return null;
@@ -68,10 +68,10 @@ export function observedClsTotals(motion: MotionSnapshot | null): { raw: number;
 /** Which CLS total this run's budget is entitled to judge.
  *
  *  ENTRY / navigation windows keep `nonVirtualizedCls` (#109) — no trusted input happened, so the spec
- *  metric excluded nothing and its polarity is correct (verified in the #1065 mechanism audit, §2 row 5;
+ *  metric excluded nothing and its polarity is correct (verified in the mechanism audit, §2 row 5;
  *  the dev-bridge nav sets only the console-mute flag, never `hadRecentInput`).
  *
- *  INTERACTION windows must judge `observedNonVirtualizedCls` (#1071). motion-audit's measured click is a
+ *  INTERACTION windows must judge `observedNonVirtualizedCls`. motion-audit's measured click is a
  *  REAL CDP dispatch, so Chrome excluded every shift within 500ms of it from `cls` — i.e. from the only
  *  number the tool printed or gated. The collector's own header records the receipt that paid for this:
  *  0.207 of observed instability on the docked panel toggle, `cls` 0.0177, budget PASS while the shell
@@ -182,7 +182,7 @@ function primaryFirstLoafIndexes(loafs: readonly LoafRecord[]): ReadonlySet<numb
  *  `dispatchDiscreteEvent`") — condition (a) below. */
 const INPUT_DISPATCH_INVOKER = "dispatchDiscreteEvent";
 
-/** #1647 — THE ONE BOUNDED INPUT-DISPATCH LAYOUT-FRAME EXEMPTION (#1316's proposal). A click that resizes
+/** THE ONE BOUNDED INPUT-DISPATCH LAYOUT-FRAME EXEMPTION (proposal). A click that resizes
  *  a grid track (the list-collapse toggle) does REAL style/layout work, and that work must happen in the
  *  click's own frame — `loaf-style-layout-count 0` is unmeetable for any correct implementation of the
  *  interaction. #380's context-pane ruling ("one unavoidable grid-layout LoAF") is the precedent this
@@ -225,7 +225,7 @@ export function loafTotals(motion: MotionSnapshot | null): {
   classifiedInitializations: number;
   budgetedWorstBlocking: number;
   budgetedStyleLayout: number;
-  /** #1647 — true when exactly one style/layout LoAF in the window was EXCUSED under the bounded
+  /** true when exactly one style/layout LoAF in the window was EXCUSED under the bounded
    *  input-dispatch exemption above (excluded, not silently dropped: a consuming report names this fact
    *  instead of a `budgetedStyleLayout: 0` reading as an unqualified clean run). */
   boundedInputDispatchExempt: boolean;

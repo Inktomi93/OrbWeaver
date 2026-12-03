@@ -68,7 +68,7 @@ export function ratePostureDisposition(receipt: SnapRatePosture, what: string): 
   const acceleration = receipt.acceleration;
   if (receipt.accelerationError !== null) {
     return {
-      // STILL `withheld`, and this is that member's remaining occupant (#1616): an unproven browser leaves
+      // STILL `withheld`, and this is that member's remaining occupant: an unproven browser leaves
       // NO number worth labelling — a rate read off a software rasteriser is not a suspect reading of the
       // product, it is a reading of something else. LOAD never lands here any more.
       disposition: "withheld",
@@ -90,7 +90,7 @@ export function ratePostureDisposition(receipt: SnapRatePosture, what: string): 
   return { ...judgeMeasurementLoad(receipt.load, what), postureId: receipt.id };
 }
 
-/** DELEGATED, never re-spelled (#1651): the `load=`/`budget-factor=` pair is `floor/host/load-budget`'s to
+/** DELEGATED, never re-spelled: the `load=`/`budget-factor=` pair is `floor/host/load-budget`'s to
  *  format. This function used to build both strings itself, so when that module started stamping a PLANTED
  *  reading (`load=0.2/24(planted)`) snap's own RESULT line silently kept the un-stamped spelling — the
  *  second-home rot the one-home rule exists to prevent, caught by an assertion on the receipt rather than

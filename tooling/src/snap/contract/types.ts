@@ -128,7 +128,7 @@ export interface Args extends StageArgs {
    *  the exact file to write. Defaults to the route slug. Resolution lives in floor/artifacts/artifacts.ts. */
   out: string | null;
   viewport: Viewport;
-  /** Did the CALLER spell `--viewport`? A size override is not a device change (#1668): under `--mobile`
+  /** Did the CALLER spell `--viewport`? A size override is not a device change: under `--mobile`
    *  the descriptor's touch/DPR/UA survive it, and the context is built at this size. `--wide`/`--desktop`
    *  are device PRESETS and clear it. */
   viewportExplicit: boolean;
@@ -209,7 +209,7 @@ export interface Args extends StageArgs {
    *  css-resolve number against the real composite, or sample when you already know a layer paints behind. */
   contrastPixel: boolean;
   /** Selectors whose BORDER is measured per side against the surface outside it (WCAG 1.4.11, 3:1) — the
-   *  boundary question neither the ink nor the fill arm can answer (#1346). `@<idx>` targets a --pages tab. */
+   *  boundary question neither the ink nor the fill arm can answer. `@<idx>` targets a --pages tab. */
   contrastEdge: PagedSelector[];
   /** First-class post-settle assertions; selector assertions target visible/rendered matches by default. */
   assertions: Assertion[];
@@ -219,7 +219,7 @@ export interface Args extends StageArgs {
   designAudit: boolean;
   /** `--fail-on <P0..P3>`: the severity `--design-audit` exits 1 at (default P1). Only that arm reads it. */
   failOn: DesignAuditSeverity;
-  /** Print the whole SPA destination atlas rather than its one-line summary (#1372). The atlas is a
+  /** Print the whole SPA destination atlas rather than its one-line summary. The atlas is a
    *  property of the APP, not of the surface under test: reprinting all ~27 targets on every `--map` call
    *  cost 2.1 KB a run to say what the previous call already said. */
   atlas: boolean;
@@ -230,7 +230,7 @@ export interface Args extends StageArgs {
   mapSelector: string;
   /** Which --pages tab to map (default 0), set by a `@<idx>` suffix on --map. */
   mapPage: number;
-  // ── THE TWO MCP-RETIRING ARMS (#1198/#1199) ──
+  // ── THE TWO MCP-RETIRING ARMS ──
   /** `--lighthouse <desktop|mobile>`: audit the SETTLED page with the Lighthouse engine over this run's
    *  own browser (ops/lighthouse.ts). null = the arm is off, which is every ordinary run — the engine
    *  and its puppeteer attach are dynamically imported, so a run without this flag pays nothing.
@@ -322,7 +322,7 @@ export interface CaptureOutcome {
   pageIndex: number;
   navError: string | null;
   stepFailures: number;
-  /** The structured half of `stepFailures`/`navFailures` (#1344): one row per failed drive action, which
+  /** The structured half of `stepFailures`/`navFailures`: one row per failed drive action, which
    *  becomes its own FINDING row instead of a single token on the RESULT line. */
   driveFailures: DriveFailure[];
   /** --goto/--open-chat/--context-tab actions that failed on this page (reddens exit). */
@@ -340,7 +340,7 @@ export interface CaptureOutcome {
   contrastResults: ContrastOutcome[];
   /** The STRUCTURED reading behind each printed CONTRAST line — ratio, threshold, the two colours, the
    *  sampling method, the refusal reason. Kept beside the lines because only this half is filable
-   *  evidence (#1342): a reviewer taking a colour to the token vault needs the numbers, not the sentence. */
+   *  evidence: a reviewer taking a colour to the token vault needs the numbers, not the sentence. */
   contrastEvidence: ContrastEvidence[];
   mapResult: MapEntry[] | null;
   mapError: string | null;
@@ -352,7 +352,7 @@ export interface CaptureOutcome {
   perf: PerfEvidence | null;
   /** Null when no --cascade query targeted this page. */
   cssEvidence: CssEvidenceReceipt | null;
-  /** #1227: the `--theme` stamp this page was supposed to carry and did not. Non-null means the capture
+  /** The `--theme` stamp this page was supposed to carry and did not. Non-null means the capture
    *  describes the DEFAULT palette while the run was labelled with a theme — an instrument error (exit 2),
    *  never a finding about the app (ops/theme-stamp.ts). */
   themeStampGap: EvidenceGap | null;
@@ -396,7 +396,7 @@ export interface EvalOutcome {
 export interface AssertionOutcome {
   readonly line: DiskSafeText;
   readonly failed: boolean;
-  /** The requirement was never ASKED — its selector matched nothing rendered (#1343). Distinct from
+  /** The requirement was never ASKED — its selector matched nothing rendered. Distinct from
    *  `failed` on purpose: a violated requirement is a verdict about the app (exit 1), an unasked one is an
    *  instrument refusal (exit 2), and printing both as FAIL is how "the composer does not overflow" was
    *  nearly published about a selector that matched no composer at all. */
@@ -409,14 +409,14 @@ export interface AssertionOutcome {
 export interface PerfEvidence {
   /** The three members of the ONE rate vocabulary (`floor/host/load-budget.ts` `MEASUREMENT_DISPOSITIONS`),
    *  spelled in this arm's own words: `measured` = `complete`. `load-suspect` carries a REAL number that
-   *  nothing may promote (#1616); `withheld` carries none at all (an unproven browser). */
+   *  nothing may promote; `withheld` carries none at all (an unproven browser). */
   readonly rate: { readonly status: "measured" | "load-suspect" | "withheld"; readonly reason: string };
   readonly acceleration: BrowserAccelerationEvidence;
   readonly navigation: { readonly domContentLoadedMs: number; readonly loadMs: number; readonly responseMs: number } | null;
   readonly orb: unknown;
 }
 
-// `ContrastOutcome` moved to ./contrast.ts with #1346: this file now holds the STRUCTURED reading on
+// `ContrastOutcome` moved to./contrast.ts with: this file now holds the STRUCTURED reading on
 // `CaptureOutcome`, and a shape cannot live here while its own contract imports back — one direction,
 // `types.ts → contrast.ts` (dep-cruiser `no-circular` is the enforcer).
 

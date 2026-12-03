@@ -1,7 +1,7 @@
 // The ORNAMENT-CENSUS sample shapes: decorative background patterns, the icon-tile-over-heading stack,
 // and the static motion offenders.
 //
-// SPLIT OUT of contract/samples.ts (#1315) with the form-control boundary shapes the `border-contrast`
+// SPLIT OUT of contract/samples.ts with the form-control boundary shapes the `border-contrast`
 // rule needed. This is the decomposition by family — samples.ts re-exports every
 // name below, so no importer moves and `contract/samples.ts` remains the one door onto the walker's
 // sample vocabulary.

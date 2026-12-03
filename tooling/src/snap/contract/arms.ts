@@ -5,7 +5,7 @@
 // `ops/flags-classes.ts` (which argv class its flags belong to), `ops/flags-handlers.ts` (argv → Args),
 // `contract/help.ts` (the operator row) — plus a fourth nobody remembered until a run came back missing a
 // number: the RESULT pair and the failure fold in `ops/run.ts`. Four hand-edits per arm is why the last
-// two arms (#1198/#1199) needed their own bespoke wiring object, and why an arm could ship with no help
+// two arms needed their own bespoke wiring object, and why an arm could ship with no help
 // row at all (`--no-deadcss` did, for its whole life).
 //
 // WHAT A NEW ARM COSTS NOW: one file `ops/arms/<arm>.ts` exporting an `ArmDef`, one member on `ARMS`, and
@@ -23,7 +23,7 @@
 // A PAGE arm runs inside the settled-surface pass, once per `--pages` tab, and writes its slice of that
 // tab's `CaptureOutcome` (which is also the `--json` manifest's `captures` member). A RUN arm spans the
 // whole run: it is minted before anything navigates (`--requests` cannot wire its listeners after
-// `page.goto` — #1199), measures after the capture pass, and may print after the report block. Modelling
+// `page.goto`), measures after the capture pass, and may print after the report block. Modelling
 // both as one `run()` would have meant either losing the request log's pre-navigation attach or giving
 // every page arm three empty hooks; the union is exhaustively dispatched, so neither can be forgotten.
 import type { Page } from "@playwright/test";
@@ -136,7 +136,7 @@ export interface ArmPageLifecycle<A extends Arm = Arm> {
   /** The arm's RESULT members, ALWAYS — an arm that did not run still says so (`aria=no`, `map=no`,
    *  `deadcss=0`). A reader must never have to guess whether an absent pair means clean or never-ran. */
   readonly pairs: (input: ArmPairInput) => readonly ResultPair[];
-  /** FILE what this arm PRINTED into the run slot, once per run, before the facts are registered (#1342).
+  /** FILE what this arm PRINTED into the run slot, once per run, before the facts are registered.
    *  REQUIRED — an arm whose values exist only on the terminal makes the `EVIDENCE <run.json>` path a
    *  receipt nobody else can read, and that is exactly how a cited P1 became unverifiable. An arm with
    *  nothing of its own to file (its bytes are written at another seam) says so and returns. `slug`
@@ -230,7 +230,7 @@ export interface ArmRunInstance<A extends Arm = Arm> {
 
 interface ArmRunLifecycle<A extends Arm = Arm> {
   readonly at: "run";
-  /** Minted BEFORE anything navigates: a listener wired after `page.goto` starts mid-stream (#1199). */
+  /** Minted BEFORE anything navigates: a listener wired after `page.goto` starts mid-stream. */
   readonly begin: (session: ProbeSession, opts: Args, shared: ArmSharedContext) => ArmRunInstance<A>;
 }
 

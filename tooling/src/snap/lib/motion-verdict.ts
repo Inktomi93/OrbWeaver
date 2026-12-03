@@ -23,7 +23,7 @@ export function motionFactState(requested: boolean, measurement: MotionVerdictIn
   return measurement.timing.policy === "record" ? "recorded" : "passed";
 }
 
-/** The arm's own member. `LOAD-SUSPECT` sits between REFUSED and PASS/FAIL (#1616): the window MEASURED,
+/** The arm's own member. `LOAD-SUSPECT` sits between REFUSED and PASS/FAIL: the window MEASURED,
  *  so it is not a refusal, and nothing may promote the numbers, so it is neither PASS nor FAIL. */
 export function motionStatus(snapshot: MotionVerdictInput): string {
   if (snapshot.gaps.length > 0) {

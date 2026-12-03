@@ -110,7 +110,7 @@ export async function runChatSeed(argv: readonly string[]): Promise<ExitCode> {
   const sessionSecret = env.SESSION_SECRET ?? CHAT_SEED_SESSION_SECRET;
   const rolePolicy = createSessionsRolePolicy(env);
   const handles = rolePolicy.ownerHandles();
-  // #2481 — the owner is minted through `ensureUser` below, and this CLI never runs the boot sweep, so
+  // The owner is minted through `ensureUser` below, and this CLI never runs the boot sweep, so
   // the per-user seed is the only thing that gives the seeded owner its local-light vector floor.
   // An owner whose encoder this seed binds gets its search sweeps enqueued once services exist (as boot does).
   const ownersBoundBeforeCompose: UserId[] = [];

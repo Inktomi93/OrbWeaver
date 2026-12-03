@@ -160,7 +160,7 @@ export function reservedPort(port: number): ReservedPort | undefined {
 export const STAGE_BAND_COUNT = 10;
 
 /** Band k's ports are BASE + STRIDE*k. Both bases sit above every reserved number and the stride is small
- *  enough that band 9 (8978/5363) never reaches the next reserved decade — that arithmetic is the
+ *  enough that band 9 never reaches the next reserved decade — that arithmetic is the
  *  disjointness invariant, and `tests/tooling/floor/host/ports.test.ts` is where it stops being an assumption. */
 const STAGE_BAND_SERVER_BASE = 8888;
 const STAGE_BAND_VITE_BASE = 5273;

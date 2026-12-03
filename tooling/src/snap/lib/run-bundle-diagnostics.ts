@@ -25,7 +25,7 @@ interface SnapDiagnosticArtifact {
 }
 
 /** A run slot holds as many diagnostic captures as the run performed, so the artifact is named after the
- *  CAPTURE, and an already-taken name takes the next ordinal. Both halves are load-bearing (#2419): the
+ *  CAPTURE, and an already-taken name takes the next ordinal. Both halves are load-bearing: the
  *  writer used to ignore its name argument and file one slot-global `diagnostics.json`, which every
  *  `--matrix` cell after v01 hit as EEXIST — and the session daemon keys a call by its ROUTE, so two calls
  *  to one route legitimately repeat the name. `wx` is KEPT rather than widened to `w`: an overwrite would
@@ -245,7 +245,7 @@ export function diagnosticCounts(records: readonly BrowserDiagnostic[]): NonNull
 }
 
 /** One capture's diagnostic artifact, paired with what was read back out of it. A run has as many as it
- *  had captures (#2419), and each one's rows must name ITS OWN path — crediting every record to the first
+ *  had captures, and each one's rows must name ITS OWN path — crediting every record to the first
  *  file would send a reader chasing cell v02's warning inside cell v01's evidence. */
 export interface DiagnosticArtifactSource {
   readonly path: string;

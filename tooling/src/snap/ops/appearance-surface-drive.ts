@@ -12,13 +12,13 @@ import { MOUNT_SETTLE_MS, SNAP_CEILINGS_MS, STEP_SETTLE_MS } from "../lib/budget
 
 refuseDirectInvocation(import.meta.url, "pnpm snap --matrix");
 
-/** THE SETTLE SUBJECT IS THE ROW'S OWN SURFACE (#1104). Each row states the surface it is about, and each
+/** THE SETTLE SUBJECT IS THE ROW'S OWN SURFACE. Each row states the surface it is about, and each
  *  surface has ONE element that means "this surface is up": a chat row's message list, the sizing group's
  *  density preview, the shell grid for everything else. The subject is picked here rather than by the
  *  caller because the row is the only thing that knows which surface it judges.
  *
  *  The wait is bounded by SNAP_CEILINGS_MS.waitSelector — the budget every other snap surface wait uses — and
- *  NOT by the dialog-attach ceiling it used until #1104: a popup that has been asked to open returns in a
+ *  NOT by the dialog-attach ceiling it used until: a popup that has been asked to open returns in a
  *  frame or two, but reaching a chat on a cold stage means a route chunk, a query and a virtualized list,
  *  and a 5s popup ceiling made that read as a defect on load alone. */
 function appearanceSurfaceNav(row: AppearanceHistoricalRow, chatRoom: string | null): readonly ["goto" | "open-chat", string, string] {
@@ -41,7 +41,7 @@ export async function driveSurface(page: Page, row: AppearanceHistoricalRow, cha
   if (!result.ok) {
     instrumentRefusal(`Appearance row ${row.id} navigation refused: ${result.reason ?? "unknown"}`);
   }
-  // the failure is CONVERTED, never swallowed — a bare `Timeout 5000ms exceeded` reached the matrix loop as an unattributed throw and the drive reported NO VERDICT with nothing naming which row, surface or subject was missing (#1104). Ends when the wait stops being able to fail.
+  // the failure is CONVERTED, never swallowed — a bare `Timeout 5000ms exceeded` reached the matrix loop as an unattributed throw and the drive reported NO VERDICT with nothing naming which row, surface or subject was missing. Ends when the wait stops being able to fail.
   try {
     await page.locator(waitSelector).first().waitFor({ state: "attached", timeout: SNAP_CEILINGS_MS.waitSelector });
   } catch {
@@ -63,7 +63,7 @@ const ANCHOR_SUBJECT_BY_ROW: Readonly<Record<string, string>> = {
 };
 
 /** How many scroll-then-remeasure rounds the anchor spends before it calls the surface unanchorable. The
- *  loop exists because ONE scroll is not a verdict (#2402): the chat list re-pins to its latest turn once
+ *  loop exists because ONE scroll is not a verdict: the chat list re-pins to its latest turn once
  *  the virtualizer has measured, which silently undid the single `scrollIntoView` this drive used to do and
  *  surfaced ~4100px later as an unexplained `offViewport:1` at census time, refusing the whole matrix. */
 const ANCHOR_ATTEMPTS = 8;
@@ -79,12 +79,12 @@ interface AnchorRect {
   readonly viewportHeight: number;
 }
 
-// WHY A PAGE-EVALUATED FUNCTION AND NOT `locator.evaluate("(element) => …")` — THE #2402 ROOT CAUSE.
+// WHY A PAGE-EVALUATED FUNCTION AND NOT `locator.evaluate("(element) => …")` — THE ROOT CAUSE.
 // Playwright's `Locator.evaluate` with a STRING evaluates it as an EXPRESSION and returns its value; an
 // arrow-function string therefore evaluates to a function object, is never CALLED with the element, and
 // serialises back as `undefined`. Measured 2026-09-18 against @playwright/test in this checkout: both
 // `loc.evaluate("(element) => element.getBoundingClientRect().top")` and the block-bodied form return
-// `undefined`, while the same body passed as a real function returns `8`. The #1228 comment that put a
+// `undefined`, while the same body passed as a real function returns `8`. The comment that put a
 // string there was solving the right problem (tooling/src is DOM-less, so `HTMLElement` is a TS2584) with
 // the one spelling that silently does NOTHING — which is exactly why the row's `scrollIntoView` never ran.
 // The house answer is `ops/appearance-invariant-dom.ts`'s: pass a REAL function to `page.evaluate` and
@@ -118,7 +118,7 @@ function browserAnchorSubject(input: { readonly selector: string; readonly scrol
   const candidates = [...browser.document.querySelectorAll(input.selector)];
   const element = candidates.find((candidate) => {
     const box = candidate.getBoundingClientRect();
-    // THE ANCHOR NEEDS A BOX, AND THAT IS ALSO WHAT SEES THROUGH A HIDDEN ANCESTOR (#2430). A union selector
+    // THE ANCHOR NEEDS A BOX, AND THAT IS ALSO WHAT SEES THROUGH A HIDDEN ANCESTOR. A union selector
     // names the ink of BOTH responsive arms, so the first match is routinely the arm this viewport hides —
     // and a candidate's OWN computed `display` resolves to its declared value inside a `display:none`
     // subtree, so the old `display !== "none"` filter accepted it and then spent every attempt trying to
@@ -150,13 +150,13 @@ function browserAnchorSubject(input: { readonly selector: string; readonly scrol
 }
 
 /** Runs IN THE BROWSER. The raw match count of every selector it is handed — the anchor's miss report
- *  (#2437), never a verdict. */
+ *  — never a verdict. */
 function browserSubjectPopulations(selectors: readonly string[]): readonly number[] {
   const browser = globalThis as unknown as AnchorBrowserGlobals;
   return selectors.map((selector) => browser.document.querySelectorAll(selector).length);
 }
 
-/** WHY A MISS NAMES THE WHOLE ROW'S POPULATIONS (#2437). `population=0` on ONE subject says the selector
+/** WHY A MISS NAMES THE WHOLE ROW'S POPULATIONS. `population=0` on ONE subject says the selector
  *  found nothing and stops there — and this row's selectors are RELATIONAL (`:has()` over a message row,
  *  `:not([data-pinned])` over its header), so the zero can come from any conjunct: no message row at all, no
  *  action cluster in this arm, or every header carrying the attribute the fence excludes, which deletes the
@@ -229,7 +229,7 @@ export async function anchorRowSubject(page: Page, row: AppearanceHistoricalRow)
     lastMatches = reached.matches;
     if (reached.rect === null) {
       // REACH IS RETRIED, NOT REFUSED ON SIGHT. The loop already exists because ONE measurement is not a
-      // verdict (#2402), and since the candidate filter started demanding a real box (#2430) "nothing
+      // verdict, and since the candidate filter started demanding a real box "nothing
       // rendered yet" is one of the states a settling surface passes THROUGH — a virtualized row that has
       // mounted but not been laid out matches the selector with a zero box. Refusing at attempt 0 turned
       // that into a dead cell; the honest refusal is "never reached it, over the whole budget", below.
@@ -251,7 +251,7 @@ export async function anchorRowSubject(page: Page, row: AppearanceHistoricalRow)
   if (!everReached) {
     // The two halves of a miss are named, because they have different owners: `matches=0` is the ROW's
     // selector against this surface, and `matches>0` is a surface that mounted the subject without ever
-    // giving it a box. Either way the row's WHOLE subject census rides along (#2437) so the reader can see
+    // giving it a box. Either way the row's WHOLE subject census rides along so the reader can see
     // which conjunct of a relational selector emptied instead of re-deriving it by hand.
     const populations = await subjectPopulationReport(page, row);
     instrumentRefusal(

@@ -1,7 +1,7 @@
 // Distorted/stretched + broken images, and buried rasters. Pure; thresholds cited. Provenance:
 // lib/collect.ts header.
 //
-// WHAT `distorted-image` ACTUALLY JUDGES, stated narrowly (#1808, closed #1825). It judges the `<img>`
+// WHAT `distorted-image` ACTUALLY JUDGES, stated narrowly (closed). It judges the `<img>`
 // census via `objectFit` (the element's real computed keyword) AND the background-image half via
 // `backgroundSizeMode` (the real `background-size` disposition `ops/walker/census-text.ts` samples
 // alongside the "fill" placeholder) — "auto" is excluded exactly like `object-fit: none` (natural size,
@@ -27,7 +27,7 @@ const OBJECT_FIT_KEYWORDS = new Set(["fill", "contain", "cover", "none", "scale-
 /** Crops or letterboxes: the box/source aspect mismatch is the mode DOING ITS JOB. */
 const CROPPING_OBJECT_FITS = new Set(["cover", "contain"]);
 
-/** SCALES NOTHING INDEPENDENTLY, so it cannot squish (#1808, from #1504 claim 3). `none` paints the
+/** SCALES NOTHING INDEPENDENTLY, so it cannot squish (from claim 3). `none` paints the
  *  raster at its natural size and `scale-down` picks the smaller of `none`/`contain` — measured: a 3:1
  *  source in a 1:1 box under `object-fit: none` emitted `P1 66.7% aspect deviation` describing a crop.
  *  A SEPARATE reason from the cropping pair on purpose: "the mode letterboxes" and "the mode never
@@ -49,7 +49,7 @@ function extentsAreReadable(input: ImageDistortionInput): boolean {
  *  crop or letterbox by design; `none`/`scale-down` scale nothing at all. The deviation threshold stays a
  *  judged pass.
  *
- *  THE TWO REFUSALS ARE `withheld`, NOT `excluded` (#1808). An unreadable extent and an unrecognised
+ *  THE TWO REFUSALS ARE `withheld`, NOT `excluded`. An unreadable extent and an unrecognised
  *  `object-fit` are not measured facts proving the rule inapplicable — they are the measurement MISSING,
  *  which the population contract (contract/findings.ts) makes NO VERDICT. Silently skipping either was
  *  the alternative, and a silent skip is indistinguishable from a clean image. */

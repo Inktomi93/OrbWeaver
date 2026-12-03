@@ -102,7 +102,7 @@ async function resolveContrastFacts(page: Page, selector: string): Promise<Facts
     return { ok: false, outcome: { line: `CONTRAST ${selector}: NOT FOUND`, failed: true } };
   }
   try {
-    // #1004 — settled at the seam: the three non-null arms are told apart by KEY PRESENCE, so a
+    // Settled at the seam: the three non-null arms are told apart by KEY PRESENCE, so a
     // malformed object used to fall through to the measured arm and mint a verdict from undefined.
     const facts = contrastFacts(await page.evaluate(buildContrastScript(`[${CONTRAST_MARK}]`)));
     if (facts === null) {
@@ -135,7 +135,7 @@ async function checkContrast(page: Page, selector: string, forcePixel: boolean, 
     };
   }
   if (isFillSubject(facts)) {
-    // #1111: this subject paints no ink of its own, so its `color` is an inherited value nothing on
+    // this subject paints no ink of its own, so its `color` is an inherited value nothing on
     // screen uses. Measure the PIXELS of its box against the band around it (ops/contrast-fill.ts), or
     // print NO VERDICT — never the coincidental ink ratio the arm below would compute. The exemptions
     // above are decided FIRST and unchanged: this re-answers WHICH foreground, never WHETHER to measure.
@@ -145,7 +145,7 @@ async function checkContrast(page: Page, selector: string, forcePixel: boolean, 
 }
 
 /** The INK arm: the subject's own `color` (dimmed by ancestor opacity when a group paints it that way)
- *  against the resolved backdrop. Split out of `checkContrast` when the fill arm (#1111) joined it —
+ *  against the resolved backdrop. Split out of `checkContrast` when the fill arm joined it
  *  `checkContrast` is now the ROUTER (facts → refusals → exemptions → which foreground), and each arm
  *  owns its own measurement. */
 async function measureInkContrast(
@@ -182,7 +182,7 @@ async function measureInkContrast(
   const dimNote = dimmed ? ` · dimmed α${facts.foregroundOpacity.toFixed(2)}` : "";
   // (2) Role/content-aware threshold: NO rendered text ⇒ a UI-COMPONENT boundary (WCAG 1.4.11, 3:1);
   // text keeps 4.5:1 (3:1 where the size/weight qualifies it as large). An empty field's PLACEHOLDER is
-  // rendered text (#2429 item 2) — the only ink an empty composer paints — so it takes the text threshold
+  // rendered text (item 2) — the only ink an empty composer paints — so it takes the text threshold
   // and says so in the label, rather than being judged as a box at 3:1.
   const isComponent = !rendersText(facts);
   const large = isLargeText(facts.fontSizePx, facts.fontWeight);
@@ -212,7 +212,7 @@ async function measureInkContrast(
       passed: pass,
       foreground: fg,
       backdrop: ring,
-      // The ink arm never has a fill channel — that receipt belongs to ops/contrast-fill.ts (#1111).
+      // The ink arm never has a fill channel — that receipt belongs to ops/contrast-fill.ts.
       fillChannel: null,
       reason: null,
     },
@@ -240,7 +240,7 @@ function contrastFailures({ outcomes }: ArmPairInput): number {
  *  in a terminal end card, so it is bounded — but the bound is DECLARED in the text it produces. */
 const CONTRAST_DETAIL_LINES = 3;
 
-/** The failing `CONTRAST …` lines, as the arm printed them, for the fact's `detail` (#1385 item 5). */
+/** The failing `CONTRAST …` lines, as the arm printed them, for the fact's `detail` (item 5). */
 function contrastFailureDetail({ outcomes }: ArmPairInput): string {
   const failed = outcomes.flatMap((outcome) => outcome.contrastResults.filter((entry) => entry.failed).map((entry) => entry.line));
   const shown = failed.slice(0, CONTRAST_DETAIL_LINES);
@@ -326,7 +326,7 @@ export const CONTRAST_ARM = {
       ];
       outcome.contrastResults = captures.map((capture) => capture.outcome);
       // Both halves are kept: the LINES are what prints, the READINGS are what a later reader can measure
-      // against (#1342 — a ratio quoted from a run had no copy in the run's own slot).
+      // against (a ratio quoted from a run had no copy in the run's own slot).
       outcome.contrastEvidence = captures.map((capture) => capture.evidence);
     },
     pairs: (input): readonly ResultPair[] => [["contrast-fails", contrastFailures(input)]],
@@ -355,7 +355,7 @@ export const CONTRAST_ARM = {
       return [
         {
           scope: aggregateScope(),
-          // #1385 item 5: the FAILING LINES, not `null`. A red contrast run printed two `CONTRAST … FAIL`
+          // item 5: the FAILING LINES, not `null`. A red contrast run printed two `CONTRAST … FAIL`
           // lines and then a composite finding reading "run failed with no structured problem row" —
           // because this detail was empty, nothing carried the failure into the findings layer, and the
           // unstructured fallback fired over evidence that plainly existed. The arm's own lines ARE the

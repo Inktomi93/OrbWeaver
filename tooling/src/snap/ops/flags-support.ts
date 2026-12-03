@@ -6,7 +6,7 @@ refuseDirectInvocation(import.meta.url, "pnpm snap <route>");
 
 export const MS_PER_SECOND = 1000;
 
-/** THE UNSTATED SENTINEL (#1509), and the `--watch` tick interval's ONE resolver. `args.watchEveryMs`
+/** THE UNSTATED SENTINEL, and the `--watch` tick interval's ONE resolver. `args.watchEveryMs`
  *  parses to 0 — "the argv did not state a cadence" — and every reader resolves it HERE, to one second. It
  *  used to parse straight to that default, which erased the difference between "no `--every`" and
  *  "`--every 1000`": session inheritance had no way to ask whether the call stated a cadence, so it asked

@@ -11,7 +11,7 @@ import type { HeadlineOverhangInput, InlinePaddingLeakInput } from "./samples-oc
 // imported locally above because this file also USES it — a bare `export … from` would not bind it.
 export type { RelationalCensusAccountingInput } from "./findings.ts";
 
-/** Every walker census that stops PUSHING at a representative bound (#1038). The tuple is the closed
+/** Every walker census that stops PUSHING at a representative bound. The tuple is the closed
  *  home; a bound added to `ops/walker/census-*.ts` without a member here has no reader and no refusal,
  *  which is the exact silence this ledger exists to end. */
 export const CENSUS_CAP_FAMILIES = [
@@ -38,7 +38,7 @@ interface CensusCapRow {
 export type CensusCapAccountingInput = Readonly<Partial<Record<CensusCapFamily, CensusCapRow>>>;
 
 interface RelationalPopulationAccountingInput {
-  /** Present ONLY when a visible canvas exists (#1079) — the same "absence is absence" shape as
+  /** Present ONLY when a visible canvas exists — the same "absence is absence" shape as
    *  `reveal-coverage`, never a zeroed row. */
   readonly "canvas-ink"?: RelationalCensusAccountingInput;
   readonly "cohort-anatomy": RelationalCensusAccountingInput;
@@ -51,7 +51,7 @@ interface RelationalPopulationAccountingInput {
   readonly "pane-ink": RelationalCensusAccountingInput;
   readonly "promoted-layer-offset"?: RelationalCensusAccountingInput;
   readonly "quiet-state"?: RelationalCensusAccountingInput;
-  /** Rest-hidden reveal clusters (#1077) — present ONLY when the fine-pointer walk found at least one,
+  /** Rest-hidden reveal clusters — present ONLY when the fine-pointer walk found at least one,
    *  so absence is absence (see `census-collision.ts`'s conditional assignment), never a zeroed row. */
   readonly "reveal-coverage"?: RelationalCensusAccountingInput;
   readonly "row-void": RelationalCensusAccountingInput;

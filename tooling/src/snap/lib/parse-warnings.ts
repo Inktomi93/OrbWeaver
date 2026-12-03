@@ -3,7 +3,7 @@ import type { Args } from "../contract/types.ts";
 
 /** The CHEAP LADDER, MINUS `--text`/`--aria` — and that exclusion is the whole judgement here.
  *
- *  TWO RECORDED COSTS, both real (#1347 fork, 2026-09-04):
+ *  TWO RECORDED COSTS, both real (fork, 2026-09-04):
  *   • the ORIGINAL: `--goto corpus --out corpus-cartographer-merged --text` printed `out=(none)`, wrote
  *     no PNG, exited 0, and the caller lost the capture. That incident's argv is `--text`, and its pins
  *     (`tests/tooling/snap/index.test.ts`) still hold — a reviewer who names an artifact base while

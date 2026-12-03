@@ -1,5 +1,5 @@
 // THE BAND CENSUS — what the box says about every band right now, and the LOCKED acquire that turns that
-// census into "this band is mine" (issue #1276). The pure
+// census into "this band is mine". The pure
 // rules are lib/stage-bands.ts; the table I/O is ops/stage-marker.ts; the raw signals are
 // ops/stage-probe.ts. This module is the seam that reads all three, and it is the ONE place a band is
 // claimed — ops/stage.ts boots what it hands back and ops/stage-status.ts prints it.
@@ -39,8 +39,8 @@ const CAP_ENV = processEnvValue("ORB_STAGE_CAP");
 /** The owner-ruled limits (F5), with any env-parse refusal PRINTED rather than silently defaulted — a TTL
  *  that quietly became 60 min is the strand class the table exists to end. */
 export function stageLimits(): StageLimits {
-  // The cap's BASE is the box profile's (#1848 — tooling/concurrency-profile.json is the one home for
-  // every cap since #1835, and this one was missed by it); `ORB_STAGE_CAP` still overrides.
+  // The cap's BASE is the box profile's (tooling/concurrency-profile.json is the one home for
+  // every cap since then, and this one was missed by it); `ORB_STAGE_CAP` still overrides.
   const { limits, errors } = resolveStageLimits({ ttlMinEnv: TTL_MIN_ENV, capEnv: CAP_ENV, capBase: readConcurrencyProfile().stageCap });
   for (const error of errors) {
     print(`[snap-stage] ${error} — using the default`);

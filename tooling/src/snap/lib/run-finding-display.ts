@@ -1,4 +1,4 @@
-// How a FINDING row CITES its run (#1369). Display only: the persisted `next`/`evidence` in run.json keep
+// How a FINDING row CITES its run. Display only: the persisted `next`/`evidence` in run.json keep
 // the absolute index path their own validator requires (`assertFindings`, ops/run-report.ts) — this
 // shortens what the TERMINAL prints, and nothing else.
 //
@@ -18,7 +18,7 @@ function slotPrefix(indexPath: string): string {
   return `${dirname(indexPath)}/`;
 }
 
-/** The row's VERDICT DISPOSITION, inline (#1385 item 4) — one whitespace-free token, so a reader deciding
+/** The row's VERDICT DISPOSITION, inline (item 4) — one whitespace-free token, so a reader deciding
  *  whether to file a `FINDING error` printed beside `console-errors=0` has the answer on the row rather
  *  than in the source of `ops/noise.ts`. Absent only on immutable indices written before it landed, where
  *  the honest print is that the run never recorded one. */

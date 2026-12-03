@@ -194,7 +194,7 @@ async function runMatrixCells({ opts, baseName, matrix, host, chatRoom }: Matrix
         result = await runSnapDetailed(runArgs, detailedPlan);
       }
     } catch (error) {
-      // A CELL THAT DIES NAMES THE ARM IT WAS ASKED TO RENDER (#2437). The id `v05-7a703524b79e` is a
+      // A CELL THAT DIES NAMES THE ARM IT WAS ASKED TO RENDER. The id `v05-7a703524b79e` is a
       // pairwise coordinate nobody can read: when the hover-pointer anchor reported `population=0`, working
       // out WHICH appearance/device/theme arm had emptied the subject meant re-running the whole matrix.
       // The assignment is right here and costs nothing to print.

@@ -1,4 +1,4 @@
-// THE BAND TABLE's pure derivations (issue #1276): the
+// THE BAND TABLE's pure derivations: the
 // owner-ruled limits, the strand rule with its live-session fence, the ALLOCATOR that hands a lane its own
 // band, the exhaustion refusal, and the three-probe health verdict. No I/O — ops/stage-marker.ts reads and
 // writes the table, ops/stage-probe.ts observes the box, ops/stage.ts orchestrates. Split from
@@ -15,11 +15,11 @@
 //   2. a `shared-reuse` row at the same sha — a sibling's frozen worktree at our commit serves identical
 //      bytes, so pointing at it read-only is strictly cheaper than a 55 s boot (#108);
 //   3. the lowest FREE band — private by construction, no contention with anyone;
-//   4. the lowest STRANDED row — lazy reap-on-acquire (#1163 arm a): a forgotten stage is reclaimed by the
+//   4. the lowest STRANDED row — lazy reap-on-acquire (arm a): a forgotten stage is reclaimed by the
 //      next lane that needs a band. This arm is unchanged, but its ORIGINAL rationale is not: it used to
 //      read "not by a background reaper nobody runs", and 2026-09-05 measured the cost of that being the
 //      ONLY arm — three bands stranded 2h56m / 4h51m / 1h37m with live stacks resident, because no lane
-//      asked for a band all afternoon. #1163 arm (b) now gives each stage its OWN idle timer
+//      asked for a band all afternoon. Arm (b) now gives each stage its OWN idle timer
 //      (lib/stage-keeper-plan.ts + ops/stage-keeper.ts). This arm remains the BACKSTOP, deliberately: it
 //      reads `lastUsedAt` alone and never asks the timer's questions, so a band whose keeper died is
 //      reclaimed here exactly as it always was;
@@ -55,8 +55,8 @@ export const DEFAULT_STAGE_TTL_MIN = 60;
 /** Live stages per box, across every checkout (F5). The band RANGE is 10; the CAP is what keeps ten
  *  full-priority stacks off a box that also serves the operator's dev stack and a co-hosted homelab.
  *
- *  THIS IS THE FALLBACK, NOT THE ANSWER (#1848). The cap's base now comes from
- *  `tooling/concurrency-profile.json` — THE ONE HOME for every cap since #1835, which this one was missed
+ *  THIS IS THE FALLBACK, NOT THE ANSWER. The cap's base now comes from
+ *  `tooling/concurrency-profile.json` — THE ONE HOME for every cap since then, which this one was missed
  *  by: `ORB_DEDICATED_BOX=1` retuned vitest and CT workers and left the stage cap at the shared-host 3, so
  *  a box with no co-tenant still refused a fourth stage. A caller that supplies no base gets this number,
  *  which keeps the pure function usable from a test without a profile file. */

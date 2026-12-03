@@ -1,4 +1,4 @@
-// `pnpm bug:reports <id-or-unique-prefix>` — resolve one report and print its digest (#1184).
+// `pnpm bug:reports <id-or-unique-prefix>` — resolve one report and print its digest.
 //
 // AN AMBIGUOUS PREFIX REFUSES AND LISTS THE CANDIDATES. It never picks the newest, never picks the first:
 // the whole reason a reader takes a prefix is that the ids are uuids nobody retypes, and a resolver that

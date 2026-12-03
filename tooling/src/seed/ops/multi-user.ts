@@ -32,7 +32,7 @@ interface UserRow {
 
 /** The fixture contract arrives as env from the launcher (`pnpm fixture`, the stack tool's recipe) so the launcher and this tool
  *  share ONE source of truth. SEED_BASE_URL has NO default: an unset-env default of the operator's LIVE dev
- *  stack (8788) is the exact fail-open shape that once rewrote the operator's real `routing.roleDefaults` in
+ *  stack is the exact fail-open shape that once rewrote the operator's real `routing.roleDefaults` in
  *  globalSetup — one missing export away from repeating. */
 export function multiUserConfig(): MultiUserConfig {
   // biome-ignore lint/style/noProcessEnv: dev-tooling fixture contract (not app config) — the launcher passes it in as env.

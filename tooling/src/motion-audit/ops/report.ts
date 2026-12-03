@@ -24,12 +24,12 @@ export interface MotionAuditEvaluation {
   /** Raw non-compositor-clean population in the END-OF-WINDOW sample, preserved for compatibility and
    * denominator honesty. */
   readonly dirtyAnimations: number;
-  /** Non-compositor-clean TRANSIENT raises — the 130–360ms band the sample above cannot see (#1070). */
+  /** Non-compositor-clean TRANSIENT raises — the 130–360ms band the sample above cannot see. */
   readonly transientDirtyAnimations: number;
   readonly sanctionedLibraryAnimations: number;
   readonly scrollDrivenAnimations: number;
   readonly budgetedDirtyAnimations: number;
-  /** FALSE ⇒ the dropped-frame arm was skipped because its population cannot support a rate (#1148).
+  /** FALSE ⇒ the dropped-frame arm was skipped because its population cannot support a rate.
    * Carried on the evaluation so a `budgetsPass: true` is never read as "frames were clean". */
   readonly framesBudgetJudged: boolean;
   readonly measurementsOverBudget: boolean;

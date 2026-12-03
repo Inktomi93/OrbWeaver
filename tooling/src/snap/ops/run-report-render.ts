@@ -203,7 +203,7 @@ function reportFindings(index: SnapRunIndex, path: string, query: SnapReportQuer
   }
 }
 
-/** THE RUN-OVER-RUN DELTA (#1345), as a derived FINDING rather than a table nobody reads.
+/** THE RUN-OVER-RUN DELTA, as a derived FINDING rather than a table nobody reads.
  *
  *  It is display-only and never votes: the counters it compares already carried their own exit votes in
  *  the runs they came from. What it adds is the thing a single run cannot say — that this surface used to
@@ -249,7 +249,7 @@ function printPrunedRun(row: SnapPrunedRun): void {
 }
 
 export function renderSnapRunList(scan: SnapRunIndexScan, query: SnapRunListQuery = { last: null, lane: null }, pruned: readonly SnapPrunedRun[] = []): void {
-  // `out=`/`route=`/`arms=` are what make the list navigable (#1345): the run id and sha are identity, but
+  // `out=`/`route=`/`arms=` are what make the list navigable: the run id and sha are identity, but
   // an agent mapping ten slots back to the ten commands that made them was grepping its own logs to do it.
   const matching = query.lane === null ? scan.rows : scan.rows.filter((row) => row.process.lane === query.lane);
   const window = query.last ?? RUN_LIST_DISPLAY_CAP;

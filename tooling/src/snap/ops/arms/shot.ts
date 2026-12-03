@@ -35,7 +35,7 @@ export const SHOT_BASE = { animations: "disabled", caret: "hide", scale: "css" }
  *  swap, a virtualized list that re-measures after its first read. The artifact then shows a layout the
  *  run's own text evidence already disagrees with.
  *
- *  THE IMAGE-DECODE HOLE (#1517, re-derived on the tree 2026-09-05). The geometry loop below observes the
+ *  THE IMAGE-DECODE HOLE (re-derived on the tree 2026-09-05). The geometry loop below observes the
  *  virtualized re-measure — that one moves the document's dimensions. It is STRUCTURALLY BLIND to an image
  *  landing in RESERVED layout space (explicit width/height, or an aspect-ratio box — the normal case here):
  *  blank and painted measure identically, so two frames match immediately and the shutter fires on the
@@ -44,7 +44,7 @@ export const SHOT_BASE = { animations: "disabled", caret: "hide", scale: "css" }
  *  completion signals, and only then runs the geometry loop — which is also the right order, because a
  *  decode or a swap can itself reflow and the loop is what catches that.
  *
- *  THE WEBFONT HALF IS PLAYWRIGHT'S, NOT OURS. #1517 also named a pre-swap webfont; `page.screenshot()`
+ *  THE WEBFONT HALF IS PLAYWRIGHT'S, NOT OURS. A review also named a pre-swap webfont; `page.screenshot`
  *  already awaits `document.fonts.ready` itself (its call log says "waiting for fonts to load..."), and
  *  Chromium settles that promise only after the document's load event — which also covers an image that is
  *  late in the INITIAL load. The `document.fonts.ready` await kept here is therefore NOT the shutter guard
@@ -61,11 +61,11 @@ export const SHOT_BASE = { animations: "disabled", caret: "hide", scale: "css" }
  *  never block the shot: on a live surface this simply spends its budget and captures, which is the
  *  pre-#123 behaviour. */
 const PAINT_SETTLE_MAX_FRAMES = 24;
-/** THE ONE SNAP WALL CLOCK THAT IS DELIBERATELY NOT `budget()`-SCALED (owner ruling, #1266). It is a
+/** THE ONE SNAP WALL CLOCK THAT IS DELIBERATELY NOT `budget`-SCALED (owner ruling). It is a
  *  PER-FRAME SETTLE BOUND, not a tolerance: it says "one animation frame has had long enough to paint",
  *  and 50ms is already ~3x a 60Hz frame. Stretching it under load would not widen a budget — it would
  *  change what "settled" MEANS, letting a slow box call a still-animating surface quiet and shoot it. That
- *  is the third arm #1040 forbids: a rate-shaped judgement answers load by WITHHOLDING, never by widening
+ *  is the third arm forbids: a rate-shaped judgement answers load by WITHHOLDING, never by widening
  *  the verdict. The run stays bounded twice over regardless (PAINT_SETTLE_MAX_FRAMES caps the whole wait),
  *  so a contended box spends its frame budget and captures — it never hangs.
  *  Named `_MS` and not `_TIMEOUT_MS` because that is what it IS; the gate's clock pattern keys on
@@ -396,7 +396,7 @@ export const SHOT_ARM = {
       ["out", ctx.produceShot ? ctx.out : "(none)"],
       ["crop", cropOutcome(opts, ctx) ?? "none"],
     ],
-    // The pixels ARE this arm's evidence and `registerShot` already declares each PNG under `shot` (#1342
+    // The pixels ARE this arm's evidence and `registerShot` already declares each PNG under `shot` (
     // audit): the fact's `artifacts` list is bound from those declarations. There is nothing this arm
     // prints that is not either the file itself or a RESULT pair.
     evidence: (): Promise<void> => Promise.resolve(),

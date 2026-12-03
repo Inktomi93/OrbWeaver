@@ -197,7 +197,7 @@ function driveFailureVerb(failure: DriveFailure): string {
   return failure.flag === "--wait" || failure.flag === "--wait-for" ? "never matched" : "failed";
 }
 
-/** WHAT a failed drive action says, in the operator's own argv (#1344). */
+/** WHAT a failed drive action says, in the operator's own argv. */
 function driveFailureText(failure: DriveFailure): string {
   const position = failure.index < 0 ? failure.flag : `${failure.kind === "nav" ? "nav" : "step"} ${String(failure.index)} ${failure.flag}`;
   const target = failure.subject === null ? "" : ` ${JSON.stringify(failure.subject)}`;

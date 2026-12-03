@@ -94,7 +94,7 @@ export const STAGE_FLAG_HANDLERS: Record<string, StageFlagHandler> = {
       a.errors.push(`--band takes a stage band in 0..${STAGE_BAND_COUNT - 1}`);
     }
   },
-  // The band idle timer's own entry (#1163 arm b) — snap spawns it, an operator never types it. A
+  // The band idle timer's own entry (arm b) — snap spawns it, an operator never types it. A
   // non-numeric band is left null and refused by ops/parse.ts, so a typo never starts a keeper for NaN.
   "--stage-keeper": (a, rest) => {
     const band = Number(rest.shift());

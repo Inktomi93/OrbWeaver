@@ -1,4 +1,4 @@
-// SNAP'S ONE BROWSER SWEEP ENTRY (#1848) — every path that ends a snap workload comes through here, so a
+// SNAP'S ONE BROWSER SWEEP ENTRY — every path that ends a snap workload comes through here, so a
 // Chromium can never outlive the run that launched it.
 //
 // THE DEFECT. `floor/browser/browser.ts` launches through `chromium.launch` / `launchPersistentContext`, and
@@ -36,7 +36,7 @@ export function sweepStrandedBrowsers(deps: RunMarkerDeps = {}): readonly string
 /** The daemon's own half: at ITS shutdown, anything still carrying the LEASE THIS DAEMON MINTED outlived the
  *  browser close that was supposed to end it. Reported the same way — silence when there was nothing.
  *
- *  THE LEASE IS A REQUIRED ARGUMENT, AND THAT IS THE FIX (#2504). This door used to sweep
+ *  THE LEASE IS A REQUIRED ARGUMENT, AND THAT IS THE FIX. This door used to sweep
  *  `currentRunMarker()`, which INHERITS — so inside a marked run its subject was the OUTER run, and a
  *  session daemon (reparented, therefore with an ancestor chain too short to exclude anything) SIGKILLed the
  *  battery that contained it: `tests:tooling` under a marker died at 11 files with exit 137 and no summary,
