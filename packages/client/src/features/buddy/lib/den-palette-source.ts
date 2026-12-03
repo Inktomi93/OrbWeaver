@@ -1,4 +1,4 @@
-// The Den's command-palette source (4428): ONE row, the door to the list where what waits for the user sits on top.
+// The Den's command-palette source: ONE row, the door to the list where what waits for the user sits on top.
 // It is an ACTION, never a console command and never a slash token — a command entry is something to run, a live count
 // belongs on the bell and the rail, and the two mixed read as a broken badge. No count rides this row. Gated on a
 // hatched familiar: with no Den there is no list to open.

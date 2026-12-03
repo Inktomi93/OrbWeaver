@@ -121,7 +121,6 @@ async function endingOf(sessionId: BuddyBranchId): Promise<DenEnding> {
   const build = await latestBuddyBuild(sessionId);
   return {
     state: buildState(build ?? null, { proposal: true, asking: false }),
-    end: build?.result?.end ?? null,
     failedCheck: build?.result?.failedCheck ?? null,
     limitEstimate: build?.result?.limitEstimate ?? null,
     error: build?.error ?? null,

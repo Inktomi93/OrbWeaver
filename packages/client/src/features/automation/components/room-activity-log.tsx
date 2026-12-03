@@ -9,7 +9,7 @@
 // the name opens that rule's editor above the list; a fire whose rule is gone says so.
 //
 // The row renders the SAME badge/trigger/detail as the per-rule log, from the SHARED `fireOutcomeView` (`#lib`,
-// the client door 4573's Den row also draws it from) + `fireDetailLine` (`lib/rule-copy.ts`) (§5.5 one-home).
+// the client door the Den's own fire row also draws it from) + `fireDetailLine` (`lib/rule-copy.ts`) (§5.5 one-home).
 // `caps` is `null`: the room log spans every rule, so
 // it holds no single rule's rate caps — `fireDetailLine(null)` renders the generic budget line rather than a
 // wrong number. THE SEAM FOR B6: when the reactions plane lands, its "reactions-while-away digest" pairs into

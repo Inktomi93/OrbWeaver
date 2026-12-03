@@ -2,12 +2,12 @@
 // `workloads` room while the build is active. Each step reports progress (the tokens the build has spent), so a progress
 // event re-reads the session's transcript and the console grows step by step; every other lifecycle event is a state
 // change, which refetches the workload row and the buddy's reads (the build may have left a proposal). A `stream` frame is
-// a step's model output as it is generated (4437): it collects into the live tail the Den paints UNDER the stored
+// a step's model output as it is generated: it collects into the live tail the Den paints UNDER the stored
 // transcript, and a lifecycle event stamped after that step's first delta clears the tail, because the step's own stored
 // entry is what replaces it. Nothing about the tail is durable: the room's replay ring never records a stream frame, so a
 // reconnecting client reads the run's progress instead, and the tail is only ever the step in flight.
 //
-// ONE SUBSCRIPTION PER VIEW (4453). The console calls `useBuddyBuildStream`: it paints the tail and invalidates. The
+// ONE SUBSCRIPTION PER VIEW. The console calls `useBuddyBuildStream`: it paints the tail and invalidates. The
 // Changes view shows nothing the stream frames build, so it calls `useBuddyBuildInvalidation` — the same room, the same
 // invalidations, no state — and never mounts a second tail.
 
@@ -97,7 +97,7 @@ export function useBuddyBuildStream(workloadId: WorkloadId | null, sessionId: Bu
   return state.workloadId === workloadId ? state.tail : NO_LIVE_TAIL;
 }
 
-/** The Changes view's half of a build's room (4453): the reads a lifecycle event moves, with no tail and no state, because
+/** The Changes view's half of a build's room: the reads a lifecycle event moves, with no tail and no state, because
  *  the view paints nothing a stream frame builds. */
 export function useBuddyBuildInvalidation(workloadId: WorkloadId | null, sessionId: BuddyBranchId): void {
   const trpc = useTRPC();
@@ -124,7 +124,7 @@ function buildRoom(workloadId: WorkloadId | null): Extract<StreamRoomRef, { chan
 }
 
 /** What a progress event moves: the step's transcript, the session's own readouts, and the sessions themselves, whose
- *  `asking` turns on the stored ask call (4463). */
+ *  `asking` turns on the stored ask call. */
 function stepReads(trpc: Trpc, sessionId: BuddyBranchId): readonly InvalidateQueryFilters[] {
   return [
     trpc.buddy.transcript.queryFilter({ sessionId }),

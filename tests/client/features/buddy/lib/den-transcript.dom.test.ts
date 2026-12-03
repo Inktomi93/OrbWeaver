@@ -19,7 +19,7 @@ import type { BuddyTranscriptEntry, DenEnding } from "#client/features/buddy/lib
 import type { DenActivityItem, DenActivityRow, DenTranscriptRow } from "#client/features/buddy/lib/den-transcript.ts";
 import { denActivityLabel, denTranscript, NO_LIVE_TAIL } from "#client/features/buddy/lib/den-transcript.ts";
 
-const ENDED: DenEnding = { state: "finished", end: "replied", failedCheck: null, limitEstimate: null, error: null };
+const ENDED: DenEnding = { state: "finished", failedCheck: null, limitEstimate: null, error: null };
 
 function assistant(seq: number, text: string, reasoning = "", calls: readonly { name: string; args: Record<string, unknown> }[] = []): BuddyTranscriptEntry {
   return {
@@ -374,7 +374,6 @@ test("a live step's reasoning opens the run and its text a message, and neither 
 test("how the build ended closes the transcript after the last run", () => {
   const rows = denTranscript([assistant(1, "", "thinking")], {
     state: "failed-checks",
-    end: "failed-checks",
     failedCheck: { exitCode: 1, output: "src/a.ts:1: bad" },
     limitEstimate: null,
     error: null,
@@ -387,7 +386,6 @@ test("how the build ended closes the transcript after the last run", () => {
 test("a build stopped at the step ceiling closes the console on the ceiling it reached", () => {
   const rows = denTranscript([assistant(1, "", "thinking")], {
     state: "step-limit",
-    end: "step-limit",
     failedCheck: null,
     limitEstimate: null,
     error: null,
@@ -399,10 +397,10 @@ test("a build stopped at the step ceiling closes the console on the ceiling it r
 
 test("a cut-off reply closes the console on the cut, and a stop with no cut invents no line", () => {
   const ending = { state: "stopped", failedCheck: null, limitEstimate: null, error: null } as const;
-  const cut = denTranscript([assistant(1, "", "thinking")], { ...ending, end: "truncated" });
+  const cut = denTranscript([assistant(1, "", "thinking")], { ...ending, state: "truncated" });
   expect(cut.map((row) => row.kind)).toEqual(["activity", "note"]);
   expect(cut[1]).toMatchObject({ kind: "note", level: "warn", text: WORKSHOP_TRUNCATED_LINE });
   // `stopped` is also where a cancel and an abandoned ask land; neither made the model stop writing, so neither gets an
   // ending line the record does not support.
-  expect(denTranscript([assistant(1, "", "thinking")], { ...ending, end: "asked" }).map((row) => row.kind)).toEqual(["activity"]);
+  expect(denTranscript([assistant(1, "", "thinking")], ending).map((row) => row.kind)).toEqual(["activity"]);
 });

@@ -35,6 +35,7 @@ const EVERY_STATE: Readonly<Record<BuildState, BuildState>> = {
   capped: "capped",
   "failed-checks": "failed-checks",
   "step-limit": "step-limit",
+  truncated: "truncated",
   "provider-failed": "provider-failed",
   failed: "failed",
   stopped: "stopped",

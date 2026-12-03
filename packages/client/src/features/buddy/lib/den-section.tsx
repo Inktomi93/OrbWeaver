@@ -87,7 +87,7 @@ function useDenSelectionTitle(): ScreenTitle | null {
 const DEN_TABS: readonly ContextTabDef<DenContextState>[] = [
   { id: "den.familiar", label: DEN_FAMILIAR_TAB, body: (): ReactElement => <DenFamiliarBody /> },
   { id: "den.memories", label: DEN_MEMORIES_TAB, body: (): ReactElement => <DenMemoriesBody /> },
-  // 4573 — what a rule the familiar made actually did, from the host's fire ledger. Owner-scoped across rooms, so
+  // What a rule the familiar made actually did, from the host's fire ledger. Owner-scoped across rooms, so
   // it belongs to the familiar and needs no session on show.
   { id: "den.fires", label: DEN_RULE_FIRES_TAB, body: (): ReactElement => <DenFiresBody /> },
 ];

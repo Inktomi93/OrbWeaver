@@ -3,7 +3,7 @@
 // loads. Once hatched it is the console of the session on show, or the chat with the familiar when the list picked it.
 // A familiar turned off refuses every door but its switch, so the content says so and points at its switch in Settings.
 // The console joins a running build's room for its live tail; the Changes view joins the same room for its invalidations
-// alone, so a build is subscribed once whichever view is on show (4453).
+// alone, so a build is subscribed once whichever view is on show.
 
 import type { BuddyBranchId } from "@orb/kit/ids";
 import { Button } from "@orb/ui/button";
@@ -40,7 +40,7 @@ import {
 import type { BuddyBuildRow } from "../lib/den-model.ts";
 import { DEN_FORK_ACTION } from "../lib/fork-copy.ts";
 
-// The live room of a running build for the Changes view (4453): the view shows nothing a stream frame builds, so it mounts
+// The live room of a running build for the Changes view: the view shows nothing a stream frame builds, so it mounts
 // the invalidation-only hook. Mounted only while the build is active, so the room detaches when it ends.
 function LiveBuildInvalidation({ build }: { readonly build: BuddyBuildRow }): null {
   useBuddyBuildInvalidation(build.id, build.params.sessionId);

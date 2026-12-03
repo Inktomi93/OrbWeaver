@@ -1,4 +1,4 @@
-// The Den console's transcript (D362, D364, item 4439): the session as the two things a reader follows — messages and the
+// The Den console's transcript (D362, D364): the session as the two things a reader follows — messages and the
 // work between them. A user's line and the familiar's reply are message rows; EVERY run of reasoning and tool calls
 // between two messages is ONE collapsible activity row, whose collapsed line counts the FINISHED work in one fixed order
 // (`3 commands, 1 edit, 2 thoughts, 1 tool`) and whose expanded body holds each thought, each call with its status, the
@@ -9,9 +9,9 @@
 // reasoning as a finished thought and its calls as running items, each tool entry that lands finishes its call (and
 // appends the checks that call ran), and the label is recomputed from what has landed. An ask is answered, not running:
 // it prints where the model asked it, a live build's wait shows the call as the session's WAIT, and the answer finishes
-// that call in the row the question already closed (4463). A step's calls print in the order the model wrote them, so an
-// ask stops them: the calls after it run only once the user answers, and each prints when its own entry lands (4512). A
-// live step (the `stream` frames of 4437) hangs off the same run as its running thought plus a trailing message, and both
+// that call in the row the question already closed. A step's calls print in the order the model wrote them, so an
+// ask stops them: the calls after it run only once the user answers, and each prints when its own entry lands. A
+// live step (the `stream` frames) hangs off the same run as its running thought plus a trailing message, and both
 // vanish the moment the step's own entry lands, which the caller marks by passing an empty tail. A running line names the
 // unit of work, never the tool id.
 //
@@ -82,7 +82,7 @@ export type DenActivityItem =
       readonly arguments: readonly DenCallPart[];
       /** `null` until the call's own entry lands: the row paints it as still at work. */
       readonly ended: DenCallEnding | null;
-      /** The ask opened its question and the user has not answered: not at work, waiting on the person (4463). */
+      /** The ask opened its question and the user has not answered: not at work, waiting on the person. */
       readonly waiting: boolean;
     }
   /** A check the call before it ran, printed where it happened. */
@@ -123,7 +123,7 @@ export interface DenActivityRow {
 
 export type DenTranscriptRow = DenMessageRow | DenNoteRow | DenActivityRow;
 
-/** The live tail of the step the model is generating right now (4437): the console paints it under the stored
+/** The live tail of the step the model is generating right now: the console paints it under the stored
  *  transcript and drops it the moment the step's own entry lands. */
 export interface DenLiveTail {
   readonly text: string;
@@ -291,10 +291,10 @@ function callStatus(entry: ToolEntry): DenCallStatus {
 
 // The console's closing notes for each build state: a build stopped on failing checks prints the checker's last output
 // folded under the line, one stopped at the workspace limit says the limit stopped it (and on what estimate when it
-// stopped inside a step), one that used its whole step ceiling says the ceiling stopped it, one whose model was out of
-// reach says so, and one that broke says so with the reason the server gave under Details in Changes. Every other state
-// closes on its own lines.
-function endingNotes({ state, end, failedCheck, limitEstimate, error }: DenEnding): readonly DenNoteRow[] {
+// stopped inside a step), one that used its whole step ceiling says the ceiling stopped it, one whose reply was cut off
+// says so, one whose model was out of reach says so, and one that broke says so with the reason the server gave under
+// Details in Changes. Every other state closes on its own lines.
+function endingNotes({ state, failedCheck, limitEstimate, error }: DenEnding): readonly DenNoteRow[] {
   switch (state) {
     case "failed-checks":
       return failedCheck === null
@@ -309,11 +309,13 @@ function endingNotes({ state, end, failedCheck, limitEstimate, error }: DenEndin
           ];
     case "step-limit":
       return [{ kind: "note", key: "end-step-limit", text: WORKSHOP_STEP_LIMIT_LINE, level: "warn" }];
+    case "truncated":
+      return [{ kind: "note", key: "end-truncated", text: WORKSHOP_TRUNCATED_LINE, level: "warn" }];
     case "provider-failed":
       return [{ kind: "note", key: "end-provider-failed", text: WORKSHOP_UNREACHABLE_LINE, level: "warn" }];
-    // A cut-off reply is `stopped` (the chip's own word) and closes on the cut, never on an empty line.
+    // A stop the user made, or an ask abandoned with no answer: the record supports no closing line.
     case "stopped":
-      return end === "truncated" ? [{ kind: "note", key: "end-truncated", text: WORKSHOP_TRUNCATED_LINE, level: "warn" }] : [];
+      return [];
     case "failed":
       return error === null
         ? [{ kind: "note", key: "end-failed", text: DEN_BUILD_FAILED_LINE, level: "error" }]
@@ -332,7 +334,7 @@ function endingNotes({ state, end, failedCheck, limitEstimate, error }: DenEndin
 }
 
 // The rows as they are built, and the run still open: only ever the last row, and the run a later entry finishes a call
-// in. `question` is the session's one wait (4508); `printedAsks` are the questions already printed, so a question is one
+// in. `question` is the session's one wait; `printedAsks` are the questions already printed, so a question is one
 // message whether it prints with its step or with its answer; `refusedAsks` are the ask calls the loop refused, keyed to
 // the seq of the refusal so a reused call id from an earlier step cannot refuse a later ask — a refused ask asked
 // nothing and prints as an ordinary call.
@@ -373,8 +375,8 @@ function pushRow(draft: DenDraft, row: DenMessageRow | DenNoteRow): void {
   draft.rows.push(row);
 }
 
-// Finish the call the tool entry answers: in the run still open, else in the row the question's own message closed
-// (4463). The row is handed back so the call's checks land beside it, and `commit` republishes a row the caller already
+// Finish the call the tool entry answers: in the run still open, else in the row the question's own message closed.
+// The row is handed back so the call's checks land beside it, and `commit` republishes a row the caller already
 // wrote — a closed row carries the label and markers it had then, and finishing its waiting call changes both. `null`
 // when the call is not in the transcript the pane read (a pruned or compacted session).
 interface FinishedCall {
@@ -425,7 +427,7 @@ function absorbAssistant(draft: DenDraft, entry: Extract<BuddyTranscriptEntry, {
     pushRow(draft, { kind: "message", key: `m${String(entry.seq)}`, speaker: "familiar", text: entry.text, prose: true, live: false });
   }
   // The loop runs a step's calls in the order the model wrote them, and an ask holds its turn open where it stands: the
-  // calls after it have not run, so each prints when its own entry lands (loop.ts:634; 4512).
+  // calls after it have not run, so each prints when its own entry lands (the loop's `gatedCall`).
   for (const call of entry.calls) {
     // Only this step's refusal answers this step's call: an earlier step may have reused the id (D370).
     const refused = draft.refusedAsks.get(call.toolCallId);
@@ -442,7 +444,7 @@ function absorbAssistant(draft: DenDraft, entry: Extract<BuddyTranscriptEntry, {
       continue;
     }
     // The question prints where the model asked it. A live build's wait also shows the call, as waiting on the person; a
-    // lapsed ask shows no call, because nothing is coming to finish it and a running tool would be a lie (4463, 4508).
+    // lapsed ask shows no call, because nothing is coming to finish it and a running tool would be a lie.
     const waiting = draft.question.kind === "open" && draft.question.toolCallId === call.toolCallId;
     const lapsed = draft.question.kind === "lapsed" && draft.question.toolCallId === call.toolCallId;
     if (!lapsed) {
@@ -516,7 +518,7 @@ function absorbLive(draft: DenDraft, live: DenLiveTail): void {
 
 /** The Den console's transcript: every message the session holds, each run of work between two of them as one activity
  *  row, the host's own marks where they happened, the live tail of the step being generated, and how the newest build
- *  ended. `question` is the session's one derivation (4508); a caller with no build's facts gets the record's read alone,
+ *  ended. `question` is the session's one derivation; a caller with no build's facts gets the record's read alone,
  *  where a stored ask is still open. */
 export function denTranscript(
   entries: readonly BuddyTranscriptEntry[],

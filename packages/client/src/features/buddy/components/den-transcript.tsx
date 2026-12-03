@@ -1,9 +1,9 @@
-// The Den console's transcript (D362, D364, item 4439): what the user said and what the familiar said, as messages, and
+// The Den console's transcript (D362, D364): what the user said and what the familiar said, as messages, and
 // the work between two of them as ONE disclosure row. The collapsed line is the finished count (`3 commands, 1 edit`);
 // opening it shows each thought, each call with its ok/failed/refused verdict, the exact command or arguments the call
 // ran with, and its whole stored answer — never the JSON the answer arrived in. The row carries a live mark while any of
-// its work is still out, and a row holding an unanswered question says it waits for the user instead (4463); the tail of
-// the list is the step being generated right now (4437), which disappears when its own stored entry lands.
+// its work is still out, and a row holding an unanswered question says it waits for the user instead; the tail of
+// the list is the step being generated right now, which disappears when its own stored entry lands.
 //
 // The rows are the console's whole log, so they ride the house transcript primitive: MessageList owns the scroll, the
 // fill and the tail pin, and a disclosure row is a ListRow with an `expand` panel.

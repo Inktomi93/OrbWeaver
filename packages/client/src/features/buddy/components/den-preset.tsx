@@ -1,5 +1,5 @@
 // The familiar's preset (`buddy.preset`): the generation knobs every turn runs at, a build step and a chat reply alike.
-// The domain resolves it through the same fold a chat turn uses (4483), so one preset samples a build and a chat the
+// The domain resolves it through the same fold a chat turn uses, so one preset samples a build and a chat the
 // same. It saves on pick through the user-settings door, and the settings bus reads the stored choice back, so it holds
 // across reloads and devices. The picker itself is the shared role-preset composite: this surface owns only the words of
 // its default arm and the field it stores.

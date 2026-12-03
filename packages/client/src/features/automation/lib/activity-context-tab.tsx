@@ -2,8 +2,8 @@
 // CONTEXT strip. It is a CONTRIBUTION, not a native chat tab, because the tab is automation's: its read is
 // `automation.listChatActivity`, and the per-arm fire detail line (`fireDetailLine`) has its one home in
 // automation — a chat-owned tab could not render a fire row without re-spelling that vocabulary or calling
-// another feature's read. (The outcome → badge dispatch alone would not settle it any more: 4573 lifted
-// `fireOutcomeView` into `#lib` for the Den's own fire row.) automation OWNS the tab and grafts it exactly as
+// another feature's read. (The outcome → badge dispatch alone would not settle it any more: a second fire
+// surface in another feature lifted `fireOutcomeView` into `#lib`.) automation OWNS the tab and grafts it exactly as
 // `automationRulesSection` grafts the Rules
 // SECTION: the door assembles this def into the `chat-context` contributor registry (compose/authed-app.tsx),
 // which chat merges at `defineContextTabs`'s `contributors` arm. automation never imports chat.

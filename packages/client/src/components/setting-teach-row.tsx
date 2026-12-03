@@ -237,7 +237,7 @@ export function SettingRow({ settingId, span = false, details, children }: Setti
   const leaf = (sub.settings ?? []).find((s) => s.id === settingId);
   const teach = leaf === undefined || isTeachNone(leaf.teach) ? null : leaf.teach;
   const focusSelf = (): void => setConfigFocus({ group, sub: sub.id, setting: settingId });
-  // THE TEACHER'S DOOR LANDS ON THE SETTING'S OWN HOME, never on whichever section happens to be active (4543):
+  // THE TEACHER'S DOOR LANDS ON THE SETTING'S OWN HOME, never on whichever section happens to be active:
   // `revealContextPanel` alone opens the ACTIVE section's pane, which is not necessarily the pane that teaches this
   // row. `openConfigTo` is the one place/link seam every "go to this setting" door uses: it switches the rail, lands
   // the group/sub, and focuses the leaf, so the Settings teacher drills into this row. The reveal joins that section

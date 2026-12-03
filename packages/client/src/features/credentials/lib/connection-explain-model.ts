@@ -6,8 +6,18 @@
 import type { CapabilityExplanation, ExplainedFact } from "@orb/contracts/inference";
 import { SAMPLER_KNOBS } from "@orb/contracts/inference";
 import { samplerKnobWords } from "#lib";
-import { tokens } from "./connection-fact-model.ts";
-import { CONNECTION_EXPLAIN_CATALOG_MISS, CONNECTION_EXPLAIN_SOURCES, connectionExplainGuess, FACT_NAMES } from "./credentials-names.ts";
+import { NOT_STATED, tokens } from "./connection-fact-model.ts";
+import {
+  CONNECTION_EXPLAIN_CATALOG_MISS,
+  CONNECTION_EXPLAIN_NO_SOURCE,
+  CONNECTION_EXPLAIN_NONE_STATED,
+  CONNECTION_EXPLAIN_SOURCES,
+  CONNECTION_EXPLAIN_TOOLS_ONE,
+  CONNECTION_EXPLAIN_TOOLS_PARALLEL,
+  CONNECTION_EXPLAIN_TOOLS_SILENCE,
+  connectionExplainGuess,
+  FACT_NAMES,
+} from "./credentials-names.ts";
 
 /** One fact line: its name, the value a turn would send, the source that decided it, and a plain-language note
  *  for a guess (the size it would run at) or a catalog miss. */
@@ -36,7 +46,7 @@ const FACT_NAME: Readonly<Record<ExplainedFact["fact"], string>> = {
 export function explainRows(explanation: CapabilityExplanation): readonly ExplainRow[] {
   return explanation.facts.map((fact) => {
     const winner = fact.attempts.findLast((attempt) => attempt.won);
-    const source = winner === undefined ? "no source recorded" : CONNECTION_EXPLAIN_SOURCES[winner.source];
+    const source = winner === undefined ? CONNECTION_EXPLAIN_NO_SOURCE : CONNECTION_EXPLAIN_SOURCES[winner.source];
     const line = factLineOf(fact);
     return { fact: fact.fact, name: FACT_NAME[fact.fact], value: line.value, source, note: line.note };
   });
@@ -77,22 +87,22 @@ function maxOutputLine(fact: Extract<ExplainedFact, { readonly fact: "maxOutput"
 
 function samplersLine(fact: Extract<ExplainedFact, { readonly fact: "samplers" }>): FactLine {
   const knobs = SAMPLER_KNOBS.filter((knob) => fact.value[knob] !== undefined);
-  return { value: knobs.length === 0 ? "none stated" : knobs.map((knob) => samplerKnobWords(knob)).join(", "), note: undefined };
+  return { value: knobs.length === 0 ? CONNECTION_EXPLAIN_NONE_STATED : knobs.map((knob) => samplerKnobWords(knob)).join(", "), note: undefined };
 }
 
 function toolsLine(fact: Extract<ExplainedFact, { readonly fact: "tools" }>): FactLine {
   if (fact.value === null) {
-    return { value: "not stated", note: undefined };
+    return { value: NOT_STATED, note: undefined };
   }
   return {
-    value: fact.value.parallel ? "yes, several at once" : "yes, one at a time",
-    note: fact.value.silencesProse === true ? "Tools silence this model's prose on its server." : undefined,
+    value: fact.value.parallel ? CONNECTION_EXPLAIN_TOOLS_PARALLEL : CONNECTION_EXPLAIN_TOOLS_ONE,
+    note: fact.value.silencesProse === true ? CONNECTION_EXPLAIN_TOOLS_SILENCE : undefined,
   };
 }
 
 function structuredWord(value: boolean | null): string {
   if (value === null) {
-    return "not stated";
+    return NOT_STATED;
   }
   return value ? "yes" : "no";
 }
