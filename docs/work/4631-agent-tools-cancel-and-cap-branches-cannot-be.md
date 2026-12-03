@@ -1,11 +1,12 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-12-03
 priority: P3
 challenge: B
 scores: 1,2,2,1,1
 area: server
+lane: mutation-gaps
 plan: buddy
 ---
 
