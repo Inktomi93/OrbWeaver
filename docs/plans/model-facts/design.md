@@ -75,9 +75,9 @@ The eleven concepts that stay outside the package — turns as content, the hist
 
 ## Picking this up cold
 
-- **State.** Stage 0 is closed (4661 both halves, 4662, 4663, 4675, 4686's mechanism, 4682's leaves, 4691, 4692, 4699, 4700). Stage 1 landed after its row-by-row negative controls. Stage 2 has begun: the parity matrix, the divergence register and a report that says `unported` per cell are in `tests/inference-next/parity/`.
+- **State.** Stages 0 and 1 are closed. Stage 2 holds the matrix, the register and the old column. Stage 3's port is complete in structure — floor, shell, every wire, both folds, the real door — and its test body is a COPY of the old suites, kept as the parity net, not as this package's suite.
 - **Two vendor facts a live probe settled.** 4694 was misdiagnosed: LiteRouter reports **no usage on a streamed reply**, so `null` totals and `costProvenance: "unrecorded"` are correct and the live case asserts them. Its image list now carries `dreamshaper-xl`, not `sdxl-turbo`.
-- **Next.** The port's floor is in (`contract/`, `plan/structured.ts`, `plan/request.ts`). The wires need `roles/` first: every wire's factory composes `runSideGen` from the shell today, so the leg order is floor, roles, then wire. There is no local-encoder counter today, so 4686 covers two mechanisms.
+- **Next.** The authored suite a copy cannot supply: the witness table per wire, then the record's two tests, the harness's new column, and the swap. There is no local-encoder counter today, so 4686 covers two mechanisms.
 - **The decisions that bind every later choice.** 10 (the record's shape and why a leaf is a key), 14 (cut over, never stage), 15 (built beside, and exactly what that does *not* isolate), 16 (a commit may be red, a push may not; the freeze on pushing stands), 18 (no frame may be swallowed).
 - **The one test for a placement question.** Would a different model change this line? If not, it is not inference's.
 

@@ -487,6 +487,32 @@ items that need a decision rather than code (3595's second `generationOf` home, 
 subject — so they close in the leg that ports their file, with the rule they settled named in the
 commit.
 
+## Where the port stands, and what a copy does not prove
+
+The port is complete in structure: `contract/`, the floor (`plan/`), the shell (`capability/`,
+`catalog/`, `resolve/`, `roles/`), every wire under `backends/`, the two folds, and the real door at
+`src/index.ts`. Eight upward edges the filing rule names were removed by moving the fact down, never by
+an exemption: the reply-side JSON extraction, the catalog's pure key derivations, and the side-gen loop
+and list fetchers that now arrive through injected deps. `funnel/` is gone — `resolve-chat.ts` became
+`plan/request.ts` and `resolve-cache.ts` became `plan/cache.ts`, because the wire reads them and the wire
+may import the floor only. `registry/` split: the lookup is `backends/dispatch.ts`, the provider table is
+`backends/providers.ts`, and the builder is `roles/backends.ts` because a file under `backends/` may not
+import the shell.
+
+**The test body is a copy.** Every suite under `tests/inference-next/` started as the old suite for the
+same source file, with its specifiers repointed. That is the parity net and nothing more: it proves the
+rebuilt package still does what the shipped one did, which is what the port's own stage promises. It is
+not this package's suite, and the plan's test plan still owes the authored half — the witness table per
+wire, the record's runtime leaf walk and per-block mutual assignability, the five properties, and the
+planted controls. A copy cannot supply any of them, and a mirror that drives the wrong runtime supplies
+nothing at all: the first mirror pass failed on cross-package type identity because the composed root was
+still building the shipped package. `ServicesDeps.inferenceRuntime` is the seam that fixed it, defaulting
+to the shipped factory and taking the rebuilt one from the mirror; the swap passes the same field.
+
+What is still red is what only the swap can clear: `knip` reports the door's own surface — exported
+tuples and types the application reads, plus the mirror's chat observation that the harness's new column
+will take — and nothing else.
+
 ## The build rules, in full
 
 **A key is branded or structured; a string is neither.** `ModelId` is already branded
