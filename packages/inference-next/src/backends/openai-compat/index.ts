@@ -87,7 +87,14 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
     transport,
     tokens,
   };
-  const diagnostics = { fetch: deps.fetch, now: deps.now, scheduleTimeout: deps.scheduleTimeout, log: deps.log };
+  const diagnostics = {
+    fetch: deps.fetch,
+    now: deps.now,
+    scheduleTimeout: deps.scheduleTimeout,
+    log: deps.log,
+    fetchEndpointModels: deps.fetchEndpointModels,
+    fetchOpenRouterCatalog: deps.fetchOpenRouterCatalog,
+  };
   const reachability = createReachabilityProber({ fetch: deps.fetch, now: deps.now, scheduleTimeout: deps.scheduleTimeout });
   const awake = wakeBeforeSend(reachability);
   const chatTurn = async (req: ChatRequest): Promise<ChatResult> => {

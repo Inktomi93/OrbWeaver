@@ -7,6 +7,9 @@ import { createAnthropicBackend } from "../backends/anthropic-messages/index.ts"
 import { createGoogleBackend } from "../backends/google/index.ts";
 import { createLocalLightBackend } from "../backends/local-light/index.ts";
 import { createOpenAiCompatBackend } from "../backends/openai-compat/index.ts";
+import { fetchEndpointModels } from "../catalog/endpoint.ts";
+import { fetchGoogleModels, listGoogleModels } from "../catalog/google.ts";
+import { fetchOpenRouterCatalog } from "../catalog/openrouter.ts";
 import type { AgentSdkBackend } from "../contract/agent-sdk-backend.ts";
 import type { AgentSdkLifetime } from "../contract/agent-sdk-execution.ts";
 import type { BackendRegistry, ProviderBackend } from "../contract/backend.ts";
@@ -71,6 +74,8 @@ export function buildBackends(deps: InferenceDeps): BuiltBackends {
   }
   const shared = {
     runSideGen,
+    fetchGoogleModels,
+    listGoogleModels,
     now: deps.now,
     random: deps.random,
     scheduleTimeout: deps.scheduleTimeout,
@@ -81,7 +86,7 @@ export function buildBackends(deps: InferenceDeps): BuiltBackends {
     captureWireReply: deps.captureWireReply,
     imageToPng: deps.imageToPng,
   };
-  const openAiCompat = createOpenAiCompatBackend({ ...shared, app: deps.app, snapshotStore: deps.snapshotStore });
+  const openAiCompat = createOpenAiCompatBackend({ ...shared, app: deps.app, snapshotStore: deps.snapshotStore, fetchEndpointModels, fetchOpenRouterCatalog });
   const anthropic = createAnthropicBackend(shared);
   const localLight = createLocalLightBackend({
     log: deps.log,

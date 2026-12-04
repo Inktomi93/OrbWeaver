@@ -1,11 +1,16 @@
-import type { BuddyStepRef } from "@orb/contracts/inference";
+import type { BuddyStepRef, ModelCatalogEntry, ModelListing } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import type { InferenceDeps } from "../deps.ts";
 import type { ProviderBackend } from "./backend.ts";
+import type { ModelsDial } from "./diagnostics.ts";
 import type { Resolved } from "./resolved.ts";
 import type { RunSideGen } from "./side-generation.ts";
 
 export interface GoogleBackendDeps {
+  /** The catalog's Google listing, injected for the same reason as the side-gen loop: the wire composes, it does not
+   *  reach up. */
+  readonly fetchGoogleModels: (dial: ModelsDial, fetchImpl: typeof fetch) => Promise<ModelCatalogEntry[]>;
+  readonly listGoogleModels: (dial: ModelsDial, fetchImpl: typeof fetch) => Promise<ModelListing>;
   /** The side-gen loop, injected at the composition root; this wire composes its parts. */
   readonly runSideGen: RunSideGen;
   readonly now: InferenceDeps["now"];

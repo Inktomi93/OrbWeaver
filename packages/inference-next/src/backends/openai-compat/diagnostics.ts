@@ -11,7 +11,6 @@ import type { AccountCredits, EndpointInspection, GenerationCost } from "@orb/co
 import { errorMessage } from "@orb/kit/error-message";
 import { isFetchFailure } from "@orb/kit/fetch-failure";
 import { z } from "zod";
-import { fetchEndpointModels, fetchOpenRouterCatalog } from "#catalog";
 import type { DiagnosticRequestCommon, GenerationCostRequest, ListModelsRequest, ProviderScrubSet, Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { DiagnosticsDeps, InspectDeps } from "#src/contract/openai-backend.ts";
@@ -174,7 +173,7 @@ export async function listOpenAiCompatModels(req: ListModelsRequest, deps: Diagn
     const models: ModelCatalogEntry[] =
       connection.dialect === "openrouter"
         ? openRouterEntries(
-            await fetchOpenRouterCatalog({
+            await deps.fetchOpenRouterCatalog({
               fetch: deps.fetch,
               baseUrl,
               signal: req.signal,
@@ -182,7 +181,7 @@ export async function listOpenAiCompatModels(req: ListModelsRequest, deps: Diagn
             }),
           )
         : (
-            await fetchEndpointModels({
+            await deps.fetchEndpointModels({
               scheduleTimeout: deps.scheduleTimeout,
               fetch: deps.fetch,
               baseUrl,

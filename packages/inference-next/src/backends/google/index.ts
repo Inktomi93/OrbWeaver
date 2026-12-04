@@ -1,6 +1,5 @@
 import type { CredentialHealth } from "@orb/contracts/credentials";
 import type { SummarizeResult } from "@orb/contracts/providers";
-import { fetchGoogleModels, listGoogleModels } from "#catalog";
 import type {
   ChatRequest,
   ChatResult,
@@ -43,7 +42,7 @@ function dialOf(req: ListModelsRequest, warn: (message: string) => void): Models
 async function probe(req: DiagnosticRequestCommon, deps: GoogleBackendDeps): Promise<CredentialHealth> {
   const checkedAt = deps.now();
   try {
-    await fetchGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch);
+    await deps.fetchGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch);
     return { status: "ok", checkedAt };
   } catch (err) {
     const reason = scrubbedReason(err, resolvedScrubSet(req.connection));
@@ -74,6 +73,6 @@ export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {
     imageEmbed: (req) => runGoogleImageEmbed(req, deps),
     generateImage: (req) => runGoogleGenerateImage(req, deps),
     probe: (req) => probe(req, deps),
-    listModels: (req) => listGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch),
+    listModels: (req) => deps.listGoogleModels(dialOf(req, warnOf(req.connection, deps.log)), deps.fetch),
   };
 }

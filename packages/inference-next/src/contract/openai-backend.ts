@@ -5,6 +5,7 @@ import type {
   EffortLevel,
   EndpointFeatures,
   ImageDetail,
+  ModelCatalogEntry,
   PromptCacheFormat,
   ResolvedWarning,
   TokenizeApi,
@@ -16,7 +17,8 @@ import type { JsonObject } from "@orb/kit/json";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { AddSpanEvent, ConnectionTransport, ProviderBackend, ProviderScrubSet, Reachability, Resolved, WireCaptureSink } from "#contract";
-import type { InferenceDeps, InferenceLog } from "./runtime.ts";
+import type { EndpointFetchArgs } from "./catalog.ts";
+import type { EndpointModel, InferenceDeps, InferenceLog, MirrorFetch } from "./runtime.ts";
 import type { RunSideGen } from "./side-generation.ts";
 import type { WirePlan, WrapFetchArgs } from "./v4.ts";
 import type { NormalizeImageBytes } from "./wire.ts";
@@ -59,6 +61,15 @@ export interface OpenAiCompatChatDeps {
 }
 
 export interface DiagnosticsDeps {
+  /** The catalog's list fetchers, injected: the wire spells the endpoint and the catalog folds; a wire that imported
+   *  the catalog would reach up into the shell. */
+  readonly fetchEndpointModels: (args: EndpointFetchArgs) => Promise<EndpointModel[]>;
+  readonly fetchOpenRouterCatalog: (args: {
+    readonly fetch: typeof fetch;
+    readonly baseUrl: string;
+    readonly signal: AbortSignal;
+    readonly warn: (message: string) => void;
+  }) => Promise<MirrorFetch<ModelCatalogEntry[]>>;
   readonly scheduleTimeout: ScheduleOp;
   readonly fetch: typeof fetch;
   readonly now: Clock;
@@ -105,6 +116,9 @@ export interface OpenAiCompatBackendDeps {
   readonly imageToPng?: InferenceDeps["imageToPng"];
   /** Where the tokenize lookups persist, beside the endpoint facts. */
   readonly snapshotStore: InferenceDeps["snapshotStore"];
+  /** The catalog's list fetchers, injected at the composition root. */
+  readonly fetchEndpointModels: DiagnosticsDeps["fetchEndpointModels"];
+  readonly fetchOpenRouterCatalog: DiagnosticsDeps["fetchOpenRouterCatalog"];
 }
 
 export interface OpenAiCompatBackend {
