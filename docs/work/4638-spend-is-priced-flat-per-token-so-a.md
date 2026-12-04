@@ -1,11 +1,12 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-03
+updated: 2026-12-04
 priority: P2
 challenge: A
 scores: 2,2,2,2,2
 area: inference
+plan: model-facts
 ---
 
 # Spend is priced flat per token, so a vendor that tiers by prompt size is under-charged
