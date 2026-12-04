@@ -83,6 +83,14 @@ Two payoffs beyond tidiness. `capability/` is imported by five files in the whol
 
 The move is **one commit** — `git mv`, an import rewrite through the `rewrite-import-specifiers` codemod, and a dependency-cruiser rule that makes the order fail — and it lands before the stages, so no file moves twice.
 
+Three existing rules decide the details, and they are not negotiable:
+
+- **`package-parent-climb`** (`.dependency-cruiser.ts:2646`): inside a package's `src`, a relative import climbs **at most one directory**; anything deeper is named by `#src/` or its module's front door. **`package-subpath-crossing`** (`:2639`) then refuses an aliased `#src/` import into anything but a grouping file or an `index.ts`. So a non-grouping area exposes **exactly its `index.ts`** to its siblings. That is what makes `capability/index.ts` a real, small API: `record.ts` reaches other areas only by being re-exported there, and a file nested two deep (`backends/local-light/model-worker.ts`) must say `#src/capability/index.ts`, never a path into the area's internals.
+- **`GROUPING_DIRS.inference` is `["backends", "contract"]`** (`:83`), and a grouping directory's files are importable individually while a non-grouping area's are not. **`plan/` therefore has to join that list** — otherwise every planner is reachable only through a `plan/index.ts`, and that barrel becomes a hand-maintained list of planners, which is the second list this plan keeps banning. As a grouping directory, **the file is the door**: a caller names `../plan/reasoning.ts` and adding an axis edits no list.
+- **The order belongs in `LAYER_DIRECTION`** (`:277`), which today carries ui, client and server tiers and has no inference block. Inference gains one, in the same idiom, and `moduleShapes`' catch-all already makes a new non-grouping area "all internal" — the safe default.
+
+The config bill is small, and worth stating because it is the part people assume is large: every one of the sixteen `TEST_CONSTANT_HOMES` inference entries names a file that survives (`catalog/*`, `contract/runtime.ts`, `backends/{http,v4,wire,openai-compat}/*`), all six `SUBPATH_LEAF_IMPORTERS` entries are under `backends/`, `MODULE_LOADER_RESOLVERS` names `backends/agent-sdk/executable.ts`, and `tooling-no-provider-families` names `inference/(backends|contract)/`. So the reorg edits **`GROUPING_DIRS` and adds the tier block**, and touches no roster. `CAKE.inference` is package-level and unchanged.
+
 ## Decisions
 
 Each decision names its reason, so a later author can overturn it knowingly.
