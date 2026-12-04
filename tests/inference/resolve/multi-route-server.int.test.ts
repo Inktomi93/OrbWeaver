@@ -3,7 +3,7 @@
 // format on the same base URL. A connection's pin selects the route that speaks it; `auto` takes the first route in
 // row order (4641 replaces that policy). The server-level block is one copy on the row and folds into every route.
 
-import type { ConnectionView, ProviderDef } from "@orb/contracts/inference";
+import type { CapabilityExplanation, ConnectionView, ProviderDef } from "@orb/contracts/inference";
 import { coherentApis, providerDefSchema, providerIdSchema } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
@@ -34,7 +34,7 @@ const TRIPLE: ProviderDef = providerDefSchema.parse({
   metered: false,
   features: { requestTimeoutMs: TIMEOUT_MS },
   routes: [
-    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"], features: { strictJson: "default-on" } },
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"], features: { strictJson: "default-on", tokenizeApi: "vllm" } },
     { wire: "openai-compat", dialect: "openai-compatible", apis: ["responses"], features: { responsesReasoningStream: "text" } },
     { wire: "anthropic-messages", apis: ["anthropic-messages"], features: { structuredMode: "anthropic-format" } },
   ],
@@ -80,6 +80,13 @@ test("one server, one credential: each pin selects the route that speaks it and 
   expect(responses.features.responsesReasoningStream).toBe("text");
   // The row's one server-level block folds into every route's resolve.
   expect(responses.features.requestTimeoutMs).toBe(TIMEOUT_MS);
+
+  // The count's mechanism is the ROUTE's: the chat arm answers a tokenize endpoint, the responses arm does not, so the
+  // fit measures on one and falls to the advisory floor on the other. Same server, same key, two answers.
+  const explainOn = async (connectionId: UserConnectionId): Promise<CapabilityExplanation> =>
+    await root.services.connection.explain({ principal, connectionId, task: "chat", signal: new AbortController().signal });
+  expect((await explainOn((await connect("chat-completions")).id)).countMechanism).toBe("endpoint");
+  expect((await explainOn((await connect("responses")).id)).countMechanism).toBe("quad-chars");
 
   const anthropic = await resolveOn((await connect("anthropic-messages")).id);
   expect({ wire: anthropic.wire, api: anthropic.api }).toEqual({ wire: "anthropic-messages", api: "anthropic-messages" });

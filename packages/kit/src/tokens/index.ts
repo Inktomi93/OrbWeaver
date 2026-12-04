@@ -15,6 +15,17 @@ const PRINTABLE_ASCII_LOW = 0x20; // space
 const PRINTABLE_ASCII_HIGH = 0x7e; // tilde
 const CHARS_PER_TOKEN = 4;
 
+/** How a token number was produced. A route that answers a tokenize endpoint can MEASURE its share; everything else is
+ *  the advisory floor above. Carried with the count rather than beside it, so a number never travels without the fact
+ *  that it is a guess. A local-encoder arm is deliberately absent: nothing in the tree counts with one. */
+export const TOKEN_COUNT_MECHANISMS = ["endpoint", "quad-chars"] as const;
+export type TokenCountMechanism = (typeof TOKEN_COUNT_MECHANISMS)[number];
+
+/** The mechanism a route can offer, from the tokenize endpoint it states. */
+export function countMechanismOf(tokenizeApi: string | undefined): TokenCountMechanism {
+  return tokenizeApi === undefined ? "quad-chars" : "endpoint";
+}
+
 /**
  * The fraction of a HARD model window this estimate may be measured against.
  *

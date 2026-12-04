@@ -42,6 +42,7 @@ import {
   taskDef,
 } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
+import { countMechanismOf } from "@orb/kit/tokens";
 import { googleModelId } from "../backends/google/model.ts";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "../backends/http/abort-wait.ts";
 import { resolveEmbedDtype } from "../backends/local-light/model-cache.ts";
@@ -781,6 +782,7 @@ export async function resolveTaskExplanation(ctx: ResolverContext, args: Resolve
       model: outcome.resolved.model,
       api: outcome.resolved.api,
       capability: outcome.resolved.capability,
+      countMechanism: countMechanismOf(outcome.resolved.features.tokenizeApi),
       facts: trace.finish(outcome.resolved.capability),
     },
   };

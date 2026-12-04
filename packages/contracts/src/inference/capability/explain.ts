@@ -10,6 +10,8 @@
 // so an estimate may be standing where a number was expected.
 
 import type { ModelId } from "@orb/kit/ids";
+import type { TokenCountMechanism } from "@orb/kit/tokens";
+import { TOKEN_COUNT_MECHANISMS } from "@orb/kit/tokens";
 import { z } from "zod";
 import type { ChatApi } from "../apis.ts";
 import { chatApiSchema } from "../apis.ts";
@@ -137,6 +139,10 @@ export interface CapabilityExplanation {
   readonly model: ModelId;
   readonly api: ChatApi | null;
   readonly capability: Capability;
+  /** How a token count on THIS route is produced: `endpoint` when it answers a tokenize endpoint, `quad-chars` when
+   *  the number is the advisory floor. Named here because the fit's numbers are otherwise indistinguishable — a
+   *  guessed length and a measured one read the same in every surface that shows a total. */
+  readonly countMechanism: TokenCountMechanism;
   readonly facts: readonly ExplainedFact[];
 }
 
@@ -145,5 +151,6 @@ export const capabilityExplanationSchema = z.strictObject({
   model: modelIdSchema,
   api: chatApiSchema.nullable(),
   capability: capabilitySchema,
+  countMechanism: z.enum(TOKEN_COUNT_MECHANISMS),
   facts: z.array(explainedFactSchema).readonly(),
 }) satisfies z.ZodType<CapabilityExplanation>;
