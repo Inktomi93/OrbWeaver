@@ -350,6 +350,14 @@ the check that stops a faithful copy of a mistake from being certified as comple
 direction, a new-versus-old difference with no register entry and no badge is a defect in the new
 package until proved otherwise.
 
+**The split above moves with stage 0, and the register must say so.** Five of the seven — 4660, 4663,
+4675, 4691, 4692 — were corrected **in place, in the old package**, because decision 13 lands the
+leaf-set fixes before the port so that it carries one definition. For those the case is not "old
+differs": it is "both packages state this", and a rebuild that re-inherits the old behaviour fails
+there. The two still open — 4688 and 4689 — keep the original half: old differs, and new must not.
+Both halves live as data in `tests/inference-next/parity/register.ts`, and a case pins the split, so
+a defect cannot be quietly moved from one half to the other.
+
 ## The cases the work order assumes
 
 Each sits in the item whose `done` owns it; this list is what a reader of the plan's test section
