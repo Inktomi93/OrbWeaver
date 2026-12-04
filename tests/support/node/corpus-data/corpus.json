@@ -7500,6 +7500,13 @@
                   "outputCapField": "max_completion_tokens",
                   "images": "images-api"
                 }
+              },
+              {
+                "wire": "openai-compat",
+                "dialect": "openai-compatible",
+                "apis": ["responses"],
+                "serves": ["chat", "summarize", "structured", "buddy"],
+                "features": { "effort": "reasoning_effort" }
               }
             ]
           },
@@ -7606,12 +7613,7 @@
             "catalog": "url",
             "metered": false,
             "docsUrl": "https://docs.vllm.ai",
-            "features": {
-              "detectServer": true,
-              "rerankPath": "/rerank",
-              "sleep": { "isSleepingPath": "/is_sleeping", "wakePath": "/wake_up" },
-              "tokenizeApi": "vllm"
-            },
+            "features": { "detectServer": true, "rerankPath": "/rerank", "sleep": { "isSleepingPath": "/is_sleeping", "wakePath": "/wake_up" } },
             "routes": [
               {
                 "wire": "openai-compat",
@@ -7622,6 +7624,7 @@
                   "strictJson": "default-on",
                   "structuredMode": "guided-decoding",
                   "effort": "reasoning_effort",
+                  "tokenizeApi": "vllm",
                   "prefillSuppressesThinking": true,
                   "reasoningKeys": ["reasoning", "reasoning_content"],
                   "samplerKeys": { "bannedStrings": "bad_words" },
@@ -7702,7 +7705,7 @@
             "catalog": "url",
             "metered": false,
             "docsUrl": "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md",
-            "features": { "modelInfoApi": "llama-cpp", "detectServer": true, "rerankPath": "/rerank", "tokenizeApi": "llama-cpp" },
+            "features": { "modelInfoApi": "llama-cpp", "detectServer": true, "rerankPath": "/rerank" },
             "routes": [
               {
                 "wire": "openai-compat",
@@ -7711,6 +7714,7 @@
                 "features": {
                   "prefill": "none",
                   "structuredMode": "gbnf",
+                  "tokenizeApi": "llama-cpp",
                   "samplerKeys": { "repetitionPenalty": "repeat_penalty" },
                   "samplerOrder": "llama-cpp",
                   "bannedStrings": "logit-bias-ban",
@@ -7730,7 +7734,7 @@
             "catalog": "url",
             "metered": false,
             "docsUrl": "https://github.com/LostRuins/koboldcpp/wiki",
-            "features": { "modelInfoApi": "koboldcpp", "detectServer": true, "tokenizeApi": "koboldcpp" },
+            "features": { "modelInfoApi": "koboldcpp", "detectServer": true },
             "routes": [
               {
                 "wire": "openai-compat",
@@ -7739,6 +7743,7 @@
                 "features": {
                   "prefill": "none",
                   "structuredMode": "gbnf",
+                  "tokenizeApi": "koboldcpp",
                   "samplerKeys": {
                     "typicalP": "typical",
                     "topNSigma": "nsigma",
