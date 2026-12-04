@@ -12,6 +12,7 @@ import { JsonSchemaLiftError, liftJsonSchema } from "@orb/kit/json-schema";
 import type { ZodRawShape } from "zod";
 import type { ToolCallInput, WireTool } from "#contract";
 import type { AgentSdkLog } from "#src/contract/agent-sdk-backend.ts";
+import { withExamplesInDescription } from "#src/plan/structured.ts";
 import { TERMINAL_MCP_NAMESPACE } from "./translate.ts";
 
 const TERMINAL_TOOL_PREFIX = `mcp__${TERMINAL_MCP_NAMESPACE}__`;
@@ -78,7 +79,10 @@ export function terminalToolOptions(tools: readonly WireTool[], turnId: string, 
   log.terminalTools({ turnId, mounted: true, toolNames });
   const server: McpSdkServerConfigWithInstance = createSdkMcpServer({
     name: TERMINAL_MCP_NAMESPACE,
-    tools: shapes.lifted.map(({ wire, shape }) => tool(wire.name, wire.description, shape, (_args: Record<string, unknown>) => Promise.resolve(TERMINAL_ACK))),
+    tools: shapes.lifted.map(({ wire, shape }) =>
+      // The MCP tool has no examples slot, so a tool's `inputExamples` ride its description.
+      tool(wire.name, withExamplesInDescription(wire).description, shape, (_args: Record<string, unknown>) => Promise.resolve(TERMINAL_ACK)),
+    ),
   });
   return { mcpServers: { [TERMINAL_MCP_NAMESPACE]: server }, hooks: { PreToolUse: [{ hooks: [terminalStopHook] }] } };
 }

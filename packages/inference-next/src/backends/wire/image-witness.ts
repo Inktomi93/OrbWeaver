@@ -22,7 +22,6 @@ export const IMAGE_WITNESS = {
   // OpenAI's `/images` routes and their compatible servers: the SDK model names the ratio and the seed unsupported.
   "openai-images": {
     prompt: "carried",
-    systemPrompt: "dropped: the images API has no system-prompt channel",
     n: "carried",
     negativePrompt: "carried",
     size: "carried",
@@ -33,7 +32,6 @@ export const IMAGE_WITNESS = {
   // OpenRouter's `/images`: `aspect_ratio` and `seed` are body fields of its own.
   "openrouter-images": {
     prompt: "carried",
-    systemPrompt: "dropped: the images API has no system-prompt channel",
     n: "carried",
     negativePrompt: "carried",
     size: "carried",
@@ -44,7 +42,6 @@ export const IMAGE_WITNESS = {
   // An image-output chat model: the picture rides a chat completion, which has no field for any of these.
   "chat-modalities": {
     prompt: "carried",
-    systemPrompt: "carried",
     n: "dropped: the chat-completions image wire has no count channel",
     negativePrompt: "carried",
     size: "dropped: the chat-completions image wire has no size channel",
@@ -55,7 +52,6 @@ export const IMAGE_WITNESS = {
   // `imageConfig.aspectRatio` and `generationConfig.seed`.
   google: {
     prompt: "carried",
-    systemPrompt: "carried",
     n: "dropped: the model generates one image response per request",
     negativePrompt: "carried",
     size: "carried",

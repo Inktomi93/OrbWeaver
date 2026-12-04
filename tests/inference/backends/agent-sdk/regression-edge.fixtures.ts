@@ -67,6 +67,8 @@ export function physicalSdkScenario(options: {
   readonly catalogError?: string;
   readonly hang?: boolean;
   readonly delayMs?: number;
+  /** Ask every in-process MCP server the turn mounted what it offers, and state the answer as the assistant's text. */
+  readonly probeMcp?: boolean;
 }): PhysicalSdkScenario {
   const directory = mkdtempSync(join(tmpdir(), "orb-sdk-regression-"));
   const children: ChildProcessWithoutNullStreams[] = [];

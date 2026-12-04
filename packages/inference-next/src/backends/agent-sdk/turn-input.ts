@@ -13,6 +13,7 @@ import { parseJsonText } from "@orb/kit/json";
 import type { AgentSdkChatRequest, AgentSeedBlock, AgentSeedTurn, AgentToolServer, ChatHistoryMessage, ChatToolOffer, ChatTurnInput } from "#contract";
 import { AGENT_CONTINUATION_PROMPT_STUB, AGENT_PROMPT_TAIL_JOINER } from "#contract";
 import type { AgentToolSpec } from "#src/contract/agent-sdk-backend.ts";
+import { withExamplesInDescription } from "#src/plan/structured.ts";
 import { createAgentToolServer } from "./index.ts";
 import { MCP_NAMESPACE, MCP_SERVER_VERSION } from "./translate.ts";
 
@@ -337,7 +338,8 @@ function mountToolOffer(offer: ChatToolOffer): AgentToolServer {
   let ordinal = 0;
   const tools: readonly AgentToolSpec[] = offer.definitions.map((definition) => ({
     name: definition.name,
-    description: definition.description,
+    // The MCP tool has no examples slot, so a definition's `inputExamples` ride its description.
+    description: withExamplesInDescription(definition).description,
     inputSchema: definition.inputShape,
     handler: async (args: Record<string, unknown>) => {
       ordinal += 1;

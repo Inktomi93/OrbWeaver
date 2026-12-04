@@ -54,10 +54,7 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: Go
     const result = await googleProviderFor({ connection, deps, label, api: "generateImage" })
       .chat(googleModelId(connection.model))
       .doGenerate({
-        prompt: [
-          ...(req.systemPrompt === undefined ? [] : [{ role: "system" as const, content: req.systemPrompt }]),
-          { role: "user", content: [{ type: "text", text: prompt }, ...files] },
-        ],
+        prompt: [{ role: "user", content: [{ type: "text", text: prompt }, ...files] }],
         ...seedOf(req, witness),
         providerOptions: {
           [GOOGLE_KEY]: {

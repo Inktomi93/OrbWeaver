@@ -236,7 +236,6 @@ async function runChatModalities(req: ImageGenerateRequest, deps: ImagesDeps, ca
   const model = languageModelFor({ ...call, replyImages: true });
   const result = await model.doGenerate({
     prompt: [
-      ...(req.systemPrompt !== undefined && req.systemPrompt.length > 0 ? [{ role: "system" as const, content: req.systemPrompt }] : []),
       {
         role: "user",
         content: [
