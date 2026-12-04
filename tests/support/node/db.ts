@@ -108,6 +108,44 @@ export async function schemaStatementsSince(snapshot: SchemaSnapshot, liveSchema
   return await generateSQLiteMigration(snapshot, await generateSQLiteDrizzleJson(liveSchema));
 }
 
+/** The tables a migration's SQL names, lowercased: what it reads or rewrites. Deliberately a scan of the shipped
+ *  statement text rather than a parser — the only caller is the hold-soundness check below, and a miss there is
+ *  caught by the migration failing loudly instead of silently. */
+function tablesNamedIn(statement: string): ReadonlySet<string> {
+  const named = new Set<string>();
+  for (const match of statement.matchAll(/\b(?:from|into|update|table|join)\s+[`"[]?([a-z_][a-z0-9_]*)/giu)) {
+    const table = match[1];
+    if (table !== undefined) {
+      named.add(table.toLowerCase());
+    }
+  }
+  return named;
+}
+
+/** `tag`'s own statements, and every later migration that DROPS or ALTERs a table `tag` names. */
+async function tablesRewrittenLater(
+  root: string,
+  entries: readonly unknown[],
+  index: number,
+): Promise<readonly { readonly tag: string; readonly table: string }[]> {
+  const read = async (entry: unknown): Promise<string> => {
+    const tag = tagOf(entry);
+    return await readFile(join(root, `${String(tag)}.sql`), "utf8").catch(() => "");
+  };
+  const mine = tablesNamedIn(await read(entries[index]));
+  const clashes: { tag: string; table: string }[] = [];
+  for (const later of entries.slice(index + 1)) {
+    const laterSql = await read(later);
+    for (const match of laterSql.matchAll(/\b(?:drop|alter)\s+table\s+(?:if\s+exists\s+)?[`"[]?([a-z_][a-z0-9_]*)/giu)) {
+      const table = match[1]?.toLowerCase();
+      if (table !== undefined && mine.has(table)) {
+        clashes.push({ tag: String(tagOf(later)), table });
+      }
+    }
+  }
+  return clashes;
+}
+
 /** A temporary copy of the chain under `chainDir` that stops before `tag`, so a forward-migration test can build
  *  rows at the schema the migration upgrades from. Disposing removes the copy. */
 export async function migrationsBefore(tag: string, chainDir: string = SHIPPED_MIGRATIONS): Promise<AsyncDisposable & { readonly path: string }> {
@@ -130,8 +168,9 @@ export async function migrationsBefore(tag: string, chainDir: string = SHIPPED_M
 /** The shipped chain with one migration held back, for a suite that needs today's services over rows from before
  *  `tag`. `paths.rest` is every other migration in order; `paths.held` is `tag` alone, stamped after the rest so the production
  *  migrator applies it last. A chain cut before `tag` also drops every later migration, and services read the tables
- *  those add. The held migration then runs later than it shipped, which is the same only while no later migration
- *  touches the tables it rewrites. Disposing removes both copies. */
+ *  those add. The held migration then runs later than it shipped, which is the same ONLY while no later migration
+ *  rewrites a table it names — and that is checked here rather than left to the migration failing on a column that no
+ *  longer exists. Disposing removes both copies. */
 export async function migrationsHolding(tag: string): Promise<AsyncDisposable & { readonly paths: { readonly rest: string; readonly held: string } }> {
   const root = await mkdtemp(join(tmpdir(), "orb-migrations-holding-"));
   try {
@@ -140,10 +179,18 @@ export async function migrationsHolding(tag: string): Promise<AsyncDisposable & 
     await cp(SHIPPED_MIGRATIONS, rest, { recursive: true });
     await cp(SHIPPED_MIGRATIONS, held, { recursive: true });
     const { journal, entries } = await readJournal(rest);
-    const entry = entries.find((candidate) => tagOf(candidate) === tag);
+    const index = entries.findIndex((candidate) => tagOf(candidate) === tag);
+    const entry = entries[index];
     const last = Math.max(...entries.map((candidate) => (isPlainObject(candidate) && typeof candidate["when"] === "number" ? candidate["when"] : 0)));
     if (!isPlainObject(entry)) {
       throw new Error(`migration ${tag} is not in the shipped chain`);
+    }
+    const clashes = await tablesRewrittenLater(rest, entries, index);
+    if (clashes.length > 0) {
+      const named = [...new Set(clashes.map(({ tag: later, table }) => `${later} rewrites "${table}"`))].join(", ");
+      throw new Error(
+        `migration ${tag} cannot be held: a later migration rewrites a table it names, so holding it applies it to a schema it never shipped against (${named})`,
+      );
     }
     await writeFile(join(rest, "meta", "_journal.json"), JSON.stringify({ ...journal, entries: entries.filter((candidate) => candidate !== entry) }));
     await writeFile(join(held, "meta", "_journal.json"), JSON.stringify({ ...journal, entries: [{ ...entry, idx: 0, when: last + 1 }] }));

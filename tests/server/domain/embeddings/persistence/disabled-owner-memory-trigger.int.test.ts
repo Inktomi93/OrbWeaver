@@ -121,13 +121,21 @@ test("boot's stale-space catch-up sends nothing to a disabled owner's encoder an
   expect(spentSince()).toEqual([]);
   expect(await vectorsIn(stored.id)).toBe(1);
 
-  // Positive control: enabled again, the same catch-up proves the encoder's width and moves the target, which retires
-  // the old vectors and queues the owner's rebuild.
+  // Enabled again: the stale target is an UNPROMOTED one (not every vector scope finished), so the catch-up queues the
+  // rebuild that finishes it. Nothing reaches the encoder until that work runs — the catch-up admits runs, it does not
+  // embed — so the spend is checked after the queued run is driven to the end.
   await root.services.admin.setEnabled({ principal: admin, userId: owner.userId, enabled: true });
   root.app.detachStaleSpaceReindex();
   await root.settleBackground();
-  expect(spentSince()).toContain(CORPUS_ALTERNATE_EMBED_MODEL);
-  expect(await vectorsIn(stored.id)).toBe(0);
+  expect(spentSince()).toEqual([]);
   const queued = await root.services.workloads.list({ caller: admin, ownerId: owner.userId, status: "queued" });
-  expect(queued.map((run) => run.kind)).toContain(CARD_INDEX.kind);
+  const rebuild = queued.find((run) => run.kind === CARD_INDEX.kind);
+  expect(rebuild).toBeDefined();
+  if (rebuild === undefined) {
+    throw new Error("the catch-up queued no rebuild to drive");
+  }
+  expect(await runToEnd(root, rebuild.id)).toBe("succeeded");
+  expect(spentSince()).toContain(CORPUS_ALTERNATE_EMBED_MODEL);
+  // The space did not move, so the vector is the same one, rewritten in place rather than retired and rebuilt elsewhere.
+  expect(await vectorsIn(stored.id)).toBe(1);
 });

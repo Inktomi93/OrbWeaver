@@ -24,6 +24,10 @@ export interface EmbeddingReindexDeps {
   readonly vacuousMemoryReceipt: (ownerId: UserId) => Promise<VacuousMemoryReceipt | null>;
   readonly purgeMemoryVectors: EmbeddingsService["purgeMemoryVectors"];
   readonly staleGenerationOwners: EmbeddingsService["staleGenerationOwners"];
+  /** Bring one owner's stored targets in line with what their bindings resolve to now: the MOVE half of the catch-up,
+   *  which proves the encoder's width, retires the vectors in the old space and queues the rebuild. The sweeps are only
+   *  the rebuild half — without this, a stale target queues work and keeps writing into the space it left. */
+  readonly syncEmbedTargets: EmbeddingsService["syncTargetGenerations"];
 }
 
 export interface EmbeddingReindexTriggers {

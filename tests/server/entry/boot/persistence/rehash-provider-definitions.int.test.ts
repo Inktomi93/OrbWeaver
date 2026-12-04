@@ -14,13 +14,12 @@ import { rehashProviderDefinitionsOnBoot } from "@orb/server/entry/boot";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness, makePluginBundle, migrationsHolding, ownDb } from "@orb/testkit/node/composed";
+import { createServerHarness, makePluginBundle, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
 import { bootGrantFor } from "@orb/testkit/node/helpers";
 import { sql } from "drizzle-orm";
 
 // Each enable starts the real sandbox child process, which outlasts the default test budget.
 const PLUGIN_LIFECYCLE_TIMEOUT_MS = 30_000;
-const MIGRATION = "0007_retire-agent-task";
 const PLUGIN = "acme-plugin";
 const PROVIDER = `${PLUGIN_PROVIDER_ID_PREFIX}${PLUGIN}/sdk`;
 const STORED_HASH = "hash-before-retirement";
@@ -55,19 +54,21 @@ async function installLabelled(root: ServerTestHarness, label: string): Promise<
 test("a tombstone stored before its task retired still refuses a changed definition, and the same definition re-claims", {
   timeout: PLUGIN_LIFECYCLE_TIMEOUT_MS,
 }, async () => {
-  await using chain = await migrationsHolding(MIGRATION);
   using opened = ownDb(await createDb(":memory:"));
   const db = opened.db;
-  await runMigrations(db, chain.paths.rest);
-  // 0007 changes data only, so the harness runs on the chain before it and the planted tombstone is that chain's data.
+  // The whole shipped chain: the row is planted in the shape it ends with, and the read-back preprocess is what drops
+  // a task retired since. `migrationsHolding` cannot be used here any more — 0046 rewrites `provider_rows`, and the
+  // harness now refuses to hold a migration a later one rewrites.
+  await runMigrations(db, SHIPPED_MIGRATIONS);
   await using root = await createServerHarness({ db, startJobs: false, pluginSpawn: spawn });
-  await db.run(sql`insert into provider_rows (id, label, wire, auth, apis, serves, catalog, metered, definition_hash, origin_kind)
-    values (${PROVIDER}, 'Acme SDK', 'agent-sdk', 'oauthToken', '["agent-sdk"]', ${JSON.stringify(STORED_SERVES)}, 'url', 0, ${STORED_HASH}, 'plugin')`);
+  await db.run(
+    sql`insert into provider_rows (id, label, auth, catalog, metered, routes, definition_hash, origin_kind)
+    values (${PROVIDER}, 'Acme SDK', 'oauthToken', 'url', 0, ${JSON.stringify([{ wire: "agent-sdk", apis: ["agent-sdk"], serves: STORED_SERVES }])}, ${STORED_HASH}, 'plugin')`,
+  );
   await db.run(
     sql`insert into plugin_provider_claims (owner_id, provider_id, definition_hash, plugin_id) values (${root.ownerId}, ${PROVIDER}, ${STORED_HASH}, null)`,
   );
 
-  await runMigrations(db, chain.paths.held);
   const rehash = (): Promise<number> => rehashProviderDefinitionsOnBoot({ db: bootGrantFor(db), logger: root.logger });
   const moved = await rehash();
   const claimsAfterBoot = await db.select().from(pluginProviderClaims);

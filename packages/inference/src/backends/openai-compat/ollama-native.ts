@@ -395,11 +395,15 @@ function parseLine(text: string, label: string): Json {
   try {
     parsed = JSON.parse(text);
   } catch (cause) {
-    throw notJson("server", `${label}: Ollama sent a line that is not JSON`, cause);
+    // A destination that answered cannot heal by being asked again: the retry would receive the same bytes. The kind
+    // is `invalid`, not `server`, and the retry flag follows the kind — that is the taxonomy's own rule, and it is
+    // what keeps a malformed body from spending the turn three times. A TRUNCATED body is the transient case, and it
+    // is refused retryable elsewhere (`Ollama answered with no body`).
+    throw notJson("invalid", `${label}: Ollama sent a line that is not JSON`, cause);
   }
   const result = ollamaChatResponseSchema.safeParse(parsed);
   if (!result.success) {
-    throw new ProviderError({ kind: "server", retryable: true, message: `${label}: Ollama sent a malformed native chat response` });
+    throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: Ollama sent a malformed native chat response` });
   }
   return result.data;
 }

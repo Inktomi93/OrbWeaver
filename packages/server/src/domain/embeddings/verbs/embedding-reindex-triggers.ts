@@ -105,6 +105,10 @@ export function createEmbeddingReindexTriggers(deps: EmbeddingReindexDeps): Embe
   const detachStaleSpaceReindex = (): void => {
     supervise("embeddings.staleGeneration.reindex", EMBED_REINDEX_SPAN, { workloadKind: "index" }, async () => {
       for (const ownerId of await deps.staleGenerationOwners()) {
+        // The MOVE first: it proves the encoder's width against the stated one, refuses a mismatch, retires the vectors
+        // in the space the owner left and queues their rebuild. Then the sweeps cover every scope. Doing only the
+        // sweeps leaves the stored target pointing at the old space, so the rebuild writes where it already was.
+        await deps.syncEmbedTargets(ownerId);
         await Promise.all(embedSweeps(ownerId, true).map((s) => superviseSettled(s.requestId, EMBED_REINDEX_SPAN, s.attrs, s.start)));
       }
     });

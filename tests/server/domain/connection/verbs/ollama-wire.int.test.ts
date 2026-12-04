@@ -83,10 +83,13 @@ test.each([
   { label: "non-boolean terminal", patch: { done: "true" } },
 ])("malformed native $label refuses instead of manufacturing text or usage", async ({ patch }) => {
   // The backend's own refusal, not the SDK's wrapper: error-classify now unwraps a ProviderError the SDK had buried
-  // under `APICallError("Failed to process successful response")`, so the turn names what actually went wrong.
+  // under `APICallError("Failed to process successful response")`, so the turn names what actually went wrong — and
+  // names it as what it is. A body the destination already sent malformed cannot heal by being asked again, so the
+  // kind is `invalid` and the retry follows the kind. The transient case keeps its retry: `ollama answers with no
+  // body` is refused `server` and retryable in `ollama-native.ts`, because a truncated response may arrive whole.
   await expect(nativeSummary({ ...VALID, ...patch })).rejects.toMatchObject({
-    kind: "server",
-    retryable: true,
+    kind: "invalid",
+    retryable: false,
     message: expect.stringContaining("Ollama sent a malformed native chat response"),
   });
 });

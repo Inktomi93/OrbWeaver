@@ -386,6 +386,7 @@ export function buildSearchDiscovery(deps: SearchDiscoveryComposeDeps): SearchDi
     vacuousMemoryReceipt,
     purgeMemoryVectors: (params) => embeddings.purgeMemoryVectors(params),
     staleGenerationOwners: () => embeddings.staleGenerationOwners(),
+    syncEmbedTargets: (ownerId) => embeddings.syncTargetGenerations(ownerId),
   });
   return {
     refreshAutoindex: reindex.refreshAutoindex,
