@@ -21,7 +21,7 @@ A refusal with no reason is the failure mode this plan keeps finding: the value 
 
 ## Done when
 
-A refusal that carries vendor metadata reaches the turn record and the refusal a user sees, naming what the vendor said — the block reason, the safety categories, a continuation token where one exists — and a case feeds a blocked Google response and asserts the named reason rather than an empty answer.
+A refusal that carries vendor metadata reaches the **turn record** and names what the vendor said — the block reason, the safety categories, a continuation token where one exists — a case feeds a blocked Google response and asserts the named reason rather than an empty answer, and the **user-facing notice states the closed cause** (`provider_refused`) rather than quoting provider prose, because the bus contract forbids prose in a room notice (`contracts/chat/bus.ts:177`). The prose a person can read lives in the record and the explainer; the notice names the cause and where to look.
 
 ## Evidence
 
