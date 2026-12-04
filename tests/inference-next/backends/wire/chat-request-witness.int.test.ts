@@ -13,7 +13,13 @@ import { projectJsonSchema } from "@orb/kit/json-schema";
 import { expect, test } from "@orb/testkit/node";
 import { z } from "zod";
 import type { ChatRequestField } from "#inference-next/backends/wire/chat-request-witness.ts";
-import { CHAT_REQUEST_FIELDS, CHAT_REQUEST_WITNESS, droppedReason, ownDropCode } from "#inference-next/backends/wire/chat-request-witness.ts";
+import {
+  CHAT_REQUEST_FIELDS,
+  CHAT_REQUEST_WITNESS,
+  droppedReason,
+  HISTORY_MESSAGE_WITNESS,
+  ownDropCode,
+} from "#inference-next/backends/wire/chat-request-witness.ts";
 import type { RouteTurn } from "../../conformance/runtime.fixtures.ts";
 import { chatCapability, driveRouteTurn, modelForWire } from "../../conformance/runtime.fixtures.ts";
 import { wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -113,6 +119,7 @@ function capabilityFor(promptCacheFormat?: "openai-breakpoint"): ReturnType<type
       explicitPromptCache: true,
       promptCacheDefaultEnabled: true,
       cacheMinTokens: 1,
+      clearAt: true,
       ...(promptCacheFormat === undefined ? {} : { promptCacheFormat }),
     },
   });
@@ -353,6 +360,96 @@ for (const wire of WIRES) {
         names: main.filter((warning) => warning.field === "speakerNames").length,
         slopList: main.filter((warning) => warning.code === WARNING_CODE.samplingKnobDropped && warning.knob === "slopList").length,
       }).toEqual({ names: 0, slopList: namesDropped ? 1 : 0 });
+    });
+  }
+}
+
+// The history rows' own fields: every route takes the rows, and this walk proves what each does with a row's `name` and
+// its `wireMeta`, beside the same exchange with the speaker written into the text instead.
+
+const ROW_NAME = "Rowname";
+const CLEAR_MARK = "witness-clear-at";
+const NAMED_TEXT = `${PROMPT_MARK}-named`;
+
+const EARLIER_ROWS: readonly ChatHistoryMessage[] = [
+  { role: "user", content: [{ type: "text", text: `${HISTORY_PREFIX}-1` }] },
+  { role: "assistant", content: [{ type: "text", text: `${HISTORY_PREFIX}-2` }] },
+];
+const CLEAR_ROW: ChatHistoryMessage = { role: "system", wireMeta: { clearAt: "next_user_message" }, content: [{ type: "text", text: CLEAR_MARK }] };
+
+/** A clear-at system row, then a named prompt row whose text names no speaker (the names `completion` mode): the prompt,
+ *  because it is the row the agent runtime's capture shows. Gemini takes system rows at the head only (the SDK refuses a
+ *  later one), so its clear-at row leads. */
+function statedRows(wire: Wire): readonly ChatHistoryMessage[] {
+  const named: ChatHistoryMessage = { role: "user", name: ROW_NAME, content: [{ type: "text", text: NAMED_TEXT }] };
+  return wire === "google-generative-ai" ? [CLEAR_ROW, ...EARLIER_ROWS, named] : [...EARLIER_ROWS, CLEAR_ROW, named];
+}
+
+/** The same prompt as the names `content` mode leaves it: the speaker in the text, and no `name`. */
+const PREFIXED_ROWS: readonly ChatHistoryMessage[] = [...EARLIER_ROWS, { role: "user", content: [{ type: "text", text: `${ROW_NAME}: ${NAMED_TEXT}` }] }];
+
+type HistoryField = keyof (typeof HISTORY_MESSAGE_WITNESS)["anthropic-messages"]["anthropic-messages"];
+
+/** Whether the turn's provider requests or runtime input show the row field. Total over the fields. */
+const HISTORY_PROBES: Readonly<Record<HistoryField, Probe>> = {
+  name: has(ROW_NAME),
+  wireMeta: ({ bodies, capture }) =>
+    someObject(bodies, (object) => "clear_at" in object) || (typeof capture["hookContext"] === "string" && capture["hookContext"].includes(CLEAR_MARK)),
+};
+const HISTORY_FIELDS = Object.keys(HISTORY_PROBES).filter((key): key is HistoryField => key in HISTORY_PROBES);
+
+async function observeRows(wire: Wire, api: ChatApi, setup: RouteSetup, history: readonly ChatHistoryMessage[]): Promise<Observed> {
+  const turn = await driveRouteTurn(
+    { wire, api },
+    { deltas: [REPLY], stop: wire === "anthropic-messages" ? "end_turn" : "stop", tokensIn: 9, tokensOut: 3 },
+    async (root, chatId) => {
+      const connection = await wireConnection(root, {
+        task: "chat",
+        providerId: setup.providerId,
+        model: setup.model,
+        api,
+        capability: setup.capability,
+        ...(setup.declaredFeatures === undefined ? {} : { declaredFeatures: setup.declaredFeatures }),
+      });
+      return toChatRequest({
+        connection,
+        params: {},
+        systemPrompt: { static: SYSTEM_MARK, dynamic: "" },
+        history,
+        chatId,
+        signal: new AbortController().signal,
+      });
+    },
+  );
+  const bodies = turn.sent.map((request) => request.body);
+  const [capture = {}] = turn.captured;
+  return { turn, bodies, capture, text: JSON.stringify([bodies, turn.captured]) };
+}
+
+for (const wire of WIRES) {
+  for (const api of WIRE_DEFS[wire].apis) {
+    test(`${wire}/${api}: every carried history row field reaches the wire, and every dropped one is named and absent`, async () => {
+      const setup = setupFor(wire, api);
+      const rows: Readonly<Partial<Record<ChatApi, Readonly<Record<HistoryField, string>>>>> = HISTORY_MESSAGE_WITNESS[wire];
+      const witness = rows[api];
+      if (setup === undefined || witness === undefined) {
+        throw new Error(`${wire}/${api} has no walk setup or history witness row`);
+      }
+      const stated = await observeRows(wire, api, setup, statedRows(wire));
+      const warnings = warningsOf(stated.turn.turn.events);
+      const verdicts = HISTORY_FIELDS.map((field) => ({
+        field,
+        dropped: witness[field] !== "carried",
+        seen: HISTORY_PROBES[field](stated),
+        named: warnings.some((warning) => warning.code === WARNING_CODE.requestFieldDropped && warning.field === `history.${field}`),
+      }));
+      expect(verdicts).toEqual(verdicts.map(({ field, dropped }) => ({ field, dropped, seen: !dropped, named: dropped })));
+      // A speaker written into the text reached the model on every route, so nothing was lost and no drop is named.
+      const prefixed = await observeRows(wire, api, setup, PREFIXED_ROWS);
+      expect({
+        spoken: has(`${ROW_NAME}: ${NAMED_TEXT}`)(prefixed),
+        named: warningsOf(prefixed.turn.turn.events).filter((warning) => warning.field === "history.name").length,
+      }).toEqual({ spoken: true, named: 0 });
     });
   }
 }

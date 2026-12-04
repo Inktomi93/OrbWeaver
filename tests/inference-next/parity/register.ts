@@ -65,7 +65,7 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     item: 4719,
     fixture: "an unknown Anthropic stream event type, content block type or delta type beside an answer",
     expected:
-      "the turn completes and carries a warning naming the type and the route; it is refused only when it ended with no content, never failed as a parse error",
+      "the turn completes and carries a warning naming the type and the route; it is refused only when it ended with no content, never failed as a parse error; a stream cut after unread content (an open unmodelled block or delta, or an unmodelled event that carried more than its type) is refused `invalid` naming it, never retried; a cut after a bare unmodelled event keeps its retry",
     source:
       "decision 18 as amended: an unknown frame or item type is passed over with a warning, and the turn is refused only when the unread thing was the answer",
     old: {
@@ -156,6 +156,15 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     source:
       "OpenRouter's usage-accounting page: on Chat Completions, `usage: { include: true }` and `stream_options: { include_usage: true }` are deprecated and have no effect",
     old: { kind: "still-differs", why: "the old package sends both switches; it is frozen, and the two fields change nothing the vendor does" },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4741,
+    fixture: "a Claude connection that declares text-only input",
+    expected: "the declaration stands: a declared text-only Claude resolves text-only, because declared outranks every lower tier",
+    source:
+      "the evidence ladder in `packages/contracts/src/inference/evidence.ts`: the declared tier is the connection's own block and wins; the family floor was the one stage that added over it",
+    old: { kind: "still-differs", why: "the shipped family floor ORs `image` onto any recognised Claude id's input, over a declared or listed text-only set" },
     observable: { kind: "fixture" },
   },
   {

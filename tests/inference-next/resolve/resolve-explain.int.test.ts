@@ -290,7 +290,7 @@ test("a hosted model list's window is the advertised source, above the floor it 
   expect(explanation.capability).toMatchObject({ kind: "generation" });
 });
 
-test("a Claude model whose list already states schema output records no family-floor attempt for it", async () => {
+test("a Claude model whose list already states schema output is decided by the list, over the curated row", async () => {
   const claudeRow = { ...HOSTED_ROW, id: CLAUDE_MODEL, ["supported_parameters"]: ["temperature", "structured_outputs"] };
   await using root = await createRuntimeRoot({ providerFetch: catalog([claudeRow]) });
   const principal = await root.principalFor(root.ownerId);
@@ -308,7 +308,7 @@ test("a Claude model whose list already states schema output records no family-f
     task: "chat",
     signal: new AbortController().signal,
   });
-  // The family floor re-states `schema`, which the curated row and the list already said: it changed nothing, so it is not a source.
+  // The curated row and the list both say `schema`; the list is the later tier, so it wins, and no other stage records the fact.
   expect(factOf(explanation, "structured").attempts).toEqual([
     { source: "kind-floor", outcome: "stated", value: null, won: false },
     { source: "curated", outcome: "stated", value: ["schema"], won: false },

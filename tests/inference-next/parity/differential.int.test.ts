@@ -53,6 +53,8 @@ function whereRead(source: Source): readonly string[] {
       return [source.declaration, source.says];
     case "live":
       return [source.observed, source.call, source.saw];
+    case "ruling":
+      return [source.cite, source.says];
     default:
       return assertNeverSource(source);
   }
@@ -122,7 +124,7 @@ test("every cell says what settles its expected value: each claim names its sour
 test("the register holds every suspected defect once, each with an expected value and the source that states it", () => {
   const items = DIVERGENCE_REGISTER.map((entry) => entry.item);
   expect(new Set(items).size, "one entry per item").toBe(items.length);
-  expect(items.toSorted((a, b) => a - b)).toEqual([4660, 4663, 4666, 4675, 4688, 4689, 4691, 4692, 4714, 4715, 4716, 4719, 4722, 4727, 4728, 4730, 4736]);
+  expect(items.toSorted((a, b) => a - b)).toEqual([4660, 4663, 4666, 4675, 4688, 4689, 4691, 4692, 4714, 4715, 4716, 4719, 4722, 4727, 4728, 4730, 4736, 4741]);
   for (const entry of DIVERGENCE_REGISTER) {
     expect(entry.fixture.trim(), `item ${String(entry.item)} names its fixture`).not.toBe("");
     expect(entry.expected.trim(), `item ${String(entry.item)} states the expected value`).not.toBe("");
@@ -137,7 +139,7 @@ test("the register keeps both halves explicit: corrected in place, or still diff
   // Pinned, because the split is the register's whole point: a defect stage 0 corrected must never be listed as a place
   // where parity may pass on both, and one that is still open must never be listed as corrected.
   expect(corrected.toSorted((a, b) => a - b)).toEqual([4660, 4663, 4675, 4691, 4692, 4714, 4715, 4716, 4719, 4727, 4728]);
-  expect(differing.toSorted((a, b) => a - b)).toEqual([4666, 4688, 4689, 4722, 4730, 4736]);
+  expect(differing.toSorted((a, b) => a - b)).toEqual([4666, 4688, 4689, 4722, 4730, 4736, 4741]);
 });
 
 test("the report is total, runs every cell both packages can drive, and claims nothing it did not run", () => {
@@ -186,7 +188,7 @@ test("the report counts each state from its rows, and a sourced cell reads match
   }
   expect(Object.values(counts).reduce((sum, count) => sum + count, 0)).toBe(rows.length);
   // Pinned so a sourced cell that loses its claims, or an unsourced one that gains a fake oracle, shows up as a count.
-  expect(counts).toEqual({ "matches-expected": 12, "registered-divergence": 1, "parity-only": 1, differs: 0, "one-sided": 0, unported: 7 });
+  expect(counts).toEqual({ "matches-expected": 11, "registered-divergence": 2, "parity-only": 1, differs: 0, "one-sided": 0, unported: 7 });
   // A cell whose claims name a registered divergence reads `registered-divergence`, never `matches-expected`.
   const primaryKeys = [
     ...PARITY_CELLS.filter((cell) => cell.expectation.kind === "primary" && !carriesDivergence(cell)).map((cell) => cellKeyOf(cell)),
@@ -236,7 +238,7 @@ function carriesDivergence(cell: ParityCell): boolean {
 test("a registered divergence names a still-differing register entry, holds on the new side, and is the cell's only difference", () => {
   const { observed, rows } = theRun();
   const divergent = PARITY_CELLS.filter(carriesDivergence);
-  expect(divergent.map((cell) => cellKeyOf(cell))).toEqual(["openai-compat/chat"]);
+  expect(divergent.map((cell) => cellKeyOf(cell))).toEqual(["openai-compat/chat", "anthropic-messages/chat"]);
   for (const cell of divergent) {
     const key = cellKeyOf(cell);
     expect(rows.find((row) => row.cell === key)?.state, key).toBe("registered-divergence");
@@ -264,6 +266,34 @@ test("a registered divergence names a still-differing register entry, holds on t
     const drifted = { ...sides.next, body: { ...sides.next.body, drift: true } };
     expect(verdictOf(key, cell.expectation, sides.old, drifted).state).toBe("differs");
   }
+});
+
+test("a resolved-capability claim is held on both sides, and a wrong one reads as a difference on the new side", () => {
+  const key = "anthropic-messages/chat";
+  const sides = theRun().observed.get(key);
+  const cell = PARITY_CELLS.find((candidate) => cellKeyOf(candidate) === key);
+  if (sides === undefined || cell === undefined || cell.expectation.kind !== "primary") {
+    throw new Error(`${key} was not driven with a primary expectation`);
+  }
+  const [resolvedClaim] = cell.expectation.claims.filter((claim) => claim.at[0] === "resolved");
+  if (resolvedClaim === undefined) {
+    throw new Error(`${key} carries no resolved-capability claim`);
+  }
+  // The control: the registered claim reads as the register says, the old side differing and the new side meeting it.
+  expect(verdictOf(key, cell.expectation, sides.old, sides.next).state).toBe("registered-divergence");
+  // A wrong expected value, with no register to excuse the old side, is missed by both sides, naming the key and source.
+  const { oldDiffers: _registered, ...unregistered } = resolvedClaim;
+  const planted = verdictOf(
+    key,
+    { kind: "primary", claims: [{ ...unregistered, expect: { kind: "equals", value: ["text", "image", "video"] } }] },
+    sides.old,
+    sides.next,
+  );
+  expect(planted.state).toBe("differs");
+  expect(planted.misses.map((miss) => ({ side: miss.side, at: miss.at, source: miss.source.kind }))).toEqual([
+    { side: "old", at: ["resolved", "generation", "input"], source: "ruling" },
+    { side: "next", at: ["resolved", "generation", "input"], source: "ruling" },
+  ]);
 });
 
 test("one old observation is a real turn: a resolved window and a body on the wire", () => {

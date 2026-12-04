@@ -6,6 +6,8 @@
 // Such a thing is WITNESSED instead (decision 18): the frame is withheld from the SDK, the name goes into the attempt's
 // witness book, and the turn goes on; `foldWitnesses` warns once the turn is drained and refuses only when it ended with no
 // content. An unknown block is withheld whole: its deltas and its stop carry its index, so they are dropped with it.
+// What is withheld may also be content the stream then loses: a block, a delta, or an event carrying more than its type
+// is recorded in a second book, `lost`, so a stream cut after one is refused rather than retried into the same frame.
 // The tuples are pinned to the installed SDK's union; a new type becomes a row once a witness shows it.
 
 import { parseJsonText } from "@orb/kit/json";
@@ -62,10 +64,11 @@ function isKnown(types: readonly string[], type: string): boolean {
   return types.includes(type);
 }
 
-/** What one reply's screen holds: where an unmodelled thing is recorded, and the indexes of the unknown blocks withheld so
- *  far, whose deltas and stop are withheld with them. */
+/** What one reply's screen holds: where an unmodelled thing is recorded, where the ones that may have carried content are
+ *  recorded again, and the indexes of the unknown blocks withheld so far, whose deltas and stop are withheld with them. */
 interface Screen {
   readonly book: WitnessBook;
+  readonly lost: WitnessBook;
   readonly withheldBlocks: Set<number>;
 }
 
@@ -76,6 +79,7 @@ function screenBlockStart(screen: Screen, event: Record<string, unknown>): strin
     return undefined;
   }
   screen.book.add("content block type", block);
+  screen.lost.add("content block type", block);
   if (typeof event["index"] === "number") {
     screen.withheldBlocks.add(event["index"]);
   }
@@ -94,6 +98,7 @@ function screenBlockBody(screen: Screen, type: string, event: Record<string, unk
   const delta = typeOf(event["delta"]);
   if (type === BLOCK_DELTA && delta !== undefined && !isKnown(DELTA_TYPES, delta)) {
     screen.book.add("delta type", delta);
+    screen.lost.add("delta type", delta);
     return WITHHELD;
   }
   return undefined;
@@ -107,6 +112,10 @@ function screenEvent(screen: Screen, event: Record<string, unknown>): string | u
   }
   if (!isKnown(EVENT_TYPES, type)) {
     screen.book.add("event type", type);
+    // An event that states more than its type may have carried the answer; a bare one (a keep-alive) carried nothing.
+    if (Object.keys(event).length > 1) {
+      screen.lost.add("event type", type);
+    }
     return WITHHELD;
   }
   if (type === BLOCK_START) {
@@ -128,13 +137,14 @@ function screenFrame(screen: Screen, frame: string): string | undefined {
 }
 
 /** The reply translator of one anthropic-messages call: it withholds every frame the SDK cannot model and records what it
- *  was in `book`. A non-SSE reply (an error body) rides untouched for the error classifier. */
-export function anthropicEventStream(book: WitnessBook): (res: Response) => Promise<Response> {
+ *  was in `book`, and in `lost` when it may have carried content. A non-SSE reply (an error body) rides untouched for the
+ *  error classifier. */
+export function anthropicEventStream(book: WitnessBook, lost: WitnessBook): (res: Response) => Promise<Response> {
   return (res) => {
     if (res.body === null || !(res.headers.get("content-type") ?? "").includes("text/event-stream")) {
       return Promise.resolve(res);
     }
-    const screen: Screen = { book, withheldBlocks: new Set() };
+    const screen: Screen = { book, lost, withheldBlocks: new Set() };
     const body = res.body.pipeThrough(sseFrameTransform((frame) => screenFrame(screen, frame)));
     return Promise.resolve(new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers }));
   };

@@ -133,3 +133,21 @@ export function foldWitnesses(args: FoldWitnessesArgs): void {
     });
   }
 }
+
+/** A stream cut after content was lost unread. The SDK read the stream without the frames the screen withheld, so it
+ *  reports a plain truncation, which is retried; but when a withheld frame may have carried the answer, a redial meets
+ *  the same frame and the turn is refused instead, naming every such thing, and is never retried. Any other error, and a
+ *  truncation after only a frame that carried nothing, passes through as it was and keeps its retry. */
+export function refuseWitnessedCut(error: unknown, lost: WitnessBook, args: { readonly label: string; readonly route: string }): unknown {
+  const { things } = lost.report();
+  if (!(error instanceof ProviderError) || error.kind !== "truncated" || things.length === 0) {
+    return error;
+  }
+  const named = things.map((thing) => `the ${thing.kind} "${thing.name}"`).join(", ");
+  return new ProviderError({
+    kind: "invalid",
+    retryable: false,
+    message: `${args.label}: the stream ended without its terminal after ${named} arrived on the ${args.route} route, and the SDK does not read it`,
+    cause: error,
+  });
+}
