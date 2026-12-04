@@ -62,7 +62,7 @@ import { SNIFFED_IMAGE_MIMES, sniffMime } from "@orb/kit/image-sniff";
 import { compareSemver } from "@orb/kit/semver";
 import type { UnzipFileInfo } from "fflate";
 import { unzipSync } from "fflate";
-import { z } from "zod";
+import type { z } from "zod";
 import { sha256Hex } from "#primitives/content-hash";
 import type { PluginBundleAssetBytes } from "../contract/bundle-assets.ts";
 import { HostVersionUnservedError, ManifestInvalidError } from "../contract/errors.ts";
@@ -268,6 +268,19 @@ export function parseInstalledBundle(bundle: Uint8Array): PluginBundle {
   return parseBundleWith(bundle, storedPluginManifestSchema);
 }
 
+/** Every leaf issue with its dotted path, descending a union's branches. A union reports ONE `invalid_union` issue at
+ *  its own path, so a plain flatten names no field; the branch that failed carries the field, and the operator reading
+ *  an install refusal needs that field. */
+function manifestIssueLines(issues: readonly z.core.$ZodIssue[], prefix: readonly PropertyKey[] = []): readonly string[] {
+  return issues.flatMap((issue) => {
+    const path = [...prefix, ...issue.path];
+    if (issue.code === "invalid_union") {
+      return issue.errors.flatMap((branch) => manifestIssueLines(branch, path));
+    }
+    return [`${path.length === 0 ? "(root)" : path.map(String).join(".")}: ${issue.message}`];
+  });
+}
+
 function parseBundleWith(bundle: Uint8Array, manifestSchema: typeof pluginManifestSchema | typeof storedPluginManifestSchema): PluginBundle {
   const { manifestBytes, mainBytes, uiBytes, uiAssets } = unzipHardened(bundle);
 
@@ -292,10 +305,15 @@ function parseBundleWith(bundle: Uint8Array, manifestSchema: typeof pluginManife
 
   const parsed = manifestSchema.safeParse(manifestJson);
   if (!parsed.success) {
-    // `z.prettifyError` over a hand `issues.map(i => i.message)`: the hand-flatten dropped the PATH, so a
-    // bundle refused for `net.hosts[2]` read as a bare "Invalid input" naming no field — and this refusal is
-    // OPERATOR-facing (someone installing a plugin), not model-facing, so the human layout is the right one.
-    throw new ManifestInvalidError(`manifest.json failed validation:\n${z.prettifyError(parsed.error)}`);
+    // `z.prettifyError` carries the PATH for a plain object, but it stops at a union: `providerDefSchema` is a union
+    // of the two authored spellings, so a refused row printed as "Invalid input" against the union itself and stopped
+    // naming the field (`serves`, `wire`) the operator has to fix. This refusal is OPERATOR-facing, so descend the
+    // failing branch and print the leaf issue with its path.
+    throw new ManifestInvalidError(
+      `manifest.json failed validation:\n${manifestIssueLines(parsed.error.issues)
+        .map((line) => `  ${line}`)
+        .join("\n")}`,
+    );
   }
   // Compatibility is a LIFECYCLE refusal, not a structural-manifest failure. Keeping this after the schema
   // parse means malformed values still get field-level Zod diagnostics, while a future positive-integer major

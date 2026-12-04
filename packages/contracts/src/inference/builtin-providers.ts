@@ -140,8 +140,6 @@ export const BUILTIN_PROVIDER_ROWS = [
   {
     id: "deepseek",
     label: "DeepSeek",
-    wire: "openai-compat",
-    dialect: "openai-compatible",
     auth: "apiKey",
     // The direct API's versioned root; `GET /v1/models` answers there with the per-model facts (live 2026-11-16).
     // Both routes hang off this base: chat-completions at `/v1/chat/completions`, responses at `/v1/responses`
@@ -204,8 +202,6 @@ export const BUILTIN_PROVIDER_ROWS = [
   {
     id: VLLM_PROVIDER_ID,
     label: "vLLM",
-    wire: "openai-compat",
-    dialect: "openai-compatible",
     auth: "endpoint",
     features: {
       // A vLLM server is often put behind llama-swap, which lists its models under `owned_by: "llama-swap"` and leaves

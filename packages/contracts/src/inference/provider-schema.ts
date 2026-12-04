@@ -110,7 +110,8 @@ const providerRouteSchema = z
   });
 export type ProviderRoute = z.infer<typeof providerRouteSchema>;
 
-/** The authored spelling of one route. */
+/** The authored spelling of one route. Strip mode, because this schema also reads rows stored by an older release;
+ *  the AUTHORED door wraps the whole document in `strictTwin` (`authoredProviderDefSchema`). */
 const providerRouteInputSchema = z
   .object({
     wire: z.enum(WIRES),
@@ -123,46 +124,45 @@ const providerRouteInputSchema = z
 
 /** The authored FLAT spelling of a row: one wire, one dialect, one api set, one combined `features` block. It is
  *  what every shipped row and every installed plugin manifest writes, and what the admin editor still edits. */
-export const providerDefFlatInputSchema = z
-  .object({
-    // The authored document: a branded field's INPUT spelling (a plain string id, branded by the parse).
-    id: providerIdSchema,
-    label: z.string().min(1),
-    wire: z.enum(WIRES),
-    dialect: z.enum(DIALECTS).optional(),
-    /** Shipped defaults for this provider's servers; a connection overrides any field in `declared.features`. An
-     *  authored flat block may state either level; the transform splits it. */
-    features: endpointFeaturesSchema.optional(),
-    auth: z.enum(PROVIDER_AUTHS),
-    /** Fixed for hosted rows; ABSENT ⇒ the connection supplies it (`auth: endpoint`). */
-    baseUrl: z.url().optional(),
-    /** ⊆ `WIRE_DEFS[wire].apis`, checked on the routed document. */
-    apis: z.array(z.enum(CHAT_APIS)),
-    /** ⊆ `WIRE_DEFS[wire].serves`; ABSENT ⇒ the whole wire set. */
-    serves: z.array(taskSchema).optional(),
-    catalog: z.enum(CATALOG_STRATEGIES),
-    metered: z.boolean(),
-    docsUrl: z.url().optional(),
-  })
-  .strip();
+export const providerDefFlatInputSchema = z.strictObject({
+  // The authored document: a branded field's INPUT spelling (a plain string id, branded by the parse).
+  id: providerIdSchema,
+  label: z.string().min(1),
+  wire: z.enum(WIRES),
+  dialect: z.enum(DIALECTS).optional(),
+  /** Shipped defaults for this provider's servers; a connection overrides any field in `declared.features`. An
+   *  authored flat block may state either level; the transform splits it. */
+  features: endpointFeaturesSchema.optional(),
+  auth: z.enum(PROVIDER_AUTHS),
+  /** Fixed for hosted rows; ABSENT ⇒ the connection supplies it (`auth: endpoint`). */
+  baseUrl: z.url().optional(),
+  /** ⊆ `WIRE_DEFS[wire].apis`, checked on the routed document. */
+  apis: z.array(z.enum(CHAT_APIS)),
+  /** ⊆ `WIRE_DEFS[wire].serves`; ABSENT ⇒ the whole wire set. */
+  serves: z.array(taskSchema).optional(),
+  catalog: z.enum(CATALOG_STRATEGIES),
+  metered: z.boolean(),
+  docsUrl: z.url().optional(),
+});
 /** The AUTHORED flat document (`z.input`: an id and a URL still in their pre-brand spellings). */
 export type ProviderDefFlatInput = z.input<typeof providerDefFlatInputSchema>;
 
-/** An authored row that already carries its routes: the canonical spelling. */
-const providerDefRoutedInputSchema = z
-  .object({
-    id: providerIdSchema,
-    label: z.string().min(1),
-    auth: z.enum(PROVIDER_AUTHS),
-    baseUrl: z.url().optional(),
-    catalog: z.enum(CATALOG_STRATEGIES),
-    metered: z.boolean(),
-    docsUrl: z.url().optional(),
-    /** The server-level block: one copy, shared by every route. */
-    features: serverFeaturesSchema.optional(),
-    routes: z.array(providerRouteInputSchema).min(1),
-  })
-  .strip();
+/** An authored row that already carries its routes: the canonical spelling. Strict at the DOCUMENT level: a routed
+ *  row that also states `wire`, `apis` or `serves` is the flat spelling half-written, and dropping those keys is how a
+ *  plugin installs a row whose declared wire was never read. The blocks inside stay strip mode, because this schema is
+ *  also the stored-row read and an older release's row may carry a field this one retires. */
+const providerDefRoutedInputSchema = z.strictObject({
+  id: providerIdSchema,
+  label: z.string().min(1),
+  auth: z.enum(PROVIDER_AUTHS),
+  baseUrl: z.url().optional(),
+  catalog: z.enum(CATALOG_STRATEGIES),
+  metered: z.boolean(),
+  docsUrl: z.url().optional(),
+  /** The server-level block: one copy, shared by every route. */
+  features: serverFeaturesSchema.optional(),
+  routes: z.array(providerRouteInputSchema).min(1),
+});
 
 /** Either authored spelling. The flat one is tried only when no `routes` are stated. */
 const providerDefInputSchema = z.union([providerDefRoutedInputSchema, providerDefFlatInputSchema]);

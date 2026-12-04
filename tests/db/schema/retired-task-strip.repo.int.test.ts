@@ -11,6 +11,7 @@ import { expect, test } from "@orb/testkit/node";
 import { migrationsBefore, ownDb, SHIPPED_MIGRATIONS } from "@orb/testkit/node/composed";
 import { seedPriorUser } from "@orb/testkit/node/rows";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 
 const MIGRATION = "0007_retire-agent-task";
 const SDK_PROVIDER = `${PLUGIN_PROVIDER_ID_PREFIX}acme/sdk`;
@@ -28,6 +29,9 @@ const sdkProvider = (serves: readonly string[]): Record<string, unknown> => ({
   catalog: "url",
   metered: false,
 });
+/** One stored route document, as `0046` writes it: only the served tasks are read back here. */
+const storedRoutesSchema = z.array(z.object({ serves: z.array(z.string()).optional() }));
+
 const TEXT_DEF = {
   id: TEXT_PROVIDER,
   label: "Acme text",
@@ -48,12 +52,6 @@ const manifest = (slug: string, providers?: readonly Record<string, unknown>[]):
   capabilities: ["storage.kv"],
   ...(providers === undefined ? {} : { providers }),
 });
-
-interface StoredRow {
-  readonly id: string;
-  readonly hash: string;
-  readonly serves: string | null;
-}
 
 test("the forward migration strips retired tasks at rest and keeps every definition row and claim", async () => {
   await using previous = await migrationsBefore(MIGRATION);
@@ -85,11 +83,17 @@ test("the forward migration strips retired tasks at rest and keeps every definit
   await runMigrations(db, SHIPPED_MIGRATIONS);
 
   await expect(assertReferentialIntegrity(db)).resolves.toBeUndefined();
-  expect(await db.all<StoredRow>(sql`select id, definition_hash as hash, serves from provider_rows order by id, definition_hash`)).toEqual([
-    { id: "legacy-sdk", hash: "admin-hash", serves: JSON.stringify(STRIPPED_SERVES) },
+  // The whole chain has run, so `0046` has already replaced the legacy columns with one `routes` document; the served
+  // tasks are read from there. Each planted row states one route, so the route's own `serves` is the row's.
+  const routes = await db.all<{ readonly id: string; readonly hash: string; readonly routes: string }>(
+    sql`select id, definition_hash as hash, routes from provider_rows order by id, definition_hash`,
+  );
+  const servesOf = (row: { readonly routes: string }): readonly string[] | null => storedRoutesSchema.parse(JSON.parse(row.routes))[0]?.serves ?? null;
+  expect(routes.map((row) => ({ id: row.id, hash: row.hash, serves: servesOf(row) }))).toEqual([
+    { id: "legacy-sdk", hash: "admin-hash", serves: STRIPPED_SERVES },
     { id: "plain-endpoint", hash: "plain-hash", serves: null },
-    { id: SDK_PROVIDER, hash: "other-sdk-hash", serves: '["chat"]' },
-    { id: SDK_PROVIDER, hash: "sdk-hash", serves: JSON.stringify(STRIPPED_SERVES) },
+    { id: SDK_PROVIDER, hash: "other-sdk-hash", serves: ["chat"] },
+    { id: SDK_PROVIDER, hash: "sdk-hash", serves: STRIPPED_SERVES },
     { id: TEXT_PROVIDER, hash: "text-hash", serves: null },
   ]);
   const claims = await db.all(
