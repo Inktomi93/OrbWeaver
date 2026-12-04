@@ -189,8 +189,8 @@ async function runImagesApi(req: ImageGenerateRequest, deps: ImagesDeps, call: M
     prompt: foldNegative(req.prompt, req.negativePrompt),
     n: req.n ?? DEFAULT_N,
     size: req.size !== undefined ? `${req.size.width}x${req.size.height}` : undefined,
-    aspectRatio: undefined,
-    seed: undefined,
+    aspectRatio: req.aspectRatio,
+    seed: req.seed,
     files: files.length > 0 ? files : undefined,
     mask,
     providerOptions: {},
@@ -201,6 +201,16 @@ async function runImagesApi(req: ImageGenerateRequest, deps: ImagesDeps, call: M
     base64: typeof image === "string" ? image : Buffer.from(image).toString("base64"),
     mediaType: PNG_MEDIA,
   }));
+  // The SDK drops a feature it cannot express and says so on the result; that warning is the only thing
+  // standing between "the route ignored your ratio" and silence, so it is forwarded rather than discarded.
+  for (const warning of result.warnings) {
+    if (warning.type === "unsupported") {
+      warnings.push({
+        code: "image_size_dropped",
+        message: `${req.connection.model}: the image endpoint has no ${warning.feature} channel; ${warning.feature} was ignored`,
+      });
+    }
+  }
   if (images.length === 0) {
     throw new ProviderError({ kind: "server", retryable: result.isRetryable ?? true, message: `${call.label}: image generation returned no images` });
   }
@@ -225,6 +235,18 @@ async function runChatModalities(req: ImageGenerateRequest, deps: ImagesDeps, ca
   }
   if (req.size !== undefined) {
     warnings.push({ code: "image_size_dropped", message: `${req.connection.model}: the chat-completions image wire has no size channel; size was ignored` });
+  }
+  if (req.aspectRatio !== undefined) {
+    warnings.push({
+      code: "image_size_dropped",
+      message: `${req.connection.model}: the chat-completions image wire has no aspect-ratio channel; the ratio was ignored`,
+    });
+  }
+  if (req.seed !== undefined) {
+    warnings.push({
+      code: "image_size_dropped",
+      message: `${req.connection.model}: the chat-completions image wire has no seed channel; the seed was ignored`,
+    });
   }
   const urls = await Promise.all(sources.map((image) => toImageUrl(image, deps.normalize)));
   const model = languageModelFor({ ...call, replyImages: true });

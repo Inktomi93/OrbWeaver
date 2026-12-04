@@ -83,6 +83,21 @@ test("a Custom connection on LiteRouter's chat base URL sends its image to that 
   expect(seen.filter((request) => request.body !== null).map((request) => request.url)).toEqual([`${LITEROUTER_CHAT_BASE}/images/generations`]);
 });
 
+test("a ratio and a seed the images route cannot express are named, not dropped in silence", async () => {
+  const seen: Seen[] = [];
+  await using root = await createRuntimeRoot({ providerFetch: service(seen) });
+  const connection = await literouterImage(root);
+  const result = await root.app.runtime.executor.generateImage({
+    signal: new AbortController().signal,
+    connection,
+    prompt: "a lake at dusk",
+    aspectRatio: "16:9",
+    seed: 42,
+  });
+  const features = result.warnings.map((warning) => warning.message).filter((message) => message.includes("channel"));
+  expect(features).toEqual([expect.stringContaining("aspectRatio channel"), expect.stringContaining("seed channel")]);
+});
+
 test("only a bare built-in id names an image host, so a plugin row under the LiteRouter name has none", () => {
   expect({
     builtin: builtinImageBaseUrl("literouter"),

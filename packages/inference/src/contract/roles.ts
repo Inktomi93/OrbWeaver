@@ -118,6 +118,10 @@ export interface ImageGenerateRequest extends TaskRequestCommon<"generateImage">
   readonly n?: number | undefined;
   readonly negativePrompt?: string | undefined;
   readonly size?: { readonly width: number; readonly height: number } | undefined;
+  /** The ratio a route may honour *instead of* a pixel size; absent ⇒ the route's default ratio. */
+  readonly aspectRatio?: `${number}:${number}` | undefined;
+  /** The sampler seed where a route accepts one; absent ⇒ the route chooses. */
+  readonly seed?: number | undefined;
   /** Present ⇒ img2img/edit; stripped-with-warning by the belt when the capability lacks `imageEdit`. */
   readonly edit?: ImageEditInput | undefined;
 }
