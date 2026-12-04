@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-The cutover: delete `packages/inference`, rename the new package to it, move the parity harness's specifiers, and repoint the workspace rows — cake, subpaths, grouping, knip, tsconfig programs, test mirror — in one commit. Nothing in the app imported the new package, so no application file changes.
+The cutover: delete `packages/inference`, rename the new package to it (name and directory), move the parity harness's specifiers, and repoint the workspace rows — cake, subpaths, grouping, knip, tsconfig programs, test mirror — in one commit. Every application import says `@orb/inference` throughout: before the swap it resolves to the old package, after it to the renamed new one, so no application file changes and no specifier is rewritten.
 
 ## Why
 
@@ -21,7 +21,7 @@ A second package that outlives the swap is exactly the dingleberry the beside-bu
 
 ## Done when
 
-One commit removes the old package and adopts the new one under its name; the gates name one package, not two; no parity specifier, alias or second door survives; the whole suite passes on the renamed package; and the harness is either deleted with the swap or kept only where its fixtures document a shape.
+One commit removes the old package and adopts the new one under its name; the gates name one package, not two; the application's import specifiers are byte-identical before and after; no parity specifier, alias or second door survives; the whole suite passes on the renamed package; and the harness is either deleted with the swap or kept only where its fixtures document a shape.
 
 ## Evidence
 
