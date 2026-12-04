@@ -304,11 +304,24 @@ The same four things, or a stated reason it does not need them: **capability sha
 | reasoning | modes, effort, budget | **no** | `applied-effort` read-back + funnel policy | partial | 4669 |
 | turns | prefill, roles, system | **no** | history builders | — | 4669 |
 | cache | `CachePolicy` | **yes** (`explicitCachePlan`) | marker placement | — | Google resource decided against |
+| failure | `PROVIDER_ERROR_KINDS` (thirteen, closed) and `WARNING_CODE` with per-code payloads | — | — | the tRPC mapping and the client's refusal copy | the vocabulary is typed and already crosses into the app; the plan owed it a row until now |
 | limits | window, maxInput, maxTokens | data | — | — | the record |
 | modalities | `input`, `output.modalities` | data | — | — | 4662: two unread fields |
 | embedding / rerank | own shapes | data | per wire | per wire | 4666, 4676 |
 | agent-sdk | inherits | — | its own limits | — | 4653 |
 | video / speech / transcription | not built | — | — | — | deliberate (Rejected) |
+
+**Errors, warnings and logs are one vocabulary, and the plan owed it a row.** A provider's prose never reaches a user; the **kind** does. `PROVIDER_ERROR_KINDS` is a closed tuple of thirteen (`contract/errors.ts:24`), and it already crosses into the app — `transport/trpc/error-mapping.ts`, `subscriptions.ts`, the credential `maybe-revoke-on-auth-failed` path, the buddy loop. A warning is the same idea one notch quieter: `WARNING_CODE` is a closed enum whose detailed members carry their own payload (`inference/warnings.ts:92,135,143-146`), so a dropped sampler knob names the knob, the partial value and the cause. Three rules follow, and they are what make "name the refusal" true rather than aspirational:
+
+- **An error refuses and names its kind.** The kind is the code the client maps to copy, the retry decides on, and the credential guard acts on. The status map and the 403 moderation-versus-credential discriminator (`error-classify.ts:68-97,244-290`) turn a vendor's response into a kind, and a kind is never derived from a string a user will see.
+- **A warning means the request went.** It states the deviation with its payload — the knob, the key, the field — and never reads as a refusal.
+- **A log carries the kind, the route key and the turn id.** The provider's own words go to the capture (4693), scrubbed by value, never into the user's sentence. The one deliberate exception is context overflow, where a 400's only signal is prose: that parse is a named exception in `error-classify.ts:107-152`, not a pattern to copy.
+
+**The structure has one place to watch.** `resolve/` is twelve files after the fold and carries a single verb — "what does this task resolve to" — which is fine. The rule to write now is the trigger: **an area that grows a second verb splits**, because `funnel/` at six files with no direction is exactly what this rebuild is undoing. `plan/` is exempt by construction (one verb per file, no shared state), and `backends/` is exempt by wire.
+\| modalities | `input`, `output.modalities` | data | — | — | 4662: two unread fields |
+\| embedding / rerank | own shapes | data | per wire | per wire | 4666, 4676 |
+\| agent-sdk | inherits | — | its own limits | — | 4653 |
+\| video / speech / transcription | not built | — | — | — | deliberate (Rejected) |
 
 **Sampling, drawn.** The upper API is one set; every provider is a spelling under it.
 
