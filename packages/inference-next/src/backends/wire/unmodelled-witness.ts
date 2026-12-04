@@ -134,12 +134,12 @@ export function foldWitnesses(args: FoldWitnessesArgs): void {
   }
 }
 
-/** A stream cut after something unread arrived. The SDK read the stream without that frame, so it reports a plain
- *  truncation, which is retried; but the withheld frame is the likelier reason the terminal never came, and a redial
- *  would be refused the same way. The turn is refused instead, naming every unread thing, and is never retried. Any
- *  other error, and a truncation with nothing unread, passes through as it was. */
-export function refuseWitnessedCut(error: unknown, book: WitnessBook, args: { readonly label: string; readonly route: string }): unknown {
-  const { things } = book.report();
+/** A stream cut after content was lost unread. The SDK read the stream without the frames the screen withheld, so it
+ *  reports a plain truncation, which is retried; but when a withheld frame may have carried the answer, a redial meets
+ *  the same frame and the turn is refused instead, naming every such thing, and is never retried. Any other error, and a
+ *  truncation after only a frame that carried nothing, passes through as it was and keeps its retry. */
+export function refuseWitnessedCut(error: unknown, lost: WitnessBook, args: { readonly label: string; readonly route: string }): unknown {
+  const { things } = lost.report();
   if (!(error instanceof ProviderError) || error.kind !== "truncated" || things.length === 0) {
     return error;
   }

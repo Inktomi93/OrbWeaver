@@ -297,8 +297,9 @@ async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
   };
   // A pre-commit retry redials, so each attempt screens into its own book.
   const book = witnessBook();
+  const lost = witnessBook();
   try {
-    const { stream, response } = await anthropicModelFor({ ...call, translateResponse: anthropicEventStream(book) }).doStream({
+    const { stream, response } = await anthropicModelFor({ ...call, translateResponse: anthropicEventStream(book, lost) }).doStream({
       ...args.options,
       abortSignal: idle.signal,
     });
@@ -317,7 +318,7 @@ async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
     });
     return { drain, report: book.report() };
   } catch (error) {
-    throw refuseWitnessedCut(error, book, { label: call.label, route: routeOf(req) });
+    throw refuseWitnessedCut(error, lost, { label: call.label, route: routeOf(req) });
   } finally {
     idle.dispose();
   }

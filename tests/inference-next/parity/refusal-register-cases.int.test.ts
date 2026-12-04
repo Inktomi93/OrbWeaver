@@ -218,11 +218,15 @@ test.for(COLUMNS)(
       expect(empty.rejection?.message, thing.kind).toContain(`the ${thing.kind} "${thing.name}" arrived on the ${ANTHROPIC_ROUTE} route`);
     }
 
-    const cut = await column.anthropic(cutAfter([{ type: "future_event" }]));
-    expect(cut.turn, "a stream cut after an unread frame must not resolve").toBeUndefined();
+    const cut = await column.anthropic(cutAfter([{ type: "future_event", payload: 1 }]));
+    expect(cut.turn, "a stream cut after unread content must not resolve").toBeUndefined();
     expect(cut.rejection?.kind, "refused, not retried as a truncation").toBe("invalid");
     expect(cut.rejection?.retryable).toBe(false);
     expect(cut.rejection?.message).toContain(`the event type "future_event" arrived on the ${ANTHROPIC_ROUTE} route`);
+
+    const bare = await column.anthropic(cutAfter([{ type: "future_ping" }]));
+    expect(bare.rejection?.kind, "a cut after a frame that carried nothing keeps its retry").toBe("truncated");
+    expect(bare.rejection?.retryable).toBe(true);
   },
 );
 

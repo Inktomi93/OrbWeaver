@@ -26,8 +26,9 @@ test.for(UNMODELLED)("a turn that ends with no content after an unmodelled $kind
   expect(rejection?.message).toContain(`the ${thing.kind} "${thing.name}" arrived on the ${ROUTE} route`);
 });
 
-// A withheld frame must not leave the stream without a terminal: the SDK reads a stream that stops after the frames it
-// could read as a plain truncation, which is retried, so a cut after an unread thing is refused instead.
+// A stream cut after the screen withheld content it could not read: the SDK reads what is left as a plain truncation,
+// which is retried into the same frame, so the turn is refused instead. A bare unmodelled event carried no content, so a
+// cut after only that keeps the cut's own retry.
 test.for([
   {
     what: "an unmodelled block that never closes",
@@ -35,13 +36,31 @@ test.for([
     kind: "content block type",
     name: "future_block",
   },
-  { what: "an unmodelled event and no terminal", frames: [{ type: "future_event" }], kind: "event type", name: "future_event" },
+  {
+    what: "an unmodelled delta",
+    frames: [
+      { type: "content_block_start", index: 0, ["content_block"]: { type: "text", text: "", citations: null } },
+      { type: "content_block_delta", index: 0, delta: { type: "future_delta", payload: "x" } },
+    ],
+    kind: "delta type",
+    name: "future_delta",
+  },
+  { what: "an unmodelled event that carried content", frames: [{ type: "future_event", payload: 1 }], kind: "event type", name: "future_event" },
 ] as const)("a stream that ends after $what is refused naming it and is not retried", async ({ frames, kind, name }) => {
-  const { turn, rejection } = await turnOf(cutAfter(frames));
+  const { turn, rejection, requests } = await turnOf(cutAfter(frames));
   expect(turn, "the cut stream must not resolve").toBeUndefined();
   expect(rejection?.kind).toBe("invalid");
   expect(rejection?.retryable).toBe(false);
   expect(rejection?.message).toContain(`the ${kind} "${name}" arrived on the ${ROUTE} route`);
+  expect(requests, "a redial would meet the same frame").toBe(1);
+});
+
+test("a stream that ends after a bare unmodelled event keeps the cut's retry", async () => {
+  const { turn, rejection, requests } = await turnOf(cutAfter([{ type: "future_ping" }]));
+  expect(turn).toBeUndefined();
+  expect(rejection?.kind).toBe("truncated");
+  expect(rejection?.retryable).toBe(true);
+  expect(requests, "the cut was retried").toBeGreaterThan(1);
 });
 
 // Positive control: the same scripted service and the same harness on a tape of modelled events folds the turn with no
