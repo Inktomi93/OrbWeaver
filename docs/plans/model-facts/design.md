@@ -282,6 +282,10 @@ type Facts<B> = [B] extends [readonly unknown[]] ? Fact<B[number]>
 type Values<B> = { [K in keyof B as B[K] extends Absent ? never : K]: B[K] extends Fact<infer V> ? V : Values<B[K]> };
 ```
 
+**Spiked against the real type, and it does not round-trip as written.** Compiled against `GenerationCapability` with the repo's flags (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`), the generic pair above fails **in both directions**, and the errors name the cause: `Values<Facts<G>>` loses the source's **optionality**, so `RT` is not assignable to `G` and `G` is not assignable to `RT`. Three attempts, three different failures — the plain form makes every key required; an intersection of a required half and an optional half passes one direction and fails the other; and flattening the intersection to recover the modifiers drops them again, because a homomorphic mapped type over an intersection does not preserve per-member optionality.
+
+**The declared retreat, and it is not a per-leaf switch.** Write **one small projection per block** — a mapped type per block naming its optional keys, roughly seven for generation and one each for embedding and rerank — and prove each with its `.test-d.ts`. Ten short types instead of one clever one, no branch at runtime, and the same guarantee: a new leaf still fails `tsc` until the projection names it. The record's semantics stand unchanged; only its derivation changes, and the spike is why we know that now instead of at stage 5. The spike lives at `/tmp/opencode/facts-spike/` and is not committed: it exists to have answered the question, not to become code.
+
 Five things that are not obvious and are the difference between this and a broken record:
 
 1. **The conditional is bracketed and the array clause carries `[number]`.** Unbracketed, `boolean` distributes into `Fact<true> | Fact<false>`; without `[number]`, an array becomes one fact the projection cannot rebuild member by member.
