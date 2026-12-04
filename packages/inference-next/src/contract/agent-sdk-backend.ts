@@ -76,7 +76,7 @@ export interface AgentSdkBackend extends AgentSdkLifetime {
 
 /** A tool's result — a thin, SDK-free shape mapped to the MCP `CallToolResult` at the boundary. The SDK reads each
  *  block's `type` to tell a text block from an image or a resource; this seam carries text blocks only. */
-export interface AgentToolResult {
+interface AgentToolResult {
   readonly content: ReadonlyArray<{ readonly type: "text"; readonly text: string }>;
   readonly isError?: boolean;
 }
@@ -207,7 +207,7 @@ export type SeededSessionDecision =
   | { readonly sessionId: null; readonly disposition: "fresh" | "cleared" };
 
 /** One-line-per-turn anchor (`provider.turn`, info) — success or failure. */
-export interface ProviderTurnLog {
+interface ProviderTurnLog {
   readonly turnId?: string;
   readonly chatId?: ChatId;
   readonly sessionId?: AgentSdkSessionId;

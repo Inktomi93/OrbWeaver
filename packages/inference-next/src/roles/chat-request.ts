@@ -47,6 +47,7 @@ function toArrayWireChatRequest(input: ChatTurnInput, api: Exclude<ChatApi, "age
     api,
     connection: input.connection,
     params: input.params,
+    ...(input.posture !== undefined ? { posture: input.posture } : {}),
     responseCache: input.responseCache,
     onObservedResult: input.onObservedResult,
     attachmentQuality: input.attachmentQuality,

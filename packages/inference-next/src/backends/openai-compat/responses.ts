@@ -14,8 +14,8 @@
 // `logit_bias` arm, so each rides a loud `sampling_knob_dropped`.
 
 import type { LanguageModelV4CallOptions, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { ResolvedWarning } from "@orb/contracts/inference";
-import { BODY_SAMPLER_KNOBS } from "@orb/contracts/inference";
+import type { ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
+import { BODY_SAMPLER_KNOBS, DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { ChatResult, RateLimitSnapshot, ResolvedChatKnobs, ResolvedSampling, ResponsesChatRequest } from "#contract";
 import { generationOf, ProviderError, prefillSeedDrop } from "#contract";
 import type { ModelCall, OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
@@ -32,15 +32,17 @@ import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
 import type { ImplicitPromptCacheFields } from "../http/response-cache.ts";
-import { cachePolicyContextOf, implicitPromptCacheFields } from "../http/response-cache.ts";
+import { cachePolicyContextOf, implicitPromptCacheFields, responseCacheOf, responseReplaySupportedFor } from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { plannedOptions, standardSampling } from "../v4/options.ts";
-import { buildWirePlan } from "../v4/prompt.ts";
+import { buildWirePlan, withImagePartOptions, withPartBreakpoints } from "../v4/prompt.ts";
 import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
+import { explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
+import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
 import { responsesModelFor } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { foldTap, responsesTap } from "./raw-tap.ts";
@@ -122,17 +124,20 @@ function responsesOptions(
   };
 }
 
+/** The Responses spelling of an app-placed breakpoint (https://developers.openai.com/api/docs/guides/prompt-caching). */
+const EXPLICIT_BREAKPOINT = { mode: "explicit" } as const;
+
 /** Runs one `/responses` turn (the api-narrowed arm this file serves). */
 export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, deps: OpenAiCompatChatDeps): Promise<ChatResult> {
   const { connection } = req;
   const label = `${connection.providerId} responses (${connection.model})`;
   const generation = generationOf(connection, label);
   const knobs = resolveChat(req.params, generation, { posture: req.posture, wire: connection.wire });
-  const warnings: ResolvedWarning[] = [...knobs.warnings];
+  const warnings: ResolvedWarning[] = [...knobs.warnings, ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["openai-compat"].responses)];
   // The same policy resolve the chat runner performs (`chat.ts`), so implicit caching is gated identically on
-  // both protocols of this wire. No OpenRouter row serves `/responses`, so replay is never supported here.
+  // both protocols of this wire. An OpenRouter-dialect row takes OpenRouter's response replay here as on chat.
   const policy = resolveCachePolicy({
-    context: cachePolicyContextOf(connection, false),
+    context: cachePolicyContextOf(connection, responseReplaySupportedFor(connection)),
     generation,
     preset: req.params.responseCache,
     request: req.responseCache,
@@ -149,9 +154,30 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();
   let firstDeltaAt: number | undefined;
-  const attempt: { rateLimit: RateLimitSnapshot | null; tap: RawTap | undefined } = { rateLimit: null, tap: undefined };
+  const attempt: { rateLimit: RateLimitSnapshot | null; tap: RawTap | undefined; responseCache: ResponseCache | undefined } = {
+    rateLimit: null,
+    tap: undefined,
+    responseCache: undefined,
+  };
   const secrets = resolvedScrubSet(connection);
   const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history });
+  // The same detail gate as the chat body (`chat.ts`): a model the curated row says honours `detail` gets it on each
+  // image, through the SDK's part option (`@ai-sdk/openai@4.0.99` Responses converter, `input_image.detail`).
+  const detailed =
+    generation.image?.detail === true
+      ? withImagePartOptions(plan.prompt, OPENAI_KEY, { imageDetail: req.attachmentQuality?.imageDetail ?? DEFAULT_ATTACHMENT_QUALITY.imageDetail })
+      : plan.prompt;
+  // The shared placer the chat body uses picks the rows; the Responses converter spells each as an explicit
+  // `prompt_cache_breakpoint` on that row's last content block. An explicit-mode request with none caches nothing.
+  const placed = placeExplicitCacheMarkers({
+    plan: explicitCachePlan(policy.plan),
+    rows: plan.rows,
+    staticSystem: req.systemPrompt.static.trim(),
+    generation,
+    log,
+  });
+  const prompt = withPartBreakpoints(detailed, OPENAI_KEY, new Set(placed.patches.keys()), { promptCacheBreakpoint: EXPLICIT_BREAKPOINT });
+  const breakpointsPlaced = placed.systemBlocks + placed.historyDepths.length;
   if (plan.toolResultErrorDropped) {
     warnings.push({ code: "tool_result_error_dropped", message: "tool-result isError ignored: the OpenAI-shaped chat wire has no tool-result error field" });
   }
@@ -203,6 +229,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     foldSameRole: false,
     replyImages: knobs.replyImages,
     warnings,
+    cachePolicy: policy.plan,
     ...(req.chatId !== undefined ? { chatId: req.chatId } : {}),
     ...(req.buddyStep !== undefined ? { buddyStep: req.buddyStep } : {}),
   };
@@ -224,8 +251,9 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
       markCommitted();
     };
     try {
-      const { stream, response } = await model.doStream({ ...baseOptions, includeRawChunks: true, prompt: plan.prompt, abortSignal: idle.signal });
+      const { stream, response } = await model.doStream({ ...baseOptions, includeRawChunks: true, prompt, abortSignal: idle.signal });
       attempt.rateLimit = rateLimitFromHeaders(response?.headers, deps.now());
+      attempt.responseCache = connection.dialect === "openrouter" ? responseCacheOf(response?.headers, secrets) : undefined;
       live.onResponse();
       return await drainStream(stream, {
         label,
@@ -283,6 +311,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     firstDeltaAt,
     now: finishedAt,
     measuredCost: measuredCostOf(drain.providerMetadata, drain.usage?.raw),
+    responseCache: attempt.responseCache,
     pricing: connection.features.pricing,
     // The Responses envelope's own id (`resp_…`/vendor form) — opaque provenance on the row, same as `gen-…`.
     generationId: drain.responseId ?? null,
@@ -309,6 +338,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     usage: turn.usage,
     warnings,
     ...(knobs.verbosity !== undefined ? { sentVerbosity: knobs.verbosity } : {}),
+    cache: { breakpointsPlaced, breakpointOffsets: placed.historyDepths },
   });
   emitTurnSpanEvents({
     addSpanEvent: deps.addSpanEvent,
@@ -317,7 +347,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     startedAt,
     firstDeltaAt,
     turn,
-    cache: { breakpointsPlaced: 0, readTokens: turn.usage.cacheReadTokens, writeTokens: turn.usage.cacheWriteTokens },
+    cache: { breakpointsPlaced, readTokens: turn.usage.cacheReadTokens, writeTokens: turn.usage.cacheWriteTokens },
   });
   return live.settle(turn);
 }

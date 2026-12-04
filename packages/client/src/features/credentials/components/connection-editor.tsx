@@ -4,6 +4,7 @@
 // The Purpose tier's background switch is the one control for `allowBackground`; the list row and the Model-roles
 // repair show its state and open this editor, so no surface carries a second toggle for the same flag.
 
+import type { Task } from "@orb/contracts/inference";
 import { EMBED_SPACE_FIELDS, providerDisplayLabel } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { AriaAnnouncer } from "@orb/ui/aria-announcer";
@@ -18,7 +19,7 @@ import type { ReactElement, ReactNode, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 import { QueryBoundary, useEmbedRefusalToastAfterUnmount, useReindexConfirm, useUpdateConnection } from "#components";
 import type { Invalidation, Trpc } from "#data";
-import { QueryErrorState, SkeletonRows, useSuspenseQuery } from "#data";
+import { QueryErrorState, SkeletonRows, useSuspenseQueries, useSuspenseQuery } from "#data";
 import { ALLOW_BACKGROUND_SETTING, allowBackgroundSwitchName, clearedFieldLine, embedRefusalText } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import { useEditorWriteFailure } from "../hooks/use-editor-write-failure.ts";
@@ -39,6 +40,7 @@ import {
   purposeNotes,
   servableRoles,
 } from "../lib/connection-editor-model.ts";
+import { explainedTask, generationTasksOf } from "../lib/connection-explain-model.ts";
 import type { FactRow } from "../lib/connection-fact-model.ts";
 import { withDeclaredOverride, withoutDeclaredOverride } from "../lib/connection-fact-model.ts";
 import { CONNECTION_PROVIDER_FIELD_NAME } from "../lib/connections-copy.ts";
@@ -153,6 +155,15 @@ function AvailableConnectionEditorBody({
   readonly providers: readonly ProviderDef[];
 }): ReactElement {
   const { data: capabilityView } = useSuspenseQuery(trpc.connection.capabilities.queryOptions({ connectionId }));
+  // The Advanced rows read their source from the resolver's explanation of the task the explain block opens on, the same
+  // cached answer, so a fact never names one source in the block and another in its row. A row that serves no generation
+  // task has no explanation and none of its rows is one the resolver explains.
+  const explainTask = explainedTask(undefined, generationTasksOf(capabilityView.tasks));
+  const explainTasks: readonly Task[] = explainTask === undefined ? [] : [explainTask];
+  const [explained] = useSuspenseQueries({
+    queries: explainTasks.map((task) => trpc.connection.resolveExplain.queryOptions({ connectionId, task })),
+  });
+  const explanation = explained?.data;
   // The editor says every failed write itself: under the field that holds the fix, or on the line above the tiers.
   const update = useUpdateConnection({ trpc, invalidation, failureShownInline: "the editor's refusal line" });
   // The width editor closes as the confirm opens, so focus returns to the vector-width row itself, not the page and
@@ -389,7 +400,7 @@ function AvailableConnectionEditorBody({
                 onOverride={overrideFact}
                 onReset={resetFact}
                 rowRef={registerFact}
-                rows={capabilityFactRows(capabilityView.capability, declared, capabilityView.baseline)}
+                rows={capabilityFactRows(capabilityView.capability, declared, capabilityView.baseline, explanation)}
               />
             </Stack>
             <QuirksBlock

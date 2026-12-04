@@ -23,13 +23,13 @@ type Connection = Omit<Parameters<typeof wireConnection<"chat">>[1], "task" | "m
 const SYSTEM_TEXT = "You are a fixture.";
 const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "Hello." }] };
 
-/** One chat turn whose terminal frame answers with `usage`; the reported turn comes back whole. */
-async function send(row: Connection, usage: OpenAiReply["usage"]): Promise<ChatResult> {
+/** One chat turn whose terminal frame answers with `usage`: the reported turn and the request body it sent. */
+async function sendRecorded(row: Connection, usage: OpenAiReply["usage"]): Promise<{ readonly turn: ChatResult; readonly sent: RecordedRequest }> {
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => (usage === undefined ? {} : { usage }));
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
   const connection = await wireConnection(root, { ...row, task: "chat", providerId: row.providerId ?? "custom-openai", model: row.model ?? "usage-model" });
-  return await root.app.runtime.executor.runChatTurn({
+  const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
     api: "chat-completions",
     connection,
@@ -37,6 +37,15 @@ async function send(row: Connection, usage: OpenAiReply["usage"]): Promise<ChatR
     systemPrompt: { static: SYSTEM_TEXT, dynamic: "" },
     history: [USER_LINE],
   });
+  const [sent] = recorded;
+  if (sent === undefined) {
+    throw new Error("the turn reached no endpoint");
+  }
+  return { turn, sent };
+}
+
+async function send(row: Connection, usage: OpenAiReply["usage"]): Promise<ChatResult> {
+  return (await sendRecorded(row, usage)).turn;
 }
 
 test("a vendor-reported cache_write_tokens reaches the usage record on a NON-openai row — the default mapper drops the axis", async () => {
@@ -85,4 +94,15 @@ test("an axis the frame does not carry stays absent: reasoning folds null, the c
   expect(turn.usage.reasoningTokens).toBeNull();
   expect(turn.usage.cacheReadTokens).toBe(0);
   expect(turn.usage.cacheWriteTokens).toBe(0);
+});
+
+test("an OpenRouter turn sends neither deprecated usage switch, and the streamed turn still reports its usage", async () => {
+  // OpenRouter documents `usage: { include: true }` and `stream_options: { include_usage: true }` as deprecated with no
+  // effect on Chat Completions: usage rides every response (https://openrouter.ai/docs/use-cases/usage-accounting).
+  const { turn, sent } = await sendRecorded({ providerId: providerIdSchema.parse("openrouter"), model: "openai/gpt-4o-mini" }, { prompt: 120, completion: 9 });
+  expect(sent.body["stream"]).toBe(true);
+  expect(sent.body).not.toHaveProperty("usage");
+  expect(sent.body).not.toHaveProperty("stream_options");
+  expect(turn.usage.tokensIn).toBe(120);
+  expect(turn.usage.tokensOut).toBe(9);
 });

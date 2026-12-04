@@ -455,40 +455,52 @@ test("the turn's capability and sampling receipts reach the root log with the fu
   expect(silentSampling["dropped"]).toContainEqual(expect.objectContaining({ reason: expect.stringContaining("verbosity ignored") }));
 });
 
-// A frame type the route's allowlist does not name is a NAMED refusal. `@ai-sdk/openai@4.0.99`'s chunk union
-// has a catch-all arm that turns every unknown frame into an `unknown_chunk` it drops, so a vendor that starts
-// streaming a new content kind would lose it in silence — no error, no deltas, just an empty slot in the turn.
-// The rewrite seam is the only place that still sees the vendor's own type name.
-test("a frame outside the /responses allowlist is a named refusal, not the SDK's silent drop", async () => {
-  const tape: typeof fetch = () =>
+// A frame type the route's table does not name is WITNESSED, never the SDK's silent drop and never a failed turn that
+// still has content. `@ai-sdk/openai@4.0.99`'s chunk union has a catch-all arm that turns every unknown frame into an
+// `unknown_chunk` it drops, so the raw-chunk tap is what names it: the turn completes with an `unmodelled_wire_field`
+// warning, and is refused only when it ended with no content.
+const UNKNOWN_FRAME_TYPE = "response.future_content_kind.delta";
+const UNKNOWN_FRAME = { type: UNKNOWN_FRAME_TYPE, ["item_id"]: "new-1", delta: "something new" };
+const CREATED_FRAME = RAW_REASONING_FRAMES[0];
+const COMPLETED_FRAME = RAW_REASONING_FRAMES.at(-1);
+const MESSAGE_FRAMES = RAW_REASONING_FRAMES.slice(6);
+const UNKNOWN_FRAME_ROWS = [{ declaredFeatures: {} }, { declaredFeatures: { responsesReasoningStream: "summary" as const } }];
+
+function frameTape(frames: readonly { readonly type: string }[]): typeof fetch {
+  return () =>
     Promise.resolve(
-      new Response(
-        [
-          { type: "response.created", response: { id: "resp-new", ["created_at"]: 1, model: "m" } },
-          { type: "response.future_content_kind.delta", ["item_id"]: "new-1", delta: "something new" },
-        ]
-          .map((frame) => `event: ${frame.type}\ndata: ${JSON.stringify(frame)}\n\n`)
-          .join(""),
-        { status: 200, headers: { "content-type": "text/event-stream" } },
-      ),
+      new Response(frames.map((frame) => `event: ${frame.type}\ndata: ${JSON.stringify(frame)}\n\n`).join(""), {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      }),
     );
-  const refused = rejectedTurn(await send({ declaredFeatures: {} }, { fetch: tape }).catch(providerRejection), "unknown frame");
-  expect(refused.kind).toBe("invalid");
-  expect(refused.retryable).toBe(false);
-  expect(refused.message).toMatch(/the openai-compat \/responses wire received the unmodelled frame "response\.future_content_kind\.delta"/u);
+}
 
-  // The guard installs on EVERY `/responses` route, not only the spelling this file rewrites: an admin row may
-  // pin `summary`, and it meets the same catch-all. The SAME unknown frame on that row is refused by name too.
-  const summaryRow = rejectedTurn(
-    await send({ declaredFeatures: { responsesReasoningStream: "summary" } }, { fetch: tape }).catch(providerRejection),
-    "unknown frame on a summary row",
+test.for(UNKNOWN_FRAME_ROWS)("a frame outside the /responses table is witnessed and the turn completes (row $declaredFeatures)", async (row) => {
+  if (CREATED_FRAME === undefined || COMPLETED_FRAME === undefined) {
+    throw new Error("the raw reasoning tape opens with its created frame and ends with its completed frame");
+  }
+  const sent = await send(row, { fetch: frameTape([CREATED_FRAME, UNKNOWN_FRAME, ...MESSAGE_FRAMES]) });
+  expect(sent.turn.reply, "the answer the SDK did read survives the unread frame").toBe("391");
+  expect(
+    sent.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField),
+    "one warning, naming the frame type and the route",
+  ).toMatchObject([{ key: UNKNOWN_FRAME_TYPE, route: "deepseek responses" }]);
+
+  // The backstop: the same unknown frame on a tape that ends with no content may have been the answer.
+  const empty = rejectedTurn(
+    await send(row, { fetch: frameTape([CREATED_FRAME, UNKNOWN_FRAME, COMPLETED_FRAME]) }).catch(providerRejection),
+    "unknown frame, no content",
   );
-  expect(summaryRow.kind).toBe("invalid");
-  expect(summaryRow.message).toContain('"response.future_content_kind.delta"');
+  expect(empty.kind).toBe("invalid");
+  expect(empty.retryable).toBe(false);
+  expect(empty.message).toMatch(/after the frame type "response\.future_content_kind\.delta" arrived on the deepseek responses route/u);
+});
 
+test("a tape made only of table frames folds the turn, so the witness above is the unknown name", async () => {
   // Positive control: the SAME machinery on a tape made only of allowlisted frames folds the turn. Two of those
   // frames (`response.content_part.added`, `response.output_text.done`) are ones the SDK itself drops by name —
-  // they ride the table's `dropped:` verdict — so the refusal above is the unknown NAME, not the presence of a
+  // they ride the table's `dropped:` verdict — so the witness above is the unknown NAME, not the presence of a
   // frame this route does not fold.
   const allowed: typeof fetch = () =>
     Promise.resolve(
@@ -509,7 +521,7 @@ test("a frame outside the /responses allowlist is a named refusal, not the SDK's
   expect(folded.turn.reasoning).toBe("Thinking hard.");
   expect(folded.turn.reply).toBe("391");
 
-  // The summary row's control cannot reuse the raw tape — that spelling refuses it BY DESIGN (the case above).
+  // The summary row's control cannot reuse the raw tape — that spelling is refused BY DESIGN on a row with no fold.
   // Its own scripted endpoint speaks the SDK-native summary frames, and those fold.
   const summaryFold = await send({ declaredFeatures: { responsesReasoningStream: "summary" } }, { reply: { kind: "text", text: "Summary row." } });
   expect(summaryFold.turn.reply).toBe("Summary row.");

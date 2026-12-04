@@ -695,6 +695,8 @@ export const BIOME_POLICY = {
       includes: [
         "packages/inference/src/backends/agent-sdk/runner.ts",
         "packages/inference/src/backends/agent-sdk/wire-read.ts",
+        "packages/inference-next/src/backends/agent-sdk/runner.ts",
+        "packages/inference-next/src/backends/agent-sdk/wire-read.ts",
         "packages/inference/src/backends/anthropic-messages/extras.ts",
         "packages/inference/src/backends/anthropic-messages/index.ts",
         "packages/inference-next/src/backends/anthropic-messages/index.ts",
@@ -758,6 +760,7 @@ export const BIOME_POLICY = {
     {
       includes: [
         "packages/inference/src/backends/agent-sdk/verify.ts",
+        "packages/inference-next/src/backends/agent-sdk/verify.ts",
         "packages/inference/src/contract/local-light.ts",
         "packages/inference/src/contract/runtime.ts",
         "packages/inference/src/contract/wire.ts",
@@ -776,7 +779,7 @@ export const BIOME_POLICY = {
     {
       includes: [
         "packages/inference/src/backends/agent-sdk/session/frames.ts",
-        "packages/inference-next/src/backends/agent-sdk/**",
+        "packages/inference-next/src/backends/agent-sdk/session/frames.ts",
         "packages/inference/src/backends/local-light/model-cache.ts",
         "packages/inference-next/src/backends/local-light/model-cache.ts",
         "packages/inference/src/backends/openai-compat/image-embed.ts",

@@ -8,8 +8,10 @@
 // the provider's bytes scripted.
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatEvent } from "@orb/inference-next";
+import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { PROVIDER_UNMODELLED_EVENT } from "#inference-next/backends/http/provider-log.ts";
+import { MAX_WITNESSES_PER_TURN } from "#inference-next/backends/wire/unmodelled-witness.ts";
 import { chatCompletionsSse, OPENAI, OPENROUTER, rejected, resolved, responsesSse, scriptedTurn, scriptedTurns } from "./raw-tap.fixtures.ts";
 
 type RefusalEvent = Extract<ChatEvent, { readonly kind: "refusal" }>;
@@ -73,6 +75,18 @@ test.for(CHAT_DIALECTS)("%s: a witnessed delta key is logged once per route and 
   const turns = outcomes.map((outcome, index) => resolved(outcome, `turn ${index}`));
   expect(turns.map((turn) => witnessesOf(turn.events).length)).toEqual([1, 1]);
   expect(unmodelledLogLines(outcomes.at(-1)?.logs ?? []), "two turns, one route, one key: one log line").toBe(1);
+});
+
+test.for(CHAT_DIALECTS)("%s: a vendor that names many distinct delta keys is witnessed up to the per-turn limit and the turn completes", async (providerId) => {
+  const keys = Object.fromEntries(Array.from({ length: MAX_WITNESSES_PER_TURN * 2 }, (_unused, index) => [`${FUTURE_KEY}_${String(index)}`, "ignored"]));
+  const sse = chatCompletionsSse([{ role: "assistant", content: "Hi.", ...keys }]);
+  const turn = resolved(await scriptedTurn({ api: "chat-completions", providerId }, sse), "many unread keys");
+  expect(turn.reply).toBe("Hi.");
+  const witnessed = witnessesOf(turn.events);
+  expect(witnessed, "the list stops at the limit").toHaveLength(MAX_WITNESSES_PER_TURN);
+  const [first, ...rest] = nonEmpty(witnessed);
+  expect(rest.at(-1)?.message, "the last warning says that more arrived than were named").toContain("more unmodelled things arrived");
+  expect(first.message, "an earlier warning says nothing of the sort").not.toContain("more unmodelled things arrived");
 });
 
 test.for(CHAT_DIALECTS)("%s: a turn that ends with no content after an unread delta key is refused naming the key and the route", async (providerId) => {

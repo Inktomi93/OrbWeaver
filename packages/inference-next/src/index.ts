@@ -63,7 +63,51 @@ export { supportsToolInputExamples } from "./backends/anthropic-messages/model.t
 export { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
 export { cacheDepthCovering, preservesCacheBlockEnds, rowIndexAtCacheDepth } from "./backends/wire/cache-control.ts";
 export type { AgentSdkNativeOptions, AgentSdkQuery, AgentSdkSpawn } from "./contract/agent-sdk-native.ts";
-export * from "./contract/index.ts";
+export type {
+  AgentSdkSessionId,
+  ChatEvent,
+  ChatHistoryMessage,
+  ChatRequest,
+  ChatResult,
+  ChatRunnerEvent,
+  ChatToolDefinition,
+  ChatToolExecution,
+  ChatToolOffer,
+  ChatTurnInput,
+  ChatTurnTools,
+  EmbeddingExecution,
+  ForcedToolRoundInput,
+  GeneratedImage,
+  GenerationObservationCallback,
+  ImageGenerateRequest,
+  LocalLightModelSlot,
+  ModelDeltaSink,
+  ProviderErrorKind,
+  ProviderExecutor,
+  ReasoningContentPart,
+  Resolved,
+  ResolvedReasoning,
+  RoleClientsWithSignal,
+  SessionEntryWriter,
+  StoredConnectionRead,
+  StructuredRetrySummary,
+  SummarizeResult,
+  ToolCallInput,
+  VectorWidthMismatch,
+  WireMeta,
+  WireTool,
+} from "./contract/index.ts";
+export {
+  GenerationObservationPersistenceError,
+  generationOf,
+  LOCAL_LIGHT_MODEL_SLOTS,
+  ProviderError,
+  postureOfTask,
+  StructuredOutputError,
+  toolCallPart,
+  toolResultRow,
+  withPresetWindow,
+} from "./contract/index.ts";
 export type { LocalLightModelCache, LocalLightPrefetchTarget } from "./contract/local-light.ts";
 export type { LoadTransformersKernel, LocalLightKernelModule } from "./contract/local-light-kernel.ts";
 export type { ProviderRegistry } from "./contract/registry.ts";

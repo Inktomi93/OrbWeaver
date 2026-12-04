@@ -28,6 +28,8 @@ import { carries, IMAGE_WITNESS, imageFeatureWarnings } from "../wire/image-witn
 import { imageModelFor, languageModelFor } from "./model.ts";
 
 const MAX_REFERENCE_IMAGES = IMAGE_EDIT_REFERENCES_MAX;
+const IMAGE_CONFIG_KEY = "image_config";
+const ASPECT_RATIO_KEY = "aspect_ratio";
 const NEGATIVE_LINE_PREFIX = "\nDo not include: ";
 const DEFAULT_N = 1;
 const PNG_MEDIA = "image/png";
@@ -231,12 +233,15 @@ async function runChatModalities(req: ImageGenerateRequest, deps: ImagesDeps, ca
   if (req.size !== undefined) {
     warnings.push({ code: "image_size_dropped", message: `${req.connection.model}: the chat-completions image wire has no size channel; size was ignored` });
   }
-  warnings.push(...imageFeatureWarnings(req.connection.model, IMAGE_WITNESS["chat-modalities"], req));
+  const witness = IMAGE_WITNESS[req.connection.dialect === "openrouter" ? "openrouter-chat-modalities" : "chat-modalities"];
+  warnings.push(...imageFeatureWarnings(req.connection.model, witness, req));
   const urls = await Promise.all(sources.map((image) => toImageUrl(image, deps.normalize)));
-  const model = languageModelFor({ ...call, replyImages: true });
+  // OpenRouter's chat completion takes the ratio in `image_config`, which no SDK option models, so it rides the body.
+  const ratio = carries(witness, "aspectRatio") && req.aspectRatio !== undefined ? { [IMAGE_CONFIG_KEY]: { [ASPECT_RATIO_KEY]: req.aspectRatio } } : undefined;
+  const model = languageModelFor({ ...call, replyImages: true, ...(ratio === undefined ? {} : { extraBody: { ...call.extraBody, ...ratio } }) });
   const result = await model.doGenerate({
+    ...(carries(witness, "seed") && req.seed !== undefined ? { seed: req.seed } : {}),
     prompt: [
-      ...(req.systemPrompt !== undefined && req.systemPrompt.length > 0 ? [{ role: "system" as const, content: req.systemPrompt }] : []),
       {
         role: "user",
         content: [

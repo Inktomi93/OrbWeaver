@@ -97,6 +97,14 @@ export interface ProviderLogger {
   readonly summarizeItem: (entry: ProviderSummarizeItemLog) => void;
 }
 
+/** What a backend remembers of the unmodelled things it has already logged, so one route and key logs once however many
+ *  turns repeat it. The backend owns one for its lifetime and it is bounded, so a vendor that varies the names it sends
+ *  cannot grow it (`backends/wire/unmodelled-witness.ts` owns the limit). */
+export interface WitnessLog {
+  /** Whether `id` is new; a new id is remembered. */
+  readonly firstSighting: (id: string) => boolean;
+}
+
 /** One pre-commit retry the policy is about to wait out: which attempt just failed, the sleep that follows, and why. */
 interface RetryNotice {
   /** The attempt that failed, 1-based. */

@@ -114,7 +114,6 @@ interface ImageEditInput {
 
 export interface ImageGenerateRequest extends TaskRequestCommon<"generateImage"> {
   readonly prompt: string;
-  readonly systemPrompt?: string | undefined;
   readonly n?: number | undefined;
   readonly negativePrompt?: string | undefined;
   readonly size?: { readonly width: number; readonly height: number } | undefined;

@@ -3,8 +3,8 @@
 // and the marks come from the capability it returned — so the block never shows a value the resolver did not
 // produce and never re-reads a fact from the capability's marks.
 
-import type { CapabilityExplanation, EstimableTurn, ExplainedFact, StructuredShape } from "@orb/contracts/inference";
-import { SAMPLER_KNOBS, SYSTEM_ROW_PLACEMENT } from "@orb/contracts/inference";
+import type { CapabilityExplanation, EstimableTurn, ExplainedFact, StructuredShape, Task } from "@orb/contracts/inference";
+import { SAMPLER_KNOBS, SYSTEM_ROW_PLACEMENT, taskDef } from "@orb/contracts/inference";
 import { samplerKnobWords } from "#lib";
 import { NOT_STATED, tokens } from "./connection-fact-model.ts";
 import {
@@ -47,11 +47,30 @@ const FACT_NAME: Readonly<Record<ExplainedFact["fact"], string>> = {
 
 export function explainRows(explanation: CapabilityExplanation): readonly ExplainRow[] {
   return explanation.facts.map((fact) => {
-    const winner = fact.attempts.findLast((attempt) => attempt.won);
-    const source = winner === undefined ? CONNECTION_EXPLAIN_NO_SOURCE : CONNECTION_EXPLAIN_SOURCES[winner.source];
     const line = factLineOf(fact);
-    return { fact: fact.fact, name: FACT_NAME[fact.fact], value: line.value, source, note: line.note };
+    return { fact: fact.fact, name: FACT_NAME[fact.fact], value: line.value, source: winningSource(fact), note: line.note };
   });
+}
+
+/** The source that decided a fact, in the words the explain block prints. The Advanced fact rows read their source line
+ *  here, so one fact never names two sources on one page. A fact the resolver recorded no winner for says so. */
+export function winningSource(fact: ExplainedFact | undefined): string {
+  const winner = fact?.attempts.findLast((attempt) => attempt.won);
+  return winner === undefined ? CONNECTION_EXPLAIN_NO_SOURCE : CONNECTION_EXPLAIN_SOURCES[winner.source];
+}
+
+/** The tasks a connection serves that read the facts a generation turn is built from. */
+export function generationTasksOf(tasks: readonly Task[]): readonly Task[] {
+  return tasks.filter((task) => taskDef(task).kind === "generation");
+}
+
+/** The task the explain block answers for: the one the reader picked, else `chat` when the row serves it, else the row's
+ *  first generation task. The Advanced fact rows read the block's opening answer, so they and it start on the same task. */
+export function explainedTask(picked: Task | undefined, generationTasks: readonly Task[]): Task | undefined {
+  if (picked !== undefined && generationTasks.includes(picked)) {
+    return picked;
+  }
+  return generationTasks.includes("chat") ? "chat" : generationTasks[0];
 }
 
 function factLineOf(fact: ExplainedFact): FactLine {

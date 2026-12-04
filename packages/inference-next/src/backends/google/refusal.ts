@@ -15,24 +15,17 @@
 // anthropic-messages and agent-sdk wires emit — so the turn record (`provider-bridge.ts` `outOfBandChunks` →
 // `captureTurnOutcome`) and the room notice key off one shape.
 //
-// THE FIELD TABLE. `VENDOR_READERS` is the plan's "what a vendor reports → who reads it", total over the fields
-// this route knows the vendor reports, so a field with no reader says so in one place instead of sitting as a
-// promise:
-//   · `groundingMetadata` is read UPSTREAM — the SDK's `extractSources` turns its `groundingChunks` into
-//     `source` parts, which the V4 fold lands on `ChatResult.sources`.
-//   · `continuationToken` never reaches a refusal: the SDK attaches it to the finish bag only on a MAX_TOKENS or
-//     CONTINUATION finish (`dist`, the flush gate). A CONTINUATION chunk is auto-resumed inside
-//     `continueGoogleStream`, and a MAX_TOKENS finish is a length cut — so a blocked turn carries no token at
-//     all, and the only turn that does is not a block. This package never resumes from one.
-//   · `serviceTier` has no reader on this route: Google reports it on `usageMetadata.serviceTier`, but the closed
-//     `VariantProviderMetadata` union (`packages/contracts/src/chat/messages.ts`) has no Google arm, so
-//     `wire/provider-metadata.ts` has no arm to build and the field cannot reach `ChatResult.providerMetadata`
-//     without a contracts change. A field with no destination says so in the table, never as a promise.
+// THE FIELD TABLE. What Google reports beside a reply, and who reads each field, is the `google` table in
+// `backends/wire/vendor-metadata-witness.ts`; this file is the reader its `google/refusal` verdicts name.
 
 import { z } from "zod";
 import type { ChatEvent } from "#contract";
 import type { StreamDrain } from "#src/contract/v4.ts";
+import { fieldsReadBy, VENDOR_METADATA_WITNESS } from "../wire/vendor-metadata-witness.ts";
 import { GOOGLE_KEY } from "./model.ts";
+
+/** The reader name the witness table gives this file. */
+const REFUSAL_READER = "google/refusal";
 
 const CONTENT_FILTER = "content-filter";
 
@@ -122,27 +115,6 @@ const googleVendorSchema = z
   })
   .strip();
 
-/** Every Google metadata field this package knows the vendor reports, and the reader each one has. Total over the
- *  tuple, so a field added without a verdict fails `tsc`. */
-const VENDOR_FIELDS = ["promptFeedback", "blockReason", "safetyRatings", "finishMessage", "groundingMetadata", "continuationToken", "serviceTier"] as const;
-type VendorField = (typeof VENDOR_FIELDS)[number];
-/** A field either names its reader, or says in the same breath that it has none and why. There is no third
- *  verdict: "unread" with no reason is the promise this table exists to delete. */
-type VendorVerdict = `read: ${string}` | `not read: ${string}`;
-
-/** The verdict per field. The tuple above is the key set; this record is the total answer. */
-const VENDOR_READERS = {
-  promptFeedback: "read: google/refusal (the prompt's blockReason and safetyRatings)",
-  blockReason: "read: google/refusal (the refusal's category)",
-  safetyRatings: "read: google/refusal (the per-category verdicts)",
-  finishMessage: "read: google/refusal (the vendor's own sentence)",
-  groundingMetadata: "read: v4/stream (the cited sources)",
-  continuationToken:
-    "not read: Google's SDK attaches it to the finish bag only on a MAX_TOKENS or CONTINUATION finish, so a blocked turn never carries one; a CONTINUATION chunk is auto-resumed inside `continueGoogleStream` and a MAX_TOKENS finish is a length cut, and this reader only looks at refusals — nothing here resumes from a token",
-  serviceTier:
-    "not read: Google reports it on `usageMetadata.serviceTier`, but the closed `VariantProviderMetadata` union (packages/contracts/src/chat/messages.ts) has no Google arm, so `wire/provider-metadata.ts` has nothing to build and the field cannot reach `ChatResult.providerMetadata` without a contracts change",
-} as const satisfies Record<VendorField, VendorVerdict>;
-
 type RefusalEvent = Extract<ChatEvent, { readonly kind: "refusal" }>;
 
 interface GoogleVendorFacts {
@@ -184,7 +156,7 @@ function explanationOf(facts: GoogleVendorFacts): string | null {
   if (words.length > 0) {
     return words.join("; ");
   }
-  const inspected = VENDOR_FIELDS.filter((field) => VENDOR_READERS[field].startsWith("read:"));
+  const inspected = fieldsReadBy(VENDOR_METADATA_WITNESS.google, REFUSAL_READER);
   return `the provider gave no block words (${inspected.join(", ")} inspected)`;
 }
 

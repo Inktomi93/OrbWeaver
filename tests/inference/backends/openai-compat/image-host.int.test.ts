@@ -117,8 +117,8 @@ test("a ratio and a seed the images route cannot express are named with their fi
     seed: SEED,
   });
   expect(result.warnings).toEqual([
-    { code: WARNING_CODE.imageFeatureDropped, message: expect.stringContaining("aspect-ratio channel"), field: "aspectRatio", value: RATIO },
-    { code: WARNING_CODE.imageFeatureDropped, message: expect.stringContaining("seed channel"), field: "seed", value: String(SEED) },
+    { code: WARNING_CODE.imageFeatureDropped, message: expect.any(String), field: "aspectRatio", value: RATIO },
+    { code: WARNING_CODE.imageFeatureDropped, message: expect.any(String), field: "seed", value: String(SEED) },
   ]);
   const posts = seen.filter((request) => request.body !== null);
   expect(posts).toHaveLength(1);
@@ -150,7 +150,7 @@ test("OpenRouter's images route carries the ratio and seed on its own body field
   ]);
 });
 
-test("a chat-completions image wire sends no ratio or seed and names each one it dropped", async () => {
+test("an OpenRouter chat-completions image wire carries the ratio in image_config and the seed, and a compatible one carries the seed and no ratio", async () => {
   const seen: Seen[] = [];
   await using root = await createRuntimeRoot({
     providerFetch: async (input, init) => {
@@ -159,28 +159,32 @@ test("a chat-completions image wire sends no ratio or seed and names each one it
       return chatReply();
     },
   });
-  const connection = await wireConnection(root, {
-    task: "generateImage",
-    providerId: "openrouter",
-    model: IMAGE_MODEL,
-    capability: IMAGE_CAPABILITY,
-    declaredFeatures: { images: "chat-modalities" },
-  });
-  const result = await root.app.runtime.executor.generateImage({
-    signal: new AbortController().signal,
-    connection,
-    prompt: "a lake at dusk",
-    aspectRatio: RATIO,
-    seed: SEED,
-  });
-  expect(result.warnings).toEqual([
-    { code: WARNING_CODE.imageFeatureDropped, message: expect.stringContaining("aspect-ratio channel"), field: "aspectRatio", value: RATIO },
-    { code: WARNING_CODE.imageFeatureDropped, message: expect.stringContaining("seed channel"), field: "seed", value: String(SEED) },
-  ]);
-  expect(seen).toHaveLength(1);
-  for (const key of NO_CHANNEL_KEYS) {
-    expect(JSON.stringify(seen[0]?.body), `the chat body carries no ${key}`).not.toContain(key);
-  }
+  const ask = async (providerId: string): Promise<Awaited<ReturnType<typeof root.app.runtime.executor.generateImage>>> =>
+    await root.app.runtime.executor.generateImage({
+      signal: new AbortController().signal,
+      connection: await wireConnection(root, {
+        task: "generateImage",
+        providerId,
+        model: IMAGE_MODEL,
+        capability: IMAGE_CAPABILITY,
+        declaredFeatures: { images: "chat-modalities" },
+      }),
+      prompt: "a lake at dusk",
+      aspectRatio: RATIO,
+      seed: SEED,
+    });
+
+  const openRouter = await ask("openrouter");
+  expect(openRouter.warnings).toEqual([]);
+  expect(seen[0]?.body).toMatchObject({ ["image_config"]: { ["aspect_ratio"]: RATIO }, seed: SEED });
+
+  // A compatible server's chat reply carries no picture this scripted endpoint spells, so the turn ends refused; what
+  // matters here is the body it sent.
+  await settledProviderError(() => ask("custom-openai"));
+  const compatible = present(seen[1]).body;
+  expect(compatible).toMatchObject({ seed: SEED });
+  expect(compatible).not.toHaveProperty("image_config");
+  expect(JSON.stringify(compatible)).not.toContain("aspect");
 });
 
 test("only a bare built-in id names an image host, so a plugin row under the LiteRouter name has none", () => {

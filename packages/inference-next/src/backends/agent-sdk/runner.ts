@@ -54,6 +54,7 @@ import { isIdleTrip, turnAbortSignal } from "../http/idle-timeout.ts";
 import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
 import { emitTurnReceipts } from "../v4/result.ts";
 import { toAnthImageBlock } from "../wire/anth-image-block.ts";
+import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
 import { redactSecretsFromText } from "../wire/openai-body.ts";
 import { agentSdkVariantMetadata } from "../wire/provider-metadata.ts";
 import type { SessionCache } from "./session/index.ts";
@@ -193,6 +194,7 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
     ...gen.warnings,
     ...parallelToolWarnings(req),
     ...(req.prefillReasoning === undefined ? [] : [prefillSeedDrop("the agent-sdk wire (the SDK owns the prompt)", connection.model)]),
+    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["agent-sdk"]["agent-sdk"]),
   ];
   const { systemPrompt, dynamicHook } = systemChannels(req);
   const { resume, disposition, savedTotals } = await resolveResume(req, sessions);

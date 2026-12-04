@@ -1,0 +1,153 @@
+// backends/wire/unmodelled-witness — what every wire does with a thing it received that no table names (decision 18).
+// A vendor adding a delta key, a frame type, an output item type or a content part must never break a route, so the
+// turn goes on and carries an `unmodelled_wire_field` warning naming the thing and the route, and the log says so once
+// per route and name. The turn is refused only when the unread thing may have been the answer: it ended with nothing
+// the user can be given after something unread arrived.
+//
+// The names come from vendor bytes, so every structure here is bounded: one turn names at most
+// `MAX_WITNESSES_PER_TURN` things, a name is cut at `MAX_WITNESS_NAME_LENGTH`, and a backend remembers at most
+// `MAX_LOGGED_WITNESSES` logged ids. A wire reads a stream through `witnessBook`, then folds the turn through
+// `foldWitnesses`; no wire spells its own warning or its own backstop.
+
+import type { ResolvedWarning } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
+import { ProviderError } from "#contract";
+import type { WitnessLog } from "#src/contract/http.ts";
+import type { StreamDrain } from "#src/contract/v4.ts";
+import type { ProviderLogger } from "../http/provider-log.ts";
+import { PROVIDER_UNMODELLED_EVENT } from "../http/provider-log.ts";
+
+/** A real vendor change adds one or two names; a turn that names more than this is a route whose names vary per
+ *  chunk, and the warnings persist on the turn record, so the list stops here. */
+export const MAX_WITNESSES_PER_TURN = 16;
+/** A real unmodelled name is an identifier; a longer one is vendor noise, and the name is a key of the set below. */
+export const MAX_WITNESS_NAME_LENGTH = 120;
+/** A process meets a few dozen distinct unmodelled names across every route it serves. A set past this is a vendor
+ *  that varies its names, so the oldest id is forgotten (and logs once more if it returns) rather than the set growing
+ *  for the life of the server. */
+export const MAX_LOGGED_WITNESSES = 256;
+
+const WITNESS_KINDS = ["delta key", "output item type", "frame type", "content part", "event type", "content block type", "delta type"] as const;
+type WitnessKind = (typeof WITNESS_KINDS)[number];
+
+/** Something a stream carried that no table names. */
+interface Witnessed {
+  readonly kind: WitnessKind;
+  readonly name: string;
+}
+
+/** What a turn's stream carried that no table names: the first {@link MAX_WITNESSES_PER_TURN} things, once each, in
+ *  arrival order, and whether more arrived than were named. */
+interface WitnessReport {
+  readonly things: readonly Witnessed[];
+  readonly truncated: boolean;
+}
+
+/** The unmodelled things one attempt saw. */
+export interface WitnessBook {
+  readonly add: (kind: WitnessKind, name: string) => void;
+  readonly report: () => WitnessReport;
+}
+
+export function witnessBook(): WitnessBook {
+  const seen = new Map<string, Witnessed>();
+  let truncated = false;
+  return {
+    add: (kind, name): void => {
+      const cut = name.slice(0, MAX_WITNESS_NAME_LENGTH);
+      const key = `${kind}\u0000${cut}`;
+      if (seen.has(key)) {
+        return;
+      }
+      if (seen.size >= MAX_WITNESSES_PER_TURN) {
+        truncated = true;
+        return;
+      }
+      seen.set(key, { kind, name: cut });
+    },
+    report: (): WitnessReport => ({ things: [...seen.values()], truncated }),
+  };
+}
+
+/** A backend's record of what it has logged, bounded at {@link MAX_LOGGED_WITNESSES} with the oldest forgotten first. */
+export function createWitnessLog(): WitnessLog {
+  const logged = new Set<string>();
+  return {
+    firstSighting: (id): boolean => {
+      if (logged.has(id)) {
+        return false;
+      }
+      if (logged.size >= MAX_LOGGED_WITNESSES) {
+        for (const oldest of logged) {
+          logged.delete(oldest);
+          break;
+        }
+      }
+      logged.add(id);
+      return true;
+    },
+  };
+}
+
+/** Whether a drained turn holds anything the user can be given. */
+export function hasAnswer(drain: StreamDrain): boolean {
+  return drain.reply !== "" || drain.toolCalls.length > 0 || drain.images.length > 0;
+}
+
+interface FoldWitnessesArgs {
+  readonly report: WitnessReport;
+  /** The turn gave the user something: content, or a refusal (a refusal is an answer, so it never trips the backstop). */
+  readonly answered: boolean;
+  readonly label: string;
+  /** The route the payload names: provider and api. */
+  readonly route: string;
+  readonly warnings: ResolvedWarning[];
+  readonly log: ProviderLogger;
+  readonly logged: WitnessLog;
+}
+
+/** Each witnessed thing becomes a warning (and a log line once per route and name). A turn that was not answered after
+ *  something unread arrived is refused, naming the first thing and the route, because that thing may have been the
+ *  answer. */
+export function foldWitnesses(args: FoldWitnessesArgs): void {
+  const { report, route } = args;
+  const last = report.things.length - 1;
+  report.things.forEach((thing, index) => {
+    const more = report.truncated && index === last ? `; more unmodelled things arrived than the ${String(MAX_WITNESSES_PER_TURN)} named` : "";
+    args.warnings.push({
+      code: WARNING_CODE.unmodelledWireField,
+      key: thing.name,
+      route,
+      message: `the ${route} route sent the ${thing.kind} "${thing.name}", which the SDK does not read; the turn went on${more}`,
+    });
+    if (args.logged.firstSighting(`${route}|${thing.kind}|${thing.name}`)) {
+      args.log.emit("warn", PROVIDER_UNMODELLED_EVENT, { route, kind: thing.kind, name: thing.name });
+    }
+  });
+  const [first] = report.things;
+  if (first !== undefined && !args.answered) {
+    throw new ProviderError({
+      kind: "invalid",
+      retryable: false,
+      message: `${args.label}: the stream ended with no content after the ${first.kind} "${first.name}" arrived on the ${route} route, and the SDK does not read it`,
+    });
+  }
+}
+
+/** A stream cut after content was lost unread. The SDK read the stream without the frames the screen withheld, so it
+ *  reports a plain truncation, which is retried; but when a withheld frame may have carried the answer, a redial meets
+ *  the same frame and the turn is refused instead, naming every such thing, and is never retried. Any other error, and a
+ *  truncation after only a frame that carried nothing, passes through as it was and keeps its retry. */
+export function refuseWitnessedCut(error: unknown, lost: WitnessBook, args: { readonly label: string; readonly route: string }): unknown {
+  const { things } = lost.report();
+  if (!(error instanceof ProviderError) || error.kind !== "truncated" || things.length === 0) {
+    return error;
+  }
+  const named = things.map((thing) => `the ${thing.kind} "${thing.name}"`).join(", ");
+  return new ProviderError({
+    kind: "invalid",
+    retryable: false,
+    message: `${args.label}: the stream ended without its terminal after ${named} arrived on the ${args.route} route, and the SDK does not read it`,
+    cause: error,
+  });
+}
