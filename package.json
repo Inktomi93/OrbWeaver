@@ -106,6 +106,7 @@
     "@orb/db": "workspace:*",
     "@orb/default-content": "workspace:*",
     "@orb/inference": "workspace:*",
+    "@orb/inference-next": "workspace:*",
     "@orb/kit": "workspace:*",
     "@orb/plugin-toolchain": "workspace:*",
     "@orb/server": "workspace:*",
