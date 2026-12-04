@@ -1,0 +1,122 @@
+// @subject packages/client/src/features/credentials/components/connection-editor.tsx
+// The explain block and the Advanced rows read one explanation: the one for the task the block's picker names. Switching
+// the picker moves both, so a fact never names one source in the block and another in its row. The tier stays open across
+// the switch: the new answer loads in a transition, and the editor keeps what it shows until it lands.
+
+import { PROVIDER_TASK_LABELS } from "@orb/client/lib";
+import type { CapabilityExplanation, Task } from "@orb/contracts/inference";
+import { builtinProvider, providerIdSchema } from "@orb/contracts/inference";
+import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
+import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
+import { expect, test } from "@orb/testkit/ct-corpus";
+import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
+import { createServerHarness } from "@orb/testkit/node/composed";
+import type { Locator, Page } from "@playwright/test";
+import { CONNECTION_EDITOR_TIER_TITLES, CONNECTION_EXPLAIN_SOURCES, CONNECTION_EXPLAIN_TASK_NAME } from "#client/features/credentials/lib/credentials-names.ts";
+import type { ConnectionActionGroupsStory } from "./_connection-action-groups-stories.tsx";
+
+const STORY = "tests/client/features/credentials/components/_connection-action-groups-stories/ConnectionActionGroupsStory";
+const SERVED = [
+  "sessions.me",
+  "settings.getUserSettings",
+  "connection.list",
+  "connection.listBindings",
+  "credentials.list",
+  "connection.providersAvailable",
+  "connection.catalogModels",
+  "connection.get",
+  "connection.capabilities",
+  "connection.update",
+  "connection.embedSpaceChangePreview",
+] as const;
+const LABEL = "Hosted explain row";
+const MODEL = "vendor/explain-task-model";
+const OPENING_TASK: Task = "chat";
+const PICKED_TASK: Task = "summarize";
+const WINDOW_ROW = "generation.context.window";
+
+/** The router's list: one chat row that states its window, so the opening explanation names the list as its source. */
+function routerWire(): typeof fetch {
+  const router = builtinProvider(providerIdSchema.parse("openrouter"));
+  if (router?.baseUrl === undefined) {
+    throw new Error("the explain-task CT needs the hosted OpenRouter row");
+  }
+  const origin = new URL(router.baseUrl).origin;
+  return (input, init) => {
+    const url = new URL(new Request(input, init).url);
+    const rows = [
+      {
+        id: MODEL,
+        name: "Explain task witness",
+        ["context_length"]: 128_000,
+        architecture: { ["input_modalities"]: ["text"], ["output_modalities"]: ["text"] },
+        pricing: { prompt: "0.000001", completion: "0.000002" },
+        ["supported_parameters"]: ["temperature"],
+      },
+    ];
+    return Promise.resolve(Response.json({ object: "list", data: url.origin === origin && !url.searchParams.has("output_modalities") ? rows : [] }));
+  };
+}
+
+/** The server's own explanation, except that a task other than the opening one reads its window as declared. A real row
+ *  explains every generation task from the same sources, so this is the one place a task's answer is made to differ: only
+ *  then can a row that read the wrong task's answer be told from one that read the picked task's. */
+function explainedPerTask(explanation: CapabilityExplanation, task: Task): CapabilityExplanation {
+  if (task === OPENING_TASK) {
+    return explanation;
+  }
+  return {
+    ...explanation,
+    facts: explanation.facts.map((fact) => {
+      if (fact.fact !== "window") {
+        return fact;
+      }
+      const decided = fact.attempts.at(-1);
+      return decided === undefined ? fact : { ...fact, attempts: [...fact.attempts.slice(0, -1), { ...decided, source: "declared" }] };
+    }),
+  };
+}
+
+async function openAdvanced(page: Page): Promise<void> {
+  await page.locator('[data-slot="list-row-body"]').filter({ hasText: LABEL }).click();
+  await page.getByRole("button", { name: new RegExp(`^${RegExp.escape(CONNECTION_EDITOR_TIER_TITLES.advanced)}`, "u") }).click();
+}
+
+test("switching the explain task moves the Advanced rows with the block, and the tier stays open", async ({ mount, page }) => {
+  const providerFetch = routerWire();
+  await using root = await createServerHarness({
+    secretBoxKey: Buffer.alloc(32, 17),
+    startJobs: false,
+    providerFetch,
+    networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+  });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const credential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-explain-task-key" });
+  const created = await caller.connection.create({ providerId: "openrouter", credentialId: credential.id, baseUrl: null, model: MODEL, label: LABEL });
+  await caller.connection.update({ connectionId: created.id, patch: { modelCheck: "listed" } });
+  const perTask = {
+    connection: {
+      resolveExplain: async (input: Parameters<typeof caller.connection.resolveExplain>[0]) =>
+        explainedPerTask(await caller.connection.resolveExplain(input), input.task),
+    },
+  };
+  await routeTrpc(page, { ...serveCorpusProcedures(caller, SERVED), ...serveCorpusProcedures(perTask, ["connection.resolveExplain"]) });
+  await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 1280, appearance: appearanceSettingsSchema.parse({}) });
+  await openAdvanced(page);
+
+  const block = page.locator('[data-slot="connection-explain"]');
+  const blockSource: Locator = block.locator('[data-fact="window"] [data-slot="connection-explain-source"]');
+  const windowRow = page.locator(`[data-fact="${WINDOW_ROW}"]`);
+
+  // The opening task: the list states the window, and the row names the block's source.
+  await expect(blockSource).toHaveText(CONNECTION_EXPLAIN_SOURCES.advertised);
+  await expect(windowRow).toContainText(CONNECTION_EXPLAIN_SOURCES.advertised);
+  expect(CONNECTION_EXPLAIN_SOURCES.advertised).not.toBe(CONNECTION_EXPLAIN_SOURCES.declared);
+
+  // Pick the other task: the block and the row both move to what that task's explanation says.
+  await block.getByRole("combobox", { name: CONNECTION_EXPLAIN_TASK_NAME }).click();
+  await page.getByRole("option", { name: PROVIDER_TASK_LABELS[PICKED_TASK], exact: true }).click();
+  await expect(blockSource).toHaveText(CONNECTION_EXPLAIN_SOURCES.declared);
+  await expect(windowRow).toContainText(CONNECTION_EXPLAIN_SOURCES.declared);
+  await expect(windowRow).not.toContainText(CONNECTION_EXPLAIN_SOURCES.advertised);
+});

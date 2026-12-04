@@ -27,7 +27,10 @@ export type ParityTask = (typeof PARITY_TASKS)[number];
 export type Source =
   | { readonly kind: "vendor-doc"; readonly url: `https://${string}`; readonly says: string }
   | { readonly kind: "sdk-type"; readonly declaration: string; readonly says: string }
-  | { readonly kind: "live"; readonly observed: `${number}-${number}-${number}`; readonly call: string; readonly saw: string };
+  | { readonly kind: "live"; readonly observed: `${number}-${number}-${number}`; readonly call: string; readonly saw: string }
+  /** The package's own standing ruling, for a claim about what the product decides and no vendor states: the cite names
+   *  the file that holds the ruling and `says` what it rules. */
+  | { readonly kind: "ruling"; readonly cite: string; readonly says: string };
 
 /** One step into an observation: an object key or an array index. A location is a tuple of these, never a dotted
  *  string, so a key holding a dot cannot be mis-split. */
@@ -56,14 +59,14 @@ export type Expectation<Path extends readonly PathKey[]> =
   | { readonly kind: "primary"; readonly claims: readonly [Claim<Path>, ...Claim<Path>[]] }
   | { readonly kind: "parity-only"; readonly why: string };
 
-/** A request cell's claims address the captured wire body. The resolved capability is the fixture's own declaration
- *  handed back, so no vendor states it and no claim reads it. */
-type BodyPath = readonly ["body", ...PathKey[]];
+/** A request cell's claims address the captured wire body, or the resolved capability the fixture's own declaration
+ *  came back as. A vendor states the body; no vendor states the capability, so a claim there rests on a `ruling`. */
+type ObservedPath = readonly ["body" | "resolved", ...PathKey[]];
 
 export interface ParityCell {
   readonly wire: Wire;
   readonly task: ParityTask;
-  readonly expectation: Expectation<BodyPath>;
+  readonly expectation: Expectation<ObservedPath>;
 }
 
 /** The tasks each wire carries, declared rather than derived: `WIRE_DEFS.serves` is the live statement and the case in
@@ -80,7 +83,7 @@ const SERVED: Record<Wire, readonly ParityTask[]> = {
 const PARITY_ONLY = {
   kind: "parity-only",
   why: "no primary source read yet; the old package's own output is not an oracle",
-} as const satisfies Expectation<BodyPath>;
+} as const satisfies Expectation<ObservedPath>;
 
 const ANTHROPIC_MESSAGES: Source & { readonly kind: "vendor-doc" } = {
   kind: "vendor-doc",
@@ -103,6 +106,15 @@ const OPENROUTER_USAGE_ACCOUNTING: Source & { readonly kind: "vendor-doc" } = {
 /** The register item for the two deprecated usage switches the old package still sends. */
 const OPENROUTER_DEPRECATED_USAGE_ITEM = 4736;
 
+/** The register item for the Claude family floor the old package still ORs onto a declared input. */
+const CLAUDE_FAMILY_FLOOR_ITEM = 4741;
+
+const DECLARED_OUTRANKS: Source & { readonly kind: "ruling" } = {
+  kind: "ruling",
+  cite: "packages/contracts/src/inference/evidence.ts",
+  says: "the declared tier is the connection's own block and wins over every lower tier; `family-floor` was the one stage that only added, and it added over a declaration",
+};
+
 const GOOGLE_GENERATE: Source & { readonly kind: "vendor-doc" } = {
   kind: "vendor-doc",
   url: "https://ai.google.dev/api/generate-content",
@@ -111,7 +123,7 @@ const GOOGLE_GENERATE: Source & { readonly kind: "vendor-doc" } = {
 
 /** The cells a primary source speaks to. The chat cells are the ones both packages drive today; agent-sdk's captured
  *  body is our record of the SDK query input, not a vendor wire, so it stays parity-only with that reason. */
-const REQUEST_EXPECTATIONS: Partial<Record<`${Wire}/${ParityTask}`, Expectation<BodyPath>>> = {
+const REQUEST_EXPECTATIONS: Partial<Record<`${Wire}/${ParityTask}`, Expectation<ObservedPath>>> = {
   "openai-compat/chat": {
     kind: "primary",
     claims: [
@@ -133,7 +145,7 @@ const REQUEST_EXPECTATIONS: Partial<Record<`${Wire}/${ParityTask}`, Expectation<
         source: { ...OPENROUTER_CHAT, says: "`reasoning.effort` enum" },
       },
       ...(["usage", "stream_options"] as const).map(
-        (field): Claim<BodyPath> => ({
+        (field): Claim<ObservedPath> => ({
           at: ["body", field],
           expect: { kind: "absent" },
           source: OPENROUTER_USAGE_ACCOUNTING,
@@ -180,6 +192,13 @@ const REQUEST_EXPECTATIONS: Partial<Record<`${Wire}/${ParityTask}`, Expectation<
         at: ["body", "output_config", "effort"],
         expect: { kind: "one-of", values: ["low", "medium", "high", "xhigh", "max", null] },
         source: { ...ANTHROPIC_MESSAGES, says: "`output_config.effort`: valid values are low, medium, high, xhigh, or max" },
+      },
+      // The fixture declares text-only input, and a declaration is what resolves.
+      {
+        at: ["resolved", "generation", "input"],
+        expect: { kind: "equals", value: ["text"] },
+        source: DECLARED_OUTRANKS,
+        oldDiffers: CLAUDE_FAMILY_FLOOR_ITEM,
       },
     ],
   },

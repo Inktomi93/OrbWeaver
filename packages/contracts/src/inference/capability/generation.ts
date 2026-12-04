@@ -481,7 +481,7 @@ export const generationCapabilitySchema = z
      *  window) — the history FIT still runs against it, but a "used / window" surface must say so. */
     context: z
       .object({
-        window: z.number(),
+        window: z.number().positive(),
         windowEstimated: z.boolean().optional(),
         /** `window` is the connection's own `declared` override: the user stated it. Read through {@link contextLimitSource}. */
         windowDeclared: z.boolean().optional(),

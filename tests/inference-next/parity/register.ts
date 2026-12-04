@@ -159,6 +159,15 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     observable: { kind: "fixture" },
   },
   {
+    item: 4741,
+    fixture: "a Claude connection that declares text-only input",
+    expected: "the declaration stands: a declared text-only Claude resolves text-only, because declared outranks every lower tier",
+    source:
+      "the evidence ladder in `packages/contracts/src/inference/evidence.ts`: the declared tier is the connection's own block and wins; the family floor was the one stage that added over it",
+    old: { kind: "still-differs", why: "the shipped family floor ORs `image` onto any recognised Claude id's input, over a declared or listed text-only set" },
+    observable: { kind: "fixture" },
+  },
+  {
     item: 4730,
     fixture: "a chat request that states every field, on each route",
     expected:

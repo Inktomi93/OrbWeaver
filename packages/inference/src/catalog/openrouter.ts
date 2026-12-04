@@ -24,7 +24,7 @@ const rowSchema = z.looseObject({
   /** A floating alias (`~vendor/family-latest`) names what it currently redirects to. */
   alias_target: z.looseObject({ slug: z.string() }).nullable().optional(),
   name: z.string().optional(),
-  context_length: z.number().nullable().optional(),
+  context_length: z.number().positive().nullable().optional(),
   pricing: z
     .looseObject({
       prompt: z.string().optional(),

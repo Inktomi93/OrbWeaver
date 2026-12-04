@@ -47,7 +47,6 @@ import { googleModelId } from "../backends/google/model.ts";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "../backends/http/abort-wait.ts";
 import { resolveEmbedDtype } from "../backends/local-light/model-cache.ts";
 import { ExplanationTrace } from "../capability/explain.ts";
-import { detectModelFamily } from "../capability/families.ts";
 import type { RouteFacts } from "../capability/floor.ts";
 import {
   applyEndpointPosture,
@@ -526,7 +525,6 @@ function connectionCapability(
   const dialect = selectedRoute.dialect ?? "openai-compatible";
   const model = normalizeModelId(connection.model, wire === "agent-sdk" ? ctx.agentSdkCatalog.get() : null);
   const factsModel = factsModelFor(ctx, behaved, model);
-  const family = detectModelFamily(factsModel);
   const features = behavedFeatures(provider, selectedRoute, behaved, connection);
   const rowQuery = {
     model: factsModel,
@@ -546,7 +544,7 @@ function connectionCapability(
     catalogRead: advertisedArm.catalogRead,
     curated: curatedRows(rowQuery),
   };
-  const synthesized = synthesizeCapability(kind, family, evidence, explanation);
+  const synthesized = synthesizeCapability(kind, evidence, explanation);
   // The trained maximum rides the server's catalog entry. With no entry (a cold mirror the warm could not
   // fill, a model the list does not carry, a native read that failed) it is unknown, so the window stays as
   // declared or folded: there is no number to clamp to.
@@ -598,7 +596,7 @@ function connectionCapability(
     baselineKind === undefined
       ? undefined
       : postured(
-          synthesizeCapability(baselineKind, family, {
+          synthesizeCapability(baselineKind, {
             ...evidence,
             declared: undefined,
             advertised: advertisedFor(ctx, { provider: behaved, connection, model, kind: baselineKind, features }).patch,

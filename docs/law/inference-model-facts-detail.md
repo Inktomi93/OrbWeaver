@@ -580,9 +580,10 @@ test that asserts the projection and the block are mutually assignable.
 
 The ten mark leaves: `maxTokensEstimated`, `maxTokensDeclared`, `windowEstimated`, `windowDeclared`,
 `inputDerived`, `modalitiesEstimated` and `turnsEstimated` in generation; `windowEstimated` and
-`dimsEstimated` in embedding; `windowEstimated` in rerank. The five post-fold passes that go the same
-way: `withInputLimit`, `withDeclaredLimits`, `withTurnsProvenance`, `withDeclaredNoTools`, and the
-family floor — each was a derived fact the fold could not keep.
+`dimsEstimated` in embedding; `windowEstimated` in rerank. The post-fold passes that go the same
+way: `withInputLimit`, `withDeclaredLimits` and `withTurnsProvenance`, each a derived fact the fold
+could not keep. The rebuilt package carries neither `withDeclaredNoTools` nor the family floor: the fold
+clears a declared `tools: null`, and the curated Claude row states every leaf the floor added.
 
 ## The five closed questions
 
