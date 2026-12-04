@@ -1,7 +1,7 @@
 // Read JSON bytes only after owner admission; a corrupt row never produces a stand-in a write can persist.
 
 import type { UserConnection } from "@orb/contracts/inference";
-import { declaredCapabilitySchema, SUMMARIZE_CONCURRENCY_MAX, userConnectionSchema } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, STRUCTURED_SHAPES, SUMMARIZE_CONCURRENCY_MAX, userConnectionSchema } from "@orb/contracts/inference";
 import type { userConnections } from "@orb/db";
 import { DomainOperationError } from "@orb/kit/errors";
 import { z } from "zod";
@@ -14,12 +14,26 @@ export type StoredConnectionRow = Pick<ConnectionRow, Exclude<keyof ConnectionRo
 
 const featuresSchema = declaredCapabilitySchema.shape.features.unwrap();
 const declaredGenerationSchema = declaredCapabilitySchema.shape.generation.unwrap();
+const declaredOutputSchema = declaredGenerationSchema.shape.output.unwrap();
+/** 4660 turned `structured` from one boolean into the carriers a route accepts. A stored boolean names no carrier, so
+ *  it reads as what it meant: `true` was "accepts a schema-constrained reply", `false` was "accepts none". Either way
+ *  the row keeps its statement rather than failing the whole read. */
+const storedStructuredSchema = z
+  .union([z.boolean(), z.array(z.enum(STRUCTURED_SHAPES))])
+  .transform((value) => {
+    if (typeof value !== "boolean") {
+      return value;
+    }
+    return value ? ["schema"] : [];
+  })
+  .optional();
 const storedDeclaredSchema = declaredCapabilitySchema.extend({
   generation: declaredGenerationSchema
     .extend({
       // 4648 turned the modality estimate from one boolean into the members it guessed. A stored `true` names no
       // member, so it reads as unset and the row re-derives the estimate instead of failing the whole read.
       modalitiesEstimated: declaredGenerationSchema.shape.modalitiesEstimated.catch(undefined),
+      output: declaredOutputSchema.extend({ structured: storedStructuredSchema }).optional(),
     })
     .optional(),
   features: featuresSchema

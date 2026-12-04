@@ -66,3 +66,23 @@ test("a stored boolean modality estimate reads as unset instead of failing the r
   expect((await ownerCaller.connection.get({ connectionId: row.id })).declared).toEqual({ kind: "generation", generation: { input: ["text", "image"] } });
   expect(await db.get<{ declared: string }>(sql`select declared from user_connections where id = ${row.id}`)).toEqual({ declared: declaration });
 });
+
+test("a stored structured boolean reads as the carriers it meant, and the bytes stay", async ({ db, ownerCaller }) => {
+  const row = await ownerCaller.connection.create({
+    providerId: providerIdSchema.parse("openrouter"),
+    credentialId: null,
+    baseUrl: null,
+    model: modelIdSchema.parse("openai/gpt-4o-mini"),
+  });
+  // 4660 replaced the boolean with the carriers a route accepts. A row another build stored says `true` or `false`, and
+  // each keeps its statement: `true` was "accepts a schema-constrained reply", `false` was "accepts none".
+  const yes = JSON.stringify({ kind: "generation", generation: { output: { maxTokens: { min: 1, max: 4096 }, structured: true, modalities: ["text"] } } });
+  await db.run(sql`update user_connections set declared = ${yes} where id = ${row.id}`);
+  expect((await ownerCaller.connection.get({ connectionId: row.id })).declared).toMatchObject({ generation: { output: { structured: ["schema"] } } });
+  expect(await db.get<{ declared: string }>(sql`select declared from user_connections where id = ${row.id}`)).toEqual({ declared: yes });
+
+  const no = JSON.stringify({ kind: "generation", generation: { output: { maxTokens: { min: 1, max: 4096 }, structured: false, modalities: ["text"] } } });
+  await db.run(sql`update user_connections set declared = ${no} where id = ${row.id}`);
+  expect((await ownerCaller.connection.get({ connectionId: row.id })).declared).toMatchObject({ generation: { output: { structured: [] } } });
+  expect(await db.get<{ declared: string }>(sql`select declared from user_connections where id = ${row.id}`)).toEqual({ declared: no });
+});
