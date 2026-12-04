@@ -85,11 +85,14 @@ test("an image setting the wire has no channel for raises a notice of its own, a
   }
 });
 
-test("a dropped ratio and seed are one notice that carries each value, and a picture that lost one says only that one", () => {
+test("a dropped ratio and seed are one notice that names both settings and carries each value, and a picture that lost one says only that one", () => {
   const code = WARNING_CODE.imageFeatureDropped;
   const both = warningNotice({ code, aspectRatio: "21:9", seed: 4242 });
-  expect(both.title).toContain("21:9");
-  expect(both.title).toContain("4242");
+  // Two settings would wrap the title to two bold lines, so it names them and the description carries what was asked.
+  expect(both.title).not.toContain("21:9");
+  expect(both.title).not.toContain("4242");
+  expect(both.description).toContain("21:9");
+  expect(both.description).toContain("4242");
   const ratioOnly = warningNotice({ code, aspectRatio: "21:9" });
   const seedOnly = warningNotice({ code, seed: 4242 });
   expect(ratioOnly.title).toContain("21:9");

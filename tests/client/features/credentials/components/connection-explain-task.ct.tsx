@@ -1,7 +1,8 @@
 // @subject packages/client/src/features/credentials/components/connection-editor.tsx
 // The explain block and the Advanced rows read one explanation: the one for the task the block's picker names. Switching
 // the picker moves both, so a fact never names one source in the block and another in its row. The tier stays open across
-// the switch: the new answer loads in a transition, and the editor keeps what it shows until it lands.
+// the switch: the picker names the pick at once, and the editor keeps the previous facts, marked busy, until the new
+// answer lands. A task already read swaps with no skeleton and no change in the block's height.
 
 import { PROVIDER_TASK_LABELS } from "@orb/client/lib";
 import type { CapabilityExplanation, Task } from "@orb/contracts/inference";
@@ -152,15 +153,78 @@ test("the explain block shows a pending state from the pick until the picked tas
   const block = page.locator('[data-slot="connection-explain"]');
   const blockSource: Locator = block.locator('[data-fact="window"] [data-slot="connection-explain-source"]');
   const pending = block.locator('[aria-busy="true"]');
+  const trigger = block.getByRole("combobox", { name: CONNECTION_EXPLAIN_TASK_NAME });
   await expect(blockSource).toHaveText(CONNECTION_EXPLAIN_SOURCES.advertised);
   await expect(pending).toHaveCount(0);
 
-  await block.getByRole("combobox", { name: CONNECTION_EXPLAIN_TASK_NAME }).click();
+  await trigger.click();
   await page.getByRole("option", { name: PROVIDER_TASK_LABELS[PICKED_TASK], exact: true }).click();
+  // The trigger names the pick at once, and the previous task's facts stay on screen, marked busy, with no skeleton.
+  await expect(trigger).toHaveText(PROVIDER_TASK_LABELS[PICKED_TASK]);
   await expect(pending).toHaveCount(1);
-  await expect(blockSource).toHaveCount(0);
+  await expect(blockSource).toHaveText(CONNECTION_EXPLAIN_SOURCES.advertised);
+  await expect(block.locator('[data-slot="skeleton"]')).toHaveCount(0);
 
   held.resolve();
   await expect(blockSource).toHaveText(CONNECTION_EXPLAIN_SOURCES.declared);
   await expect(pending).toHaveCount(0);
+  await expect(trigger).toHaveText(PROVIDER_TASK_LABELS[PICKED_TASK]);
+});
+
+test("switching back to a task already read neither shows a skeleton nor moves the block", async ({ mount, page }) => {
+  const providerFetch = routerWire();
+  await using root = await createServerHarness({
+    secretBoxKey: Buffer.alloc(32, 17),
+    startJobs: false,
+    providerFetch,
+    networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+  });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const credential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-explain-task-key" });
+  const created = await caller.connection.create({ providerId: "openrouter", credentialId: credential.id, baseUrl: null, model: MODEL, label: LABEL });
+  await caller.connection.update({ connectionId: created.id, patch: { modelCheck: "listed" } });
+  const perTask = {
+    connection: {
+      resolveExplain: async (input: Parameters<typeof caller.connection.resolveExplain>[0]) =>
+        explainedPerTask(await caller.connection.resolveExplain(input), input.task),
+    },
+  };
+  await routeTrpc(page, { ...serveCorpusProcedures(caller, SERVED), ...serveCorpusProcedures(perTask, ["connection.resolveExplain"]) });
+  await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 1280, appearance: appearanceSettingsSchema.parse({}) });
+  await openAdvanced(page);
+
+  const block = page.locator('[data-slot="connection-explain"]');
+  const blockSource: Locator = block.locator('[data-fact="window"] [data-slot="connection-explain-source"]');
+  const trigger = block.getByRole("combobox", { name: CONNECTION_EXPLAIN_TASK_NAME });
+  await expect(blockSource).toHaveText(CONNECTION_EXPLAIN_SOURCES.advertised);
+  await trigger.click();
+  await page.getByRole("option", { name: PROVIDER_TASK_LABELS[PICKED_TASK], exact: true }).click();
+  await expect(blockSource).toHaveText(CONNECTION_EXPLAIN_SOURCES.declared);
+
+  // Every frame from here records the block's height and whether a skeleton stood in for the facts.
+  const recorder = await block.evaluateHandle((element) => {
+    const seen = { heights: new Set<number>(), skeleton: false };
+    let live = true;
+    const sample = (): void => {
+      seen.heights.add(element.getBoundingClientRect().height);
+      seen.skeleton ||= element.querySelector('[data-slot="skeleton"]') !== null;
+      if (live) {
+        requestAnimationFrame(sample);
+      }
+    };
+    sample();
+    return {
+      stop: (): { readonly heights: readonly number[]; readonly skeleton: boolean } => {
+        live = false;
+        return { heights: [...seen.heights], skeleton: seen.skeleton };
+      },
+    };
+  });
+  await trigger.click();
+  await page.getByRole("option", { name: PROVIDER_TASK_LABELS[OPENING_TASK], exact: true }).click();
+  await expect(blockSource).toHaveText(CONNECTION_EXPLAIN_SOURCES.advertised);
+  await expect(trigger).toHaveText(PROVIDER_TASK_LABELS[OPENING_TASK]);
+  const seen = await recorder.evaluate((handle) => handle.stop());
+  expect(seen.skeleton).toBe(false);
+  expect(seen.heights).toHaveLength(1);
 });
