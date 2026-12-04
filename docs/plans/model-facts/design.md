@@ -251,11 +251,16 @@ Granularity is **semantics, not shape**, so it cannot be derived from the type. 
 
 ```ts
 // contracts/src/inference/capability/granularity.ts — the one declaration; replaces NESTED_GENERATION_KEYS
-export const LEAF_GRANULARITY = {
-  atomic: ["generation.tools", "generation.output.maxTokens", "generation.context.settable", "generation.input", "generation.output.modalities", "generation.exclusive", "generation.imageSizes"],
-  fieldMerged: ["generation.tools", "generation.output.structuredLimits"],  // one fact whose value merges per field
-  perCell: ["generation.turns"],                                          // each estimable cell is its own fact
-} as const;
+// Keys are TUPLES typed against the block, never dotted strings: law 8 applies to this table too.
+export const LEAF_GRANULARITY = [
+  { block: "generation", keys: ["tools"], mode: "fieldMerged" },
+  { block: "generation", keys: ["output", "maxTokens"], mode: "atomic" },
+  { block: "generation", keys: ["output", "structuredLimits"], mode: "fieldMerged" },
+  { block: "generation", keys: ["context", "settable"], mode: "atomic" },
+  { block: "generation", keys: ["input"], mode: "perMember" },
+  { block: "generation", keys: ["output", "modalities"], mode: "perMember" },
+  { block: "generation", keys: ["turns"], mode: "perCell" },
+] as const satisfies readonly GranularityRow[];
 ```
 
 `sampling` is in none of the lists: it is one fact because a stated set replaces whole, the rule the fold already applies. Contracts sits below both packages, so the old fold and the new record read the same declaration — which is the only way the two cannot disagree about what a leaf is.
@@ -397,6 +402,12 @@ A planner is **pure**, takes the resolved connection, and returns **the one requ
 So **three real planners exist, seven more are named, one knob stage and one read-back stay as they are, and one is genuinely new work.**
 
 **`plan/compose.ts` is the new piece, and without it "one planner per axis" is a fiction.** A turn can need tools *and* a schema *and* a reasoning level simultaneously, and each planner above reasons as if it were alone on that turn. Today the only cross-axis link is `requiresReasoningOff`, and it lives in a backend. The composition step runs the axis planners in a fixed order and resolves their conflicts **as data**, each a named rule rather than prose: a forced tool choice forbids `effort: none` on this api; a native schema and a forced tool cannot both be the answer; a prefilled assistant turn rules out structured output. A turn that cannot be satisfied refuses naming **which axes collided**, not one generic sentence. Every conflict is a row in a table, so a new pair of axes is a new row and a new wire fails `tsc`.
+
+**Typing and testability are build rules, not style.** The compiler is supposed to carry the bookkeeping, and this package is where that either holds or rots.
+
+- **A key is branded or structured; a string is neither.** `ModelId` is already branded (`modelIdSchema`), so the model key **returns a `ModelId`** and never a `string`. The route key is a **structured record of branded members** — `ProviderId`, `Wire`, `ChatApi`, `NativeChatApi`, `SamplerEnvelope` — not a concatenated string, so there is nothing to parse and nothing to mis-split. Every leaf is addressed by a **key tuple typed against its block** (law 8), including inside `LEAF_GRANULARITY`. No `as` at a boundary and no suppression: `orb/no-raw-id` and `orb/no-unsafe-cast` already enforce the first, and the port adds neither a hatch nor a `HOMES` entry.
+- **The seam carries what a test must control.** `deps.ts` injects `fetch`, `now`, `ids` and the stream source, so a real wire runs against a **scripted reply plan** with no network and no clock. That is what the kit is built for: `finiteReplies` (`@orb/testkit/iso`) refuses past the end, **refuses a plan with replies left**, and rethrows its refusal at disposal — so a case cannot pass by making a request that never happened, and a spare reply cannot claim a request that did not. The three gates that forbid the alternatives — `CLOCK_SYNTAX` for a clock read, `sole-env-reader` for env, `no-raw-egress` for a bare fetch — are in the scaffold's list and are green at zero.
+- **A change should be one edit.** Every wire difference is a table row, every axis is one file in `plan/`, every leaf is one entry in the record, and a new capability leaf fails `tsc` until the record, the projection test and the client row agree. If a change needs two files in two areas, one of them is in the wrong place.
 
 ## Work order
 
