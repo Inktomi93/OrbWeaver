@@ -153,11 +153,12 @@ export const openaiRows = [
         stop: true,
         logitBias: true,
       },
+      maxStopSequences: 4,
     },
     evidence: {
       tier: "curated",
       dated: "2026-10-04",
-      cite: "developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create (fetched 2026-10-04): temperature 0 to 2, top_p, frequency_penalty and presence_penalty -2.0 to 2.0, seed, stop, logit_bias. scripts/probes/hosted-families/RESULTS.md, OpenAI direct samplers (2026-10-03): top_k, min_p, repetition_penalty and top_a each 400 'Unknown parameter' on gpt-4.1, gpt-4.1-mini, gpt-4.1-nano, gpt-4o, gpt-4o-mini",
+      cite: "developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create (fetched 2026-10-04): temperature 0 to 2, top_p, frequency_penalty and presence_penalty -2.0 to 2.0, seed, stop, logit_bias; `stop` `maxItems: 4` on the same page (read 2026-12-03). scripts/probes/hosted-families/RESULTS.md, OpenAI direct samplers (2026-10-03): top_k, min_p, repetition_penalty and top_a each 400 'Unknown parameter' on gpt-4.1, gpt-4.1-mini, gpt-4.1-nano, gpt-4o, gpt-4o-mini",
     },
   },
   // The routes and ids the hosted family sweep reached; a local or Custom server serving an aliased id keeps the floor

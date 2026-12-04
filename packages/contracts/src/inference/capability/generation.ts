@@ -389,6 +389,13 @@ export const generationCapabilitySchema = z
      *  and `top_p` 1.0), which the server then runs in place of its own default. Display only, like
      *  `samplingDefaults`, and read before it: a server's advertised default never reaches a turn on this route. */
     routeSamplingDefaults: z.partialRecord(z.enum(SAMPLING_RANGE_KNOBS), z.number()).optional(),
+    /** How many stop sequences a turn may carry, where the route states a maximum (OpenAI's 4, Gemini's 5). The
+     *  funnel keeps the first `maxStopSequences` the preset lists and names the rest in one
+     *  `sampling_knob_dropped` with `partial`: a vendor answers a 400 for the WHOLE list past its ceiling, so the
+     *  clip is what keeps a stored list from becoming a send-time refusal. Absent ⇒ no stated ceiling, and every
+     *  sequence rides. Kept outside `sampling` for the same reason as `samplingDefaults`: `sampling` is a stated
+     *  set a tier replaces whole, and an advertised row that restates a sampler would erase a ceiling stated there. */
+    maxStopSequences: z.int().positive().optional(),
     verbosity: z.array(verbositySchema).optional(),
     /** What a chat turn may CARRY, from {@link GENERATION_INPUT_MODALITIES}. `image` gates the multimodal send, `video`
      *  likewise; a row naming `audio` or `file` is refused, because no request path sends one. */
