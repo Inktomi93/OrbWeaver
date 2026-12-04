@@ -21,7 +21,7 @@ Estimation, attribution and cross-route merging are three readers of the same fa
 
 ## Done when
 
-An internal record maps every leaf, per kind, to `{value, tier, sourceRoute, cite, derived}` and is the fold's only output; one declared leaf-path tuple is checked in both directions at `tsc`, so a path that is not a leaf fails and a leaf missing from the tuple fails; `valuesOf` and `explainOf` are each a single generic walk with no per-leaf switch; the external `declared` patch and plugin manifest shapes stay as they are; no `*Estimated` boolean remains and the post-fold passes are derived facts; a case shows a stated leaf, a measured leaf and a derived leaf each carrying its own source.
+An internal record maps every leaf, per kind, to a value with its every attempt and its derivation, and is the fold's only output; the record mirrors the capability's nesting, so the projection and the explanation are recursive mapped types with no path, no per-leaf switch and no cast; the external `declared` patch and plugin manifest shapes stay as they are; no `*Estimated` boolean remains and the post-fold passes are derived facts; the eleven mark readers move by codemod in the same landing, so nothing anywhere still reads a deleted leaf; a case shows a stated leaf, a measured leaf and a derived leaf each carrying its own source.
 
 ## Evidence
 
