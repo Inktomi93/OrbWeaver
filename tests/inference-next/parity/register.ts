@@ -67,17 +67,22 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
   {
     item: 4714,
     fixture: "a Responses output item type the SDK does not model",
-    expected: "the turn is refused naming the item type and the route, never resolved with the item dropped",
+    expected:
+      "the turn completes and carries a warning naming the item type and the route; it is refused only when it ended with no content, never resolved empty with the item dropped",
     source: "decision 18: no frame may be swallowed; the SDK's own `openaiResponsesModeledOutputItemTypes` is the modelled set",
-    old: { kind: "corrected-in-place", why: "the item table refuses an unlisted type by name; the SDK's filter used to turn it into an ignored chunk" },
+    old: {
+      kind: "corrected-in-place",
+      why: "the raw-chunk tap witnesses an unlisted type by name and the empty-answer backstop refuses; the SDK's filter used to turn it into an ignored chunk",
+    },
     observable: { kind: "fixture" },
   },
   {
     item: 4715,
-    fixture: "a chat-completions delta.refusal, a Responses refusal frame and an unknown delta key",
-    expected: "the turn carries a refusal event with the vendor's words and a filter finish, and an unknown delta key is refused by name",
+    fixture: "a chat-completions delta.refusal, a Responses refusal frame or item part, and an unknown delta key",
+    expected:
+      "the turn carries a refusal event with the vendor's words and a filter finish, and an unknown delta key is witnessed by name while the turn completes (refused only with no content)",
     source: "OpenAI's streaming references: `delta.refusal` on chat completions and `response.refusal.delta` / `response.refusal.done` on Responses",
-    old: { kind: "corrected-in-place", why: "a raw-chunk tap reads the refusal the SDKs strip, and a delta-key table refuses what they would drop" },
+    old: { kind: "corrected-in-place", why: "a raw-chunk tap reads the refusal the SDKs strip, and a delta-key table witnesses what they would drop" },
     observable: { kind: "fixture" },
   },
   {

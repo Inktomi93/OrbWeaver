@@ -4,8 +4,8 @@
 // case reads the typed failure and a resolved case reads the turn.
 import type { ProviderId } from "@orb/contracts/inference";
 import { providerIdSchema } from "@orb/contracts/inference";
-import type { ChatHistoryMessage, ChatResult } from "@orb/inference";
-import { ProviderError } from "@orb/inference";
+import type { ChatHistoryMessage, ChatResult } from "@orb/inference-next";
+import { ProviderError } from "@orb/inference-next";
 import type { JsonObject } from "@orb/kit/json";
 import { finiteReplies } from "@orb/testkit/iso";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
@@ -23,6 +23,8 @@ const DEEPSEEK: ProviderId = providerIdSchema.parse("deepseek");
 export interface ScriptedTurn {
   readonly turn: ChatResult | undefined;
   readonly rejection: ProviderError | undefined;
+  /** The root's log ring when this turn ended, one JSON line per entry; `provider.*` events ride it at debug level. */
+  readonly logs: readonly string[];
 }
 
 /** The refusal a case expects. A resolved turn means the case's premise fell over, and reading `.kind` off it would
@@ -75,10 +77,11 @@ export type ScriptedRoute =
   | { readonly api: "chat-completions"; readonly providerId: typeof OPENAI | typeof OPENROUTER }
   | { readonly api: "responses"; readonly providerId?: never };
 
-/** One chat turn whose single scripted reply is `sse`, run through the production executor. */
-export async function scriptedTurn(route: ScriptedRoute, sse: string): Promise<ScriptedTurn> {
-  using replies = finiteReplies("openai-compat sse", [sse]);
+/** Several chat turns on ONE root, one scripted reply each in order, run through the production executor. */
+export async function scriptedTurns(route: ScriptedRoute, sses: readonly string[]): Promise<readonly ScriptedTurn[]> {
+  using replies = finiteReplies("openai-compat sse", sses);
   await using root = await createRuntimeRoot({
+    logLevel: "debug",
     providerFetch: () => Promise.resolve(new Response(replies.take(), { status: 200, headers: EVENT_STREAM })),
   });
   const connection = await wireConnection(root, {
@@ -88,20 +91,33 @@ export async function scriptedTurn(route: ScriptedRoute, sse: string): Promise<S
     ...(route.api === "responses" ? { api: "responses" as const, declaredFeatures: {} } : {}),
     capability: generationCapability(),
   });
-  try {
-    const turn = await root.app.runtime.executor.runChatTurn({
-      signal: new AbortController().signal,
-      api: route.api,
-      connection,
-      params: {},
-      systemPrompt: { static: "You are a fixture.", dynamic: "" },
-      history: [USER_LINE],
-    });
-    return { turn, rejection: undefined };
-  } catch (error) {
-    if (error instanceof ProviderError) {
-      return { turn: undefined, rejection: error };
+  const outcomes: ScriptedTurn[] = [];
+  for (const _sse of sses) {
+    try {
+      const turn = await root.app.runtime.executor.runChatTurn({
+        signal: new AbortController().signal,
+        api: route.api,
+        connection,
+        params: {},
+        systemPrompt: { static: "You are a fixture.", dynamic: "" },
+        history: [USER_LINE],
+      });
+      outcomes.push({ turn, rejection: undefined, logs: root.observability.logLines(1000) });
+    } catch (error) {
+      if (!(error instanceof ProviderError)) {
+        throw new Error(`the turn rejected with a non-provider failure: ${String(error)}`, { cause: error });
+      }
+      outcomes.push({ turn: undefined, rejection: error, logs: root.observability.logLines(1000) });
     }
-    throw new Error(`the turn rejected with a non-provider failure: ${String(error)}`, { cause: error });
   }
+  return outcomes;
+}
+
+/** One chat turn whose single scripted reply is `sse`. */
+export async function scriptedTurn(route: ScriptedRoute, sse: string): Promise<ScriptedTurn> {
+  const [outcome] = await scriptedTurns(route, [sse]);
+  if (outcome === undefined) {
+    throw new Error("the scripted turn produced no outcome");
+  }
+  return outcome;
 }

@@ -42,9 +42,9 @@ import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, effectiveProviderRouting, explicitCachePlan, isAnthropicModel, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { languageModelFor, providerOptionsKey } from "./model.ts";
+import type { RawTap } from "./raw-tap.ts";
+import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
 import { compatibleReasoning, isMandatoryReasoningRejection, openRouterReasoning, sendsOpenRouterReasoning } from "./reasoning.ts";
-import type { RefusalTap } from "./refusal.ts";
-import { chatCompletionsRefusalTap, foldRefusal } from "./refusal.ts";
 import { wireSampling } from "./sampling.ts";
 import { resolveBannedPhrases, resolveWordBias } from "./tokens.ts";
 
@@ -492,8 +492,8 @@ interface StreamOnceArgs {
   readonly label: string;
   readonly now: Clock;
   readonly markCommitted: () => void;
-  /** The attempt's raw-chunk tap (`refusal.ts`): reads the vendor's refusal and refuses an unmodelled delta key. */
-  readonly onRaw: RefusalTap["onRaw"];
+  /** The attempt's raw-chunk tap: reads the vendor's refusal and witnesses a delta key no table names. */
+  readonly onRaw: RawTap["onRaw"];
   readonly onFirstDelta: (at: number) => void;
   /** The response headers the V4 stream result exposes — before the first part, once per attempt. */
   readonly onResponse: (headers: SharedV4Headers | undefined) => void;
@@ -606,13 +606,13 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     nativeBody: Readonly<Record<string, unknown>> | undefined;
     rateLimit: RateLimitSnapshot | null;
     responseCache: ResponseCache | undefined;
-    refusal: RefusalTap | undefined;
+    tap: RawTap | undefined;
   } = {
     shape: undefined,
     nativeBody: undefined,
     rateLimit: null,
     responseCache: undefined,
-    refusal: undefined,
+    tap: undefined,
   };
   const secrets = resolvedScrubSet(connection);
   const anthropicRoute = dialect === "openrouter" && isAnthropicModel(connection);
@@ -750,9 +750,9 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           openRouterChat: shape.openRouterChat,
           ...(req.reasoningTags !== undefined ? { reasoningTags: req.reasoningTags } : {}),
         };
-        // Per attempt: a redial must not inherit the first attempt's refusal words.
-        const refusalTap = chatCompletionsRefusalTap({ dialect, label, reasoningKeys: connection.features.reasoningKeys });
-        attempt.refusal = refusalTap;
+        // Per attempt: a redial must not inherit the first attempt's words.
+        const tap = chatCompletionsTap({ dialect, reasoningKeys: connection.features.reasoningKeys });
+        attempt.tap = tap;
         return streamOnce({
           scheduleTimeout: deps.scheduleTimeout,
           call,
@@ -761,7 +761,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           label,
           now: deps.now,
           markCommitted,
-          onRaw: refusalTap.onRaw,
+          onRaw: tap.onRaw,
           onFirstDelta: (at) => {
             firstDeltaAt = at;
           },
@@ -789,8 +789,18 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     throw classify(err);
   });
   const finishedAt = deps.now();
-  // The vendor's refusal rides its own channel the SDK strips, so the turn's finish and events are built from it here.
-  const { drain, events: refusals } = foldRefusal(attempt.refusal, drained, connection.model, finishedAt);
+  // The vendor's refusal rides its own channel the SDK strips, and a delta key no table names is witnessed here.
+  const { drain, events: refusals } = foldTap({
+    tap: attempt.tap,
+    drained,
+    model: connection.model,
+    at: finishedAt,
+    label,
+    route: `${connection.providerId} ${req.api}`,
+    warnings,
+    log,
+    logged: deps.loggedWitnesses,
+  });
   // The SDK's OWN drops, folded into the same array as the funnel's before the result is built.
   warnings.push(...sdkWarnings(drain.warnings));
   const folded = toChatResult(drain, {

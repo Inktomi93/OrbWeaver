@@ -40,9 +40,9 @@ import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { responsesModelFor } from "./model.ts";
+import type { RawTap } from "./raw-tap.ts";
+import { foldTap, responsesTap } from "./raw-tap.ts";
 import { compatibleReasoning } from "./reasoning.ts";
-import type { RefusalTap } from "./refusal.ts";
-import { foldRefusal, responsesRefusalTap } from "./refusal.ts";
 import { v4Sampling } from "./sampling.ts";
 import { resolveWordBias } from "./tokens.ts";
 
@@ -147,7 +147,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();
   let firstDeltaAt: number | undefined;
-  const attempt: { rateLimit: RateLimitSnapshot | null; refusal: RefusalTap | undefined } = { rateLimit: null, refusal: undefined };
+  const attempt: { rateLimit: RateLimitSnapshot | null; tap: RawTap | undefined } = { rateLimit: null, tap: undefined };
   const secrets = resolvedScrubSet(connection);
   const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history });
   if (plan.toolResultErrorDropped) {
@@ -210,9 +210,9 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const streamOnce = async (markCommitted: () => void): Promise<StreamDrain> => {
     const idle = turnAbortSignal(req.signal, connection.features.requestTimeoutMs, deps.scheduleTimeout);
     const model = responsesModelFor(call, effortWordOf(baseOptions.reasoning) ?? undefined);
-    // Per attempt: a redial must not inherit the first attempt's refusal words.
-    const refusalTap = responsesRefusalTap();
-    attempt.refusal = refusalTap;
+    // Per attempt: a redial must not inherit the first attempt's words.
+    const tap = responsesTap();
+    attempt.tap = tap;
     let first = true;
     const commit = (): void => {
       if (first) {
@@ -229,7 +229,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
         label,
         // The SDK hands a chunk's `error` object as the part's payload; it carries `message` like a refusal body.
         errorWords: (payload) => refusalWords({ error: payload }, secrets),
-        onRaw: refusalTap.onRaw,
+        onRaw: tap.onRaw,
         onPart: idle.reset,
         onText: (text): void => {
           commit();
@@ -258,8 +258,18 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     throw classify(err);
   });
   const finishedAt = deps.now();
-  // The vendor's refusal rides frames the SDK's chunk union drops, so the turn's finish and events are built from it here.
-  const { drain, events: refusals } = foldRefusal(attempt.refusal, drained, connection.model, finishedAt);
+  // The vendor's refusal rides frames the SDK's chunk union drops, and an output item type no table names is witnessed here.
+  const { drain, events: refusals } = foldTap({
+    tap: attempt.tap,
+    drained,
+    model: connection.model,
+    at: finishedAt,
+    label,
+    route: `${connection.providerId} ${req.api}`,
+    warnings,
+    log,
+    logged: deps.loggedWitnesses,
+  });
   warnings.push(...sdkWarnings(drain.warnings));
   const folded = toChatResult(drain, {
     model: connection.model,

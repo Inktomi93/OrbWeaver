@@ -55,6 +55,9 @@ export interface OpenAiCompatChatDeps {
   readonly addSpanEvent?: AddSpanEvent | undefined;
   readonly transport: TransportDeps;
   readonly tokens: TokenLexicon;
+  /** The `route|kind|name` witnesses this backend has already logged, so one route and key logs once however many turns
+   *  repeat it. The backend owns it, so it lives and dies with the backend. */
+  readonly loggedWitnesses: Set<string>;
 }
 
 export interface DiagnosticsDeps {

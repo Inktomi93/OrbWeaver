@@ -84,6 +84,10 @@ export const WARNING_CODE = {
   // output cap guessed for an unknown model, a `providerOptions` key it wants spelled differently. Suboptimal
   // rather than dropped, and the one class that is usually OUR configuration to fix.
   sdkCompatibility: "sdk_compatibility",
+  // A route sent a delta key or an output item type no table names, and the SDK's schema stripped it. The turn went on
+  // (a vendor adding a field must never break a route); `key` names the thing and `route` the provider and api. It is
+  // a diagnostic for the wire-outcome record and the log, never a room notice.
+  unmodelledWireField: "unmodelled_wire_field",
 } as const;
 export type WarningCode = (typeof WARNING_CODE)[keyof typeof WARNING_CODE];
 
@@ -93,6 +97,8 @@ export const resolvedWarningSchema = z.strictObject({
   message: z.string(),
   knob: z.enum(ADJUSTED_KNOBS).optional(),
   key: z.string().optional(),
+  /** The provider and api a route is named by, on the code that names the wire it came from. */
+  route: z.string().optional(),
   field: z.string().optional(),
   appliedBudget: z.number().optional(),
   appliedEffort: effortLevelSchema.optional(),
@@ -109,6 +115,7 @@ const KNOB_ONLY_CODES = [WARNING_CODE.samplingKnobConflict, WARNING_CODE.carryRe
 const DETAIL_CODES = {
   knob: [WARNING_CODE.samplingKnobDropped, ...KNOB_ONLY_CODES],
   key: [WARNING_CODE.customParametersIgnored],
+  route: [WARNING_CODE.unmodelledWireField],
   field: [WARNING_CODE.declaredOverridesMeasured],
   appliedBudget: [WARNING_CODE.reasoningBudgetClamped],
   appliedEffort: [WARNING_CODE.reasoningMandatoryClamp],
@@ -123,20 +130,22 @@ type WarningShape<Code extends WarningCode, Detail extends WarningDetail> = {
 
 type DetailedCode = (typeof DETAIL_CODES)[WarningDetail][number];
 type KnobDropped = typeof WARNING_CODE.samplingKnobDropped;
-// One shape per detail field, except the knob drop, the one code that carries three (`knob`, `partial` and `cause`).
+type UnmodelledField = typeof WARNING_CODE.unmodelledWireField;
+// One shape per detail field, except the two codes that carry several: the knob drop (`knob`, `partial` and `cause`)
+// and the unmodelled wire field (`key` and `route`).
 type DetailedWarning =
-  | { [Field in Exclude<WarningDetail, "partial" | "cause">]: WarningShape<Exclude<(typeof DETAIL_CODES)[Field][number], KnobDropped>, Field> }[Exclude<
-      WarningDetail,
-      "partial" | "cause"
-    >]
-  | WarningShape<KnobDropped, "knob" | "partial" | "cause">;
+  | {
+      [Field in Exclude<WarningDetail, "partial" | "cause" | "route">]: WarningShape<Exclude<(typeof DETAIL_CODES)[Field][number], KnobDropped>, Field>;
+    }[Exclude<WarningDetail, "partial" | "cause" | "route">]
+  | WarningShape<KnobDropped, "knob" | "partial" | "cause">
+  | WarningShape<UnmodelledField, "key" | "route">;
 
 /** A resolver emits only the structured detail its code describes. Wire readers preserve already-stored fields. */
 export type ResolvedWarning = DetailedWarning | WarningShape<Exclude<WarningCode, DetailedCode>, never>;
 
 const codesWithDetail: ReadonlySet<WarningCode> = new Set(Object.values(DETAIL_CODES).flat());
 const plainCodes = Object.values(WARNING_CODE).filter((code): code is Exclude<WarningCode, DetailedCode> => !codesWithDetail.has(code));
-const { message, knob, key, field, appliedBudget, appliedEffort, partial, cause } = resolvedWarningSchema.shape;
+const { message, knob, key, route, field, appliedBudget, appliedEffort, partial, cause } = resolvedWarningSchema.shape;
 
 /** A live resolver output may carry only the detail defined for its warning code. */
 export const emittedWarningSchema = z.discriminatedUnion("code", [
@@ -144,6 +153,7 @@ export const emittedWarningSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.literal(WARNING_CODE.samplingKnobDropped), message, knob, partial, cause }),
   z.strictObject({ code: z.enum(KNOB_ONLY_CODES), message, knob }),
   z.strictObject({ code: z.enum(DETAIL_CODES.key), message, key }),
+  z.strictObject({ code: z.literal(WARNING_CODE.unmodelledWireField), message, key, route }),
   z.strictObject({ code: z.enum(DETAIL_CODES.field), message, field }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedBudget), message, appliedBudget }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedEffort), message, appliedEffort }),

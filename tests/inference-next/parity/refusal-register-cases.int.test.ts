@@ -1,18 +1,19 @@
 // @subject tests/inference-next/parity/register.ts
 // The executable half of the 4714, 4715 and 4716 register entries. Each drives the same scripted vendor bytes through
-// BOTH packages' production executors and states what the register expects of each: a refusal that names itself, never
-// an empty answer. Each package keeps its own mirrored case under `tests/*/backends`; this file is where the harness
+// BOTH packages' production executors and states what the register expects of each: a refusal that names itself, or an
+// unread key or item that is witnessed by name while the turn completes, never an empty answer. Each package keeps its own mirrored case under `tests/*/backends`; this file is where the harness
 // shows the two columns agreeing, so a port that re-inherits an empty answer fails here on its own side.
+import { WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { googleChatTurn as oldGoogleChat, googleImageRejection as oldGoogleImage } from "../../inference/backends/google/chat-stream.fixtures.ts";
-import type { ResponsesFrame } from "../../inference/backends/openai-compat/refusal-frames.fixtures.ts";
+import type { ResponsesFrame } from "../../inference/backends/openai-compat/raw-tap.fixtures.ts";
 import {
   OPENAI as OLD_OPENAI,
   OPENROUTER as OLD_OPENROUTER,
   chatCompletionsSse as oldChatSse,
   scriptedTurn as oldCompatTurn,
   responsesSse as oldResponsesSse,
-} from "../../inference/backends/openai-compat/refusal-frames.fixtures.ts";
+} from "../../inference/backends/openai-compat/raw-tap.fixtures.ts";
 import { googleChatTurn as nextGoogleChat, googleImageRejection as nextGoogleImage } from "../backends/google/chat-stream.fixtures.ts";
 import {
   OPENAI as NEXT_OPENAI,
@@ -20,7 +21,7 @@ import {
   chatCompletionsSse as nextChatSse,
   scriptedTurn as nextCompatTurn,
   responsesSse as nextResponsesSse,
-} from "../backends/openai-compat/refusal-frames.fixtures.ts";
+} from "../backends/openai-compat/raw-tap.fixtures.ts";
 
 const REFUSAL_WORDS = "I can't help with that.";
 
@@ -30,7 +31,7 @@ interface Outcome {
     | {
         readonly finishReason: string | null;
         readonly reply: string;
-        readonly events: readonly { readonly kind: string; readonly explanation?: string | null }[];
+        readonly events: readonly { readonly kind: string; readonly explanation?: string | null; readonly code?: string; readonly key?: string | undefined }[];
       }
     | undefined;
   readonly rejection: { readonly kind: string; readonly message: string } | undefined;
@@ -79,6 +80,11 @@ const COLUMNS: readonly Column[] = [
   },
 ];
 
+/** The keys a turn's `unmodelled_wire_field` warnings name. */
+function witnessedKeys(turn: NonNullable<Outcome["turn"]>): readonly (string | undefined)[] {
+  return turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.unmodelledWireField).map((event) => event.key);
+}
+
 function refusedTurn(outcome: Outcome, label: string): NonNullable<Outcome["turn"]> {
   if (outcome.turn === undefined) {
     throw new Error(`${label}: the turn was refused outright with ${outcome.rejection?.message ?? "no reason"}`);
@@ -86,19 +92,30 @@ function refusedTurn(outcome: Outcome, label: string): NonNullable<Outcome["turn
   return outcome.turn;
 }
 
-test.for(COLUMNS)("4714: $name package refuses an unmodelled Responses output item by name and route", async (column) => {
+test.for(COLUMNS)("4714: $name package witnesses an unmodelled Responses output item and refuses only when it was the whole answer", async (column) => {
   const future = { type: "future_item", id: "fi-1", payload: "lost words" };
-  const sse = column.responsesSse([
+  const itemFrames = [
     { type: "response.output_item.added", ["output_index"]: 0, item: future },
     { type: "response.output_item.done", ["output_index"]: 0, item: future },
+  ];
+  const message = { type: "message", id: "msg-1" };
+  const answered = column.responsesSse([
+    ...itemFrames,
+    { type: "response.output_item.added", ["output_index"]: 1, item: message },
+    { type: "response.output_text.delta", ["item_id"]: "msg-1", ["output_index"]: 1, delta: "391" },
+    { type: "response.output_item.done", ["output_index"]: 1, item: message },
   ]);
-  const { turn, rejection } = await column.compat(RESPONSES_ROUTE, sse);
-  expect(turn, "the turn must not resolve with the item dropped").toBeUndefined();
+  const turn = refusedTurn(await column.compat(RESPONSES_ROUTE, answered), "answered");
+  expect(turn.reply).toBe("391");
+  expect(witnessedKeys(turn)).toEqual(["future_item"]);
+
+  const { turn: empty, rejection } = await column.compat(RESPONSES_ROUTE, column.responsesSse(itemFrames));
+  expect(empty, "the turn must not resolve empty with the item dropped").toBeUndefined();
   expect(rejection?.kind).toBe("invalid");
-  expect(rejection?.message).toMatch(/the openai-compat \/responses wire received the unmodelled output item type "future_item"/u);
+  expect(rejection?.message).toMatch(/the output item type "future_item" arrived on the deepseek responses route/u);
 });
 
-test.for(COLUMNS)("4715: $name package turns each OpenAI refusal spelling into a refusal event, and refuses an unknown delta key", async (column) => {
+test.for(COLUMNS)("4715: $name package turns each OpenAI refusal spelling into a refusal event, and witnesses an unknown delta key", async (column) => {
   const refusalDeltas = [{ role: "assistant", content: null, refusal: null }, { refusal: REFUSAL_WORDS }];
   for (const route of CHAT_ROUTES) {
     const turn = refusedTurn(await column.compat(route, column.chatSse(refusalDeltas)), route);
@@ -119,8 +136,27 @@ test.for(COLUMNS)("4715: $name package turns each OpenAI refusal spelling into a
   expect(responsesTurn.finishReason).toBe("filter");
   expect(responsesTurn.events.filter((event) => event.kind === "refusal").map((event) => event.explanation)).toEqual([REFUSAL_WORDS]);
 
+  const itemOnly = column.responsesSse([
+    { type: "response.output_item.added", ["output_index"]: 0, item: { type: "message", id: "msg-1" } },
+    {
+      type: "response.output_item.done",
+      ["output_index"]: 0,
+      item: { type: "message", id: "msg-1", content: [{ type: "refusal", refusal: REFUSAL_WORDS }] },
+    },
+  ]);
+  const itemTurn = refusedTurn(await column.compat(RESPONSES_ROUTE, itemOnly), "responses item");
+  expect(itemTurn.finishReason).toBe("filter");
+  expect(itemTurn.events.filter((event) => event.kind === "refusal").map((event) => event.explanation)).toEqual([REFUSAL_WORDS]);
+
+  const withContent = refusedTurn(
+    await column.compat("openai", column.chatSse([{ role: "assistant", content: "Hello.", ["future_channel"]: "lost words" }])),
+    "unknown key with content",
+  );
+  expect(withContent.reply).toBe("Hello.");
+  expect(witnessedKeys(withContent)).toEqual(["future_channel"]);
+
   const unknown = await column.compat("openai", column.chatSse([{ role: "assistant", ["future_channel"]: "lost words" }]));
-  expect(unknown.turn, "the turn must not resolve with the key dropped").toBeUndefined();
+  expect(unknown.turn, "the turn must not resolve empty with the key dropped").toBeUndefined();
   expect(unknown.rejection?.message).toMatch(/the delta key "future_channel"/u);
 });
 
