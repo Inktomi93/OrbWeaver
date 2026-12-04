@@ -17,6 +17,22 @@ The motivating case (`gpt-6.2-sol` on a direct OpenAI connection falling to an e
 
 **What already exists (do not rebuild it).** The evidence ladder (`contracts/src/inference/evidence.ts`), every statement partial, applied lowest-first (`capability/synthesize.ts`). `EndpointFeatures` folded from provider, behaved row and the connection's declared block. Route-keyed cells (`provider, wire, api, nativeChat, samplerEnvelope, model-or-ids`). Per-route advertised tiers with written trust rules. A catalog mirror with identity (`canonical_slug`, `alias_target`, `aliasOf`). Discovery for OpenRouter, openai-compatible endpoints, llama.cpp, LM Studio and Google. And `factsModel` (`resolve/resolve-task.ts`), already on the wire, used by the curated lookup and the prompt-cache decision.
 
+**The package's shape.** Axes do not live only in capability fields; each has a home in the package, and the plan names the home so a change lands once:
+
+| directory | owns | what an axis must respect |
+| - | - | - |
+| `registry/` | wire-to-backend dispatch, the provider span, abort flattening | **the one dispatch point**: it keys on the selected route's wire, never a `(api, source)` matrix |
+| `backends/<wire>/` | one implementation per wire; no per-provider code | a new provider is data, a new wire is code |
+| `backends/v4/` | `wrapFetch` under every hosted SDK: no 3xx follow (a key never chases a redirect), capped and scrubbed error bodies, scrubbed wire capture | every hosted route goes through it; a second route may not bypass it |
+| `backends/wire/` | shared request builders: effort, cache markers, history, openai body, provider metadata, image normalise | the route's **spelling** lives here, beside the feature block |
+| `backends/http/` | classify, retry, rate-limit headers, response cache | a route changes behaviour through its features, never by forking retry |
+| `funnel/` | the upper API of knobs: resolve-chat, resolve-embed, resolve-side-gen, effective-knobs, resolve-cache | a new axis gains a stage here, not a branch in a backend |
+| `roles/` | the task-level clients: chat, side-gen, structured turn, executor | the "one upper-level API" a task calls |
+| `structured/` | the structured-output engine: plan, target, reply | a route's structured mode feeds it; it does not grow per-provider branches |
+| `capability/` | synthesis, the family floor, and the advertised/curated/measured sources | the ladder and the whitelist |
+| `catalog/` | detect, endpoint, keys, listing, mirror, openrouter, rows | identity, the mirror key, per-row decoding |
+| `resolve/` | resolve-task, coherence, behave-as, heal, reads, history-budget | where the route is chosen and the fit is computed |
+
 **The change, in five parts.**
 
 1. **Build on `factsModel`, do not add a fourth spelling.** Persist `canonical_slug` (today it is not in the stored row), let `aliasOf`/`baseIdsBySlug` feed the existing field, and make the curated lookup and the cache decision read one identity. `sameModelId` and `normalizeModelId` stay at their own boundaries or call this one; none may drift. **Two keys:** the model key names what the model IS; the route is the capability cell's own match tuple `(provider, wire, api, nativeChat, samplerEnvelope)`. A router's upstream provider is a serving choice, not a key.
