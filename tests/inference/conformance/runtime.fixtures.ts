@@ -20,6 +20,8 @@ import type {
 } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
 import type { ChatId } from "@orb/kit/ids";
+import type { JsonValue } from "@orb/kit/json";
+import { jsonValueSchema } from "@orb/kit/json";
 import { projectJsonSchema } from "@orb/kit/json-schema";
 import type { ControlledTimers } from "@orb/testkit/iso";
 import { createSeededIds, DEFAULT_EMBED_MODEL, forged } from "@orb/testkit/iso";
@@ -447,6 +449,32 @@ export async function driveChat(cell: Wire | ChatRoute, options: ChatArmOptions)
     turn,
     receipts: root.observability.logLines(1000),
   };
+}
+
+/** The parity harness's comparable observation for one chat route: the resolved capability the fixture handed the
+ *  backend, and the first body that backend put on the wire. One root, one turn — the same request builder the chat
+ *  cells drive, so a parity difference is a difference in the package and not in how the two were asked. */
+export async function observeChatArm(cell: Wire | ChatRoute): Promise<{ readonly resolved: Capability; readonly body: JsonValue }> {
+  const route = routeOf(cell);
+  const script: ChatScript = { deltas: ["Con", "form", "ance."], stop: "stop", tokensIn: 11, tokensOut: 7 };
+  using plans = new DisposableStack();
+  const providerFetch = plans.use(scriptedResponses([(): Response => eventResponse(hostedScript(route, script))])).execute;
+  await using root = await conformanceRoot(
+    route.wire === "agent-sdk" ? { sdkSpawn: physicalSdkScenario({ frames: agentSdkFrames(script, modelForWire(route.wire)) }).spawn } : { providerFetch },
+  );
+  const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
+  const sink: ChatEventSink = { chatId, deltas: [], rawDeltas: [], events: [] };
+  const request = await chatRequestFor(root, route, { script }, sink);
+  await root.app.runtime.executor.runChatTurn(request);
+  const response = await root.http.request(`/api/_debug/wire/captures?chatId=${chatId}`);
+  if (response.status !== 200) {
+    throw new Error(`the real root's wire-capture door refused its operator: ${response.status}`);
+  }
+  const [first] = wireCapturesResponseSchema.parse(await response.json()).captures;
+  if (first === undefined) {
+    throw new Error(`the ${route.wire}/${route.api} arm captured no wire body`);
+  }
+  return { resolved: request.connection.capability, body: jsonValueSchema.parse(first.body) };
 }
 
 const CONFORMANCE_RESPONSE_FORMAT: ResponseFormat = {

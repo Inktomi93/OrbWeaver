@@ -8,8 +8,11 @@
 import { WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { parityReport } from "./harness.ts";
+import { CONFORMANCE_WIRES, hasDriver } from "../../inference/conformance/runtime.fixtures.ts";
+import type { Observers } from "./harness.ts";
+import { cellKeyOf, parityReport } from "./harness.ts";
 import { declaredByWire, PARITY_CELLS, PARITY_TASKS, servedByWire } from "./matrix.ts";
+import { OLD_OBSERVERS } from "./old-package.ts";
 import type { RegisterEntry } from "./register.ts";
 import { DIVERGENCE_REGISTER } from "./register.ts";
 
@@ -67,10 +70,11 @@ test("the register keeps both halves explicit: corrected in place, or still diff
   expect(differing.toSorted((a, b) => a - b)).toEqual([4688, 4689]);
 });
 
+const OBSERVERS: Observers = { old: OLD_OBSERVERS, next: {} };
+
 test("the report is total over the matrix and never claims a comparison it did not run", () => {
-  const report = parityReport();
-  expect(report.map((row) => `${row.wire}/${row.task}`).toSorted()).toEqual(PARITY_CELLS.map((cell) => `${cell.wire}/${cell.task}`).toSorted());
-  // The new package has no door yet, so nothing can be `compared`. Every row says so instead of reporting equality.
+  const report = parityReport(OBSERVERS);
+  expect(report.map((row) => row.cell).toSorted()).toEqual(PARITY_CELLS.map((cell) => cellKeyOf(cell)).toSorted());
   expect(
     report.filter((row) => row.state === "next-only"),
     "a cell the old package cannot drive has no counterpart",
@@ -79,10 +83,47 @@ test("the report is total over the matrix and never claims a comparison it did n
     report.filter((row) => row.state === "compared"),
     "parity before the port would be a claim with no second column",
   ).toEqual([]);
+});
+
+test("the old column covers exactly the chat cells the conformance fixtures can already drive", () => {
+  const report = parityReport(OBSERVERS);
+  const driven = CONFORMANCE_WIRES.filter((wire) => hasDriver(wire, "chat"))
+    .map((wire) => `${wire}/chat`)
+    .toSorted();
+  expect(driven.length, "the fixtures drive at least one chat cell").toBeGreaterThan(0);
   expect(
-    report.map((row) => row.state).filter((state) => state !== "unported"),
-    "every row states its own state",
-  ).toEqual([]);
+    report
+      .filter((row) => row.state === "old-only")
+      .map((row) => row.cell)
+      .toSorted(),
+    "old-only, and only where a real chat turn runs",
+  ).toEqual(driven);
+  // The control for the absence above: every other row is `unported`, not silently dropped.
+  expect(
+    report
+      .filter((row) => row.state === "unported")
+      .map((row) => row.cell)
+      .toSorted(),
+  ).toEqual(
+    PARITY_CELLS.map((cell) => cellKeyOf(cell))
+      .filter((cell) => !driven.includes(cell))
+      .toSorted(),
+  );
+});
+
+test("one old observation is a real turn: a resolved window and a body on the wire", async () => {
+  const observer = OLD_OBSERVERS["openai-compat/chat"];
+  if (observer === undefined) {
+    throw new Error("the old table has no openai-compat/chat observer");
+  }
+  const { resolved, body } = await observer({ wire: "openai-compat", task: "chat", expectation: { kind: "parity-only", why: "probe" } });
+  if (resolved.kind !== "generation") {
+    throw new Error(`the old chat arm resolved a ${resolved.kind} capability`);
+  }
+  expect(resolved.generation.context.window).toBeGreaterThan(0);
+  // The captured body is the request the backend shaped, not a reply: it names a model and carries the history.
+  expect(body).toMatchObject({ model: expect.any(String) });
+  expect(JSON.stringify(body)).toContain("Say something.");
 });
 
 function entryOf(item: number): RegisterEntry {

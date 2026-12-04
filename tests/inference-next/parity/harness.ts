@@ -2,13 +2,13 @@
 // matrix and says what it did NOT compare. The surface is deliberately narrow — the resolved capability values and the
 // captured wire body — because package internals are not shared (each package owns its `ProviderExecutor`), while both
 // of those are contract and JSON shapes.
-import type { Capability } from "@orb/contracts/inference";
+import type { Capability, Wire } from "@orb/contracts/inference";
 import type { JsonValue } from "@orb/kit/json";
-import type { ParityCell } from "./matrix.ts";
+import type { ParityCell, ParityTask } from "./matrix.ts";
 import { PARITY_CELLS } from "./matrix.ts";
 
 /** What one package produced for one cell. */
-interface Observation {
+export interface Observation {
   /** The capability a resolve returns for the cell's task. */
   readonly resolved: Capability;
   /** The body the backend put on the wire for one turn of the cell's task. */
@@ -18,15 +18,21 @@ interface Observation {
 /** How a package is driven for one cell. Each package supplies its own, because only it knows how to run its turn. */
 type Observer = (cell: ParityCell) => Promise<Observation>;
 
-/** The observers in hand. The new package exports no door yet (`packages/inference-next` ships an empty `exports`), so
- *  its table is empty until a port leg adopts its own cells — the harness reports `unported` rather than inventing a
- *  counterpart from the old package's output. */
-interface Observers {
-  readonly old: Partial<Record<ParityCell["wire"], Observer>>;
-  readonly next: Partial<Record<ParityCell["wire"], Observer>>;
+/** One matrix cell: a wire and the task it serves. Keyed per cell rather than per wire, so a wire that grows a second
+ *  task cannot claim the first one is covered. */
+export type CellKey = `${Wire}/${ParityTask}`;
+
+export function cellKeyOf(cell: Pick<ParityCell, "wire" | "task">): CellKey {
+  return `${cell.wire}/${cell.task}`;
 }
 
-const OBSERVERS: Observers = { old: {}, next: {} };
+/** The observers in hand. A cell is compared only when BOTH tables name it: a wire-wide entry would claim a task
+ *  nobody drove, and the new package exports no door yet (`packages/inference-next` ships an empty `exports`), so its
+ *  table stays empty until a port leg adopts its own cells. */
+export interface Observers {
+  readonly old: Partial<Record<CellKey, Observer>>;
+  readonly next: Partial<Record<CellKey, Observer>>;
+}
 
 /** `compared` needs both packages. `old-only` is the honest half-built state of a port in progress; `next-only` means
  *  the harness is misconfigured, because a cell the old package cannot drive has no counterpart to compare. */
@@ -34,8 +40,7 @@ const CELL_STATES = ["compared", "old-only", "next-only", "unported"] as const;
 type CellState = (typeof CELL_STATES)[number];
 
 export interface CellReport {
-  readonly wire: ParityCell["wire"];
-  readonly task: ParityCell["task"];
+  readonly cell: CellKey;
   readonly state: CellState;
 }
 
@@ -49,10 +54,9 @@ function stateOf(old: boolean, next: boolean): CellState {
   return next ? "next-only" : "unported";
 }
 
-export function parityReport(observers: Observers = OBSERVERS): readonly CellReport[] {
-  return PARITY_CELLS.map((cell) => ({
-    wire: cell.wire,
-    task: cell.task,
-    state: stateOf(observers.old[cell.wire] !== undefined, observers.next[cell.wire] !== undefined),
-  }));
+export function parityReport(observers: Observers): readonly CellReport[] {
+  return PARITY_CELLS.map((cell) => {
+    const key = cellKeyOf(cell);
+    return { cell: key, state: stateOf(observers.old[key] !== undefined, observers.next[key] !== undefined) };
+  });
 }
