@@ -13,6 +13,16 @@ A fact about a model is stated once and read by every route that serves it, with
 
 The work is a rebuild of `packages/inference` **beside** the current one, swapped whole when parity is proven. It spans too many sessions to do in place without leaving a half-migrated package in the live path, and the staging rule (decision 14) forbids hiding that behind a flag.
 
+## The one shape this plan deletes
+
+Every defect found while writing it is the same defect from one of two ends: **a caller states something and nothing carries it**, or **a provider states something and nothing reads it**. In both, the system cannot tell **"not asked for"** from **"asked for and lost"** — and a surface renders the second as the first, because silence looks like success.
+
+It recurs because every layer's default is to ignore what it does not model: the contract's `strip()`, the SDK's `unknown_chunk` catch-all, the backend's `aspectRatio: undefined`, the planner's absent field, the `valuesOf` that drops an absent fact. None of those is wrong on its own. Together they guarantee that a stated intent can vanish with no witness anywhere.
+
+The rule is one sentence: **every stated thing has a witness — carried, or refused by name; every reported thing has a reader.** That is why the record keeps every attempt, why a refusal carries its kind, why an unmodelled frame fails loudly (decision 18), why the SDK's `warnings` array is forwarded rather than discarded, why a vendor's block reason is read (4692), and why a capability leaf with no reader is scheduled for deletion (4662) instead of being left as a promise.
+
+**Its check is a case per wire, not a lint rule.** No linter can see that a returned warning was ignored, or that a caller's field was dropped two layers down; the only proof is a case that states the thing and asserts a named warning or refusal rather than an empty result.
+
 ## Vocabulary
 
 These words are used precisely; keep their meaning.
