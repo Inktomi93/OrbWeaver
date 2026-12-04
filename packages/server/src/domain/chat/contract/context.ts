@@ -43,7 +43,7 @@ import type { DatabankPassage } from "@orb/contracts/databank";
 import type { ResolveCharacterDistillatesOp } from "@orb/contracts/discovery";
 import type { EmbeddingsPruneBlocksOp, MemoryEmbedSpace, ResolveMemoryEmbedSpaceOp } from "@orb/contracts/embeddings";
 import type { Can, Principal, ResolveHandleOp, ResolveUserEnabled } from "@orb/contracts/identity";
-import type { GeneratePicturePrompt, ImageAspectRatio, SizePresetName } from "@orb/contracts/imagery";
+import type { GeneratePicturePrompt, ImageAspectRatio, ImageryWarning, SizePresetName } from "@orb/contracts/imagery";
 import type { BindingActor, SendAvailability } from "@orb/contracts/inference";
 import type { NotificationEvent, PresenceView } from "@orb/contracts/notifications";
 import type { ResolveConnectedPersonaOp, ResolveCurrentPersonaOp, ResolveDefaultPersonaOp, ResolveUserPublicsOp } from "@orb/contracts/persona";
@@ -522,8 +522,9 @@ export type GeneratePictureOp = (
   readonly images: readonly { readonly assetId: AssetId }[];
   // Imagery's native warning vocabulary (e.g. `image_edit_dropped` — an edit/avatar-reference input dropped for
   // a non-edit model). `generateImage` maps these onto chat's OWN `warning` bus codes
-  // (chat owns its bus vocabulary — the turnAbortNotice precedent) and emits one `warning` ChatEvent per entry.
-  readonly warnings: readonly { readonly code: string }[];
+  // (chat owns its bus vocabulary — the turnAbortNotice precedent) and emits one `warning` ChatEvent per entry,
+  // except that every `image_feature_dropped` entry of one picture rides one event.
+  readonly warnings: readonly ImageryWarning[];
 }>;
 
 /** Does `personaId` belong to `ownerId`? The persona-reattribution ownership belt: a line may be re-stamped

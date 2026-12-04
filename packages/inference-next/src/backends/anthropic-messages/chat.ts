@@ -14,7 +14,7 @@
 // would not align here even if the block were legal.)
 
 import type { JSONObject, LanguageModelV4CallOptions, SharedV4Headers, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { GenerationCapability, ReasoningOffMode, ResolvedWarning } from "@orb/contracts/inference";
+import type { GenerationCapability, ReasoningOffMode, ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { acceptsAssistantPrefill, acceptsTurnScopedSystem, bindsThinkingToPrefix, REASONING_OFF_DEFAULT } from "@orb/contracts/inference";
 import type { EffortLevel } from "@orb/contracts/preset";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -35,7 +35,7 @@ import { turnAbortSignal } from "../http/idle-timeout.ts";
 import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
-import { cachePolicyContextOf } from "../http/response-cache.ts";
+import { cachePolicyContextOf, responseCacheOf, responseReplaySupportedFor } from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
@@ -342,10 +342,10 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   let firstDeltaAt: number | undefined;
   // A box, not a `let`: the value is assigned inside the stream callback, and TypeScript narrows a `let` read
   // after an `await` to its initializer (a property read is re-widened across the call).
-  const response: { rateLimit: RateLimitSnapshot | null } = { rateLimit: null };
+  const response: { rateLimit: RateLimitSnapshot | null; responseCache: ResponseCache | undefined } = { rateLimit: null, responseCache: undefined };
   const secrets = resolvedScrubSet(connection);
   const policy = resolveCachePolicy({
-    context: cachePolicyContextOf(connection, false),
+    context: cachePolicyContextOf(connection, responseReplaySupportedFor(connection)),
     generation,
     preset: req.params.responseCache,
     request: req.responseCache,
@@ -394,6 +394,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     chatId: req.chatId,
     buddyStep: req.buddyStep,
     plannedSchema: nativeSchemaOf(structured),
+    cachePolicy: policy.plan,
   };
   const classify = (err: unknown): ProviderError =>
     err instanceof ProviderError
@@ -423,6 +424,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
         },
         onResponse: (headers) => {
           response.rateLimit = rateLimitFromHeaders(headers, deps.now());
+          response.responseCache = policy.plan.replay.supported ? responseCacheOf(headers, secrets) : undefined;
           live.onResponse();
         },
       }),
@@ -468,6 +470,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     generationId: drain.responseId ?? null,
     appliedEffort: appliedEffortOf(options),
     rateLimit: response.rateLimit,
+    responseCache: response.responseCache,
     warnings,
   });
   // The direct wire's two extra signals beside the warnings: a classifier block as the existing

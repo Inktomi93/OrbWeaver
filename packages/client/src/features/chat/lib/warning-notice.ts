@@ -27,12 +27,15 @@
 import type {
   AdjustedKnob,
   BannedPhraseCause,
+  ChatImageFeatureDroppedWarning,
   ChatRegexNotAppliedWarning,
   ChatSettingsAdjustedWarning,
   ChatWarning,
   PlainChatWarningCode,
 } from "@orb/contracts/chat";
 import { ADJUSTED_KNOB_NAMES } from "@orb/contracts/chat";
+import type { ImageDropField } from "@orb/contracts/inference";
+import { IMAGE_DROP_FIELDS } from "@orb/contracts/inference";
 import type { NotifyNotice } from "#lib";
 import { BUG_REPORT_NAME } from "#lib";
 import { regexNotAppliedDescription, regexNotAppliedTitle } from "./regex-stop-copy.ts";
@@ -54,12 +57,41 @@ export function warningNotice(warning: ChatWarning): NotifyNotice {
   if (warning.code === "settings_adjusted") {
     return settingsAdjustedNotice(warning);
   }
+  if (warning.code === "image_feature_dropped") {
+    return imageFeatureDroppedNotice(warning);
+  }
   if (warning.code === "regex_not_applied_overflow") {
     return regexNotAppliedNotice([], warning.count);
   }
   return warning.code === "regex_script_not_applied"
     ? regexNotAppliedNotice([{ name: null, cause: warning.cause, pass: warning.pass }])
     : plainNotice(warning.code);
+}
+
+/** What the notice calls each image setting a connection can lack a channel for. Total over the drop fields, so a new one
+ *  fails `tsc` until it has a name. */
+const IMAGE_DROP_NAMES: Readonly<Record<ImageDropField, string>> = { aspectRatio: "aspect ratio", seed: "seed" };
+
+/** One picture's dropped settings, by name and the value it asked for each. A picture the chat turn's own runner reports
+ *  carries no field (the runner spells the value as text only), and reads as the generic notice. */
+function imageFeatureDroppedNotice(warning: ChatImageFeatureDroppedWarning): NotifyNotice {
+  const dropped = IMAGE_DROP_FIELDS.flatMap((field) => {
+    const asked = warning[field];
+    return asked === undefined ? [] : [{ name: IMAGE_DROP_NAMES[field], asked: String(asked) }];
+  });
+  if (dropped.length === 0) {
+    return {
+      description: "This connection has no setting for the picture's shape or seed, so the one you asked for wasn't used.",
+      title: "An image setting was ignored",
+    };
+  }
+  const names = dropped.map(({ name }) => name).join(" and ");
+  const askedFor = dropped.map(({ name, asked }) => `${name} ${asked}`).join(" and ");
+  const one = dropped.length === 1;
+  return {
+    description: `This connection has no setting for the picture's ${names}, so it was made without ${one ? "it" : "them"}.`,
+    title: `Your ${askedFor} ${one ? "wasn't" : "weren't"} used`,
+  };
 }
 
 /** The label of the door a dropped-setting notice offers: the preset editor's Params view. */
@@ -155,11 +187,6 @@ function plainNotice(code: PlainChatWarningCode): NotifyNotice {
       return { description: "This connection makes one image per request, so only one was made.", title: "Fewer images were made than asked for" };
     case "image_size_dropped":
       return { description: "This connection chooses its own image size, so the requested size wasn't used.", title: "The image size was ignored" };
-    case "image_feature_dropped":
-      return {
-        description: "This connection has no setting for the picture's shape or seed, so the one you asked for wasn't used.",
-        title: "An image setting was ignored",
-      };
     case "compaction_failed":
       return { description: "Your reply is unaffected. Only the running summary missed this turn.", title: "The conversation summary couldn't update" };
     case "context_tokenizer_trimmed":

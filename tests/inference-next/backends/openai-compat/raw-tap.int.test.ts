@@ -45,6 +45,23 @@ test.for(CHAT_DIALECTS)("%s: a chat-completions delta.refusal reaches the turn a
   expect(witnessesOf(turn.events), "a refusal is mapped, never witnessed").toEqual([]);
 });
 
+// A `responseMap` belongs to an endpoint row, which speaks the openai-compatible dialect; the OpenRouter SDK's usage schema
+// would refuse the map's rebuilt usage for its own reason.
+test("a delta.refusal survives a row's responseMap, which rebuilds every delta before the tap reads it", async () => {
+  const transport = { responseMap: { contentPath: "choices.0.delta.text" } };
+  const sse = chatCompletionsSse([{ refusal: "I can't " }, { refusal: "help with that." }]);
+  const turn = resolved(await scriptedTurn({ api: "chat-completions", providerId: OPENAI, transport }, sse), "mapped refusal delta");
+  expect(turn.reply, "the premise: a refused turn carries no reply").toBe("");
+  expect(turn.finishReason).toBe("filter");
+  expect(refusalsOf(turn.events)).toMatchObject([{ kind: "refusal", explanation: REFUSAL_WORDS }]);
+
+  // Positive control: the same row's own content path still carries an ordinary reply, and a null refusal is no refusal.
+  const ordinary = chatCompletionsSse([{ text: "Hello there.", refusal: null }]);
+  const answered = resolved(await scriptedTurn({ api: "chat-completions", providerId: OPENAI, transport }, ordinary), "mapped ordinary reply");
+  expect(answered.reply).toBe("Hello there.");
+  expect(refusalsOf(answered.events)).toEqual([]);
+});
+
 test.for(CHAT_DIALECTS)("%s: a turn whose deltas carry only a null refusal is an ordinary reply", async (providerId) => {
   const sse = chatCompletionsSse([{ role: "assistant", content: "Hello there.", refusal: null }]);
   const turn = resolved(await scriptedTurn({ api: "chat-completions", providerId }, sse), "null refusal");

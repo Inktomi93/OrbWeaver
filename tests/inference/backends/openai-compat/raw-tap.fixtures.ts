@@ -2,7 +2,7 @@
 // parity register's two-package case. The reply plan owns the single scripted body (a second request, or none at all,
 // fails disposal), the production root runs the turn, and a provider rejection is RETURNED rather than thrown, so a
 // case reads the typed failure and a resolved case reads the turn.
-import type { ProviderId } from "@orb/contracts/inference";
+import type { ConnectionTransportDoc, ProviderId } from "@orb/contracts/inference";
 import { providerIdSchema } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, ChatResult } from "@orb/inference";
 import { ProviderError } from "@orb/inference";
@@ -73,7 +73,10 @@ export function responsesSse(middle: readonly ResponsesFrame[]): string {
   return frames.map((frame) => `event: ${frame.type}\ndata: ${JSON.stringify(frame)}\n\n`).join("");
 }
 
-export type ScriptedRoute = { readonly api: "chat-completions"; readonly providerId: ProviderId } | { readonly api: "responses"; readonly providerId?: never };
+/** `transport` is the connection's own transport doc, so a case can mount a `responseMap` row. */
+export type ScriptedRoute =
+  | { readonly api: "chat-completions"; readonly providerId: ProviderId; readonly transport?: ConnectionTransportDoc }
+  | { readonly api: "responses"; readonly providerId?: never; readonly transport?: never };
 
 /** Several chat turns on ONE root, one scripted reply each in order, run through the production executor. */
 export async function scriptedTurns(route: ScriptedRoute, sses: readonly string[]): Promise<readonly ScriptedTurn[]> {
@@ -96,6 +99,7 @@ export async function scriptedTurns(route: ScriptedRoute, sses: readonly string[
     model: MODEL,
     ...(route.api === "responses" ? { api: "responses" as const, declaredFeatures: {} } : {}),
     capability: generationCapability(),
+    ...(route.transport === undefined ? {} : { transport: route.transport }),
   });
   sleepPath = connection.features.sleep?.isSleepingPath;
   const outcomes: ScriptedTurn[] = [];

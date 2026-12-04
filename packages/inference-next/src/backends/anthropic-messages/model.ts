@@ -19,6 +19,7 @@ import { builtinProvider } from "@orb/contracts/inference";
 import type { Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { AnthropicCall } from "#src/contract/anthropic-backend.ts";
+import { responseCacheHeaders } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { wrapFetch } from "../v4/fetch.ts";
 
@@ -70,6 +71,8 @@ export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
   const provider = createAnthropic({
     baseURL: anthropicBaseUrl(connection, call.label),
     ...(connection.credential.secret !== null ? { apiKey: connection.credential.secret } : {}),
+    // OpenRouter's response replay covers `/messages` (https://openrouter.ai/docs/guides/features/response-caching).
+    ...(call.cachePolicy?.replay.supported === true ? { headers: responseCacheHeaders({ plan: call.cachePolicy }) } : {}),
     fetch: wrapFetch({
       fetch: deps.fetch,
       secrets: resolvedScrubSet(connection),
