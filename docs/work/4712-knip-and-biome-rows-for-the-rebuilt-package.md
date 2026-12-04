@@ -21,7 +21,7 @@ The scaffold promised every gate applies at the strictest setting with no inheri
 
 ## Done when
 
-A planted unused export in the new package's door is reported by knip; knip exits clean; the Biome naming entry is as narrow as the old package's and the package passes it.
+A planted unused export below the rebuilt package's door is reported by knip; a planted extra door export fails the derived door contract test, which holds the door to the names the application imports; `pnpm knip` and `pnpm knip:prod` exit clean; the Biome naming entry is as narrow as the old package's and the package passes it.
 
 ## Evidence
 

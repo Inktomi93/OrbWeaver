@@ -21,7 +21,7 @@ Decision 18 applies to every wire, and only some wires prove it.
 
 ## Done when
 
-Each wire has a case that feeds it an unmodelled frame or block and sees a named refusal.
+Each wire, the Anthropic messages wire and agent-sdk included, witnesses an unmodelled event, block, frame or delta type with an `unmodelled_wire_field` warning naming it and the route while a turn with content completes, and refuses naming it only when the turn has no content (decision 18 as amended); each has a case in both packages.
 
 ## Evidence
 
