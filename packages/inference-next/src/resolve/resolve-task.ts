@@ -32,6 +32,7 @@ import type {
 } from "@orb/contracts/inference";
 import {
   canFund,
+  catalogEntryPricing,
   connectionTasks,
   effectivePromptCache,
   modelIdSchema,
@@ -593,8 +594,13 @@ function connectionCapability(
           advertisedInput,
           false,
         );
-  // A hosted list's price feeds the cost estimate only where neither the row nor the user declared one.
-  const pricing = features.pricing ?? advertisedPricing(entry);
+  // A hosted list's price feeds the cost estimate only where neither the row nor the user declared one. A router's
+  // own catalog prices its own route, steps included; no other route reads it.
+  const listedPricing =
+    providerDialect(behaved) === "openrouter"
+      ? catalogEntryPricing(ctx.openRouterCatalog.get()?.find((candidate) => candidate.id === model))
+      : advertisedPricing(entry);
+  const pricing = features.pricing ?? listedPricing;
   return {
     wire,
     dialect,

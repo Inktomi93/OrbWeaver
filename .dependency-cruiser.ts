@@ -1004,6 +1004,8 @@ const TEST_CONSTANT_HOMES = {
     "fetchGoogleModels: the native Google list read its suite drives over a scripted page, whose per-row skip report no inference door forwards",
   "packages/inference-next/src/catalog/openrouter.ts":
     "fetchOpenRouterCatalog: the keyless catalog read its suite drives over a scripted list, whose per-row skip report no inference door forwards",
+  "packages/inference-next/src/capability/sources/measured/loader.ts":
+    "measuredRows: the measured-row lookup its suite drives over a route key the shipped OpenRouter provider has no second route for, which no inference door forwards",
   "packages/inference-next/src/identity/model-key.ts":
     "modelKeyOf, sameModel and findModel: the model-key fold its unit, property and mutation suites drive over every spelling, which no inference door forwards because nothing outside the package keys a model",
   "packages/inference-next/src/contract/identity.ts":
@@ -1354,6 +1356,10 @@ const PACKAGE_TEST_REACHES = {
       "boundRefusal, quirkFactRows, parseFactValue and withDeclaredOverride: the feature-private fact grammar whose refusals the case compares with the contract's declared schema",
     "packages/client/src/features/credentials/lib/connection-capability-fact-model.ts":
       "capabilityFactRows: the feature-private capability rows whose number facts the case compares with the contract's declared schema",
+  },
+  "tests/client/features/credentials/lib/connection-pricing-tiers.test.ts": {
+    "packages/client/src/features/credentials/lib/connection-fact-model.ts":
+      "quirkFactRows, parseFactValue, withDeclaredOverride and withoutDeclaredOverride: the feature-private fact grammar whose price-step rows and patches the case builds and parses through the contract's declared schema",
   },
   "tests/client/features/credentials/lib/connection-capability-fact-model.test.ts": {
     "packages/client/src/features/credentials/lib/connection-capability-fact-model.ts":
