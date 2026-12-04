@@ -39,6 +39,7 @@ import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, effectiveProviderRouting, explicitCachePlan, isAnthropicModel, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
+import { historyFieldWarnings } from "../wire/history-witness.ts";
 import { languageModelFor, providerOptionsKey } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { chatCompletionsTap, foldTap } from "./raw-tap.ts";
@@ -591,7 +592,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   const generation = generationOf(connection, label);
   const dialect = effectiveDialectOf(connection);
   const knobs = resolveChat(req.params, generation, { posture: req.posture, wire: connection.wire });
-  const warnings: ResolvedWarning[] = [...knobs.warnings, ...ownServerRefusals(connection)];
+  const warnings: ResolvedWarning[] = [...knobs.warnings, ...ownServerRefusals(connection), ...historyFieldWarnings(req)];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();
   let firstDeltaAt: number | undefined;

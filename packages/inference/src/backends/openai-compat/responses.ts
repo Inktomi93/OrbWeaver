@@ -39,6 +39,7 @@ import { buildWirePlan } from "../v4/prompt.ts";
 import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
+import { historyFieldWarnings } from "../wire/history-witness.ts";
 import { responsesModelFor } from "./model.ts";
 import type { RawTap } from "./raw-tap.ts";
 import { foldTap, responsesTap } from "./raw-tap.ts";
@@ -126,7 +127,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const label = `${connection.providerId} responses (${connection.model})`;
   const generation = generationOf(connection, label);
   const knobs = resolveChat(req.params, generation, { posture: req.posture, wire: connection.wire });
-  const warnings: ResolvedWarning[] = [...knobs.warnings];
+  const warnings: ResolvedWarning[] = [...knobs.warnings, ...historyFieldWarnings(req)];
   // The same policy resolve the chat runner performs (`chat.ts`), so implicit caching is gated identically on
   // both protocols of this wire. No OpenRouter row serves `/responses`, so replay is never supported here.
   const policy = resolveCachePolicy({
