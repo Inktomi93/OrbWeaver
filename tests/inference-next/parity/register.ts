@@ -16,6 +16,11 @@ export interface RegisterEntry {
   /** The primary source that states it. An entry with no source does not belong in this register. */
   readonly source: string;
   readonly old: { readonly kind: "corrected-in-place"; readonly why: string } | { readonly kind: "still-differs"; readonly why: string };
+  /** Whether a fixture observes the difference TODAY — this harness for 4688, the stage-0 suite that landed the fix for
+   *  the five corrected ones. A difference the factory owns rather than the body cannot be driven by a request at all,
+   *  and saying so is the difference between a register and a wish: the item stays open until a surface states the
+   *  field. */
+  readonly observable: { readonly kind: "fixture" } | { readonly kind: "no-surface"; readonly why: string };
 }
 
 export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
@@ -25,6 +30,7 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     expected: "the route states the structured carriers it honours, and a json-object-only route is refused a schema patch list by name",
     source: "4660's carrier rule: `schema` and `tool-forced` can write a patch list, `json-object` and `prompted` cannot",
     old: { kind: "corrected-in-place", why: "stage 0: `output.structured` is the carriers, not one boolean" },
+    observable: { kind: "fixture" },
   },
   {
     item: 4663,
@@ -32,6 +38,7 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     expected: "both reach the wire, or the route refuses the parameter it cannot honour by name",
     source: "the vendor's own image request fields (Google's `aspectRatio`, the images API's size channel)",
     old: { kind: "corrected-in-place", why: "stage 0: the image leaves reach the wire instead of arriving as undefined" },
+    observable: { kind: "fixture" },
   },
   {
     item: 4675,
@@ -39,6 +46,7 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     expected: "the other 25 are absent from the capability, never a wire name with no statement behind it",
     source: "the route's own advertised parameter list",
     old: { kind: "corrected-in-place", why: "stage 0: a stated set replaces the floor whole, so an unstated knob is not a name" },
+    observable: { kind: "fixture" },
   },
   {
     item: 4691,
@@ -46,6 +54,7 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     expected: "the frame is mapped or the turn fails naming the frame and the route",
     source: "decision 18: no frame may be swallowed",
     old: { kind: "corrected-in-place", why: "stage 0: the stream fold refuses or maps; it no longer drops silently" },
+    observable: { kind: "fixture" },
   },
   {
     item: 4692,
@@ -53,6 +62,7 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     expected: "the vendor's own refusal is reported, not an empty answer",
     source: "the vendor's blocking metadata on the response",
     old: { kind: "corrected-in-place", why: "stage 0: refusal metadata is read and named" },
+    observable: { kind: "fixture" },
   },
   {
     item: 4688,
@@ -60,12 +70,19 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     expected: "the examples ride the tool (serialised into its description) or the turn refuses them by name",
     source: "the SDK's `addToolInputExamplesMiddleware`, which exists because the wire has no channel for them",
     old: { kind: "still-differs", why: "the tool goes out without examples and without a warning" },
+    observable: { kind: "fixture" },
   },
   {
     item: 4689,
-    fixture: "the OpenAI row's chat route setting a cache key",
-    expected: "the chat route carries the cache key its own /responses sibling already carries",
-    source: "the vendor's chat model type, which declares `promptCacheKey` and its options",
-    old: { kind: "still-differs", why: "the compatible factory models none of them, so the field is unreachable" },
+    fixture: "the OpenAI row's chat route reaching its own model's typed options",
+    expected: "the route's factory is a property of its wire and dialect, so a field the row's model types is not dropped",
+    source: "`@ai-sdk/openai`'s chat model, which types `promptCacheKey`, `serviceTier`, `logitBias`, `user` and `prediction`",
+    old: { kind: "still-differs", why: "a branch in `model.ts` picks the compatible factory, which models none of them" },
+    // The cache trio DOES reach the chat body through our own raw-body write, so it cannot stand in for the difference;
+    // what cannot be driven is the typed option itself, and no preset or intent states one of those fields today.
+    observable: {
+      kind: "no-surface",
+      why: "the difference is which factory builds the route, not what the body says: the cache trio already reaches chat, and nothing states a service tier, logit bias, user or prediction yet",
+    },
   },
 ];

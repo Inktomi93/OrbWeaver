@@ -342,7 +342,7 @@ case asserts that **old differs and new matches**. The register is the deliverab
 | a tool carrying input examples on a compatible wire | drops them with no warning | 4688 |
 | a Google generation the vendor blocked | returns an empty answer with no reason | 4692 |
 | an unmodelled SSE frame on any route but the DeepSeek dialect | vanishes silently | 4691 |
-| the OpenAI row's chat route setting a cache key | cannot — the compatible factory does not type it | 4689 |
+| the OpenAI row's chat route reaching its own model's typed options | the compatible factory models none of them | 4689 |
 | a route that states 8 of the 33 sampler knobs | the other 25 have a wire name and no statement | 4675 |
 
 If parity **passes** on any of those, the rebuild inherited the bug and the case is wrong — that is
@@ -357,6 +357,12 @@ differs": it is "both packages state this", and a rebuild that re-inherits the o
 there. The two still open — 4688 and 4689 — keep the original half: old differs, and new must not.
 Both halves live as data in `tests/inference-next/parity/register.ts`, and a case pins the split, so
 a defect cannot be quietly moved from one half to the other.
+
+**One entry no request can drive today.** `4689` is the factory fact, not a body fact: the cache trio already reaches
+the chat body through our own raw write, so a cache-key fixture would pass on both packages and prove nothing, and
+nothing states a service tier, a logit bias, a user or a prediction yet. Its register entry therefore carries the
+difference in words and says no surface observes it, and a case pins that it is the only entry allowed to say so. The
+item stays open with a surface as its wake path.
 
 ## The cases the work order assumes
 

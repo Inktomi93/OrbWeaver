@@ -138,3 +138,13 @@ test("an open defect's entry says it still differs, so the port is on notice not
   expect(entryOf(4688).old.kind).toBe("still-differs");
   expect(entryOf(4689).old.kind).toBe("still-differs");
 });
+
+test("an entry nothing can drive yet says so, and only the one whose difference the factory owns", () => {
+  const unobservable = DIVERGENCE_REGISTER.filter((entry) => entry.observable.kind === "no-surface");
+  // Pinned: a defect that IS drivable may not hide behind "no surface", and the factory-owned one may not pretend a
+  // body proves it. 4689's cache trio already reaches chat through our own raw write, so that is not its observable.
+  expect(unobservable.map((entry) => entry.item)).toEqual([4689]);
+  expect(unobservable.filter((entry) => (entry.observable.kind === "no-surface" ? entry.observable.why.trim() : "") === "").map((entry) => entry.item)).toEqual(
+    [],
+  );
+});
