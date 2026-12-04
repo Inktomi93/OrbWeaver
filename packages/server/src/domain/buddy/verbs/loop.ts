@@ -340,7 +340,7 @@ async function executeCall(
     runKey: live.sessionId,
     signal,
   });
-  const stored = storedToolResult(record.result ?? "", { verbatim: live.call.verbatim, room });
+  const stored = storedToolResult(record.result, { verbatim: live.call.verbatim, room });
   // A refused verbatim read showed the model none of the file, so the call's text is not part of what it saw: an `edit`
   // naming a line past that point must be refused, not accepted from the record.
   if (!stored.shown) {
