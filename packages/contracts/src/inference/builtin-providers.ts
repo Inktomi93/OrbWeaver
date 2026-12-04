@@ -63,23 +63,39 @@ export const BUILTIN_PROVIDER_ROWS = [
   {
     id: "openai",
     label: "OpenAI",
-    wire: "openai-compat",
-    dialect: "openai-compatible",
     auth: "apiKey",
     baseUrl: "https://api.openai.com/v1",
-    apis: ["chat-completions"],
-    serves: ["chat", "summarize", "structured", "embed", "generateImage", "buddy"],
-    features: {
-      effort: "reasoning_effort",
-      // gpt-5.x / o-series reject the SDK's `max_tokens` (measured, `req_f68c8dc2e4a24908a2e5be64132edbc0`).
-      outputCapField: "max_completion_tokens",
-      images: "images-api",
-      strictJson: "declared-only",
-      structuredMode: "strict-compatible",
-    },
     catalog: "url",
     metered: true,
     docsUrl: "https://platform.openai.com/docs",
+    // Two routes on one server and one key. Chat is what most frontends use; `/responses` is where the 6.x models
+    // put tool calling (the chat cells strike it for them), so a task that needs tools has a route to reach instead
+    // of reading as "this model cannot call tools".
+    routes: [
+      {
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["chat-completions"],
+        serves: ["chat", "summarize", "structured", "embed", "generateImage", "buddy"],
+        features: {
+          effort: "reasoning_effort",
+          // gpt-5.x / o-series reject the SDK's `max_tokens` (measured, `req_f68c8dc2e4a24908a2e5be64132edbc0`).
+          outputCapField: "max_completion_tokens",
+          images: "images-api",
+          strictJson: "declared-only",
+          structuredMode: "strict-compatible",
+        },
+      },
+      {
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["responses"],
+        serves: ["chat", "summarize", "structured", "buddy"],
+        // Only the spelling this route's body builder reads. The output cap and the strict-JSON mode are the CHAT
+        // route's: `/responses` builds its own body, so a chat field stated here would be a fact nothing reads.
+        features: { effort: "reasoning_effort" },
+      },
+    ],
   },
   {
     id: "nanogpt",

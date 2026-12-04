@@ -314,6 +314,18 @@ export const openaiRows = [
     },
   },
   {
+    // The other half of the strike above, and the reason the row offers `/responses`: the same models DO call tools
+    // there. No `requiresReasoningOff` — that restriction is Chat Completions', and the whole point of the route is
+    // that it carries tools beside the reasoning the model mandates.
+    match: { model: "^gpt-6(\\.1-sol|\\.2-(astra|sol))(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$", provider: "openai", wire: "openai-compat", api: "responses" },
+    generation: { tools: { parallel: true } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-12-04",
+      cite: "developers.openai.com/api/docs/models/gpt-6.1-sol: use Responses for tool calling; developers.openai.com/api/docs/guides/prompt-guidance?model=gpt-6.2 (read 2026-12-03): 'tool calling requires Responses'; parallel function calls are the Responses default (developers.openai.com/api/docs/guides/function-calling, `parallel_tool_calls`)",
+    },
+  },
+  {
     match: {
       model: "^(openai/)?o[13](-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
     },

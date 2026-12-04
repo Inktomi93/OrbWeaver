@@ -18,6 +18,7 @@ import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type {
   Capability,
   CapabilityExplanation,
+  ChatApi,
   EndpointFeatures,
   FactSource,
   ModelInfoApi,
@@ -37,6 +38,7 @@ import {
   providerDialect,
   providerWire,
   requirementMet,
+  routeTasks,
   taskDef,
 } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
@@ -472,6 +474,31 @@ async function warmedOrCached(ctx: ResolverContext, provider: ProviderDef, conne
   }
 }
 
+/** The chat apis this task may be tried on beyond the one already chosen: each route that SERVES the task, in row
+ *  order. A route whose `serves` excludes the task is not a candidate, however capable its cell looks — the row's own
+ *  task ceiling outranks the facts. */
+function alternativeApis(provider: ProviderDef, chosen: ChatApi | null, task: Task): readonly ChatApi[] {
+  return provider.routes
+    .filter((route) => routeTasks(route).includes(task))
+    .flatMap((route) => [...route.apis])
+    .filter((api) => api !== chosen);
+}
+
+/** The first candidate a verdict accepts, or `initial` when none does. Pure: the caller supplies both the fold and the
+ *  verdict, so the choice has no branches of its own to accumulate. */
+function firstCarrying<T>(initial: T, candidates: readonly ChatApi[], fold: (api: ChatApi) => T, accepted: (candidate: T) => boolean): T {
+  if (accepted(initial)) {
+    return initial;
+  }
+  for (const api of candidates) {
+    const candidate = fold(api);
+    if (accepted(candidate)) {
+      return candidate;
+    }
+  }
+  return initial;
+}
+
 function connectionCapability(
   ctx: ResolverContext,
   {
@@ -661,20 +688,31 @@ async function resolveTaskFold(
       message: `connection "${connection.label}" (${provider.id}, ${kind}) cannot serve "${args.task}"`,
     });
   }
-  const {
-    wire,
-    dialect,
-    api,
-    model,
-    factsModel,
-    features,
-    capability: foldedCapability,
-    baseline: foldedBaseline,
-    warnings: synthesisWarnings,
-  } = connectionCapability(ctx, { provider, behaved, connection, kind, baselineKind }, explanation);
+  const foldOf = (target: UserConnection, trace?: ExplanationTrace): ReturnType<typeof connectionCapability> =>
+    connectionCapability(ctx, { provider, behaved, connection: target, kind, baselineKind }, trace);
+  const carries = (candidate: ReturnType<typeof foldOf>): RequirementVerdict =>
+    withWireRequirement(requirementMet(candidate.capability, taskDef(args.task).requires), args.task, candidate.wire, candidate.features);
+  const first = foldOf(connection, explanation);
+  // The interim selector (4641 replaces it): on `auto`, a task the first route cannot carry is offered the row's other
+  // routes that serve it, before the resolve refuses. The trigger is the TASK'S requirement, whatever it names — a
+  // missing tool surface, a window, an input modality — so a turn the first route cannot carry reaches the one that
+  // can instead of reading as "this model cannot do that". A PINNED api never falls through: the user asked for it.
+  // The alternatives fold WITHOUT the explanation, because a trace belongs to the route that won; filing another
+  // route's attempts under it would be a lie the explain view would repeat.
+  const chosen =
+    connection.api === "auto"
+      ? firstCarrying(
+          first,
+          alternativeApis(provider, first.api, args.task),
+          (candidateApi) => foldOf({ ...connection, api: candidateApi }),
+          (candidate) => carries(candidate).ok,
+        )
+      : first;
+  const folded = chosen === first ? first : foldOf({ ...connection, api: chosen.api ?? connection.api }, explanation);
+  const requirement = carries(folded);
+  const { wire, dialect, api, model, factsModel, features, capability: foldedCapability, baseline: foldedBaseline, warnings: synthesisWarnings } = folded;
   const capability = withLocalLightEmbedDtype(foldedCapability, provider, connection.declared?.embedding?.dtype, ctx.deps.localLight?.embedDtype);
   const baseline = foldedBaseline === undefined ? undefined : withLocalLightEmbedDtype(foldedBaseline, provider, undefined, ctx.deps.localLight?.embedDtype);
-  const requirement = withWireRequirement(requirementMet(capability, taskDef(args.task).requires), args.task, wire, features);
   const refused = ownServerFeaturesRefused(provider, connection);
   const modelServer = modelServerUrl(ctx, behaved, connection);
   const resolved: Resolved = {
