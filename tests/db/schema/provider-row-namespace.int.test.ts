@@ -10,8 +10,8 @@ import { sql } from "drizzle-orm";
 
 const PLUGIN_ROW = `${PLUGIN_PROVIDER_ID_PREFIX}acme/text`;
 const insert = (id: string, origin: "admin" | "plugin"): SQL =>
-  sql`insert into provider_rows (id, label, wire, auth, apis, catalog, metered, definition_hash, origin_kind)
-    values (${id}, 'x', 'openai-compat', 'endpoint', '["chat-completions"]', 'url', 0, ${`hash-${id}`}, ${origin})`;
+  sql`insert into provider_rows (id, label, auth, catalog, metered, routes, definition_hash, origin_kind)
+    values (${id}, 'x', 'endpoint', 'url', 0, ${JSON.stringify([{ wire: "openai-compat", apis: ["chat-completions"] }])}, ${`hash-${id}`}, ${origin})`;
 
 test("the table refuses an admin row on a plugin id and a plugin row on a bare id, and accepts each on its own namespace", async () => {
   using fresh = await freshDb();

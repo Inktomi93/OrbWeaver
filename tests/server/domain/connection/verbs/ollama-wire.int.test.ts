@@ -82,9 +82,11 @@ test.each([
   { label: "non-text message", patch: { message: { content: { text: "not native text" } } } },
   { label: "non-boolean terminal", patch: { done: "true" } },
 ])("malformed native $label refuses instead of manufacturing text or usage", async ({ patch }) => {
+  // The backend's own refusal, not the SDK's wrapper: error-classify now unwraps a ProviderError the SDK had buried
+  // under `APICallError("Failed to process successful response")`, so the turn names what actually went wrong.
   await expect(nativeSummary({ ...VALID, ...patch })).rejects.toMatchObject({
-    kind: "unknown",
-    retryable: false,
-    message: expect.stringContaining("Failed to process successful response"),
+    kind: "server",
+    retryable: true,
+    message: expect.stringContaining("Ollama sent a malformed native chat response"),
   });
 });
