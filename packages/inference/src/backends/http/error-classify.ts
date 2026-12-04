@@ -445,6 +445,23 @@ export function withSchemaRejection(failure: ProviderError, error: unknown, ctx:
   return failure;
 }
 
+/** How far down an error's `cause` chain a typed failure may sit. The SDK wrappers nest one or two levels
+ *  (`wrapResponseBodyStream` → `APICallError` → our error); the bound keeps a cyclic cause graph finite. */
+const CAUSE_CHAIN_LIMIT = 8;
+
+/** The typed failure an SDK wrapper buried, if any. `@ai-sdk/provider-utils`'s `wrapResponseBodyStream` re-wraps
+ *  a mid-stream error as `APICallError("Failed to process successful response", { cause })`, so a refusal a wire's
+ *  own frame seam already typed would otherwise reach the runner as an anonymous status-less error and floor to
+ *  `unknown`, losing the frame name and the route it carried. Read OUR verdict off the chain first. */
+function causedProviderError(error: unknown): ProviderError | undefined {
+  for (let at: unknown = error, depth = 0; isRecord(at) && depth < CAUSE_CHAIN_LIMIT; at = at["cause"], depth += 1) {
+    if (at instanceof ProviderError) {
+      return at;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Build a {@link ProviderError} from any HTTP-runner failure: classify it, prefix the message with the
  * caller's provider+endpoint label, attach the status (when known) for curl-ability, and preserve the
@@ -462,6 +479,10 @@ export function withSchemaRejection(failure: ProviderError, error: unknown, ctx:
  * created. See {@link sanitizeApiError}'s file header.
  */
 export function providerErrorFromHttp(error: unknown, prefix: string, secrets: ProviderScrubSet, now?: Clock): ProviderError {
+  const caused = causedProviderError(error);
+  if (caused !== undefined) {
+    return caused;
+  }
   const { kind, retryable, status } = classifyHttpError(error);
   // A rate limit's `retry-after` (seconds or an HTTP date) is when the service takes the request again; the retry
   // policy waits until then. The SDK's `APICallError` carries the failed response's headers.

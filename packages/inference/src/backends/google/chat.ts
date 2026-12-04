@@ -21,6 +21,7 @@ import { buildWirePlan } from "../v4/prompt.ts";
 import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
+import { assertModelledGoogleFrame } from "./frames.ts";
 import { GOOGLE_KEY, googleModelId, googleProviderFor } from "./model.ts";
 import { googleOptions, googleToolAsk } from "./options.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
@@ -78,6 +79,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
         return await drainStream(result.stream, {
           label,
           onRaw: (raw) => {
+            assertModelledGoogleFrame(raw, label);
             nativeIdentity.servedModel = googleServedModelOf(raw) ?? nativeIdentity.servedModel;
           },
           onPart: idle.reset,

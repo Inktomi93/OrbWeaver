@@ -440,3 +440,49 @@ test("the turn's capability and sampling receipts reach the root log with the fu
   expect(silentSampling).not.toHaveProperty(["applied", "verbosity"]);
   expect(silentSampling["dropped"]).toContainEqual(expect.objectContaining({ reason: expect.stringContaining("verbosity ignored") }));
 });
+
+// A frame type the route's allowlist does not name is a NAMED refusal. `@ai-sdk/openai@4.0.99`'s chunk union
+// has a catch-all arm that turns every unknown frame into an `unknown_chunk` it drops, so a vendor that starts
+// streaming a new content kind would lose it in silence — no error, no deltas, just an empty slot in the turn.
+// The rewrite seam is the only place that still sees the vendor's own type name.
+test("a frame outside the /responses allowlist is a named refusal, not the SDK's silent drop", async () => {
+  const tape: typeof fetch = () =>
+    Promise.resolve(
+      new Response(
+        [
+          { type: "response.created", response: { id: "resp-new", ["created_at"]: 1, model: "m" } },
+          { type: "response.future_content_kind.delta", ["item_id"]: "new-1", delta: "something new" },
+        ]
+          .map((frame) => `event: ${frame.type}\ndata: ${JSON.stringify(frame)}\n\n`)
+          .join(""),
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      ),
+    );
+  const refused = rejectedTurn(await send({ declaredFeatures: {} }, { fetch: tape }).catch(providerRejection), "unknown frame");
+  expect(refused.kind).toBe("invalid");
+  expect(refused.retryable).toBe(false);
+  expect(refused.message).toMatch(/the openai-compat \/responses wire received the unmodelled frame "response\.future_content_kind\.delta"/u);
+
+  // Positive control: the SAME machinery on a tape made only of allowlisted frames folds the turn. Two of those
+  // frames (`response.content_part.added`, `response.output_text.done`) are ones the SDK itself drops by name —
+  // they ride the table's `dropped:` verdict — so the refusal above is the unknown NAME, not the presence of a
+  // frame this route does not fold.
+  const allowed: typeof fetch = () =>
+    Promise.resolve(
+      new Response(
+        [
+          ...RAW_REASONING_FRAMES.slice(0, 3),
+          { type: "response.content_part.added", ["item_id"]: "rs-1", ["output_index"]: 0, part: { type: "summary_text", text: "" } },
+          ...RAW_REASONING_FRAMES.slice(3, -3),
+          { type: "response.output_text.done", ["item_id"]: "msg-1", ["output_index"]: 1, text: "391" },
+          ...RAW_REASONING_FRAMES.slice(-3),
+        ]
+          .map((frame) => `event: ${frame.type}\ndata: ${JSON.stringify(frame)}\n\n`)
+          .join(""),
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      ),
+    );
+  const folded = await send({ declaredFeatures: {} }, { fetch: allowed });
+  expect(folded.turn.reasoning).toBe("Thinking hard.");
+  expect(folded.turn.reply).toBe("391");
+});
