@@ -176,6 +176,28 @@ const samplingRangeShape = {
 /** The sampling knobs a capability states with a boolean: the value is not a number to clamp. `bannedStrings` is
  *  the phrase ban, `banEos` keeps the model from ending its reply. */
 const SAMPLING_FLAG_KNOBS = ["seed", "logitBias", "stop", "drySequenceBreakers", "bannedStrings", "banEos"] as const;
+type SamplingFlagKnob = (typeof SAMPLING_FLAG_KNOBS)[number];
+
+/** Why the flag half of {@link SamplerKnob} is not a range, and where the real bound lives where there is one.
+ *
+ *  {@link SAMPLER_KNOBS} is the whole vocabulary, and the two halves account for it: a range member is a stated
+ *  `Range` in `samplingRangeShape`, a flag member is an entry here. Both tables are total over their half, so a
+ *  NEW vocabulary member fails `tsc` at whichever half it belongs to until it is accounted for.
+ *
+ *  The third outcome is the funnel's, not a table's: a knob the resolved capability does not state is never sent,
+ *  and `sampling_knob_dropped` names it (with `partial` where only part of a list rode). That covers both halves —
+ *  an unstated range and an unstated flag are refused the same way.
+ *
+ *  What CARRIES each flag is not restated here: {@link DEFAULT_SAMPLER_KEYS} is the one wire-spelling table and
+ *  `SAMPLER_ENVELOPE_SPELLINGS` the one envelope list, both in `features.ts`. */
+export const SAMPLER_FLAG_ACCOUNTS = {
+  seed: "an integer discriminator: every value is legal, so there are no bounds to clamp and none to exceed",
+  logitBias: "a token-to-bias map, carried as two parallel lists; a bounds pair cannot describe a map",
+  stop: "an ordered list of strings bounded by COUNT: the ceiling is `generation.maxStopSequences`, not a value range",
+  drySequenceBreakers: "a list of strings the DRY sampler breaks on; no numeric bound applies to a member",
+  bannedStrings: "an ordered list of phrases, where the wire's tokenizer decides which survive, not a range",
+  banEos: "a switch (keep the model from ending its reply), so true or false rather than a clamped value",
+} as const satisfies Readonly<Record<SamplingFlagKnob, string>>;
 
 /** Every sampler a request can carry as one keyed value; each has one wire spelling per server. */
 export const SAMPLER_KNOBS = [...SAMPLING_RANGE_KNOBS, ...SAMPLING_FLAG_KNOBS] as const;
@@ -389,6 +411,13 @@ export const generationCapabilitySchema = z
      *  and `top_p` 1.0), which the server then runs in place of its own default. Display only, like
      *  `samplingDefaults`, and read before it: a server's advertised default never reaches a turn on this route. */
     routeSamplingDefaults: z.partialRecord(z.enum(SAMPLING_RANGE_KNOBS), z.number()).optional(),
+    /** How many stop sequences a turn may carry, where the route states a maximum (OpenAI's 4, Gemini's 5). The
+     *  funnel keeps the first `maxStopSequences` the preset lists and names the rest in one
+     *  `sampling_knob_dropped` with `partial`: a vendor answers a 400 for the WHOLE list past its ceiling, so the
+     *  clip is what keeps a stored list from becoming a send-time refusal. Absent ⇒ no stated ceiling, and every
+     *  sequence rides. Kept outside `sampling` for the same reason as `samplingDefaults`: `sampling` is a stated
+     *  set a tier replaces whole, and an advertised row that restates a sampler would erase a ceiling stated there. */
+    maxStopSequences: z.int().positive().optional(),
     verbosity: z.array(verbositySchema).optional(),
     /** What a chat turn may CARRY, from {@link GENERATION_INPUT_MODALITIES}. `image` gates the multimodal send, `video`
      *  likewise; a row naming `audio` or `file` is refused, because no request path sends one. */
@@ -431,7 +460,6 @@ export const generationCapabilitySchema = z
     /** Image-GENERATION input arms: an init/reference image on the call (`edit-image`, `generate-picture`). */
     imageEdit: z.boolean().optional(),
     imageDetail: z.boolean().optional(),
-    imageReferences: z.boolean().optional(),
     /** The size tiers the image call may name. Absent ⇒ the model takes no size tier and keeps its fixed output size. */
     imageSizes: z.array(imageSizeTierSchema).optional(),
     /** The `width:height` aspect ratios the image call may ask for, each in lowest terms. Absent ⇒ the model states none and the
@@ -468,7 +496,6 @@ export const generationCapabilitySchema = z
      *  surface can say which member is assumed instead of marking the whole set from one fact. Absent ⇒ every member
      *  was stated. (A catalog's unknown word is dropped by the parser; the members left are the stated ones.) */
     modalitiesEstimated: z.array(generationInputModalitySchema).optional(),
-    moderated: z.boolean().optional(),
     /** The route shortens the chat on the provider's side when a preset asks (`providerContextCompression`). A
      *  route fact, stamped after synthesis like `reasoning.seedable`. */
     contextCompression: z.boolean().optional(),

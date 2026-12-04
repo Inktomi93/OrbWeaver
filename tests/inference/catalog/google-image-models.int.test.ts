@@ -1,6 +1,6 @@
 // @subject packages/inference/src/capability/sources/curated/google.ts
 // Every image model Google's model page lists is offered by a Google connection as an image generator that edits: it
-// serves generateImage, answers with an image, and takes an init picture and references. The ids are the page's own
+// serves generateImage, answers with an image, and takes an init picture. The ids are the page's own
 // (https://ai.google.dev/gemini-api/docs/models), written out here because the listing is the subject.
 import { MS_PER_MINUTE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
@@ -33,6 +33,5 @@ test.for(LISTED_IMAGE_MODELS)("a Google connection on %s serves image generation
     image: view.tasks.includes("generateImage"),
     outputs: view.capability.kind === "generation" ? view.capability.generation.output.modalities : [],
     edits: view.capability.kind === "generation" && view.capability.generation.imageEdit === true,
-    references: view.capability.kind === "generation" && view.capability.generation.imageReferences === true,
-  }).toEqual({ image: true, outputs: ["text", "image"], edits: true, references: true });
+  }).toEqual({ image: true, outputs: ["text", "image"], edits: true });
 });

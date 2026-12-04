@@ -27,11 +27,12 @@ export const googleRows = [
       input: ["text", "image", "video"],
       sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, topK: { min: 1, max: 64 }, seed: true, stop: true },
       reasoning: { mode: "none", enabled: false, replay: "none" },
+      maxStopSequences: 5,
     },
     evidence: {
       tier: "curated",
       dated: "2026-09-19",
-      cite: "resolve-model-capability.ts FAMILY_REASONING.google (budget) with ANTHROPIC_BUDGET_RANGE — the tree's existing cell; OR's advertised row supersedes when present",
+      cite: "resolve-model-capability.ts FAMILY_REASONING.google (budget) with ANTHROPIC_BUDGET_RANGE — the tree's existing cell; OR's advertised row supersedes when present. stopSequences accepts 'up to 5' (ai.google.dev/api/rest/v1/models/generateContent, read 2026-12-03)",
     },
   },
   {
@@ -74,7 +75,6 @@ export const googleRows = [
         modalities: ["text", "image"],
       },
       imageEdit: true,
-      imageReferences: true,
     },
     evidence: {
       tier: "curated",

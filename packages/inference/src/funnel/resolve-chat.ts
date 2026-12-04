@@ -487,6 +487,24 @@ function knownQuality(quality: UserIntent["quality"], warnings: ResolvedWarning[
   return quality;
 }
 
+/** The count ceiling on a list knob ({@link GenerationCapability.maxStopSequences}): the first `ceiling` entries
+ *  ride and the rest are named in ONE `sampling_knob_dropped` carrying `partial`. A vendor answers a 400 for the
+ *  whole list past its maximum, so clipping here is the difference between a shortened request and a refusal that
+ *  costs the turn. No stated ceiling, or a list inside it, leaves the value untouched. */
+function trimToCeiling(values: readonly string[] | undefined, ceiling: number | undefined, warnings: ResolvedWarning[]): readonly string[] | undefined {
+  if (values === undefined || ceiling === undefined || values.length <= ceiling) {
+    return values;
+  }
+  const dropped = values.length - ceiling;
+  warnings.push({
+    code: "sampling_knob_dropped",
+    knob: "stop",
+    partial: { dropped, sent: ceiling },
+    message: `stop cut from ${values.length} to ${ceiling}: this model accepts at most ${ceiling} stop sequences, so the last ${dropped} were not sent`,
+  });
+  return values.slice(0, ceiling);
+}
+
 /** The exclusive-pair rule (§8.7): for each declared pair, when BOTH resolved, keep the first-listed and
  *  drop the other with `sampling_knob_conflict`. Runs AFTER gating so a knob the model never exposed is
  *  not "in conflict" with anything. */
@@ -537,7 +555,7 @@ function resolveSampling(params: UserIntent, capability: GenerationCapability, r
   }
   const seed = flag("seed", params.seed);
   const logitBias = flag("logitBias", params.logitBias);
-  const stop = flag("stop", params.stop);
+  const stop = trimToCeiling(flag("stop", params.stop), capability.maxStopSequences, warnings);
   const drySequenceBreakers = flag("drySequenceBreakers", params.drySequenceBreakers);
   const bannedStrings = flag("bannedStrings", params.bannedStrings);
   const banEos = flag("banEos", params.banEos);
