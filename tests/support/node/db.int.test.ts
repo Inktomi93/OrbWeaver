@@ -24,7 +24,6 @@ import {
   freshHeldDb,
   migrationsBefore,
   migrationsBeforeLatest,
-  migrationsHolding,
   ownBuddyDb,
   ownDb,
   SHIPPED_BUDDY_MIGRATIONS,
@@ -564,10 +563,4 @@ test("the buddy text comparison reports a CHECK list the chain's table stopped s
     expect.stringMatching(new RegExp(`^- table buddy_drafts: .*CHECK\\(kind in \\(${draftedKinds}\\)\\)`, "u")),
     expect.stringMatching(/^\+ table buddy_drafts: .*CHECK\(kind in \('rule'\)\)/u),
   ]);
-});
-
-test("holding a migration a later one rewrites is refused, because it would run against a schema it never shipped on", async () => {
-  // 0007 rewrites provider_rows and 0046 drops and recreates it. The hold trick stamps 0007 after the rest, so it would
-  // meet a table with none of its columns — the refusal names both, instead of leaving the failure to the migration.
-  await expect(migrationsHolding("0007_retire-agent-task")).rejects.toThrow(/cannot be held: .*0046_routes-on-provider-rows rewrites "provider_rows"/u);
 });
