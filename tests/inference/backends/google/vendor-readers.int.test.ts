@@ -25,3 +25,35 @@ test("a Google turn that reports a service tier lands no provider sidecar", asyn
   // Absence: no Google arm exists, so nothing lands here — exactly what the reader table says.
   expect(turn.providerMetadata).toBeUndefined();
 });
+
+const MAX_TOKENS_FINISH_FRAME = {
+  candidates: [
+    {
+      content: { role: "model", parts: [{ text: "Cut." }] },
+      finishReason: "MAX_TOKENS",
+      continuationToken: "google-continuation-1",
+    },
+  ],
+  usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 3, totalTokenCount: 12 },
+};
+
+test("a continuation token rides only a length cut, which is never a refusal", async () => {
+  const { turn, rejection } = await googleChatTurn([TEXT_FRAME, MAX_TOKENS_FINISH_FRAME]);
+  expect(rejection).toBeUndefined();
+  if (turn === undefined) {
+    throw new Error("the length-cut turn did not resolve");
+  }
+  // The token's only reachable finish is a length cut: the turn says so and carries no refusal event.
+  expect(turn.finishReason).toBe("length");
+  expect(turn.events.filter((event) => event.kind === "refusal")).toEqual([]);
+
+  // Control: the SAME harness on a blocked finish does produce the refusal, so the empty list above is the
+  // length cut's own shape and not a reader that never fires.
+  const blocked = await googleChatTurn([
+    TEXT_FRAME,
+    {
+      candidates: [{ finishReason: "SAFETY", safetyRatings: [{ category: "HARM_CATEGORY_HATE_SPEECH", probability: "HIGH", blocked: true }] }],
+    },
+  ]);
+  expect(blocked.turn?.events.filter((event) => event.kind === "refusal")).toHaveLength(1);
+});

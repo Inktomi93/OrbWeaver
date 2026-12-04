@@ -14,9 +14,10 @@
 // promise:
 //   · `groundingMetadata` is read UPSTREAM — the SDK's `extractSources` turns its `groundingChunks` into
 //     `source` parts, which the V4 fold lands on `ChatResult.sources`.
-//   · `continuationToken` is unreachable on a refusal: the SDK attaches it to the finish bag only when the
-//     finish reason is MAX_TOKENS or CONTINUATION (`dist`, the flush gate), and a CONTINUATION chunk is
-//     auto-resumed inside `continueGoogleStream` — a length cut, never a block.
+//   · `continuationToken` never reaches a refusal: the SDK attaches it to the finish bag only on a MAX_TOKENS or
+//     CONTINUATION finish (`dist`, the flush gate). A CONTINUATION chunk is auto-resumed inside
+//     `continueGoogleStream`, and a MAX_TOKENS finish is a length cut — so a blocked turn carries no token at
+//     all, and the only turn that does is not a block. This package never resumes from one.
 //   · `serviceTier` has no reader on this route: Google reports it on `usageMetadata.serviceTier`, but the closed
 //     `VariantProviderMetadata` union (`packages/contracts/src/chat/messages.ts`) has no Google arm, so
 //     `wire/provider-metadata.ts` has no arm to build and the field cannot reach `ChatResult.providerMetadata`
@@ -56,7 +57,8 @@ const VENDOR_READERS = {
   safetyRatings: "read: google/refusal (the per-category verdicts)",
   finishMessage: "read: google/refusal (the vendor's own sentence)",
   groundingMetadata: "read: v4/stream (the cited sources)",
-  continuationToken: "not read: attached only on a MAX_TOKENS/CONTINUATION finish, which is a length cut, not a refusal",
+  continuationToken:
+    "not read: Google's SDK attaches it to the finish bag only on a MAX_TOKENS or CONTINUATION finish, so a blocked turn never carries one; a CONTINUATION chunk is auto-resumed inside `continueGoogleStream` and a MAX_TOKENS finish is a length cut, and this reader only looks at refusals — nothing here resumes from a token",
   serviceTier:
     "not read: Google reports it on `usageMetadata.serviceTier`, but the closed `VariantProviderMetadata` union (packages/contracts/src/chat/messages.ts) has no Google arm, so `wire/provider-metadata.ts` has nothing to build and the field cannot reach `ChatResult.providerMetadata` without a contracts change",
 } as const satisfies Record<VendorField, VendorVerdict>;
