@@ -47,6 +47,9 @@ import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
 import { prefixBindingDropsOf } from "../wire/provider-metadata.ts";
+import type { WitnessBook } from "../wire/unmodelled-witness.ts";
+import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
+import { anthropicEventStream } from "./events.ts";
 import { anthropicExtras } from "./extras.ts";
 import { ANTHROPIC_KEY, anthropicModelFor } from "./model.ts";
 import { refusalEventOf } from "./refusal.ts";
@@ -272,7 +275,13 @@ interface StreamOnceArgs {
   readonly onResponse: (headers: SharedV4Headers | undefined) => void;
 }
 
-async function streamOnce(args: StreamOnceArgs): Promise<StreamDrain> {
+/** What one attempt produced: the drained stream, and the unmodelled events its reply screen withheld. */
+interface Attempt {
+  readonly drain: StreamDrain;
+  readonly report: ReturnType<WitnessBook["report"]>;
+}
+
+async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
   const { call, req, markCommitted } = args;
   const onDelta = req.onDelta;
   const idle = turnAbortSignal(req.signal, req.connection.features.requestTimeoutMs, args.scheduleTimeout);
@@ -284,10 +293,15 @@ async function streamOnce(args: StreamOnceArgs): Promise<StreamDrain> {
     }
     markCommitted();
   };
+  // A pre-commit retry redials, so each attempt screens into its own book.
+  const book = witnessBook();
   try {
-    const { stream, response } = await anthropicModelFor(call).doStream({ ...args.options, abortSignal: idle.signal });
+    const { stream, response } = await anthropicModelFor({ ...call, translateResponse: anthropicEventStream(book) }).doStream({
+      ...args.options,
+      abortSignal: idle.signal,
+    });
     args.onResponse(response?.headers);
-    return await drainStream(stream, {
+    const drain = await drainStream(stream, {
       label: call.label,
       onPart: idle.reset,
       onText: (text): void => {
@@ -299,6 +313,7 @@ async function streamOnce(args: StreamOnceArgs): Promise<StreamDrain> {
         onDelta?.({ kind: "reasoning", text });
       },
     });
+    return { drain, report: book.report() };
   } finally {
     idle.dispose();
   }
@@ -386,7 +401,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   // straight on without normalising. So the classify happens HERE, outside everything that needs the raw
   // error and inside nothing that does. `classify` returns an existing `ProviderError` untouched.
   const live = createLiveEvents(req.onEvent, deps.now);
-  const drain = await runWithPreCommitRetry(
+  const { drain, report } = await runWithPreCommitRetry(
     (markCommitted) =>
       streamOnce({
         scheduleTimeout: deps.scheduleTimeout,
@@ -419,6 +434,17 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   // push reaches the turn's `warning` events, the capability receipt and the sampling receipt alike.
   warnings.push(...sdkWarnings(drain.warnings));
   const finishedAt = deps.now();
+  const refusal = refusalEventOf(drain, connection.model, finishedAt);
+  // A stream event the SDK cannot model went by with a warning; the turn is refused only when it ended with no content.
+  foldWitnesses({
+    report,
+    answered: refusal !== null || hasAnswer(drain),
+    label,
+    route: `${connection.providerId} ${req.api}`,
+    warnings,
+    log,
+    logged: deps.loggedWitnesses,
+  });
   const folded = toChatResult(drain, {
     model: connection.model,
     providerId: connection.providerId,
@@ -438,9 +464,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   });
   // The direct wire's two extra signals beside the warnings: a classifier block as the existing
   // `refusal` member, and the rate-limit canary from `allowed_warning` up.
-  const extraEvents: ChatEvent[] = [refusalEventOf(drain, connection.model, finishedAt), rateLimitCanaryEvent(response.rateLimit, finishedAt)].filter(
-    (event): event is ChatEvent => event !== null,
-  );
+  const extraEvents: ChatEvent[] = [refusal, rateLimitCanaryEvent(response.rateLimit, finishedAt)].filter((event): event is ChatEvent => event !== null);
   await observeChatResult(req, folded);
   const turn: ChatResult = structuredChatResult(extraEvents.length > 0 ? { ...folded, events: [...folded.events, ...extraEvents] } : folded, structured);
   if (response.rateLimit !== null) {

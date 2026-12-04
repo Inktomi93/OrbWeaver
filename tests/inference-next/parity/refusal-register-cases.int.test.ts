@@ -1,11 +1,12 @@
 // @subject tests/inference-next/parity/register.ts
-// The executable half of the 4714, 4715, 4716, 4727 and 4728 register entries. Each drives the same scripted vendor bytes through
+// The executable half of the 4714, 4715, 4716, 4719, 4727 and 4728 register entries. Each drives the same scripted vendor bytes through
 // BOTH packages' production executors and states what the register expects of each: a refusal that names itself, or an
 // unread key or item that is witnessed by name while the turn completes, never an empty answer. Each package keeps its own mirrored case under `tests/*/backends`; this file is where the harness
 // shows the two columns agreeing, so a port that re-inherits an empty answer fails here on its own side.
 import { WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { MAX_WITNESSES_PER_TURN } from "#inference-next/backends/wire/unmodelled-witness.ts";
+import { turnOf as oldAnthropicTurn } from "../../inference/backends/anthropic-messages/unmodelled-events.fixtures.ts";
 import { googleChatTurn as oldGoogleChat, googleImageRejection as oldGoogleImage } from "../../inference/backends/google/chat-stream.fixtures.ts";
 import type { ResponsesFrame } from "../../inference/backends/openai-compat/raw-tap.fixtures.ts";
 import {
@@ -15,6 +16,13 @@ import {
   scriptedTurn as oldCompatTurn,
   responsesSse as oldResponsesSse,
 } from "../../inference/backends/openai-compat/raw-tap.fixtures.ts";
+import {
+  ANSWER as ANTHROPIC_ANSWER,
+  ROUTE as ANTHROPIC_ROUTE,
+  UNMODELLED as ANTHROPIC_UNMODELLED,
+  turnOf as nextAnthropicTurn,
+  withinMessage,
+} from "../backends/anthropic-messages/unmodelled-events.fixtures.ts";
 import { googleChatTurn as nextGoogleChat, googleImageRejection as nextGoogleImage } from "../backends/google/chat-stream.fixtures.ts";
 import {
   OPENAI as NEXT_OPENAI,
@@ -47,6 +55,7 @@ interface Column {
   readonly name: "old" | "next";
   readonly compat: (route: Route, sse: string) => Promise<Outcome>;
   readonly google: (frames: readonly unknown[]) => Promise<Outcome>;
+  readonly anthropic: (events: Parameters<typeof nextAnthropicTurn>[0]) => Promise<Outcome>;
   readonly googleImage: (finishReason: string) => Promise<{ readonly kind: string; readonly message: string }>;
   readonly chatSse: (deltas: readonly Record<string, unknown>[]) => string;
   readonly responsesSse: (middle: readonly ResponsesFrame[]) => string;
@@ -62,6 +71,7 @@ const COLUMNS: readonly Column[] = [
       return oldCompatTurn({ api: "chat-completions", providerId: route === "openai" ? OLD_OPENAI : OLD_OPENROUTER }, sse);
     },
     google: oldGoogleChat,
+    anthropic: oldAnthropicTurn,
     googleImage: oldGoogleImage,
     chatSse: oldChatSse,
     responsesSse: oldResponsesSse,
@@ -75,6 +85,7 @@ const COLUMNS: readonly Column[] = [
       return nextCompatTurn({ api: "chat-completions", providerId: route === "openai" ? NEXT_OPENAI : NEXT_OPENROUTER }, sse);
     },
     google: nextGoogleChat,
+    anthropic: nextAnthropicTurn,
     googleImage: nextGoogleImage,
     chatSse: nextChatSse,
     responsesSse: nextResponsesSse,
@@ -190,6 +201,21 @@ test.for(COLUMNS)(
     const emptyPart = await column.google([futurePart, finish]);
     expect(emptyPart.turn, "the turn must not resolve empty with the part dropped").toBeUndefined();
     expect(emptyPart.rejection?.message).toMatch(/the content part "futureContentKind" arrived on the google google-generative-ai route/u);
+  },
+);
+
+test.for(COLUMNS)(
+  "4719: $name package witnesses an unknown Anthropic event, block and delta type, and refuses only when nothing else arrived",
+  async (column) => {
+    for (const thing of ANTHROPIC_UNMODELLED) {
+      const answered = refusedTurn(await column.anthropic(withinMessage(thing.frames(true))), `answered ${thing.kind}`);
+      expect(answered.reply, thing.kind).toBe(ANTHROPIC_ANSWER);
+      expect(witnessedKeys(answered), thing.kind).toEqual([thing.name]);
+
+      const empty = await column.anthropic(withinMessage(thing.frames(false)));
+      expect(empty.turn, `${thing.kind}: the turn must not resolve empty with the frame dropped`).toBeUndefined();
+      expect(empty.rejection?.message, thing.kind).toContain(`the ${thing.kind} "${thing.name}" arrived on the ${ANTHROPIC_ROUTE} route`);
+    }
   },
 );
 
