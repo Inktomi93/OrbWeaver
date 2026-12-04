@@ -94,6 +94,7 @@
     "test-audit": "node tooling/src/test-audit/cli.ts"
   },
   "devDependencies": {
+    "@ai-sdk/provider": "catalog:",
     "@anthropic-ai/sdk": "catalog:",
     "@babel/parser": "catalog:",
     "@biomejs/biome": "catalog:",
@@ -129,9 +130,9 @@
     "@types/babel__traverse": "catalog:",
     "@types/emscripten": "catalog:",
     "@types/node": "catalog:",
-    "@types/whatwg-url": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@types/whatwg-url": "catalog:",
     "@typescript/native": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "@vitest/eslint-plugin": "catalog:",

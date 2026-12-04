@@ -3,7 +3,9 @@
 // `exceed_context_size_error`), and the prose arms read only the body's message fields, never a request echoed back
 // under `input`/`prompt`. A 400 that carries neither stays `invalid`.
 
+import { JSONParseError, TypeValidationError } from "@ai-sdk/provider";
 import { expect, test } from "@orb/testkit/node";
+import { assertSdkMessageRead } from "#inference/backends/agent-sdk/wire-read.ts";
 import { providerErrorFromHttp } from "#inference/backends/http/error-classify.ts";
 import { NO_PROVIDER_SECRETS } from "#inference/backends/http/sanitize.ts";
 import type { ProviderError } from "#inference/contract/errors.ts";
@@ -63,4 +65,32 @@ test("a 400 whose echoed request mentions the context window stays invalid", () 
   expect(kindOf(undici(400, echoed))).toBe("invalid");
   // A non-JSON body is the refusal's own words and still reads as prose.
   expect(kindOf({ statusCode: 400, body: "prompt is too long for this model" })).toBe("context_overflow");
+});
+
+// A body that does not parse or validate is malformed whatever its bytes say: the SDK quotes the provider reply in its
+// message, so a refusal reading "upstream timeout" must not be retried as a transient fault. The class decides.
+test("a malformed provider body is non-retryable whatever its text says", () => {
+  const parse = providerErrorFromHttp(
+    new JSONParseError({ text: '{"message":"upstream timeout"}', cause: new Error("bad json") }),
+    "fixture",
+    NO_PROVIDER_SECRETS,
+  );
+  expect({ kind: parse.kind, retryable: parse.retryable }).toEqual({ kind: "invalid", retryable: false });
+  const validation = providerErrorFromHttp(
+    new TypeValidationError({ value: { message: "connection reset" }, cause: new Error("schema") }),
+    "fixture",
+    NO_PROVIDER_SECRETS,
+  );
+  expect({ kind: validation.kind, retryable: validation.retryable }).toEqual({ kind: "invalid", retryable: false });
+});
+
+test("the agent-sdk malformed-fields refusal is non-retryable, and its words quote no schema path", () => {
+  let held: unknown;
+  try {
+    assertSdkMessageRead({ type: "assistant", message: { content: "upstream timeout" } });
+  } catch (error) {
+    held = error;
+  }
+  // A malformed message is the caller's bytes, not a transient upstream fault: retrying re-sends it unchanged.
+  expect(held).toMatchObject({ kind: "invalid", retryable: false, message: expect.stringContaining("malformed external message fields") });
 });

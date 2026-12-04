@@ -7,6 +7,7 @@
 // `@anthropic-ai/claude-agent-sdk`, which is the agent-sdk backend's PRIVATE dep (D8 — the core stays
 // SDK-free) and sits below the backends, so those classifiers live in `backends/agent-sdk`.
 
+import { JSONParseError, TypeValidationError } from "@ai-sdk/provider";
 import type { WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ModelId } from "@orb/kit/ids";
@@ -319,6 +320,13 @@ function classifyHttpError(error: unknown): ErrorClassification & { status: numb
     return { kind: "server", retryable: true, status: undefined };
   }
   const status = readStatusCode(error);
+  // A body that does not parse or validate is MALFORMED, whatever its bytes say: an SDK validation error whose message
+  // quotes the provider reply can contain "timeout" or "connection", and the word match further down would classify
+  // that as transient and re-bill the turn. The class decides first; nothing legitimately transient is a parse or
+  // validation error.
+  if (JSONParseError.isInstance(error) || TypeValidationError.isInstance(error)) {
+    return { kind: "invalid", retryable: false, status };
+  }
   if (isModerationBlock(error)) {
     return { kind: "moderation", retryable: false, status };
   }

@@ -223,5 +223,5 @@ export function assertSdkMessageRead(message: unknown): void {
     }
   }
   // Schema issues contain untrusted property paths; a raw cause would expose those bytes through error serializers.
-  throw new ProviderError({ kind: "server", retryable: true, message: "agent-sdk: malformed external message fields" });
+  throw new ProviderError({ kind: "invalid", retryable: false, message: "agent-sdk: malformed external message fields" });
 }

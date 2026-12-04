@@ -997,6 +997,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference-next/src/contract/errors.ts": "PROVIDER_ERROR_KINDS: the provider error vocabulary",
   "packages/inference-next/src/contract/runtime.ts":
     "DetectedServer: the answer shape a detection suite's fixtures and assertions name, which the inference door does not re-export",
+  "packages/inference/src/backends/agent-sdk/wire-read.ts": "assertSdkMessageRead: the parser's malformed-fields refusal, whose class no door forwards",
+  "packages/inference-next/src/backends/agent-sdk/wire-read.ts": "assertSdkMessageRead: the parser's malformed-fields refusal, whose class no door forwards",
 } as const satisfies Readonly<Record<string, string>>;
 const TEST_CONSTANT_HOME_PATHS = [exactPathPattern(Object.keys(TEST_CONSTANT_HOMES))];
 // The suites that import a production constant or verb from another module's door (Spine-Testing §9 imports constants
