@@ -124,11 +124,11 @@ Landing as this is written: **4651 is merged** — a row is a server with route 
 | `@ai-sdk/google` | `google/model.ts`, `google/embed.ts` | keep |
 | `@ai-sdk/openai`, `@ai-sdk/openai-compatible` | `openai-compat/model.ts` | keep — two protocols, one wire |
 | `@anthropic-ai/claude-agent-sdk` | 11 files | keep — the only wire that is a subprocess protocol rather than HTTP, and why `agent-sdk/` is its own backend |
-| `ai` | **no direct import** | keep, and say what it is: the peer `@openrouter/ai-sdk-provider` requires, not something we call (`pnpm-workspace.yaml:213`) |
+| `ai` | 2 files (`openai-compat/model.ts`, `think-tags.ts`) | keep — `wrapLanguageModel`, `extractReasoningMiddleware` and `LanguageModelMiddleware` wrap the model; it is *also* the peer `@openrouter/ai-sdk-provider` requires, but it is a real import, not only that |
 | `@openrouter/ai-sdk-provider` | `openai-compat/model.ts` | **candidate to drop.** OpenRouter is served on the `openai-compat` wire with `dialect: "openrouter"` (`builtin-providers.ts:23-26`), so an OpenAI-compatible model plus the dialect's headers may already be all it does. Verify header and reasoning parity, then remove it and its peer |
 | `@huggingface/transformers` | **`local-light/model-cache.ts`, one file** | **candidate to split out.** The heaviest dependency in the tree — ONNX runtime and model loading — is pulled by one backend, and that backend is a local deployment rather than a wire client. It is the strongest case for `packages/local-light` as its own package, leaving the wire client on the AI SDKs and zod alone |
 
-Neither candidate is a defect today; both are worth deciding once, during a rebuild, instead of inheriting them again.
+Neither candidate is a defect today; both are worth deciding once, during a rebuild, instead of inheriting them again. **The sweep also settles where the risk is not**: a lookup across the catalog (231 entries) finds no duplicate-purpose library — one date library, one validator, one HTTP client, one state store, one cache library — and the large dependency surfaces are **`server` (34 declared) and `ui` (32)**, not this package (12). A dependency census is worth running there, and the three things it must cover are the three knip cannot: a package pulled in by one file, a package declared for a reason that is not an import, and two packages that do the same job. `pnpm knip` already owns "declared but unused" — its composed config sets `includeEntryExports: true` for every workspace (`knip.ts:258`), and both `knip` and `knip:prod` run from that one config (`package.json:40-41`), so a manual sweep that repeats it is wasted. **A claim to the contrary in an earlier draft was wrong**: the inference workspace block omits the key, but it inherits the composed `true`, so knip does read this package's door exports and there is nothing to fix there.
 
 ## Decisions
 
@@ -301,13 +301,36 @@ The user chooses the policy, never a wire position. Response caching (replaying 
 
 **The one rule.** The generic is a default; the specific is a statement. A fact moves up to the model only when it is the same on every route — a nested block merges one level, a whole-set leaf such as `sampling` replaces whole. Sampling, tools, structured, reasoning, turns, cache and price are the route's.
 
+## What a planner is, and what we have today
+
+A planner is **pure**, takes the resolved connection, and returns **the one request this route can carry or every named reason it cannot**. It reads only the folded capability and features, puts every wire difference in a `Record<Wire, …>` so a new wire fails `tsc`, and the backend **emits the plan and spells nothing**. The inventory is smaller than the plan's prose implies, and worth stating exactly:
+
+| what | today | becomes |
+| - | - | - |
+| `planStructuredFor` / `requireStructuredPlan` (`structured/plan.ts:301,319`) | a real planner, with the reply normaliser beside it | `plan/structured.ts`, behaviour unchanged |
+| `explicitCachePlan` / `automaticCachePlan` (`backends/wire/cache-control.ts:21,26`) | a real planner living in a **backend** directory | `plan/cache.ts` |
+| `createImageNormalizer` (`backends/wire/image-normalize.ts:25`) | a real normaliser, half of the media axis | `plan/media.ts`, joined by the request and reply sides |
+| `effectiveKnobReadings` (`funnel/effective-knobs.ts:153`) | a knob **stage**, refuses nothing | stays a stage; the planner above it decides |
+| `effortWordOf` (`backends/wire/applied-effort.ts:16`) | a **read-back** — it reads a plan off a request | stays a read-back; it is how we prove a backend emitted what the planner chose |
+| **tools** | `toolChoice` set directly (`roles/chat-request.ts:57`); the reasoning-forbids-forced-choice rule spelled in `anthropic-messages/chat.ts:135-139` | `plan/tools.ts` |
+| **reasoning** | policy in `funnel/resolve-chat.ts`, spellings split across backends | `plan/reasoning.ts` |
+| **turns** | prefill and beta path spelled in the history builders | `plan/turns.ts` |
+| **sampling** | knob order and envelope spelled per wire | `plan/sampling.ts` |
+| **image generation** | `openai-compat/images.ts` spells the request and owns the reply schemas | `plan/media.ts` |
+| **token counting** | `passageCounterFor` inside a backend (`openai-compat/tokens.ts:114`) | `plan/tokens.ts` |
+| **combining the axes** | **nobody** | `plan/compose.ts` — see below |
+
+So **three real planners exist, seven more are named, one knob stage and one read-back stay as they are, and one is genuinely new work.**
+
+**`plan/compose.ts` is the new piece, and without it "one planner per axis" is a fiction.** A turn can need tools *and* a schema *and* a reasoning level simultaneously, and each planner above reasons as if it were alone on that turn. Today the only cross-axis link is `requiresReasoningOff`, and it lives in a backend. The composition step runs the axis planners in a fixed order and resolves their conflicts **as data**, each a named rule rather than prose: a forced tool choice forbids `effort: none` on this api; a native schema and a forced tool cannot both be the answer; a prefilled assistant turn rules out structured output. A turn that cannot be satisfied refuses naming **which axes collided**, not one generic sentence. Every conflict is a row in a table, so a new pair of axes is a new row and a new wire fails `tsc`.
+
 ## Work order
 
 The order below is the one the code allows, and it is not the obvious one. Three facts force it: **a push may not be red, but a commit may** (decision 16), so a stage is judged by its push boundary rather than by every intermediate tree; **a contracts change that reshapes a leaf or widens a union breaks whichever package reads it immediately** (widening `EVIDENCE_TIERS` makes the old `Record<FoldTier, …>` stop compiling; reshaping `output.structured` breaks four of its readers), so such a change lands with the swap and the old package is red until it is deleted; and **the build-beside isolates the package, not the contract**.
 
 0. **The leaf-set fixes, in place, on the live package** (4660, 4661, 4662, 4663, 4675, the capability half of 4682, 4686). They are live defects, and fixing them first means the port carries **one definition** rather than a ported one that is then reshaped. Each carries its readers and the stored-shape conversion the schema needs — 4660 above all, because the client writes `structured: true` into `declared` and `declaredCapabilitySchema` derives from the same block. That conversion is correctness, not a compatibility promise: there are no users to keep working, but the schema still has to parse what the client writes, and 4648's `stored.ts` conversion is the precedent.
    0b. **`0046`** (4673) — generated on main from the merged schema and reconciled against the body 4651 executed, with the rehash and the install/activation conversion its `done` names. Main is red until it exists.
-1. **The scaffold, gates before files** (4683) — one commit adds the second package to **every** rule that names packages by hand, at the strictest setting and with **no exemption inherited from the old package**, while the tree is still empty. This absorbs 4678 (knip reads entry exports), 4681 (every area classified and the classification tested) and 4680 (the side-gen rule's scope, set here for the new package rather than fixed later in the old one). The lint lists are named: `AUTHORED_SRC`, `PRINCIPAL_SCOPE`, the egress trio, the syntax blocks, the single-replica/module-state/detached-work trio, `wire-json-parsed-at-consumer`, `scrubber-home`, `no-blind-catch`, `trpc-output-declared-keys`; the cake row, `PACKAGE_DIRECTION`, `GROUPING_DIRS`, `SUBPATH_MODULES`, `PACKAGE_DOORS`, the tier block, `providers-public-surface-only`, `infra-strategy-isolation`, the credential firewall, `MODULE_LOADER_RESOLVERS` and both test-mirror rows; knip with entry exports, the tsconfig programs, and the biome naming entries. Manifest: contracts and kit only.
+1. **The scaffold, gates before files** (4683) — one commit adds the second package to **every** rule that names packages by hand, at the strictest setting and with **no exemption inherited from the old package**, while the tree is still empty. This absorbs 4681 (every area classified and the classification tested) and sets 4680's side-gen scope for the new package rather than fixing it later in the old one. Knip needs no special row: its composed config already reads every workspace's entry exports (`knip.ts:258`). The lint lists are named: `AUTHORED_SRC`, `PRINCIPAL_SCOPE`, the egress trio, the syntax blocks, the single-replica/module-state/detached-work trio, `wire-json-parsed-at-consumer`, `scrubber-home`, `no-blind-catch`, `trpc-output-declared-keys`; the cake row, `PACKAGE_DIRECTION`, `GROUPING_DIRS`, `SUBPATH_MODULES`, `PACKAGE_DOORS`, the tier block, `providers-public-surface-only`, `infra-strategy-isolation`, the credential firewall, `MODULE_LOADER_RESOLVERS` and both test-mirror rows; knip with entry exports, the tsconfig programs, and the biome naming entries. Manifest: contracts and kit only.
 2. **Parity first** (4684) — the harness before the port, so every area is compared as it lands rather than after everything has moved.
 3. **The port, one leg per area** — backends wire by wire (`agent-sdk`, the six loose root modules into it, `anthropic-messages`, `google`, `openai-compat`, `http`, `local-light`, `v4`, `wire`), then `catalog`, `capability`, `roles`, `resolve` with `funnel` folded in, `structured` becoming `plan`, `registry` becoming `backends/dispatch.ts`. **No new features in this stage.** This is the stage that did not exist in the earlier drafts, and without it parity compares an empty package against a working one.
 4. **Identity** (4666) — inside the new package.
@@ -338,7 +361,7 @@ The expensive change is **not** the record. It is the identity (4666): seven spe
 - **Blocked:** 4664 (no surface asks for `n` or logprobs).
 - **Decided, not carried:** direct Google's named-resource cache (Rejected), and `n`/logprobs (4664) — no surface asks for either, and a later surface makes them a leaf plus a result field, which is an ordinary change. 4664 stays blocked with the request contract as its wake path.
 - **Folded:** the maximum-input explain fact is 4670's; dated-snapshot cache rows are 4666's.
-- **Open:** 4638, 4641, 4653, 4654, 4658, 4659, 4660–4663, 4666–4678, 4680–4686. 4678, 4680 and 4681 are carried by the scaffold rather than fixed in the old package.
+- **Open:** 4638, 4641, 4653, 4654, 4658, 4659, 4660–4663, 4666–4678, 4680–4686. 4681 and 4680 are carried by the scaffold rather than fixed in the old package; 4678 was withdrawn, because knip's composed config already reads every workspace's entry exports.
 
 ## Rejected
 
