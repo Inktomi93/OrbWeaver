@@ -115,6 +115,9 @@ async function peakWhileReading(root: ServerTestHarness, keep: boolean): Promise
       peak = Math.max(peak, heldBytes() - baseline);
     }
   }
+  // The last reading closes the tail: a boundary landing up to a MiB short of the end reads under the library the
+  // client holds in full, and the control below would then be a coin flip on where the chunks fell.
+  peak = Math.max(peak, heldBytes() - baseline);
   expect(kept.length > 0).toBe(keep);
   return { peak, read };
 }
