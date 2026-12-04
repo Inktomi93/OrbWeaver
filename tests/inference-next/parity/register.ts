@@ -2,10 +2,10 @@
 // This is the stage's deliverable, not a footnote — a fixture that only compares old against new certifies a bug twice,
 // and the register is how a faithful copy of a mistake is caught.
 //
-// `old` says what the old package does TODAY. Five of these were corrected in place during stage 0 (decision 13: the
-// leaf-set fixes land before the port so it carries one definition), so for them the register's case is "both packages
-// state this" and a rebuild that re-inherits the old behaviour fails. The two still open keep the original half — old
-// differs, and the port must not inherit it.
+// `old` says what the old package does TODAY. A `corrected-in-place` entry was fixed in the old package before the port
+// (decision 13: the fixes land before the port so it carries one definition), so for it the register's case is "both
+// packages state this" and a rebuild that re-inherits the old behaviour fails. A `still-differs` entry keeps the
+// original half — old differs, and the port must not inherit it.
 export interface RegisterEntry {
   /** The work item that owns the defect. Landing the fix does not retire the entry: it changes what `old` says. */
   readonly item: number;
@@ -67,6 +67,36 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     expected: "the vendor's own refusal is reported, not an empty answer",
     source: "the vendor's blocking metadata on the response",
     old: { kind: "corrected-in-place", why: "stage 0: refusal metadata is read and named" },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4714,
+    fixture: "a Responses output item type the SDK does not model",
+    expected:
+      "the turn completes and carries a warning naming the item type and the route; it is refused only when it ended with no content, never resolved empty with the item dropped",
+    source: "decision 18: no frame may be swallowed; the SDK's own `openaiResponsesModeledOutputItemTypes` is the modelled set",
+    old: {
+      kind: "corrected-in-place",
+      why: "the raw-chunk tap witnesses an unlisted type by name and the empty-answer backstop refuses; the SDK's filter used to turn it into an ignored chunk",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4715,
+    fixture: "a chat-completions delta.refusal, a Responses refusal frame or item part, and an unknown delta key",
+    expected:
+      "the turn carries a refusal event with the vendor's words and a filter finish, and an unknown delta key is witnessed by name while the turn completes (refused only with no content)",
+    source: "OpenAI's streaming references: `delta.refusal` on chat completions and `response.refusal.delta` / `response.refusal.done` on Responses",
+    old: { kind: "corrected-in-place", why: "a raw-chunk tap reads the refusal the SDKs strip, and a delta-key table witnesses what they would drop" },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4716,
+    fixture: "a Google turn blocked with IMAGE_PROHIBITED_CONTENT",
+    expected: "chat carries a refusal event naming the reason, and image generation is refused rather than reported as returning no images",
+    source:
+      'Google\'s generate-content reference: FinishReason IMAGE_PROHIBITED_CONTENT, "Image generation stopped because generated images has other prohibited content"',
+    old: { kind: "corrected-in-place", why: "the gate reads Google's own finish reason through a total verdict table, not the SDK's normalisation" },
     observable: { kind: "fixture" },
   },
   {

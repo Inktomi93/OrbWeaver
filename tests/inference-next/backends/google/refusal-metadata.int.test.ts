@@ -1,4 +1,4 @@
-// @subject packages/inference/src/backends/google/refusal.ts
+// @subject packages/inference-next/src/backends/google/refusal.ts
 // A blocked Google turn arrives as an empty reply, and the vendor said why: a PROMPT block carries
 // `promptFeedback.blockReason` with the prompt's safety ratings; a CANDIDATE block carries the candidates'
 // `finishReason`, `finishMessage` and `safetyRatings`. The SDK already lands all of it on the `finish` part's
@@ -39,6 +39,13 @@ const CANDIDATE_BLOCK = [
   },
 ];
 
+// An IMAGE block: the SDK normalises IMAGE_PROHIBITED_CONTENT to `other`, so only the vendor's own finish reason says
+// the turn was blocked.
+const IMAGE_BLOCK = [{ candidates: [{ finishReason: "IMAGE_PROHIBITED_CONTENT", finishMessage: "Image blocked." }] }];
+
+// Google's own words for "no picture, and no policy reason".
+const NO_IMAGE = [{ candidates: [{ finishReason: "NO_IMAGE" }] }];
+
 function refusalOf(turn: ChatResult, label: string): RefusalEvent {
   const found = turn.events.find((event): event is RefusalEvent => event.kind === "refusal");
   if (found === undefined) {
@@ -78,5 +85,26 @@ test("a candidate block names the vendor's own sentence and the candidate's safe
 test("an unblocked turn carries no refusal event", async () => {
   const { turn } = await googleChatTurn([TEXT_FRAME, STOP_FRAME]);
   expect(turn?.finishReason).toBe("stop");
+  expect(turn?.events.filter((event) => event.kind === "refusal")).toEqual([]);
+});
+
+test("an image block the SDK files under `other` still reaches the turn record as a refusal naming the vendor's reason", async () => {
+  const { turn, rejection } = await googleChatTurn(IMAGE_BLOCK);
+  expect(rejection).toBeUndefined();
+  if (turn === undefined) {
+    throw new Error("the blocked turn did not resolve");
+  }
+  expect(turn.reply, "the premise: a blocked turn carries no reply").toBe("");
+  expect(turn.finishReason).toBe("filter");
+  const refusal = refusalOf(turn, "image block");
+  expect(refusal.category).toBe("IMAGE_PROHIBITED_CONTENT");
+  expect(refusal.explanation).toBe("Image blocked.");
+});
+
+// Positive control for the case above: a finish reason the table calls "not a block" stays an unrefused turn, so the
+// refusal there comes from the block verdict and not from every unusual finish.
+test("a finish reason that is not a block carries no refusal event", async () => {
+  const { turn } = await googleChatTurn(NO_IMAGE);
+  expect(turn?.finishReason).toBe("other");
   expect(turn?.events.filter((event) => event.kind === "refusal")).toEqual([]);
 });

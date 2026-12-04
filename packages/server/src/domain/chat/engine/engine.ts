@@ -2550,9 +2550,11 @@ async function emitCapabilityDropWarnings(
   // the translation answers for every infra code, so nothing is filtered out here.
   // `declared_overrides_measured` is NOT a turn-stream notice by ruling (inference program §5.3a): it renders
   // as a badge on the connection row, and the user asked for the override — filtered BEFORE the fold.
+  // `unmodelled_wire_field` is a witness for the wire-outcome record and the log, not something the person can act on
+  // (a vendor sent a key we do not read and the turn went on), so it is filtered the same way.
   await Promise.all(
     result.runnerWarnings
-      .filter((warning) => warning.code !== "declared_overrides_measured")
+      .filter((warning) => warning.code !== "declared_overrides_measured" && warning.code !== "unmodelled_wire_field")
       .map((warning) => emit({ type: "warning", chatId, ...toChatWarning(warning) })),
   );
 }
@@ -2636,8 +2638,10 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
       return { code: "background_task_degraded" };
     case "own_server_features_ignored":
       return { code: "own_server_features_ignored" };
-    // Filtered upstream (§5.3a — a connection-row badge, never the turn stream); listed so the tail stays total.
+    // Filtered upstream (§5.3a — a connection-row badge, never the turn stream; a wire witness for the record and the
+    // log); listed so the tail stays total.
     case "declared_overrides_measured":
+    case "unmodelled_wire_field":
       return { code: "background_task_degraded" };
     case "sampling_knob_dropped":
     case "sampling_knob_conflict":

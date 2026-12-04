@@ -86,6 +86,7 @@ export function createOpenAiCompatBackend(deps: OpenAiCompatBackendDeps): OpenAi
     addSpanEvent: deps.addSpanEvent,
     transport,
     tokens,
+    loggedWitnesses: new Set<string>(),
   };
   const diagnostics = { fetch: deps.fetch, now: deps.now, scheduleTimeout: deps.scheduleTimeout, log: deps.log };
   const reachability = createReachabilityProber({ fetch: deps.fetch, now: deps.now, scheduleTimeout: deps.scheduleTimeout });
