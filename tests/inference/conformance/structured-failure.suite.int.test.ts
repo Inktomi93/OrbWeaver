@@ -60,7 +60,11 @@ const ANTHROPIC_MESSAGE_START =
 const ANTHROPIC_UNPARSABLE = [
   { event: "an unparsable first event", events: `data: {"${TRANSIENT_WORDS} \n\n`, kind: "unknown" },
   { event: "an unparsable later event", events: `${ANTHROPIC_MESSAGE_START}data: {"${TRANSIENT_WORDS} \n\n`, kind: "invalid" },
-  { event: "a later event of the wrong shape", events: `${ANTHROPIC_MESSAGE_START}data: {"type":"${TRANSIENT_WORDS}"}\n\n`, kind: "invalid" },
+  {
+    event: "a later event of a known type with the wrong shape",
+    events: `${ANTHROPIC_MESSAGE_START}data: {"type":"message_delta","delta":"${TRANSIENT_WORDS}"}\n\n`,
+    kind: "invalid",
+  },
 ] as const;
 
 for (const { event, events, kind } of ANTHROPIC_UNPARSABLE) {

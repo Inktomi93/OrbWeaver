@@ -45,7 +45,7 @@ import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { prefixBindingDropsOf } from "../wire/provider-metadata.ts";
 import type { WitnessBook } from "../wire/unmodelled-witness.ts";
-import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
+import { foldWitnesses, hasAnswer, refuseWitnessedCut, witnessBook } from "../wire/unmodelled-witness.ts";
 import { anthropicEventStream } from "./events.ts";
 import { anthropicExtras } from "./extras.ts";
 import { ANTHROPIC_KEY, anthropicModelFor } from "./model.ts";
@@ -278,6 +278,11 @@ interface Attempt {
   readonly report: ReturnType<WitnessBook["report"]>;
 }
 
+/** The route a witness names: provider and api. */
+function routeOf(req: AnthropicChatRequest): string {
+  return `${req.connection.providerId} ${req.api}`;
+}
+
 async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
   const { call, req, markCommitted } = args;
   const onDelta = req.onDelta;
@@ -292,8 +297,9 @@ async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
   };
   // A pre-commit retry redials, so each attempt screens into its own book.
   const book = witnessBook();
+  const lost = witnessBook();
   try {
-    const { stream, response } = await anthropicModelFor({ ...call, translateResponse: anthropicEventStream(book) }).doStream({
+    const { stream, response } = await anthropicModelFor({ ...call, translateResponse: anthropicEventStream(book, lost) }).doStream({
       ...args.options,
       abortSignal: idle.signal,
     });
@@ -311,6 +317,8 @@ async function streamOnce(args: StreamOnceArgs): Promise<Attempt> {
       },
     });
     return { drain, report: book.report() };
+  } catch (error) {
+    throw refuseWitnessedCut(error, lost, { label: call.label, route: routeOf(req) });
   } finally {
     idle.dispose();
   }
@@ -436,7 +444,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
     report,
     answered: refusal !== null || hasAnswer(drain),
     label,
-    route: `${connection.providerId} ${req.api}`,
+    route: routeOf(req),
     warnings,
     log,
     logged: deps.loggedWitnesses,
