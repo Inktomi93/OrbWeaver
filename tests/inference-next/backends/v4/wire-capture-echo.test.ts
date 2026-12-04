@@ -1,0 +1,152 @@
+// @subject packages/inference/src/backends/v4/fetch.ts
+// OpenRouter's `debug.echo_upstream_body` returns the body it actually forwarded as the stream's FIRST frame.
+// The transport records it beside the request it sent, scrubbed by the same value pass the request body takes —
+// and records nothing when the final outgoing body never asked, whatever the provider echoes anyway.
+
+import type { WireCapture } from "@orb/contracts/debug";
+import { wireCaptureSchema } from "@orb/contracts/debug";
+import type { WireCaptureSink } from "@orb/inference-next";
+import { present, testModelId, testProviderId } from "@orb/testkit/iso";
+import { expect, test } from "@orb/testkit/node";
+import { resolvedScrubSet } from "#inference-next/backends/http/sanitize.ts";
+import { wrapFetch } from "#inference-next/backends/v4/fetch.ts";
+
+const MODEL = testModelId("echo-model");
+const PROVIDER = testProviderId("echo-provider");
+const SECRET = "echo-secret-value-1234";
+
+/** The body the provider says it forwarded: our own fields, its routing rewrite, and the key it says it saw. */
+const ECHOED: Record<string, unknown> = { model: MODEL, prompt: "cached", ["api_key"]: SECRET, debug: { ["echo_upstream_body"]: true } };
+
+const ASKED: Record<string, unknown> = {
+  model: MODEL,
+  stream: true,
+  messages: [{ role: "user", content: "hello" }],
+  debug: { ["echo_upstream_body"]: true },
+};
+const UNSKED: Record<string, unknown> = { model: MODEL, stream: true, messages: [{ role: "user", content: "hello" }] };
+
+const REPLY_CHUNK: Record<string, unknown> = { id: "gen-1", model: MODEL, choices: [{ delta: { content: "hi" }, ["finish_reason"]: null }] };
+
+function frame(payload: Record<string, unknown>): string {
+  return `data: ${JSON.stringify(payload)}\n\n`;
+}
+
+const DONE_LINE = "data: [DONE]\n\n";
+
+/** A request carrying a `debug` block for other purposes: the echo switch is present and off. */
+const DEBUG_OFF: Record<string, unknown> = { ...ASKED, debug: { ["echo_upstream_body"]: false } };
+
+/** The echo frame, then one reply chunk and the terminator. */
+const ECHO_FRAME = frame({ id: "gen-1", model: MODEL, choices: [], debug: { ["echo_upstream_body"]: ECHOED } });
+const ECHO_STREAM = `${ECHO_FRAME}${frame(REPLY_CHUNK)}${DONE_LINE}`;
+/** An SSE writer that pads the first `data:` line with whitespace; the frame is the same echo. */
+const SPACED_ECHO_STREAM = ` ${ECHO_FRAME}${frame(REPLY_CHUNK)}${DONE_LINE}`;
+/** A provider that answers the asking send with no echo frame at all: one reply chunk and the terminator. */
+const UNSKED_STREAM = `${frame(REPLY_CHUNK)}${DONE_LINE}`;
+
+type SinkEntry = Parameters<WireCaptureSink>[0];
+
+interface Scripted {
+  readonly entries: SinkEntry[];
+  readonly provider: typeof fetch;
+}
+
+/** `wrapFetch` over a provider that answers `stream`, with the sink collecting every entry it emits. */
+function scripted(stream: string, { reply = false }: { reply?: boolean } = {}): Scripted {
+  const entries: SinkEntry[] = [];
+  const args: Parameters<typeof wrapFetch>[0] = {
+    fetch: async () => new Response(stream, { headers: { "content-type": "text/event-stream" } }),
+    secrets: resolvedScrubSet({ credential: { secret: SECRET }, transport: null }),
+    label: "echo test",
+    responseMap: undefined,
+    reasoningKeys: undefined,
+    capture: {
+      sink: (entry) => entries.push(entry),
+      chatId: undefined,
+      buddyStep: undefined,
+      api: "chat-completions",
+      wire: "openai-compat",
+      providerId: PROVIDER,
+      model: MODEL,
+      reply,
+    },
+  };
+  return { entries, provider: wrapFetch(args) };
+}
+
+/** Send `request` and drain the SDK's branch, so the capture tap's own read settles too. */
+async function send(provider: typeof fetch, request: Record<string, unknown>): Promise<void> {
+  const response = await provider("https://example.test/v1/chat/completions", { method: "POST", body: JSON.stringify(request) });
+  await response.text();
+}
+
+// The sink's entry is the row before the root's clock stamps it; the contract parses the stamped row.
+function captured(entry: SinkEntry): WireCapture {
+  return wireCaptureSchema.parse({ ...entry, at: 1 });
+}
+
+test("a connection that asks for the echo records the body the provider forwarded, scrubbed like the request, with no reply text", async () => {
+  const { entries, provider } = scripted(ECHO_STREAM);
+  await send(provider, ASKED);
+  await expect.poll(() => entries.length).toBe(1);
+
+  const entry = present(entries.map(captured)[0]);
+  // The request half is the body we sent, unchanged by the echo machinery.
+  expect(entry.body).toStrictEqual(ASKED);
+  // The provider's half is what it says it forwarded, and the credential it echoed is gone.
+  expect(entry.upstreamBody).toMatchObject({ model: MODEL, prompt: "cached" });
+  expect(JSON.stringify(entry.upstreamBody)).not.toContain(SECRET);
+  // Asking for the echo never turns on the reply tap: the model's prose stays out of the ring.
+  expect(entry.responseBody).toBeUndefined();
+});
+
+test("a provider that echoes a request nobody asked to echo leaves no upward body behind", async () => {
+  // The same stream — the provider answers every send with its echo frame — over a request that never asked.
+  const { entries, provider } = scripted(ECHO_STREAM);
+  await send(provider, UNSKED);
+  await expect.poll(() => entries.length).toBe(1);
+
+  const entry = present(entries.map(captured)[0]);
+  expect(entry.body).toStrictEqual(UNSKED);
+  expect(entry.upstreamBody).toBeUndefined();
+});
+
+test("a debug block that does not ask for the echo leaves no upward body behind", async () => {
+  const { entries, provider } = scripted(ECHO_STREAM);
+  await send(provider, DEBUG_OFF);
+  await expect.poll(() => entries.length).toBe(1);
+
+  const entry = present(entries.map(captured)[0]);
+  expect(entry.body).toStrictEqual(DEBUG_OFF);
+  expect(entry.upstreamBody).toBeUndefined();
+});
+
+test("the echo frame is read from a `data:` line padded with whitespace", async () => {
+  const { entries, provider } = scripted(SPACED_ECHO_STREAM);
+  await send(provider, ASKED);
+  await expect.poll(() => entries.length).toBe(1);
+
+  const entry = present(entries.map(captured)[0]);
+  expect(entry.upstreamBody).toMatchObject({ model: MODEL, prompt: "cached" });
+});
+
+test("with the reply tap also on, one entry carries the literal reply and the provider's echo", async () => {
+  const { entries, provider } = scripted(ECHO_STREAM, { reply: true });
+  await send(provider, ASKED);
+  await expect.poll(() => entries.length).toBe(1);
+
+  const entry = present(entries.map(captured)[0]);
+  expect(entry.responseBody).toContain('"content":"hi"');
+  expect(entry.upstreamBody).toMatchObject({ prompt: "cached" });
+});
+
+test("a provider that echoes nothing still leaves the asking step's request row", async () => {
+  const { entries, provider } = scripted(UNSKED_STREAM);
+  await send(provider, ASKED);
+  await expect.poll(() => entries.length).toBe(1);
+
+  const entry = present(entries.map(captured)[0]);
+  expect(entry.body).toStrictEqual(ASKED);
+  expect(entry.upstreamBody).toBeUndefined();
+});

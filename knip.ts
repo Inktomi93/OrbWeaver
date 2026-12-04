@@ -128,7 +128,13 @@ export const config = {
     // judges the manifest and its door exports for real. Nothing about the exemption survives that file.
     "packages/inference-next": INFERENCE_NEXT_EMPTY
       ? { includeEntryExports: true, ignoreDependencies: ["@orb/contracts", "@orb/kit"] }
-      : { includeEntryExports: true, project: ["src/**/*.ts!"] },
+      : {
+          includeEntryExports: true,
+          project: ["src/**/*.ts!"],
+          // Same row, same reason as the package it replaces: every import of the provider spec is `import type`, and the
+          // production view drops type-only imports, so strict mode would read it as unused while dropping it breaks tsc.
+          ignoreDependencies: ["@ai-sdk/provider!"],
+        },
     // @orb/showcase-plugins: the imported TS surface is one reader module; `bundles/**` is authored guest TS
     // compiled by @orb/plugin-toolchain and no import graph reaches it by construction (the QuickJS realm has
     // no module loader), so the project glob stays scoped to src/ rather than accusing nine build inputs of

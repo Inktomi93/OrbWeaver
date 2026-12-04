@@ -83,6 +83,8 @@ export interface ServerHarnessOptions
   readonly physicalPeer?: Parameters<typeof createHttpApp>[0]["physicalPeer"];
   readonly ownerId?: UserId;
   readonly providerFetch?: typeof fetch;
+  /** Which inference runtime the composed graph builds; absent ⇒ the shipped package's factory. */
+  readonly inferenceRuntime?: ServicesDeps["inferenceRuntime"];
   /** Real-time milliseconds every {@link ServerTestHarness.internalCallerFor} call waits before it runs, so detached work
    *  runs ahead of a producer's next write; the corpus determinism test sets it to expose a producer that skips a settle. */
   readonly callerStallMs?: number;
@@ -790,6 +792,7 @@ export async function createServerHarness(
     hostEnvAllowlist: () => ({ ...noHostEnv(), ...options.hostEnv }),
     childProcessEnv: harnessChildEnv,
     authModeSource: authModeSourceOf(options),
+    ...(options.inferenceRuntime === undefined ? {} : { inferenceRuntime: options.inferenceRuntime }),
     // The root's record is its whole environment and no launcher fills it, so an owner fallback there is an export.
     ownerFallbackExported: exportsOwnerFallback(options.env ?? {}),
     ...processSlotsOf(options, rootDir, UNSUPERVISED_RESTART),

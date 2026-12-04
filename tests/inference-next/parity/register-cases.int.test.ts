@@ -3,7 +3,7 @@
 // 4688's tool carries `inputExamples` into the V4 call and every non-Anthropic wire drops them with no warning, so the
 // case drives the same tool down two wires: Anthropic forwards them (the control that the fixture put them on the
 // tool), and the compatible wire does not. The expected value in the register is that BOTH carry them.
-import type { WireTool } from "@orb/inference";
+import type { WireTool } from "@orb/inference-next";
 import { expect, test } from "@orb/testkit/node";
 import { chatCapability, driveChat } from "../../inference/conformance/runtime.fixtures.ts";
 

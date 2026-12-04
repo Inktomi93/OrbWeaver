@@ -971,6 +971,32 @@ const TEST_CONSTANT_HOMES = {
   "packages/workbench/src/limits.ts": "WORK_BYTES_MAX: the /work byte cap the cap case fills past",
   "packages/workbench/src/paths.ts": "workspacePath: the one workspace path check, which its unit suite drives directly",
   "packages/workbench/src/run.ts": "WorkbenchInputError: the refusal class of a seed that breaks the workspace rules",
+  "packages/inference-next/src/backends/http/error-classify.ts":
+    "providerErrorFromHttp: the HTTP refusal classifier its own unit suite drives over recorded vendor bodies, which no inference door forwards",
+  "packages/inference-next/src/backends/http/provider-log.ts": "EMBED_CLAMPED_EVENT: the log event both embed backends emit when they shorten an input",
+  "packages/inference-next/src/backends/http/sanitize.ts":
+    "resolvedScrubSet: the credential scrub set the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted",
+  "packages/inference-next/src/backends/openai-compat/think-tags.ts":
+    "thinkTagMiddleware: the middleware gate its stream-split unit suite drives over a synthetic part stream, which no inference door forwards",
+  "packages/inference-next/src/backends/v4/fetch.ts":
+    "wrapFetch: the V4 transport's capture tap, whose echo gate only a scripted stream can drive and which no inference door forwards",
+  "packages/inference-next/src/backends/v4/result.ts":
+    "toChatResult: the drained-stream → ChatResult fold its unit suite asserts the absent-key rule through, which no inference door forwards",
+  "packages/inference-next/src/backends/v4/stream.ts":
+    "drainStream: the V4 fold its unit suite drives over a synthetic part stream, which no inference door forwards",
+  "packages/inference-next/src/backends/wire/cache-control.ts":
+    "ANTHROPIC_PROVIDER_NAME: the provider name an OpenRouter Claude request is pinned to, which no inference door forwards",
+  "packages/inference-next/src/catalog/detect.ts":
+    "detectServer and proxyModelReady: the detection probes and the proxy readiness a suite drives through a scripted fetch, which no inference door forwards",
+  "packages/inference-next/src/catalog/google.ts":
+    "fetchGoogleModels: the native Google list read its suite drives over a scripted page, whose per-row skip report no inference door forwards",
+  "packages/inference-next/src/catalog/openrouter.ts":
+    "fetchOpenRouterCatalog: the keyless catalog read its suite drives over a scripted list, whose per-row skip report no inference door forwards",
+  "packages/inference-next/src/contract/catalog-keys.ts":
+    "endpointDetectKey: the store key a detecting row's server answer sits under, which detect suites read back",
+  "packages/inference-next/src/contract/errors.ts": "PROVIDER_ERROR_KINDS: the provider error vocabulary",
+  "packages/inference-next/src/contract/runtime.ts":
+    "DetectedServer: the answer shape a detection suite's fixtures and assertions name, which the inference door does not re-export",
 } as const satisfies Readonly<Record<string, string>>;
 const TEST_CONSTANT_HOME_PATHS = [exactPathPattern(Object.keys(TEST_CONSTANT_HOMES))];
 // The suites that import a production constant or verb from another module's door (Spine-Testing §9 imports constants

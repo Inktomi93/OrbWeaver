@@ -227,6 +227,10 @@ type InferenceSeams = Partial<Pick<InferenceDeps, "agentSdk" | "localLight" | "c
  * config + the `env` record inside `createServices`, never passed in one by one.
  */
 export interface ServicesDeps {
+  /** Which inference runtime this root builds. Absent ⇒ the shipped package's factory, which is what production and every
+   *  existing suite take. The rebuild's own mirror supplies the rebuilt package's factory, so its suites exercise the
+   *  package they mirror rather than the one it replaces; the swap passes the same field with no other edit. */
+  readonly inferenceRuntime?: typeof createInferenceRuntime | undefined;
   /** This root's logger (`createProcessSeams` builds it from the record's `LOG_LEVEL`; a test root builds its own).
    *  Every line this graph writes outside a request goes through it, and the settings cache rebinds its level. */
   readonly logger: Logger;
@@ -716,7 +720,8 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     },
   });
 
-  const runtime = await createInferenceRuntime({
+  const buildRuntime = deps.inferenceRuntime ?? createInferenceRuntime;
+  const runtime = await buildRuntime({
     random: deps.random,
     ...(deps.providerSeams ?? {}),
     beginEmbeddingAccounting: createRecordUsage({

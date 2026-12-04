@@ -7,9 +7,8 @@ import { createAnthropicBackend } from "../backends/anthropic-messages/index.ts"
 import { createGoogleBackend } from "../backends/google/index.ts";
 import { createLocalLightBackend } from "../backends/local-light/index.ts";
 import { createOpenAiCompatBackend } from "../backends/openai-compat/index.ts";
-import { fetchEndpointModels } from "../catalog/endpoint.ts";
-import { fetchGoogleModels, listGoogleModels } from "../catalog/google.ts";
-import { fetchOpenRouterCatalog } from "../catalog/openrouter.ts";
+// The catalog's front door: an area is entered through its index, and these fetchers are what this builder injects.
+import { fetchEndpointModels, fetchGoogleModels, fetchOpenRouterCatalog, listGoogleModels } from "../catalog/index.ts";
 import type { AgentSdkBackend } from "../contract/agent-sdk-backend.ts";
 import type { AgentSdkLifetime } from "../contract/agent-sdk-execution.ts";
 import type { BackendRegistry, ProviderBackend } from "../contract/backend.ts";
@@ -17,7 +16,7 @@ import type { LocalLightBackend } from "../contract/local-light.ts";
 import type { OpenAiCompatBackend } from "../contract/openai-backend.ts";
 import type { BackendDef } from "../contract/registry.ts";
 import type { InferenceDeps } from "../deps.ts";
-import { runSideGen } from "../roles/side-gen.ts";
+import { runSideGen } from "./index.ts";
 
 const ALWAYS = (): null => null;
 

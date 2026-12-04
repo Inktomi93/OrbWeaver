@@ -1,0 +1,620 @@
+// Real owned resolution and execution; only raw provider protocols vary by wire.
+
+import { wireCapturesResponseSchema } from "@orb/contracts/debug";
+import { AUTH_FALLBACK_KEY, AUTH_MODE_KEY } from "@orb/contracts/identity";
+import type { Capability, ChatApi, GenerationCapability, ModelDelta, Task, Wire } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
+import type { ResponseFormat } from "@orb/contracts/role-clients";
+import type {
+  AgentSdkChatRequest,
+  AnthropicChatRequest,
+  ChatEvent,
+  ChatRequest,
+  EmbedRequest,
+  OpenAiCompatChatRequest,
+  ProviderExecutor,
+  ResponsesChatRequest,
+  StructuredRequest,
+  WireTool,
+} from "@orb/inference-next";
+import { ProviderError } from "@orb/inference-next";
+import type { ChatId } from "@orb/kit/ids";
+import type { JsonValue } from "@orb/kit/json";
+import { jsonValueSchema } from "@orb/kit/json";
+import { projectJsonSchema } from "@orb/kit/json-schema";
+import type { ControlledTimers } from "@orb/testkit/iso";
+import { createSeededIds, DEFAULT_EMBED_MODEL, forged } from "@orb/testkit/iso";
+import { test } from "@orb/testkit/node";
+import type { ServerTestHarness } from "@orb/testkit/node/composed";
+import { seedRecallRoom } from "@orb/testkit/node/composed";
+import type { AnthropicStreamEvent } from "@orb/testkit/node/helpers";
+import { messageEnd, messageStart, textBlock } from "@orb/testkit/node/helpers";
+import { z } from "zod";
+import { physicalSdkScenario } from "../backends/agent-sdk/regression-edge.fixtures.ts";
+import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
+import type { SseEvent } from "./transport.fixtures.ts";
+import { eventResponse, scriptedResponses } from "./transport.fixtures.ts";
+
+const SESSION_ID = "a95fcd1f-a1ca-42db-ac6c-de6b1f01091d";
+
+const CONTEXT_WINDOW = 200_000;
+
+const MAX_OUTPUT_TOKENS = 8192;
+
+const PRICING = { inputPerMTok: 3, outputPerMTok: 15 };
+
+const EMBED_DIMS = 1024;
+
+const ids = createSeededIds();
+
+export const CONFORMANCE_TASKS = ["chat", "structured", "embed"] as const satisfies readonly Task[];
+
+type ConformanceTask = (typeof CONFORMANCE_TASKS)[number];
+
+const SKIP_REASONS = ["unserved", "no-driver"] as const;
+
+type SkipReason = (typeof SKIP_REASONS)[number];
+
+export const CONFORMANCE_WIRES = WIRES;
+
+/** One chat protocol on one wire. The chat cells run per route, so every api a wire speaks meets the same
+ *  rulings, not only the wire's first. */
+export interface ChatRoute {
+  readonly wire: Wire;
+  readonly api: ChatApi;
+}
+
+export const CONFORMANCE_CHAT_ROUTES: readonly ChatRoute[] = WIRES.flatMap((wire) => WIRE_DEFS[wire].apis.map((api) => ({ wire, api })));
+
+/** A bare wire names its first api, the route every wire-keyed caller drove before routes existed. */
+function routeOf(cell: Wire | ChatRoute): ChatRoute {
+  if (typeof cell !== "string") {
+    return cell;
+  }
+  const [api] = WIRE_DEFS[cell].apis;
+  if (api === undefined) {
+    throw new Error(`conformance: the "${cell}" wire speaks no chat api`);
+  }
+  return { wire: cell, api };
+}
+
+/** The cell label: the bare wire for its first api, `wire/api` for every other. */
+function routeLabel(route: ChatRoute): string {
+  return route.api === routeOf(route.wire).api ? route.wire : `${route.wire}/${route.api}`;
+}
+
+function providerRowFor(wire: Wire, api?: ChatApi): (typeof BUILTIN_PROVIDERS)[number] {
+  const row = BUILTIN_PROVIDERS.find((provider) => provider.routes.some((route) => route.wire === wire && (api === undefined || route.apis.includes(api))));
+  if (row === undefined) {
+    throw new Error(`conformance: no built-in provider row for the "${wire}" wire${api === undefined ? "" : ` and the "${api}" api`}`);
+  }
+  return row;
+}
+
+function providerForWire(wire: Wire): string {
+  return providerRowFor(wire).id;
+}
+
+export function meteredFor(route: ChatRoute): boolean {
+  return providerRowFor(route.wire, route.api).metered;
+}
+
+function servesConformanceTask(wire: Wire, task: ConformanceTask): boolean {
+  return WIRE_DEFS[wire].serves.includes(task);
+}
+
+export interface ChatScript {
+  readonly deltas: readonly string[];
+  /** The wire's RAW stop word on the terminal frame, or `null` to OMIT the terminal frame entirely — the
+   *  TRUNCATION control: a stream that simply ends must fail closed, never commit an empty reply. */
+  readonly stop: string | null;
+  /** The WHOLE prompt: uncached input plus the cache read and write below. Each rendering spells it in the
+   *  wire's own grammar (Anthropic's `input_tokens` is the uncached part only). */
+  readonly tokensIn: number;
+  readonly tokensOut: number;
+  /** A cost figure on the wire's own accounting channel, where it has one. */
+  readonly costUsd?: number | undefined;
+  /** Prompt tokens served from the cache, a part of `tokensIn`. */
+  readonly cacheRead?: number | undefined;
+}
+
+function uncachedInput(script: ChatScript): number {
+  return script.tokensIn - (script.cacheRead ?? 0);
+}
+
+function openAiChunk(choice: Record<string, unknown>, usage?: Record<string, unknown>): SseEvent {
+  return {
+    event: "",
+    data: { id: "gen-conformance", object: "chat.completion.chunk", created: 1, model: "m", choices: [choice], ...(usage !== undefined ? { usage } : {}) },
+  };
+}
+
+function openAiCompatScript(script: ChatScript): SseEvent[] {
+  const out = script.deltas.map((text, index) =>
+    openAiChunk({ index: 0, delta: index === 0 ? { role: "assistant", content: text } : { content: text }, ["finish_reason"]: null }),
+  );
+  if (script.stop === null) {
+    return out;
+  }
+  out.push(
+    openAiChunk(
+      { index: 0, delta: {}, ["finish_reason"]: script.stop },
+      {
+        ["prompt_tokens"]: script.tokensIn,
+        ["completion_tokens"]: script.tokensOut,
+        ["total_tokens"]: script.tokensIn + script.tokensOut,
+        ...(script.cacheRead !== undefined ? { ["prompt_tokens_details"]: { ["cached_tokens"]: script.cacheRead } } : {}),
+        ...(script.costUsd !== undefined ? { cost: script.costUsd } : {}),
+      },
+    ),
+  );
+  return out;
+}
+
+function anthropicScript(script: ChatScript): AnthropicStreamEvent[] {
+  const out = [messageStart("m", { input: uncachedInput(script), cacheRead: script.cacheRead ?? 0 }), ...textBlock(0, ...script.deltas)];
+  return script.stop === null ? out : [...out, ...messageEnd({ stopReason: script.stop, outputTokens: script.tokensOut })];
+}
+
+function googleScript(script: ChatScript): SseEvent[] {
+  const events: SseEvent[] = script.deltas.map((text) => ({ event: "", data: { candidates: [{ content: { role: "model", parts: [{ text }] } }] } }));
+  if (script.stop !== null) {
+    events.push({
+      event: "",
+      data: {
+        candidates: [{ content: { role: "model", parts: [] }, finishReason: script.stop === "stop" ? "STOP" : script.stop }],
+        usageMetadata: {
+          promptTokenCount: script.tokensIn,
+          candidatesTokenCount: script.tokensOut,
+          totalTokenCount: script.tokensIn + script.tokensOut,
+          cachedContentTokenCount: script.cacheRead ?? 0,
+        },
+      },
+    });
+  }
+  return events;
+}
+
+function responsesFrame(type: string, payload: Record<string, unknown>): SseEvent {
+  return { event: type, data: { type, ...payload } };
+}
+
+/** The `/responses` stream: `stop` is the protocol's `incomplete_details.reason`, and its normal finish
+ *  (`"stop"` here) is a `response.completed` frame that carries no reason at all. */
+function responsesScript(script: ChatScript): SseEvent[] {
+  const response = { id: "resp-conformance", ["created_at"]: 1, model: "m" };
+  const out = [
+    responsesFrame("response.created", { response }),
+    responsesFrame("response.output_item.added", { ["output_index"]: 0, item: { type: "message", id: "msg-1" } }),
+    ...script.deltas.map((delta) => responsesFrame("response.output_text.delta", { ["item_id"]: "msg-1", ["output_index"]: 0, delta })),
+  ];
+  if (script.stop === null) {
+    return out;
+  }
+  const text = script.deltas.join("");
+  const usage = {
+    ["input_tokens"]: script.tokensIn,
+    ["output_tokens"]: script.tokensOut,
+    ...(script.cacheRead !== undefined ? { ["input_tokens_details"]: { ["cached_tokens"]: script.cacheRead } } : {}),
+  };
+  const terminal =
+    script.stop === "stop"
+      ? responsesFrame("response.completed", { response: { ...response, status: "completed", usage } })
+      : responsesFrame("response.incomplete", { response: { ...response, status: "incomplete", ["incomplete_details"]: { reason: script.stop }, usage } });
+  return [
+    ...out,
+    responsesFrame("response.output_item.done", { ["output_index"]: 0, item: { type: "message", id: "msg-1", content: [{ type: "output_text", text }] } }),
+    terminal,
+  ];
+}
+
+function hostedScript(route: ChatRoute, script: ChatScript): SseEvent[] {
+  if (route.api === "responses") {
+    return responsesScript(script);
+  }
+  if (route.wire === "google-generative-ai") {
+    return googleScript(script);
+  }
+  return route.wire === "anthropic-messages" ? anthropicScript(script).map((event) => ({ event: event.type, data: { ...event } })) : openAiCompatScript(script);
+}
+
+function agentSdkFrames(script: ChatScript, model: string): Record<string, unknown>[] {
+  const frames: Record<string, unknown>[] = [
+    { type: "system", subtype: "init", ["session_id"]: SESSION_ID, apiKeySource: "none", model },
+    ...script.deltas.map((text) => ({
+      type: "stream_event",
+      ["session_id"]: SESSION_ID,
+      event: { type: "content_block_delta", delta: { type: "text_delta", text } },
+    })),
+    {
+      type: "assistant",
+      ["session_id"]: SESSION_ID,
+      message: { content: script.deltas.map((text) => ({ type: "text", text })), ["stop_reason"]: script.stop },
+    },
+  ];
+  if (script.stop === null) {
+    return frames;
+  }
+  const costUSD = script.costUsd ?? 0;
+  frames.push({
+    type: "result",
+    subtype: "success",
+    ["session_id"]: SESSION_ID,
+    ["is_error"]: false,
+    ["num_turns"]: 1,
+    ["duration_api_ms"]: 5,
+    ["ttft_ms"]: 1,
+    ["total_cost_usd"]: costUSD,
+    ["stop_reason"]: script.stop,
+    ["terminal_reason"]: "completed",
+    errors: [],
+    ["permission_denials"]: [],
+    usage: { ["input_tokens"]: uncachedInput(script), ["cache_read_input_tokens"]: script.cacheRead ?? 0, ["output_tokens"]: script.tokensOut },
+    modelUsage: {
+      [model]: {
+        inputTokens: uncachedInput(script),
+        outputTokens: script.tokensOut,
+        cacheReadInputTokens: script.cacheRead ?? 0,
+        cacheCreationInputTokens: 0,
+        costUSD,
+        webSearchRequests: 0,
+        contextWindow: CONTEXT_WINDOW,
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+      },
+    },
+  });
+  return frames;
+}
+
+export function skipReasonFor(wire: Wire, task: ConformanceTask, driver: typeof hasDriver = hasDriver): SkipReason | null {
+  if (!servesConformanceTask(wire, task)) {
+    return "unserved";
+  }
+  return driver(wire, task) ? null : "no-driver";
+}
+
+export function hasDriver(wire: Wire, task: ConformanceTask): boolean {
+  if (task === "chat" || task === "structured") {
+    return wire === "openai-compat" || wire === "anthropic-messages" || wire === "google-generative-ai" || wire === "agent-sdk";
+  }
+  return wire === "local-light" || wire === "openai-compat" || wire === "google-generative-ai";
+}
+
+export function chatCapability(overrides: Partial<GenerationCapability> = {}): Capability {
+  return generationCapability({
+    context: { window: CONTEXT_WINDOW },
+    output: { maxTokens: { min: 1, max: MAX_OUTPUT_TOKENS }, structured: ["schema"], modalities: ["text"] },
+    ...overrides,
+  });
+}
+
+function modelForWire(wire: Wire): string {
+  return wire === "anthropic-messages" ? "claude-opus-4-5-20251101" : "conformance-model-1";
+}
+
+export interface ChatArmResult {
+  readonly deltas: readonly string[];
+  /** Every delta verbatim: the provider-level chunk, which names no room. */
+  readonly rawDeltas: readonly ModelDelta[];
+  readonly events: readonly ChatEvent[];
+  readonly captured: readonly Record<string, unknown>[];
+  readonly turn: Awaited<ReturnType<ProviderExecutor["runChatTurn"]>>;
+  /** The root ring's log lines at turn end — the `provider.*` receipts ride them at debug level. */
+  readonly receipts: readonly string[];
+}
+
+export interface ChatArmOptions {
+  readonly script: ChatScript;
+  readonly signal?: AbortSignal | undefined;
+  readonly params?: UserIntent | undefined;
+  readonly capability?: Capability | undefined;
+  /** Give the connection row shipped pricing, so the `estimated` cost arm has an input. */
+  readonly pricing?: boolean | undefined;
+  /** A request whose typed chat id is removed immediately before the executor call, as an untyped consumer would:
+   *  delta delivery is a plain sink, so every delta still arrives and none of them names a room. */
+  readonly omitChatIdAtRuntime?: true | undefined;
+  /** Tools the agent-sdk turn carries (its terminal-tool channel). Ignored on the hosted wires. */
+  readonly terminalTools?: readonly WireTool[] | undefined;
+  /** Tools a hosted wire's turn carries. Separate from `terminalTools` because the agent-sdk takes the other channel;
+   *  a tool that states `inputExamples` is what 4688's register entry drives. */
+  readonly tools?: readonly WireTool[] | undefined;
+  /** The authored chain of thought (`prefillReasoning`): the seed the model continues FROM. Rides only a wire
+   *  that stamps a continue row; every other route must announce the drop. */
+  readonly prefillReasoning?: string | undefined;
+  /** Hosted wires only: replies sent before the scripted stream (a refused attempt the turn retries). */
+  readonly refusals?: readonly (() => Response)[] | undefined;
+  /** Hosted wires only: the root's timers, so a case can observe and fire the retry's wait. */
+  readonly timers?: ControlledTimers | undefined;
+  /** The connection's idle window, so a case can tell it apart from the retry's wait. */
+  readonly requestTimeoutMs?: number | undefined;
+  /** The built-in row the turn runs on; absent ⇒ the wire's first row. */
+  readonly providerId?: string | undefined;
+  /** Each event the instant the runner raises it, ahead of the turn's settle: `events` on the result only holds them after. */
+  readonly onEvent?: ((event: ChatEvent) => void) | undefined;
+}
+
+interface ChatEventSink {
+  readonly chatId: ChatId;
+  readonly deltas: string[];
+  readonly rawDeltas: ModelDelta[];
+  readonly events: ChatEvent[];
+}
+
+async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options: ChatArmOptions, sink: ChatEventSink): Promise<ChatRequest> {
+  const { wire, api } = route;
+  const capability = options.capability ?? chatCapability();
+  const connection = await wireConnection(root, {
+    task: "chat",
+    providerId: options.providerId ?? providerRowFor(wire, api).id,
+    model: modelForWire(wire),
+    api,
+    capability,
+    declaredFeatures: {
+      ...(options.pricing === true ? { pricing: PRICING } : {}),
+      ...(options.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: options.requestTimeoutMs }),
+    },
+  });
+  const common = {
+    connection,
+    params: options.params ?? {},
+    systemPrompt: { static: "You are a conformance fixture.", dynamic: "" },
+    chatId: sink.chatId,
+    onDelta: (event: ModelDelta): void => {
+      sink.rawDeltas.push(event);
+      if (event.kind === "text") {
+        sink.deltas.push(event.text);
+      }
+    },
+    onEvent: (event: ChatEvent): void => {
+      sink.events.push(event);
+      options.onEvent?.(event);
+    },
+    signal: options.signal ?? new AbortController().signal,
+    ...(options.prefillReasoning === undefined ? {} : { prefillReasoning: options.prefillReasoning }),
+  };
+  const history = [{ role: "user" as const, content: [{ type: "text" as const, text: "Say something." }] }];
+  if (wire === "agent-sdk") {
+    return {
+      ...common,
+      api: "agent-sdk",
+      prompt: "Say something.",
+      ...(options.terminalTools !== undefined ? { terminalTools: options.terminalTools } : {}),
+    } satisfies AgentSdkChatRequest;
+  }
+  const hosted = { history, ...(options.tools === undefined ? {} : { tools: options.tools }) };
+  if (wire === "anthropic-messages") {
+    return { ...common, api: "anthropic-messages", ...hosted } satisfies AnthropicChatRequest;
+  }
+  if (wire === "google-generative-ai") {
+    return { ...common, api: "google-generative-ai", ...hosted };
+  }
+  if (api === "responses") {
+    return { ...common, api: "responses", ...hosted } satisfies ResponsesChatRequest;
+  }
+  return { ...common, api: "chat-completions", ...hosted } satisfies OpenAiCompatChatRequest;
+}
+
+export function conformanceRoot(options: Parameters<typeof createRuntimeRoot>[0] = {}): Promise<ServerTestHarness> {
+  return createRuntimeRoot({
+    ids,
+    env: { [AUTH_MODE_KEY]: "single-user", [AUTH_FALLBACK_KEY]: "owner" },
+    physicalPeer: () => "127.0.0.1",
+    wireCapture: true,
+    // The `provider.*` receipts ride the ring at debug level; the suites reading `receipts` need them held.
+    logLevel: "debug",
+    ...options,
+  });
+}
+
+/** One chat turn on a route; a bare wire drives its first api. */
+export async function driveChat(cell: Wire | ChatRoute, options: ChatArmOptions): Promise<ChatArmResult> {
+  const route = routeOf(cell);
+  const { wire } = route;
+  const model = modelForWire(wire);
+  using plans = new DisposableStack();
+  await using root = await conformanceRoot(
+    wire === "agent-sdk"
+      ? { sdkSpawn: physicalSdkScenario({ frames: agentSdkFrames(options.script, model) }).spawn }
+      : {
+          providerFetch: plans.use(
+            scriptedResponses(options.signal?.aborted === true ? [] : [...(options.refusals ?? []), () => eventResponse(hostedScript(route, options.script))]),
+          ).execute,
+          ...(options.timers === undefined ? {} : { timers: options.timers }),
+        },
+  );
+  const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
+  const sink: ChatEventSink = { chatId, deltas: [], rawDeltas: [], events: [] };
+  const request = await chatRequestFor(root, route, options, sink);
+  const executor = root.app.runtime.executor;
+  const turn =
+    options.omitChatIdAtRuntime === true
+      ? forged<Awaited<ReturnType<typeof executor.runChatTurn>>>(
+          await Reflect.apply(Reflect.get(executor, "runChatTurn"), executor, [
+            // Deliberately bypass the compile-time contract to prove each backend's runtime backstop. Reflect
+            // keeps the malformed value untyped instead of laundering it through a `ChatRequest` assertion.
+            (({ chatId: _chatId, ...withoutChatId }): object => withoutChatId)(request),
+          ]),
+        )
+      : await executor.runChatTurn(request);
+  const response = await root.http.request(`/api/_debug/wire/captures?chatId=${chatId}`);
+  if (response.status !== 200) {
+    throw new Error(`the real root's wire-capture door refused its operator: ${response.status}`);
+  }
+  const capture = wireCapturesResponseSchema.parse(await response.json());
+  if (!capture.enabled) {
+    throw new Error("the real root's wire capture was not installed");
+  }
+  return {
+    deltas: sink.deltas,
+    rawDeltas: sink.rawDeltas,
+    events: sink.events,
+    captured: capture.captures.map((entry) => entry.body),
+    turn,
+    receipts: root.observability.logLines(1000),
+  };
+}
+
+/** The parity harness's comparable observation for one chat route: the resolved capability the fixture handed the
+ *  backend, and the first body that backend put on the wire. One root, one turn — the same request builder the chat
+ *  cells drive, so a parity difference is a difference in the package and not in how the two were asked. */
+export async function observeChatArm(cell: Wire | ChatRoute): Promise<{ readonly resolved: Capability; readonly body: JsonValue }> {
+  const route = routeOf(cell);
+  const script: ChatScript = { deltas: ["Con", "form", "ance."], stop: "stop", tokensIn: 11, tokensOut: 7 };
+  using plans = new DisposableStack();
+  const providerFetch = plans.use(scriptedResponses([(): Response => eventResponse(hostedScript(route, script))])).execute;
+  await using root = await conformanceRoot(
+    route.wire === "agent-sdk" ? { sdkSpawn: physicalSdkScenario({ frames: agentSdkFrames(script, modelForWire(route.wire)) }).spawn } : { providerFetch },
+  );
+  const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
+  const sink: ChatEventSink = { chatId, deltas: [], rawDeltas: [], events: [] };
+  const request = await chatRequestFor(root, route, { script }, sink);
+  await root.app.runtime.executor.runChatTurn(request);
+  const response = await root.http.request(`/api/_debug/wire/captures?chatId=${chatId}`);
+  if (response.status !== 200) {
+    throw new Error(`the real root's wire-capture door refused its operator: ${response.status}`);
+  }
+  const [first] = wireCapturesResponseSchema.parse(await response.json()).captures;
+  if (first === undefined) {
+    throw new Error(`the ${route.wire}/${route.api} arm captured no wire body`);
+  }
+  return { resolved: request.connection.capability, body: jsonValueSchema.parse(first.body) };
+}
+
+const CONFORMANCE_RESPONSE_FORMAT: ResponseFormat = {
+  name: "conformance_answer",
+  description: "Record the conformance answer.",
+  schema: projectJsonSchema(z.object({ answer: z.string() })),
+};
+
+const TRUNCATED_JSON_EVENT = 'data: {"choices": \n\n';
+
+const truncatedEventFetch: typeof fetch = () =>
+  Promise.resolve(new Response(TRUNCATED_JSON_EVENT, { status: 200, headers: { "content-type": "text/event-stream" } }));
+
+function agentSdkStructuredFrames(model: string, structuredOutput: unknown): Record<string, unknown>[] {
+  return [
+    { type: "system", subtype: "init", ["session_id"]: SESSION_ID, apiKeySource: "none", model },
+    { type: "assistant", ["session_id"]: SESSION_ID, message: { content: [{ type: "text", text: "" }], ["stop_reason"]: "end_turn" } },
+    {
+      type: "result",
+      subtype: "success",
+      ["session_id"]: SESSION_ID,
+      ["is_error"]: false,
+      ["num_turns"]: 1,
+      ["duration_api_ms"]: 5,
+      ["terminal_reason"]: "completed",
+      errors: [],
+      ["permission_denials"]: [],
+      ["total_cost_usd"]: 0,
+      usage: { ["input_tokens"]: 1, ["output_tokens"]: 1 },
+      modelUsage: {},
+      ...(structuredOutput === undefined ? {} : { ["structured_output"]: structuredOutput }),
+    },
+  ];
+}
+
+export async function driveStructuredMalformed(wire: Wire): Promise<unknown> {
+  const model = modelForWire(wire);
+  await using root = await conformanceRoot(
+    wire === "agent-sdk"
+      ? { sdkSpawn: physicalSdkScenario({ frames: agentSdkStructuredFrames(model, undefined) }).spawn }
+      : { providerFetch: truncatedEventFetch },
+  );
+  const request: StructuredRequest = {
+    connection: await wireConnection(root, {
+      task: "structured",
+      providerId: providerForWire(wire),
+      model: wire === "local-light" ? DEFAULT_EMBED_MODEL : model,
+      ...(wire === "local-light" ? {} : { capability: chatCapability() }),
+    }),
+    inputs: [{ systemPrompt: "Answer in JSON.", userPrompt: "What is the answer?" }],
+    responseFormat: CONFORMANCE_RESPONSE_FORMAT,
+    signal: new AbortController().signal,
+  };
+  return await root.app.runtime.executor.structured(request);
+}
+
+function embeddingsBody(dims: number): string {
+  return JSON.stringify({
+    object: "list",
+    data: [{ object: "embedding", index: 0, embedding: Array.from({ length: dims }, (_value, i) => ((i % 7) + 1) / 10) }],
+    model: "conformance-embed-1",
+    usage: { ["prompt_tokens"]: 3, ["total_tokens"]: 3 },
+  });
+}
+
+async function driveEmbed(wire: Wire, signal?: AbortSignal): Promise<unknown> {
+  using plans = new DisposableStack();
+  await using root = await conformanceRoot(
+    wire === "local-light"
+      ? {}
+      : {
+          providerFetch: plans.use(
+            scriptedResponses([
+              () =>
+                new Response(
+                  wire === "google-generative-ai" ? JSON.stringify({ embedding: { values: new Array(EMBED_DIMS).fill(1) } }) : embeddingsBody(EMBED_DIMS),
+                  { headers: { "content-type": "application/json" } },
+                ),
+            ]),
+          ).execute,
+        },
+  );
+  const request: EmbedRequest = {
+    connection: await wireConnection(root, {
+      task: "embed",
+      providerId: providerForWire(wire),
+      model: wire === "local-light" ? DEFAULT_EMBED_MODEL : "text-embedding-conformance",
+      ...(wire === "local-light"
+        ? {}
+        : { capability: { kind: "embedding" as const, embedding: { ...EMBEDDING_FLOOR, dims: EMBED_DIMS, input: ["text" as const] } } }),
+    }),
+    input: ["conformance"],
+    signal: signal ?? new AbortController().signal,
+  };
+  return await root.app.runtime.executor.embed(request);
+}
+
+export async function settledProviderError(call: () => Promise<unknown>): Promise<{ readonly error: ProviderError | null; readonly value: unknown }> {
+  try {
+    return { error: null, value: await call() };
+  } catch (thrown) {
+    if (thrown instanceof ProviderError) {
+      return { error: thrown, value: undefined };
+    }
+    throw thrown;
+  }
+}
+
+export function warningCodesOf(events: readonly ChatEvent[]): string[] {
+  return events.flatMap((event) => (event.kind === "warning" ? [event.code] : []));
+}
+
+export function cellTest(cell: Wire | ChatRoute, task: ConformanceTask, title: string, body: () => Promise<void>): void {
+  const wire = typeof cell === "string" ? cell : cell.wire;
+  const label = typeof cell === "string" ? cell : routeLabel(cell);
+  const skip = skipReasonFor(wire, task);
+  if (skip === "no-driver") {
+    throw new Error(`conformance: the served ${label}/${task} cell has no physical driver`);
+  }
+  const name = skip === null ? `${label} — ${title}` : `${label} — ${title} [SKIPPED: ${skip}]`;
+  test.skipIf(skip === "unserved")(name, body);
+}
+
+export function cancellationTaskFor(wire: Wire): ConformanceTask {
+  const task = CONFORMANCE_TASKS.find((candidate) => skipReasonFor(wire, candidate) === null);
+  if (task === undefined) {
+    throw new Error(`conformance: the "${wire}" wire has no drivable task — cancellation binds every wire`);
+  }
+  return task;
+}
+
+export function driveCancellable(wire: Wire, signal: AbortSignal): Promise<unknown> {
+  const task = cancellationTaskFor(wire);
+  if (task === "embed") {
+    return driveEmbed(wire, signal);
+  }
+  const stop = wire === "anthropic-messages" ? "end_turn" : "stop";
+  return driveChat(wire, { script: { deltas: ["hello"], stop, tokensIn: 1, tokensOut: 1 }, signal });
+}

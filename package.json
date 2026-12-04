@@ -193,6 +193,7 @@
     "#contracts/*": "./packages/contracts/src/*",
     "#db/*": "./packages/db/src/*",
     "#default-content/*": "./packages/default-content/src/*",
+    "#inference-next/*": "./packages/inference-next/src/*",
     "#inference/*": "./packages/inference/src/*",
     "#kit/*": "./packages/kit/src/*",
     "#plugin-toolchain/*": "./packages/plugin-toolchain/src/*",
