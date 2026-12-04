@@ -74,7 +74,6 @@ export const googleRows = [
         modalities: ["text", "image"],
       },
       imageEdit: true,
-      imageReferences: true,
     },
     evidence: {
       tier: "curated",

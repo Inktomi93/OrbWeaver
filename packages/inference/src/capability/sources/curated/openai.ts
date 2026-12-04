@@ -537,7 +537,6 @@ export const openaiRows = [
         modalities: ["image"],
       },
       imageEdit: true,
-      imageReferences: true,
     },
     evidence: {
       tier: "curated",

@@ -431,7 +431,6 @@ export const generationCapabilitySchema = z
     /** Image-GENERATION input arms: an init/reference image on the call (`edit-image`, `generate-picture`). */
     imageEdit: z.boolean().optional(),
     imageDetail: z.boolean().optional(),
-    imageReferences: z.boolean().optional(),
     /** The size tiers the image call may name. Absent ⇒ the model takes no size tier and keeps its fixed output size. */
     imageSizes: z.array(imageSizeTierSchema).optional(),
     /** The `width:height` aspect ratios the image call may ask for, each in lowest terms. Absent ⇒ the model states none and the
@@ -468,7 +467,6 @@ export const generationCapabilitySchema = z
      *  surface can say which member is assumed instead of marking the whole set from one fact. Absent ⇒ every member
      *  was stated. (A catalog's unknown word is dropped by the parser; the members left are the stated ones.) */
     modalitiesEstimated: z.array(generationInputModalitySchema).optional(),
-    moderated: z.boolean().optional(),
     /** The route shortens the chat on the provider's side when a preset asks (`providerContextCompression`). A
      *  route fact, stamped after synthesis like `reasoning.seedable`. */
     contextCompression: z.boolean().optional(),
