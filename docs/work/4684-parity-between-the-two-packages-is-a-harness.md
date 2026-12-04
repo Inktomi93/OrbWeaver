@@ -1,0 +1,28 @@
+---
+kind: work
+status: open
+updated: 2026-12-04
+priority: P2
+challenge: A
+scores: 2,2,2,3,2
+area: inference
+plan: model-facts
+---
+
+# Parity between the two packages is a harness, not a judgement call
+
+## What
+
+The swap needs proof that the new package behaves as the old one does for everything the old one already did. The conformance fixtures under `tests/inference/conformance/` run against both packages, and a differential harness drives one request through each and compares the resolved capability values and the captured wire body — wire capture already exists in `backends/v4/` and `wire-capture.ts`. Behaviour that is new cannot be compared, so the record's provenance, the selector and the planners are proven by their own cases and the harness says so rather than faking a counterpart.
+
+## Why
+
+A side-by-side build is only safe if parity is measured. Without it the swap is a hope, and a difference nobody looked for ships as a silent regression the old package would not have made.
+
+## Done when
+
+One command runs the conformance fixtures against both packages and reports a per-fixture diff; the differential harness compares resolved values and wire bodies for a stated matrix of routes and tasks, and every difference is either fixed or listed with the reason it is intended; the new behaviour's cases stand apart from the harness and are named as such.
+
+## Evidence
+
+Filled at landing: what ran and where its output is.
