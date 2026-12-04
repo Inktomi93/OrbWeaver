@@ -154,6 +154,8 @@ export const openaiRows = [
         logitBias: true,
       },
       maxStopSequences: 4,
+      // The chat-completions `tools` array is `maxItems: 128` in the API reference.
+      maxToolDefinitions: 128,
     },
     evidence: {
       tier: "curated",

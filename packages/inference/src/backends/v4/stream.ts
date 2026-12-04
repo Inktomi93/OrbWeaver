@@ -555,6 +555,28 @@ function openChannelOf(acc: Accumulator): OpenChannel | undefined {
   return reasoningId === undefined ? undefined : { channel: "reasoning", id: reasoningId, terminal: "reasoning-end" };
 }
 
+/** Refuse a channel the fold recognised — it opened a text or reasoning block — whose terminal part never arrived.
+ *  The same rule as the tool-input triple below, for the two channels the SDK models with a paired
+ *  `*-start`/`*-end`: a wire that cuts mid-block must not resolve as a successful turn whose block simply ends
+ *  where the bytes did.
+ *
+ *  A LENGTH CUT is exempt, because there the missing terminal is the vendor's answer rather than a broken stream:
+ *  generation stopped at the output cap, so the block genuinely has no end. Failing it would turn every capped
+ *  reasoning turn into a retryable error and spend the turn again; the product behaviour is to keep what arrived
+ *  and let `finishReason: "length"` say why the summary is short. The rule still holds where it matters: a stream
+ *  that reports a NORMAL finish and leaves a block open is refused, because nothing explains the silence. */
+function refuseOnUnfinishedChannel(acc: Accumulator, label: string): void {
+  const open = openChannelOf(acc);
+  if (open === undefined || acc.finish?.unified === "length") {
+    return;
+  }
+  throw new ProviderError({
+    kind: "truncated",
+    retryable: true,
+    message: `${label}: the stream opened the ${open.channel} block "${open.id}" but never sent its ${open.terminal} part (provider contract violation)`,
+  });
+}
+
 export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPart>, callbacks: DrainCallbacks): Promise<StreamDrain> {
   const acc: Accumulator = {
     nextPartOrdinal: 0,
@@ -611,17 +633,7 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
   if (acc.finish === undefined || isSynthesizedFinish(acc.finish, acc.usage)) {
     throw new ProviderError({ kind: "truncated", retryable: true, message: `${callbacks.label}: the stream ended without a finish part (truncated turn)` });
   }
-  // A channel the fold recognised — it opened a text or reasoning block — whose terminal part never arrived. The
-  // same rule as the tool-input triple below, for the two channels the SDK models with a paired `*-start`/`*-end`:
-  // a wire that cuts mid-block must not resolve as a successful turn whose block simply ends where the bytes did.
-  const unfinishedChannel = openChannelOf(acc);
-  if (unfinishedChannel !== undefined) {
-    throw new ProviderError({
-      kind: "truncated",
-      retryable: true,
-      message: `${callbacks.label}: the stream opened the ${unfinishedChannel.channel} block "${unfinishedChannel.id}" but never sent its ${unfinishedChannel.terminal} part (provider contract violation)`,
-    });
-  }
+  refuseOnUnfinishedChannel(acc, callbacks.label);
   // A tool-input triple that never reached its mandatory terminal `tool-call` part (see the arm in
   // `applyContentPart`) would leave the turn with the prose around a call that does not exist. The `tool-call`
   // part carries the triple's id as `toolCallId`, so that is the key both sides share.

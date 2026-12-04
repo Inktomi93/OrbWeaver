@@ -418,6 +418,12 @@ export const generationCapabilitySchema = z
      *  sequence rides. Kept outside `sampling` for the same reason as `samplingDefaults`: `sampling` is a stated
      *  set a tier replaces whole, and an advertised row that restates a sampler would erase a ceiling stated there. */
     maxStopSequences: z.int().positive().optional(),
+    /** How many tool definitions one turn may carry, where the route states a maximum (OpenAI's and Gemini's 128).
+     *  The projection REFUSES a turn past it, naming the count, rather than trimming: a dropped definition changes
+     *  what the model can call, so the honest failure is before send. Absent ⇒ no stated ceiling, and every
+     *  definition rides. Kept outside `tools` for the same reason as `maxStopSequences`: a tier that restates the
+     *  tools block would erase a ceiling stated inside it. Anthropic states no general maximum, so it carries none. */
+    maxToolDefinitions: z.int().positive().optional(),
     verbosity: z.array(verbositySchema).optional(),
     /** What a chat turn may CARRY, from {@link GENERATION_INPUT_MODALITIES}. `image` gates the multimodal send, `video`
      *  likewise; a row naming `audio` or `file` is refused, because no request path sends one. */

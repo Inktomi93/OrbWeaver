@@ -9,11 +9,34 @@ import { canFund } from "@orb/contracts/inference";
 import type { EmbedResult, ImageEmbedResult } from "@orb/contracts/providers";
 import { judgesTheKey } from "../backends/http/error-classify.ts";
 import type { BackendRegistry, ProviderExecutor, ReadOwnedExecutionConnection } from "../contract/backend.ts";
+import type { ChatRequest, ChatResult } from "../contract/chat.ts";
 import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
+import { generationOf } from "../contract/resolved.ts";
 import type { InferenceDeps, SpanFn } from "../deps.ts";
 import { runTask } from "../registry/dispatch.ts";
 import { unavailableRefusal } from "./role-clients.ts";
+
+/** The tool-count ceiling ({@link GenerationCapability.maxToolDefinitions}) a chat turn is refused past, naming both
+ *  counts. A vendor answers a 400 for the whole `tools` array, so the guard is the difference between a named refusal
+ *  and a turn that was paid for and sent. Refused rather than trimmed: unlike a stop list, dropping a definition
+ *  changes what the model can call. Null when the turn is inside the ceiling, or the route states none. */
+function toolCeilingRefusal(req: ChatRequest): ProviderError | null {
+  // The agent-sdk arm carries a tool SERVER rather than a declarations array, so a count is not its shape (4653).
+  if (req.api === "agent-sdk") {
+    return null;
+  }
+  const ceiling = generationOf(req.connection).maxToolDefinitions;
+  const carried = req.tools?.length ?? 0;
+  if (ceiling === undefined || carried <= ceiling) {
+    return null;
+  }
+  return new ProviderError({
+    kind: "invalid",
+    retryable: false,
+    message: `this model accepts at most ${ceiling} tool definitions, and the turn carries ${carried}: offer fewer tools`,
+  });
+}
 
 async function accounted<T>(accounting: EmbeddingAccounting, run: () => Promise<T>): Promise<T> {
   let result: T;
@@ -129,10 +152,18 @@ export function createProviderExecutor(args: {
   };
 
   return {
-    runChatTurn: (req) =>
-      execute(req.connection, req.connection.task, req.signal, (connection) =>
+    runChatTurn: (req): Promise<ChatResult> => {
+      // The count ceiling is checked HERE, not at the projection: `toChatRequest` is one of several callers that
+      // build a `ChatRequest`, and a caller that assembles its own would otherwise exceed the route's maximum and
+      // learn it from a 400. Every chat turn passes through this one function.
+      const refusal = toolCeilingRefusal(req);
+      if (refusal !== null) {
+        return Promise.reject(refusal);
+      }
+      return execute(req.connection, req.connection.task, req.signal, (connection) =>
         runTask({ span, registry, task: "chat", pick: (b) => b.runChatTurn, req: { ...req, connection } }),
-      ),
+      );
+    },
     embed: (req): Promise<EmbedResult> =>
       execute(req.connection, "embed", req.signal, (connection) => {
         const embeddingAccounting = begin(connection, "embed");

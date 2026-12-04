@@ -28,6 +28,8 @@ export const googleRows = [
       sampling: { temperature: { min: 0, max: 2 }, topP: { min: 0, max: 1 }, topK: { min: 1, max: 64 }, seed: true, stop: true },
       reasoning: { mode: "none", enabled: false, replay: "none" },
       maxStopSequences: 5,
+      // Function calling: "the maximum number of function declarations that can be provided with the request is 128".
+      maxToolDefinitions: 128,
     },
     evidence: {
       tier: "curated",
