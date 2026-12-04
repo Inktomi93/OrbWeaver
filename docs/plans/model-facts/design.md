@@ -192,6 +192,8 @@ Each decision names its reason, so a later author can overturn it knowingly.
 
 16. **Nobody uses this yet.** There are no users during the build and nothing ships half-baked: the app is built and pushed once it is ready. Three consequences, and they are load-bearing. **A red tree between commits is allowed; a red tree at push is not** — so a stage is measured by what it leaves at a push boundary, not by whether every intermediate commit typechecks. **Throwaway work is worse than a red window**: fixing the old package's readers so it keeps compiling against a reshaped contract is work that exists only to be deleted, which decision 14 already forbids, so a contract reshape lands with the swap and the old package is allowed to be red until it is deleted in that commit. And **stored dev rows are not a compatibility obligation** — a reshape may convert them in the swap's migration or discard them, and the migration is still written and run because CI boots the schema from the migrations and correctness there is not optional. What does not change: no user-visible surface may ship wrong, and nothing is pushed until the buddy work and this plan are complete.
 
+17. **One provider SDK for OpenRouter, not two.** OpenRouter runs on the `openai-compat` wire with `dialect: "openrouter"` (`builtin-providers.ts:23-26`); the body shaping is already ours (`shapeOutboundBody`) and `createOpenRouter` is called only to attach two headers and a base URL (`openai-compat/model.ts:235-246`). So `@openrouter/ai-sdk-provider` is dropped **when parity holds**, and parity is a narrow, testable claim: the referer and title headers, the fetch wrapper, and any OR-only routing field. `ai` stays regardless, because `wrapLanguageModel` and `extractReasoningMiddleware` are our middleware seam — dropping the provider SDK does not drop its peer. The port keeps it until the parity case passes, then removes the package and its manifest line in the same commit.
+
 ## The target shape
 
 ```
@@ -231,7 +233,7 @@ export const LEAF_GRANULARITY = {
   fieldMerged: ["generation.tools", "generation.output.structuredLimits"],  // one fact whose value merges per field
   perCell: ["generation.turns"],                                          // each estimable cell is its own fact
 } as const;
-```
+````
 
 `sampling` is in none of the lists: it is one fact because a stated set replaces whole, the rule the fold already applies. Contracts sits below both packages, so the old fold and the new record read the same declaration — which is the only way the two cannot disagree about what a leaf is.
 
@@ -250,7 +252,7 @@ type Facts<B> = [B] extends [readonly unknown[]] ? Fact<B[number]>
 
 // The projection, defined rather than implied: a stated fact contributes its value, an absent one contributes nothing.
 type Values<B> = { [K in keyof B as B[K] extends Absent ? never : K]: B[K] extends Fact<infer V> ? V : Values<B[K]> };
-````
+```
 
 Five things that are not obvious and are the difference between this and a broken record:
 
@@ -404,6 +406,16 @@ The expensive change is **not** the record. It is the identity (4666): seven spe
 Adopting models.dev at runtime (a third-party read-time dependency, one trust tier, no vendor cite, its own documented default leak). A per-model curated row — a row per generation goes stale, cannot be discovered from the provider, and is the onesie-twosie the family patterns replace; curated rows describe a *family or a route*. A connection that stores a chosen route. A third capability level per router upstream. A probe that decides protocols. A `Pick` as the whitelist. A per-leaf switch inside the projection or the explainer. Per-provider code in a builder. Invented limits in either direction. Copying a value or a mark into a hashed embedding field with no user action. Service tiers, video generation, realtime and transcription until a surface can consume them; `audio` and `file` are declarable and unsent and that pile does not grow. A named-resource cache action for direct Google, whose reference half is built and validated (`backends/google/options.ts:14-35`) while the missing half is a remote resource lifecycle with a TTL and a storage bill. A compatibility layer or alias for the record, a `Capability` v2, or a dual write. A second package that outlives the swap.
 
 ## Test plan
+
+**Instrumentation as we build, not after.** Both instruments exist and both carry a hand-maintained registration, so deciding now is the difference between them covering the new package and silently skipping it.
+
+- **Property tests (`fast-check`)** — six suites use them today and the arbitraries live in `tests/support/node/arbitraries/{kit,server,buddy}.ts`. **There is no inference module**, so the scaffold's gate commit adds `arbitraries/inference.ts`; the law's shape applies (one module per package, the preset's pinned seed, every property fails on a planted break before it lands). Five properties earn their place, because each covers a space a table cannot:
+  1. **Identity is idempotent and canonical** — folding an id twice is folding it once, every dotted, dashed and dated spelling of one model lands on one key, and two known-distinct pairs never collide (a `-free` variant with its paid model, a preview with its GA id). The negative half is the valuable one.
+  2. **The projection round-trips at runtime** — `valuesOf(factsOf(v))` deep-equals `v` for a generated capability. The generated value *is* the expected one, so this does not trip `no-subject-derived-expected`.
+  3. **Explain covers every leaf** — for a generated block, the walk yields exactly one fact per schema leaf under `LEAF_GRANULARITY`, and none for something the declaration does not name.
+  4. **Compose is complete** — for any combination of axis requirements, `compose` returns a plan that satisfies every stated requirement or a refusal naming at least one unmet; never a plan that violates one. This is the combinatorial case a table misses by construction.
+  5. **The count is monotone and labelled** — a longer prompt never counts fewer tokens, and every count names the mechanism that produced it.
+- **Mutation (`pnpm test:mutation`)** — `vitest.stryker.config.ts` already refuses an unclassified project at config load (`assertEveryLaneClassified`), so a new test tree joins an existing project and is classified for free. What is **not** automatic is the target list: `tooling/src/mutation-run/lib/targets.ts` names files by path with a reason, and it names two inference files today — `backends/openai-compat/chat.ts` and `resolve/resolve-task.ts`. The port repoints the second if it is renamed, and **adds the floor**: `capability/synthesize.ts`, `capability/record.ts`, `plan/compose.ts` and the identity fold, where a mutant is meaningful. It does **not** add the backends: a fetch wrapper or an SDK adapter is mostly equivalent mutants, and a survivor there teaches nothing. The score rule already holds — only killed mutants count, and a zero-kill exit is a violation.
 
 **What the law requires, because it decides where each case lives.** Kinds are suffixes and the suffix owns the compiler world (`tooling/src/floor/testing/test-kinds.ts`): `.test.ts` Node unit, `.int.test.ts` Node integration, `.contract.test.ts` Node contract, `.test-d.ts` Node type-only **compiled by `pnpm typecheck` and never run**, `.dom.test.ts` DOM declarations without a DOM runtime, `.ct.tsx` rendered. A test sits in the directory that mirrors the source it covers and its filename names the behaviour (`tests/<pkg>/<mirror>`); one feature suite beats a file per module. Every `@orb/inference` module with an emitted export needs a unit, integration or contract case (§5) — hidden behind a door is not exempt, and the parity harness is not a substitute for it. Determinism is a correctness property (§3): the frozen clock and seeded ids, never `Date.now`, `Math.random` or an unseeded `typeid`. An absence assertion needs a positive control in the same wiring (§0, §6). An expected value may not be produced by the subject under test (`orb/no-subject-derived-expected`), which is what makes a differential harness legal and a copied oracle illegal. `expect.requireAssertions` is on, so no case is assertion-free.
 
