@@ -65,7 +65,7 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     item: 4719,
     fixture: "an unknown Anthropic stream event type, content block type or delta type beside an answer",
     expected:
-      "the turn completes and carries a warning naming the type and the route; it is refused only when it ended with no content, never failed as a parse error",
+      "the turn completes and carries a warning naming the type and the route; it is refused only when it ended with no content, never failed as a parse error; a stream cut after unread content (an open unmodelled block or delta, or an unmodelled event that carried more than its type) is refused `invalid` naming it, never retried; a cut after a bare unmodelled event keeps its retry",
     source:
       "decision 18 as amended: an unknown frame or item type is passed over with a warning, and the turn is refused only when the unread thing was the answer",
     old: {
