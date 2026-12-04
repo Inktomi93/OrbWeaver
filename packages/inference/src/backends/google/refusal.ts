@@ -17,8 +17,10 @@
 //   · `continuationToken` is unreachable on a refusal: the SDK attaches it to the finish bag only when the
 //     finish reason is MAX_TOKENS or CONTINUATION (`dist`, the flush gate), and a CONTINUATION chunk is
 //     auto-resumed inside `continueGoogleStream` — a length cut, never a block.
-//   · `serviceTier` is billing metadata, and the Google bag has no arm in `wire/provider-metadata.ts`, so it
-//     cannot reach `ChatResult.providerMetadata` from this lane; it is not a refusal's reason.
+//   · `serviceTier` has no reader on this route: Google reports it on `usageMetadata.serviceTier`, but the closed
+//     `VariantProviderMetadata` union (`packages/contracts/src/chat/messages.ts`) has no Google arm, so
+//     `wire/provider-metadata.ts` has no arm to build and the field cannot reach `ChatResult.providerMetadata`
+//     without a contracts change. A field with no destination says so in the table, never as a promise.
 
 import { z } from "zod";
 import type { ChatEvent } from "#contract";
@@ -43,16 +45,20 @@ const googleVendorSchema = z
  *  tuple, so a field added without a verdict fails `tsc`. */
 const VENDOR_FIELDS = ["promptFeedback", "blockReason", "safetyRatings", "finishMessage", "groundingMetadata", "continuationToken", "serviceTier"] as const;
 type VendorField = (typeof VENDOR_FIELDS)[number];
-type VendorVerdict = `read: ${string}` | `unread: ${string}`;
+/** A field either names its reader, or says in the same breath that it has none and why. There is no third
+ *  verdict: "unread" with no reason is the promise this table exists to delete. */
+type VendorVerdict = `read: ${string}` | `not read: ${string}`;
 
+/** The verdict per field. The tuple above is the key set; this record is the total answer. */
 const VENDOR_READERS = {
   promptFeedback: "read: google/refusal (the prompt's blockReason and safetyRatings)",
   blockReason: "read: google/refusal (the refusal's category)",
   safetyRatings: "read: google/refusal (the per-category verdicts)",
   finishMessage: "read: google/refusal (the vendor's own sentence)",
   groundingMetadata: "read: v4/stream (the cited sources)",
-  continuationToken: "unread: attached only on a MAX_TOKENS/CONTINUATION finish, which is a length cut, not a refusal",
-  serviceTier: "unread: billing metadata with no Google arm in the provider-metadata map",
+  continuationToken: "not read: attached only on a MAX_TOKENS/CONTINUATION finish, which is a length cut, not a refusal",
+  serviceTier:
+    "not read: Google reports it on `usageMetadata.serviceTier`, but the closed `VariantProviderMetadata` union (packages/contracts/src/chat/messages.ts) has no Google arm, so `wire/provider-metadata.ts` has nothing to build and the field cannot reach `ChatResult.providerMetadata` without a contracts change",
 } as const satisfies Record<VendorField, VendorVerdict>;
 
 type RefusalEvent = Extract<ChatEvent, { readonly kind: "refusal" }>;
