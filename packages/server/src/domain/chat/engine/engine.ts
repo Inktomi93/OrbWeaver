@@ -2626,6 +2626,8 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
       return { code: "image_count_dropped" };
     case "image_size_dropped":
       return { code: "image_size_dropped" };
+    case "image_feature_dropped":
+      return { code: "image_feature_dropped" };
     // The SDK refused a TOOL (an unknown provider-defined tool, or `strict` on a provider with no strict
     // mode): the turn ran tool-less, which is exactly what the existing chat code already means.
     case "sdk_unsupported_tool":

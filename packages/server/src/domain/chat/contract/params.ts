@@ -22,7 +22,7 @@ import type {
 } from "@orb/contracts/chat";
 import type { ChatDocumentVisibility } from "@orb/contracts/databank";
 import type { Principal } from "@orb/contracts/identity";
-import type { GeneratePicturePrompt, SizePresetName } from "@orb/contracts/imagery";
+import type { GeneratePicturePrompt, ImageAspectRatio, SizePresetName } from "@orb/contracts/imagery";
 import type { UserMacroValues } from "@orb/contracts/preset";
 import type { RpgGameTemplate } from "@orb/contracts/rpg";
 import type { MessageWindowCursor, MessageWindowTarget } from "@orb/contracts/search";
@@ -267,6 +267,9 @@ interface GenerateImageFields extends ChatScopedParams, ViewerClockParams {
   /** The semantic size preset — forwarded to `imagery.generatePicture`; when absent
    *  the leaf uses `defaultSizeFor(mode)`. The I5 mode picker surfaces it. */
   readonly size?: SizePresetName | undefined;
+  /** The picture's ratio and sampler seed, forwarded to `imagery.generatePicture` as stated. */
+  readonly aspectRatio?: ImageAspectRatio | undefined;
+  readonly seed?: number | undefined;
   /** Appended to the run-as host's negative base, never replaces it. */
   readonly negative?: string | undefined;
   /** `false` keeps the pictures out of the subject's gallery; absent or `true` joins them to it. */

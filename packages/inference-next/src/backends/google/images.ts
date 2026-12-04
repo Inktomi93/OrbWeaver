@@ -9,6 +9,7 @@ import { mediaFilePart } from "../v4/prompt.ts";
 import { generationUsageOf, measuredCostOf, sdkWarnings } from "../v4/result.ts";
 import { generatedImageOf } from "../v4/stream.ts";
 import { createImageNormalizer, passthroughImageNormalizer, toImageUrl } from "../wire/image-normalize.ts";
+import { carries, IMAGE_WITNESS, imageFeatureWarnings } from "../wire/image-witness.ts";
 import { GOOGLE_KEY, googleModelId, googleProviderFor } from "./model.ts";
 import { googleExtras } from "./options.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
@@ -40,8 +41,10 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: Go
   if (req.n !== undefined && req.n !== 1) {
     warnings.push({ code: "image_count_dropped", message: `${connection.model} generates one image response per request; n was ignored` });
   }
+  const witness = IMAGE_WITNESS.google;
+  warnings.push(...imageFeatureWarnings(connection.model, witness, req));
   const extras = googleExtras(connection, warnings);
-  const imageConfig = req.size === undefined ? undefined : imageConfigOf(req.size, generation, connection.model, extras["imageConfig"]);
+  const imageConfig = imageConfigOf({ req, witness, generation, extra: extras["imageConfig"] });
   const imagesIn = imageSources(req, warnings);
   const normalize = deps.imageToPng === undefined ? passthroughImageNormalizer : createImageNormalizer(deps.imageToPng);
   try {
@@ -54,6 +57,7 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: Go
           ...(req.systemPrompt === undefined ? [] : [{ role: "system" as const, content: req.systemPrompt }]),
           { role: "user", content: [{ type: "text", text: prompt }, ...files] },
         ],
+        ...seedOf(req, witness),
         providerOptions: {
           [GOOGLE_KEY]: {
             ...extras,
@@ -77,6 +81,11 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: Go
   }
 }
 
+/** The call's `seed`, only when the request states one and the wire carries it. */
+function seedOf(req: ImageGenerateRequest, witness: (typeof IMAGE_WITNESS)["google"]): { readonly seed?: number } {
+  return carries(witness, "seed") && req.seed !== undefined ? { seed: req.seed } : {};
+}
+
 function imageSources(req: ImageGenerateRequest, warnings: ResolvedWarning[]): readonly (Uint8Array | string)[] {
   const generation = generationOf(req.connection);
   const edit = acceptsImageEdit(generation) ? req.edit : undefined;
@@ -86,29 +95,41 @@ function imageSources(req: ImageGenerateRequest, warnings: ResolvedWarning[]): r
   return [...(edit?.image === undefined ? [] : [edit.image]), ...(edit?.references ?? [])];
 }
 
-type ImageSize = NonNullable<ImageGenerateRequest["size"]>;
-
 function isJsonObject(value: JSONValue | undefined): value is JSONObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The size's `imageConfig`: the aspect ratio always, and an `imageSize` tier only for a model whose row lists tiers: the
- *  tier nearest the asked size by its geometric-mean side, so a 2:3 preset at 1024 by 1536 stays on 1K instead of
- *  rounding up to 2K. It merges over the connection's own `imageConfig` extra, so the size wins only on the keys it names.
- *  A ratio the model's row does not list refuses here, before any request leaves. */
-function imageConfigOf(size: ImageSize, generation: GenerationCapability, model: string, extra: JSONValue | undefined): JSONObject {
-  const aspectRatio = aspectRatioOf(size.width, size.height);
+interface ImageConfigInput {
+  readonly req: ImageGenerateRequest;
+  readonly witness: (typeof IMAGE_WITNESS)["google"];
+  readonly generation: GenerationCapability;
+  readonly extra: JSONValue | undefined;
+}
+
+/** The picture's `imageConfig`, or none when the request states neither a ratio nor a size. The aspect ratio is the one
+ *  the request states, else the one its pixel size has. An `imageSize` tier comes only from a pixel size and a model
+ *  whose row lists tiers: the tier nearest the asked size by its geometric-mean side, so a 2:3 preset at 1024 by 1536
+ *  stays on 1K instead of rounding up to 2K. It merges over the connection's own `imageConfig` extra, so the request wins
+ *  only on the keys it names. A ratio the model's row does not list refuses here, before any request leaves. */
+function imageConfigOf({ req, witness, generation, extra }: ImageConfigInput): JSONObject | undefined {
+  const { size } = req;
+  const stated = carries(witness, "aspectRatio") ? req.aspectRatio : undefined;
+  const aspectRatio = stated ?? (size === undefined ? undefined : aspectRatioOf(size.width, size.height));
+  if (aspectRatio === undefined) {
+    return undefined;
+  }
   const ratios = generation.image?.aspectRatios;
   if (ratios !== undefined && !ratios.includes(aspectRatio)) {
+    const asked = stated !== undefined || size === undefined ? "" : ` (asked ${String(size.width)}x${String(size.height)})`;
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `${model} takes no ${aspectRatio} aspect ratio (asked ${String(size.width)}x${String(size.height)}); it takes ${ratios.join(", ")}`,
+      message: `${req.connection.model} takes no ${aspectRatio} aspect ratio${asked}; it takes ${ratios.join(", ")}`,
     });
   }
-  const side = Math.sqrt(size.width * size.height);
-  const distance = (tier: ImageSizeTier): number => Math.abs(Math.log(side / IMAGE_SIZE_TIER_EDGE[tier]));
-  const nearest = generation.image?.sizes?.toSorted((a, b) => distance(a) - distance(b))[0];
+  const distance = (edge: number, tier: ImageSizeTier): number => Math.abs(Math.log(edge / IMAGE_SIZE_TIER_EDGE[tier]));
+  const side = size === undefined ? undefined : Math.sqrt(size.width * size.height);
+  const nearest = side === undefined ? undefined : generation.image?.sizes?.toSorted((a, b) => distance(side, a) - distance(side, b))[0];
   const own = isJsonObject(extra) ? extra : {};
   return nearest === undefined ? { ...own, aspectRatio } : { ...own, aspectRatio, imageSize: nearest };
 }

@@ -155,6 +155,11 @@ function plainNotice(code: PlainChatWarningCode): NotifyNotice {
       return { description: "This connection makes one image per request, so only one was made.", title: "Fewer images were made than asked for" };
     case "image_size_dropped":
       return { description: "This connection chooses its own image size, so the requested size wasn't used.", title: "The image size was ignored" };
+    case "image_feature_dropped":
+      return {
+        description: "This connection has no setting for the picture's shape or seed, so the one you asked for wasn't used.",
+        title: "An image setting was ignored",
+      };
     case "compaction_failed":
       return { description: "Your reply is unaffected. Only the running summary missed this turn.", title: "The conversation summary couldn't update" };
     case "context_tokenizer_trimmed":

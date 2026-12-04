@@ -7,7 +7,7 @@ import type { GeneratePictureOp } from "../contract/context.ts";
 
 export function createGeneratePictureOp(generatePicture: GeneratePicture<AbortSignal>): GeneratePictureOp {
   return async (p): ReturnType<GeneratePictureOp> => {
-    const { caller, chatId, subjectCharacterId, useAvatarReference, n, size, negative, gallery, timeZone, signal } = p;
+    const { caller, chatId, subjectCharacterId, useAvatarReference, n, size, aspectRatio, seed, negative, gallery, timeZone, signal } = p;
     const picture = await generatePicture({
       caller,
       room: true,
@@ -18,6 +18,8 @@ export function createGeneratePictureOp(generatePicture: GeneratePicture<AbortSi
       useAvatarReference,
       n,
       size,
+      aspectRatio,
+      seed,
       negative,
       gallery,
       timeZone,

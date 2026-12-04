@@ -14,7 +14,7 @@ import type { EditImageParams, EditImageSource } from "../contract/params.ts";
 import type { GeneratedPicture } from "../contract/results.ts";
 import type { ImageryContext, ImageryService, ResolvedGenerateImage } from "../contract/service.ts";
 import { runGeneration } from "../persistence/generate-core.ts";
-import { assertSizeOffered, SIZE_PRESETS } from "../substrate/size.ts";
+import { assertSizeOffered, SIZE_PRESETS, statedRatioAndSeed } from "../substrate/size.ts";
 
 /** Default fan-out when the caller omits `n` (the wire clamps to 1..4). */
 const DEFAULT_IMAGE_COUNT = 1;
@@ -65,6 +65,7 @@ export function createEditImage(ctx: ImageryContext): ImageryService["editImage"
         n: p.n ?? DEFAULT_IMAGE_COUNT,
         // Omit `size` by default — let the backend preserve the source dimensions (forcing a preset crops/distorts).
         ...(p.size !== undefined ? { size: SIZE_PRESETS[p.size] } : {}),
+        ...statedRatioAndSeed(p),
         edit: { image: imageBytes, ...(p.mask !== undefined ? { mask: p.mask.bytes } : {}), ...(references.length > 0 ? { references } : {}) },
         signal: p.signal,
       },
