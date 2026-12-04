@@ -33,6 +33,10 @@ The motivating case (`gpt-6.2-sol` on a direct OpenAI connection falling to an e
 | `catalog/` | detect, endpoint, keys, listing, mirror, openrouter, rows | identity, the mirror key, per-row decoding |
 | `resolve/` | resolve-task, coherence, behave-as, heal, reads, history-budget | where the route is chosen and the fit is computed |
 
+**The plan/send split is the house pattern.** `structured/` is the exemplar: `structured/plan.ts` states that *the plan is the one request this endpoint can carry, or every reason it cannot*, that it is pure, and that *backends send the plan and spell nothing of their own*. Its target reads only the folded capability and features (`structuredMode`, `strictJson`), and its provider differences are wire-level tables (`NATIVE_CARRIER`, `COMPILED_CARRIER`, `SENDS_TOOLS`, each a `Record<Wire, …>` so a new wire fails `tsc`). The reply half normalises once for every provider. The same split already carries other axes: `explicitCachePlan` (`backends/wire/cache-control.ts`), `applied-effort`, `image-normalize`, and `funnel/effective-knobs`.
+
+So the rule for every axis is: **a planner at the upper layer, a sender below it.** A provider is data (a row and its features); a protocol is a table entry, and a new one fails `tsc`. A backend that spells a shape itself is the defect, and a per-provider operation in code is the same defect with a vendor's name on it. The selector (4641) asks the same planners which route can carry the request and refuses by name when none can — it does not guess.
+
 **The change, in five parts.**
 
 1. **Build on `factsModel`, do not add a fourth spelling.** Persist `canonical_slug` (today it is not in the stored row), let `aliasOf`/`baseIdsBySlug` feed the existing field, and make the curated lookup and the cache decision read one identity. `sameModelId` and `normalizeModelId` stay at their own boundaries or call this one; none may drift. **Two keys:** the model key names what the model IS; the route is the capability cell's own match tuple `(provider, wire, api, nativeChat, samplerEnvelope)`. A router's upstream provider is a serving choice, not a key.
