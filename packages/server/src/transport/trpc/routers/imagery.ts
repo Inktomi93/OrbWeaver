@@ -34,7 +34,7 @@ export const imageryRouter = t.router({
   // The img2img/edit studio: edit an OWNED asset by instruction. Only the owned-asset
   // source arm is exposed on the wire — an uploaded source rides `uploadAsset` first (→ an id), never bytes
   // over tRPC (the SSRF/size posture, doc 04 §7). Throws `ImageEditUnsupportedError` (→ BAD_REQUEST) when the
-  // resolved generateImage model lacks `input.imageEdit` — the client shows the capability refusal.
+  // resolved generateImage model lacks `image.edit` — the client shows the capability refusal.
   editImage: authedProcedure
     .output(generatedPictureSchema)
     .input(

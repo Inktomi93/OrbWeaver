@@ -456,7 +456,7 @@ interface GeneratePictureFields {
   readonly reuse?: ReusePolicy | undefined;
   /** The avatar-reference conditioning; default false. Portrait modes only: conditions the
    *  generation on the subject's avatar for identity consistency. Drops-with-warning (never throws) when the
-   *  resolved model lacks `input.imageEdit` — the asymmetric posture vs `editImage`. */
+   *  resolved model lacks `image.edit` — the asymmetric posture vs `editImage`. */
   readonly useAvatarReference?: boolean | undefined;
 
   /** Join every returned picture to the run-as principal's gallery under this character. Absent = no auto-add. Kept

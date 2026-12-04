@@ -37,14 +37,36 @@ test("the structured-failure kinds each wire reaches — a drifting classificati
     observed[wire] = error?.kind ?? "RESOLVED";
   }
   expect(observed).toEqual({
-    // The hosted wires: the SDK's own parse of a truncated event fails before any content exists, and that
-    // surfaces through `providerErrorFromHttp`'s transport-name fallback.
-    "openai-compat": "unknown",
+    // The hosted wires: the SDK's own parse of a truncated event fails before any content exists. A parse or validation
+    // error is `invalid` by its class, before any word of the quoted body is read, so a reply that says "timeout"
+    // is never retried as a transient fault. The Anthropic SDK reads its first chunk itself and replaces that
+    // error with a plain `Error` carrying its own sentence, so the class is lost and the catch-all reads `unknown`.
+    "openai-compat": "invalid",
     "anthropic-messages": "unknown",
-    "google-generative-ai": "unknown",
+    "google-generative-ai": "invalid",
     // The subscription wire reduced a complete, successful turn that simply carried no schema frame.
     "agent-sdk": "invalid",
     // The production resolver refuses the unserved task before any executable request exists.
     "local-light": "forbidden",
   });
 });
+
+// An unparsable event quotes the provider's bytes in the SDK's message, so a body that says "timeout" must never read as
+// a transient fault and re-bill the turn. The Anthropic SDK collapses a parse failure on its FIRST event to its own plain
+// sentence (a class-less `unknown`, still not retryable); any later event keeps the SDK's error class and reads `invalid`.
+const TRANSIENT_WORDS = "upstream timeout connection reset";
+const ANTHROPIC_MESSAGE_START =
+  'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-4-5-20251101","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":1}}}\n\n';
+const ANTHROPIC_UNPARSABLE = [
+  { event: "an unparsable first event", events: `data: {"${TRANSIENT_WORDS} \n\n`, kind: "unknown" },
+  { event: "an unparsable later event", events: `${ANTHROPIC_MESSAGE_START}data: {"${TRANSIENT_WORDS} \n\n`, kind: "invalid" },
+  { event: "a later event of the wrong shape", events: `${ANTHROPIC_MESSAGE_START}data: {"type":"${TRANSIENT_WORDS}"}\n\n`, kind: "invalid" },
+] as const;
+
+for (const { event, events, kind } of ANTHROPIC_UNPARSABLE) {
+  cellTest("anthropic-messages", "structured", `${event} that quotes a transient word is not retried`, async () => {
+    const { error } = await settledProviderError(() => driveStructuredMalformed("anthropic-messages", events));
+    expect(error?.kind).toBe(kind);
+    expect(error?.retryable).toBe(false);
+  });
+}

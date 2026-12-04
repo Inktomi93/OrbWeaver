@@ -129,7 +129,7 @@ function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Generatio
       modalities: outputModalities,
     },
     ...(entry.contextLength !== null ? { context: { window: entry.contextLength } } : {}),
-    // `imageEdit` ⇐ image IN and image OUT (the model both accepts a reference image and produces one — R1).
-    ...(inputModalities.includes("image") && outputModalities.includes("image") ? { imageEdit: true } : {}),
+    // `image.edit` ⇐ image IN and image OUT (the model both accepts a reference image and produces one — R1).
+    ...(inputModalities.includes("image") && outputModalities.includes("image") ? { image: { edit: true } } : {}),
   };
 }

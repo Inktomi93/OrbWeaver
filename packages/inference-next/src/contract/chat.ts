@@ -104,8 +104,8 @@ export interface WireTool {
    *  and every `strict` on this tree before now was the response-format one. */
   readonly strict?: boolean | undefined;
   /** Worked INPUT examples the provider shows the model alongside the schema (`input_examples` on the
-   *  Anthropic wire; the openai-compatible converter has no slot and drops them). A registry tool whose
-   *  arguments are easy to get subtly wrong is what this is for. */
+   *  Anthropic wire; every other tool array carries them appended to the description, which the planner writes). A
+   *  registry tool whose arguments are easy to get subtly wrong is what this is for. */
   readonly inputExamples?: readonly Record<string, unknown>[] | undefined;
 }
 
