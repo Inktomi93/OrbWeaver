@@ -1145,6 +1145,15 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
 
+  packages/inference-next:
+    dependencies:
+      '@orb/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@orb/kit':
+        specifier: workspace:*
+        version: link:../kit
+
   packages/kit:
     dependencies:
       '@marcbachmann/cel-js':

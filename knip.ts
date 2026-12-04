@@ -1,4 +1,9 @@
+import { existsSync } from "node:fs";
 import type { KnipConfig, KnipConfiguration } from "knip";
+
+// A package scaffold lands before its first source file, so its declared dependencies have no importer and its
+// project glob matches nothing. Both reports are artifacts of the empty tree, not findings about the manifest.
+const INFERENCE_NEXT_EMPTY = !existsSync(new URL("./packages/inference-next/src", import.meta.url));
 
 // The resolver owns public doors; Knip owns unused files, symbols and dependencies (D318).
 export const config = {
@@ -119,6 +124,11 @@ export const config = {
       // keeps it PRODUCTION-only, so the default view still accounts for the package normally.
       ignoreDependencies: ["@ai-sdk/provider!"],
     },
+    // Keyed to the empty tree: the first source file drops the dependency ignore and restores the project glob, and knip
+    // judges the manifest and its door exports for real. Nothing about the exemption survives that file.
+    "packages/inference-next": INFERENCE_NEXT_EMPTY
+      ? { includeEntryExports: true, ignoreDependencies: ["@orb/contracts", "@orb/kit"] }
+      : { includeEntryExports: true, project: ["src/**/*.ts!"] },
     // @orb/showcase-plugins: the imported TS surface is one reader module; `bundles/**` is authored guest TS
     // compiled by @orb/plugin-toolchain and no import graph reaches it by construction (the QuickJS realm has
     // no module loader), so the project glob stays scoped to src/ rather than accusing nine build inputs of

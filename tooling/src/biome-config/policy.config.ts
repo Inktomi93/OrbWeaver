@@ -755,6 +755,7 @@ export const BIOME_POLICY = {
     {
       includes: [
         "packages/inference/src/backends/agent-sdk/session/frames.ts",
+        "packages/inference-next/src/backends/agent-sdk/**",
         "packages/inference/src/backends/local-light/model-cache.ts",
         "packages/inference/src/backends/openai-compat/image-embed.ts",
         "packages/inference/src/backends/openai-compat/rerank.ts",
