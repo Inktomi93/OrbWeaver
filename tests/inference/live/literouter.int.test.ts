@@ -52,13 +52,19 @@ test.skipIf(KEY === null)(
       systemPrompt: { static: "Answer in two words.", dynamic: "" },
       history: [{ role: "user", content: [{ type: "text", text: "Say hi." }] }],
     });
-    expect(turn.usage.tokensIn).toBeGreaterThan(0);
-    expect(turn.usage.tokensOut).toBeGreaterThan(0);
+    // LiteRouter reports NO usage on a streamed reply, even when the request asks with
+    // `stream_options: { include_usage: true }` (probed 2026-12-04: 200, and the finish chunk carries no `usage`). So a
+    // null total here is the vendor's own answer, not a reading we lost — and the turn still ends with its reply. The
+    // surface labels it by `costProvenance`, which stays "unrecorded" rather than inventing a number.
+    expect(turn.reply.length).toBeGreaterThan(0);
+    expect(turn.usage.tokensIn).toBeNull();
+    expect(turn.usage.tokensOut).toBeNull();
+    expect(turn.usage.costProvenance).toBe("unrecorded");
   },
 );
 
 // The list's image models answer on the row's image host; the cheapest listed one, at the smallest size it documents.
-const IMAGE_MODEL = "sdxl-turbo";
+const IMAGE_MODEL = "dreamshaper-xl";
 const IMAGE_SIZE = { width: 512, height: 512 };
 
 test.skipIf(KEY === null)(
