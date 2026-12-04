@@ -249,11 +249,12 @@ Neither candidate is a defect today; both are worth deciding once, during a rebu
 
 ## Picking this up cold
 
-- **State.** 4651 is merged (a row is a server with routes). `0046` does not exist, so a database booted from `packages/db/src/migrations` has no `routes` column and seven tooling suites fail. The plan is the source of truth; `pnpm doc overview --plan model-facts` is the work.
-- **First action.** Generate `0046` from the merged schema and reconcile it against the body 4651 executed (`reports/lanes/2026-12-03-routes-migration.md`). Nothing else starts until a full boot is green.
-- **Then, in order.** 4681 → 4683 (scaffold, gates before files) → 4684 (parity harness) → the port → the features.
-- **The decisions that bind every later choice.** 10 (the record's shape and why a leaf is a key), 14 (cut over, never stage), 15 (built beside, and exactly what that does *not* isolate), 16 (a commit may be red, a push may not).
+- **State.** 4651 is merged (a row is a server with routes), `0046` has landed with its snapshot proved by a no-op generate, and `pnpm knip` is green again after a one-word fix to `providerRouteSchema`. **Lane A** landed 4662 (two unread fields removed), 4675 (the sampler account) and the **stop half** of 4661; **Lane B** landed 4691 (no frame swallowed) and 4692 (the vendor's refusal reason) with planted proofs; **Lane C** — the `@orb/inference-next` scaffold with every gate row, 4683 — is the only one outstanding. **Nothing is merged from any lane.** The board is the status; `pnpm doc overview --plan model-facts` is the work.
+- **The one red gate.** `pnpm test:tools tests/tooling/doc/ops/check.int.test.ts` fails on this plan alone, for two reasons: a code-block pairing that hides `## Shape` from the parser, and 100 KB against the 48 KiB cap. **4698** owns both, and the split is a single pass, not incremental.
+- **Next, in order.** Merge lane C, then B, then A, running each lane's own suites; run the barrier once; fix **4694** (a live turn reports `tokensIn` as an object) in place, because it is a P2 a user can see; finish **4661**'s tool half, which needs a warning sink in `roles/chat-request.ts`; then **4698**'s split.
+- **The decisions that bind every later choice.** 10 (the record's shape and why a leaf is a key), 14 (cut over, never stage), 15 (built beside, and exactly what that does *not* isolate), 16 (a commit may be red, a push may not; the freeze on pushing stands), 18 (no frame may be swallowed).
 - **The one test for a placement question.** Would a different model change this line? If not, it is not inference's.
+- **The sibling files this plan will split into** (4698): this file keeps every decision and must stand alone; the siblings hold numbers — measurements, the SDK surface, the per-axis shapes — cited inline where a decision uses them.
 
 ## What v1 supports
 
