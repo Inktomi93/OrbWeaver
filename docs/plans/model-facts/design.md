@@ -224,10 +224,11 @@ The order below is the one the code allows, and it is not the obvious one. Three
 
 ## Stored data and upgrade
 
-Five stored shapes move or must not move, and the reasoning behind each — including the plugin manifest's three conversion points, the embedding fields that may not gain the model key, and what the record actually changes — is in `inference-model-facts-detail.md`. The rulings:
+Five stored shapes move or must not move, and the reasoning behind each — including why the plugin manifest has one conversion and is not rewritten, the embedding fields that may not gain the model key, and what the record actually changes — is in `inference-model-facts-detail.md`. The rulings:
 
 - **`provider_rows` stores `routes` as one JSON document** and drops `wire`, `dialect`, `apis`, `serves` and their checks (4651). Every stored row rehashes at boot, so the migration's stale definition hashes repair themselves.
-- **The flat plugin manifest is converted at install, at activation and in the migration**, through one conversion function, and the migration rewrites `plugins.manifest.providers` — otherwise an installed plugin keeps a flat manifest and a hash that disagrees by one byte refuses the owner's own plugin.
+- **The flat spelling has one conversion**, `providerDefSchema` and the `splitEndpointFeatures` it runs, and install, activation, every stored-manifest read and the stored-row read all go through it. The migration holds no copy of the feature key sets: it copies a flat row's whole block onto the row and its route, each level's strip-mode parse keeps its own leaves, and the boot rehash rewrites the row canonical. An empty level is absent on both spellings, so the stored row hashes equal to its manifest's parse.
+- **`plugins.manifest` keeps the flat form it was stored in.** Activation re-parses the bundle bytes (`parseInstalledBundle`), and every read of the column parses through `storedPluginManifestSchema`, so no reader sees the flat form unconverted and no hash is taken from the stored manifest.
 - **`user_connections.declared` and `prompt_cache` keep their shapes**; new leaves are additive and no user row is rewritten for the record.
 - **`connection.model` is in `EMBED_SPACE_FIELDS`, and the model key may not change the string** that enters `connectionFingerprint`, `embedSpaceOf` or the space tag. The re-derive in flight is 4655's; nothing here may cause a second one.
 - **Catalog snapshots keep `aliasOf`**; the raw `canonical_slug` is not a column.
