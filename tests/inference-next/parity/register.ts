@@ -56,9 +56,30 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
   {
     item: 4691,
     fixture: "an unmodelled SSE frame on any route but the DeepSeek dialect",
-    expected: "the frame is mapped or the turn fails naming the frame and the route",
+    expected: "the frame is mapped, or witnessed by name while the turn goes on (4727), never dropped in silence",
     source: "decision 18: no frame may be swallowed",
-    old: { kind: "corrected-in-place", why: "stage 0: the stream fold refuses or maps; it no longer drops silently" },
+    old: { kind: "corrected-in-place", why: "stage 0: the stream fold maps or names a frame; it no longer drops silently" },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4727,
+    fixture: "an unknown Responses frame type or Google part kind beside an answer",
+    expected:
+      "the turn completes and carries a warning naming the frame type or the part's keys and the route; it is refused only when it ended with no content",
+    source:
+      "decision 18 as amended: an unknown frame or item type is passed over with a warning, and the turn is refused only when the unread thing was the answer",
+    old: {
+      kind: "corrected-in-place",
+      why: "the seam passes an unlisted frame type on for the raw-chunk tap to witness, and the Google parts are read into the same witness book",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4728,
+    fixture: "a vendor that names many distinct unmodelled keys in one turn",
+    expected: "the turn names at most a fixed number of them, and the backend's log-once memory is bounded",
+    source: "the names are vendor bytes: an unbounded set or list grows for the life of the process or the turn record",
+    old: { kind: "corrected-in-place", why: "the witness book and the logged set are bounded in `backends/wire/unmodelled-witness.ts`" },
     observable: { kind: "fixture" },
   },
   {
@@ -105,6 +126,14 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     expected: "the examples ride the tool (serialised into its description) or the turn refuses them by name",
     source: "the SDK's `addToolInputExamplesMiddleware`, which exists because the wire has no channel for them",
     old: { kind: "still-differs", why: "the tool goes out without examples and without a warning" },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4722,
+    fixture: "a tool carrying input examples on the agent-sdk wire, offered or terminal",
+    expected: "the examples ride the tool's description, the one channel an in-process MCP tool has",
+    source: "the SDK's `addToolInputExamplesMiddleware`, which exists because a tool channel with no examples slot has nowhere else to put them",
+    old: { kind: "still-differs", why: "both mounts hand the SDK the bare description; the examples are dropped with no warning" },
     observable: { kind: "fixture" },
   },
   {

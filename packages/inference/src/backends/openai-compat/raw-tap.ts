@@ -7,10 +7,11 @@
 //    empty reply and a plain `stop`. It now lands on the EXISTING `refusal` ChatEvent that the anthropic-messages and
 //    google wires emit, and the turn's finish becomes `content-filter` (`filteredFinish`).
 //
-// 2. A KEY OR ITEM NO TABLE NAMES IS WITNESSED, not fatal (decision 18). A vendor adding a delta key or an output
-//    item type must never break a route, so the turn goes on and carries an `unmodelled_wire_field` warning naming
-//    the thing and the route, and the log says so once per route and key. It is REFUSED only when the unread thing
-//    may have been the answer: the turn ended with no content after something unread arrived.
+// 2. A KEY, FRAME TYPE OR ITEM NO TABLE NAMES IS WITNESSED, not fatal (decision 18). A vendor adding a delta key, a
+//    frame type or an output item type must never break a route, so the turn goes on and carries an
+//    `unmodelled_wire_field` warning naming the thing and the route, and the log says so once per route and key. It is
+//    REFUSED only when the unread thing may have been the answer: the turn ended with no content after something unread
+//    arrived. The warning, the log and the backstop are `backends/wire/unmodelled-witness.ts`'s, shared with every wire.
 //
 // THE HOME is the SDK's raw-chunk tap (`includeRawChunks` + `drainStream`'s `onRaw`), the door the Google wire reads
 // its raw frames through. A fetch-level rewrite would have to re-encode the SSE bytes to smuggle a refusal past a
@@ -24,19 +25,15 @@
 // witness shows it.
 
 import type { Dialect, ResolvedWarning } from "@orb/contracts/inference";
-import { WARNING_CODE } from "@orb/contracts/inference";
 import { z } from "zod";
 import type { ChatEvent } from "#contract";
-import { ProviderError } from "#contract";
-import type { OpenAiCompatChatDeps } from "#src/contract/openai-backend.ts";
+import type { WitnessLog } from "#src/contract/http.ts";
 import type { DrainCallbacks, StreamDrain } from "#src/contract/v4.ts";
 import type { ProviderLogger } from "../http/provider-log.ts";
-import { PROVIDER_UNMODELLED_EVENT } from "../http/provider-log.ts";
 import { filteredFinish } from "../v4/stream.ts";
-
-/** The `/responses` frame types that carry a refusal; `responses-dialect.ts` lists them as `read` frames. */
-export const RESPONSES_REFUSAL_DELTA = "response.refusal.delta";
-export const RESPONSES_REFUSAL_DONE = "response.refusal.done";
+import type { WitnessBook } from "../wire/unmodelled-witness.ts";
+import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
+import { isModelledResponsesFrame, RESPONSES_REFUSAL_DELTA, RESPONSES_REFUSAL_DONE } from "./responses-dialect.ts";
 
 const REFUSAL_CATEGORY = "refusal";
 const REFUSAL_KEY = "refusal";
@@ -46,15 +43,6 @@ const REFUSAL_PART = "refusal";
 
 type RefusalEvent = Extract<ChatEvent, { readonly kind: "refusal" }>;
 
-const WITNESSED_KINDS = ["delta key", "output item type"] as const;
-type WitnessedKind = (typeof WITNESSED_KINDS)[number];
-
-/** Something a stream carried that no table names. */
-interface Witnessed {
-  readonly kind: WitnessedKind;
-  readonly name: string;
-}
-
 /** One attempt's reader of the raw stream. */
 export interface RawTap {
   /** Fed every raw chunk. Never throws: an unread thing is recorded for {@link foldTap}. */
@@ -62,23 +50,7 @@ export interface RawTap {
   /** The refusal the watched stream carried, or `null` when it carried none. */
   readonly eventOf: (model: string, at: number) => RefusalEvent | null;
   /** What the stream carried that no table names, once each, in arrival order. */
-  readonly witnessed: WitnessBook["list"];
-}
-
-/** The unmodelled things one tap saw, once each. */
-interface WitnessBook {
-  readonly add: (kind: WitnessedKind, name: string) => void;
-  readonly list: () => readonly Witnessed[];
-}
-
-function witnessBook(): WitnessBook {
-  const seen = new Map<string, Witnessed>();
-  return {
-    add: (kind, name): void => {
-      seen.set(`${kind}\u0000${name}`, seen.get(`${kind}\u0000${name}`) ?? { kind, name });
-    },
-    list: (): readonly Witnessed[] => [...seen.values()],
-  };
+  readonly witnessed: WitnessBook["report"];
 }
 
 /** Every delta key a chat-completions vendor is known to send that either SDK models, or that a route was seen to
@@ -250,13 +222,14 @@ export function chatCompletionsTap(args: { readonly dialect: Dialect; readonly r
       }
     },
     eventOf: (model, at): RefusalEvent | null => refusalEventOf(words, model, at),
-    witnessed: book.list,
+    witnessed: book.report,
   };
 }
 
 /** The `/responses` tap. The refusal text is the done frame's own, else the deltas before it, else the refusal parts of a
  *  finished message item (the SDK strips a message item's content, so a vendor that sends the refusal only there would
- *  otherwise read as an empty reply). An output item type outside the item table is witnessed. */
+ *  otherwise read as an empty reply). A frame type outside the frame table and an output item type outside the item
+ *  table are witnessed. */
 export function responsesTap(): RawTap {
   const book = witnessBook();
   let streamed = "";
@@ -269,6 +242,9 @@ export function responsesTap(): RawTap {
         return;
       }
       const { type, item } = frame.data;
+      if (!isModelledResponsesFrame(type)) {
+        book.add("frame type", type);
+      }
       if (type === RESPONSES_REFUSAL_DELTA) {
         streamed += frame.data.delta ?? "";
       } else if (type === RESPONSES_REFUSAL_DONE) {
@@ -282,19 +258,8 @@ export function responsesTap(): RawTap {
       }
     },
     eventOf: (model, at): RefusalEvent | null => refusalEventOf(final ?? (streamed === "" ? inItems : streamed), model, at),
-    witnessed: book.list,
+    witnessed: book.report,
   };
-}
-
-function firstSighting(logged: OpenAiCompatChatDeps["loggedWitnesses"], route: string, thing: Witnessed): boolean {
-  const id = `${route}|${thing.kind}|${thing.name}`;
-  const fresh = !logged.has(id);
-  logged.add(id);
-  return fresh;
-}
-
-function hasAnswer(drain: StreamDrain): boolean {
-  return drain.reply !== "" || drain.toolCalls.length > 0 || drain.images.length > 0;
 }
 
 interface FoldTapArgs {
@@ -308,35 +273,23 @@ interface FoldTapArgs {
   readonly warnings: ResolvedWarning[];
   readonly log: ProviderLogger;
   /** The backend's record of what it has already logged. */
-  readonly logged: OpenAiCompatChatDeps["loggedWitnesses"];
+  readonly logged: WitnessLog;
 }
 
 /** What a drained turn becomes once its attempt's tap is read: the drain the result folds from, and the refusal
- *  events to append to it. Each witnessed thing is warned (and logged once per route and key); a turn that ends with
- *  no content after something unread arrived is refused, naming the thing and the route, because that thing may have
- *  been the answer. A refusal is an answer, so it never trips the backstop. */
+ *  events to append to it. Each witnessed thing is warned and a turn that ends with no content after something unread
+ *  arrived is refused (`foldWitnesses`). A refusal is an answer, so it never trips the backstop. */
 export function foldTap(args: FoldTapArgs): { readonly drain: StreamDrain; readonly events: readonly RefusalEvent[] } {
-  const { tap, drained, route } = args;
+  const { tap, drained } = args;
   const refusal = tap?.eventOf(args.model, args.at) ?? null;
-  const witnessed = tap?.witnessed() ?? [];
-  for (const thing of witnessed) {
-    args.warnings.push({
-      code: WARNING_CODE.unmodelledWireField,
-      key: thing.name,
-      route,
-      message: `the ${route} route sent the ${thing.kind} "${thing.name}", which the SDK does not read; the turn went on`,
-    });
-    if (firstSighting(args.logged, route, thing)) {
-      args.log.emit("warn", PROVIDER_UNMODELLED_EVENT, { route, kind: thing.kind, name: thing.name });
-    }
-  }
-  const [first] = witnessed;
-  if (first !== undefined && refusal === null && !hasAnswer(drained)) {
-    throw new ProviderError({
-      kind: "invalid",
-      retryable: false,
-      message: `${args.label}: the stream ended with no content after the ${first.kind} "${first.name}" arrived on the ${route} route, and the SDK does not read it`,
-    });
-  }
+  foldWitnesses({
+    report: tap?.witnessed() ?? { things: [], truncated: false },
+    answered: refusal !== null || hasAnswer(drained),
+    label: args.label,
+    route: args.route,
+    warnings: args.warnings,
+    log: args.log,
+    logged: args.logged,
+  });
   return refusal === null ? { drain: drained, events: [] } : { drain: filteredFinish(drained), events: [refusal] };
 }

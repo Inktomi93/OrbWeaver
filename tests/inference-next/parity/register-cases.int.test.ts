@@ -1,11 +1,20 @@
 // @subject tests/inference-next/parity/register.ts
-// The register's executable half: the one entry with a `still-differs` old package that a request can actually observe.
+// The register's executable half: the entries with a `still-differs` old package that a request can actually observe, 4688 and 4722.
 // 4688's tool carries `inputExamples` into the V4 call and the old package's compatible wire drops them with no warning.
 // The case drives the same tool through BOTH packages' real roots: the old column records the drop, and the new column
 // is the register's expected value, so a port that re-inherits the silence fails here.
 import type { WireTool } from "@orb/inference-next";
 import { expect, test } from "@orb/testkit/node";
+import { mountedDescriptions as oldMountedDescriptions } from "../../inference/backends/agent-sdk/tool-input-examples.fixtures.ts";
 import { driveChat as driveOld, chatCapability as oldChatCapability } from "../../inference/conformance/runtime.fixtures.ts";
+import {
+  mountedDescriptions,
+  OFFERED,
+  OFFERED_EXAMPLE,
+  TERMINAL_EXAMPLE,
+  TERMINAL_PLAIN,
+  TERMINAL_WITH_EXAMPLES,
+} from "../backends/agent-sdk/tool-input-examples.fixtures.ts";
 import { chatCapability, driveChat } from "../conformance/runtime.fixtures.ts";
 
 const EXAMPLE = "lantern-under-the-stairs";
@@ -79,4 +88,21 @@ test.each(NEW_ROUTES)("4688, new column: the $api route carries a tool's input e
   expect(compatible.captured.length).toBeGreaterThan(0);
   const warnedByName = compatible.turn.events.some((event) => event.kind === "warning" && event.message.includes(TOOL.name));
   expect(["carried", "warned"]).toContain(outcomeOf(carries(compatible.captured[0]), warnedByName));
+});
+
+// 4722: the agent-sdk wire mounts its tools as in-process MCP servers, which have no examples slot. The old column records
+// that both mounts hand the SDK the bare description; the new column is the register's expected value.
+test("4722, old column: an offered and a terminal tool's input examples are dropped, silently, on the agent-sdk wire", async () => {
+  const described = await oldMountedDescriptions();
+  // The control: the probe lists the mounted tools, so the missing examples are the drop and not an empty listing.
+  expect(described.get(TERMINAL_PLAIN.name)).toBe(TERMINAL_PLAIN.description);
+  expect(described.get(OFFERED.name)).toBe(OFFERED.description);
+  expect(described.get(TERMINAL_WITH_EXAMPLES.name)).toBe(TERMINAL_WITH_EXAMPLES.description);
+});
+
+test("4722, new column: an offered and a terminal tool's input examples ride the description on the agent-sdk wire", async () => {
+  const described = await mountedDescriptions();
+  expect(described.get(TERMINAL_PLAIN.name)).toBe(TERMINAL_PLAIN.description);
+  expect(described.get(OFFERED.name)).toContain(OFFERED_EXAMPLE);
+  expect(described.get(TERMINAL_WITH_EXAMPLES.name)).toContain(TERMINAL_EXAMPLE);
 });

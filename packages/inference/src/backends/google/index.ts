@@ -18,6 +18,7 @@ import { runSideGen } from "#roles";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { createImageNormalizer, passthroughImageNormalizer } from "../wire/image-normalize.ts";
 import { scrubbedReason } from "../wire/model-listing.ts";
+import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runGoogleChat } from "./chat.ts";
 import { runGoogleEmbed, runGoogleImageEmbed } from "./embed.ts";
 import { runGoogleGenerateImage } from "./images.ts";
@@ -56,12 +57,13 @@ function isGoogleRequest(req: ChatRequest): req is GoogleChatRequest {
 }
 
 export function createGoogleBackend(deps: GoogleBackendDeps): GoogleBackend {
+  const logged = createWitnessLog();
   const normalize = deps.imageToPng === undefined ? passthroughImageNormalizer : createImageNormalizer(deps.imageToPng);
   const runChatTurn = (req: ChatRequest): Promise<ChatResult> => {
     if (!isGoogleRequest(req)) {
       return Promise.reject(new ProviderError({ kind: "invalid", retryable: false, message: `Google backend received api=${req.api}` }));
     }
-    return runGoogleChat(req, deps);
+    return runGoogleChat(req, deps, logged);
   };
   const sideGen = (req: SummarizeRequest | StructuredRequest): ReturnType<typeof runSideGen> =>
     runSideGen(req, { runChatTurn, concurrency: req.connection.features.concurrency?.summarize ?? 1, normalize, log: deps.log, now: deps.now });

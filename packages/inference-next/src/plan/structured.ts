@@ -21,15 +21,20 @@ const STRUCTURED_TOOL_DESCRIPTION = "Record the result. Call this tool exactly o
  *  `addToolInputExamplesMiddleware` spells it by default. */
 const TOOL_EXAMPLES_PREFIX = "Input Examples:";
 
-/** The tool as this target carries it. A wire with no `input_examples` slot gets the examples in the description, where
- *  the model reads them. The SDK's middleware does the same but wraps a model, which this layer does not hold, and the
- *  plan must be what is sent. */
-function carryingExamples(tool: WireTool, target: StructuredTarget): WireTool {
-  if (target.toolExamples === "input-examples" || tool.inputExamples === undefined || tool.inputExamples.length === 0) {
+/** The tool with its examples written into its description, where the model reads them. Every channel with no
+ *  `input_examples` slot carries them this way, the planner's wires and the agent-sdk's MCP mounts alike. The SDK's
+ *  middleware does the same but wraps a model, which this layer does not hold, and the plan must be what is sent. */
+export function withExamplesInDescription(tool: WireTool): WireTool {
+  if (tool.inputExamples === undefined || tool.inputExamples.length === 0) {
     return tool;
   }
   const examples = `${TOOL_EXAMPLES_PREFIX}\n${tool.inputExamples.map((example) => JSON.stringify(example)).join("\n")}`;
   return { ...tool, description: tool.description === "" ? examples : `${tool.description}\n\n${examples}`, inputExamples: undefined };
+}
+
+/** The tool as this target carries it: in the wire's own slot, or in the description. */
+function carryingExamples(tool: WireTool, target: StructuredTarget): WireTool {
+  return target.toolExamples === "input-examples" ? tool : withExamplesInDescription(tool);
 }
 
 /** Modes whose response format is a strict grammar the endpoint enforces. */
