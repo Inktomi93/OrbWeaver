@@ -278,7 +278,11 @@ export function responsesModelFor(call: ModelCall, reasoningEffort: EffortLevel 
   return createOpenAI({
     baseURL: openAiPath(baseUrlOf(call), ""),
     apiKey: call.connection.credential.secret ?? "",
-    headers: authHeaders(call.connection.credential.secret, call.connection.transport?.headers),
+    headers: {
+      ...authHeaders(call.connection.credential.secret, call.connection.transport?.headers),
+      // OpenRouter's response replay covers `/responses` (https://openrouter.ai/docs/guides/features/response-caching).
+      ...(effectiveDialectOf(call.connection) === "openrouter" && call.cachePolicy !== undefined ? responseCacheHeaders({ plan: call.cachePolicy }) : {}),
+    },
     fetch: wrapFetch({
       ...fetchArgs(call, shapeBody),
       // Every `/responses` route installs the frame guard (decision 18): the SDK's chunk union has a catch-all

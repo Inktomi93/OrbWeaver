@@ -149,7 +149,7 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     item: 4730,
     fixture: "a chat request that states every field, on each route",
     expected:
-      "each field reaches the route's channel for it, and a field the route has no channel for comes back as a warning naming it: Responses carries the image detail and history cache breakpoints, Google carries the image detail as `mediaResolution`, and the agent-sdk projection keeps the fields it drops so the runner names them",
+      "each field reaches the route's channel for it, and a field the route has no channel for comes back as a warning naming it: Responses carries the image detail, history cache breakpoints and, on an OpenRouter-dialect row, the response replay header, Google carries the image detail as `mediaResolution`, the agent-sdk projection keeps the fields it drops so the runner names them, and the array projection carries the posture",
     source: "`packages/inference-next/src/backends/wire/chat-request-witness.ts`, each verdict with the vendor doc or SDK type it rests on",
     old: {
       kind: "still-differs",
