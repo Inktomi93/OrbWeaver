@@ -9,7 +9,10 @@
 // Imagery is caller-blind — it returns blocks + warnings; chat holds the message-write authority. Reuses the
 // persist/emit pattern of `turn.ts` `persistUserMessage` (the D26 canon-write dance + the durable-first bus emit).
 
-import type { MessageView, PlainChatWarningCode } from "@orb/contracts/chat";
+import type { ChatBusEvent, MessageView, PlainChatWarningCode } from "@orb/contracts/chat";
+import { IMAGE_FEATURE_DROPPED_CODE } from "@orb/contracts/chat";
+import type { ImageFeatureDropped, ImageryWarning } from "@orb/contracts/imagery";
+import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import type { ChatContext, PostNarratorMessageDeps } from "../contract/context.ts";
 import type { EmitDurableChatEventOp } from "../contract/engine-context.ts";
@@ -30,28 +33,60 @@ const GENERATED_IMAGE_ALT = "generated image";
 
 /** Chat OWNS its bus warning vocabulary: it maps imagery's native warning codes onto its own `ChatWarningCode`
  *  (the turnAbortNotice precedent — a foreign domain never dictates chat's bus codes). An unmapped imagery code
- *  is dropped rather than emitted as an unknown code. The imagery drop code:
- *  `image_edit_dropped` = the whole edit strip; `image_count_dropped`, `image_size_dropped` and `image_feature_dropped` = that knob. The code is spelled identically across the two vocabularies —
- *  a match against this compile-checked `ChatWarningCode` subset yields the chat code (no re-spell).
+ *  is dropped rather than emitted as an unknown code. The imagery drop codes:
+ *  `image_edit_dropped` = the whole edit strip; `image_count_dropped` and `image_size_dropped` = that knob. The code is
+ *  spelled identically across the two vocabularies — a match against this compile-checked `ChatWarningCode` subset yields
+ *  the chat code (no re-spell).
  *
- *  The subset is the plain codes only: a detail-bearing code's bus member requires its structured fields, which the
- *  imagery vocabulary has no notion of, so a bare `{ code }` emit below is only well-typed while the subset cannot
- *  contain one. */
-const IMAGERY_WARNING_CODES: readonly PlainChatWarningCode[] = ["image_edit_dropped", "image_count_dropped", "image_size_dropped", "image_feature_dropped"];
+ *  The subset is the plain codes only: a detail-bearing code's bus member requires its structured fields, so a bare
+ *  `{ code }` emit below is only well-typed while the subset cannot contain one. `image_feature_dropped` is such a code:
+ *  it names the fields the wire dropped and rides {@link featureDropEvent}. */
+const IMAGERY_WARNING_CODES: readonly PlainChatWarningCode[] = ["image_edit_dropped", "image_count_dropped", "image_size_dropped"];
 
 function toChatWarningCode(imageryCode: string): PlainChatWarningCode | null {
   return IMAGERY_WARNING_CODES.find((code) => code === imageryCode) ?? null;
 }
 
+function isFeatureDrop(warning: ImageryWarning): warning is ImageFeatureDropped {
+  return warning.code === WARNING_CODE.imageFeatureDropped;
+}
+
+function assertNeverDropField(drop: never): never {
+  throw new Error(`featureDropEvent: unhandled image drop ${JSON.stringify(drop)}`);
+}
+
+type ImageFeatureDroppedEvent = Extract<ChatBusEvent, { readonly code: typeof IMAGE_FEATURE_DROPPED_CODE }>;
+
+/** One picture's feature drops as the ONE bus warning that names every dropped field and the value asked for it, so a
+ *  picture that lost both its ratio and its seed raises one notice, never two. */
+function featureDropEvent(chatId: ChatId, drops: readonly ImageFeatureDropped[]): ImageFeatureDroppedEvent {
+  const event: ImageFeatureDroppedEvent = { type: "warning", chatId, code: IMAGE_FEATURE_DROPPED_CODE };
+  for (const drop of drops) {
+    switch (drop.field) {
+      case "aspectRatio":
+        event.aspectRatio = drop.value;
+        break;
+      case "seed":
+        event.seed = drop.value;
+        break;
+      default:
+        assertNeverDropField(drop);
+    }
+  }
+  return event;
+}
+
 /** Surface a picture's imagery warnings onto the chat `warning` bus so the room can render a notice. Shared by the
  *  explicit generate verb and a rule-fired picture, so both owe the room the same notices. */
-export async function emitPictureWarnings(emit: EmitDurableChatEventOp, chatId: ChatId, warnings: readonly { readonly code: string }[]): Promise<void> {
-  await Promise.all(
-    warnings.flatMap((warning) => {
+export async function emitPictureWarnings(emit: EmitDurableChatEventOp, chatId: ChatId, warnings: readonly ImageryWarning[]): Promise<void> {
+  const featureDrops = warnings.filter(isFeatureDrop);
+  await Promise.all([
+    ...warnings.flatMap((warning) => {
       const code = toChatWarningCode(warning.code);
       return code === null ? [] : [emit({ type: "warning", chatId, code })];
     }),
-  );
+    ...(featureDrops.length === 0 ? [] : [emit(featureDropEvent(chatId, featureDrops))]),
+  ]);
 }
 
 export function createGenerateImage(ctx: ChatContext, deps: PostNarratorMessageDeps): Pick<ChatService, "generateImage"> {

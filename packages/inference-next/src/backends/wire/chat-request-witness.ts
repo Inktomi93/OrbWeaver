@@ -111,8 +111,7 @@ export const CHAT_REQUEST_WITNESS = {
     "anthropic-messages": {
       params: "carried",
       systemPrompt: "carried",
-      responseCache:
-        "dropped: a complete-response replay is OpenRouter's `X-OpenRouter-Cache` header (https://openrouter.ai/docs/guides/features/response-caching), and the Messages API states none (https://platform.claude.com/docs/en/api/messages)",
+      responseCache: "carried",
       attachmentQuality:
         "dropped: an image block holds only `source`, `cache_control` and `transformations.oversized_image`, no detail level (https://platform.claude.com/docs/en/api/messages, ImageBlockParam)",
       history: "carried",

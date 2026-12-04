@@ -1,4 +1,4 @@
-import type { BuddyStepRef } from "@orb/contracts/inference";
+import type { BuddyStepRef, CachePolicy } from "@orb/contracts/inference";
 import type { ChatId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
@@ -53,4 +53,6 @@ export interface AnthropicCall {
   readonly plannedSchema?: Record<string, unknown> | undefined;
   /** The reply as the SDK reads it: the translator that withholds the stream events the SDK cannot model. */
   readonly translateResponse?: WrapFetchArgs["translateResponse"];
+  /** The resolved cache policy. Its replay arm rides OpenRouter's replay headers when the row points at OpenRouter. */
+  readonly cachePolicy?: CachePolicy | undefined;
 }

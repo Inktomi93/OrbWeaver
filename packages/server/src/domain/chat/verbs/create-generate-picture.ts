@@ -3,7 +3,7 @@ import type { GeneratePictureOp } from "../contract/context.ts";
 
 /** Chat's `generatePicture` op over imagery's orchestrator: forwards the request as a room picture, so imagery
  * resolves its run-as principal through chat's one seat check (`resolveRoomRunAs`), and maps imagery's
- * `GeneratedPicture` onto chat's chat-local structural result (chat cannot import imagery's types). */
+ * `GeneratedPicture` onto chat's chat-local result, whole: a dropped field and its value ride to the room's notice. */
 
 export function createGeneratePictureOp(generatePicture: GeneratePicture<AbortSignal>): GeneratePictureOp {
   return async (p): ReturnType<GeneratePictureOp> => {
@@ -27,7 +27,7 @@ export function createGeneratePictureOp(generatePicture: GeneratePicture<AbortSi
     });
     return {
       images: picture.images.map((img) => ({ assetId: img.assetId })),
-      warnings: picture.warnings.map((w) => ({ code: w.code })),
+      warnings: picture.warnings,
     };
   };
 }

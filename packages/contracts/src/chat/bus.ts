@@ -10,6 +10,7 @@
 //     TYPE-LEVEL UNREPRESENTABLE (no member declares a field to carry one).
 
 import type { CharacterId, ChatId, ChatTurnId, MessageId, MessageVariantId, PersonaId, RegexScriptId, UserId, WorldEntryId } from "@orb/kit/ids";
+import type { ImageAspectRatio } from "#imagery";
 import type { ChatApi, EffortLevel, ModelDelta, ProviderId } from "#inference";
 import type { WiBusEvent } from "#world-info";
 import { WARNING_CODE } from "../inference/warnings.ts";
@@ -129,8 +130,6 @@ const PLAIN_CHAT_WARNING_CODES = [
   // The resolved image wire cannot carry the requested picture count or size, so the picture posted without it.
   "image_count_dropped",
   "image_size_dropped",
-  // The wire has no channel for the picture's aspect ratio or seed, so it was made without it.
-  "image_feature_dropped",
   // Managed compaction (the post-turn LINEAR-marker refresh) FAILED — the quiet marker generation threw or
   // returned empty, so the EXISTING marker is untouched (never a half-written marker). Emitted from the engine's
   // compaction-trigger catch (the mirror of memory_build_failed) so the silent-failure black hole is observable;
@@ -247,9 +246,14 @@ export const REGEX_NOT_APPLIED_NAMED_MAX = 8;
  *  on the same arm and for the same reason as {@link REGEX_SCRIPT_NOT_APPLIED_CODE}; it carries no id or cause. */
 export const REGEX_NOT_APPLIED_OVERFLOW_CODE = "regex_not_applied_overflow";
 
+/** The wire has no channel for a picture's aspect ratio or seed, so it was made without it. One warning per picture: it
+ *  names every field the wire dropped and the value asked for each, so a picture that lost both raises one notice. */
+export const IMAGE_FEATURE_DROPPED_CODE = WARNING_CODE.imageFeatureDropped;
+
 export const CHAT_WARNING_CODES = [
   ...PLAIN_CHAT_WARNING_CODES,
   SETTINGS_ADJUSTED_CODE,
+  IMAGE_FEATURE_DROPPED_CODE,
   REGEX_SCRIPT_NOT_APPLIED_CODE,
   REGEX_NOT_APPLIED_OVERFLOW_CODE,
 ] as const;
@@ -298,7 +302,21 @@ type ProviderAdjustmentKind = (typeof PROVIDER_ADJUSTMENT_KINDS)[number];
  *      clean on the D16 anchor allowlist), while `bus-payload-allowlist` refuses an unmodelled shape kind.
  *  The doubling is therefore ENFORCED rather than trusted: `index.test-d.ts` pins that the bus's `warning`
  *  members and this type are the same set, so a field added to one and not the other fails `tsc`. */
-export type ChatWarning = { code: PlainChatWarningCode } | ChatSettingsAdjustedWarning | ChatRegexNotAppliedWarning | ChatRegexNotAppliedOverflowWarning;
+export type ChatWarning =
+  | { code: PlainChatWarningCode }
+  | ChatSettingsAdjustedWarning
+  | ChatImageFeatureDroppedWarning
+  | ChatRegexNotAppliedWarning
+  | ChatRegexNotAppliedOverflowWarning;
+
+/** The image arm on its own, named for the same reason as {@link ChatSettingsAdjustedWarning}. Each field is present
+ *  when the wire dropped it, and carries the value the picture asked for; neither is present when the drop came through the
+ *  chat turn's runner, which reports the value as text only. */
+export interface ChatImageFeatureDroppedWarning {
+  code: typeof IMAGE_FEATURE_DROPPED_CODE;
+  aspectRatio?: ImageAspectRatio | undefined;
+  seed?: number | undefined;
+}
 
 /** The regex arm on its own, named for the same reason as {@link ChatSettingsAdjustedWarning}. One warning per
  *  script and cause per turn or edit; `pass` is where it was first seen. */
@@ -729,6 +747,7 @@ export type ChatBusEvent =
       /** Why banned phrases did not ride, when the user can act on it: a closed union, never the phrases. */
       cause?: BannedPhraseCause | undefined;
     }
+  | { type: "warning"; chatId: ChatId; code: "image_feature_dropped"; aspectRatio?: ImageAspectRatio | undefined; seed?: number | undefined }
   // Host-only (see {@link REGEX_SCRIPT_NOT_APPLIED_CODE}): ids and enum literals, no name and no pattern text.
   | { type: "warning"; chatId: ChatId; code: "regex_script_not_applied"; scriptId: RegexScriptId; cause: RegexNotAppliedCause; pass: RegexServerPass }
   // Host-only (see {@link REGEX_NOT_APPLIED_OVERFLOW_CODE}): one count, nothing else.

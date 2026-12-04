@@ -5,9 +5,9 @@
 // @subject packages/inference/src/backends/anthropic-messages/chat.ts
 
 import { toolCallIdSchema } from "@orb/contracts/chat";
-import type { Capability } from "@orb/contracts/inference";
+import type { Capability, ProviderDef } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
-import type { UserIntent } from "@orb/contracts/preset";
+import type { ResponseCacheControl, UserIntent } from "@orb/contracts/preset";
 import type { ExtractionRefs } from "@orb/contracts/rpg";
 import { buildToolRoundWireTools, rpgGameConfigSchema, withStateToolExamples } from "@orb/contracts/rpg";
 import type { ChatHistoryMessage, ChatRequest, ChatResult, WireTool } from "@orb/inference-next";
@@ -31,7 +31,7 @@ import {
 } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { z } from "zod";
-import { anthropicOwnerDigest, createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
+import { anthropicOwnerDigest, createRuntimeRoot, generationCapability, OPENROUTER_MESSAGES, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const THINKING = "The signed thought.";
 const SIGNATURE = "signed-by-the-provider";
@@ -79,6 +79,9 @@ interface Drive {
   readonly headers?: Readonly<Record<string, string>>;
   readonly extras?: Readonly<Record<string, JsonValue>>;
   readonly capability?: Capability;
+  /** A Messages-wire server row the turn's root adds first and runs on, in place of the built-in Anthropic row. */
+  readonly server?: ProviderDef;
+  readonly responseCache?: ResponseCacheControl;
 }
 
 interface Driven {
@@ -97,9 +100,12 @@ async function drive(options: Drive): Promise<Driven> {
   };
   await using root = await createRuntimeRoot({ providerFetch });
   using errors = vi.spyOn(root.logger, "error");
+  if (options.server !== undefined) {
+    await (await root.internalCallerFor(root.ownerId)).connection.createAdminProvider({ provider: options.server });
+  }
   const connection = await wireConnection(root, {
     task: "chat",
-    providerId: "anthropic",
+    providerId: options.server?.id ?? "anthropic",
     model: options.model,
     baseUrl: null,
     key: "sk-ant-not-a-real-key",
@@ -113,6 +119,7 @@ async function drive(options: Drive): Promise<Driven> {
     params: options.params ?? { effort: "high" },
     systemPrompt: options.systemPrompt ?? { static: "You are a helpful assistant.", dynamic: "" },
     history: options.history ?? [ASK],
+    ...(options.responseCache === undefined ? {} : { responseCache: options.responseCache }),
     ...(options.tools === undefined ? {} : { tools: options.tools }),
     ...(options.toolChoice === undefined ? {} : { toolChoice: options.toolChoice }),
   });
@@ -504,6 +511,27 @@ test("the provider's rate-limit headers become the turn's snapshot, and the mess
 
   const bare = await drive({ model: "claude-opus-5", reply: textReply });
   expect(bare.turn.rateLimit).toBeNull();
+});
+
+test("a Messages row pointed at OpenRouter asks for a response replay and reads the verdict back; the direct row sends no replay header and says so", async () => {
+  const asked = { enabled: true, ttlSeconds: 120 };
+  const hit = {
+    "x-openrouter-cache-status": "HIT",
+    "x-openrouter-cache-age": "12",
+    "x-openrouter-cache-ttl": "108",
+    "x-openrouter-cache-source-id": "gen-source",
+  };
+  const routed = await drive({ model: "claude-opus-5", reply: textReply, server: OPENROUTER_MESSAGES, responseCache: asked, headers: hit });
+  expect(routed.sent.headers["x-openrouter-cache"]).toBe("true");
+  expect(routed.sent.headers["x-openrouter-cache-ttl"]).toBe("120");
+  expect(routed.turn.usage.responseCache).toEqual({ status: "hit", ageSeconds: 12, ttlSeconds: 108, sourceGenerationId: "gen-source" });
+  expect(warningCodes(routed.turn.events)).not.toContain(WARNING_CODE.cacheControlAdjusted);
+
+  // Positive control: the same request on the direct Anthropic origin has no replay to ask for, and the turn says so.
+  const direct = await drive({ model: "claude-opus-5", reply: textReply, responseCache: asked, headers: hit });
+  expect(direct.sent.headers["x-openrouter-cache"]).toBeUndefined();
+  expect(direct.turn.usage.responseCache).toBeUndefined();
+  expect(warningCodes(direct.turn.events)).toContain(WARNING_CODE.cacheControlAdjusted);
 });
 
 test("a classifier block is a filter finish with a refusal event carrying its category, and a plain end carries none", async () => {

@@ -3,6 +3,7 @@
 // A picture asked for at a ratio and a seed through the imagery door: a wire with a channel for each sends both in its
 // body with the values the caller stated, and a wire with none sends neither and names each dropped field and its value.
 // Each case runs `imagery.generatePicture` on the composed root and captures what the provider received.
+import type { ChatBusEvent } from "@orb/contracts/chat";
 import type { Principal } from "@orb/contracts/identity";
 import type { ImageAspectRatio } from "@orb/contracts/imagery";
 import { providerDefSchema, WARNING_CODE } from "@orb/contracts/inference";
@@ -140,7 +141,7 @@ test("an images API with no ratio or seed channel sends neither, and names each 
   expect(picture.images).toHaveLength(1);
   expect(picture.warnings).toEqual([
     { code: WARNING_CODE.imageFeatureDropped, detail: expect.stringContaining(IMAGE_MODEL), field: "aspectRatio", value: RATIO },
-    { code: WARNING_CODE.imageFeatureDropped, detail: expect.stringContaining(IMAGE_MODEL), field: "seed", value: String(SEED) },
+    { code: WARNING_CODE.imageFeatureDropped, detail: expect.stringContaining(IMAGE_MODEL), field: "seed", value: SEED },
   ]);
   const posted = wire.requests.filter((request) => new URL(request.url).pathname.endsWith("/images/generations"));
   expect(posted).toHaveLength(1);
@@ -249,17 +250,17 @@ test("a portrait asked for at a ratio or a seed is a new picture, never the reus
   expect((await root.services.imagery.generatePicture({ ...portrait, seed: SEED })).reused).toBe(false);
 });
 
-test("a room picture asked for a ratio and a seed through chat tells the room, once, that the images API dropped them", async () => {
+test("a room picture asked for a ratio and a seed through chat tells the room once, naming both and what was asked, that the images API dropped them", async () => {
   using wire = physicalExecution([]);
   await using root = await createServerHarness({ startJobs: false, secretBoxKey: Buffer.alloc(32, 3), providerFetch: wire.execute });
   const room = await policyRoom(root);
   wire.images.push(makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset)));
-  const warned: string[] = [];
+  const warned: ChatBusEvent[] = [];
   using subscription = new DisposableStack();
   subscription.defer(
     root.app.liveBuses.chat.subscribeAllChatEvents(({ event }) => {
       if (event.chatId === room.chat.id && event.type === "warning") {
-        warned.push(event.code);
+        warned.push(event);
       }
     }),
   );
@@ -273,8 +274,8 @@ test("a room picture asked for a ratio and a seed through chat tells the room, o
     aspectRatio: RATIO,
     seed: SEED,
   });
-  // The ratio and the seed are two fields of one wire's drop, so the room hears the one code twice.
-  expect(warned).toEqual([WARNING_CODE.imageFeatureDropped, WARNING_CODE.imageFeatureDropped]);
+  // The ratio and the seed are two fields of one wire's drop, so the room hears one warning that names both.
+  expect(warned).toEqual([{ type: "warning", chatId: room.chat.id, code: WARNING_CODE.imageFeatureDropped, aspectRatio: RATIO, seed: SEED }]);
 });
 
 const EDIT_INSTRUCTION = "Keep her look, in the rain.";

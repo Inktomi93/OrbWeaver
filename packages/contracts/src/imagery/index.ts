@@ -9,7 +9,7 @@ import type { ProseSlotDef, ProseSlotId } from "#prose-slot";
 import type { GenerationUsageDetails } from "../inference/usage.ts";
 import { generationUsageDetailsSchema } from "../inference/usage.ts";
 import type { ImageDropField } from "../inference/warnings.ts";
-import { IMAGE_DROP_FIELDS, WARNING_CODE } from "../inference/warnings.ts";
+import { WARNING_CODE } from "../inference/warnings.ts";
 import type { PromptTemplateMode } from "./modes.ts";
 import { promptTemplateModeSchema } from "./modes.ts";
 
@@ -370,14 +370,24 @@ export const IMAGERY_PLAIN_WARNING_CODES = [WARNING_CODE.imageEditDropped, WARNI
  *  for a non-edit model; `image_count_dropped` and `image_size_dropped` = the wire could not carry that knob;
  *  `image_feature_dropped` = the wire has no channel for the `field` the caller asked for, whose `value` it asked.
  *  The imagery-owned provider operation projects the runtime warnings onto this image-only shape. */
-export type ImageryWarning =
-  | { readonly code: (typeof IMAGERY_PLAIN_WARNING_CODES)[number]; readonly detail: string }
-  | {
-      readonly code: typeof WARNING_CODE.imageFeatureDropped;
-      readonly detail: string;
-      readonly field: ImageDropField;
-      readonly value: string;
-    };
+export type ImageryWarning = { readonly code: (typeof IMAGERY_PLAIN_WARNING_CODES)[number]; readonly detail: string } | ImageFeatureDropped;
+
+// What a caller asked of each field a wire can drop, in the request's own type.
+interface ImageDropValues {
+  readonly aspectRatio: ImageAspectRatio;
+  readonly seed: number;
+}
+
+/** One dropped field and the value asked for it, so a notice can name both. Total over {@link ImageDropField}, so a field
+ *  added to the drop tuple fails `tsc` until it has a value type. */
+export type ImageFeatureDropped = {
+  readonly [Field in ImageDropField]: {
+    readonly code: typeof WARNING_CODE.imageFeatureDropped;
+    readonly detail: string;
+    readonly field: Field;
+    readonly value: ImageDropValues[Field];
+  };
+}[ImageDropField];
 
 /** Which lane produced a generated picture's prompt: the text extraction, an avatar caption, or the user's own words. */
 const PROMPT_SOURCES = ["extracted", "captioned", "user"] as const;
@@ -418,9 +428,14 @@ const generatedPictureImageSchema = z.strictObject({
   assetId: typeIdSchema(ID_PREFIX.asset),
 }) satisfies z.ZodType<GeneratedPictureImage>;
 
-const imageryWarningSchema = z.discriminatedUnion("code", [
+const imageFeatureDroppedBase = { code: z.literal(WARNING_CODE.imageFeatureDropped), detail: z.string() };
+
+const imageryWarningSchema = z.union([
   z.strictObject({ code: z.enum(IMAGERY_PLAIN_WARNING_CODES), detail: z.string() }),
-  z.strictObject({ code: z.literal(WARNING_CODE.imageFeatureDropped), detail: z.string(), field: z.enum(IMAGE_DROP_FIELDS), value: z.string() }),
+  z.discriminatedUnion("field", [
+    z.strictObject({ ...imageFeatureDroppedBase, field: z.literal("aspectRatio"), value: imageAspectRatioSchema }),
+    z.strictObject({ ...imageFeatureDroppedBase, field: z.literal("seed"), value: imageSeedSchema }),
+  ]),
 ]) satisfies z.ZodType<ImageryWarning>;
 
 export const generatedPictureSchema = z.strictObject({

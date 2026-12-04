@@ -22,7 +22,7 @@ import {
 } from "#inference-next/backends/wire/chat-request-witness.ts";
 import type { RouteTurn } from "../../conformance/runtime.fixtures.ts";
 import { chatCapability, driveRouteTurn, modelForWire } from "../../conformance/runtime.fixtures.ts";
-import { wireConnection } from "../../roles/runtime.fixtures.ts";
+import { OPENROUTER_MESSAGES, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const TEMPERATURE = 0.4321;
 const MAX_OUTPUT_TOKENS = 1234;
@@ -236,7 +236,12 @@ const ROUTE_SETUPS: { readonly [W in Wire]: { readonly [A in keyof WitnessTable[
       replayRow: { providerId: OPENROUTER_RESPONSES.id, model: modelForWire("openai-compat"), server: OPENROUTER_RESPONSES },
     },
   },
-  "anthropic-messages": { "anthropic-messages": hosted("anthropic-messages", "anthropic-messages") },
+  "anthropic-messages": {
+    "anthropic-messages": {
+      ...hosted("anthropic-messages", "anthropic-messages"),
+      replayRow: { providerId: OPENROUTER_MESSAGES.id, model: modelForWire("anthropic-messages"), server: OPENROUTER_MESSAGES },
+    },
+  },
   "google-generative-ai": { "google-generative-ai": hosted("google-generative-ai", "google-generative-ai") },
   "agent-sdk": { "agent-sdk": { providerId: "claude-sub", model: modelForWire("agent-sdk"), capability: CAPABILITY, history: AGENT_HISTORY } },
   "local-light": {},
