@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-Only a test sets `aspectRatio` or `seed` on an image request; the server's imagery request type in `packages/server/src/domain/imagery/contract/service.ts` has neither field. The drop warning reuses `image_size_dropped` with no payload. Give the fields a production writer or hide them from the capability, and give the warning its own code and payload. Review: `reports/code-reviewer/2026-12-04-model-facts-wire.md` P2-4 and P3-2.
+Only a test sets `aspectRatio` or `seed` on an image request; the server's imagery request type in `packages/server/src/domain/imagery/contract/service.ts` has neither field. The drop warning reuses `image_size_dropped` with no payload. Owner ruling: wire both on the server side now (the imagery request and service carry them through to the inference image request); a client control is not part of this item. Give the drop warning its own code with the field and value as payload. Review: `reports/code-reviewer/2026-12-04-model-facts-wire.md` P2-4 and P3-2.
 
 ## Why
 
@@ -21,7 +21,7 @@ A capability that states ratio and seed with no caller able to ask for them is a
 
 ## Done when
 
-A production caller sends ratio and seed and a case shows them carried or warned by name with their values, or the leaves are removed with their readers.
+The imagery service accepts aspect ratio and seed and passes them to the inference image request; a case through the imagery door shows them in the captured body on a wire that carries them and as a named warning with field and value on a wire that drops them; fixed in both inference packages.
 
 ## Evidence
 
