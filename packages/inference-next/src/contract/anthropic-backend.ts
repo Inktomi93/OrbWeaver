@@ -3,8 +3,10 @@ import type { ChatId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { AddSpanEvent, Resolved, WireCaptureSink } from "#contract";
+import type { WitnessLog } from "./http.ts";
 import type { InferenceDeps, InferenceLog } from "./runtime.ts";
 import type { RunSideGen } from "./side-generation.ts";
+import type { WrapFetchArgs } from "./v4.ts";
 
 export interface AnthropicChatDeps {
   readonly scheduleTimeout: ScheduleOp;
@@ -13,6 +15,8 @@ export interface AnthropicChatDeps {
   readonly log: InferenceLog;
   readonly addSpanEvent?: AddSpanEvent | undefined;
   readonly transport: AnthropicTransportDeps;
+  /** What this backend has already logged as unmodelled, so one route and key logs once however many turns repeat it. */
+  readonly loggedWitnesses: WitnessLog;
 }
 
 export interface AnthropicBackendDeps {
@@ -47,4 +51,6 @@ export interface AnthropicCall {
   /** The planned `output_config.format` schema. The SDK re-sanitizes that schema on its own (it drops `minItems` and
    *  `pattern`, which Anthropic takes, and turns `oneOf` into `anyOf`), so the planned one is put back after it. */
   readonly plannedSchema?: Record<string, unknown> | undefined;
+  /** The reply as the SDK reads it: the translator that withholds the stream events the SDK cannot model. */
+  readonly translateResponse?: WrapFetchArgs["translateResponse"];
 }

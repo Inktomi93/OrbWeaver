@@ -56,9 +56,43 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
   {
     item: 4691,
     fixture: "an unmodelled SSE frame on any route but the DeepSeek dialect",
-    expected: "the frame is mapped or the turn fails naming the frame and the route",
+    expected: "the frame is mapped, or witnessed by name while the turn goes on (4727), never dropped in silence",
     source: "decision 18: no frame may be swallowed",
-    old: { kind: "corrected-in-place", why: "stage 0: the stream fold refuses or maps; it no longer drops silently" },
+    old: { kind: "corrected-in-place", why: "stage 0: the stream fold maps or names a frame; it no longer drops silently" },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4719,
+    fixture: "an unknown Anthropic stream event type, content block type or delta type beside an answer",
+    expected:
+      "the turn completes and carries a warning naming the type and the route; it is refused only when it ended with no content, never failed as a parse error",
+    source:
+      "decision 18 as amended: an unknown frame or item type is passed over with a warning, and the turn is refused only when the unread thing was the answer",
+    old: {
+      kind: "corrected-in-place",
+      why: "the reply screen withholds a frame the SDK's closed chunk union cannot model and records its name; the SDK used to turn it into an `error` part that failed the turn",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4727,
+    fixture: "an unknown Responses frame type or Google part kind beside an answer",
+    expected:
+      "the turn completes and carries a warning naming the frame type or the part's keys and the route; it is refused only when it ended with no content",
+    source:
+      "decision 18 as amended: an unknown frame or item type is passed over with a warning, and the turn is refused only when the unread thing was the answer",
+    old: {
+      kind: "corrected-in-place",
+      why: "the seam passes an unlisted frame type on for the raw-chunk tap to witness, and the Google parts are read into the same witness book",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4728,
+    fixture: "a vendor that names many distinct unmodelled keys in one turn",
+    expected: "the turn names at most a fixed number of them, and the backend's log-once memory is bounded",
+    source: "the names are vendor bytes: an unbounded set or list grows for the life of the process or the turn record",
+    old: { kind: "corrected-in-place", why: "the witness book and the logged set are bounded in `backends/wire/unmodelled-witness.ts`" },
     observable: { kind: "fixture" },
   },
   {
@@ -105,6 +139,35 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     expected: "the examples ride the tool (serialised into its description) or the turn refuses them by name",
     source: "the SDK's `addToolInputExamplesMiddleware`, which exists because the wire has no channel for them",
     old: { kind: "still-differs", why: "the tool goes out without examples and without a warning" },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4722,
+    fixture: "a tool carrying input examples on the agent-sdk wire, offered or terminal",
+    expected: "the examples ride the tool's description, the one channel an in-process MCP tool has",
+    source: "the SDK's `addToolInputExamplesMiddleware`, which exists because a tool channel with no examples slot has nowhere else to put them",
+    old: { kind: "still-differs", why: "both mounts hand the SDK the bare description; the examples are dropped with no warning" },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4736,
+    fixture: "an OpenRouter chat-completions turn",
+    expected: "the body carries neither `usage` nor `stream_options`, and the streamed turn still reports its usage",
+    source:
+      "OpenRouter's usage-accounting page: on Chat Completions, `usage: { include: true }` and `stream_options: { include_usage: true }` are deprecated and have no effect",
+    old: { kind: "still-differs", why: "the old package sends both switches; it is frozen, and the two fields change nothing the vendor does" },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4730,
+    fixture: "a chat request that states every field, on each route",
+    expected:
+      "each field reaches the route's channel for it, and a field the route has no channel for comes back as a warning naming it: Responses carries the image detail, history cache breakpoints and, on an OpenRouter-dialect row, the response replay header, Google carries the image detail as `mediaResolution`, the agent-sdk projection keeps the fields it drops so the runner names them, and the array projection carries the posture",
+    source: "`packages/inference-next/src/backends/wire/chat-request-witness.ts`, each verdict with the vendor doc or SDK type it rests on",
+    old: {
+      kind: "still-differs",
+      why: "the old package sends no Responses image detail or breakpoints and no Google `mediaResolution`, drops the agent-sdk fields at its projection, and names no dropped field; it is frozen",
+    },
     observable: { kind: "fixture" },
   },
   {

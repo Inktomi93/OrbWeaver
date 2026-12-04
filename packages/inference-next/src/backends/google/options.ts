@@ -1,5 +1,5 @@
 import type { JSONObject, LanguageModelV4CallOptions } from "@ai-sdk/provider";
-import type { GenerationCapability, ResolvedWarning } from "@orb/contracts/inference";
+import type { GenerationCapability, ImageDetail, ResolvedWarning } from "@orb/contracts/inference";
 import type { GoogleChatRequest, Resolved, ResolvedChatKnobs, ResolvedReasoning } from "#contract";
 import { ProviderError } from "#contract";
 import type { StructuredAsk } from "#src/contract/structured.ts";
@@ -44,6 +44,21 @@ export function googleExtras(connection: Resolved, warnings: ResolvedWarning[]):
     }
   }
   return allowed;
+}
+
+/** The attachment detail level as Gemini's request-wide `generationConfig.mediaResolution`
+ *  (https://ai.google.dev/api/generate-content, MediaResolution); `auto` leaves the model's default. */
+const MEDIA_RESOLUTION: Readonly<Record<ImageDetail, string | null>> = {
+  auto: null,
+  low: "MEDIA_RESOLUTION_LOW",
+  high: "MEDIA_RESOLUTION_HIGH",
+};
+
+/** The detail level rides only on a turn that carries an image; a row's own `mediaResolution` extra outranks it. */
+function googleMediaResolution(req: GoogleChatRequest): JSONObject {
+  const resolution = req.attachmentQuality === undefined ? null : MEDIA_RESOLUTION[req.attachmentQuality.imageDetail];
+  const carriesImage = req.history.some((row) => row.content.some((part) => part.type === "image"));
+  return resolution === null || !carriesImage ? {} : { mediaResolution: resolution };
 }
 
 /** Model reasoning facts are resolved before the native transport spells them. */
@@ -100,6 +115,7 @@ export function googleOptions(
     ...standardSampling(knobs.sampling, knobs.maxOutputTokens),
     providerOptions: {
       [GOOGLE_KEY]: {
+        ...googleMediaResolution(req),
         ...googleExtras(req.connection, warnings),
         ...googleThinking(knobs.reasoning),
         ...(generation.output.modalities.includes("image") ? { responseModalities: knobs.replyImages ? ["TEXT", "IMAGE"] : ["TEXT"] } : {}),

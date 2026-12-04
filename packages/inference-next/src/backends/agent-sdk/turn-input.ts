@@ -13,6 +13,7 @@ import { parseJsonText } from "@orb/kit/json";
 import type { AgentSdkChatRequest, AgentSeedBlock, AgentSeedTurn, AgentToolServer, ChatHistoryMessage, ChatToolOffer, ChatTurnInput } from "#contract";
 import { AGENT_CONTINUATION_PROMPT_STUB, AGENT_PROMPT_TAIL_JOINER } from "#contract";
 import type { AgentToolSpec } from "#src/contract/agent-sdk-backend.ts";
+import { withExamplesInDescription } from "#src/plan/structured.ts";
 import { createAgentToolServer } from "./index.ts";
 import { MCP_NAMESPACE, MCP_SERVER_VERSION } from "./translate.ts";
 
@@ -337,7 +338,8 @@ function mountToolOffer(offer: ChatToolOffer): AgentToolServer {
   let ordinal = 0;
   const tools: readonly AgentToolSpec[] = offer.definitions.map((definition) => ({
     name: definition.name,
-    description: definition.description,
+    // The MCP tool has no examples slot, so a definition's `inputExamples` ride its description.
+    description: withExamplesInDescription(definition).description,
     inputSchema: definition.inputShape,
     handler: async (args: Record<string, unknown>) => {
       ordinal += 1;
@@ -362,8 +364,9 @@ function mountToolOffer(offer: ChatToolOffer): AgentToolServer {
  * system-region halves. The history then splits into
  * seed frames + a prompt ({@link splitAgentHistory}); the executable tools mount as an MCP server
  * ({@link mountToolOffer}) with the offer's round ceiling; the terminal tools ride their own channel, which the
- * runner mounts deny-on-use (`terminal-tools.ts`). The array-wire knobs (`cacheBreakpointDepth`,
- * `reasoningTags`) have no slot here — the SDK owns the wire body — and are dropped.
+ * runner mounts deny-on-use (`terminal-tools.ts`). Every other stated field rides, so the runner carries it or names
+ * its drop (`backends/wire/chat-request-witness.ts`); `reasoningTags` stays behind, because the engine's post-hoc pass
+ * splits this wire's reply.
  */
 export function toAgentSdkChatRequest(input: ChatTurnInput): AgentSdkChatRequest {
   const extract = extractTrailingSystemRows(input.history);
@@ -378,6 +381,11 @@ export function toAgentSdkChatRequest(input: ChatTurnInput): AgentSdkChatRequest
     params: input.params,
     onObservedResult: input.onObservedResult,
     systemPrompt: input.systemPrompt,
+    ...(input.posture !== undefined ? { posture: input.posture } : {}),
+    ...(input.responseCache !== undefined ? { responseCache: input.responseCache } : {}),
+    ...(input.attachmentQuality !== undefined ? { attachmentQuality: input.attachmentQuality } : {}),
+    ...(input.cacheBreakpointDepth !== undefined ? { cacheBreakpointDepth: input.cacheBreakpointDepth } : {}),
+    ...(input.speakerNames !== undefined ? { speakerNames: input.speakerNames } : {}),
     ...(extract.systemText !== null ? { tailSystem: extract.systemText } : {}),
     ...(offer !== undefined
       ? {

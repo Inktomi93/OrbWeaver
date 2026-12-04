@@ -15,7 +15,7 @@ export interface AgentSdkSessionTotals {
 }
 
 /** One model's counters as the transcript saved them. A token count the saved entry does not carry is `undefined`. */
-export interface AgentSdkSavedModelUsage {
+interface AgentSdkSavedModelUsage {
   readonly costUsd: number;
   readonly inputTokens: number | undefined;
   readonly outputTokens: number | undefined;

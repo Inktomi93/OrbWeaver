@@ -18,6 +18,7 @@ import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { AddSpanEvent, ConnectionTransport, ProviderBackend, ProviderScrubSet, Reachability, Resolved, WireCaptureSink } from "#contract";
 import type { EndpointFetchArgs } from "./catalog.ts";
+import type { WitnessLog } from "./http.ts";
 import type { EndpointModel, InferenceDeps, InferenceLog, MirrorFetch } from "./runtime.ts";
 import type { RunSideGen } from "./side-generation.ts";
 import type { WirePlan, WrapFetchArgs } from "./v4.ts";
@@ -58,9 +59,9 @@ export interface OpenAiCompatChatDeps {
   readonly addSpanEvent?: AddSpanEvent | undefined;
   readonly transport: TransportDeps;
   readonly tokens: TokenLexicon;
-  /** The `route|kind|name` witnesses this backend has already logged, so one route and key logs once however many turns
-   *  repeat it. The backend owns it, so it lives and dies with the backend. */
-  readonly loggedWitnesses: Set<string>;
+  /** What this backend has already logged as unmodelled, so one route and key logs once however many turns repeat it.
+   *  The backend owns it, so it lives and dies with the backend. */
+  readonly loggedWitnesses: WitnessLog;
 }
 
 export interface DiagnosticsDeps {

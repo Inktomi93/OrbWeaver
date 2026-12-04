@@ -1,7 +1,8 @@
 // The two authored provider-row spellings and the level each feature key belongs to. A row states EITHER the flat
 // spelling (one wire, one api set, one combined block) OR the routed one (the canonical server + `routes`), never
-// both, and a feature key stated at the wrong level is refused rather than stripped: silently dropping the quarter a
-// row got wrong is how a plugin installs a provider that serves nothing.
+// both: a routed row that also states `wire`, `apis` or `serves` is refused, because dropping them is how a plugin
+// installs a provider that serves nothing. The feature blocks stay strip mode (the stored-row read depends on it), so a
+// feature key stated at the wrong level is split or dropped there, never refused.
 // @subject packages/contracts/src/inference/provider-schema.ts
 
 import { providerDefSchema, storedProviderDefSchema } from "@orb/contracts/inference";

@@ -5,6 +5,7 @@ import type { ResolvedWarning } from "@orb/contracts/inference";
 import { acceptsAssistantPrefill } from "@orb/contracts/inference";
 import type { ChatResult, GoogleBackendDeps, GoogleChatRequest, RateLimitSnapshot } from "#contract";
 import { generationOf, ProviderError, prefillSeedDrop } from "#contract";
+import type { WitnessLog } from "#src/contract/http.ts";
 import { structuredChatResult } from "#src/plan/reply.ts";
 import { resolveChat } from "#src/plan/request.ts";
 import { requireStructuredPlan } from "#src/plan/structured.ts";
@@ -22,7 +23,9 @@ import { buildWirePlan } from "../v4/prompt.ts";
 import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream, filteredFinish } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
-import { assertModelledGoogleFrame } from "./frames.ts";
+import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
+import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
+import { witnessUnmodelledGoogleParts } from "./frames.ts";
 import { GOOGLE_KEY, googleModelId, googleProviderFor } from "./model.ts";
 import { googleOptions, googleToolAsk } from "./options.ts";
 import { googleRefusalOf } from "./refusal.ts";
@@ -32,7 +35,7 @@ function isJsonObject(value: unknown): value is JSONObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendDeps): Promise<ChatResult> {
+export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendDeps, logged: WitnessLog): Promise<ChatResult> {
   const { connection } = req;
   const label = `${connection.providerId} chat (${connection.model})`;
   const generation = generationOf(connection, label);
@@ -40,12 +43,15 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const warnings: ResolvedWarning[] = [
     ...knobs.warnings,
     ...(req.prefillReasoning === undefined ? [] : [prefillSeedDrop("the google wire", connection.model)]),
+    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["google-generative-ai"]["google-generative-ai"]),
   ];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();
   let firstDeltaAt: number | undefined;
   const nativeIdentity: { servedModel: string | null } = { servedModel: null };
   const response: { rateLimit: RateLimitSnapshot | null } = { rateLimit: null };
+  // A pre-commit retry redials, so each attempt reads into its own book and the last one is the turn's.
+  const attempt = { book: witnessBook() };
   const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history, includeAssistantMedia: true });
   if (plan.endsOnAssistant && !acceptsAssistantPrefill(generation)) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: assistant prefill is unsupported` });
@@ -71,6 +77,8 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
         markCommitted();
       };
       const onDelta = req.onDelta;
+      attempt.book = witnessBook();
+      const { book } = attempt;
       try {
         const model = googleProviderFor({ connection, deps, label, api: req.api, chatId: req.chatId, buddyStep: req.buddyStep }).chat(
           googleModelId(connection.model),
@@ -81,7 +89,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
         return await drainStream(result.stream, {
           label,
           onRaw: (raw) => {
-            assertModelledGoogleFrame(raw, label);
+            witnessUnmodelledGoogleParts(raw, book);
             nativeIdentity.servedModel = googleServedModelOf(raw) ?? nativeIdentity.servedModel;
           },
           onPart: idle.reset,
@@ -118,6 +126,15 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     appliedEffort = thinking["thinkingBudget"] === 0 ? "none" : effortWordOf(thinking["thinkingLevel"]);
   }
   const refusal = googleRefusalOf(drain, connection.model, deps.now());
+  foldWitnesses({
+    report: attempt.book.report(),
+    answered: refusal !== null || hasAnswer(drain),
+    label,
+    route: `${connection.providerId} ${req.api}`,
+    warnings,
+    log,
+    logged,
+  });
   const folded = toChatResult(refusal === null ? drain : filteredFinish(drain), {
     model: connection.model,
     providerId: connection.providerId,

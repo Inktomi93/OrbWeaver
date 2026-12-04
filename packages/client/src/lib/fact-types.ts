@@ -4,8 +4,8 @@
 import type { ProviderId } from "@orb/contracts/inference";
 
 /**
- * The control an Override reveals for ONE fact. Six kinds cover every row in both blocks — which is WHY
- * both blocks are flattened to LEAVES. A seventh, `switch`, takes the place of Override for a capability the user declares.
+ * The control an Override reveals for ONE fact. These kinds cover every row in both blocks — which is WHY
+ * both blocks are flattened to LEAVES. `switch` takes the place of Override for a capability the user declares.
  *
  * STATED DEVIATION FROM THE MOCK (Board B): the drawing joins two composite quirks into one reading row
  * (`sleep endpoints: /is_sleeping · /wake_up`, `price: $x in · $y out`). A joined row reads fine and has no
@@ -25,7 +25,10 @@ type FactEdit =
   | { readonly kind: "switch"; readonly on: unknown; readonly labels: BooleanLabels }
   | { readonly kind: "list" }
   | { readonly kind: "enum"; readonly options: readonly string[] }
-  | { readonly kind: "choice"; readonly choices: readonly FactChoice[] };
+  | { readonly kind: "choice"; readonly choices: readonly FactChoice[] }
+  /** A closed list of members the leaf may state any subset of, chosen through a multiple select. An empty selection over
+   *  a stated set is a stated empty set. The draft is the chosen member values in `members` order. */
+  | { readonly kind: "set"; readonly members: readonly FactMember[] };
 
 /** The control of a number fact: whole, above zero and bounded as its server schema says (`fact-bounds.ts`). */
 export type NumberEdit = Extract<FactEdit, { readonly kind: "number" }>;
@@ -42,6 +45,12 @@ export interface FactChoice {
   readonly label: string;
   readonly writes: unknown;
   readonly matches: (value: unknown) => boolean;
+}
+
+/** One member of a `set` fact: the value its Override writes into the set and the label it reads as. */
+interface FactMember {
+  readonly value: string;
+  readonly label: string;
 }
 
 /** A bound on the values a number fact takes, and how it reads. */

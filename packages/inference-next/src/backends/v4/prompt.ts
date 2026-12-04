@@ -317,4 +317,64 @@ export function withMessageOptions(prompt: LanguageModelV4Prompt, key: string, p
   });
 }
 
+/** Stamp a part-level `providerOptions[key]` patch onto every image `file` part of the user rows, where a converter
+ *  reads a per-image option (`@ai-sdk/openai`'s Responses converter reads `imageDetail` there). Returns a NEW prompt. */
+export function withImagePartOptions(prompt: LanguageModelV4Prompt, key: string, patch: JSONObject): LanguageModelV4Prompt {
+  return prompt.map((message) =>
+    message.role !== "user"
+      ? message
+      : {
+          ...message,
+          content: message.content.map((part) =>
+            part.type === "file" && part.mediaType.startsWith(IMAGE_MEDIA)
+              ? { ...part, providerOptions: { ...part.providerOptions, [key]: { ...part.providerOptions?.[key], ...patch } } }
+              : part,
+          ),
+        },
+  );
+}
+
+function withOption<T extends { readonly providerOptions?: SharedV4ProviderOptions | undefined }>(target: T, key: string, patch: JSONObject): T {
+  return { ...target, providerOptions: { ...target.providerOptions, [key]: { ...target.providerOptions?.[key], ...patch } } };
+}
+
+/** The row a breakpoint marked at `index` lands on: the converter spells an assistant row's text as a bare string with no
+ *  breakpoint, so the marker moves to the nearest earlier row that holds one, a shorter prefix of the same history.
+ *  -1 when no earlier row does. */
+function breakpointRow(prompt: LanguageModelV4Prompt, index: number): number {
+  let at = index;
+  while (at >= 0 && prompt[at]?.role === "assistant") {
+    at -= 1;
+  }
+  return at;
+}
+
+/** Stamp a `providerOptions[key]` patch where `@ai-sdk/openai`'s Responses converter reads a prompt-cache breakpoint
+ *  for each marked wire index: on a system message itself, on the last part of a user message, and on the result
+ *  parts of a tool message (`@ai-sdk/openai@4.0.99` Responses converter, `promptCacheBreakpoint`). Returns a NEW
+ *  prompt; the plan's indices are unchanged. */
+export function withPartBreakpoints(prompt: LanguageModelV4Prompt, key: string, marked: ReadonlySet<number>, patch: JSONObject): LanguageModelV4Prompt {
+  const rows = new Set([...marked].map((index) => breakpointRow(prompt, index)));
+  return prompt.map((message, index): LanguageModelV4Message => {
+    if (!rows.has(index)) {
+      return message;
+    }
+    switch (message.role) {
+      case "system":
+        return withOption(message, key, patch);
+      case "user":
+        return {
+          ...message,
+          content: message.content.map((part, partIndex) => (partIndex === message.content.length - 1 ? withOption(part, key, patch) : part)),
+        };
+      case "tool":
+        return { ...message, content: message.content.map((part) => (part.type === "tool-result" ? withOption(part, key, patch) : part)) };
+      case "assistant":
+        return message;
+      default:
+        return message satisfies never;
+    }
+  });
+}
+
 export type { BuildPromptArgs, OutboundMedia, WirePlan } from "#src/contract/v4.ts";

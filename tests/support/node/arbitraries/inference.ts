@@ -12,7 +12,8 @@ import fc from "fast-check";
 
 /** A window a route could state: small enough to stay a domain value, never zero or negative. */
 const windowTokens = fc.integer({ min: 1024, max: 2_000_000 });
-/** An output cap, emitted as a min/max pair whose order the schema requires (`min` never above `max`). */
+/** An output cap, emitted as a min/max pair with `min` never above `max`. The schema does not refuse an inverted range,
+ *  and an inverted range is no capability (a slider and a clamp have nothing to read), so the generator never draws one. */
 const outputCap = fc.tuple(fc.integer({ min: 1, max: 4096 }), fc.integer({ min: 4096, max: 128_000 })).map(([min, max]) => ({ min, max }));
 /** A non-empty subset, order preserved from the declared tuple: a capability's modalities are a set, not a list. */
 function subsetOf<Member extends string>(members: readonly Member[]): fc.Arbitrary<readonly Member[]> {

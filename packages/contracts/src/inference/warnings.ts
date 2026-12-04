@@ -91,6 +91,11 @@ export const WARNING_CODE = {
   // (a vendor adding a field must never break a route); `key` names the thing and `route` the provider and api. It is
   // a diagnostic for the wire-outcome record and the log, never a room notice.
   unmodelledWireField: "unmodelled_wire_field",
+  // A chat request stated a field the route has no channel for (the witness table in
+  // `packages/inference-next/src/backends/wire/chat-request-witness.ts`), so the value changed nothing. `field` names it and
+  // `route` the provider and api. Like `unmodelled_wire_field`, it is a diagnostic for the wire-outcome record and the
+  // log, never a room notice.
+  requestFieldDropped: "request_field_dropped",
 } as const;
 export type WarningCode = (typeof WARNING_CODE)[keyof typeof WARNING_CODE];
 
@@ -126,8 +131,8 @@ const FIELD_ONLY_CODES = [WARNING_CODE.declaredOverridesMeasured] as const;
 const DETAIL_CODES = {
   knob: [WARNING_CODE.samplingKnobDropped, ...KNOB_ONLY_CODES],
   key: [WARNING_CODE.customParametersIgnored],
-  route: [WARNING_CODE.unmodelledWireField],
-  field: [...FIELD_ONLY_CODES, WARNING_CODE.imageFeatureDropped],
+  route: [WARNING_CODE.unmodelledWireField, WARNING_CODE.requestFieldDropped],
+  field: [...FIELD_ONLY_CODES, WARNING_CODE.imageFeatureDropped, WARNING_CODE.requestFieldDropped],
   value: [WARNING_CODE.imageFeatureDropped],
   appliedBudget: [WARNING_CODE.reasoningBudgetClamped],
   appliedEffort: [WARNING_CODE.reasoningMandatoryClamp],
@@ -144,9 +149,10 @@ type DetailedCode = (typeof DETAIL_CODES)[WarningDetail][number];
 type KnobDropped = typeof WARNING_CODE.samplingKnobDropped;
 type ImageFeatureDropped = typeof WARNING_CODE.imageFeatureDropped;
 type UnmodelledField = typeof WARNING_CODE.unmodelledWireField;
-// The three codes that carry several details: the knob drop (`knob`, `partial` and `cause`), the image feature drop
-// (`field` and `value`) and the unmodelled wire field (`key` and `route`). Every other code carries one, and gets one
-// shape per detail field.
+type RequestFieldDropped = typeof WARNING_CODE.requestFieldDropped;
+// The four codes that carry several details: the knob drop (`knob`, `partial` and `cause`), the image feature drop
+// (`field` and `value`), the unmodelled wire field (`key` and `route`) and the dropped request field (`field` and
+// `route`). Every other code carries one, and gets one shape per detail field.
 type SingleDetail = Exclude<WarningDetail, "partial" | "cause" | "value" | "route">;
 type ImageFeatureDroppedWarning = {
   readonly code: ImageFeatureDropped;
@@ -155,10 +161,13 @@ type ImageFeatureDroppedWarning = {
   readonly value: string;
 } & { readonly [Other in Exclude<WarningDetail, "field" | "value">]?: never };
 type DetailedWarning =
-  | { [Field in SingleDetail]: WarningShape<Exclude<(typeof DETAIL_CODES)[Field][number], KnobDropped | ImageFeatureDropped>, Field> }[SingleDetail]
+  | {
+      [Field in SingleDetail]: WarningShape<Exclude<(typeof DETAIL_CODES)[Field][number], KnobDropped | ImageFeatureDropped | RequestFieldDropped>, Field>;
+    }[SingleDetail]
   | WarningShape<KnobDropped, "knob" | "partial" | "cause">
   | ImageFeatureDroppedWarning
-  | WarningShape<UnmodelledField, "key" | "route">;
+  | WarningShape<UnmodelledField, "key" | "route">
+  | WarningShape<RequestFieldDropped, "field" | "route">;
 
 /** A resolver emits only the structured detail its code describes. Wire readers preserve already-stored fields. */
 export type ResolvedWarning = DetailedWarning | WarningShape<Exclude<WarningCode, DetailedCode>, never>;
@@ -176,6 +185,7 @@ export const emittedWarningSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.enum(FIELD_ONLY_CODES), message, field }),
   z.strictObject({ code: z.literal(WARNING_CODE.imageFeatureDropped), message, field: z.enum(IMAGE_DROP_FIELDS), value: z.string() }),
   z.strictObject({ code: z.literal(WARNING_CODE.unmodelledWireField), message, key, route }),
+  z.strictObject({ code: z.literal(WARNING_CODE.requestFieldDropped), message, field, route }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedBudget), message, appliedBudget }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedEffort), message, appliedEffort }),
 ]) satisfies z.ZodType<ResolvedWarning>;

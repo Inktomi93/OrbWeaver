@@ -11,11 +11,13 @@
 // item/delta — a synthetic one-index-0 part needs no `part.added`), and `reasoning_text.done` →
 // `reasoning_summary_part.done`.
 //
-// THE ALLOWLIST is the same seam's second job. `RESPONSES_FRAME_HANDLING` names every frame type this route may
+// THE FRAME TABLE is the same seam's second job. `RESPONSES_FRAME_HANDLING` names every frame type this route may
 // receive and what happens to it: folded here, forwarded to the SDK, or dropped by the SDK's catch-all because it
-// carries nothing the fold lacks. A frame type that is not in the table is a NAMED refusal — the SDK cannot map
-// it, so letting it ride would be a silent drop, which is the defect this table exists to end. The table is
-// pinned to the installed SDK: `@ai-sdk/openai@4.0.99`'s `openaiResponsesModeledChunkTypes` is the forwarded set.
+// carries nothing the fold lacks. A frame type that is not in the table is WITNESSED, not refused: the SDK cannot map
+// it, but a vendor adding a frame type must not break a route that still has an answer. It rides on, the raw-chunk tap
+// (`responsesTap`) names it in an `unmodelled_wire_field` warning, and the turn is refused only when it ends with no
+// content. The table is pinned to the installed SDK: `@ai-sdk/openai@4.0.99`'s `openaiResponsesModeledChunkTypes` is the
+// forwarded set.
 //
 // THE ITEM TYPES are the allowlist one level down, and a miss there is WITNESSED rather than refused: the SDK turns an
 // `item.type` outside its modelled set into the same ignored `unknown_chunk`, but a vendor adding an item type must
@@ -37,7 +39,6 @@ import type { JsonValue } from "@orb/kit/json";
 import { parseJsonText } from "@orb/kit/json";
 import { ProviderError } from "#contract";
 import { encodeSseData, sseDataPayload, sseFrameTransform } from "../http/sse.ts";
-import { RESPONSES_REFUSAL_DELTA, RESPONSES_REFUSAL_DONE } from "./raw-tap.ts";
 
 const EVENT_PREFIX = "event:";
 const DELTA = "response.reasoning_text.delta";
@@ -47,6 +48,10 @@ const SUMMARY_PART_DONE = "response.reasoning_summary_part.done";
 const SSE_DONE = "[DONE]";
 const ROUTE = "the openai-compat /responses wire";
 const PAYLOAD_PREVIEW = 200;
+
+/** The `/responses` frame types that carry a refusal; the table below lists them as `read` frames. */
+export const RESPONSES_REFUSAL_DELTA = "response.refusal.delta";
+export const RESPONSES_REFUSAL_DONE = "response.refusal.done";
 
 /** Every frame type the `/responses` route may receive. A frame outside this list is refused by name. */
 const RESPONSES_FRAME_KINDS = [
@@ -155,6 +160,11 @@ function truncatePayload(payload: string): string {
   return payload.length > PAYLOAD_PREVIEW ? `${payload.slice(0, PAYLOAD_PREVIEW)}…` : payload;
 }
 
+/** Whether the table names this frame type. */
+export function isModelledResponsesFrame(type: string): boolean {
+  return RESPONSES_FRAME_KINDS.some((kind) => kind === type);
+}
+
 /** The verdict for a frame type under the row's spelling, or `undefined` when the type is outside the table. Walks
  *  the tuple so the index stays a literal — the table is the runtime allowlist, not a parallel list. */
 function frameHandlingOf(type: string, mode: ResponsesFrameMode): FrameHandling | undefined {
@@ -198,8 +208,8 @@ function foldOf(record: Record<string, JsonValue>): Fold | undefined {
 }
 
 /** Rewrite one SSE frame from the raw-reasoning spelling onto the summary spelling, or `undefined` to keep it.
- *  Every data frame is first checked against the row's table; a type outside it, and a type the row's spelling
- *  refuses, are both named refusals. The frame's other lines ride ahead of the rewritten `event:` and data lines
+ *  Every data frame is first checked against the row's table: a type the row's spelling refuses is a named refusal,
+ *  and a type outside the table rides on untouched for the tap to witness. The frame's other lines ride ahead of the rewritten `event:` and data lines
  *  (field order within a frame carries no meaning), and the data line takes the canonical `data: ` spacing. */
 function rewriteFrame(frame: string, mode: ResponsesFrameMode): string | undefined {
   const lines = frame.split("\n");
@@ -228,7 +238,7 @@ function rewriteFrame(frame: string, mode: ResponsesFrameMode): string | undefin
   }
   const handling = frameHandlingOf(type, mode);
   if (handling === undefined) {
-    refuseFrame(`the unmodelled frame "${type}"`);
+    return undefined;
   }
   if (handling.startsWith(REFUSED_PREFIX)) {
     refuseFrame(`the frame "${type}" ${handling.slice(REFUSED_PREFIX.length)}`);

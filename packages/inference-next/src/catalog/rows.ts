@@ -1,6 +1,7 @@
 // A model list is decoded ROW BY ROW: an entry the schema cannot read costs that entry, never the list, so a
 // vendor adding or retiring a field degrades a catalogue instead of emptying it. The skipped rows are reported
 // through the warn sink a partial list already uses: one line naming how many of how many, and why each.
+import { isPlainObject } from "@orb/kit/guards";
 import type { ZodType } from "zod";
 
 /** A list's rows as the schema read them, and a line per row it could not. */
@@ -15,9 +16,9 @@ const ROW_NAME_KEYS = ["id", "name"] as const;
 const SKIP_REASONS_SHOWN = 3;
 
 function rowName(raw: unknown, index: number): string {
-  if (typeof raw === "object" && raw !== null) {
+  if (isPlainObject(raw)) {
     for (const key of ROW_NAME_KEYS) {
-      const value = (raw as Record<string, unknown>)[key];
+      const value = raw[key];
       if (typeof value === "string" && value.length > 0) {
         return value;
       }
