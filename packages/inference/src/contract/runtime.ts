@@ -74,7 +74,7 @@ const endpointModelSchema = z
     id: z.string(),
     /** The display name a hosted list states beside the id. */
     name: z.string().min(1).optional(),
-    contextLength: z.number().nullable(),
+    contextLength: z.number().positive().nullable(),
     /** USD per token, where a hosted list states the model's price. */
     listedPrice: z
       .object({
