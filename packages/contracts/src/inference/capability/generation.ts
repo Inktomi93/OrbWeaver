@@ -176,6 +176,28 @@ const samplingRangeShape = {
 /** The sampling knobs a capability states with a boolean: the value is not a number to clamp. `bannedStrings` is
  *  the phrase ban, `banEos` keeps the model from ending its reply. */
 const SAMPLING_FLAG_KNOBS = ["seed", "logitBias", "stop", "drySequenceBreakers", "bannedStrings", "banEos"] as const;
+type SamplingFlagKnob = (typeof SAMPLING_FLAG_KNOBS)[number];
+
+/** Why the flag half of {@link SamplerKnob} is not a range, and where the real bound lives where there is one.
+ *
+ *  {@link SAMPLER_KNOBS} is the whole vocabulary, and the two halves account for it: a range member is a stated
+ *  `Range` in `samplingRangeShape`, a flag member is an entry here. Both tables are total over their half, so a
+ *  NEW vocabulary member fails `tsc` at whichever half it belongs to until it is accounted for.
+ *
+ *  The third outcome is the funnel's, not a table's: a knob the resolved capability does not state is never sent,
+ *  and `sampling_knob_dropped` names it (with `partial` where only part of a list rode). That covers both halves —
+ *  an unstated range and an unstated flag are refused the same way.
+ *
+ *  What CARRIES each flag is not restated here: {@link DEFAULT_SAMPLER_KEYS} is the one wire-spelling table and
+ *  `SAMPLER_ENVELOPE_SPELLINGS` the one envelope list, both in `features.ts`. */
+export const SAMPLER_FLAG_ACCOUNTS = {
+  seed: "an integer discriminator: every value is legal, so there are no bounds to clamp and none to exceed",
+  logitBias: "a token-to-bias map, carried as two parallel lists; a bounds pair cannot describe a map",
+  stop: "an ordered list of strings bounded by COUNT: the ceiling is `generation.maxStopSequences`, not a value range",
+  drySequenceBreakers: "a list of strings the DRY sampler breaks on; no numeric bound applies to a member",
+  bannedStrings: "an ordered list of phrases, where the wire's tokenizer decides which survive, not a range",
+  banEos: "a switch (keep the model from ending its reply), so true or false rather than a clamped value",
+} as const satisfies Readonly<Record<SamplingFlagKnob, string>>;
 
 /** Every sampler a request can carry as one keyed value; each has one wire spelling per server. */
 export const SAMPLER_KNOBS = [...SAMPLING_RANGE_KNOBS, ...SAMPLING_FLAG_KNOBS] as const;
