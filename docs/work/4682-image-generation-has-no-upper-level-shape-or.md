@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-Every other axis has a capability shape and, increasingly, a planner. `generateImage` has neither. `features.images` names a wire choice (`chat-modalities` or an images api), the request's own parameters travel inside the task role's shape, and `packages/inference/src/backends/openai-compat/images.ts` both spells the request and parses the reply with schemas of its own (`imageResponseSchema`, `imageTokenDetailFieldsSchema`). 4663 covers one symptom — an aspect ratio and seed arriving as `undefined` — not the missing shape.
+The image axis has five leaves in the chat generation block (`generation.ts:432-439`) and a wire choice in `features.images`, and neither acts like an axis: there is no capability for the parameters a route can honour beyond those leaves, no planner, and `packages/inference/src/backends/openai-compat/images.ts` both spells the request and parses the reply with schemas of its own (`imageResponseSchema`, `imageTokenDetailFieldsSchema`). 4663 covers one symptom — an aspect ratio and seed arriving as `undefined`. This one is the shape: the leaves move out of the chat block into their own, the backend stops spelling and parsing, and a refused parameter is named.
 
 ## Why
 
@@ -21,7 +21,7 @@ The package's rule is one upper-level API per axis, with the provider shifting t
 
 ## Done when
 
-The image axis has a capability shape for the parameters a route can honour (size or aspect, count, seed, edit), a planner that returns the one request a route can carry or the named reasons it cannot, a reply normaliser shared across wires, backends that spell nothing of their own, and cases proving a refused parameter is named and that an honoured aspect and seed reach the wire.
+The image axis has its own capability shape — size or aspect, count, seed, edit — moved out of the chat generation block, with the stored conversion that move needs; a planner returns the one request a route can carry or the named reasons it cannot; a reply normaliser is shared across wires; backends spell and parse nothing of their own; and cases prove a refused parameter is named and that an honoured aspect and seed reach the wire.
 
 ## Evidence
 

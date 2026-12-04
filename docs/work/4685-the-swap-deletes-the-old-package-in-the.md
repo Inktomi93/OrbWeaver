@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-The cutover: delete `packages/inference`, rename the new package to it (name and directory), move the parity harness's specifiers, and repoint the workspace rows — cake, subpaths, grouping, knip, tsconfig programs, test mirror — in one commit. Every application import says `@orb/inference` throughout: before the swap it resolves to the old package, after it to the renamed new one, so no application file changes and no specifier is rewritten.
+The cutover: delete `packages/inference`, rename the new package to it (name and directory), and repoint the workspace rows — cake, subpaths, grouping, knip, tsconfig programs, test mirror — in one commit, together with the changes that cannot land earlier because they cross the contract or the door: the OpenAI row's `responses` api and cell (4672), the selector replacing `selectRoute`'s `auto` (4641), the mark deletion and the readers that name a mark, `factsSchema`, the client's typed leaf keys (4677) and its rows reading a leaf's source (4674), and explain (4670). Every application import says `@orb/inference` throughout: before the swap it resolves to the old package, after it to the renamed new one, so **no import specifier is rewritten**. Files that name a mark do change, and that is the point of the commit rather than an exception to it.
 
 ## Why
 
@@ -21,7 +21,7 @@ A second package that outlives the swap is exactly the dingleberry the beside-bu
 
 ## Done when
 
-One commit removes the old package and adopts the new one under its name; the gates name one package, not two; the application's import specifiers are byte-identical before and after; no parity specifier, alias or second door survives; the whole suite passes on the renamed package; and the harness is either deleted with the swap or kept only where its fixtures document a shape.
+One commit removes the old package and adopts the new one under its name together with the contract and door changes that depend on it; the gates name one package, not two; the application's import specifiers are byte-identical before and after; no parity specifier, alias or second door survives; the whole tree is green at that commit and green at the push; and the harness is either deleted with the swap or kept only where its fixtures document a shape.
 
 ## Evidence
 

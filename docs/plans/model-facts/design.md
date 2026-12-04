@@ -71,9 +71,9 @@ That is why the target is built beside rather than moved inside: in a fresh pack
 **What decides the details, and it is not negotiable:**
 
 - **`package-parent-climb`** (`.dependency-cruiser.ts:2646`): a relative import inside a package's `src` climbs at most one directory; deeper is `#src/` or the module's front door. **`package-subpath-crossing`** (`:2639`) refuses an aliased `#src/` import into anything but a grouping file or an `index.ts`. Note what it does *not* do: a relative one-directory import into another area's internals is legal and used today (`resolve/resolve-task.ts:36-54` reaches twelve capability internals), so an area's `index.ts` is a front door, not a wall.
-- **`GROUPING_DIRS.inference` is `["backends", "contract"]`** (`:83`). A grouping directory's files are importable individually; a non-grouping area is reached by its `index.ts` or a one-climb relative import. `plan/` joins that list, and **ADR 0015 must be amended in the same commit** — it says every importable module is a directory with an `index.ts` and "never widen either exception by analogy", and a per-axis planner is a widening with a reason (a caller names the planner it needs, so the file is the door and adding an axis edits no list). The alternative, a `plan/index.ts` barrel, becomes a hand-maintained list of planners.
+- **`GROUPING_DIRS.inference` is `["backends", "contract"]`** (`:83`). A grouping directory's files are importable individually; a non-grouping area is reached by its `index.ts` or a one-climb relative import. `plan/` joins that list, and **ADR 0015 is amended to say so** — it said every importable module is a directory with an `index.ts` and "never widen either exception by analogy", and a per-axis planner is a widening with a reason (a caller names the planner it needs, so the file is the door and adding an axis edits no list). The amendment also names `inference-next` as the temporary package, so the build is inside the ruling rather than beside it. The alternative, a `plan/index.ts` barrel, becomes a hand-maintained list of planners.
 - **The order belongs in `LAYER_DIRECTION`** (`:277`), which carries ui, client and server tiers today and has no inference block. `moduleShapes`' catch-all already makes a new non-grouping area all-internal, which is the safe default.
-- **The workspace rows a second package needs**: the dependency-cruiser cake and `SUBPATH_MODULES` list (which names packages by hand, `:201`), `GROUPING_DIRS`, knip's workspace entry, the tsconfig program, and a `tests/<pkg>/` mirror. Fifteen `TEST_CONSTANT_HOMES` inference entries and six `SUBPATH_LEAF_IMPORTERS` entries name files that survive, so those rows are untouched.
+- **The workspace rows a second package needs**: the dependency-cruiser cake and `SUBPATH_MODULES` list (which names packages by hand, `:201`), `GROUPING_DIRS`, knip's workspace entry, the tsconfig program, and a `tests/<pkg>/` mirror. The fifteen `TEST_CONSTANT_HOMES` and six `SUBPATH_LEAF_IMPORTERS` entries are **per-file admissions that name paths, not packages**: a file that moves (anything under `backends/http/`, `backends/v4/`, `backends/wire/` whose planning moves to `plan/`) needs its row repointed, and one that stops existing needs its row deleted. They are not untouched, and treating them as a package row is how a test ends up admitted to a path that no longer holds the constant.
 
 **A package is born inside its rules, not linted later.** The scaffold's first commit adds the new package to *every* rule that names packages by hand — eslint's named lists, dependency-cruiser's cake and subpath rows, `GROUPING_DIRS`, `PACKAGE_DOORS`, the tier block, the credential firewall, the test-mirror rows, knip with entry exports, the tsconfig programs, and biome's naming entries — while the tree is still empty, so every rule is green at zero and the first file is written under all of them. It carries **no exemption from the old package**: the old one is missing knip's entry-export read and classifies two of nine areas, and inheriting either would reproduce the hole precisely where nobody is looking. The manifest declares contracts and kit and nothing else, so the dependency law is enforced from the first byte. A package that grows first and is linted second loses the only thing that would have shaped it.
 
@@ -154,6 +154,8 @@ Each decision names its reason, so a later author can overturn it knowingly.
 14. **Cut over; never stage.** The work order is sequencing, not permission to leave anything half-built: no compatibility layer, no `@deprecated` alias, no second reader of one fact, no flag that flips a shape, no `TODO` standing in for the second half. **A wide mechanical edit is a codemod, not an alias** — `tooling/src/codemods/<name>/` with fixtures, run through `pnpm codemod`; `move-module-files` for a planned move, `rewrite-import-specifiers` for an exact map. Data outside the repo is converted where it enters and the converted shape is the only one stored or read after that. The procedure is `.claude/skills/codemod/SKILL.md`, and four of its rules bind: **assert mode** (a rewrite that widens a type compiles everywhere, so prove `[New] extends [Old]` per site), **the census is the proof** (count before, count after, state a skip reason), **close the loop at zero** (land a lint rule so a removed shape cannot return), and **hand-edit where files differ in judgment, not shape**. A stage is finished when nothing in its diff exists to be deleted later.
 15. **Build beside, swap whole.** In place, this spans dozens of sessions and leaves a half-built package in the live path. The new package is built whole, consumes the same contracts, and has no production consumer until the swap; parity is measured by a harness; the swap is one commit and deletes the old package in it. **The exemption from decision 14 is stated, because it exists**: the second package's gate rows and the parity harness exist only for the build and are repointed or deleted at the swap — the swap is what discharges them, and a stage after the swap that still needs them means the swap was incomplete. **What the isolation does not cover**: a contracts change that reshapes a leaf or widens a union breaks the live package the moment it lands, because the old package reads that same contract. So the ported package projects **today's** `Capability`, marks included, until the swap, and every change that crosses the door or the contract lands with the swap (the work order says which). The honest claim is narrower than "isolated": **the package's internals are isolated; its contract is not.**
 
+16. **Nobody uses this yet.** There are no users during the build and nothing ships half-baked: the app is built and pushed once it is ready. Three consequences, and they are load-bearing. **A red tree between commits is allowed; a red tree at push is not** — so a stage is measured by what it leaves at a push boundary, not by whether every intermediate commit typechecks. **Throwaway work is worse than a red window**: fixing the old package's readers so it keeps compiling against a reshaped contract is work that exists only to be deleted, which decision 14 already forbids, so a contract reshape lands with the swap and the old package is allowed to be red until it is deleted in that commit. And **stored dev rows are not a compatibility obligation** — a reshape may convert them in the swap's migration or discard them, and the migration is still written and run because CI boots the schema from the migrations and correctness there is not optional. What does not change: no user-visible surface may ship wrong, and nothing is pushed until the buddy work and this plan are complete.
+
 ## The target shape
 
 ```
@@ -182,30 +184,49 @@ BACKEND     sends the plan; spells nothing of its own
 
 ## The record's exact shape
 
-The sketch that looks obvious does not compile into what decision 10 promises, and it is worth writing down so nobody re-derives it:
+The sketch that looks obvious does not compile into what decision 10 promises. It was probed against the repo's own `tsc` settings rather than reasoned about, and three of its claims were wrong: **depth followed optionality rather than the merge** (optional objects collapsed to one `Fact<X | undefined>` while required ones recursed, the reverse of what the merge does for each); **a required leaf could be `absent`**, and `tools` had a second absence spelling (`{outcome: "stated", value: undefined}`); and **the stop-set was claimed to be one thing and is three** (`override.ts:54-63` keeps `tools` whole, `synthesize.ts:78` merges it one level, `synthesize.ts:113-119` merges `structuredLimits` per field), living in the package being replaced so "read it" meant "copy it".
+
+Granularity is **semantics, not shape**, so it cannot be derived from the type. It is declared once in contracts, and the fold, the record, the explainer and the client's editor rows all read it:
+
+```ts
+// contracts/src/inference/capability/granularity.ts — the one declaration; replaces NESTED_GENERATION_KEYS
+export const LEAF_GRANULARITY = {
+  atomic: ["generation.tools", "generation.output.maxTokens", "generation.context.settable", "generation.input", "generation.output.modalities", "generation.exclusive", "generation.imageSizes"],
+  fieldMerged: ["generation.tools", "generation.output.structuredLimits"],  // one fact whose value merges per field
+  perCell: ["generation.turns"],                                          // each estimable cell is its own fact
+} as const;
+```
+
+`sampling` is in none of the lists: it is one fact because a stated set replaces whole, the rule the fold already applies. Contracts sits below both packages, so the old fold and the new record read the same declaration — which is the only way the two cannot disagree about what a leaf is.
 
 ```ts
 type Fact<V> =
-  | { readonly outcome: "stated"; readonly value: V; readonly attempts: readonly Attempt[] }
+  | { readonly outcome: "stated"; readonly value: Exclude<V, undefined>; readonly attempts: readonly Attempt[] }
   | { readonly outcome: "absent"; readonly attempts: readonly Attempt[] };
 
-// One BLOCK, not the Capability union: the kind stays a literal outside the record, or
-// narrowing on `kind` stops working the moment it becomes a fact.
-type Facts<B> = [B] extends [readonly unknown[]] ? Fact<B>
-  : [B] extends [object] ? { [K in keyof B]-?: Facts<B[K]> }
+// One BLOCK, not the Capability union: `kind` stays a literal outside the record or narrowing breaks.
+// Bracketed conditionals so they stop distributing (`boolean` would become Fact<true> | Fact<false>);
+// `[number]` so an array is one fact the projection can rebuild.
+// A REQUIRED leaf is always `stated`; an OPTIONAL leaf may be `absent`.
+type Facts<B> = [B] extends [readonly unknown[]] ? Fact<B[number]>
+  : [B] extends [object] ? { [K in keyof B]-?: undefined extends B[K] ? Facts<NonNullable<B[K]>> | Absent : Facts<B[K]> }
   : Fact<B>;
 
-// An optional leaf may be absent; a required leaf may not.
-type OptionalFacts<B> = { [K in keyof B]?: Facts<B[K]> };
+// The projection, defined rather than implied: a stated fact contributes its value, an absent one contributes nothing.
+type Values<B> = { [K in keyof B as B[K] extends Absent ? never : K]: B[K] extends Fact<infer V> ? V : Values<B[K]> };
 ````
 
 Five things that are not obvious and are the difference between this and a broken record:
 
-1. **The conditionals are bracketed** (`[B] extends [...]`) so they stop distributing. Unbracketed, `boolean` becomes `Fact<true> | Fact<false>`.
-2. **`kind` is never a fact.** The record is per block and the caller keeps the discriminant, so `capability.kind === "generation"` still narrows.
-3. **The recursion stops where the patch's merge stops** — `output.maxTokens` (a range), `output.structuredLimits`, `context.settable`, `sampling` and every array. That depth is already declared (`override.ts:54-63`); the record reads it rather than inventing a second stop-set. **`tools` is one fact whose value merges field by field**, which is neither "atomic" nor "fully recursed".
-4. **Absence is the union, not `undefined`.** `outcome: "absent"` lets `valuesOf` omit the key, which `exactOptionalPropertyTypes` requires, and it is how `tools: null` (a patch-only form) survives.
-5. **The wire needs its own schema.** `valuesOf` already crosses as `capabilitySchema` through the strict `resolvedConnectionViewSchema` output parser (`contracts/src/inference/resolved.ts:38-47`); the per-leaf **sources** need a `factsSchema` derived from `capabilitySchema` by mapping each leaf to `Fact`. That schema is what lets the client read a leaf's source, and it is why the client change belongs with the explainer rather than with the record's first landing.
+1. **The conditional is bracketed and the array clause carries `[number]`.** Unbracketed, `boolean` distributes into `Fact<true> | Fact<false>`; without `[number]`, an array becomes one fact the projection cannot rebuild member by member.
+2. **`kind` is never a fact**, and the mapping is per block: `capability.kind === "generation"` still narrows.
+3. **Granularity comes from `LEAF_GRANULARITY`** — not from the shape, and not from a local copy. Atomic means one fact; field-merged means one fact whose value merges per field; per-cell means each cell is a fact, which is what preserves per-member provenance for `turns` and `input`. That provenance is load-bearing, not cosmetic: `turnsEstimated` changes behaviour at `reads.ts:189`, and `modalitiesEstimated` drives a client row.
+4. **`Exclude<V, undefined>` on the stated arm removes the second absence spelling**, and `undefined extends B[K]` decides which arm a leaf gets — from the schema's optionality, not from a merge rule.
+5. **The wire needs its own schema, derived.** `valuesOf` crosses as `capabilitySchema` through the strict `resolvedConnectionViewSchema` output parser (`contracts/src/inference/resolved.ts:38-47`); per-leaf sources need a `factsSchema` built from `capabilitySchema` by mapping each leaf through `LEAF_GRANULARITY` to `Fact`. That is why the client read lands with the explainer, not with the record's first commit.
+
+**What enforces it, because neither test as first written could catch the depth error:** a `.test-d.ts` asserting mutual assignability of `Values<Facts<G>>` and `G` for every generation block, **plus one assertion per granularity class** — `sampling` is one fact, `tools` is one field-merging fact, `turns` is per cell, `input` is per member — plus the runtime walk that enumerates the zod leaves and asserts the record's keys match. Assignability alone is blind to depth: a wrong recursion round-trips perfectly, which makes the per-class assertions the load-bearing half.
+
+One correction to the earlier draft's rider: `declaredCapabilitySchema` **strips** unknown keys for generation, because it is `.partial()` + `.strip()`; only embedding and rerank carry `.strict()`. "The patch refuses an undeclared leaf" is true for those two blocks and false for generation.
 
 ## Rigor: what every axis gets
 
@@ -214,15 +235,16 @@ The same four things, or a stated reason it does not need them: **capability sha
 | axis | capability | planner | request | reply | state |
 | - | - | - | - | - | - |
 | sampling | ranges + 33 `SamplerKnob` spellings | knob stage in the funnel | `backends/wire` | — | 4675: 8 stated against 33 |
-| tools | block + `SENDS_TOOLS` | structured planner | per api | normaliser | 4672: the api choice |
+| tools | block + `SENDS_TOOLS` | the structured planner covers **structured** turns; an ordinary tool turn sets `toolChoice` directly (`roles/chat-request.ts:57`) | per api | normaliser | 4672: the api choice. The rule that reasoning forbids a forced tool choice is spelled in a backend (`anthropic-messages/chat.ts:135-139`) and belongs in the planner |
+| two axes at once | — | **nobody** | — | — | 4669 must own it: `requiresReasoningOff` is the only link between the tools and reasoning axes today, and "what happens when a turn needs tools *and* a schema *and* a reasoning level" has no home |
+| token count | `features.tokenizeApi`, declared **server-level** though it is the route's | **none — a backend owns it** (`openai-compat/tokens.ts:114` `passageCounterFor`, reached from the history fit at `chat/engine/pipeline.ts:912`) | the route's `/tokenize` | — | 4686, rescoped: the counter exists, it is in the wrong place and keyed at the wrong level |
+| image generation | **five leaves exist** (`generation.ts:432-439`) plus `features.images` | **none** | `openai-compat/images.ts` spells it | the backend's own schemas | 4682 is a **reshape**: the leaves move out of the chat generation block, so it touches `declared`, the client and `images.ts` |
 | structured | one boolean | **yes, the exemplar** | per api | **yes** | 4660: boolean vs shapes |
 | reasoning | modes, effort, budget | **no** | `applied-effort` read-back + funnel policy | partial | 4669 |
 | turns | prefill, roles, system | **no** | history builders | — | 4669 |
 | cache | `CachePolicy` | **yes** (`explicitCachePlan`) | marker placement | — | Google resource decided against |
 | limits | window, maxInput, maxTokens | data | — | — | the record |
-| token count | mechanism per route | **no** — 4686 | the route's count endpoint | — | 4686 |
 | modalities | `input`, `output.modalities` | data | — | — | 4662: two unread fields |
-| image generation | **none** | **none** | `openai-compat/images.ts` spells it | the backend's own schemas | 4682 |
 | embedding / rerank | own shapes | data | per wire | per wire | 4666, 4676 |
 | agent-sdk | inherits | — | its own limits | — | 4653 |
 | video / speech / transcription | not built | — | — | — | deliberate (Rejected) |
@@ -281,9 +303,9 @@ The user chooses the policy, never a wire position. Response caching (replaying 
 
 ## Work order
 
-The order below is the one the code allows, and it is not the obvious one. Three facts force it: **no stage may leave main red**, **a contracts change that reshapes a leaf or widens a union breaks the live package immediately** (widening `EVIDENCE_TIERS` makes the old `Record<FoldTier, …>` fail to compile; reshaping `output.structured` breaks four of its readers and every stored row that holds `structured: true`), and **the build-beside isolates the package, not the contract**.
+The order below is the one the code allows, and it is not the obvious one. Three facts force it: **a push may not be red, but a commit may** (decision 16), so a stage is judged by its push boundary rather than by every intermediate tree; **a contracts change that reshapes a leaf or widens a union breaks whichever package reads it immediately** (widening `EVIDENCE_TIERS` makes the old `Record<FoldTier, …>` stop compiling; reshaping `output.structured` breaks four of its readers), so such a change lands with the swap and the old package is red until it is deleted; and **the build-beside isolates the package, not the contract**.
 
-0. **The leaf-set fixes, in place, on the live package** (4660, 4661, 4662, 4663, 4675, the capability half of 4682, 4686). They are live defects, they have to be fixed wherever the code lives, and fixing them first gives parity a baseline that is worth comparing against. Each carries its readers *and* its stored-row conversion — 4660 above all, because the client writes `structured: true` into `declared`, `declaredCapabilitySchema` derives from the same block, and without a conversion every such connection reads as `STORED_CONFIG_UNREADABLE`. 4648's `stored.ts` conversion is the precedent.
+0. **The leaf-set fixes, in place, on the live package** (4660, 4661, 4662, 4663, 4675, the capability half of 4682, 4686). They are live defects, and fixing them first means the port carries **one definition** rather than a ported one that is then reshaped. Each carries its readers and the stored-shape conversion the schema needs — 4660 above all, because the client writes `structured: true` into `declared` and `declaredCapabilitySchema` derives from the same block. That conversion is correctness, not a compatibility promise: there are no users to keep working, but the schema still has to parse what the client writes, and 4648's `stored.ts` conversion is the precedent.
    0b. **`0046`** (4673) — generated on main from the merged schema and reconciled against the body 4651 executed, with the rehash and the install/activation conversion its `done` names. Main is red until it exists.
 1. **The scaffold, gates before files** (4683) — one commit adds the second package to **every** rule that names packages by hand, at the strictest setting and with **no exemption inherited from the old package**, while the tree is still empty. This absorbs 4678 (knip reads entry exports), 4681 (every area classified and the classification tested) and 4680 (the side-gen rule's scope, set here for the new package rather than fixed later in the old one). The lint lists are named: `AUTHORED_SRC`, `PRINCIPAL_SCOPE`, the egress trio, the syntax blocks, the single-replica/module-state/detached-work trio, `wire-json-parsed-at-consumer`, `scrubber-home`, `no-blind-catch`, `trpc-output-declared-keys`; the cake row, `PACKAGE_DIRECTION`, `GROUPING_DIRS`, `SUBPATH_MODULES`, `PACKAGE_DOORS`, the tier block, `providers-public-surface-only`, `infra-strategy-isolation`, the credential firewall, `MODULE_LOADER_RESOLVERS` and both test-mirror rows; knip with entry exports, the tsconfig programs, and the biome naming entries. Manifest: contracts and kit only.
 2. **Parity first** (4684) — the harness before the port, so every area is compared as it lands rather than after everything has moved.
@@ -312,11 +334,11 @@ The expensive change is **not** the record. It is the identity (4666): seven spe
 
 ## Status
 
-- **Landed:** 4636 (GPT-6.2 inherits its generation), 4639 (input leaf), 4640 (6.2 cache rows), 4642 (no invented output cap), 4643 (window vs maximum input), 4644 (per-row decode), 4646 (typed exclusivity), 4647 (no unsent inputs), 4648 (per-modality estimation), 4649 (turns in explain), 4650 (detection facts-only), 4652 (vLLM responses), 4655 (marks out of the hash), 4656 (Anthropic rows name their provider), **4651** (a row is a server with routes).
+- **Landed:** 4636 (GPT-6.2 inherits its generation), 4639 (input leaf), 4640 (6.2 cache rows), 4642 (no invented output cap), 4643 (window vs maximum input), 4644 (per-row decode), 4646 (typed exclusivity), 4647 (no unsent inputs), 4648 (per-modality estimation), 4649 (turns in explain), 4650 (detection facts-only), 4652 (vLLM responses), 4655 (marks out of the hash), 4656 (Anthropic rows name their provider), **4651** (a row is a server with routes), **4679** (ADR 0015 amended rather than given a gate it never had).
 - **Blocked:** 4664 (no surface asks for `n` or logprobs).
 - **Decided, not carried:** direct Google's named-resource cache (Rejected), and `n`/logprobs (4664) — no surface asks for either, and a later surface makes them a leaf plus a result field, which is an ordinary change. 4664 stays blocked with the request contract as its wake path.
 - **Folded:** the maximum-input explain fact is 4670's; dated-snapshot cache rows are 4666's.
-- **Open:** 4638, 4641, 4653, 4654, 4658, 4659, 4660–4663, 4666–4686.
+- **Open:** 4638, 4641, 4653, 4654, 4658, 4659, 4660–4663, 4666–4678, 4680–4686. 4678, 4680 and 4681 are carried by the scaffold rather than fixed in the old package.
 
 ## Rejected
 
