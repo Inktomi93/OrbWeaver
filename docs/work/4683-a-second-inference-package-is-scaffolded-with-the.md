@@ -13,15 +13,15 @@ plan: model-facts
 
 ## What
 
-The revamp is built beside `packages/inference` rather than inside it, so nothing half-built sits in the live path across sessions. The scaffold is a package whose only workspace deps are `@orb/contracts` and `@orb/kit`, laid out as the target tree, plus the rows a new package needs in the gates: the dependency-cruiser cake and subpath list (which names packages by hand), `GROUPING_DIRS`, knip's workspace entry, and a `tests/<pkg>/` mirror. Nothing in the app imports it; its only consumer until the swap is the parity harness.
+The revamp is built beside `packages/inference` rather than inside it, so nothing half-built sits in the live path across sessions. **The gates land before the first source file**: one commit adds the new package to every rule that names packages by hand, with the strictest setting and no exemption carried over from the old package, and the tree is empty at that commit so every rule is green at zero. Only then does the first file arrive.
 
 ## Why
 
-Building in place spreads the change over dozens of sessions, and every intermediate commit leaves the package half-migrated — the crunch this plan exists to prevent. A second package is honest only if it has no production consumer, which keeps it a build rather than a fork.
+The rules are what stops this becoming spaghetti, and a package that grows first and is linted later loses the one thing that would have shaped it. A new package also gets the old package's exemptions for free if nobody checks — the old one is missing knip's entry-export read and classifies two of nine areas — so copying it would inherit both holes.
 
 ## Done when
 
-The package exists, typechecks, lints and passes knip with the target tree and the tier order inside it green from its first commit; the four gate rows name it; no file outside the package and its test mirror imports it, proved by a grep in a case; and its dependency list is contracts and kit alone.
+One commit, with no `src/` file yet, adds the package to: `eslint.config.ts`'s named lists (`AUTHORED_SRC`, `PRINCIPAL_SCOPE`, the egress trio `no-raw-egress`/`no-raw-http-client`/`sole-env-reader`, the syntax blocks `SERVER_SYNTAX` and `CLOCK_SYNTAX`, `assumes-single-replica`/`no-module-state`/`detached-work-traced`, `wire-json-parsed-at-consumer`, `scrubber-home`, `no-blind-catch`, `trpc-output-declared-keys`) and to `no-hardcoded-side-gen-sampling` with 4680's scope; the dependency-cruiser `CAKE` row, `PACKAGE_DIRECTION`, `GROUPING_DIRS`, `SUBPATH_MODULES`, `PACKAGE_DOORS`, `LAYER_DIRECTION` tier block, `providers-public-surface-only`, `infra-strategy-isolation`, the credential firewall, `MODULE_LOADER_RESOLVERS`, and both `packageTestMirrorRules` rows for its test mirror; knip's workspace entry with `includeEntryExports: true`; the tsconfig programs; and biome's naming-convention entries for any file that echoes vendor JSON. Its manifest declares `@orb/contracts` and `@orb/kit` and nothing else, so `noUndeclaredDependencies` is the dependency law from the first file. Then the first source file lands with every rule already applied, and a case asserts the gate rows name the new package.
 
 ## Evidence
 
