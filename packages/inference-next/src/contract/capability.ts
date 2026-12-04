@@ -1,17 +1,6 @@
-import type {
-  Capability,
-  CapabilityOverride,
-  ChatApi,
-  DeclaredCapability,
-  EmbeddingCapability,
-  NativeChatApi,
-  ProviderId,
-  RerankCapability,
-  ResolvedWarning,
-  SamplerEnvelope,
-  Wire,
-} from "@orb/contracts/inference";
+import type { Capability, CapabilityOverride, DeclaredCapability, EmbeddingCapability, RerankCapability, ResolvedWarning } from "@orb/contracts/inference";
 import type { LookupText, ModelId } from "@orb/kit/ids";
+import type { RouteKey, RouteScope } from "./identity.ts";
 
 /** The window a server runs where the request cannot set one, and whether that figure is only its floor. */
 export interface ServedWindow {
@@ -46,17 +35,13 @@ export interface SynthesizedCapability {
 export interface CompiledRow {
   readonly row: CapabilityOverride;
   readonly model: RegExp | null;
-  readonly ids: ReadonlySet<string> | null;
+  /** The row's id list, each id folded to its model key, so an id list matches every spelling a regex row does. */
+  readonly ids: ReadonlySet<ModelId> | null;
 }
 
-/** What a resolver asks the row tiers with: the model id plus the route it resolved on. */
+/** What a resolver asks the row tiers with: the model (folded by the matcher) and the route it resolved on, or only
+ *  the provider and wire when no route is chosen yet. */
 export interface RowQuery {
   readonly model: LookupText<ModelId>;
-  readonly providerId?: ProviderId | undefined;
-  readonly wire?: Wire | undefined;
-  readonly api?: ChatApi | null | undefined;
-  /** The chat route the folded `features.nativeChat` selects; a row that names one matches that route only. */
-  readonly nativeChat?: NativeChatApi | undefined;
-  /** The envelope the folded `features.samplerEnvelope` names; a row that names one matches that envelope only. */
-  readonly samplerEnvelope?: SamplerEnvelope | undefined;
+  readonly route: RouteKey | RouteScope;
 }

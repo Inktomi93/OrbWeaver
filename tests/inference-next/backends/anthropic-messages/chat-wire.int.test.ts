@@ -369,13 +369,15 @@ test("carry on a prefix-bound model asks the API to drop a stale thinking block,
   expect(thinkingOf(notBound.sent)).not.toHaveProperty("block_binding");
 });
 
-test("an unmeasured Claude id with the carry on fails closed under the binding beta, and a measured older id keeps its wire", async () => {
-  for (const model of ["claude-opus-5-6", "claude-sonnet-5-1", "claude-fable-5-2", "claude-opus-5-20261104"]) {
+test("an unmeasured Claude release with the carry on fails closed under the binding beta, and a measured older id or its dated snapshot keeps its wire", async () => {
+  for (const model of ["claude-opus-5-6", "claude-sonnet-5-1", "claude-fable-5-2"]) {
     const { sent } = await drive({ model, reply: textReply, params: { effort: "high", carryReasoning: "conversation" } });
     expect(thinkingOf(sent), model).toMatchObject({ type: "adaptive", ["block_binding"]: { ["prefix_mismatch_behavior"]: "drop_block" } });
     expect(sent.headers["anthropic-beta"], model).toContain("thinking-binding-controls");
   }
-  for (const model of ["claude-opus-5", "claude-opus-4-5", "claude-opus-4-1-20250805"]) {
+  // A dated snapshot is its generation at a fixed version: it reads the generation's rows through the model key,
+  // whatever its date.
+  for (const model of ["claude-opus-5", "claude-opus-4-5", "claude-opus-4-1-20250805", "claude-opus-5-20261104"]) {
     const { sent } = await drive({ model, reply: textReply, params: { effort: "high", carryReasoning: "conversation" } });
     expect(thinkingOf(sent), model).not.toHaveProperty("block_binding");
     expect(sent.headers["anthropic-beta"] ?? "", model).not.toContain("thinking-binding-controls");

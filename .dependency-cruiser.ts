@@ -998,6 +998,10 @@ const TEST_CONSTANT_HOMES = {
     "fetchGoogleModels: the native Google list read its suite drives over a scripted page, whose per-row skip report no inference door forwards",
   "packages/inference-next/src/catalog/openrouter.ts":
     "fetchOpenRouterCatalog: the keyless catalog read its suite drives over a scripted list, whose per-row skip report no inference door forwards",
+  "packages/inference-next/src/identity/model-key.ts":
+    "modelKeyOf, sameModel and findModel: the model-key fold its unit, property and mutation suites drive over every spelling, which no inference door forwards because nothing outside the package keys a model",
+  "packages/inference-next/src/contract/identity.ts":
+    "RouteKey and RouteScope: the route key's shape the identity type case proves is a record and never a string, which no inference door forwards",
   "packages/inference-next/src/contract/catalog-keys.ts":
     "endpointDetectKey: the store key a detecting row's server answer sits under, which detect suites read back",
   "packages/inference-next/src/contract/errors.ts": "PROVIDER_ERROR_KINDS: the provider error vocabulary",

@@ -31,6 +31,10 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
   { file: "packages/inference/src/backends/openai-compat/chat.ts", reason: "one chat turn on the OpenAI-compatible wire" },
   { file: "packages/server/src/domain/stats/persistence/rebuild-from-canon.ts", reason: "the stats rebuild from canon" },
   { file: "packages/inference/src/resolve/resolve-task.ts", reason: "the resolver from task and principal to connection and model" },
+  {
+    file: "packages/inference-next/src/identity/model-key.ts",
+    reason: "the one model-key fold every fact lookup reads: each fold rule, each spelling it leaves alone, and the distinct pairs it must never merge",
+  },
   { file: "packages/server/src/domain/chat/context.ts", reason: "the chat context and the subsystem ops it binds" },
   { file: "packages/server/src/domain/buddy/substrate/context.ts", reason: "the copy, trim and compaction arithmetic every step reads" },
   {

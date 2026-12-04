@@ -1,12 +1,15 @@
 // @subject tests/inference-next/parity/register.ts
-// The register's executable half: the entries with a `still-differs` old package that a request can actually observe, 4688 and 4722.
+// The register's executable half: the entries with a `still-differs` old package that a request can actually observe, 4666, 4688 and 4722.
 // 4688's tool carries `inputExamples` into the V4 call and the old package's compatible wire drops them with no warning.
 // The case drives the same tool through BOTH packages' real roots: the old column records the drop, and the new column
 // is the register's expected value, so a port that re-inherits the silence fails here.
+import type { GenerationCapability } from "@orb/contracts/inference";
 import type { WireTool } from "@orb/inference-next";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { mountedDescriptions as oldMountedDescriptions } from "../../inference/backends/agent-sdk/tool-input-examples.fixtures.ts";
 import { driveChat as driveOld, chatCapability as oldChatCapability } from "../../inference/conformance/runtime.fixtures.ts";
+import { createRuntimeRoot as createOldRoot, wireConnection as wireOldConnection } from "../../inference/roles/runtime.fixtures.ts";
 import {
   mountedDescriptions,
   OFFERED,
@@ -105,4 +108,24 @@ test("4722, new column: an offered and a terminal tool's input examples ride the
   expect(described.get(TERMINAL_PLAIN.name)).toBe(TERMINAL_PLAIN.description);
   expect(described.get(OFFERED.name)).toContain(OFFERED_EXAMPLE);
   expect(described.get(TERMINAL_WITH_EXAMPLES.name)).toContain(TERMINAL_EXAMPLE);
+});
+
+// 4666: the old package matches each curated row against the raw id. The new column is
+// `tests/inference-next/capability/sources/model-key-cells.int.test.ts`, which drives the same ids through the rebuilt root.
+test("4666, old column: a dated snapshot misses the explicit-cache cell and a dashed spelling misses the dotted cell", async () => {
+  await using root = await createOldRoot({
+    providerFetch: (): Promise<Response> => Promise.reject(new Error("the capability read must not reach the network")),
+  });
+  const turnsOf = async (model: string): Promise<GenerationCapability["turns"]> => {
+    const { capability } = await wireOldConnection(root, { task: "chat", providerId: "openai", model });
+    if (capability.kind !== "generation") {
+      throw new Error(`${model} resolved as ${capability.kind}`);
+    }
+    return capability.generation.turns;
+  };
+  // The controls: the spellings the rows name do state the cells, so the misses below are the raw-id match.
+  expect(present(await turnsOf("gpt-6.2-sol")).explicitPromptCache).toBe(true);
+  expect(present(await turnsOf("gpt-5.5")).promptCacheRetentions).toEqual(["24h"]);
+  expect(present(await turnsOf("gpt-6.2-sol-2026-11-20")).explicitPromptCache).not.toBe(true);
+  expect(present(await turnsOf("gpt-5-5")).promptCacheRetentions).not.toEqual(["24h"]);
 });

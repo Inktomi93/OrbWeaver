@@ -7,10 +7,11 @@
 // trailing assistant row is continued, and the server's sampler defaults. Every native read is optional
 // evidence: a server that does not answer it still lists, the reason goes to `warn`, and the facts stay unreported.
 
-import type { GenerationInputModality, ModelInfoApi, ModelKind } from "@orb/contracts/inference";
+import type { GenerationInputModality, ModelKind } from "@orb/contracts/inference";
 import { EFFORT_LEVELS, generationInputOf, parseModalities } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { z } from "zod";
+import { sameModel } from "#identity";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { authHeaders, fetchJson, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf } from "../backends/http/fetch-json.ts";
 import type { EndpointFetchArgs } from "../contract/catalog.ts";
@@ -28,23 +29,8 @@ type RawRow = z.infer<typeof rowSchema>;
 
 const listSchema = z.looseObject({ data: z.array(rowSchema) });
 
-/** Ollama resolves an untagged name to `:latest`, so `llama3` and `llama3:latest` are one model. A `:` that
- *  precedes a `/` is a registry port, not a tag. */
-function withImplicitLatest(id: string): string {
-  return id.lastIndexOf(":") > id.lastIndexOf("/") ? id : `${id}:latest`;
-}
-
-/** Whether a listed id names `model` on a server read through `reader`: exact, except that Ollama's untagged
- *  name is its `:latest` tag. */
-export function sameModelId(reader: ModelInfoApi | undefined, listed: string, model: string | undefined): boolean {
-  if (model === undefined) {
-    return false;
-  }
-  return reader === "ollama" ? withImplicitLatest(listed) === withImplicitLatest(model) : listed === model;
-}
-
 function isProbeModel(args: EndpointFetchArgs, id: string): boolean {
-  return sameModelId(args.modelInfoApi, id, args.probeModel);
+  return args.probeModel !== undefined && sameModel(id, args.probeModel);
 }
 
 /** One read that loads nothing on the server, bounded by {@link SERVER_READ_TIMEOUT_MS} and the caller's cancel. */

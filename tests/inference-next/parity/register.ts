@@ -171,6 +171,19 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     observable: { kind: "fixture" },
   },
   {
+    item: 4666,
+    fixture: "a dated snapshot and a dashed version spelling of a model with curated cells",
+    expected:
+      "each reads its generation's cells through the model key: a dated `gpt-6.2-sol` states the explicit prompt cache and `gpt-5-5` states the 24h retention of `gpt-5.5`, while the request sends the connection's own spelling",
+    source:
+      "https://developers.openai.com/api/docs/models: a dated snapshot is its model at a fixed version, listed under the same model page and price; the model-facts plan's model key folds dotted, dashed and dated spellings",
+    old: {
+      kind: "still-differs",
+      why: "the old package matches each row's regex against the raw id: only rows that spell an optional date suffix see a dated snapshot, so the explicit-cache rows miss it, and a dashed `gpt-5-5` misses every dotted-only row; it is frozen",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
     item: 4689,
     fixture: "the OpenAI row's chat route reaching its own model's typed options",
     expected: "the route's factory is a property of its wire and dialect, so a field the row's model types is not dropped",
