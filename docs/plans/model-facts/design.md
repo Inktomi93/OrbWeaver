@@ -77,6 +77,24 @@ That is why the target is built beside rather than moved inside: in a fresh pack
 
 **A package is born inside its rules, not linted later.** The scaffold's first commit adds the new package to *every* rule that names packages by hand — eslint's named lists, dependency-cruiser's cake and subpath rows, `GROUPING_DIRS`, `PACKAGE_DOORS`, the tier block, the credential firewall, the test-mirror rows, knip with entry exports, the tsconfig programs, and biome's naming entries — while the tree is still empty, so every rule is green at zero and the first file is written under all of them. It carries **no exemption from the old package**: the old one is missing knip's entry-export read and classifies two of nine areas, and inheriting either would reproduce the hole precisely where nobody is looking. The manifest declares contracts and kit and nothing else, so the dependency law is enforced from the first byte. A package that grows first and is linted second loses the only thing that would have shaped it.
 
+**What the SDKs already give us**, read off the installed packages at our pins (`ai` 7.0.148, `@ai-sdk/provider` 4.0.31, `@ai-sdk/openai` 4.0.99, `@ai-sdk/openai-compatible` 3.0.75, `@ai-sdk/anthropic` 4.0.85, `@ai-sdk/google` 4.0.102, `@openrouter/ai-sdk-provider` 3.1.0):
+
+| package | per-call options it already accepts |
+| - | - |
+| `@ai-sdk/openai` | `reasoningEffort`, `reasoningSummary`, `textVerbosity`, `promptCacheKey`, `parallelToolCalls`, `logprobs`, `topLogprobs`, `store`, `serviceTier`, `structuredOutputs`, `metadata` — and it ships **separate option types per endpoint** (`openaiLanguageModelChatOptions`, `…CompletionOptions`, `…ResponsesOptionsSchema`, plus Responses-only system-message and tool-result option schemas) |
+| `@ai-sdk/anthropic` | `cacheControl` per content part, `thinking`, `serviceTier`, `metadata`, and a batch API |
+| `@ai-sdk/google` | `cachedContent`, `safetySettings`, `structuredOutputs`, `serviceTier`, `thinking` |
+| `@ai-sdk/openai-compatible` | `includeUsage`, `metadata` |
+| `ai` | `wrapLanguageModel`, `extractReasoningMiddleware` and the middleware types the openai-compat backend already uses |
+
+Five consequences, and they tighten the plan rather than loosen it:
+
+1. **The SDK itself splits options per endpoint.** `openaiLanguageModelChatOptions` and `openaiLanguageModelResponsesOptionsSchema` exist as different types, which is the strongest confirmation available that the api is a real axis and that a wire-keyed table cannot answer a carriage question.
+2. **`cacheControl` (Anthropic) and `promptCacheKey` (OpenAI) are SDK-level spellings.** The cache planner should produce *those*, and our builder should place content parts rather than invent keys. Google's `cachedContent` likewise exists as a provider option, which is exactly the reference half we already validate — and the SDK does not create a resource either, which is the decision against owning that lifecycle restated by the vendor.
+3. **`reasoningEffort`, `reasoningSummary` and `textVerbosity` are all provider options.** The reasoning planner's job is therefore to choose among spellings the SDK already types, not to carry literals.
+4. **`structuredOutputs` is a per-provider option** on OpenAI chat and Google, sitting beside our `strictJson` feature. 4660 must reconcile the two rather than add a third switch.
+5. **Responses has its own system-message and tool-result option schemas.** The turns planner (4669) has an SDK handle for the exact case — a mid-conversation system row on the Responses api — that today it would have to spell, which is a reason to read those schemas before designing the turns plan.
+
 **Build beside, swap whole.** The new package consumes the same `@orb/contracts`; nothing in the app imports it. Its only consumer until the swap is the parity harness, so there is no dual path, no alias, no flag and no second reader in production — a build, not a migration. **Every application import says `@orb/inference` for the whole build**: before the swap it resolves to the old package, after it to the renamed new one, so the swap is a directory and a package name, never a specifier rewrite. If the swap ever needs a codemod over application imports, a production file reached the new package during the build and the condition was already broken. The swap deletes the old package in the commit that adopts the new one, so a second package cannot outlive its purpose.
 
 ## What is inference, and what is not
