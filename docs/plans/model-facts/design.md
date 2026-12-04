@@ -53,6 +53,39 @@ That is the whole mechanism: **derive the list from the type, make the verdict a
 
 **Its check is a case per wire, not a lint rule.** No linter can see that a returned warning was ignored, or that a caller's field was dropped two layers down; the only proof is a case that states the thing and asserts a named warning or refusal rather than an empty result.
 
+## Standing authorizations, and what you must not re-invent
+
+**The owner has granted these standing, not per task.** A later author does not need to ask again:
+
+- **Live provider calls** with the operator's probe keys, on the cheapest listed model, a handful of tokens, read-only. A live observation is a **primary source** for the parity harness's `expected` column, so a probe that answers a question the code cannot is in scope.
+- **The local engines on this box** — llama-swap on `:8900` and whatever it serves — for tokenize, chat and stream probes.
+- **Read-only probing of a provider's API shape** whenever a documented field is in doubt.
+- Not granted: pushing, `pnpm sync`, spending beyond probe cents, or changing anything in a provider account.
+
+**The one key reader.** `tooling/src/floor/process/operator-keys.ts`: `readMainEnv()` parses the main checkout's env file, `operatorKey(name, mainEnv)` takes the value with the process env winning and an empty string counting as absent, and `PROVIDER_KEY_NAMES_BY_PROVIDER` is the provider-to-env-name table. **Nothing there prints a value**, and neither does anything you write. A test may import it — `tests` already import `@orb/tooling/floor/...`. Never read an env file by hand, never echo a key, never put one in a commit, a report or a message.
+
+**The live-suite pattern.** Tag the case `@live` (only `E2E_LIVE=1` runs it), read the key through the operator reader, and `test.skipIf(KEY === null)`. **A suite that reads `process.env` directly skips in silence** in a worktree with no env file — which is how `tests/inference/live/literouter.int.test.ts` sat unrun. It now uses the operator reader, and its first real run found two live defects immediately.
+
+**Do not hand-roll these; each has one home:**
+
+| need | the existing thing |
+| - | - |
+| a scripted provider reply | `finiteReplies` (`@orb/testkit/iso`) |
+| an operator key | `readMainEnv` + `operatorKey` |
+| an outbound request | `wrapFetch` (`backends/v4/fetch.ts`) — `no-raw-egress` refuses a bare one |
+| a cache plan | `explicitCachePlan` / `automaticCachePlan` |
+| image byte normalisation | `createImageNormalizer` |
+| a folded knob set | `effectiveKnobReadings` |
+| a closed set with total dispatch | `as const` tuple + mapped `Record` + `assertNever` |
+| a planned file move, an import rewrite | `move-module-files`, `rewrite-import-specifiers` |
+| the work board | the `board_*` tools in a primary session, `pnpm doc` elsewhere |
+| a dead-member sweep | `pnpm unwired scan` / `hits` |
+| a tree or env inventory | `proj-tree`, `proj-stats`, `env-names` |
+| a session's own tool use | `agent-trace` |
+| a property generator | `tests/support/node/arbitraries/{kit,server,buddy}` |
+
+**And the rule behind the list: before writing a helper, search for it.** If it exists, call it. If it exists and is wrong, fix it there. A second implementation is the defect this plan keeps finding — it is the same shape as the silent drop, with the knowledge split across two homes.
+
 ## Vocabulary
 
 These words are used precisely; keep their meaning.
