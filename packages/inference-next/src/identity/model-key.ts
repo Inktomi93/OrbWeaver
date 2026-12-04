@@ -48,12 +48,16 @@ export function sameModel(left: LookupText<ModelId>, right: LookupText<ModelId>)
 }
 
 /** The listed row naming `model`: its exact spelling first, so a list carrying both a snapshot and its generation
- *  answers each with its own row, then the first row whose key is the model's. */
+ *  answers each with its own row, then the first row whose key is the model's. A row whose id has no key (blank)
+ *  names no model and is passed over; the list readers refuse such a row and name it on the warn line. */
 export function findModel<Row extends { readonly id: string }>(rows: readonly Row[], model: LookupText<ModelId>): Row | undefined {
   const exact = rows.find((row) => row.id === model);
   if (exact !== undefined) {
     return exact;
   }
   const key = modelKeyOf(model);
-  return rows.find((row) => modelKeyOf(row.id) === key);
+  return rows.find((row) => {
+    const listed = modelIdSchema.safeParse(foldSpelling(row.id));
+    return listed.success && listed.data === key;
+  });
 }

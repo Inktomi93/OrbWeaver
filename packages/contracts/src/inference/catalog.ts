@@ -31,7 +31,7 @@ export const modelCatalogEntrySchema = z
     description: z.string().optional(),
     /** Only OpenRouter's catalog carries a kind; every other `/v1/models` is kindless (§5.7 `kindOf`). */
     kind: modelKindSchema.optional(),
-    contextLength: z.number().nullable(),
+    contextLength: z.number().positive().nullable(),
     /** USD per token (OpenRouter reports as strings — normalized to number here); null when unpriced. */
     promptPrice: z.number().nullable(),
     completionPrice: z.number().nullable(),

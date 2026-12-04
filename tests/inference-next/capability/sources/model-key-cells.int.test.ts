@@ -66,3 +66,16 @@ test("the embedding space tag keeps the connection's own spelling while the fact
   expect(embedSpaceOf(dated.model, embedDtypeOf(dated.capability))).toBe("text-embedding-3-large-2025-01-01");
   expect(embedSpaceOf(dated.model, embedDtypeOf(dated.capability))).not.toBe(embedSpaceOf(undated.model, embedDtypeOf(undated.capability)));
 });
+
+test("an Ollama embedder listed under its `:latest` tag reads the untagged model's curated width", async () => {
+  await using root = await createRuntimeRoot(OFFLINE);
+  const tagged = await wireConnection(root, { task: "embed", providerId: "ollama", model: "qwen3-embedding:latest" });
+  const untagged = await wireConnection(root, { task: "embed", providerId: "ollama", model: "qwen3-embedding" });
+  const small = await wireConnection(root, { task: "embed", providerId: "ollama", model: "qwen3-embedding:4b" });
+
+  expect(tagged.factsModel).toBe("qwen3-embedding");
+  expect(tagged.capability.kind === "embedding" ? tagged.capability.embedding.dims : undefined).toBe(4096);
+  expect(untagged.capability.kind === "embedding" ? untagged.capability.embedding.dims : undefined).toBe(4096);
+  // The control: another size keeps its own width, so the match reads the key and not a loose prefix.
+  expect(small.capability.kind === "embedding" ? small.capability.embedding.dims : undefined).toBe(2560);
+});

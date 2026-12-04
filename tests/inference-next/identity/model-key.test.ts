@@ -75,3 +75,9 @@ test("a listed row is found by its exact spelling first, then by its key", () =>
   expect(findModel(rows, "llama3")).toBe(rows[2]);
   expect(findModel(rows, "gpt-4o-mini")).toBeUndefined();
 });
+
+test("a listed row with a blank id names no model and is passed over, never thrown on", () => {
+  const rows = [{ id: "" }, { id: "   " }, { id: "llama3:latest" }];
+  expect(findModel(rows, "llama3")).toBe(rows[2]);
+  expect(findModel(rows, "gpt-4o")).toBeUndefined();
+});

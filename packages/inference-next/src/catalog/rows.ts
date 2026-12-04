@@ -19,7 +19,7 @@ function rowName(raw: unknown, index: number): string {
   if (isPlainObject(raw)) {
     for (const key of ROW_NAME_KEYS) {
       const value = raw[key];
-      if (typeof value === "string" && value.length > 0) {
+      if (typeof value === "string" && value.trim().length > 0) {
         return value;
       }
     }

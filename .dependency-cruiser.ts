@@ -566,12 +566,14 @@ const TEST_CONSTANT_HOMES = {
   "packages/inference/src/catalog/keys.ts": "endpointDetectKey: the store key a detecting row's server answer sits under, which detect suites read back",
   "packages/inference/src/catalog/openrouter.ts":
     "fetchOpenRouterCatalog: the keyless catalog read its suite drives over a scripted list, whose per-row skip report no inference door forwards",
+  "packages/inference/src/catalog/mirror.ts":
+    "createMirror: the stored-snapshot read its suite drives over a seeded store, whose refusal of a row the schema cannot read falls back to a live fetch and which no inference door forwards",
   "packages/inference/src/catalog/google.ts":
     "fetchGoogleModels: the native Google list read its suite drives over a scripted page, whose per-row skip report no inference door forwards",
   "packages/inference/src/catalog/detect.ts":
     "detectServer and proxyModelReady: the detection probes and the proxy readiness a suite drives through a scripted fetch, which no inference door forwards",
   "packages/inference/src/contract/runtime.ts":
-    "DetectedServer: the answer shape a detection suite's fixtures and assertions name, which the inference door does not re-export",
+    "DetectedServer and endpointModelsSchema: the answer shape a detection suite's fixtures name and the stored-snapshot schema the mirror suite reads a seeded snapshot through, which the inference door does not re-export",
   "packages/inference/src/backends/http/abort-wait.ts":
     "RESOLUTION_ABORTED_MESSAGE: the refusal a cancelled connection resolve throws, which tells it from a later call's abort",
   "packages/inference/src/backends/http/sanitize.ts":
@@ -996,6 +998,8 @@ const TEST_CONSTANT_HOMES = {
     "MAX_WITNESSES_PER_TURN, MAX_WITNESS_NAME_LENGTH, MAX_LOGGED_WITNESSES, witnessBook and createWitnessLog: the limits a vendor-named key is cut at and the bounded sets its unit suite fills past them, which no inference door forwards",
   "packages/inference-next/src/catalog/detect.ts":
     "detectServer and proxyModelReady: the detection probes and the proxy readiness a suite drives through a scripted fetch, which no inference door forwards",
+  "packages/inference-next/src/catalog/mirror.ts":
+    "createMirror: the stored-snapshot read its suite drives over a seeded store, whose refusal of a row the schema cannot read falls back to a live fetch and which no inference door forwards",
   "packages/inference-next/src/catalog/google.ts":
     "fetchGoogleModels: the native Google list read its suite drives over a scripted page, whose per-row skip report no inference door forwards",
   "packages/inference-next/src/catalog/openrouter.ts":
@@ -1008,7 +1012,7 @@ const TEST_CONSTANT_HOMES = {
     "endpointDetectKey: the store key a detecting row's server answer sits under, which detect suites read back",
   "packages/inference-next/src/contract/errors.ts": "PROVIDER_ERROR_KINDS: the provider error vocabulary",
   "packages/inference-next/src/contract/runtime.ts":
-    "DetectedServer: the answer shape a detection suite's fixtures and assertions name, which the inference door does not re-export",
+    "DetectedServer and endpointModelsSchema: the answer shape a detection suite's fixtures name and the stored-snapshot schema the mirror suite reads a seeded snapshot through, which the inference door does not re-export",
   "packages/inference/src/backends/agent-sdk/wire-read.ts": "assertSdkMessageRead: the parser's malformed-fields refusal, whose class no door forwards",
   "packages/inference-next/src/backends/agent-sdk/wire-read.ts": "assertSdkMessageRead: the parser's malformed-fields refusal, whose class no door forwards",
 } as const satisfies Readonly<Record<string, string>>;
