@@ -21,7 +21,7 @@ The repo already has both halves of the mechanism and uses them one file apart. 
 
 ## Done when
 
-`FactLeaf` is generic over its root shape and `path` is a derived path type, so a catalogue row cannot name a leaf that its root does not have; `readPath` is generic over the root and the path and returns the leaf's own type instead of `unknown`; the feature catalogue, the capability catalogue and the quirk rows all compile against their roots; `estimatedBy` and `derivedBy` are gone rather than typed; a renamed leaf fails `tsc` in every catalogue that named it, proved by renaming one in a type test; and a runtime test still enumerates the zod leaves so a path type that is merely believable cannot pass.
+`FactLeaf` is generic over its root shape and names its leaf with a **typed key chain** — a readonly tuple of keys, never a dotted string — so a catalogue row cannot name a leaf its root does not have; `readPath` is generic over the root and the key chain and returns the leaf's own type instead of `unknown`; the feature catalogue, the capability catalogue and the quirk rows all compile against their roots; `estimatedBy` and `derivedBy` are gone rather than typed; a renamed leaf fails `tsc` in every catalogue that named it, proved by renaming one in a type test; and a runtime test still enumerates the zod leaves so a derivation that is merely believable cannot pass. The key set is derived the way `sampling-knob-catalog.ts:9-30` derives its own — a mapped type over the shape — while the leaf itself is addressed by key rather than by that file's template-literal string.
 
 ## Evidence
 

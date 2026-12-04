@@ -20,7 +20,7 @@ These words are used precisely; keep their meaning.
 - **Route key** — `(provider, wire, api, nativeChat, samplerEnvelope)`: what one endpoint does, and the key every route-scoped fact is stored under.
 - **Model key** — what the model *is*, independent of any route: canonical id with dotted, dashed and dated spellings folded, and an alias resolved to its target for facts while the alias id still resolves.
 - **Serving** — a router's choice of upstream provider for one request. **Not a key.** Labelled on the aggregate; a pin narrows a request, never a stored record.
-- **Fact** — one capability leaf for one model and route: its value, **every attempt** that touched it in the order they were tried (`{source, value, outcome, won}`), and whether the value was derived rather than stated. A fact is reached by **key or selector, never by a dotted path**: the record mirrors the capability's nesting.
+- **Fact** — one capability leaf for one model and route: its value and **every attempt** that touched it in the order they were tried (`{source, value, outcome, won}`). A derivation is an attempt whose source is a derivation stage; there is no separate `derived` field. A fact is reached by **key or selector, never by a dotted path**: the record mirrors the capability's nesting.
 - **Tier** — the evidence ladder: `declared > measured > advertised > curated > sibling-route > family-floor > kind-floor`. `EVIDENCE_TIERS` carries the six that exist today (`contracts/src/inference/evidence.ts:16`); `sibling-route` is 4668's addition — a fact this route took from another route of the same model — and until it lands the ladder ends at `curated`.
 - **Planner** — a pure function per axis that has a send-side spelling: the one request a route can carry, or every named reason it cannot.
 - **Selector** — the per-request choice of route, made by asking the planners.
@@ -44,6 +44,44 @@ The package, and the home each axis must respect:
 | `capability/` | synthesis, family floor, advertised/curated/measured sources | the ladder and the whitelist |
 | `catalog/` | detect, endpoint, keys, listing, mirror, openrouter, rows | identity, the mirror key, per-row decoding |
 | `resolve/` | resolve-task, availability, behave-as, coherence, heal, operation-capabilities, precedence | where the route is chosen and the fit is computed. The history budget is the chat domain's (`server/src/domain/chat/assembly/history-budget.ts`), not this package's |
+
+## The package, and the shape it should have
+
+The revamp adds four things the tree has no home for: a model key, a route entry with a selector, a planner per axis, and the fact record. Adding them *beside* the current areas is how a package ends up with eleven sibling directories that import each other. The target:
+
+```
+src/
+  index.ts  deps.ts        the door and the composition seam
+  contract/                internal types — the floor
+  identity/   NEW          model key, route key, alias fold (4666); pure, kit only
+  capability/              record.ts (4667), synthesize, floor, families, explain, sources/{advertised,curated,measured}
+  catalog/                 discovery: detect, endpoint, google, keys, listing, mirror, openrouter, rows
+  plan/       WAS structured/   one file per axis: structured, reasoning, turns, cache, sampling, media
+  route/      NEW          route entries, api selection, the selector (4651, 4641)
+  resolve/    ABSORBS funnel/  task to resolved request: task, chat, embed, side-gen, coherence,
+  │                             precedence, availability, behave-as, heal, operation-capabilities, knobs, cache
+  roles/                   task-level clients: chat, side-gen, structured turn, executor
+  registry/                the one dispatch point and the backends table
+  backends/<wire>/         one implementation per wire, spelling nothing of the axes
+```
+
+The rule, written so it can fail:
+
+```
+index/deps  >  roles  >  resolve  >  plan  >  capability  >  catalog  >  registry  >  backends
+                                                 ^
+              contract and identity are the floor: imported by anyone, importing nothing upward
+```
+
+Three edges violate that today, which is why the rule is worth writing down rather than assuming:
+
+1. **`funnel/` and `roles/` import each other.** Folding `funnel/` into `resolve/` exposes the one file that reaches up; it moves to `roles/`.
+2. **`structured/` and `roles/` import each other.** `plan/` must be pure, so that file moves to `roles/` and the edge becomes `roles → plan`.
+3. **`catalog/` imports `backends/` in six files.** Legal once `backends` is the bottom, but a discovery probe reaching into a wire implementation deserves a look rather than a rule.
+
+Two payoffs beyond tidiness. `capability/` is imported by five files in the whole package, so the record lands in a nearly leaf area — that is why 4667 is not the item its file count suggests. And a new axis becomes **one file in `plan/`**, not an eleventh sibling directory. There is no planner registry: a caller names the planner it needs, which keeps the one-dispatch-point rule intact.
+
+The move is **one commit** — `git mv`, an import rewrite through the `rewrite-import-specifiers` codemod, and a dependency-cruiser rule that makes the order fail — and it lands before the stages, so no file moves twice.
 
 ## Decisions
 
@@ -74,15 +112,15 @@ Each decision names its reason, so a later author can overturn it knowingly.
     ```
     `valuesOf(record)` and `explainOf(record)` each walk that tree once: no path, no switch, no cast, because the nesting itself says where a fact lives. **That is also the answer to granularity** — nothing has to declare `sampling`, `output.maxTokens`, `output.structuredLimits` or `context.settable` atomic: the fold writes one fact for a block because the block is one leaf of the record, and the first clause stops at arrays. A hand-written stop-set would have been a second list; this has none. **Stated absence is in the type, not a marker**: `Fact<T> = { outcome: "stated"; value: T; attempts } | { outcome: "absent"; attempts }`, which is how `tools: null` (a patch-only form, `override.ts:62`) becomes a fact the projection omits rather than an `undefined` written under `exactOptionalPropertyTypes`. One union, no per-leaf branch.
     - **the statable-leaf whitelist is the patch schema.** `capabilityOverrideSchema` is `.partial()` and `.strip()`, and `declaredCapabilitySchema` is the narrower `.omit({…}).strict()` form (`capability/override.ts:52-111`). That is what a plugin or an admin row may state, and it is already enforced. A `Pick`, a tuple or a second list would be a rival to it, not a check on it.
-    - **a fact carries every attempt.** The eleven resolver stages (`capability/explain.ts:28-40`) are not the six evidence tiers (`evidence.ts:16`): `endpoint-posture`, `server-tool-choice`, `trained-window`, `served-window` and `route` are not on the ladder, and the client reads both the winner and the catalog-miss note off the attempts (`client/src/features/credentials/lib/connection-explain-model.ts:49,147-151`). Collapsing an attempt to a `tier` would have dropped five sources and the miss note silently. The `derived` and absence vocabulary reuses the three words cost already uses — `measured`, `estimated`, `unrecorded` (`chat/token-provenance.ts`, reused at `inference/usage.ts:71`).
+    - **a fact carries every attempt.** The eleven resolver stages (`capability/explain.ts:28-40`) are not the six evidence tiers (`evidence.ts:16`): `endpoint-posture`, `server-tool-choice`, `trained-window`, `served-window` and `route` are not on the ladder, and the client reads both the winner and the catalog-miss note off the attempts (`client/src/features/credentials/lib/connection-explain-model.ts:49,147-151`). Collapsing an attempt to a `tier` would have dropped five sources and the miss note silently. An attempt's outcome reuses the words cost already uses for provenance — `measured`, `estimated`, `unrecorded` (`chat/token-provenance.ts`, reused at `inference/usage.ts:71`) — plus a stated absence, rather than coining a fourth vocabulary.
     - **a type can be believable and still wrong, so a test is the enforcement**: enumerate the leaves from the zod schemas at runtime, assert the record supplies exactly those, and assert no capability row names a leaf with a string.
-      The stored `declared` patch and plugin manifest stay as they are. The **eleven** mark leaves die with the record — `maxTokensEstimated`, `maxTokensDeclared`, `windowEstimated`, `windowDeclared`, `inputDerived`, `modalitiesEstimated` and `turnsEstimated` in generation, `windowEstimated` and `dimsEstimated` in embedding, `windowEstimated` in rerank — because a tier is what a mark was standing in for. **The client is why this cannot be a quiet deletion.** Its capability rows name the marks by untyped dotted path — `estimatedBy` and `derivedBy` are `string` on `FactLeaf` (`client/src/lib/fact-types.ts:89,93`), read through `readPath(capability, …)` returning `unknown` (`client/src/features/credentials/lib/connection-capability-fact-model.ts:167,169`) — so a deleted mark returns `undefined` and seven rows stop saying "assumed" and start reading as reported, with no `tsc` error and no runtime error. Those two fields are **deleted, not repointed**: the row reads the leaf's fact source, and `FactLeaf.path` becomes a typed key chain in the same change. The five post-fold passes go the same way: `withInputLimit`, `withDeclaredLimits`, `withTurnsProvenance`, `withDeclaredNoTools` and the family floor were each a derived fact the fold could not keep, and each becomes a fact with a derivation instead of a rewrite of the value.
+      The stored `declared` patch and plugin manifest stay as they are. The **ten** mark leaves die with the record — `maxTokensEstimated`, `maxTokensDeclared`, `windowEstimated`, `windowDeclared`, `inputDerived`, `modalitiesEstimated` and `turnsEstimated` in generation, `windowEstimated` and `dimsEstimated` in embedding, `windowEstimated` in rerank — because a tier is what a mark was standing in for. **The client is why this cannot be a quiet deletion.** Its capability rows name the marks by untyped dotted path — `estimatedBy` and `derivedBy` are `string` on `FactLeaf` (`client/src/lib/fact-types.ts:89,93`), read through `readPath(capability, …)` returning `unknown` (`client/src/features/credentials/lib/connection-capability-fact-model.ts:167,169`) — so a deleted mark returns `undefined` and seven rows stop saying "assumed" and start reading as reported, with no `tsc` error and no runtime error. Those two fields are **deleted, not repointed**: the row reads the leaf's fact source, and `FactLeaf.path` becomes a typed key chain in the same change. The five post-fold passes go the same way: `withInputLimit`, `withDeclaredLimits`, `withTurnsProvenance`, `withDeclaredNoTools` and the family floor were each a derived fact the fold could not keep, and each becomes a fact with a derivation instead of a rewrite of the value.
 
 11. **Discovery writes facts, never routes, and never invents a limit.** Per-row decode, a persisted snapshot, no fabricated cap. The comparison found two invented answers for a missing limit in another implementation (a large default for a config-declared model, and zero read as infinity), and our own advertised tier invented an output cap (4642); all three are the same defect.
 
-12. **Price is route-owned.** A router's rate on a direct turn is another vendor's bill, and the route price shape is `tokenPricingSchema` inside `features` (`contracts/src/inference/usage.ts:46`, `features.ts:324`). Context tiers are a property of that route price, not the model: a direct OpenAI request above its threshold is charged more for the whole request.
+12. **Price is route-owned.** A router's rate on a direct turn is another vendor's bill, and the route price shape is `tokenPricingSchema` inside `features` (`contracts/src/inference/usage.ts:46`, `features.ts:324`). Context tiers are a property of that route price, not the model: several vendors charge more for the whole request once a prompt passes a size threshold, so a tier belongs where the rate is. Whether any route we ship tiers is an open check (4638) — the code today is flat everywhere — and the same schema is the stored parser for `message_variants.cost_details.pricing` and the client's editable price leaves, so a tier is a stored-parser and client-surface change, not a features-only one.
 
-13. **The leaf set is fixed before the record maps it, with one stated exemption.** Any shape that adds, removes or reshapes a capability leaf lands before the per-leaf record (4667) — 4660, 4661, 4662 and 4663 are that work. The exemption is the record's own eleven mark leaves: they are deleted *with* the record, because the tier replaces them and the limit-source accessors in `capability/reads.ts` cannot answer without it. Deleting the marks first would leave those accessors nothing to read.
+13. **The leaf set is fixed before the record maps it, with one stated exemption.** Any shape that adds, removes or reshapes a capability leaf lands before the per-leaf record (4667) — 4660, 4661, 4662 and 4663 are that work. The exemption is the record's own ten mark leaves: they are deleted *with* the record, because the tier replaces them and the limit-source accessors in `capability/reads.ts` cannot answer without it. Deleting the marks first would leave those accessors nothing to read.
 
 14. **Cut over; never stage.** The work order is *sequencing* — each stage consumes a shape the previous stage produced — and it is not permission to leave anything half-built. Nothing may exist in the tree only to be deleted by a later stage: no compatibility layer, no `@deprecated` alias, no second reader of the same fact, no flag that flips a shape, no `// TODO` standing in for the second half. **A wide mechanical edit is a codemod, not an alias**: `tooling/src/codemods/<name>/` with `codemod.yaml`, `scripts` and `tests`/`tests-tsx` fixtures, run through `pnpm codemod` (`ast-type-to-enum`, `derive-port-members` and `drop-proven-cast-id` are the worked examples). Renaming 64 call sites, or the 43 production and 31 test files that read an estimation mark, is one commit with a codemod and its fixtures. Where data outside the repo forces tolerance — an installed third-party plugin manifest — the tolerance is a **conversion at the boundary**: the old form is read once where it enters, converted, and the converted shape is the only thing stored or read afterwards. A stage is finished when nothing in its diff exists to be deleted later, and when a search for `@deprecated`, for a second reader of one fact, and for a temporary flag finds none. The procedure is the repo's own, `.claude/skills/codemod/SKILL.md`, and four of its rules bind this plan. **Assert mode**: a rewrite that changes a type appends a `[New] extends [Old]` check at each site and typechecks it, because a *wider* type compiles everywhere and a green typecheck proves nothing — the identity key and the fact type are exactly that kind of change. **The census is the plan and the proof**: count the sites before, rerun the count after, and give every surviving site a stated skip reason. **Close the loop at zero**: once a shape is gone, land a lint rule that fails if it returns — that is how the marks and the untyped leaf paths stop coming back. And **hand-edit where files differ in judgment, not in shape**: a codemod rewrites a rule, not an argument. A one-shot codemod is deleted in the commit that applies it; one whose fixtures document a shape stays.
 
@@ -120,7 +158,7 @@ One upper-level API per axis; the provider shifts the spelling underneath. A hig
 | structured | the structured shapes a route carries (schema, json-object, tool-forced, prompted) + `structuredLimits` + the task's demand | `features.structuredMode`, `strictJson`, per-provider limits, the reply normaliser | route |
 | reasoning | `generation.reasoning` — mode, effort levels, budget, mandatory, summary | `features.effort`, `thinkingOff`, `reasoningKeys`, `reasoningBudgetField`, the effort policy in the funnel, measured spellings | route |
 | turns | `turns` — mid-conversation system, role floor, prefill | `features.prefill` modes, `betaChatPath`, curated wire rules | route |
-| cache | `CachePolicy` — action (`none`, `markers`, `automatic-request`), format, TTL, retention, depth, breakpoint budget. A named-resource action is a fourth member only if the owner lifts the Google park below | the route's marker spelling and limit, implicit caching, a request key, the cache read/write price | route |
+| cache | `CachePolicy` — action (`none`, `markers`, `automatic-request`), format, TTL, retention, depth, breakpoint budget. A named-resource action is not a member: direct Google's resource cache is decided against, below | the route's marker spelling and limit, implicit caching, a request key, the cache read/write price | route |
 | limits | `context.window`, `context.maxInputTokens`, `output.maxTokens` | the served and settable window, the output-cap spelling, the derivation | model; served window deployment-scoped |
 | modalities | `generation.input`, `output.modalities` | image size tiers and aspects, media placement on a deployment | model; route for a deployment's own input |
 | price | none — a route statement | `tokenPricingSchema` in `features`, the advertised rate, context tiers | route |
@@ -165,7 +203,7 @@ The reply half drops a null only at paths the plan reshaped, canonicalises an en
         │                breakpoints; lookback ~20 blocks; 5m/1h; writes priced higher
         ├── openai       automatic prefix cache plus an optional request key
         ├── google       implicit cache only; an explicit cachedContents resource is
-        │                owner-parked (`curated/google.ts:18`), so no policy member names it
+        │                decided against (`curated/google.ts:18`), so no policy member names it
         ├── deepseek     automatic disk cache, no markers
         ├── vllm/llama   automatic prefix cache, no markers
         └── openrouter   forwards a content-part marker to Anthropic only, drops a
@@ -180,18 +218,31 @@ The user chooses the policy, never a wire position. Response caching (replaying 
 
 The leaf set is fixed before the record maps it, and each stage lands complete (decision 14): the order is sequencing, not staging — no stage leaves a reader, an alias or a flag that a later stage deletes.
 
-1. **The identity notice** (4659) — stored embedding ids were minted under the old hash by the landed 4655 and are re-derived once at boot, silently, for every owner. It is live now, not a residual.
+0. **The tree** — the shape in "The package, and the shape it should have", in one commit: `git mv`, the `rewrite-import-specifiers` codemod, and the dependency-cruiser order that makes it fail. It lands before stage 1 so no file moves twice, and it needs 4678 and 4681 first — a package move through a gate that cannot see the door's exports, and a grouping roster naming two of nine areas, is a move made blind.
+1. **The identity notice** (4659) — stored embedding ids were minted under the old hash by the landed 4655 and are re-derived once at boot, silently, for every owner. The re-derive is already live; this item is the notice, not the re-derive.
 2. **Routes on the row** (4651, 4673) — the schema transform, the `provider_rows` migration and the plugin-claim rehash in their own item, the server/entry feature split, and the non-chat selector only. Api selection is 4641's.
 3. **Identity** (4666) — model key and route key in one home, the alias fold, every dialect- and pattern-keyed site reading it, the six duplicate names deleted. The canonical key never enters embedding identity.
 4. **The leaf set** (4660, 4661, 4662, 4663, 4675) — structured shapes, stop/tool ceilings, the two write-only fields, images aspect/seed, and the sampler vocabulary reconciled against its 33 spellings. `n` and `logprobs` wait for a surface (4664 blocked); direct Google's named-resource cache is decided against, not built.
-5. **The fact record** (4667, 4674, 4677) — attempts per leaf as the fold's only output; one mapped total type per kind; `valuesOf` and `explainOf` through one kit primitive; the eleven mark leaves and the five post-fold passes deleted with it; the client's catalogues typed against their roots with `readPath` returning the leaf's own type (`sampling-knob-catalog.ts:9-30` is the template); the runtime leaf cross-check test; the external patch stays.
+5. **The fact record** (4667, 4674, 4677) — attempts per leaf as the fold's only output; one mapped total type per kind; `valuesOf` and `explainOf` through one kit primitive; the ten mark leaves and the five post-fold passes deleted with it; the client's catalogues typed against their roots with `readPath` returning the leaf's own type. `sampling-knob-catalog.ts:9-30` is the precedent for the **derived key set**, not for a string path: its key set comes from a mapped type, and the row addresses the leaf by key. The runtime leaf cross-check test; the external patch stays.
 6. **The cross-route stage** (4668) — generation-only, one source, below `curated`, with the `sibling-route` tier added.
-7. **Planners for reasoning and turns** (4669) — the funnel effort policy and the backend spellings into wire tables.
+7. **Planners for reasoning and turns** (4669) — the funnel effort policy and the backend spellings into wire tables. Open question 2 gates it.
 8. **The Responses route** (4672) then **the selector** (4641) — the OpenAI row declares `responses` and the curated cells state which api carries tools, before a selector can choose it.
-9. **Explain from the record** (4670) — every kind, every axis, the winning attempt per leaf plus the catalog-miss note, and the maximum input the explainer still names as the total window.
-10. **Discovery polish** (4671) — conditional refresh and digest before publish.
-11. **Price** (4638) — context tiers as a route price feature.
-12. **Residual defects** (4653, 4654, 4658) — the Agent SDK window, the OpenRouter measured-row key, unknown modalities. Dated snapshot cache rows are 4666's, not a fix of their own.
+9. **Space-fact selection** (4676) — the selection of space-defining facts moves beside the leaf set, which is only possible once the record exists (stage 5).
+10. **Explain from the record** (4670) — every kind, every axis, the winning attempt per leaf plus the catalog-miss note, and the maximum input the explainer still names as the total window.
+11. **Discovery polish** (4671) — conditional refresh and digest before publish.
+12. **Price** (4638) — context tiers as a route price feature, if the price-sheet check finds a route that tiers.
+13. **Residual defects** (4653, 4654, 4658) — the Agent SDK window, the OpenRouter measured-row key, unknown modalities. Dated snapshot cache rows are 4666's, not a fix of their own.
+14. **The gates** (4678, 4679, 4680, 4681) — knip reading the door's exports, ADR 0015's missing layout gate, the side-gen rule's scope, and the grouping roster. 4678 and 4681 come before stage 0; the other two follow.
+
+## Placement, and what may not move
+
+Three things sit outside the package and must stay there. None of them is an accident, and the reason is the dependency direction:
+
+- **`contracts/.../capability/reads.ts`** is behaviour over capability — `outputLimitSource`, `contextLimitSource`, `requirementMet`, thirty accessors. It cannot move up into inference: contracts depends only on kit, contracts itself consumes it (`refinery/core.ts`, `features.ts`, `capability/generation.ts`), and the client may import contracts and nothing above it. The same is true of **`wire-limits.ts` + `wire-subset.ts`**, the grammar engine. An engine contracts calls cannot live above contracts.
+- **`kit/src/model-name`** is a display matcher and says so: *"Nothing routes, resolves, or persists on this string."* The identity key (4666) must not fold into it. It reads three identifier shapes — a hosted route, an org/repo ref, and a local weights path — and it is deliberately lossy about all three.
+- **`inference/src/contract/chat.ts`** owns `ToolChoice` and `WireTool` while `toolsCapabilitySchema` lives in contracts. That split is the boundary working: the client is shown what a route accepts, and only the server builds a request. `server/src/domain/tool-use/` is tool *execution*, a different axis, and it stays where it is.
+
+The rule: a thing moves down toward the data, never up toward the caller. When a move looks natural and the dependency graph forbids it, the answer is a new home for the *caller*, not an exception for the import.
 
 ## Stored data and upgrade
 
@@ -208,14 +259,14 @@ The expensive change in this plan is **not** the record. It is the identity (466
 
 - **Landed:** 4636 (GPT-6.2 inherits its generation), 4639 (input leaf), 4640 (6.2 cache rows), 4642 (no invented output cap), 4643 (window vs maximum input), 4644 (per-row decode), 4646 (typed exclusivity), 4647 (no unsent inputs), 4648 (per-modality estimation), 4649 (turns in explain), 4650 (detection facts-only), 4652 (vLLM responses), 4655 (marks out of the hash), 4656 (Anthropic rows name their provider).
 - **In flight:** 4651.
-- **Open:** 4638, 4641, 4653, 4654, 4658, 4659, 4660–4663, 4666–4673.
+- **Open:** 4638, 4641, 4653, 4654, 4658, 4659, 4660–4663, 4666–4681.
 - **Blocked:** 4664 (no surface asks for `n` or logprobs).
 - **Decided, not carried:** direct Google's named-resource cache (see Rejected — the reference half is built, the lifecycle is not worth owning yet).
 - **Folded, not separate items:** the maximum-input explain fact is 4670's; dated-snapshot cache rows are 4666's.
 
 ## Rejected
 
-Adopting models.dev at runtime (a third-party read-time dependency, one trust tier, no vendor cite, its own documented default leak). A per-model curated row. A connection that stores a chosen route. A third capability level per router upstream. A probe that decides protocols. A `Pick` as the whitelist. A per-leaf switch inside the value projection or the explainer. Per-provider code in a builder. Invented limits in either direction. Copying a value or an estimation mark into a hashed embedding field with no user action. Service tiers, video generation, realtime and transcription until a surface can consume them; `audio` and `file` are already declarable and unsent, and that pile does not grow. A named-resource cache action for direct Google: the reference half is built and validated (`backends/google/options.ts:14-35`), Google's implicit cache is on (`curated/google.ts:14`), and Gemini through OpenRouter already has explicit markers (`curated/google.ts:431-432`). What is missing is creating, renewing and deleting a remote resource with a TTL and a storage bill — a lifecycle subsystem, not a request field — so no policy member names it until a surface needs one.
+Adopting models.dev at runtime (a third-party read-time dependency, one trust tier, no vendor cite, its own documented default leak). A per-model curated row — a row per generation goes stale, cannot be discovered from the provider, and is the onesie-twosie the family patterns exist to replace; curated rows describe a *family or a route*, never one model generation. A connection that stores a chosen route. A third capability level per router upstream. A probe that decides protocols. A `Pick` as the whitelist. A per-leaf switch inside the value projection or the explainer. Per-provider code in a builder. Invented limits in either direction. Copying a value or an estimation mark into a hashed embedding field with no user action. Service tiers, video generation, realtime and transcription until a surface can consume them; `audio` and `file` are already declarable and unsent, and that pile does not grow. A named-resource cache action for direct Google: the reference half is built and validated (`backends/google/options.ts:14-35`), Google's implicit cache is on (`curated/google.ts:14`), and Gemini through OpenRouter already has explicit markers (`curated/google.ts:431-432`). What is missing is creating, renewing and deleting a remote resource with a TTL and a storage bill — a lifecycle subsystem, not a request field — so no policy member names it until a surface needs one.
 
 ## Test plan
 
