@@ -301,21 +301,24 @@ Adopting models.dev at runtime (a third-party read-time dependency, one trust ti
 
 ## Test plan
 
-- A generation fact only a router states resolves on a direct route that lists no window, after a restart with a cold mirror, with its source named; the same fact on the router's route uses the advertised value; a curated cite outranks it.
-- An embedding connection's generation id is identical warm and cold and across a mark-only catalog edit; a real model change still produces the confirm; the canonical key does not change the space tag.
-- A route's output cap is never taken from `top_provider`; an upstream cap is labelled as the upstream's.
-- Modalities do not cross onto an `auth: endpoint` row.
-- A server with two route entries serves chat on one and an Anthropic format on another through one connection and one key; a route the deployment lacks fails at send with its name; a flat plugin manifest is converted to one route entry at install and in the migration, and no reader accepts the flat form after that; the connection stores no chosen route.
-- Every planner returns a plan or named reasons, and each wire's mapping is pinned; a new wire fails `tsc` in every `Record<Wire, …>`.
-- A tool task on an OpenAI model that states tools only on Responses sends there once 4672 has added the route and the cell; until the selector replaces `auto`, a multi-route chat row resolves to the first route serving the kind.
-- Explain reports the winning attempt per leaf, with its source, cite and derivation, for every kind, and the catalog-miss note still appears when the model list was read and had no row.
-- `Values<Facts<G>>` and `G` are mutually assignable for every generation block, proven in a `.test-d.ts`; a runtime walk enumerates the zod leaves and asserts the record supplies exactly those; a set-valued leaf stays atomic and `tools` merges by field.
-- No capability fact row names an `estimatedBy` or `derivedBy` mark path: each reads its source from the wire, so deleting a mark fails this test instead of quietly reading as reported.
-- A token count names the mechanism that produced it, and an uncounted route is labelled estimated rather than measured.
-- Identity folds dotted and dashed spellings and a dated snapshot, and refuses to merge a free variant with its paid model or a preview with its GA id.
-- A malformed catalog row is skipped with a reason, and an unchanged refresh publishes nothing.
-- Parity: the conformance fixtures run against both packages with a per-fixture diff, and the differential harness compares resolved values and captured wire bodies across a stated matrix of routes and tasks.
-- The new package has no consumer outside its own test mirror, proved by a grep in a case; the swap leaves application import specifiers byte-identical.
+**What the law requires, because it decides where each case lives.** Kinds are suffixes and the suffix owns the compiler world (`tooling/src/floor/testing/test-kinds.ts`): `.test.ts` Node unit, `.int.test.ts` Node integration, `.contract.test.ts` Node contract, `.test-d.ts` Node type-only **compiled by `pnpm typecheck` and never run**, `.dom.test.ts` DOM declarations without a DOM runtime, `.ct.tsx` rendered. A test sits in the directory that mirrors the source it covers and its filename names the behaviour (`tests/<pkg>/<mirror>`); one feature suite beats a file per module. Every `@orb/inference` module with an emitted export needs a unit, integration or contract case (§5) — hidden behind a door is not exempt, and the parity harness is not a substitute for it. Determinism is a correctness property (§3): the frozen clock and seeded ids, never `Date.now`, `Math.random` or an unseeded `typeid`. An absence assertion needs a positive control in the same wiring (§0, §6). An expected value may not be produced by the subject under test (`orb/no-subject-derived-expected`), which is what makes a differential harness legal and a copied oracle illegal. `expect.requireAssertions` is on, so no case is assertion-free.
+
+- `.int.test.ts` — a generation fact only a router states resolves on a direct route that lists no window, after a restart with a cold mirror, with its source named; the same fact on the router's route uses the advertised value; a curated cite outranks it.
+- `.int.test.ts` — an embedding connection's generation id is identical warm and cold and across a mark-only catalog edit; a real model change still produces the confirm; the canonical key does not change the space tag.
+- `.int.test.ts` — a route's output cap is never taken from `top_provider`; an upstream cap is labelled as the upstream's. Modalities do not cross onto an `auth: endpoint` row.
+- `.int.test.ts` — a server with two route entries serves chat on one and an Anthropic format on another through one connection and one key; a route the deployment lacks fails at send with its name; the connection stores no chosen route.
+- `.contract.test.ts` — a flat plugin manifest is converted to one route entry at install and in the migration, and no reader accepts the flat form after that.
+- `.test.ts` — every planner returns a plan or named reasons, and each wire's mapping is pinned; a new wire fails `tsc` in every `Record<Wire, …>`. A tool task on an OpenAI model that states tools only on Responses sends there once 4672 has added the route and the cell; until the selector replaces `auto`, a multi-route chat row resolves to the first route serving the kind.
+- `.contract.test.ts` — `Values<Facts<G>>` and `G` are mutually assignable for every generation block; a set-valued leaf stays atomic and `tools` merges by field. **This one names internal types, and inference suites may name only door types**, so it is a `PACKAGE_TEST_REACHES` entry with its reason — the package's type-contract rule is deliberately absent because the credential firewall holds internals behind the door.
+- `.test-d.ts` — identity folds dotted and dashed spellings and a dated snapshot, and refuses to merge a free variant with its paid model or a preview with its GA id.
+- `.int.test.ts` — a runtime walk enumerates the zod leaves and asserts the record supplies exactly those; a leaf added without a fact fails the walk.
+- `.test.ts` — no capability fact row names an `estimatedBy` or `derivedBy` mark path, **with a planted control**: deleting a mark fails the case and the same wiring passes before the deletion.
+- `.test.ts` — a token count names the mechanism that produced it, and an uncounted route is labelled estimated rather than measured.
+- `.int.test.ts` — a malformed catalog row is skipped with a reason, and an unchanged refresh publishes nothing. Explain reports the winning attempt per leaf, with its source, cite and derivation, for every kind, and the catalog-miss note appears when the model list was read and had no row.
+- `.int.test.ts`, differential — the conformance fixtures run against both packages with a per-fixture diff, and the harness compares resolved values and captured wire bodies across a stated matrix of routes and tasks. The matrix's expected bodies are **stated**, never derived from the package under test.
+- `.repo.int.test.ts` — the new package has no consumer outside its own test mirror, proved by a grep in a case; the swap leaves application import specifiers byte-identical.
+
+Two consequences for the build. A module lands **with** its mirrored case, or the package is already behind the presence rule. And the first module sets the mirror, so the scaffold names the test tree in the same gate commit as the lint rows.
 
 ## Open questions (none)
 
