@@ -109,7 +109,7 @@ Landing as this is written: **4651 is merged** — a row is a server with route 
 Each decision names its reason, so a later author can overturn it knowingly.
 
 1. **Two keys: model and route.** The same weights behave differently per protocol — OpenRouter's chat endpoint refuses a Sonnet 5.5 thinking-off request that its Messages endpoint accepts (`capability/sources/measured/openrouter.ts:77`), and its catalog advertises sampler knobs the upstream strips (`capability/sources/advertised/openrouter.ts:8`). A fact is either model-intrinsic or route-scoped; conflating them leaks in both directions.
-2. **A router's upstream is not a key.** We never dial it, it changes per request, and a provider-by-upstream table would be a second catalog with no verification. Labelled on the fact; a pin is a per-request fact.
+2. **A router's upstream is not a key.** We never dial it, it changes per request, and a provider-by-upstream table would be a second catalog with no verification. Labelled on the fact; a pin is a per-request fact. **No connection exposes one, and this plan adds none**: forcing an upstream is the router's own configuration, and a stored pin would be a record that lies the moment the router re-routes. If a surface ever needs one it is a request field, never a column.
 3. **The connection offers its server's route entries and resolves exactly one `(wire, api, model)` per request; it stores no chosen route.** One vLLM server speaking chat, responses and an Anthropic format would otherwise need two rows, two connections and the same key entered twice. Bindings rely on one resolved tuple. The pin is the existing `connection.api` override; a router-upstream pin, if it ever exists, is a request field.
 4. **The row holds the server-level features; each route entry holds its wire, dialect and api features.** `detectServer`, `modelInfoApi`, `sleep`, `tokenizeApi`, `rerankPath` describe the server and set the catalog mirror key. `prefill`, `betaChatPath`, `responsesReasoningStream`, `reasoningKeys`, `thinkingOff`, `samplerKeys`, `pricing` describe how one wire spells a request.
 5. **Detection states facts, never routes.** The route list and task ceiling come from the registered row; no probe knows a server's protocols, and a resolve-time guess once refused a saved connection.
@@ -117,7 +117,7 @@ Each decision names its reason, so a later author can overturn it knowingly.
 7. **A user's model change may move a space; nothing else may.** `EmbedSpaceChangePreview` and `reindexNeedsConfirm` warn and name what re-indexes. The one exception already happened: 4655 (landed) stopped hashing estimation marks, so stored ids were minted under the old hash and re-derive once at boot with no legacy path (4659, that change's notice, live now). After it, no copied value, mark or cold mirror may move the hash, and the canonical model key never enters `connectionFingerprint`, `embedSpaceOf` or the space tag.
 8. **One source, below `curated`.** The persisted `catalog:openrouter` snapshot is the only source; no ranking inside the stage because there is one. A vendor cite outranks a router's statement; the stage stands in only where both the route and the curated patterns are silent.
 9. **Planner at the top, sender below.** `structured/` is the exemplar: pure, one request or every reason, backends spell nothing. A backend that spells a shape is the defect; so is a per-provider operation. Only axes with a send-side spelling get a planner — limits and price are data, token counting is a planner because the mechanism is the route's (4686).
-10. **The record is the source; the value shape is a projection, and a leaf is a KEY, never a string.** Nowhere is a leaf named by a dotted path. The record mirrors the capability's nesting with a fact at each leaf, so the projection is a recursive mapped type and nothing has to be named. Its exact shape is in "The record's exact shape"; the short version is that the recursion uses the **stop-set the patch's merge already declares** (`capability/override.ts:54-63`, `NESTED_GENERATION_KEYS` in `synthesize.ts:78`) rather than a new one, absence is a union outcome, and a `.test-d.ts` proves the round trip both ways. Three riders:
+10. **The record is the source; the value shape is a projection, and a leaf is a KEY, never a string.** Nowhere is a leaf named by a dotted path — the general law is `docs/law/Spine-TypeScript-and-Patterns.md`'s type law 8, and this is its first application. The record mirrors the capability's nesting with a fact at each leaf, so the projection is a recursive mapped type and nothing has to be named. Its exact shape is in "The record's exact shape"; the short version is that the recursion uses the **stop-set the patch's merge already declares** (`capability/override.ts:54-63`, `NESTED_GENERATION_KEYS` in `synthesize.ts:78`) rather than a new one, absence is a union outcome, and a `.test-d.ts` proves the round trip both ways. Three riders:
     - **the statable-leaf whitelist is the patch schema.** `capabilityOverrideSchema` is `.partial()` and `.strip()` for generation, `declaredCapabilitySchema` the narrower `.omit({…}).strict()` form (`override.ts:52-111`). A `Pick`, a tuple or a second list would be a rival to it. (Note the patch is a **strip** document, so "it refuses an undeclared leaf" is true for `declared` and false for a generation override; do not write a test that assumes otherwise.)
     - **a fact carries every attempt.** The eleven resolver stages (`capability/explain.ts:28-40`) are not the six evidence tiers: `endpoint-posture`, `server-tool-choice`, `trained-window`, `served-window` and `route` are not on the ladder. The client reads both the winner and the catalog-miss note off the attempts (`client/src/features/credentials/lib/connection-explain-model.ts:49,147-151`); collapsing an attempt to a tier would drop five sources and the miss silently.
     - **a type can be believable and still wrong, so two tests are the enforcement**: a runtime walk that enumerates leaves from the zod schemas and asserts the record supplies exactly those; and a type test that asserts `Values<Facts<G>>` and `G` are mutually assignable.
@@ -271,7 +271,7 @@ The leaf set is fixed before the record maps it, and each stage lands complete (
 12. **Price** (4638) — context tiers as a route price feature, if the price-sheet check finds a route that tiers; otherwise a recorded audit.
 13. **Parity** (4684) — conformance fixtures against both packages, and a differential harness over resolved values and captured wire bodies. New behaviour is proven by its own cases.
 14. **The swap** (4685) — delete the old package, rename the new one, move the harness's specifiers, repoint the workspace rows, in one commit.
-15. **Residual defects** (4653, 4654, 4658, 4680, 4679) — the Agent SDK window, the OpenRouter measured-row key, unknown modalities, the side-gen rule's scope (its glob must not name `funnel/` after the move), and ADR 0015's missing layout gate.
+15. **Residual defects** (4653, 4654, 4658, 4680) — the Agent SDK window, the OpenRouter measured-row key, unknown modalities, and the side-gen rule's scope, whose glob must not name `funnel/` after the move.
 
 ## Stored data and upgrade
 
@@ -289,7 +289,7 @@ The expensive change is **not** the record. It is the identity (4666): seven spe
 
 - **Landed:** 4636 (GPT-6.2 inherits its generation), 4639 (input leaf), 4640 (6.2 cache rows), 4642 (no invented output cap), 4643 (window vs maximum input), 4644 (per-row decode), 4646 (typed exclusivity), 4647 (no unsent inputs), 4648 (per-modality estimation), 4649 (turns in explain), 4650 (detection facts-only), 4652 (vLLM responses), 4655 (marks out of the hash), 4656 (Anthropic rows name their provider), **4651** (a row is a server with routes).
 - **Blocked:** 4664 (no surface asks for `n` or logprobs).
-- **Decided, not carried:** direct Google's named-resource cache (Rejected).
+- **Decided, not carried:** direct Google's named-resource cache (Rejected), and `n`/logprobs (4664) — no surface asks for either, and a later surface makes them a leaf plus a result field, which is an ordinary change. 4664 stays blocked with the request contract as its wake path.
 - **Folded:** the maximum-input explain fact is 4670's; dated-snapshot cache rows are 4666's.
 - **Open:** 4638, 4641, 4653, 4654, 4658, 4659, 4660–4663, 4666–4686.
 
@@ -315,12 +315,15 @@ Adopting models.dev at runtime (a third-party read-time dependency, one trust ti
 - Parity: the conformance fixtures run against both packages with a per-fixture diff, and the differential harness compares resolved values and captured wire bodies across a stated matrix of routes and tasks.
 - The new package has no consumer outside its own test mirror, proved by a grep in a case; the swap leaves application import specifiers byte-identical.
 
-## Open questions
+## Open questions (none)
 
-- Should a connection expose a router-upstream pin at all, and if so where — the connection or the request? It does not gate the selector: an upstream is a serving choice the router makes, so no route's ability to carry a request depends on it.
-- Do `n` and logprobs earn a field, or wait for a surface? (4664 is blocked on it.)
-- Should the string rule — a location derived from the shape, a variant as a union, a lint rule only where the thing named has no type — live in `docs/law/Spine-TypeScript-and-Patterns.md` §7.5 beside the variant half, rather than only in this plan?
-- ADR 0015: build the `package-layout` gate, or amend the ruling to say the convention is unenforced? A grouping `plan/` requires the amendment either way.
+All four are closed, and their answers live where they are used rather than in a list nobody reads:
+
+- **A router-upstream pin** — no connection exposes one and this plan adds none (decision 2). Forcing an upstream is the router's configuration; a stored pin would lie the moment it re-routes.
+- **Effort freezing to protect a cache prefix** — not done; effort is a request parameter that never enters the prompt (the reasoning section above). The replay mode is the fact that can move a prefix, and it is the planner's.
+- **`n` and logprobs** — decided not to carry until a surface asks; 4664 is blocked on the request contract as its wake path.
+- **The string rule's home** — type law 8 in `docs/law/Spine-TypeScript-and-Patterns.md`, beside the variant half.
+- **ADR 0015's phantom layout gate** — amended, not built: it now states that no check enforces the two root files, names knip (4678) and the door rules as what catches the consequential case, and rules the `plan/` grouping exception explicitly instead of widening by analogy.
 
 ## Evidence base
 
