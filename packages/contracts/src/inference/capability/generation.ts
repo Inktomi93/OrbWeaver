@@ -403,7 +403,7 @@ export function generationInputOf(modalities: readonly Modality[]): GenerationIn
 /** What a picture-generating route honours beyond the prompt itself. `sizes` and `aspectRatios` are the two the wire
  *  spells differently per vendor, so a route states the values it takes and a caller states what it wants; `edit` says an
  *  init/reference image may ride, and `detail` says the reply carries the vendor's own per-image detail. */
-export const imageCapabilitySchema = z
+const imageCapabilitySchema = z
   .object({
     edit: z.boolean().optional(),
     detail: z.boolean().optional(),
@@ -414,7 +414,6 @@ export const imageCapabilitySchema = z
     aspectRatios: z.array(z.string().regex(IMAGE_ASPECT_RATIO_PATTERN)).optional(),
   })
   .strip();
-export type ImageCapability = z.infer<typeof imageCapabilitySchema>;
 
 export const generationCapabilitySchema = z
   .object({

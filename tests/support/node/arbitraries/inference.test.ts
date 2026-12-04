@@ -3,8 +3,8 @@
 // round-trip assertion vacuous, and a constant one makes it redundant with the floor. Both halves are asserted here.
 import { generationCapabilitySchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import { generationCapabilities } from "@orb/testkit/node/arbitraries";
 import fc from "fast-check";
-import { generationCapabilities } from "./inference.ts";
 
 test("every drawn generation capability is a shape the schema accepts", () => {
   fc.assert(

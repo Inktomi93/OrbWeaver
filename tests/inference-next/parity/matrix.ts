@@ -17,7 +17,7 @@ export const PARITY_TASKS = ["chat", "structured", "embed"] as const satisfies r
 export type ParityTask = (typeof PARITY_TASKS)[number];
 
 /** What settles a cell's expected value. `primary` names the source; `parity-only` is the honest absence of one. */
-export type Expectation = { readonly kind: "primary"; readonly source: string } | { readonly kind: "parity-only"; readonly why: string };
+type Expectation = { readonly kind: "primary"; readonly source: string } | { readonly kind: "parity-only"; readonly why: string };
 
 export interface ParityCell {
   readonly wire: Wire;
