@@ -10,6 +10,7 @@ import type {
   AgentSdkChatRequest,
   AnthropicChatRequest,
   ChatEvent,
+  ChatHistoryMessage,
   ChatRequest,
   EmbedRequest,
   OpenAiCompatChatRequest,
@@ -324,6 +325,8 @@ export interface ChatArmOptions {
   /** Tools a hosted wire's turn carries. Separate from `terminalTools` because the agent-sdk takes the other channel;
    *  a tool that states `inputExamples` is what 4688's register entry drives. */
   readonly tools?: readonly WireTool[] | undefined;
+  /** The history a hosted wire's turn carries; absent ⇒ the one conformance prompt row. Ignored on the agent-sdk. */
+  readonly history?: readonly ChatHistoryMessage[] | undefined;
   /** The authored chain of thought (`prefillReasoning`): the seed the model continues FROM. Rides only a wire
    *  that stamps a continue row; every other route must announce the drop. */
   readonly prefillReasoning?: string | undefined;
@@ -378,7 +381,7 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
     signal: options.signal ?? new AbortController().signal,
     ...(options.prefillReasoning === undefined ? {} : { prefillReasoning: options.prefillReasoning }),
   };
-  const history = [{ role: "user" as const, content: [{ type: "text" as const, text: CONFORMANCE_PROMPT }] }];
+  const history = options.history ?? [{ role: "user" as const, content: [{ type: "text" as const, text: CONFORMANCE_PROMPT }] }];
   if (wire === "agent-sdk") {
     return {
       ...common,
