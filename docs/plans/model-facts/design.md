@@ -119,7 +119,7 @@ And one gap the same read found: **`inputExamples` is authored, passed into the 
 
 **The error taxonomy stays ours, with a stated reason.** `ProviderError` and `ProviderErrorKind` (`contract/errors.ts:52`) sit beside the SDK's seventeen error classes because the kind exists to *classify for retry and refusal*, not to parse a vendor body; the SDK's `APICallError.isRetryable` is an input to that decision, never the decision. The port must prove the mapping rather than re-derive it.
 
-**Build beside, swap whole.** The new package consumes the same `@orb/contracts`; nothing in the app imports it. Its only consumer until the swap is the parity harness, so there is no dual path, no alias, no flag and no second reader in production — a build, not a migration. **Every application import says `@orb/inference` for the whole build**: before the swap it resolves to the old package, after it to the renamed new one, so the swap is a directory and a package name, never a specifier rewrite. If the swap ever needs a codemod over application imports, a production file reached the new package during the build and the condition was already broken. The swap deletes the old package in the commit that adopts the new one, so a second package cannot outlive its purpose.
+**Build beside, swap whole.** The new package consumes the same `@orb/contracts`; nothing in the app imports it. Its only consumer until the swap is the parity harness, so there is no dual path, no alias, no flag and no second reader in production — a build, not a migration. **Every application import says `@orb/inference` for the whole build**: before the swap it resolves to the old package, after it to the renamed new one, so the swap is a directory and a package name, never a specifier rewrite. If the swap ever needs a codemod over application imports, a production file reached the new package during the build and the condition was already broken. The swap deletes the old package in the commit that adopts the new one, so a second package cannot outlive its purpose. **And after stage 0, no commit touches `packages/inference/` until the swap deletes it** — a tidy-up there is throwaway work, and the bar is a rule rather than a reminder.
 
 ## What is inference, and what is not
 
@@ -408,6 +408,25 @@ So **three real planners exist, seven more are named, one knob stage and one rea
 - **A key is branded or structured; a string is neither.** `ModelId` is already branded (`modelIdSchema`), so the model key **returns a `ModelId`** and never a `string`. The route key is a **structured record of branded members** — `ProviderId`, `Wire`, `ChatApi`, `NativeChatApi`, `SamplerEnvelope` — not a concatenated string, so there is nothing to parse and nothing to mis-split. Every leaf is addressed by a **key tuple typed against its block** (law 8), including inside `LEAF_GRANULARITY`. No `as` at a boundary and no suppression: `orb/no-raw-id` and `orb/no-unsafe-cast` already enforce the first, and the port adds neither a hatch nor a `HOMES` entry.
 - **The seam carries what a test must control.** `deps.ts` injects `fetch`, `now`, `ids` and the stream source, so a real wire runs against a **scripted reply plan** with no network and no clock. That is what the kit is built for: `finiteReplies` (`@orb/testkit/iso`) refuses past the end, **refuses a plan with replies left**, and rethrows its refusal at disposal — so a case cannot pass by making a request that never happened, and a spare reply cannot claim a request that did not. The three gates that forbid the alternatives — `CLOCK_SYNTAX` for a clock read, `sole-env-reader` for env, `no-raw-egress` for a bare fetch — are in the scaffold's list and are green at zero.
 - **A change should be one edit.** Every wire difference is a table row, every axis is one file in `plan/`, every leaf is one entry in the record, and a new capability leaf fails `tsc` until the record, the projection test and the client row agree. If a change needs two files in two areas, one of them is in the wrong place.
+
+## Where a lane will shortcut, and the bar that stops it
+
+A lane optimises for "done". Every bar below is written so the cheap reading fails a check rather than a review.
+
+| the cheap reading | the bar that catches it |
+| - | - |
+| "it compiles, so it's complete" | each stage names its own artefact — a passing case, a count, a diff — and that artefact is the completion claim |
+| a gate row added, nothing proving it applies | **negative control**: remove the row, watch the gate stop seeing the package, put it back. That is the acceptance for 4683 |
+| a parity harness that compares shapes | compare **captured wire bodies and resolved values** over a **declared matrix**, driven by the conformance fixtures that already exist; every difference is fixed or listed with a reason |
+| a property that cannot fail | every property fails on a **planted break** before it lands, and no surface is covered only by a property |
+| one-way assignability for the record | mutual assignability **plus** one assertion per granularity class **plus** the runtime leaf walk |
+| a rule "on" with a baseline | the rule is on and the count is zero in the same commit; a baseline is a refusal, not a number |
+| `@deprecated`, `TODO`, or an alias "for now" | the stage's done includes the search: `@deprecated`, `TODO`, `FIXME`, `as ` where a cast would be, and a second reader of the same fact — all empty |
+| patching the old package to keep it green | **after stage 0, no commit touches `packages/inference/` until the swap deletes it** |
+| a feature sneaking into the port | the port's **contracts diff is empty**; a shape change there belongs to another stage |
+| a string route key "for simplicity" | the key is branded or structured; a concatenated string fails a named case |
+| logging a deviation and continuing | a deviation is a **warning with a payload** or a refusal; a silent log is a defect |
+| a case dropped wherever it fits | mirror path, correct suffix, and the presence rule per module — all three, not any one |
 
 ## Work order
 

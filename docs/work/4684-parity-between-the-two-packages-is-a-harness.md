@@ -21,7 +21,7 @@ A side-by-side build is only safe if parity is measured. Without it the swap is 
 
 ## Done when
 
-One command runs the conformance fixtures against both packages and reports a per-fixture diff; the differential harness compares resolved values and wire bodies for a stated matrix of routes and tasks, and every difference is either fixed or listed with the reason it is intended; the new behaviour's cases stand apart from the harness and are named as such.
+One command runs the conformance fixtures under `tests/inference/conformance/` against both packages and reports a per-fixture diff; a differential harness compares **resolved values and captured wire bodies** for a **declared matrix** of routes and tasks, and the matrix is a table in the case file rather than a loop nobody can read. Every difference is fixed or listed with the reason it is intended, and a stage that cites a count produces its own count rather than quoting the plan. New behaviour's cases stand apart from the harness and are named as such.
 
 ## Evidence
 
