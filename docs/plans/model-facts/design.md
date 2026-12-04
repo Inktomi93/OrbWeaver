@@ -260,6 +260,24 @@ Three things sit outside the package and must stay there. None of them is an acc
 
 The rule: a thing moves down toward the data, never up toward the caller. When a move looks natural and the dependency graph forbids it, the answer is a new home for the *caller*, not an exception for the import.
 
+**The line, and the test for it.** Inference answers *"can this route carry this, and how does it spell it."* The domain answers *"what should be sent."* Everything the domain decides arrives at inference as data; everything inference decides is a fact or a plan. The test is one question: **would a different model change this line?** If no, it is not inference's.
+
+| concept | where it lives | why it is not inference |
+| - | - | - |
+| **turns, as content** | `server/src/domain/chat/assembly/` — 19 modules: world info, macros, speaker cards and stamps, role squash, persona per turn, names, injections, sections, shape | this decides *who speaks and what they say*. Inference receives an **assembled** history (`inference/src/contract/chat.ts:41,237`), it never builds one |
+| **turns, as capability** | `generation.turns` in contracts, and the turns planner (4669) | this is *what the route accepts*: a mid-conversation system row, prefill, a role floor — and the spelling of each is the route's |
+| **the history fit** | `domain/chat/assembly/{history-budget,budget}.ts` | the policy of *how much to send* is the chat domain's; inference supplies the numbers it fits against (`context.window`, `context.maxInputTokens`, `output.maxTokens`) |
+| **tool execution** | `server/src/domain/tool-use/` — contract, service, verbs, substrate | running a tool, holding an approval and looping is a domain; the tools *capability* and the tools *request* are inference's |
+| **the connection lifecycle** | `server/src/domain/connection/` — credentials, bindings, admin rows, the boot rehash | a user's server, its key and its bindings are app state. Inference is handed a resolved connection |
+| **memory** | `server/src/domain/chat/memory/` | digest and recall are app features; "memory" here never means context compaction |
+| **the buddy's shell** | `packages/workbench/` | a permission-locked child process (D363), server-only, injected through `deps.ts`; inference never imports it |
+| **the token estimate** | `kit/src/tokens` | an estimate that is labelled and never billing truth (A6) |
+| **the preset axis** | `contracts/src/preset` | sampling postures and the side-gen table are product settings; a route says whether it honours a knob, never which posture to want |
+| **plugin authoring** | `plugin-sdk`, `plugin-toolchain`, `showcase-plugins`, `default-content` | authoring and shipped content, not a request |
+| **the embedding identity hash** | `server/src/primitives/embedding-generation/` | the *selection* of space facts belongs beside the leaf set (4676); the row and the re-derive stay with the database |
+
+**"Floor" means three things here, and only one is inference.** The capability ladder's bottom — `kind-floor`, `family-floor` (`capability/floor.ts`, `sources/family-floor.ts`) — is inference. The layering rules `ui-lib-tokens-floor`, `client-lib-floor` and `tooling-shared-floor` are dependency-cruiser. And `tooling/src/floor/` is the repo's **verification floor**: testing, typescript, verdict, git, paths, host, process, instrument, artifacts, prose, variant-matrix — it is what a lane runs before it reports, and it has nothing to do with models. The word collides; the concepts do not.
+
 ## Stored data and upgrade
 
 - **`provider_rows`** gains the route shape in one numbered migration, and that migration plus the plugin-claim rehash is its own item (4673) rather than a footnote to the schema transform: plugin claims key on `(id, definitionHash)`, so admin and plugin rows are rehashed at boot, not only plugin rows. A flat plugin manifest is **converted to one route entry where it enters** — at install — and the converted shape is the only one stored or read afterwards; the manifest's author is not ours to migrate, so the conversion lives at that boundary and nowhere else. The admin editor reads and writes route entries, never a flat spelling. Rollback is the previous definition hash, which the old code accepts.
