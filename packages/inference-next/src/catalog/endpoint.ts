@@ -7,44 +7,35 @@
 // trailing assistant row is continued, and the server's sampler defaults. Every native read is optional
 // evidence: a server that does not answer it still lists, the reason goes to `warn`, and the facts stay unreported.
 
-import type { GenerationInputModality, ModelInfoApi, ModelKind } from "@orb/contracts/inference";
+import type { GenerationInputModality, ModelKind } from "@orb/contracts/inference";
 import { EFFORT_LEVELS, generationInputOf, parseModalities } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { z } from "zod";
+import { sameModel } from "#identity";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { authHeaders, fetchJson, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf } from "../backends/http/fetch-json.ts";
 import type { EndpointFetchArgs } from "../contract/catalog.ts";
 import { assertNever, ProviderError } from "../contract/errors.ts";
 import type { FetchJsonArgs, FetchJsonResult } from "../contract/http.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
+import { listedIdSchema } from "../contract/runtime.ts";
+import { decodeRows, reportSkipped } from "./rows.ts";
+
+// A window of zero or less is a list error, not a model that takes no input: the row is skipped with its reason.
+const LISTED_WINDOW = z.number().positive().nullable().optional();
 
 const rowSchema = z.looseObject({
-  id: z.string(),
-  max_model_len: z.number().nullable().optional(),
-  context_length: z.number().nullable().optional(),
-  max_context_length: z.number().nullable().optional(),
+  id: listedIdSchema,
+  max_model_len: LISTED_WINDOW,
+  context_length: LISTED_WINDOW,
+  max_context_length: LISTED_WINDOW,
 });
 type RawRow = z.infer<typeof rowSchema>;
 
-const listSchema = z.looseObject({ data: z.array(rowSchema) });
-
-/** Ollama resolves an untagged name to `:latest`, so `llama3` and `llama3:latest` are one model. A `:` that
- *  precedes a `/` is a registry port, not a tag. */
-function withImplicitLatest(id: string): string {
-  return id.lastIndexOf(":") > id.lastIndexOf("/") ? id : `${id}:latest`;
-}
-
-/** Whether a listed id names `model` on a server read through `reader`: exact, except that Ollama's untagged
- *  name is its `:latest` tag. */
-export function sameModelId(reader: ModelInfoApi | undefined, listed: string, model: string | undefined): boolean {
-  if (model === undefined) {
-    return false;
-  }
-  return reader === "ollama" ? withImplicitLatest(listed) === withImplicitLatest(model) : listed === model;
-}
+const listSchema = z.looseObject({ data: z.array(z.unknown()) });
 
 function isProbeModel(args: EndpointFetchArgs, id: string): boolean {
-  return sameModelId(args.modelInfoApi, id, args.probeModel);
+  return args.probeModel !== undefined && sameModel(id, args.probeModel);
 }
 
 /** One read that loads nothing on the server, bounded by {@link SERVER_READ_TIMEOUT_MS} and the caller's cancel. */
@@ -72,7 +63,9 @@ export async function fetchEndpointModels(args: EndpointFetchArgs): Promise<Endp
     headers: authHeaders(args.secret, args.headers),
     label: "endpoint models",
   });
-  const raw = listSchema.parse(listed).data;
+  const listedRows = listSchema.parse(listed).data;
+  const { rows: raw, skipped } = decodeRows(listedRows, rowSchema);
+  reportSkipped(args.warn, "endpoint models", listedRows.length, skipped);
   const rows = raw.map(
     (row): EndpointModel => ({
       id: row.id,
@@ -198,7 +191,7 @@ async function hostedRows<T>(args: EndpointFetchArgs, read: { readonly path: str
 
 /** The detailed list's fields this reader keeps (docs.nano-gpt.com Models). */
 const nanoGptRowSchema = z.looseObject({
-  id: z.string().min(1),
+  id: listedIdSchema,
   name: STATED_TEXT,
   /** The window shared by input and output; `null` when the service does not know it. */
   context_length: STATED_LIMIT,
@@ -247,7 +240,7 @@ const TEXT_OUTPUT = "text";
  *  whether a request may name a smaller width. `max_inputs`, the most inputs one request takes, is on the live list
  *  though the page omits it. */
 const nanoGptEmbedderSchema = z.looseObject({
-  id: z.string().min(1),
+  id: listedIdSchema,
   name: STATED_TEXT,
   dimensions: STATED_LIMIT,
   max_tokens: STATED_LIMIT,
@@ -258,7 +251,7 @@ const nanoGptEmbedderSchema = z.looseObject({
 
 /** The rerank list's fields this reader keeps (the Rerank page): `max_tokens` bounds one query and document pair. */
 const nanoGptRerankerSchema = z.looseObject({
-  id: z.string().min(1),
+  id: listedIdSchema,
   name: STATED_TEXT,
   max_tokens: STATED_LIMIT,
   pricing: z.looseObject({ per_million_tokens: STATED_PRICE }).optional().catch(undefined),
@@ -370,7 +363,7 @@ const LITEROUTER_CHAT_TYPE = "chat";
 const LITEROUTER_IMAGE_TYPE = "image";
 
 const literouterRowSchema = z.looseObject({
-  id: z.string().min(1),
+  id: listedIdSchema,
   display_name: STATED_TEXT,
   // The type decides what the model is, so only a stated chat or image type parses; a missing or malformed one drops
   // the row.
@@ -477,7 +470,7 @@ function literouterModel(row: LiteRouterRow): EndpointModel {
  *  output cap the service runs, what each model takes as input, and the effort levels its `reasoning_effort`
  *  accepts. `api_capabilities` describes the Anthropic route and stays a loose unknown. */
 const deepseekRowSchema = z.looseObject({
-  id: z.string().min(1),
+  id: listedIdSchema,
   name: STATED_TEXT,
   context_window: STATED_LIMIT,
   max_output_tokens: STATED_LIMIT,
@@ -692,7 +685,7 @@ async function withOllamaInfo(args: EndpointFetchArgs, rows: readonly EndpointMo
     const { show, answered } = await ollamaShowRead(args, row.id);
     const loadedContext = loaded?.find((model) => model.name === row.id || model.model === row.id)?.context_length;
     const contextFloor = Math.min(defaultFloor, loadedContext ?? defaultFloor);
-    const listed = withStated(row, { ...ollamaShowFacts(show, contextFloor), structured });
+    const listed = withStated(row, { ...ollamaShowFacts(args, row.id, show, contextFloor), structured });
     // Only `/api/show` says what a model is: one it did not answer for stays unprobed, so the next warm asks again.
     out.push(isProbeModel(args, row.id) && answered ? withStated(listed, await ollamaModelFacts(args, listed)) : listed);
   }
@@ -721,8 +714,8 @@ async function ollamaShowRead(
 }
 
 /** What `/api/show` states about one model, or the window floor alone where it did not answer. */
-function ollamaShowFacts(show: z.infer<typeof ollamaShowSchema> | null, contextFloor: number): Partial<EndpointModel> {
-  const facts = ollamaFacts(show, contextFloor);
+function ollamaShowFacts(args: EndpointFetchArgs, model: string, show: z.infer<typeof ollamaShowSchema> | null, contextFloor: number): Partial<EndpointModel> {
+  const facts = ollamaFacts(args, model, show, contextFloor);
   return { ...facts, serverDefaults: ollamaParameters(show?.parameters), ...(facts.kind === "generation" ? { toolChoice: OLLAMA_TOOL_CHOICE } : {}) };
 }
 
@@ -742,7 +735,7 @@ async function ollamaLateFacts(args: EndpointFetchArgs, row: EndpointModel): Pro
   if (show === null) {
     return answered ? await ollamaModelFacts(args, row) : {};
   }
-  const shown = ollamaShowFacts(show, row.contextFloor ?? OLLAMA_LEGACY_FLOOR);
+  const shown = ollamaShowFacts(args, row.id, show, row.contextFloor ?? OLLAMA_LEGACY_FLOOR);
   return { ...shown, ...(await ollamaModelFacts(args, withStated(row, shown))) };
 }
 
@@ -818,23 +811,29 @@ function ollamaTrainedWindow(show: z.infer<typeof ollamaShowSchema> | null): num
 }
 
 // Ollama clamps `num_ctx` to the trained maximum when it loads the runner, so neither a pin nor the default
-// floor can be a window above it.
+// floor can be a window above it. A pin of zero is no window: the model reads as unpinned and the warn line names it.
 function ollamaWindow(
+  args: EndpointFetchArgs,
+  model: string,
   show: z.infer<typeof ollamaShowSchema> | null,
   contextFloor: number,
 ): Pick<EndpointModel, "contextLength" | "contextFloor" | "contextTrained"> {
   const stated = ollamaTrainedWindow(show);
   const trained = stated ?? Number.POSITIVE_INFINITY;
-  const pinned = show?.parameters === undefined ? undefined : NUM_CTX_RE.exec(show.parameters)?.[1];
+  const pinText = show?.parameters === undefined ? undefined : NUM_CTX_RE.exec(show.parameters)?.[1];
+  const pinned = pinText === undefined ? undefined : Number.parseInt(pinText, 10);
+  if (pinned === 0) {
+    args.warn?.(`${model}: Modelfile num_ctx 0 is not a window; read as unpinned`);
+  }
   const window =
-    pinned === undefined
+    pinned === undefined || pinned === 0
       ? { contextLength: null, contextFloor: Math.min(contextFloor, trained) }
-      : { contextLength: Math.min(Number.parseInt(pinned, 10), trained) };
+      : { contextLength: Math.min(pinned, trained) };
   return { ...window, ...(stated === undefined ? {} : { contextTrained: stated }) };
 }
 
-function ollamaFacts(show: z.infer<typeof ollamaShowSchema> | null, contextFloor: number): Partial<EndpointModel> {
-  const window = ollamaWindow(show, contextFloor);
+function ollamaFacts(args: EndpointFetchArgs, model: string, show: z.infer<typeof ollamaShowSchema> | null, contextFloor: number): Partial<EndpointModel> {
+  const window = ollamaWindow(args, model, show, contextFloor);
   const width = Object.entries(show?.model_info ?? {}).find(([key]) => key.endsWith(EMBEDDING_LENGTH_SUFFIX))?.[1];
   const capabilities = show?.capabilities;
   const kind = ollamaKind(capabilities);

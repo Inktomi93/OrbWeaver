@@ -6,24 +6,26 @@ import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 import { REASONING_DISPLAY_MODES } from "@orb/contracts/inference";
 
 /** The Claude ids measured to take a `system` row inside `messages` (matrix §7, handling (b)): a tail row and a
- *  legal mid-array row both return 200 on the direct wire. Anchored so an unmeasured sibling (a point release, a
- *  dated snapshot) stays on the fail-closed family cell. haiku-4-5 is absent: it 400s any system row. */
+ *  legal mid-array row both return 200 on the direct wire. Anchored so an unmeasured point release stays on the
+ *  fail-closed family cell; a dated snapshot is its generation at a fixed version and reads this row through the
+ *  model key. haiku-4-5 is absent: it 400s any system row. */
 const SYSTEM_ROW_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.]1)?|sonnet-5([-.]5)?|opus-4[-.]8)$";
 
 /** The subset of {@link SYSTEM_ROW_MODELS} measured to OBEY a tail system row, not only accept it: sonnet-5 and
  *  opus-4-8 return 200 and ignore the row's instruction, so their trailing system rows fold to user text. */
 const TAIL_SYSTEM_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.]1)?|sonnet-5[-.]5)$";
 
-/** The Claude ids that continue a trailing assistant row: 4.5 and older, optionally a dated snapshot or an OpenRouter
- *  `:variant`. 4.6 and later refuse it with a 400 and stay on the family cell. */
-const PREFILL_MODELS = "^(anthropic/)?claude[-/](sonnet-4([-.]5)?|opus-4[-.][15]|haiku-4[-.]5)(-20[0-9]{6})?(:[a-z-]+)?$";
+/** The Claude ids that continue a trailing assistant row: 4.5 and older, optionally an OpenRouter `:variant`; a dated
+ *  snapshot reads its generation through the model key. 4.6 and later refuse it with a 400 and stay on the family cell. */
+const PREFILL_MODELS = "^(anthropic/)?claude[-/](sonnet-4([-.]5)?|opus-4[-.][15]|haiku-4[-.]5)(:[a-z-]+)?$";
 
 /** The Claude generations released before preserved thinking became the rule for new models, which run no prefix
- *  check: an exact generation, optionally a snapshot dated before 2026-10-01 and an OpenRouter `:variant`. Every
- *  other Claude id is prefix-bound by the row that reads this, so a later release fails closed to `drop_block`.
- *  Opus 5.5, Fable 5.1 and Sonnet 5.5 are absent: they run the check and state it on their own rows. */
+ *  check: an exact generation, optionally an OpenRouter `:variant`. A dated snapshot is its generation at a fixed
+ *  version, so it reads this list through the model key and inherits the generation's behaviour. Every other Claude
+ *  id is prefix-bound by the row that reads this, so a later release fails closed to `drop_block`. Opus 5.5, Fable 5.1
+ *  and Sonnet 5.5 are absent: they run the check and state it on their own rows. */
 const UNCHECKED_GENERATIONS = "(instant|[123])([-.].*)?|opus-4([-.][015678])?|sonnet-4([-.][056])?|haiku-4[-.]5|(opus|sonnet|fable|mythos)-5";
-const UNCHECKED_MODELS = `(${UNCHECKED_GENERATIONS})(-20(1[0-9]|2[0-5])[0-9]{4}|-20260[0-9]{3})?(:[a-z-]+)?$`;
+const UNCHECKED_MODELS = `(${UNCHECKED_GENERATIONS})(:[a-z-]+)?$`;
 
 const SONNET_5_5 = "^(anthropic/)?claude[-/].*sonnet-5[-.]5(?![0-9])";
 

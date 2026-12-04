@@ -10,7 +10,7 @@
 //      server or catalog states is in hand before anything reads it;
 //   5. the model's KIND: the row's `declared.kind` → the catalog row → curated → the task's own kind; then
 //      `connectionTasks` decides whether this row may serve the task at all;
-//   6. api coherence (data), the model id normalised (no heal), then the evidence bundle → synthesis →
+//   6. api coherence (data), the model key (`packages/inference-next/src/identity/model-key.ts`; no heal), then the evidence bundle → synthesis →
 //      the endpoint posture floors → the features fold;
 //   7. the requirement verdict and `canFund` — VERDICTS on the result, never throws.
 
@@ -43,11 +43,11 @@ import {
 } from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { countMechanismOf } from "@orb/kit/tokens";
+import { findModel, modelKeyOf, routeKeyOf } from "#identity";
 import { googleModelId } from "../backends/google/model.ts";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "../backends/http/abort-wait.ts";
 import { resolveEmbedDtype } from "../backends/local-light/model-cache.ts";
 import { ExplanationTrace } from "../capability/explain.ts";
-import { detectModelFamily } from "../capability/families.ts";
 import type { RouteFacts } from "../capability/floor.ts";
 import {
   applyEndpointPosture,
@@ -64,11 +64,9 @@ import { advertisedFromOpenRouter } from "../capability/sources/advertised/openr
 import { curatedKind, curatedRows } from "../capability/sources/curated/loader.ts";
 import { measuredRows } from "../capability/sources/measured/loader.ts";
 import { synthesizeCapability } from "../capability/synthesize.ts";
-import { sameModelId } from "../catalog/endpoint.ts";
 import type { Evidence, ServedWindow } from "../contract/capability.ts";
 import type { Mirror } from "../contract/catalog.ts";
 import { ProviderError } from "../contract/errors.ts";
-
 import type { Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { FactsReach, ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
@@ -83,7 +81,6 @@ import {
   ownServerFeaturesRefused,
 } from "./behave-as.ts";
 import { selectRoute } from "./coherence.ts";
-import { normalizeModelId } from "./heal.ts";
 import { foldBindings } from "./precedence.ts";
 
 export class NoConnectionError extends ProviderError {
@@ -138,7 +135,7 @@ function statedKind(
   return (
     (args.includeDeclared === false ? undefined : connection.declared?.kind) ??
     catalogKind ??
-    curatedKind({ model: connection.model, providerId: provider.id, wire })
+    curatedKind({ model: connection.model, route: { provider: provider.id, wire } })
   );
 }
 
@@ -204,7 +201,7 @@ function endpointEntryFor(
   const reader = modelInfoApiOf(ctx, provider, connection);
   const list = ctx.endpointModels(baseUrl, reader, endpointMirrorTenant(connection)).get();
   return {
-    entry: list?.find((candidate) => sameModelId(reader, candidate.id, catalogId)),
+    entry: list === null ? undefined : findModel(list, catalogId),
     listRead: list !== null,
   };
 }
@@ -246,18 +243,14 @@ function googleAdvertised(entry: EndpointModel | undefined, provider: ProviderDe
   if (entry.kind === "embedding") {
     return entry.contextLength === null ? {} : { maxInputTokens: entry.contextLength };
   }
-  return advertisedFromGoogle(entry, curatedRows({ model, providerId: provider.id, wire: providerWire(provider) }));
+  return advertisedFromGoogle(entry, curatedRows({ model, route: { provider: provider.id, wire: providerWire(provider) } }));
 }
 
-/** The id the curated/measured rows and the family detector read: the model itself, or — on OpenRouter — the id
- *  its catalog row says it shares model facts with (a floating alias's target, a `:batch` variant's base). The
- *  advertised tier stays keyed on the connection's own id: it describes that row. */
-function factsModelFor(ctx: ResolverContext, provider: ProviderDef, model: ModelId): ModelId {
-  if (providerDialect(provider) !== "openrouter") {
-    return model;
-  }
-  const alias = ctx.openRouterCatalog.get()?.find((entry) => entry.id === model)?.aliasOf;
-  return alias === undefined ? model : modelIdSchema.parse(alias);
+/** The id OpenRouter's catalog row says this model shares its facts with (a floating alias's target, a `:batch`
+ *  variant's base), read off the row the connection names exactly: the alias is a statement about that served row.
+ *  The advertised tier stays keyed on the connection's own id for the same reason. */
+function catalogAliasOf(ctx: ResolverContext, provider: ProviderDef, model: ModelId): string | undefined {
+  return providerDialect(provider) === "openrouter" ? ctx.openRouterCatalog.get()?.find((entry) => entry.id === model)?.aliasOf : undefined;
 }
 
 /** The reach a read makes once it dials: the per-model probes run only for a full warm. */
@@ -524,18 +517,12 @@ function connectionCapability(
   const { route: selectedRoute, api } = selectRoute(provider, connection, kind);
   const wire = selectedRoute.wire;
   const dialect = selectedRoute.dialect ?? "openai-compatible";
-  const model = normalizeModelId(connection.model, wire === "agent-sdk" ? ctx.agentSdkCatalog.get() : null);
-  const factsModel = factsModelFor(ctx, behaved, model);
-  const family = detectModelFamily(factsModel);
+  // The agent-sdk daemon runs a short alias (`opus`) as a versioned id, and the turn sends that id.
+  const sdkRow = wire === "agent-sdk" ? agentSdkRowFor(connection.model, ctx.agentSdkCatalog.get()) : undefined;
+  const model = modelIdSchema.parse(sdkRow?.resolvedModel ?? connection.model);
+  const factsModel = modelKeyOf(model, catalogAliasOf(ctx, behaved, model));
   const features = behavedFeatures(provider, selectedRoute, behaved, connection);
-  const rowQuery = {
-    model: factsModel,
-    providerId: behaved.id,
-    wire,
-    api,
-    nativeChat: features.nativeChat,
-    samplerEnvelope: features.samplerEnvelope,
-  };
+  const rowQuery = { model: factsModel, route: routeKeyOf({ provider: behaved.id, wire, api, features }) };
   const advertisedArm = advertisedFor(ctx, { provider: behaved, connection, model, kind, features });
   const evidence: Evidence = {
     declared,
@@ -546,7 +533,7 @@ function connectionCapability(
     catalogRead: advertisedArm.catalogRead,
     curated: curatedRows(rowQuery),
   };
-  const synthesized = synthesizeCapability(kind, family, evidence, explanation);
+  const synthesized = synthesizeCapability(kind, evidence, explanation);
   // The trained maximum rides the server's catalog entry. With no entry (a cold mirror the warm could not
   // fill, a model the list does not carry, a native read that failed) it is unknown, so the window stays as
   // declared or folded: there is no number to clamp to.
@@ -598,7 +585,7 @@ function connectionCapability(
     baselineKind === undefined
       ? undefined
       : postured(
-          synthesizeCapability(baselineKind, family, {
+          synthesizeCapability(baselineKind, {
             ...evidence,
             declared: undefined,
             advertised: advertisedFor(ctx, { provider: behaved, connection, model, kind: baselineKind, features }).patch,

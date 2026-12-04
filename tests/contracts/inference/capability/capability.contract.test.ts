@@ -47,6 +47,14 @@ test("a rerank window is a positive whole token count and its inputs come from t
   });
 });
 
+test("a generation context window is a positive token count", () => {
+  // A zero window reads as a real limit: every history fit would refuse or truncate to nothing.
+  for (const window of [0, -4096]) {
+    expect(generationCapabilitySchema.safeParse({ ...GENERATION_FLOOR, context: { window } }).success).toBe(false);
+  }
+  expect(generationCapabilitySchema.parse({ ...GENERATION_FLOOR, context: { window: 8192 } }).context.window).toBe(8192);
+});
+
 // Only procedure outputs parse a capability, so another kind's payload is a producer defect, not stored residue.
 test("a capability refuses another kind's payload", () => {
   expect(capabilitySchema.safeParse({ kind: "embedding", embedding: EMBEDDING_FLOOR, generation: GENERATION_FLOOR }).error?.issues).toMatchObject([

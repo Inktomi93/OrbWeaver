@@ -92,3 +92,56 @@ test("a server with no model-info reader lists bare entries", async () => {
   const models = await draftEntries("vllm", localServer({ [MODELS_PATH]: { data: [{ id: "served/model", ["max_model_len"]: 8192 }] } }));
   expect(chipFacts(models)).toEqual([{ id: "served/model", input: [], params: [] }]);
 });
+
+const LOG_SCAN_LIMIT = 200;
+
+/** The draft list of a provider and everything the catalog logged at warn while reading it. */
+async function listedWithWarnings(providerId: string, server: typeof fetch): Promise<{ readonly listing: ModelListing; readonly log: string }> {
+  await using root = await createRuntimeRoot({ providerFetch: server, logLevel: "warn" });
+  const listing = await root.services.connection.draftCatalogModels({
+    principal: await root.principalFor(root.ownerId),
+    providerId,
+    baseUrl: SERVER_ROOT,
+    signal: new AbortController().signal,
+  });
+  return { listing, log: root.observability.logLines(LOG_SCAN_LIMIT).join("\n") };
+}
+
+function windowsOf(listing: ModelListing): unknown {
+  return listing.listed ? listing.models.map((model) => [model.id, model.contextLength]) : listing;
+}
+
+test("a listed row stating a window of zero is skipped with its reason, and the models beside it still list", async () => {
+  const { listing, log } = await listedWithWarnings(
+    "vllm",
+    localServer({
+      [MODELS_PATH]: {
+        data: [
+          { id: "served/zero", ["max_model_len"]: 0 },
+          { id: "served/model", ["max_model_len"]: 8192 },
+        ],
+      },
+    }),
+  );
+  expect(windowsOf(listing)).toEqual([["served/model", 8192]]);
+  // The skip is on the catalog's warn line with the row and the field, so a vendor's bad number is findable.
+  expect(log).toMatch(/skipped 1 of 2 rows the schema cannot read — served\/zero: max_model_len: /u);
+});
+
+test("an Ollama model pinning num_ctx 0 is read as unpinned and named on the warn line, and a real pin still reads", async () => {
+  const { listing, log } = await listedWithWarnings(
+    "ollama",
+    localServer(
+      { [MODELS_PATH]: { data: [{ id: "zero:latest" }, { id: "pinned:latest" }] }, "/api/version": { version: "0.16.0" }, "/api/ps": { models: [] } },
+      {
+        "zero:latest": { capabilities: ["completion"], parameters: "num_ctx 0" },
+        "pinned:latest": { capabilities: ["completion"], parameters: "num_ctx 4096" },
+      },
+    ),
+  );
+  expect(windowsOf(listing)).toEqual([
+    ["zero:latest", null],
+    ["pinned:latest", 4096],
+  ]);
+  expect(log).toMatch(/zero:latest: Modelfile num_ctx 0 is not a window/u);
+});

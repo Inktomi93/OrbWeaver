@@ -61,8 +61,9 @@ export function curatedKind(query: RowQuery): CapabilityOverride["kind"] | undef
 export function curatedIdsFor(providerId: ProviderId): readonly string[] {
   const ids = new Set<string>();
   for (const compiled of CURATED) {
-    if (compiled.row.match?.provider === providerId && compiled.ids !== null) {
-      for (const id of compiled.ids) {
+    // The row's own spellings, not the folded keys the matcher holds: a catalog lists the id a request sends.
+    if (compiled.row.match?.provider === providerId) {
+      for (const id of compiled.row.match.ids ?? []) {
         ids.add(id);
       }
     }

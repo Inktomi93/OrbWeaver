@@ -18,13 +18,14 @@ import type {
 import { agentSdkModelSchema, connectionTasks, modelCatalogEntrySchema, providerDialect, providerWire } from "@orb/contracts/inference";
 import type { ModelId, UserId } from "@orb/kit/ids";
 import { z } from "zod";
+import { findModel } from "#identity";
 import { fetchAnthropicModels } from "./backends/anthropic-messages/index.ts";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "./backends/http/sanitize.ts";
 import { passageCounterFor, tokenTargetOf } from "./backends/openai-compat/tokens.ts";
 import { createProviderRegistry } from "./backends/providers.ts";
 import { detectServer, fetchProxyLane, ProxyModelNotLoaded, proxyModelReady, proxyUpstreamBase, proxyUpstreamUrl, whileLoaded } from "./catalog/detect.ts";
-import { fetchEndpointModels, probeListedModel, sameModelId } from "./catalog/endpoint.ts";
+import { fetchEndpointModels, probeListedModel } from "./catalog/endpoint.ts";
 import { fetchGoogleModels } from "./catalog/google.ts";
 import { builtinCatalog, createCatalogListing } from "./catalog/listing.ts";
 import { createMirror } from "./catalog/mirror.ts";
@@ -182,15 +183,15 @@ function detectStorePrefixes(baseUrl: string | undefined): readonly string[] {
 }
 
 /** Whether the warmed list already states this model's window. */
-function statesWindow(rows: readonly EndpointModel[], modelInfoApi: ModelInfoApi | undefined, model: ModelId): boolean {
-  return rows.some((row) => sameModelId(modelInfoApi, row.id, model) && row.contextLength !== null);
+function statesWindow(rows: readonly EndpointModel[], model: ModelId): boolean {
+  return typeof findModel(rows, model)?.contextLength === "number";
 }
 
 /** The warmed list with the proxy's stated window filled into this model's row, or the lane's row appended when the
  *  list names none for it. */
-function withStatedLane(rows: readonly EndpointModel[], lane: EndpointModel, modelInfoApi: ModelInfoApi | undefined, model: ModelId): EndpointModel[] {
-  const namesModel = (row: EndpointModel): boolean => sameModelId(modelInfoApi, row.id, model);
-  return rows.some(namesModel) ? rows.map((row) => (namesModel(row) ? { ...row, contextLength: lane.contextLength } : row)) : [...rows, lane];
+function withStatedLane(rows: readonly EndpointModel[], lane: EndpointModel, model: ModelId): EndpointModel[] {
+  const named = findModel(rows, model);
+  return named === undefined ? [...rows, lane] : rows.map((row) => (row === named ? { ...row, contextLength: lane.contextLength } : row));
 }
 
 /**
@@ -204,11 +205,10 @@ async function fillStatedLane(args: {
   readonly detected: DetectedServer | null;
   readonly probe: DetectArgs;
   readonly model: ModelId;
-  readonly modelInfoApi: ModelInfoApi | undefined;
   readonly mirror: Mirror<EndpointModel[]>;
   readonly warn: (message: string) => void;
 }): Promise<void> {
-  if (!args.warm.ok || args.detected?.proxy === undefined || statesWindow(args.warm.value, args.modelInfoApi, args.model)) {
+  if (!args.warm.ok || args.detected?.proxy === undefined || statesWindow(args.warm.value, args.model)) {
     return;
   }
   let lane: EndpointModel | undefined;
@@ -219,7 +219,7 @@ async function fillStatedLane(args: {
     return;
   }
   if (lane !== undefined) {
-    await args.mirror.amend((rows) => withStatedLane(rows, lane, args.modelInfoApi, args.model));
+    await args.mirror.amend((rows) => withStatedLane(rows, lane, args.model));
   }
 }
 
@@ -351,7 +351,8 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
   // refreshed list (new rows) never joins, or is overwritten by, a probe that started on the list it replaced.
   const modelProbes = new WeakMap<EndpointModel, Promise<void>>();
   const probeUnprobedModel = (mirror: Mirror<EndpointModel[]>, args: EndpointFetchArgs, model: string): Promise<void> => {
-    const row = mirror.get()?.find((candidate) => sameModelId(args.modelInfoApi, candidate.id, model));
+    const listed = mirror.get();
+    const row = listed === null ? undefined : findModel(listed, model);
     if (row === undefined || row.probed === true) {
       return Promise.resolve();
     }
@@ -427,7 +428,8 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     // Behind a proxy every dial that can reach the model's server (the list, its probe) waits on the proxy saying
     // the model is loaded, because its pass-through starts a stopped one; until then only the stored list is read, so a
     // restarted process keeps the window a loaded model stated.
-    const held = (await mirror.hydrate())?.find((row) => sameModelId(modelInfoApi, row.id, connection.model));
+    const hydrated = await mirror.hydrate();
+    const held = hydrated === null ? undefined : findModel(hydrated, connection.model);
     if (
       listUrl !== baseUrl &&
       held?.probed !== true &&
@@ -448,7 +450,6 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
         signal: sharedWarmSignal(),
       },
       model: connection.model,
-      modelInfoApi,
       mirror,
       warn,
     });

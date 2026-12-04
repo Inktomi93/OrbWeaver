@@ -69,12 +69,15 @@ export type ReachabilityProbe = (args: {
   readonly sleepPath: string | undefined;
 }) => Promise<Reachability>;
 
+/** A listed model id. A blank one names no model and has no model key, so a row carrying one is unreadable. */
+export const listedIdSchema = z.string().regex(/\S/u, "the id is blank");
+
 const endpointModelSchema = z
   .object({
-    id: z.string(),
+    id: listedIdSchema,
     /** The display name a hosted list states beside the id. */
     name: z.string().min(1).optional(),
-    contextLength: z.number().nullable(),
+    contextLength: z.number().positive().nullable(),
     /** USD per token, where a hosted list states the model's price. */
     listedPrice: z
       .object({
