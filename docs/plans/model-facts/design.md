@@ -47,7 +47,7 @@ The rule is one sentence: **every stated thing has a witness — carried, or ref
 - **Fact** — one capability leaf for one model and route: its value and **every attempt** that touched it in the order they were tried (`{source, value, outcome, won}`), an outcome being `stated`, `catalog-miss` or `absent`. Reached by **key or selector, never a dotted path**.
 - **Tier** — the evidence ladder: `declared > measured > advertised > curated > sibling-route > family-floor > kind-floor`. A price tier is a different word. `EVIDENCE_TIERS` carries six and `sibling-route` is 4668's addition.
 - **Planner and selector** — a planner is a pure function per axis returning **the candidate spellings this route can carry, or every named reason it cannot**; the selector is the same search one level up, compose per route entry, and the first route in provider order that yields a plan.
-- **Serving and parity** — serving is a router's choice of upstream for one request and **not a key**; parity is the new package reproducing the old one's resolved values and wire bodies, measured by a harness rather than judged.
+- **Serving** — a router's choice of upstream for one request. **Not a key.**
 
 ## Where the package is going, and why it is built beside
 
@@ -75,7 +75,7 @@ The eleven concepts that stay outside the package — turns as content, the hist
 
 ## Picking this up cold
 
-- **State.** 4651 is merged, `0046` has landed with its snapshot proved by a no-op generate, and `pnpm knip` is green. Three lanes landed work that is **not merged**: the leaf shapes (4662, 4675, the stop half of 4661), wire silence (4691, 4692, and the frame-table and reader fixes they exposed), and the scaffold (4683). The board is the status; `pnpm doc overview --plan model-facts` is the work.
+- **State.** 4651 is merged, `0046` has landed with its snapshot proved by a no-op generate, and `pnpm knip` is green. **The governed-doc gate is green**: this file is split from `inference-model-facts-detail.md` and the code block that swallowed 156 lines is repaired. Three lanes hold **unmerged** work: the leaf shapes (4662, 4675, the stop half of 4661), wire silence (4691, 4692, and 4699 and 4700, which its own fix exposed), and the scaffold (4683). Those items are `doing` on their lane, so the board shows them claimed. `pnpm doc overview --plan model-facts` is the work.
 - **Next, in order.** Merge the scaffold, then wire silence, then the leaf shapes, running each lane's own suites; run the barrier once; fix **4694** (a live turn reports `tokensIn` as an object) in place, because a P2 a user can see lands where it is visible; finish **4661**'s tool half, which needs a warning sink in `roles/chat-request.ts`.
 - **The decisions that bind every later choice.** 10 (the record's shape and why a leaf is a key), 14 (cut over, never stage), 15 (built beside, and exactly what that does *not* isolate), 16 (a commit may be red, a push may not; the freeze on pushing stands), 18 (no frame may be swallowed).
 - **The one test for a placement question.** Would a different model change this line? If not, it is not inference's.
@@ -250,7 +250,7 @@ Outside its own package, so a change here never lands alone:
 
 Adopting models.dev at runtime (a third-party read-time dependency, one trust tier, no vendor cite, its own documented default leak). A per-model curated row — a row per generation goes stale, cannot be discovered from the provider, and is the onesie-twosie the family patterns replace; curated rows describe a *family or a route*. A connection that stores a chosen route. A third capability level per router upstream. A probe that decides protocols. A `Pick` as the whitelist. A per-leaf switch inside the projection or the explainer. Per-provider code in a builder. Invented limits in either direction. Copying a value or a mark into a hashed embedding field with no user action. Service tiers, video generation, realtime and transcription until a surface can consume them. A named-resource cache action for direct Google, whose reference half is built and validated (`backends/google/options.ts:14-35`) while the missing half is a remote resource lifecycle with a TTL and a storage bill. A compatibility layer or alias for the record, a `Capability` v2, or a dual write. A second package that outlives the swap.
 
-**The one exception, as first written**: `audio` and `file` attachments are pending work rather than a pile that stays unsent, because item 4114 asks for exactly that surface. Nothing else joins them without a named consumer.
+**The one exception**: `audio` and `file` attachments are pending work, because 4114 asks for that surface. Nothing else joins them without a named consumer.
 
 Five questions, closed, whose answers live where they are used: a router-upstream pin (no connection exposes one and this plan adds none), effort freezing to protect a cache prefix (not done — the replay mode is the fact that can move a prefix), `n` and logprobs (not carried until a surface asks), the string rule's home (type law 8, beside the variant half), and ADR 0015's phantom layout gate (amended, not built). Each answer, with its reason, is in `inference-model-facts-detail.md`.
 

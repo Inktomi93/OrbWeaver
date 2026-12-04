@@ -1,11 +1,12 @@
 ---
 kind: work
-status: open
+status: doing
 updated: 2026-12-04
 priority: P3
 challenge: B
 scores: 1,2,2,2,1
 area: inference
+lane: leaf-shapes
 plan: model-facts
 ---
 
