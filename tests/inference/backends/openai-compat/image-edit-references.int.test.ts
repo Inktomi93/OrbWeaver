@@ -51,7 +51,7 @@ async function editConnection(root: ServerTestHarness): ReturnType<typeof wireCo
     model: IMAGE_MODEL,
     baseUrl: BASE_URL,
     key: RUNTIME_KEY,
-    capability: generationCapability({ imageEdit: true, output: { ...GENERATION_FLOOR.output, modalities: ["image"] } }),
+    capability: generationCapability({ image: { edit: true }, output: { ...GENERATION_FLOOR.output, modalities: ["image"] } }),
     declaredFeatures: { images: "images-api" },
   });
 }

@@ -405,6 +405,22 @@ export function generationInputOf(modalities: readonly Modality[]): GenerationIn
   return modalities.filter((modality): modality is GenerationInputModality => (GENERATION_INPUT_MODALITIES as readonly Modality[]).includes(modality));
 }
 
+/** What a picture-generating route honours beyond the prompt itself. `sizes` and `aspectRatios` are the two the wire
+ *  spells differently per vendor, so a route states the values it takes and a caller states what it wants; `edit` says an
+ *  init/reference image may ride, and `detail` says the reply carries the vendor's own per-image detail. */
+export const imageCapabilitySchema = z
+  .object({
+    edit: z.boolean().optional(),
+    detail: z.boolean().optional(),
+    /** The size tiers the call may name. Absent ⇒ the model takes no size tier and keeps its fixed output size. */
+    sizes: z.array(imageSizeTierSchema).optional(),
+    /** The `width:height` ratios the call may ask for, each in lowest terms. Absent ⇒ the model states none and the wire
+     *  sends the ratio unchecked. */
+    aspectRatios: z.array(z.string().regex(IMAGE_ASPECT_RATIO_PATTERN)).optional(),
+  })
+  .strip();
+export type ImageCapability = z.infer<typeof imageCapabilitySchema>;
+
 export const generationCapabilitySchema = z
   .object({
     reasoning: reasoningCapabilitySchema,
@@ -474,14 +490,10 @@ export const generationCapabilitySchema = z
         modalities: z.array(modalitySchema),
       })
       .strip(),
-    /** Image-GENERATION input arms: an init/reference image on the call (`edit-image`, `generate-picture`). */
-    imageEdit: z.boolean().optional(),
-    imageDetail: z.boolean().optional(),
-    /** The size tiers the image call may name. Absent ⇒ the model takes no size tier and keeps its fixed output size. */
-    imageSizes: z.array(imageSizeTierSchema).optional(),
-    /** The `width:height` aspect ratios the image call may ask for, each in lowest terms. Absent ⇒ the model states none and the
-     *  wire sends the ratio unchecked. */
-    imageAspectRatios: z.array(z.string().regex(IMAGE_ASPECT_RATIO_PATTERN)).optional(),
+    /** The IMAGE axis: its own block, because a route that generates pictures honours its own parameters and a chat
+     *  route does not. A leaf here is a parameter the caller may set and the route will honour; absent ⇒ the route
+     *  leaves that parameter at its own default rather than refusing the turn. */
+    image: imageCapabilitySchema.optional(),
     /** `window` = the model's TOTAL context in tokens (input + output), the quantity a vendor states as "context
      *  length" and every route advertises. `windowEstimated` marks a FALLBACK GUESS (cold catalog, no declared
      *  window) — the history FIT still runs against it, but a "used / window" surface must say so. */

@@ -383,7 +383,7 @@ test("template kwargs the user set to a non-object are theirs whole: no thinking
 });
 
 const SEES_IMAGES = generationCapability({
-  imageDetail: true,
+  image: { detail: true },
   input: ["text", "image"],
   output: { maxTokens: { min: 1, max: 8192 }, structured: ["schema"], modalities: ["text", "image"] },
 });

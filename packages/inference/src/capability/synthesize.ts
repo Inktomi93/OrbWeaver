@@ -75,7 +75,7 @@ function inFoldOrder<P>(byTier: Record<FoldTier, readonly P[]>): readonly P[] {
 
 /** The blocks that merge one level deep. `sampling` is deliberately NOT here (a stated set replaces — header).
  *  `tools` is: a catalog that only knows "this model takes tools" must not erase a curated sub-fact about them. */
-const NESTED_GENERATION_KEYS = ["reasoning", "output", "context", "turns", "tools"] as const;
+const NESTED_GENERATION_KEYS = ["reasoning", "output", "context", "turns", "tools", "image"] as const;
 
 function mergeGeneration(base: GenerationCapability, patch: GenerationPatch | Partial<GenerationCapability> | undefined): GenerationCapability {
   if (patch === undefined) {

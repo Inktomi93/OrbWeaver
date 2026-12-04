@@ -16,7 +16,7 @@ export const SIZE_PRESETS = SIZE_PRESET_DIMENSIONS;
 /** Refuse a preset the resolved model does not offer, before any provider call: a larger tier is sent only to a model
  *  whose `imageSizes` lists it, never snapped to a smaller one in silence. */
 export function assertSizeOffered(preset: SizePresetName | undefined, resolution: { readonly model: string; readonly capability: GenerationCapability }): void {
-  if (preset === undefined || sizePresetsOffered(resolution.capability.imageSizes).includes(preset)) {
+  if (preset === undefined || sizePresetsOffered(resolution.capability.image?.sizes).includes(preset)) {
     return;
   }
   throw new ImageSizeUnsupportedError(`imagery: model "${resolution.model}" does not offer the ${sizePresetTier(preset) ?? preset} size "${preset}"`);

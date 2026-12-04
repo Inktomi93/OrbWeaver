@@ -31,6 +31,7 @@ contracts, and the fold, the record, the explainer and the client's editor rows 
 // Keys are TUPLES typed against the block, never dotted strings: type law 8 applies here too.
 export const LEAF_GRANULARITY = [
   { block: "generation", keys: ["tools"], mode: "fieldMerged" },
+  { block: "generation", keys: ["image"], mode: "fieldMerged" },
   { block: "generation", keys: ["output", "maxTokens"], mode: "atomic" },
   { block: "generation", keys: ["output", "structuredLimits"], mode: "fieldMerged" },
   { block: "generation", keys: ["context", "settable"], mode: "atomic" },

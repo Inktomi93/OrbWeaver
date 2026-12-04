@@ -86,3 +86,23 @@ test("a stored structured boolean reads as the carriers it meant, and the bytes 
   expect((await ownerCaller.connection.get({ connectionId: row.id })).declared).toMatchObject({ generation: { output: { structured: [] } } });
   expect(await db.get<{ declared: string }>(sql`select declared from user_connections where id = ${row.id}`)).toEqual({ declared: no });
 });
+
+test("image leaves stored flat read as their own block, and the bytes stay", async ({ db, ownerCaller }) => {
+  const row = await ownerCaller.connection.create({
+    providerId: providerIdSchema.parse("openrouter"),
+    credentialId: null,
+    baseUrl: null,
+    model: modelIdSchema.parse("openai/gpt-4o-mini"),
+  });
+  // 4682 moved the image leaves out of the flat generation block. A row another build stored carries them flat, so the
+  // read lifts them into the block the capability now states.
+  const legacy = JSON.stringify({
+    kind: "generation",
+    generation: { imageEdit: true, imageSizes: ["1K", "2K"], imageAspectRatios: ["1:1", "16:9"], output: { modalities: ["image"] } },
+  });
+  await db.run(sql`update user_connections set declared = ${legacy} where id = ${row.id}`);
+  expect((await ownerCaller.connection.get({ connectionId: row.id })).declared).toMatchObject({
+    generation: { image: { edit: true, sizes: ["1K", "2K"], aspectRatios: ["1:1", "16:9"] } },
+  });
+  expect(await db.get<{ declared: string }>(sql`select declared from user_connections where id = ${row.id}`)).toEqual({ declared: legacy });
+});

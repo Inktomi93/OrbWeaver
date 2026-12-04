@@ -195,7 +195,7 @@ test("an image row lists as a model that takes a text prompt and returns an imag
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.resolve(Response.json({ object: "list", data: [IMAGE_ROW] })) });
   expect(entry(await draftListing(root), IMAGE_ROW.id)).toMatchObject({ name: "SDXL", inputModalities: ["text"], outputModalities: ["image"] });
   const generation = await capabilityOf(root, IMAGE_ROW.id);
-  expect({ input: generation.input, output: generation.output.modalities, imageEdit: generation.imageEdit }).toEqual({
+  expect({ input: generation.input, output: generation.output.modalities, imageEdit: generation.image?.edit }).toEqual({
     input: ["text"],
     output: ["image"],
     imageEdit: undefined,

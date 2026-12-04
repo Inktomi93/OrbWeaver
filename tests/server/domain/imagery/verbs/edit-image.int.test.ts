@@ -39,7 +39,7 @@ test("an edit sends each owned reference beside its source, a reference another 
     model: EDIT_MODEL,
     declared: {
       kind: "generation",
-      generation: { imageEdit: true, context: { window: 32_000 }, output: { modalities: ["image"] } },
+      generation: { image: { edit: true }, context: { window: 32_000 }, output: { modalities: ["image"] } },
       features: { images: "images-api", detectServer: false },
     },
   });

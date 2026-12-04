@@ -109,7 +109,7 @@ export const openaiRows = [
   ),
   {
     match: { model: "^(openai/)?gpt-(4\\.1|5\\.4-mini|5\\.5)(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$", wire: "openai-compat", api: "chat-completions" },
-    generation: { imageDetail: true },
+    generation: { image: { detail: true } },
     evidence: {
       tier: "curated",
       dated: "2026-10-02",
@@ -551,7 +551,7 @@ export const openaiRows = [
       output: {
         modalities: ["image"],
       },
-      imageEdit: true,
+      image: { edit: true },
     },
     evidence: {
       tier: "curated",

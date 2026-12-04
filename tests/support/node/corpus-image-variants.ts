@@ -160,7 +160,7 @@ export async function seedCorpusImageVariants(root: ServerTestHarness, wire: Cor
     model: CORPUS_VARIANT_EDIT_MODEL,
     declared: {
       kind: "generation",
-      generation: { imageEdit: true, context: { window: 32_000 }, output: { modalities: ["image"] } },
+      generation: { image: { edit: true }, context: { window: 32_000 }, output: { modalities: ["image"] } },
       features: { images: "images-api", detectServer: false },
     },
   });

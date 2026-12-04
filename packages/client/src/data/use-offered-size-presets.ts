@@ -12,5 +12,5 @@ export function useOfferedSizePresets({ ownConnection }: { readonly ownConnectio
   const trpc = useTRPC();
   const { data: bindings } = useQuery(trpc.connection.listBindings.queryOptions());
   const capability = bindings?.find((view) => view.task === "generateImage")?.resolved?.capability;
-  return sizePresetsOffered(ownConnection && capability?.kind === "generation" ? capability.generation.imageSizes : undefined);
+  return sizePresetsOffered(ownConnection && capability?.kind === "generation" ? capability.generation.image?.sizes : undefined);
 }

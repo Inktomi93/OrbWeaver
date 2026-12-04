@@ -15,6 +15,29 @@ export type StoredConnectionRow = Pick<ConnectionRow, Exclude<keyof ConnectionRo
 const featuresSchema = declaredCapabilitySchema.shape.features.unwrap();
 const declaredGenerationSchema = declaredCapabilitySchema.shape.generation.unwrap();
 const declaredOutputSchema = declaredGenerationSchema.shape.output.unwrap();
+/** 4682 moved the image leaves out of the flat generation block into their own `image` block. A row another build stored
+ *  carries them flat, so the read lifts them rather than refusing the whole connection. The canonical block wins where
+ *  both are present: a row that already states `image` is a current write. */
+function liftLegacyImage(value: unknown): unknown {
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+  const { imageEdit, imageDetail, imageSizes, imageAspectRatios, ...rest } = value as Readonly<Record<string, unknown>>;
+  if (imageEdit === undefined && imageDetail === undefined && imageSizes === undefined && imageAspectRatios === undefined) {
+    return value;
+  }
+  const current = (rest["image"] ?? {}) as Readonly<Record<string, unknown>>;
+  return {
+    ...rest,
+    image: {
+      ...(imageEdit === undefined ? {} : { edit: imageEdit }),
+      ...(imageDetail === undefined ? {} : { detail: imageDetail }),
+      ...(imageSizes === undefined ? {} : { sizes: imageSizes }),
+      ...(imageAspectRatios === undefined ? {} : { aspectRatios: imageAspectRatios }),
+      ...current,
+    },
+  };
+}
 /** 4660 turned `structured` from one boolean into the carriers a route accepts. A stored boolean names no carrier, so
  *  it reads as what it meant: `true` was "accepts a schema-constrained reply", `false` was "accepts none". Either way
  *  the row keeps its statement rather than failing the whole read. */
@@ -28,13 +51,16 @@ const storedStructuredSchema = z
   })
   .optional();
 const storedDeclaredSchema = declaredCapabilitySchema.extend({
-  generation: declaredGenerationSchema
-    .extend({
-      // 4648 turned the modality estimate from one boolean into the members it guessed. A stored `true` names no
-      // member, so it reads as unset and the row re-derives the estimate instead of failing the whole read.
-      modalitiesEstimated: declaredGenerationSchema.shape.modalitiesEstimated.catch(undefined),
-      output: declaredOutputSchema.extend({ structured: storedStructuredSchema }).optional(),
-    })
+  generation: z
+    .preprocess(
+      liftLegacyImage,
+      declaredGenerationSchema.extend({
+        // 4648 turned the modality estimate from one boolean into the members it guessed. A stored `true` names no
+        // member, so it reads as unset and the row re-derives the estimate instead of failing the whole read.
+        modalitiesEstimated: declaredGenerationSchema.shape.modalitiesEstimated.catch(undefined),
+        output: declaredOutputSchema.extend({ structured: storedStructuredSchema }).optional(),
+      }),
+    )
     .optional(),
   features: featuresSchema
     .extend({

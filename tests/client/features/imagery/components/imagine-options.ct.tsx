@@ -84,7 +84,7 @@ test("a model that lists the 2K tier offers the 2K presets and no 4K one, and th
     model: "tier-turbo",
     declared: {
       kind: "generation",
-      generation: { imageSizes: ["1K", "2K"], context: { window: 32_000 }, output: { modalities: ["image"] } },
+      generation: { image: { sizes: ["1K", "2K"] }, context: { window: 32_000 }, output: { modalities: ["image"] } },
       features: { images: "images-api", detectServer: false },
     },
   });

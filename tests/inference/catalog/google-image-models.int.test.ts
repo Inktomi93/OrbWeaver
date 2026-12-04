@@ -32,6 +32,6 @@ test.for(LISTED_IMAGE_MODELS)("a Google connection on %s serves image generation
   expect({
     image: view.tasks.includes("generateImage"),
     outputs: view.capability.kind === "generation" ? view.capability.generation.output.modalities : [],
-    edits: view.capability.kind === "generation" && view.capability.generation.imageEdit === true,
+    edits: view.capability.kind === "generation" && view.capability.generation.image?.edit === true,
   }).toEqual({ image: true, outputs: ["text", "image"], edits: true });
 });

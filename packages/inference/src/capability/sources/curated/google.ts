@@ -76,7 +76,7 @@ export const googleRows = [
       output: {
         modalities: ["text", "image"],
       },
-      imageEdit: true,
+      image: { edit: true },
     },
     evidence: {
       tier: "curated",
@@ -86,7 +86,7 @@ export const googleRows = [
   },
   {
     match: { model: "^(google/|models/)?gemini-(2[-.]5-flash-image|3-pro-image)(-preview)?$" },
-    generation: { imageAspectRatios: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] },
+    generation: { image: { aspectRatios: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] } },
     evidence: {
       tier: "curated",
       dated: "2026-11-30",
@@ -95,7 +95,7 @@ export const googleRows = [
   },
   {
     match: { model: "^(google/|models/)?gemini-(nano-banana-2[-.]1|3[-.]1-flash-image|3[-.]1-flash-lite-image)(-preview)?$" },
-    generation: { imageAspectRatios: ["1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"] },
+    generation: { image: { aspectRatios: ["1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"] } },
     evidence: {
       tier: "curated",
       dated: "2026-11-30",
@@ -104,7 +104,7 @@ export const googleRows = [
   },
   {
     match: { model: "^(google/|models/)?gemini-(nano-banana-2[-.]1|3[-.]1-flash-image|3-pro-image)(-preview)?$" },
-    generation: { imageSizes: ["1K", "2K", "4K"] },
+    generation: { image: { sizes: ["1K", "2K", "4K"] } },
     evidence: {
       tier: "curated",
       dated: "2026-11-30",
@@ -113,7 +113,7 @@ export const googleRows = [
   },
   {
     match: { model: "^(google/|models/)?gemini-3[-.]1-flash-image(-preview)?$" },
-    generation: { imageSizes: ["512", "1K", "2K", "4K"] },
+    generation: { image: { sizes: ["512", "1K", "2K", "4K"] } },
     evidence: {
       tier: "curated",
       dated: "2026-11-30",
@@ -122,7 +122,7 @@ export const googleRows = [
   },
   {
     match: { model: "^(google/|models/)?gemini-3[-.]1-flash-lite-image(-preview)?$" },
-    generation: { imageSizes: ["1K"] },
+    generation: { image: { sizes: ["1K"] } },
     evidence: {
       tier: "curated",
       dated: "2026-11-30",

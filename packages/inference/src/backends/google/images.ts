@@ -98,16 +98,17 @@ function isJsonObject(value: JSONValue | undefined): value is JSONObject {
  *  A ratio the model's row does not list refuses here, before any request leaves. */
 function imageConfigOf(size: ImageSize, generation: GenerationCapability, model: string, extra: JSONValue | undefined): JSONObject {
   const aspectRatio = aspectRatioOf(size.width, size.height);
-  if (generation.imageAspectRatios !== undefined && !generation.imageAspectRatios.includes(aspectRatio)) {
+  const ratios = generation.image?.aspectRatios;
+  if (ratios !== undefined && !ratios.includes(aspectRatio)) {
     throw new ProviderError({
       kind: "invalid",
       retryable: false,
-      message: `${model} takes no ${aspectRatio} aspect ratio (asked ${String(size.width)}x${String(size.height)}); it takes ${generation.imageAspectRatios.join(", ")}`,
+      message: `${model} takes no ${aspectRatio} aspect ratio (asked ${String(size.width)}x${String(size.height)}); it takes ${ratios.join(", ")}`,
     });
   }
   const side = Math.sqrt(size.width * size.height);
   const distance = (tier: ImageSizeTier): number => Math.abs(Math.log(side / IMAGE_SIZE_TIER_EDGE[tier]));
-  const nearest = generation.imageSizes?.toSorted((a, b) => distance(a) - distance(b))[0];
+  const nearest = generation.image?.sizes?.toSorted((a, b) => distance(a) - distance(b))[0];
   const own = isJsonObject(extra) ? extra : {};
   return nearest === undefined ? { ...own, aspectRatio } : { ...own, aspectRatio, imageSize: nearest };
 }

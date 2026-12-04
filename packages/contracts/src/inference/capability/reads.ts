@@ -151,7 +151,7 @@ export function acceptsVideoInput(capability: GenerationCapability): boolean {
 
 /** Accepts an init/reference image on the image-GENERATION call — distinct from `acceptsImageInput`. */
 export function acceptsImageEdit(capability: GenerationCapability): boolean {
-  return capability.imageEdit === true;
+  return capability.image?.edit === true;
 }
 
 /** CAN this wire answer with prose AND tool calls in ONE completion? (`tools.silencesProse`, inverted;

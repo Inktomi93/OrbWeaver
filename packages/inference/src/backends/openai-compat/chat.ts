@@ -731,7 +731,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           onNativeBody,
           foldSameRole: policy.plan.prefix.preservesBlockEnds,
           replyImages: knobs.replyImages,
-          ...(generation.imageDetail === true ? { imageDetail: req.attachmentQuality?.imageDetail ?? DEFAULT_ATTACHMENT_QUALITY.imageDetail } : {}),
+          ...(generation.image?.detail === true ? { imageDetail: req.attachmentQuality?.imageDetail ?? DEFAULT_ATTACHMENT_QUALITY.imageDetail } : {}),
           warnings,
           extraBody: {
             ...shape.extraBody,
