@@ -5,6 +5,7 @@
 // @subject packages/inference/src/backends/anthropic-messages/chat.ts
 
 import { toolCallIdSchema } from "@orb/contracts/chat";
+import type { Capability } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ExtractionRefs } from "@orb/contracts/rpg";
@@ -30,12 +31,14 @@ import {
 } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
 import { z } from "zod";
-import { anthropicOwnerDigest, createRuntimeRoot, wireConnection } from "../../roles/runtime.fixtures.ts";
+import { anthropicOwnerDigest, createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 const THINKING = "The signed thought.";
 const SIGNATURE = "signed-by-the-provider";
 const RESET = "2026-09-20T06:04:11Z";
 const WEATHER: WireTool = { name: "get_weather", description: "Weather for a city.", parameters: { type: "object", properties: { city: { type: "string" } } } };
+const STATED_CEILING = 8192;
+const PRESET_CAP = 2000;
 const ASK: ChatHistoryMessage = { role: "user", content: [{ type: "text", text: "What is the weather in Paris?" }] };
 
 function textReply(model: string, text = "ok", transformations?: readonly Record<string, string>[]): AnthropicStreamEvent[] {
@@ -72,6 +75,7 @@ interface Drive {
   readonly systemPrompt?: { readonly static: string; readonly dynamic: string };
   readonly headers?: Readonly<Record<string, string>>;
   readonly extras?: Readonly<Record<string, JsonValue>>;
+  readonly capability?: Capability;
 }
 
 interface Driven {
@@ -97,6 +101,7 @@ async function drive(options: Drive): Promise<Driven> {
     baseUrl: null,
     key: "sk-ant-not-a-real-key",
     ...(options.extras === undefined ? {} : { extras: options.extras }),
+    ...(options.capability === undefined ? {} : { capability: options.capability }),
   });
   const turn = await root.app.runtime.executor.runChatTurn({
     signal: new AbortController().signal,
@@ -188,6 +193,17 @@ test("a prior turn's replayed thinking leads its assistant row, and the same row
   const bare = await drive({ model: "claude-opus-5", reply: textReply, history: [ASK, prose, doubt] });
   expect(assistantContent(bare.sent)).toMatchObject([{ type: "text", text: "The map is genuine." }]);
   expect(JSON.stringify(assistantContent(bare.sent))).not.toContain("thinking");
+});
+
+test("a route's stated output ceiling is the body's max_tokens when the preset states none, never the SDK's own model table", async () => {
+  // The SDK knows this id and would fill an absent cap from its own table (64000); the route states 8192.
+  const model = "claude-opus-4-5-20251101";
+  const capability = generationCapability({ output: { maxTokens: { min: 1, max: STATED_CEILING }, structured: ["schema"], modalities: ["text"] } });
+  const unstated = await drive({ model, reply: textReply, capability, params: { effort: "high" } });
+  expect(unstated.sent.body["max_tokens"]).toBe(STATED_CEILING);
+  // The positive control: a preset cap under the ceiling is the one sent.
+  const stated = await drive({ model, reply: textReply, capability, params: { effort: "high", maxOutputTokens: PRESET_CAP } });
+  expect(stated.sent.body["max_tokens"]).toBe(PRESET_CAP);
 });
 
 test("a minimal turn sends exactly one request body, so a provider SDK upgrade that reshapes any field fails here", async () => {

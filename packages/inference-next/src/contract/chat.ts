@@ -288,6 +288,10 @@ export type ChatRequest =
       /** Rides here ONLY so the runner can name its own drop: the SDK owns the prompt and its wire expresses
        *  no continuation row, so a stated seed can never land. Dropped with `prefill_reasoning_dropped`. */
       readonly prefillReasoning?: string | undefined;
+      /** These ride ONLY so the runner names their drop (`backends/wire/chat-request-witness.ts`): the runtime places
+       *  its own cache markers and carries no slop list for the names to be exempted from. */
+      readonly cacheBreakpointDepth?: number | undefined;
+      readonly speakerNames?: readonly string[] | undefined;
     })
   | (HistoryChatRequest & { readonly api: Exclude<ChatApi, "agent-sdk"> });
 

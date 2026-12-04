@@ -140,9 +140,7 @@ test("a minimal turn sends exactly one request body on each transport, so a prov
       { role: "user", content: USER_TEXT },
     ],
     reasoning: { effort: "high" },
-    usage: { include: true },
     stream: true,
-    ["stream_options"]: { ["include_usage"]: true },
     provider: { order: ["Anthropic"], ["allow_fallbacks"]: false },
     plugins: [{ id: "context-compression", enabled: false }],
   });

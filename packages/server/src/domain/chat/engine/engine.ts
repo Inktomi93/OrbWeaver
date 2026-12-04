@@ -42,8 +42,8 @@ import {
   VARIANT_METADATA_REASONING_REDACTED_KEY,
   VARIANT_METADATA_SYSTEM_FINGERPRINT_KEY,
 } from "@orb/contracts/chat";
-import type { NormalizedFinishReason, ProviderId } from "@orb/contracts/inference";
-import { maxInputTokensOf, outputCeilingOf, projectGenerationUsage, windowForPreset } from "@orb/contracts/inference";
+import type { NormalizedFinishReason, ProviderId, WarningCode } from "@orb/contracts/inference";
+import { maxInputTokensOf, outputCeilingOf, projectGenerationUsage, WARNING_CODE, windowForPreset } from "@orb/contracts/inference";
 import type { ContinuePostfix, UserIntent } from "@orb/contracts/preset";
 import {
   DEFAULT_COMPACT_INSTRUCTIONS,
@@ -2511,6 +2511,13 @@ export function createTurnEngine<const Context extends EngineContext>(ctx: Engin
   return { runTurn, generateText: (prep, onText) => generateTextUnpersisted(ctx, prep, onText) };
 }
 
+/** Runner warnings that stay on the wire-outcome record and the log and raise no room notice. */
+const RECORD_ONLY_WARNING_CODES: ReadonlySet<WarningCode> = new Set<WarningCode>([
+  WARNING_CODE.declaredOverridesMeasured,
+  WARNING_CODE.unmodelledWireField,
+  WARNING_CODE.requestFieldDropped,
+]);
+
 /** Emit the domain `warning` events for the capability drops the pipeline flagged this turn (image parts,
  *  tools) PLUS the INFRA-originated runner warnings it carried up (resolve/wire drops the
  *  runners raised, narrowed to chat's vocabulary at the compose bridge — D41's read end). Extracted so the
@@ -2550,11 +2557,12 @@ async function emitCapabilityDropWarnings(
   // the translation answers for every infra code, so nothing is filtered out here.
   // `declared_overrides_measured` is NOT a turn-stream notice by ruling (inference program §5.3a): it renders
   // as a badge on the connection row, and the user asked for the override — filtered BEFORE the fold.
-  // `unmodelled_wire_field` is a witness for the wire-outcome record and the log, not something the person can act on
-  // (a vendor sent a key we do not read and the turn went on), so it is filtered the same way.
+  // `unmodelled_wire_field` and `request_field_dropped` are witnesses for the wire-outcome record and the log, not
+  // something the person can act on (a vendor sent a key we do not read, or a route has no channel for a field the
+  // request stated, and the turn went on), so they are filtered the same way.
   await Promise.all(
     result.runnerWarnings
-      .filter((warning) => warning.code !== "declared_overrides_measured" && warning.code !== "unmodelled_wire_field")
+      .filter((warning) => !RECORD_ONLY_WARNING_CODES.has(warning.code))
       .map((warning) => emit({ type: "warning", chatId, ...toChatWarning(warning) })),
   );
 }
@@ -2642,6 +2650,7 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
     // log); listed so the tail stays total.
     case "declared_overrides_measured":
     case "unmodelled_wire_field":
+    case "request_field_dropped":
       return { code: "background_task_degraded" };
     case "sampling_knob_dropped":
     case "sampling_knob_conflict":

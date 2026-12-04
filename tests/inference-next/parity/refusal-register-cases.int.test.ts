@@ -1,10 +1,11 @@
 // @subject tests/inference-next/parity/register.ts
-// The executable half of the 4714, 4715 and 4716 register entries. Each drives the same scripted vendor bytes through
+// The executable half of the 4714, 4715, 4716, 4727 and 4728 register entries. Each drives the same scripted vendor bytes through
 // BOTH packages' production executors and states what the register expects of each: a refusal that names itself, or an
 // unread key or item that is witnessed by name while the turn completes, never an empty answer. Each package keeps its own mirrored case under `tests/*/backends`; this file is where the harness
 // shows the two columns agreeing, so a port that re-inherits an empty answer fails here on its own side.
 import { WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
+import { MAX_WITNESSES_PER_TURN } from "#inference-next/backends/wire/unmodelled-witness.ts";
 import { googleChatTurn as oldGoogleChat, googleImageRejection as oldGoogleImage } from "../../inference/backends/google/chat-stream.fixtures.ts";
 import type { ResponsesFrame } from "../../inference/backends/openai-compat/raw-tap.fixtures.ts";
 import {
@@ -158,6 +159,45 @@ test.for(COLUMNS)("4715: $name package turns each OpenAI refusal spelling into a
   const unknown = await column.compat("openai", column.chatSse([{ role: "assistant", ["future_channel"]: "lost words" }]));
   expect(unknown.turn, "the turn must not resolve empty with the key dropped").toBeUndefined();
   expect(unknown.rejection?.message).toMatch(/the delta key "future_channel"/u);
+});
+
+test.for(COLUMNS)(
+  "4727: $name package witnesses an unmodelled Responses frame type and a Google part kind, and refuses only when nothing else arrived",
+  async (column) => {
+    const future = { type: "response.future_content_kind.delta", ["item_id"]: "new-1", delta: "lost words" };
+    const message = { type: "message", id: "msg-1" };
+    const answered = column.responsesSse([
+      future,
+      { type: "response.output_item.added", ["output_index"]: 0, item: message },
+      { type: "response.output_text.delta", ["item_id"]: "msg-1", ["output_index"]: 0, delta: "391" },
+      { type: "response.output_item.done", ["output_index"]: 0, item: message },
+    ]);
+    const frameTurn = refusedTurn(await column.compat(RESPONSES_ROUTE, answered), "responses frame");
+    expect(frameTurn.reply).toBe("391");
+    expect(witnessedKeys(frameTurn)).toEqual(["response.future_content_kind.delta"]);
+
+    const emptyFrame = await column.compat(RESPONSES_ROUTE, column.responsesSse([future]));
+    expect(emptyFrame.turn, "the turn must not resolve empty with the frame dropped").toBeUndefined();
+    expect(emptyFrame.rejection?.message).toMatch(/the frame type "response\.future_content_kind\.delta" arrived on the deepseek responses route/u);
+
+    const text = { candidates: [{ content: { role: "model", parts: [{ text: "Half." }] } }] };
+    const futurePart = { candidates: [{ content: { role: "model", parts: [{ futureContentKind: { payload: "x" } }] } }] };
+    const finish = { candidates: [{ content: { role: "model", parts: [] }, finishReason: "STOP" }] };
+    const partTurn = refusedTurn(await column.google([text, futurePart, finish]), "google part");
+    expect(partTurn.reply).toBe("Half.");
+    expect(witnessedKeys(partTurn)).toEqual(["futureContentKind"]);
+
+    const emptyPart = await column.google([futurePart, finish]);
+    expect(emptyPart.turn, "the turn must not resolve empty with the part dropped").toBeUndefined();
+    expect(emptyPart.rejection?.message).toMatch(/the content part "futureContentKind" arrived on the google google-generative-ai route/u);
+  },
+);
+
+test.for(COLUMNS)("4728: $name package names at most the per-turn limit of distinct unmodelled keys", async (column) => {
+  const keys = Object.fromEntries(Array.from({ length: MAX_WITNESSES_PER_TURN * 2 }, (_unused, index) => [`future_${String(index)}`, "x"]));
+  const turn = refusedTurn(await column.compat("openai", column.chatSse([{ role: "assistant", content: "Hi.", ...keys }])), "many keys");
+  expect(turn.reply).toBe("Hi.");
+  expect(witnessedKeys(turn)).toHaveLength(MAX_WITNESSES_PER_TURN);
 });
 
 test.for(COLUMNS)("4716: $name package reads Google's IMAGE_PROHIBITED_CONTENT as a refusal on chat and a refused result on images", async (column) => {

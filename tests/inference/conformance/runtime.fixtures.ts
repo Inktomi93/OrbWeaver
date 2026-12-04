@@ -38,6 +38,11 @@ import { eventResponse, scriptedResponses } from "./transport.fixtures.ts";
 
 const SESSION_ID = "a95fcd1f-a1ca-42db-ac6c-de6b1f01091d";
 
+/** The one user line and the system prompt every chat arm sends: the inputs a parity claim about the request reads back. */
+export const CONFORMANCE_PROMPT = "Say something.";
+
+export const CONFORMANCE_SYSTEM_PROMPT = "You are a conformance fixture.";
+
 const CONTEXT_WINDOW = 200_000;
 
 const MAX_OUTPUT_TOKENS = 8192;
@@ -358,7 +363,7 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
   const common = {
     connection,
     params: options.params ?? {},
-    systemPrompt: { static: "You are a conformance fixture.", dynamic: "" },
+    systemPrompt: { static: CONFORMANCE_SYSTEM_PROMPT, dynamic: "" },
     chatId: sink.chatId,
     onDelta: (event: ModelDelta): void => {
       sink.rawDeltas.push(event);
@@ -373,12 +378,12 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
     signal: options.signal ?? new AbortController().signal,
     ...(options.prefillReasoning === undefined ? {} : { prefillReasoning: options.prefillReasoning }),
   };
-  const history = [{ role: "user" as const, content: [{ type: "text" as const, text: "Say something." }] }];
+  const history = [{ role: "user" as const, content: [{ type: "text" as const, text: CONFORMANCE_PROMPT }] }];
   if (wire === "agent-sdk") {
     return {
       ...common,
       api: "agent-sdk",
-      prompt: "Say something.",
+      prompt: CONFORMANCE_PROMPT,
       ...(options.terminalTools !== undefined ? { terminalTools: options.terminalTools } : {}),
     } satisfies AgentSdkChatRequest;
   }

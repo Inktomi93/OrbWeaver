@@ -28,7 +28,7 @@ import { createSeededIds, DEFAULT_EMBED_MODEL, forged } from "@orb/testkit/iso";
 import { test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { seedRecallRoom } from "@orb/testkit/node/composed";
-import type { AnthropicStreamEvent } from "@orb/testkit/node/helpers";
+import type { AnthropicStreamEvent, RecordedRequest } from "@orb/testkit/node/helpers";
 import { messageEnd, messageStart, textBlock } from "@orb/testkit/node/helpers";
 import { z } from "zod";
 import { physicalSdkScenario } from "../backends/agent-sdk/regression-edge.fixtures.ts";
@@ -37,6 +37,11 @@ import type { SseEvent } from "./transport.fixtures.ts";
 import { eventResponse, scriptedResponses } from "./transport.fixtures.ts";
 
 const SESSION_ID = "a95fcd1f-a1ca-42db-ac6c-de6b1f01091d";
+
+/** The one user line and the system prompt every chat arm sends: the inputs a parity claim about the request reads back. */
+export const CONFORMANCE_PROMPT = "Say something.";
+
+export const CONFORMANCE_SYSTEM_PROMPT = "You are a conformance fixture.";
 
 const CONTEXT_WINDOW = 200_000;
 
@@ -289,7 +294,7 @@ export function chatCapability(overrides: Partial<GenerationCapability> = {}): C
   });
 }
 
-function modelForWire(wire: Wire): string {
+export function modelForWire(wire: Wire): string {
   return wire === "anthropic-messages" ? "claude-opus-4-5-20251101" : "conformance-model-1";
 }
 
@@ -358,7 +363,7 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
   const common = {
     connection,
     params: options.params ?? {},
-    systemPrompt: { static: "You are a conformance fixture.", dynamic: "" },
+    systemPrompt: { static: CONFORMANCE_SYSTEM_PROMPT, dynamic: "" },
     chatId: sink.chatId,
     onDelta: (event: ModelDelta): void => {
       sink.rawDeltas.push(event);
@@ -373,12 +378,12 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
     signal: options.signal ?? new AbortController().signal,
     ...(options.prefillReasoning === undefined ? {} : { prefillReasoning: options.prefillReasoning }),
   };
-  const history = [{ role: "user" as const, content: [{ type: "text" as const, text: "Say something." }] }];
+  const history = [{ role: "user" as const, content: [{ type: "text" as const, text: CONFORMANCE_PROMPT }] }];
   if (wire === "agent-sdk") {
     return {
       ...common,
       api: "agent-sdk",
-      prompt: "Say something.",
+      prompt: CONFORMANCE_PROMPT,
       ...(options.terminalTools !== undefined ? { terminalTools: options.terminalTools } : {}),
     } satisfies AgentSdkChatRequest;
   }
@@ -453,6 +458,42 @@ export async function driveChat(cell: Wire | ChatRoute, options: ChatArmOptions)
     turn,
     receipts: root.observability.logLines(1000),
   };
+}
+
+/** What one caller-built turn put on the wire: the provider requests (hosted routes), the root's wire captures, and the
+ *  turn itself. */
+export interface RouteTurn {
+  readonly sent: readonly RecordedRequest[];
+  readonly captured: readonly Record<string, unknown>[];
+  readonly turn: Awaited<ReturnType<ProviderExecutor["runChatTurn"]>>;
+}
+
+/** One turn of a request the caller builds on the root, against the route's scripted reply. A structured agent-sdk turn
+ *  states the runtime's `structured_output`. */
+export async function driveRouteTurn(
+  route: ChatRoute,
+  script: ChatScript & { readonly structuredOutput?: unknown },
+  build: (root: ServerTestHarness, chatId: ChatId) => Promise<ChatRequest>,
+): Promise<RouteTurn> {
+  const sent: RecordedRequest[] = [];
+  const model = modelForWire(route.wire);
+  using plans = new DisposableStack();
+  await using root = await conformanceRoot(
+    route.wire === "agent-sdk"
+      ? {
+          sdkSpawn: physicalSdkScenario({
+            frames: script.structuredOutput === undefined ? agentSdkFrames(script, model) : agentSdkStructuredFrames(model, script.structuredOutput),
+          }).spawn,
+        }
+      : { providerFetch: plans.use(scriptedResponses([() => eventResponse(hostedScript(route, script))], sent)).execute },
+  );
+  const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
+  const turn = await root.app.runtime.executor.runChatTurn(await build(root, chatId));
+  const response = await root.http.request(`/api/_debug/wire/captures?chatId=${chatId}`);
+  if (response.status !== 200) {
+    throw new Error(`the real root's wire-capture door refused its operator: ${response.status}`);
+  }
+  return { sent, captured: wireCapturesResponseSchema.parse(await response.json()).captures.map((entry) => entry.body), turn };
 }
 
 /** The parity harness's comparable observation for one chat route: the resolved capability the fixture handed the
