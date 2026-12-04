@@ -711,9 +711,10 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     releaseRuntimeState: (ownerId, wire) => {
       const tool = RUNTIME_TOOL_OF_WIRE[wire];
       if (tool !== undefined) {
-        userRuntimeDirs.remove(ownerId, tool);
+        userRuntimeDirs.remove(ownerId, { tool });
       }
     },
+    releaseCredentialRuntimeState: (ownerId, credentialId) => userRuntimeDirs.remove(ownerId, { tool: "claude-api", credentialId }),
     providerWire: async (providerId, ownerId) => {
       const row = runtimeRef().providers.registry.get(providerId, ownerId);
       return row === undefined ? await ports.claimedProviderWire(providerId, ownerId) : providerWire(row);
@@ -767,7 +768,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       sessionWriter: createSessionEntryWriter(db, minter(ID_PREFIX.sessionEntry, idSource)),
       ...(deps.providerSeams?.agentSdk ?? {}),
     },
-    userRuntimeDir: (ownerId, tool) => userRuntimeDirs.dirFor(ownerId, tool),
+    userRuntimeDir: (ownerId, scope) => userRuntimeDirs.dirFor(ownerId, scope),
     // Configured provider URLs use this graph's egress guard before its injected raw transport.
     // URL validation always runs; EGRESS_FIREWALL additionally gates scoped endpoint pins/admission
     // and the physical connector's hostname/address/port verdict. Untrusted or provider-returned URLs

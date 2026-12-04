@@ -228,7 +228,7 @@ export const connectionRouter = t.router({
       }),
     ),
 
-  // The `claude-sub` row's runtime auth check: a tiny generation, so a mutation (§8.4-6).
+  // An agent-sdk row's runtime sign-in check: a tiny generation, so a mutation (§8.4-6).
   verifyAuth: authedProcedure
     .input(z.strictObject({ connectionId }))
     .output(verifyAuthResultSchema)

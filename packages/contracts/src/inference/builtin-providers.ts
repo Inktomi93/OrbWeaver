@@ -61,6 +61,19 @@ export const BUILTIN_PROVIDER_ROWS = [
     docsUrl: "https://docs.anthropic.com/en/docs/claude-code",
   },
   {
+    // The same bundled runtime, authorized by an Anthropic API key instead of the subscription token, and billed per
+    // request (D372).
+    id: "claude-api",
+    label: "Claude Agent SDK (API key)",
+    wire: "agent-sdk",
+    auth: "apiKey",
+    apis: ["agent-sdk"],
+    features: { structuredMode: "anthropic-format", concurrency: { summarize: 4 } },
+    catalog: "url",
+    metered: true,
+    docsUrl: "https://docs.anthropic.com/en/docs/claude-code/sdk",
+  },
+  {
     id: "openai",
     label: "OpenAI",
     auth: "apiKey",

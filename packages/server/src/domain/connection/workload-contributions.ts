@@ -2,7 +2,7 @@
 // junk-drawer exit: domains raise seams, the worker skims them). ONE kind: `refresh-model-catalog`.
 //
 // ONE lane now (inference program §4 "catalog/ CALLOUT"): the OpenRouter enrichment (`/models` is keyless).
-// The agent-sdk daemon catalog needs a CREDENTIAL — a per-user `claude-sub` row — so a scheduled workload
+// The agent-sdk daemon catalog needs a CREDENTIAL — a per-user agent-sdk row — so a scheduled workload
 // with no principal cannot warm it; it warms on demand under the calling user's row at first resolve and
 // `agentSdkModels` is `null`-by-design here.
 

@@ -1,7 +1,9 @@
 // A harness whose native SDK stand-in answers from a scripted wire, with its saved connection.
 
+import type { AgentSdkAuth } from "@orb/contracts/inference";
 import { declaredCapabilitySchema } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
+import { builtinAgentSdkRow } from "@orb/testkit/iso";
 import { createServerHarness, SECRET_BOX_TEST_KEY } from "@orb/testkit/node/composed";
 import { createSdkProcessSpawner } from "@orb/testkit/node/helpers";
 
@@ -13,12 +15,13 @@ export async function rootFor(mode: string): Promise<Awaited<ReturnType<typeof c
   return await createServerHarness({ logLevel: "error", secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn: execute });
 }
 
-export async function savedConnection(root: Awaited<ReturnType<typeof createServerHarness>>): Promise<Resolved<"chat">> {
+export async function savedConnection(root: Awaited<ReturnType<typeof createServerHarness>>, auth: AgentSdkAuth = "oauthToken"): Promise<Resolved<"chat">> {
   const principal = await root.principalFor(root.ownerId);
-  const credential = await root.services.credentials.add({ principal, provider: "claude-sub", key: SDK_TOKEN });
+  const providerId = builtinAgentSdkRow(auth).id;
+  const credential = await root.services.credentials.add({ principal, provider: providerId, key: SDK_TOKEN });
   const connection = await root.services.connection.create({
     principal,
-    providerId: "claude-sub",
+    providerId,
     credentialId: credential.id,
     baseUrl: null,
     model: MODEL,

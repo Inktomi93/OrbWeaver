@@ -126,19 +126,23 @@ test.each(["valid", "bad-account"])("native SDK %s account diagnostics retain th
   expect(verified.account).toEqual(mode === "bad-account" ? undefined : { email: "native@example.test", apiProvider: FIRST_PARTY_API_PROVIDER });
 });
 
+// The runtime reports the variable it read its credential from; a row's own sign-in is healthy, the other sign-in's is the
+// canary that a credential the connection does not carry reached the child.
 test.each([
-  { mode: "valid", warns: false },
-  { mode: "api-key", warns: true },
-])("native SDK verify warns when the credential source is not the subscription login: $mode", { tags: "slow" }, async ({ mode, warns }) => {
+  { auth: "oauthToken", mode: "valid", warns: false },
+  { auth: "oauthToken", mode: "api-key", warns: true },
+  { auth: "apiKey", mode: "api-key", warns: false },
+  { auth: "apiKey", mode: "valid", warns: true },
+] as const)("native SDK verify warns when a $auth row's credential source is not its own: $mode", { tags: "slow" }, async ({ auth, mode, warns }) => {
   await using root = await rootFor(mode);
-  const connection = await savedConnection(root);
+  const connection = await savedConnection(root, auth);
   const principal = await root.principalFor(root.ownerId);
   using warning = vi.spyOn(root.logger, "warn");
   const verified = await root.services.connection.verifyAuth({ signal: new AbortController().signal, principal, connectionId: connection.connectionId });
-  expect(verified.apiKeySource).toBe(warns ? ANTHROPIC_API_KEY_ENV : "none");
+  expect(verified.apiKeySource).toBe(mode === "api-key" ? ANTHROPIC_API_KEY_ENV : "none");
   // Other warnings (a probe the runtime closes) are not this canary: select it by the credential source it names.
   expect(warning.mock.calls.map(([fields]) => fields).filter((fields) => typeof fields === "object" && fields !== null && "apiKeySource" in fields)).toEqual(
-    warns ? [{ apiKeySource: ANTHROPIC_API_KEY_ENV, apiProvider: FIRST_PARTY_API_PROVIDER }] : [],
+    warns ? [{ apiKeySource: verified.apiKeySource, apiProvider: FIRST_PARTY_API_PROVIDER }] : [],
   );
 });
 

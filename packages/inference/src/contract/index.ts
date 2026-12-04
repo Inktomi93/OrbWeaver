@@ -71,6 +71,7 @@ export type {
   AddSpanEvent,
   AnthImageBlock,
   AnthImageMediaType,
+  ClaudeRuntimeScope,
   EndpointModel,
   LocalLightModelSlot,
   ModelFamily,

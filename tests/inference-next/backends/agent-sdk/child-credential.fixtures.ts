@@ -1,0 +1,202 @@
+// The agent-sdk child's credential per row `auth` (D372), read where the physical spawn receives it: a saved key, a real
+// catalog read or sign-in check through the native Query, and the env the scripted executable was handed. The shipped and
+// the rebuilt package run the same cases; each suite passes its own root builder.
+import { join } from "node:path";
+import type { AgentSdkAuth, ProviderAuth, ProviderDef } from "@orb/contracts/inference";
+import { declaredCapabilitySchema, isAgentSdkAuth, PROVIDER_AUTHS, providerIdSchema } from "@orb/contracts/inference";
+import { ANTHROPIC_API_KEY_ENV, ANTHROPIC_AUTH_TOKEN_ENV, CLAUDE_CONFIG_DIR_ENV, CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
+import type { AgentSdkQuery } from "@orb/inference-next";
+import type { UserConnectionId, UserCredentialId } from "@orb/kit/ids";
+import { builtinAgentSdkRow, makeProviderRowInput } from "@orb/testkit/iso";
+import { expect } from "@orb/testkit/node";
+import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
+import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
+import { vi } from "vitest";
+import { physicalSdkScenario } from "./regression-edge.fixtures.ts";
+
+/** A suite's own root builder: the shipped runtime's or the rebuilt one's. */
+export type RootFor = (options: ServerHarnessOptions) => Promise<ServerTestHarness>;
+
+// Synthetic secrets of no real shape: the scripted executable must see and the scrub must hide exactly these values.
+const SUBSCRIPTION_SECRET = "child-credential-subscription-token-0123456789";
+const API_KEY_SECRET = "child-credential-api-key-0123456789abcdef";
+const SECOND_API_KEY_SECRET = "child-credential-second-api-key-0123456789";
+const HOST_SECRET = "child-credential-host-secret-0123456789";
+// The control that the planted host env reached the builder at all: an allowlisted variable passes through.
+const HOST_HOME = "/child-credential-host-home";
+const HOST_ENV: Readonly<Record<string, string>> = {
+  [ANTHROPIC_API_KEY_ENV]: HOST_SECRET,
+  [CLAUDE_OAUTH_TOKEN_ENV]: HOST_SECRET,
+  [ANTHROPIC_AUTH_TOKEN_ENV]: HOST_SECRET,
+  ["HOME"]: HOST_HOME,
+};
+const MODEL = "sonnet";
+const SDK_REFUSAL = "scripted SDK refusal";
+const MODELS = [{ value: MODEL, resolvedModel: "claude-sonnet-4-5", displayName: "Sonnet", description: "the default", supportsEffort: false }];
+// The runtime's per-owner directories under `USER_RUNTIME_DIR`, spelled as the outcome: the subscription keeps one, and
+// every API key keeps its own under the second.
+const SUBSCRIPTION_DIR = "claude";
+const API_KEY_DIR = "claude-api";
+
+interface CredentialCase {
+  readonly secret: string;
+  /** The one variable the child reads this auth's secret from. */
+  readonly carries: string;
+  /** The other auth's variable, which must stay unset even when the host sets it. */
+  readonly unset: string;
+  readonly runtimeDir: (root: ServerTestHarness, credentialId: UserCredentialId) => string;
+}
+
+export const CREDENTIAL_CASES: Readonly<Record<AgentSdkAuth, CredentialCase>> = {
+  oauthToken: {
+    secret: SUBSCRIPTION_SECRET,
+    carries: CLAUDE_OAUTH_TOKEN_ENV,
+    unset: ANTHROPIC_API_KEY_ENV,
+    runtimeDir: (root) => join(root.env.USER_RUNTIME_DIR, root.ownerId, SUBSCRIPTION_DIR),
+  },
+  apiKey: {
+    secret: API_KEY_SECRET,
+    carries: ANTHROPIC_API_KEY_ENV,
+    unset: CLAUDE_OAUTH_TOKEN_ENV,
+    runtimeDir: (root, credentialId) => join(root.env.USER_RUNTIME_DIR, root.ownerId, API_KEY_DIR, credentialId),
+  },
+};
+
+async function savedConnection(
+  root: ServerTestHarness,
+  providerId: ProviderDef["id"],
+  credentialId: UserCredentialId | null,
+  baseUrl: string | null = null,
+): Promise<UserConnectionId> {
+  const principal = await root.principalFor(root.ownerId);
+  const connection = await root.services.connection.create({
+    principal,
+    providerId,
+    credentialId,
+    baseUrl,
+    model: MODEL,
+    allowBackground: true,
+    declared: declaredCapabilitySchema.parse({ kind: "generation", generation: { input: ["text"] } }),
+  });
+  return connection.id;
+}
+
+/** A draft catalog read under one saved key, with the host env planted: the child gets its connection's credential and
+ *  nothing the host carries. */
+export async function childCarriesItsOwnCredential(rootFor: RootFor, auth: AgentSdkAuth): Promise<void> {
+  const spec = CREDENTIAL_CASES[auth];
+  await using edge = physicalSdkScenario({ models: MODELS });
+  await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn: edge.spawn, startJobs: false, hostEnv: HOST_ENV });
+  const principal = await root.principalFor(root.ownerId);
+  const row = builtinAgentSdkRow(auth);
+  const key = await root.services.credentials.add({ principal, provider: row.id, key: spec.secret });
+  const listing = await root.services.connection.draftCatalogModels({
+    signal: new AbortController().signal,
+    principal,
+    providerId: row.id,
+    credentialId: key.id,
+  });
+  expect(listing).toMatchObject({ listed: true, models: [{ id: MODEL }] });
+  const [env, ...others] = edge.environments;
+  expect(others).toEqual([]);
+  expect(env?.["HOME"]).toBe(HOST_HOME);
+  expect(env?.[spec.carries]).toBe(spec.secret);
+  expect(env?.[spec.unset]).toBeUndefined();
+  expect(env?.[ANTHROPIC_AUTH_TOKEN_ENV]).toBeUndefined();
+  expect(Object.entries(env ?? {}).filter(([, value]) => value === HOST_SECRET)).toEqual([]);
+  expect(env?.[CLAUDE_CONFIG_DIR_ENV]).toBe(spec.runtimeDir(root, key.id));
+}
+
+/** Two API-key connections on two keys: each sign-in check spawns in its own key's directory, never the subscription's.
+ *  The SDK is refused at its boundary after it is handed the spawn options, so each check's env is read without a child. */
+export async function apiKeyConnectionsKeepApartDirs(rootFor: RootFor): Promise<void> {
+  const environments: (Readonly<Record<string, string | undefined>> | undefined)[] = [];
+  const recordingQuery: AgentSdkQuery = (input): never => {
+    environments.push(input.options?.env);
+    throw new Error(SDK_REFUSAL);
+  };
+  await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkQuery: recordingQuery, startJobs: false });
+  const principal = await root.principalFor(root.ownerId);
+  const row = builtinAgentSdkRow("apiKey");
+  const dirOfKey = new Map<string, string>();
+  for (const secret of [API_KEY_SECRET, SECOND_API_KEY_SECRET]) {
+    const key = await root.services.credentials.add({ principal, provider: row.id, key: secret });
+    dirOfKey.set(secret, CREDENTIAL_CASES.apiKey.runtimeDir(root, key.id));
+    const connectionId = await savedConnection(root, row.id, key.id);
+    await expect(root.services.connection.verifyAuth({ signal: new AbortController().signal, principal, connectionId })).rejects.toThrow(SDK_REFUSAL);
+  }
+  // A resolve may warm the catalog under a key too, so every spawn is read: each one ran in the directory of the key it
+  // carried, both keys spawned, and the two keys' directories are two.
+  const spawned = environments.map((env) => ({ key: env?.[ANTHROPIC_API_KEY_ENV], dir: env?.[CLAUDE_CONFIG_DIR_ENV] }));
+  expect(new Set(spawned.map(({ key }) => key))).toEqual(new Set(dirOfKey.keys()));
+  expect(spawned.filter(({ key, dir }) => key === undefined || dirOfKey.get(key) !== dir)).toEqual([]);
+  expect(new Set(dirOfKey.values()).size).toBe(dirOfKey.size);
+}
+
+/** A value as JSON, with every nested error's message, stack and cause spelled out. */
+function serialized(value: unknown): string {
+  return JSON.stringify(value, (_key, inner: unknown) =>
+    inner instanceof Error ? { ...Object.fromEntries(Object.entries(inner)), message: inner.message, stack: inner.stack, cause: inner.cause } : inner,
+  );
+}
+
+/** An API key the runtime reflects in its refusal reaches no listing reason, log line, check result or thrown error. */
+export async function reflectedApiKeyIsScrubbed(rootFor: RootFor): Promise<void> {
+  await using edge = physicalSdkScenario({ catalogError: `invalid x-api-key ${API_KEY_SECRET} for this organization` });
+  await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn: edge.spawn, startJobs: false });
+  const principal = await root.principalFor(root.ownerId);
+  const row = builtinAgentSdkRow("apiKey");
+  const key = await root.services.credentials.add({ principal, provider: row.id, key: API_KEY_SECRET });
+  using warnings = vi.spyOn(root.logger, "warn");
+  using errors = vi.spyOn(root.logger, "error");
+  const listing = await root.services.connection.draftCatalogModels({
+    signal: new AbortController().signal,
+    principal,
+    providerId: row.id,
+    credentialId: key.id,
+  });
+  if (listing.listed) {
+    throw new Error("the scripted refusal unexpectedly listed models");
+  }
+  expect(listing.reason).toContain("invalid x-api-key");
+  expect(listing.reason).not.toContain(API_KEY_SECRET);
+  // The sign-in check answers whatever the refused runtime left it, a result or an error; neither may carry the key.
+  const connectionId = await savedConnection(root, row.id, key.id);
+  const verified: unknown = await root.services.connection.verifyAuth({ signal: new AbortController().signal, principal, connectionId }).then(
+    (result) => result,
+    (error: unknown) => error,
+  );
+  expect(serialized(verified)).not.toContain(API_KEY_SECRET);
+  const logs = serialized([...warnings.mock.calls, ...errors.mock.calls]);
+  expect(logs).toContain("invalid x-api-key");
+  expect(logs).not.toContain(API_KEY_SECRET);
+  // Both reads reached the child under the key, so the scrub had the reflected value to hide.
+  expect(edge.environments.map((env) => env[ANTHROPIC_API_KEY_ENV])).toEqual([API_KEY_SECRET, API_KEY_SECRET]);
+}
+
+type RefusedAuth = Exclude<ProviderAuth, AgentSdkAuth>;
+
+/** The connection URL each refused sign-in's row needs before it can be saved at all. */
+const REFUSED_AUTH_URLS: Readonly<Record<RefusedAuth, string | null>> = {
+  endpoint: "http://127.0.0.1:8703/v1",
+  none: null,
+};
+export const REFUSED_AGENT_SDK_AUTHS: readonly RefusedAuth[] = PROVIDER_AUTHS.filter((auth): auth is RefusedAuth => !isAgentSdkAuth(auth));
+
+/** A row on the agent-sdk wire whose sign-in is neither the token nor a key is refused before any child starts. */
+export async function otherSignInIsRefused(rootFor: RootFor, auth: RefusedAuth): Promise<void> {
+  await using edge = physicalSdkScenario({ models: MODELS });
+  await using root = await rootFor({ secretBoxKey: SECRET_BOX_TEST_KEY, sdkSpawn: edge.spawn, startJobs: false });
+  const principal = await root.principalFor(root.ownerId);
+  const owner = await root.internalCallerFor(root.ownerId);
+  const providerId = providerIdSchema.parse(`relay-${auth}`);
+  await owner.connection.createAdminProvider({
+    provider: makeProviderRowInput(providerId, { wire: "agent-sdk", dialect: undefined, auth, apis: ["agent-sdk"] }),
+  });
+  const connectionId = await savedConnection(root, providerId, null, REFUSED_AUTH_URLS[auth]);
+  await expect(root.services.connection.verifyAuth({ signal: new AbortController().signal, principal, connectionId })).rejects.toMatchObject({
+    kind: "invalid",
+    message: expect.stringContaining(auth),
+  });
+  expect(edge.children).toHaveLength(0);
+}

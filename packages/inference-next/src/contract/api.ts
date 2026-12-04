@@ -115,7 +115,7 @@ export interface InferenceRuntime {
   readonly providers: {
     readonly registry: ProviderRegistry;
     /** What the picker may offer `principal` — every row it may use with its wire's build state (§5.3a:
-     *  `claude-sub` renders disabled with `runtime-missing`). A row on an unbuilt wire is LISTED, never hidden;
+     *  an agent-sdk row renders disabled with `runtime-missing`). A row on an unbuilt wire is LISTED, never hidden;
      *  a plugin row none of the principal's enabled installs contributes is absent (D147). */
     readonly available: (principal: Principal) => readonly ProviderAvailability[];
     readonly createAdmin: ProviderRegistry["createAdmin"];

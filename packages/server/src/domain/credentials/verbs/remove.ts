@@ -3,8 +3,8 @@
 // that references credential rows, `user_connections.credential_id`, is SET NULL (schema/connection.ts), so a
 // connection on the removed key survives and reads `no-connection` at send until re-keyed.
 // The owner's runtime state for the key's wire is released only when no other key on that wire remains: two
-// agent-sdk keys share one CLI config directory. Both wires come from `providerWire`, not the registry, so a
-// key on a disabled plugin's provider still names its wire.
+// subscription keys share one CLI config directory. An API key's own directory goes with the key (D372). Both wires
+// come from `providerWire`, not the registry, so a key on a disabled plugin's provider still names its wire.
 
 import type { RemoveCredentialParams } from "../contract/params.ts";
 import type { CredentialContext, CredentialsService } from "../contract/service.ts";
@@ -17,6 +17,7 @@ export function createRemove(ctx: CredentialContext): CredentialsService["remove
     const { credentialId } = params;
     const removed = requireOwned(await fetchOwnedCredential(ctx.db, ownerId, credentialId), credentialId);
     await deleteOwnedCredential(ctx.db, ownerId, credentialId);
+    ctx.releaseCredentialRuntimeState(ownerId, credentialId);
     const wire = await ctx.providerWire(removed.provider, ownerId);
     if (wire !== undefined) {
       const remainingWires = await Promise.all((await listOwnedCredentials(ctx.db, ownerId)).map((row) => ctx.providerWire(row.provider, ownerId)));

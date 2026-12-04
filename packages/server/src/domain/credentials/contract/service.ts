@@ -52,6 +52,10 @@ export interface CredentialContext {
   /** Remove the owner's per-user runtime state for one wire (the agent-sdk CLI's config directory). `remove`
    *  calls it once the owner holds no key on that wire, so a remaining key keeps its runtime's state. */
   readonly releaseRuntimeState: (ownerId: UserId, wire: Wire) => void;
+  /** Remove the runtime state one key's own children wrote: an API-key agent-sdk child keeps the key's organization
+   *  caches in a directory of its own (D372). `replace` and `remove` call it for every key, because a new secret may
+   *  belong to another organization; a key with no such directory is a no-op. */
+  readonly releaseCredentialRuntimeState: (ownerId: UserId, credentialId: UserCredentialId) => void;
   /** The wire of a provider the owner holds a key for, including a plugin provider whose install is disabled
    *  (read from the owner's claim, which {@link CredentialContext.findProvider} does not serve), or undefined. */
   readonly providerWire: (providerId: ProviderId, ownerId: UserId) => Promise<Wire | undefined>;

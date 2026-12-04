@@ -17,7 +17,8 @@ export const PROVIDER_AUTH_LABELS: Record<ProviderAuth, string> = {
 export const CHAT_API_LABELS: Record<ChatApi, string> = {
   "chat-completions": "Chat Completions",
   responses: "Responses",
-  "agent-sdk": "Agent SDK (Claude subscription)",
+  // The wire takes a subscription row and an API-key row (D372); the row's own label says which.
+  "agent-sdk": "Claude Agent SDK",
   "anthropic-messages": "Anthropic Messages",
   "google-generative-ai": "Google Gemini",
 };

@@ -2,11 +2,12 @@
 import type { FileHandle } from "node:fs/promises";
 import type { VariantKind } from "@orb/contracts/assets";
 import type { Wire } from "@orb/contracts/inference";
-import type { InferenceDeps } from "@orb/inference";
+import type { ClaudeRuntimeScope, InferenceDeps } from "@orb/inference";
 import type { UserId } from "@orb/kit/ids";
 
-/** The tools that own a per-user runtime root (inference program §8.4-2). One member today: the agent-sdk's
- *  `claude` CLI, whose `CLAUDE_CONFIG_DIR`/`ANTHROPIC_CONFIG_DIR` point at that directory. */
+/** The tools that own a per-user runtime root (inference program §8.4-2): the agent-sdk's `claude` CLI on the
+ *  subscription, whose `CLAUDE_CONFIG_DIR`/`ANTHROPIC_CONFIG_DIR` point at that directory. An API-key child's directory
+ *  is its credential's own, released with that credential rather than with the wire (D372). */
 const RUNTIME_TOOLS = ["claude"] as const;
 export type RuntimeTool = (typeof RUNTIME_TOOLS)[number];
 
@@ -17,9 +18,9 @@ export const RUNTIME_TOOL_OF_WIRE: Readonly<Partial<Record<Wire, RuntimeTool>>> 
 export interface UserRuntimeDirs {
   /** The path — created on first read (0700), so a spawn never races a missing directory. */
   readonly dirFor: InferenceDeps["userRuntimeDir"];
-  /** Remove the user's whole tool dir — the credentials domain calls it when the owner's last key on the tool's
-   *  wire is deleted. */
-  readonly remove: (ownerId: UserId, tool: RuntimeTool) => void;
+  /** Remove one scope's directory: the owner's tool dir when the owner's last key on the tool's wire is deleted, or one
+   *  API key's when that key is replaced or deleted. */
+  readonly remove: (ownerId: UserId, scope: ClaudeRuntimeScope) => void;
 }
 
 export interface PutResult {
