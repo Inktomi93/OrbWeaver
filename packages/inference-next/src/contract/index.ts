@@ -73,7 +73,6 @@ export type {
   AnthImageMediaType,
   EndpointModel,
   LocalLightModelSlot,
-  ModelFamily,
   Reachability,
   SpawnIdentity,
   StoredConnectionRead,
