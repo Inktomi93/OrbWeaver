@@ -77,7 +77,7 @@ The eleven concepts that stay outside the package — turns as content, the hist
 
 - **State.** Stage 0 is closed (4661 both halves, 4662, 4663, 4675, 4686's mechanism, 4682's leaves, 4691, 4692, 4699, 4700). Stage 1 landed after its row-by-row negative controls. Stage 2 has begun: the parity matrix, the divergence register and a report that says `unported` per cell are in `tests/inference-next/parity/`.
 - **Two vendor facts a live probe settled.** 4694 was misdiagnosed: LiteRouter reports **no usage on a streamed reply**, so `null` totals and `costProvenance: "unrecorded"` are correct and the live case asserts them. Its image list now carries `dreamshaper-xl`, not `sdxl-turbo`.
-- **Next.** Wire the old package's observer, so the parity report reads `old-only`; then the port's first leg flips its cells to `compared`. There is no local-encoder counter today, so 4686 covers two mechanisms.
+- **Next.** The register's cases on the old column: pin the five stage-0 corrections, and prove 4688 and 4689 still differ. Then the port's first leg flips its cells to `compared`. There is no local-encoder counter today, so 4686 covers two mechanisms.
 - **The decisions that bind every later choice.** 10 (the record's shape and why a leaf is a key), 14 (cut over, never stage), 15 (built beside, and exactly what that does *not* isolate), 16 (a commit may be red, a push may not; the freeze on pushing stands), 18 (no frame may be swallowed).
 - **The one test for a placement question.** Would a different model change this line? If not, it is not inference's.
 
