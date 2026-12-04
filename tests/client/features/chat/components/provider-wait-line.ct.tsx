@@ -76,6 +76,17 @@ async function settledGeometryOf(ghost: Locator, above: Locator): Promise<RowGeo
   return previous;
 }
 
+/** Half a CSS pixel. The geometry is read at the cell's text scale, so a reflowed line box can land a fraction of a
+ *  pixel off — 0.045px on a phone cell, twice — and that fraction is not the row moving. A wrapped line adds a whole
+ *  line instead, far past this, so the claims below keep their teeth. */
+const SAME_PLACE_TOLERANCE_PX = 0.5;
+
+function expectSamePlace(shown: RowGeometry, was: RowGeometry): void {
+  expect(shown.offset).toBeCloseTo(was.offset, 0);
+  expect(shown.aboveHeight).toBeCloseTo(was.aboveHeight, 0);
+  expect(shown.width).toBeCloseTo(was.width, 0);
+}
+
 async function scaleRoot(page: Page, factor: number): Promise<void> {
   await setRootFontScale(page, FONT_SCALE_PROPERTY, factor);
   await expect.poll(() => page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize))).toBeGreaterThanOrEqual(16 * factor);
@@ -180,23 +191,15 @@ for (const cell of CELLS) {
       clipped: element.scrollWidth > element.clientWidth,
     }));
     expect(layout.clipped).toBe(false);
-    // The row holds its height exactly while the words fit the dots' line; only wrapped words add to it.
-    expect(noted.height === pending.height).toBe(layout.lines === 1);
-    expect({ offset: noted.offset, aboveHeight: noted.aboveHeight, width: noted.width }).toEqual({
-      offset: pending.offset,
-      aboveHeight: pending.aboveHeight,
-      width: pending.width,
-    });
+    // The row holds its height while the words fit the dots' line; only wrapped words add to it.
+    expect(Math.abs(noted.height - pending.height) < SAME_PLACE_TOLERANCE_PX).toBe(layout.lines === 1);
+    expectSamePlace(noted, pending);
 
     advance();
     await expect(ghost.locator('[data-slot="ghost-stream-body"]')).toContainText(FIRST_TOKEN);
     await expect(note).toHaveCount(0);
     const answered = await settledGeometryOf(ghost, above);
     // The first token replaces the line where it stood: the row starts in the same place and the transcript above is still.
-    expect({ offset: answered.offset, aboveHeight: answered.aboveHeight, width: answered.width }).toEqual({
-      offset: pending.offset,
-      aboveHeight: pending.aboveHeight,
-      width: pending.width,
-    });
+    expectSamePlace(answered, pending);
   });
 }
