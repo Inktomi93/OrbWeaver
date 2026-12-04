@@ -350,7 +350,7 @@ test("(5) a role cap above the model's own output cap is clamped to it", async (
   const executor = root.app.runtime.executor;
   const capability = generationCapability({
     reasoning: { mode: "none", enabled: false },
-    output: { maxTokens: { min: 1, max: 1000 }, structured: true, modalities: ["text"] },
+    output: { maxTokens: { min: 1, max: 1000 }, structured: ["schema"], modalities: ["text"] },
   });
   const connection = await wireConnection(root, { task: "summarize", providerId: "vllm", model: "m", capability, baseUrl: LOCAL_URL });
   await executor.summarize({ signal: new AbortController().signal, connection, inputs: [ITEM], maxTokens: 5000 });

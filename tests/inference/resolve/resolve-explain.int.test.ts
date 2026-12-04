@@ -152,7 +152,7 @@ test("a declared window keeps the floor it replaced, and the winning values are 
   ]);
   expect(factOf(explanation, "structured").attempts).toEqual([
     { source: "kind-floor", outcome: "stated", value: null, won: false },
-    { source: "curated", outcome: "stated", value: true, won: true },
+    { source: "curated", outcome: "stated", value: ["schema"], won: true },
   ]);
   // A declaration that restates the floor's value still wins the fact, because it STATED it.
   expect(factOf(explanation, "reasoning").attempts).toEqual([

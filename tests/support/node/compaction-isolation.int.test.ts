@@ -21,7 +21,7 @@ async function room(harness: ServerTestHarness): Promise<StartChatResult["chat"]
     baseUrl: null,
     model: "compaction-isolation-model",
     allowBackground: false,
-    declared: declaredCapabilitySchema.parse({ kind: "generation", generation: { tools: { parallel: false }, output: { structured: true } } }),
+    declared: declaredCapabilitySchema.parse({ kind: "generation", generation: { tools: { parallel: false }, output: { structured: ["schema"] } } }),
   });
   await harness.app.runtime.resolve({ signal: new AbortController().signal, task: "chat", connectionId: connection.id, principal, cachedFacts: true });
   await caller.connection.setBinding({ task: "chat", connectionId: connection.id });

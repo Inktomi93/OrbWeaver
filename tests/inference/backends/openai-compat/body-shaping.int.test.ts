@@ -385,7 +385,7 @@ test("template kwargs the user set to a non-object are theirs whole: no thinking
 const SEES_IMAGES = generationCapability({
   imageDetail: true,
   input: ["text", "image"],
-  output: { maxTokens: { min: 1, max: 8192 }, structured: true, modalities: ["text", "image"] },
+  output: { maxTokens: { min: 1, max: 8192 }, structured: ["schema"], modalities: ["text", "image"] },
 });
 
 function wireRows(body: RecordedRequest["body"]): readonly Record<string, unknown>[] {
@@ -968,7 +968,7 @@ test("a turn carrying a strict tool rides the row's beta route; without a beta p
   // The DeepSeek capability shape: no `response_format` json_schema carrier, no forced choices — the
   // structured plan must ride an offered tool, and `strictJson: default-on` stamps it strict.
   const capability = generationCapability({
-    output: { maxTokens: { min: 1, max: 8192 }, structured: false, modalities: ["text"] },
+    output: { maxTokens: { min: 1, max: 8192 }, structured: [], modalities: ["text"] },
     tools: { parallel: true, requiredChoice: false, namedChoice: false, noneChoice: true, parallelControl: false },
   });
   const format: ResponseFormat = { name: "report", schema: projectJsonSchema(z.object({ mood: z.string() })) };

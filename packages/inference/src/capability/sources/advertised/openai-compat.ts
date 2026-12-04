@@ -5,7 +5,15 @@
 // delivered assistant row is continued (the server's rendered prompt leaves it open), and the sampler values the
 // server runs when a request leaves a knob unset. Everything else is curated or declared (§5.7, §6.3).
 
-import type { CapabilityOverride, EffortLevel, EmbeddingCapability, EndpointFeatures, ModelKind, RerankCapability } from "@orb/contracts/inference";
+import type {
+  CapabilityOverride,
+  EffortLevel,
+  EmbeddingCapability,
+  EndpointFeatures,
+  ModelKind,
+  RerankCapability,
+  StructuredShape,
+} from "@orb/contracts/inference";
 import { DEFAULT_SAMPLER_KEYS, EFFORT_LEVELS, SAMPLING_RANGE_KNOBS } from "@orb/contracts/inference";
 import type { EndpointModel } from "#contract";
 import { samplingFromOr } from "./openrouter.ts";
@@ -26,7 +34,7 @@ function advertisedContext(entry: Pick<EndpointModel, "contextLength" | "context
 function advertisedOutput(entry: Pick<EndpointModel, "maxCompletionTokens" | "structured" | "output">): Pick<GenerationPatch, "output"> {
   const cap = entry.maxCompletionTokens;
   const stated = {
-    ...(entry.structured === true ? { structured: true } : {}),
+    ...(entry.structured === true ? { structured: ["schema"] as StructuredShape[] } : {}),
     ...(entry.output === undefined ? {} : { modalities: [...entry.output] }),
   };
   if (cap === null || cap === undefined || cap < 1) {

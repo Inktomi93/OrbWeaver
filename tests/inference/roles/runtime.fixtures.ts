@@ -13,6 +13,9 @@ import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 type ConnectionFields = Omit<Parameters<ServerTestHarness["services"]["connection"]["create"]>[0], "principal">;
 
 export const RUNTIME_KEY = "synthetic-runtime-fixture-key";
+// A synthetic subscription token of the real shape: the runtime fixture's oauthToken rows must carry one, so it cannot
+// be an env read.
+// ast-grep-ignore: ts-hardcoded-secret
 export const RUNTIME_TOKEN = "sk-ant-oat01-0123456789abcdef0123456789abcdef";
 export const RUNTIME_ENDPOINT = "http://127.0.0.1:8703/v1";
 
@@ -144,7 +147,7 @@ export function generationCapability(overrides: Partial<GenerationCapability> = 
       sampling: { temperature: { min: 0, max: 1 } },
       input: ["text"],
       tools: { parallel: true },
-      output: { maxTokens: { min: 1, max: 8192 }, structured: true, modalities: ["text"] },
+      output: { maxTokens: { min: 1, max: 8192 }, structured: ["schema"], modalities: ["text"] },
       context: { window: 200_000 },
       turns: { assistantPrefill: false, midConversationSystem: false, historySystemRows: false, roleHandlingFloor: "strict", explicitPromptCache: true },
       ...overrides,

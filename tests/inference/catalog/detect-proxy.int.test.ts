@@ -246,7 +246,7 @@ test("a llama-cpp row behind llama-swap names the proxy and takes the window and
   expect(features?.["structuredMode"]).toBe(api?.structuredMode);
   expect(features?.["prefill"]).toBe(api?.prefill);
   // The facts only its `/props` states: grammar-constrained output and the template's tool support.
-  expect(capability?.kind === "generation" ? capability.generation.output.structured : undefined).toBe(true);
+  expect(capability?.kind === "generation" ? capability.generation.output.structured : undefined).toEqual(["schema"]);
   expect(capability?.kind === "generation" ? capability.generation.tools : undefined).toMatchObject({ parallel: true });
 });
 
@@ -272,7 +272,7 @@ test("a koboldcpp row behind llama-swap names the proxy and takes the window and
   expect(features?.["modelInfoApi"]).toBe(koboldCpp?.features?.modelInfoApi);
   expect(features?.["structuredMode"]).toBe(api?.structuredMode);
   expect(features?.["bannedStrings"]).toBe(api?.bannedStrings);
-  expect(capability?.kind === "generation" ? capability.generation.output.structured : undefined).toBe(true);
+  expect(capability?.kind === "generation" ? capability.generation.output.structured : undefined).toEqual(["schema"]);
   // Its chat path continues a trailing assistant row, which the version route's `llm: true` states without a probe.
   expect(capability?.kind === "generation" ? capability.generation.turns?.assistantPrefill : undefined).toBe(true);
 });
@@ -302,7 +302,7 @@ test("an ollama row behind llama-swap names the proxy and takes the window its o
   expect(features?.["nativeChat"]).toBe(api?.nativeChat);
   // What its own `/api/version` and `/api/show` state: schema-constrained output, and tool calls it neither forces
   // nor runs in parallel.
-  expect(capability?.kind === "generation" ? capability.generation.output.structured : undefined).toBe(true);
+  expect(capability?.kind === "generation" ? capability.generation.output.structured : undefined).toEqual(["schema"]);
   expect(capability?.kind === "generation" ? capability.generation.tools : undefined).toMatchObject({
     requiredChoice: false,
     namedChoice: false,

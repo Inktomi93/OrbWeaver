@@ -28,7 +28,7 @@ test("the actual utility rail distinguishes supported prose from unavailable str
   expect(nonEmpty(textOnly.filter(({ met }) => met === false)).every(({ unmet }) => unmet.length > 0)).toBe(true);
   const capable = roleRequirementVerdicts(utility, {
     kind: "generation",
-    generation: { ...GENERATION_FLOOR, input: ["text", "image"], output: { ...GENERATION_FLOOR.output, structured: true } },
+    generation: { ...GENERATION_FLOOR, input: ["text", "image"], output: { ...GENERATION_FLOOR.output, structured: ["schema"] } },
   });
   expect(capable.map(({ met }) => met)).toEqual([true, true, true]);
 });

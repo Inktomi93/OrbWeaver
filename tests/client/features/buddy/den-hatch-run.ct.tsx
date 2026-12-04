@@ -128,7 +128,7 @@ test("the four lines are drafted, edited and kept, and the count of pictures sho
     allowBackground: true,
     declared: {
       kind: "generation",
-      generation: { input: ["text"], context: { window: 32_000 }, output: { structured: true } },
+      generation: { input: ["text"], context: { window: 32_000 }, output: { structured: ["schema"] } },
       features: { detectServer: false },
     },
   });

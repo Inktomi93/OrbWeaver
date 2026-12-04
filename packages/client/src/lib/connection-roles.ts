@@ -50,7 +50,7 @@ interface RoleRequirement {
 
 const NEEDS_PROSE: RoleRequirement = { label: "prose", requires: { output: ["text"] }, unmet: "summaries will skip" };
 const NEEDS_REPLY_PROSE: RoleRequirement = { label: "prose", requires: { output: ["text"] }, unmet: "replies cannot run" };
-const NEEDS_STRUCTURED: RoleRequirement = { label: "structured JSON", requires: { structured: true }, unmet: "structured extraction will skip" };
+const NEEDS_STRUCTURED: RoleRequirement = { label: "structured JSON", requires: { structured: ["schema"] }, unmet: "structured extraction will skip" };
 const NEEDS_CAPTION_INPUT: RoleRequirement = { label: "image input", requires: { input: ["image"] }, unmet: "image captions will skip" };
 const NEEDS_IMAGE_OUTPUT: RoleRequirement = { label: "image output", requires: { output: ["image"] }, unmet: "/imagine will say it can't run" };
 const NEEDS_BUDDY_PROSE: RoleRequirement = { label: "prose", requires: { output: ["text"] }, unmet: "your familiar cannot build" };

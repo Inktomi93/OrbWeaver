@@ -198,7 +198,7 @@ test("samplers the Responses body does not model drop loudly under their own kno
 test("the structured plan's strict flag rides explicitly — strict on default-on, off when the row declines to force it", async () => {
   const format: ResponseFormat = { name: "report", schema: projectJsonSchema(z.object({ mood: z.string(), note: z.string().optional() })) };
   const capability = generationCapability({
-    output: { maxTokens: { min: 1, max: 8192 }, structured: true, structuredLimits: { maxOptionalProps: 0 }, modalities: ["text"] },
+    output: { maxTokens: { min: 1, max: 8192 }, structured: ["schema"], structuredLimits: { maxOptionalProps: 0 }, modalities: ["text"] },
   });
 
   const strict = await send({ capability }, { responseFormat: format, reply: { kind: "text", text: '{"mood":"glad","note":null}' } });
@@ -221,7 +221,7 @@ test("the structured plan's strict flag rides explicitly — strict on default-o
   // flag — so the body must carry `strict: false`. The deepseek cell's `maxOptionalProps: 0` is its own
   // strict-grammar rule, so this connection restates its ceilings like an admin row would.
   const permissive = generationCapability({
-    output: { maxTokens: { min: 1, max: 8192 }, structured: true, structuredLimits: { maxOptionalProps: 8 }, modalities: ["text"] },
+    output: { maxTokens: { min: 1, max: 8192 }, structured: ["schema"], structuredLimits: { maxOptionalProps: 8 }, modalities: ["text"] },
   });
   const advisory = await send(
     { capability: permissive, declaredFeatures: { responsesReasoningStream: "summary", structuredMode: "hosted-common" } },

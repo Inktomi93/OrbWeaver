@@ -78,6 +78,13 @@ const reasoningDisplayModeSchema = z.enum(REASONING_DISPLAY_MODES) satisfies z.Z
  *  A fold delivers the row as user text in its neutral frame. The model states its floor
  *  (`turns.roleHandlingFloor`); the preset knob can only raise it (`clampRoleHandling`). */
 export const ROLE_HANDLING = ["none", "merge", "slotted", "semi-strict", "strict"] as const;
+
+/** The structured carriers a route can be asked for, weakest to strongest. `schema` constrains the reply to a JSON
+ *  schema natively; `json-object` only guarantees an object; `tool-forced` puts the schema in a forced tool's
+ *  arguments; `prompted` asks in prose and parses. A route states the ones it ACCEPTS, so a route that takes
+ *  `json_object` and refuses a schema says `["json-object"]` instead of reporting "none". */
+export const STRUCTURED_SHAPES = ["prompted", "json-object", "tool-forced", "schema"] as const;
+export type StructuredShape = (typeof STRUCTURED_SHAPES)[number];
 export type RoleHandling = (typeof ROLE_HANDLING)[number];
 const roleHandlingSchema = z.enum(ROLE_HANDLING) satisfies z.ZodType<RoleHandling>;
 
@@ -437,8 +444,12 @@ export const generationCapabilitySchema = z
         maxTokensEstimated: z.boolean().optional(),
         /** `maxTokens` is the connection's own `declared` override: the user stated it. Read through {@link outputLimitSource}. */
         maxTokensDeclared: z.boolean().optional(),
-        /** Accepts `response_format`/JSON-schema constrained output — separate from `tools`. */
-        structured: z.boolean().optional(),
+        /** The structured CARRIERS this route accepts, spelled as the shapes a plan can choose from: a native JSON
+         *  schema, a `json_object` mode (a JSON object and nothing else), a forced tool whose arguments are the
+         *  schema, and a prompted shape (the request asks in prose and parses the reply). A set, not a boolean: a
+         *  route measured accepting `json_object` while refusing a schema has a real capability that one boolean
+         *  could only report as "none". Absent ⇒ nothing stated, which is not the same as an empty set. */
+        structured: z.array(z.enum(STRUCTURED_SHAPES)).optional(),
         /** The wire subset whose grammar ceilings (`WireSubset.limits`) this model's vendor enforces, whichever wire
          *  class carries the request. Absent ⇒ no stated ceiling. The structured planner checks every request
          *  against them before the call. */

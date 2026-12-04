@@ -65,7 +65,7 @@ export const anthropicRows = [
           min: 1,
           max: 64_000,
         },
-        structured: true,
+        structured: ["schema"],
         // Anthropic's grammar ceilings bind whichever wire carries the request (OpenRouter forwards to it): a schema
         // past them is a 400 before generation (cite below).
         structuredLimitsFrom: "anthropic-format",

@@ -31,7 +31,7 @@ export const qwenRows = [
         parallel: true,
       },
       output: {
-        structured: true,
+        structured: ["schema"],
         modalities: ["text"],
       },
     },

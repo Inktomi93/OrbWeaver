@@ -40,7 +40,7 @@ test("a row states every ceiling the plan enforces, and each survives the capabi
     reasoning: { mode: "none", enabled: false },
     sampling: {},
     input: ["text"],
-    output: { maxTokens: { min: 1, max: 4096 }, structured: true, structuredLimits: ROW_CEILINGS, modalities: ["text"] },
+    output: { maxTokens: { min: 1, max: 4096 }, structured: ["schema"], structuredLimits: ROW_CEILINGS, modalities: ["text"] },
     context: { window: 8192 },
   };
   expect(generationCapabilitySchema.parse(row).output.structuredLimits).toEqual(ROW_CEILINGS);

@@ -123,7 +123,7 @@ test("a connection on a model the list states limits for reports its window and 
   const capability = await connectionCapability(root, STATED_MODEL);
   expect(capability).toMatchObject({
     kind: "generation",
-    generation: { context: { window: STATED_WINDOW }, output: { maxTokens: { max: STATED_OUTPUT }, structured: true } },
+    generation: { context: { window: STATED_WINDOW }, output: { maxTokens: { max: STATED_OUTPUT }, structured: ["schema"] } },
   });
   const { context, output } = generationOf(capability);
   expect(context.windowEstimated).toBeUndefined();

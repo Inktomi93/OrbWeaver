@@ -14,6 +14,7 @@ import type {
   GenerationCapability,
   ReasoningCapability,
   SamplingCapability,
+  StructuredShape,
   ToolsCapability,
   TurnsCapability,
 } from "@orb/contracts/inference";
@@ -37,7 +38,7 @@ interface RawFacts {
   readonly maxOutput: number;
   readonly samplers: SamplingCapability;
   readonly tools: ToolsCapability | null;
-  readonly structured: boolean | null;
+  readonly structured: StructuredShape[] | null;
   readonly reasoning: ReasoningCapability;
   readonly turns: TurnsCapability;
 }
@@ -87,7 +88,7 @@ export class ExplanationTrace {
   private readonly maxOutput: Attempt<number>[] = [];
   private readonly samplers: Attempt<SamplingCapability>[] = [];
   private readonly tools: Attempt<ToolsCapability>[] = [];
-  private readonly structured: Attempt<boolean>[] = [];
+  private readonly structured: Attempt<StructuredShape[]>[] = [];
   private readonly reasoning: Attempt<ReasoningCapability>[] = [];
   private readonly turns: Attempt<TurnsCapability>[] = [];
 

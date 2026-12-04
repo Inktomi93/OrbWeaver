@@ -35,7 +35,7 @@ function declared(features: EndpointFeatures): DeclaredCapability {
     generation: {
       input: ["text", "image"],
       context: { window: 32_000 },
-      output: { structured: true },
+      output: { structured: ["schema"] },
       ...(features.samplerEnvelope === undefined ? { sampling: { temperature: { min: 0, max: 2 }, dryMultiplier: DRY, drySequenceBreakers: true } } : {}),
     },
     features: { detectServer: false, structuredMode: "guided-decoding", ...features },

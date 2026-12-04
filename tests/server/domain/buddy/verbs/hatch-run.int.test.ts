@@ -225,7 +225,7 @@ test("a reply that is no lock is refused as no draft, never as a provider fault"
     allowBackground: true,
     declared: {
       kind: "generation",
-      generation: { input: ["text"], context: { window: 32_000 }, output: { structured: true } },
+      generation: { input: ["text"], context: { window: 32_000 }, output: { structured: ["schema"] } },
       features: { detectServer: false },
     },
   });
@@ -254,7 +254,7 @@ test("the four lines are drafted on the caller's own structured model, and witho
     allowBackground: true,
     declared: {
       kind: "generation",
-      generation: { input: ["text"], context: { window: 32_000 }, output: { structured: true } },
+      generation: { input: ["text"], context: { window: 32_000 }, output: { structured: ["schema"] } },
       features: { detectServer: false },
     },
   });
@@ -309,7 +309,7 @@ test("a lock drafted on a metered model is charged to the spend ledger", SLOW, a
     allowBackground: true,
     declared: {
       kind: "generation",
-      generation: { input: ["text"], context: { window: 32_000 }, output: { structured: true } },
+      generation: { input: ["text"], context: { window: 32_000 }, output: { structured: ["schema"] } },
       features: { detectServer: false },
     },
   });

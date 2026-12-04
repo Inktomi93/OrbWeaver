@@ -18,7 +18,14 @@ import type { Task } from "../tasks.ts";
 import { taskSchema } from "../tasks.ts";
 import type { Capability } from "./capability.ts";
 import { capabilitySchema } from "./capability.ts";
-import { ESTIMABLE_TURNS, reasoningCapabilitySchema, samplingCapabilitySchema, toolsCapabilitySchema, turnsCapabilitySchema } from "./generation.ts";
+import {
+  ESTIMABLE_TURNS,
+  reasoningCapabilitySchema,
+  STRUCTURED_SHAPES,
+  samplingCapabilitySchema,
+  toolsCapabilitySchema,
+  turnsCapabilitySchema,
+} from "./generation.ts";
 
 /** The facts a generation connection explains. A kind with no generation facts answers an empty list. */
 export const CAPABILITY_FACTS = ["window", "maxOutput", "samplers", "tools", "structured", "reasoning", "turns"] as const;
@@ -107,8 +114,8 @@ const explainedFactSchema = z.discriminatedUnion("fact", [
   }),
   z.strictObject({
     fact: z.literal("structured"),
-    attempts: z.array(attemptSchema(z.boolean())).readonly(),
-    value: z.boolean().nullable(),
+    attempts: z.array(attemptSchema(z.array(z.enum(STRUCTURED_SHAPES)).nullable())).readonly(),
+    value: z.array(z.enum(STRUCTURED_SHAPES)).nullable(),
   }),
   z.strictObject({
     fact: z.literal("reasoning"),

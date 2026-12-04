@@ -101,7 +101,11 @@ export function structuredVehicleUnavailable(vehicle: RpgStateCaptureVehicle, ca
  *  rebuild, and the agent-sdk degrade a tool-vehicle mode falls into when the wire carries no `tools[]`. Same
  *  fail-closed contract as `deriveTrackersReadOnly` — an unresolved capability has no write path. */
 export function hasStructuredWriter(capability: GenerationCapability | null): boolean {
-  return capability !== null && capability.output.structured === true;
+  // A carrier the state-capture round can actually constrain: a native schema, or a forced tool whose arguments are
+  // the schema. `json-object` promises only "an object" and `prompted` promises nothing, so neither can write a patch
+  // list — a route stating one of those has no structured writer however many carriers it lists.
+  const carriers = capability?.output.structured ?? [];
+  return carriers.includes("schema") || carriers.includes("tool-forced");
 }
 
 /** The first shape the plan fits on a row with structured output, or `null`. */

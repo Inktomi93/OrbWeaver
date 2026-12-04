@@ -128,7 +128,7 @@ export const openaiRows = [
         parallel: true,
       },
       output: {
-        structured: true,
+        structured: ["schema"],
         structuredLimitsFrom: "strict-compatible",
         modalities: ["text"],
       },

@@ -282,7 +282,7 @@ export function hasDriver(wire: Wire, task: ConformanceTask): boolean {
 export function chatCapability(overrides: Partial<GenerationCapability> = {}): Capability {
   return generationCapability({
     context: { window: CONTEXT_WINDOW },
-    output: { maxTokens: { min: 1, max: MAX_OUTPUT_TOKENS }, structured: true, modalities: ["text"] },
+    output: { maxTokens: { min: 1, max: MAX_OUTPUT_TOKENS }, structured: ["schema"], modalities: ["text"] },
     ...overrides,
   });
 }

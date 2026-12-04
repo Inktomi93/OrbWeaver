@@ -723,7 +723,7 @@ export async function openPreparedSurfaceRoot(prepared: PreparedSurfaceData, opt
       allowBackground: false,
       declared: {
         kind: "generation",
-        generation: { input: ["text"], context: { window: 32_000 }, output: { structured: false } },
+        generation: { input: ["text"], context: { window: 32_000 }, output: { structured: [] } },
         features: { detectServer: false },
       },
     });
@@ -737,7 +737,7 @@ export async function openPreparedSurfaceRoot(prepared: PreparedSurfaceData, opt
       allowBackground: false,
       declared: {
         kind: "generation",
-        generation: { input: ["text"], context: { window: 32_000 }, output: { structured: true } },
+        generation: { input: ["text"], context: { window: 32_000 }, output: { structured: ["schema"] } },
         features: { detectServer: false },
       },
     });

@@ -17,6 +17,7 @@ import type {
   RoleHandling,
   SamplerKnob,
   SamplerStage,
+  StructuredShape,
   UserRoleHandling,
 } from "./generation.ts";
 import {
@@ -337,7 +338,13 @@ function missingModalities(have: readonly Modality[], want: readonly Modality[] 
 
 /** The clauses only a generation model can satisfy; a vector/rerank model asked for one is the wrong KIND. */
 function wantsGeneration(requires: CapabilityRequirement): boolean {
-  return requires.output !== undefined || requires.tools === true || requires.structured === true;
+  return requires.output !== undefined || requires.tools === true || requires.structured !== undefined;
+}
+
+/** Whether the route states any carrier the task would accept. Absent on either side is "nothing stated", never a
+ *  silent pass: a task that needs a schema is not satisfied by a route that states none. */
+function structuredOffered(stated: readonly StructuredShape[] | undefined, wanted: readonly StructuredShape[]): boolean {
+  return stated !== undefined && wanted.some((shape) => stated.includes(shape));
 }
 
 function missingForGeneration(cap: GenerationCapability, requires: CapabilityRequirement): string[] {
@@ -345,7 +352,7 @@ function missingForGeneration(cap: GenerationCapability, requires: CapabilityReq
   if (requires.tools === true && cap.tools === undefined) {
     missing.push("tools");
   }
-  if (requires.structured === true && cap.output.structured !== true) {
+  if (requires.structured !== undefined && !structuredOffered(cap.output.structured, requires.structured)) {
     missing.push("structured");
   }
   return missing;

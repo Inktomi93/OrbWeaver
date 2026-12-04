@@ -4,19 +4,19 @@
 // capable than the family, so a recognised Claude id gets tools + structured + image input OR-ed in. A data
 // row cannot express "add, never subtract", which is why this stays code, keyed by `families.ts`.
 
-import type { GenerationCapability } from "@orb/contracts/inference";
+import type { GenerationCapability, StructuredShape } from "@orb/contracts/inference";
 import type { ModelFamily } from "#contract";
 
 interface FamilyFloor {
   readonly parallelTools: boolean;
-  readonly structured: boolean;
+  readonly structured: readonly StructuredShape[];
   readonly imageInput: boolean;
 }
 
 /** Keyed by `ModelFamily` so a new family is a `tsc` error here. Only anthropic carries a floor: every
  *  curated Claude row declares all three, and capability does not regress across Claude versions. */
 const FAMILY_FLOORS: Record<ModelFamily, FamilyFloor | null> = {
-  anthropic: { parallelTools: true, structured: true, imageInput: true },
+  anthropic: { parallelTools: true, structured: ["schema"], imageInput: true },
   openai: null,
   google: null,
   meta: null,
@@ -36,6 +36,9 @@ export function applyFamilyFloor(family: ModelFamily, capability: GenerationCapa
     ...capability,
     input: floor.imageInput && !capability.input.includes("image") ? [...capability.input, "image"] : capability.input,
     tools: capability.tools ?? (floor.parallelTools ? { parallel: true } : undefined),
-    output: { ...capability.output, structured: capability.output.structured === true || floor.structured },
+    output: {
+      ...capability.output,
+      structured: capability.output.structured === undefined ? [...floor.structured] : [...capability.output.structured],
+    },
   };
 }

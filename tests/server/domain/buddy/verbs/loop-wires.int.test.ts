@@ -340,7 +340,7 @@ test("on the Agent SDK a step that would start past the context size after compa
         allowBackground: true,
         declared: {
           kind: "generation",
-          generation: { input: ["text"], context: { window: 20_000 }, tools: { parallel: false }, output: { structured: true } },
+          generation: { input: ["text"], context: { window: 20_000 }, tools: { parallel: false }, output: { structured: ["schema"] } },
         },
       });
     },
@@ -376,7 +376,7 @@ test("on the Agent SDK a step the runtime refuses as past its window compacts on
         allowBackground: true,
         declared: {
           kind: "generation",
-          generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false }, output: { structured: true } },
+          generation: { input: ["text"], context: { window: 32_000 }, tools: { parallel: false }, output: { structured: ["schema"] } },
         },
       });
     },

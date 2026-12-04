@@ -54,7 +54,7 @@ test("a GPT-6 point release resolves the generation's stated window and tool res
     effortLevels: ["low", "medium", "high", "xhigh", "max"],
   });
   expect(generation.sampling).toEqual({});
-  expect(generation.output.structured).toBe(true);
+  expect(generation.output.structured).toEqual(["schema"]);
 });
 
 test("a dated snapshot of the point release keeps the same generation facts", async () => {

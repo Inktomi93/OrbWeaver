@@ -57,7 +57,7 @@ test("unbound and background refusal precede preset reads, while a funded vehicl
       credential,
       task: "structured",
       allowBackground: true,
-      generation: { output: { maxTokens: { min: 1, max: 8192 }, structured: true, modalities: ["text"] } },
+      generation: { output: { maxTokens: { min: 1, max: 8192 }, structured: ["schema"], modalities: ["text"] } },
     }),
   );
   expect(await plan(TEST_OWNER_ID, SCHEMA, new AbortController().signal)).toEqual({ outcome: "sends", model: connection.model, carrier: "native" });

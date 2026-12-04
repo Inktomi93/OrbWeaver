@@ -185,7 +185,7 @@ export async function seedCorpusConnections(root: ServerHarness, principal: Prin
     allowBackground: true,
     declared: {
       kind: "generation",
-      generation: { input: ["text", "image"], context: { window: 32_000 }, output: { structured: true } },
+      generation: { input: ["text", "image"], context: { window: 32_000 }, output: { structured: ["schema"] } },
       features: { detectServer: false, structuredMode: "guided-decoding" },
     },
   });

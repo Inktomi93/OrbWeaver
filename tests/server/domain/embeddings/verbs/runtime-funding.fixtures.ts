@@ -340,7 +340,7 @@ export async function fundingConnection<T extends Task>(args: {
   const { task } = args;
   const declared = declaredCapabilitySchema.parse({
     kind: taskDef(task).kind,
-    generation: { tools: { parallel: false }, output: { structured: true, modalities: ["text", "image"] } },
+    generation: { tools: { parallel: false }, output: { structured: ["schema"], modalities: ["text", "image"] } },
     embedding: { dims: 3, input: ["text", "image"] },
     rerank: { maxInputTokens: 1024 },
     features: { detectServer: false, rerankPath: "/rerank", images: "images-api" },

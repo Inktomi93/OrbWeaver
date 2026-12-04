@@ -64,7 +64,7 @@ export function structuredTargetOf(connection: Resolved): StructuredTarget {
   const takesTools = generation.tools !== undefined && SENDS_TOOLS[connection.wire];
   const namedChoice = acceptsNamedToolChoice(generation);
   const vehicles: StructuredVehicle[] = [];
-  if (generation.output.structured === true && NATIVE_CARRIER[connection.wire]) {
+  if (generation.output.structured?.includes("schema") === true && NATIVE_CARRIER[connection.wire]) {
     vehicles.push("response-format");
   }
   if (takesTools && namedChoice) {

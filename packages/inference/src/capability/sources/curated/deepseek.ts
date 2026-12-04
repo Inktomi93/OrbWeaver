@@ -80,7 +80,7 @@ export const deepseekRows = [
         parallelControl: false,
       },
       output: {
-        structured: false,
+        structured: ["json-object"],
       },
       turns: {
         assistantPrefill: true,
@@ -156,7 +156,7 @@ export const deepseekRows = [
     },
     generation: {
       output: {
-        structured: true,
+        structured: ["schema"],
         structuredLimits: { maxOptionalProps: 0 },
       },
       turns: {

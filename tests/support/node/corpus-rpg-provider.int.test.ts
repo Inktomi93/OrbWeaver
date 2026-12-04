@@ -185,7 +185,7 @@ test("native RPG host doors distinguish no-card, stranger, writer-less and physi
     patch: {
       declared: declaredCapabilitySchema.parse({
         ...connection.declared,
-        generation: { ...connection.declared?.generation, tools: null, output: { structured: false } },
+        generation: { ...connection.declared?.generation, tools: null, output: { structured: [] } },
       }),
     },
   });

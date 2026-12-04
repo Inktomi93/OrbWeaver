@@ -2,7 +2,7 @@
 
 import { createCharacterSchema } from "@orb/contracts/character";
 import type { ChatBusEvent } from "@orb/contracts/chat";
-import type { EndpointFeatures, PromptCacheSettings, RoutableTask } from "@orb/contracts/inference";
+import type { EndpointFeatures, PromptCacheSettings, RoutableTask, StructuredShape } from "@orb/contracts/inference";
 import { modelIdSchema } from "@orb/contracts/inference";
 import { jsonValueSchema } from "@orb/kit/json";
 import type { NativeHttpBindings } from "@orb/server/infra/network";
@@ -68,7 +68,7 @@ export interface SpeakerRoom extends AsyncDisposable {
 interface SavedConnectionOptions {
   readonly principal?: ChatRoot["owner"];
   readonly key?: string;
-  readonly structured?: boolean;
+  readonly structured?: readonly StructuredShape[];
   readonly promptCache?: PromptCacheSettings;
   /** Endpoint features the generation connection declares beside the fixture's own. */
   readonly features?: EndpointFeatures;
@@ -191,7 +191,7 @@ export async function saveSpeakerConnection(
   task: RoutableTask,
   options: SavedConnectionOptions = {},
 ): Promise<SpeakerRoom["connection"]> {
-  const { principal = h.owner, key = B_HOST_KEY, structured = true } = options;
+  const { principal = h.owner, key = B_HOST_KEY, structured = ["schema"] } = options;
   let model = B_UTILITY_MODEL;
   if (task === "chat") {
     model = B_CHAT_MODEL;
@@ -217,7 +217,12 @@ export async function saveSpeakerConnection(
           }
         : {
             kind: "generation",
-            generation: { input: ["text"], context: { window: 32_768 }, output: { structured }, tools: null },
+            generation: {
+              input: ["text"],
+              context: { window: 32_768 },
+              output: { ...(structured === undefined ? {} : { structured: [...structured] }) },
+              tools: null,
+            },
             features: { detectServer: false, structuredMode: "guided-decoding", ...options.features },
           },
   });

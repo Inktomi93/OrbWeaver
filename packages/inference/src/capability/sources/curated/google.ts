@@ -51,7 +51,7 @@ export const googleRows = [
   },
   {
     match: { model: "^(google/|models/)?gemini-(?!embedding)(?!.*(image|nano-banana|transcribe|tts|live))" },
-    generation: { tools: { parallel: true }, output: { structured: true } },
+    generation: { tools: { parallel: true }, output: { structured: ["schema"] } },
     evidence: {
       tier: "curated",
       dated: "2026-09-30",

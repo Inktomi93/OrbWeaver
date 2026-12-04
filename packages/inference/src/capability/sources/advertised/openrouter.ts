@@ -125,7 +125,7 @@ function advertisedGenerationFromOpenRouter(entry: ModelCatalogEntry): Generatio
     ...(supported.has("tools") ? { tools: { parallel: true } } : {}),
     output: {
       ...(cap === undefined ? {} : { maxTokens: { min: MIN_OUTPUT, max: cap } }),
-      ...(supported.has("structured_outputs") ? { structured: true } : {}),
+      ...(supported.has("structured_outputs") ? { structured: ["schema"] } : {}),
       modalities: outputModalities,
     },
     ...(entry.contextLength !== null ? { context: { window: entry.contextLength } } : {}),

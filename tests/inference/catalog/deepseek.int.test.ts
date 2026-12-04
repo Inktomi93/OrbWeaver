@@ -178,6 +178,7 @@ test("the reader's facts and the curated rows compose on a real id: stated limit
     providerImplicitPromptCache: true,
   });
   expect(flash.tools).toMatchObject({ requiredChoice: false, namedChoice: false, noneChoice: true, parallel: true, parallelControl: false });
-  expect(flash.output.structured).toBe(false);
+  // Measured: DeepSeek takes `json_object` and refuses a JSON schema, so it states the carrier it has.
+  expect(flash.output.structured).toEqual(["json-object"]);
   expect(flash.sampling.temperature).toEqual({ min: 0, max: 2 });
 });

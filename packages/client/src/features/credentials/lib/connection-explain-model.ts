@@ -3,7 +3,7 @@
 // and the marks come from the capability it returned — so the block never shows a value the resolver did not
 // produce and never re-reads a fact from the capability's marks.
 
-import type { CapabilityExplanation, EstimableTurn, ExplainedFact } from "@orb/contracts/inference";
+import type { CapabilityExplanation, EstimableTurn, ExplainedFact, StructuredShape } from "@orb/contracts/inference";
 import { SAMPLER_KNOBS, SYSTEM_ROW_PLACEMENT } from "@orb/contracts/inference";
 import { samplerKnobWords } from "#lib";
 import { NOT_STATED, tokens } from "./connection-fact-model.ts";
@@ -103,11 +103,13 @@ function toolsLine(fact: Extract<ExplainedFact, { readonly fact: "tools" }>): Fa
   };
 }
 
-function structuredWord(value: boolean | null): string {
+function structuredWord(value: readonly StructuredShape[] | null): string {
   if (value === null) {
     return NOT_STATED;
   }
-  return value ? "yes" : "no";
+  // The carriers the route accepts, strongest first as the tuple orders them. A stated NONE reads as "no", which is a
+  // different answer from "nothing stated" above.
+  return value.length === 0 ? "no" : [...value].reverse().join(", ");
 }
 
 function reasoningLine(fact: Extract<ExplainedFact, { readonly fact: "reasoning" }>): FactLine {

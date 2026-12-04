@@ -9,6 +9,7 @@
 // which a connection funds only when its `allowBackground` flag is on.
 
 import { z } from "zod";
+import type { StructuredShape } from "./capability/generation.ts";
 import type { ModelKind } from "./kinds.ts";
 import type { Modality } from "./modalities.ts";
 
@@ -26,7 +27,10 @@ export interface CapabilityRequirement {
   readonly input?: readonly Modality[] | undefined;
   readonly output?: readonly Modality[] | undefined;
   readonly tools?: boolean | undefined;
-  readonly structured?: boolean | undefined;
+  /** The structured carriers that would satisfy this task, strongest of them first: the route must state at least one.
+   *  A task that needs a JSON schema says `["schema"]`. A looser one may list `["json-object", "tool-forced"]` and take
+   *  whichever of them the route states. Absent ⇒ no structured need. */
+  readonly structured?: readonly StructuredShape[] | undefined;
 }
 
 interface TaskDefFields {
@@ -77,7 +81,7 @@ const taskDefinitions = {
   // the summarize binding in the pane (one Utility slot, three requirement badges).
   structured: {
     kind: "generation",
-    requires: { ...TEXT_OUT, structured: true },
+    requires: { ...TEXT_OUT, structured: ["schema"] },
     scope: "actor",
     spend: "background",
     routable: false,

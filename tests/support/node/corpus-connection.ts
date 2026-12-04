@@ -161,7 +161,7 @@ async function ownedEndpoint(root: ServerTestHarness, ownerId: ServerTestHarness
     allowBackground: true,
     declared: {
       kind: "generation",
-      generation: { input: ["text"], context: { window: 32_768 }, output: { structured: true } },
+      generation: { input: ["text"], context: { window: 32_768 }, output: { structured: ["schema"] } },
       features: { detectServer: false, tokenizeApi: "vllm" },
     },
   });

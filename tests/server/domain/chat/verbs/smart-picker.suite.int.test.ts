@@ -183,7 +183,7 @@ test("a physical Utility refusal degrades to one eligible speaker and exact warn
 
 test("a saved Utility row without structured vehicles refuses free-text arbitration", async () => {
   await using room = await smartRoom({ chat: ["Natural fallback answers."] });
-  await saveSpeakerConnection(room.h, room.peer.baseUrl, "summarize", { key: "owned-incapable-utility-key", structured: false });
+  await saveSpeakerConnection(room.h, room.peer.baseUrl, "summarize", { key: "owned-incapable-utility-key", structured: [] });
   const result = await send(room);
   const assistants = result.messages.filter((m) => m.role === "assistant");
   expect(assistants).toHaveLength(1);

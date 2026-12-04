@@ -134,7 +134,9 @@ for (const vehicle of ["structured", "tools"] as const) {
     const connection = await fundingConnection({ ownerCaller, harness, task: "chat", credentialId: key.id, allowBackground: false });
     await ownerCaller.connection.update({
       connectionId: connection.connectionId,
-      patch: { declared: { kind: "generation", generation: { tools: { parallel: false }, output: { structured: true } }, features: { detectServer: false } } },
+      patch: {
+        declared: { kind: "generation", generation: { tools: { parallel: false }, output: { structured: ["schema"] } }, features: { detectServer: false } },
+      },
     });
     await ownerCaller.connection.setBinding({ task: "chat", connectionId: connection.connectionId });
     const { chat } = await ownerCaller.chat.startChat({ characterIds: [], opening: "none" });

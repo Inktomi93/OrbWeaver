@@ -127,7 +127,7 @@ export function purposeNotes(capability: Capability, ownServer: boolean): readon
       "Game mode writes its state with tool calls, and this model has none stated, so a game on it stays read-only. If your server supports tool calls, set tool calls under Advanced.",
     );
   }
-  if (ownServer && generation.output.structured !== true) {
+  if (ownServer && (generation.output.structured?.length ?? 0) === 0) {
     notes.push("The Utility role's structured extraction needs structured output. If your server supports it, set structured output under Advanced.");
   }
   if (generation.context.windowEstimated === true) {

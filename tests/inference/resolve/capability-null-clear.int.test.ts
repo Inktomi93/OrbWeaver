@@ -2,13 +2,14 @@
 // leaves the rest of the capability alone; a sibling model the null row does not name keeps the block.
 // @subject packages/inference/src/capability/synthesize.ts
 
+import type { StructuredShape } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 
 test("a curated null clears the tools block for the model it names and no other", async () => {
   await using root = await createServerHarness({ providerFetch: () => Promise.reject(new Error("the capability read must not reach the network")) });
   const principal = await root.principalFor(root.ownerId);
-  const capabilityOf = async (model: string): Promise<{ readonly tools: unknown; readonly structured: boolean | undefined }> => {
+  const capabilityOf = async (model: string): Promise<{ readonly tools: unknown; readonly structured: readonly StructuredShape[] | undefined }> => {
     const row = await root.services.connection.create({
       principal,
       providerId: "openai",
@@ -22,7 +23,7 @@ test("a curated null clears the tools block for the model it names and no other"
       throw new Error("the connection resolved no generation capability");
     }
     const { generation } = resolved.capability;
-    return { tools: generation.tools, structured: generation.output.structured };
+    return { tools: generation.tools, structured: generation.output.structured === undefined ? undefined : [...generation.output.structured] };
   };
 
   const kept = await capabilityOf("gpt-4.1");
@@ -30,5 +31,5 @@ test("a curated null clears the tools block for the model it names and no other"
 
   const cleared = await capabilityOf("gpt-6.1-sol");
   expect(cleared.tools).toBeUndefined();
-  expect(cleared.structured).toBe(true);
+  expect(cleared.structured).toEqual(["schema"]);
 });
