@@ -206,6 +206,32 @@ test("a route's stated output ceiling is the body's max_tokens when the preset s
   expect(stated.sent.body["max_tokens"]).toBe(PRESET_CAP);
 });
 
+// A budget-mode model whose budget range reaches past its stated ceiling: with no preset cap the budget comes out of
+// the ceiling the body states, so it may not take the whole ceiling and leave the visible reply a token.
+test("a budget-mode turn with no preset cap keeps half the stated ceiling for the visible reply, and the budget stays under max_tokens", async () => {
+  const model = "claude-opus-4-5-20251101";
+  const capability = generationCapability({
+    reasoning: {
+      mode: "budget",
+      enabled: true,
+      budgetRange: { min: 1024, max: 32_000 },
+      effortLevels: ["low", "medium", "high", "max"],
+      displayModes: ["summarized"],
+    },
+    output: { maxTokens: { min: 1, max: STATED_CEILING }, structured: ["schema"], modalities: ["text"] },
+  });
+  for (const effort of ["high", "max"] as const) {
+    const { sent } = await drive({ model, reply: textReply, capability, params: { effort } });
+    const thinking = z.object({ ["budget_tokens"]: z.number() }).parse(sent.body["thinking"]);
+    expect(sent.body["max_tokens"], effort).toBe(STATED_CEILING);
+    expect(STATED_CEILING - thinking["budget_tokens"], effort).toBeGreaterThanOrEqual(STATED_CEILING / 2);
+  }
+  // The positive control: a budget that fits beside the reserve is sent whole.
+  const fits = await drive({ model, reply: textReply, capability, params: { thinkingBudgetTokens: 2048 } });
+  expect(fits.sent.body["thinking"]).toMatchObject({ ["budget_tokens"]: 2048 });
+  expect(fits.sent.body["max_tokens"]).toBe(STATED_CEILING);
+});
+
 test("a minimal turn sends exactly one request body, so a provider SDK upgrade that reshapes any field fails here", async () => {
   const { sent, ownerId } = await drive({ model: "claude-opus-5", reply: textReply });
 

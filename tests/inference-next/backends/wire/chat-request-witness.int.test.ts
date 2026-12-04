@@ -4,8 +4,8 @@
 // projection (`toChatRequest`) and the real executor, and the case reads the provider request (or, on the agent-sdk, the
 // runtime's captured query input) for each marker. A carried field must show its marker; a dropped one must not, and
 // the turn must say so by name.
-import type { ChatApi, EndpointFeatures, Wire } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, WARNING_CODE, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
+import type { ChatApi, EndpointFeatures, ProviderDef, Wire } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, providerDefSchema, WARNING_CODE, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ChatEvent, ChatHistoryMessage, ChatRequest, ChatTurnInput } from "@orb/inference-next";
 import { toChatRequest } from "@orb/inference-next";
@@ -173,7 +173,21 @@ const PROBES: Readonly<Record<ChatRequestField, Probe>> = {
 interface RouteRow {
   readonly providerId: string;
   readonly model: string;
+  /** A server row the turn's root adds first, where no built-in row serves the route this way. */
+  readonly server?: ProviderDef;
 }
+
+/** An OpenRouter-dialect server that answers `/responses`: OpenRouter's response replay covers that endpoint
+ *  (https://openrouter.ai/docs/guides/features/response-caching), and no built-in row routes it. */
+const OPENROUTER_RESPONSES: ProviderDef = providerDefSchema.parse({
+  id: "openrouter-responses",
+  label: "OpenRouter Responses",
+  auth: "apiKey",
+  baseUrl: "https://openrouter.ai/api/v1",
+  catalog: "url",
+  metered: true,
+  routes: [{ wire: "openai-compat", dialect: "openrouter", apis: ["responses"] }],
+});
 
 interface RouteSetup extends RouteRow {
   readonly declaredFeatures?: EndpointFeatures;
@@ -210,7 +224,10 @@ const ROUTE_SETUPS: { readonly [W in Wire]: { readonly [A in keyof WitnessTable[
       history: HOSTED_HISTORY,
       replayRow: { providerId: "openrouter", model: "anthropic/claude-sonnet-4.5" },
     },
-    responses: hosted("openai-compat", "responses", OPENAI_BREAKPOINTS),
+    responses: {
+      ...hosted("openai-compat", "responses", OPENAI_BREAKPOINTS),
+      replayRow: { providerId: OPENROUTER_RESPONSES.id, model: modelForWire("openai-compat"), server: OPENROUTER_RESPONSES },
+    },
   },
   "anthropic-messages": { "anthropic-messages": hosted("anthropic-messages", "anthropic-messages") },
   "google-generative-ai": { "google-generative-ai": hosted("google-generative-ai", "google-generative-ai") },
@@ -239,6 +256,9 @@ async function observe(wire: Wire, api: ChatApi, setup: RouteSetup, kind: TurnKi
     { wire, api },
     { deltas: [REPLY], stop: wire === "anthropic-messages" ? "end_turn" : "stop", tokensIn: 9, tokensOut: 3, structuredOutput: { [FORMAT_FIELD]: "seen" } },
     async (root, chatId) => {
+      if (row.server !== undefined) {
+        await (await root.internalCallerFor(root.ownerId)).connection.createAdminProvider({ provider: row.server });
+      }
       const connection = await wireConnection(root, {
         task: "chat",
         providerId: row.providerId,
@@ -281,8 +301,16 @@ async function observe(wire: Wire, api: ChatApi, setup: RouteSetup, kind: TurnKi
   return { turn, bodies, capture, text: JSON.stringify([bodies, turn.captured]) };
 }
 
-function warningsOf(events: readonly ChatEvent[]): readonly { readonly code: string; readonly field: unknown }[] {
-  return events.flatMap((event) => (event.kind === "warning" ? [{ code: event.code, field: "field" in event ? event.field : undefined }] : []));
+interface SeenWarning {
+  readonly code: string;
+  readonly field: unknown;
+  readonly knob: unknown;
+}
+
+function warningsOf(events: readonly ChatEvent[]): readonly SeenWarning[] {
+  return events.flatMap((event) =>
+    event.kind === "warning" ? [{ code: event.code, field: "field" in event ? event.field : undefined, knob: "knob" in event ? event.knob : undefined }] : [],
+  );
 }
 
 test("the walk covers every chat route each wire serves, and no other", () => {
@@ -312,12 +340,19 @@ for (const wire of WIRES) {
         const warnings = warningsOf(observed.turn.turn.events);
         const dropped = droppedReason(witness, field) !== undefined;
         const own = ownDropCode(field, api);
-        const named = warnings.some((warning) =>
-          own === undefined ? warning.code === WARNING_CODE.requestFieldDropped && warning.field === field : warning.code === own,
-        );
+        const byName = warnings.some((warning) => warning.code === WARNING_CODE.requestFieldDropped && warning.field === field);
+        // A field whose runner names its drop under a code of its own is named once: that code, and no second warning.
+        const named = own === undefined ? byName : warnings.some((warning) => warning.code === own) && !byName;
         return { field, dropped, seen: PROBES[field](observed), named };
       });
       expect(verdicts).toEqual(verdicts.map(({ field, dropped }) => ({ field, dropped, seen: !dropped, named: dropped })));
+      // The names ride only beside the slop list, so a route with no slop list says so once, through the list's own drop.
+      const main = warningsOf(turns.main?.turn.turn.events ?? []);
+      const namesDropped = "speakerNames" in witness && droppedReason(witness, "speakerNames") !== undefined;
+      expect({
+        names: main.filter((warning) => warning.field === "speakerNames").length,
+        slopList: main.filter((warning) => warning.code === WARNING_CODE.samplingKnobDropped && warning.knob === "slopList").length,
+      }).toEqual({ names: 0, slopList: namesDropped ? 1 : 0 });
     });
   }
 }

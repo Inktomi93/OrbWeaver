@@ -151,7 +151,7 @@ test("an images API with no ratio or seed channel sends neither, and names each 
   }
 });
 
-test("OpenRouter's images route carries the ratio and seed on its own fields, and a chat-completions image wire drops both by name", async () => {
+test("OpenRouter carries the ratio and seed on both image routes: its images fields, and its chat completion's image_config and seed", async () => {
   const bodies: unknown[] = [];
   let pixels: Uint8Array = new Uint8Array();
   const chatReply = (): Response =>
@@ -213,17 +213,19 @@ test("OpenRouter's images route carries the ratio and seed on its own fields, an
   expect(carried.warnings).toEqual([]);
   expect(bodies).toEqual([expect.objectContaining({ ["aspect_ratio"]: RATIO, seed: SEED })]);
 
+  // OpenRouter's chat completion takes the ratio in `image_config` and a `seed` of its own.
   bodies.length = 0;
   await connect("chat-modalities");
-  const dropped = await root.services.imagery.generatePicture(ask);
-  // The default size the free mode always sends is dropped too, and the caller never asked for it, so it stays unsaid.
-  expect(dropped.warnings).toEqual([
-    { code: WARNING_CODE.imageFeatureDropped, detail: expect.stringContaining(IMAGE_MODEL), field: "aspectRatio", value: RATIO },
-    { code: WARNING_CODE.imageFeatureDropped, detail: expect.stringContaining(IMAGE_MODEL), field: "seed", value: String(SEED) },
-  ]);
-  const chatBody = JSON.stringify(bodies);
+  const chat = await root.services.imagery.generatePicture(ask);
+  expect(chat.warnings).toEqual([]);
+  expect(bodies).toEqual([expect.objectContaining({ ["image_config"]: { ["aspect_ratio"]: RATIO }, seed: SEED })]);
+
+  // The control: the same chat wire asked for neither sends neither, so both values above came from the caller.
+  bodies.length = 0;
+  await root.services.imagery.generatePicture(pictureRequest(principal));
+  const unstated = JSON.stringify(bodies);
   for (const key of NO_CHANNEL_KEYS) {
-    expect(chatBody, `the chat body carries no ${key}`).not.toContain(key);
+    expect(unstated, `the unstated chat body carries no ${key}`).not.toContain(`"${key}"`);
   }
 });
 

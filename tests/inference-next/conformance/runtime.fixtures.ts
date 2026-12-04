@@ -471,14 +471,18 @@ export async function driveRouteTurn(
   const sent: RecordedRequest[] = [];
   const model = modelForWire(route.wire);
   using plans = new DisposableStack();
+  // A counter of its own: the module's shared one is the parity harness's, which the old package's fixtures mirror
+  // turn for turn, and a turn only this package runs would leave the two sides minting different ids.
+  const ownIds = { ids: createSeededIds() };
   await using root = await conformanceRoot(
     route.wire === "agent-sdk"
       ? {
+          ...ownIds,
           sdkSpawn: physicalSdkScenario({
             frames: script.structuredOutput === undefined ? agentSdkFrames(script, model) : agentSdkStructuredFrames(model, script.structuredOutput),
           }).spawn,
         }
-      : { providerFetch: plans.use(scriptedResponses([() => eventResponse(hostedScript(route, script))], sent)).execute },
+      : { ...ownIds, providerFetch: plans.use(scriptedResponses([() => eventResponse(hostedScript(route, script))], sent)).execute },
   );
   const chatId = await seedRecallRoom(await root.internalCallerFor(root.ownerId));
   const turn = await root.app.runtime.executor.runChatTurn(await build(root, chatId));

@@ -401,18 +401,24 @@ interface OutputSizing {
 function fitBudgetBeside(budgetTokens: number, sizing: OutputSizing, range: Range | undefined, warnings: ResolvedWarning[]): number {
   const visible = sizing.visible ?? 0;
   const least = range?.min ?? DERIVED_BUDGET_FLOOR;
-  const room = Math.max(sizing.modelMax - visible, Math.min(least, sizing.modelMax - visibleReserve(visible)));
+  // A wire that requires a cap sends the model's ceiling when the intent states none (`statedCeilingCap`), and the
+  // budget comes out of that ceiling: the visible reply keeps the reserve a ceiling-sized cap would keep.
+  const fromCeiling = sizing.visible === undefined && sizing.requires && Number.isFinite(sizing.modelMax);
+  const room = fromCeiling
+    ? sizing.modelMax - visibleReserve(sizing.modelMax)
+    : Math.max(sizing.modelMax - visible, Math.min(least, sizing.modelMax - visibleReserve(visible)));
   if (budgetTokens <= room) {
     return budgetTokens;
   }
   const applied = Math.max(room, range?.min ?? 0);
+  const beside = fromCeiling ? `the visible reserve ${sizing.modelMax - room}` : `the visible cap ${visible}`;
   warnings.push({
     appliedBudget: applied,
     code: "reasoning_budget_clamped",
     message:
       applied > room
-        ? `reasoning budget ${budgetTokens} does not fit beside the visible cap ${visible} within the model's ${sizing.modelMax}: runs at the model's least budget ${applied}, and the visible reply shrinks to fit`
-        : `reasoning budget ${budgetTokens} does not fit beside the visible cap ${visible} within the model's ${sizing.modelMax}: clamped to ${applied}`,
+        ? `reasoning budget ${budgetTokens} does not fit beside ${beside} within the model's ${sizing.modelMax}: runs at the model's least budget ${applied}, and the visible reply shrinks to fit`
+        : `reasoning budget ${budgetTokens} does not fit beside ${beside} within the model's ${sizing.modelMax}: clamped to ${applied}`,
   });
   return applied;
 }

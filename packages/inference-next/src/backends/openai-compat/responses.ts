@@ -14,7 +14,7 @@
 // `logit_bias` arm, so each rides a loud `sampling_knob_dropped`.
 
 import type { LanguageModelV4CallOptions, SharedV4ProviderOptions } from "@ai-sdk/provider";
-import type { ResolvedWarning } from "@orb/contracts/inference";
+import type { ResolvedWarning, ResponseCache } from "@orb/contracts/inference";
 import { BODY_SAMPLER_KNOBS, DEFAULT_ATTACHMENT_QUALITY } from "@orb/contracts/inference";
 import type { ChatResult, RateLimitSnapshot, ResolvedChatKnobs, ResolvedSampling, ResponsesChatRequest } from "#contract";
 import { generationOf, ProviderError, prefillSeedDrop } from "#contract";
@@ -32,7 +32,7 @@ import { createLiveEvents } from "../http/live-events.ts";
 import { providerLogger } from "../http/provider-log.ts";
 import { rateLimitCanaryEvent, rateLimitFromHeaders } from "../http/rate-limit-headers.ts";
 import type { ImplicitPromptCacheFields } from "../http/response-cache.ts";
-import { cachePolicyContextOf, implicitPromptCacheFields } from "../http/response-cache.ts";
+import { cachePolicyContextOf, implicitPromptCacheFields, responseCacheOf, responseReplaySupportedFor } from "../http/response-cache.ts";
 import { runWithPreCommitRetry } from "../http/retry.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { emitTurnSpanEvents } from "../http/turn-span.ts";
@@ -135,9 +135,9 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const knobs = resolveChat(req.params, generation, { posture: req.posture, wire: connection.wire });
   const warnings: ResolvedWarning[] = [...knobs.warnings, ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["openai-compat"].responses)];
   // The same policy resolve the chat runner performs (`chat.ts`), so implicit caching is gated identically on
-  // both protocols of this wire. No OpenRouter row serves `/responses`, so replay is never supported here.
+  // both protocols of this wire. An OpenRouter-dialect row takes OpenRouter's response replay here as on chat.
   const policy = resolveCachePolicy({
-    context: cachePolicyContextOf(connection, false),
+    context: cachePolicyContextOf(connection, responseReplaySupportedFor(connection)),
     generation,
     preset: req.params.responseCache,
     request: req.responseCache,
@@ -154,7 +154,11 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();
   let firstDeltaAt: number | undefined;
-  const attempt: { rateLimit: RateLimitSnapshot | null; tap: RawTap | undefined } = { rateLimit: null, tap: undefined };
+  const attempt: { rateLimit: RateLimitSnapshot | null; tap: RawTap | undefined; responseCache: ResponseCache | undefined } = {
+    rateLimit: null,
+    tap: undefined,
+    responseCache: undefined,
+  };
   const secrets = resolvedScrubSet(connection);
   const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history });
   // The same detail gate as the chat body (`chat.ts`): a model the curated row says honours `detail` gets it on each
@@ -225,6 +229,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     foldSameRole: false,
     replyImages: knobs.replyImages,
     warnings,
+    cachePolicy: policy.plan,
     ...(req.chatId !== undefined ? { chatId: req.chatId } : {}),
     ...(req.buddyStep !== undefined ? { buddyStep: req.buddyStep } : {}),
   };
@@ -248,6 +253,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     try {
       const { stream, response } = await model.doStream({ ...baseOptions, includeRawChunks: true, prompt, abortSignal: idle.signal });
       attempt.rateLimit = rateLimitFromHeaders(response?.headers, deps.now());
+      attempt.responseCache = connection.dialect === "openrouter" ? responseCacheOf(response?.headers, secrets) : undefined;
       live.onResponse();
       return await drainStream(stream, {
         label,
@@ -305,6 +311,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
     firstDeltaAt,
     now: finishedAt,
     measuredCost: measuredCostOf(drain.providerMetadata, drain.usage?.raw),
+    responseCache: attempt.responseCache,
     pricing: connection.features.pricing,
     // The Responses envelope's own id (`resp_…`/vendor form) — opaque provenance on the row, same as `gen-…`.
     generationId: drain.responseId ?? null,

@@ -88,12 +88,13 @@ export const CHAT_REQUEST_WITNESS = {
       speakerNames: "carried",
     },
     // `detail` rides each `input_image` part through the SDK's part option `openai.imageDetail`; a history breakpoint
-    // rides the marked row's last block as `prompt_cache_breakpoint` through the part option `openai.promptCacheBreakpoint`.
+    // rides the marked row's last block as `prompt_cache_breakpoint` through the part option `openai.promptCacheBreakpoint`;
+    // a response replay rides OpenRouter's `X-OpenRouter-Cache` header on an OpenRouter-dialect row, which covers
+    // `/responses` (https://openrouter.ai/docs/guides/features/response-caching).
     responses: {
       params: "carried",
       systemPrompt: "carried",
-      responseCache:
-        "dropped: a complete-response replay is OpenRouter's `X-OpenRouter-Cache` header (https://openrouter.ai/docs/guides/features/response-caching), and no built-in row serves this route through OpenRouter (`packages/contracts/src/inference/builtin-providers.ts`)",
+      responseCache: "carried",
       attachmentQuality: "carried",
       history: "carried",
       tools: "carried",
@@ -175,6 +176,9 @@ export const CHAT_REQUEST_WITNESS = {
 const OWN_DROP_CODES = {
   prefillReasoning: { code: WARNING_CODE.prefillReasoningDropped, apis: CHAT_APIS },
   responseCache: { code: WARNING_CODE.cacheControlAdjusted, apis: ["chat-completions", "responses", "anthropic-messages", "google-generative-ai"] },
+  // The names ride only beside the slop list, and a route with no slop list drops the list itself under its knob code,
+  // so a second warning for the names would report one dropped intent twice.
+  speakerNames: { code: WARNING_CODE.samplingKnobDropped, apis: ["responses", "anthropic-messages", "google-generative-ai", "agent-sdk"] },
 } as const satisfies Partial<Record<ChatRequestField, { readonly code: WarningCode; readonly apis: readonly ChatApi[] }>>;
 
 /** The code the route's runner reports a dropped field under, when it is not `request_field_dropped`. */
