@@ -6,18 +6,7 @@ import type { Capability, ChatApi, GenerationCapability, ModelDelta, Task, Wire 
 import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type {
-  AgentSdkChatRequest,
-  AnthropicChatRequest,
-  ChatEvent,
-  ChatRequest,
-  EmbedRequest,
-  OpenAiCompatChatRequest,
-  ProviderExecutor,
-  ResponsesChatRequest,
-  StructuredRequest,
-  WireTool,
-} from "@orb/inference-next";
+import type { ChatEvent, ChatRequest, ProviderExecutor, WireTool } from "@orb/inference-next";
 import { ProviderError } from "@orb/inference-next";
 import type { ChatId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
@@ -55,6 +44,10 @@ const ids = createSeededIds();
 
 export const CONFORMANCE_TASKS = ["chat", "structured", "embed"] as const satisfies readonly Task[];
 
+// The door names the request union and the executor, so a wire's request and a task's request are read off them.
+type RequestOnApi<Api extends ChatRequest["api"]> = ChatRequest & { readonly api: Api };
+type EmbedRequest = Parameters<ProviderExecutor["embed"]>[0];
+type StructuredRequest = Parameters<ProviderExecutor["structured"]>[0];
 type ConformanceTask = (typeof CONFORMANCE_TASKS)[number];
 
 const SKIP_REASONS = ["unserved", "no-driver"] as const;
@@ -385,19 +378,19 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
       api: "agent-sdk",
       prompt: CONFORMANCE_PROMPT,
       ...(options.terminalTools !== undefined ? { terminalTools: options.terminalTools } : {}),
-    } satisfies AgentSdkChatRequest;
+    } satisfies RequestOnApi<"agent-sdk">;
   }
   const hosted = { history, ...(options.tools === undefined ? {} : { tools: options.tools }) };
   if (wire === "anthropic-messages") {
-    return { ...common, api: "anthropic-messages", ...hosted } satisfies AnthropicChatRequest;
+    return { ...common, api: "anthropic-messages", ...hosted } satisfies RequestOnApi<"anthropic-messages">;
   }
   if (wire === "google-generative-ai") {
     return { ...common, api: "google-generative-ai", ...hosted };
   }
   if (api === "responses") {
-    return { ...common, api: "responses", ...hosted } satisfies ResponsesChatRequest;
+    return { ...common, api: "responses", ...hosted } satisfies RequestOnApi<"responses">;
   }
-  return { ...common, api: "chat-completions", ...hosted } satisfies OpenAiCompatChatRequest;
+  return { ...common, api: "chat-completions", ...hosted } satisfies RequestOnApi<"chat-completions">;
 }
 
 export function conformanceRoot(options: Parameters<typeof createRuntimeRoot>[0] = {}): Promise<ServerTestHarness> {

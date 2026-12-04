@@ -9,6 +9,7 @@
 // server, because it also sets the catalog mirror key) and the api-level block rides each route.
 
 // Strip mode: these schemas also read imported files and stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
+import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import { CHAT_APIS } from "./apis.ts";
@@ -110,8 +111,8 @@ const providerRouteSchema = z
   });
 export type ProviderRoute = z.infer<typeof providerRouteSchema>;
 
-/** The authored spelling of one route. Strip mode, because this schema also reads rows stored by an older release;
- *  the AUTHORED door wraps the whole document in `strictTwin` (`authoredProviderDefSchema`). */
+/** The authored spelling of one route. Strip mode, because this schema also reads rows stored by an older release: a
+ *  key that is not this block's own is dropped here, never refused. */
 const providerRouteInputSchema = z
   .object({
     wire: z.enum(WIRES),
@@ -260,27 +261,22 @@ function withoutRetiredServes(value: unknown): unknown {
   return serves.filter((task) => typeof task !== "string" || !RETIRED.has(task));
 }
 
+function withoutRetiredRouteServes(route: unknown): unknown {
+  return isPlainObject(route) && "serves" in route ? { ...route, serves: withoutRetiredServes(route["serves"]) } : route;
+}
+
 /** A raw provider row with every retired task dropped from `serves`, at either level (the flat spelling's own
  *  `serves` and each route's). Read-back only: an authored row or a new upload that names a retired task is
  *  refused by {@link providerDefSchema}. */
 export function withoutRetiredTasks(raw: unknown): unknown {
-  if (typeof raw !== "object" || raw === null) {
+  if (!isPlainObject(raw)) {
     return raw;
   }
-  const record = raw as Readonly<Record<string, unknown>>;
-  const routes = record["routes"];
+  const routes = raw["routes"];
   return {
-    ...record,
-    ...("serves" in record ? { serves: withoutRetiredServes(record["serves"]) } : {}),
-    ...(Array.isArray(routes)
-      ? {
-          routes: routes.map((route) =>
-            typeof route === "object" && route !== null && "serves" in route
-              ? { ...(route as Readonly<Record<string, unknown>>), serves: withoutRetiredServes((route as Readonly<Record<string, unknown>>)["serves"]) }
-              : route,
-          ),
-        }
-      : {}),
+    ...raw,
+    ...("serves" in raw ? { serves: withoutRetiredServes(raw["serves"]) } : {}),
+    ...(Array.isArray(routes) ? { routes: routes.map(withoutRetiredRouteServes) } : {}),
   };
 }
 
