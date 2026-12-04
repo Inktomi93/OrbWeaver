@@ -17,7 +17,7 @@ plan: model-facts
 
 ## Why
 
-The selector (4641) is specified to send a tool task to the route that states tools, and on this provider there is no such route to send to. The vendor rule is already written down as a curated strike; the route that would carry it is missing, which makes the strike the whole truth instead of half of it.
+The selector (4641) is specified to send a tool task to the route that states tools, and on this provider there is no such route to send to. The vendor rule is already written down as a curated strike; the route that would carry it is missing, which makes the strike the whole truth instead of half of it. The case that proves it is the buddy: `buddy` declares `tools: true` in `TASK_DEFS` (`packages/contracts/src/inference/tasks.ts:91`), so a buddy bound to a 6.2 model is unserviceable today and reads as 'this model cannot call tools' rather than 'this route cannot'. No user should have to know which protocol carries the tools.
 
 ## Done when
 
