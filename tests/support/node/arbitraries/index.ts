@@ -16,5 +16,6 @@ export {
   snapshotDags,
   toolResultInputs,
 } from "./buddy.ts";
+export { generationCapabilities } from "./inference.ts";
 export { celPrograms, safePatternAndSubject } from "./kit.ts";
 export { exportCardFields } from "./server.ts";
