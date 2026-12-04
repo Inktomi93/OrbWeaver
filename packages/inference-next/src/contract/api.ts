@@ -16,7 +16,7 @@ import type {
   UserConnection,
 } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
-import type { ProviderExecutor } from "./backend.ts";
+import type { ProviderExecutor, WireCaptureControl } from "./backend.ts";
 import type { SynthesizedCapability } from "./capability.ts";
 import type { ProviderDiagnostics } from "./diagnostics.ts";
 import type { EmbedOptions } from "./funnel.ts";
@@ -59,6 +59,9 @@ export interface InferenceRuntime {
     options?: { readonly cachedFacts?: boolean | undefined; readonly coldAs?: ModelKind | undefined; readonly listWhenCold?: boolean | undefined },
   ) => Promise<readonly Task[]>;
   readonly executor: ProviderExecutor;
+  /** Which turns the wire-capture sink sees, armed per connection or route. Present only on a runtime built with
+   *  `captureWireScoped`; the server-wide switch has no control because it captures everything. */
+  readonly wireCapture: WireCaptureControl | undefined;
   readonly embeddingExecution: (connection: Pick<ResolveOutcome["resolved"], "wire" | "features">) => EmbeddingExecution;
   readonly capabilities: {
     /** provider row + declared overrides + catalog row → one descriptor, for a connection the principal owns

@@ -20,6 +20,7 @@ import type { ModelId, UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { findModel } from "#identity";
 import { fetchAnthropicModels } from "./backends/anthropic-messages/index.ts";
+import { createWireCaptureScope } from "./backends/http/capture-scope.ts";
 import { cachePolicyContextOf, responseReplaySupportedFor } from "./backends/http/response-cache.ts";
 import { NO_PROVIDER_SECRETS, resolvedScrubSet } from "./backends/http/sanitize.ts";
 import { passageCounterFor, tokenTargetOf } from "./backends/openai-compat/tokens.ts";
@@ -225,7 +226,9 @@ async function fillStatedLane(args: {
 
 export async function createInferenceRuntime(deps: InferenceDeps): Promise<InferenceRuntime> {
   const registry = await createProviderRegistry(deps.providerStore);
-  const built = buildBackends(deps);
+  // Scoped capture is the runtime's own: it holds the control the operator arms, so the sink sees nothing until then.
+  const wireCapture = deps.captureWire !== undefined && deps.captureWireScoped === true ? createWireCaptureScope() : undefined;
+  const built = buildBackends(deps, wireCapture);
   const fetchImpl = deps.sdkFetch;
   // `warn` is WRAPPED, never passed as a bare method reference: pino's level methods read `this[writeSym]`, so a
   // detached `deps.log.warn` throws `TypeError: this[writeSym] is not a function` the first time it is CALLED —
@@ -558,6 +561,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
     loadVerdict: (resolved) => loadVerdict(built.localLight.loadFailed, resolved),
     modelKind: async (connection): Promise<ModelKind> => (await discoveredKind(ctx, connection)) ?? DEFAULT_MODEL_KIND,
     executor,
+    wireCapture,
     embeddingExecution,
     modelTasks: (connection, options) => modelTasks(ctx, connection, options),
     capabilities: {

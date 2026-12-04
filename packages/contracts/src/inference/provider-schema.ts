@@ -21,8 +21,11 @@ import { RETIRED_TASKS, taskSchema } from "./tasks.ts";
 import type { Wire } from "./wires.ts";
 import { WIRE_DEFS, WIRES } from "./wires.ts";
 
-/** WHICH TRANSPORT PACKAGE speaks the `openai-compat` wire — nothing else. A server's quirks are `features`. */
-export const DIALECTS = ["openai-compatible", "openrouter"] as const;
+/** WHICH TRANSPORT PACKAGE speaks the `openai-compat` wire — nothing else. A server's quirks are `features`.
+ *  `openai` builds the route with `@ai-sdk/openai`'s own models, which type the fields the compatible package does
+ *  not (the prompt-cache controls, a service tier, a logit bias); `openai-compatible` is the permissive body every
+ *  other OpenAI-shaped server takes; `openrouter` is OpenRouter's own package. */
+export const DIALECTS = ["openai", "openai-compatible", "openrouter"] as const;
 export type Dialect = (typeof DIALECTS)[number];
 
 /** How a row authenticates. `endpoint` = a base URL + an OPTIONAL bearer (vLLM `--api-key`, LM Studio, a

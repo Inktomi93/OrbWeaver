@@ -150,8 +150,10 @@ function buildGenerationOptions(resolved: ResolvedChatKnobs, warnings: ResolvedW
 
 // COMPACTION MODE → SDK env: managed/absent → DISABLE_AUTO_COMPACT (WE own compaction via the LINEAR marker);
 // auto → SDK-native compaction at the pct. `maxContextTokens` rides ONLY when auto-compact is LIVE — with it
-// disabled the runtime has no mechanism to honour the cap and fails the turn.
-function buildEnvOverrides(params: UserIntent, resolved: ResolvedChatKnobs): ClaudeRuntimeOverrides {
+// disabled the runtime has no mechanism to honour the cap and fails the turn. The number it carries is the resolved
+// capability's window, not the preset's raw one: the history fit budgets against that window, so the runtime must
+// compact at it too.
+function buildEnvOverrides(params: UserIntent, resolved: ResolvedChatKnobs, capability: GenerationCapability): ClaudeRuntimeOverrides {
   const compMode = params.compaction?.mode;
   const disableAutoCompact = compMode === "managed" || compMode === undefined;
   const thresholdPct = params.compaction?.thresholdPct;
@@ -162,7 +164,7 @@ function buildEnvOverrides(params: UserIntent, resolved: ResolvedChatKnobs): Cla
     disableThinking: resolved.reasoning.enabled ? false : undefined,
     ...(disableAutoCompact
       ? { disableAutoCompact: true }
-      : { ...(params.maxContextTokens !== undefined ? { maxContextTokens: params.maxContextTokens } : {}), autoCompactPct }),
+      : { ...(params.maxContextTokens !== undefined ? { maxContextTokens: capability.context.window } : {}), autoCompactPct }),
     ...(params.advanced?.claudeEnv !== undefined ? { userEnv: params.advanced.claudeEnv } : {}),
   };
 }
@@ -218,7 +220,7 @@ export function toSdkGeneration(
   const resolved = resolveChat(params, capability, { posture, wire: "agent-sdk" });
   const warnings = [...resolved.warnings, ...droppedSamplerWarnings(resolved)];
   return {
-    envOverrides: buildEnvOverrides(params, resolved),
+    envOverrides: buildEnvOverrides(params, resolved, capability),
     options: buildGenerationOptions(resolved, warnings),
     warnings,
     turnId: resolved.turnId,

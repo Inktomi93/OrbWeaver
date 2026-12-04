@@ -1,0 +1,86 @@
+// @subject packages/inference-next/src/backends/http/capture-scope.ts
+// A scoped capture spends its budget in turns, not sends: a retry or a replay of a counted turn rides free, a turn of
+// the budget's own target spends one, and nothing outside the target is ever admitted. The route and connection members
+// are the ones a capability cell matches by (`identity/route-key.ts`).
+import { providerIdSchema } from "@orb/contracts/inference";
+import { ID_PREFIX } from "@orb/kit/ids";
+import { createSeededIds } from "@orb/testkit/iso";
+import { expect, test } from "@orb/testkit/node";
+import { createWireCaptureScope } from "#inference-next/backends/http/capture-scope.ts";
+import type { RouteKey } from "#inference-next/contract/identity.ts";
+
+type WireCaptureSend = Parameters<ReturnType<typeof createWireCaptureScope>["admits"]>[0];
+
+const ids = createSeededIds();
+const CONNECTION = ids.typeId(ID_PREFIX.userConnection);
+const OTHER_CONNECTION = ids.typeId(ID_PREFIX.userConnection);
+
+const ANTHROPIC: RouteKey = {
+  provider: providerIdSchema.parse("anthropic"),
+  wire: "anthropic-messages",
+  api: "anthropic-messages",
+  nativeChat: null,
+  samplerEnvelope: null,
+};
+const OPENAI: RouteKey = {
+  provider: providerIdSchema.parse("openai"),
+  wire: "openai-compat",
+  api: "chat-completions",
+  nativeChat: null,
+  samplerEnvelope: null,
+};
+
+function send(route: RouteKey, turnId: string | undefined, connectionId = CONNECTION): WireCaptureSend {
+  return { route, connectionId, turnId };
+}
+
+test("a scope with nothing armed admits no send", () => {
+  expect(createWireCaptureScope().admits(send(ANTHROPIC, "t1"))).toBe(false);
+});
+
+test("a route target admits its route for the armed number of turns and no other route", () => {
+  const scope = createWireCaptureScope();
+  scope.arm({ route: { wire: "anthropic-messages" } }, 2);
+  expect(scope.admits(send(ANTHROPIC, "t1")), "the first turn").toBe(true);
+  expect(scope.admits(send(OPENAI, "t2")), "another route's turn").toBe(false);
+  expect(scope.admits(send(ANTHROPIC, "t3")), "the second turn").toBe(true);
+  expect(scope.admits(send(ANTHROPIC, "t4")), "past the budget").toBe(false);
+});
+
+test("a second send of a counted turn rides free, past the budget too", () => {
+  const scope = createWireCaptureScope();
+  scope.arm({ route: { wire: "anthropic-messages" } }, 1);
+  expect(scope.admits(send(ANTHROPIC, "t1"))).toBe(true);
+  expect(scope.admits(send(ANTHROPIC, "t1")), "the retry of the counted turn").toBe(true);
+  expect(scope.admits(send(ANTHROPIC, "t2")), "a new turn finds the budget spent").toBe(false);
+  expect(scope.armed()).toEqual([{ target: { route: { wire: "anthropic-messages" } }, remaining: 0 }]);
+});
+
+test("a call with no turn id of its own spends one turn each", () => {
+  const scope = createWireCaptureScope();
+  scope.arm({ route: { wire: "openai-compat" } }, 2);
+  expect(scope.admits(send(OPENAI, undefined))).toBe(true);
+  expect(scope.admits(send(OPENAI, undefined))).toBe(true);
+  expect(scope.admits(send(OPENAI, undefined))).toBe(false);
+});
+
+test("a connection target admits that connection's sends on every route and no other connection's", () => {
+  const scope = createWireCaptureScope();
+  scope.arm({ connectionId: CONNECTION }, 5);
+  expect(scope.admits(send(OPENAI, "t1", CONNECTION))).toBe(true);
+  expect(scope.admits(send(ANTHROPIC, "t2", CONNECTION))).toBe(true);
+  expect(scope.admits(send(OPENAI, "t3", OTHER_CONNECTION))).toBe(false);
+});
+
+test("disarming stops every target", () => {
+  const scope = createWireCaptureScope();
+  scope.arm({ route: { wire: "openai-compat" } }, 3);
+  expect(scope.admits(send(OPENAI, "t1")), "armed").toBe(true);
+  scope.disarm();
+  expect(scope.admits(send(OPENAI, "t2"))).toBe(false);
+  expect(scope.armed()).toEqual([]);
+});
+
+test.each([0, -1, 1.5, Number.NaN])("arming for %s turns is refused", (turns) => {
+  expect(() => createWireCaptureScope().arm({ route: { wire: "openai-compat" } }, turns)).toThrow(/whole number of turns of at least 1/u);
+});

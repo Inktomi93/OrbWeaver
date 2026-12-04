@@ -11,7 +11,7 @@ import { createOpenAiCompatBackend } from "../backends/openai-compat/index.ts";
 import { fetchEndpointModels, fetchGoogleModels, fetchOpenRouterCatalog, listGoogleModels } from "../catalog/index.ts";
 import type { AgentSdkBackend } from "../contract/agent-sdk-backend.ts";
 import type { AgentSdkLifetime } from "../contract/agent-sdk-execution.ts";
-import type { BackendRegistry, ProviderBackend } from "../contract/backend.ts";
+import type { BackendRegistry, ProviderBackend, WireCaptureScope } from "../contract/backend.ts";
 import type { LocalLightBackend } from "../contract/local-light.ts";
 import type { OpenAiCompatBackend } from "../contract/openai-backend.ts";
 import type { BackendDef } from "../contract/registry.ts";
@@ -62,7 +62,7 @@ interface BuiltBackends extends AgentSdkLifetime {
   readonly skipped: ReadonlyMap<Wire, string>;
 }
 
-export function buildBackends(deps: InferenceDeps): BuiltBackends {
+export function buildBackends(deps: InferenceDeps, captureWireScope: WireCaptureScope | undefined): BuiltBackends {
   const skipped = new Map<Wire, string>();
   for (const wire of WIRES) {
     const missing = BACKEND_DEFS[wire].needs(deps);
@@ -82,6 +82,7 @@ export function buildBackends(deps: InferenceDeps): BuiltBackends {
     addSpanEvent: deps.addSpanEvent,
     fetch: deps.sdkFetch,
     captureWire: deps.captureWire,
+    captureWireScope,
     captureWireReply: deps.captureWireReply,
     imageToPng: deps.imageToPng,
   };
@@ -104,6 +105,7 @@ export function buildBackends(deps: InferenceDeps): BuiltBackends {
       scheduleTimeout: deps.scheduleTimeoutUnref,
       scheduleIdleTimeout: deps.scheduleTimeout,
       captureWire: deps.captureWire,
+      captureWireScope,
       imageToPng: deps.imageToPng,
       runSideGen,
     });

@@ -24,6 +24,7 @@ import type {
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatUsage, ResolvedWarning } from "@orb/contracts/inference";
+import { contextLimitSource, outputCeilingOf } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import type { ChatId, ModelId } from "@orb/kit/ids";
 import { secondsToMs } from "@orb/kit/time";
@@ -52,6 +53,7 @@ import { classifyHttpStatus } from "../http/error-classify.ts";
 import { observeChatResult } from "../http/generation-observation.ts";
 import { isIdleTrip, turnAbortSignal } from "../http/idle-timeout.ts";
 import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
+import { captureOf } from "../v4/fetch.ts";
 import { emitTurnReceipts } from "../v4/result.ts";
 import { toAnthImageBlock } from "../wire/anth-image-block.ts";
 import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
@@ -251,8 +253,10 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
       ...(req.onEvent !== undefined ? { onEvent: req.onEvent } : {}),
       ...(req.onDelta !== undefined ? { onDelta: req.onDelta } : {}),
       ...(chatId !== undefined ? { onSessionId: (sessionId: AgentSdkSessionId): void => sessions.record(chatId, connection.connectionId, sessionId) } : {}),
-      configuredMaxOutputTokens: gen.envOverrides.maxOutputTokens ?? null,
-      configuredMaxContextTokens: gen.envOverrides.maxContextTokens ?? null,
+      // What the record states is what the fit and the request used: the capability's own window (a guessed one is no
+      // figure, so the runtime's report fills it) and the cap this turn was held under.
+      resolvedContextWindow: contextLimitSource(generation) === "guessed" ? null : generation.context.window,
+      resolvedMaxOutputTokens: gen.knobs.maxOutputTokens ?? outputCeilingOf(generation) ?? null,
       secrets: resolvedScrubSet(connection),
     },
     log,
@@ -356,7 +360,7 @@ function captureAgentSdkWire(
     terminalMounted: boolean;
   },
 ): void {
-  deps.captureWire?.({
+  captureOf(deps, { connection: req.connection, chatId: req.chatId, buddyStep: req.buddyStep, api: req.api, turnId: ctx.gen.turnId })?.sink({
     chatId: req.chatId,
     buddyStep: req.buddyStep,
     api: req.api,
@@ -981,8 +985,8 @@ function accumulateUsage(acc: TurnAccumulator, message: Narrow<"result">): void 
   for (const modelUsage of Object.values(message.modelUsage)) {
     acc.usageAcc.costUsd = (acc.usageAcc.costUsd ?? 0) + modelUsage.costUSD;
     acc.meta.webSearchRequests += modelUsage.webSearchRequests;
-    acc.usageAcc.contextWindow = Math.max(acc.usageAcc.contextWindow ?? 0, acc.ctx.configuredMaxContextTokens ?? modelUsage.contextWindow);
-    acc.usageAcc.maxOutputTokens = Math.max(acc.usageAcc.maxOutputTokens ?? 0, acc.ctx.configuredMaxOutputTokens ?? modelUsage.maxOutputTokens);
+    acc.usageAcc.contextWindow = acc.ctx.resolvedContextWindow ?? Math.max(acc.usageAcc.contextWindow ?? 0, modelUsage.contextWindow);
+    acc.usageAcc.maxOutputTokens = acc.ctx.resolvedMaxOutputTokens ?? Math.max(acc.usageAcc.maxOutputTokens ?? 0, modelUsage.maxOutputTokens);
   }
   // `costUSD` and `webSearchRequests` have no per-turn field: on a resumed turn they continue from the totals the
   // transcript saved, so this turn's own spend is the difference. An unreadable saved total leaves it unrecorded.

@@ -33,6 +33,7 @@ export const PROVIDER_WIRE_LABELS: Record<Wire, string> = {
 
 /** The transport package an OpenAI-compatible row speaks through. */
 export const PROVIDER_DIALECT_LABELS: Record<Dialect, string> = {
+  openai: "OpenAI",
   "openai-compatible": "Standard",
   openrouter: "OpenRouter",
 };

@@ -975,6 +975,8 @@ const TEST_CONSTANT_HOMES = {
   "packages/workbench/src/run.ts": "WorkbenchInputError: the refusal class of a seed that breaks the workspace rules",
   "packages/inference-next/src/backends/http/error-classify.ts":
     "providerErrorFromHttp: the HTTP refusal classifier its own unit suite drives over recorded vendor bodies, which no inference door forwards",
+  "packages/inference-next/src/backends/http/capture-scope.ts":
+    "createWireCaptureScope: the scope the runtime builds for a scoped capture, whose per-turn budget its unit suite drives directly and which no inference door forwards",
   "packages/inference-next/src/backends/http/provider-log.ts": "EMBED_CLAMPED_EVENT: the log event both embed backends emit when they shorten an input",
   "packages/inference-next/src/backends/http/sanitize.ts":
     "resolvedScrubSet: the credential scrub set the HTTP boundary hands the capture, which the echo suite builds to prove an echoed key is redacted",

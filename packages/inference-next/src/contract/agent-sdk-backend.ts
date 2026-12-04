@@ -16,6 +16,7 @@ import type {
   ProviderError,
   ProviderScrubSet,
   SpawnIdentity,
+  WireCaptureScope,
   WireCaptureSink,
 } from "#contract";
 import type { AgentSdkQueryLease } from "./agent-sdk-execution.ts";
@@ -58,6 +59,7 @@ export interface AgentSdkBackendDeps {
   readonly userRuntimeDir: InferenceDeps["userRuntimeDir"];
   readonly agentSdk: InferenceDeps["agentSdk"];
   readonly captureWire?: InferenceDeps["captureWire"];
+  readonly captureWireScope?: WireCaptureScope | undefined;
   readonly imageToPng?: InferenceDeps["imageToPng"];
   /** The bounded-probe/watchdog timer seam; the root passes its unref'd scheduler. */
   readonly scheduleTimeout: AgentSdkDeps["scheduleTimeout"];
@@ -136,6 +138,7 @@ export interface AgentSdkDeps {
   readonly scheduleTimeout: ScheduleOp;
   readonly scheduleIdleTimeout: ScheduleOp;
   readonly captureWire?: WireCaptureSink | undefined;
+  readonly captureWireScope?: WireCaptureScope | undefined;
   /** The per-connection spawn env: the connection's token + the funder's runtime dir + the host baseline. */
   readonly childEnv: (connection: SpawnIdentity, overrides?: ClaudeRuntimeOverrides) => Record<string, string | undefined>;
 }
@@ -157,8 +160,10 @@ export interface TurnStreamContext {
   readonly onEvent?: ChatRequestBase["onEvent"];
   readonly onDelta?: ChatDeltaSubscription["onDelta"];
   readonly onSessionId?: ((sessionId: AgentSdkSessionId) => void) | undefined;
-  readonly configuredMaxOutputTokens?: number | null | undefined;
-  readonly configuredMaxContextTokens?: number | null | undefined;
+  /** The resolved capability's window and the output cap the turn was held under: what the record states. Null when
+   *  the capability states no figure of its own, which leaves the runtime's reported one as the record's source. */
+  readonly resolvedContextWindow: number | null;
+  readonly resolvedMaxOutputTokens: number | null;
   readonly probeContextUsage?: (() => Promise<ContextUsage | undefined>) | undefined;
   readonly stderrTail?: AgentSdkQueryLease["stderrTail"];
   readonly safeErrorMessage?: AgentSdkQueryLease["safeErrorMessage"];

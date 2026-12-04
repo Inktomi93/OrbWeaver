@@ -2,7 +2,7 @@
 // resolved connection through the transport package its provider row names (`dialect`). Per call, not
 // per connection: the `transformRequestBody` / `wrapFetch` hooks close over THIS call's plan, warnings sink,
 // chat id and capture context, and an SDK provider object is a handful of closures — there is nothing to
-// cache. The dialect `Record` is the exhaustive map (a third transport package is a compile error here). A row
+// cache. The dialect `Record` is the exhaustive map (a new dialect is a compile error here). A row
 // whose folded `features.nativeChat` names a server's own chat route keeps the transport and translates its
 // chat calls (`ollama-native.ts`).
 //
@@ -22,6 +22,7 @@ import type { CachePolicy, Dialect, ProviderId } from "@orb/contracts/inference"
 import { SETTABLE_WINDOW_FLOOR } from "@orb/contracts/inference";
 import type { EffortLevel } from "@orb/contracts/preset";
 import { wrapLanguageModel } from "ai";
+import type { Resolved } from "#contract";
 import { ProviderError } from "#contract";
 import type { ModelCall, NativeThink, ShapeArgs } from "#src/contract/openai-backend.ts";
 import type { WrapFetchArgs } from "#src/contract/v4.ts";
@@ -29,7 +30,7 @@ import { resolveCachePolicy } from "#src/plan/cache.ts";
 import { authHeaders, onBaseOrigin, openAiPath } from "../http/fetch-json.ts";
 import { cachePolicyContextOf, effectiveDialectOf, responseCacheHeaders } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
-import { wrapFetch } from "../v4/fetch.ts";
+import { captureOf, wrapFetch } from "../v4/fetch.ts";
 import { applyRowExtras, shapeOutboundBody, userOwnedKeys } from "./body.ts";
 import { fromOllamaChat, ollamaNativeFetch, toOllamaChat } from "./ollama-native.ts";
 import { responsesFrameStream } from "./responses-dialect.ts";
@@ -73,30 +74,27 @@ function fetchArgs(call: ModelCall, shapeBody: WrapFetchArgs["shapeBody"]): Wrap
     reasoningKeys: connection.features.reasoningKeys,
     shapeBody,
     translateResponse: call.translateResponse,
-    ...(deps.captureWire !== undefined
-      ? {
-          capture: {
-            sink: deps.captureWire,
-            chatId: call.chatId,
-            buddyStep: call.buddyStep,
-            api: call.api,
-            wire: connection.wire,
-            providerId: connection.providerId,
-            model: connection.model,
-            reply: deps.captureWireReply === true,
-          },
-        }
-      : {}),
+    capture: captureOf(deps, call),
   };
 }
+
+/** The key `@ai-sdk/openai` reads its `providerOptions` from and files its vendor metadata under; it takes no
+ *  overridable `name`, so every row it builds shares this one. */
+export const OPENAI_PROVIDER_KEY = "openai";
 
 /** The `providerOptions` key the openai-compatible SDK reads for a provider named `name`. The SDK
  *  accepts BOTH the raw name and its camel form, but pushes a `deprecated` warning on EVERY call when the
  *  raw form differs and is the one present (`warnIfDeprecatedProviderOptionsKey`,
  *  `@ai-sdk/openai-compatible@3.0.75`) — and our provider ids are hyphenated (`custom-openai`, `lm-studio`). The camel form is
  *  the non-deprecated spelling, so it is the only one we write. */
-export function providerOptionsKey(providerId: ProviderId): string {
+function providerOptionsKey(providerId: ProviderId): string {
   return providerId.replace(/[_-]([a-z])/gu, (_match, letter: string) => letter.toUpperCase());
+}
+
+/** The key a chat route's `providerOptions` are written under and its vendor metadata is read back from: the
+ *  vendor package's fixed key for the `openai` dialect, the row's own camel id for the compatible package. */
+export function sdkKeyOf(connection: Pick<Resolved, "providerId" | "dialect">): string {
+  return connection.dialect === "openai" ? OPENAI_PROVIDER_KEY : providerOptionsKey(connection.providerId);
 }
 
 /** The row's base URL, which the resolve guarantees for an HTTP wire; a `null` here is an operator error. */
@@ -253,6 +251,23 @@ function openRouterProvider(call: ModelCall, responseReplaySupported: boolean): 
   });
 }
 
+/** The chat-completions route built by `@ai-sdk/openai`'s own chat model, for a row whose dialect is `openai`: the
+ *  prompt-cache controls, a service tier and the other fields that model types ride `providerOptions.openai`, which the
+ *  compatible package does not read. The body goes through the same row shaping as every other dialect's (`extras`,
+ *  `includeBody`/`excludeBody`, the output-cap field), applied at the fetch seam because this factory has no
+ *  `transformRequestBody` hook; the capture holds the shaped bytes. `apiKey: ""` keeps the factory off the server
+ *  process's `OPENAI_API_KEY`, and the caller's own headers win the `Authorization` key. */
+function openAiChatModel(call: ModelCall): LanguageModelV4 {
+  const args = shapeArgs(call, "openai");
+  const shapeBody = (body: Record<string, unknown>): Record<string, unknown> => shapeOutboundBody({ ...body, ...(call.extraBody ?? {}) }, args);
+  return createOpenAI({
+    baseURL: chatBaseOf(call),
+    apiKey: call.connection.credential.secret ?? "",
+    headers: authHeaders(call.connection.credential.secret, call.connection.transport?.headers),
+    fetch: wrapFetch(fetchArgs(call, shapeBody)),
+  }).chat(call.connection.model);
+}
+
 /** The `/responses` protocol on this wire (`apis.ts` revival ruling, `responses.ts` runner): the SAME
  *  URL convention as the chat transports (`openAiPath`, so the SDK POSTs `<base>/v1/responses` — the
  *  path DeepSeek serves) and the SAME wrapped fetch (capture, scrub, response-map). The SDK's
@@ -294,12 +309,17 @@ export function responsesModelFor(call: ModelCall, reasoningEffort: EffortLevel 
   }).responses(call.connection.model);
 }
 
+const COMPATIBLE_TRANSPORT: Transport = {
+  language: (call) => openAiCompatibleProvider(call).chatModel(call.connection.model),
+  embedding: (call) => openAiCompatibleProvider(call).embeddingModel(call.connection.model),
+  image: (call) => openAiCompatibleProvider(call).imageModel(call.connection.model),
+};
+
 const TRANSPORTS: Record<Dialect, Transport> = {
-  "openai-compatible": {
-    language: (call) => openAiCompatibleProvider(call).chatModel(call.connection.model),
-    embedding: (call) => openAiCompatibleProvider(call).embeddingModel(call.connection.model),
-    image: (call) => openAiCompatibleProvider(call).imageModel(call.connection.model),
-  },
+  // Chat is the vendor's own model; embeddings and images keep the compatible package, whose permissive body the
+  // `images-api` and embeddings routes already speak.
+  openai: { ...COMPATIBLE_TRANSPORT, language: openAiChatModel },
+  "openai-compatible": COMPATIBLE_TRANSPORT,
   openrouter: {
     language: (call) =>
       openRouterProvider(call, true).chat(call.connection.model, {
