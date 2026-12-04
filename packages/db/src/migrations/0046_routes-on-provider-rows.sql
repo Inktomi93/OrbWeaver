@@ -1,13 +1,16 @@
 -- A provider row becomes a server with routes.
 --
--- `wire`, `dialect`, `apis` and `serves` collapse into one `routes` JSON document, and the row's
--- single `features` block splits into a server level (on the row) and an api level (on each route).
--- The copied data is transformed, not dropped: every existing row becomes exactly one route, so a
--- shipped row and an installed plugin manifest keep parsing through the same canonical document.
+-- `wire`, `dialect`, `apis` and `serves` collapse into one `routes` JSON document, and every existing row becomes
+-- exactly one route, so a shipped row and an installed plugin manifest keep parsing through the same canonical document.
 --
--- The transform is here rather than in TypeScript because the schema makes `routes` NOT NULL, and a
--- plain column copy would leave every existing row null. Boot then rehashes each definition, so the
--- stale `definition_hash` values are repaired by the rehash rather than by this file.
+-- The row's single `features` block is copied whole onto BOTH the row level and the route, never split here. The split
+-- belongs to `splitEndpointFeatures` and the two strip-mode level schemas in `packages/contracts/src/inference/`: the
+-- stored-row read parses each level with its own schema, which keeps only that level's leaves, so this file holds no
+-- copy of either key set to fall out of step with them. Boot then rehashes every definition and rewrites each row as
+-- its canonical document, which repairs both the duplicated leaves and the stale `definition_hash` values.
+--
+-- The transform is here rather than in TypeScript because the schema makes `routes` NOT NULL, and a plain column copy
+-- would leave every existing row null.
 PRAGMA foreign_keys=OFF;--> statement-breakpoint
 CREATE TABLE `__new_provider_rows` (
 	`id` text NOT NULL,
@@ -38,7 +41,7 @@ INSERT INTO `__new_provider_rows` (
 )
 SELECT
   "id", "label", "auth", "base_url", "catalog", "metered", "docs_url",
-  NULLIF("server_features", '{}'),
+  "flat_features",
   json_array(
     json_patch(
       json_patch(
@@ -48,22 +51,12 @@ SELECT
         ),
         CASE WHEN "serves" IS NULL THEN '{}' ELSE json_object('serves', json("serves")) END
       ),
-      CASE WHEN NULLIF("api_features", '{}') IS NULL
-        THEN '{}'
-        ELSE json_object('features', json("api_features"))
-      END
+      CASE WHEN "flat_features" IS NULL THEN '{}' ELSE json_object('features', json("flat_features")) END
     )
   ),
   "definition_hash", "origin_kind", "origin_user_id", "created_at"
 FROM (
-  SELECT
-    p.*,
-    (SELECT json_group_object(j.key, CASE j.type WHEN 'object' THEN json(j.value) WHEN 'array' THEN json(j.value) WHEN 'true' THEN json('true') WHEN 'false' THEN json('false') WHEN 'null' THEN json('null') ELSE j.value END)
-       FROM json_each(p."features") AS j
-      WHERE j.key IN ('modelInfoApi','detectServer','keyCheckPath','forbiddenIsNotCredentialVerdict','rerankPath','sleep','tokenizeApi','keepAlive','numBatch','concurrency','embedBatch','requestTimeoutMs')) AS "server_features",
-    (SELECT json_group_object(j.key, CASE j.type WHEN 'object' THEN json(j.value) WHEN 'array' THEN json(j.value) WHEN 'true' THEN json('true') WHEN 'false' THEN json('false') WHEN 'null' THEN json('null') ELSE j.value END)
-       FROM json_each(p."features") AS j
-      WHERE j.key IN ('prefill','strictJson','structuredMode','effort','outputCapField','images','nativeChat','responsesReasoningStream','prefillSuppressesThinking','reasoningKeys','effortMaxLiteral','betaChatPath','samplerKeys','samplerAliases','samplerOrder','bannedStrings','samplerEnvelope','antislop','thinkingOff','reasoningBudgetField','pricing')) AS "api_features"
+  SELECT p.*, NULLIF(p."features", '{}') AS "flat_features"
   FROM `provider_rows` AS p
 );
 --> statement-breakpoint

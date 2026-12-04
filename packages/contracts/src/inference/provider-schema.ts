@@ -190,6 +190,12 @@ export const providerDefDocumentSchema = z
   });
 export type ProviderDef = z.infer<typeof providerDefDocumentSchema>;
 
+// A feature level with no leaves is absent, whichever spelling stated it: the definition hash covers the canonical
+// document's bytes, so `features: {}` and no block would otherwise be two definitions of one row.
+function levelOrAbsent<T extends object>(block: T | undefined): T | undefined {
+  return block === undefined || Object.keys(block).length === 0 ? undefined : block;
+}
+
 /** The two levels of a combined block, apart. The two schemas are disjoint, so each parse keeps only its own.
  *  Exported for the admin patch, which sends one flat block and must place each level on its own document. */
 export function splitEndpointFeatures(features: EndpointFeatures | undefined): {
@@ -199,11 +205,9 @@ export function splitEndpointFeatures(features: EndpointFeatures | undefined): {
   if (features === undefined) {
     return { server: undefined, api: undefined };
   }
-  const server = serverFeaturesSchema.parse(features);
-  const api = apiFeaturesSchema.parse(features);
   return {
-    server: Object.keys(server).length === 0 ? undefined : server,
-    api: Object.keys(api).length === 0 ? undefined : api,
+    server: levelOrAbsent(serverFeaturesSchema.parse(features)),
+    api: levelOrAbsent(apiFeaturesSchema.parse(features)),
   };
 }
 
@@ -211,10 +215,20 @@ type FlatInput = z.infer<typeof providerDefFlatInputSchema>;
 type RoutedInput = z.infer<typeof providerDefRoutedInputSchema>;
 
 /** The canonical document for either authored spelling: a flat row becomes one route, its combined feature block
- *  split by level. */
+ *  split by level. A routed row's levels were each parsed by their own strip-mode schema, so a block that held only
+ *  the other level's leaves arrives empty and is dropped like the flat split drops it. */
 function documentOf(row: FlatInput | RoutedInput): z.input<typeof providerDefDocumentSchema> {
   if ("routes" in row) {
-    return row;
+    const { features, routes, ...server } = row;
+    const serverLevel = levelOrAbsent(features);
+    return {
+      ...server,
+      ...(serverLevel === undefined ? {} : { features: serverLevel }),
+      routes: routes.map(({ features: routeFeatures, ...route }) => {
+        const apiLevel = levelOrAbsent(routeFeatures);
+        return apiLevel === undefined ? route : { ...route, features: apiLevel };
+      }),
+    };
   }
   const { wire, dialect, apis, serves, features, ...server } = row;
   const split = splitEndpointFeatures(features);

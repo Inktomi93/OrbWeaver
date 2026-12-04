@@ -242,7 +242,8 @@ export async function replacePluginProviderRows(
 }
 
 /** Move every definition whose stored hash no longer matches its read-back parse (a definition stored before a
- *  task was retired, or one the migration rebuilt as canonical JSON) to the canonical hash. A plugin definition
+ *  task was retired, or one the routes migration rebuilt with its whole feature block on both levels) to the canonical
+ *  hash, rewriting its stored columns as the canonical document. A plugin definition
  *  moves with every claim on it, tombstones included: the owner keeps the claim on its id, so the same stripped
  *  definition re-links and a changed one is still refused (D265). An admin definition is deployment-wide and
  *  unique by id, so it is rewritten in place. Idempotent: a matching hash moves nothing. Returns the number of
