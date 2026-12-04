@@ -3,12 +3,13 @@
 // chat turn that ends with usage. Tagged `live`, so only `E2E_LIVE=1` runs it, and it skips with no
 // `LITEROUTER_PROBE_KEY`. It spends a few hundredths of a cent on the cheapest listed model.
 import { lookup } from "node:dns/promises";
-import process from "node:process";
 import { expect, test } from "@orb/testkit/node";
+import { operatorKey, readMainEnv } from "@orb/tooling/floor/process/operator-keys";
 import { createRuntimeRoot, generationCapability, wireConnection } from "../roles/runtime.fixtures.ts";
 
-// biome-ignore lint/style/noProcessEnv: a live provider key the person running the check exports, not application configuration.
-const KEY = process.env["LITEROUTER_PROBE_KEY"];
+// The operator's key, read through the one reader that never prints a value: the process env wins over the main
+// checkout's env file, so this suite runs from a worktree whose own env file does not exist.
+const KEY = operatorKey("LITEROUTER_PROBE_KEY", readMainEnv());
 const PROVIDER = "literouter";
 // The cheapest chat model the live list carried, with tools and no reasoning.
 const MODEL = "ministral-3b-2512";
@@ -19,7 +20,7 @@ async function resolveHost(hostname: string): Promise<string[]> {
   return (await lookup(hostname, { all: true })).map((entry) => entry.address);
 }
 
-test.skipIf(KEY === undefined)(
+test.skipIf(KEY === null)(
   "the LiteRouter row lists chat models and runs one turn that ends with usage",
   { tags: ["live"], timeout: LIVE_TIMEOUT_MS },
   async () => {
@@ -60,7 +61,7 @@ test.skipIf(KEY === undefined)(
 const IMAGE_MODEL = "sdxl-turbo";
 const IMAGE_SIZE = { width: 512, height: 512 };
 
-test.skipIf(KEY === undefined)(
+test.skipIf(KEY === null)(
   "the LiteRouter row lists its image models and makes one image on the image host",
   { tags: ["live"], timeout: LIVE_TIMEOUT_MS },
   async () => {
