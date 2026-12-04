@@ -7,7 +7,6 @@ import type { Resolved } from "@orb/inference";
 import { generationOf } from "@orb/inference";
 import type { ImageProviderDeps, ImageProviderOps } from "../contract/generation-ops.ts";
 import type { ImageryWarning } from "../contract/results.ts";
-import type { ImageGenerateRequest } from "../contract/service.ts";
 
 type ImageFeatureDropWarning = Extract<ResolvedWarning, { readonly code: typeof WARNING_CODE.imageFeatureDropped }>;
 
@@ -15,29 +14,28 @@ function isPlainWarningCode(code: string): code is (typeof IMAGERY_PLAIN_WARNING
   return IMAGERY_PLAIN_WARNING_CODES.some((plain) => plain === code);
 }
 
-/** The warning's field and the value the request asked for it, typed. The runtime spells the value as text, so it is read
- *  back off the request that produced it; a field the request did not state was never dropped. */
-function imageFeatureDropOf(warning: ImageFeatureDropWarning, req: Pick<ImageGenerateRequest, "aspectRatio" | "seed">): readonly ImageryWarning[] {
+/** The warning's field and the value the request asked for it, as the runtime typed them. */
+function imageFeatureDropOf(warning: ImageFeatureDropWarning): ImageryWarning {
   const { code, message: detail } = warning;
   switch (warning.field) {
     case "aspectRatio":
-      return req.aspectRatio === undefined ? [] : [{ code, detail, field: warning.field, value: req.aspectRatio }];
+      return { code, detail, field: warning.field, value: warning.value };
     case "seed":
-      return req.seed === undefined ? [] : [{ code, detail, field: warning.field, value: req.seed }];
+      return { code, detail, field: warning.field, value: warning.value };
     default:
-      return assertNeverDropField(warning.field);
+      return assertNeverDropField(warning);
   }
 }
 
-function assertNeverDropField(field: never): never {
-  throw new Error(`imageFeatureDropOf: unhandled image drop field ${JSON.stringify(field)}`);
+function assertNeverDropField(warning: never): never {
+  throw new Error(`imageFeatureDropOf: unhandled image drop ${JSON.stringify(warning)}`);
 }
 
 /** The runtime warnings imagery names to its caller: the plain drops by their prose, and the image feature drop with
  *  the field and value it carries. A code outside both is the chat turn's own and stays there. */
-function imageryWarningsOf(warning: ResolvedWarning, req: Pick<ImageGenerateRequest, "aspectRatio" | "seed">): readonly ImageryWarning[] {
+function imageryWarningsOf(warning: ResolvedWarning): readonly ImageryWarning[] {
   if (warning.code === WARNING_CODE.imageFeatureDropped) {
-    return imageFeatureDropOf(warning, req);
+    return [imageFeatureDropOf(warning)];
   }
   return isPlainWarningCode(warning.code) ? [{ code: warning.code, detail: warning.message }] : [];
 }
@@ -54,7 +52,7 @@ export function createImageProviderOps(deps: ImageProviderDeps): ImageProviderOp
         images: result.images,
         model: result.model,
         usage: result.usage,
-        warnings: result.warnings.flatMap((warning) => imageryWarningsOf(warning, req)),
+        warnings: result.warnings.flatMap((warning) => imageryWarningsOf(warning)),
       };
     },
   };

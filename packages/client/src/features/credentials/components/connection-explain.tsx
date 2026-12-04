@@ -22,11 +22,13 @@ export interface ConnectionExplainProps {
   /** The task being explained. The editor owns it, so the Advanced rows read the same explanation as this block. */
   readonly selected: Task | undefined;
   readonly onSelect: (task: Task) => void;
+  /** The picked task's explanation is still loading: the facts on show are the previous task's, so the skeleton stands in for them. */
+  readonly pending: boolean;
   readonly trpc: Trpc;
 }
 
 /** The facts a generation turn reads; a connection that serves no generation task has no turn to explain. */
-export function ConnectionExplain({ connectionId, tasks, selected, onSelect, trpc }: ConnectionExplainProps): ReactElement | null {
+export function ConnectionExplain({ connectionId, tasks, selected, onSelect, pending, trpc }: ConnectionExplainProps): ReactElement | null {
   const generationTasks = generationTasksOf(tasks);
   if (selected === undefined) {
     return null;
@@ -50,13 +52,17 @@ export function ConnectionExplain({ connectionId, tasks, selected, onSelect, trp
           value={selected}
         />
       </Row>
-      <QueryBoundary
-        fallback={<SkeletonRows count={3} />}
-        renderError={(_error, retry): ReactElement => <QueryErrorState label={CONNECTION_EXPLAIN_READ_LABEL} onRetry={retry} />}
-        resetKeys={[connectionId, selected]}
-      >
-        <ExplainFacts connectionId={connectionId} task={selected} trpc={trpc} />
-      </QueryBoundary>
+      {pending ? (
+        <SkeletonRows count={3} />
+      ) : (
+        <QueryBoundary
+          fallback={<SkeletonRows count={3} />}
+          renderError={(_error, retry): ReactElement => <QueryErrorState label={CONNECTION_EXPLAIN_READ_LABEL} onRetry={retry} />}
+          resetKeys={[connectionId, selected]}
+        >
+          <ExplainFacts connectionId={connectionId} task={selected} trpc={trpc} />
+        </QueryBoundary>
+      )}
     </Stack>
   );
 }

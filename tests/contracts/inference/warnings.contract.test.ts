@@ -22,11 +22,16 @@ test("cold inference and chat imports initialize shared warning vocabulary witho
 
 test("an image feature drop is emitted only with the field it names and the value it was asked", () => {
   const code = WARNING_CODE.imageFeatureDropped;
-  const dropped = { code, message: "the images API has no seed channel", field: "seed", value: "42" };
+  const dropped = { code, message: "the images API has no seed channel", field: "seed", value: 42 };
   expect(emittedWarningSchema.parse(dropped)).toEqual(dropped);
-  expect(emittedWarningSchema.safeParse({ code, message: dropped.message, value: "42" }).success).toBe(false);
+  const ratio = { code, message: "the images API has no ratio channel", field: "aspectRatio", value: "16:9" };
+  expect(emittedWarningSchema.parse(ratio)).toEqual(ratio);
+  expect(emittedWarningSchema.safeParse({ code, message: dropped.message, value: 42 }).success).toBe(false);
   expect(emittedWarningSchema.safeParse({ code, message: dropped.message, field: "seed" }).success).toBe(false);
   expect(emittedWarningSchema.safeParse({ ...dropped, field: "size" }).success).toBe(false);
+  // A value of the other field's type is refused, so a mismatched drop cannot be emitted.
+  expect(emittedWarningSchema.safeParse({ ...dropped, value: "42" }).success).toBe(false);
+  expect(emittedWarningSchema.safeParse({ ...ratio, value: 169 }).success).toBe(false);
   // The one other code that names a `field` keeps its own shape: it carries no `value`.
   expect(emittedWarningSchema.safeParse({ code: WARNING_CODE.declaredOverridesMeasured, message: "declared wins", field: "window", value: "1" }).success).toBe(
     false,

@@ -103,6 +103,12 @@ export type WarningCode = (typeof WARNING_CODE)[keyof typeof WARNING_CODE];
  *  pixel size, the count and the edit input each have a code of their own. */
 export const IMAGE_DROP_FIELDS = ["aspectRatio", "seed"] as const;
 export type ImageDropField = (typeof IMAGE_DROP_FIELDS)[number];
+/** What a request asked of each droppable field, in the request's own type. Total over {@link ImageDropField}, so a field
+ *  added to the tuple fails `tsc` until it has a value type. */
+export interface ImageDropValues {
+  readonly aspectRatio: `${number}:${number}`;
+  readonly seed: number;
+}
 
 /** Detail fields are optional, so a stored warning whose code carries none still parses. */
 export const resolvedWarningSchema = z.strictObject({
@@ -113,8 +119,8 @@ export const resolvedWarningSchema = z.strictObject({
   /** The provider and api a route is named by, on the code that names the wire it came from. */
   route: z.string().optional(),
   field: z.string().optional(),
-  /** What was asked of the field a drop names, spelled as text. */
-  value: z.string().optional(),
+  /** What was asked of the field a drop names; {@link ImageDropValues} types it per field. */
+  value: z.union([z.string(), z.number()]).optional(),
   appliedBudget: z.number().optional(),
   appliedEffort: effortLevelSchema.optional(),
   /** A list knob some of whose entries rode: how many were dropped and how many were sent. Absent ⇒ the whole knob dropped. */
@@ -155,11 +161,13 @@ type RequestFieldDropped = typeof WARNING_CODE.requestFieldDropped;
 // `route`). Every other code carries one, and gets one shape per detail field.
 type SingleDetail = Exclude<WarningDetail, "partial" | "cause" | "value" | "route">;
 type ImageFeatureDroppedWarning = {
-  readonly code: ImageFeatureDropped;
-  readonly message: string;
-  readonly field: ImageDropField;
-  readonly value: string;
-} & { readonly [Other in Exclude<WarningDetail, "field" | "value">]?: never };
+  readonly [Field in ImageDropField]: {
+    readonly code: ImageFeatureDropped;
+    readonly message: string;
+    readonly field: Field;
+    readonly value: ImageDropValues[Field];
+  } & { readonly [Other in Exclude<WarningDetail, "field" | "value">]?: never };
+}[ImageDropField];
 type DetailedWarning =
   | {
       [Field in SingleDetail]: WarningShape<Exclude<(typeof DETAIL_CODES)[Field][number], KnobDropped | ImageFeatureDropped | RequestFieldDropped>, Field>;
@@ -183,7 +191,15 @@ export const emittedWarningSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.enum(KNOB_ONLY_CODES), message, knob }),
   z.strictObject({ code: z.enum(DETAIL_CODES.key), message, key }),
   z.strictObject({ code: z.enum(FIELD_ONLY_CODES), message, field }),
-  z.strictObject({ code: z.literal(WARNING_CODE.imageFeatureDropped), message, field: z.enum(IMAGE_DROP_FIELDS), value: z.string() }),
+  z.discriminatedUnion("field", [
+    z.strictObject({
+      code: z.literal(WARNING_CODE.imageFeatureDropped),
+      message,
+      field: z.literal("aspectRatio"),
+      value: z.templateLiteral([z.number(), ":", z.number()]),
+    }),
+    z.strictObject({ code: z.literal(WARNING_CODE.imageFeatureDropped), message, field: z.literal("seed"), value: z.int() }),
+  ]),
   z.strictObject({ code: z.literal(WARNING_CODE.unmodelledWireField), message, key, route }),
   z.strictObject({ code: z.literal(WARNING_CODE.requestFieldDropped), message, field, route }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedBudget), message, appliedBudget }),

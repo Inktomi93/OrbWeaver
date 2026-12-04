@@ -118,7 +118,7 @@ test("a ratio and a seed the images route cannot express are named with their fi
   });
   expect(result.warnings).toEqual([
     { code: WARNING_CODE.imageFeatureDropped, message: expect.any(String), field: "aspectRatio", value: RATIO },
-    { code: WARNING_CODE.imageFeatureDropped, message: expect.any(String), field: "seed", value: String(SEED) },
+    { code: WARNING_CODE.imageFeatureDropped, message: expect.any(String), field: "seed", value: SEED },
   ]);
   const posts = seen.filter((request) => request.body !== null);
   expect(posts).toHaveLength(1);

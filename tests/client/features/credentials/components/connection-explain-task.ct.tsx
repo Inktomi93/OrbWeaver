@@ -120,3 +120,47 @@ test("switching the explain task moves the Advanced rows with the block, and the
   await expect(windowRow).toContainText(CONNECTION_EXPLAIN_SOURCES.declared);
   await expect(windowRow).not.toContainText(CONNECTION_EXPLAIN_SOURCES.advertised);
 });
+
+test("the explain block shows a pending state from the pick until the picked task's explanation lands", async ({ mount, page }) => {
+  const providerFetch = routerWire();
+  await using root = await createServerHarness({
+    secretBoxKey: Buffer.alloc(32, 17),
+    startJobs: false,
+    providerFetch,
+    networkExecution: { fetch: providerFetch, resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+  });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const credential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-explain-task-key" });
+  const created = await caller.connection.create({ providerId: "openrouter", credentialId: credential.id, baseUrl: null, model: MODEL, label: LABEL });
+  await caller.connection.update({ connectionId: created.id, patch: { modelCheck: "listed" } });
+  // The picked task's answer is held until the test releases it, so the window between the pick and the answer is observable.
+  const held = Promise.withResolvers<void>();
+  const perTask = {
+    connection: {
+      resolveExplain: async (input: Parameters<typeof caller.connection.resolveExplain>[0]) => {
+        if (input.task !== OPENING_TASK) {
+          await held.promise;
+        }
+        return explainedPerTask(await caller.connection.resolveExplain(input), input.task);
+      },
+    },
+  };
+  await routeTrpc(page, { ...serveCorpusProcedures(caller, SERVED), ...serveCorpusProcedures(perTask, ["connection.resolveExplain"]) });
+  await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 1280, appearance: appearanceSettingsSchema.parse({}) });
+  await openAdvanced(page);
+
+  const block = page.locator('[data-slot="connection-explain"]');
+  const blockSource: Locator = block.locator('[data-fact="window"] [data-slot="connection-explain-source"]');
+  const pending = block.locator('[aria-busy="true"]');
+  await expect(blockSource).toHaveText(CONNECTION_EXPLAIN_SOURCES.advertised);
+  await expect(pending).toHaveCount(0);
+
+  await block.getByRole("combobox", { name: CONNECTION_EXPLAIN_TASK_NAME }).click();
+  await page.getByRole("option", { name: PROVIDER_TASK_LABELS[PICKED_TASK], exact: true }).click();
+  await expect(pending).toHaveCount(1);
+  await expect(blockSource).toHaveCount(0);
+
+  held.resolve();
+  await expect(blockSource).toHaveText(CONNECTION_EXPLAIN_SOURCES.declared);
+  await expect(pending).toHaveCount(0);
+});
