@@ -14,7 +14,7 @@ const USER_LINE: ChatHistoryMessage = { role: "user", content: [{ type: "text", 
 const EVENT_STREAM = { "content-type": "text/event-stream" };
 const MODEL = "scripted-model";
 
-/** The two chat rows the cases drive: the built-in OpenAI row (its chat route runs through the openai-compatible SDK)
+/** The two chat rows the refusal cases drive: the built-in OpenAI row (its chat route runs through the openai-compatible SDK)
  *  and OpenRouter (its own SDK). */
 export const OPENAI: ProviderId = providerIdSchema.parse("openai");
 export const OPENROUTER: ProviderId = providerIdSchema.parse("openrouter");
@@ -73,16 +73,22 @@ export function responsesSse(middle: readonly ResponsesFrame[]): string {
   return frames.map((frame) => `event: ${frame.type}\ndata: ${JSON.stringify(frame)}\n\n`).join("");
 }
 
-export type ScriptedRoute =
-  | { readonly api: "chat-completions"; readonly providerId: typeof OPENAI | typeof OPENROUTER }
-  | { readonly api: "responses"; readonly providerId?: never };
+export type ScriptedRoute = { readonly api: "chat-completions"; readonly providerId: ProviderId } | { readonly api: "responses"; readonly providerId?: never };
 
 /** Several chat turns on ONE root, one scripted reply each in order, run through the production executor. */
 export async function scriptedTurns(route: ScriptedRoute, sses: readonly string[]): Promise<readonly ScriptedTurn[]> {
   using replies = finiteReplies("openai-compat sse", sses);
+  let sleepPath: string | undefined;
   await using root = await createRuntimeRoot({
     logLevel: "debug",
-    providerFetch: () => Promise.resolve(new Response(replies.take(), { status: 200, headers: EVENT_STREAM })),
+    providerFetch: (input, init) => {
+      // A row that can sleep (vLLM) is asked whether it is asleep before each turn. The scripted server is awake, in
+      // the vendor's own answer shape, and the question spends no scripted reply.
+      if (sleepPath !== undefined && new URL(new Request(input, init).url).pathname.endsWith(sleepPath)) {
+        return Promise.resolve(Response.json({ ["is_sleeping"]: false }));
+      }
+      return Promise.resolve(new Response(replies.take(), { status: 200, headers: EVENT_STREAM }));
+    },
   });
   const connection = await wireConnection(root, {
     task: "chat",
@@ -91,6 +97,7 @@ export async function scriptedTurns(route: ScriptedRoute, sses: readonly string[
     ...(route.api === "responses" ? { api: "responses" as const, declaredFeatures: {} } : {}),
     capability: generationCapability(),
   });
+  sleepPath = connection.features.sleep?.isSleepingPath;
   const outcomes: ScriptedTurn[] = [];
   for (const _sse of sses) {
     try {
