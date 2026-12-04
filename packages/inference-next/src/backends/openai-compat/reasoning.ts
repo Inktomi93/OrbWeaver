@@ -1,6 +1,6 @@
 // The openai-compat wire's reasoning spellings, one home for both transports: OpenRouter's nested `reasoning` block,
 // the `reasoning_effort` word, the row's budget field, and the mandatory-reasoning refusal the OpenRouter replay
-// reads. The funnel decided what runs (`funnel/resolve-chat.ts`); this file only spells it.
+// reads. The funnel decided what runs (`plan/request.ts`); this file only spells it.
 //
 // THE `max` FOOTGUN — why this file may send a level the provider's own types forbid, and why only a wire test
 // can hold it: `openRouterReasoning` returns `effort: "max"` on an adaptive row, but the installed provider's

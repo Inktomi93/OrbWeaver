@@ -1,6 +1,6 @@
 // The request→SDK-options builder: `disciplineOptions` (the firewall base over the per-connection child env),
 // `buildSystemPrompt` (join the static/dynamic halves leak-free), `toSdkGeneration` (map the funnel's decision
-// to SDK shape — every gating/clamp/guard lives in `funnel/resolve-chat.ts`; this file only spells SDK vocab).
+// to SDK shape — every gating/clamp/guard lives in `plan/request.ts`; this file only spells SDK vocab).
 
 import type { EffortLevel, HookJSONOutput, Options, ThinkingConfig } from "@anthropic-ai/claude-agent-sdk";
 import { SYSTEM_PROMPT_DYNAMIC_BOUNDARY } from "@anthropic-ai/claude-agent-sdk";
