@@ -43,7 +43,7 @@ import type { DatabankPassage } from "@orb/contracts/databank";
 import type { ResolveCharacterDistillatesOp } from "@orb/contracts/discovery";
 import type { EmbeddingsPruneBlocksOp, MemoryEmbedSpace, ResolveMemoryEmbedSpaceOp } from "@orb/contracts/embeddings";
 import type { Can, Principal, ResolveHandleOp, ResolveUserEnabled } from "@orb/contracts/identity";
-import type { GeneratePicturePrompt, SizePresetName } from "@orb/contracts/imagery";
+import type { GeneratePicturePrompt, ImageAspectRatio, SizePresetName } from "@orb/contracts/imagery";
 import type { BindingActor, SendAvailability } from "@orb/contracts/inference";
 import type { NotificationEvent, PresenceView } from "@orb/contracts/notifications";
 import type { ResolveConnectedPersonaOp, ResolveCurrentPersonaOp, ResolveDefaultPersonaOp, ResolveUserPublicsOp } from "@orb/contracts/persona";
@@ -509,6 +509,8 @@ export type GeneratePictureOp = (
 
     readonly n?: number | undefined;
     readonly size?: SizePresetName | undefined;
+    readonly aspectRatio?: ImageAspectRatio | undefined;
+    readonly seed?: number | undefined;
     readonly negative?: string | undefined;
     /** The character whose gallery each picture joins; imagery adds it only when the run-as host owns it. */
     readonly gallery?: { readonly subjectCharacterId: CharacterId } | undefined;

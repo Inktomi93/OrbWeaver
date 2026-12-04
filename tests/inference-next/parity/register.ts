@@ -2,10 +2,10 @@
 // This is the stage's deliverable, not a footnote — a fixture that only compares old against new certifies a bug twice,
 // and the register is how a faithful copy of a mistake is caught.
 //
-// `old` says what the old package does TODAY. Five of these were corrected in place during stage 0 (decision 13: the
-// leaf-set fixes land before the port so it carries one definition), so for them the register's case is "both packages
-// state this" and a rebuild that re-inherits the old behaviour fails. The two still open keep the original half — old
-// differs, and the port must not inherit it.
+// `old` says what the old package does TODAY. A `corrected-in-place` entry was fixed in the old package before the port
+// (decision 13: the fixes land before the port so it carries one definition), so for it the register's case is "both
+// packages state this" and a rebuild that re-inherits the old behaviour fails. A `still-differs` entry keeps the
+// original half — old differs, and the port must not inherit it.
 export interface RegisterEntry {
   /** The work item that owns the defect. Landing the fix does not retire the entry: it changes what `old` says. */
   readonly item: number;
@@ -35,9 +35,14 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
   {
     item: 4663,
     fixture: "an image request carrying an aspect ratio and a seed",
-    expected: "both reach the wire, or the route refuses the parameter it cannot honour by name",
-    source: "the vendor's own image request fields (Google's `aspectRatio`, the images API's size channel)",
-    old: { kind: "corrected-in-place", why: "stage 0: the image leaves reach the wire instead of arriving as undefined" },
+    expected:
+      "the imagery service states both; a route with a channel for each carries it in its body, and a route without one drops it with a warning naming the field and the value",
+    source:
+      "the vendors' own fields: Google's `imageConfig.aspectRatio` and `generationConfig.seed`, OpenRouter's `/images` `aspect_ratio` and `seed`, and the OpenAI images API, which the SDK reports unsupported for both",
+    old: {
+      kind: "corrected-in-place",
+      why: "stage 0 and 4717: the image leaves reach the wire instead of arriving as undefined, the imagery service sets them, and the drop has its own code",
+    },
     observable: { kind: "fixture" },
   },
   {
@@ -62,6 +67,36 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     expected: "the vendor's own refusal is reported, not an empty answer",
     source: "the vendor's blocking metadata on the response",
     old: { kind: "corrected-in-place", why: "stage 0: refusal metadata is read and named" },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4714,
+    fixture: "a Responses output item type the SDK does not model",
+    expected:
+      "the turn completes and carries a warning naming the item type and the route; it is refused only when it ended with no content, never resolved empty with the item dropped",
+    source: "decision 18: no frame may be swallowed; the SDK's own `openaiResponsesModeledOutputItemTypes` is the modelled set",
+    old: {
+      kind: "corrected-in-place",
+      why: "the raw-chunk tap witnesses an unlisted type by name and the empty-answer backstop refuses; the SDK's filter used to turn it into an ignored chunk",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4715,
+    fixture: "a chat-completions delta.refusal, a Responses refusal frame or item part, and an unknown delta key",
+    expected:
+      "the turn carries a refusal event with the vendor's words and a filter finish, and an unknown delta key is witnessed by name while the turn completes (refused only with no content)",
+    source: "OpenAI's streaming references: `delta.refusal` on chat completions and `response.refusal.delta` / `response.refusal.done` on Responses",
+    old: { kind: "corrected-in-place", why: "a raw-chunk tap reads the refusal the SDKs strip, and a delta-key table witnesses what they would drop" },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4716,
+    fixture: "a Google turn blocked with IMAGE_PROHIBITED_CONTENT",
+    expected: "chat carries a refusal event naming the reason, and image generation is refused rather than reported as returning no images",
+    source:
+      'Google\'s generate-content reference: FinishReason IMAGE_PROHIBITED_CONTENT, "Image generation stopped because generated images has other prohibited content"',
+    old: { kind: "corrected-in-place", why: "the gate reads Google's own finish reason through a total verdict table, not the SDK's normalisation" },
     observable: { kind: "fixture" },
   },
   {

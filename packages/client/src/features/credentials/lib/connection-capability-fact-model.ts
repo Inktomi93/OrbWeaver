@@ -3,13 +3,13 @@
 // field, so it states the folded value, "assumed" where the fold marks a floor guess, and the baseline the fold
 // would use without the declaration — computed on CURRENT evidence, never a stored prior.
 
-import type { Capability, DeclaredCapability } from "@orb/contracts/inference";
-import { embeddingCapabilitySchema, REASONING_MODES, RERANK_MIN_WINDOW_TOKENS, rerankCapabilitySchema } from "@orb/contracts/inference";
+import type { Capability, DeclaredCapability, StructuredShape } from "@orb/contracts/inference";
+import { embeddingCapabilitySchema, REASONING_MODES, RERANK_MIN_WINDOW_TOKENS, rerankCapabilitySchema, STRUCTURED_SHAPES } from "@orb/contracts/inference";
 import { numberEdit } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import type { FactChoice, FactLeaf, FactRow } from "./connection-fact-model.ts";
 import { draftOf, formatLeaf, grouped, NOT_STATED, readPath, tokens, unsetRow, withDeclaredOverride } from "./connection-fact-model.ts";
-import { FACT_NAMES, VECTOR_WIDTH_FACT_NAME } from "./credentials-names.ts";
+import { FACT_NAMES, structuredShapesLabel, VECTOR_WIDTH_FACT_NAME } from "./credentials-names.ts";
 
 /** The source line for a capability row this client cannot attribute per field. Deliberately NOT one of the
  *  mock's invented strings — see `connection-fact-model.ts`'s header. */
@@ -55,6 +55,26 @@ const TOOL_CALL_CHOICES: readonly FactChoice[] = [
   { label: "no", writes: null, matches: (value): boolean => value === null || value === undefined },
 ];
 
+/** Every set of carriers a route can state, members in tuple order, the empty set first and then by size. The leaf is a
+ *  SET a route may state in full (`["schema", "json-object"]`), so the answers are all of them. */
+function subsetsOf(shapes: readonly StructuredShape[]): StructuredShape[][] {
+  const [head, ...rest] = shapes;
+  return head === undefined ? [[]] : subsetsOf(rest).flatMap((subset) => [subset, [head, ...subset]]);
+}
+
+function structuredSets(): readonly (readonly StructuredShape[])[] {
+  return subsetsOf(STRUCTURED_SHAPES).toSorted((a, b) => a.length - b.length);
+}
+
+/** A stated value reads as a set whatever order its members came in. */
+const STRUCTURED_CHOICES: readonly FactChoice[] = structuredSets().map(
+  (set): FactChoice => ({
+    label: structuredShapesLabel(set),
+    writes: set,
+    matches: (value): boolean => Array.isArray(value) && value.length === set.length && set.every((shape) => value.includes(shape)),
+  }),
+);
+
 const GENERATION_LEAVES: readonly FactLeaf[] = [
   {
     path: WINDOW_PATH,
@@ -85,7 +105,13 @@ const GENERATION_LEAVES: readonly FactLeaf[] = [
   { path: "generation.output.modalities", name: "gives back", edit: { kind: "list" } },
   { path: "generation.reasoning.enabled", name: FACT_NAMES.thinking, edit: { kind: "boolean" } },
   { path: "generation.reasoning.mode", name: FACT_NAMES.thinkingDial, edit: { kind: "enum", options: REASONING_MODES } },
-  { path: "generation.output.structured", name: FACT_NAMES.structuredOutput, edit: { kind: "boolean" }, unset: NOT_STATED },
+  {
+    path: "generation.output.structured",
+    name: FACT_NAMES.structuredOutput,
+    edit: { kind: "choice", choices: STRUCTURED_CHOICES },
+    format: (value): string => structuredShapesLabel(STRUCTURED_SHAPES.filter((shape) => Array.isArray(value) && value.includes(shape))),
+    unset: NOT_STATED,
+  },
   { path: "generation.tools", name: FACT_NAMES.toolCalls, edit: { kind: "choice", choices: TOOL_CALL_CHOICES }, unset: NOT_STATED },
 ];
 

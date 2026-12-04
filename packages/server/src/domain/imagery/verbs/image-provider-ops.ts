@@ -1,14 +1,24 @@
 // Imagery owns its capability and warning projection; execution retains the runtime's funding semantics.
 
+import { IMAGERY_PLAIN_WARNING_CODES } from "@orb/contracts/imagery";
+import type { ResolvedWarning } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import { generationOf } from "@orb/inference";
 import type { ImageProviderDeps, ImageProviderOps } from "../contract/generation-ops.ts";
 import type { ImageryWarning } from "../contract/results.ts";
 
-const IMAGERY_WARNING_CODES = new Set<string>(["image_edit_dropped", "image_count_dropped", "image_size_dropped"]);
+function isPlainWarningCode(code: string): code is (typeof IMAGERY_PLAIN_WARNING_CODES)[number] {
+  return IMAGERY_PLAIN_WARNING_CODES.some((plain) => plain === code);
+}
 
-function isImageryWarningCode(code: string): code is ImageryWarning["code"] {
-  return IMAGERY_WARNING_CODES.has(code);
+/** The runtime warnings imagery names to its caller: the plain drops by their prose, and the image feature drop with
+ *  the field and value it carries. A code outside both is the chat turn's own and stays there. */
+function imageryWarningsOf(warning: ResolvedWarning): readonly ImageryWarning[] {
+  if (warning.code === WARNING_CODE.imageFeatureDropped) {
+    return [{ code: warning.code, detail: warning.message, field: warning.field, value: warning.value }];
+  }
+  return isPlainWarningCode(warning.code) ? [{ code: warning.code, detail: warning.message }] : [];
 }
 
 export function createImageProviderOps(deps: ImageProviderDeps): ImageProviderOps {
@@ -23,7 +33,7 @@ export function createImageProviderOps(deps: ImageProviderDeps): ImageProviderOp
         images: result.images,
         model: result.model,
         usage: result.usage,
-        warnings: result.warnings.flatMap((w) => (isImageryWarningCode(w.code) ? [{ code: w.code, detail: w.message }] : [])),
+        warnings: result.warnings.flatMap(imageryWarningsOf),
       };
     },
   };

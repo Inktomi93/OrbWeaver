@@ -304,11 +304,13 @@ and the graph forbids it, the answer is a new home for the *caller*, not an exce
   `serves` and their checks (4651). Every stored row rehashes at boot, so the migration's stale
   definition hashes repair themselves.
 - **`plugins.manifest` also holds a manifest**, and activation re-reads `parsed.manifest.providers`
-  while upgrade diffs consent against `prior.manifest.providers`. So the flat form is converted **at
-  install, at activation and in the migration**, through one conversion function, and the migration
-  rewrites `plugins.manifest.providers` too — otherwise an installed plugin keeps a flat manifest and
-  a hash that disagrees by one byte refuses the owner's own plugin. Rollback is the previous
-  definition hash, which the old code accepts.
+  while upgrade diffs consent against `prior.manifest.providers`. Activation parses the bundle bytes,
+  and every read of the column parses through `storedPluginManifestSchema`, so both reach the flat
+  form only through `providerDefSchema`, the one conversion. The column is therefore not rewritten.
+  The migration copies a flat row's whole feature block onto both levels and holds no key list; the
+  stored-row read keeps each level's own leaves, an empty level is absent, and the boot rehash writes
+  the canonical row, whose hash equals the one activation computes from the manifest. Rollback is the
+  previous definition hash, which the old code accepts.
 - **`user_connections.declared`** (`DeclaredCapability`) and `prompt_cache` keep their shapes; new
   leaves are additive. No user row is rewritten for the record.
 - **Embedding identity.** `connection.model` is in `EMBED_SPACE_FIELDS`; the model key may not change
@@ -379,8 +381,8 @@ should expect to find.
 - One server with two route entries serving chat on one and an Anthropic format on another through
   one connection and one key; a route the deployment lacks failing at send with its name; the
   connection storing no chosen route.
-- A flat plugin manifest converted to one route entry at install and in the migration, and no reader
-  accepting the flat form after that.
+- A flat row stored before the routes migration, with leaves of both levels, reading back as its flat
+  manifest parses, and the owner's unchanged plugin activating on the claim the boot rehash moved.
 - Every planner returning a plan or named reasons, each wire's mapping pinned, and a new wire failing
   `tsc` in every `Record<Wire, …>`; a tool task on an OpenAI model that states tools only on Responses
   sending there once 4672 has added the route and the cell.

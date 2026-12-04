@@ -17,6 +17,21 @@ import { structuredTargetOf } from "./target.ts";
  *  the act, and a tool with no description is a measurably worse prompt on every family. */
 const STRUCTURED_TOOL_DESCRIPTION = "Record the result. Call this tool exactly once, with the complete result object.";
 
+/** The line that opens a tool's examples inside its description, spelled as the SDK's own
+ *  `addToolInputExamplesMiddleware` spells it by default. */
+const TOOL_EXAMPLES_PREFIX = "Input Examples:";
+
+/** The tool as this target carries it. A wire with no `input_examples` slot gets the examples in the description, where
+ *  the model reads them. The SDK's middleware does the same but wraps a model, which this layer does not hold, and the
+ *  plan must be what is sent. */
+function carryingExamples(tool: WireTool, target: StructuredTarget): WireTool {
+  if (target.toolExamples === "input-examples" || tool.inputExamples === undefined || tool.inputExamples.length === 0) {
+    return tool;
+  }
+  const examples = `${TOOL_EXAMPLES_PREFIX}\n${tool.inputExamples.map((example) => JSON.stringify(example)).join("\n")}`;
+  return { ...tool, description: tool.description === "" ? examples : `${tool.description}\n\n${examples}`, inputExamples: undefined };
+}
+
 /** Modes whose response format is a strict grammar the endpoint enforces. */
 const STRICT_FORMAT_MODES: ReadonlySet<WireSchemaMode> = new Set<WireSchemaMode>(["strict-compatible", "guided-decoding"]);
 
@@ -217,7 +232,7 @@ function planStructured(ask: StructuredAsk, endpoint: StructuredTarget): Structu
     prefillDroppedNative: ask.nativeFormat === false && endpoint.vehicles.includes("response-format"),
     target,
     downgrades,
-    callerTools: (withdrawn ? [] : (ask.tools ?? [])).map((tool) => planCallerTool(tool, target, downgrades)),
+    callerTools: (withdrawn ? [] : (ask.tools ?? [])).map((tool) => planCallerTool(carryingExamples(tool, target), target, downgrades)),
     toolChoice: ask.toolChoice === undefined || withdrawn ? undefined : servableToolChoice(ask.toolChoice, target, downgrades),
   };
   const formats = ask.formats ?? [];

@@ -12,6 +12,8 @@ export const EMBED_CLAMPED_EVENT = "provider.embed-clamped";
 /** The turn's two receipt events — the one spelling the emitters below and the suites that pin the receipts use. */
 export const PROVIDER_SAMPLING_EVENT = "provider.sampling";
 export const PROVIDER_CAPABILITY_EVENT = "provider.capability";
+/** A delta key or output item type no table names: the turn went on and the route and key are logged once. */
+export const PROVIDER_UNMODELLED_EVENT = "provider.unmodelled";
 /** The explicit-cache placement line; the turn span's event shares this name deliberately (`turn-span.ts`). */
 export const PROVIDER_CACHE_EVENT = "provider.cache";
 

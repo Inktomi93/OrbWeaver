@@ -203,3 +203,14 @@ test("character resume identity and its timestamp form one recency witness", ({ 
   expect(characterSummarySchema.safeParse({ ...summary, lastChattedAt: 0 }).success).toBe(false);
   expect(characterSummarySchema.safeParse({ ...known, lastChattedAt: null }).success).toBe(false);
 });
+
+test("a picture request states its ratio as whole-number W:H and its seed as a bounded non-negative integer", () => {
+  const free = { mode: "free", prompt: "portrait" } as const;
+  expect(generatePictureRequestSchema.parse({ ...free, aspectRatio: "21:9", seed: 0 })).toMatchObject({ aspectRatio: "21:9", seed: 0 });
+  for (const aspectRatio of ["0:9", "21:0", "-1:9", "1.5:1", "16:9:1", "16x9", "16:"]) {
+    expect(generatePictureRequestSchema.safeParse({ ...free, aspectRatio }).success, aspectRatio).toBe(false);
+  }
+  for (const seed of [-1, 1.5, 2_147_483_648]) {
+    expect(generatePictureRequestSchema.safeParse({ ...free, seed }).success, String(seed)).toBe(false);
+  }
+});

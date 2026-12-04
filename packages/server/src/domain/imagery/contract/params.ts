@@ -1,5 +1,5 @@
 import type { Principal } from "@orb/contracts/identity";
-import type { PromptTemplateMode, SizePresetName } from "@orb/contracts/imagery";
+import type { ImageAspectRatio, PromptTemplateMode, SizePresetName } from "@orb/contracts/imagery";
 import type { AssetId, CharacterId, ChatId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
 
@@ -36,7 +36,7 @@ export type EditImageSource = { readonly assetId: AssetId } | { readonly bytes: 
 
 /** `editImage` — explicit edit of an existing owned image (doc 02 §4). `instruction` is the edit prompt used
  *  VERBATIM (no template, no extraction — an edit instruction is not keyword soup); `chatId` is provenance
- *  only, recorded when the caller is a participant of that chat. Throws `ImageEditUnsupportedError` when the resolved model lacks `input.imageEdit` (the asymmetric
+ *  only, recorded when the caller is a participant of that chat. Throws `ImageEditUnsupportedError` when the resolved model lacks `image.edit` (the asymmetric
  *  posture — doc 01 §3.4). Edits are never reuse-gated (mode recorded `"free"`, `identityHash` null). */
 export interface EditImageParams {
   readonly caller: Principal;
@@ -52,4 +52,8 @@ export interface EditImageParams {
   readonly referenceAssetIds?: readonly AssetId[] | undefined;
   /** Omit to preserve the source dimensions (forcing a preset onto an edit crops/distorts the subject — doc 02 §4). */
   readonly size?: SizePresetName | undefined;
+  /** The ratio the edit asks for instead of the source's own; a wire with no ratio channel names it dropped. */
+  readonly aspectRatio?: ImageAspectRatio | undefined;
+  /** The sampler seed the edit asks for; a wire with no seed channel names it dropped. */
+  readonly seed?: number | undefined;
 }

@@ -1,6 +1,6 @@
 // verb: editImage — explicit edit of an existing owned image (doc 02 §4). Order: resolve source bytes
 // (owned asset via the owner-gated `readAsset`, or direct upload bytes) → resolve role + capability →
-// CAPABILITY GATE: a model without `input.imageEdit` THROWS `ImageEditUnsupportedError` (the asymmetric
+// CAPABILITY GATE: a model without `image.edit` THROWS `ImageEditUnsupportedError` (the asymmetric
 // posture — an explicit edit silently degraded to an unrelated text→image would violate least surprise,
 // doc 01 §3.4; contrast B3's drop-with-warning) → build the `edit:{image,mask?,references?}` request (`prompt` is the
 // instruction VERBATIM — no template, no extraction) → the shared generation tail (`edited:true`,
@@ -14,7 +14,7 @@ import type { EditImageParams, EditImageSource } from "../contract/params.ts";
 import type { GeneratedPicture } from "../contract/results.ts";
 import type { ImageryContext, ImageryService, ResolvedGenerateImage } from "../contract/service.ts";
 import { runGeneration } from "../persistence/generate-core.ts";
-import { assertSizeOffered, SIZE_PRESETS } from "../substrate/size.ts";
+import { assertSizeOffered, SIZE_PRESETS, statedRatioAndSeed } from "../substrate/size.ts";
 
 /** Default fan-out when the caller omits `n` (the wire clamps to 1..4). */
 const DEFAULT_IMAGE_COUNT = 1;
@@ -53,7 +53,7 @@ export function createEditImage(ctx: ImageryContext): ImageryService["editImage"
     const resolution = await resolveOrThrow(ctx, p.caller, p.signal);
     // The capability gate — the asymmetric posture: an explicit edit on a non-edit model THROWS.
     if (!acceptsImageEdit(resolution.capability)) {
-      throw new ImageEditUnsupportedError(`imagery: model "${resolution.connection.model}" cannot edit images (input.imageEdit is not set)`);
+      throw new ImageEditUnsupportedError(`imagery: model "${resolution.connection.model}" cannot edit images (image.edit is not set)`);
     }
     assertSizeOffered(p.size, { model: resolution.connection.model, capability: resolution.capability });
 
@@ -65,6 +65,7 @@ export function createEditImage(ctx: ImageryContext): ImageryService["editImage"
         n: p.n ?? DEFAULT_IMAGE_COUNT,
         // Omit `size` by default — let the backend preserve the source dimensions (forcing a preset crops/distorts).
         ...(p.size !== undefined ? { size: SIZE_PRESETS[p.size] } : {}),
+        ...statedRatioAndSeed(p),
         edit: { image: imageBytes, ...(p.mask !== undefined ? { mask: p.mask.bytes } : {}), ...(references.length > 0 ? { references } : {}) },
         signal: p.signal,
       },

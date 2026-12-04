@@ -51,3 +51,20 @@ test("the document is strict, and the stored read stays tolerant", () => {
   // make a stored row from the previous release unreadable at boot.
   expect(() => storedProviderDefSchema.parse({ ...ROUTED, features: { modelInfoApi: "deepseek", effort: "reasoning_effort" } })).not.toThrow();
 });
+
+test("a combined block stored on both levels reads back as the flat spelling's split, and an empty level is absent", () => {
+  // Migration 0046 copies a flat row's whole block onto the row and its route; each level's parse keeps its own leaves.
+  const combined = { modelInfoApi: "llama-cpp", requestTimeoutMs: 60_000, tokenizeApi: "llama-cpp", prefill: "continue-final-message" } as const;
+  const stored = storedProviderDefSchema.parse({ ...ROUTED, features: combined, routes: [{ ...ROUTED.routes[0], features: combined }] });
+  expect(stored).toEqual(providerDefSchema.parse({ ...FLAT, features: combined }));
+  expect(stored.features).toEqual({ modelInfoApi: "llama-cpp", requestTimeoutMs: 60_000 });
+  expect(stored.routes[0]?.features).toEqual({ tokenizeApi: "llama-cpp", prefill: "continue-final-message" });
+
+  // A block that holds one level's leaves leaves the other level empty, and an empty level has no key: `{}` and no
+  // block would otherwise hash as two definitions of one row.
+  const apiOnly = { tokenizeApi: "vllm" } as const;
+  const storedApiOnly = storedProviderDefSchema.parse({ ...ROUTED, features: apiOnly, routes: [{ ...ROUTED.routes[0], features: apiOnly }] });
+  expect(JSON.stringify(storedApiOnly)).toBe(JSON.stringify(providerDefSchema.parse({ ...FLAT, features: apiOnly })));
+  expect("features" in storedApiOnly).toBe(false);
+  expect(JSON.stringify(providerDefSchema.parse({ ...ROUTED, features: {}, routes: [{ ...ROUTED.routes[0], features: {} }] }))).not.toContain("features");
+});

@@ -17,6 +17,15 @@
 // it, so letting it ride would be a silent drop, which is the defect this table exists to end. The table is
 // pinned to the installed SDK: `@ai-sdk/openai@4.0.99`'s `openaiResponsesModeledChunkTypes` is the forwarded set.
 //
+// THE ITEM TYPES are the allowlist one level down, and a miss there is WITNESSED rather than refused: the SDK turns an
+// `item.type` outside its modelled set into the same ignored `unknown_chunk`, but a vendor adding an item type must
+// not break the route. The raw-chunk tap (`responsesTap`) holds that table and warns by name; the turn is refused
+// only when it ends with no content.
+//
+// THE REFUSAL FRAMES. `response.refusal.delta/done` are not in the SDK's chunk union, so its catch-all would drop them
+// and the turn would resolve as an empty reply. They ride through untouched and are `read` off the same tap, which
+// lands them on a `refusal` event.
+//
 // THE GUARD IS NOT GATED ON THE SPELLING. Every `/responses` route installs this translator; only the table's
 // CONTENT differs. On a `text` row the raw spelling is `mapped` (the rewrite below). On every other row it is a
 // `refused:` verdict that names the missing feature — the same bytes would meet the SDK's catch-all and vanish,
@@ -28,6 +37,7 @@ import type { JsonValue } from "@orb/kit/json";
 import { parseJsonText } from "@orb/kit/json";
 import { ProviderError } from "#contract";
 import { encodeSseData, sseDataPayload, sseFrameTransform } from "../http/sse.ts";
+import { RESPONSES_REFUSAL_DELTA, RESPONSES_REFUSAL_DONE } from "./raw-tap.ts";
 
 const EVENT_PREFIX = "event:";
 const DELTA = "response.reasoning_text.delta";
@@ -66,6 +76,9 @@ const RESPONSES_FRAME_KINDS = [
   "response.reasoning_summary_part.added",
   "response.reasoning_summary_part.done",
   "response.reasoning_summary_text.delta",
+  // The SDK's catch-all drops these; the raw-chunk tap reads them (see the header).
+  RESPONSES_REFUSAL_DELTA,
+  RESPONSES_REFUSAL_DONE,
   // Known vendor frames the SDK's catch-all drops: each repeats content the deltas/terminal already carried
   // (`response.output_text.done`, the content parts) or closes a summary spelling whose deltas already folded.
   "response.content_part.added",
@@ -74,7 +87,7 @@ const RESPONSES_FRAME_KINDS = [
   "response.reasoning_summary_text.done",
 ] as const;
 type ResponsesFrameKind = (typeof RESPONSES_FRAME_KINDS)[number];
-type FrameHandling = "mapped" | "forwarded" | `dropped: ${string}` | `refused: ${string}`;
+type FrameHandling = "mapped" | "forwarded" | `read: ${string}` | `dropped: ${string}` | `refused: ${string}`;
 
 /** The row's reasoning spelling decides WHICH table is walked (`contracts/src/inference/features.ts`
  *  `RESPONSES_REASONING_STREAMS`): `rewrite` is a `text` row whose raw frames this file folds onto the summary
@@ -108,6 +121,8 @@ const RESPONSES_FRAME_HANDLING = {
   "response.reasoning_summary_part.added": "forwarded",
   "response.reasoning_summary_part.done": "forwarded",
   "response.reasoning_summary_text.delta": "forwarded",
+  [RESPONSES_REFUSAL_DELTA]: "read: the raw-chunk tap accumulates the refusal text; the SDK ignores the frame",
+  [RESPONSES_REFUSAL_DONE]: "read: the raw-chunk tap takes the refusal text; the SDK ignores the frame",
   "response.content_part.added": "dropped: the content parts repeat text the delta frames already carried",
   "response.content_part.done": "dropped: the content parts repeat text the delta frames already carried",
   "response.output_text.done": "dropped: the text arrived on its delta frames",

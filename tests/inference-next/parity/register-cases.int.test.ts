@@ -1,11 +1,12 @@
 // @subject tests/inference-next/parity/register.ts
 // The register's executable half: the one entry with a `still-differs` old package that a request can actually observe.
-// 4688's tool carries `inputExamples` into the V4 call and every non-Anthropic wire drops them with no warning, so the
-// case drives the same tool down two wires: Anthropic forwards them (the control that the fixture put them on the
-// tool), and the compatible wire does not. The expected value in the register is that BOTH carry them.
+// 4688's tool carries `inputExamples` into the V4 call and the old package's compatible wire drops them with no warning.
+// The case drives the same tool through BOTH packages' real roots: the old column records the drop, and the new column
+// is the register's expected value, so a port that re-inherits the silence fails here.
 import type { WireTool } from "@orb/inference-next";
 import { expect, test } from "@orb/testkit/node";
-import { chatCapability, driveChat } from "../../inference/conformance/runtime.fixtures.ts";
+import { driveChat as driveOld, chatCapability as oldChatCapability } from "../../inference/conformance/runtime.fixtures.ts";
+import { chatCapability, driveChat } from "../conformance/runtime.fixtures.ts";
 
 const EXAMPLE = "lantern-under-the-stairs";
 
@@ -32,19 +33,50 @@ function stringsOf(value: unknown): readonly string[] {
   return [];
 }
 
-test("4688: a tool's input examples ride an Anthropic turn and are dropped, silently, on the compatible wire", async () => {
-  const capability = chatCapability({ tools: { parallel: false } });
-  const native = await driveChat("anthropic-messages", { script: SCRIPT, capability, tools: [TOOL] });
-  const compatible = await driveChat({ wire: "openai-compat", api: "chat-completions" }, { script: SCRIPT, capability, tools: [TOOL] });
+/** Where a captured body carries the example, whatever field the wire put it in. */
+const carries = (body: unknown): boolean => JSON.stringify(body).includes(EXAMPLE);
+
+test("4688, old column: a tool's input examples ride an Anthropic turn and are dropped, silently, on the compatible wire", async () => {
+  const capability = oldChatCapability({ tools: { parallel: false } });
+  const native = await driveOld("anthropic-messages", { script: SCRIPT, capability, tools: [TOOL] });
+  const compatible = await driveOld({ wire: "openai-compat", api: "chat-completions" }, { script: SCRIPT, capability, tools: [TOOL] });
 
   // The control: the fixture really did put the examples on the tool, and a wire with a native channel forwards them.
   expect(native.captured.length).toBeGreaterThan(0);
-  expect(JSON.stringify(native.captured[0])).toContain(EXAMPLE);
+  expect(carries(native.captured[0])).toBe(true);
   // The register's expected value says this wire carries them too. It does not: the tool goes out clean and no warning
   // names the loss, which is the "asked for and lost" shape the plan exists to delete.
   expect(compatible.captured.length).toBeGreaterThan(0);
-  expect(stringsOf(compatible.captured[0])).not.toContain(EXAMPLE);
-  // And the drop is silence: the turn has no result-level warnings channel, so the witness is that nothing on the turn's
-  // event stream names what was lost. A warning added later would land here and fail this line, which is the point.
+  expect(carries(compatible.captured[0])).toBe(false);
+  // And the drop is silence: nothing on the turn's event stream names what was lost. A warning added later would land
+  // here and fail this line, which is the point.
   expect(compatible.turn.events.filter((event) => stringsOf(event).includes(EXAMPLE))).toEqual([]);
+});
+
+/** What became of the examples on one turn: on the wire, named in a warning, or nowhere. */
+function outcomeOf(onWire: boolean, warned: boolean): "carried" | "warned" | "silent" {
+  if (onWire) {
+    return "carried";
+  }
+  return warned ? "warned" : "silent";
+}
+
+// The new column is the register's expected value: the examples ride the tool, or the turn names the tool it refused
+// them for. Silence is the one outcome neither package may have.
+const NEW_ROUTES = [
+  { wire: "openai-compat", api: "chat-completions" },
+  { wire: "openai-compat", api: "responses" },
+] as const;
+
+test.each(NEW_ROUTES)("4688, new column: the $api route carries a tool's input examples or warns by tool name", async (route) => {
+  const capability = chatCapability({ tools: { parallel: false } });
+  const native = await driveChat("anthropic-messages", { script: SCRIPT, capability, tools: [TOOL] });
+  const compatible = await driveChat(route, { script: SCRIPT, capability, tools: [TOOL] });
+
+  // The same control as the old column, so a green here cannot mean the fixture never stated the examples.
+  expect(native.captured.length).toBeGreaterThan(0);
+  expect(carries(native.captured[0])).toBe(true);
+  expect(compatible.captured.length).toBeGreaterThan(0);
+  const warnedByName = compatible.turn.events.some((event) => event.kind === "warning" && event.message.includes(TOOL.name));
+  expect(["carried", "warned"]).toContain(outcomeOf(carries(compatible.captured[0]), warnedByName));
 });

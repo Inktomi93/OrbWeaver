@@ -20,7 +20,7 @@ import type { ImageGenerateRequest, ImageryContext, ImageryService, ResolvedGene
 import { runGeneration } from "../persistence/generate-core.ts";
 import { findReusableGeneration } from "../persistence/queries.ts";
 import { identityHashFor } from "../substrate/identity-hash.ts";
-import { assertSizeOffered, defaultSizeFor, SIZE_PRESETS } from "../substrate/size.ts";
+import { assertSizeOffered, defaultSizeFor, SIZE_PRESETS, statedRatioAndSeed } from "../substrate/size.ts";
 import { composeNegative, ensurePrefix } from "../substrate/templates.ts";
 
 /** Default fan-out when the caller omits `n` (the wire clamps to 1..4). */
@@ -52,7 +52,7 @@ interface AvatarReference {
 
 /** Step 7 — B3 avatar-reference gate (doc 03 §3): condition a portrait generation on the subject's avatar for
  *  identity consistency. Applies only to a subject (portrait) mode carrying `useAvatarReference`; absent avatar
- *  ⇒ skip silently; a model without `input.imageEdit` ⇒ drop-with-warning (the asymmetric posture — never
+ *  ⇒ skip silently; a model without `image.edit` ⇒ drop-with-warning (the asymmetric posture — never
  *  throws, unlike `editImage`). The avatar rides the img2img INIT channel (`image`). The card and the bytes are
  *  read as the run-as principal, which is the host only for a subject the room seats (`resolveRoomRunAs`). */
 async function avatarReferenceGate(
@@ -135,7 +135,13 @@ function reusedResult(hits: readonly ReuseRow[]): GeneratedPicture {
 }
 
 function customizesPicture(p: GeneratePictureParams): boolean {
-  return (p.n ?? DEFAULT_IMAGE_COUNT) > DEFAULT_IMAGE_COUNT || p.size !== undefined || (p.negative?.trim() ?? "").length > 0;
+  return (
+    (p.n ?? DEFAULT_IMAGE_COUNT) > DEFAULT_IMAGE_COUNT ||
+    p.size !== undefined ||
+    p.aspectRatio !== undefined ||
+    p.seed !== undefined ||
+    (p.negative?.trim() ?? "").length > 0
+  );
 }
 
 /** Step 2 (doc 03 §4.4): the B2 reuse gate + the identity hash the miss path stores. Runs only for a portrait
@@ -273,6 +279,7 @@ function createGenerate(ctx: ImageryContext, deps: { readonly resolvePrompt: Res
         n: p.n ?? DEFAULT_IMAGE_COUNT,
         negativePrompt,
         size,
+        ...statedRatioAndSeed(p),
         ...(edit !== undefined ? { edit } : {}),
         signal: p.signal,
       },

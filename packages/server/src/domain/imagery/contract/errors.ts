@@ -16,7 +16,7 @@ export class GenerationFailedError extends DomainUnavailableError {}
  *  usable (doc 02 §1/§2). Retryable upstream failure, not a bad request. */
 export class PromptExtractionFailedError extends DomainUnavailableError {}
 
-/** `editImage` on a resolved model whose `input.imageEdit` is not true — the asymmetric edit posture
+/** `editImage` on a resolved model whose `image.edit` is not true — the asymmetric edit posture
  *  (doc 01 §3.4): an explicit edit THROWS (a silent text→image degrade of THIS image would violate least
  *  surprise), whereas B3's avatar-reference enhancement drops-with-warning. A bad request (the caller picked
  *  a model that cannot edit), not an outage. */

@@ -8,6 +8,8 @@ import type { BindingActor, ImageSizeTier } from "#inference";
 import type { ProseSlotDef, ProseSlotId } from "#prose-slot";
 import type { GenerationUsageDetails } from "../inference/usage.ts";
 import { generationUsageDetailsSchema } from "../inference/usage.ts";
+import type { ImageDropField } from "../inference/warnings.ts";
+import { IMAGE_DROP_FIELDS, WARNING_CODE } from "../inference/warnings.ts";
 import type { PromptTemplateMode } from "./modes.ts";
 import { promptTemplateModeSchema } from "./modes.ts";
 
@@ -279,6 +281,18 @@ export const IMAGE_EDIT_REFERENCES_MAX = 4;
 // Shorter than the prompt cap: a negative is a keyword list, not a scene description.
 export const MAX_NEGATIVE_CHARS = 1000;
 
+// The largest seed every image wire's integer field takes (Gemini's is an int32).
+const MAX_IMAGE_SEED = 2_147_483_647;
+const IMAGE_ASPECT_RATIO_RE = /^[1-9]\d{0,3}:[1-9]\d{0,3}$/u;
+/** A picture's width-to-height ratio, `16:9`. A wire with no ratio channel names it dropped; one that has the channel
+ *  refuses a ratio its model does not take. */
+const imageAspectRatioSchema = z
+  .templateLiteral([z.number(), ":", z.number()])
+  .refine((ratio) => IMAGE_ASPECT_RATIO_RE.test(ratio), "Use W:H in whole numbers");
+export type ImageAspectRatio = z.infer<typeof imageAspectRatioSchema>;
+/** The sampler seed that makes a wire repeat a picture, where its model takes one. */
+const imageSeedSchema = z.int().min(0).max(MAX_IMAGE_SEED);
+
 /** The chat-client wire for `chat.generateImage` → `imagery.generatePicture`.
  *  Free mode requires a nonempty prompt. `gallery` is the per-request opt-out of the auto-add: absent or
  *  `true` joins each picture to the room character's gallery, `false` keeps it out. `subjectCharacterId` names
@@ -287,6 +301,8 @@ export const MAX_NEGATIVE_CHARS = 1000;
 const generatePictureRequestFields = z.strictObject({
   n: z.int().min(MIN_IMAGE_COUNT).max(MAX_IMAGE_COUNT).optional(),
   size: sizePresetSchema.optional(),
+  aspectRatio: imageAspectRatioSchema.optional(),
+  seed: imageSeedSchema.optional(),
   negative: z.string().max(MAX_NEGATIVE_CHARS).optional(),
   gallery: z.boolean().optional(),
   subjectCharacterId: typeIdSchema(ID_PREFIX.character).optional(),
@@ -347,15 +363,21 @@ export interface GeneratedPictureImage {
   readonly assetId: AssetId;
 }
 
-const IMAGERY_WARNING_CODES = ["image_edit_dropped", "image_count_dropped", "image_size_dropped"] as const;
+/** The imagery drop codes that carry no structure beyond their prose, in the runtime's own spelling. */
+export const IMAGERY_PLAIN_WARNING_CODES = [WARNING_CODE.imageEditDropped, WARNING_CODE.imageCountDropped, WARNING_CODE.imageSizeDropped] as const;
 
 /** The imagery drop codes surfaced to a caller: `image_edit_dropped` = the whole edit/avatar reference dropped
- *  for a non-edit model; `image_count_dropped` and `image_size_dropped` = the wire could not carry that knob.
+ *  for a non-edit model; `image_count_dropped` and `image_size_dropped` = the wire could not carry that knob;
+ *  `image_feature_dropped` = the wire has no channel for the `field` the caller asked for, whose `value` it asked.
  *  The imagery-owned provider operation projects the runtime warnings onto this image-only shape. */
-export interface ImageryWarning {
-  readonly code: (typeof IMAGERY_WARNING_CODES)[number];
-  readonly detail: string;
-}
+export type ImageryWarning =
+  | { readonly code: (typeof IMAGERY_PLAIN_WARNING_CODES)[number]; readonly detail: string }
+  | {
+      readonly code: typeof WARNING_CODE.imageFeatureDropped;
+      readonly detail: string;
+      readonly field: ImageDropField;
+      readonly value: string;
+    };
 
 /** Which lane produced a generated picture's prompt: the text extraction, an avatar caption, or the user's own words. */
 const PROMPT_SOURCES = ["extracted", "captioned", "user"] as const;
@@ -396,10 +418,10 @@ const generatedPictureImageSchema = z.strictObject({
   assetId: typeIdSchema(ID_PREFIX.asset),
 }) satisfies z.ZodType<GeneratedPictureImage>;
 
-const imageryWarningSchema = z.strictObject({
-  code: z.enum(IMAGERY_WARNING_CODES),
-  detail: z.string(),
-}) satisfies z.ZodType<ImageryWarning>;
+const imageryWarningSchema = z.discriminatedUnion("code", [
+  z.strictObject({ code: z.enum(IMAGERY_PLAIN_WARNING_CODES), detail: z.string() }),
+  z.strictObject({ code: z.literal(WARNING_CODE.imageFeatureDropped), detail: z.string(), field: z.enum(IMAGE_DROP_FIELDS), value: z.string() }),
+]) satisfies z.ZodType<ImageryWarning>;
 
 export const generatedPictureSchema = z.strictObject({
   images: z.array(generatedPictureImageSchema).readonly(),
@@ -452,11 +474,15 @@ interface GeneratePictureFields {
   readonly negative?: string | undefined;
   /** Overrides `defaultSizeFor(mode)`. */
   readonly size?: SizePresetName | undefined;
+  /** The picture's ratio where the wire has a channel for it; a wire without one names it dropped. */
+  readonly aspectRatio?: ImageAspectRatio | undefined;
+  /** The sampler seed where the wire has a channel for it; a wire without one names it dropped. */
+  readonly seed?: number | undefined;
   /** The reuse gate; default `"prefer"`. Portrait modes only; `"never"` = regenerate. */
   readonly reuse?: ReusePolicy | undefined;
   /** The avatar-reference conditioning; default false. Portrait modes only: conditions the
    *  generation on the subject's avatar for identity consistency. Drops-with-warning (never throws) when the
-   *  resolved model lacks `input.imageEdit` — the asymmetric posture vs `editImage`. */
+   *  resolved model lacks `image.edit` — the asymmetric posture vs `editImage`. */
   readonly useAvatarReference?: boolean | undefined;
 
   /** Join every returned picture to the run-as principal's gallery under this character. Absent = no auto-add. Kept

@@ -45,6 +45,8 @@ const SENDS_TOOLS: Readonly<Record<Wire, boolean>> = {
 
 /** The structured target of a resolved connection. A non-generation model has no vehicle. */
 export function structuredTargetOf(connection: Resolved): StructuredTarget {
+  // Only the Anthropic wire has a slot for a tool's examples; every other tool array carries them as description.
+  const toolExamples = connection.wire === "anthropic-messages" ? "input-examples" : "description";
   const mode = connection.features.structuredMode ?? WIRE_STRUCTURED_MODE_DEFAULT[connection.wire];
   const strictTools = connection.features.strictJson;
   if (connection.capability.kind !== "generation") {
@@ -58,6 +60,7 @@ export function structuredTargetOf(connection: Resolved): StructuredTarget {
       noneChoice: false,
       toolsSupported: false,
       requiresReasoningOff: false,
+      toolExamples,
     };
   }
   const generation = connection.capability.generation;
@@ -85,6 +88,7 @@ export function structuredTargetOf(connection: Resolved): StructuredTarget {
     noneChoice: acceptsNoneToolChoice(generation),
     toolsSupported: takesTools,
     requiresReasoningOff: generation.tools?.requiresReasoningOff === true,
+    toolExamples,
   };
 }
 

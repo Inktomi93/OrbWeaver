@@ -42,6 +42,7 @@ function cadenceOf(code: ChatWarningCode): Cadence {
     case "image_edit_dropped":
     case "image_count_dropped":
     case "image_size_dropped":
+    case "image_feature_dropped":
     case "compaction_failed":
     case "context_tokenizer_trimmed":
     case "context_tokenizer_unavailable":

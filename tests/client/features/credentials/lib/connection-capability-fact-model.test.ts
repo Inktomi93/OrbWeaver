@@ -3,12 +3,14 @@
 // re-synthesized on current evidence, so a save that moves the model id moves it too: the sentence may name
 // the current fold, but it must never present that fold as a prior reading of the row.
 
-import type { Capability, DeclaredCapability } from "@orb/contracts/inference";
+import type { Capability, DeclaredCapability, StructuredShape } from "@orb/contracts/inference";
+import { connectionFieldsSchema, STRUCTURED_SHAPES } from "@orb/contracts/inference";
 import { makeCapability, makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { capabilityFactRows } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
 import type { FactRow } from "#client/features/credentials/lib/connection-fact-model.ts";
-import { grouped, tokens } from "#client/features/credentials/lib/connection-fact-model.ts";
+import { grouped, NOT_STATED, parseFactValue, tokens, withDeclaredOverride } from "#client/features/credentials/lib/connection-fact-model.ts";
+import { STRUCTURED_SHAPE_LABELS, structuredShapesLabel } from "#client/features/credentials/lib/credentials-names.ts";
 
 const WINDOW_PATH = "generation.context.window";
 
@@ -83,4 +85,47 @@ test("a derived max input names the vendor's pair arithmetic, and a stated one d
     throw new Error("the editor draws no stated max-input row");
   }
   expect(stated.source).not.toContain("window − max output");
+});
+
+const STRUCTURED_PATH = "generation.output.structured";
+
+function structuredRow(shapes: readonly StructuredShape[] | undefined): FactRow {
+  const output = { maxTokens: { min: 1, max: 4096 }, modalities: ["text" as const] };
+  const capability = makeCapability(makeGenerationCapability({ output: shapes === undefined ? output : { ...output, structured: [...shapes] } }));
+  const row = capabilityFactRows(capability, null, capability).find((candidate) => candidate.path === STRUCTURED_PATH);
+  if (row === undefined) {
+    throw new Error("the editor draws no structured-output row");
+  }
+  return row;
+}
+
+test("a route's stated carriers read by their words, the empty set reads no, and nothing stated reads not stated", () => {
+  expect(structuredRow(["schema"]).value).toBe(structuredShapesLabel(["schema"]));
+  // A set of several keeps every member, strongest first, instead of collapsing to a yes.
+  expect(structuredRow(["json-object", "tool-forced"]).value).toBe(structuredShapesLabel(["json-object", "tool-forced"]));
+  expect(structuredRow([]).value).toBe(structuredShapesLabel([]));
+  expect(structuredRow(undefined).value).toBe(NOT_STATED);
+  expect(structuredRow(["schema"]).draft).toBe(STRUCTURED_SHAPE_LABELS.schema);
+  // The editor seeds a stated set of two on the answer that names both, whichever order the route stated them in.
+  const both = structuredShapesLabel(["json-object", "schema"]);
+  expect(structuredRow(["schema", "json-object"]).draft).toBe(both);
+  expect(structuredRow(["json-object", "schema"]).draft).toBe(both);
+});
+
+test("every answer the structured-output row offers writes a declaration the connection door accepts", () => {
+  const row = structuredRow(["schema"]);
+  if (row.edit.kind !== "choice") {
+    throw new Error("the structured-output row is not a choice over its shapes");
+  }
+  const door = connectionFieldsSchema.shape.declared;
+  // A route states a SET, so the answers are every set the shape tuple allows, each by its own words and none twice.
+  const labels = row.edit.choices.map((choice) => choice.label);
+  expect(labels).toHaveLength(2 ** STRUCTURED_SHAPES.length);
+  expect(new Set(labels).size).toBe(labels.length);
+  expect(labels[0]).toBe(structuredShapesLabel([]));
+  for (const choice of row.edit.choices) {
+    const written = withDeclaredOverride(null, row, parseFactValue(row.edit, choice.label));
+    expect(door.safeParse(written).success, choice.label).toBe(true);
+    expect(written.generation?.output?.structured).toEqual(choice.writes);
+  }
 });

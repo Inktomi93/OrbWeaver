@@ -76,3 +76,11 @@ test("a grouped turn counts a partly sent list apart from the settings that did 
   expect(grouped.description).toContain(String(counts.sent));
   expect(control.description).not.toContain(String(counts.sent));
 });
+
+test("an image setting the wire has no channel for raises a notice of its own, apart from the size and the count", () => {
+  const feature = warningNotice({ code: WARNING_CODE.imageFeatureDropped });
+  expect(feature.title).not.toBe("");
+  for (const code of [WARNING_CODE.imageSizeDropped, WARNING_CODE.imageCountDropped]) {
+    expect(feature.title, code).not.toEqual(warningNotice({ code }).title);
+  }
+});

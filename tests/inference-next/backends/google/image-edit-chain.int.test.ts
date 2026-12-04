@@ -59,6 +59,23 @@ function connectionFor(
 
 const base64Of = (bytes: Uint8Array): string => Buffer.from(bytes).toString(BASE64);
 
+/** A Google service that records each call's whole `generationConfig`, so a field that was never sent is absent from it. */
+function configService(configs: Record<string, unknown>[], answer: () => Uint8Array): typeof fetch {
+  return async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method === "GET") {
+      return Response.json({ models: [] });
+    }
+    configs.push(z.looseObject({ generationConfig: z.record(z.string(), z.unknown()) }).parse(await request.json()).generationConfig);
+    return Response.json({
+      candidates: [
+        { content: { role: "model", parts: [{ inlineData: { mimeType: "image/png", data: Buffer.from(answer()).toString(BASE64) } }] }, finishReason: "STOP" },
+      ],
+      usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 },
+    });
+  };
+}
+
 test("an edit carries its source image and reference to Google as input parts, in that order, at the size asked", async () => {
   const posts: Posted[] = [];
   await using root = await createRuntimeRoot({ providerFetch: service(posts, () => makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset))) });
@@ -155,4 +172,37 @@ test.for([
   await root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a cocoon", size: { width: 1024, height: 1024 } });
 
   expect(posts.map((post) => post.imageConfig)).toEqual([imageConfig]);
+});
+
+test("a stated ratio and seed ride the generation config: the ratio beats the size's own, the size still picks the tier, and a zero seed is sent", async () => {
+  const configs: Record<string, unknown>[] = [];
+  await using root = await createRuntimeRoot({ providerFetch: configService(configs, () => makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset))) });
+  const connection = await connectionFor(root, NANO_BANANA);
+  const generate = (asked: {
+    readonly aspectRatio?: "16:9" | "21:9";
+    readonly seed?: number;
+    readonly size?: { width: number; height: number };
+  }): Promise<unknown> => root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a cocoon", ...asked });
+
+  await generate({ aspectRatio: "21:9", seed: 7 });
+  await generate({ aspectRatio: "16:9", seed: 0, size: { width: 2048, height: 2048 } });
+  // The control: a request that states neither sends neither, so the values above came from the request.
+  await generate({});
+
+  expect(configs).toEqual([
+    { seed: 7, imageConfig: { aspectRatio: "21:9" }, responseModalities: ["TEXT", "IMAGE"] },
+    { seed: 0, imageConfig: { aspectRatio: "16:9", imageSize: "2K" }, responseModalities: ["TEXT", "IMAGE"] },
+    { responseModalities: ["TEXT", "IMAGE"] },
+  ]);
+});
+
+test("a stated ratio the model does not take refuses by name before a request leaves", async () => {
+  const configs: Record<string, unknown>[] = [];
+  await using root = await createRuntimeRoot({ providerFetch: configService(configs, () => makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset))) });
+  const connection = await connectionFor(root, NANO_BANANA);
+
+  await expect(
+    root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a cocoon", aspectRatio: "7:3" }),
+  ).rejects.toMatchObject({ kind: "invalid", message: expect.stringContaining(`${NANO_BANANA} takes no 7:3 aspect ratio;`) });
+  expect(configs).toEqual([]);
 });

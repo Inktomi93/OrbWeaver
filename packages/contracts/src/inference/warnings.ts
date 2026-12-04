@@ -26,6 +26,9 @@ export const WARNING_CODE = {
   // The image wire has no channel for the knob: it returned fewer pictures, or its own shape, than asked.
   imageCountDropped: "image_count_dropped",
   imageSizeDropped: "image_size_dropped",
+  // The image wire has no channel for the aspect ratio or the seed: the picture was made without it. Carries `field`,
+  // which names the dropped one, and `value`, what was asked.
+  imageFeatureDropped: "image_feature_dropped",
   // An effort-`none`/absent intent on a MANDATORY-reasoning model was clamped UP to the lowest supported
   // effort (the model rejects `effort:'none'` — an honest visible degrade, never a silent 400).
   reasoningMandatoryClamp: "reasoning_mandatory_clamp",
@@ -84,8 +87,17 @@ export const WARNING_CODE = {
   // output cap guessed for an unknown model, a `providerOptions` key it wants spelled differently. Suboptimal
   // rather than dropped, and the one class that is usually OUR configuration to fix.
   sdkCompatibility: "sdk_compatibility",
+  // A route sent a delta key or an output item type no table names, and the SDK's schema stripped it. The turn went on
+  // (a vendor adding a field must never break a route); `key` names the thing and `route` the provider and api. It is
+  // a diagnostic for the wire-outcome record and the log, never a room notice.
+  unmodelledWireField: "unmodelled_wire_field",
 } as const;
 export type WarningCode = (typeof WARNING_CODE)[keyof typeof WARNING_CODE];
+
+/** The image request fields a wire with no channel for them reports as {@link WARNING_CODE.imageFeatureDropped}. The
+ *  pixel size, the count and the edit input each have a code of their own. */
+export const IMAGE_DROP_FIELDS = ["aspectRatio", "seed"] as const;
+export type ImageDropField = (typeof IMAGE_DROP_FIELDS)[number];
 
 /** Detail fields are optional, so a stored warning whose code carries none still parses. */
 export const resolvedWarningSchema = z.strictObject({
@@ -93,7 +105,11 @@ export const resolvedWarningSchema = z.strictObject({
   message: z.string(),
   knob: z.enum(ADJUSTED_KNOBS).optional(),
   key: z.string().optional(),
+  /** The provider and api a route is named by, on the code that names the wire it came from. */
+  route: z.string().optional(),
   field: z.string().optional(),
+  /** What was asked of the field a drop names, spelled as text. */
+  value: z.string().optional(),
   appliedBudget: z.number().optional(),
   appliedEffort: effortLevelSchema.optional(),
   /** A list knob some of whose entries rode: how many were dropped and how many were sent. Absent ⇒ the whole knob dropped. */
@@ -105,11 +121,14 @@ type WarningWire = z.infer<typeof resolvedWarningSchema>;
 type WarningDetail = Exclude<keyof WarningWire, "message" | "code">;
 
 const KNOB_ONLY_CODES = [WARNING_CODE.samplingKnobConflict, WARNING_CODE.carryReasoningDowngraded, WARNING_CODE.sdkUnsupportedSetting] as const;
+const FIELD_ONLY_CODES = [WARNING_CODE.declaredOverridesMeasured] as const;
 
 const DETAIL_CODES = {
   knob: [WARNING_CODE.samplingKnobDropped, ...KNOB_ONLY_CODES],
   key: [WARNING_CODE.customParametersIgnored],
-  field: [WARNING_CODE.declaredOverridesMeasured],
+  route: [WARNING_CODE.unmodelledWireField],
+  field: [...FIELD_ONLY_CODES, WARNING_CODE.imageFeatureDropped],
+  value: [WARNING_CODE.imageFeatureDropped],
   appliedBudget: [WARNING_CODE.reasoningBudgetClamped],
   appliedEffort: [WARNING_CODE.reasoningMandatoryClamp],
   partial: [WARNING_CODE.samplingKnobDropped],
@@ -123,20 +142,30 @@ type WarningShape<Code extends WarningCode, Detail extends WarningDetail> = {
 
 type DetailedCode = (typeof DETAIL_CODES)[WarningDetail][number];
 type KnobDropped = typeof WARNING_CODE.samplingKnobDropped;
-// One shape per detail field, except the knob drop, the one code that carries three (`knob`, `partial` and `cause`).
+type ImageFeatureDropped = typeof WARNING_CODE.imageFeatureDropped;
+type UnmodelledField = typeof WARNING_CODE.unmodelledWireField;
+// The three codes that carry several details: the knob drop (`knob`, `partial` and `cause`), the image feature drop
+// (`field` and `value`) and the unmodelled wire field (`key` and `route`). Every other code carries one, and gets one
+// shape per detail field.
+type SingleDetail = Exclude<WarningDetail, "partial" | "cause" | "value" | "route">;
+type ImageFeatureDroppedWarning = {
+  readonly code: ImageFeatureDropped;
+  readonly message: string;
+  readonly field: ImageDropField;
+  readonly value: string;
+} & { readonly [Other in Exclude<WarningDetail, "field" | "value">]?: never };
 type DetailedWarning =
-  | { [Field in Exclude<WarningDetail, "partial" | "cause">]: WarningShape<Exclude<(typeof DETAIL_CODES)[Field][number], KnobDropped>, Field> }[Exclude<
-      WarningDetail,
-      "partial" | "cause"
-    >]
-  | WarningShape<KnobDropped, "knob" | "partial" | "cause">;
+  | { [Field in SingleDetail]: WarningShape<Exclude<(typeof DETAIL_CODES)[Field][number], KnobDropped | ImageFeatureDropped>, Field> }[SingleDetail]
+  | WarningShape<KnobDropped, "knob" | "partial" | "cause">
+  | ImageFeatureDroppedWarning
+  | WarningShape<UnmodelledField, "key" | "route">;
 
 /** A resolver emits only the structured detail its code describes. Wire readers preserve already-stored fields. */
 export type ResolvedWarning = DetailedWarning | WarningShape<Exclude<WarningCode, DetailedCode>, never>;
 
 const codesWithDetail: ReadonlySet<WarningCode> = new Set(Object.values(DETAIL_CODES).flat());
 const plainCodes = Object.values(WARNING_CODE).filter((code): code is Exclude<WarningCode, DetailedCode> => !codesWithDetail.has(code));
-const { message, knob, key, field, appliedBudget, appliedEffort, partial, cause } = resolvedWarningSchema.shape;
+const { message, knob, key, route, field, appliedBudget, appliedEffort, partial, cause } = resolvedWarningSchema.shape;
 
 /** A live resolver output may carry only the detail defined for its warning code. */
 export const emittedWarningSchema = z.discriminatedUnion("code", [
@@ -144,7 +173,9 @@ export const emittedWarningSchema = z.discriminatedUnion("code", [
   z.strictObject({ code: z.literal(WARNING_CODE.samplingKnobDropped), message, knob, partial, cause }),
   z.strictObject({ code: z.enum(KNOB_ONLY_CODES), message, knob }),
   z.strictObject({ code: z.enum(DETAIL_CODES.key), message, key }),
-  z.strictObject({ code: z.enum(DETAIL_CODES.field), message, field }),
+  z.strictObject({ code: z.enum(FIELD_ONLY_CODES), message, field }),
+  z.strictObject({ code: z.literal(WARNING_CODE.imageFeatureDropped), message, field: z.enum(IMAGE_DROP_FIELDS), value: z.string() }),
+  z.strictObject({ code: z.literal(WARNING_CODE.unmodelledWireField), message, key, route }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedBudget), message, appliedBudget }),
   z.strictObject({ code: z.enum(DETAIL_CODES.appliedEffort), message, appliedEffort }),
 ]) satisfies z.ZodType<ResolvedWarning>;

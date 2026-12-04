@@ -17,6 +17,7 @@ import {
   CONNECTION_EXPLAIN_TOOLS_SILENCE,
   connectionExplainGuess,
   FACT_NAMES,
+  structuredShapesLabel,
 } from "./credentials-names.ts";
 
 /** One fact line: its name, the value a turn would send, the source that decided it, and a plain-language note
@@ -107,9 +108,7 @@ function structuredWord(value: readonly StructuredShape[] | null): string {
   if (value === null) {
     return NOT_STATED;
   }
-  // The carriers the route accepts, strongest first as the tuple orders them. A stated NONE reads as "no", which is a
-  // different answer from "nothing stated" above.
-  return value.length === 0 ? "no" : [...value].reverse().join(", ");
+  return structuredShapesLabel(value);
 }
 
 function reasoningLine(fact: Extract<ExplainedFact, { readonly fact: "reasoning" }>): FactLine {
