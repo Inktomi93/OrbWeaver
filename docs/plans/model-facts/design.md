@@ -152,6 +152,20 @@ Landing as this is written: **4651 is merged** — a row is a server with route 
 
 Neither candidate is a defect today; both are worth deciding once, during a rebuild, instead of inheriting them again. **The sweep also settles where the risk is not**: a lookup across the catalog (231 entries) finds no duplicate-purpose library — one date library, one validator, one HTTP client, one state store, one cache library — and the large dependency surfaces are **`server` (34 declared) and `ui` (32)**, not this package (12). A dependency census is worth running there, and the three things it must cover are the three knip cannot: a package pulled in by one file, a package declared for a reason that is not an import, and two packages that do the same job. `pnpm knip` already owns "declared but unused" — its composed config sets `includeEntryExports: true` for every workspace (`knip.ts:258`), and both `knip` and `knip:prod` run from that one config (`package.json:40-41`), so a manual sweep that repeats it is wasted. **A claim to the contrary in an earlier draft was wrong**: the inference workspace block omits the key, but it inherits the composed `true`, so knip does read this package's door exports and there is nothing to fix there.
 
+## Picking this up cold
+
+- **State.** 4651 is merged (a row is a server with routes). `0046` does not exist, so a database booted from `packages/db/src/migrations` has no `routes` column and seven tooling suites fail. The plan is the source of truth; `pnpm doc overview --plan model-facts` is the work.
+- **First action.** Generate `0046` from the merged schema and reconcile it against the body 4651 executed (`reports/lanes/2026-12-03-routes-migration.md`). Nothing else starts until a full boot is green.
+- **Then, in order.** 4681 → 4683 (scaffold, gates before files) → 4684 (parity harness) → the port → the features.
+- **The decisions that bind every later choice.** 10 (the record's shape and why a leaf is a key), 14 (cut over, never stage), 15 (built beside, and exactly what that does *not* isolate), 16 (a commit may be red, a push may not).
+- **The one test for a placement question.** Would a different model change this line? If not, it is not inference's.
+
+## What v1 supports
+
+**In:** chat with tools, per api; structured output; reasoning (mode, effort, budget); prompt cache (markers, automatic, request key); image generation; embeddings; rerank; the local-light deployment tier; the agent-SDK subscription wire; price with provenance; token counting with the mechanism named.
+
+**Out, deliberately:** service tiers, video, speech, transcription, realtime and batch APIs; a router-upstream pin; direct Google resource caching; `n` and logprobs until a surface asks. Each is in Rejected or Status with its reason, so "does it do X" has an answer that is not "nobody looked".
+
 ## Decisions
 
 Each decision names its reason, so a later author can overturn it knowingly.
