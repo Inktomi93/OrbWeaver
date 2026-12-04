@@ -21,7 +21,7 @@ A second package that outlives the swap is exactly the dingleberry the beside-bu
 
 ## Done when
 
-One commit removes the old package and adopts the new one under its name together with the contract and door changes that depend on it; the gates name one package, not two; the application's import specifiers are byte-identical before and after; no parity specifier, alias or second door survives; the door contract test that holds the new door equal to the old one is deleted with the old package, and every door export knip then reports unused is removed in the same commit; the whole tree is green at that commit and green at the push; and the harness is either deleted with the swap or kept only where its fixtures document a shape.
+One commit removes the old package and adopts the new one under its name together with the contract and door changes that depend on it; the gates name one package, not two; the application's import specifiers are byte-identical before and after; no parity specifier, alias or second door survives; the build-only rows that hold the new door to the names the application imports (the derived door contract test and the knip prod row) are deleted or repointed in the same commit; the whole tree is green at that commit and green at the push; and the harness is either deleted with the swap or kept only where its fixtures document a shape.
 
 ## Evidence
 
