@@ -341,9 +341,7 @@ interface ChatEventSink {
 
 async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options: ChatArmOptions, sink: ChatEventSink): Promise<ChatRequest> {
   const { wire, api } = route;
-  // A Claude takes images, so its fixture says so: the rebuilt package leaves a declaration as it was written, where the
-  // shipped one ORs image input onto any recognised Claude id, and the parity run compares the two resolved capabilities.
-  const capability = options.capability ?? chatCapability(wire === "anthropic-messages" ? { input: ["text", "image"] } : {});
+  const capability = options.capability ?? chatCapability();
   const connection = await wireConnection(root, {
     task: "chat",
     providerId: options.providerId ?? providerRowFor(wire, api).id,
