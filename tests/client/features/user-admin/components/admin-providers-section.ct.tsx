@@ -8,7 +8,7 @@ import { CATALOG_STRATEGIES, DIALECTS, PROVIDER_AUTHS, WIRE_DEFS, WIRES } from "
 import { createTimeLib, UTC_TIME_ZONE } from "@orb/kit/time";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { makeProviderRow } from "@orb/testkit/iso";
+import { makeProviderRowInput } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
 import {
@@ -52,7 +52,7 @@ const PROCEDURES = [
 ] as const;
 // The client timeLib reads browser storage this Node side lacks; the kit formatter it wraps renders in the CT's UTC zone.
 const VIEWER_TIME = createTimeLib({ timeZone: UTC_TIME_ZONE });
-const SEEDED = makeProviderRow("acme-box", { label: "Acme box" });
+const SEEDED = makeProviderRowInput("acme-box", { label: "Acme box" });
 
 type Harness = Awaited<ReturnType<typeof createServerHarness>>;
 

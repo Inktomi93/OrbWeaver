@@ -1,7 +1,7 @@
 // Connection authoring values and validation; saved keys are metadata-only choices, while pasted secrets are minted before the connection.
 
 import type { ProviderAuth, ProviderDef, ProviderId, Wire } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES, LOCAL_LIGHT_SEED_ROWS, providerDisplayLabel } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, LOCAL_LIGHT_SEED_ROWS, providerDialect, providerDisplayLabel, providerWire } from "@orb/contracts/inference";
 import type { RefusalReason } from "@orb/contracts/refusal";
 import { isLoopbackHost } from "@orb/kit/allowed-hosts";
 import type { UserCredentialId } from "@orb/kit/ids";
@@ -122,7 +122,7 @@ export const KEY_STORAGE_OFF_COPY = {
  *  `packages/inference/src/catalog/listing.ts`). Such a list never depends on a key, so a pasted key is not a
  *  second read. */
 export function listsOnPick(provider: ProviderDef): boolean {
-  return provider.catalog === "builtin" || provider.dialect === "openrouter";
+  return provider.catalog === "builtin" || providerDialect(provider) === "openrouter";
 }
 
 /** Whether the dialog lists this draft's models under what the user supplies: an endpoint under its URL, on
@@ -158,11 +158,11 @@ const WIRE_MODEL_EXAMPLES: Record<Wire, string> = {
   "local-light": LOCAL_LIGHT_SEED_ROWS[0].model,
 };
 
-export function modelIdExample(provider: Pick<ProviderDef, "auth" | "dialect" | "wire">): string {
+export function modelIdExample(provider: ProviderDef): string {
   if (provider.auth === "endpoint") {
     return "e.g. Qwen/Qwen3-32B";
   }
-  return `e.g. ${provider.dialect === "openrouter" ? "anthropic/claude-opus-5" : WIRE_MODEL_EXAMPLES[provider.wire]}`;
+  return `e.g. ${providerDialect(provider) === "openrouter" ? "anthropic/claude-opus-5" : WIRE_MODEL_EXAMPLES[providerWire(provider)]}`;
 }
 
 /** The plain-function field validator — provider picked, secret present where the auth kind needs one, a

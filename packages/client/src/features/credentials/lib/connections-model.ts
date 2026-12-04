@@ -4,7 +4,7 @@
 // model is `lib/connection-roles.ts`.
 
 import type { ProviderAuth, ProviderAvailability, ProviderDef, RoutableTask, Task } from "@orb/contracts/inference";
-import { bindingTaskOf, canFund, providerDisplayLabel } from "@orb/contracts/inference";
+import { bindingTaskOf, canFund, coherentApis, providerDisplayLabel } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import type { SelectItems, SelectOptionGroup } from "@orb/ui/select/items";
 // Direct, not through `#lib`: this module stays barrel-free because node-side CT specs import it.
@@ -52,7 +52,7 @@ function unavailableProviderCopy(row: ProviderAvailability): string {
 /** The `api` control renders ONLY when the provider lists more than one (§5.3a — a one-option combobox can
  *  only be gotten wrong). */
 export function showsApiControl(provider: ProviderDef | undefined): boolean {
-  return provider !== undefined && provider.apis.length > 1;
+  return provider !== undefined && coherentApis(provider).length > 1;
 }
 
 /** The Model-role NAMES "Use this connection for everything it can serve" would write — the menu item's

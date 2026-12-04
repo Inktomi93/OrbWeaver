@@ -140,9 +140,9 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
     setRefusals((prev) => ({ list: [], attempt: prev.attempt + 1 }));
     try {
       if (editing === undefined) {
-        await create.mutateAsync({ provider: draft.row });
+        await create.mutateAsync({ provider: draft.draft });
       } else {
-        await update.mutateAsync({ providerId: editing.id, patch: adminProviderPatch(editing, draft.row) });
+        await update.mutateAsync({ providerId: editing.id, patch: adminProviderPatch(editing, draft.draft) });
       }
     } catch (error) {
       // A refusal from the server is said in the dialog; anything else is a fault and goes on up.
@@ -272,7 +272,7 @@ function ProviderFormBody({ editing, onDone }: { readonly editing: ProviderDef |
                 <field.MultiToggleField
                   label={ADMIN_PROVIDER_SERVES_NAME}
                   description={ADMIN_PROVIDER_SERVES_NOTE}
-                  items={wireTaskItems(wire, buddyEnabled, editing?.serves ?? [])}
+                  items={wireTaskItems(wire, buddyEnabled, editing?.routes[0]?.serves ?? [])}
                 />
               )}
             </form.AppField>

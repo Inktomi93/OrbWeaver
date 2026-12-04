@@ -5,7 +5,7 @@
 // narrowing. Detection keeps supplying the facts either way.
 
 import { providerIdSchema } from "@orb/contracts/inference";
-import { makeProviderRow } from "@orb/testkit/iso";
+import { makeProviderRowInput } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 
@@ -28,7 +28,7 @@ test("a detected server never takes the registered row's routes or task ceiling 
   await using root = await createServerHarness({ startJobs: false, providerFetch: server });
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.createAdminProvider({
-    provider: makeProviderRow(REGISTERED, {
+    provider: makeProviderRowInput(REGISTERED, {
       label: "Acme box",
       // Two routes, and a ceiling narrowed to chat alone: neither is a fact any probe can know.
       apis: ["chat-completions", "responses"],

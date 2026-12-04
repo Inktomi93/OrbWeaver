@@ -7,7 +7,7 @@
 
 import type { Principal } from "@orb/contracts/identity";
 import type { Capability } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, embedDtypeOf, embedSpaceOf } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, embedDtypeOf, embedSpaceOf, providerDialect } from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { PUBLIC_PEER_ADDRESS, present } from "@orb/testkit/iso";
@@ -84,7 +84,7 @@ test("a fact that changes the vector space moves the generation id", () => {
   }
 });
 
-const OPENROUTER = BUILTIN_PROVIDERS.find((provider) => provider.dialect === "openrouter");
+const OPENROUTER = BUILTIN_PROVIDERS.find((provider) => providerDialect(provider) === "openrouter");
 const EMBEDDING_MODEL = "vendor/embedding-model";
 const CONTEXT_LENGTH = 32_768;
 const KEY = "synthetic-openrouter-key";

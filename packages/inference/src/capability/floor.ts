@@ -12,7 +12,7 @@
 //     `modalitiesEstimated: ["text"]`, so the editor and the add step can tell it from a model stated as text only.
 //   • `turnsEstimated` survives only on an endpoint row: every hosted route keeps the fail-closed turns floor.
 
-import type { Capability, ChatApi, Dialect, EndpointFeatures, GenerationCapability, ProviderDef } from "@orb/contracts/inference";
+import type { Capability, ChatApi, Dialect, EndpointFeatures, GenerationCapability, ProviderDef, Wire } from "@orb/contracts/inference";
 import { acceptsAssistantPrefill, GENERATION_INPUT_MODALITIES } from "@orb/contracts/inference";
 import type { ServedWindow, ServerToolChoice } from "../contract/capability.ts";
 
@@ -92,7 +92,7 @@ export function applyServerToolChoice(capability: Capability, toolChoice: Server
 
 /** The route a connection's turns take, as the route-fact floor reads it. */
 export interface RouteFacts {
-  readonly wire: ProviderDef["wire"];
+  readonly wire: Wire;
   readonly api: ChatApi | null;
   readonly dialect: Dialect;
   readonly prefill: EndpointFeatures["prefill"];

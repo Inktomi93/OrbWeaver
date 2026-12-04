@@ -22,16 +22,13 @@ function toProviderDef(row: ProviderRow): ProviderDef {
   return storedProviderDefSchema.parse({
     id: row.id,
     label: row.label,
-    wire: row.wire,
-    ...(row.dialect === null ? {} : { dialect: row.dialect }),
     auth: row.auth,
     ...(row.baseUrl === null ? {} : { baseUrl: row.baseUrl }),
-    apis: row.apis,
-    ...(row.serves === null ? {} : { serves: row.serves }),
     catalog: row.catalog,
     metered: row.metered,
     ...(row.docsUrl === null ? {} : { docsUrl: row.docsUrl }),
     ...(row.features === null ? {} : { features: row.features }),
+    routes: row.routes,
   });
 }
 
@@ -40,16 +37,13 @@ function definitionColumns(row: ProviderDef): Omit<ProviderRowInsert, "definitio
   return {
     id: row.id,
     label: row.label,
-    wire: row.wire,
-    dialect: row.dialect ?? null,
     auth: row.auth,
     baseUrl: row.baseUrl ?? null,
-    apis: row.apis,
-    serves: row.serves ?? null,
     catalog: row.catalog,
     metered: row.metered,
     docsUrl: row.docsUrl ?? null,
     features: row.features ?? null,
+    routes: row.routes,
   };
 }
 
@@ -121,9 +115,7 @@ export async function updateAdminProviderRow(db: Db, row: ProviderDef): Promise<
       and(
         eq(providerRows.id, row.id),
         eq(providerRows.originKind, "admin"),
-        eq(providerRows.wire, row.wire),
         eq(providerRows.auth, row.auth),
-        row.dialect === undefined ? isNull(providerRows.dialect) : eq(providerRows.dialect, row.dialect),
         row.baseUrl === undefined ? isNull(providerRows.baseUrl) : eq(providerRows.baseUrl, row.baseUrl),
       ),
     )
@@ -249,14 +241,16 @@ export async function replacePluginProviderRows(
   return { ok: true };
 }
 
-/** Move every plugin definition whose stored hash no longer matches its read-back parse (a definition stored
- *  before one of its tasks was retired) to the canonical hash, with every claim on it, tombstones included.
- *  The owner keeps the claim on its id, so the same stripped definition re-links and a changed one is still
- *  refused (D265). Idempotent: a matching hash moves nothing. Returns the number of definitions moved. */
-// the boot grant reads every owner's plugin definitions because a definition row has no owner; each claim moves only to the canonical hash of the definition it already names. Ends if a request path calls this.
-export async function rehashPluginProviderDefinitions(handle: BootDatabaseHandle): Promise<number> {
+/** Move every definition whose stored hash no longer matches its read-back parse (a definition stored before a
+ *  task was retired, or one the migration rebuilt as canonical JSON) to the canonical hash. A plugin definition
+ *  moves with every claim on it, tombstones included: the owner keeps the claim on its id, so the same stripped
+ *  definition re-links and a changed one is still refused (D265). An admin definition is deployment-wide and
+ *  unique by id, so it is rewritten in place. Idempotent: a matching hash moves nothing. Returns the number of
+ *  definitions moved. */
+// the boot grant reads every owner's definitions because a definition row has no owner; each claim moves only to the canonical hash of the definition it already names. Ends if a request path calls this.
+export async function rehashProviderDefinitions(handle: BootDatabaseHandle): Promise<number> {
   const db = bootDatabaseForOwner(handle);
-  const stored = await db.select().from(providerRows).where(eq(providerRows.originKind, "plugin"));
+  const stored = await db.select().from(providerRows);
   let moved = 0;
   for (const row of stored) {
     const def = toProviderDef(row);
@@ -264,36 +258,43 @@ export async function rehashPluginProviderDefinitions(handle: BootDatabaseHandle
     if (hash === row.definitionHash) {
       continue;
     }
-    // Another owner may already hold the canonical definition, so the insert yields to it; the claims then
-    // repoint before the stale row goes, which keeps every claim's foreign key satisfied at each statement.
-    await db.batch(
-      batchMany([
-        db
-          .insert(providerRows)
-          .values(valuesOf({ row: def, hash, origin: "plugin", admin: null, now: row.createdAt }))
-          .onConflictDoNothing(),
-        db
-          .update(pluginProviderClaims)
-          .set({ definitionHash: hash })
-          .where(and(eq(pluginProviderClaims.providerId, row.id), eq(pluginProviderClaims.definitionHash, row.definitionHash))),
-        db.delete(providerRows).where(and(eq(providerRows.id, row.id), eq(providerRows.definitionHash, row.definitionHash))),
-      ]),
-    );
+    if (row.originKind === "admin") {
+      await db
+        .update(providerRows)
+        .set({ ...definitionColumns(def), definitionHash: hash })
+        .where(and(eq(providerRows.id, row.id), eq(providerRows.originKind, "admin"), eq(providerRows.definitionHash, row.definitionHash)));
+    } else {
+      // Another owner may already hold the canonical definition, so the insert yields to it; the claims then
+      // repoint before the stale row goes, which keeps every claim's foreign key satisfied at each statement.
+      await db.batch(
+        batchMany([
+          db
+            .insert(providerRows)
+            .values(valuesOf({ row: def, hash, origin: row.originKind, admin: row.originUserId, now: row.createdAt }))
+            .onConflictDoNothing(),
+          db
+            .update(pluginProviderClaims)
+            .set({ definitionHash: hash })
+            .where(and(eq(pluginProviderClaims.providerId, row.id), eq(pluginProviderClaims.definitionHash, row.definitionHash))),
+          db.delete(providerRows).where(and(eq(providerRows.id, row.id), eq(providerRows.definitionHash, row.definitionHash))),
+        ]),
+      );
+    }
     moved += 1;
   }
   return moved;
 }
 
-/** The wire of the definition `ownerId` claimed for a plugin provider id, whether an enabled install serves the
- *  claim or it is a tombstone; `undefined` when the owner never claimed the id. The registry serves only enabled
- *  installs, so a reader that must know what a disabled plugin's provider was reads it here. */
+/** The leading route's wire of the definition `ownerId` claimed for a plugin provider id, whether an enabled
+ *  install serves the claim or it is a tombstone; `undefined` when the owner never claimed the id. The registry
+ *  serves only enabled installs, so a reader that must know what a disabled plugin's provider was reads it here. */
 export async function claimedProviderWire(db: Db, ownerId: UserId, providerId: ProviderId): Promise<Wire | undefined> {
   const [row] = await db
-    .select({ wire: providerRows.wire })
+    .select({ routes: providerRows.routes })
     .from(pluginProviderClaims)
     .innerJoin(providerRows, and(eq(providerRows.id, pluginProviderClaims.providerId), eq(providerRows.definitionHash, pluginProviderClaims.definitionHash)))
     .where(and(eq(pluginProviderClaims.ownerId, ownerId), eq(pluginProviderClaims.providerId, providerId)));
-  return row?.wire;
+  return row?.routes[0]?.wire;
 }
 
 /** Unlink every claim this install serves. The claims stay as their owner's tombstones. */

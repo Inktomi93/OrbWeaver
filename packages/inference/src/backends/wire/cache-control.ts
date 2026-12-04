@@ -45,7 +45,7 @@ export function isAnthropicModel(connection: Pick<Resolved, "factsModel">): bool
 
 /** SHAPE and the compatible wire fold consume the same admitted prefix action and effective role floor. */
 export function preservesCacheBlockEnds(
-  connection: Pick<Resolved, "factsModel" | "promptCache" | "transport" | "wire" | "provider" | "extras">,
+  connection: Pick<Resolved, "factsModel" | "promptCache" | "transport" | "wire" | "dialect" | "extras">,
   generation: GenerationCapability,
   params: UserIntent,
 ): boolean {

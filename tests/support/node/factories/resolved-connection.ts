@@ -10,7 +10,16 @@ import type {
   ResolvedConnectionView,
   Task,
 } from "@orb/contracts/inference";
-import { builtinProvider, foldFeatures, requirementMet, SHIPPED_PROMPT_CACHE, taskDef } from "@orb/contracts/inference";
+import {
+  builtinProvider,
+  foldFeatures,
+  primaryRoute,
+  providerDialect,
+  providerWire,
+  requirementMet,
+  SHIPPED_PROMPT_CACHE,
+  taskDef,
+} from "@orb/contracts/inference";
 import type { Resolved } from "@orb/inference";
 import type { ModelId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { castId, createIdSource, ID_PREFIX } from "@orb/kit/ids";
@@ -59,14 +68,15 @@ function resolvedFields(overrides: MakeResolvedOverrides<Task> = {}): Omit<Resol
     ownerId: TEST_OWNER_ID,
     connectionId: TEST_CONNECTION_ID,
     providerId: provider.id,
-    wire: provider.wire,
-    api: provider.apis[0] ?? null,
+    wire: providerWire(provider),
+    dialect: providerDialect(provider) ?? "openai-compatible",
+    api: primaryRoute(provider).apis[0] ?? null,
     model: castId<ModelId>("test-model"),
     capability,
     requirement: requirementMet(capability, taskDef(task).requires),
     provider,
     baseUrl: provider.baseUrl ?? (provider.auth === "endpoint" ? TEST_BASE_URL : null),
-    features: foldFeatures(provider.features, undefined),
+    features: foldFeatures(provider.features, primaryRoute(provider).features),
     extras: null,
     transport: null,
     allowBackground: false,

@@ -5,12 +5,18 @@
 // listed with no provider the picker offers, and their roles read no connection; the removal reaches those users' and
 // the admin's user bus as connectionsChanged.
 
-import type { ProviderDef } from "@orb/contracts/inference";
-import { ADMIN_PROVIDER_LABEL_MAX_CHARS, BUILTIN_PROVIDERS, CONNECTION_LABEL_SEPARATOR, CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import {
+  ADMIN_PROVIDER_LABEL_MAX_CHARS,
+  BUILTIN_PROVIDERS,
+  CONNECTION_LABEL_SEPARATOR,
+  CONNECTION_OP_CODES,
+  primaryRoute,
+  providerDefSchema,
+} from "@orb/contracts/inference";
 import type { UserBusEvent } from "@orb/contracts/user-bus";
 import { DomainForbiddenError } from "@orb/kit/errors";
 import type { UserId } from "@orb/kit/ids";
-import { makeProviderRow, nonEmpty, pluginProviderId } from "@orb/testkit/iso";
+import { makeProviderRow, makeProviderRowInput, nonEmpty, pluginProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -22,8 +28,25 @@ const PUBLIC_ADDRESS = "93.184.215.14";
 const PRIVATE_ADDRESS = "10.0.0.9";
 const MODEL = "acme-model";
 
+// The transport's create door takes the authored FLAT document; the domain verb and every view speak the canonical
+// row. Both spellings come from one input so the fixtures cannot drift.
+const HOSTED_INPUT = makeProviderRowInput("acme-hosted", { label: "Acme", auth: "apiKey", baseUrl: `https://${PUBLIC_HOST}/v1` });
 const HOSTED = makeProviderRow("acme-hosted", { label: "Acme", auth: "apiKey", baseUrl: `https://${PUBLIC_HOST}/v1` });
+const ENDPOINT_INPUT = makeProviderRowInput("acme-endpoint", { label: "Acme box" });
 const ENDPOINT = makeProviderRow("acme-endpoint", { label: "Acme box" });
+// A routed document: the one door takes either authored spelling, so a server with two protocols is creatable there.
+const ROUTED = providerDefSchema.parse({
+  id: "acme-routed",
+  label: "Acme routed",
+  auth: "apiKey",
+  baseUrl: `https://${PUBLIC_HOST}/v1`,
+  catalog: "url",
+  metered: false,
+  routes: [
+    { wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"] },
+    { wire: "anthropic-messages", apis: ["anthropic-messages"] },
+  ],
+});
 
 const refusal = (code: string): object => ({ code: "BAD_REQUEST", cause: { code } });
 
@@ -58,7 +81,7 @@ test("a member is refused every admin provider verb at the router and at the dom
   const forbidden = { code: "FORBIDDEN" };
 
   await expect(memberCaller.connection.adminProviders()).rejects.toMatchObject(forbidden);
-  await expect(memberCaller.connection.createAdminProvider({ provider: HOSTED })).rejects.toMatchObject(forbidden);
+  await expect(memberCaller.connection.createAdminProvider({ provider: HOSTED_INPUT })).rejects.toMatchObject(forbidden);
   await expect(memberCaller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label: "Mine" } })).rejects.toMatchObject(forbidden);
   await expect(memberCaller.connection.removeAdminProvider({ providerId: HOSTED.id })).rejects.toMatchObject(forbidden);
   // The domain's own gate, behind the router's: the same member reaching the service directly.
@@ -69,7 +92,7 @@ test("a member is refused every admin provider verb at the router and at the dom
   await expect(service.removeAdminProvider({ principal: memberPrincipal, providerId: HOSTED.id })).rejects.toBeInstanceOf(DomainForbiddenError);
   expect(await ownerCaller.connection.adminProviders()).toEqual([]);
 
-  await ownerCaller.connection.createAdminProvider({ provider: HOSTED });
+  await ownerCaller.connection.createAdminProvider({ provider: HOSTED_INPUT });
   expect((await ownerCaller.connection.adminProviders()).map((view) => view.provider.id)).toEqual([HOSTED.id]);
 });
 
@@ -80,7 +103,7 @@ test("the creating admin is the row's origin, a second admin's edit keeps it, an
   const delegateCaller = await root.internalCallerFor(delegate.id);
   const ownerCaller = await root.internalCallerFor(root.ownerId);
 
-  const created = await delegateCaller.connection.createAdminProvider({ provider: HOSTED });
+  const created = await delegateCaller.connection.createAdminProvider({ provider: HOSTED_INPUT });
   expect(created).toMatchObject({ provider: { id: HOSTED.id, label: "Acme" }, originUserId: delegate.id, connectionCount: 0 });
 
   const edited = await ownerCaller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label: "Acme Cloud", docsUrl: "https://docs.acme.test" } });
@@ -90,13 +113,13 @@ test("the creating admin is the row's origin, a second admin's edit keeps it, an
 
   // An absent key keeps the stored value, a set one replaces it, and `null` clears it back to the schema's absence.
   const narrowed = await ownerCaller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { serves: ["chat"] } });
-  expect(narrowed.provider).toMatchObject({ serves: ["chat"], docsUrl: "https://docs.acme.test", label: "Acme Cloud" });
+  expect(narrowed.provider).toMatchObject({ routes: [{ serves: ["chat"] }], docsUrl: "https://docs.acme.test", label: "Acme Cloud" });
   const relabelled = await ownerCaller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label: "Acme" } });
-  expect(relabelled.provider).toMatchObject({ serves: ["chat"], docsUrl: "https://docs.acme.test", label: "Acme" });
+  expect(relabelled.provider).toMatchObject({ routes: [{ serves: ["chat"] }], docsUrl: "https://docs.acme.test", label: "Acme" });
   const cleared = await ownerCaller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { docsUrl: null, serves: null, label: "Acme Cloud" } });
   expect(cleared.provider).not.toHaveProperty("docsUrl");
-  expect(cleared.provider).not.toHaveProperty("serves");
-  expect(cleared.provider).toMatchObject({ label: "Acme Cloud", apis: HOSTED.apis });
+  expect(cleared.provider.routes[0]).not.toHaveProperty("serves");
+  expect(primaryRoute(cleared.provider).apis).toEqual(["chat-completions"]);
 
   const offered = await (await root.internalCallerFor(member.id)).connection.providersAvailable();
   expect(offered.find((entry) => entry.provider.id === HOSTED.id)?.provider).toMatchObject({ label: "Acme Cloud" });
@@ -105,7 +128,7 @@ test("the creating admin is the row's origin, a second admin's edit keeps it, an
 test("an edit cannot move the endpoint and must still fit the wire; create refuses reserved, taken and private ids and hosts", async () => {
   await using root = await newRoot();
   const caller = await root.internalCallerFor(root.ownerId);
-  await caller.connection.createAdminProvider({ provider: HOSTED });
+  await caller.connection.createAdminProvider({ provider: HOSTED_INPUT });
 
   // The endpoint fields are not in the patch shape (`tests/contracts/inference/admin-provider.contract.test.ts`); a
   // changed api the wire does not speak is the domain's refusal.
@@ -115,14 +138,14 @@ test("an edit cannot move the endpoint and must still fit the wire; create refus
   expect(nonEmpty(await caller.connection.adminProviders())[0].provider).toEqual(HOSTED);
 
   const builtin = nonEmpty([...BUILTIN_PROVIDERS])[0];
-  const reserved: readonly ProviderDef[] = [makeProviderRow(builtin.id), makeProviderRow(pluginProviderId("acme-plugin", "acme"))];
+  const reserved = [makeProviderRowInput(builtin.id), makeProviderRowInput(pluginProviderId("acme-plugin", "acme"))];
   for (const provider of reserved) {
     await expect(caller.connection.createAdminProvider({ provider }), provider.id).rejects.toMatchObject(refusal(CONNECTION_OP_CODES.providerIdReserved));
   }
-  await expect(caller.connection.createAdminProvider({ provider: { ...HOSTED, label: "Squat" } })).rejects.toMatchObject(
+  await expect(caller.connection.createAdminProvider({ provider: { ...HOSTED_INPUT, label: "Squat" } })).rejects.toMatchObject(
     refusal(CONNECTION_OP_CODES.providerIdTaken),
   );
-  const intranet = makeProviderRow("acme-intranet", { auth: "apiKey", baseUrl: `https://${PRIVATE_HOST}/v1` });
+  const intranet = makeProviderRowInput("acme-intranet", { auth: "apiKey", baseUrl: `https://${PRIVATE_HOST}/v1` });
   await expect(caller.connection.createAdminProvider({ provider: intranet })).rejects.toMatchObject(refusal(CONNECTION_OP_CODES.baseUrlRefused));
   await expect(caller.connection.updateAdminProvider({ providerId: builtin.id, patch: { label: "Mine" } })).rejects.toMatchObject(
     refusal(CONNECTION_OP_CODES.providerNotAdminRow),
@@ -133,14 +156,18 @@ test("an edit cannot move the endpoint and must still fit the wire; create refus
 test("an edit's server quirks round-trip through the update verb, no declared path can name a host, and the endpoint stays put", async () => {
   await using root = await newRoot();
   const caller = await root.internalCallerFor(root.ownerId);
-  await caller.connection.createAdminProvider({ provider: HOSTED });
+  await caller.connection.createAdminProvider({ provider: HOSTED_INPUT });
   const quirks = { rerankPath: "/rerank", keyCheckPath: "/v1/me", sleep: { isSleepingPath: "/is_sleeping", wakePath: "/wake_up" }, concurrency: { embed: 2 } };
 
   const edited = await caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { features: quirks } });
   expect(edited.provider.features).toEqual(quirks);
   expect(nonEmpty(await caller.connection.adminProviders())[0].provider.features).toEqual(quirks);
   // Only the quirks moved: the endpoint users' keys ride to is the one the row was created with.
-  expect(edited.provider).toMatchObject({ baseUrl: HOSTED.baseUrl, wire: HOSTED.wire, dialect: HOSTED.dialect, auth: HOSTED.auth });
+  expect(edited.provider).toMatchObject({
+    baseUrl: HOSTED.baseUrl,
+    routes: [{ wire: primaryRoute(HOSTED).wire, dialect: primaryRoute(HOSTED).dialect }],
+    auth: HOSTED.auth,
+  });
 
   // Every declared path rides the row's key, so none may carry a host, another origin, a dot segment or an @ userinfo.
   const hostile = ["//evil.test/rerank", "https://evil.test/rerank", "/a/../b", "/x@evil.test", "/x\\evil.test", "/x%2F..%2Fy", "rerank"];
@@ -163,20 +190,33 @@ test("an edit's server quirks round-trip through the update verb, no declared pa
   expect(cleared.provider).not.toHaveProperty("features");
 });
 
+test("an edit of a multi-route row changes its first route only and keeps the rest", async () => {
+  await using root = await newRoot();
+  const caller = await root.internalCallerFor(root.ownerId);
+  await caller.connection.createAdminProvider({ provider: ROUTED });
+  const edited = await caller.connection.updateAdminProvider({ providerId: ROUTED.id, patch: { label: "Acme renamed", serves: ["chat"] } });
+  expect(edited.provider.label).toBe("Acme renamed");
+  // The editor's fields land on route 0; the route beyond it is preserved untouched.
+  expect(edited.provider.routes[0]).toMatchObject({ wire: "openai-compat", apis: ["chat-completions"], serves: ["chat"] });
+  expect(edited.provider.routes).toHaveLength(2);
+  expect(edited.provider.routes[1]?.wire).toBe("anthropic-messages");
+  expect(edited.provider.routes[1]?.apis).toEqual(["anthropic-messages"]);
+});
+
 test("a label carrying the connection label separator is refused on create and on edit, and a clean label is the control", async () => {
   await using root = await newRoot();
   const caller = await root.internalCallerFor(root.ownerId);
   const spoof = `Acme${CONNECTION_LABEL_SEPARATOR}${PRIVATE_HOST}`;
   const refused = refusal(CONNECTION_OP_CODES.providerLabelSeparator);
 
-  await expect(caller.connection.createAdminProvider({ provider: { ...HOSTED, label: spoof } })).rejects.toMatchObject(refused);
+  await expect(caller.connection.createAdminProvider({ provider: { ...HOSTED_INPUT, label: spoof } })).rejects.toMatchObject(refused);
   // The bare dot is refused too, so removing the spaces around it does not slip a lookalike past.
   await expect(
-    caller.connection.createAdminProvider({ provider: { ...HOSTED, label: `Acme${CONNECTION_LABEL_SEPARATOR.trim()}${PRIVATE_HOST}` } }),
+    caller.connection.createAdminProvider({ provider: { ...HOSTED_INPUT, label: `Acme${CONNECTION_LABEL_SEPARATOR.trim()}${PRIVATE_HOST}` } }),
   ).rejects.toMatchObject(refused);
   expect(await caller.connection.adminProviders()).toEqual([]);
 
-  await caller.connection.createAdminProvider({ provider: HOSTED });
+  await caller.connection.createAdminProvider({ provider: HOSTED_INPUT });
   await expect(caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label: spoof } })).rejects.toMatchObject(refused);
   const edited = await caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label: "Acme Cloud" } });
   expect(edited.provider.label).toBe("Acme Cloud");
@@ -194,10 +234,10 @@ test("a label past the admin cap is refused at the router on create and on edit,
     cause: expect.objectContaining({ issues: [expect.objectContaining({ code: "too_big", path: [field, "label"] })] }),
   });
 
-  await expect(caller.connection.createAdminProvider({ provider: { ...HOSTED, label: tooLong } })).rejects.toMatchObject(tooBig("provider"));
+  await expect(caller.connection.createAdminProvider({ provider: { ...HOSTED_INPUT, label: tooLong } })).rejects.toMatchObject(tooBig("provider"));
   expect(await caller.connection.adminProviders()).toEqual([]);
 
-  const created = await caller.connection.createAdminProvider({ provider: { ...HOSTED, label: longest } });
+  const created = await caller.connection.createAdminProvider({ provider: { ...HOSTED_INPUT, label: longest } });
   expect(created.provider.label).toBe(longest);
   await expect(caller.connection.updateAdminProvider({ providerId: HOSTED.id, patch: { label: tooLong } })).rejects.toMatchObject(tooBig("patch"));
   expect(nonEmpty(await caller.connection.adminProviders())[0].provider.label).toBe(longest);
@@ -226,12 +266,12 @@ test("every lookalike of the separator's dot is refused on create and on edit, a
 
   for (const { kind, mark } of lookalikes) {
     const label = `Acme${mark}${PRIVATE_HOST}`;
-    await expect(caller.connection.createAdminProvider({ provider: { ...HOSTED, label } }), kind).rejects.toMatchObject(refused);
+    await expect(caller.connection.createAdminProvider({ provider: { ...HOSTED_INPUT, label } }), kind).rejects.toMatchObject(refused);
   }
   expect(await caller.connection.adminProviders()).toEqual([]);
 
   // Punctuation that is not a dot lookalike stays legal: a full stop, a hyphen, an em dash and a slash.
-  const created = await caller.connection.createAdminProvider({ provider: { ...HOSTED, label: "Acme.cloud - EU — v1/beta" } });
+  const created = await caller.connection.createAdminProvider({ provider: { ...HOSTED_INPUT, label: "Acme.cloud - EU — v1/beta" } });
   expect(created.provider.label).toBe("Acme.cloud - EU — v1/beta");
   for (const { kind, mark } of lookalikes) {
     const label = `Acme${mark}${PRIVATE_HOST}`;
@@ -245,7 +285,7 @@ test("a removed row leaves a member's connection listed, the picker stops offeri
   const member = await root.actor();
   const ownerCaller = await root.internalCallerFor(root.ownerId);
   const memberCaller = await root.internalCallerFor(member.id);
-  await ownerCaller.connection.createAdminProvider({ provider: ENDPOINT });
+  await ownerCaller.connection.createAdminProvider({ provider: ENDPOINT_INPUT });
   const connection = await memberCaller.connection.create({ providerId: ENDPOINT.id, credentialId: null, baseUrl: `https://${BOX_HOST}`, model: MODEL });
   await memberCaller.connection.setBinding({ task: "chat", connectionId: connection.id });
   expect(nonEmpty(await ownerCaller.connection.adminProviders())[0].connectionCount).toBe(1);
@@ -297,7 +337,7 @@ test("creating, editing and removing a row each announce connectionsChanged to e
     }
   };
 
-  await announces(() => ownerCaller.connection.createAdminProvider({ provider: ENDPOINT }));
+  await announces(() => ownerCaller.connection.createAdminProvider({ provider: ENDPOINT_INPUT }));
   // The control: the bystander's picker offers the row the moment its event lands, and no connection of theirs names it.
   expect(await offered(bystanderCaller)).toContain(ENDPOINT.id);
   await announces(() => ownerCaller.connection.updateAdminProvider({ providerId: ENDPOINT.id, patch: { label: "Acme rack" } }));

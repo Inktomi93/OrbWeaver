@@ -27,8 +27,18 @@ import type {
   ResolvedWarning,
   Task,
   UserConnection,
+  Wire,
 } from "@orb/contracts/inference";
-import { canFund, connectionTasks, effectivePromptCache, modelIdSchema, requirementMet, taskDef } from "@orb/contracts/inference";
+import {
+  canFund,
+  connectionTasks,
+  effectivePromptCache,
+  modelIdSchema,
+  providerDialect,
+  providerWire,
+  requirementMet,
+  taskDef,
+} from "@orb/contracts/inference";
 import type { ModelId } from "@orb/kit/ids";
 import { googleModelId } from "../backends/google/model.ts";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "../backends/http/abort-wait.ts";
@@ -59,8 +69,17 @@ import { ProviderError } from "../contract/errors.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { FactsReach, ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
-import { behaveAs, behavedFeatures, catalogUrl, detectionUrl, hydrateDetect, modelServerUrl, ownServerFeaturesRefused } from "./behave-as.ts";
-import { resolveApi } from "./coherence.ts";
+import {
+  behaveAs,
+  behavedFeatures,
+  behavedServerFeatures,
+  catalogUrl,
+  detectionUrl,
+  hydrateDetect,
+  modelServerUrl,
+  ownServerFeaturesRefused,
+} from "./behave-as.ts";
+import { selectRoute } from "./coherence.ts";
 import { normalizeModelId } from "./heal.ts";
 import { foldBindings } from "./precedence.ts";
 
@@ -105,17 +124,18 @@ function statedKind(
   args: { readonly provider: ProviderDef; readonly connection: UserConnection; readonly includeDeclared?: boolean | undefined },
 ): ModelKind | undefined {
   const { provider, connection } = args;
+  const wire = providerWire(provider);
   let catalogKind: ModelKind | undefined;
-  if (provider.dialect === "openrouter") {
+  if (providerDialect(provider) === "openrouter") {
     catalogKind = ctx.openRouterCatalog.get()?.find((entry) => entry.id === connection.model)?.kind;
-  } else if (provider.wire === "google-generative-ai" || provider.wire === "openai-compat") {
+  } else if (wire === "google-generative-ai" || wire === "openai-compat") {
     // Native discovery (Google's method list, a local server's model-info API) states a kind the generic list lacks.
     catalogKind = endpointEntryFor(ctx, { provider, connection, model: connection.model }).entry?.kind;
   }
   return (
     (args.includeDeclared === false ? undefined : connection.declared?.kind) ??
     catalogKind ??
-    curatedKind({ model: connection.model, providerId: provider.id, wire: provider.wire })
+    curatedKind({ model: connection.model, providerId: provider.id, wire })
   );
 }
 
@@ -132,35 +152,36 @@ function advertisedFor(
   ctx: ResolverContext,
   {
     provider,
-    registered,
     connection,
     model,
     kind,
+    features,
   }: {
     readonly provider: ProviderDef;
-    /** The connection's own row, beneath the behaved one in the features fold (its sampler spellings stay). */
-    readonly registered: ProviderDef;
     readonly connection: UserConnection;
     readonly model: ModelId;
     readonly kind: ModelKind;
+    /** The folded block the turn reads, so the advertised tier judges a cell exactly as the body will. */
+    readonly features: EndpointFeatures;
   },
 ): AdvertisedArm {
-  if (provider.wire === "agent-sdk") {
+  const wire = providerWire(provider);
+  if (wire === "agent-sdk") {
     const catalog = ctx.agentSdkCatalog.get();
     const row = agentSdkRowFor(model, catalog);
     return { patch: row === undefined ? undefined : advertisedFromAgentSdk(row), catalogRead: catalog !== null };
   }
-  if (provider.dialect === "openrouter") {
+  if (providerDialect(provider) === "openrouter") {
     const catalog = ctx.openRouterCatalog.get();
     const entry = catalog?.find((candidate) => candidate.id === model);
     return { patch: entry === undefined ? undefined : advertisedFromOpenRouter(entry), catalogRead: catalog !== null };
   }
   const { entry, listRead } = endpointEntryFor(ctx, { provider, connection, model });
-  if (provider.wire === "google-generative-ai") {
+  if (wire === "google-generative-ai") {
     return { patch: googleAdvertised(entry, provider, model), catalogRead: listRead };
   }
   return {
-    patch: entry === undefined ? undefined : advertisedFromOpenAiCompat(entry, kind, behavedFeatures(registered, provider, connection)),
+    patch: entry === undefined ? undefined : advertisedFromOpenAiCompat(entry, kind, features),
     catalogRead: listRead,
   };
 }
@@ -171,11 +192,12 @@ function endpointEntryFor(
   ctx: ResolverContext,
   { provider, connection, model }: { readonly provider: ProviderDef; readonly connection: UserConnection; readonly model: ModelId },
 ): { readonly entry: EndpointModel | undefined; readonly listRead: boolean } {
-  const baseUrl = provider.wire === "openai-compat" || provider.wire === "google-generative-ai" ? catalogUrl(ctx, provider, connection) : null;
+  const wire = providerWire(provider);
+  const baseUrl = wire === "openai-compat" || wire === "google-generative-ai" ? catalogUrl(ctx, provider, connection) : null;
   if (baseUrl === null) {
     return { entry: undefined, listRead: false };
   }
-  const catalogId = provider.wire === "google-generative-ai" ? googleModelId(model) : model;
+  const catalogId = wire === "google-generative-ai" ? googleModelId(model) : model;
   const reader = modelInfoApiOf(ctx, provider, connection);
   const list = ctx.endpointModels(baseUrl, reader, endpointMirrorTenant(connection)).get();
   return {
@@ -211,7 +233,7 @@ export function endpointMirrorTenant(connection: UserConnection): string | null 
 /** The reader this row dials beside `/v1/models`: the folded `features.modelInfoApi` (wire ← registered row ←
  *  detected row ← declared), so the models mirror keys on the detected reader. */
 export function modelInfoApiOf(ctx: Pick<ResolverContext, "detectedServer">, provider: ProviderDef, connection: UserConnection): ModelInfoApi | undefined {
-  return behavedFeatures(provider, behaveAs(ctx, provider, connection), connection).modelInfoApi;
+  return behavedServerFeatures(provider, behaveAs(ctx, provider, connection), connection).modelInfoApi;
 }
 
 function googleAdvertised(entry: EndpointModel | undefined, provider: ProviderDef, model: ModelId): Evidence["advertised"] {
@@ -221,14 +243,14 @@ function googleAdvertised(entry: EndpointModel | undefined, provider: ProviderDe
   if (entry.kind === "embedding") {
     return entry.contextLength === null ? {} : { maxInputTokens: entry.contextLength };
   }
-  return advertisedFromGoogle(entry, curatedRows({ model, providerId: provider.id, wire: provider.wire }));
+  return advertisedFromGoogle(entry, curatedRows({ model, providerId: provider.id, wire: providerWire(provider) }));
 }
 
 /** The id the curated/measured rows and the family detector read: the model itself, or — on OpenRouter — the id
  *  its catalog row says it shares model facts with (a floating alias's target, a `:batch` variant's base). The
  *  advertised tier stays keyed on the connection's own id: it describes that row. */
 function factsModelFor(ctx: ResolverContext, provider: ProviderDef, model: ModelId): ModelId {
-  if (provider.dialect !== "openrouter") {
+  if (providerDialect(provider) !== "openrouter") {
     return model;
   }
   const alias = ctx.openRouterCatalog.get()?.find((entry) => entry.id === model)?.aliasOf;
@@ -246,11 +268,11 @@ async function warmFor(
   if (provider.catalog === "builtin") {
     return;
   }
-  if (provider.wire === "agent-sdk") {
+  if (providerWire(provider) === "agent-sdk") {
     await ctx.warmAgentSdk({ ownerId: connection.ownerId, credential });
     return;
   }
-  if (provider.dialect === "openrouter") {
+  if (providerDialect(provider) === "openrouter") {
     await ctx.warmOpenRouter();
     return;
   }
@@ -300,8 +322,8 @@ async function connectionFor(ctx: ResolverContext, args: ResolveArgs): Promise<U
  *  to the row's `features.rerankPath` (no SDK rerank model), so a row without the path — an LM Studio /
  *  Ollama / custom row whose connection never declared one — reads `requirement-unmet`, never a 404 at send.
  *  A verdict on the folded features, which is why it lives here and not on the provider row. */
-function withWireRequirement(base: RequirementVerdict, task: Task, provider: ProviderDef, features: EndpointFeatures): RequirementVerdict {
-  if (task !== "rerank" || provider.wire !== "openai-compat" || features.rerankPath !== undefined) {
+function withWireRequirement(base: RequirementVerdict, task: Task, wire: Wire, features: EndpointFeatures): RequirementVerdict {
+  if (task !== "rerank" || wire !== "openai-compat" || features.rerankPath !== undefined) {
     return base;
   }
   const missing = [...(base.ok ? [] : base.missing), "features.rerankPath"];
@@ -317,7 +339,7 @@ function withLocalLightEmbedDtype(
   declaredDtype: string | undefined,
   configuredDtype: string | undefined,
 ): Capability {
-  if (provider.wire !== "local-light" || capability.kind !== "embedding") {
+  if (providerWire(provider) !== "local-light" || capability.kind !== "embedding") {
     return capability;
   }
   const servedDtype = resolveEmbedDtype(configuredDtype);
@@ -345,13 +367,13 @@ async function warmBeforeFacts(
   if (reach === "held") {
     return { behaved: await heldFacts(ctx, provider, connection), earlyCredential: null, reached: false };
   }
-  if (provider.wire !== "google-generative-ai" && !detecting) {
+  if (providerWire(provider) !== "google-generative-ai" && !detecting) {
     return { behaved: provider, earlyCredential: null, reached: true };
   }
   const earlyCredential = await ctx.deps.resolveCredential({ credentialId: connection.credentialId, ownerId: connection.ownerId, providerId: provider.id });
   const reached = detecting ? await ctx.warmDetect(connection, provider, earlyCredential.secret) : true;
   const behaved = behaveAs(ctx, provider, connection);
-  if (provider.wire === "google-generative-ai") {
+  if (providerWire(provider) === "google-generative-ai") {
     await warmFor(ctx, { provider: behaved, connection, credential: earlyCredential }, reach);
   }
   return { behaved, earlyCredential, reached };
@@ -370,7 +392,7 @@ async function warmFacts(
     earlyCredential ?? (await ctx.deps.resolveCredential({ credentialId: connection.credentialId, ownerId: connection.ownerId, providerId: provider.id }));
   // A server that answered no detect probe will not answer its model list either; dialing it again only waits out
   // the same dead host a second time.
-  if (provider.wire !== "google-generative-ai" && reached && reach !== "held") {
+  if (providerWire(provider) !== "google-generative-ai" && reached && reach !== "held") {
     await warmFor(ctx, { provider: behaved, connection, credential }, reach);
   }
   return { behaved, credential };
@@ -381,10 +403,10 @@ function catalogMirrorOf(ctx: ResolverContext, provider: ProviderDef, connection
   if (provider.catalog === "builtin") {
     return;
   }
-  if (provider.wire === "agent-sdk") {
+  if (providerWire(provider) === "agent-sdk") {
     return ctx.agentSdkCatalog;
   }
-  if (provider.dialect === "openrouter") {
+  if (providerDialect(provider) === "openrouter") {
     return ctx.openRouterCatalog;
   }
   const baseUrl = catalogUrl(ctx, provider, connection);
@@ -410,11 +432,12 @@ function kindFactsHeld(ctx: ResolverContext, registered: ProviderDef, behaved: P
   if (behaved.catalog === "builtin") {
     return true;
   }
-  if (behaved.dialect === "openrouter") {
+  if (providerDialect(behaved) === "openrouter") {
     return ctx.openRouterCatalog.get() !== null;
   }
   const baseUrl = catalogUrl(ctx, behaved, connection);
-  if ((behaved.wire !== "openai-compat" && behaved.wire !== "google-generative-ai") || baseUrl === null) {
+  const wire = providerWire(behaved);
+  if ((wire !== "openai-compat" && wire !== "google-generative-ai") || baseUrl === null) {
     return true;
   }
   const reader = modelInfoApiOf(ctx, behaved, connection);
@@ -465,25 +488,27 @@ function connectionCapability(
     readonly baselineKind?: ModelKind | undefined;
   },
   explanation?: ExplanationTrace,
-): Pick<Resolved, "api" | "model" | "factsModel" | "features" | "capability"> & {
+): Pick<Resolved, "wire" | "dialect" | "api" | "model" | "factsModel" | "features" | "capability"> & {
   readonly baseline: Capability | undefined;
   readonly warnings: readonly ResolvedWarning[];
 } {
   const declared = connection.declared;
-  const api = resolveApi(provider, connection, kind);
-  const model = normalizeModelId(connection.model, provider.wire === "agent-sdk" ? ctx.agentSdkCatalog.get() : null);
+  const { route: selectedRoute, api } = selectRoute(provider, connection, kind);
+  const wire = selectedRoute.wire;
+  const dialect = selectedRoute.dialect ?? "openai-compatible";
+  const model = normalizeModelId(connection.model, wire === "agent-sdk" ? ctx.agentSdkCatalog.get() : null);
   const factsModel = factsModelFor(ctx, behaved, model);
   const family = detectModelFamily(factsModel);
-  const features = behavedFeatures(provider, behaved, connection);
+  const features = behavedFeatures(provider, selectedRoute, behaved, connection);
   const rowQuery = {
     model: factsModel,
     providerId: behaved.id,
-    wire: behaved.wire,
+    wire,
     api,
     nativeChat: features.nativeChat,
     samplerEnvelope: features.samplerEnvelope,
   };
-  const advertisedArm = advertisedFor(ctx, { provider: behaved, registered: provider, connection, model, kind });
+  const advertisedArm = advertisedFor(ctx, { provider: behaved, connection, model, kind, features });
   const evidence: Evidence = {
     declared,
     // Matched per (model × route) like the curated rows — a measurement through OpenRouter never reaches the
@@ -511,9 +536,9 @@ function connectionCapability(
   // clamp, the window a route that sends none runs, and the window a route that sends one lets the preset set.
   // The route facts last: they follow the code path a turn takes, so no tier may state them.
   const route: RouteFacts = {
-    wire: provider.wire,
+    wire,
     api,
-    dialect: provider.dialect ?? "openai-compatible",
+    dialect,
     prefill: features.prefill,
     antislop: features.antislop === true,
   };
@@ -548,7 +573,7 @@ function connectionCapability(
           synthesizeCapability(baselineKind, family, {
             ...evidence,
             declared: undefined,
-            advertised: advertisedFor(ctx, { provider: behaved, registered: provider, connection, model, kind: baselineKind }).patch,
+            advertised: advertisedFor(ctx, { provider: behaved, connection, model, kind: baselineKind, features }).patch,
           }).capability,
           advertisedInput,
           false,
@@ -556,6 +581,8 @@ function connectionCapability(
   // A hosted list's price feeds the cost estimate only where neither the row nor the user declared one.
   const pricing = features.pricing ?? advertisedPricing(entry);
   return {
+    wire,
+    dialect,
     api,
     model,
     factsModel,
@@ -590,8 +617,8 @@ export async function modelTasks(
   if (tasks.length === 0) {
     return [];
   }
-  const { capability, features } = connectionCapability(ctx, { provider, behaved, connection, kind });
-  return tasks.filter((task) => withWireRequirement(requirementMet(capability, taskDef(task).requires), task, provider, features).ok);
+  const { capability, features, wire } = connectionCapability(ctx, { provider, behaved, connection, kind });
+  return tasks.filter((task) => withWireRequirement(requirementMet(capability, taskDef(task).requires), task, wire, features).ok);
 }
 
 interface CapabilityResolveOutcome extends ResolveOutcome {
@@ -635,6 +662,8 @@ async function resolveTaskFold(
     });
   }
   const {
+    wire,
+    dialect,
     api,
     model,
     factsModel,
@@ -645,7 +674,7 @@ async function resolveTaskFold(
   } = connectionCapability(ctx, { provider, behaved, connection, kind, baselineKind }, explanation);
   const capability = withLocalLightEmbedDtype(foldedCapability, provider, connection.declared?.embedding?.dtype, ctx.deps.localLight?.embedDtype);
   const baseline = foldedBaseline === undefined ? undefined : withLocalLightEmbedDtype(foldedBaseline, provider, undefined, ctx.deps.localLight?.embedDtype);
-  const requirement = withWireRequirement(requirementMet(capability, taskDef(args.task).requires), args.task, provider, features);
+  const requirement = withWireRequirement(requirementMet(capability, taskDef(args.task).requires), args.task, wire, features);
   const refused = ownServerFeaturesRefused(provider, connection);
   const modelServer = modelServerUrl(ctx, behaved, connection);
   const resolved: Resolved = {
@@ -653,7 +682,8 @@ async function resolveTaskFold(
     ownerId: connection.ownerId,
     connectionId: connection.id,
     providerId: provider.id,
-    wire: provider.wire,
+    wire,
+    dialect,
     api,
     model,
     capability,

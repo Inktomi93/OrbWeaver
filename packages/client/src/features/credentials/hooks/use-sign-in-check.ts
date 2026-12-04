@@ -13,7 +13,7 @@ import { useVerifySignIn } from "./use-connections-mutations.ts";
 export function useSignInCheckAfterSave(deps: {
   readonly trpc: Trpc;
   readonly invalidation: Invalidation;
-}): (provider: Pick<ProviderDef, "wire">, connectionId: UserConnectionId) => void {
+}): (provider: ProviderDef, connectionId: UserConnectionId) => void {
   const verify = useVerifySignIn(deps);
   return (provider, connectionId): void => {
     if (!servesSignInCheck(provider)) {

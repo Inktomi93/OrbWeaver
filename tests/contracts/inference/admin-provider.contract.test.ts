@@ -8,11 +8,10 @@ import { expect, test } from "@orb/testkit/node";
 // listed as fixed.
 const ENDPOINT_VALUES = {
   id: "acme-moved",
-  wire: "anthropic-messages",
-  dialect: "openrouter",
   auth: "endpoint",
   baseUrl: "https://elsewhere.test/v1",
-} as const satisfies Record<Exclude<keyof ProviderDef, keyof AdminProviderPatch>, string>;
+  routes: [{ wire: "anthropic-messages", apis: ["chat-completions"] }],
+} as const satisfies Record<Exclude<keyof ProviderDef, keyof AdminProviderPatch>, unknown>;
 
 test("a patch that names an endpoint field is refused, and the editable fields with a clear parse", () => {
   const editable = { label: "Acme", serves: null, docsUrl: null, features: null, metered: false };

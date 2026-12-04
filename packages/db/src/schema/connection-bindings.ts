@@ -6,14 +6,15 @@
 // apart from `user_connections` (`connection.ts`) only to break an import cycle: the bindings FK
 // `automation_rules` and `plugins`, whose schema files import `chat.ts`, which FKs `user_connections`.
 //
-// `provider_rows` is REAL COLUMNS for every scalar of `ProviderDef` with JSON only for `features` (a parsed
-// document) and the two closed-tuple arrays `apis`/`serves` — never a KV blob. `providerDefSchema` is their
-// ONE validation authority: the registry parses before persistence and reads re-parse before returning a
-// row. Its `id` IS the registry id (`plugin:<name>/<id>` for a plugin row, bare for an admin row; a built-in
-// id can never be shadowed — the registry refuses it at `register()`, §5.9-1).
+// `provider_rows` is REAL COLUMNS for every scalar of `ProviderDef` with JSON only for the two parsed
+// DOCUMENTS — the server-level `features` block and the `routes` array (each route's own `apis`/`serves`
+// included) — never a KV blob. `providerDefSchema` is their ONE validation authority: the registry parses
+// before persistence and reads re-parse before returning a row, so no CHECK here duplicates a leaf the
+// schema already refuses. Its `id` IS the registry id (`plugin:<name>/<id>` for a plugin row, bare for an
+// admin row; a built-in id can never be shadowed — the registry refuses it at `register()`, §5.9-1).
 
-import type { ChatApi, EndpointFeatures, ProviderId, RoutableTask, Task, Wire } from "@orb/contracts/inference";
-import { BINDING_ACTOR_KINDS, CATALOG_STRATEGIES, DIALECTS, PLUGIN_PROVIDER_ID_PREFIX, PROVIDER_AUTHS, ROUTABLE_TASKS, WIRES } from "@orb/contracts/inference";
+import type { ProviderId, ProviderRoute, RoutableTask, ServerFeatures } from "@orb/contracts/inference";
+import { BINDING_ACTOR_KINDS, CATALOG_STRATEGIES, PLUGIN_PROVIDER_ID_PREFIX, PROVIDER_AUTHS, ROUTABLE_TASKS } from "@orb/contracts/inference";
 import type { AutomationRuleId, ConnectionBindingId, PluginId, UserConnectionId, UserId } from "@orb/kit/ids";
 import { sql } from "drizzle-orm";
 import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
@@ -85,9 +86,10 @@ export const PROVIDER_ROW_ORIGINS = ["plugin", "admin"] as const;
 export type ProviderRowOrigin = (typeof PROVIDER_ROW_ORIGINS)[number];
 
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════
-// provider_rows — the ProviderStore's table: runtime `ProviderDef` rows. Real columns per scalar; `features`
-// is a parsed document; `apis`/`serves` are JSON arrays parsed by the canonical `providerDefSchema` before
-// this persistence boundary. An ADMIN row is deployment-wide and unique by id. A PLUGIN row is content only,
+// provider_rows — the ProviderStore's table: runtime `ProviderDef` rows. Real columns per row-level scalar;
+// `features` is the server-level block and `routes` the protocols the server speaks, both parsed documents
+// the canonical `providerDefSchema` validates before this persistence boundary. An ADMIN row is
+// deployment-wide and unique by id. A PLUGIN row is content only,
 // keyed by id AND `definition_hash`: two users' different definitions of one `plugin:` id are two rows, and a
 // user reaches one only through their own `plugin_provider_claims` row (D147, D265). The namespace CHECK
 // keeps the two kinds disjoint, so an admin row can never answer for a plugin id, nor a plugin row for a bare
@@ -100,16 +102,15 @@ export const providerRows = sqliteTable(
     // The registry id itself (`plugin:<name>/<id>` | a bare admin id) — NOT a TypeID; the natural key.
     id: nulFreeText("id").$type<ProviderId>().notNull(),
     label: nulFreeText("label").notNull(),
-    wire: text("wire", { enum: WIRES }).$type<Wire>().notNull(),
-    dialect: text("dialect", { enum: DIALECTS }),
     auth: text("auth", { enum: PROVIDER_AUTHS }).notNull(),
     baseUrl: nulFreeText("base_url"),
-    apis: text("apis", { mode: "json" }).$type<readonly ChatApi[]>().notNull(),
-    serves: text("serves", { mode: "json" }).$type<readonly Task[]>(),
     catalog: text("catalog", { enum: CATALOG_STRATEGIES }).notNull(),
     metered: integer("metered", { mode: "boolean" }).notNull(),
     docsUrl: nulFreeText("docs_url"),
-    features: text("features", { mode: "json" }).$type<EndpointFeatures>(),
+    /** One copy per server: the leaves that describe it and set the catalog mirror key. */
+    features: text("features", { mode: "json" }).$type<ServerFeatures>(),
+    /** The protocols this server speaks, in authored order — at least one (the schema refuses an empty list). */
+    routes: text("routes", { mode: "json" }).$type<readonly ProviderRoute[]>().notNull(),
     /** SHA-256 of the canonical validated ProviderDef — half the key: one row per distinct definition of an id. */
     definitionHash: nulFreeText("definition_hash").notNull(),
     originKind: text("origin_kind", { enum: PROVIDER_ROW_ORIGINS }).notNull(),
@@ -125,8 +126,6 @@ export const providerRows = sqliteTable(
     // uniqueness is per claiming owner, not per deployment.
     uniqueIndex("provider_rows_admin_id_unique").on(t.id).where(sql`${t.originKind} = 'admin'`),
     index("provider_rows_origin_user_idx").on(t.originUserId),
-    check("provider_rows_wire_check", sql.raw(`wire in (${checkList(WIRES)})`)),
-    check("provider_rows_dialect_check", sql.raw(`dialect is null or dialect in (${checkList(DIALECTS)})`)),
     check("provider_rows_auth_check", sql.raw(`auth in (${checkList(PROVIDER_AUTHS)})`)),
     check("provider_rows_catalog_check", sql.raw(`catalog in (${checkList(CATALOG_STRATEGIES)})`)),
     check("provider_rows_origin_kind_check", sql.raw(`origin_kind in (${checkList(PROVIDER_ROW_ORIGINS)})`)),

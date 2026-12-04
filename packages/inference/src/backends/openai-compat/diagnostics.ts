@@ -46,7 +46,7 @@ function requireBaseUrl(connection: Pick<Resolved, "baseUrl">, label: string): s
 }
 
 function requireOpenRouter(connection: Resolved, label: string): string {
-  if (connection.provider.dialect !== "openrouter") {
+  if (connection.dialect !== "openrouter") {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: only the openrouter transport serves this diagnostic` });
   }
   return requireBaseUrl(connection, label);
@@ -65,7 +65,7 @@ function readUrl(connection: Resolved, baseUrl: string, path: ReadArgs["path"]):
     // The origin guard's throw reads as `unchecked` in the probe: nothing is sent, healthy or struck.
     return keyCheckUrl(baseUrl, path.fromOrigin);
   }
-  return connection.provider.dialect === "openrouter" ? `${baseUrl.replace(/\/$/u, "")}${path}` : openAiPath(baseUrl, path);
+  return connection.dialect === "openrouter" ? `${baseUrl.replace(/\/$/u, "")}${path}` : openAiPath(baseUrl, path);
 }
 
 async function authenticatedRead(deps: DiagnosticsDeps, args: ReadArgs): Promise<unknown> {
@@ -108,7 +108,7 @@ function brokenBeforeTheWire(error: unknown): boolean {
 }
 
 function keyCheckPathOf(connection: Resolved): ReadArgs["path"] {
-  if (connection.provider.dialect === "openrouter") {
+  if (connection.dialect === "openrouter") {
     return CREDITS_PATH;
   }
   const keyCheck = connection.features.keyCheckPath;
@@ -172,7 +172,7 @@ export async function listOpenAiCompatModels(req: ListModelsRequest, deps: Diagn
   const secrets = resolvedScrubSet(connection);
   try {
     const models: ModelCatalogEntry[] =
-      connection.provider.dialect === "openrouter"
+      connection.dialect === "openrouter"
         ? openRouterEntries(
             await fetchOpenRouterCatalog({
               fetch: deps.fetch,

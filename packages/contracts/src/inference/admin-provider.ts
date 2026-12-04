@@ -5,9 +5,12 @@
 
 import { brandedId } from "@orb/kit/ids";
 import { z } from "zod";
-import { providerDefSchema } from "./provider-schema.ts";
+import type { ProviderDef, ProviderDefInput } from "./provider-schema.ts";
+import { providerDefFlatInputSchema, providerDefSchema } from "./provider-schema.ts";
 
-const def = providerDefSchema.shape;
+// The admin create and patch speak the authored FLAT spelling (one route), which the provider schema transforms;
+// their field shapes come from that one object.
+const def = providerDefFlatInputSchema.shape;
 
 /** The longest label an admin row takes. A picker label needs tens of characters, and the bound keeps the per-code-point
  *  separator check and the stored row small. Only the admin write takes it: a stored or shipped row parses through the
@@ -16,8 +19,22 @@ export const ADMIN_PROVIDER_LABEL_MAX_CHARS = 120;
 
 const adminLabelSchema = def.label.max(ADMIN_PROVIDER_LABEL_MAX_CHARS);
 
-/** A row as an admin create sends it: the provider row with its label bounded. */
-export const adminProviderCreateSchema = providerDefSchema.safeExtend({ label: adminLabelSchema });
+/** A row as an admin create sends it: either authored spelling, with its label bounded. The editor writes the flat
+ *  one (it edits a single route); a row that speaks more than one protocol is a routed document and the schema takes
+ *  it too, so one server, one credential and several wires is reachable through the one door. The bound is a
+ *  `too_big` string issue, the code the pane's refusal reads. */
+export const adminProviderCreateSchema: z.ZodType<ProviderDef, ProviderDefInput> = providerDefSchema.superRefine((row, ctx) => {
+  if (row.label.length > ADMIN_PROVIDER_LABEL_MAX_CHARS) {
+    ctx.addIssue({
+      code: "too_big",
+      origin: "string",
+      maximum: ADMIN_PROVIDER_LABEL_MAX_CHARS,
+      inclusive: true,
+      path: ["label"],
+      message: `an admin provider label carries at most ${ADMIN_PROVIDER_LABEL_MAX_CHARS} characters`,
+    });
+  }
+});
 
 /** The fields an edit may change. `null` clears an optional field: `serves` back to the whole wire set, `docsUrl` and
  *  `features` away. A `features` value replaces the whole block, so an edit that drops one quirk sends the rest. The

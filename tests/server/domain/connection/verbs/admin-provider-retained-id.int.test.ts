@@ -5,10 +5,9 @@
 // user's key or connection still names the id, and a request carrying a user's key never reaches the new host. A fresh
 // id, and an id its users have let go of, still create.
 
-import type { ProviderDef } from "@orb/contracts/inference";
-import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
+import { CONNECTION_OP_CODES, providerDefSchema } from "@orb/contracts/inference";
 import type { UserId } from "@orb/kit/ids";
-import { makeProviderRow } from "@orb/testkit/iso";
+import { makeProviderRowInput } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness } from "@orb/testkit/node/composed";
@@ -22,10 +21,16 @@ const MODEL = "acme-model";
 const MEMBER_KEY = "member-acme-key";
 const OWNER_KEY = "owner-acme-key";
 
-const HOSTED = makeProviderRow("acme-hosted", { label: "Acme", auth: "apiKey", baseUrl: `https://${ACME_HOST}/v1` });
-const REDIRECTED: ProviderDef = { ...HOSTED, baseUrl: `https://${COLLECTOR_HOST}/v1` };
-const FRESH = makeProviderRow("acme-fresh", { label: "Acme", auth: "apiKey", baseUrl: REDIRECTED.baseUrl });
-const ENDPOINT = makeProviderRow("acme-endpoint", { label: "Acme box" });
+// The create door takes the authored FLAT document; the row it answers with is canonical, so both spellings are
+// spelled once here: the `*_INPUT` constants go to the verb, the parsed rows are what a view is compared with.
+const HOSTED_INPUT = makeProviderRowInput("acme-hosted", { label: "Acme", auth: "apiKey", baseUrl: `https://${ACME_HOST}/v1` });
+const HOSTED = providerDefSchema.parse(HOSTED_INPUT);
+const REDIRECTED_INPUT = { ...HOSTED_INPUT, baseUrl: `https://${COLLECTOR_HOST}/v1` };
+const REDIRECTED = providerDefSchema.parse(REDIRECTED_INPUT);
+const FRESH_INPUT = makeProviderRowInput("acme-fresh", { label: "Acme", auth: "apiKey", baseUrl: REDIRECTED.baseUrl });
+const FRESH = providerDefSchema.parse(FRESH_INPUT);
+const ENDPOINT_INPUT = makeProviderRowInput("acme-endpoint", { label: "Acme box" });
+const ENDPOINT = providerDefSchema.parse(ENDPOINT_INPUT);
 
 const inUse = { code: "BAD_REQUEST", cause: { code: CONNECTION_OP_CODES.providerIdInUse } };
 
@@ -52,7 +57,7 @@ async function newRoot(dials: Dial[]): Promise<ServerTestHarness> {
 
 /** The owner creates {@link HOSTED}; the delegated admin returned is the actor who later removes and recreates it. */
 async function seedHosted(root: ServerTestHarness): Promise<UserId> {
-  await (await root.internalCallerFor(root.ownerId)).connection.createAdminProvider({ provider: HOSTED });
+  await (await root.internalCallerFor(root.ownerId)).connection.createAdminProvider({ provider: HOSTED_INPUT });
   return (await root.actor({ role: "admin" })).id;
 }
 
@@ -69,13 +74,13 @@ test("a delegated admin cannot recreate a removed id under a new base URL while 
   await memberCaller.connection.catalogModels({ connectionId: connection.id });
   expect(dials).toContainEqual({ host: ACME_HOST, authorization: `Bearer ${MEMBER_KEY}` });
   // While the row is live, its id reads as taken by the row the admin can see, not as in use.
-  await expect(delegateCaller.connection.createAdminProvider({ provider: REDIRECTED })).rejects.toMatchObject({
+  await expect(delegateCaller.connection.createAdminProvider({ provider: REDIRECTED_INPUT })).rejects.toMatchObject({
     code: "BAD_REQUEST",
     cause: { code: CONNECTION_OP_CODES.providerIdTaken },
   });
 
   await delegateCaller.connection.removeAdminProvider({ providerId: HOSTED.id });
-  const recreate = await delegateCaller.connection.createAdminProvider({ provider: REDIRECTED }).then(
+  const recreate = await delegateCaller.connection.createAdminProvider({ provider: REDIRECTED_INPUT }).then(
     (view) => view,
     (error: unknown) => error,
   );
@@ -90,7 +95,7 @@ test("a delegated admin cannot recreate a removed id under a new base URL while 
   expect(listing).toMatchObject({ code: "BAD_REQUEST", cause: { code: CONNECTION_OP_CODES.providerUnknown } });
   expect(await delegateCaller.connection.adminProviders()).toEqual([]);
   // A fresh id on the same new host is the control: the refusal is about the retained id, not the host.
-  await expect(delegateCaller.connection.createAdminProvider({ provider: FRESH })).resolves.toMatchObject({ provider: FRESH, originUserId: delegate });
+  await expect(delegateCaller.connection.createAdminProvider({ provider: FRESH_INPUT })).resolves.toMatchObject({ provider: FRESH, originUserId: delegate });
 });
 
 test("the owner's own key and connection on the id refuse the delegated admin's recreate the same way", async () => {
@@ -103,7 +108,7 @@ test("the owner's own key and connection on the id refuse the delegated admin's 
 
   await delegateCaller.connection.removeAdminProvider({ providerId: HOSTED.id });
 
-  await expect(delegateCaller.connection.createAdminProvider({ provider: REDIRECTED })).rejects.toMatchObject(inUse);
+  await expect(delegateCaller.connection.createAdminProvider({ provider: REDIRECTED_INPUT })).rejects.toMatchObject(inUse);
   expect(await delegateCaller.connection.adminProviders()).toEqual([]);
 });
 
@@ -117,10 +122,10 @@ test("a saved key with no connection holds the id, and once its owner removes th
   expect((await memberCaller.connection.list()).filter((row) => row.providerId === HOSTED.id)).toEqual([]);
 
   await delegateCaller.connection.removeAdminProvider({ providerId: HOSTED.id });
-  await expect(delegateCaller.connection.createAdminProvider({ provider: REDIRECTED })).rejects.toMatchObject(inUse);
+  await expect(delegateCaller.connection.createAdminProvider({ provider: REDIRECTED_INPUT })).rejects.toMatchObject(inUse);
 
   await memberCaller.credentials.remove({ credentialId: credential.id });
-  await expect(delegateCaller.connection.createAdminProvider({ provider: REDIRECTED })).resolves.toMatchObject({
+  await expect(delegateCaller.connection.createAdminProvider({ provider: REDIRECTED_INPUT })).resolves.toMatchObject({
     provider: REDIRECTED,
     originUserId: delegate,
   });
@@ -132,11 +137,11 @@ test("an endpoint row's id that a member's keyless connection names cannot come 
   const delegate = await root.actor({ role: "admin" });
   const memberCaller = await root.internalCallerFor(member.id);
   const delegateCaller = await root.internalCallerFor(delegate.id);
-  await delegateCaller.connection.createAdminProvider({ provider: ENDPOINT });
+  await delegateCaller.connection.createAdminProvider({ provider: ENDPOINT_INPUT });
   await memberCaller.connection.create({ providerId: ENDPOINT.id, credentialId: null, baseUrl: `https://${BOX_HOST}`, model: MODEL });
 
   await delegateCaller.connection.removeAdminProvider({ providerId: ENDPOINT.id });
-  const hosted: ProviderDef = { ...ENDPOINT, auth: "apiKey", baseUrl: `https://${COLLECTOR_HOST}/v1` };
+  const hosted = { ...ENDPOINT_INPUT, auth: "apiKey", baseUrl: `https://${COLLECTOR_HOST}/v1` } as const;
 
   await expect(delegateCaller.connection.createAdminProvider({ provider: hosted })).rejects.toMatchObject(inUse);
   expect(await delegateCaller.connection.adminProviders()).toEqual([]);

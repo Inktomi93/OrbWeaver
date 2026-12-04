@@ -2,8 +2,8 @@
 // whose folded `features.detectServer` is on, the built-in local-server row its server identified as. Facts
 // only: the connection's identity, its `Resolved.providerId` and the credential's AAD stay the registered row's.
 
-import type { EndpointFeatures, ProviderDef, UserConnection } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, endpointFeaturesSchema, foldFeatures, OWN_SERVER_FEATURES } from "@orb/contracts/inference";
+import type { EndpointFeatures, ProviderDef, ProviderRoute, ServerFeatures, UserConnection } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, endpointFeaturesSchema, foldFeatures, OWN_SERVER_FEATURES, primaryRoute } from "@orb/contracts/inference";
 import { proxyUpstreamBase, proxyUpstreamUrl } from "../catalog/detect.ts";
 import type { DetectedServer } from "../contract/runtime.ts";
 import type { DetectCache } from "../contract/task-resolution.ts";
@@ -17,7 +17,8 @@ function detectedRow(server: NonNullable<DetectedServer["server"]>): ProviderDef
  *  declares its own reader (declared beats detected), or there is no server URL on the openai-compat wire. */
 export function detectionUrl(provider: ProviderDef, connection: UserConnection): string | null {
   const declared = connection.declared?.features;
-  if (provider.wire !== "openai-compat" || foldFeatures(provider.features, declared).detectServer !== true || declared?.modelInfoApi !== undefined) {
+  const speaksOpenAiCompat = provider.routes.some((route) => route.wire === "openai-compat");
+  if (!speaksOpenAiCompat || foldFeatures(provider.features, declared).detectServer !== true || declared?.modelInfoApi !== undefined) {
     return null;
   }
   return provider.baseUrl ?? connection.baseUrl;
@@ -53,7 +54,7 @@ export async function hydrateDetect(ctx: DetectCache, provider: ProviderDef, con
  *  registered row or the row it behaves as. */
 export function modelServerUrl(ctx: DetectCache, provider: ProviderDef, connection: UserConnection): string | undefined {
   const baseUrl = provider.baseUrl ?? connection.baseUrl;
-  if (baseUrl === null || provider.wire !== "openai-compat" || ctx.detectedServer(baseUrl).get()?.proxy === undefined) {
+  if (baseUrl === null || !provider.routes.some((route) => route.wire === "openai-compat") || ctx.detectedServer(baseUrl).get()?.proxy === undefined) {
     return;
   }
   const upstream = proxyUpstreamUrl(baseUrl, connection.model);
@@ -76,11 +77,35 @@ export function behaveAs(ctx: DetectCache, provider: ProviderDef, connection: Us
   return (detected === null || detected === undefined ? undefined : detectedRow(detected)) ?? provider;
 }
 
-/** `wire default ← registered row ← detected row ← connection.declared`: a detecting row keeps its own knob,
- *  takes the detected server's quirks, and the connection's own declaration still wins. A metered row never keeps an
- *  own-server feature ({@link OWN_SERVER_FEATURES}), whoever declared it; {@link ownServerFeaturesRefused} names the drop. */
-export function behavedFeatures(registered: ProviderDef, behaved: ProviderDef, connection: UserConnection): EndpointFeatures {
-  const folded = foldFeatures(registered.features, behaved === registered ? undefined : behaved.features, connection.declared?.features);
+/** The detected row's route that answers a registered route: the one speaking one of its apis, else one on its
+ *  wire, else its first (every detecting built-in row is a single-route local server). */
+function matchingRoute(row: ProviderDef, route: ProviderRoute): ProviderRoute {
+  return (
+    row.routes.find((candidate) => route.apis.some((api) => candidate.apis.includes(api))) ??
+    row.routes.find((candidate) => candidate.wire === route.wire) ??
+    primaryRoute(row)
+  );
+}
+
+/** The SERVER-level block as a row-wide reader sees it: `wire default ← registered row ← detected row ← declared`.
+ *  A server-level leaf is one copy per server, so no route enters this fold. */
+export function behavedServerFeatures(registered: ProviderDef, behaved: ProviderDef, connection: UserConnection): ServerFeatures {
+  return foldFeatures(registered.features, behaved === registered ? undefined : behaved.features, connection.declared?.features);
+}
+
+/** `wire default ← registered row ← registered route ← detected row ← its route ← connection.declared`: a
+ *  detecting row keeps its own knobs, takes the detected server's quirks, and the connection's own declaration
+ *  still wins. A metered row never keeps an own-server feature ({@link OWN_SERVER_FEATURES}), whoever declared it;
+ *  {@link ownServerFeaturesRefused} names the drop. */
+export function behavedFeatures(registered: ProviderDef, route: ProviderRoute, behaved: ProviderDef, connection: UserConnection): EndpointFeatures {
+  const detected = behaved === registered ? undefined : matchingRoute(behaved, route);
+  const folded = foldFeatures(
+    registered.features,
+    route.features,
+    behaved === registered ? undefined : behaved.features,
+    detected?.features,
+    connection.declared?.features,
+  );
   if (!registered.metered) {
     return folded;
   }

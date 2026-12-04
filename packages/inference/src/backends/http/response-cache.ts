@@ -16,7 +16,7 @@ const CACHE_AGE_HEADER = "x-openrouter-cache-age";
 const CACHE_SOURCE_HEADER = "x-openrouter-cache-source-id";
 const PROMPT_RETENTION_KEY = "prompt_cache_retention";
 
-function configuredRetention(connection: Pick<Resolved, "transport" | "extras" | "wire" | "provider">): CachePolicyContext["configuredRetention"] {
+function configuredRetention(connection: Pick<Resolved, "transport" | "extras" | "wire" | "dialect">): CachePolicyContext["configuredRetention"] {
   const transport = connection.transport;
   if (transport?.excludeBody?.includes(PROMPT_RETENTION_KEY) === true) {
     return { owned: true, value: null };
@@ -49,13 +49,14 @@ function configuredTtl(value: string | null): number | undefined {
   return Math.min(RESPONSE_CACHE_TTL_BOUNDS.max, Math.max(RESPONSE_CACHE_TTL_BOUNDS.min, Number.parseInt(value, 10)));
 }
 
-/** The compatible transport's effective dialect, shared by factory, execution and readback projection. */
-export function effectiveDialectOf(connection: Pick<Resolved, "provider">): Dialect {
-  return connection.provider.dialect ?? "openai-compatible";
+/** The compatible transport's effective dialect, shared by factory, execution and readback projection. The
+ *  resolved route states it: a row may speak several protocols, and each openai-compat route names its package. */
+export function effectiveDialectOf(connection: Pick<Resolved, "dialect">): Dialect {
+  return connection.dialect;
 }
 
 /** Only implemented OpenRouter endpoints documented by the response-cache contract are eligible. */
-export function responseReplaySupportedFor(connection: Pick<Resolved, "wire" | "provider" | "features" | "task">): boolean {
+export function responseReplaySupportedFor(connection: Pick<Resolved, "wire" | "dialect" | "features" | "task">): boolean {
   if (connection.wire !== "openai-compat" || effectiveDialectOf(connection) !== "openrouter") {
     return false;
   }
@@ -74,7 +75,7 @@ export function responseReplaySupportedFor(connection: Pick<Resolved, "wire" | "
 
 /** Project only secret-free cache inputs from a resolved connection. */
 export function cachePolicyContextOf(
-  connection: Pick<Resolved, "promptCache" | "transport" | "wire" | "provider" | "factsModel" | "extras">,
+  connection: Pick<Resolved, "promptCache" | "transport" | "wire" | "dialect" | "factsModel" | "extras">,
   responseReplaySupported: boolean,
 ): CachePolicyContext {
   return {

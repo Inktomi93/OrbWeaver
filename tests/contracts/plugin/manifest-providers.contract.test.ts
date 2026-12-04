@@ -1,14 +1,14 @@
 // A manifest's provider rows are a trust edge: the id stays inside the plugin's own namespace, a row cannot name a wire
 // the host does not implement, and a fixed baseUrl is egress the manifest must declare and the owner must consent to.
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
-import { makePluginProviderRow, pluginProviderId } from "@orb/testkit/iso";
+import { makeProviderRowInput, pluginProviderId } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 
 const HOST = "api.vendor.example";
 const PLUGIN = "vendor";
 
 const provider = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
-  ...makePluginProviderRow(PLUGIN, "hosted", { label: "Vendor", auth: "apiKey", baseUrl: `https://${HOST}/v1` }),
+  ...makeProviderRowInput(pluginProviderId(PLUGIN, "hosted"), { label: "Vendor", auth: "apiKey", baseUrl: `https://${HOST}/v1` }),
   ...over,
 });
 
@@ -32,6 +32,22 @@ const issuePaths = (input: unknown): string[] => {
 
 test("a manifest whose providers stay in their namespace and declare their host parses", () => {
   expect(pluginManifestSchema.safeParse(manifest({})).success).toBe(true);
+});
+
+test("a flat authored provider row still parses, as one route with its feature levels split", () => {
+  const flat = makeProviderRowInput(pluginProviderId(PLUGIN, "hosted"), {
+    label: "Vendor",
+    auth: "apiKey",
+    baseUrl: `https://${HOST}/v1`,
+    features: { detectServer: true, strictJson: "default-on" },
+  });
+  const parsed = pluginManifestSchema.safeParse(manifest({ providers: [flat] }));
+  if (!parsed.success) {
+    throw new Error(parsed.error.message);
+  }
+  const [row] = parsed.data.providers ?? [];
+  expect(row?.routes).toEqual([{ wire: "openai-compat", dialect: "openai-compatible", apis: ["chat-completions"], features: { strictJson: "default-on" } }]);
+  expect(row?.features).toEqual({ detectServer: true });
 });
 
 test("a provider id outside the plugin's own namespace, or declared twice, is refused", () => {

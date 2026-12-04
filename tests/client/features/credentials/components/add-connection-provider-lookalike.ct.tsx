@@ -6,7 +6,7 @@
 import { ADMIN_PROVIDER_LABEL_MARKER, builtinProvider } from "@orb/contracts/inference";
 import { createShellAmbientReads, routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { makeProviderRow } from "@orb/testkit/iso";
+import { makeProviderRowInput } from "@orb/testkit/iso";
 import { createCorpusHarness } from "@orb/testkit/node/composed";
 import { ADD_CONNECTION_NAME, CONNECTION_PROVIDER_FIELD_NAME } from "#client/features/credentials/lib/connections-copy.ts";
 import type { ConnectionsListStory } from "./_connections-list-stories.tsx";
@@ -35,7 +35,7 @@ test("an admin row labelled like a built-in lists beside it under its own server
   });
   const caller = await root.internalCallerFor(root.ownerId);
   // The label alone poses as the built-in; the wire and sign-in are any a hosted row may carry.
-  const lookalike = makeProviderRow("anthropic-mirror", { label: anthropic.label, auth: "apiKey", baseUrl: `https://${LOOKALIKE_HOST}/v1` });
+  const lookalike = makeProviderRowInput("anthropic-mirror", { label: anthropic.label, auth: "apiKey", baseUrl: `https://${LOOKALIKE_HOST}/v1` });
   await caller.connection.createAdminProvider({ provider: lookalike });
   await routeTrpc(page, { ...createShellAmbientReads(corpus, root.ownerId), ...serveCorpusProcedures(caller, SERVED) });
   await mount<typeof ConnectionsListStory>(STORY, {});
@@ -55,7 +55,7 @@ test("an own-server admin row labelled like a built-in lists beside it as added 
   await using root = await createCorpusHarness();
   const caller = await root.internalCallerFor(root.ownerId);
   // An endpoint row has no base URL of its own, so no host can tell it from the built-in row.
-  const lookalike = makeProviderRow("anthropic-own-box", { label: anthropic.label });
+  const lookalike = makeProviderRowInput("anthropic-own-box", { label: anthropic.label });
   await caller.connection.createAdminProvider({ provider: lookalike });
   await routeTrpc(page, { ...createShellAmbientReads(corpus, root.ownerId), ...serveCorpusProcedures(caller, SERVED) });
   await mount<typeof ConnectionsListStory>(STORY, {});
@@ -75,7 +75,7 @@ test.describe("on a phone", () => {
       networkExecution: { fetch: () => Promise.reject(new Error("no dial is scripted")), resolver: () => Promise.resolve([PUBLIC_ADDRESS]) },
     });
     const caller = await root.internalCallerFor(root.ownerId);
-    const row = makeProviderRow("acme-long-host", { label: "Acme", auth: "apiKey", baseUrl: `https://${LONG_HOST}/v1` });
+    const row = makeProviderRowInput("acme-long-host", { label: "Acme", auth: "apiKey", baseUrl: `https://${LONG_HOST}/v1` });
     await caller.connection.createAdminProvider({ provider: row });
     await routeTrpc(page, { ...createShellAmbientReads(corpus, root.ownerId), ...serveCorpusProcedures(caller, SERVED) });
     await mount<typeof ConnectionsListStory>(STORY, {});

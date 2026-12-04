@@ -4,7 +4,7 @@
 
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { makeProviderRow, nonEmpty } from "@orb/testkit/iso";
+import { makeProviderRowInput, nonEmpty } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
 import {
@@ -19,8 +19,8 @@ import { ADMIN_PROVIDER_DIALOG_READS } from "./admin-provider-dialog-driver.ts";
 
 const STORY = "tests/client/features/user-admin/components/_admin-providers-stories/AdminProvidersStory";
 const PROCEDURES = ["admin.listUsers", "connection.adminProviders", "connection.updateAdminProvider", ...ADMIN_PROVIDER_DIALOG_READS] as const;
-const PLAIN = makeProviderRow("acme-box", { label: "Acme box" });
-const SERVING = makeProviderRow("acme-box", { label: "Acme box", serves: ["chat", "buddy"] });
+const PLAIN = makeProviderRowInput("acme-box", { label: "Acme box" });
+const SERVING = makeProviderRowInput("acme-box", { label: "Acme box", serves: ["chat", "buddy"] });
 
 type Harness = Awaited<ReturnType<typeof createServerHarness>>;
 
@@ -76,5 +76,5 @@ test("a row that serves the buddy keeps the task on show with the switch off, an
   await dialog.getByRole("button", { name: adminProviderSubmitLabel("edit", false), exact: true }).click();
   await expect(dialog).toBeHidden();
 
-  expect(nonEmpty(await caller.connection.adminProviders())[0].provider.serves).toEqual(["buddy"]);
+  expect(nonEmpty(await caller.connection.adminProviders())[0].provider.routes[0]?.serves).toEqual(["buddy"]);
 });

@@ -6,7 +6,7 @@
 import { builtinProvider, CONNECTION_LABEL_SEPARATOR } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { makeProviderRow } from "@orb/testkit/iso";
+import { makeProviderRowInput } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
 import {
@@ -30,7 +30,7 @@ const PROCEDURES = [
   "connection.removeAdminProvider",
   ...ADMIN_PROVIDER_DIALOG_READS,
 ] as const;
-const SEEDED = makeProviderRow("acme-box", { label: "Acme box" });
+const SEEDED = makeProviderRowInput("acme-box", { label: "Acme box" });
 const REGIMES = [
   { name: "desktop", viewport: { width: 1280, height: 800 }, coarse: false },
   { name: "phone", viewport: { width: 390, height: 740 }, coarse: true },
