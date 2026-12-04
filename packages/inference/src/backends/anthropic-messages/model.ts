@@ -76,6 +76,7 @@ export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
       label: call.label,
       responseMap: undefined,
       reasoningKeys: undefined,
+      translateResponse: call.translateResponse,
       ...(planned !== undefined ? { shapeBody: (body: Record<string, unknown>): Record<string, unknown> => withPlannedSchema(body, planned) } : {}),
       ...(deps.captureWire !== undefined
         ? {

@@ -27,7 +27,7 @@ export const MAX_WITNESS_NAME_LENGTH = 120;
  *  for the life of the server. */
 export const MAX_LOGGED_WITNESSES = 256;
 
-const WITNESS_KINDS = ["delta key", "output item type", "frame type", "content part"] as const;
+const WITNESS_KINDS = ["delta key", "output item type", "frame type", "content part", "event type", "content block type", "delta type"] as const;
 type WitnessKind = (typeof WITNESS_KINDS)[number];
 
 /** Something a stream carried that no table names. */

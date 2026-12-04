@@ -62,6 +62,19 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     observable: { kind: "fixture" },
   },
   {
+    item: 4719,
+    fixture: "an unknown Anthropic stream event type, content block type or delta type beside an answer",
+    expected:
+      "the turn completes and carries a warning naming the type and the route; it is refused only when it ended with no content, never failed as a parse error",
+    source:
+      "decision 18 as amended: an unknown frame or item type is passed over with a warning, and the turn is refused only when the unread thing was the answer",
+    old: {
+      kind: "corrected-in-place",
+      why: "the reply screen withholds a frame the SDK's closed chunk union cannot model and records its name; the SDK used to turn it into an `error` part that failed the turn",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
     item: 4727,
     fixture: "an unknown Responses frame type or Google part kind beside an answer",
     expected:
