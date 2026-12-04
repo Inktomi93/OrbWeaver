@@ -12,7 +12,7 @@
 import { z } from "zod";
 import { ProviderError } from "#contract";
 
-export const GOOGLE_PART_KINDS = ["text", "inlineData", "executableCode", "codeExecutionResult", "toolCall", "toolResponse", "functionCall"] as const;
+const GOOGLE_PART_KINDS = ["text", "inlineData", "executableCode", "codeExecutionResult", "toolCall", "toolResponse", "functionCall"] as const;
 type GooglePartKind = (typeof GOOGLE_PART_KINDS)[number];
 
 /** What the SDK's transform turns each modelled kind into. Total over the tuple, so a kind added without its
