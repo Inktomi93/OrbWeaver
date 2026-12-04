@@ -17,6 +17,11 @@
 // it, so letting it ride would be a silent drop, which is the defect this table exists to end. The table is
 // pinned to the installed SDK: `@ai-sdk/openai@4.0.99`'s `openaiResponsesModeledChunkTypes` is the forwarded set.
 //
+// THE GUARD IS NOT GATED ON THE SPELLING. Every `/responses` route installs this translator; only the table's
+// CONTENT differs. On a `text` row the raw spelling is `mapped` (the rewrite below). On every other row it is a
+// `refused:` verdict that names the missing feature — the same bytes would meet the SDK's catch-all and vanish,
+// which is the one outcome this file may not allow.
+//
 // Framing, the buffer limit and the data-line spelling are `backends/http/sse.ts`'s; this file holds only the fold.
 
 import type { JsonValue } from "@orb/kit/json";
@@ -69,7 +74,14 @@ const RESPONSES_FRAME_KINDS = [
   "response.reasoning_summary_text.done",
 ] as const;
 type ResponsesFrameKind = (typeof RESPONSES_FRAME_KINDS)[number];
-type FrameHandling = "mapped" | "forwarded" | `dropped: ${string}`;
+type FrameHandling = "mapped" | "forwarded" | `dropped: ${string}` | `refused: ${string}`;
+
+/** The row's reasoning spelling decides WHICH table is walked (`contracts/src/inference/features.ts`
+ *  `RESPONSES_REASONING_STREAMS`): `rewrite` is a `text` row whose raw frames this file folds onto the summary
+ *  spelling; `guard` is every other row, where the same raw frames have no fold to land on. */
+export type ResponsesFrameMode = "rewrite" | "guard";
+
+const REFUSED_PREFIX = "refused: ";
 
 /** The verdict per frame type. Total over {@link RESPONSES_FRAME_KINDS}, so a member without a verdict fails `tsc`. */
 const RESPONSES_FRAME_HANDLING = {
@@ -102,6 +114,22 @@ const RESPONSES_FRAME_HANDLING = {
   "response.reasoning_summary_text.done": "dropped: the summary arrived on its delta frames",
 } as const satisfies Record<ResponsesFrameKind, FrameHandling>;
 
+/** The same allowlist on a row whose spelling is NOT `text`. Only the raw-reasoning pair changes verdict: the row
+ *  declared no fold for the spelling the SDK's chunk union never modelled, so those two frames are refused BY NAME
+ *  rather than handed to the catch-all that would drop them. Every other row is unchanged. */
+const RESPONSES_FRAME_HANDLING_GUARD = {
+  ...RESPONSES_FRAME_HANDLING,
+  [DELTA]: `refused: on a row that declares no responsesReasoningStream "text" (the raw spelling has no fold to land on)`,
+  [DONE]: `refused: on a row that declares no responsesReasoningStream "text" (the raw spelling has no fold to land on)`,
+} as const satisfies Record<ResponsesFrameKind, FrameHandling>;
+
+/** The table each spelling walks. Total over both axes, so a frame kind added to the tuple needs a verdict in
+ *  BOTH spellings and a mode added to the union needs a table. */
+const FRAME_HANDLING_BY_MODE = {
+  rewrite: RESPONSES_FRAME_HANDLING,
+  guard: RESPONSES_FRAME_HANDLING_GUARD,
+} as const satisfies Record<ResponsesFrameMode, Record<ResponsesFrameKind, FrameHandling>>;
+
 /** The fold target for one parsed frame payload, or `undefined` to keep the frame as-is. */
 interface Fold {
   readonly payload: Record<string, JsonValue>;
@@ -112,12 +140,12 @@ function truncatePayload(payload: string): string {
   return payload.length > PAYLOAD_PREVIEW ? `${payload.slice(0, PAYLOAD_PREVIEW)}…` : payload;
 }
 
-/** The verdict for a frame type, or `undefined` when the type is outside the table. Walks the tuple so the index
- *  stays a literal — the table is the runtime allowlist, not a parallel list. */
-function frameHandlingOf(type: string): FrameHandling | undefined {
+/** The verdict for a frame type under the row's spelling, or `undefined` when the type is outside the table. Walks
+ *  the tuple so the index stays a literal — the table is the runtime allowlist, not a parallel list. */
+function frameHandlingOf(type: string, mode: ResponsesFrameMode): FrameHandling | undefined {
   for (const kind of RESPONSES_FRAME_KINDS) {
     if (kind === type) {
-      return RESPONSES_FRAME_HANDLING[kind];
+      return FRAME_HANDLING_BY_MODE[mode][kind];
     }
   }
   return undefined;
@@ -155,10 +183,10 @@ function foldOf(record: Record<string, JsonValue>): Fold | undefined {
 }
 
 /** Rewrite one SSE frame from the raw-reasoning spelling onto the summary spelling, or `undefined` to keep it.
- *  Every data frame is first checked against {@link RESPONSES_FRAME_HANDLING}; a type outside it is a refusal.
- *  The frame's other lines ride ahead of the rewritten `event:` and data lines (field order within a frame
- *  carries no meaning), and the data line takes the canonical `data: ` spacing. */
-function rewriteFrame(frame: string): string | undefined {
+ *  Every data frame is first checked against the row's table; a type outside it, and a type the row's spelling
+ *  refuses, are both named refusals. The frame's other lines ride ahead of the rewritten `event:` and data lines
+ *  (field order within a frame carries no meaning), and the data line takes the canonical `data: ` spacing. */
+function rewriteFrame(frame: string, mode: ResponsesFrameMode): string | undefined {
   const lines = frame.split("\n");
   const payloads = lines.flatMap((line) => sseDataPayload(line) ?? []);
   // No data line: a comment, a blank separator, or a bare `event:` — no frame to inspect or rewrite.
@@ -183,8 +211,12 @@ function rewriteFrame(frame: string): string | undefined {
   if (typeof type !== "string") {
     refuseFrame(`a data frame with no string "type" (${truncatePayload(payload)})`);
   }
-  if (frameHandlingOf(type) === undefined) {
+  const handling = frameHandlingOf(type, mode);
+  if (handling === undefined) {
     refuseFrame(`the unmodelled frame "${type}"`);
+  }
+  if (handling.startsWith(REFUSED_PREFIX)) {
+    refuseFrame(`the frame "${type}" ${handling.slice(REFUSED_PREFIX.length)}`);
   }
   const fold = foldOf(data);
   if (fold === undefined) {
@@ -195,13 +227,16 @@ function rewriteFrame(frame: string): string | undefined {
   return [...rest.map((line) => `${line}\n`), named ? `${EVENT_PREFIX} ${fold.summaryType}\n` : "", encodeSseData(fold.payload)].join("");
 }
 
-/** The reply translator for a `features.responsesReasoningStream: "text"` row: SSE frames are checked against the
- *  route's frame table, and the raw-reasoning spelling is rewritten as it streams. */
-export function responsesReasoningTextStream(res: Response): Promise<Response> {
-  const contentType = res.headers.get("content-type") ?? "";
-  if (res.body === null || !contentType.includes("text/event-stream")) {
-    return Promise.resolve(res);
-  }
-  const body = res.body.pipeThrough(sseFrameTransform(rewriteFrame));
-  return Promise.resolve(new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers }));
+/** The reply translator EVERY `/responses` route installs. Frames are checked against the row's table, and the raw
+ *  reasoning spelling is rewritten only when the row asked for it (`mode: "rewrite"`); a `guard` row refuses that
+ *  spelling by name. A non-SSE response (an error body) rides untouched for the error classifier. */
+export function responsesFrameStream(mode: ResponsesFrameMode): (res: Response) => Promise<Response> {
+  return (res) => {
+    const contentType = res.headers.get("content-type") ?? "";
+    if (res.body === null || !contentType.includes("text/event-stream")) {
+      return Promise.resolve(res);
+    }
+    const body = res.body.pipeThrough(sseFrameTransform((frame) => rewriteFrame(frame, mode)));
+    return Promise.resolve(new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers }));
+  };
 }
