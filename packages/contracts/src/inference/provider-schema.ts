@@ -90,7 +90,7 @@ function baseUrlIssues(row: { readonly auth: ProviderAuth; readonly baseUrl?: st
 
 /** ONE route: a protocol the server speaks, its dialect when the wire is `openai-compat`, the apis it answers
  *  on that wire and the api-level quirks of its request body and stream. */
-export const providerRouteSchema = z
+const providerRouteSchema = z
   .object({
     wire: z.enum(WIRES),
     dialect: z.enum(DIALECTS).optional(),
