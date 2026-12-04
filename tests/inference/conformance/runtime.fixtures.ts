@@ -316,6 +316,9 @@ export interface ChatArmOptions {
   readonly omitChatIdAtRuntime?: true | undefined;
   /** Tools the agent-sdk turn carries (its terminal-tool channel). Ignored on the hosted wires. */
   readonly terminalTools?: readonly WireTool[] | undefined;
+  /** Tools a hosted wire's turn carries. Separate from `terminalTools` because the agent-sdk takes the other channel;
+   *  a tool that states `inputExamples` is what 4688's register entry drives. */
+  readonly tools?: readonly WireTool[] | undefined;
   /** The authored chain of thought (`prefillReasoning`): the seed the model continues FROM. Rides only a wire
    *  that stamps a continue row; every other route must announce the drop. */
   readonly prefillReasoning?: string | undefined;
@@ -379,16 +382,17 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
       ...(options.terminalTools !== undefined ? { terminalTools: options.terminalTools } : {}),
     } satisfies AgentSdkChatRequest;
   }
+  const hosted = { history, ...(options.tools === undefined ? {} : { tools: options.tools }) };
   if (wire === "anthropic-messages") {
-    return { ...common, api: "anthropic-messages", history } satisfies AnthropicChatRequest;
+    return { ...common, api: "anthropic-messages", ...hosted } satisfies AnthropicChatRequest;
   }
   if (wire === "google-generative-ai") {
-    return { ...common, api: "google-generative-ai", history };
+    return { ...common, api: "google-generative-ai", ...hosted };
   }
   if (api === "responses") {
-    return { ...common, api: "responses", history } satisfies ResponsesChatRequest;
+    return { ...common, api: "responses", ...hosted } satisfies ResponsesChatRequest;
   }
-  return { ...common, api: "chat-completions", history } satisfies OpenAiCompatChatRequest;
+  return { ...common, api: "chat-completions", ...hosted } satisfies OpenAiCompatChatRequest;
 }
 
 export function conformanceRoot(options: Parameters<typeof createRuntimeRoot>[0] = {}): Promise<ServerTestHarness> {
