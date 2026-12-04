@@ -75,9 +75,9 @@ The eleven concepts that stay outside the package — turns as content, the hist
 
 ## Picking this up cold
 
-- **State.** All three lanes are **merged** and stage 0's leaf-set fixes are in: 4661 both halves (a stop list is trimmed with a `partial` warning; a tool count is refused at the executor with both counts named), 4662, 4663, 4675, 4691, 4692, 4699, 4700. The doc gate is green.
+- **State.** Stage 0 is closed (4661 both halves, 4662, 4663, 4675, 4686's mechanism, 4682's leaves, 4691, 4692, 4699, 4700). Stage 1 landed after its row-by-row negative controls. Stage 2 has begun: the parity matrix, the divergence register and a report that says `unported` per cell are in `tests/inference-next/parity/`.
 - **Two vendor facts a live probe settled.** 4694 was misdiagnosed: LiteRouter reports **no usage on a streamed reply**, so `null` totals and `costProvenance: "unrecorded"` are correct and the live case asserts them. Its image list now carries `dreamshaper-xl`, not `sdxl-turbo`.
-- **Next.** Stage 0c landed: the OpenAI row offers `/responses` beside `chat-completions`, the 6.2 cells state tools there and keep the chat strike, and `auto` reaches the route that carries the task. What is left of stage 0 is **4686's mechanism half** — a count that carries WHY it is what it is (measured at the route's endpoint or the QuadChars floor), threaded through the fit rather than an `Estimated` boolean — and **4682's leaves**. Then the port. There is no local-encoder counter today, so that item covers two mechanisms, not three.
+- **Next.** Wire the old package's observer, so the parity report reads `old-only`; then the port's first leg flips its cells to `compared`. There is no local-encoder counter today, so 4686 covers two mechanisms.
 - **The decisions that bind every later choice.** 10 (the record's shape and why a leaf is a key), 14 (cut over, never stage), 15 (built beside, and exactly what that does *not* isolate), 16 (a commit may be red, a push may not; the freeze on pushing stands), 18 (no frame may be swallowed).
 - **The one test for a placement question.** Would a different model change this line? If not, it is not inference's.
 
