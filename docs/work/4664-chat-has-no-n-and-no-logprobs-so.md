@@ -1,12 +1,11 @@
 ---
 kind: work
-status: blocked
+status: open
 updated: 2026-12-04
 priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: inference
-blocked: wake path packages/inference/src/contract/chat.ts
 plan: model-facts
 ---
 
@@ -18,7 +17,7 @@ The chat capability and the request builder carry neither `n` (candidate count) 
 
 ## Why
 
-Both are native, cheap and useful (self-consistency, scoring), and their absence is invisible: a route that supports them is simply never asked. Adding them later is a capability leaf, a request field and a result field — cheaper now, while the fact record and the planners are being shaped.
+Both are native, cheap and useful (self-consistency, scoring), and their absence is invisible: a route that supports them is simply never asked. Adding them later is a capability leaf, a request field and a result field — cheaper now, while the fact record and the planners are being shaped. Reviewed when the wake fired: nothing moved — neither the capability nor the request carries `n` or a logprob depth. The old condition was `wake path packages/inference/src/contract/chat.ts`, which is met whenever that file EXISTS, so it was true from the day it was written; the item sits open at the bottom of the plan's order instead of blocked on a condition the grammar cannot express.
 
 ## Done when
 
