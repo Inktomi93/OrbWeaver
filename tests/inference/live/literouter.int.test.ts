@@ -52,10 +52,12 @@ test.skipIf(KEY === null)(
       systemPrompt: { static: "Answer in two words.", dynamic: "" },
       history: [{ role: "user", content: [{ type: "text", text: "Say hi." }] }],
     });
-    // LiteRouter reports NO usage on a streamed reply, even when the request asks with
-    // `stream_options: { include_usage: true }` (probed 2026-12-04: 200, and the finish chunk carries no `usage`). So a
-    // null total here is the vendor's own answer, not a reading we lost — and the turn still ends with its reply. The
-    // surface labels it by `costProvenance`, which stays "unrecorded" rather than inventing a number.
+    // LiteRouter reports NO usage on a streamed reply. Its Streaming page shows the raw SSE frames (delta chunks, then
+    // `[DONE]`) and names no usage frame; its Making Requests page documents the usage object on the buffered reply only;
+    // and `stream_options`/`include_usage` appear nowhere in its docs — the chat route accepts any field silently, so
+    // asking is not an error and simply buys nothing. A probe confirmed the same: 200, finish chunk with no `usage`. So a
+    // null total here is the vendor's own answer, and the surface labels it by `costProvenance`, which stays
+    // "unrecorded" rather than inventing a number.
     expect(turn.reply.length).toBeGreaterThan(0);
     expect(turn.usage.tokensIn).toBeNull();
     expect(turn.usage.tokensOut).toBeNull();
