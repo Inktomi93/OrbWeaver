@@ -14,9 +14,10 @@ import type { ChatApi } from "./apis.ts";
 import { BUILTIN_EXAMPLE_BASE_URLS, BUILTIN_IMAGE_BASE_URLS, BUILTIN_PROVIDER_ROWS } from "./builtin-providers.ts";
 import type { ProviderId } from "./provider-id.ts";
 import { isPluginProviderId, pluginNameOfProviderId } from "./provider-id.ts";
-import type { ProviderDef } from "./provider-schema.ts";
+import type { Dialect, ProviderDef, ProviderDefInput, ProviderRoute } from "./provider-schema.ts";
 import { providerDefSchema } from "./provider-schema.ts";
 import type { Task } from "./tasks.ts";
+import type { Wire } from "./wires.ts";
 import { WIRE_DEFS } from "./wires.ts";
 
 // A built-in row's id is bare — a plugin row's is namespaced. The parse refuses the other spelling in each
@@ -24,7 +25,7 @@ import { WIRE_DEFS } from "./wires.ts";
 const builtinProviderDefSchema = providerDefSchema.refine((row) => !isPluginProviderId(row.id), {
   message: "a built-in provider id is bare, never plugin:-namespaced",
   path: ["id"],
-}) satisfies z.ZodType<ProviderDef>;
+}) satisfies z.ZodType<ProviderDef, ProviderDefInput>;
 
 /** The shipped rows, parsed ONCE at module load through the same schema a plugin or admin row goes
  *  through. A malformed row is a boot failure, not a runtime surprise. */
@@ -86,14 +87,57 @@ export function builtinImageBaseUrl(providerId: LookupText<ProviderId>): string 
   return IMAGE_BASE_BY_ID.get(providerId);
 }
 
-/** The apis a provider's rows may pick — the ONE coherence home (no `assertCoherent` matrix, no client
- *  mirror): the picker offers this, the write validates against it, resolve re-checks it. */
-export function coherentApis(provider: ProviderDef): readonly ChatApi[] {
-  return provider.apis;
+/** The route a row leads with, in authored order. A row-wide reader (a picker's example label, the catalog's
+ *  list reader) names its wire here; a resolve names the route it selected, never this one. The row schema
+ *  refuses an empty `routes` list, so every parsed row carries this one. */
+export function primaryRoute(provider: ProviderDef): ProviderRoute {
+  const route = provider.routes[0];
+  if (route === undefined) {
+    throw new Error(`provider "${provider.id}" parsed with no route; the row schema refuses an empty list`);
+  }
+  return route;
 }
 
-/** Provider-level: what the PICKER may offer — the wire's ceiling ∩ the row's narrowing. */
+/** The wire a row-wide reader names: the leading route's. */
+export function providerWire(provider: ProviderDef): Wire {
+  return primaryRoute(provider).wire;
+}
+
+/** The `openai-compat` transport package the row's server speaks; `undefined` for a row with no such route.
+ *  Dialect is a property of the wire's transport, so only an openai-compat route carries one. */
+export function providerDialect(provider: ProviderDef): Dialect | undefined {
+  return provider.routes.find((route) => route.wire === "openai-compat")?.dialect;
+}
+
+/** What ONE route serves: the wire's ceiling ∩ the route's narrowing. */
+export function routeTasks(route: ProviderRoute): readonly Task[] {
+  const wire: readonly Task[] = WIRE_DEFS[route.wire].serves;
+  return route.serves === undefined ? wire : wire.filter((task) => route.serves?.includes(task) === true);
+}
+
+/** The apis a provider's routes may pick — the ONE coherence home (no `assertCoherent` matrix, no client
+ *  mirror): the picker offers this, the write validates against it, resolve re-checks it. */
+export function coherentApis(provider: ProviderDef): readonly ChatApi[] {
+  const apis: ChatApi[] = [];
+  for (const route of provider.routes) {
+    for (const api of route.apis) {
+      if (!apis.includes(api)) {
+        apis.push(api);
+      }
+    }
+  }
+  return apis;
+}
+
+/** Provider-level: what the PICKER may offer — every route's wire ceiling ∩ its narrowing, in row order. */
 export function providerTasks(provider: ProviderDef): readonly Task[] {
-  const wire: readonly Task[] = WIRE_DEFS[provider.wire].serves;
-  return provider.serves === undefined ? wire : wire.filter((task) => provider.serves?.includes(task) === true);
+  const tasks: Task[] = [];
+  for (const route of provider.routes) {
+    for (const task of routeTasks(route)) {
+      if (!tasks.includes(task)) {
+        tasks.push(task);
+      }
+    }
+  }
+  return tasks;
 }

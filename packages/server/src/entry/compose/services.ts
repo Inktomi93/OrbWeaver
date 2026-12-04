@@ -46,7 +46,7 @@ import type { IsMemoryEnabledOp } from "@orb/contracts/chat";
 import type { ExtractorVersions } from "@orb/contracts/extraction";
 import type { AuthModeSource, GlobalAction, Principal } from "@orb/contracts/identity";
 import type { BindingActor } from "@orb/contracts/inference";
-import { BUDDY_TASK } from "@orb/contracts/inference";
+import { BUDDY_TASK, providerWire } from "@orb/contracts/inference";
 import type { PortabilityRegistry } from "@orb/contracts/portability";
 import type { ImportCardScripts } from "@orb/contracts/regex";
 import { CATALOG_SETTINGS_PREFIX, mintBackgroundEntryId } from "@orb/contracts/settings";
@@ -710,8 +710,10 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
         userRuntimeDirs.remove(ownerId, tool);
       }
     },
-    providerWire: async (providerId, ownerId) =>
-      runtimeRef().providers.registry.get(providerId, ownerId)?.wire ?? (await ports.claimedProviderWire(providerId, ownerId)),
+    providerWire: async (providerId, ownerId) => {
+      const row = runtimeRef().providers.registry.get(providerId, ownerId);
+      return row === undefined ? await ports.claimedProviderWire(providerId, ownerId) : providerWire(row);
+    },
   });
 
   const runtime = await createInferenceRuntime({

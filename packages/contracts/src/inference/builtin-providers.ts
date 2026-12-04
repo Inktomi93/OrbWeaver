@@ -147,33 +147,56 @@ export const BUILTIN_PROVIDER_ROWS = [
     // Both routes hang off this base: chat-completions at `/v1/chat/completions`, responses at `/v1/responses`
     // (the responses runner applies the same `openAiPath` convention; both measured 2026-11-16/17).
     baseUrl: "https://api.deepseek.com/v1",
-    // Two protocols on one wire: the chat-completions body and `/v1/responses` (measured 2026-11-17: the
+    features: { modelInfoApi: "deepseek" },
+    // Two protocols on one server: the chat-completions body and `/v1/responses` (measured 2026-11-17: the
     // vendor answers `/v1/responses` for every id, though its list declares no `responses` capability —
     // per-model participation and every route fact live in the api-scoped cells, `curated/deepseek.ts`).
-    apis: ["chat-completions", "responses"],
-    serves: ["chat", "summarize", "structured", "buddy"],
-    features: {
-      effort: "reasoning_effort",
-      // The wire spells our `max` itself: `/models` `effort.supported_levels` names `max` and the field accepts it
-      // (measured 2026-11-16; `xhigh` would sit silently under it).
-      effortMaxLiteral: true,
-      // `reasoning_effort: "none"` IS the thinking off (Thinking Mode guide; measured 2026-11-16: no
-      // `reasoning_content` came back), so the effort field is the whole switch.
-      thinkingOff: "reasoning_effort",
-      // Tool-call strict mode is the only schema-enforcing structured vehicle it serves: `response_format`
-      // `json_schema` 400s on both routes ("This response_format type is unavailable now", measured 2026-11-16).
-      // The strict grammar is the OpenAI-shaped all-required/closed/anyOf-with-null set (measured 2026-11-16).
-      strictJson: "default-on",
-      structuredMode: "strict-compatible",
-      // A trailing-assistant continue is a `prefix: true` flag on the row, served only on `/beta`.
-      prefill: "prefix-flag",
-      betaChatPath: "/beta",
-      modelInfoApi: "deepseek",
-      // The `/responses` route streams reasoning as raw `response.reasoning_text.*` frames, which the
-      // SDK's chunk union drops silently; the dialect rewrites them onto the summary spelling
-      // (`responses-dialect.ts`, measured 2026-11-17 against deepseek-v4-pro).
-      responsesReasoningStream: "text",
-    },
+    routes: [
+      {
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["chat-completions"],
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: {
+          effort: "reasoning_effort",
+          // The wire spells our `max` itself: `/models` `effort.supported_levels` names `max` and the field accepts it
+          // (measured 2026-11-16; `xhigh` would sit silently under it).
+          effortMaxLiteral: true,
+          // `reasoning_effort: "none"` IS the thinking off (Thinking Mode guide; measured 2026-11-16: no
+          // `reasoning_content` came back), so the effort field is the whole switch.
+          thinkingOff: "reasoning_effort",
+          // Tool-call strict mode is the only schema-enforcing structured vehicle it serves: `response_format`
+          // `json_schema` 400s on both routes ("This response_format type is unavailable now", measured 2026-11-16).
+          // The strict grammar is the OpenAI-shaped all-required/closed/anyOf-with-null set (measured 2026-11-16).
+          strictJson: "default-on",
+          structuredMode: "strict-compatible",
+          // A trailing-assistant continue is a `prefix: true` flag on the row, served only on `/beta`.
+          prefill: "prefix-flag",
+          betaChatPath: "/beta",
+        },
+      },
+      {
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["responses"],
+        serves: ["chat", "summarize", "structured", "buddy"],
+        features: {
+          // Every api-level leaf the `/responses` path reads rides here too: before routes, one flat block served
+          // both pins, so the effort spelling and its `none` switch, the strict tool mode and the structured vehicle
+          // must not vanish because the connection pinned `responses`. Chat-only leaves (`prefill`, `betaChatPath`)
+          // stay on the chat route.
+          effort: "reasoning_effort",
+          effortMaxLiteral: true,
+          thinkingOff: "reasoning_effort",
+          strictJson: "default-on",
+          structuredMode: "strict-compatible",
+          // The `/responses` route streams reasoning as raw `response.reasoning_text.*` frames, which the
+          // SDK's chunk union drops silently; the dialect rewrites them onto the summary spelling
+          // (`responses-dialect.ts`, measured 2026-11-17 against deepseek-v4-pro).
+          responsesReasoningStream: "text",
+        },
+      },
+    ],
     catalog: "url",
     metered: true,
     docsUrl: "https://api-docs.deepseek.com",
@@ -184,35 +207,57 @@ export const BUILTIN_PROVIDER_ROWS = [
     wire: "openai-compat",
     dialect: "openai-compatible",
     auth: "endpoint",
-    // Both chat protocols: the server answers `/v1/responses` beside `/v1/chat/completions` for the same model.
-    apis: ["chat-completions", "responses"],
     features: {
       // A vLLM server is often put behind llama-swap, which lists its models under `owned_by: "llama-swap"` and leaves
       // the window out. Probing names the proxy, and the resolver then reads the model's own server at its upstream for
       // the window it really runs, instead of falling back to the guessed one.
       detectServer: true,
-      // `/responses` streams reasoning as raw `response.reasoning_text.delta/done` frames on both its simple and
-      // Harmony paths (`entrypoints/openai/responses/streaming_events.py`), never a `reasoning_summary_*` event;
-      // the dialect rewrites that spelling onto the summary one the SDK folds (`responses-dialect.ts`).
-      responsesReasoningStream: "text",
-      prefill: "continue-final-message",
-      strictJson: "default-on",
-      structuredMode: "guided-decoding",
-      effort: "reasoning_effort",
       sleep: {
         isSleepingPath: "/is_sleeping",
         wakePath: "/wake_up",
       },
       rerankPath: "/rerank",
-      reasoningKeys: ["reasoning", "reasoning_content"],
-      prefillSuppressesThinking: true,
-      // chat_completion/protocol.py: the phrase ban is `bad_words`; `/tokenize` and `thinking_token_budget`.
-      samplerKeys: { bannedStrings: "bad_words" },
-      bannedStrings: "vllm-bad-words",
       tokenizeApi: "vllm",
-      reasoningBudgetField: "thinking_token_budget",
-      thinkingOff: "chat_template_kwargs",
     },
+    // Both chat protocols: the server answers `/v1/responses` beside `/v1/chat/completions` for the same model.
+    routes: [
+      {
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["chat-completions"],
+        features: {
+          prefill: "continue-final-message",
+          strictJson: "default-on",
+          structuredMode: "guided-decoding",
+          effort: "reasoning_effort",
+          reasoningKeys: ["reasoning", "reasoning_content"],
+          prefillSuppressesThinking: true,
+          // chat_completion/protocol.py: the phrase ban is `bad_words`; `/tokenize` and `thinking_token_budget`.
+          samplerKeys: { bannedStrings: "bad_words" },
+          bannedStrings: "vllm-bad-words",
+          reasoningBudgetField: "thinking_token_budget",
+          thinkingOff: "chat_template_kwargs",
+        },
+      },
+      {
+        wire: "openai-compat",
+        dialect: "openai-compatible",
+        apis: ["responses"],
+        features: {
+          // As on the DeepSeek row: the `/responses` arm reads the effort spelling and its `none` switch, the
+          // strict tool mode, the structured vehicle and the budget field, so a `responses` pin keeps them.
+          strictJson: "default-on",
+          structuredMode: "guided-decoding",
+          effort: "reasoning_effort",
+          thinkingOff: "chat_template_kwargs",
+          reasoningBudgetField: "thinking_token_budget",
+          // `/responses` streams reasoning as raw `response.reasoning_text.delta/done` frames on both its simple and
+          // Harmony paths (`entrypoints/openai/responses/streaming_events.py`), never a `reasoning_summary_*` event;
+          // the dialect rewrites that spelling onto the summary one the SDK folds (`responses-dialect.ts`).
+          responsesReasoningStream: "text",
+        },
+      },
+    ],
     catalog: "url",
     metered: false,
     docsUrl: "https://docs.vllm.ai",

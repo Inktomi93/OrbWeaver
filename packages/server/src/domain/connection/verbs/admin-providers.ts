@@ -17,8 +17,17 @@
 //   follows the id to whatever definition the registry holds for it next. Create therefore refuses an id that any
 //   user's connection or key still names, whichever admin removed the old row (Tier-3b-Providers §11.12, D17).
 
-import type { AdminProviderPatch, AdminProviderView, ProviderDef, ProviderId } from "@orb/contracts/inference";
-import { builtinProvider, CONNECTION_LABEL_SEPARATOR, CONNECTION_OP_CODES, isPluginProviderId, providerDefSchema } from "@orb/contracts/inference";
+import type { AdminProviderPatch, AdminProviderView, ProviderDef, ProviderDefInput, ProviderId, ProviderRoute } from "@orb/contracts/inference";
+import {
+  builtinProvider,
+  CONNECTION_LABEL_SEPARATOR,
+  CONNECTION_OP_CODES,
+  endpointFeaturesSchema,
+  isPluginProviderId,
+  primaryRoute,
+  providerDefSchema,
+  splitEndpointFeatures,
+} from "@orb/contracts/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import { showsLookalikeOf } from "@orb/kit/handle-key";
 import type { UserId } from "@orb/kit/ids";
@@ -54,23 +63,40 @@ async function requireView(ctx: ConnectionContext, id: ProviderId): Promise<Admi
   return view;
 }
 
-// A `null` in the patch clears that optional field; an absent key keeps the row's value. The result is parsed
-// again, because a changed `apis` or `serves` must still fit the row's wire.
-function patched(row: ProviderDef, patch: AdminProviderPatch): ProviderDef {
-  const { serves: rowServes, docsUrl: rowDocsUrl, features: rowFeatures, ...fixed } = row;
-  const serves = patch.serves === undefined ? rowServes : patch.serves;
-  const docsUrl = patch.docsUrl === undefined ? rowDocsUrl : patch.docsUrl;
-  const features = patch.features === undefined ? rowFeatures : patch.features;
+// A `null` in the patch clears that optional field; an absent key keeps the row's value. The admin editor
+// still edits ONE route (the server's first) plus the row's server-level block, so a flat `features` patch is
+// split by level and lands on the row and that route; every other route is preserved untouched. The result is
+// parsed by the caller, because a changed `apis`/`serves` must still fit the route's wire.
+function patched(row: ProviderDef, patch: AdminProviderPatch): ProviderDefInput {
+  const first = primaryRoute(row);
+  const rest = row.routes.slice(1);
+  const { docsUrl: rowDocsUrl, features: rowFeatures, routes: _routes, ...fixed } = row;
+  const docsUrl = patchedOptional(patch.docsUrl, rowDocsUrl);
+  const split = patch.features === undefined ? undefined : splitEndpointFeatures(patch.features ?? undefined);
+  const rowFeaturesNext = split === undefined ? rowFeatures : split.server;
+  const routeFeaturesNext = split === undefined ? first.features : split.api;
+  const serves = patchedOptional(patch.serves, first.serves);
+  const { serves: _firstServes, features: _firstFeatures, ...firstFixed } = first;
+  const route: ProviderRoute = {
+    ...firstFixed,
+    ...(patch.apis === undefined ? {} : { apis: patch.apis }),
+    ...(serves === undefined ? {} : { serves }),
+    ...(routeFeaturesNext === undefined ? {} : { features: routeFeaturesNext }),
+  };
   return {
     ...fixed,
-    ...(features === null || features === undefined ? {} : { features }),
     label: patch.label ?? row.label,
-    apis: patch.apis ?? row.apis,
     catalog: patch.catalog ?? row.catalog,
     metered: patch.metered ?? row.metered,
-    ...(serves === null || serves === undefined ? {} : { serves }),
-    ...(docsUrl === null || docsUrl === undefined ? {} : { docsUrl }),
+    ...(rowFeaturesNext === undefined ? {} : { features: rowFeaturesNext }),
+    ...(docsUrl === undefined ? {} : { docsUrl }),
+    routes: [route, ...rest],
   };
+}
+
+/** A patch field's rule: absent keeps the row's value, `null` clears it, a value replaces it. */
+function patchedOptional<T>(next: T | null | undefined, current: T | undefined): T | undefined {
+  return next === undefined ? current : (next ?? undefined);
 }
 
 // The picker names an admin row `<label> · <host>`, so a label carrying the separator could end in a host of its own
@@ -151,6 +177,12 @@ function createCreate(ctx: ConnectionContext): ConnectionService["createAdminPro
 function createUpdate(ctx: ConnectionContext): ConnectionService["updateAdminProvider"] {
   return async ({ principal, providerId, patch }): Promise<AdminProviderView> => {
     const admin = ctx.requireAdmin(principal);
+    // The split parses the flat block with the same two level schemas, so a hostile path there would throw a raw
+    // ZodError past the domain's own gate. Run that parse here and report the domain's code for it.
+    const features = patch.features === null || patch.features === undefined ? null : endpointFeaturesSchema.safeParse(patch.features);
+    if (features !== null && !features.success) {
+      throw new DomainOperationError(CONNECTION_OP_CODES.providerRowInvalid, z.prettifyError(features.error));
+    }
     const next = patched(requireAdminRow(ctx, providerId), patch);
     requireSeparatorFreeLabel(next.label);
     const parsed = providerDefSchema.safeParse(next);

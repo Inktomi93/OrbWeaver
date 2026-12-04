@@ -12,7 +12,7 @@
 
 import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type { ModelCatalogEntry, ModelListing, ProviderDef } from "@orb/contracts/inference";
-import { TOOLS_PARAMETER } from "@orb/contracts/inference";
+import { providerDialect, providerWire, TOOLS_PARAMETER } from "@orb/contracts/inference";
 import { agentSdkCatalogEntry } from "../backends/agent-sdk/index.ts";
 import { listAnthropicModels } from "../backends/anthropic-messages/index.ts";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
@@ -32,7 +32,7 @@ import { listGoogleModels } from "./google.ts";
  *  the rows present them. */
 export function builtinCatalog(provider: ProviderDef): ModelCatalogEntry[] {
   return curatedIdsFor(provider.id).map((id) => {
-    const query = { model: id, providerId: provider.id, wire: provider.wire };
+    const query = { model: id, providerId: provider.id, wire: providerWire(provider) };
     const kind = curatedKind(query);
     const presentation = curatedRows(query).find((row) => row.catalog !== undefined)?.catalog;
     return {
@@ -126,7 +126,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     if ("key" in draft.secret) {
       // A key typed into the add dialog, before anything is saved: a plain read, no row and no decrypt.
       const { key } = draft.secret;
-      return (provider.wire === "google-generative-ai" ? listGoogleModels : listAnthropicModels)(
+      return (providerWire(provider) === "google-generative-ai" ? listGoogleModels : listAnthropicModels)(
         {
           baseUrl: provider.baseUrl ?? draft.baseUrl,
           secret: key,
@@ -141,7 +141,8 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     const credential = await credentialFor(draft, provider, draft.secret.credentialId);
     return deps.listModels({
       connection: {
-        wire: provider.wire,
+        wire: providerWire(provider),
+        dialect: providerDialect(provider) ?? "openai-compatible",
         ownerId: draft.principal.userId,
         providerId: provider.id,
         provider,
@@ -197,7 +198,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
     if (provider.catalog === "builtin") {
       return builtinListing(provider);
     }
-    if (provider.dialect === "openrouter") {
+    if (providerDialect(provider) === "openrouter") {
       const warmed = await deps.warmOpenRouter();
       if (warmed.ok) {
         return listingOf(warmed.value);
@@ -205,7 +206,10 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
       // A catalog that lost only its embeddings or rerank list still lists the chat models it holds.
       return warmed.partial === null ? { listed: false, reason: warmed.reason } : listingOf(warmed.partial);
     }
-    switch (provider.wire) {
+    // A draft has no `api` pin yet, so the leading route is the one its list reads: a row's routes differ in
+    // protocol, never in what its model list is.
+    const wire = providerWire(provider);
+    switch (wire) {
       case "agent-sdk":
         return await agentSdkListing(draft, provider);
       case "google-generative-ai":
@@ -217,7 +221,7 @@ export function createCatalogListing(deps: CatalogListingDeps): (draft: CatalogD
         // The in-process tier serves only what it bundles, whatever the row's strategy says.
         return builtinListing(provider);
       default:
-        return assertNever(provider.wire, "catalog listing wire");
+        return assertNever(wire, "catalog listing wire");
     }
   };
 }

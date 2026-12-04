@@ -59,7 +59,7 @@ import {
   reactivatePluginsOnBoot,
   rebuildStatsTimelineOnBoot,
   reclaimLocksOnBoot,
-  rehashPluginProviderDefinitionsOnBoot,
+  rehashProviderDefinitionsOnBoot,
   removeOwnerClaimFileOnSpend,
   repairStaleJoinSeqOnBoot,
   runBootMigrations,
@@ -313,9 +313,10 @@ export function createLifecycle(options: LifecycleOptions = {}): Lifecycle {
     // `run_tool` automation arm under it stops firing. Idempotent, and a no-op on a box with no hyphenated
     // plugin slug installed. Runs before compose, which is where the first plugin activation lives.
     await migratePluginToolWireNamesOnBoot({ logger: seams.logger, db: bootDb });
-    // DATA repair, same window: a plugin provider definition whose stored bytes changed under its hash keeps a
-    // stale claim that refuses the plugin's own definition at activation, so it moves before compose.
-    await rehashPluginProviderDefinitionsOnBoot({ logger: seams.logger, db: bootDb });
+    // DATA repair, same window: a provider definition whose stored bytes changed under its hash (a retired task,
+    // migration 0046's route rebuild) keeps a stale claim that refuses the plugin's own definition at activation,
+    // and an admin row hashes over a document no SQL writer could reproduce. Both move before compose.
+    await rehashProviderDefinitionsOnBoot({ logger: seams.logger, db: bootDb });
 
     // The background-pin ONE-TIME DATA heal, same window: a `user_settings` row pinning a background asset that predates
     // the ownership+kind guard (dev data, or any asset whose `kind` was never `background`) refuses

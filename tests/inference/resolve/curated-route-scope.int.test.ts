@@ -6,7 +6,7 @@
 
 import type { GenerationCapability, ProviderId } from "@orb/contracts/inference";
 import { providerIdSchema } from "@orb/contracts/inference";
-import { makeProviderRow } from "@orb/testkit/iso";
+import { makeProviderRowInput } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createRuntimeRoot, RUNTIME_ENDPOINT } from "../roles/runtime.fixtures.ts";
@@ -37,7 +37,7 @@ test("anthropic's route facts stay on its own row and never cross to a second an
   await using root = await createRuntimeRoot({ providerFetch: () => Promise.reject(new Error("the capability read must not reach the network")) });
   const caller = await root.internalCallerFor(root.ownerId);
   await caller.connection.createAdminProvider({
-    provider: makeProviderRow(SECOND, {
+    provider: makeProviderRowInput(SECOND, {
       label: "Acme Claude",
       wire: "anthropic-messages",
       dialect: undefined,

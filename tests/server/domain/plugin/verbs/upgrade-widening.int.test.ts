@@ -7,6 +7,7 @@
 // @subject packages/server/src/domain/plugin/verbs/set-grant.ts
 import { spawn } from "node:child_process";
 import type { Principal } from "@orb/contracts/identity";
+import { primaryRoute } from "@orb/contracts/inference";
 import type { PluginManifest, PluginView } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { DomainOperationError } from "@orb/kit/errors";
@@ -157,7 +158,7 @@ test("an upgrade that redefines an approved provider id no activation claimed wa
   const consented = await plugin.approve(upgraded);
   expect(consented).toMatchObject({ status: "enabled", reconsentPending: false, widenedProviderIds: [], widenedChangedProviderIds: [] });
   const offered = (await root.services.connection.providersAvailable({ principal: plugin.who })).find(({ provider }) => provider.id === FIRST_ID);
-  expect(offered?.provider.apis).toEqual(REDEFINED_APIS);
+  expect(offered === undefined ? undefined : primaryRoute(offered.provider).apis).toEqual(REDEFINED_APIS);
 });
 
 test("an update that redefines one provider and adds another records which is which, and a later update cannot turn a new id into a changed one", {

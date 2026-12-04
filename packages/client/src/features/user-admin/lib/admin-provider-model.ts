@@ -11,12 +11,22 @@ import type {
   EndpointFeatures,
   ProviderAuth,
   ProviderDef,
-  ProviderDefInput,
+  ProviderDefFlatInput,
   ProviderId,
   Task,
   Wire,
 } from "@orb/contracts/inference";
-import { BUDDY_TASK, CATALOG_STRATEGIES, CONNECTION_OP_CODES, DIALECTS, PROVIDER_AUTHS, providerDefSchema, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
+import {
+  BUDDY_TASK,
+  CATALOG_STRATEGIES,
+  CONNECTION_OP_CODES,
+  DIALECTS,
+  PROVIDER_AUTHS,
+  primaryRoute,
+  providerDefSchema,
+  WIRE_DEFS,
+  WIRES,
+} from "@orb/contracts/inference";
 import type { RefusalReason } from "@orb/contracts/refusal";
 import type { SelectOption } from "@orb/ui/select";
 import type { SelectItems } from "@orb/ui/select/items";
@@ -68,21 +78,32 @@ export const ADMIN_PROVIDER_DEFAULTS: AdminProviderFormValues = {
   featureDrafts: featureDraftsOf(undefined),
 };
 
+/** The stored row as the form's flat view: the admin editor edits ONE route (the server's first) beside the
+ *  row's server-level block. The two feature levels are disjoint, so their union is the authored flat block. */
+function flatFeaturesOf(row: ProviderDef): EndpointFeatures | undefined {
+  const route = primaryRoute(row);
+  if (row.features === undefined && route.features === undefined) {
+    return undefined;
+  }
+  return { ...row.features, ...route.features };
+}
+
 /** The form seeded from a stored row, for an edit. */
 export function adminProviderFormValuesOf(row: ProviderDef): AdminProviderFormValues {
+  const route = primaryRoute(row);
   return {
     id: row.id,
     label: row.label,
-    wire: row.wire,
-    dialect: row.dialect ?? "",
+    wire: route.wire,
+    dialect: route.dialect ?? "",
     auth: row.auth,
     baseUrl: row.baseUrl ?? "",
-    apis: row.apis,
-    serves: row.serves ?? [],
+    apis: route.apis,
+    serves: route.serves ?? [],
     catalog: row.catalog,
     metered: row.metered,
     docsUrl: row.docsUrl ?? "",
-    featureDrafts: featureDraftsOf(row.features),
+    featureDrafts: featureDraftsOf(flatFeaturesOf(row)),
   };
 }
 
@@ -92,7 +113,7 @@ export function providerTakesBaseUrl(wire: Wire, auth: ProviderAuth): boolean {
   return wire !== "agent-sdk" && auth !== "endpoint" && auth !== "none";
 }
 
-function draftOf(values: AdminProviderFormValues, features: EndpointFeatures | undefined): ProviderDefInput {
+function draftOf(values: AdminProviderFormValues, features: EndpointFeatures | undefined): ProviderDefFlatInput {
   const docsUrl = values.docsUrl.trim();
   const baseUrl = values.baseUrl.trim();
   // A task picked under another wire stays in the form but is no longer shown, so it never reaches the row.
@@ -140,14 +161,18 @@ function problemOfIssue(path: readonly PropertyKey[], values: AdminProviderFormV
   return { field: null, text: ADMIN_PROVIDER_REFUSAL_TEXT.invalid };
 }
 
-/** The form parsed by the provider schema: the row to create, or what the schema refused, said once per field. */
+/** The form parsed by the provider schema: the flat document the create door takes and the canonical row it
+ *  becomes, or what the schema refused, said once per field. */
 export function adminProviderDraft(
   values: AdminProviderFormValues,
-): { readonly ok: true; readonly row: ProviderDef } | { readonly ok: false; readonly problems: readonly AdminProviderProblem[] } {
+):
+  | { readonly ok: true; readonly draft: ProviderDefFlatInput; readonly row: ProviderDef }
+  | { readonly ok: false; readonly problems: readonly AdminProviderProblem[] } {
   const quirks = adminProviderFeatures(values.featureDrafts);
-  const parsed = providerDefSchema.safeParse(draftOf(values, quirks.ok ? quirks.features : undefined));
+  const draft = draftOf(values, quirks.ok ? quirks.features : undefined);
+  const parsed = providerDefSchema.safeParse(draft);
   if (parsed.success && quirks.ok) {
-    return { ok: true, row: parsed.data };
+    return { ok: true, draft, row: parsed.data };
   }
   const problems = [
     ...(quirks.ok
@@ -160,18 +185,20 @@ export function adminProviderDraft(
   return { ok: false, problems: problems.filter((problem, at) => problems.findIndex((other) => other.text === problem.text) === at) };
 }
 
-/** The edit's patch: each changed field, with `null` clearing an optional one. */
-export function adminProviderPatch(row: ProviderDef, next: ProviderDef): AdminProviderPatch {
+/** The edit's patch: each field the form's flat draft changes against the stored row (its first route beside the
+ *  server-level block), with `null` clearing an optional one. */
+export function adminProviderPatch(row: ProviderDef, next: ProviderDefFlatInput): AdminProviderPatch {
+  const route = primaryRoute(row);
   const same = (a: readonly string[] | undefined, b: readonly string[] | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   return {
     ...(next.label === row.label ? {} : { label: next.label }),
-    ...(same(next.apis, row.apis) ? {} : { apis: next.apis }),
-    ...(same(next.serves, row.serves) ? {} : { serves: next.serves ?? null }),
+    ...(same(next.apis, route.apis) ? {} : { apis: next.apis }),
+    ...(same(next.serves, route.serves) ? {} : { serves: next.serves ?? null }),
     ...(next.catalog === row.catalog ? {} : { catalog: next.catalog }),
     ...(next.metered === row.metered ? {} : { metered: next.metered }),
     ...(next.docsUrl === row.docsUrl ? {} : { docsUrl: next.docsUrl ?? null }),
     // Compared as drafts: both sides are written in the leaf table's order, so key order cannot make an unchanged block read as an edit.
-    ...(JSON.stringify(featureDraftsOf(next.features)) === JSON.stringify(featureDraftsOf(row.features)) ? {} : { features: next.features ?? null }),
+    ...(JSON.stringify(featureDraftsOf(next.features)) === JSON.stringify(featureDraftsOf(flatFeaturesOf(row))) ? {} : { features: next.features ?? null }),
   };
 }
 

@@ -205,11 +205,13 @@ test("a stored admin row that names a retired task loads and serves the remainin
   using fresh = await freshDb();
   const db = fresh.db;
   const id = "legacy-sdk";
-  await db.run(sql`insert into provider_rows (id, label, wire, auth, apis, serves, catalog, metered, definition_hash, origin_kind)
-    values (${id}, 'Legacy SDK', 'agent-sdk', 'oauthToken', '["agent-sdk"]', ${JSON.stringify(RETIRED_SERVES)}, 'url', 0, 'stored-hash', 'admin')`);
+  // The stored document predates the task's retirement: the route's `serves` still names it.
+  const storedRoute = { wire: "agent-sdk", apis: ["agent-sdk"], serves: RETIRED_SERVES };
+  await db.run(sql`insert into provider_rows (id, label, auth, catalog, metered, routes, definition_hash, origin_kind)
+    values (${id}, 'Legacy SDK', 'oauthToken', 'url', 0, ${JSON.stringify([storedRoute])}, 'stored-hash', 'admin')`);
 
   await using root = await createServerHarness({ db, startJobs: false });
   const row = root.app.runtime.providers.registry.get(id, root.ownerId);
-  expect(row?.serves).toEqual(SDK_SERVES_AFTER);
+  expect(row?.routes[0]?.serves).toEqual(SDK_SERVES_AFTER);
   expect(row === undefined ? [] : providerTasks(row)).toEqual(SDK_SERVES_AFTER);
 });

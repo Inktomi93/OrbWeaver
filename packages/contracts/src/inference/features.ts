@@ -240,21 +240,20 @@ const DECLARED_PATH_RE = /^(?:\/(?!\.{1,2}(?:\/|$))[\w\-.~!$&'()*+,;=:]+)+\/?$/u
 // and the key check's `readUrl`).
 const declaredPathSchema = z.string().regex(DECLARED_PATH_RE, "a declared path is a plain path such as /v1/me, with no host");
 
-export const endpointFeaturesSchema = z
+/** The SERVER-level block: what describes the server itself, one copy on the row because every route of one
+ *  server shares it. These leaves also set the catalog mirror key, so they cannot differ per route. */
+export const serverFeaturesSchema = z
   .object({
-    prefill: z.enum(PREFILL_MODES).optional(),
-    strictJson: z.enum(STRICT_JSON_MODES).optional(),
-    /** The JSON-Schema vocabulary this endpoint's grammar compiles (`wire-subset.ts`); absent ⇒ the wire's default
-     *  (`WIRE_STRUCTURED_MODE_DEFAULT`). */
-    structuredMode: z.enum(WIRE_SCHEMA_MODES).optional(),
-    effort: z.enum(EFFORT_SPELLINGS).optional(),
-    outputCapField: z.enum(OUTPUT_CAP_FIELDS).optional(),
-    images: z.enum(IMAGE_ARMS).optional(),
+    /** A server's native model-info API, read beside `/v1/models` for facts that list lacks: the window the
+     *  server runs, an embedder's width, and what each model takes (tools, image input, its kind). `ollama` =
+     *  `GET /api/version` + `GET /api/ps` + `POST /api/show`; `llama-cpp` = `GET /props` + the list's `meta`;
+     *  `koboldcpp` = `GET /api/extra/version` + `GET /props`; `lm-studio` = the v0 REST list, whose rows state the
+     *  model's own `max_context_length` and `type`; `nanogpt` = the hosted list's own `?detailed=true` mode,
+     *  read in place of the bare list; `literouter` = the hosted list's own per-model fields, read from the same list;
+     *  `deepseek` = the hosted list's own per-model fields (`context_window`, `max_output_tokens`, `input_modalities`,
+     *  `effort.supported_levels`), read from the same list. The
+     *  readers live in `@orb/inference`'s endpoint catalog. */
     modelInfoApi: z.enum(MODEL_INFO_APIS).optional(),
-    nativeChat: z.enum(NATIVE_CHAT_APIS).optional(),
-    /** The `/responses` reasoning-stream event spelling; absent ⇒ `summary` (the SDK-native fold). See
-     *  {@link RESPONSES_REASONING_STREAMS}. */
-    responsesReasoningStream: z.enum(RESPONSES_REASONING_STREAMS).optional(),
     /** Probe the connection's server for a known local server (KoboldCpp, llama.cpp, Ollama) and read the
      *  matching built-in row's features and model-info API in place of this row's. A declared `modelInfoApi`
      *  skips the probe; the connection's identity and credential stay this row's. */
@@ -273,6 +272,49 @@ export const endpointFeaturesSchema = z
     /** The sleep/wake pair a server exposes (vLLM `/is_sleeping` + `/wake_up`), at the server root. Set ⇒ a sleeping
      *  server reads AVAILABLE and is woken before the request; unset ⇒ sleeping IS down. */
     sleep: z.object({ isSleepingPath: declaredPathSchema, wakePath: declaredPathSchema }).strip().optional(),
+    /** The tokenize endpoint behind word-keyed logit bias ({@link TOKENIZE_APIS}); absent ⇒ word keys cannot ride. */
+    tokenizeApi: z.enum(TOKENIZE_APIS).optional(),
+    /** Ollama's native route: how long the model stays loaded after a turn, as Ollama's duration string
+     *  (`"30m"`, `"-1m"` = until the server stops). Absent ⇒ the server's default. */
+    keepAlive: z.string().min(1).optional(),
+    /** Ollama's native route: the prompt batch size (`options.num_batch`); a change reloads the model. */
+    numBatch: z.int().positive().optional(),
+    /** Fan-out caps — THREE, one per surface that takes a `concurrency` dep. Wire default 4/8. NO env key. */
+    concurrency: z
+      .object({
+        embed: z.int().positive().optional(),
+        imageEmbed: z.int().positive().optional(),
+        summarize: z.int().positive().max(SUMMARIZE_CONCURRENCY_MAX).optional(),
+      })
+      .strip()
+      .optional(),
+    /** The per-POST token ceiling + derived deadline on embed: item-count batching alone let a 128-item
+     *  POST reach ~1M tokens and head-of-line-block every other caller. Server-specific, so a feature. */
+    embedBatch: z.object({ maxTokens: z.int().positive(), floorTokensPerSec: z.number().positive() }).strip().optional(),
+    /** The row's request deadline: the embed POST's deadline base, and the idle ceiling (the longest a turn may go
+     *  without a received chunk) of every HTTP chat turn and of an agent-sdk side-generation turn. */
+    requestTimeoutMs: z.int().positive().optional(),
+  })
+  .strip();
+export type ServerFeatures = z.infer<typeof serverFeaturesSchema>;
+
+/** The API-level block: how ONE route spells its request body and stream. A row may carry several routes (a vLLM
+ *  server answers `/chat/completions` and `/responses` alike), and these leaves differ between them while the
+ *  server does not. */
+export const apiFeaturesSchema = z
+  .object({
+    prefill: z.enum(PREFILL_MODES).optional(),
+    strictJson: z.enum(STRICT_JSON_MODES).optional(),
+    /** The JSON-Schema vocabulary this endpoint's grammar compiles (`wire-subset.ts`); absent ⇒ the wire's default
+     *  (`WIRE_STRUCTURED_MODE_DEFAULT`). */
+    structuredMode: z.enum(WIRE_SCHEMA_MODES).optional(),
+    effort: z.enum(EFFORT_SPELLINGS).optional(),
+    outputCapField: z.enum(OUTPUT_CAP_FIELDS).optional(),
+    images: z.enum(IMAGE_ARMS).optional(),
+    nativeChat: z.enum(NATIVE_CHAT_APIS).optional(),
+    /** The `/responses` reasoning-stream event spelling; absent ⇒ `summary` (the SDK-native fold). See
+     *  {@link RESPONSES_REASONING_STREAMS}. */
+    responsesReasoningStream: z.enum(RESPONSES_REASONING_STREAMS).optional(),
     /** The measured vLLM interlock (§8.1): a CONTENT prefill with thinking on ⇒ an empty reply, so
      *  the transport strips the thinking toggle on a prefill turn with `reasoning_dropped_for_prefill`. A row
      *  that leaves it unset gets the raw behaviour — the honest default for an unmeasured server. */
@@ -309,36 +351,20 @@ export const endpointFeaturesSchema = z
     /** The server is an antislop proxy: banned phrases ride whole as its top-level list, which it enforces by rewinding,
      *  and the preset's slop list and strength ride beside them ({@link ANTISLOP_FIELDS}). */
     antislop: z.boolean().optional(),
-    /** The tokenize endpoint behind word-keyed logit bias ({@link TOKENIZE_APIS}); absent ⇒ word keys cannot ride. */
-    tokenizeApi: z.enum(TOKENIZE_APIS).optional(),
     /** The template-level thinking switch a turn sends, off or on ({@link THINKING_OFF_SPELLINGS}); absent ⇒ none. */
     thinkingOff: z.enum(THINKING_OFF_SPELLINGS).optional(),
     /** The body field a reasoning token budget rides under ({@link REASONING_BUDGET_FIELDS}). */
     reasoningBudgetField: z.enum(REASONING_BUDGET_FIELDS).optional(),
-    /** Ollama's native route: how long the model stays loaded after a turn, as Ollama's duration string
-     *  (`"30m"`, `"-1m"` = until the server stops). Absent ⇒ the server's default. */
-    keepAlive: z.string().min(1).optional(),
-    /** Ollama's native route: the prompt batch size (`options.num_batch`); a change reloads the model. */
-    numBatch: z.int().positive().optional(),
     /** Feeds the `estimated` cost arm when the wire reports no usage cost (§5.3c). */
     pricing: tokenPricingSchema.optional(),
-    /** Fan-out caps — THREE, one per surface that takes a `concurrency` dep. Wire default 4/8. NO env key. */
-    concurrency: z
-      .object({
-        embed: z.int().positive().optional(),
-        imageEmbed: z.int().positive().optional(),
-        summarize: z.int().positive().max(SUMMARIZE_CONCURRENCY_MAX).optional(),
-      })
-      .strip()
-      .optional(),
-    /** The per-POST token ceiling + derived deadline on embed: item-count batching alone let a 128-item
-     *  POST reach ~1M tokens and head-of-line-block every other caller. Server-specific, so a feature. */
-    embedBatch: z.object({ maxTokens: z.int().positive(), floorTokensPerSec: z.number().positive() }).strip().optional(),
-    /** The row's request deadline: the embed POST's deadline base, and the idle ceiling (the longest a turn may go
-     *  without a received chunk) of every HTTP chat turn and of an agent-sdk side-generation turn. */
-    requestTimeoutMs: z.int().positive().optional(),
   })
   .strip();
+export type ApiFeatures = z.infer<typeof apiFeaturesSchema>;
+
+/** The FOLDED block every backend reads: the server-level leaves and the selected route's api-level leaves,
+ *  one flat document (`foldFeatures` merges the layers). A row stores the two levels apart; a `Resolved`
+ *  carries this shape, so no transport has to know which level a knob came from. */
+export const endpointFeaturesSchema = serverFeaturesSchema.extend(apiFeaturesSchema.shape).strip();
 export type EndpointFeatures = z.infer<typeof endpointFeaturesSchema>;
 
 /** The wire's own defaults — what a row that says nothing gets. */

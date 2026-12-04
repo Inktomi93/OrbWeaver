@@ -6,6 +6,7 @@
 import type { ResolvedSecret } from "@orb/contracts/credentials";
 import type {
   ConnectionTransportDoc,
+  Dialect,
   EndpointFeatures,
   GenerationCapability,
   PromptCacheSettings,
@@ -36,7 +37,10 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
    *  this package). It keys the per-user runtime dir and the credential AAD; the resolver refuses a row whose
    *  owner is not the funding principal. */
   readonly ownerId: UserId;
+  /** The whole row, for identity and row-level fields; the route a turn takes is `wire` + `api` + `dialect`. */
   readonly provider: ProviderDef;
+  /** The transport package the selected route speaks; `openai-compatible` on every wire but `openai-compat`. */
+  readonly dialect: Dialect;
   readonly credential: ResolvedSecret;
   /** The provider's fixed URL or the connection's own (`auth: endpoint`); `null` on an in-process wire. */
   readonly baseUrl: string | null;

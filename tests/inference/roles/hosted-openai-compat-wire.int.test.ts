@@ -2,7 +2,7 @@
 // The hosted OpenAI-compatible rows chat with only a key: each stream ends with its usage, NanoGPT carries the
 // chosen effort out and its reasoning back, and each service's own error bodies reach a named failure.
 import type { ModelDelta, SamplerKnob } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, DEFAULT_SAMPLER_KEYS, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, DEFAULT_SAMPLER_KEYS, primaryRoute, SAMPLER_KNOBS, WARNING_CODE } from "@orb/contracts/inference";
 import type { ProviderErrorKind } from "@orb/inference";
 import { MS_PER_SECOND } from "@orb/kit/time";
 import { FROZEN_AT_MS } from "@orb/testkit/iso";
@@ -655,7 +655,7 @@ type SetSampler = { readonly [K in SamplerKnob]?: NonNullable<TurnParams[K & key
 /** The key a sampler rides under on this row: its own spelling, else the shared one. */
 function wireKey(providerId: HostedRow, knob: SamplerKnob): string {
   const row = BUILTIN_PROVIDERS.find((provider) => provider.id === providerId);
-  return row?.features?.samplerKeys?.[knob] ?? DEFAULT_SAMPLER_KEYS[knob];
+  return (row === undefined ? undefined : primaryRoute(row).features?.samplerKeys?.[knob]) ?? DEFAULT_SAMPLER_KEYS[knob];
 }
 
 interface SamplerTurn {

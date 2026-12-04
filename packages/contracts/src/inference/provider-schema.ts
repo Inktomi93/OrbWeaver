@@ -1,12 +1,19 @@
 // The provider-row SCHEMA + id brand — split from the registry (`providers.ts`) so the shipped row module can
 // `satisfies` the input shape without importing the registry that parses it (no cycle). See `providers.ts`
 // for the doctrine (rows are data, the id is half the credential AAD, namespaced plugin ids).
+//
+// A row is a SERVER, and its `routes` are the protocols that server speaks. The authored (flat) spelling — one
+// `wire`, `dialect`, `apis`, `serves` and a combined `features` block — is still accepted and transforms to one
+// route, so every shipped row and every installed plugin manifest parses unchanged. The canonical shape exposes
+// `routes` only, and the feature leaves split in two: the server-level block stays on the row (one copy per
+// server, because it also sets the catalog mirror key) and the api-level block rides each route.
 
 // Strip mode: these schemas also read imported files and stored rows, which can carry keys this release does not declare; the wire parses a strict form (`strictTwin` or a `.strict()` view).
 import { z } from "zod";
 import type { ChatApi } from "./apis.ts";
 import { CHAT_APIS } from "./apis.ts";
-import { endpointFeaturesSchema } from "./features.ts";
+import type { ApiFeatures, EndpointFeatures, ServerFeatures } from "./features.ts";
+import { apiFeaturesSchema, endpointFeaturesSchema, serverFeaturesSchema } from "./features.ts";
 import { providerIdSchema } from "./provider-id.ts";
 import type { Task } from "./tasks.ts";
 import { RETIRED_TASKS, taskSchema } from "./tasks.ts";
@@ -34,33 +41,33 @@ interface RowIssue {
   readonly message: string;
 }
 
-interface RawRow {
+interface RawRoute {
   readonly wire: Wire;
   readonly dialect?: Dialect | undefined;
-  readonly auth: ProviderAuth;
-  readonly baseUrl?: string | undefined;
   readonly apis: readonly ChatApi[];
   readonly serves?: readonly Task[] | undefined;
 }
 
 /** `apis` ⊆ the wire's apis, `serves` ⊆ the wire's ceiling. */
-function wireIssues(row: RawRow): RowIssue[] {
-  const wire = WIRE_DEFS[row.wire];
+function wireIssues(route: RawRoute): RowIssue[] {
+  const wire = WIRE_DEFS[route.wire];
   return [
-    ...row.apis.filter((api) => !wire.apis.includes(api)).map((api) => ({ path: ["apis"], message: `api "${api}" is not spoken by the "${row.wire}" wire` })),
-    ...(row.serves ?? [])
+    ...route.apis
+      .filter((api) => !wire.apis.includes(api))
+      .map((api) => ({ path: ["apis"], message: `api "${api}" is not spoken by the "${route.wire}" wire` })),
+    ...(route.serves ?? [])
       .filter((task) => !wire.serves.includes(task))
-      .map((task) => ({ path: ["serves"], message: `task "${task}" is not served by the "${row.wire}" wire` })),
+      .map((task) => ({ path: ["serves"], message: `task "${task}" is not served by the "${route.wire}" wire` })),
   ];
 }
 
 /** A dialect names the openai-compat transport package and exists nowhere else. */
-function dialectIssues(row: RawRow): RowIssue[] {
-  if (row.wire === "openai-compat" && row.dialect === undefined) {
-    return [{ path: ["dialect"], message: "an openai-compat row names its transport package" }];
+function dialectIssues(route: RawRoute): RowIssue[] {
+  if (route.wire === "openai-compat" && route.dialect === undefined) {
+    return [{ path: ["dialect"], message: "an openai-compat route names its transport package" }];
   }
-  if (row.wire !== "openai-compat" && row.dialect !== undefined) {
-    return [{ path: ["dialect"], message: `dialect is an openai-compat concern; the "${row.wire}" wire has one converter` }];
+  if (route.wire !== "openai-compat" && route.dialect !== undefined) {
+    return [{ path: ["dialect"], message: `dialect is an openai-compat concern; the "${route.wire}" wire has one converter` }];
   }
   return [];
 }
@@ -68,11 +75,11 @@ function dialectIssues(row: RawRow): RowIssue[] {
 /** An endpoint row takes its URL from the connection; a hosted HTTP row carries its fixed URL; the agent-sdk
  *  wire is a SUBPROCESS, not an HTTP host — its `oauthToken` row has no base URL (the runtime dials Anthropic
  *  itself), so the hosted rule is keyed on the wire. */
-function baseUrlIssues(row: RawRow): RowIssue[] {
+function baseUrlIssues(row: { readonly auth: ProviderAuth; readonly baseUrl?: string | undefined; readonly routes: readonly RawRoute[] }): RowIssue[] {
   if (row.auth === "endpoint" && row.baseUrl !== undefined) {
     return [{ path: ["baseUrl"], message: "an endpoint row takes its base URL from the connection" }];
   }
-  if (row.wire === "agent-sdk") {
+  if (row.routes.some((route) => route.wire === "agent-sdk")) {
     return row.baseUrl === undefined ? [] : [{ path: ["baseUrl"], message: "the agent-sdk wire is a subprocess and carries no base URL" }];
   }
   if (row.auth !== "endpoint" && row.auth !== "none" && row.baseUrl === undefined) {
@@ -81,44 +88,186 @@ function baseUrlIssues(row: RawRow): RowIssue[] {
   return [];
 }
 
-export const providerDefSchema = z
+/** ONE route: a protocol the server speaks, its dialect when the wire is `openai-compat`, the apis it answers
+ *  on that wire and the api-level quirks of its request body and stream. */
+export const providerRouteSchema = z
   .object({
-    id: providerIdSchema,
-    label: z.string().min(1),
     wire: z.enum(WIRES),
     dialect: z.enum(DIALECTS).optional(),
-    /** Shipped defaults for this provider's servers; a connection overrides any field in `declared.features`. */
-    features: endpointFeaturesSchema.optional(),
-    auth: z.enum(PROVIDER_AUTHS),
-    /** Fixed for hosted rows; ABSENT ⇒ the connection supplies it (`auth: endpoint`). */
-    baseUrl: z.url().optional(),
     /** ⊆ `WIRE_DEFS[wire].apis`, checked below. */
     apis: z.array(z.enum(CHAT_APIS)),
     /** ⊆ `WIRE_DEFS[wire].serves`; ABSENT ⇒ the whole wire set. Hosted rows NARROW it (OpenAI has no
      *  `/rerank`). Never widens the wire — pinned. */
     serves: z.array(taskSchema).optional(),
+    /** The api-level block: how THIS route spells its request body and stream. */
+    features: apiFeaturesSchema.optional(),
+  })
+  .strip()
+  .superRefine((route, ctx) => {
+    for (const issue of [...wireIssues(route), ...dialectIssues(route)]) {
+      ctx.addIssue({ code: "custom", ...issue });
+    }
+  });
+export type ProviderRoute = z.infer<typeof providerRouteSchema>;
+
+/** The authored spelling of one route. */
+const providerRouteInputSchema = z
+  .object({
+    wire: z.enum(WIRES),
+    dialect: z.enum(DIALECTS).optional(),
+    apis: z.array(z.enum(CHAT_APIS)),
+    serves: z.array(taskSchema).optional(),
+    features: apiFeaturesSchema.optional(),
+  })
+  .strip();
+
+/** The authored FLAT spelling of a row: one wire, one dialect, one api set, one combined `features` block. It is
+ *  what every shipped row and every installed plugin manifest writes, and what the admin editor still edits. */
+export const providerDefFlatInputSchema = z
+  .object({
+    // The authored document: a branded field's INPUT spelling (a plain string id, branded by the parse).
+    id: providerIdSchema,
+    label: z.string().min(1),
+    wire: z.enum(WIRES),
+    dialect: z.enum(DIALECTS).optional(),
+    /** Shipped defaults for this provider's servers; a connection overrides any field in `declared.features`. An
+     *  authored flat block may state either level; the transform splits it. */
+    features: endpointFeaturesSchema.optional(),
+    auth: z.enum(PROVIDER_AUTHS),
+    /** Fixed for hosted rows; ABSENT ⇒ the connection supplies it (`auth: endpoint`). */
+    baseUrl: z.url().optional(),
+    /** ⊆ `WIRE_DEFS[wire].apis`, checked on the routed document. */
+    apis: z.array(z.enum(CHAT_APIS)),
+    /** ⊆ `WIRE_DEFS[wire].serves`; ABSENT ⇒ the whole wire set. */
+    serves: z.array(taskSchema).optional(),
     catalog: z.enum(CATALOG_STRATEGIES),
     metered: z.boolean(),
     docsUrl: z.url().optional(),
   })
+  .strip();
+/** The AUTHORED flat document (`z.input`: an id and a URL still in their pre-brand spellings). */
+export type ProviderDefFlatInput = z.input<typeof providerDefFlatInputSchema>;
+
+/** An authored row that already carries its routes: the canonical spelling. */
+const providerDefRoutedInputSchema = z
+  .object({
+    id: providerIdSchema,
+    label: z.string().min(1),
+    auth: z.enum(PROVIDER_AUTHS),
+    baseUrl: z.url().optional(),
+    catalog: z.enum(CATALOG_STRATEGIES),
+    metered: z.boolean(),
+    docsUrl: z.url().optional(),
+    /** The server-level block: one copy, shared by every route. */
+    features: serverFeaturesSchema.optional(),
+    routes: z.array(providerRouteInputSchema).min(1),
+  })
+  .strip();
+
+/** Either authored spelling. The flat one is tried only when no `routes` are stated. */
+const providerDefInputSchema = z.union([providerDefRoutedInputSchema, providerDefFlatInputSchema]);
+
+/** The canonical row: a server, its server-level block and at least one route. */
+export const providerDefDocumentSchema = z
+  .object({
+    id: providerIdSchema,
+    label: z.string().min(1),
+    auth: z.enum(PROVIDER_AUTHS),
+    /** Fixed for hosted rows; ABSENT ⇒ the connection supplies it (`auth: endpoint`). */
+    baseUrl: z.url().optional(),
+    catalog: z.enum(CATALOG_STRATEGIES),
+    metered: z.boolean(),
+    docsUrl: z.url().optional(),
+    /** The server-level features: one copy, because they describe the server every route dials. */
+    features: serverFeaturesSchema.optional(),
+    routes: z.array(providerRouteSchema).min(1),
+  })
   .strip()
   .superRefine((row, ctx) => {
-    for (const issue of [...wireIssues(row), ...dialectIssues(row), ...baseUrlIssues(row)]) {
+    for (const issue of baseUrlIssues(row)) {
       ctx.addIssue({ code: "custom", ...issue });
     }
   });
-export type ProviderDef = z.infer<typeof providerDefSchema>;
+export type ProviderDef = z.infer<typeof providerDefDocumentSchema>;
+
+/** The two levels of a combined block, apart. The two schemas are disjoint, so each parse keeps only its own.
+ *  Exported for the admin patch, which sends one flat block and must place each level on its own document. */
+export function splitEndpointFeatures(features: EndpointFeatures | undefined): {
+  readonly server: ServerFeatures | undefined;
+  readonly api: ApiFeatures | undefined;
+} {
+  if (features === undefined) {
+    return { server: undefined, api: undefined };
+  }
+  const server = serverFeaturesSchema.parse(features);
+  const api = apiFeaturesSchema.parse(features);
+  return {
+    server: Object.keys(server).length === 0 ? undefined : server,
+    api: Object.keys(api).length === 0 ? undefined : api,
+  };
+}
+
+type FlatInput = z.infer<typeof providerDefFlatInputSchema>;
+type RoutedInput = z.infer<typeof providerDefRoutedInputSchema>;
+
+/** The canonical document for either authored spelling: a flat row becomes one route, its combined feature block
+ *  split by level. */
+function documentOf(row: FlatInput | RoutedInput): z.input<typeof providerDefDocumentSchema> {
+  if ("routes" in row) {
+    return row;
+  }
+  const { wire, dialect, apis, serves, features, ...server } = row;
+  const split = splitEndpointFeatures(features);
+  return {
+    ...server,
+    ...(split.server === undefined ? {} : { features: split.server }),
+    routes: [
+      {
+        wire,
+        ...(dialect === undefined ? {} : { dialect }),
+        apis,
+        ...(serves === undefined ? {} : { serves }),
+        ...(split.api === undefined ? {} : { features: split.api }),
+      },
+    ],
+  };
+}
+
+/** The one provider-row parse: either authored spelling in, the canonical routed row out. */
+export const providerDefSchema = providerDefInputSchema.transform(documentOf).pipe(providerDefDocumentSchema);
 
 const RETIRED: ReadonlySet<string> = new Set<string>(RETIRED_TASKS);
 
-/** A raw provider row with every retired task dropped from `serves`. Read-back only: an authored row or a
- *  new upload that names a retired task is refused by {@link providerDefSchema}. */
+function withoutRetiredServes(value: unknown): unknown {
+  if (!Array.isArray(value)) {
+    return value;
+  }
+  const serves: readonly unknown[] = value;
+  return serves.filter((task) => typeof task !== "string" || !RETIRED.has(task));
+}
+
+/** A raw provider row with every retired task dropped from `serves`, at either level (the flat spelling's own
+ *  `serves` and each route's). Read-back only: an authored row or a new upload that names a retired task is
+ *  refused by {@link providerDefSchema}. */
 export function withoutRetiredTasks(raw: unknown): unknown {
-  if (typeof raw !== "object" || raw === null || !("serves" in raw) || !Array.isArray(raw.serves)) {
+  if (typeof raw !== "object" || raw === null) {
     return raw;
   }
-  const serves: readonly unknown[] = raw.serves;
-  return { ...raw, serves: serves.filter((task) => typeof task !== "string" || !RETIRED.has(task)) };
+  const record = raw as Readonly<Record<string, unknown>>;
+  const routes = record["routes"];
+  return {
+    ...record,
+    ...("serves" in record ? { serves: withoutRetiredServes(record["serves"]) } : {}),
+    ...(Array.isArray(routes)
+      ? {
+          routes: routes.map((route) =>
+            typeof route === "object" && route !== null && "serves" in route
+              ? { ...(route as Readonly<Record<string, unknown>>), serves: withoutRetiredServes((route as Readonly<Record<string, unknown>>)["serves"]) }
+              : route,
+          ),
+        }
+      : {}),
+  };
 }
 
 /** The read-back parse of a stored provider row, which may predate a task's retirement. */

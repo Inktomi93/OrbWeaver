@@ -15,7 +15,7 @@ import type {
   TokenizeResult,
   UserConnection,
 } from "@orb/contracts/inference";
-import { agentSdkModelSchema, connectionTasks, modelCatalogEntrySchema } from "@orb/contracts/inference";
+import { agentSdkModelSchema, connectionTasks, modelCatalogEntrySchema, providerDialect, providerWire } from "@orb/contracts/inference";
 import type { ModelId, UserId } from "@orb/kit/ids";
 import { z } from "zod";
 import { fetchAnthropicModels } from "./backends/anthropic-messages/index.ts";
@@ -370,11 +370,12 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       warn,
     };
     // The Anthropic list needs its `anthropic-version` header, which only the provider's own lister sends.
+    const wire = providerWire(provider);
     const fetchRows = (): Promise<EndpointModel[]> => {
-      if (provider.wire === "google-generative-ai") {
+      if (wire === "google-generative-ai") {
         return fetchGoogleModels({ baseUrl, secret, secrets, label: "Google models", signal: endpointArgs.signal, warn }, fetchImpl);
       }
-      if (provider.wire === "anthropic-messages") {
+      if (wire === "anthropic-messages") {
         return fetchAnthropicModels({ baseUrl, secret, secrets, label: "Anthropic models", signal: endpointArgs.signal }, fetchImpl);
       }
       return fetchEndpointModels(endpointArgs);
@@ -409,7 +410,7 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       warn,
     });
     // A list warmed for another model on this server, or without probes, carries none of this model's own.
-    if (warm.ok && probing && provider.wire === "openai-compat") {
+    if (warm.ok && probing && wire === "openai-compat") {
       await probeUnprobedModel(mirror, endpointArgs, connection.model);
     }
   };
@@ -565,12 +566,12 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       },
       refresh: async (providerId): Promise<{ readonly models: number | null }> => {
         const provider = requireProvider(registry.deploymentRow(providerId), providerId);
-        if (provider.dialect === "openrouter") {
+        if (providerDialect(provider) === "openrouter") {
           openRouterCatalog.invalidate();
           await warmOpenRouter();
           return { models: openRouterCatalog.get()?.length ?? null };
         }
-        if (provider.wire === "agent-sdk") {
+        if (providerWire(provider) === "agent-sdk") {
           agentSdkCatalog.invalidate();
           return { models: null };
         }
@@ -619,11 +620,12 @@ export async function createInferenceRuntime(deps: InferenceDeps): Promise<Infer
       registry,
       available: (principal): readonly ProviderAvailability[] =>
         registry.list(principal.userId).map((provider) => {
-          const skipped = built.skipped.get(provider.wire);
+          const wire = providerWire(provider);
+          const skipped = built.skipped.get(wire);
           if (skipped === undefined) {
             return { provider, available: true };
           }
-          return { provider, available: false, cause: provider.wire === "agent-sdk" ? "runtime-missing" : "unavailable" };
+          return { provider, available: false, cause: wire === "agent-sdk" ? "runtime-missing" : "unavailable" };
         }),
       createAdmin: registry.createAdmin,
       updateAdmin: registry.updateAdmin,

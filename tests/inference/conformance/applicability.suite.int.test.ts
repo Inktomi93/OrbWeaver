@@ -9,7 +9,7 @@ test("every wire is available through the actual production root — no arm may 
   await using root = await conformanceRoot();
   const providers = root.app.runtime.providers.available(await root.principalFor(root.ownerId));
   for (const wire of CONFORMANCE_WIRES) {
-    const rows = providers.filter((row) => row.provider.wire === wire);
+    const rows = providers.filter((row) => row.provider.routes.some((route) => route.wire === wire));
     expect(rows.length, `${wire} is actually listed by the production runtime`).toBeGreaterThan(0);
     expect(
       nonEmpty(rows).every((row) => row.available),

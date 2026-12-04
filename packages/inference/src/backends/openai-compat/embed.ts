@@ -149,8 +149,7 @@ interface BatchRun {
 
 function batchObservationOf(req: EmbedRequest, result: EmbeddingModelV4Result, inputCount: number): EmbeddingBatchObservation {
   const parsed = embeddingResponseSchema.safeParse(result.response?.body);
-  const responseCache =
-    req.connection.provider.dialect === "openrouter" ? responseCacheOf(result.response?.headers, resolvedScrubSet(req.connection)) : undefined;
+  const responseCache = req.connection.dialect === "openrouter" ? responseCacheOf(result.response?.headers, resolvedScrubSet(req.connection)) : undefined;
   const usage = {
     promptTokens: parsed.success ? (parsed.data.usage?.prompt_tokens ?? null) : null,
     totalTokens: parsed.success ? (parsed.data.usage?.total_tokens ?? null) : null,
@@ -216,7 +215,7 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest, deps: EmbedDeps): 
   if (kept.length === 0) {
     return { vectors, model: connection.model };
   }
-  const isOpenRouter = connection.provider.dialect === "openrouter";
+  const isOpenRouter = connection.dialect === "openrouter";
   const call: ModelCall = {
     connection,
     deps: deps.transport,

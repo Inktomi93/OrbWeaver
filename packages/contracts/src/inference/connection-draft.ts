@@ -9,6 +9,7 @@
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { strictTwin } from "@orb/kit/zod-schema";
 import { z } from "zod";
+import type { ChatApi } from "./apis.ts";
 import { declaredCapabilitySchema } from "./capability/override.ts";
 import { connectionApiSchema, connectionExtrasSchema, connectionTransportSchema, modelCheckSchema } from "./connection.ts";
 import { modelIdSchema } from "./model-schema.ts";
@@ -128,9 +129,10 @@ export interface AgentProviderEntry {
   readonly keyNeed: KeyNeed;
   /** The provider's fixed URL, or `null` when each connection names its own server. */
   readonly endpoint: string | null;
-  readonly apis: ProviderDef["apis"];
-  /** The tasks the provider serves, or `null` for every task its wire serves. */
-  readonly serves: readonly Task[] | null;
+  /** Every api the provider's routes speak, in row order. */
+  readonly apis: readonly ChatApi[];
+  /** Every task the provider's routes serve, in row order. */
+  readonly serves: readonly Task[];
   readonly metered: boolean;
   readonly docsUrl: string | null;
   readonly available: boolean;

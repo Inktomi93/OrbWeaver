@@ -6,7 +6,7 @@
 import { PREFILL_MODES } from "@orb/contracts/inference";
 import { routeTrpc, serveCorpusProcedures } from "@orb/testkit/ct";
 import { expect, test } from "@orb/testkit/ct-corpus";
-import { makeProviderRow, nonEmpty } from "@orb/testkit/iso";
+import { makeProviderRowInput, nonEmpty } from "@orb/testkit/iso";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import type { Locator, Page } from "@playwright/test";
 import { FEATURE_LEAVES } from "#client/features/user-admin/lib/admin-provider-features.ts";
@@ -28,7 +28,7 @@ const PROCEDURES = [
   "connection.removeAdminProvider",
   ...ADMIN_PROVIDER_DIALOG_READS,
 ] as const;
-const SEEDED = makeProviderRow("acme-box", { label: "Acme box" });
+const SEEDED = makeProviderRowInput("acme-box", { label: "Acme box" });
 const RERANK_PATH = "/rerank";
 const HOST_PATH = "//evil.test/rerank";
 const PREFILL = nonEmpty([...PREFILL_MODES])[0];
@@ -74,9 +74,10 @@ test("a quirk set in the dialog is stored by the update verb and seeds the dialo
   await save(dialog).click();
   await expect(dialog).toBeHidden();
 
+  // The server-level quirk lands on the row; the api-level one rides the route.
   expect(nonEmpty(await caller.connection.adminProviders())[0].provider).toMatchObject({
-    features: { rerankPath: RERANK_PATH, prefill: PREFILL },
-    wire: SEEDED.wire,
+    features: { rerankPath: RERANK_PATH },
+    routes: [{ wire: "openai-compat", features: { prefill: PREFILL } }],
     auth: SEEDED.auth,
   });
 

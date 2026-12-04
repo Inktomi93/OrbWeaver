@@ -5,7 +5,7 @@
 // table's own ids so a new row fails to compile until it says, and each case proves that source through the
 // production resolve: a provider row for any model, a catalog list's supported parameters, a model family's row, or
 // none because the wire exposes no sampler knob.
-import { BUILTIN_PROVIDERS, WIRE_DEFS } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, providerTasks } from "@orb/contracts/inference";
 import { forEachNonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { BUILTIN_PROVIDER_ROWS } from "#contracts/inference/builtin-providers.ts";
@@ -96,7 +96,7 @@ async function samplersOf(row: (typeof BUILTIN_PROVIDERS)[number], model: string
 
 test("every built-in row states its sampler source, and only a row that serves no chat says no-chat", () => {
   expect(ROWS.filter(({ source }) => source === undefined).map(({ id }) => id)).toEqual([]);
-  const chatless = ROWS.filter(({ row }) => !(row.serves ?? WIRE_DEFS[row.wire].serves).includes("chat")).map(({ id }) => id);
+  const chatless = ROWS.filter(({ row }) => !providerTasks(row).includes("chat")).map(({ id }) => id);
   expect(ROWS.filter(({ source }) => source?.kind === "no-chat").map(({ id }) => id)).toEqual(chatless);
 });
 

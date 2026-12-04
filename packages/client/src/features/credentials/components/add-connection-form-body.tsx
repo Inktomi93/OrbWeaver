@@ -1,7 +1,7 @@
 // Connection authoring; selected saved keys stay metadata-only and catalog answers name their exact draft.
 
 import type { CredentialView } from "@orb/contracts/credentials";
-import type { ModelCheck, ProviderDef, ProviderId } from "@orb/contracts/inference";
+import type { ChatApi, ModelCheck, ProviderDef, ProviderId } from "@orb/contracts/inference";
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { Stack } from "@orb/ui/layout";
@@ -95,7 +95,7 @@ function connectionInput(args: {
     ...(needsBaseUrl(provider) && Object.keys(headers).length > 0 ? { transport: { headers } } : {}),
     model: values.model.trim(),
     ...(label !== "" ? { label } : {}),
-    ...(values.api === "auto" ? {} : { api: values.api as ProviderDef["apis"][number] }),
+    ...(values.api === "auto" ? {} : { api: values.api as ChatApi }),
     allowBackground: args.purpose === "utility" || values.allowBackground,
     modelCheck: args.modelCheck,
   };

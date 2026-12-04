@@ -1,6 +1,6 @@
 // The forward migration strips retired tasks from stored provider rows and plugin manifests and moves nothing else: every
 // definition row and every claim, tombstones included, stays, so D265's per-owner claim survives. The boot rehash step
-// owns the hash; tests/server/entry/boot/persistence/rehash-plugin-provider-definitions.int.test.ts proves it.
+// owns the hash; tests/server/entry/boot/persistence/rehash-provider-definitions.int.test.ts proves it.
 // @subject packages/db/src/schema/connection-bindings.ts
 import { PLUGIN_PROVIDER_ID_PREFIX, RETIRED_TASKS } from "@orb/contracts/inference";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY } from "@orb/contracts/plugin";

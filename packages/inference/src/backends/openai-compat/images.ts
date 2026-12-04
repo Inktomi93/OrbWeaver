@@ -181,7 +181,7 @@ async function runImagesApi(req: ImageGenerateRequest, deps: ImagesDeps, call: M
       }
       const bytes = await response.text();
       // ImageModelV4 drops the raw usage; this per-call normalized value settles before its result returns.
-      usage = imageApiUsage(JSON.parse(bytes), response.headers, req.connection.provider.dialect === "openrouter", resolvedScrubSet(req.connection));
+      usage = imageApiUsage(JSON.parse(bytes), response.headers, req.connection.dialect === "openrouter", resolvedScrubSet(req.connection));
       return new Response(bytes, { status: response.status, statusText: response.statusText, headers: response.headers });
     },
   });
@@ -247,8 +247,7 @@ async function runChatModalities(req: ImageGenerateRequest, deps: ImagesDeps, ca
   }
   const measured = measuredCostOf(result.providerMetadata, result.usage.raw);
   const raw = imageResponseSchema.safeParse({ usage: result.usage.raw });
-  const responseCache =
-    req.connection.provider.dialect === "openrouter" ? responseCacheOf(result.response?.headers, resolvedScrubSet(req.connection)) : undefined;
+  const responseCache = req.connection.dialect === "openrouter" ? responseCacheOf(result.response?.headers, resolvedScrubSet(req.connection)) : undefined;
   const usage = normalizedImageUsage(raw.success ? raw.data.usage : null, true, measured, responseCache);
   return { images, model: req.connection.model, usage: { ...usage, servedModel: result.response?.modelId ?? null }, warnings };
 }
@@ -266,7 +265,7 @@ function imageConnection(connection: ImageGenerateRequest["connection"]): ImageG
 export async function runOpenAiCompatGenerateImage(req: ImageGenerateRequest, deps: ImagesDeps): Promise<ImageGenerateResult> {
   const { connection } = req;
   const label = `${connection.providerId} generateImage (${connection.model})`;
-  const arm = connection.features.images ?? (connection.provider.dialect === "openrouter" ? "chat-modalities" : undefined);
+  const arm = connection.features.images ?? (connection.dialect === "openrouter" ? "chat-modalities" : undefined);
   if (arm === undefined) {
     throw new ProviderError({ kind: "invalid", retryable: false, message: `${label}: the connection's row declares no image-generation arm` });
   }

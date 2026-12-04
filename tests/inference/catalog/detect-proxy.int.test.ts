@@ -4,8 +4,8 @@
 // and Ollama's from its `server/routes.go`.
 // @subject packages/inference/src/catalog/detect.ts
 // @subject packages/inference/src/resolve/behave-as.ts
-import type { Capability } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import type { Capability, ProviderRoute } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, primaryRoute, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { ChatHistoryMessage, Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -92,6 +92,16 @@ const LM_STUDIO_MODELS = {
 type Route = () => Response;
 type Routes = Readonly<Record<string, Route>>;
 
+/** A shipped row's api-level block: the request-body quirks its FIRST route declares (server-level ones stay on
+ *  the row, and are read there). */
+function apiBlockOf(id: string): ProviderRoute["features"] {
+  const row = BUILTIN_PROVIDERS.find((candidate) => candidate.id === id);
+  if (row === undefined) {
+    throw new Error(`the shipped rows carry ${id}`);
+  }
+  return primaryRoute(row).features;
+}
+
 /** The scripted edge: each path's answer, 404 for any other, and every path asked, in order. */
 function edge(routes: Routes): { readonly fetch: typeof fetch; readonly asked: string[] } {
   const asked: string[] = [];
@@ -172,7 +182,7 @@ test("a llama-swap root is named as the proxy, and a model it has not loaded is 
 });
 
 test("behind llama-swap a loaded model's own server is read at its upstream, and the connection takes that server's facts", async () => {
-  const vllm = BUILTIN_PROVIDERS.find((row) => row.id === VLLM_PROVIDER_ID);
+  const vllm = apiBlockOf(VLLM_PROVIDER_ID);
   const { asked, features } = await resolveAt({
     ...LLAMA_SWAP_ROOT,
     "/running": () => Response.json(running("ready")),
@@ -180,8 +190,8 @@ test("behind llama-swap a loaded model's own server is read at its upstream, and
   });
 
   expect(asked).toContain(`${UPSTREAM}/v1/models`);
-  expect(vllm?.features?.strictJson).toBeDefined();
-  expect(features?.["strictJson"]).toBe(vllm?.features?.strictJson);
+  expect(vllm?.strictJson).toBeDefined();
+  expect(features?.["strictJson"]).toBe(vllm?.strictJson);
 });
 
 test("behind llama-swap a loaded vLLM model states the window its own server runs, which the proxy's list leaves out", async () => {
@@ -197,7 +207,7 @@ test("behind llama-swap a loaded vLLM model states the window its own server run
 });
 
 test("a vllm row behind llama-swap names the proxy and takes the server's window and structured facts", async () => {
-  const vllm = BUILTIN_PROVIDERS.find((row) => row.id === VLLM_PROVIDER_ID);
+  const vllm = apiBlockOf(VLLM_PROVIDER_ID);
   const { asked, window, features } = await resolveAt(
     {
       ...LLAMA_SWAP_ROOT,
@@ -210,13 +220,14 @@ test("a vllm row behind llama-swap names the proxy and takes the server's window
   expect(asked).toContain("/running");
   expect(window).toStrictEqual({ size: VLLM_MODELS.data[0]?.["max_model_len"], estimated: false });
   // The server's own abilities, not the row's guess: the structured decoding and strict tools it really serves.
-  expect(features?.["strictJson"]).toBe(vllm?.features?.strictJson);
-  expect(features?.["structuredMode"]).toBe(vllm?.features?.structuredMode);
-  expect(features?.["prefill"]).toBe(vllm?.features?.prefill);
+  expect(features?.["strictJson"]).toBe(vllm?.strictJson);
+  expect(features?.["structuredMode"]).toBe(vllm?.structuredMode);
+  expect(features?.["prefill"]).toBe(vllm?.prefill);
 });
 
 test("a llama-cpp row behind llama-swap names the proxy and takes the window and features its own server states", async () => {
   const llamaCpp = BUILTIN_PROVIDERS.find((row) => row.id === "llama-cpp");
+  const api = apiBlockOf("llama-cpp");
   const { asked, capability, features, window } = await resolveAt(
     {
       ...LLAMA_SWAP_ROOT,
@@ -232,8 +243,8 @@ test("a llama-cpp row behind llama-swap names the proxy and takes the window and
   expect(window).toStrictEqual({ size: LLAMA_CPP_PROPS["default_generation_settings"]["n_ctx"], estimated: false });
   // The server's own row, not the proxy's relabel: its structured decoding and its prefill arm.
   expect(features?.["modelInfoApi"]).toBe(llamaCpp?.features?.modelInfoApi);
-  expect(features?.["structuredMode"]).toBe(llamaCpp?.features?.structuredMode);
-  expect(features?.["prefill"]).toBe(llamaCpp?.features?.prefill);
+  expect(features?.["structuredMode"]).toBe(api?.structuredMode);
+  expect(features?.["prefill"]).toBe(api?.prefill);
   // The facts only its `/props` states: grammar-constrained output and the template's tool support.
   expect(capability?.kind === "generation" ? capability.generation.output.structured : undefined).toBe(true);
   expect(capability?.kind === "generation" ? capability.generation.tools : undefined).toMatchObject({ parallel: true });
@@ -241,6 +252,7 @@ test("a llama-cpp row behind llama-swap names the proxy and takes the window and
 
 test("a koboldcpp row behind llama-swap names the proxy and takes the window and features its own server states", async () => {
   const koboldCpp = BUILTIN_PROVIDERS.find((row) => row.id === "koboldcpp");
+  const api = apiBlockOf("koboldcpp");
   const { asked, capability, features, window } = await resolveAt(
     {
       ...LLAMA_SWAP_ROOT,
@@ -258,8 +270,8 @@ test("a koboldcpp row behind llama-swap names the proxy and takes the window and
   expect(window).toStrictEqual({ size: KOBOLDCPP_PROPS["n_ctx"], estimated: false });
   // The server's own row, not the proxy's relabel: its structured decoding and its phrase ban.
   expect(features?.["modelInfoApi"]).toBe(koboldCpp?.features?.modelInfoApi);
-  expect(features?.["structuredMode"]).toBe(koboldCpp?.features?.structuredMode);
-  expect(features?.["bannedStrings"]).toBe(koboldCpp?.features?.bannedStrings);
+  expect(features?.["structuredMode"]).toBe(api?.structuredMode);
+  expect(features?.["bannedStrings"]).toBe(api?.bannedStrings);
   expect(capability?.kind === "generation" ? capability.generation.output.structured : undefined).toBe(true);
   // Its chat path continues a trailing assistant row, which the version route's `llm: true` states without a probe.
   expect(capability?.kind === "generation" ? capability.generation.turns?.assistantPrefill : undefined).toBe(true);
@@ -267,6 +279,7 @@ test("a koboldcpp row behind llama-swap names the proxy and takes the window and
 
 test("an ollama row behind llama-swap names the proxy and takes the window its own server pins", async () => {
   const ollama = BUILTIN_PROVIDERS.find((row) => row.id === "ollama");
+  const api = apiBlockOf("ollama");
   const { asked, capability, features, window } = await resolveAt(
     {
       ...LLAMA_SWAP_ROOT,
@@ -286,7 +299,7 @@ test("an ollama row behind llama-swap names the proxy and takes the window its o
   // The Modelfile's pinned `num_ctx`, which the proxy's list leaves out.
   expect(window).toStrictEqual({ size: 32_768, estimated: false });
   expect(features?.["modelInfoApi"]).toBe(ollama?.features?.modelInfoApi);
-  expect(features?.["nativeChat"]).toBe(ollama?.features?.nativeChat);
+  expect(features?.["nativeChat"]).toBe(api?.nativeChat);
   // What its own `/api/version` and `/api/show` state: schema-constrained output, and tool calls it neither forces
   // nor runs in parallel.
   expect(capability?.kind === "generation" ? capability.generation.output.structured : undefined).toBe(true);
@@ -454,7 +467,7 @@ test("a llama-swap that has another model ready and this one stopped is never as
 });
 
 test("a llama-swap that has this model ready beside another it stopped reads this model's server at its upstream", async () => {
-  const vllm = BUILTIN_PROVIDERS.find((row) => row.id === VLLM_PROVIDER_ID);
+  const vllm = apiBlockOf(VLLM_PROVIDER_ID);
   const { asked, features } = await resolveAt({
     ...LLAMA_SWAP_ROOT,
     "/running": () => Response.json({ running: [runningEntry("another-model", "stopped"), runningEntry(MODEL, "ready")] }),
@@ -462,7 +475,7 @@ test("a llama-swap that has this model ready beside another it stopped reads thi
   });
 
   expect(asked).toContain(`${UPSTREAM}/v1/models`);
-  expect(features?.["strictJson"]).toBe(vllm?.features?.strictJson);
+  expect(features?.["strictJson"]).toBe(vllm?.strictJson);
 });
 
 test("a model the proxy stops between two upstream probes is asked nothing more, and its server stays unknown", async () => {
@@ -484,7 +497,7 @@ test("a model the proxy stops between two upstream probes is asked nothing more,
 test("a model id ending in v1 keeps that segment in every upstream probe", async () => {
   const model = "team/v1";
   const upstream = "/upstream/team/v1";
-  const vllm = BUILTIN_PROVIDERS.find((row) => row.id === VLLM_PROVIDER_ID);
+  const vllm = apiBlockOf(VLLM_PROVIDER_ID);
   const { asked, features } = await resolveAt(
     {
       "/v1/models": () => Response.json({ object: "list", data: [{ id: model, object: "model", ["owned_by"]: "llama-swap" }] }),
@@ -496,7 +509,7 @@ test("a model id ending in v1 keeps that segment in every upstream probe", async
 
   expect(asked).toContain(`${upstream}/v1/models`);
   expect(asked.filter((path) => path.startsWith("/upstream/") && !path.startsWith(`${upstream}/`))).toStrictEqual([]);
-  expect(features?.["strictJson"]).toBe(vllm?.features?.strictJson);
+  expect(features?.["strictJson"]).toBe(vllm?.strictJson);
 });
 
 test("after an update, an answer the earlier probes cached, naming a llama-swap URL Ollama, is not read: the URL is asked again", async () => {
@@ -573,7 +586,7 @@ test("after a restart, Inspect drops the model's cached upstream answer, so the 
   const { resolved } = await second.services.connection.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: rowId });
 
   expect(resolved.features.modelInfoApi).toBeUndefined();
-  expect(resolved.features.strictJson).toBe(BUILTIN_PROVIDERS.find((row) => row.id === VLLM_PROVIDER_ID)?.features?.strictJson);
+  expect(resolved.features.strictJson).toBe(apiBlockOf(VLLM_PROVIDER_ID)?.strictJson);
 });
 
 /** One process resolves the row while the model is loaded and its upstream answers `upstreamList`; a restarted

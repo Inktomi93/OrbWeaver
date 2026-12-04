@@ -11,7 +11,7 @@
 // it is a neutral mark, not a badge about the model's output.
 
 import type { MessageView, TurnAbortReason } from "@orb/contracts/chat";
-import { builtinProvider } from "@orb/contracts/inference";
+import { builtinProvider, providerDialect } from "@orb/contracts/inference";
 
 const READER_STOP = "user" satisfies TurnAbortReason;
 
@@ -47,5 +47,6 @@ export function canRevealGenerationCost(message: MessageView): boolean {
   if (generationId === null || connectionId === null || provider === null) {
     return false;
   }
-  return builtinProvider(provider)?.dialect === "openrouter";
+  const row = builtinProvider(provider);
+  return row !== undefined && providerDialect(row) === "openrouter";
 }

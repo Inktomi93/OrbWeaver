@@ -4,7 +4,7 @@
 
 import type { CredentialView } from "@orb/contracts/credentials";
 import type { ProviderDef } from "@orb/contracts/inference";
-import { exampleBaseUrl, providerDisplayLabel } from "@orb/contracts/inference";
+import { coherentApis, exampleBaseUrl, providerDisplayLabel } from "@orb/contracts/inference";
 import { Button } from "@orb/ui/button";
 import { DialogClose } from "@orb/ui/dialog";
 import { EmptyState } from "@orb/ui/empty-state";
@@ -220,7 +220,7 @@ export function ProviderFields({
           {(field): ReactElement => (
             <field.SelectField
               label="Protocol"
-              items={[{ label: "Auto", value: "auto" }, ...provider.apis.map((api) => ({ label: CHAT_API_LABELS[api], value: api }))]}
+              items={[{ label: "Auto", value: "auto" }, ...coherentApis(provider).map((api) => ({ label: CHAT_API_LABELS[api], value: api }))]}
             />
           )}
         </form.AppField>

@@ -3,14 +3,14 @@
 // models, and never reaches the catalog mirror, whose stored snapshot the resolve path reads kinds from. A row one
 // list carries but the schema cannot read costs that row alone, and the skip is reported on the catalog's warn line.
 import type { ModelListing } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, TASK_DEFS } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, providerDialect, TASK_DEFS } from "@orb/contracts/inference";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { fetchOpenRouterCatalog } from "#inference/catalog/openrouter.ts";
 import { createRuntimeRoot, RUNTIME_KEY } from "../roles/runtime.fixtures.ts";
 
-const OPENROUTER = BUILTIN_PROVIDERS.find((provider) => provider.dialect === "openrouter");
+const OPENROUTER = BUILTIN_PROVIDERS.find((provider) => providerDialect(provider) === "openrouter");
 const CHAT_MODEL = "vendor/chat-model";
 const EMBEDDING_MODEL = "vendor/embedding-model";
 const RERANK_MODEL = "vendor/rerank-model";

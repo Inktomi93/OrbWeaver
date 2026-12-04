@@ -3,19 +3,20 @@
 // way the server's diagnostic dispatch does, so the pane never offers a check whose only answer is a refusal.
 
 import type { ProviderDef } from "@orb/contracts/inference";
+import { providerDialect, providerWire } from "@orb/contracts/inference";
 import type { AccountCredits, VerifyAuthResult } from "@orb/contracts/providers";
 import { FIRST_PARTY_API_PROVIDER, isSubscriptionKeySource } from "@orb/contracts/providers";
 import { formatUsd } from "@orb/kit/strings";
 
 /** The balance is OpenRouter's `/credits` read; every other row refuses it (`requireOpenRouter` in the
  *  openai-compat diagnostics). */
-export function servesAccountCredits(provider: Pick<ProviderDef, "dialect">): boolean {
-  return provider.dialect === "openrouter";
+export function servesAccountCredits(provider: ProviderDef): boolean {
+  return providerDialect(provider) === "openrouter";
 }
 
 /** The sign-in check is a one-word turn only the agent-sdk backend implements (`verifyAuth`). */
-export function servesSignInCheck(provider: Pick<ProviderDef, "wire">): boolean {
-  return provider.wire === "agent-sdk";
+export function servesSignInCheck(provider: ProviderDef): boolean {
+  return providerWire(provider) === "agent-sdk";
 }
 
 /** `$4.20 left · $5.80 used of $10.00` — what is left leads, because that is the number a user acts on. */

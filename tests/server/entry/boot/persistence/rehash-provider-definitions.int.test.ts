@@ -1,6 +1,7 @@
 // A plugin provider claim stored before one of its tasks retired keeps holding its id for its owner (D265). Migration 0007
-// strips the task from the stored row under its hash; the boot rehash moves the row and every claim on it, tombstones
-// included, so a changed definition is still refused and the owner's same definition re-claims.
+// strips the task from the stored row under its hash and migration 0046 rebuilds the flat columns into routes; the boot
+// rehash moves the row and every claim on it, tombstones included, so a changed definition is still refused and the
+// owner's same definition re-claims.
 // @subject packages/server/src/domain/connection/persistence/provider-rows.ts
 
 import { spawn } from "node:child_process";
@@ -9,7 +10,7 @@ import { PLUGIN_PROVIDER_ID_PREFIX, RETIRED_TASKS } from "@orb/contracts/inferen
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
 import { createDb, pluginProviderClaims, runMigrations } from "@orb/db";
-import { rehashPluginProviderDefinitionsOnBoot } from "@orb/server/entry/boot";
+import { rehashProviderDefinitionsOnBoot } from "@orb/server/entry/boot";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -67,7 +68,7 @@ test("a tombstone stored before its task retired still refuses a changed definit
   );
 
   await runMigrations(db, chain.paths.held);
-  const rehash = (): Promise<number> => rehashPluginProviderDefinitionsOnBoot({ db: bootGrantFor(db), logger: root.logger });
+  const rehash = (): Promise<number> => rehashProviderDefinitionsOnBoot({ db: bootGrantFor(db), logger: root.logger });
   const moved = await rehash();
   const claimsAfterBoot = await db.select().from(pluginProviderClaims);
 
@@ -78,7 +79,7 @@ test("a tombstone stored before its task retired still refuses a changed definit
 
   await root.services.plugin.uninstall({ caller: await root.principalFor(root.ownerId), pluginId: changed.pluginId });
   expect((await installLabelled(root, "Acme SDK")).status).toBe("enabled");
-  expect(root.app.runtime.providers.registry.get(PROVIDER, root.ownerId)?.serves).toEqual(SERVES);
+  expect(root.app.runtime.providers.registry.get(PROVIDER, root.ownerId)?.routes[0]?.serves).toEqual(SERVES);
 
   // The one stale definition moved once, with the owner's tombstone on it; a later boot moves nothing.
   expect(moved).toBe(1);

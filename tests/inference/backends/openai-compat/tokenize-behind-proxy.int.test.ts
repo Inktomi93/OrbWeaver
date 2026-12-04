@@ -5,7 +5,7 @@
 // counter have no turn behind them, so they ask the proxy first and never start a stopped model.
 
 import type { TokenizeResult } from "@orb/contracts/inference";
-import { BUILTIN_PROVIDERS, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, primaryRoute, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { Resolved } from "@orb/inference";
 import { expect, test } from "@orb/testkit/node";
@@ -132,7 +132,8 @@ test("a turn's word bias tokenizes at the model's own server, even after the pro
 });
 
 test("a turn's banned phrase is checked at the model's own server and rides as the server's phrase ban", async () => {
-  const banKey = BUILTIN_PROVIDERS.find((row) => row.id === VLLM_PROVIDER_ID)?.features?.samplerKeys?.bannedStrings;
+  const vllm = BUILTIN_PROVIDERS.find((row) => row.id === VLLM_PROVIDER_ID);
+  const banKey = vllm === undefined ? undefined : primaryRoute(vllm).features?.samplerKeys?.bannedStrings;
   const { body, asked } = await turnOnStoppedModel({ bannedStrings: [PHRASE] });
 
   expect(banKey).toBeDefined();

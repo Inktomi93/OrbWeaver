@@ -8,7 +8,7 @@
 
 import { spawn } from "node:child_process";
 import { ASSET_LIST_LIMIT_MAX } from "@orb/contracts/assets";
-import type { Task } from "@orb/contracts/inference";
+import type { ProviderDef, Task } from "@orb/contracts/inference";
 import { PLUGIN_PROVIDER_ID_PREFIX, RETIRED_TASKS } from "@orb/contracts/inference";
 import type { PluginManifest } from "@orb/contracts/plugin";
 import { PLUGIN_HOST_VERSIONS, PLUGIN_MAIN_ENTRY, pluginManifestSchema } from "@orb/contracts/plugin";
@@ -52,10 +52,17 @@ const sdkManifest = (): PluginManifest =>
     ],
   });
 
-// A bundle authored before a task retired. The manifest type cannot spell a retired task, so `serves` is cast to feed it.
+// A bundle authored before a task retired. The manifest type cannot spell a retired task, so the route's `serves` is
+// cast to feed it — the narrowing lives on the route now, so that is the level the stale document names it.
 function retiredSdkManifest(): PluginManifest {
   const manifest = sdkManifest();
-  return { ...manifest, providers: manifest.providers?.map((row) => ({ ...row, serves: forged<never>([...RETIRED_SERVES]) })) };
+  return {
+    ...manifest,
+    providers: manifest.providers?.map((row) => ({
+      ...row,
+      routes: forged<ProviderDef["routes"]>([{ wire: "agent-sdk", apis: ["agent-sdk"], serves: [...RETIRED_SERVES] }]),
+    })),
+  };
 }
 
 test("a new upload that names a retired task is refused, and an installed bundle that names one reactivates without it", {
@@ -90,7 +97,7 @@ test("a new upload that names a retired task is refused, and an installed bundle
 
   const { view } = await root.services.plugin.setGrant({ caller, pluginId: installed.id, grant: ["storage.kv"], acknowledgedNetHosts: [], enable: true });
   expect(view.status).toBe("enabled");
-  expect(root.app.runtime.providers.registry.get(PROVIDER, root.ownerId)?.serves).toEqual(SERVES);
+  expect(root.app.runtime.providers.registry.get(PROVIDER, root.ownerId)?.routes[0]?.serves).toEqual(SERVES);
 });
 
 test("a published bundle this build refuses is skipped and reported, and the published set after it still reaches a new user", async () => {

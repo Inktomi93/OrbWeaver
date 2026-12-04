@@ -9,7 +9,7 @@
 // fact and test result never enter it.
 
 import type { AgentConnectionCatalog, AgentConnectionEntry, AgentProviderEntry, ConnectionDraftCheck, UserConnection } from "@orb/contracts/inference";
-import { connectionDraftSchema, keyNeedOf, providerDisplayLabel } from "@orb/contracts/inference";
+import { coherentApis, connectionDraftSchema, keyNeedOf, providerDisplayLabel, providerTasks } from "@orb/contracts/inference";
 import { DomainOperationError } from "@orb/kit/errors";
 import type { ConnectionContext, ConnectionService } from "../contract/service.ts";
 import { listOwnedConnections } from "../persistence/connections.ts";
@@ -65,8 +65,8 @@ function createAgentCatalog(ctx: ConnectionContext): ConnectionService["agentCat
         auth: provider.auth,
         keyNeed: keyNeedOf(provider),
         endpoint: provider.baseUrl ?? null,
-        apis: provider.apis,
-        serves: provider.serves ?? null,
+        apis: coherentApis(provider),
+        serves: providerTasks(provider),
         metered: provider.metered,
         docsUrl: provider.docsUrl ?? null,
         available,

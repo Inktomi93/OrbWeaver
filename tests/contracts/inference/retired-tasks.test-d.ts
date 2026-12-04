@@ -1,13 +1,15 @@
 // An authored provider row cannot name a retired task; only the stored read-back parse admits one, to drop it.
 // @subject packages/contracts/src/inference/provider-schema.ts
-import type { ProviderDef, ProviderDefInput, RETIRED_TASKS, storedProviderDefSchema } from "@orb/contracts/inference";
+import type { ProviderDef, ProviderDefFlatInput, ProviderRoute, RETIRED_TASKS, storedProviderDefSchema } from "@orb/contracts/inference";
 import { expectTypeOf, test } from "vitest";
 import type { z } from "zod";
 
 type RetiredTask = (typeof RETIRED_TASKS)[number];
 
 test("a built-in or uploaded row that names a retired task does not compile", () => {
-  expectTypeOf<RetiredTask>().not.toExtend<NonNullable<ProviderDefInput["serves"]>[number]>();
+  // Both authored spellings: the flat document's `serves` and a route's.
+  expectTypeOf<RetiredTask>().not.toExtend<NonNullable<ProviderDefFlatInput["serves"]>[number]>();
+  expectTypeOf<RetiredTask>().not.toExtend<NonNullable<ProviderRoute["serves"]>[number]>();
 });
 
 test("the stored read-back parse yields the same definition shape the authored parse does", () => {

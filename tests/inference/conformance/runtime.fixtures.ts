@@ -83,7 +83,7 @@ function routeLabel(route: ChatRoute): string {
 }
 
 function providerRowFor(wire: Wire, api?: ChatApi): (typeof BUILTIN_PROVIDERS)[number] {
-  const row = BUILTIN_PROVIDERS.find((provider) => provider.wire === wire && (api === undefined || provider.apis.includes(api)));
+  const row = BUILTIN_PROVIDERS.find((provider) => provider.routes.some((route) => route.wire === wire && (api === undefined || route.apis.includes(api))));
   if (row === undefined) {
     throw new Error(`conformance: no built-in provider row for the "${wire}" wire${api === undefined ? "" : ` and the "${api}" api`}`);
   }
