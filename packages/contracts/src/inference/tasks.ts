@@ -9,9 +9,9 @@
 // which a connection funds only when its `allowBackground` flag is on.
 
 import { z } from "zod";
-import type { StructuredShape } from "./capability/generation.ts";
 import type { ModelKind } from "./kinds.ts";
 import type { Modality } from "./modalities.ts";
+import type { StructuredShape } from "./structured-shape.ts";
 
 export const TASKS = ["chat", "summarize", "structured", "generateImage", "embed", "imageEmbed", "rerank", "buddy"] as const;
 export type Task = (typeof TASKS)[number];

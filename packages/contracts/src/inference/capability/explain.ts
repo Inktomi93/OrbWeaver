@@ -16,18 +16,12 @@ import { z } from "zod";
 import type { ChatApi } from "../apis.ts";
 import { chatApiSchema } from "../apis.ts";
 import { modelIdSchema } from "../model-schema.ts";
+import { STRUCTURED_SHAPES } from "../structured-shape.ts";
 import type { Task } from "../tasks.ts";
 import { taskSchema } from "../tasks.ts";
 import type { Capability } from "./capability.ts";
 import { capabilitySchema } from "./capability.ts";
-import {
-  ESTIMABLE_TURNS,
-  reasoningCapabilitySchema,
-  STRUCTURED_SHAPES,
-  samplingCapabilitySchema,
-  toolsCapabilitySchema,
-  turnsCapabilitySchema,
-} from "./generation.ts";
+import { ESTIMABLE_TURNS, reasoningCapabilitySchema, samplingCapabilitySchema, toolsCapabilitySchema, turnsCapabilitySchema } from "./generation.ts";
 
 /** The facts a generation connection explains. A kind with no generation facts answers an empty list. */
 export const CAPABILITY_FACTS = ["window", "maxOutput", "samplers", "tools", "structured", "reasoning", "turns"] as const;

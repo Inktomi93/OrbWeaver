@@ -42,6 +42,7 @@ export * from "./provider-id.ts";
 export * from "./provider-schema.ts";
 export * from "./providers.ts";
 export * from "./resolved.ts";
+export * from "./structured-shape.ts";
 export * from "./tasks.ts";
 export * from "./tokenize.ts";
 export * from "./usage.ts";

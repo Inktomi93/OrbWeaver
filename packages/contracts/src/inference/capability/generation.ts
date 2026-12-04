@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { Modality } from "../modalities.ts";
 import { modalitySchema } from "../modalities.ts";
 import { PROMPT_CACHE_FORMATS, PROMPT_CACHE_RETENTIONS, PROMPT_CACHE_TTLS } from "../prompt-cache.ts";
+import { STRUCTURED_SHAPES } from "../structured-shape.ts";
 import { WIRE_SCHEMA_MODES } from "../wire-subset.ts";
 
 /** How a model reasons — distinct from on/off (`reasoning.enabled`); `EFFORT_LEVELS` has no `'none'`. */
@@ -79,12 +80,6 @@ const reasoningDisplayModeSchema = z.enum(REASONING_DISPLAY_MODES) satisfies z.Z
  *  (`turns.roleHandlingFloor`); the preset knob can only raise it (`clampRoleHandling`). */
 export const ROLE_HANDLING = ["none", "merge", "slotted", "semi-strict", "strict"] as const;
 
-/** The structured carriers a route can be asked for, weakest to strongest. `schema` constrains the reply to a JSON
- *  schema natively; `json-object` only guarantees an object; `tool-forced` puts the schema in a forced tool's
- *  arguments; `prompted` asks in prose and parses. A route states the ones it ACCEPTS, so a route that takes
- *  `json_object` and refuses a schema says `["json-object"]` instead of reporting "none". */
-export const STRUCTURED_SHAPES = ["prompted", "json-object", "tool-forced", "schema"] as const;
-export type StructuredShape = (typeof STRUCTURED_SHAPES)[number];
 export type RoleHandling = (typeof ROLE_HANDLING)[number];
 const roleHandlingSchema = z.enum(ROLE_HANDLING) satisfies z.ZodType<RoleHandling>;
 

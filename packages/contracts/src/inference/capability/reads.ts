@@ -5,6 +5,7 @@
 import { windowReplyCeiling } from "@orb/kit/tokens";
 import { z } from "zod";
 import type { Modality } from "../modalities.ts";
+import type { StructuredShape } from "../structured-shape.ts";
 import type { CapabilityRequirement } from "../tasks.ts";
 import type { Wire } from "../wires.ts";
 import type { Capability } from "./capability.ts";
@@ -17,7 +18,6 @@ import type {
   RoleHandling,
   SamplerKnob,
   SamplerStage,
-  StructuredShape,
   UserRoleHandling,
 } from "./generation.ts";
 import {
