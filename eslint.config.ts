@@ -2703,7 +2703,7 @@ export default [
     files: [
       "packages/server/src/domain/**/*.{ts,tsx}",
       "packages/server/src/entry/**/*.{ts,tsx}",
-      "packages/inference-next/src/{backends,roles,resolve}/**/*.{ts,tsx}",
+      "packages/inference-next/src/{roles,resolve,plan}/**/*.{ts,tsx}",
     ],
     ignores: ["**/*.test.{ts,tsx}"],
     plugins: { orb: localPlugin },

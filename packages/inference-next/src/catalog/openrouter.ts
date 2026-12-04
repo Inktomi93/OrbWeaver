@@ -1,0 +1,200 @@
+// The KEYLESS OpenRouter catalog fetch — one of the three plain-fetch calls the provider package lacks
+// (§8.2). THREE lists, not one (measured 2026-09-19 against the live API + raw SDK 1.1.8): the bare
+// `GET /models` is the CHAT catalog only — embedding and rerank models are excluded from it and listed by
+// `GET /models?output_modalities=embeddings` / `?output_modalities=rerank` (the raw SDK's
+// `embeddingsListModels` hits `/embeddings/models`, the same rows). A row's KIND is therefore its
+// `architecture.output_modalities` (`["embeddings"]` / `["rerank"]` / anything else ⇒ generation), which is
+// how "qwen/qwen3-reranker-8b" classifies as a reranker without a name regex. Normalizes the snake_case rows
+// into `ModelCatalogEntry`: pricing strings → numbers (blank → null, the UNPRICED signal, never a free model),
+// modalities + supported parameters stringified, the top provider's real output cap and moderation bit, the
+// per-model reasoning object, and the id a floating alias or a variant row shares its model facts with. Each row
+// decodes alone: one the schema cannot read is skipped and reported, never fatal to the list.
+
+import type { ModelCatalogEntry, ModelKind } from "@orb/contracts/inference";
+import { errorMessage } from "@orb/kit/error-message";
+import { z } from "zod";
+import { fetchJson } from "../backends/http/fetch-json.ts";
+import { NO_PROVIDER_SECRETS } from "../backends/http/sanitize.ts";
+import type { MirrorFetch } from "../contract/runtime.ts";
+import { decodeRows, reportSkipped } from "./rows.ts";
+
+const rowSchema = z.looseObject({
+  id: z.string(),
+  canonical_slug: z.string().optional(),
+  /** A floating alias (`~vendor/family-latest`) names what it currently redirects to. */
+  alias_target: z.looseObject({ slug: z.string() }).nullable().optional(),
+  name: z.string().optional(),
+  context_length: z.number().nullable().optional(),
+  pricing: z
+    .looseObject({
+      prompt: z.string().optional(),
+      completion: z.string().optional(),
+      input_cache_read: z.string().optional(),
+      input_cache_write: z.string().optional(),
+    })
+    .optional(),
+  architecture: z.looseObject({ input_modalities: z.array(z.string()).optional(), output_modalities: z.array(z.string()).optional() }).optional(),
+  supported_parameters: z.array(z.string()).optional(),
+  top_provider: z.looseObject({ max_completion_tokens: z.number().nullable().optional(), is_moderated: z.boolean().optional() }).optional(),
+  reasoning: z
+    .looseObject({
+      mandatory: z.boolean().optional(),
+      default_enabled: z.boolean().optional(),
+      supported_efforts: z.array(z.string().nullable()).nullable().optional(),
+      default_effort: z.string().nullable().optional(),
+      supports_max_tokens: z.boolean().optional(),
+    })
+    .nullable()
+    .optional(),
+});
+
+const catalogSchema = z.looseObject({ data: z.array(z.unknown()) });
+
+function toNumberOrNull(value: string | undefined): number | null {
+  if (value === undefined || value.trim().length === 0) {
+    return null;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+type RawReasoning = NonNullable<z.infer<typeof rowSchema>["reasoning"]>;
+
+/** OR's `reasoning` object → the snapshot shape. `supported_efforts` drops the wire's stray nulls (a `null`
+ *  allowlist stays null = "no allowlist, all efforts accepted"). */
+function toReasoning(reasoning: RawReasoning): NonNullable<ModelCatalogEntry["reasoning"]> {
+  const efforts = reasoning.supported_efforts;
+  return {
+    mandatory: reasoning.mandatory ?? false,
+    ...(reasoning.default_enabled !== undefined ? { defaultEnabled: reasoning.default_enabled } : {}),
+    supportedEfforts: efforts === null || efforts === undefined ? null : efforts.filter((effort): effort is string => effort !== null),
+    ...(reasoning.default_effort !== undefined && reasoning.default_effort !== null ? { defaultEffort: reasoning.default_effort } : {}),
+    ...(reasoning.supports_max_tokens !== undefined ? { supportsMaxTokens: reasoning.supports_max_tokens } : {}),
+  };
+}
+
+/** The catalog's own kind marker — OR spells a non-chat model by its OUTPUT modality, never by name. */
+const EMBEDDINGS_OUTPUT = "embeddings";
+const RERANK_OUTPUT = "rerank";
+
+function kindOf(outputModalities: readonly string[]): ModelKind {
+  if (outputModalities.includes(EMBEDDINGS_OUTPUT)) {
+    return "embedding";
+  }
+  if (outputModalities.includes(RERANK_OUTPUT)) {
+    return "rerank";
+  }
+  return "generation";
+}
+
+type RawRow = z.infer<typeof rowSchema>;
+
+/** OpenRouter's variant suffix (`vendor/model:batch`) — the id before it names the model. */
+const VARIANT_SEPARATOR = ":";
+/** The ONE variant that is the same serving as its base. `:free` shares the canonical slug but is a different
+ *  serving (its own window and parameter set), so it keeps its own id. */
+const SAME_SERVING_VARIANT = ":batch";
+
+/** The base id each canonical slug belongs to, from the rows that carry no variant suffix. */
+function baseIdsBySlug(rows: readonly RawRow[]): ReadonlyMap<string, string> {
+  const bases = new Map<string, string>();
+  for (const row of rows) {
+    if (row.canonical_slug !== undefined && !row.id.includes(VARIANT_SEPARATOR)) {
+      bases.set(row.canonical_slug, row.id);
+    }
+  }
+  return bases;
+}
+
+/** The id whose model facts this row shares, ONLY as the catalog states it: an alias's named target, or the
+ *  un-suffixed row a `:batch` variant shares its canonical slug with. Anything else stays itself. */
+function aliasOf(row: RawRow, bases: ReadonlyMap<string, string>): string | undefined {
+  const target = row.alias_target?.slug;
+  if (target !== undefined) {
+    return target;
+  }
+  if (!row.id.endsWith(SAME_SERVING_VARIANT) || row.canonical_slug === undefined) {
+    return;
+  }
+  return bases.get(row.canonical_slug);
+}
+
+function toEntry(row: RawRow, bases: ReadonlyMap<string, string>): ModelCatalogEntry {
+  const reasoning = row.reasoning;
+  const alias = aliasOf(row, bases);
+  return {
+    id: row.id,
+    kind: kindOf(row.architecture?.output_modalities ?? []),
+    name: row.name !== undefined && row.name.length > 0 ? row.name : row.id,
+    contextLength: row.context_length ?? null,
+    promptPrice: toNumberOrNull(row.pricing?.prompt),
+    completionPrice: toNumberOrNull(row.pricing?.completion),
+    cacheReadPrice: toNumberOrNull(row.pricing?.input_cache_read),
+    cacheWritePrice: toNumberOrNull(row.pricing?.input_cache_write),
+    inputModalities: row.architecture?.input_modalities ?? [],
+    outputModalities: row.architecture?.output_modalities ?? [],
+    supportedParameters: row.supported_parameters ?? [],
+    maxCompletionTokens: row.top_provider?.max_completion_tokens ?? null,
+    ...(row.top_provider?.is_moderated !== undefined ? { isModerated: row.top_provider.is_moderated } : {}),
+    reasoning: reasoning === null || reasoning === undefined ? null : toReasoning(reasoning),
+    ...(alias !== undefined ? { aliasOf: alias } : {}),
+  };
+}
+
+/** One list of the catalog: its query, and the failure prefix a user may read. The label names the provider and
+ *  the list, never the request path or query. */
+interface CatalogList {
+  readonly query: string;
+  readonly label: string;
+}
+
+/** The three lists that together are the catalog: chat (bare) first, then embeddings and rerank. */
+const CHAT_LIST: CatalogList = { query: "", label: "OpenRouter models" };
+const KIND_LISTS: readonly CatalogList[] = [
+  { query: `?output_modalities=${EMBEDDINGS_OUTPUT}`, label: "OpenRouter embedding models" },
+  { query: `?output_modalities=${RERANK_OUTPUT}`, label: "OpenRouter rerank models" },
+];
+
+interface CatalogFetchArgs {
+  readonly fetch: typeof fetch;
+  readonly baseUrl: string;
+  readonly signal: AbortSignal;
+  /** Where a row this reader cannot read is reported; it never fails the list. */
+  readonly warn: (message: string) => void;
+}
+
+async function fetchList(args: CatalogFetchArgs, list: CatalogList): Promise<ModelCatalogEntry[]> {
+  const result = await fetchJson({
+    fetch: args.fetch,
+    url: `${args.baseUrl.replace(/\/$/u, "")}/models${list.query}`,
+    secrets: NO_PROVIDER_SECRETS,
+    label: list.label,
+    signal: args.signal,
+  });
+  const listed = catalogSchema.parse(result.json).data;
+  const { rows, skipped } = decodeRows(listed, rowSchema);
+  reportSkipped(args.warn, list.label, listed.length, skipped);
+  const bases = baseIdsBySlug(rows);
+  return rows.map((row) => toEntry(row, bases));
+}
+
+/** The catalog, `complete` when every list answered. The chat list is the catalog's spine: its failure throws.
+ *  A failed embeddings or rerank list makes the answer `partial`, which the add dialog can still list and the
+ *  catalog mirror refuses to hold. A row a list carries but the row schema cannot read costs that row alone: the
+ *  rest of the list is kept, and the skip is reported through `warn`. */
+export async function fetchOpenRouterCatalog(args: CatalogFetchArgs): Promise<MirrorFetch<ModelCatalogEntry[]>> {
+  // `allSettled` never rejects, so the kind lists in flight when the chat list throws leave no unhandled rejection.
+  const kindLists = Promise.allSettled(KIND_LISTS.map((list) => fetchList(args, list)));
+  const chat = await fetchList(args, CHAT_LIST);
+  const kinds = await kindLists;
+  // Dedupe by id in list order — a row present in two lists keeps its first (chat-list) entry.
+  const byId = new Map<string, ModelCatalogEntry>();
+  for (const entry of [chat, ...kinds.flatMap((kind) => (kind.status === "fulfilled" ? [kind.value] : []))].flat()) {
+    if (!byId.has(entry.id)) {
+      byId.set(entry.id, entry);
+    }
+  }
+  const entries = [...byId.values()];
+  const failures = kinds.flatMap((kind) => (kind.status === "rejected" ? [errorMessage(kind.reason)] : []));
+  return failures.length === 0 ? { complete: entries } : { partial: entries, reason: failures.join("; ") };
+}

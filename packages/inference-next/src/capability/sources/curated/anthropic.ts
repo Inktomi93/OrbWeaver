@@ -1,0 +1,737 @@
+// Curated capability rows — anthropic. DATA in ONE schema (`capabilityOverrideSchema`), checked at `tsc` through
+// `satisfies` and re-parsed at load through the same zod the plugin/admin rows go through. File order is
+// composition order (a later row refines an earlier one). Adding a model is a row here + the table test.
+
+import type { CapabilityOverrideInput } from "@orb/contracts/inference";
+import { REASONING_DISPLAY_MODES } from "@orb/contracts/inference";
+
+/** The Claude ids measured to take a `system` row inside `messages` (matrix §7, handling (b)): a tail row and a
+ *  legal mid-array row both return 200 on the direct wire. Anchored so an unmeasured sibling (a point release, a
+ *  dated snapshot) stays on the fail-closed family cell. haiku-4-5 is absent: it 400s any system row. */
+const SYSTEM_ROW_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.]1)?|sonnet-5([-.]5)?|opus-4[-.]8)$";
+
+/** The subset of {@link SYSTEM_ROW_MODELS} measured to OBEY a tail system row, not only accept it: sonnet-5 and
+ *  opus-4-8 return 200 and ignore the row's instruction, so their trailing system rows fold to user text. */
+const TAIL_SYSTEM_MODELS = "^(anthropic/)?claude[-/](opus-5([-.]5)?|fable-5([-.]1)?|sonnet-5[-.]5)$";
+
+/** The Claude ids that continue a trailing assistant row: 4.5 and older, optionally a dated snapshot or an OpenRouter
+ *  `:variant`. 4.6 and later refuse it with a 400 and stay on the family cell. */
+const PREFILL_MODELS = "^(anthropic/)?claude[-/](sonnet-4([-.]5)?|opus-4[-.][15]|haiku-4[-.]5)(-20[0-9]{6})?(:[a-z-]+)?$";
+
+/** The Claude generations released before preserved thinking became the rule for new models, which run no prefix
+ *  check: an exact generation, optionally a snapshot dated before 2026-10-01 and an OpenRouter `:variant`. Every
+ *  other Claude id is prefix-bound by the row that reads this, so a later release fails closed to `drop_block`.
+ *  Opus 5.5, Fable 5.1 and Sonnet 5.5 are absent: they run the check and state it on their own rows. */
+const UNCHECKED_GENERATIONS = "(instant|[123])([-.].*)?|opus-4([-.][015678])?|sonnet-4([-.][056])?|haiku-4[-.]5|(opus|sonnet|fable|mythos)-5";
+const UNCHECKED_MODELS = `(${UNCHECKED_GENERATIONS})(-20(1[0-9]|2[0-5])[0-9]{4}|-20260[0-9]{3})?(:[a-z-]+)?$`;
+
+const SONNET_5_5 = "^(anthropic/)?claude[-/].*sonnet-5[-.]5(?![0-9])";
+
+const REQUEST_CACHE = {
+  turns: { requestAutomaticPromptCache: true, providerImplicitPromptCache: false, cacheRetentionRefresh: true },
+} as const;
+
+export const anthropicRows = [
+  {
+    match: { model: "^(anthropic/)?claude[-/]", provider: "anthropic", wire: "anthropic-messages" },
+    generation: REQUEST_CACHE,
+    evidence: {
+      tier: "curated",
+      dated: "2026-10-05",
+      cite: "https://platform.claude.com/docs/en/build-with-claude/prompt-caching: top-level automatic cache_control is opt-in, accepts five-minute/one-hour TTL and shares explicit-cache ordering, refresh and breakpoint limits. Without an app cache control there is no provider implicit prefix cache.",
+    },
+  },
+  {
+    match: { model: "^(anthropic/)?claude[-/]", provider: "openrouter", wire: "openai-compat" },
+    generation: REQUEST_CACHE,
+    evidence: {
+      tier: "curated",
+      dated: "2026-10-05",
+      cite: "https://openrouter.ai/docs/guides/best-practices/prompt-caching#anthropic-claude: automatic top-level cache_control and explicit block breakpoints supported across Anthropic-compatible upstreams; default five-minute or requested one-hour retention. Existing application Anthropic routing pin remains unchanged.",
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/]",
+    },
+    kind: "generation",
+    generation: {
+      input: ["text", "image"],
+      tools: {
+        parallel: true,
+      },
+      output: {
+        maxTokens: {
+          min: 1,
+          max: 64_000,
+        },
+        structured: ["schema"],
+        // Anthropic's grammar ceilings bind whichever wire carries the request (OpenRouter forwards to it): a schema
+        // past them is a 400 before generation (cite below).
+        structuredLimitsFrom: "anthropic-format",
+        modalities: ["text"],
+      },
+      context: {
+        window: 200_000,
+      },
+      reasoning: {
+        displayModes: ["summarized", "omitted"],
+        // SIGNED replay on BOTH routes, stated once on the family base so every Claude id inherits it: the
+        // direct wire round-trips a `thinking` block with its opaque `signature`, and OpenRouter carries the
+        // same material as `reasoning_details` with `format: "anthropic-claude-v1"` (it strips unsigned
+        // entries). Without this cell the fail-closed `REASONING_REPLAY_FLOOR` applies and a tool loop
+        // drops the model's verified reasoning on every hop (§8.8).
+        replay: "signed",
+      },
+      turns: {
+        // False on the family: 4.6 and later 400 a trailing assistant row. The PREFILL_MODELS rows below turn it on
+        // for the 4.5-and-older ids, which continue one.
+        assistantPrefill: false,
+        midConversationSystem: false,
+        historySystemRows: false,
+        roleHandlingFloor: "strict",
+        explicitPromptCache: true,
+        cacheMinTokens: 4096,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-19",
+      cite: "domain/connection/catalog/chat-models.ts CLAUDE_CAPABILITY_FLOOR + turns.ts NON-version cells; roleHandlingFloor strict (turns.ts:90,103). midConversationSystem/historySystemRows stay false on the family cell as the fail-closed default: SHAPING-MATRIX §7 measured a tail and a legal mid-array system row at 200 on opus-5, opus-5-5, fable-5, fable-5-1, sonnet-5 and opus-4-8 (the SYSTEM_ROW_MODELS rows below), 400 on haiku-4-5 for any system row (req_011CfKhZ8ALv97q91yH4eqep), and opus-5 failing a mid-array row on OpenRouter (the OpenRouter opus-5 row below). Where a system row folds, SHAPE sends the note bare: a fold inside the history leads the user message it joins, at its depth, and a trailing fold follows the latest user text (OR-11, scripts/probes/openrouter/RESULTS.md). Depth-2 note that must end the reply with a canary word, direct: bare before the user text sonnet-5 12/15, opus-4-8 15/15 against 9/15 and 10/15 for the framed fold after it; haiku-4-5 a next-reply note 10/10 (req_011CfNequm73NFZ9tBhNJB4g…) against 2/10, a standing note 0/10 in every placement, the latest message included. structuredLimitsFrom: platform.claude.com/docs/en/build-with-claude/structured-outputs 'Schema complexity limits' (24 optional parameters, 16 parameters with union types per request, fetched 2026-10-03); live 2026-10-03 OpenRouter anthropic/claude-sonnet-5.5 pinned to Anthropic, the rpg structured state round schema: 41 optional -> 400 'too many optional parameters (41) ... limit: 24' (req_011CffjcY1wYWAdWZwDY7zPs), strict-compatible 41 unions -> 400 'limit: 16 parameters with unions' (req_011CffjcWiZm184n3SZN3B1A)",
+    },
+  },
+  // What Anthropic's OpenAI-compatible surface takes, so a Custom endpoint proxying Claude is not offered vLLM's
+  // extras. The version rows below that state an empty set replace it; OpenRouter's advertised list replaces it too.
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/]",
+      wire: "openai-compat",
+    },
+    generation: {
+      sampling: {
+        temperature: { min: 0, max: 1 },
+        topP: { min: 0, max: 1 },
+        stop: true,
+        exclusive: [["temperature", "topP"]],
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-10-04",
+      cite: "platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk (fetched 2026-10-04): temperature 0 to 1, top_p and stop supported; presence_penalty, frequency_penalty, seed and logit_bias ignored; no top_k. scripts/probes/hosted-families/RESULTS.md, OpenRouter anthropic (2026-10-03): min_p, repetition_penalty and top_a dropped upstream on every Claude id, top_k dropped on 4.6 and later. exclusive: the direct-wire pair rule below",
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/].*opus-5",
+    },
+    generation: {
+      reasoning: {
+        mode: "adaptive",
+        enabled: true,
+        effortLevels: ["low", "medium", "high", "xhigh", "max"],
+      },
+      // The SDK's own capability table is the direct wire's truth (it strips before sending): Opus 5 REJECTS
+      // sampling parameters, so the stated set is empty — a preset knob drops with `sampling_knob_dropped`
+      // instead of the record claiming it applied. `rejectsThinkingDisabledAboveHighEffort`
+      // needs no `mandatory`: our wire sends `effort` only when reasoning is ENABLED (chat.ts), so the
+      // disabled+xhigh combination the SDK lowers is unreachable. This regex ALSO matches `opus-5-5`: Opus 5.5
+      // shares every fact stated here, and the row below states what differs (it would 400 on this row alone).
+      sampling: {},
+      output: {
+        maxTokens: {
+          min: 1,
+          max: 128_000,
+        },
+      },
+      context: {
+        window: 1_000_000,
+      },
+      turns: {
+        cacheMinTokens: 512,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-23",
+      cite: "@ai-sdk/anthropic 4.0.71 getModelCapabilities (dist/index.js:5173-5184): supportsAdaptiveThinking, supportsXhighEffort, rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (opus-5 req_011CfKrpkFiR5L4pT2WAm3oB, opus-5-5 req_011CfKrpmWsQRi4sLnPujdx9); cacheMinTokens 512 = a 555-token prefix cached and a 504-token one did not (opus-5 req_011CfKrvqD3Be1mTJTWssMeJ / req_011CfKrudXJBP64sXedecYct, opus-5-5 req_011CfKrw9dKMDf2PWQv4YasA / req_011CfKruzHTfrbWs8aMaoosm)",
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/].*opus-5[-.]5(?![0-9])",
+    },
+    generation: {
+      reasoning: {
+        // Thinking CANNOT be disabled at any effort (Opus 5 allows it at `high` or below): `{type:"disabled"}` and a
+        // `budget_tokens` form both 400, so the funnel clamps an explicit `none` UP with `reasoning_mandatory_clamp`.
+        // Effort is the only depth control; an unset effort takes the house default (`ADAPTIVE_DEFAULT_EFFORT`).
+        mandatory: true,
+        // Replayed thinking is bound to the conversation prefix (preserved thinking), so a carried block asks the
+        // API to drop itself on a prefix mismatch instead of a 400.
+        prefixBound: true,
+      },
+      // Forced `tool_choice` (`any` / `tool`) 400s on this model; Opus 5 accepts both.
+      // A `tools` cell restates `parallel`: a sub-fact alone is refused at parse (the cell means "accepts tools[]").
+      tools: {
+        parallel: true,
+        requiredChoice: false,
+        namedChoice: false,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-22",
+      cite: 'live 2026-09-22 direct claude-opus-5-5: thinking.type disabled -> 400 "not supported for this model" (req_011CfKDSu4dFAHQSAt8Sttn6); tool_choice any -> 400 (req_011CfKDSuxTCH6PtrxUkqCvf); OpenRouter anthropic/claude-opus-5.5 tool_choice required -> upstream 400 (req_011CfKDWYL4K21BXuXPJ4eKU); prefixBound = preserved thinking per the Claude API model-migration notes (the 400 lands on accounts created from 2026-08-31; this key predates it: edited-prefix replay 200 req_011CfKs6JMgTb3Y9up4Y1F3N, drop_block accepted req_011CfKs6a4VLio7HdQpBMWwz)',
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/].*opus-4[-.]8",
+    },
+    generation: {
+      reasoning: {
+        mode: "adaptive",
+        enabled: true,
+        effortLevels: ["low", "medium", "high", "xhigh", "max"],
+      },
+      // Rejects sampling parameters (the SDK table) — the stated set is empty on every wire.
+      sampling: {},
+      output: {
+        maxTokens: {
+          min: 1,
+          max: 128_000,
+        },
+      },
+      context: {
+        window: 1_000_000,
+      },
+      turns: {
+        cacheMinTokens: 1024,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-23",
+      cite: "chat-models.ts Opus 4.8 entry; turns.ts OPUS_48_MIN; sampling {} = @ai-sdk/anthropic 4.0.71 getModelCapabilities (dist/index.js:5209-5220) rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpnME92ak8htGAZfQK)",
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/].*opus-4[-.]7",
+    },
+    generation: {
+      reasoning: {
+        mode: "adaptive",
+        enabled: true,
+        effortLevels: ["low", "medium", "high", "xhigh", "max"],
+      },
+      // Rejects sampling parameters (the SDK table) — the stated set is empty on every wire.
+      sampling: {},
+      output: {
+        maxTokens: {
+          min: 1,
+          max: 128_000,
+        },
+      },
+      context: {
+        window: 1_000_000,
+      },
+      turns: {
+        cacheMinTokens: 2048,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-23",
+      cite: "turns.ts OPUS_47_MIN; sampling {} = @ai-sdk/anthropic 4.0.71 getModelCapabilities (dist/index.js:5209-5220) rejectsSamplingParameters: true; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpo1QuJJXt5KDz6ZRQ)",
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/].*opus-4[-.](5|6)",
+    },
+    generation: {
+      reasoning: {
+        mode: "effort",
+        enabled: true,
+        effortLevels: ["low", "medium", "high", "max"],
+        // Thinking is off unless the request turns it on.
+        defaultEnabled: false,
+      },
+      turns: {
+        cacheMinTokens: 4096,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-19",
+      cite: "turns.ts OPUS_LEGACY_MIN; thinking default Off for Opus 4.5 and Opus 4.6: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Opus 4.6 effort low to max, no xhigh: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/].*sonnet-(5|4[-.]6|4[-.]5)",
+    },
+    generation: {
+      reasoning: {
+        mode: "effort",
+        enabled: true,
+        effortLevels: ["low", "medium", "high", "max"],
+        // Thinking is off unless the request turns it on (Sonnet 5 restates its own default below).
+        defaultEnabled: false,
+      },
+      turns: {
+        cacheMinTokens: 1024,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-19",
+      cite: "chat-models.ts Sonnet 5 / Sonnet 4.6 entries; turns.ts SONNET_MODERN_MIN; thinking default Off for Sonnet 4.5 and Sonnet 4.6: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Sonnet 4.6 effort low to max, no xhigh: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/].*sonnet-5",
+    },
+    generation: {
+      // Sonnet 5 thinks adaptively only, and by default (the shared sonnet row above states effort and a default
+      // off for 4.5/4.6).
+      reasoning: {
+        mode: "adaptive",
+        defaultEnabled: true,
+        effortLevels: ["low", "medium", "high", "xhigh", "max"],
+      },
+      // Sonnet 5 alone of the sonnet row above rejects sampling parameters (4.5/4.6 accept them: the SDK table
+      // says `rejectsSamplingParameters: false`, and the direct wire stays D68 fail-closed for them regardless).
+      sampling: {},
+      output: {
+        maxTokens: {
+          min: 1,
+          max: 128_000,
+        },
+      },
+      context: {
+        window: 1_000_000,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-23",
+      cite: "@ai-sdk/anthropic 4.0.71 getModelCapabilities (dist/index.js:5209-5220) rejectsSamplingParameters: true for claude-sonnet-5; :5221-5232 false for sonnet-4-6; Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (req_011CfKrpqBszB95ktdqBoGas); thinking default On for Sonnet 5: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Sonnet 5 effort includes xhigh: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
+    },
+  },
+  {
+    match: { model: SONNET_5_5, provider: "anthropic", wire: "anthropic-messages" },
+    generation: { reasoning: { offMode: "between-tools", displayModes: [...REASONING_DISPLAY_MODES] } },
+    evidence: {
+      tier: "curated",
+      dated: "2026-11-09",
+      cite: "https://platform.claude.com/docs/en/models/sonnet-5-5/whats-new-sonnet-5-5 and https://platform.claude.com/docs/en/build-with-claude/thinking: Sonnet 5.5 returns progress blocks under between_tools and supports adaptive display updates under the documented beta.",
+    },
+  },
+  // The sonnet-5 row above ALSO matches `sonnet-5-5` and states facts it shares (adaptive on by default, the full
+  // effort ladder, no sampling knobs, 1M / 128k). This row states what differs; anchored so `sonnet-5` keeps its own.
+  {
+    match: {
+      model: SONNET_5_5,
+    },
+    generation: {
+      reasoning: {
+        // Preserved thinking: a replayed block is bound to its conversation prefix (and to the account that made it).
+        prefixBound: true,
+      },
+      // Forced `tool_choice` (`any` / `tool`) 400s, token counting included; Sonnet 5 accepts both.
+      // A `tools` cell restates `parallel`: a sub-fact alone is refused at parse (the cell means "accepts tools[]").
+      tools: {
+        parallel: true,
+        requiredChoice: false,
+        namedChoice: false,
+      },
+      turns: {
+        cacheMinTokens: 512,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-10-03",
+      cite: 'live direct claude-sonnet-5-5 (OR-14, scripts/probes/openrouter/RESULTS.md): thinking.type disabled -> 400 "To turn thinking off on this model, send thinking between_tools" (req_011CfeUA7wctvT9Pa9oaZnHD); between_tools 200 with effort unset (req_011CfeUA8jVZwQNGQKWPTq2N), low (req_011CfeUADxX1jd8kEmts1woo), medium (req_011CfeUAK4cL9oHczQzQGGwD), high (req_011CfeUAPwJC8aZtaoUikmQR); between_tools + effort xhigh -> 400 (req_011CfeUAUbLStUnuvrv1mHRB); between_tools + display -> 400 "Extra inputs are not permitted" (req_011CfeUAVGH3K5Qg7ufuZvif); tool_choice any -> 400 (req_011CfeUAVwCQFMLuBvdJ93kp); a 523-token cached prefix wrote the cache and a 465-token one did not (req_011CfeUAucVJZ9Q7cc81vNBs / req_011CfeUAqn4QL24j2g3tAKU2). Docs: platform.claude.com/docs/en/models/sonnet-5-5/migration-guide (fetched 2026-10-03) "Turn off up-front thinking", "Forced tool use is not supported", "Thinking blocks are tied to the model and the conversation" (prefix-bound on accounts created from 2026-08-31, account-bound everywhere), prompt-caching minimum 512; platform.claude.com/docs/en/models/sonnet-5-5/overview: 1M context, 128K output, default effort high',
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/].*(opus|sonnet)-4[-.]5(?![0-9])",
+    },
+    generation: {
+      // Extended thinking only: `thinking: {type: "enabled", budget_tokens}`; `adaptive` is a 400. Opus 4.5 also
+      // takes an effort beside the budget, which the budget mode does not send. The budget stays below the 64k
+      // output cap, which the SDK enforces on `max_tokens` + budget.
+      reasoning: {
+        mode: "budget",
+        budgetRange: {
+          min: 1024,
+          max: 63_000,
+        },
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-25",
+      cite: "Opus 4.5 and Sonnet 4.5 Extended only, adaptive rejected with 400: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25); Opus 4.5 is the one extended-only model that takes effort, alongside budget_tokens, and Sonnet 4.5 takes none: platform.claude.com/docs/en/build-with-claude/effort levels table and supported models (fetched 2026-09-25)",
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/].*haiku-4[-.]5",
+    },
+    generation: {
+      // Extended thinking with a token budget (`thinking: {type: "enabled", budget_tokens}`) and no effort. The
+      // budget stays below the 64k output cap, which the SDK enforces on `max_tokens` + budget.
+      reasoning: {
+        mode: "budget",
+        enabled: true,
+        budgetRange: {
+          min: 1024,
+          max: 63_000,
+        },
+        // Thinking is off unless the request turns it on.
+        defaultEnabled: false,
+      },
+      output: {
+        maxTokens: {
+          min: 1,
+          max: 64_000,
+        },
+      },
+      turns: {
+        cacheMinTokens: 4096,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-23",
+      cite: "turns.ts HAIKU_45_MIN; Models API 2026-09-23 claude-haiku-4-5: max_input_tokens 200,000 / max_tokens 64,000 / thinking enabled (budget), adaptive and effort unsupported (req_011CfKrpqx2Hs1U4Rg1DZ9C6); direct budget_tokens 1024 -> 200 with a thinking block (req_011CfKrzCmQjgUPfUvzv1MBC); thinking default Off for Haiku 4.5: platform.claude.com/docs/en/build-with-claude/thinking-troubleshooting per-model table (fetched 2026-09-25)",
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/].*(fable|mythos)-5",
+    },
+    generation: {
+      reasoning: {
+        mode: "adaptive",
+        enabled: true,
+        effortLevels: ["low", "medium", "high", "xhigh", "max"],
+        // Thinking CANNOT be disabled on Fable (measured on both routes): the funnel clamps an
+        // effort `none`/absent intent UP to the lowest level with `reasoning_mandatory_clamp` instead of the
+        // direct wire 400-ing (the OpenRouter replay belt catches it there; the direct wire has no belt).
+        mandatory: true,
+      },
+      // Rejects sampling parameters (the SDK table) — the stated set is empty on every wire.
+      sampling: {},
+      output: {
+        maxTokens: {
+          min: 1,
+          max: 128_000,
+        },
+      },
+      context: {
+        window: 1_000_000,
+      },
+      turns: {
+        cacheMinTokens: 512,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-23",
+      cite: "Models API 2026-09-23 max_input_tokens 1,000,000 / max_tokens 128,000 / thinking adaptive only (fable-5 req_011CfKrpofqzmcm2uuqUF1FC, fable-5-1 req_011CfKrppViCfcxQkR1Qiurp); turns.ts FABLE_MYTHOS_MIN; mandatory = direct claude-fable-5-1 thinking.type: disabled → 400 'not supported for this model' (2026-09-19 req_011CfE8JTmHYvCZudukFufdG; 2026-09-20 rec-probe.mjs anth-fable-disabled req_011CfEBkabcoxXWyouHdYDxY), OpenRouter 'Reasoning is mandatory for this endpoint' (2026-09-19); sampling {} = @ai-sdk/anthropic 4.0.71 getModelCapabilities (dist/index.js:5185-5208) rejectsSamplingParameters: true",
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/].*(fable|mythos)-5[-.]1(?![0-9])",
+    },
+    generation: {
+      // Replayed thinking is bound to the conversation prefix on the 5.1 point releases (preserved thinking).
+      reasoning: {
+        prefixBound: true,
+      },
+      // The 5.1 point releases 400 a forced `tool_choice` (`any` / `tool`); Fable 5 and Mythos 5 accept it, which is
+      // why this is its own row and not a cell on the family row above.
+      // A `tools` cell restates `parallel`: a sub-fact alone is refused at parse (the cell means "accepts tools[]").
+      tools: {
+        parallel: true,
+        requiredChoice: false,
+        namedChoice: false,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-22",
+      cite: 'live 2026-09-22 direct claude-fable-5-1: tool_choice any -> 400 "tool_choice: type tool and any are not supported for this model" (req_011CfKDSt2rkNRQpvSiYH8Ly); OpenRouter anthropic/claude-fable-5.1 tool_choice required -> upstream 400 (req_011CfKDWRATCcLYJ3wtdrpip); control claude-fable-5 tool_choice any -> 200 (req_011CfKDUqhmXPSzWjeFHjxyM). Mythos 5.1 per Anthropic docs (not available on this account); prefixBound = preserved thinking per the Claude API model-migration notes (drop_block accepted on fable-5-1: req_011CfKs7QaWYrtm7Zhq5SnGE). Open question for the owner: platform.claude.com/docs/en/build-with-claude/preserved-thinking (fetched 2026-09-27) says "Claude Mythos 5.1 and models before Claude Fable 5.1 don\'t run the prefix check", so prefixBound on mythos-5-1 is conservative, docs-derived, not live-probed',
+    },
+  },
+  // FAIL CLOSED for an unmeasured Claude id: every id outside UNCHECKED_GENERATIONS is prefix-bound. Without this
+  // row a later point release (opus-5-6, sonnet-5-1, fable-5-2) inherits its family row's adaptive thinking but no
+  // `prefixBound`, so a `conversation` carry replays thinking with no `drop_block` and a prefix edit is a 400.
+  // A new id measured to run no prefix check states `prefixBound: false` on its own row below this one.
+  {
+    match: {
+      model: `^(anthropic/)?claude[-/](?!${UNCHECKED_MODELS})`,
+    },
+    generation: {
+      reasoning: {
+        prefixBound: true,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-27",
+      cite: 'docs-derived, not live-probed (no post-2026-10-01 id exists to probe). Anthropic notice (support.claude.com article 16761192): "For models released after October 1, 2026, preserved thinking will apply to all API accounts". platform.claude.com/docs/en/build-with-claude/preserved-thinking (fetched 2026-09-27): "Claude Mythos 5.1 and models before Claude Fable 5.1 don\'t run the prefix check" (the UNCHECKED_GENERATIONS list), and "Models that don\'t run the prefix check accept the object and report only model-check drops, so one request body works across models", so drop_block on an id that turns out unchecked costs nothing on the direct wire',
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/].*opus-4[-.]8",
+      api: "agent-sdk",
+    },
+    generation: {
+      turns: {
+        midConversationSystem: true,
+        roleHandlingFloor: "slotted",
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-23",
+      cite: "turns.ts anthropicMidConvSystem: wire-tested, only Opus 4.8 on the anthropic-cli shape; the tail row rides the hook (obeyed 2/2). Floor slotted so the level keeps it (SHAPING-MATRIX §3, §5)",
+    },
+  },
+  // The Claude runtime cannot spell Sonnet 5.5's off: an off turn there clamps up instead of sending `disabled`.
+  {
+    match: {
+      model: SONNET_5_5,
+      wire: "agent-sdk",
+    },
+    generation: {
+      reasoning: {
+        mandatory: true,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-11-09",
+      cite: "Loopback Messages capture on SDK 0.3.306 and 0.3.319: the supported disabled option emitted adaptive thinking for Sonnet 5.5. CLI 2.1.319 rejected --thinking=between_tools. SDK 0.3.319 exposes only adaptive, enabled and disabled. https://platform.claude.com/docs/en/models/sonnet-5-5/whats-new-sonnet-5-5 documents the native Messages off mode.",
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/]",
+      provider: "anthropic",
+      wire: "anthropic-messages",
+    },
+    generation: {
+      sampling: {
+        exclusive: [["temperature", "topP"]],
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-19",
+      cite: "§8.7 mutually-exclusive knobs on the direct wire (a RESTRICTION, compatible with D68 fail-closed — no ranges ship until a dated measured/anthropic.ts entry)",
+    },
+  },
+  // The routes where a prefix edit cannot fail a carried turn. OpenRouter is not one: its chat-completions body
+  // has no `block_binding` field, so a prefix-bound model there keeps its thinking inside one turn.
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/]",
+      provider: "anthropic",
+      wire: "anthropic-messages",
+    },
+    generation: {
+      reasoning: {
+        prefixEditSafe: true,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-27",
+      cite: "the direct wire sends thinking.block_binding.prefix_mismatch_behavior drop_block beside adaptive thinking on every carry above off (backends/anthropic-messages/chat.ts withBlockBinding); @ai-sdk/anthropic 4.0.71 dist/index.js:884 admits blockBinding in the adaptive arm, :3697 and :3713 map it to block_binding, :3867 adds thinking-binding-controls-2026-08-01, and the enabled, disabled and between_tools arms carry no blockBinding, so the SDK strips it there. Live: drop_block accepted on opus-5-5 (req_011CfKs6a4VLio7HdQpBMWwz) and fable-5-1 (req_011CfKs7QaWYrtm7Zhq5SnGE); OR-10 (scripts/probes/openrouter/RESULTS.md): each prefix_binding_mismatch drop returned 200",
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/]",
+      wire: "agent-sdk",
+    },
+    generation: {
+      reasoning: {
+        prefixEditSafe: true,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-27",
+      cite: 'the Claude runtime builds its own requests and our history carries no thinking into it (backends/agent-sdk/turn-input.ts renders a reasoning part as [reasoning omitted]); platform.claude.com/docs/en/build-with-claude/preserved-thinking (fetched 2026-09-27): "Nothing changes for you if Claude Code, claude.ai, Claude Managed Agents, or the Claude Agent SDK builds your requests". Docs-derived, not live-probed',
+    },
+  },
+  {
+    match: {
+      model: SYSTEM_ROW_MODELS,
+      provider: "anthropic",
+      wire: "anthropic-messages",
+    },
+    generation: {
+      turns: {
+        clearAt: true,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-23",
+      cite: "live direct, beta mid-conversation-system-clear-at-2026-08-21: a clear_at system row is gone at the next user message (reply NONE) on opus-5 (req_011CfKVUJD3ipkDBURp19sXj), opus-5-5 (req_011CfKVV2k9iHSqTPHcwRNSD), opus-4-8 (req_011CfKVVYX44YTjbwoAKYo99), fable-5 (req_011CfKVWNKfLpeGjNyZnEYbX), fable-5-1 (req_011CfKVY2ydLzekGz4ukQwLX), sonnet-5 (req_011CfKVYxTo2sfGmeVp7nPQx), sonnet-5-5 (2026-10-03 OR-14: req_011CfeVdmrHrKtduD5GVqjo1); the same row without clear_at stays visible (req_011CfKVUr4Dc8kxdC8cnp66P; sonnet-5-5 req_011CfeVdqBhcB4PRV9Cfhnca). Other Claude ids are unmeasured and stay off",
+    },
+  },
+  {
+    match: {
+      model: SYSTEM_ROW_MODELS,
+      provider: "anthropic",
+      wire: "anthropic-messages",
+    },
+    generation: {
+      turns: {
+        historySystemRows: true,
+        roleHandlingFloor: "slotted",
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-24",
+      cite: "SHAPING-MATRIX §7 handling (b), direct, n=3 per cell: a tail system row and a legal-slot [u,S,a] row return 200 on opus-5 (req_011CfKhAEdeEh6hy5HbSgemF…), opus-5-5 (req_011CfKhJ4rzXWr39mUEhXSKo…), fable-5 (req_011CfKhJ4omUcAHiNHB3tvWb…), fable-5-1 (req_011CfKhJ4omHQU8PuX1mRUEn…), sonnet-5 (req_011CfKhYub3yrLNLnBRDfNb4…), opus-4-8 (req_011CfKhYuVMPxhZ1UbNk9JiX…), sonnet-5-5 (2026-10-03 OR-14, n=5: a legal [u,S,a,u] row 200 and obeyed 5/5, req_011CfeVd2QMtYA1exFrnYvM5…); an illegal [a,S,u] slot 400s (req_011CfKZSZSFUfW1Jdarpf5Cb; sonnet-5-5 req_011CfeVdm98SFU7fZYvwh6cm), so the floor is slotted. haiku-4-5 400s any system row (req_011CfKhZ8ALv97q91yH4eqep) and is not on this row. Obeyed, not only accepted (OR-11, 2026-09-24, an override in a depth-2 [u,S,a,u] row, unrelated question): sonnet-5 5/6 (req_011CfNXR4GKK4kk4M38AEE5h…), opus-4-8 5/5 (req_011CfNXSh1w73PuN9rFBMZ1W…), control opus-5-5 5/5 (req_011CfNXU8pF5RGPWKi63ZvEu…); the same note folded to user text in a framed block after it: sonnet-5 1/5, opus-4-8 0/5; the shipped bare fold before the user text carries it 12/15 and 15/15 (OR-11 leg 2), about as well as the row. The tail fact is the TAIL_SYSTEM_MODELS rows'",
+    },
+  },
+  {
+    match: {
+      model: SYSTEM_ROW_MODELS,
+      provider: "openrouter",
+    },
+    generation: {
+      turns: {
+        historySystemRows: true,
+        roleHandlingFloor: "slotted",
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-23",
+      cite: "SHAPING-MATRIX §7: OpenRouter keeps a legal-slot system row as a `system` message in place (gen-1790135915-ad0nXVocOBSoE6gyplfQ, gen-1790135918-wkRaFfoNuh31C0pxEMFf; sonnet-5.5 2026-10-03 OR-14 upstream roles user,system,assistant,user and obeyed 5/5, gen-1790993578-Tt1V1mNCJJeAXqumEEad…) and folds an illegal one into bare user text with no signal (gen-1790135916-nTEe5GaIsluqhqHSU4sW), so the floor is slotted",
+    },
+  },
+  // The tail fact is whether the model OBEYED an override instruction in a system row after the latest user turn
+  // (asked an unrelated question, answered with the override token), not whether the wire returned 200.
+  {
+    match: {
+      model: TAIL_SYSTEM_MODELS,
+      provider: "anthropic",
+      wire: "anthropic-messages",
+    },
+    generation: {
+      turns: {
+        midConversationSystem: true,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-23",
+      cite: "live direct, honoured opus-5 3/3 (req_011CfKZA5nPzm8UMcE9gn1ov), opus-5-5 3/3 (req_011CfKZACppARNHcU5QUtXk6), fable-5 3/4 (req_011CfKZAQBgV6fL2cZ3f2hCy), fable-5-1 3/4 (req_011CfKZAsYUbXLdNZCgZ3Ujc), sonnet-5-5 7/8 (2026-10-03 OR-14: 2/3 req_011CfeVUnS1QSCeD4qCcpQm8…, then 5/5 req_011CfeVcwqXcgGUn4mgfZvzd…); opus-4-8 0/4 (req_011CfKZAKVezEiWgKAUZjeDe), sonnet-5 0/3 (req_011CfKZBMXif9wUiDrAE3bUt) accept the row and ignore it",
+    },
+  },
+  {
+    match: {
+      model: TAIL_SYSTEM_MODELS,
+      provider: "openrouter",
+    },
+    generation: {
+      turns: {
+        midConversationSystem: true,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-23",
+      cite: "live OpenRouter (stream + debug.echo_upstream_body: the upstream body keeps the system row in place), honoured opus-5 3/3 (gen-1790129235-qZ8dni2ZjbXMAn8Y6V7W), opus-5.5 7/8 (gen-1790129413-rLSOAgrJgMUZMtBby6AR), fable-5 3/3 (gen-1790129245-NNVQceOZNZ9zACP08CyZ), fable-5.1 6/8 (gen-1790129408-sMw4RW5KgWQgQzzqToKQ), sonnet-5.5 5/5 (2026-10-03 OR-14, upstream roles user,system: gen-1790993576-PwQB7e404vRdtuohtvYF…); opus-4.8 0/3, sonnet-5 0/3 (gen-1790129243-FxXqdQ3HtspW8xJjY2D6) accept the row and ignore it",
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/]opus-5$",
+      provider: "openrouter",
+    },
+    generation: {
+      turns: {
+        historySystemRows: false,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-23",
+      cite: "owner ruling on the SHAPING-MATRIX follow-up: opus-5 fails a mid-array system row on OpenRouter; the tail row stands",
+    },
+  },
+  // The Claude runtime builds its own requests and carries no prefill, so only the two request-building routes take it.
+  {
+    match: {
+      model: PREFILL_MODELS,
+      provider: "anthropic",
+      wire: "anthropic-messages",
+    },
+    generation: {
+      turns: {
+        assistantPrefill: true,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-10-04",
+      cite: "owner ruling 2026-10-04 on the hosted family sweep (scripts/probes/hosted-families/RESULTS.md, OpenRouter anthropic c5: the assistant tail 'A B C D E' CONTINUES on sonnet-4, sonnet-4.5, opus-4.1, opus-4.5 and haiku-4.5, passed upstream as a trailing assistant turn; 400 'This model does not support assistant message prefill' on 4.6 and later). Direct: claude-opus-4-5 accepts a trailing assistant row (2026-09-19, backends/anthropic-messages/chat.ts refusePrefill), and direct haiku-4-5 returned 200 (req_011CfKpkas4tLck9X6hodkK7). The ruling overrides the earlier concern that a continue of a FINISHED reply comes back nearly empty (OpenRouter haiku-4.5 gen-1790137541-jdHgdXhju27JwK4tK9XH, opus-4.5 gen-1790141538-eBRpWlikU1TqDrHB1EWH)",
+    },
+  },
+  {
+    match: {
+      model: PREFILL_MODELS,
+      provider: "openrouter",
+    },
+    generation: {
+      turns: {
+        assistantPrefill: true,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-10-04",
+      cite: "owner ruling 2026-10-04 on scripts/probes/hosted-families/RESULTS.md, OpenRouter anthropic c5: CONTINUES on sonnet-4, sonnet-4.5, opus-4.1, opus-4.5 and haiku-4.5 (echoed upstream body: last=assistant)",
+    },
+  },
+  {
+    match: {
+      model: "^(anthropic/)?claude[-/]",
+      wire: "agent-sdk",
+    },
+    generation: {
+      sampling: {},
+      // The spawn pins `CLAUDE_CODE_DISABLE_1M_CONTEXT=1` (`backends/agent-sdk/env.ts`), which caps the runtime's
+      // window at 200k on every id; this row states the window that route serves. Lifting the pin lifts this row.
+      context: {
+        window: 200_000,
+      },
+    },
+    evidence: {
+      tier: "curated",
+      dated: "2026-09-23",
+      cite: "the Claude runtime exposes no sampler knob (chat-models.ts `sampling: {}` on every entry); the funnel drops each preset knob with sampling_knob_dropped; window = runtime-reported contextWindow with the 1M pin set: 200,000 (claude-opus-5 session 00e4fcde-278d-4b8a-b81b-bd1d38275462, claude-sonnet-5 4080457f-12cb-43c4-8084-af4da34fe705), 1,000,000 without it (9d89eb4f-05b1-4d1f-85c2-b8baafb194f5)",
+    },
+  },
+] as const satisfies readonly CapabilityOverrideInput[];

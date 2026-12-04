@@ -1,0 +1,515 @@
+// packages/inference/src/backends/http/error-classify.ts — the HTTP-status → typed `ProviderErrorKind` table,
+// plus the transport-name fallback and the one-line `ProviderError` builder every HTTP-based runner
+// classifies through. ONE home for "an HTTP failure → our cross-provider error vocab" so adding a status is a
+// one-file edit, not a hunt across runners.
+//
+// SCOPE: this module is the HTTP path only. The agent-sdk assistant/result-subtype classifiers import
+// `@anthropic-ai/claude-agent-sdk`, which is the agent-sdk backend's PRIVATE dep (D8 — the core stays
+// SDK-free) and sits below the backends, so those classifiers live in `backends/agent-sdk`.
+
+import type { WireSchemaMode, WireSchemaViolation } from "@orb/contracts/inference";
+import { errorMessage } from "@orb/kit/error-message";
+import type { ModelId } from "@orb/kit/ids";
+import { parseJsonText } from "@orb/kit/json";
+import type { Clock } from "@orb/kit/time";
+import { z } from "zod";
+import type { ProviderErrorKind, ProviderScrubSet } from "#contract";
+import { ProviderError, SCHEMA_REJECTED_DETAIL } from "#contract";
+import type { ErrorClassification, HttpErrorDiagnostic, SchemaRejectionContext } from "#src/contract/http.ts";
+import { redactSecretsFromText } from "../wire/openai-body.ts";
+import { isIdleTrip } from "./idle-timeout.ts";
+import { retryAfterResetsAt } from "./rate-limit-headers.ts";
+import { decodedJsonText, NO_PROVIDER_SECRETS, sanitizeApiError } from "./sanitize.ts";
+
+// Transport-name patterns on the hot error-classification path.
+const TRANSIENT_TRANSPORT_RE = /timeout|connection|network|overload/i;
+const ABORT_NAME_RE = /abort/i;
+
+// The system error codes a fetch raises when the endpoint cannot be reached, read off the error's typed `code` down the
+// cause chain (undici wraps them in `TypeError: fetch failed`), never off its message. A name that does not resolve or a
+// network with no route stays down on a retry; a refused or dropped connection, or a lookup that timed out, may not.
+const UNREACHABLE_CODES: ReadonlyMap<string, boolean> = new Map([
+  ["ENOTFOUND", false],
+  ["EHOSTUNREACH", false],
+  ["ENETUNREACH", false],
+  ["EAI_FAIL", false],
+  ["EAI_AGAIN", true],
+  ["ECONNREFUSED", true],
+  ["ECONNRESET", true],
+  ["ETIMEDOUT", true],
+]);
+
+// Documented OpenAI/OpenRouter/Anthropic status codes (named per noMagicNumbers).
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
+const HTTP_PAYMENT_REQUIRED = 402;
+const HTTP_NOT_FOUND = 404;
+const HTTP_TIMEOUT = 408;
+const HTTP_PAYLOAD_TOO_LARGE = 413;
+const HTTP_UNPROCESSABLE = 422;
+const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_BAD_REQUEST = 400;
+const HTTP_UNAVAILABLE_LEGAL = 451;
+const HTTP_SERVER_ERROR_FLOOR = 500;
+
+// File-local: narrow an unknown to a string-keyed record without an `as` cast (`orb/no-unsafe-cast` refuses one).
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object";
+}
+
+function isStringRecord(value: unknown): value is Record<string, string> {
+  return isRecord(value) && Object.values(value).every((entry) => typeof entry === "string");
+}
+
+/**
+ * Map an HTTP status → the typed error kind. Exhaustive over the documented codes; an unmapped code →
+ * `unknown` (non-retryable) so we never silently treat it as transient.
+ */
+export function classifyHttpStatus(status: number | undefined): ErrorClassification {
+  if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN) {
+    // 401 = bad/missing key; 403 = insufficient perms OR a guardrail block. Non-retryable either way.
+    return { kind: "auth_failed", retryable: false };
+  }
+  if (status === HTTP_PAYMENT_REQUIRED) {
+    return { kind: "billing", retryable: false };
+  }
+  if (status === HTTP_NOT_FOUND) {
+    return { kind: "model_unavailable", retryable: false };
+  }
+  if (status === HTTP_TOO_MANY_REQUESTS) {
+    return { kind: "rate_limit", retryable: true };
+  }
+  if (
+    status === HTTP_BAD_REQUEST ||
+    status === HTTP_PAYLOAD_TOO_LARGE ||
+    status === HTTP_UNPROCESSABLE ||
+    // RFC 7725 "Unavailable For Legal Reasons" — a permanent content/jurisdiction block. Map to
+    // `invalid` (not the generic `unknown`) so the UI says "this request can't be served".
+    status === HTTP_UNAVAILABLE_LEGAL
+  ) {
+    return { kind: "invalid", retryable: false };
+  }
+  if (status === HTTP_TIMEOUT || (status !== undefined && status >= HTTP_SERVER_ERROR_FLOOR)) {
+    // 408 Request Timeout + 5xx — all transient.
+    return { kind: "server", retryable: true };
+  }
+  return { kind: "unknown", retryable: false };
+}
+
+/** The statuses a vendor answers a too-long prompt with: a malformed-looking request is how most APIs spell it. */
+const CONTEXT_OVERFLOW_STATUSES: ReadonlySet<number> = new Set([HTTP_BAD_REQUEST, HTTP_PAYLOAD_TOO_LARGE, HTTP_UNPROCESSABLE]);
+
+/** The vendors' words for a prompt past the model's context window. Sources: Anthropic's "prompt is too long: N tokens
+ *  \> M maximum", OpenAI's "maximum context length is N tokens", vLLM's "maximum context length" refusal, llama.cpp's
+ *  "exceeds the available context size" (a build that omits its structured `type`), Google's "input token count ...
+ *  exceeds". A 400 that names none of them stays `invalid`. Only the refusal's own message fields are read
+ *  ({@link refusalProse}) — never text echoed back under `input`, `prompt` or `messages`. */
+const CONTEXT_OVERFLOW_BODY =
+  /prompt is too long|max(?:imum)? context length|context (?:length|window)|available context size|input (?:is )?too long|too many (?:input )?tokens|reduce the length of the messages/iu;
+
+/** llama.cpp's structured refusal type, the better key where a body carries one. Vendor body recorded 2026-02-21
+ *  (ggml-org/llama.cpp issue 19774; commits d08f91a, 8c1c4ea): HTTP 400 with this `error.type`, an `error.message`
+ *  naming the prompt and available context, and `n_prompt_tokens` / `n_ctx` beside it. */
+const CONTEXT_OVERFLOW_TYPE = "exceed_context_size_error";
+const refusalTypeSchema = z.looseObject({ error: z.looseObject({ type: z.string() }) });
+
+// File-local: the reflected body as data — a string body is the wire's JSON, parsed once; a non-JSON string is the
+// refusal's own words, and an already-parsed object passes through.
+function bodyData(body: unknown): unknown {
+  return typeof body === "string" ? (parseJsonText(body) ?? body) : body;
+}
+
+/** The refusal's own words: an `error.message` envelope, a string `error`, a top-level `message`, or a non-JSON body.
+ *  Fields that carry the REQUEST (`input`, `prompt`, `messages`) are deliberately never read. */
+function refusalProse(body: unknown): string {
+  if (typeof body === "string") {
+    return body;
+  }
+  if (!isRecord(body)) {
+    return "";
+  }
+  const words: string[] = [];
+  const inner = body["error"];
+  if (typeof inner === "string") {
+    words.push(inner);
+  } else if (isRecord(inner) && typeof inner["message"] === "string") {
+    words.push(inner["message"]);
+  }
+  if (typeof body["message"] === "string") {
+    words.push(body["message"]);
+  }
+  return words.join("\n");
+}
+
+// File-local: whether an HTTP failure is a prompt past the window — the structured type first, then the vendors' prose.
+function overflowsContext(error: unknown): boolean {
+  const body = bodyData(isRecord(error) ? readBody(error) : undefined);
+  const typed = refusalTypeSchema.safeParse(body);
+  if (typed.success && typed.data.error.type === CONTEXT_OVERFLOW_TYPE) {
+    return true;
+  }
+  return CONTEXT_OVERFLOW_BODY.test(refusalProse(body));
+}
+
+/**
+ * Fallback classifier for when no HTTP status is present (connection failures, aborts, in-band SSE errors
+ * with no code). Universal patterns every undici/node-fetch runner sees. `null` when nothing matches so the
+ * caller can decide on the `unknown` floor.
+ */
+function classifyTransportName(name: string, message: string): ErrorClassification | null {
+  // ABORT WINS, and it is tested FIRST (belt to `abort-flatten.ts`'s braces): an error NAMED an abort is a
+  // cancellation whatever its message says, so it can never be retried. Order matters — the transient regex
+  // reads the MESSAGE too, and an abort whose message contains "connection"/"timeout" (the whole
+  // STRUCTURED-ABORT-REASON-LEAK class) would otherwise be re-run as a transient fault. Nothing legitimately
+  // transient is named `*Abort*`.
+  if (ABORT_NAME_RE.test(name)) {
+    return { kind: "aborted", retryable: false };
+  }
+  const haystack = `${name} ${message}`;
+  if (TRANSIENT_TRANSPORT_RE.test(haystack)) {
+    return { kind: "server", retryable: true };
+  }
+  return null;
+}
+
+// File-local: the endpoint was out of reach, from the first system code down the cause chain that names it so.
+function classifyUnreachable(error: unknown): ErrorClassification | null {
+  for (let at: unknown = error; isRecord(at); at = at["cause"]) {
+    const code = at["code"];
+    const retryable = typeof code === "string" ? UNREACHABLE_CODES.get(code) : undefined;
+    if (retryable !== undefined) {
+      return { kind: "server", retryable };
+    }
+  }
+  return null;
+}
+
+// File-local: read a numeric `statusCode` off an error-like object (the Vercel `APICallError` + undici attach it).
+function readStatusCode(error: unknown): number | undefined {
+  if (!isRecord(error)) {
+    return;
+  }
+  const status = error["statusCode"];
+  return typeof status === "number" ? status : undefined;
+}
+
+// File-local: the reflected upstream body — `responseBody` on the Vercel `APICallError`, `body` on undici.
+function readBody(error: Record<string, unknown>): unknown {
+  return error["responseBody"] ?? error["body"];
+}
+
+// OpenRouter content-moderation blocks arrive as `403 { error: { metadata: { reasons: [...] } } }` — the
+// non-empty `reasons` array is the definitive signal (a plain 403 is a key/permission failure). The SDK
+// attaches `body` as a raw JSON STRING today, but may hand back an already-PARSED object after a version
+// change — accept both shapes (belt) and the discriminator is identical either way.
+function moderationReasons(body: unknown): unknown {
+  const parsed = parseBody(body);
+  if (!isRecord(parsed)) {
+    return;
+  }
+  const inner = parsed["error"];
+  const metadata = isRecord(inner) ? inner["metadata"] : undefined;
+  return isRecord(metadata) ? metadata["reasons"] : undefined;
+}
+
+// A string body is JSON-parsed (a non-JSON string isn't a moderation block); an object body passes through.
+function parseBody(body: unknown): unknown {
+  if (isRecord(body)) {
+    return body;
+  }
+  // A non-JSON body parses to `undefined`, which is not a moderation block; the caller still classifies the error.
+  return typeof body === "string" && body.includes("reasons") ? parseJsonText(body) : undefined;
+}
+
+/**
+ * The reflected upstream body as data: a JSON string parsed, an already-parsed object as given, `undefined` when the
+ * chain carries none or it is not JSON. RAW upstream content: a caller that shows a field of it scrubs and sanitizes
+ * that field after reading it.
+ */
+function upstreamBody(error: unknown): unknown {
+  if (!isRecord(error)) {
+    return;
+  }
+  const body = readBody(error);
+  return typeof body === "string" ? parseJsonText(body) : body;
+}
+
+/** The structured `error.code` values that name the key itself: OpenAI's `invalid_api_key`, which NanoGPT also sends,
+ *  and NanoGPT's `missing_api_key`. A body that carries only prose names nothing. */
+const CREDENTIAL_ERROR_CODES = ["invalid_api_key", "missing_api_key"] as const;
+const credentialCodeSchema = z.enum(CREDENTIAL_ERROR_CODES);
+const credentialCodeBodySchema = z.looseObject({ error: z.looseObject({ code: credentialCodeSchema }) });
+
+/** The `detail` an `auth_failed` failure carries when its parsed upstream body names the key by a structured code. */
+export function credentialDetail(kind: ProviderErrorKind, body: unknown): { readonly detail?: string } {
+  if (kind !== "auth_failed") {
+    return {};
+  }
+  const parsed = credentialCodeBodySchema.safeParse(body);
+  return parsed.success ? { detail: parsed.data.error.code } : {};
+}
+
+/**
+ * Whether a failure is a verdict on the stored key: an `auth_failed` 401 always, and a 403 unless the row says its
+ * 403 judges nothing (`features.forbiddenIsNotCredentialVerdict`) and the body named no key code
+ * ({@link credentialDetail}). The ONE rule: a chat turn's strike and the key check both read it.
+ */
+export function judgesTheKey(failure: ProviderError, forbiddenIsNotCredentialVerdict: boolean): boolean {
+  if (failure.kind !== "auth_failed") {
+    return false;
+  }
+  if (failure.apiErrorStatus !== HTTP_FORBIDDEN || !forbiddenIsNotCredentialVerdict) {
+    return true;
+  }
+  return credentialCodeSchema.safeParse(failure.detail).success;
+}
+
+/** On a row whose 403 is no credential verdict, a 403 is a refusal in the service's own words: never `auth_failed`,
+ *  which strikes the stored key, and never retried, since the same request meets the same plan, model or cooldown.
+ *  A 403 whose structured code names the key still judges it: {@link judgesTheKey}, the rule the key check reads.
+ *  Read by every openai-compat protocol runner (chat-completions and responses alike). */
+export function forbiddenAsRefusal(args: {
+  readonly error: unknown;
+  readonly classified: ProviderError;
+  readonly label: string;
+  readonly secrets: ProviderScrubSet;
+  readonly forbiddenIsNotCredentialVerdict: boolean;
+}): ProviderError {
+  const { classified } = args;
+  if (classified.kind !== "auth_failed" || judgesTheKey(classified, args.forbiddenIsNotCredentialVerdict)) {
+    return classified;
+  }
+  const words = refusalWords(upstreamBody(args.error), args.secrets);
+  return new ProviderError({
+    kind: "invalid",
+    retryable: false,
+    message: words === undefined ? classified.message : `${args.label}: ${words}`,
+    apiErrorStatus: HTTP_FORBIDDEN,
+    cause: classified,
+  });
+}
+
+const refusalBodySchema = z.looseObject({ error: z.union([z.string(), z.looseObject({ message: z.string() })]) });
+
+/** The service's own words from a refusal body: `error` as a string, or its `message`. Shown, never read. They are
+ *  pulled from the PARSED body, so the scrub and the sanitizer run on the decoded words a reader sees. */
+export function refusalWords(body: unknown, secrets: ProviderScrubSet): string | undefined {
+  const parsed = refusalBodySchema.safeParse(body);
+  if (!parsed.success) {
+    return;
+  }
+  const words = sanitizeApiError(redactSecretsFromText(typeof parsed.data.error === "string" ? parsed.data.error : parsed.data.error.message, secrets));
+  return words === "" ? undefined : words;
+}
+
+function isModerationBlock(error: unknown): boolean {
+  if (!isRecord(error)) {
+    return false;
+  }
+  const reasons = moderationReasons(readBody(error));
+  return Array.isArray(reasons) && reasons.length > 0;
+}
+
+// File-local: the full HTTP-runner classification path — moderation block → status table → transport-name
+// fallback → `unknown` floor. Returns the status so the caller can attach it as `apiErrorStatus`.
+function classifyHttpError(error: unknown): ErrorClassification & { status: number | undefined } {
+  // An idle trip is a stalled server, not a cancel. It is read down the cause chain before the abort-name rule,
+  // so an SDK wrapper named for an abort cannot turn it into one.
+  if (isIdleTrip(error)) {
+    return { kind: "server", retryable: true, status: undefined };
+  }
+  const status = readStatusCode(error);
+  if (isModerationBlock(error)) {
+    return { kind: "moderation", retryable: false, status };
+  }
+  if (status !== undefined) {
+    const table = classifyHttpStatus(status);
+    if (table.kind === "invalid" && CONTEXT_OVERFLOW_STATUSES.has(status) && overflowsContext(error)) {
+      return { kind: "context_overflow", retryable: false, status };
+    }
+    return { ...table, status };
+  }
+  const unreachable = classifyUnreachable(error);
+  if (unreachable !== null) {
+    return { ...unreachable, status: undefined };
+  }
+  const name = error instanceof Error ? error.name : "";
+  const transport = classifyTransportName(name, errorMessage(error));
+  if (transport !== null) {
+    return { ...transport, status: undefined };
+  }
+  return { kind: "unknown", retryable: false, status: undefined };
+}
+
+/**
+ * Peel `body` + `cause` off an HTTP-error chain (the OpenRouter SDK carries the raw upstream body + the zod
+ * parse failure that wrapped it). Defensive throughout (unknown-narrowing only) so it works for any
+ * HTTP-based error; both fields are sanitized before they land on a log record.
+ *
+ * `secrets` is REQUIRED and branded for the same reason {@link providerErrorFromHttp}'s is — the peeled
+ * `body` is the reflected upstream body, the single most secret-prone string on this boundary.
+ *
+ * ORDER: DECODE, SCRUB, then sanitize — never the reverse. See {@link sanitizeApiError}'s file header.
+ */
+export function extractHttpErrorDiagnostic(error: unknown, secrets: ProviderScrubSet): HttpErrorDiagnostic {
+  if (!isRecord(error)) {
+    return {};
+  }
+  const out: { body?: string; cause?: string } = {};
+  const body = readBody(error);
+  if (typeof body === "string" && body.length > 0) {
+    out.body = sanitizeApiError(redactSecretsFromText(decodedJsonText(body), secrets));
+  }
+  const cause = error["cause"];
+  if (cause !== undefined && cause !== null) {
+    const causeMsg = errorMessage(cause);
+    if (causeMsg.length > 0) {
+      out.cause = sanitizeApiError(redactSecretsFromText(causeMsg, secrets));
+    }
+  }
+  return out;
+}
+
+/** One vendor refusal of a structured schema, matched on the upstream body. A row with `counts` names the
+ *  ceiling the body quotes; any other row is a `vendor-refused` violation under the row's name. */
+interface SchemaRejectionRow {
+  readonly rule: string;
+  readonly pattern: RegExp;
+  readonly ceiling?: "optional-props" | "union-props";
+}
+
+/** The vendors' "schema too complex" refusals. Sources: the recorded Anthropic 400s (req_011CffjcY1wYWAdWZwDY7zPs,
+ *  req_011CffjcWiZm184n3SZN3B1A); Anthropic's structured-outputs doc for the compile refusal; OpenAI's
+ *  `invalid_json_schema` code; vLLM's xgrammar backend; llama.cpp's `json-schema-to-grammar.cpp` `check_errors`.
+ *  A refusal the table misses logs `provider.schema_rejection_unmapped`, and its body becomes a new row. */
+const SCHEMA_REJECTIONS: readonly SchemaRejectionRow[] = [
+  { rule: "anthropic-optional-props", pattern: /too many optional parameters \((\d+)\).*?limit: (\d+)/su, ceiling: "optional-props" },
+  { rule: "anthropic-union-props", pattern: /too many parameters with union types \((\d+)(?!\d).*?limit: (\d+)/su, ceiling: "union-props" },
+  { rule: "anthropic-too-complex", pattern: /Schema is too complex for compilation/u },
+  { rule: "openai-invalid-json-schema", pattern: /invalid_json_schema/u },
+  { rule: "xgrammar-unsupported", pattern: /JSON schema contains features not supported by xgrammar/u },
+  { rule: "xgrammar-compile", pattern: /Failed to transform json schema into a grammar/u },
+  { rule: "gbnf-conversion", pattern: /JSON schema conversion failed/u },
+];
+
+/** A 400 that names a schema, a grammar or the response format but matches no row: logged, never guessed at. */
+const SCHEMA_SHAPED_BODY = /schema|grammar|response_format/iu;
+
+/** The violation a matched row reports. */
+function rejectionViolation(row: SchemaRejectionRow, match: RegExpExecArray, mode: WireSchemaMode): WireSchemaViolation {
+  if (row.ceiling === undefined) {
+    return { kind: "vendor-refused", mode, rule: row.rule };
+  }
+  return { kind: row.ceiling, mode, count: Number(match[1]), limit: Number(match[2]) };
+}
+
+// The refusal as the plan's typed violation, keeping the failure's provenance (status, request id) on the outer error.
+function schemaRejected(failure: ProviderError, violation: WireSchemaViolation, model: ModelId): ProviderError {
+  return new ProviderError({
+    kind: "invalid",
+    retryable: false,
+    message: failure.message,
+    ...(failure.apiErrorStatus !== undefined ? { apiErrorStatus: failure.apiErrorStatus } : {}),
+    ...(failure.requestId !== undefined ? { requestId: failure.requestId } : {}),
+    ...(failure.terminalReason !== undefined ? { terminalReason: failure.terminalReason } : {}),
+    model,
+    detail: SCHEMA_REJECTED_DETAIL,
+    violations: [violation],
+    cause: failure,
+  });
+}
+
+/**
+ * A structured call's `invalid` failure, re-read for a vendor's schema refusal: a matched row becomes the same
+ * typed violation the planner raises before a call (`detail: "schema_rejected"`, `violations`) and logs one
+ * `provider.schema_rejected`; a schema-shaped body no row matches logs `provider.schema_rejection_unmapped` with
+ * its scrubbed, trimmed body. Every other failure passes through untouched.
+ */
+export function withSchemaRejection(failure: ProviderError, error: unknown, ctx: SchemaRejectionContext): ProviderError {
+  if (failure.kind !== "invalid" || failure.detail === SCHEMA_REJECTED_DETAIL) {
+    return failure;
+  }
+  const diagnostic = extractHttpErrorDiagnostic(error, ctx.secrets);
+  const text = `${diagnostic.body ?? ""} ${failure.message}`;
+  for (const row of SCHEMA_REJECTIONS) {
+    const match = row.pattern.exec(text);
+    if (match !== null) {
+      const violation = rejectionViolation(row, match, ctx.mode);
+      ctx.log.emit("warn", "provider.schema_rejected", { model: ctx.model, rule: row.rule, violation });
+      return schemaRejected(failure, violation, ctx.model);
+    }
+  }
+  if (SCHEMA_SHAPED_BODY.test(text)) {
+    ctx.log.emit("warn", "provider.schema_rejection_unmapped", { model: ctx.model, mode: ctx.mode, body: diagnostic.body ?? failure.message });
+  }
+  return failure;
+}
+
+/** How far down an error's `cause` chain a typed failure may sit. The SDK wrappers nest one or two levels
+ *  (`wrapResponseBodyStream` → `APICallError` → our error); the bound keeps a cyclic cause graph finite. */
+const CAUSE_CHAIN_LIMIT = 8;
+
+/** The typed failure an SDK wrapper buried, if any. `@ai-sdk/provider-utils`'s `wrapResponseBodyStream` re-wraps
+ *  a mid-stream error as `APICallError("Failed to process successful response", { cause })`, so a refusal a wire's
+ *  own frame seam already typed would otherwise reach the runner as an anonymous status-less error and floor to
+ *  `unknown`, losing the frame name and the route it carried. Read OUR verdict off the chain first. */
+function causedProviderError(error: unknown): ProviderError | undefined {
+  for (let at: unknown = error, depth = 0; isRecord(at) && depth < CAUSE_CHAIN_LIMIT; at = at["cause"], depth += 1) {
+    if (at instanceof ProviderError) {
+      return at;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Build a {@link ProviderError} from any HTTP-runner failure: classify it, prefix the message with the
+ * caller's provider+endpoint label, attach the status (when known) for curl-ability, and preserve the
+ * cause. The message is sanitized BEFORE concatenation so an HTML error page or control-char-laced body
+ * can't poison logs/UI.
+ *
+ * SECURITY: `secrets` is REQUIRED and is a branded {@link ProviderScrubSet} — a default of `[]` would make
+ * the by-value scrub pure call-site discipline on a message that reaches a DURABLE sink (the strike-out logs
+ * it as `securityEvent("credential_revoked", { reason })`). A credential-bearing runner cannot omit it, and
+ * cannot fake it with a bare `[]`: the only two admissible values are `resolvedScrubSet(connection)` and the
+ * loudly-named `NO_PROVIDER_SECRETS`.
+ *
+ * ORDER: the by-value scrub runs FIRST, on intact text, and `sanitizeApiError` mangles what is left — a
+ * message reaching that durable sink cannot carry a credential fragment the 500-char cap or the `<…>` strip
+ * created. See {@link sanitizeApiError}'s file header.
+ */
+export function providerErrorFromHttp(error: unknown, prefix: string, secrets: ProviderScrubSet, now?: Clock): ProviderError {
+  const caused = causedProviderError(error);
+  if (caused !== undefined) {
+    return caused;
+  }
+  const { kind, retryable, status } = classifyHttpError(error);
+  // A rate limit's `retry-after` (seconds or an HTTP date) is when the service takes the request again; the retry
+  // policy waits until then. The SDK's `APICallError` carries the failed response's headers.
+  const headers = isRecord(error) ? error["responseHeaders"] : undefined;
+  const resetsAt = kind === "rate_limit" && now !== undefined && isStringRecord(headers) ? retryAfterResetsAt(headers, now()) : undefined;
+  // A refused credential's message is the body's own words where the SDK kept only the status text (a bare-string
+  // `error`, as LiteRouter sends), so a 403 the executor reads as a refusal still says what the service said.
+  const words = kind === "auth_failed" ? refusalWords(upstreamBody(error), secrets) : undefined;
+  const safe = words ?? sanitizeApiError(redactSecretsFromText(errorMessage(error), secrets));
+  // Credential-bearing HTTP boundaries must never retain the raw thrown object: SDK/fetch errors can
+  // carry reflected bodies, headers and nested causes as enumerable fields that a later logger serializes.
+  // Keep the classified status and sanitized message, but replace that opaque graph with a safe cause.
+  //
+  // The test is the caller's DECLARED nature, not `secrets.length`: a length test also un-guarded a
+  // credential-bearing boundary whose set happens to be empty at runtime (a no-auth custom_openai endpoint
+  // whose `includeBody` carries key-in-body auth mints `[]`), and that is precisely a keyed path. Only the
+  // explicit keyless spelling licenses retaining the raw graph.
+  const cause = secrets === NO_PROVIDER_SECRETS ? error : new Error(safe);
+  return new ProviderError({
+    kind,
+    retryable,
+    message: `${prefix}: ${safe}`,
+    ...(status !== undefined ? { apiErrorStatus: status } : {}),
+    ...credentialDetail(kind, upstreamBody(error)),
+    ...(resetsAt !== undefined ? { resetsAt } : {}),
+    cause,
+  });
+}
+
+export type { ErrorClassification, HttpErrorDiagnostic, SchemaRejectionContext } from "#src/contract/http.ts";

@@ -1,0 +1,108 @@
+// The `local-light` wire's sealed backend (D39 — the keyless "any box" tier, in-process transformers.js/ONNX on
+// its own worker thread). Serves ONLY embed / imageEmbed / rerank (the other methods are ABSENT — the
+// dispatcher's typed refusal). The prefetch handle rides beside the backend for the composition root.
+
+import { existsSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import type { ModelId } from "@orb/kit/ids";
+import type {
+  LocalLightBackend,
+  LocalLightBackendDeps,
+  LocalLightModelCache,
+  LocalLightPrefetchTarget,
+  LocalLightReadinessHandle,
+} from "#src/contract/local-light.ts";
+import { localLightEmbedSpaceTag, resolveEmbedDtype } from "./model-cache.ts";
+import { createLocalLightPrefetch } from "./prefetch.ts";
+import { createLocalLightReadiness } from "./readiness.ts";
+import { createScheduledCache } from "./scheduled-cache.ts";
+import { createLocalLightEmbed, createLocalLightImageEmbed, createLocalLightRerank } from "./tasks.ts";
+import { createWorkerModelCache } from "./worker-cache.ts";
+
+function isModelCache(value: unknown): value is LocalLightModelCache {
+  return value !== null && typeof value === "object" && "embedTexts" in value && "preload" in value;
+}
+
+const LOADED_MARKER_PREFIX = ".orb-loaded-";
+
+// Every model call waits for its model's load through the readiness door before it runs, so a load a background job
+// starts is the same one a search's check reports as downloading, never a second load the door cannot see.
+function throughReadiness(cache: LocalLightModelCache, readiness: LocalLightReadinessHandle): LocalLightModelCache {
+  return {
+    embedTexts: async (modelId, ...rest): Promise<Float32Array[]> => {
+      await readiness.ready({ slot: "embed", modelId });
+      return await cache.embedTexts(modelId, ...rest);
+    },
+    embedClipTexts: async (modelId, ...rest): Promise<Float32Array[]> => {
+      await readiness.ready({ slot: "embed", modelId });
+      return await cache.embedClipTexts(modelId, ...rest);
+    },
+    embedImages: async (modelId, images): Promise<Float32Array[]> => {
+      await readiness.ready({ slot: "embed", modelId });
+      return await cache.embedImages(modelId, images);
+    },
+    scorePairs: async (modelId, query, documents, serving): Promise<number[]> => {
+      await readiness.ready({ slot: "rerank", modelId, onnx: serving.onnx });
+      return await cache.scorePairs(modelId, query, documents, serving);
+    },
+    preload: (slot, modelId, onnx): Promise<void> => readiness.ready({ slot, modelId, onnx }),
+    loadFailed: cache.loadFailed,
+  };
+}
+
+export function createLocalLightBackend(deps: LocalLightBackendDeps): LocalLightBackend {
+  const config = deps.config ?? {};
+  const detach = (name: string, fn: () => Promise<void>): void => deps.superviseDetached(name, {}, fn);
+  let cache: LocalLightModelCache;
+  let close = (): Promise<void> => Promise.resolve();
+  let settle = (): Promise<void> => Promise.resolve();
+  if (isModelCache(config.cache)) {
+    cache = config.cache;
+  } else {
+    const workerCache = createWorkerModelCache({
+      ...config,
+      scheduleTimeout: deps.scheduleTimeout,
+      log: deps.log,
+      childEnv: deps.childEnv,
+    });
+    cache = workerCache;
+    close = workerCache.close;
+    settle = workerCache.settle;
+  }
+  const scheduled = createScheduledCache(cache);
+  // The lib keeps a model's files under `<cacheDir>/<model id>/`. With no cache directory configured the files' place is
+  // the lib's own, so a load is treated as on disk and awaited, the way every request waited before readiness existed.
+  const cacheDir = config.cacheDir === undefined ? undefined : resolve(config.cacheDir);
+  // A finished load leaves a marker beside the model's files, one per slot, since a slot loads its own files.
+  const markerOf = (dir: string, { slot, modelId }: LocalLightPrefetchTarget): string => join(dir, modelId, `${LOADED_MARKER_PREFIX}${slot}`);
+  const readiness = createLocalLightReadiness({
+    cache: () => scheduled,
+    completed: (target) => cacheDir === undefined || existsSync(markerOf(cacheDir, target)),
+    markCompleted: async (target) => {
+      if (cacheDir !== undefined) {
+        await writeFile(markerOf(cacheDir, target), "");
+      }
+    },
+    log: deps.log,
+  });
+  const ready = throughReadiness(scheduled, readiness);
+  const prefetch = createLocalLightPrefetch({ cache: () => ready, log: deps.log, detach });
+  const embedSpace = (modelId: ModelId): string => localLightEmbedSpaceTag(modelId, resolveEmbedDtype(config.embedDtype));
+  return {
+    backend: {
+      wire: "local-light",
+      embed: createLocalLightEmbed(ready, embedSpace),
+      rerank: createLocalLightRerank(ready),
+      imageEmbed: createLocalLightImageEmbed(ready, embedSpace),
+    },
+    prefetch,
+    readiness,
+    embedSpace,
+    loadFailed: (modelId): boolean => scheduled.loadFailed(modelId),
+    close,
+    settle,
+  };
+}
+
+export type { LocalLightBackend, LocalLightBackendDeps } from "#src/contract/local-light.ts";

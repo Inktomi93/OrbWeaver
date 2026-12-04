@@ -4,6 +4,7 @@ import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { AddSpanEvent, Resolved, WireCaptureSink } from "#contract";
 import type { InferenceDeps, InferenceLog } from "./runtime.ts";
+import type { RunSideGen } from "./side-generation.ts";
 
 export interface AnthropicChatDeps {
   readonly scheduleTimeout: ScheduleOp;
@@ -15,6 +16,8 @@ export interface AnthropicChatDeps {
 }
 
 export interface AnthropicBackendDeps {
+  /** The side-gen loop, injected at the composition root; this wire composes its parts. */
+  readonly runSideGen: RunSideGen;
   readonly now: Clock;
   readonly random: RandomSource;
   readonly scheduleTimeout: InferenceDeps["scheduleTimeout"];

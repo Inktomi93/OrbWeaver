@@ -22,6 +22,7 @@ import type { AgentSdkQueryLease } from "./agent-sdk-execution.ts";
 import type { ChatDeltaSubscription, ChatRequestBase } from "./chat.ts";
 import type { ProviderLogger, ProviderTurnUsage } from "./http.ts";
 import type { InferenceDeps, InferenceLog } from "./runtime.ts";
+import type { RunSideGen } from "./side-generation.ts";
 import type { PlannedResponseFormat } from "./structured.ts";
 import type { NormalizeImageBytes } from "./wire.ts";
 
@@ -49,6 +50,8 @@ export interface ClaudeSdkEnvArgs {
 }
 
 export interface AgentSdkBackendDeps {
+  /** The side-gen loop, injected at the composition root; this wire composes its parts. */
+  readonly runSideGen: RunSideGen;
   readonly now: Clock;
   readonly log: InferenceDeps["log"];
   readonly env: InferenceDeps["env"];

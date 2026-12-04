@@ -1,5 +1,7 @@
+import type { SummarizeResult } from "@orb/contracts/providers";
 import type { Clock } from "@orb/kit/time";
 import type { ChatRequest, ChatResult } from "./chat.ts";
+import type { StructuredRequest, SummarizeRequest } from "./roles.ts";
 import type { InferenceLog } from "./runtime.ts";
 import type { NormalizeImageBytes } from "./wire.ts";
 
@@ -20,3 +22,7 @@ export interface SideGenItem {
   readonly userPrompt: string;
   readonly images?: readonly string[] | undefined;
 }
+
+/** The side-gen role's loop, injected where a wire composes its backend: the wire owns one chat turn, the role owns the
+ *  batch. A wire that imported the role would reach up into the shell, which the layer rule forbids. */
+export type RunSideGen = (req: SummarizeRequest | StructuredRequest, deps: SideGenDeps) => Promise<SummarizeResult>;

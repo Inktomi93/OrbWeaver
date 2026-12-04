@@ -17,6 +17,7 @@ import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import type { AddSpanEvent, ConnectionTransport, ProviderBackend, ProviderScrubSet, Reachability, Resolved, WireCaptureSink } from "#contract";
 import type { InferenceDeps, InferenceLog } from "./runtime.ts";
+import type { RunSideGen } from "./side-generation.ts";
 import type { WirePlan, WrapFetchArgs } from "./v4.ts";
 import type { NormalizeImageBytes } from "./wire.ts";
 
@@ -90,6 +91,8 @@ export interface ImagesDeps {
 
 /** The slice of the runtime deps this backend closes over. */
 export interface OpenAiCompatBackendDeps {
+  /** The side-gen loop, injected at the composition root; this wire composes its parts. */
+  readonly runSideGen: RunSideGen;
   readonly now: Clock;
   readonly random: RandomSource;
   readonly scheduleTimeout: InferenceDeps["scheduleTimeout"];

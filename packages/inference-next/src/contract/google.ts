@@ -3,8 +3,11 @@ import type { ChatId } from "@orb/kit/ids";
 import type { InferenceDeps } from "../deps.ts";
 import type { ProviderBackend } from "./backend.ts";
 import type { Resolved } from "./resolved.ts";
+import type { RunSideGen } from "./side-generation.ts";
 
 export interface GoogleBackendDeps {
+  /** The side-gen loop, injected at the composition root; this wire composes its parts. */
+  readonly runSideGen: RunSideGen;
   readonly now: InferenceDeps["now"];
   readonly random: InferenceDeps["random"];
   readonly scheduleTimeout: InferenceDeps["scheduleTimeout"];
