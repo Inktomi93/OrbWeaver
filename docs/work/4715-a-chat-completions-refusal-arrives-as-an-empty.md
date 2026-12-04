@@ -21,7 +21,7 @@ A refused turn reads as an empty success, which is the silent drop the plan exis
 
 ## Done when
 
-A `delta.refusal` produces a refusal event on the openai-compatible and openrouter dialects, a Responses refusal frame produces a refusal, and an unknown delta key is refused by name; each has a case.
+A `delta.refusal` produces a refusal event on the openai-compatible and openrouter dialects, a Responses refusal frame produces a refusal, and an unknown delta key is witnessed with an `unmodelled_wire_field` warning naming the key and route while the turn completes; each has a case.
 
 ## Evidence
 

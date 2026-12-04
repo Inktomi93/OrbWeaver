@@ -21,7 +21,7 @@ The plan rules that no frame may be swallowed; an unmodelled item is the same si
 
 ## Done when
 
-A case streams an unknown output item type on the Responses route and the turn is refused naming the item type and the route.
+A case streams an unknown output item type on the Responses route: with content the turn completes with an `unmodelled_wire_field` warning naming the item type and the route; with no content the turn is refused naming them (decision 18 as amended).
 
 ## Evidence
 
