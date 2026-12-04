@@ -428,6 +428,32 @@ A lane optimises for "done". Every bar below is written so the cheap reading fai
 | logging a deviation and continuing | a deviation is a **warning with a payload** or a refusal; a silent log is a defect |
 | a case dropped wherever it fits | mirror path, correct suffix, and the presence rule per module — all three, not any one |
 
+## Parity is a regression net, not an oracle
+
+A harness that compares old against new proves we **lost nothing**. It proves nothing about whether the old one was right, and it will happily certify a bug twice. Three columns, not two:
+
+| column | where it comes from | what it settles |
+| - | - | - |
+| **old** | the package being replaced | the behaviour we are leaving |
+| **new** | the rebuilt package | the behaviour we are adopting |
+| **expected** | a primary source — the vendor's documented field, the SDK's own type or behaviour, or a live observation recorded with its date | what the route *should* say |
+
+Where an `expected` value exists, it wins: both implementations are asserted against it. Where no primary source exists, the case says **"parity only, unverified"** rather than inventing an expectation — a made-up oracle is worse than none, because it launders a guess into a certified fact.
+
+**The divergence register is the deliverable, and it is how we find what we got wrong without knowing.** Every defect this plan already suspects becomes a fixture whose *expected* value is the correct one, and the case asserts that **old differs and new matches**:
+
+| fixture | what the old one does | the item |
+| - | - | - |
+| a `json_object`-only route asked for a schema | refuses, because `output.structured` is one boolean | 4660 |
+| an image request with an aspect ratio and a seed | sends `undefined` for both | 4663 |
+| a tool carrying input examples on a compatible wire | drops them with no warning | 4688 |
+| a Google generation the vendor blocked | returns an empty answer with no reason | 4692 |
+| an unmodelled SSE frame on any route but the DeepSeek dialect | vanishes silently | 4691 |
+| the OpenAI row's chat route setting a cache key | cannot — the compatible factory does not type it | 4689 |
+| a route that states 8 of the 33 sampler knobs | the other 25 have a wire name and no statement | 4675 |
+
+If parity **passes** on any of those, the rebuild inherited the bug and the case is wrong — that is the check that stops a faithful copy of a mistake from being certified as complete. In the other direction, a new-versus-old difference with no register entry and no badge is a defect in the new package until proved otherwise.
+
 ## Work order
 
 The order below is the one the code allows, and it is not the obvious one. Three facts force it: **a push may not be red, but a commit may** (decision 16), so a stage is judged by its push boundary rather than by every intermediate tree; **a contracts change that reshapes a leaf or widens a union breaks whichever package reads it immediately** (widening `EVIDENCE_TIERS` makes the old `Record<FoldTier, …>` stop compiling; reshaping `output.structured` breaks four of its readers), so such a change lands with the swap and the old package is red until it is deleted; and **the build-beside isolates the package, not the contract**.

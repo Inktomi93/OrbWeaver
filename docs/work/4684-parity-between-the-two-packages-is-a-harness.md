@@ -21,7 +21,7 @@ A side-by-side build is only safe if parity is measured. Without it the swap is 
 
 ## Done when
 
-One command runs the conformance fixtures under `tests/inference/conformance/` against both packages and reports a per-fixture diff; a differential harness compares **resolved values and captured wire bodies** for a **declared matrix** of routes and tasks, and the matrix is a table in the case file rather than a loop nobody can read. Every difference is fixed or listed with the reason it is intended, and a stage that cites a count produces its own count rather than quoting the plan. New behaviour's cases stand apart from the harness and are named as such.
+One command runs the conformance fixtures under `tests/inference/conformance/` against both packages and reports a per-fixture diff; a differential harness compares **resolved values and captured wire bodies** for a **declared matrix** of routes and tasks, with the matrix a table in the case file. **Three columns, not two**: where a primary source states the expected body — a vendor field, an SDK type, or a dated live observation — both implementations are asserted against it and it wins; where none exists the case says "parity only, unverified" rather than inventing an oracle. A **divergence register** holds every fixture where the old implementation is known to be wrong (4660, 4663, 4675, 4688, 4689, 4691, 4692), each asserting that old differs and new matches, so parity passing on one of them fails the case. Every other difference is fixed or listed with the reason it is intended, and a stage that cites a count produces its own count rather than quoting the plan.
 
 ## Evidence
 
