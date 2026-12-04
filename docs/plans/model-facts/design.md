@@ -35,6 +35,54 @@ The motivating case (`gpt-6.2-sol` on a direct OpenAI connection falling to an e
 
 **Invariants.** Compatibility stays route-keyed: a request field is the route's, never the model's. Detection states facts, never routes or the task ceiling — the route list is the registered row's, and no probe exists that knows a server's protocols, so the editor asks the user and a route the deployment lacks fails at send, named. A curated row is a pattern over a generation, never a row per model. Vendor data is discovered or cited, never invented; an unreadable entry is skipped and reported. Every shown fact names where it came from. The estimate stays labelled and overridable; the floor is not raised to hide a gap.
 
+## The axes and what shifts under them
+
+Each axis has **one upper-level API** the product speaks, and a provider/model layer underneath that shifts the spelling and states the exceptions. The rule is the same one the ladder already uses: a higher statement overrides only what it states, and an axis that belongs to the route never moves up to the model.
+
+| axis | the upper-level API | what shifts underneath | key |
+| - | - | - | - |
+| sampling | `generation.sampling` — a stated set of knobs with ranges; absent means not honoured; a stated set replaces whole | `features.samplerKeys` (rename per server, e.g. `bad_words`), aliases, envelope (a nested bag), order, banned strings and antislop, and the `exclusive` pair | route |
+| tools | `generation.tools` as one block, and the task's own demand (`buddy` requires tools) | the api (Responses vs chat), `assistantAfterTool`, reasoning-off requirements, and measured provider constraints | route |
+| structured | `output.structured` and `structuredLimits`, and the task's demand | `features.structuredMode` (`hosted-common`, `guided-decoding`, `strict-compatible`), `strictJson`, and the per-provider limits table | route |
+| reasoning | `generation.reasoning` — mode, effort levels, budget, mandatory, summary | `features.effort`, `thinkingOff`, `reasoningKeys`, `reasoningBudgetField`, and the measured spellings (adaptive vs effort vs budget) | route |
+| turns | `turns` — mid-conversation system, role handling floor, assistant prefill | `features.prefill` (four modes), `betaChatPath`, and the curated wire rules | route |
+| cache | the prompt-cache policy | `features.cacheFormat`, explicit-cache ids, and whether the wire honours a marker at all | route |
+| limits | `context.window`, `context.maxInputTokens`, `output.maxTokens` | the served and settable window, the output-cap spelling, and the derivation (window − output) | model, with the served window deployment-scoped |
+| modalities | `generation.input`, `output.modalities` | image size tiers and aspect ratios, media placement on a deployment | model, route for a deployment's own input |
+| price | none — it is a route statement | `features.pricing`, the catalogue's advertised rate, context tiers | route |
+| embedding / rerank | their own capability shapes | `dtype`, `onnx`, batch limits, local text encoding | deployment |
+
+**Sampling, drawn.** The upper API is one set the product can reason about; every provider is a spelling under it.
+
+```
+ generation.sampling  { temperature, topP, topK, frequencyPenalty,
+                        presencePenalty, repetition, minP, seed }   ← stated set, ranges
+        │
+        ├── features.samplerKeys   { bannedStrings: "bad_words", ... }   (vLLM)
+        ├── features.envelope      a nested bag a server wants            (some local servers)
+        ├── features.order         the order a wire emits                (measured)
+        ├── aliases                two names for one knob
+        └── exclusive              a pair that cannot be sent together   (typed)
+```
+
+A route's catalog that lists a knob is a *name*, not a range; the ranges live in the upper API and the measured tier outranks the list when a route strips a knob upstream. That is why OpenRouter's advertised `temperature` for Claude does not survive into the request, and why the measured `sampling: {}` replaces the whole set.
+
+**Tools and structured, drawn.** The upper API is one block each, and the provider decides how it is spelled and whether it is available at all.
+
+```
+ generation.tools        { parallel, requiresReasoningOff, ... }     ← one block
+ output.structured       { ... } · output.structuredLimits          ← one block + limits
+ task.requires           { tools: true } for buddy, structured for summarize
+        │
+        ├── api              Responses carries tools for GPT-6; chat carries them only
+        │                    with reasoning off (6.0) or not at all (6.1/6.2)
+        ├── features         structuredMode (hosted-common | guided-decoding |
+        │                    strict-compatible), strictJson, assistantAfterTool
+        └── measured         a route that strips a knob, or a tool flag an api drops
+```
+
+**The one rule.** The generic is a default; the specific is a statement. A fact moves up to the model only when it is the same on every route. Sampling, tools, structured, reasoning, turns, cache and price are the route's — they never move up, and the model-facts stage has no slot for them.
+
 ## Prerequisites
 
 - **4650** — detection supplies the route list, through `resolveApi` and `behave-as.ts`; it must state facts only.
