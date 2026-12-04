@@ -170,6 +170,7 @@ One upper-level API per axis; the provider shifts the spelling underneath. A hig
 | cache | `CachePolicy` — action (`none`, `markers`, `automatic-request`), format, TTL, retention, depth, breakpoint budget. A named-resource action is not a member: direct Google's resource cache is decided against, below | the route's marker spelling and limit, implicit caching, a request key, the cache read/write price | route |
 | limits | `context.window`, `context.maxInputTokens`, `output.maxTokens` | the served and settable window, the output-cap spelling, the derivation | model; served window deployment-scoped |
 | modalities | `generation.input`, `output.modalities` | image size tiers and aspects, media placement on a deployment | model; route for a deployment's own input |
+| image generation | the request's own shape — prompt or edit, size or aspect, count, seed, quality — plus the task's demand (4682) | `features.images` wire choice (`chat-modalities` vs an images api), the per-wire parameter spelling, the reply's image payload and its usage fields | route |
 | price | none — a route statement | `tokenPricingSchema` in `features`, the advertised rate, context tiers | route |
 | embedding / rerank | their own capability shapes | `dtype`, `onnx`, batch limits, local text encoding | deployment |
 
