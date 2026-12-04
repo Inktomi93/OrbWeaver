@@ -10,6 +10,7 @@ import { ID_PREFIX } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
+import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { createServerHarness, makeAssetBytes, seedAdminProvider } from "@orb/testkit/node/composed";
 import { z } from "zod";
 import { CAPTION, CAPTION_MODE, HOST_KEY, IMAGE_MODEL, physicalExecution, policyRoom } from "./imagery-policy-room.fixtures.ts";
@@ -38,39 +39,36 @@ function pictureRequest(caller: Principal): {
   return { automationDepth: 0, signal: new AbortController().signal, caller, mode: "free", prompt: "The orbital loom." };
 }
 
-test("a Google picture carries the stated ratio and seed in its generation config, and states neither when the caller did not", async () => {
-  const requests: Request[] = [];
-  let pixels: Uint8Array = new Uint8Array();
-  let remaining = 2;
-  await using root = await createServerHarness({
-    startJobs: false,
-    secretBoxKey: Buffer.alloc(32, 3),
-    networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
-    providerFetch: (input, init) => {
-      const request = new Request(input, init);
-      if (request.method === "GET" && request.url.startsWith(`${NATIVE_ENDPOINT}/models`)) {
-        return Promise.resolve(Response.json({ models: [{ name: `models/${NATIVE_MODEL}`, supportedGenerationMethods: ["generateContent"] }] }));
-      }
-      if (request.method !== "POST" || request.url !== `${NATIVE_ENDPOINT}/models/${NATIVE_MODEL}:generateContent` || remaining === 0) {
-        return Promise.reject(new Error("the finite native image script rejected an unscripted request"));
-      }
-      remaining -= 1;
-      requests.push(request.clone());
-      return Promise.resolve(
-        Response.json({
-          candidates: [
-            {
-              content: { role: "model", parts: [{ inlineData: { mimeType: "image/png", data: Buffer.from(pixels).toString("base64") } }] },
-              finishReason: "STOP",
-            },
-          ],
-          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 4, totalTokenCount: 14 },
-        }),
-      );
-    },
-  });
-  pixels = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
-  const principal = await root.principalFor(root.ownerId);
+/** A native Google image endpoint that answers `scripted` generateContent calls with `pixels`; every request it receives
+ *  lands in `requests`. */
+function nativeGoogleFetch(args: { readonly requests: Request[]; readonly pixels: { bytes: Uint8Array }; readonly scripted: number }): typeof fetch {
+  let remaining = args.scripted;
+  return (input, init) => {
+    const request = new Request(input, init);
+    if (request.method === "GET" && request.url.startsWith(`${NATIVE_ENDPOINT}/models`)) {
+      return Promise.resolve(Response.json({ models: [{ name: `models/${NATIVE_MODEL}`, supportedGenerationMethods: ["generateContent"] }] }));
+    }
+    if (request.method !== "POST" || request.url !== `${NATIVE_ENDPOINT}/models/${NATIVE_MODEL}:generateContent` || remaining === 0) {
+      return Promise.reject(new Error("the finite native image script rejected an unscripted request"));
+    }
+    remaining -= 1;
+    args.requests.push(request.clone());
+    return Promise.resolve(
+      Response.json({
+        candidates: [
+          {
+            content: { role: "model", parts: [{ inlineData: { mimeType: "image/png", data: Buffer.from(args.pixels.bytes).toString("base64") } }] },
+            finishReason: "STOP",
+          },
+        ],
+        usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 4, totalTokenCount: 14 },
+      }),
+    );
+  };
+}
+
+/** The native Google image model, bound as the owner's generateImage role. `edit` states the model takes an image to edit. */
+async function bindNativeGoogleImage(root: ServerTestHarness, principal: Principal, edit: boolean): Promise<void> {
   const provider = providerDefSchema.parse({
     id: "ratio-seed-native",
     label: "Ratio and seed native image",
@@ -89,9 +87,34 @@ test("a Google picture carries the stated ratio and seed in its generation confi
     baseUrl: NATIVE_ENDPOINT,
     model: NATIVE_MODEL,
     allowBackground: true,
-    declared: { kind: "generation", generation: { context: { window: 32_000 }, output: { modalities: ["image"] } } },
+    declared: {
+      kind: "generation",
+      generation: { context: { window: 32_000 }, output: { modalities: ["image"] }, ...(edit ? { image: { edit: true } } : {}) },
+    },
   });
   await root.services.connection.setBinding({ principal, task: "generateImage", connectionId: connection.id });
+}
+
+function nativeGoogleHarness(args: {
+  readonly requests: Request[];
+  readonly pixels: { bytes: Uint8Array };
+  readonly scripted: number;
+}): ReturnType<typeof createServerHarness> {
+  return createServerHarness({
+    startJobs: false,
+    secretBoxKey: Buffer.alloc(32, 3),
+    networkExecution: { resolver: () => Promise.resolve([PUBLIC_PEER_ADDRESS]) },
+    providerFetch: nativeGoogleFetch(args),
+  });
+}
+
+test("a Google picture carries the stated ratio and seed in its generation config, and states neither when the caller did not", async () => {
+  const requests: Request[] = [];
+  const pixels: { bytes: Uint8Array } = { bytes: new Uint8Array() };
+  await using root = await nativeGoogleHarness({ requests, pixels, scripted: 2 });
+  pixels.bytes = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
+  const principal = await root.principalFor(root.ownerId);
+  await bindNativeGoogleImage(root, principal, false);
 
   const stated = await root.services.imagery.generatePicture({ ...pictureRequest(principal), aspectRatio: RATIO, seed: SEED });
   expect(stated.warnings).toEqual([]);
@@ -128,7 +151,7 @@ test("an images API with no ratio or seed channel sends neither, and names each 
   }
 });
 
-test("OpenRouter's images route carries the ratio and seed on its own fields, and a chat-completions image wire drops both by name", async () => {
+test("OpenRouter carries the ratio and seed on both image routes: its images fields, and its chat completion's image_config and seed", async () => {
   const bodies: unknown[] = [];
   let pixels: Uint8Array = new Uint8Array();
   const chatReply = (): Response =>
@@ -190,17 +213,19 @@ test("OpenRouter's images route carries the ratio and seed on its own fields, an
   expect(carried.warnings).toEqual([]);
   expect(bodies).toEqual([expect.objectContaining({ ["aspect_ratio"]: RATIO, seed: SEED })]);
 
+  // OpenRouter's chat completion takes the ratio in `image_config` and a `seed` of its own.
   bodies.length = 0;
   await connect("chat-modalities");
-  const dropped = await root.services.imagery.generatePicture(ask);
-  // The default size the free mode always sends is dropped too, and the caller never asked for it, so it stays unsaid.
-  expect(dropped.warnings).toEqual([
-    { code: WARNING_CODE.imageFeatureDropped, detail: expect.stringContaining(IMAGE_MODEL), field: "aspectRatio", value: RATIO },
-    { code: WARNING_CODE.imageFeatureDropped, detail: expect.stringContaining(IMAGE_MODEL), field: "seed", value: String(SEED) },
-  ]);
-  const chatBody = JSON.stringify(bodies);
+  const chat = await root.services.imagery.generatePicture(ask);
+  expect(chat.warnings).toEqual([]);
+  expect(bodies).toEqual([expect.objectContaining({ ["image_config"]: { ["aspect_ratio"]: RATIO }, seed: SEED })]);
+
+  // The control: the same chat wire asked for neither sends neither, so both values above came from the caller.
+  bodies.length = 0;
+  await root.services.imagery.generatePicture(pictureRequest(principal));
+  const unstated = JSON.stringify(bodies);
   for (const key of NO_CHANNEL_KEYS) {
-    expect(chatBody, `the chat body carries no ${key}`).not.toContain(key);
+    expect(unstated, `the unstated chat body carries no ${key}`).not.toContain(`"${key}"`);
   }
 });
 
@@ -250,4 +275,28 @@ test("a room picture asked for a ratio and a seed through chat tells the room, o
   });
   // The ratio and the seed are two fields of one wire's drop, so the room hears the one code twice.
   expect(warned).toEqual([WARNING_CODE.imageFeatureDropped, WARNING_CODE.imageFeatureDropped]);
+});
+
+const EDIT_INSTRUCTION = "Keep her look, in the rain.";
+
+test("an edit asked for a ratio and a seed carries them in a Google generation config, and states neither when the caller did not", async () => {
+  const requests: Request[] = [];
+  const pixels: { bytes: Uint8Array } = { bytes: new Uint8Array() };
+  await using root = await nativeGoogleHarness({ requests, pixels, scripted: 2 });
+  pixels.bytes = makeAssetBytes(root.idSource.typeId(ID_PREFIX.asset));
+  const principal = await root.principalFor(root.ownerId);
+  await bindNativeGoogleImage(root, principal, true);
+  const edit = { caller: principal, source: { bytes: pixels.bytes }, instruction: EDIT_INSTRUCTION, signal: new AbortController().signal };
+
+  const stated = await root.services.imagery.editImage({ ...edit, aspectRatio: RATIO, seed: SEED });
+  expect(stated.warnings).toEqual([]);
+  const withStated = nativeBodySchema.parse(await requests[0]?.json());
+  expect(withStated.generationConfig.imageConfig?.aspectRatio).toBe(RATIO);
+  expect(withStated.generationConfig.seed).toBe(SEED);
+
+  // The control: the same edit asking for neither states no ratio and no seed, so the two values above came from the caller.
+  await root.services.imagery.editImage(edit);
+  const unstated = nativeBodySchema.parse(await requests[1]?.json());
+  expect(unstated.generationConfig.imageConfig?.aspectRatio).toBeUndefined();
+  expect(unstated.generationConfig).not.toHaveProperty("seed");
 });

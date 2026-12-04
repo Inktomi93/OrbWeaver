@@ -26,6 +26,7 @@ import { resolvedScrubSet, sanitizeApiError } from "../http/sanitize.ts";
 import { createImageNormalizer, passthroughImageNormalizer } from "../wire/image-normalize.ts";
 import { bareCatalogEntry, failedListing, listingOf } from "../wire/model-listing.ts";
 import { redactSecretsFromText } from "../wire/openai-body.ts";
+import { createWitnessLog } from "../wire/unmodelled-witness.ts";
 import { runAnthropicChatTurn } from "./chat.ts";
 import { anthropicBaseUrl } from "./model.ts";
 
@@ -99,7 +100,15 @@ export function createAnthropicBackend(deps: AnthropicBackendDeps): ProviderBack
     ...(deps.captureWire !== undefined ? { captureWire: deps.captureWire } : {}),
     ...(deps.captureWireReply !== undefined ? { captureWireReply: deps.captureWireReply } : {}),
   };
-  const chatDeps = { now: deps.now, random: deps.random, scheduleTimeout: deps.scheduleTimeout, log: deps.log, addSpanEvent: deps.addSpanEvent, transport };
+  const chatDeps = {
+    now: deps.now,
+    random: deps.random,
+    scheduleTimeout: deps.scheduleTimeout,
+    log: deps.log,
+    addSpanEvent: deps.addSpanEvent,
+    transport,
+    loggedWitnesses: createWitnessLog(),
+  };
   const runChatTurn = (req: ChatRequest): Promise<ChatResult> => {
     if (!isAnthropicChatRequest(req)) {
       return Promise.reject(new ProviderError({ kind: "invalid", retryable: false, message: `anthropic-messages backend received api="${req.api}"` }));

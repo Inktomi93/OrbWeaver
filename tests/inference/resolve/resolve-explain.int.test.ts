@@ -20,6 +20,7 @@ const FLOOR_MAX_OUTPUT = 4096;
 const OLLAMA_MODEL = "qwen-explain:latest";
 const ROUTE_MODEL = "vendor/route-model";
 const DEEPSEEK_MODEL = "deepseek-v4-flash";
+const CLAUDE_MODEL = "anthropic/claude-explain-model";
 const DECLARED_WINDOW = 32_768;
 const DECLARED_MAX_OUTPUT = 1234;
 const TEMPERATURE = 0.3;
@@ -287,6 +288,32 @@ test("a hosted model list's window is the advertised source, above the floor it 
   expect(explanation.task).toBe("chat");
   expect(explanation.model).toBe(HOSTED_MODEL);
   expect(explanation.capability).toMatchObject({ kind: "generation" });
+});
+
+test("a Claude model whose list already states schema output records no family-floor attempt for it", async () => {
+  const claudeRow = { ...HOSTED_ROW, id: CLAUDE_MODEL, ["supported_parameters"]: ["temperature", "structured_outputs"] };
+  await using root = await createRuntimeRoot({ providerFetch: catalog([claudeRow]) });
+  const principal = await root.principalFor(root.ownerId);
+  const credential = await root.services.credentials.add({ principal, provider: "openrouter", key: RUNTIME_KEY });
+  const connection = await root.services.connection.create({
+    principal,
+    providerId: "openrouter",
+    credentialId: credential.id,
+    baseUrl: null,
+    model: CLAUDE_MODEL,
+  });
+  const explanation = await root.services.connection.explain({
+    principal,
+    connectionId: connection.id,
+    task: "chat",
+    signal: new AbortController().signal,
+  });
+  // The family floor re-states `schema`, which the curated row and the list already said: it changed nothing, so it is not a source.
+  expect(factOf(explanation, "structured").attempts).toEqual([
+    { source: "kind-floor", outcome: "stated", value: null, won: false },
+    { source: "curated", outcome: "stated", value: ["schema"], won: false },
+    { source: "advertised", outcome: "stated", value: ["schema"], won: true },
+  ]);
 });
 
 /** Every attempt that says the advertised tier was consulted and carried no row. */

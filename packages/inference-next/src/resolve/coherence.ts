@@ -32,7 +32,9 @@ function firstServing(provider: ProviderDef, kind: ModelKind): ProviderRoute | u
 export function selectRoute(provider: ProviderDef, connection: UserConnection, kind: ModelKind): SelectedRoute {
   const ofKind: readonly Task[] = connectionTasks(provider, kind);
   const chatless = kind !== "generation" || ofKind.every((task) => task === "generateImage");
-  if (connection.api !== "auto") {
+  // A local const keeps the narrowing inside the `find` callback, which a property read does not.
+  const pinned = connection.api;
+  if (pinned !== "auto") {
     if (chatless) {
       const route = firstServing(provider, kind);
       if (route === undefined) {
@@ -40,7 +42,7 @@ export function selectRoute(provider: ProviderDef, connection: UserConnection, k
       }
       return { route, api: null };
     }
-    const route = provider.routes.find((candidate) => candidate.apis.includes(connection.api as ChatApi));
+    const route = provider.routes.find((candidate) => candidate.apis.includes(pinned));
     if (route === undefined) {
       throw new ProviderError({
         kind: "invalid",
@@ -48,7 +50,7 @@ export function selectRoute(provider: ProviderDef, connection: UserConnection, k
         message: `connection "${connection.label}" names api "${connection.api}", which provider "${provider.id}" does not speak`,
       });
     }
-    return { route, api: connection.api };
+    return { route, api: pinned };
   }
   const route = firstServing(provider, kind);
   if (route === undefined) {

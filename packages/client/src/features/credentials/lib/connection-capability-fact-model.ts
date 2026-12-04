@@ -1,18 +1,20 @@
 // "What this server accepts" — the capability half of the connection editor's fact-row grammar
-// (`connection-fact-model.ts` owns the grammar and the quirk rows). A capability row cannot be attributed per
-// field, so it states the folded value, "assumed" where the fold marks a floor guess, and the baseline the fold
-// would use without the declaration — computed on CURRENT evidence, never a stored prior.
+// (`connection-fact-model.ts` owns the grammar and the quirk rows). The fold carries no per-field provenance, so a
+// row states the folded value, "assumed" where the fold marks a floor guess, and the baseline the fold would use
+// without the declaration — computed on CURRENT evidence, never a stored prior. A fact the resolver explains takes its
+// source from that explanation, the one winner the explain block prints, so one page never names two sources for a fact.
 
-import type { Capability, DeclaredCapability, StructuredShape } from "@orb/contracts/inference";
+import type { Capability, CapabilityExplanation, DeclaredCapability, ExplainedFact, StructuredShape } from "@orb/contracts/inference";
 import { embeddingCapabilitySchema, REASONING_MODES, RERANK_MIN_WINDOW_TOKENS, rerankCapabilitySchema, STRUCTURED_SHAPES } from "@orb/contracts/inference";
 import { numberEdit } from "#lib";
 import type { ConnectionEditorFact } from "#state";
+import { winningSource } from "./connection-explain-model.ts";
 import type { FactChoice, FactLeaf, FactRow } from "./connection-fact-model.ts";
 import { draftOf, formatLeaf, grouped, NOT_STATED, readPath, tokens, unsetRow, withDeclaredOverride } from "./connection-fact-model.ts";
-import { FACT_NAMES, structuredShapesLabel, VECTOR_WIDTH_FACT_NAME } from "./credentials-names.ts";
+import { FACT_NAMES, STRUCTURED_SHAPE_LABELS, structuredShapesInOrder, structuredShapesLabel, VECTOR_WIDTH_FACT_NAME } from "./credentials-names.ts";
 
-/** The source line for a capability row this client cannot attribute per field. Deliberately NOT one of the
- *  mock's invented strings — see `connection-fact-model.ts`'s header. */
+/** The source line for a capability row with no fact in the resolver's explanation (a modality list, an input cap, an embedding
+ *  or rerank figure). Deliberately NOT one of the mock's invented strings — see `connection-fact-model.ts`'s header. */
 const CAPABILITY_SOURCE = "what this server and model report";
 /** A floor guess, not a report — the history fit still runs against it, so the user is told to correct it. */
 const OVERRIDE_HINT = "Override it with your server's real value.";
@@ -55,25 +57,23 @@ const TOOL_CALL_CHOICES: readonly FactChoice[] = [
   { label: "no", writes: null, matches: (value): boolean => value === null || value === undefined },
 ];
 
-/** Every set of carriers a route can state, members in tuple order, the empty set first and then by size. The leaf is a
- *  SET a route may state in full (`["schema", "json-object"]`), so the answers are all of them. */
-function subsetsOf(shapes: readonly StructuredShape[]): StructuredShape[][] {
-  const [head, ...rest] = shapes;
-  return head === undefined ? [[]] : subsetsOf(rest).flatMap((subset) => [subset, [head, ...subset]]);
-}
+/** The leaf is a SET a route may state in full (`["schema", "json-object"]`): each carrier is its own member, listed in the
+ *  order the reading uses. */
+const STRUCTURED_MEMBERS: readonly { readonly value: StructuredShape; readonly label: string }[] = structuredShapesInOrder(STRUCTURED_SHAPES).map((shape) => ({
+  value: shape,
+  label: STRUCTURED_SHAPE_LABELS[shape],
+}));
 
-function structuredSets(): readonly (readonly StructuredShape[])[] {
-  return subsetsOf(STRUCTURED_SHAPES).toSorted((a, b) => a.length - b.length);
-}
-
-/** A stated value reads as a set whatever order its members came in. */
-const STRUCTURED_CHOICES: readonly FactChoice[] = structuredSets().map(
-  (set): FactChoice => ({
-    label: structuredShapesLabel(set),
-    writes: set,
-    matches: (value): boolean => Array.isArray(value) && value.length === set.length && set.every((shape) => value.includes(shape)),
-  }),
-);
+/** The fact each Advanced row shares with the explain block, keyed by the row's path. A row on one of these reads its source from
+ *  the explanation, so the row and the block name the same winner. */
+const EXPLAINED_FACT_BY_PATH: ReadonlyMap<string, ExplainedFact["fact"]> = new Map([
+  [WINDOW_PATH, "window"],
+  [MAX_TOKENS_PATH, "maxOutput"],
+  ["generation.tools", "tools"],
+  ["generation.output.structured", "structured"],
+  ["generation.reasoning.enabled", "reasoning"],
+  ["generation.reasoning.mode", "reasoning"],
+]);
 
 const GENERATION_LEAVES: readonly FactLeaf[] = [
   {
@@ -108,7 +108,7 @@ const GENERATION_LEAVES: readonly FactLeaf[] = [
   {
     path: "generation.output.structured",
     name: FACT_NAMES.structuredOutput,
-    edit: { kind: "choice", choices: STRUCTURED_CHOICES },
+    edit: { kind: "set", members: STRUCTURED_MEMBERS },
     format: (value): string => structuredShapesLabel(STRUCTURED_SHAPES.filter((shape) => Array.isArray(value) && value.includes(shape))),
     unset: NOT_STATED,
   },
@@ -175,34 +175,78 @@ function overriddenCapabilitySource(leaf: FactLeaf, baseline: Capability, values
   return `your override; without it, the current connection facts fold to ${priorText}`;
 }
 
-/** A floor guess either marks the value whole (`true`) or names the members it guessed (the input modality set). */
-function assumedSource(estimate: unknown): string {
-  return Array.isArray(estimate) && estimate.length > 0 ? `assumed: ${estimate.map((member) => String(member)).join(", ")}. ${OVERRIDE_HINT}` : ASSUMED_SOURCE;
+/** A floor guess either marks the value whole (`true`) or names the members it guessed (the input modality set). A whole
+ *  guess the resolver explains names the source that decided it, the one the explain block prints. */
+function assumedSource(estimate: unknown, decidedBy: string | undefined): string {
+  if (Array.isArray(estimate) && estimate.length > 0) {
+    return `assumed: ${estimate.map((member) => String(member)).join(", ")}. ${OVERRIDE_HINT}`;
+  }
+  return decidedBy === undefined ? ASSUMED_SOURCE : `assumed from ${decidedBy}. ${OVERRIDE_HINT}`;
 }
 
-/** One stated leaf's row. A declared value is never a floor guess, so only an un-overridden row can read assumed. */
-function statedCapabilityRow(
-  leaf: FactLeaf,
-  value: unknown,
-  { capability, declared, baseline }: { readonly capability: Capability; readonly declared: DeclaredCapability | null; readonly baseline: Capability },
-): FactRow {
+/** The explain block's own words for the source that decided the leaf's fact, or `undefined` for a leaf the resolver does not explain. */
+function explainedSource(leaf: FactLeaf, explanation: CapabilityExplanation | undefined): string | undefined {
+  const fact = EXPLAINED_FACT_BY_PATH.get(leaf.path);
+  return fact === undefined ? undefined : winningSource(explanation?.facts.find((candidate) => candidate.fact === fact));
+}
+
+/** Which of its states a row is in, read once from the fold and the declaration. A declared value is never a floor guess, so
+ *  only a row nobody overrode can read assumed or derived. */
+function provenanceOf(leaf: FactLeaf, capability: Capability, declared: DeclaredCapability | null): CapabilityProvenance {
   const overridden = readPath(declared, leaf.path) !== undefined;
   // An override already stored keeps its Reset, so the row can be cleared back to the preset's home.
   const settableMax = leaf.path === WINDOW_PATH && capability.kind === "generation" ? capability.generation.context.settable?.max : undefined;
   const setElsewhere = !overridden && settableMax !== undefined;
   const estimate = overridden || setElsewhere || leaf.estimatedBy === undefined ? undefined : readPath(capability, leaf.estimatedBy);
-  const estimated = estimate === true || (Array.isArray(estimate) && estimate.length > 0);
   const derived = !(overridden || setElsewhere) && leaf.derivedBy !== undefined && readPath(capability, leaf.derivedBy) === true;
-  let source = CAPABILITY_SOURCE;
-  if (overridden) {
-    source = overriddenCapabilitySource(leaf, baseline, { declared: readPath(declared, leaf.path), folded: value });
-  } else if (derived) {
-    source = DERIVED_SOURCE;
-  } else if (settableMax !== undefined) {
-    source = PRESET_WINDOW_SOURCE(grouped(settableMax));
-  } else if (estimated) {
-    source = assumedSource(estimate);
+  return { overridden, settableMax, setElsewhere, estimate, estimated: estimate === true || (Array.isArray(estimate) && estimate.length > 0), derived };
+}
+
+interface CapabilityProvenance {
+  readonly overridden: boolean;
+  readonly settableMax: number | undefined;
+  readonly setElsewhere: boolean;
+  readonly estimate: unknown;
+  readonly estimated: boolean;
+  readonly derived: boolean;
+}
+
+/** The source of a row nobody overrode: what is derived, set by the preset or guessed says so, and anything else reads the
+ *  source the explain block names, or the line for a leaf the resolver does not explain. */
+function unoverriddenSource(provenance: CapabilityProvenance, named: { readonly explained: string | undefined; readonly known: boolean }): string {
+  if (provenance.derived) {
+    return DERIVED_SOURCE;
   }
+  if (provenance.settableMax !== undefined) {
+    return PRESET_WINDOW_SOURCE(grouped(provenance.settableMax));
+  }
+  if (provenance.estimated) {
+    return assumedSource(provenance.estimate, named.known ? named.explained : undefined);
+  }
+  return named.explained ?? CAPABILITY_SOURCE;
+}
+
+/** One stated leaf's row. */
+function statedCapabilityRow(
+  leaf: FactLeaf,
+  value: unknown,
+  {
+    capability,
+    declared,
+    baseline,
+    explanation,
+  }: {
+    readonly capability: Capability;
+    readonly declared: DeclaredCapability | null;
+    readonly baseline: Capability;
+    readonly explanation: CapabilityExplanation | undefined;
+  },
+): FactRow {
+  const provenance = provenanceOf(leaf, capability, declared);
+  const { overridden, setElsewhere, estimated } = provenance;
+  const source = overridden
+    ? overriddenCapabilitySource(leaf, baseline, { declared: readPath(declared, leaf.path), folded: value })
+    : unoverriddenSource(provenance, { explained: explainedSource(leaf, explanation), known: explanation !== undefined });
   return {
     path: leaf.path,
     name: leaf.name,
@@ -233,8 +277,16 @@ function siblingsFor(path: string, capability: Capability): Readonly<Record<stri
  * `baseline` is the same synthesis computed WITHOUT the row's `declared` (`connection.capabilities` always
  * returns it), so every overridden row restates the value it replaced, exactly as the quirks do. A declarable
  * leaf the fold leaves unstated renders as {@link NOT_STATED}.
+ *
+ * `explanation` is the resolver's own record for the task the page explains: a row it explains reads its source from the
+ * winner there, never from a line of this model's own. A caller that reads a row's value and never its source passes `undefined`.
  */
-export function capabilityFactRows(capability: Capability, declared: DeclaredCapability | null, baseline: Capability): readonly FactRow[] {
+export function capabilityFactRows(
+  capability: Capability,
+  declared: DeclaredCapability | null,
+  baseline: Capability,
+  explanation: CapabilityExplanation | undefined,
+): readonly FactRow[] {
   const rows: FactRow[] = [];
   for (const leaf of leavesOf(capability)) {
     // A declared `null` (tool calls: no) folds to an absent leaf; the row still states the override.
@@ -245,7 +297,7 @@ export function capabilityFactRows(capability: Capability, declared: DeclaredCap
       }
       continue;
     }
-    rows.push(statedCapabilityRow(leaf, value, { capability, declared, baseline }));
+    rows.push(statedCapabilityRow(leaf, value, { capability, declared, baseline, explanation }));
   }
   return rows;
 }
@@ -270,7 +322,7 @@ export function imageInputSwitch(capability: Capability, declared: DeclaredCapab
   if (capability.kind !== "generation") {
     return;
   }
-  const row = capabilityFactRows(capability, declared, baseline).find((candidate) => candidate.path === INPUT_PATH);
+  const row = capabilityFactRows(capability, declared, baseline, undefined).find((candidate) => candidate.path === INPUT_PATH);
   if (row === undefined) {
     return;
   }
@@ -306,7 +358,7 @@ export interface GuessedLimit {
  *  output cap, so a guessed max output alone is left to the preset's own hint and door. A window the preset sets
  *  (`setElsewhere`) is never a guess. */
 export function guessedLimits(capability: Capability, declared: DeclaredCapability | null, baseline: Capability): readonly GuessedLimit[] {
-  const rows = capabilityFactRows(capability, declared, baseline);
+  const rows = capabilityFactRows(capability, declared, baseline, undefined);
   const guessed = LIMIT_KINDS.flatMap((kind) => {
     const row = rows.find((candidate) => candidate.path === LIMIT_PATH[kind]);
     return row?.estimated === true ? [{ kind, row }] : [];

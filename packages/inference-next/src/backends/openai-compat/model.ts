@@ -246,7 +246,10 @@ function openRouterProvider(call: ModelCall, responseReplaySupported: boolean): 
     ...(connection.credential.secret !== null ? { apiKey: connection.credential.secret } : {}),
     headers: Object.fromEntries(headers),
     fetch: wrapFetch(fetchArgs(call, shapeBody)),
-    compatibility: "strict",
+    // `strict` only adds `stream_options.include_usage` (@openrouter/ai-sdk-provider@3.1.0 dist index.js:4566, 5373),
+    // which OpenRouter documents as deprecated with no effect: usage rides every response
+    // (https://openrouter.ai/docs/use-cases/usage-accounting).
+    compatibility: "compatible",
   });
 }
 
@@ -275,7 +278,11 @@ export function responsesModelFor(call: ModelCall, reasoningEffort: EffortLevel 
   return createOpenAI({
     baseURL: openAiPath(baseUrlOf(call), ""),
     apiKey: call.connection.credential.secret ?? "",
-    headers: authHeaders(call.connection.credential.secret, call.connection.transport?.headers),
+    headers: {
+      ...authHeaders(call.connection.credential.secret, call.connection.transport?.headers),
+      // OpenRouter's response replay covers `/responses` (https://openrouter.ai/docs/guides/features/response-caching).
+      ...(effectiveDialectOf(call.connection) === "openrouter" && call.cachePolicy !== undefined ? responseCacheHeaders({ plan: call.cachePolicy }) : {}),
+    },
     fetch: wrapFetch({
       ...fetchArgs(call, shapeBody),
       // Every `/responses` route installs the frame guard (decision 18): the SDK's chunk union has a catch-all
@@ -296,7 +303,6 @@ const TRANSPORTS: Record<Dialect, Transport> = {
   openrouter: {
     language: (call) =>
       openRouterProvider(call, true).chat(call.connection.model, {
-        usage: { include: true },
         ...(call.openRouterChat?.strict !== undefined ? { structuredOutputs: { strict: call.openRouterChat.strict } } : {}),
         ...(call.openRouterChat?.parallelToolCalls !== undefined ? { parallelToolCalls: call.openRouterChat.parallelToolCalls } : {}),
       }),

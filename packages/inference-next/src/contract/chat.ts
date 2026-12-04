@@ -28,7 +28,7 @@ import type { ChatPosture } from "./side-gen.ts";
 // Deliberately not kit MESSAGE_ROLES: `tool` exists only between the engine request seam and a converter;
 // `system` normally rides `systemPrompt` — the ONE exception is a capability-kept mid-conversation system
 // row (`turns.midConversationSystem`), delivered over each wire's own system-authority channel.
-export const HISTORY_ROLES = ["user", "assistant", "tool", "system"] as const;
+const HISTORY_ROLES = ["user", "assistant", "tool", "system"] as const;
 export type HistoryRole = (typeof HISTORY_ROLES)[number];
 
 /** The assembly's per-row hint the hosted wires forward (§8.0): a `clearAt` on a mid-conversation system row. The
@@ -185,7 +185,7 @@ export const AGENT_PROMPT_TAIL_JOINER = "\n\n";
 export const AGENT_CONTINUATION_PROMPT_STUB = "*The scene continues.*";
 
 /** The resolved attribution of one completed call, without credential or transport secrets. */
-export type GenerationObservationSource = Pick<Resolved<"chat">, "ownerId" | "connectionId" | "providerId" | "model" | "wire">;
+type GenerationObservationSource = Pick<Resolved<"chat">, "ownerId" | "connectionId" | "providerId" | "model" | "wire">;
 
 /** Awaited after provider completion, before result decoding or refusal. */
 export type GenerationObservationCallback = (result: ChatResult, source: GenerationObservationSource) => Promise<void>;
@@ -199,7 +199,7 @@ export class GenerationObservationPersistenceError extends Error {
 }
 
 /** The tasks a chat turn runs for: the chat role and the buddy role (D364). */
-export type ChatTurnTask = "chat" | typeof BUDDY_TASK;
+type ChatTurnTask = "chat" | typeof BUDDY_TASK;
 
 export interface ChatRequestBase {
   readonly responseCache?: ResponseCacheControl | undefined;
@@ -288,6 +288,10 @@ export type ChatRequest =
       /** Rides here ONLY so the runner can name its own drop: the SDK owns the prompt and its wire expresses
        *  no continuation row, so a stated seed can never land. Dropped with `prefill_reasoning_dropped`. */
       readonly prefillReasoning?: string | undefined;
+      /** These ride ONLY so the runner names their drop (`backends/wire/chat-request-witness.ts`): the runtime places
+       *  its own cache markers and carries no slop list for the names to be exempted from. */
+      readonly cacheBreakpointDepth?: number | undefined;
+      readonly speakerNames?: readonly string[] | undefined;
     })
   | (HistoryChatRequest & { readonly api: Exclude<ChatApi, "agent-sdk"> });
 

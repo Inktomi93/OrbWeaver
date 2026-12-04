@@ -248,7 +248,7 @@ test("native SDK malformed property paths never survive in error serialization o
   expect(logged.join("\n")).not.toContain(SDK_TOKEN);
   expect(JSON.stringify(root.observability.serializeError(failure))).not.toContain(SDK_TOKEN);
   expect(failure.message).toBe("agent-sdk: malformed external message fields");
-  expect(failure.toLog()).toMatchObject({ kind: "server", retryable: true });
+  expect(failure.toLog()).toMatchObject({ kind: "invalid", retryable: false });
   expect(JSON.stringify(failure.toLog())).not.toContain(SDK_TOKEN);
   expect(failure.cause).toBeUndefined();
   expect(observed).toEqual([]);

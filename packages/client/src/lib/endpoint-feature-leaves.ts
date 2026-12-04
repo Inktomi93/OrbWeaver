@@ -34,8 +34,8 @@ import { tokens } from "./fact-format.ts";
 import type { FactLeaf } from "./fact-types.ts";
 import { samplerKnobWords } from "./provider-labels.ts";
 
-/** What a quirk's control can be: every control but `choice`, which no quirk uses. */
-type QuirkEdit = Exclude<FactLeaf["edit"], { readonly kind: "choice" }>;
+/** What a quirk's control can be: every control but `choice` and `set`, which no quirk uses. */
+type QuirkEdit = Exclude<FactLeaf["edit"], { readonly kind: "choice" | "set" }>;
 
 export interface QuirkLeaf extends FactLeaf {
   readonly edit: QuirkEdit;

@@ -76,7 +76,7 @@ export interface ImageEmbedRequest extends TaskRequestCommon<"imageEmbed"> {
 }
 
 /** One summarization task — an independent (system, user) pair so a batch can vary prompts. */
-export interface SummarizeRequestItem {
+interface SummarizeRequestItem {
   readonly systemPrompt: string;
   readonly userPrompt: string;
   readonly images?: readonly ImageInput[] | undefined;
@@ -114,7 +114,6 @@ interface ImageEditInput {
 
 export interface ImageGenerateRequest extends TaskRequestCommon<"generateImage"> {
   readonly prompt: string;
-  readonly systemPrompt?: string | undefined;
   readonly n?: number | undefined;
   readonly negativePrompt?: string | undefined;
   readonly size?: { readonly width: number; readonly height: number } | undefined;
