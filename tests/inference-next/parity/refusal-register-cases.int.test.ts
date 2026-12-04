@@ -20,6 +20,7 @@ import {
   ANSWER as ANTHROPIC_ANSWER,
   ROUTE as ANTHROPIC_ROUTE,
   UNMODELLED as ANTHROPIC_UNMODELLED,
+  cutAfter,
   turnOf as nextAnthropicTurn,
   withinMessage,
 } from "../backends/anthropic-messages/unmodelled-events.fixtures.ts";
@@ -43,7 +44,7 @@ interface Outcome {
         readonly events: readonly { readonly kind: string; readonly explanation?: string | null; readonly code?: string; readonly key?: string | undefined }[];
       }
     | undefined;
-  readonly rejection: { readonly kind: string; readonly message: string } | undefined;
+  readonly rejection: { readonly kind: string; readonly message: string; readonly retryable?: boolean } | undefined;
 }
 
 /** The three routes the cases drive, named once and mapped onto each package's own fixture route below. */
@@ -216,6 +217,12 @@ test.for(COLUMNS)(
       expect(empty.turn, `${thing.kind}: the turn must not resolve empty with the frame dropped`).toBeUndefined();
       expect(empty.rejection?.message, thing.kind).toContain(`the ${thing.kind} "${thing.name}" arrived on the ${ANTHROPIC_ROUTE} route`);
     }
+
+    const cut = await column.anthropic(cutAfter([{ type: "future_event" }]));
+    expect(cut.turn, "a stream cut after an unread frame must not resolve").toBeUndefined();
+    expect(cut.rejection?.kind, "refused, not retried as a truncation").toBe("invalid");
+    expect(cut.rejection?.retryable).toBe(false);
+    expect(cut.rejection?.message).toContain(`the event type "future_event" arrived on the ${ANTHROPIC_ROUTE} route`);
   },
 );
 

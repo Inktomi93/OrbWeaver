@@ -76,3 +76,6 @@ export async function turnOf(events: readonly Scripted[]): Promise<{ readonly tu
 }
 
 export const withinMessage = (frames: readonly Scripted[]): readonly Scripted[] => [messageStart(MODEL), ...frames, ...messageEnd({ stopReason: "end_turn" })];
+
+/** A message that opens, carries `frames` and is cut off: the stream has no `message_stop`. */
+export const cutAfter = (frames: readonly Scripted[]): readonly Scripted[] => [messageStart(MODEL), ...frames];
