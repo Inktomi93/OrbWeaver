@@ -247,6 +247,8 @@ The tables answer one question and no more: **does this wire have a native carri
 
 The user chooses the policy, never a wire position. Response caching (replaying a stored answer) is a different axis with its own control.
 
+**Effort is per request; nothing is frozen.** Another implementation freezes a conversation's top-level effort so a mid-conversation effort change cannot move the cache prefix. We do not, because the premise does not hold for the routes we ship: the prefix caches we use are keyed on prompt content — OpenAI's automatic cache, DeepSeek's disk cache, vLLM's prefix cache, Anthropic's content breakpoints — and effort is a request parameter that never enters the prompt. Freezing would also make the product lie: the user asked for the new effort and would get the old one with nothing to say so. What *can* move a prefix is the **reasoning replay**, whether prior turns' reasoning rides back in, and that is already a per-route fact (`generation.reasoning.replay`) belonging to the planner (4669). If a shipped route is later measured to include effort in its cache key, `features.effort` gains that fact and the planner defers the change to the next turn boundary — a planning decision and still not stored state.
+
 **The one rule.** The generic is a default; the specific is a statement. A fact moves up to the model only when it is the same on every route — a nested block merges one level, a whole-set leaf such as `sampling` replaces whole. Sampling, tools, structured, reasoning, turns, cache and price are the route's.
 
 ## Work order
@@ -261,7 +263,7 @@ The leaf set is fixed before the record maps it, and each stage lands complete (
 4. **Identity** (4666) — model key and route key in one home, the alias fold, the duplicate spellings deleted by codemod with assert mode, a rule at zero. The canonical key never enters embedding identity.
 5. **The record** (4667) — the record as a block, the two tests, the ten marks and five post-fold passes deleted. **4677** rides here: the client's leaf-path primitives become a typed key chain, and `estimatedBy`/`derivedBy` are deleted rather than repointed. **4674 moves to stage 9**, because a client row cannot read a per-leaf source until that source is on the wire.
 6. **The cross-route stage** (4668) — generation-only, one source, below `curated`, adding the `sibling-route` tier.
-7. **Planners for reasoning and turns** (4669) — the funnel effort policy and the backend spellings into wire tables. Open question 2 gates it.
+7. **Planners for reasoning and turns** (4669) — the funnel effort policy and the backend spellings into wire tables. Effort stays per request (above); only the replay mode can move a prefix.
 8. **The Responses route** (4672) then **the selector** (4641) — the OpenAI row declares `responses` and the cells state tools there; the selector then **replaces `selectRoute`'s `auto` branch** rather than adding a second chooser. Between this stage and that one, chat on a multi-route row keeps today's answer: the first route serving the kind.
 9. **Explain from the record** (4670, 4674) — `factsSchema` on the wire, the winning attempt per leaf plus the catalog-miss note, the maximum input, and the client rows reading a leaf's source.
 10. **Space-fact selection** (4676) — moves beside the leaf set, possible only once the record exists.
@@ -316,7 +318,6 @@ Adopting models.dev at runtime (a third-party read-time dependency, one trust ti
 ## Open questions
 
 - Should a connection expose a router-upstream pin at all, and if so where — the connection or the request? It does not gate the selector: an upstream is a serving choice the router makes, so no route's ability to carry a request depends on it.
-- Does a mid-conversation effort update need to freeze the top-level effort to protect a cache prefix, as OpenCode's `resolveEffortUpdates` does? This gates stage 7.
 - Do `n` and logprobs earn a field, or wait for a surface? (4664 is blocked on it.)
 - Should the string rule — a location derived from the shape, a variant as a union, a lint rule only where the thing named has no type — live in `docs/law/Spine-TypeScript-and-Patterns.md` §7.5 beside the variant half, rather than only in this plan?
 - ADR 0015: build the `package-layout` gate, or amend the ruling to say the convention is unenforced? A grouping `plan/` requires the amendment either way.
