@@ -160,7 +160,7 @@ function AvailableConnectionEditorBody({
   // task has no explanation and none of its rows is one the resolver explains. The pick lives here, and changes in a
   // transition: the new explanation suspends this body, and the editor keeps what it shows until that answer lands.
   const [pickedTask, setPickedTask] = useState<Task | undefined>(undefined);
-  const [, startPick] = useTransition();
+  const [pickPending, startPick] = useTransition();
   const explainTask = explainedTask(pickedTask, generationTasksOf(capabilityView.tasks));
   const explainTasks: readonly Task[] = explainTask === undefined ? [] : [explainTask];
   const [explained] = useSuspenseQueries({
@@ -326,6 +326,7 @@ function AvailableConnectionEditorBody({
             <ConnectionExplain
               connectionId={connectionId}
               onSelect={(task): void => startPick(() => setPickedTask(task))}
+              pending={pickPending}
               selected={explainTask}
               tasks={capabilityView.tasks}
               trpc={trpc}

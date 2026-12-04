@@ -8,7 +8,7 @@ import type { BindingActor, ImageSizeTier } from "#inference";
 import type { ProseSlotDef, ProseSlotId } from "#prose-slot";
 import type { GenerationUsageDetails } from "../inference/usage.ts";
 import { generationUsageDetailsSchema } from "../inference/usage.ts";
-import type { ImageDropField } from "../inference/warnings.ts";
+import type { ImageDropField, ImageDropValues } from "../inference/warnings.ts";
 import { WARNING_CODE } from "../inference/warnings.ts";
 import type { PromptTemplateMode } from "./modes.ts";
 import { promptTemplateModeSchema } from "./modes.ts";
@@ -371,12 +371,6 @@ export const IMAGERY_PLAIN_WARNING_CODES = [WARNING_CODE.imageEditDropped, WARNI
  *  `image_feature_dropped` = the wire has no channel for the `field` the caller asked for, whose `value` it asked.
  *  The imagery-owned provider operation projects the runtime warnings onto this image-only shape. */
 export type ImageryWarning = { readonly code: (typeof IMAGERY_PLAIN_WARNING_CODES)[number]; readonly detail: string } | ImageFeatureDropped;
-
-// What a caller asked of each field a wire can drop, in the request's own type.
-interface ImageDropValues {
-  readonly aspectRatio: ImageAspectRatio;
-  readonly seed: number;
-}
 
 /** One dropped field and the value asked for it, so a notice can name both. Total over {@link ImageDropField}, so a field
  *  added to the drop tuple fails `tsc` until it has a value type. */

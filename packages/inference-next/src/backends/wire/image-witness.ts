@@ -5,7 +5,7 @@
 // reported by name through `imageFeatureWarnings`; the pixel size, the count and the edit input have codes of their own.
 
 import type { ImageDropField, ResolvedWarning } from "@orb/contracts/inference";
-import { IMAGE_DROP_FIELDS, WARNING_CODE } from "@orb/contracts/inference";
+import { WARNING_CODE } from "@orb/contracts/inference";
 import type { ImageGenerateRequest } from "#contract";
 
 /** Every field of the request beyond the connection and the signal each task carries. */
@@ -87,11 +87,15 @@ export function carries(witness: ImageWitness, feature: ImageFeature): boolean {
 /** One warning per ratio or seed the request states and the wire has no channel for, naming the field and what was
  *  asked. A wire that carries the field sends it and reports nothing here. */
 export function imageFeatureWarnings(model: string, witness: ImageWitness, req: ImageGenerateRequest): ResolvedWarning[] {
-  return IMAGE_DROP_FIELDS.flatMap((field: ImageDropField) => {
-    const asked = req[field];
-    const reason = droppedReason(witness, field);
-    return asked === undefined || reason === undefined
-      ? []
-      : [{ code: WARNING_CODE.imageFeatureDropped, message: `${model}: ${reason}; ${field} was ignored`, field, value: String(asked) }];
-  });
+  const note = (field: ImageDropField, reason: string): string => `${model}: ${reason}; ${field} was ignored`;
+  const ratioReason = droppedReason(witness, "aspectRatio");
+  const seedReason = droppedReason(witness, "seed");
+  const warnings: ResolvedWarning[] = [];
+  if (req.aspectRatio !== undefined && ratioReason !== undefined) {
+    warnings.push({ code: WARNING_CODE.imageFeatureDropped, message: note("aspectRatio", ratioReason), field: "aspectRatio", value: req.aspectRatio });
+  }
+  if (req.seed !== undefined && seedReason !== undefined) {
+    warnings.push({ code: WARNING_CODE.imageFeatureDropped, message: note("seed", seedReason), field: "seed", value: req.seed });
+  }
+  return warnings;
 }
