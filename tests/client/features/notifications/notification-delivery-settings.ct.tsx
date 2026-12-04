@@ -44,7 +44,13 @@ test.beforeAll(async () => {
     baseUrl: TEST_BASE_URL,
     model: "corpus-buddy-tools-v1",
     allowBackground: true,
-    declared: { kind: "generation", features: { detectServer: false }, generation: { tools: { parallel: false } } },
+    // The hatch refuses a connection whose window is guessed, so this one states it: a familiar on the floor window
+    // would compact after every read. Same fixture rule as the hatch suite's own tooled row.
+    declared: {
+      kind: "generation",
+      features: { detectServer: false },
+      generation: { context: { window: 32_000 }, tools: { parallel: false } },
+    },
   });
   await owner.buddy.hatch({ grants: [], connectionId: tooled.id });
 });
