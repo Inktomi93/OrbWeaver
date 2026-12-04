@@ -9,10 +9,10 @@
 // zero-I/O, zero-domain, multiple consumers ⇒ `kit` by the placement rule; isomorphic because the CLIENT is
 // the surface that renders it.
 //
-// NOT a provider-vocabulary map. `runner`/`family`/`protocol` are sealed inside `infra` and
-// `domain/connection`'s `detectModelFamily` answers a CAPABILITY question (which directives a backend
-// accepts). This answers a TYPOGRAPHIC one — what to print when there is not room for 106 characters — and
-// deliberately knows nothing about which backend serves the thing.
+// NOT a provider-vocabulary map. The family detector lives in `@orb/inference`'s `capability/families.ts`
+// and answers a CAPABILITY question (which directives a backend accepts). This answers a TYPOGRAPHIC one —
+// what to print when there is not room for 106 characters — and deliberately knows nothing about which
+// backend serves the thing.
 //
 // LOSSLESS BY CONTRACT: the derivation is for DISPLAY only and every call site keeps the full identifier
 // (a `title`, a gloss line). Nothing routes, resolves, or persists on this string.
