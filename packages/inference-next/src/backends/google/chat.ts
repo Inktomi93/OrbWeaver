@@ -23,6 +23,7 @@ import { buildWirePlan } from "../v4/prompt.ts";
 import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
 import { drainStream, filteredFinish } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
+import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
 import { foldWitnesses, hasAnswer, witnessBook } from "../wire/unmodelled-witness.ts";
 import { witnessUnmodelledGoogleParts } from "./frames.ts";
 import { GOOGLE_KEY, googleModelId, googleProviderFor } from "./model.ts";
@@ -42,6 +43,7 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   const warnings: ResolvedWarning[] = [
     ...knobs.warnings,
     ...(req.prefillReasoning === undefined ? [] : [prefillSeedDrop("the google wire", connection.model)]),
+    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["google-generative-ai"]["google-generative-ai"]),
   ];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();

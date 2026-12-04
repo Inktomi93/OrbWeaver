@@ -37,13 +37,17 @@ export type PathKey = string | number;
 export type Expect =
   | { readonly kind: "equals"; readonly value: JsonValue }
   | { readonly kind: "one-of"; readonly values: readonly JsonValue[] }
-  | { readonly kind: "present" };
+  | { readonly kind: "present" }
+  | { readonly kind: "absent" };
 
-/** One sourced fact about an observation. */
+/** One sourced fact about an observation. `oldDiffers` names the divergence-register item (`register.ts`) whose
+ *  still-differing old package the claim holds against: the old side must MISS it, and the location is left out of the
+ *  two sides' diff, so the one registered difference is the only one the cell may carry. */
 export interface Claim<Path extends readonly PathKey[]> {
   readonly at: Path;
   readonly expect: Expect;
   readonly source: Source;
+  readonly oldDiffers?: number;
 }
 
 /** What settles a cell's expected value. `primary` holds at least one sourced claim; `parity-only` is the honest
@@ -90,6 +94,15 @@ const OPENROUTER_CHAT: Source & { readonly kind: "vendor-doc" } = {
   says: "ChatRequest schema",
 };
 
+const OPENROUTER_USAGE_ACCOUNTING: Source & { readonly kind: "vendor-doc" } = {
+  kind: "vendor-doc",
+  url: "https://openrouter.ai/docs/use-cases/usage-accounting",
+  says: "on Chat Completions, `usage: { include: true }` and `stream_options: { include_usage: true }` are deprecated and have no effect; usage rides every response",
+};
+
+/** The register item for the two deprecated usage switches the old package still sends. */
+export const OPENROUTER_DEPRECATED_USAGE_ITEM = 4736;
+
 const GOOGLE_GENERATE: Source & { readonly kind: "vendor-doc" } = {
   kind: "vendor-doc",
   url: "https://ai.google.dev/api/generate-content",
@@ -119,6 +132,14 @@ const REQUEST_EXPECTATIONS: Partial<Record<`${Wire}/${ParityTask}`, Expectation<
         expect: { kind: "one-of", values: ["max", "xhigh", "high", "medium", "low", "minimal", "none", null] },
         source: { ...OPENROUTER_CHAT, says: "`reasoning.effort` enum" },
       },
+      ...(["usage", "stream_options"] as const).map(
+        (field): Claim<BodyPath> => ({
+          at: ["body", field],
+          expect: { kind: "absent" },
+          source: OPENROUTER_USAGE_ACCOUNTING,
+          oldDiffers: OPENROUTER_DEPRECATED_USAGE_ITEM,
+        }),
+      ),
     ],
   },
   "anthropic-messages/chat": {

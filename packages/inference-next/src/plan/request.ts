@@ -31,6 +31,7 @@ import {
   SAMPLING_RANGE_KNOBS,
   survivesPrefixEdit,
   WIRES_ADDING_THINKING_BUDGET,
+  WIRES_REQUIRING_OUTPUT_CAP,
 } from "@orb/contracts/inference";
 import type { CarryReasoning, UserIntent } from "@orb/contracts/preset";
 import { CARRY_REASONING_DEFAULT, QUALITY_EFFORT, QUALITY_LEVELS, QUALITY_SAMPLING } from "@orb/contracts/preset";
@@ -382,12 +383,14 @@ function visibleReserve(visible: number): number {
 
 /** How the output cap and a reasoning budget share the model's own output cap on this turn. The budget sits beside
  *  the visible cap rather than inside it where the cap `grows` to fit the reasoning (a side-generation call) or the
- *  wire's SDK `adds` the budget to the cap it sends. */
+ *  wire's SDK `adds` the budget to the cap it sends. A wire whose body `requires` a cap sends the model's stated
+ *  ceiling when the intent states none. */
 interface OutputSizing {
   readonly visible: number | undefined;
   readonly modelMax: number;
   readonly grows: boolean;
   readonly adds: boolean;
+  readonly requires: boolean;
 }
 
 /** A budget beside the visible cap takes what the model's own cap leaves beside the visible answer. Where that is
@@ -420,7 +423,10 @@ function fitBudgetBeside(budgetTokens: number, sizing: OutputSizing, range: Rang
  *  turn that does not reason, or that states no visible cap, sends the visible cap as-is. */
 function sentOutputCap(capability: GenerationCapability, reasoning: ResolvedReasoning, sizing: OutputSizing): number | undefined {
   const { visible, modelMax } = sizing;
-  if (visible === undefined || !reasoning.enabled) {
+  if (visible === undefined) {
+    return sizing.requires ? statedCeilingCap(capability, reasoning, sizing) : undefined;
+  }
+  if (!reasoning.enabled) {
     return visible;
   }
   if (sizing.adds && reasoning.budgetTokens !== undefined) {
@@ -432,6 +438,16 @@ function sentOutputCap(capability: GenerationCapability, reasoning: ResolvedReas
   const effort = reasoning.effort ?? effectiveEffort({}, capability) ?? UNSTATED_ALLOWANCE_EFFORT;
   const allowance = reasoning.budgetTokens ?? budgetForEffort(effort, capability.reasoning.budgetRange ?? REASONING_ALLOWANCE_RANGE);
   return Math.min(modelMax, visible + allowance);
+}
+
+// The cap a wire that requires one sends when the intent states none: the model's stated ceiling, less a budget the SDK
+// adds on top of it, so the body never takes the SDK's own model table instead. A ceiling nothing stated stays unsent.
+function statedCeilingCap(capability: GenerationCapability, reasoning: ResolvedReasoning, sizing: OutputSizing): number | undefined {
+  if (!Number.isFinite(sizing.modelMax)) {
+    return;
+  }
+  const added = sizing.adds && reasoning.enabled ? (reasoning.budgetTokens ?? 0) : 0;
+  return Math.max(capability.output.maxTokens.min, sizing.modelMax - added);
 }
 
 // The off turn: no effort, display or budget rides it, so the model's off spelling (`between-tools` takes no other
@@ -653,6 +669,7 @@ export function resolveChat(params: UserIntent, capability: GenerationCapability
     modelMax,
     grows: posture === "side-gen",
     adds: options.wire !== undefined && WIRES_ADDING_THINKING_BUDGET.has(options.wire),
+    requires: options.wire !== undefined && WIRES_REQUIRING_OUTPUT_CAP.has(options.wire),
   };
   const reasoning = resolveReasoning(intent, capability, sizing, warnings);
   const maxOutputTokens = sentOutputCap(capability, reasoning, sizing);

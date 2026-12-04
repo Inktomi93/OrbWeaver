@@ -1,0 +1,323 @@
+// @subject packages/inference-next/src/backends/wire/chat-request-witness.ts
+// Every field a chat request states either reaches the route's wire or comes back as a warning that names it. One turn
+// per route states every field the route's arm can carry, each with a marker; the request leaves through the production
+// projection (`toChatRequest`) and the real executor, and the case reads the provider request (or, on the agent-sdk, the
+// runtime's captured query input) for each marker. A carried field must show its marker; a dropped one must not, and
+// the turn must say so by name.
+import type { ChatApi, EndpointFeatures, Wire } from "@orb/contracts/inference";
+import { BUILTIN_PROVIDERS, WARNING_CODE, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
+import type { UserIntent } from "@orb/contracts/preset";
+import type { ChatEvent, ChatHistoryMessage, ChatRequest, ChatTurnInput } from "@orb/inference-next";
+import { toChatRequest } from "@orb/inference-next";
+import { projectJsonSchema } from "@orb/kit/json-schema";
+import { expect, test } from "@orb/testkit/node";
+import { z } from "zod";
+import type { ChatRequestField } from "#inference-next/backends/wire/chat-request-witness.ts";
+import { CHAT_REQUEST_FIELDS, CHAT_REQUEST_WITNESS, droppedReason, ownDropCode } from "#inference-next/backends/wire/chat-request-witness.ts";
+import type { RouteTurn } from "../../conformance/runtime.fixtures.ts";
+import { chatCapability, driveRouteTurn, modelForWire } from "../../conformance/runtime.fixtures.ts";
+import { wireConnection } from "../../roles/runtime.fixtures.ts";
+
+const TEMPERATURE = 0.4321;
+const MAX_OUTPUT_TOKENS = 1234;
+const SYSTEM_MARK = "witness-system-static";
+const HISTORY_PREFIX = "witness-history";
+const PROMPT_MARK = `${HISTORY_PREFIX}-prompt`;
+const TAIL_MARK = "witness-tail-system";
+const PREFILL_MARK = "witness-prefill-seed";
+const NAME_MARK = "Witnessname";
+const SLOP_LIST = "witness-slop";
+const TOOL_NAME = "witness_tool";
+const TERMINAL_NAME = "witness_terminal";
+const FORMAT_FIELD = "witness_answer";
+const TOOL_TURN_LIMIT = 7;
+const PICTURE = "data:image/png;base64,aGk=";
+const CACHE_KEYS = ["cache_control", "prompt_cache_breakpoint"] as const;
+const DETAIL_SPELLINGS = ['"detail":"low"', "MEDIA_RESOLUTION_LOW"] as const;
+const TOOL_CHOICE_KEYS = ["tool_choice", "toolConfig"] as const;
+const REPLAY_HEADER = "x-openrouter-cache";
+
+const PARAMS = { temperature: TEMPERATURE, maxOutputTokens: MAX_OUTPUT_TOKENS, slopList: SLOP_LIST } satisfies UserIntent;
+const FORMAT = { name: "witness_format", description: "The witness answer.", schema: projectJsonSchema(z.object({ [FORMAT_FIELD]: z.string() })) };
+const REPLY = JSON.stringify({ [FORMAT_FIELD]: "seen" });
+const TOOL = { name: TOOL_NAME, description: "A witness tool.", parameters: projectJsonSchema(z.object({ q: z.string() })), inputShape: { q: z.string() } };
+const TERMINAL = { name: TERMINAL_NAME, description: "A witness terminal tool.", parameters: projectJsonSchema(z.object({ done: z.boolean() })) };
+
+/** A hosted history: a cacheable early exchange, then a user row with a picture. */
+const HOSTED_HISTORY: readonly ChatHistoryMessage[] = [
+  { role: "user", content: [{ type: "text", text: `${HISTORY_PREFIX}-1` }] },
+  { role: "assistant", content: [{ type: "text", text: `${HISTORY_PREFIX}-2` }] },
+  {
+    role: "user",
+    content: [
+      { type: "text", text: PROMPT_MARK },
+      { type: "image", url: PICTURE },
+    ],
+  },
+];
+
+/** A history that ends on an assistant opening, the only shape a continuation can ride. */
+const CONTINUATION_HISTORY: readonly ChatHistoryMessage[] = [
+  { role: "user", content: [{ type: "text", text: `${HISTORY_PREFIX}-1` }] },
+  { role: "assistant", content: [{ type: "text", text: `${HISTORY_PREFIX}-opening` }] },
+];
+
+const TURN_KINDS = ["main", "continuation", "replay"] as const;
+type TurnKind = (typeof TURN_KINDS)[number];
+
+/** The turn that states each field. A continuation rides no turn that offers tools or asks for a structured answer,
+ *  and a response replay is a gateway's, whose row ignores an own server's features; each gets a turn of its own, and
+ *  every other field rides the main turn together. */
+const TURN_OF: Readonly<Record<ChatRequestField, TurnKind>> = {
+  params: "main",
+  systemPrompt: "main",
+  responseCache: "replay",
+  attachmentQuality: "main",
+  history: "main",
+  tools: "main",
+  toolChoice: "main",
+  responseFormat: "main",
+  cacheBreakpointDepth: "main",
+  prefillReasoning: "continuation",
+  speakerNames: "main",
+  prompt: "main",
+  promptImages: "main",
+  tailSystem: "main",
+  seed: "main",
+  toolServer: "main",
+  toolTurnLimit: "main",
+  terminalTools: "main",
+};
+
+/** An agent history: an earlier exchange to seed the session, a tail system row the hook lifts, and the prompt. */
+const AGENT_HISTORY: readonly ChatHistoryMessage[] = [
+  { role: "user", content: [{ type: "text", text: `${HISTORY_PREFIX}-1` }] },
+  { role: "assistant", content: [{ type: "text", text: `${HISTORY_PREFIX}-2` }] },
+  { role: "system", content: [{ type: "text", text: TAIL_MARK }] },
+  { role: "user", content: [{ type: "text", text: PROMPT_MARK }] },
+];
+
+/** A model that takes every field: pictures with a detail level, a slop list, a continuation, and app-placed cache
+ *  breakpoints in the given spelling (the wire's own when unstated). */
+function capabilityFor(promptCacheFormat?: "openai-breakpoint"): ReturnType<typeof chatCapability> {
+  return chatCapability({
+    reasoning: { mode: "none", enabled: false },
+    sampling: { temperature: { min: 0, max: 1 }, slopList: true },
+    input: ["text", "image"],
+    image: { detail: true },
+    turns: {
+      assistantPrefill: true,
+      midConversationSystem: true,
+      historySystemRows: false,
+      roleHandlingFloor: "strict",
+      explicitPromptCache: true,
+      promptCacheDefaultEnabled: true,
+      cacheMinTokens: 1,
+      ...(promptCacheFormat === undefined ? {} : { promptCacheFormat }),
+    },
+  });
+}
+
+const CAPABILITY = capabilityFor();
+const OPENAI_BREAKPOINTS = capabilityFor("openai-breakpoint");
+/** Everything one route's turn left behind, in the forms the probes read. */
+interface Observed {
+  readonly turn: RouteTurn;
+  /** Every provider body and every captured runtime input, serialized. */
+  readonly text: string;
+  readonly bodies: readonly unknown[];
+  readonly capture: Readonly<Record<string, unknown>>;
+}
+
+type Probe = (observed: Observed) => boolean;
+
+function someObject(value: unknown, match: (object: Readonly<Record<string, unknown>>) => boolean): boolean {
+  if (Array.isArray(value)) {
+    return value.some((item) => someObject(item, match));
+  }
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const object = Object.fromEntries(Object.entries(value));
+  return match(object) || Object.values(object).some((item) => someObject(item, match));
+}
+
+function has(...marks: readonly string[]): Probe {
+  return ({ text }) => marks.some((mark) => text.includes(mark));
+}
+
+/** Whether the turn's provider requests or runtime input show the field. Total over the fields, so a new one fails
+ *  `tsc` here until the walk can see it. */
+const PROBES: Readonly<Record<ChatRequestField, Probe>> = {
+  params: ({ bodies, capture }) => JSON.stringify(bodies).includes(String(TEMPERATURE)) || capture["maxTokens"] === MAX_OUTPUT_TOKENS,
+  systemPrompt: has(SYSTEM_MARK),
+  responseCache: ({ turn }) => turn.sent.some((request) => request.headers[REPLAY_HEADER] === "true"),
+  attachmentQuality: has(...DETAIL_SPELLINGS),
+  history: has(`${HISTORY_PREFIX}-1`),
+  tools: has(TOOL_NAME),
+  toolChoice: ({ bodies }) => someObject(bodies, (object) => TOOL_CHOICE_KEYS.some((key) => key in object)),
+  responseFormat: ({ bodies, capture }) => JSON.stringify(bodies).includes(FORMAT_FIELD) || capture["structuredOutput"] === true,
+  cacheBreakpointDepth: ({ bodies }) =>
+    someObject(bodies, (object) => typeof object["text"] === "string" && object["text"].startsWith(HISTORY_PREFIX) && CACHE_KEYS.some((key) => key in object)),
+  prefillReasoning: has(PREFILL_MARK),
+  speakerNames: has(NAME_MARK),
+  prompt: ({ capture }) => typeof capture["prompt"] === "string" && capture["prompt"].includes(PROMPT_MARK),
+  promptImages: ({ capture }) => typeof capture["promptImages"] === "number" && capture["promptImages"] > 0,
+  tailSystem: ({ capture }) => typeof capture["hookContext"] === "string" && capture["hookContext"].includes(TAIL_MARK),
+  seed: ({ capture }) => capture["resumed"] === true,
+  toolServer: ({ capture }) => capture["toolsMounted"] === true,
+  toolTurnLimit: ({ capture }) => capture["maxTurns"] === TOOL_TURN_LIMIT + 1,
+  terminalTools: ({ capture }) => Array.isArray(capture["terminalTools"]) && capture["terminalTools"].includes(TERMINAL_NAME),
+};
+
+interface RouteRow {
+  readonly providerId: string;
+  readonly model: string;
+}
+
+interface RouteSetup extends RouteRow {
+  readonly declaredFeatures?: EndpointFeatures;
+  readonly capability: ReturnType<typeof chatCapability>;
+  readonly history: readonly ChatHistoryMessage[];
+  /** The row the replay turn runs on, where it differs. */
+  readonly replayRow?: RouteRow;
+}
+
+function builtinRowFor(wire: Wire, api: ChatApi): string {
+  const row = BUILTIN_PROVIDERS.find((provider) => provider.routes.some((route) => route.wire === wire && route.apis.includes(api)));
+  if (row === undefined) {
+    throw new Error(`no built-in provider row serves ${wire}/${api}`);
+  }
+  return row.id;
+}
+
+function hosted(wire: Wire, api: ChatApi, capability = CAPABILITY): RouteSetup {
+  return { providerId: builtinRowFor(wire, api), model: modelForWire(wire), capability, history: HOSTED_HISTORY };
+}
+
+type WitnessTable = typeof CHAT_REQUEST_WITNESS;
+
+/** One setup per route the witness table rows, so a new route is a missing case here. Chat completions runs on a custom
+ *  row with an antislop proxy and the prefix-flag continue declared, and its replay turn on the OpenRouter row, the one
+ *  that offers a response replay; both OpenAI routes run a model whose cache takes OpenAI breakpoints. */
+const ROUTE_SETUPS: { readonly [W in Wire]: { readonly [A in keyof WitnessTable[W]]: RouteSetup } } = {
+  "openai-compat": {
+    "chat-completions": {
+      providerId: "custom-openai",
+      model: modelForWire("openai-compat"),
+      declaredFeatures: { antislop: true, prefill: "prefix-flag" },
+      capability: OPENAI_BREAKPOINTS,
+      history: HOSTED_HISTORY,
+      replayRow: { providerId: "openrouter", model: "anthropic/claude-sonnet-4.5" },
+    },
+    responses: hosted("openai-compat", "responses", OPENAI_BREAKPOINTS),
+  },
+  "anthropic-messages": { "anthropic-messages": hosted("anthropic-messages", "anthropic-messages") },
+  "google-generative-ai": { "google-generative-ai": hosted("google-generative-ai", "google-generative-ai") },
+  "agent-sdk": { "agent-sdk": { providerId: "claude-sub", model: modelForWire("agent-sdk"), capability: CAPABILITY, history: AGENT_HISTORY } },
+  "local-light": {},
+};
+
+function setupFor(wire: Wire, api: ChatApi): RouteSetup | undefined {
+  return Object.entries(ROUTE_SETUPS[wire]).find(([key]) => key === api)?.[1];
+}
+
+function witnessFor(wire: Wire, api: ChatApi): Parameters<typeof droppedReason>[0] | undefined {
+  const rows: Readonly<Partial<Record<ChatApi, Parameters<typeof droppedReason>[0]>>> = CHAT_REQUEST_WITNESS[wire];
+  return rows[api];
+}
+
+/** The request stating every field, through the production projection; the direct-arm `promptImages` rides on top. */
+function stateEverything(input: ChatTurnInput, api: ChatApi): ChatRequest {
+  const request = toChatRequest(input);
+  return request.api === "agent-sdk" && api === "agent-sdk" ? { ...request, promptImages: [PICTURE] } : request;
+}
+
+async function observe(wire: Wire, api: ChatApi, setup: RouteSetup, kind: TurnKind): Promise<Observed> {
+  const row = kind === "replay" ? (setup.replayRow ?? setup) : setup;
+  const turn = await driveRouteTurn(
+    { wire, api },
+    { deltas: [REPLY], stop: wire === "anthropic-messages" ? "end_turn" : "stop", tokensIn: 9, tokensOut: 3, structuredOutput: { [FORMAT_FIELD]: "seen" } },
+    async (root, chatId) => {
+      const connection = await wireConnection(root, {
+        task: "chat",
+        providerId: row.providerId,
+        model: row.model,
+        api,
+        capability: setup.capability,
+        ...(setup.declaredFeatures === undefined ? {} : { declaredFeatures: setup.declaredFeatures }),
+      });
+      const common = { connection, systemPrompt: { static: SYSTEM_MARK, dynamic: "" }, chatId, signal: new AbortController().signal };
+      switch (kind) {
+        case "continuation":
+          return toChatRequest({ ...common, params: {}, history: wire === "agent-sdk" ? setup.history : CONTINUATION_HISTORY, prefillReasoning: PREFILL_MARK });
+        case "replay":
+          return toChatRequest({ ...common, params: {}, history: setup.history, responseCache: { enabled: true } });
+        case "main":
+          break;
+        default:
+          return kind satisfies never;
+      }
+      return stateEverything(
+        {
+          ...common,
+          params: PARAMS,
+          history: setup.history,
+          attachmentQuality: { imageDetail: "low", videoMaxResolution: "720" },
+          cacheBreakpointDepth: 1,
+          tools: {
+            offer: { definitions: [TOOL], execute: () => Promise.resolve({ text: "", isError: false }), turnLimit: TOOL_TURN_LIMIT },
+            terminal: [TERMINAL],
+          },
+          responseFormat: FORMAT,
+          speakerNames: [NAME_MARK],
+        },
+        api,
+      );
+    },
+  );
+  const bodies = turn.sent.map((request) => request.body);
+  const [capture = {}] = turn.captured;
+  return { turn, bodies, capture, text: JSON.stringify([bodies, turn.captured]) };
+}
+
+function warningsOf(events: readonly ChatEvent[]): readonly { readonly code: string; readonly field: unknown }[] {
+  return events.flatMap((event) => (event.kind === "warning" ? [{ code: event.code, field: "field" in event ? event.field : undefined }] : []));
+}
+
+test("the walk covers every chat route each wire serves, and no other", () => {
+  for (const wire of WIRES) {
+    expect(Object.keys(ROUTE_SETUPS[wire]).toSorted(), wire).toEqual(WIRE_DEFS[wire].apis.toSorted());
+    expect(Object.keys(CHAT_REQUEST_WITNESS[wire]).toSorted(), wire).toEqual(WIRE_DEFS[wire].apis.toSorted());
+  }
+});
+
+for (const wire of WIRES) {
+  for (const api of WIRE_DEFS[wire].apis) {
+    test(`${wire}/${api}: every carried field reaches the wire, and every dropped field is named and absent`, async () => {
+      const setup = setupFor(wire, api);
+      const witness = witnessFor(wire, api);
+      if (setup === undefined || witness === undefined) {
+        throw new Error(`${wire}/${api} has no walk setup or witness row`);
+      }
+      const turns: Partial<Record<TurnKind, Observed>> = {};
+      for (const kind of TURN_KINDS) {
+        turns[kind] = await observe(wire, api, setup, kind);
+      }
+      const verdicts = CHAT_REQUEST_FIELDS.filter((field) => field in witness).map((field) => {
+        const observed = turns[TURN_OF[field]];
+        if (observed === undefined) {
+          throw new Error(`no ${TURN_OF[field]} turn ran`);
+        }
+        const warnings = warningsOf(observed.turn.turn.events);
+        const dropped = droppedReason(witness, field) !== undefined;
+        const own = ownDropCode(field, api);
+        const named = warnings.some((warning) =>
+          own === undefined ? warning.code === WARNING_CODE.requestFieldDropped && warning.field === field : warning.code === own,
+        );
+        return { field, dropped, seen: PROBES[field](observed), named };
+      });
+      expect(verdicts).toEqual(verdicts.map(({ field, dropped }) => ({ field, dropped, seen: !dropped, named: dropped })));
+    });
+  }
+}

@@ -988,6 +988,8 @@ const TEST_CONSTANT_HOMES = {
     "ANTHROPIC_PROVIDER_NAME: the provider name an OpenRouter Claude request is pinned to, which no inference door forwards",
   "packages/inference-next/src/backends/wire/unmodelled-witness.ts":
     "MAX_WITNESSES_PER_TURN, MAX_WITNESS_NAME_LENGTH, MAX_LOGGED_WITNESSES, witnessBook and createWitnessLog: the limits a vendor-named key is cut at and the bounded sets its unit suite fills past them, which no inference door forwards",
+  "packages/inference-next/src/backends/wire/chat-request-witness.ts":
+    "CHAT_REQUEST_FIELDS, CHAT_REQUEST_WITNESS, droppedReason and ownDropCode: the per-route field verdicts the walk suite checks each route's wire against, which no inference door forwards",
   "packages/inference/src/backends/wire/unmodelled-witness.ts":
     "MAX_WITNESSES_PER_TURN, MAX_WITNESS_NAME_LENGTH, MAX_LOGGED_WITNESSES, witnessBook and createWitnessLog: the limits a vendor-named key is cut at and the bounded sets its unit suite fills past them, which no inference door forwards",
   "packages/inference-next/src/catalog/detect.ts":

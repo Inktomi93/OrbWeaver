@@ -45,6 +45,7 @@ import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../
 import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, explicitCachePlan, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
+import { CHAT_REQUEST_WITNESS, requestFieldWarnings } from "../wire/chat-request-witness.ts";
 import { prefixBindingDropsOf } from "../wire/provider-metadata.ts";
 import { anthropicExtras } from "./extras.ts";
 import { ANTHROPIC_KEY, anthropicModelFor } from "./model.ts";
@@ -311,6 +312,7 @@ export async function runAnthropicChatTurn(req: AnthropicChatRequest, deps: Anth
   const warnings: ResolvedWarning[] = [
     ...knobs.warnings,
     ...(req.prefillReasoning === undefined ? [] : [prefillSeedDrop("the anthropic wire (its prefill has no thinking channel)", connection.model)]),
+    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["anthropic-messages"]["anthropic-messages"]),
   ];
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();

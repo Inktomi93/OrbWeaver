@@ -5,9 +5,10 @@
 // a read cell compares what each package made of one scripted vendor stream. Package internals are not shared (each
 // package owns its `ProviderExecutor`), while both surfaces are contract and JSON shapes.
 //
-// A cell's verdict has three readings: `matches-expected` (both sides agree, and every sourced claim holds on each),
-// `parity-only` (both agree and no primary source speaks to the cell), and `differs` (the sides disagree, or a claim
-// fails on either). Agreement is never enough for `matches-expected`: two packages can copy one mistake.
+// A cell's verdict has four readings: `matches-expected` (both sides agree, and every sourced claim holds on each),
+// `registered-divergence` (the new side meets every claim, and the old one differs only where a register entry says it
+// still does), `parity-only` (both agree and no primary source speaks to the cell), and `differs` (the sides disagree,
+// or a claim fails on either). Agreement is never enough for `matches-expected`: two packages can copy one mistake.
 import type { Capability, Wire } from "@orb/contracts/inference";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import type { JsonValue } from "@orb/kit/json";
@@ -51,8 +52,10 @@ export interface Observers {
   readonly read: { readonly old: ReadObserver; readonly next: ReadObserver };
 }
 
-/** The verdicts. `one-sided` is the half-built state of a port in progress; `unported` is a cell neither side drives. */
-export const CELL_STATES = ["matches-expected", "parity-only", "differs", "one-sided", "unported"] as const;
+/** The verdicts. `registered-divergence` is a cell whose only difference is one the divergence register lists as the old
+ *  package still differing; `one-sided` is the half-built state of a port in progress; `unported` is a cell neither side
+ *  drives. */
+export const CELL_STATES = ["matches-expected", "registered-divergence", "parity-only", "differs", "one-sided", "unported"] as const;
 type CellState = (typeof CELL_STATES)[number];
 
 const SIDES = ["old", "next"] as const;
@@ -132,6 +135,8 @@ function holds(expect: Expect, found: unknown): boolean {
       return found !== undefined && expect.values.some((value) => canonical(value) === canonical(found));
     case "present":
       return found !== undefined;
+    case "absent":
+      return found === undefined;
     default:
       return assertNever(expect);
   }
@@ -141,23 +146,57 @@ function assertNever(value: never): never {
   throw new Error(`an expectation kind no verdict reads: ${canonical(value)}`);
 }
 
+function missOf(side: Side, claim: Claim<readonly PathKey[]>, found: unknown): ClaimMiss {
+  return { side, at: claim.at, expect: claim.expect, found: found === undefined ? ABSENT : canonical(found), source: claim.source };
+}
+
+/** A claim the side fails, or for the old side of a registered divergence, a claim it no longer fails: the register
+ *  says the old package still differs there, so an old side that meets the claim makes the register stale. */
 function missesOf(side: Side, observation: unknown, claims: readonly Claim<readonly PathKey[]>[]): ClaimMiss[] {
   return claims.flatMap((claim) => {
     const found = valueAt(observation, claim.at);
-    return holds(claim.expect, found)
-      ? []
-      : [{ side, at: claim.at, expect: claim.expect, found: found === undefined ? ABSENT : canonical(found), source: claim.source }];
+    const met = holds(claim.expect, found);
+    const registered = side === "old" && claim.oldDiffers !== undefined;
+    return met === registered ? [missOf(side, claim, found)] : [];
   });
 }
 
-/** The one verdict: diff the two sides, then hold each against every sourced claim. */
+/** The observation with each location removed, so the two sides' diff skips exactly the registered differences. */
+function withoutLocations(value: unknown, locations: readonly (readonly PathKey[])[]): unknown {
+  if (locations.length === 0) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((held, index) => withoutLocations(held, childLocations(locations, index)));
+  }
+  if (isRecord(value)) {
+    const leaves = new Set(locations.flatMap((location) => (location.length === 1 ? [location[0]] : [])));
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => !leaves.has(key))
+        .map(([key, held]) => [key, withoutLocations(held, childLocations(locations, key))]),
+    );
+  }
+  return value;
+}
+
+function childLocations(locations: readonly (readonly PathKey[])[], step: PathKey): readonly (readonly PathKey[])[] {
+  return locations.flatMap(([first, ...rest]) => (first === step && rest.length > 0 ? [rest] : []));
+}
+
+/** The one verdict: diff the two sides, then hold each against every sourced claim. A claim that names a registered
+ *  divergence is held the other way round on the old side, and its location is out of the diff. */
 export function verdictOf(cell: CellKey | ReadKey, expectation: Expectation<readonly PathKey[]>, old: unknown, next: unknown): CellReport {
-  const oldText = canonical(old);
-  const nextText = canonical(next);
   const claims = expectation.kind === "primary" ? expectation.claims : [];
+  const divergent = claims.flatMap((claim) => (claim.oldDiffers === undefined ? [] : [claim.at]));
+  const oldText = canonical(withoutLocations(old, divergent));
+  const nextText = canonical(withoutLocations(next, divergent));
   const misses = [...missesOf("old", old, claims), ...missesOf("next", next, claims)];
   if (misses.length > 0 || oldText !== nextText) {
     return { cell, state: "differs", oldText, nextText, misses };
+  }
+  if (divergent.length > 0) {
+    return { cell, state: "registered-divergence", oldText, nextText, misses };
   }
   return { cell, state: expectation.kind === "primary" ? "matches-expected" : "parity-only", oldText, nextText, misses };
 }
@@ -191,7 +230,7 @@ export function readObservationOf(outcome: TurnOutcome): ReadObservation {
 }
 
 function countStates(rows: readonly CellReport[]): Readonly<Record<CellState, number>> {
-  const counts: Record<CellState, number> = { "matches-expected": 0, "parity-only": 0, differs: 0, "one-sided": 0, unported: 0 };
+  const counts: Record<CellState, number> = { "matches-expected": 0, "registered-divergence": 0, "parity-only": 0, differs: 0, "one-sided": 0, unported: 0 };
   for (const row of rows) {
     counts[row.state] += 1;
   }

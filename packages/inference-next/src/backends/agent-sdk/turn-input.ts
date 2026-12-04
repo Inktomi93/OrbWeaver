@@ -364,8 +364,9 @@ function mountToolOffer(offer: ChatToolOffer): AgentToolServer {
  * system-region halves. The history then splits into
  * seed frames + a prompt ({@link splitAgentHistory}); the executable tools mount as an MCP server
  * ({@link mountToolOffer}) with the offer's round ceiling; the terminal tools ride their own channel, which the
- * runner mounts deny-on-use (`terminal-tools.ts`). The array-wire knobs (`cacheBreakpointDepth`,
- * `reasoningTags`) have no slot here — the SDK owns the wire body — and are dropped.
+ * runner mounts deny-on-use (`terminal-tools.ts`). Every other stated field rides, so the runner carries it or names
+ * its drop (`backends/wire/chat-request-witness.ts`); `reasoningTags` stays behind, because the engine's post-hoc pass
+ * splits this wire's reply.
  */
 export function toAgentSdkChatRequest(input: ChatTurnInput): AgentSdkChatRequest {
   const extract = extractTrailingSystemRows(input.history);
@@ -380,6 +381,11 @@ export function toAgentSdkChatRequest(input: ChatTurnInput): AgentSdkChatRequest
     params: input.params,
     onObservedResult: input.onObservedResult,
     systemPrompt: input.systemPrompt,
+    ...(input.posture !== undefined ? { posture: input.posture } : {}),
+    ...(input.responseCache !== undefined ? { responseCache: input.responseCache } : {}),
+    ...(input.attachmentQuality !== undefined ? { attachmentQuality: input.attachmentQuality } : {}),
+    ...(input.cacheBreakpointDepth !== undefined ? { cacheBreakpointDepth: input.cacheBreakpointDepth } : {}),
+    ...(input.speakerNames !== undefined ? { speakerNames: input.speakerNames } : {}),
     ...(extract.systemText !== null ? { tailSystem: extract.systemText } : {}),
     ...(offer !== undefined
       ? {

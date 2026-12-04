@@ -246,7 +246,10 @@ function openRouterProvider(call: ModelCall, responseReplaySupported: boolean): 
     ...(connection.credential.secret !== null ? { apiKey: connection.credential.secret } : {}),
     headers: Object.fromEntries(headers),
     fetch: wrapFetch(fetchArgs(call, shapeBody)),
-    compatibility: "strict",
+    // `strict` only adds `stream_options.include_usage` (@openrouter/ai-sdk-provider@3.1.0 dist index.js:4566, 5373),
+    // which OpenRouter documents as deprecated with no effect: usage rides every response
+    // (https://openrouter.ai/docs/use-cases/usage-accounting).
+    compatibility: "compatible",
   });
 }
 
@@ -296,7 +299,6 @@ const TRANSPORTS: Record<Dialect, Transport> = {
   openrouter: {
     language: (call) =>
       openRouterProvider(call, true).chat(call.connection.model, {
-        usage: { include: true },
         ...(call.openRouterChat?.strict !== undefined ? { structuredOutputs: { strict: call.openRouterChat.strict } } : {}),
         ...(call.openRouterChat?.parallelToolCalls !== undefined ? { parallelToolCalls: call.openRouterChat.parallelToolCalls } : {}),
       }),

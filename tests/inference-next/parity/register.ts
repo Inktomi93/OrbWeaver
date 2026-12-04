@@ -137,6 +137,27 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     observable: { kind: "fixture" },
   },
   {
+    item: 4736,
+    fixture: "an OpenRouter chat-completions turn",
+    expected: "the body carries neither `usage` nor `stream_options`, and the streamed turn still reports its usage",
+    source:
+      "OpenRouter's usage-accounting page: on Chat Completions, `usage: { include: true }` and `stream_options: { include_usage: true }` are deprecated and have no effect",
+    old: { kind: "still-differs", why: "the old package sends both switches; it is frozen, and the two fields change nothing the vendor does" },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4730,
+    fixture: "a chat request that states every field, on each route",
+    expected:
+      "each field reaches the route's channel for it, and a field the route has no channel for comes back as a warning naming it: Responses carries the image detail and history cache breakpoints, Google carries the image detail as `mediaResolution`, and the agent-sdk projection keeps the fields it drops so the runner names them",
+    source: "`packages/inference-next/src/backends/wire/chat-request-witness.ts`, each verdict with the vendor doc or SDK type it rests on",
+    old: {
+      kind: "still-differs",
+      why: "the old package sends no Responses image detail or breakpoints and no Google `mediaResolution`, drops the agent-sdk fields at its projection, and names no dropped field; it is frozen",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
     item: 4689,
     fixture: "the OpenAI row's chat route reaching its own model's typed options",
     expected: "the route's factory is a property of its wire and dialect, so a field the row's model types is not dropped",
