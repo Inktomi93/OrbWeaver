@@ -4,7 +4,6 @@
 // limit states the size it would run at, and a catalog miss names the miss.
 
 import type { Task } from "@orb/contracts/inference";
-import { taskDef } from "@orb/contracts/inference";
 import type { UserConnectionId } from "@orb/kit/ids";
 import { Row, Stack } from "@orb/ui/layout";
 import { Select } from "@orb/ui/select";
@@ -15,7 +14,7 @@ import { QueryBoundary } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery } from "#data";
 import { PROVIDER_TASK_LABELS } from "#lib";
-import { explainRows } from "../lib/connection-explain-model.ts";
+import { explainedTask, explainRows, generationTasksOf } from "../lib/connection-explain-model.ts";
 import { CONNECTION_EXPLAIN_GLOSS, CONNECTION_EXPLAIN_LABEL, CONNECTION_EXPLAIN_READ_LABEL, CONNECTION_EXPLAIN_TASK_NAME } from "../lib/credentials-names.ts";
 
 export interface ConnectionExplainProps {
@@ -24,20 +23,11 @@ export interface ConnectionExplainProps {
   readonly trpc: Trpc;
 }
 
-/** The task the block answers for: the one the reader picked, else `chat` when the row serves it, else the
- *  row's first generation task. */
-function selectedTask(picked: Task | undefined, generationTasks: readonly Task[]): Task | undefined {
-  if (picked !== undefined && generationTasks.includes(picked)) {
-    return picked;
-  }
-  return generationTasks.includes("chat") ? "chat" : generationTasks[0];
-}
-
 /** The facts a generation turn reads; a connection that serves no generation task has no turn to explain. */
 export function ConnectionExplain({ connectionId, tasks, trpc }: ConnectionExplainProps): ReactElement | null {
-  const generationTasks = tasks.filter((task) => taskDef(task).kind === "generation");
+  const generationTasks = generationTasksOf(tasks);
   const [picked, setPicked] = useState<Task | undefined>(undefined);
-  const selected = selectedTask(picked, generationTasks);
+  const selected = explainedTask(picked, generationTasks);
   if (selected === undefined) {
     return null;
   }
