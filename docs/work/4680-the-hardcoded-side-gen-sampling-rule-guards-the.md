@@ -6,6 +6,7 @@ priority: P3
 challenge: B
 scores: 1,2,1,2,1
 area: inference
+plan: model-facts
 ---
 
 # The hardcoded-side-gen-sampling rule guards the callers and not the fold that decides the values

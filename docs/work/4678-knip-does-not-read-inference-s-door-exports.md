@@ -6,6 +6,7 @@ priority: P2
 challenge: B
 scores: 2,1,2,2,1
 area: inference
+plan: model-facts
 ---
 
 # Knip does not read inference's door exports, so an unused public export there passes both gates

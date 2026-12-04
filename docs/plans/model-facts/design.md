@@ -31,7 +31,7 @@ These words are used precisely; keep their meaning.
 
 ## Where the package is going, and why it is built beside
 
-The revamp adds four things the current tree has no home for: a model key, a route entry with a selector, a planner per axis, and the fact record. Adding them beside nine existing areas is how one package becomes eleven siblings that import each other.
+The revamp adds four things the current tree has no home for: a model key, a route entry with a selector, a planner per axis, and the fact record. Adding them beside nine existing areas is how one package becomes eleven siblings that import each other. It is built as `packages/inference-next` (`@orb/inference-next`) and renamed to `inference` at the swap (decision 15); **ADR 0015 names that temporary package** for the length of the build, so it never sits outside the ruling that governs package layout.
 
 ```
 src/
@@ -40,23 +40,30 @@ src/
   identity/   NEW          model key, route key, alias fold (4666); pure, kit only
   capability/              record.ts (4667), synthesize, floor, families, explain, sources/{advertised,curated,measured}
   catalog/                 discovery: detect, endpoint, google, keys, listing, mirror, openrouter, rows
-  plan/       WAS structured/   one file per axis: structured, reasoning, turns, cache, sampling, media, tokens
+  plan/       WAS structured/   one file per axis: structured, reasoning, turns, cache, sampling, media, tokens,
+  │                             plus request.ts — today's resolve-chat, the knob builder, a floor function
   route/      NEW          route entries, api selection, the selector (4651, 4641)
-  resolve/    ABSORBS funnel/  task to resolved request: task, chat, embed, side-gen, coherence,
-  │                             precedence, availability, behave-as, heal, operation-capabilities, knobs, cache
+  resolve/    ABSORBS funnel/  task to resolved request: task, chat, embed, side-gen, coherence, precedence,
+  │                             availability, behave-as, heal, operation-capabilities, index
   roles/                   task-level clients: chat, side-gen, structured turn, executor
-  registry/                the one dispatch point and the backends table
-  backends/<wire>/         one implementation per wire, spelling nothing of the axes
+  backends/                registry/ folds in as dispatch.ts + index.ts — the one dispatch point
+    agent-sdk/             the SDK host, including the six modules loose at src/ root today
+    │                      (catalog, env, executable, execution, log, runner)
+    anthropic-messages/  google/  http/  local-light/  openai-compat/  v4/  wire/
+```
+
 ```
 
 **The filing rule is three tiers, not a ladder.** No linear order fits today's code: fifteen files in `backends/` import upward (`#funnel` 8, `#structured` 5, `#roles` 4, `#catalog` 3, `#capability` 1), plus `catalog → backends` in three and `structured/plan.ts → funnel/resolve-chat`. Two cycles exist: `catalog ↔ backends`, and `roles → registry → backends → roles`.
 
 ```
+
 SHELL   roles > resolve > route > catalog          may import the wire and the floor
 ────────────── cut ──────────────
 WIRE    backends                                   may import the floor only
 ────────────── cut ──────────────
 FLOOR   plan > capability > identity > contract    imports kit and contracts, and itself
+
 ```
 
 That is why the target is built beside rather than moved inside: in a fresh package the order is green from the first commit, and the two edges that need removing are simply never written. In the current package they would have to be removed before the rule could be turned on at all. Each edge's rule lands with the stage that removes its last violating file.
@@ -106,6 +113,23 @@ The evidence ladder and partial statements (`contracts/src/inference/evidence.ts
 
 Landing as this is written: **4651 is merged** — a row is a server with route entries, the flat authored spelling is an input that transforms to one route, `provider_rows` stores `routes` JSON, `selectRoute` replaces `resolveApi` with a real pin branch, and `Resolved` carries wire and dialect. Its numbered migration (`0046`) is generated on main; until it exists, seven tooling suites boot a database without `routes`.
 
+**Dependencies, taken stock of.** Twelve declared, and each earns its place or is called out:
+
+| dependency | used by | verdict |
+| - | - | - |
+| `@ai-sdk/provider` | 20 files | keep — the shared V3 model and call-option types every wire implements |
+| `zod` | 38 files | keep |
+| `@orb/contracts`, `@orb/kit` | 139, 84 | keep — the only workspace deps, and this package's law |
+| `@ai-sdk/anthropic` | `anthropic-messages/model.ts` | keep — one SDK per wire is the isolation that makes a wire replaceable |
+| `@ai-sdk/google` | `google/model.ts`, `google/embed.ts` | keep |
+| `@ai-sdk/openai`, `@ai-sdk/openai-compatible` | `openai-compat/model.ts` | keep — two protocols, one wire |
+| `@anthropic-ai/claude-agent-sdk` | 11 files | keep — the only wire that is a subprocess protocol rather than HTTP, and why `agent-sdk/` is its own backend |
+| `ai` | **no direct import** | keep, and say what it is: the peer `@openrouter/ai-sdk-provider` requires, not something we call (`pnpm-workspace.yaml:213`) |
+| `@openrouter/ai-sdk-provider` | `openai-compat/model.ts` | **candidate to drop.** OpenRouter is served on the `openai-compat` wire with `dialect: "openrouter"` (`builtin-providers.ts:23-26`), so an OpenAI-compatible model plus the dialect's headers may already be all it does. Verify header and reasoning parity, then remove it and its peer |
+| `@huggingface/transformers` | **`local-light/model-cache.ts`, one file** | **candidate to split out.** The heaviest dependency in the tree — ONNX runtime and model loading — is pulled by one backend, and that backend is a local deployment rather than a wire client. It is the strongest case for `packages/local-light` as its own package, leaving the wire client on the AI SDKs and zod alone |
+
+Neither candidate is a defect today; both are worth deciding once, during a rebuild, instead of inheriting them again.
+
 ## Decisions
 
 Each decision names its reason, so a later author can overturn it knowingly.
@@ -128,31 +152,33 @@ Each decision names its reason, so a later author can overturn it knowingly.
 12. **Price is route-owned.** A router's rate on a direct turn is another vendor's bill, and the route price shape is `tokenPricingSchema` inside `features` (`contracts/src/inference/usage.ts:46`, `features.ts:324`). Context tiers are a property of that route price: several vendors charge more for the whole request once a prompt passes a threshold. Whether any route we ship tiers is an open check (4638) — the code is flat everywhere — and the same schema is the stored parser for `message_variants.cost_details.pricing` and the client's editable price leaves, so a tier is a stored-parser and client-surface change.
 13. **The leaf set is fixed before the record maps it, with one stated exemption.** Any shape that adds, removes or reshapes a leaf lands before 4667 — 4660, 4661, 4662, 4663, 4675, 4682 and 4686 are that work, and five of them are things this plan found half-built. The exemption is the record's own ten marks: they die *with* the record, because a tier replaces them and the limit-source accessors cannot answer without it.
 14. **Cut over; never stage.** The work order is sequencing, not permission to leave anything half-built: no compatibility layer, no `@deprecated` alias, no second reader of one fact, no flag that flips a shape, no `TODO` standing in for the second half. **A wide mechanical edit is a codemod, not an alias** — `tooling/src/codemods/<name>/` with fixtures, run through `pnpm codemod`; `move-module-files` for a planned move, `rewrite-import-specifiers` for an exact map. Data outside the repo is converted where it enters and the converted shape is the only one stored or read after that. The procedure is `.claude/skills/codemod/SKILL.md`, and four of its rules bind: **assert mode** (a rewrite that widens a type compiles everywhere, so prove `[New] extends [Old]` per site), **the census is the proof** (count before, count after, state a skip reason), **close the loop at zero** (land a lint rule so a removed shape cannot return), and **hand-edit where files differ in judgment, not shape**. A stage is finished when nothing in its diff exists to be deleted later.
-15. **Build beside, swap whole.** In place, this spans dozens of sessions and leaves a half-built package in the live path. The new package is built whole, consumes the same contracts, and has no production consumer until the swap; parity is measured by a harness; the swap is one commit and deletes the old package in it.
+15. **Build beside, swap whole.** In place, this spans dozens of sessions and leaves a half-built package in the live path. The new package is built whole, consumes the same contracts, and has no production consumer until the swap; parity is measured by a harness; the swap is one commit and deletes the old package in it. **The exemption from decision 14 is stated, because it exists**: the second package's gate rows and the parity harness exist only for the build and are repointed or deleted at the swap — the swap is what discharges them, and a stage after the swap that still needs them means the swap was incomplete. **What the isolation does not cover**: a contracts change that reshapes a leaf or widens a union breaks the live package the moment it lands, because the old package reads that same contract. So the ported package projects **today's** `Capability`, marks included, until the swap, and every change that crosses the door or the contract lands with the swap (the work order says which). The honest claim is narrower than "isolated": **the package's internals are isolated; its contract is not.**
 
 ## The target shape
 
 ```
+
 SERVER      provider row: baseUrl · auth · catalog · ONE key
-            serverFeatures: detectServer · modelInfoApi · sleep · tokenizeApi · rerankPath
-            route entries: [{ wire, dialect, apis, serves?, apiFeatures }]
-   │
+serverFeatures: detectServer · modelInfoApi · sleep · tokenizeApi · rerankPath
+route entries: \[{ wire, dialect, apis, serves?, apiFeatures }]
+│
 ROUTE KEY   (provider, wire, api, nativeChat, samplerEnvelope) — what the endpoint DOES
-   │
+│
 FACTS       per leaf, per kind: { value, attempts }
-            each attempt { source, value, outcome, won } — the resolver's own stages,
-            not the evidence ladder; one entry per leaf, never a nested patch and
-            never a separate *Estimated boolean
-   │
+each attempt { source, value, outcome, won } — the resolver's own stages,
+not the evidence ladder; one entry per leaf, never a nested patch and
+never a separate \*Estimated boolean
+│
 RESOLVED    valuesOf(facts) — the value shape every consumer reads — plus every attempt
-   │
+│
 PLANNERS    one per axis with a send-side spelling: the one request or every named reason
-   │
+│
 SELECTOR    asks the planners and the task requirement which route entry carries the need;
-            provider order; pin overrides; refuse named
-   │
+provider order; pin overrides; refuse named
+│
 BACKEND     sends the plan; spells nothing of its own
-```
+
+````
 
 ## The record's exact shape
 
@@ -171,7 +197,7 @@ type Facts<B> = [B] extends [readonly unknown[]] ? Fact<B>
 
 // An optional leaf may be absent; a required leaf may not.
 type OptionalFacts<B> = { [K in keyof B]?: Facts<B[K]> };
-```
+````
 
 Five things that are not obvious and are the difference between this and a broken record:
 
@@ -255,25 +281,22 @@ The user chooses the policy, never a wire position. Response caching (replaying 
 
 ## Work order
 
-The leaf set is fixed before the record maps it, and each stage lands complete (decision 14). Stages 1–12 are work **inside the new package** plus the shared contracts changes; 13–14 are the swap.
+The order below is the one the code allows, and it is not the obvious one. Three facts force it: **no stage may leave main red**, **a contracts change that reshapes a leaf or widens a union breaks the live package immediately** (widening `EVIDENCE_TIERS` makes the old `Record<FoldTier, …>` fail to compile; reshaping `output.structured` breaks four of its readers and every stored row that holds `structured: true`), and **the build-beside isolates the package, not the contract**.
 
-0. **The gates that a new package needs** (4678, 4681) — knip reading the door's exports, and a grouping roster that classifies every area and is tested. Both come before the scaffold, or it is born blind.
-   0b. **`0046`** — generated on main from the merged schema and reconciled against the body 4651 executed; main is red until it exists.
-1. **The scaffold, gates before files** (4683) — one commit adds the second package to **every** rule that names packages by hand, at the strictest setting and with **no exemption inherited from the old package**, while the tree is still empty, so every rule is green at zero. The lint lists are named: `eslint.config.ts`'s `AUTHORED_SRC`, `PRINCIPAL_SCOPE`, the egress trio (`no-raw-egress`, `no-raw-http-client`, `sole-env-reader`), the syntax blocks (`SERVER_SYNTAX`, `CLOCK_SYNTAX`), `assumes-single-replica`/`no-module-state`/`detached-work-traced`, `wire-json-parsed-at-consumer`, `scrubber-home`, `no-blind-catch`, `trpc-output-declared-keys`, and `no-hardcoded-side-gen-sampling` with 4680's scope; the dependency-cruiser cake row, `PACKAGE_DIRECTION`, `GROUPING_DIRS`, `SUBPATH_MODULES`, `PACKAGE_DOORS`, the `LAYER_DIRECTION` tier block, `providers-public-surface-only`, `infra-strategy-isolation`, the credential firewall, `MODULE_LOADER_RESOLVERS` and both `packageTestMirrorRules` rows; knip's workspace entry with `includeEntryExports: true`; the tsconfig programs; and biome's naming-convention entries where a file echoes vendor JSON. The manifest declares `@orb/contracts` and `@orb/kit` and nothing else, so `noUndeclaredDependencies` is the dependency law from the first byte. **Then** the first source file lands, already under every rule.
-2. **The identity notice** (4659) — the re-derive is already live; this is the notice, not the re-derive.
-3. **The leaf set** (4660, 4661, 4662, 4663, 4675, 4682, 4686) — structured shapes, stop and tool ceilings, the two unread fields, images aspect and seed, the 33 sampler knobs, image generation's own shape and planner, and the token count. `n` and `logprobs` wait for a surface (4664 blocked).
-4. **Identity** (4666) — model key and route key in one home, the alias fold, the duplicate spellings deleted by codemod with assert mode, a rule at zero. The canonical key never enters embedding identity.
-5. **The record** (4667) — the record as a block, the two tests, the ten marks and five post-fold passes deleted. **4677** rides here: the client's leaf-path primitives become a typed key chain, and `estimatedBy`/`derivedBy` are deleted rather than repointed. **4674 moves to stage 9**, because a client row cannot read a per-leaf source until that source is on the wire.
-6. **The cross-route stage** (4668) — generation-only, one source, below `curated`, adding the `sibling-route` tier.
-7. **Planners for reasoning and turns** (4669) — the funnel effort policy and the backend spellings into wire tables. Effort stays per request (above); only the replay mode can move a prefix.
-8. **The Responses route** (4672) then **the selector** (4641), landing together — the OpenAI row declares `responses` and the cells state tools there; the selector then **replaces `selectRoute`'s `auto` branch** rather than adding a second chooser, and it is the half that makes the pair invisible to a user. They belong in one stage because the case that proves them is the buddy: `buddy` declares `tools: true` (`contracts/src/inference/tasks.ts:91`), so a 6.2 buddy works only when a route that carries tools exists **and** something chooses it. With 4672 alone the row still prefers its first route, which is the one that refuses tools. Chat on a multi-route row keeps today's answer — the first route serving the kind — only until the selector lands in the same stage.
-9. **Explain from the record** (4670, 4674) — `factsSchema` on the wire, the winning attempt per leaf plus the catalog-miss note, the maximum input, and the client rows reading a leaf's source.
-10. **Space-fact selection** (4676) — moves beside the leaf set, possible only once the record exists.
-11. **Discovery polish** (4671) — conditional refresh and digest before publish.
-12. **Price** (4638) — context tiers as a route price feature, if the price-sheet check finds a route that tiers; otherwise a recorded audit.
-13. **Parity** (4684) — conformance fixtures against both packages, and a differential harness over resolved values and captured wire bodies. New behaviour is proven by its own cases.
-14. **The swap** (4685) — delete the old package, rename the new one, move the harness's specifiers, repoint the workspace rows, in one commit.
-15. **Residual defects** (4653, 4654, 4658, 4680) — the Agent SDK window, the OpenRouter measured-row key, unknown modalities, and the side-gen rule's scope, whose glob must not name `funnel/` after the move.
+0. **The leaf-set fixes, in place, on the live package** (4660, 4661, 4662, 4663, 4675, the capability half of 4682, 4686). They are live defects, they have to be fixed wherever the code lives, and fixing them first gives parity a baseline that is worth comparing against. Each carries its readers *and* its stored-row conversion — 4660 above all, because the client writes `structured: true` into `declared`, `declaredCapabilitySchema` derives from the same block, and without a conversion every such connection reads as `STORED_CONFIG_UNREADABLE`. 4648's `stored.ts` conversion is the precedent.
+   0b. **`0046`** (4673) — generated on main from the merged schema and reconciled against the body 4651 executed, with the rehash and the install/activation conversion its `done` names. Main is red until it exists.
+1. **The scaffold, gates before files** (4683) — one commit adds the second package to **every** rule that names packages by hand, at the strictest setting and with **no exemption inherited from the old package**, while the tree is still empty. This absorbs 4678 (knip reads entry exports), 4681 (every area classified and the classification tested) and 4680 (the side-gen rule's scope, set here for the new package rather than fixed later in the old one). The lint lists are named: `AUTHORED_SRC`, `PRINCIPAL_SCOPE`, the egress trio, the syntax blocks, the single-replica/module-state/detached-work trio, `wire-json-parsed-at-consumer`, `scrubber-home`, `no-blind-catch`, `trpc-output-declared-keys`; the cake row, `PACKAGE_DIRECTION`, `GROUPING_DIRS`, `SUBPATH_MODULES`, `PACKAGE_DOORS`, the tier block, `providers-public-surface-only`, `infra-strategy-isolation`, the credential firewall, `MODULE_LOADER_RESOLVERS` and both test-mirror rows; knip with entry exports, the tsconfig programs, and the biome naming entries. Manifest: contracts and kit only.
+2. **Parity first** (4684) — the harness before the port, so every area is compared as it lands rather than after everything has moved.
+3. **The port, one leg per area** — backends wire by wire (`agent-sdk`, the six loose root modules into it, `anthropic-messages`, `google`, `openai-compat`, `http`, `local-light`, `v4`, `wire`), then `catalog`, `capability`, `roles`, `resolve` with `funnel` folded in, `structured` becoming `plan`, `registry` becoming `backends/dispatch.ts`. **No new features in this stage.** This is the stage that did not exist in the earlier drafts, and without it parity compares an empty package against a working one.
+4. **Identity** (4666) — inside the new package.
+5. **The record, internal** (4667) — the record and its two tests. The marks are **derived from the attempts**, so the new package still projects today's `Capability` including the mark fields, and parity continues to hold. Nothing about the record crosses the door yet.
+6. **The cross-route stage** (4668) — `sibling-route` is added to the tuple **inside the new package** until the swap; adding it in contracts now would widen the live package's `FoldTier` and stop it compiling.
+7. **Planners** (4669), then the two axes that never had one — the token count (4686's planner half, whose counter today lives inside a backend at `openai-compat/tokens.ts`) and image generation (4682's planner half, whose five leaves already exist in the chat generation block and have to move out of it).
+8. **Space-fact selection** (4676) — beside the leaf set, possible once the record exists.
+9. **Discovery polish** (4671) and **price** (4638) as a recorded audit unless the price sheets say otherwise.
+10. **Residuals** (4653, 4654, 4658).
+11. **The swap** (4685), and with it everything that crosses the door or the contract: the OpenAI row's `responses` api and cell (4672), the selector replacing `selectRoute`'s `auto` (4641), the mark deletion and the eight server readers that name a mark, `factsSchema` on the wire, the client's typed leaf keys (4677) and the rows reading a leaf's source (4674), and explain (4670). They land here because they cannot land anywhere else: each one edits the live package, the server or the client, and that is exactly what "the swap is a directory and a package name" cannot mean for a contract change. The honest statement is narrower than the earlier draft's: **the new package's internals are isolated; anything that crosses the door or the contract lands at the swap.**
+12. **After the swap** — the parity harness's fate (deleted, or kept only where its fixtures document a shape), and nothing else; a stage that still needs a row for the old package means the swap was incomplete.
 
 ## Stored data and upgrade
 

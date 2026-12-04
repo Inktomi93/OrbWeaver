@@ -6,6 +6,7 @@ priority: P3
 challenge: B
 scores: 1,1,2,2,1
 area: inference
+plan: model-facts
 ---
 
 # The inference grouping roster names two of nine areas and no test covers how a directory is classified
