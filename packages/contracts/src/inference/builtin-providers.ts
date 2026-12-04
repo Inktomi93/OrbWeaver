@@ -229,7 +229,6 @@ export const BUILTIN_PROVIDER_ROWS = [
         wakePath: "/wake_up",
       },
       rerankPath: "/rerank",
-      tokenizeApi: "vllm",
     },
     // Both chat protocols: the server answers `/v1/responses` beside `/v1/chat/completions` for the same model.
     routes: [
@@ -245,6 +244,8 @@ export const BUILTIN_PROVIDER_ROWS = [
           reasoningKeys: ["reasoning", "reasoning_content"],
           prefillSuppressesThinking: true,
           // chat_completion/protocol.py: the phrase ban is `bad_words`; `/tokenize` and `thinking_token_budget`.
+          // The tokenize endpoint is per ROUTE: this body carries the word-keyed bias, the responses arms do not.
+          tokenizeApi: "vllm",
           samplerKeys: { bannedStrings: "bad_words" },
           bannedStrings: "vllm-bad-words",
           reasoningBudgetField: "thinking_token_budget",

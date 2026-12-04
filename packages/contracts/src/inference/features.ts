@@ -272,8 +272,6 @@ export const serverFeaturesSchema = z
     /** The sleep/wake pair a server exposes (vLLM `/is_sleeping` + `/wake_up`), at the server root. Set ⇒ a sleeping
      *  server reads AVAILABLE and is woken before the request; unset ⇒ sleeping IS down. */
     sleep: z.object({ isSleepingPath: declaredPathSchema, wakePath: declaredPathSchema }).strip().optional(),
-    /** The tokenize endpoint behind word-keyed logit bias ({@link TOKENIZE_APIS}); absent ⇒ word keys cannot ride. */
-    tokenizeApi: z.enum(TOKENIZE_APIS).optional(),
     /** Ollama's native route: how long the model stays loaded after a turn, as Ollama's duration string
      *  (`"30m"`, `"-1m"` = until the server stops). Absent ⇒ the server's default. */
     keepAlive: z.string().min(1).optional(),
@@ -312,6 +310,11 @@ export const apiFeaturesSchema = z
     outputCapField: z.enum(OUTPUT_CAP_FIELDS).optional(),
     images: z.enum(IMAGE_ARMS).optional(),
     nativeChat: z.enum(NATIVE_CHAT_APIS).optional(),
+    /** The tokenize endpoint this route answers, which turns a word-keyed logit bias into token ids and shows the
+     *  editor what a word maps to ({@link TOKENIZE_APIS}); absent ⇒ word keys cannot ride on this route. Per route,
+     *  not per server: a server that speaks two protocols spells its tokenize endpoint on the one whose body carries
+     *  the bias, and a route with none must not inherit another's. */
+    tokenizeApi: z.enum(TOKENIZE_APIS).optional(),
     /** The `/responses` reasoning-stream event spelling; absent ⇒ `summary` (the SDK-native fold). See
      *  {@link RESPONSES_REASONING_STREAMS}. */
     responsesReasoningStream: z.enum(RESPONSES_REASONING_STREAMS).optional(),
