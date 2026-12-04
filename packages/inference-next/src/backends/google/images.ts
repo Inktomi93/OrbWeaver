@@ -11,6 +11,7 @@ import { generatedImageOf } from "../v4/stream.ts";
 import { createImageNormalizer, passthroughImageNormalizer, toImageUrl } from "../wire/image-normalize.ts";
 import { GOOGLE_KEY, googleModelId, googleProviderFor } from "./model.ts";
 import { googleExtras } from "./options.ts";
+import { googleBlocked } from "./refusal.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
 
 function imageUsageOf(result: LanguageModelV4GenerateResult): GenerationUsage {
@@ -64,8 +65,9 @@ export async function runGoogleGenerateImage(req: ImageGenerateRequest, deps: Go
         abortSignal: req.signal,
       });
     warnings.push(...sdkWarnings(result.warnings));
-    if (result.finishReason.unified === "content-filter") {
-      throw new ProviderError({ kind: "refused", retryable: false, message: `${label}: content filter refused image generation` });
+    if (googleBlocked(result.finishReason)) {
+      const reason = result.finishReason.raw ?? result.finishReason.unified;
+      throw new ProviderError({ kind: "refused", retryable: false, message: `${label}: Google blocked image generation (${reason})` });
     }
     const images = result.content.flatMap((part) => (part.type === "file" ? (generatedImageOf(part) ?? []) : []));
     if (images.length === 0) {

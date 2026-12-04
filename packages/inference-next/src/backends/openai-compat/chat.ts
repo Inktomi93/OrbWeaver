@@ -43,6 +43,8 @@ import { effortWordOf } from "../wire/applied-effort.ts";
 import { automaticCachePlan, effectiveProviderRouting, explicitCachePlan, isAnthropicModel, placeExplicitCacheMarkers } from "../wire/cache-control.ts";
 import { languageModelFor, providerOptionsKey } from "./model.ts";
 import { compatibleReasoning, isMandatoryReasoningRejection, openRouterReasoning, sendsOpenRouterReasoning } from "./reasoning.ts";
+import type { RefusalTap } from "./refusal.ts";
+import { chatCompletionsRefusalTap, foldRefusal } from "./refusal.ts";
 import { wireSampling } from "./sampling.ts";
 import { resolveBannedPhrases, resolveWordBias } from "./tokens.ts";
 
@@ -490,6 +492,8 @@ interface StreamOnceArgs {
   readonly label: string;
   readonly now: Clock;
   readonly markCommitted: () => void;
+  /** The attempt's raw-chunk tap (`refusal.ts`): reads the vendor's refusal and refuses an unmodelled delta key. */
+  readonly onRaw: RefusalTap["onRaw"];
   readonly onFirstDelta: (at: number) => void;
   /** The response headers the V4 stream result exposes — before the first part, once per attempt. */
   readonly onResponse: (headers: SharedV4Headers | undefined) => void;
@@ -509,12 +513,13 @@ async function streamOnce(args: StreamOnceArgs): Promise<StreamDrain> {
   };
   try {
     const model = languageModelFor(call);
-    const { stream, response } = await model.doStream({ ...args.options, abortSignal: idle.signal });
+    const { stream, response } = await model.doStream({ ...args.options, includeRawChunks: true, abortSignal: idle.signal });
     args.onResponse(response?.headers);
     return await drainStream(stream, {
       label,
       // The SDK hands over a chunk's `error` object as the part's payload; it carries `message` as a refusal body does.
       errorWords: (payload) => refusalWords({ error: payload }, resolvedScrubSet(req.connection)),
+      onRaw: args.onRaw,
       onPart: idle.reset,
       onText: (text): void => {
         commit();
@@ -601,11 +606,13 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
     nativeBody: Readonly<Record<string, unknown>> | undefined;
     rateLimit: RateLimitSnapshot | null;
     responseCache: ResponseCache | undefined;
+    refusal: RefusalTap | undefined;
   } = {
     shape: undefined,
     nativeBody: undefined,
     rateLimit: null,
     responseCache: undefined,
+    refusal: undefined,
   };
   const secrets = resolvedScrubSet(connection);
   const anthropicRoute = dialect === "openrouter" && isAnthropicModel(connection);
@@ -743,6 +750,9 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           openRouterChat: shape.openRouterChat,
           ...(req.reasoningTags !== undefined ? { reasoningTags: req.reasoningTags } : {}),
         };
+        // Per attempt: a redial must not inherit the first attempt's refusal words.
+        const refusalTap = chatCompletionsRefusalTap({ dialect, label, reasoningKeys: connection.features.reasoningKeys });
+        attempt.refusal = refusalTap;
         return streamOnce({
           scheduleTimeout: deps.scheduleTimeout,
           call,
@@ -751,6 +761,7 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
           label,
           now: deps.now,
           markCommitted,
+          onRaw: refusalTap.onRaw,
           onFirstDelta: (at) => {
             firstDeltaAt = at;
           },
@@ -774,12 +785,14 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   // local-light wires surface `ProviderError{kind:"aborted"}`, and `entry/compose/chat.ts` hands the rejection
   // straight on without normalising. So the classify happens HERE, outside everything that needs the raw
   // error and inside nothing that does. `classify` returns an existing `ProviderError` untouched.
-  const drain = await drainWithReplay(run, dialect === "openrouter" && knobs.reasoning.offChosen === true, warnings).catch((err: unknown): never => {
+  const drained = await drainWithReplay(run, dialect === "openrouter" && knobs.reasoning.offChosen === true, warnings).catch((err: unknown): never => {
     throw classify(err);
   });
+  const finishedAt = deps.now();
+  // The vendor's refusal rides its own channel the SDK strips, so the turn's finish and events are built from it here.
+  const { drain, events: refusals } = foldRefusal(attempt.refusal, drained, connection.model, finishedAt);
   // The SDK's OWN drops, folded into the same array as the funnel's before the result is built.
   warnings.push(...sdkWarnings(drain.warnings));
-  const finishedAt = deps.now();
   const folded = toChatResult(drain, {
     model: connection.model,
     providerId: connection.providerId,
@@ -801,7 +814,8 @@ export async function runOpenAiCompatChatTurn(req: OpenAiCompatChatRequest, deps
   });
   const canary = rateLimitCanaryEvent(attempt.rateLimit, finishedAt);
   await observeChatResult(req, folded);
-  const turn: ChatResult = structuredChatResult(canary === null ? folded : { ...folded, events: [...folded.events, canary] }, structured);
+  const extra = [...refusals, ...(canary === null ? [] : [canary])];
+  const turn: ChatResult = structuredChatResult(extra.length === 0 ? folded : { ...folded, events: [...folded.events, ...extra] }, structured);
   if (attempt.rateLimit !== null) {
     log.emit(attempt.rateLimit.status === "allowed" ? "debug" : "warn", "provider.rate_limit", { turnId: knobs.turnId, ...attempt.rateLimit });
   }

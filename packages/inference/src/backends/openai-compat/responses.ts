@@ -41,6 +41,8 @@ import { drainStream } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { responsesModelFor } from "./model.ts";
 import { compatibleReasoning } from "./reasoning.ts";
+import type { RefusalTap } from "./refusal.ts";
+import { foldRefusal, responsesRefusalTap } from "./refusal.ts";
 import { v4Sampling } from "./sampling.ts";
 import { resolveWordBias } from "./tokens.ts";
 
@@ -145,7 +147,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const log = providerLogger(deps.log, connection.wire, connection.providerId);
   const startedAt = deps.now();
   let firstDeltaAt: number | undefined;
-  const attempt: { rateLimit: RateLimitSnapshot | null } = { rateLimit: null };
+  const attempt: { rateLimit: RateLimitSnapshot | null; refusal: RefusalTap | undefined } = { rateLimit: null, refusal: undefined };
   const secrets = resolvedScrubSet(connection);
   const plan = buildWirePlan({ systemPrompt: req.systemPrompt, history: req.history });
   if (plan.toolResultErrorDropped) {
@@ -208,6 +210,9 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   const streamOnce = async (markCommitted: () => void): Promise<StreamDrain> => {
     const idle = turnAbortSignal(req.signal, connection.features.requestTimeoutMs, deps.scheduleTimeout);
     const model = responsesModelFor(call, effortWordOf(baseOptions.reasoning) ?? undefined);
+    // Per attempt: a redial must not inherit the first attempt's refusal words.
+    const refusalTap = responsesRefusalTap();
+    attempt.refusal = refusalTap;
     let first = true;
     const commit = (): void => {
       if (first) {
@@ -217,13 +222,14 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
       markCommitted();
     };
     try {
-      const { stream, response } = await model.doStream({ ...baseOptions, prompt: plan.prompt, abortSignal: idle.signal });
+      const { stream, response } = await model.doStream({ ...baseOptions, includeRawChunks: true, prompt: plan.prompt, abortSignal: idle.signal });
       attempt.rateLimit = rateLimitFromHeaders(response?.headers, deps.now());
       live.onResponse();
       return await drainStream(stream, {
         label,
         // The SDK hands a chunk's `error` object as the part's payload; it carries `message` like a refusal body.
         errorWords: (payload) => refusalWords({ error: payload }, secrets),
+        onRaw: refusalTap.onRaw,
         onPart: idle.reset,
         onText: (text): void => {
           commit();
@@ -241,7 +247,7 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
 
   // The typed-failure boundary, same ruling as `chat.ts`: the raw error feeds the retry policy, the
   // consumer only ever sees `ProviderError`.
-  const drain = await runWithPreCommitRetry(streamOnce, classify, {
+  const drained = await runWithPreCommitRetry(streamOnce, classify, {
     scheduleTimeout: deps.scheduleTimeout,
     signal: req.signal,
     now: deps.now,
@@ -251,8 +257,10 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   }).catch((err: unknown): never => {
     throw classify(err);
   });
-  warnings.push(...sdkWarnings(drain.warnings));
   const finishedAt = deps.now();
+  // The vendor's refusal rides frames the SDK's chunk union drops, so the turn's finish and events are built from it here.
+  const { drain, events: refusals } = foldRefusal(attempt.refusal, drained, connection.model, finishedAt);
+  warnings.push(...sdkWarnings(drain.warnings));
   const folded = toChatResult(drain, {
     model: connection.model,
     providerId: connection.providerId,
@@ -273,7 +281,8 @@ export async function runOpenAiCompatResponsesTurn(req: ResponsesChatRequest, de
   });
   const canary = rateLimitCanaryEvent(attempt.rateLimit, finishedAt);
   await observeChatResult(req, folded);
-  const turn: ChatResult = structuredChatResult(canary === null ? folded : { ...folded, events: [...folded.events, canary] }, structured);
+  const extra = [...refusals, ...(canary === null ? [] : [canary])];
+  const turn: ChatResult = structuredChatResult(extra.length === 0 ? folded : { ...folded, events: [...folded.events, ...extra] }, structured);
   if (attempt.rateLimit !== null) {
     log.emit(attempt.rateLimit.status === "allowed" ? "debug" : "warn", "provider.rate_limit", { turnId: knobs.turnId, ...attempt.rateLimit });
   }

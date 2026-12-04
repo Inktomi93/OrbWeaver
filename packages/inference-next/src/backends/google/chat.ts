@@ -20,7 +20,7 @@ import { emitTurnSpanEvents } from "../http/turn-span.ts";
 import { plannedOptions } from "../v4/options.ts";
 import { buildWirePlan } from "../v4/prompt.ts";
 import { emitTurnReceipts, measuredCostOf, sdkWarnings, toChatResult } from "../v4/result.ts";
-import { drainStream } from "../v4/stream.ts";
+import { drainStream, filteredFinish } from "../v4/stream.ts";
 import { effortWordOf } from "../wire/applied-effort.ts";
 import { assertModelledGoogleFrame } from "./frames.ts";
 import { GOOGLE_KEY, googleModelId, googleProviderFor } from "./model.ts";
@@ -117,7 +117,8 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
   if (isJsonObject(thinking)) {
     appliedEffort = thinking["thinkingBudget"] === 0 ? "none" : effortWordOf(thinking["thinkingLevel"]);
   }
-  const folded = toChatResult(drain, {
+  const refusal = googleRefusalOf(drain, connection.model, deps.now());
+  const folded = toChatResult(refusal === null ? drain : filteredFinish(drain), {
     model: connection.model,
     providerId: connection.providerId,
     providerMetadataKey: GOOGLE_KEY,
@@ -137,7 +138,6 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     tokenDetails: googleTokenDetailsOf(drain.usage?.raw),
   });
   await observeChatResult(req, folded);
-  const refusal = googleRefusalOf(drain, connection.model, deps.now());
   const turn: ChatResult = structuredChatResult(refusal === null ? folded : { ...folded, events: [...folded.events, refusal] }, structured);
   emitTurnReceipts({
     log,

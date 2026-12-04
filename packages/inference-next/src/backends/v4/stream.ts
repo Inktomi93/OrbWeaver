@@ -666,4 +666,10 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
   };
 }
 
+/** The drain of a turn the vendor refused: the vendor's raw finish stays on `raw`, and the normalised one says the
+ *  turn was filtered, as a classifier or safety block already reports itself. */
+export function filteredFinish(drain: StreamDrain): StreamDrain {
+  return { ...drain, finish: { ...drain.finish, unified: "content-filter" } };
+}
+
 export type { DrainCallbacks, StreamDrain } from "#src/contract/v4.ts";
