@@ -199,6 +199,86 @@ missing spans to 0 (`@openrouter/ai-sdk-provider@3.1.0`)".
    `@ai-sdk/openai` or `@openrouter/ai-sdk-provider` models it at all (measured against the installed pins). The extractor's
    bag key and the fold read share `providerOptionsKey`, which is also the 3577 fix.
 
+## Per-endpoint per-call options, and what a route can be told
+
+Read off the installed packages at our pins (`ai` 7.0.148, `@ai-sdk/provider` 4.0.31,
+`@ai-sdk/openai` 4.0.99, `@ai-sdk/openai-compatible` 3.0.75, `@ai-sdk/anthropic` 4.0.85,
+`@ai-sdk/google` 4.0.102, `@openrouter/ai-sdk-provider` 3.1.0):
+
+| package | per-call options it already accepts |
+| - | - |
+| `@ai-sdk/openai` | `reasoningEffort`, `reasoningSummary`, `textVerbosity`, `promptCacheKey`, `parallelToolCalls`, `logprobs`, `topLogprobs`, `store`, `serviceTier`, `structuredOutputs`, `metadata` — and it ships **separate option types per endpoint** (`openaiLanguageModelChatOptions`, `…CompletionOptions`, `…ResponsesOptionsSchema`, plus Responses-only system-message and tool-result option schemas) |
+| `@ai-sdk/anthropic` | `cacheControl` per content part, `thinking`, `serviceTier`, `metadata`, and a batch API |
+| `@ai-sdk/google` | `cachedContent`, `safetySettings`, `structuredOutputs`, `serviceTier`, `thinking` |
+| `@ai-sdk/openai-compatible` | `includeUsage`, `metadata` |
+| `ai` | `wrapLanguageModel`, `extractReasoningMiddleware` and the middleware types the openai-compat backend already uses |
+
+Five consequences:
+
+1. **The SDK itself splits options per endpoint.** `openaiLanguageModelChatOptions` and
+   `openaiLanguageModelResponsesOptionsSchema` exist as different types, which is the strongest
+   confirmation available that the api is a real axis and that a wire-keyed table cannot answer a
+   carriage question.
+2. **`cacheControl` (Anthropic) and `promptCacheKey` (OpenAI) are SDK-level spellings.** A cache
+   planner should produce *those*, and the request builder should place content parts rather than
+   invent keys. Google's `cachedContent` likewise exists as a provider option — and the SDK does not
+   create a resource either, which is the ruling against owning that lifecycle restated by the vendor.
+3. **`reasoningEffort`, `reasoningSummary` and `textVerbosity` are all provider options.** The
+   reasoning planner's job is therefore to choose among spellings the SDK already types, not to carry
+   literals.
+4. **`structuredOutputs` is a per-provider option** on OpenAI chat and Google, sitting beside our
+   `strictJson` feature; the two must be reconciled rather than joined by a third switch.
+5. **Responses has its own system-message and tool-result option schemas.** The turns planner has an
+   SDK handle for the exact case — a mid-conversation system row on the Responses api — that today it
+   would have to spell, which is a reason to read those schemas before designing the turns plan.
+
+Three things the surface read settled, none of them a preference:
+
+- **The factory is a route fact.** The OpenAI row's chat route is built by the *compatible* factory,
+  which types none of `promptCacheKey`, `serviceTier`, `logitBias`, `user`, `prediction` or
+  `safetyIdentifier`; the same row's `/responses` route is built natively and already receives the
+  cache trio (`openai-compat/responses.ts:99-111`). So one server has two routes built by two SDKs,
+  and only one can express its own options. Which factory builds a route belongs with the wire and
+  dialect in the route's data, not in a branch inside `model.ts`.
+- **The error taxonomy is necessary.** No installed provider ships an error class at all — a scan for
+  a class declaration across the four provider sources finds none, while the spec has nineteen — and
+  the one generic predicate available, `isAbortError`, counts a `TimeoutError` as an abort, which
+  would re-bill a cancelled turn. There is nothing to catch, and the only thing there is would be wrong.
+- **Rerank has to be a plain POST.** The spec defines `RerankingModelV4`, and no installed provider
+  implements it; the hand-roll is the only path, not a shortcut.
+
+And one gap the same read found: **`inputExamples` is authored, passed into the V4 call, forwarded
+natively by Anthropic, and read by neither the compatible SDK nor our writer** — so every
+non-Anthropic wire ships a tool with its examples dropped and no warning.
+
+**Where we hand-rolled something the SDK already generalises.** `@ai-sdk/provider` exports a complete
+prompt model — `LanguageModelV4Prompt`, `LanguageModelV4Message`, `LanguageModelV4Content` and its
+parts (`…TextPart`, `…ReasoningPart`, `…ToolCallPart`, `…ToolResultPart`, `…FilePart`,
+`…CustomPart`, `…ToolApprovalResponsePart`), `LanguageModelV4ToolChoice`, `…FunctionTool`,
+`…ProviderTool`, `…ToolCall`, `…ToolResult`, `…ToolResultOutput`, `…Usage`, `…StreamPart`,
+`…FinishReason`, `…Middleware` — plus `isJSONObject`, `isJSONArray`, `isJSONValue` and
+`getErrorMessage`. `inference/src/contract/chat.ts` declares its own: `ChatHistoryMessage`,
+`ChatContentPart` with its `tool-call` and `reasoning` variants, `ToolChoice`, `WireTool`,
+`ChatToolDefinition`, `ChatToolOffer`, `ToolCallPart`, `ReasoningContentPart`, `ContextUsage`. The
+backends already import `LanguageModelV4CallOptions`, so they take our model, convert it at the call
+boundary, and hand the SDK its own: a parallel prompt model with up to five conversion sites. Adopt
+the generic wherever it carries everything; ours survives only where it carries something the SDK's
+does not — the per-participant `name`, tool provenance, and the agent seed blocks — as an extension
+of the SDK type rather than a second union. What stays ours deliberately is the **request** side:
+`OpenAiCompatChatRequest`, `ResponsesChatRequest`, `AnthropicChatRequest` and `GoogleChatRequest`
+exist because the route's spelling is ours and the SDK is the transport.
+
+**What a vendor gives you when a turn goes wrong.** The vendors are not equivalent here, and almost
+all of the useful tooling is ours:
+
+| vendor | what it gives you |
+| - | - |
+| **OpenRouter** | the only one that echoes anything: `debug.echo_upstream_body` returns the forwarded body as the stream's first frame, and we already parse it and strip the api key (`tests/inference/backends/v4/wire-capture-echo.test.ts`). `reasoning_details` replays through `providerMetadata.openrouter` |
+| **OpenAI** | no echo. `/responses` takes `include` and `store` (server-side state) and `metadata` for tagging; reasoning replay needs `include` with the encrypted content |
+| **Anthropic** | no echo. `anthropicBeta` opts into previews; the metadata carries `signature`, `redactedData`, `safeguards`, `iterations` and `contextManagement` |
+| **Google** | no echo. `promptFeedback.blockReason`, `safetyRatings`, `groundingMetadata` and `continuationToken` are *the* answer when it refuses |
+| **compatible / local** | no echo. `transformRequestBody` and `metadataExtractor` are the two hooks a row can use to see or shape a body, and we already use the second |
+
 ## Method note
 
 Full mining output (497-row provider export table, 484-row core export table, per-site overlap tables with dist

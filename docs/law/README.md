@@ -20,6 +20,7 @@ The locked principles are the first section of Core-0, the enforcement catalog i
 | [Container deployment security: the deployed surface and its review](container-deployment-security.md) | active |
 | [Orbweaver — structure and placement](Core-0-Architecture-and-Structure.md) | active |
 | [DeepSeek API surface — vendor facts for both routes](deepseek-api-surface.md) | active |
+| [Model-facts rebuild: the record's shape, the axis inventory, and the measurements](inference-model-facts-detail.md) | active |
 | [Integer line boxes — the crispness doctrine (Law 1: the crisp type scale; Laws 2-4: §9-§12)](integer-line-boxes.md) | active |
 | [Knowledge cluster — the producer → store → consumer boundary](Knowledge-Cluster.md) | active |
 | [Motion & Animation Guide](motion-and-animation-guide.md) | active |
