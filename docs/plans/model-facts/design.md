@@ -45,7 +45,7 @@ The rule is one sentence: **every stated thing has a witness — carried, or ref
 - **Route key** — `(provider, wire, api, nativeChat, samplerEnvelope)`: what one endpoint does, and the key every route-scoped fact is stored under.
 - **Model key** — what the model *is*, independent of any route: canonical id with dotted, dashed and dated spellings folded, and an alias resolved to its target for facts while the alias id still resolves.
 - **Fact** — one capability leaf for one model and route: its value and **every attempt** that touched it in the order they were tried (`{source, value, outcome, won}`), an outcome being `stated`, `catalog-miss` or `absent`. Reached by **key or selector, never a dotted path**.
-- **Tier** — the evidence ladder: `declared > measured > advertised > curated > sibling-route > family-floor > kind-floor`. A price tier is a different word. `EVIDENCE_TIERS` carries six and `sibling-route` is 4668's addition.
+- **Tier** — the evidence ladder: `declared > measured > advertised > curated > sibling-route > kind-floor`. A price tier is a different word. The rebuilt package has no family floor: the curated Claude row states every leaf for every Claude id, so a stage that ORs the same leaves back in could only override a higher tier. `EVIDENCE_TIERS` keeps `family-floor` for the shipped package, and `sibling-route` is 4668's addition.
 - **Planner and selector** — a planner is a pure function per axis returning **the candidate spellings this route can carry, or every named reason it cannot**; the selector is the same search one level up, compose per route entry, and the first route in provider order that yields a plan.
 - **Serving** — a router's choice of upstream for one request. **Not a key.**
 

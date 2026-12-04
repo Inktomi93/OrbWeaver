@@ -8,7 +8,11 @@ import { createServerHarness } from "@orb/testkit/node/composed";
 const MODEL = "qwen2.5:0.5b";
 const VALID = { model: MODEL, message: { role: "assistant", content: "A real native answer." }, done: true, ["prompt_eval_count"]: 3, ["eval_count"]: 2 };
 
-async function nativeSummary(value: object): Promise<SummarizeResult> {
+function ndjson(value: object): string {
+  return `${JSON.stringify(value)}\n`;
+}
+
+async function nativeSummary(body: string): Promise<SummarizeResult> {
   let chatRequests = 0;
   await using root = await createServerHarness({
     providerFetch: (input): Promise<Response> => {
@@ -16,7 +20,7 @@ async function nativeSummary(value: object): Promise<SummarizeResult> {
       if (url.pathname === "/api/chat") {
         chatRequests += 1;
         return Promise.resolve(
-          new Response(`${JSON.stringify(value)}\n`, {
+          new Response(body, {
             headers: { "content-type": "application/x-ndjson" },
           }),
         );
@@ -70,7 +74,7 @@ async function nativeSummary(value: object): Promise<SummarizeResult> {
 }
 
 test("native Ollama reply preserves text and accounting", async () => {
-  expect(await nativeSummary(VALID)).toMatchObject({
+  expect(await nativeSummary(ndjson(VALID))).toMatchObject({
     items: [{ text: VALID.message.content, usage: { tokensIn: 3, tokensOut: 2 } }],
   });
 });
@@ -87,9 +91,19 @@ test.each([
   // names it as what it is. A body the destination already sent malformed cannot heal by being asked again, so the
   // kind is `invalid` and the retry follows the kind. The transient case keeps its retry: `ollama answers with no
   // body` is refused `server` and retryable in `ollama-native.ts`, because a truncated response may arrive whole.
-  await expect(nativeSummary({ ...VALID, ...patch })).rejects.toMatchObject({
+  await expect(nativeSummary(ndjson({ ...VALID, ...patch }))).rejects.toMatchObject({
     kind: "invalid",
     retryable: false,
     message: expect.stringContaining("Ollama sent a malformed native chat response"),
+  });
+});
+
+test("a native line that is not JSON refuses as invalid and never retries, where a reply read whole is the control", async () => {
+  expect(await nativeSummary(ndjson(VALID))).toMatchObject({ items: [{ text: VALID.message.content }] });
+  // The destination answered, so asking again receives the same bytes: the kind is `invalid`, not a retryable `server`.
+  await expect(nativeSummary("<html>bad gateway</html>\n")).rejects.toMatchObject({
+    kind: "invalid",
+    retryable: false,
+    message: expect.stringContaining("Ollama sent a line that is not JSON"),
   });
 });

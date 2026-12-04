@@ -1,6 +1,6 @@
 // The ADVERTISED tier from the daemon's `supportedModels()` row: the reasoning axis only (adaptive wins the
 // mode; else effort with the daemon's own levels; else none). The daemon is silent about tools / structured /
-// modalities — those come from the curated Claude rows and the family floor. `sampling` is EMPTY on this
+// modalities — those come from the curated Claude rows. `sampling` is EMPTY on this
 // wire (the runtime exposes no sampler knob): every preset knob drops with `sampling_knob_dropped`.
 
 import type { AgentSdkModel, GenerationCapability, ReasoningCapability } from "@orb/contracts/inference";

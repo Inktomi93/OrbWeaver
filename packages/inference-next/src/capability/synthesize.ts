@@ -1,5 +1,5 @@
 // The capability synthesis — ONE fold over the evidence bundle in `EVIDENCE_TIERS` order (§6.2), field-wise,
-// then the family floor OR-ed in, then the per-kind floor beneath everything. `declared` WINS over a dated
+// then the per-kind floor beneath everything. `declared` WINS over a dated
 // measurement WITH a `declared_overrides_measured` warning naming the field: the user's box is the truth
 // about the user's box; a shipped measurement describes OUR probe of SOME deployment. Every arm is a PARTIAL
 // (only the fields it states); nested objects (`reasoning`, `output`, `context`, `turns`, `tools`) merge one level deep;
@@ -35,10 +35,7 @@ import {
 import { isPlainObject } from "@orb/kit/guards";
 import type { Evidence, SynthesizedCapability } from "../contract/capability.ts";
 import { assertNever } from "../contract/errors.ts";
-
-import type { ModelFamily } from "../contract/runtime.ts";
 import type { ExplanationTrace } from "./explain.ts";
-import { applyFamilyFloor } from "./sources/family-floor.ts";
 
 type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
 /** A partial whose stated keys may ALSO be `undefined` — the shape a zod `.partial()` infers under
@@ -152,7 +149,7 @@ function budgetOverEffortMode(base: GenerationCapability, advertised: Generation
   return { ...advertised, reasoning: rest };
 }
 
-function synthesizeGeneration(family: ModelFamily, evidence: Evidence, trace?: ExplanationTrace): SynthesizedCapability {
+function synthesizeGeneration(evidence: Evidence, trace?: ExplanationTrace): SynthesizedCapability {
   let capability = GENERATION_FLOOR;
   trace?.floor(capability);
   const declared = evidence.declared?.generation;
@@ -189,12 +186,8 @@ function synthesizeGeneration(family: ModelFamily, evidence: Evidence, trace?: E
     capability,
     patches.map((patch) => patch.turns),
   );
-  const floored = applyFamilyFloor(family, capability);
-  trace?.stageGeneration("family-floor", capability, floored);
-  const gated = withDeclaredNoTools(floored, declared);
-  trace?.stageGeneration("declared", floored, gated);
   return {
-    capability: { kind: "generation", generation: gated },
+    capability: { kind: "generation", generation: capability },
     warnings: declaredOverridesMeasured(declared, byTier.measured),
   };
 }
@@ -236,16 +229,6 @@ function withTurnsProvenance(capability: GenerationCapability, patches: readonly
   const { turnsEstimated: _prior, ...rest } = capability;
   const estimated = ESTIMABLE_TURNS.filter((cell) => !patches.some((patch) => patch?.[cell] !== undefined));
   return estimated.length === 0 ? rest : { ...rest, turnsEstimated: [...estimated] };
-}
-
-/** The family floor ORs tools back in after the fold; a connection that declares its model takes none is the
- *  user's box, so that statement stands over the floor too (§6.2: declared is the top tier). */
-function withDeclaredNoTools(capability: GenerationCapability, declared: GenerationPatch | undefined): GenerationCapability {
-  if (declared?.tools !== null) {
-    return capability;
-  }
-  const { tools: _dropped, ...rest } = capability;
-  return rest;
 }
 
 function synthesizeEmbedding(evidence: Evidence): SynthesizedCapability {
@@ -290,10 +273,10 @@ function synthesizeRerank(evidence: Evidence): SynthesizedCapability {
   };
 }
 
-export function synthesizeCapability(kind: ModelKind, family: ModelFamily, evidence: Evidence, trace?: ExplanationTrace): SynthesizedCapability {
+export function synthesizeCapability(kind: ModelKind, evidence: Evidence, trace?: ExplanationTrace): SynthesizedCapability {
   switch (kind) {
     case "generation":
-      return synthesizeGeneration(family, evidence, trace);
+      return synthesizeGeneration(evidence, trace);
     case "embedding":
       return synthesizeEmbedding(evidence);
     case "rerank":

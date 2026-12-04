@@ -65,7 +65,7 @@ export function generationTasksOf(tasks: readonly Task[]): readonly Task[] {
 }
 
 /** The task the explain block answers for: the one the reader picked, else `chat` when the row serves it, else the row's
- *  first generation task. The Advanced fact rows read the block's opening answer, so they and it start on the same task. */
+ *  first generation task. The editor owns the pick and gives it to the block and to the Advanced fact rows, so they never explain two tasks. */
 export function explainedTask(picked: Task | undefined, generationTasks: readonly Task[]): Task | undefined {
   if (picked !== undefined && generationTasks.includes(picked)) {
     return picked;
