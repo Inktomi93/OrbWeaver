@@ -17,6 +17,7 @@ These words are used precisely; keep their meaning.
 
 - **Server** — a provider row: base URL, auth, catalog, one credential, the server-level features, and the **route entries** it offers.
 - **Route entry** — one wire on the row: `{ wire, dialect, apis, serves?, apiFeatures }`. A server that speaks several protocols is several route entries, and each `api` in one entry shares that entry's api features.
+- **Wire, api, route key** — three different things, and the vocabularies overlap by history. A **wire** is the transport family and the code: `openai-compat`, `anthropic-messages`, `google-generative-ai`, `agent-sdk`, `local-light` (`contracts/src/inference/wires.ts:10`). An **api** is the endpoint inside it (`apis.ts:16`): `chat-completions`, `responses`, `agent-sdk`, `anthropic-messages`, `google-generative-ai`. **Four of the five wires carry one api whose value repeats the wire name**; only `openai-compat` has two, `chat-completions` and `responses`, and that is the only place the distinction does work. The wire names are historical — a family, a format, a vendor-plus-api, an SDK, a feature — and renaming one is a data change across rows, seeds and cells for no behaviour, so they stay and the route key carries the distinction instead.
 - **Route key** — `(provider, wire, api, nativeChat, samplerEnvelope)`: what one endpoint does, and the key every route-scoped fact is stored under.
 - **Model key** — what the model *is*, independent of any route: canonical id with dotted, dashed and dated spellings folded, and an alias resolved to its target for facts while the alias id still resolves.
 - **Serving** — a router's choice of upstream provider for one request. **Not a key.** Labelled on the aggregate; a pin narrows a request, never a stored record.
@@ -163,7 +164,7 @@ One upper-level API per axis; the provider shifts the spelling underneath. A hig
 | - | - | - | - |
 | sampling | `generation.sampling` — one stated set of knobs with ranges; absent means not honoured; a stated set replaces whole | `features.samplerKeys` (rename, e.g. `bad_words`), aliases, envelope, order, banned strings, the typed `exclusive` pair — and the account of the 33-member `SamplerKnob` union against the 8 stated knobs (4675): each is a range, an envelope entry, or refused by name | route |
 | tools | `generation.tools` as one block + the task's demand | the api (Responses vs chat), reasoning-off requirements, an assistant-after-tool cell where a route needs one | route |
-| structured | the structured shapes a route carries (schema, json-object, tool-forced, prompted) + `structuredLimits` + the task's demand | `features.structuredMode`, `strictJson`, per-provider limits, the reply normaliser | route |
+| structured | the structured shapes a route carries (schema, json-object, tool-forced, prompted) + `structuredLimits` + the task's demand | `features.structuredMode`, `strictJson`, per-provider limits, the reply normaliser — and the **api picks the carriage** where a wire has more than one (`response_format` on chat, `text.format` on responses) | route |
 | reasoning | `generation.reasoning` — mode, effort levels, budget, mandatory, summary | `features.effort`, `thinkingOff`, `reasoningKeys`, `reasoningBudgetField`, the effort policy in the funnel, measured spellings | route |
 | turns | `turns` — mid-conversation system, role floor, prefill | `features.prefill` modes, `betaChatPath`, curated wire rules | route |
 | cache | `CachePolicy` — action (`none`, `markers`, `automatic-request`), format, TTL, retention, depth, breakpoint budget. A named-resource action is not a member: direct Google's resource cache is decided against, below | the route's marker spelling and limit, implicit caching, a request key, the cache read/write price | route |
@@ -200,6 +201,8 @@ A catalog that lists a knob is a **name**, not a range; ranges live in the upper
 
 The reply half drops a null only at paths the plan reshaped, canonicalises an enum member when a case-insensitive match exists, and leaves every other value as written.
 
+The tables answer one question and no more: **does this wire have a native carrier at all.** They are `Record<Wire, …>`, so they cannot say which carriage *this api* uses — and that is not something to paper over, because a wire table that tried would have to know the api, and the api is route data. The planner must pick the carriage from the route's `structuredMode` and its api; the backend emits the plan and spells nothing. `openai-compat` is the case that proves it: one wire, two apis, two carriage spellings, and today the backend is the thing that tells them apart.
+
 **Caching, drawn.** Some routes cache a prefix automatically, some need a marker at a chosen position, some a request key.
 
 ```
@@ -234,7 +237,7 @@ The leaf set is fixed before the record maps it, and each stage lands complete (
 5. **The fact record** (4667, 4674, 4677) — attempts per leaf as the fold's only output; one mapped total type per kind; `valuesOf` and `explainOf` through one kit primitive; the ten mark leaves and the five post-fold passes deleted with it; the client's catalogues typed against their roots with `readPath` returning the leaf's own type. `sampling-knob-catalog.ts:9-30` is the precedent for the **derived key set**, not for a string path: its key set comes from a mapped type, and the row addresses the leaf by key. The runtime leaf cross-check test; the external patch stays.
 6. **The cross-route stage** (4668) — generation-only, one source, below `curated`, with the `sibling-route` tier added.
 7. **Planners for reasoning and turns** (4669) — the funnel effort policy and the backend spellings into wire tables. Open question 2 gates it.
-8. **The Responses route** (4672) then **the selector** (4641) — the OpenAI row declares `responses` and the curated cells state which api carries tools, before a selector can choose it.
+8. **The Responses route** (4672) then **the selector** (4641) — the OpenAI row declares `responses` and the curated cells state which api carries tools, before a selector can choose it. This is a row-and-cell change, not a protocol: `/responses` has been in `openai-compat` all along, and vLLM (4652) and DeepSeek already serve that api.
 9. **Space-fact selection** (4676) — the selection of space-defining facts moves beside the leaf set, which is only possible once the record exists (stage 5).
 10. **Explain from the record** (4670) — every kind, every axis, the winning attempt per leaf plus the catalog-miss note, and the maximum input the explainer still names as the total window.
 11. **Discovery polish** (4671) — conditional refresh and digest before publish.
