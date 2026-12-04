@@ -9,35 +9,36 @@ rank: 21
 
 ## Goal
 
-A fact about a model is stated once and read by every route that serves it, with its source shown. A route states only what genuinely differs about that route. A provider is data, a protocol is a table entry, and an axis is a pure planner that returns the one request a route can carry or every reason it cannot — so the next provider, model, route or axis is a data change, never a new branch.
+A fact about a model is stated once and read by every route that serves it, with its source shown. A route states only what genuinely differs about that route. A provider is data, a protocol is a table entry, and an axis that has a send-side spelling is a pure planner that returns the one request a route can carry or every reason it cannot — so the next provider, model, route or axis is a data change, never a new branch. Limits and price are data, not planners.
 
 ## Vocabulary
 
-These words are used precisely in this plan; keep their meaning.
+These words are used precisely; keep their meaning.
 
-- **Server** — a provider row: base URL, auth, catalog, one credential, and the **routes** it offers.
-- **Route** — `(provider, wire, api, nativeChat, samplerEnvelope)`: what one endpoint does. A server that speaks several protocols is several routes for one model.
-- **Model key** — what the model *is*, independent of any route: canonical id with dotted, dashed and dated spellings folded and aliases resolved.
-- **Serving** — a router's choice of upstream provider for one request. **Not a key.** Labelled on the aggregate; a pin narrows the request, never a stored record.
+- **Server** — a provider row: base URL, auth, catalog, one credential, the server-level features, and the **route entries** it offers.
+- **Route entry** — one wire on the row: `{ wire, dialect, apis, serves?, apiFeatures }`. A server that speaks several protocols is several route entries, and each `api` in one entry shares that entry's api features.
+- **Route key** — `(provider, wire, api, nativeChat, samplerEnvelope)`: what one endpoint does, and the key every route-scoped fact is stored under.
+- **Model key** — what the model *is*, independent of any route: canonical id with dotted, dashed and dated spellings folded, and an alias resolved to its target for facts while the alias id still resolves.
+- **Serving** — a router's choice of upstream provider for one request. **Not a key.** Labelled on the aggregate; a pin narrows a request, never a stored record.
 - **Fact** — one capability leaf for one model and route: `{value, tier, sourceRoute, cite, derived}`.
-- **Tier** — the evidence ladder: `declared > measured > advertised > curated > model > family-floor > kind-floor`.
-- **Planner** — a pure function per axis: the one request a route can carry, or every named reason it cannot.
+- **Tier** — the evidence ladder: `declared > measured > advertised > curated > model > family-floor > kind-floor`. The `model` stage is new (4668); until it lands the ladder ends at `curated`.
+- **Planner** — a pure function per axis that has a send-side spelling: the one request a route can carry, or every named reason it cannot.
 - **Selector** — the per-request choice of route, made by asking the planners.
 
 ## What we have, verified
 
-The evidence ladder and partial statements (`contracts/src/inference/evidence.ts`, `capability/synthesize.ts`). `EndpointFeatures`, folded from provider, behaved row and the connection's declared block. Route-keyed capability cells (`match`: provider, wire, api, nativeChat, samplerEnvelope, model-or-ids). Per-route advertised tiers with written trust rules. A catalog mirror with identity in it (`canonical_slug`, `alias_target`, `aliasOf`). Discovery for OpenRouter, openai-compatible endpoints, llama.cpp, LM Studio and Google. `factsModel` on the wire. And a plan/send split already used by four axes (`structured/`, `explicitCachePlan`, `applied-effort`, `image-normalize`).
+The evidence ladder and partial statements (`contracts/src/inference/evidence.ts`, `capability/synthesize.ts`). `EndpointFeatures`, folded from provider, behaved row and the connection's declared block. Route-keyed capability cells (`match`: provider, wire, api, nativeChat, samplerEnvelope, model-or-ids). Per-route advertised tiers with written trust rules. A catalog mirror with identity in it (`canonical_slug`, `alias_target`, `aliasOf`). Discovery for OpenRouter, openai-compatible endpoints, llama.cpp, LM Studio and Google. `factsModel` on the wire. And a plan/send split already used by three axes: `structured/`, `explicitCachePlan` (`backends/wire/cache-control.ts:21`) and `image-normalize`. `applied-effort` is a read-back, not a planner; the reasoning policy lives in `funnel/resolve-chat.ts`.
 
 The package, and the home each axis must respect:
 
 | directory | owns | what an axis respects |
 | - | - | - |
-| `registry/` | wire-to-backend dispatch, the provider span, abort flattening | the one dispatch point, keyed on the selected route's wire; no `(api, source)` matrix |
+| `registry/` | wire-to-backend dispatch, the provider span, abort flattening | the one dispatch point, keyed on the selected route entry's wire; no `(api, source)` matrix |
 | `backends/<wire>/` | one implementation per wire; no per-provider code | a provider is data, a wire is code |
 | `backends/v4/` | `wrapFetch` under every hosted SDK: no redirect follow, capped and scrubbed errors, scrubbed capture | every hosted route goes through it; a second route may not bypass it |
 | `backends/wire/` | shared builders: effort, cache markers, history, openai body, provider metadata, image normalise | the route's spelling lives here, beside its feature block |
 | `backends/http/` | classify, retry, rate-limit, response cache | a route changes behaviour through features, never by forking retry |
-| `funnel/` | the upper API of knobs: resolve-chat, resolve-embed, resolve-side-gen, effective-knobs, resolve-cache | a new axis gains a stage here |
+| `funnel/` | the upper API of knobs: resolve-chat, resolve-embed, resolve-side-gen, effective-knobs, resolve-cache | a new axis gains a stage here; the effort policy lives here |
 | `roles/` | the task-level clients: chat, side-gen, structured turn, executor | the one upper API a task calls |
 | `structured/` | the structured-output planner and reply normaliser | a route's structured mode feeds it; no per-provider branches |
 | `capability/` | synthesis, family floor, advertised/curated/measured sources | the ladder and the whitelist |
@@ -46,61 +47,61 @@ The package, and the home each axis must respect:
 
 ## Decisions
 
-Each decision names its reason, so a later author can overturn it knowingly rather than re-litigate it by accident.
+Each decision names its reason, so a later author can overturn it knowingly.
 
-1. **Two keys: model and route.** The same weights behave differently per protocol — OpenRouter's chat endpoint refuses a Sonnet 5.5 thinking-off request that its Messages endpoint accepts, and its catalog strips sampler knobs direct Anthropic keeps. A fact is either model-intrinsic or route-scoped; conflating them leaks in both directions.
-2. **A router's upstream is not a key.** We never dial it, it can change per request, and a provider-by-upstream table would be a second catalog with no verification. The aggregate is labelled; a pin is a per-request fact.
-3. **The row is a server with routes; the connection is one server, one model, one key, one pin.** One vLLM server speaking chat, responses and an Anthropic format would otherwise need two rows, two connections and the same key entered twice; credentials are provider-scoped and must stay one per server. Bindings rely on one resolved `(wire, api, model)`, so a connection must not hold several routes.
-4. **Features split into server-level and api-level.** `detectServer`, `modelInfoApi`, `sleep`, `tokenizeApi`, `rerankPath` describe the server and set the catalog mirror key; `prefill`, `betaChatPath`, `responsesReasoningStream`, `reasoningKeys`, `thinkingOff`, `samplerKeys` differ per api — DeepSeek's single openai-compat route already mixes chat-only and responses-only quirks.
+1. **Two keys: model and route.** The same weights behave differently per protocol — OpenRouter's chat endpoint refuses a Sonnet 5.5 thinking-off request that its Messages endpoint accepts, while its catalog strips sampler knobs direct Anthropic keeps (`capability/sources/measured/openrouter.ts:77`). A fact is either model-intrinsic or route-scoped; conflating them leaks in both directions.
+2. **A router's upstream is not a key.** We never dial it, it can change per request, and a provider-by-upstream table would be a second catalog with no verification. The aggregate is labelled on the fact and in explain; a pin is a per-request fact.
+3. **The connection offers its server's route entries and resolves exactly one `(wire, api, model)` per request; it stores no chosen route.** One vLLM server speaking chat, responses and an Anthropic format would otherwise need two rows, two connections and the same key entered twice. Bindings rely on one resolved `(wire, api, model)` tuple. The pin is the existing `connection.api` override; a router-upstream pin, if it ever exists, is a request field, not a connection field.
+4. **The row holds the server-level features; each route entry holds its wire, dialect and api features.** `detectServer`, `modelInfoApi`, `sleep`, `tokenizeApi`, `rerankPath` describe the server and set the catalog mirror key, so they live once on the row. `prefill`, `betaChatPath`, `responsesReasoningStream`, `reasoningKeys`, `thinkingOff`, `samplerKeys` describe how one wire spells a request, so they live on its entry and are shared by the apis in it.
 5. **Detection states facts, never routes.** The route list and task ceiling come from the registered row; no probe exists that knows a server's protocols, and a resolve-time guess refuses saved connections (a custom row declaring `responses` was refused once detection identified its server).
-6. **The cross-route stage is generation-only and whitelisted.** Embedding and rerank capability is hashed into the persisted generation id, so a copied value or an estimation mark would move a live vector space; `dtype` and `onnx` are deployment data. Generation may copy `contextTrained` (never the synthesized or served window), the maximum input, an output cap only from a model-level source (never a router's `top_provider`), and modalities only onto a row that is not `auth: endpoint`.
-7. **A model change may move a space; only the user's confirm may.** `EmbedSpaceChangePreview` and `reindexNeedsConfirm` already warn and name what re-indexes. The defect is a move with no user action — from a mark flip or a cold mirror — so estimation marks never enter the hash.
-8. **One source, below `curated`.** The persisted `catalog:openrouter` snapshot is the only source; there is no ranking inside the stage because there is one source. A vendor cite outranks a router's statement; the stage stands in only where both the route and the curated patterns are silent.
-9. **Planner at the top, sender below.** `structured/` is the exemplar: the planner is pure, returns the one request or every reason, and backends spell nothing. A backend that spells a shape is the defect; so is a per-provider operation.
-10. **The fact record is exact, not a `Pick`.** A non-fresh patch assigns structurally and a `Pick` of `output` still carries the structured fields, so the whitelist must be a typed per-leaf record. The external `declared` patch and plugin manifest stay unchanged: this is an internal shape, not a stored one.
-11. **Discovery writes facts, never routes.** Per-row decode, a persisted snapshot, and no invented limits. The comparison found two invented answers for a missing limit elsewhere (a large default for a config-declared model, and zero read as infinity), and our own advertised tier invented an output cap; all three are the same defect.
-12. **Price is route-owned.** A router's rate on a direct turn is another vendor's bill; context tiers are a property of the route's price, not the model. The model key never carries money.
+6. **The cross-route stage is generation-only and whitelisted.** Embedding capability is hashed into the persisted generation id, so a copied value or an estimation mark would move a live vector space; rerank owns no generation and no vector; `dtype` and `onnx` are deployment data. Generation may copy `contextTrained` (never the synthesized or served window), the maximum input, an output cap only from a model-level source (never a router's `top_provider`), and modalities only onto a row that is not `auth: endpoint` — a deployment's vision projector is that deployment's fact, not the model's.
+7. **A user's model change may move a space; nothing else may.** `EmbedSpaceChangePreview` and `reindexNeedsConfirm` warn and name what re-indexes. The one exception is this plan's own identity migration: stored ids re-derive once and the boot log states it (4659). After that, no copied value, estimation mark or cold mirror may move the hash; the canonical model key never enters `connectionFingerprint`, `embedSpaceOf` or the space tag.
+8. **One source, below `curated`.** The persisted `catalog:openrouter` snapshot is the only source; no ranking inside the stage because there is one source. A vendor cite outranks a router's statement; the stage stands in only where both the route and the curated patterns are silent.
+9. **Planner at the top, sender below.** `structured/` is the exemplar: the planner is pure, returns the one request or every reason, and backends spell nothing. A backend that spells a shape is the defect; so is a per-provider operation. Only axes with a send-side spelling get a planner — limits and price are data.
+10. **The fact record is exact, internal, and not a `Pick`.** A non-fresh patch assigns structurally and a `Pick` of `output` still carries the structured fields. The stored `declared` patch and plugin manifest stay unchanged; consumers read a projection of `Capability`, not the record.
+11. **Discovery writes facts, never routes, and never invents a limit.** Per-row decode, a persisted snapshot, no fabricated cap. The comparison found two invented answers for a missing limit in another implementation (a large default for a config-declared model, and zero read as infinity), and our own advertised tier invented an output cap (4642); all three are the same defect.
+12. **Price is route-owned.** A router's rate on a direct turn is another vendor's bill, and the route price shape is `tokenPricingSchema` inside `features` (`contracts/src/inference/usage.ts:46`, `features.ts:324`). Context tiers are a property of that route price, not the model: a direct OpenAI request above its threshold is charged more for the whole request.
+13. **The leaf set is fixed before the record maps it.** Any shape that adds, removes or reshapes a capability leaf lands before the per-leaf record (4667); otherwise the record is written against a set that immediately changes.
 
 ## The target shape
 
 ```
 SERVER      provider row: baseUrl · auth · catalog · ONE key
-            routes: [{ wire, apis, serves?, serverFeatures, apiFeatures }]
+            serverFeatures: detectServer · modelInfoApi · sleep · tokenizeApi · rerankPath
+            route entries: [{ wire, dialect, apis, serves?, apiFeatures }]
    │
-ROUTE       (provider, wire, api, nativeChat, samplerEnvelope) — what the endpoint DOES
+ROUTE KEY   (provider, wire, api, nativeChat, samplerEnvelope) — what the endpoint DOES
    │
 FACTS       per leaf, per kind: { value, tier, sourceRoute, cite, derived }
             one entry per leaf, not a nested patch and not a separate *Estimated boolean
    │
-RESOLVED    capability for (model, route) + every attempt that produced it
+RESOLVED    capability for (model, route key) + every attempt that produced it
    │
-PLANNERS    one per axis: pure; the one request this route can carry, or every reason it cannot
+PLANNERS    one per axis with a send-side spelling: the one request or every named reason
    │
-SELECTOR    asks the planners which route carries the need; provider order; pin overrides; refuse named
+SELECTOR    asks the planners which route entry carries the need; provider order; pin overrides; refuse named
    │
 BACKEND     sends the plan; spells nothing of its own
 ```
 
-Cross-cutting: **discovery** writes facts with their source; **explain** reads facts, for every kind, with route and cite.
-
 ## The axes and what shifts
 
-Each axis has one upper-level API the product speaks; the provider shifts the spelling underneath. A higher statement overrides only what it states, and an axis that belongs to the route never moves up to the model.
+One upper-level API per axis; the provider shifts the spelling underneath. A higher statement overrides only what it states, and a route axis never moves up to the model.
 
 | axis | the upper-level API | what shifts underneath | key |
 | - | - | - | - |
 | sampling | `generation.sampling` — one stated set of knobs with ranges; absent means not honoured; a stated set replaces whole | `features.samplerKeys` (rename, e.g. `bad_words`), aliases, envelope, order, banned strings, the typed `exclusive` pair | route |
-| tools | `generation.tools` as one block + the task's demand | the api (Responses vs chat), `assistantAfterTool`, reasoning-off requirements | route |
+| tools | `generation.tools` as one block + the task's demand | the api (Responses vs chat), reasoning-off requirements, an assistant-after-tool cell where a route needs one | route |
 | structured | the structured shapes a route carries (schema, json-object, tool-forced, prompted) + `structuredLimits` + the task's demand | `features.structuredMode`, `strictJson`, per-provider limits, the reply normaliser | route |
-| reasoning | `generation.reasoning` — mode, effort levels, budget, mandatory, summary | `features.effort`, `thinkingOff`, `reasoningKeys`, `reasoningBudgetField`, measured spellings | route |
+| reasoning | `generation.reasoning` — mode, effort levels, budget, mandatory, summary | `features.effort`, `thinkingOff`, `reasoningKeys`, `reasoningBudgetField`, the effort policy in the funnel, measured spellings | route |
 | turns | `turns` — mid-conversation system, role floor, prefill | `features.prefill` modes, `betaChatPath`, curated wire rules | route |
-| cache | `CachePolicy` — action, format, TTL, retention, depth, and the breakpoint budget | the route's marker spelling and limit, implicit caching, a key, or a named resource; the cache read/write price | route |
+| cache | `CachePolicy` — action (`none`, `markers`, `automatic-request`, `resource`), format, TTL, retention, depth, breakpoint budget | the route's marker spelling and limit, implicit caching, a request key, a named resource, the cache read/write price | route |
 | limits | `context.window`, `context.maxInputTokens`, `output.maxTokens` | the served and settable window, the output-cap spelling, the derivation | model; served window deployment-scoped |
 | modalities | `generation.input`, `output.modalities` | image size tiers and aspects, media placement on a deployment | model; route for a deployment's own input |
-| price | none — a route statement | `features.pricing`, the advertised rate, context tiers | route |
+| price | none — a route statement | `tokenPricingSchema` in `features`, the advertised rate, context tiers | route |
 | embedding / rerank | their own capability shapes | `dtype`, `onnx`, batch limits, local text encoding | deployment |
 
-**Sampling, drawn.** The upper API is one set the product reasons about; every provider is a spelling under it.
+**Sampling, drawn.** The upper API is one set; every provider is a spelling under it.
 
 ```
  generation.sampling  { temperature, topP, topK, frequencyPenalty,
@@ -131,7 +132,7 @@ The reply half drops a null only at paths the plan reshaped, canonicalises an en
 **Caching, drawn.** Some routes cache a prefix automatically, some need a marker at a chosen position, some a request key, one a named resource.
 
 ```
- CachePolicy   action: none | markers | automatic-request
+ CachePolicy   action: none | markers | automatic-request | resource
                format: cache-control | openai-breakpoint
                ttl: 5m | 1h · retention: in_memory | 24h · depth: 1..20 · breakpoint budget
         │
@@ -151,38 +152,47 @@ The user chooses the policy, never a wire position. Response caching (replaying 
 
 ## Work breakdown and order
 
-Each stage's data is written in the previous stage's shape; the order below is the order of work, not of item numbers.
+The leaf set is fixed before the record maps it; each stage's data is written in the previous stage's shape.
 
-1. **Routes on the row** (4651, in flight) — the schema transform, `provider_rows` migration, plugin manifests, server/api feature split, non-chat selector.
-2. **Identity** (4666) — model key and route key in one home, `canonical_slug` persisted, every dialect- and pattern-keyed site reading it.
-3. **The fact record** (4667) — per-leaf `{value, tier, sourceRoute, cite, derived}` inside the fold; the external patch stays.
-4. **The cross-route stage** (4668) — generation-only, one source, below `curated`, marks out of the hash.
-5. **Planners for reasoning and turns** (4669) — extracted from the backends into wire tables, then
-6. **The selector** (4641) — asks the planners, prefers provider order, pin overrides, refuses named.
-7. **Explain from the record** (4670; 4645 folds in) — every kind, every axis, route and cite.
-8. **Discovery polish** (4671) — conditional refresh and digest before publish.
-9. **Price** (4638) — context tiers as a route price feature.
-10. **Shape gaps** (4660–4665) — structured shapes, stop/tool ceilings, write-only fields, images aspect/seed, `n`/`logprobs`, Google cached contents.
-11. **Residual defects** (4653, 4654, 4657, 4658, 4659) — the Agent SDK window, the OpenRouter measured-row key, dated cache rows, unknown modalities, the upgrade re-index note.
+1. **Routes on the row** (4651) — the schema transform, `provider_rows` migration, plugin manifests, the server/entry feature split, and the non-chat selector only. Api selection is 4641's.
+2. **Identity** (4666) — model key and route key in one home, the alias fold, every dialect- and pattern-keyed site reading it. The canonical key never enters embedding identity.
+3. **The leaf set** (4660, 4661, 4662, 4663, 4665) — structured shapes, stop/tool ceilings, write-only fields, images aspect/seed, Google cached contents. `n` and `logprobs` wait for a surface (4664 blocked).
+4. **The fact record** (4667) — per-leaf `{value, tier, sourceRoute, cite, derived}` inside the fold; the external patch stays.
+5. **The cross-route stage** (4668) — generation-only, one source, below `curated`, marks out of the hash.
+6. **Planners for reasoning and turns** (4669) — the funnel effort policy and the backend spellings into wire tables.
+7. **The Responses route** (4672) then **the selector** (4641) — the OpenAI row declares `responses` and the curated cells state which api carries tools, before a selector can choose it.
+8. **Explain from the record** (4670; 4645 is folded in) — every kind, every axis, route and cite.
+9. **Discovery polish** (4671) — conditional refresh and digest before publish.
+10. **Price** (4638) — context tiers as a route price feature.
+11. **Residual defects** (4653, 4654, 4657, 4658, 4659) — the Agent SDK window, the OpenRouter measured-row key, dated cache rows (folded into 4666), unknown modalities, the upgrade re-index note.
+
+## Stored data and upgrade
+
+- **`provider_rows`** gains the route shape in one numbered migration; the flat columns are read and transformed, never rewritten in place without the migration. Plugin claims key on `(id, definitionHash)`, so admin and plugin rows are rehashed at boot, not only plugin rows. A flat plugin manifest still parses as one entry. The admin editor reads the flat spelling and writes entries; rollback is the previous definition hash, which the old code accepts.
+- **`user_connections.declared`** (`DeclaredCapability`) and `prompt_cache` keep their shapes; new leaves are additive. No user row is rewritten for the fact record.
+- **Embedding identity.** `connection.model` is in `EMBED_SPACE_FIELDS`; the model key may not change the string that enters `connectionFingerprint`, `embedSpaceOf` or the space tag. The identity migration re-derives stored ids once, and the boot log names the spaces (4659).
+- **Catalog snapshots** keep `aliasOf`; the raw `canonical_slug` is not a column today, and the identity work derives the key from the persisted alias rather than adding a column unless the fold needs one.
 
 ## Status
 
-- **Landed:** 4636, 4639, 4640, 4642, 4643, 4644, 4646–4649, 4650, 4652, 4655, 4656.
+- **Landed:** 4636 (GPT-6.2 inherits its generation), 4639 (input leaf), 4640 (6.2 cache rows), 4642 (no invented output cap), 4643 (window vs maximum input), 4644 (per-row decode), 4646 (typed exclusivity), 4647 (no unsent inputs), 4648 (per-modality estimation), 4649 (turns in explain), 4650 (detection facts-only), 4652 (vLLM responses), 4655 (marks out of the hash), 4656 (Anthropic rows name their provider).
 - **In flight:** 4651.
-- **Open:** 4638, 4641, 4645, 4653, 4654, 4657–4665, 4666–4671.
+- **Open:** 4638, 4641, 4645 (folded into 4670), 4653, 4654, 4657 (folded into 4666), 4658, 4659, 4660–4663, 4665, 4666–4671, 4672.
+- **Blocked:** 4664 (no surface asks for `n` or logprobs).
 
 ## Rejected
 
-Adopting models.dev at runtime (a third-party read-time dependency, one trust tier, no vendor cite, its own documented default leak). A per-model curated row. A connection that holds several routes. A third capability level per router upstream. A probe that decides protocols. A `Pick` as the whitelist. Per-provider code in a builder. Invented limits in either direction. Copying a value or an estimation mark into a hashed embedding or rerank field with no user action. Service tiers, video generation, realtime and transcription until a surface can consume them; `audio` and `file` are already declarable and unsent, and that pile does not grow.
+Adopting models.dev at runtime (a third-party read-time dependency, one trust tier, no vendor cite, its own documented default leak). A per-model curated row. A connection that stores a chosen route. A third capability level per router upstream. A probe that decides protocols. A `Pick` as the whitelist. Per-provider code in a builder. Invented limits in either direction. Copying a value or an estimation mark into a hashed embedding field with no user action. Service tiers, video generation, realtime and transcription until a surface can consume them; `audio` and `file` are already declarable and unsent, and that pile does not grow.
 
 ## Test plan
 
 - A generation fact only a router states resolves on a direct route that lists no window, after a restart with a cold mirror, with its source named; the same fact on the router's route uses the advertised value; a curated cite outranks it.
-- An embedding connection's generation id is identical with the mirror warm and cold and across a mark-only catalog edit; a real model change still produces the confirm.
+- An embedding connection's generation id is identical with the mirror warm and cold and across a mark-only catalog edit; a real model change still produces the confirm; the canonical key does not change the space tag.
 - A route's output cap is never taken from `top_provider`; an upstream cap is labelled as the upstream's.
 - Modalities do not cross onto an `auth: endpoint` row.
-- A multi-route row serves chat on one route and an Anthropic format on another through one connection and one key; a route the deployment lacks fails at send with its name; a flat plugin manifest still parses.
+- A server with two route entries serves chat on one and an Anthropic format on another through one connection and one key; a route the deployment lacks fails at send with its name; a flat plugin manifest still parses; the connection stores no chosen route.
 - Every planner returns a plan or named reasons, and each wire's mapping is pinned; a new wire fails `tsc` in every `Record<Wire, …>`.
+- A tool task on an OpenAI model that states tools only on Responses sends there once 4672 has added the route and the cell.
 - Explain reports route, tier, cite and derived per leaf for every kind.
 - Identity folds dotted and dashed spellings and a dated snapshot, and refuses to merge a free variant with its paid model or a preview with its GA id.
 - A malformed catalog row is skipped with a reason, and an unchanged refresh publishes nothing.
@@ -190,5 +200,4 @@ Adopting models.dev at runtime (a third-party read-time dependency, one trust ti
 ## Open questions
 
 - Should a connection expose a router-upstream pin at all, and if so, where — the connection or the request?
-- Does a mid-conversation effort update need to freeze the top-level effort to protect a cache prefix, as another implementation does?
-- Do `n` and `logprobs` earn a field, or stay out until a surface asks?
+- Does a mid-conversation effort update need to freeze the top-level effort to protect a cache prefix, as OpenCode's `resolveEffortUpdates` does?
