@@ -1,0 +1,16 @@
+{
+  "name": "@orb/inference-next",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {},
+  "imports": {
+    "#*": "./src/*/index.ts",
+    "#src/*": "./src/*"
+  },
+  "dependencies": {
+    "@orb/contracts": "workspace:*",
+    "@orb/kit": "workspace:*"
+  }
+}

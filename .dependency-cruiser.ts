@@ -7,6 +7,7 @@ import clientPackage from "./packages/client/package.json" with { type: "json" }
 import contractsPackage from "./packages/contracts/package.json" with { type: "json" };
 import dbPackage from "./packages/db/package.json" with { type: "json" };
 import inferencePackage from "./packages/inference/package.json" with { type: "json" };
+import inferenceNextPackage from "./packages/inference-next/package.json" with { type: "json" };
 import kitPackage from "./packages/kit/package.json" with { type: "json" };
 import serverPackage from "./packages/server/package.json" with { type: "json" };
 import uiPackage from "./packages/ui/package.json" with { type: "json" };
@@ -71,6 +72,7 @@ const MODULE_LOADER_RESOLVERS = {
   "^packages/server/src/entry/boot/migrate\\.ts$":
     "physical boot resolves the migrations folder; import.meta.resolve is unsupported under the vitest module runner",
   "^packages/inference/src/backends/agent-sdk/executable\\.ts$": "resolves the agent SDK package's executable path; it loads nothing",
+  "^packages/inference-next/src/backends/agent-sdk/executable\\.ts$": "resolves the agent SDK package's executable path; it loads nothing",
   "^packages/workbench/src/sandbox-preload\\.ts$":
     "takes only syncBuiltinESMExports, so the builtins' ESM views lose the calls the workbench child's preload removes; it loads nothing",
   "^packages/server/src/infra/plugin-host/broker-preload\\.ts$":
@@ -81,6 +83,9 @@ const GROUPING_DIRS = {
   // Each `contract/` file is its own module, as each ui `lib/` file is: the package's internal type home is its files,
   // and the barrel stays the deliberate subset the package root forwards.
   inference: ["backends", "contract"],
+  // The rebuild's per-axis planners are doors too: a caller names the planner it needs, so `plan/index.ts` would be a
+  // hand-kept list (ADR 0015's ruled third exception).
+  "inference-next": ["backends", "contract", "plan"],
   client: ["features"],
   ui: ["*"],
   db: [],
@@ -99,6 +104,7 @@ const D117_WORKLOADS_DOOR = `${SRV}domain/workloads/index\\.ts$`;
 const CLIENT_TRPC = `${CLIENT}data/trpc\\.ts$`;
 const SERVER_ROOT = "^packages/server/dist/router-types/packages/server/src/index\\.d\\.ts$";
 const INFERENCE = "^packages/inference/src/";
+const INFERENCE_NEXT = "^packages/inference-next/src/";
 const WORKBENCH = "^packages/workbench/src/";
 const TEST_FILES = `(?:${TEST_KIND_SUFFIXES.map((suffix) => suffix.replaceAll(".", "\\.")).join("|")})$`;
 const TEST_BROWSER_SUPPORT = "^tests/support/browser/";
@@ -198,7 +204,7 @@ function moduleShapes(pkg: keyof typeof GROUPING_DIRS): { own: string[]; interna
     internal: [`${root}${tier}/[^/]+/`, `${root}(?!${tier}/)[^/]+/`],
   };
 }
-const SUBPATH_MODULES = (["client", "ui", "server", "db", "contracts", "kit", "inference", "workbench"] as const).map(moduleShapes);
+const SUBPATH_MODULES = (["client", "ui", "server", "db", "contracts", "kit", "inference", "inference-next", "workbench"] as const).map(moduleShapes);
 const SUBPATH_IMPORTER = `^(${SUBPATH_MODULES.flatMap(({ own }) => own).join("|")})(?:/|$)`;
 const SUBPATH_INTERNALS = `^(?:${SUBPATH_MODULES.flatMap(({ internal }) => internal).join("|")})`;
 // Exact leaf imports avoid barrels that widen Worker or DOM-free compiler graphs.
@@ -255,6 +261,7 @@ const CAKE = {
   contracts: "^packages/(contracts|kit)/",
   db: "^packages/(db|contracts|kit)/",
   inference: "^packages/(inference|contracts|kit)/",
+  "inference-next": "^packages/(inference-next|contracts|kit)/",
   client: "^packages/(client|contracts|kit|ui)/",
   workbench: "^packages/(workbench|contracts|kit|plugin-toolchain)/",
 } as const;
@@ -264,6 +271,7 @@ const PACKAGE_DIRECTION = [
   { name: "contracts-cake", from: "^packages/contracts/", allowed: CAKE.contracts },
   { name: "db-cake", from: "^packages/db/", allowed: CAKE.db },
   { name: "inference-cake", from: "^packages/inference/", allowed: CAKE.inference },
+  { name: "inference-next-cake", from: "^packages/inference-next/", allowed: CAKE["inference-next"] },
   { name: "workbench-cake", from: "^packages/workbench/", allowed: CAKE.workbench },
   { name: "default-content-cake", from: "^packages/default-content/", allowed: "^packages/(default-content|kit)/" },
   { name: "showcase-plugins-cake", from: "^packages/showcase-plugins/", allowed: "^packages/(showcase-plugins|kit|contracts)/" },
@@ -307,6 +315,48 @@ const LAYER_DIRECTION = [
   { name: "infra-below-domain", from: "^packages/server/src/infra/", to: "^packages/server/src/(entry|transport|domain)/" },
   { name: "domain-below-drivers", from: "^packages/server/src/domain/", to: "^packages/server/src/(entry|transport)/" },
   { name: "transport-below-entry", from: "^packages/server/src/transport/", to: "^packages/server/src/entry/" },
+  {
+    name: "inference-next-resolve-below-roles",
+    from: `${INFERENCE_NEXT}resolve/`,
+    to: `${INFERENCE_NEXT}roles/`,
+  },
+  {
+    name: "inference-next-route-below-resolve",
+    from: `${INFERENCE_NEXT}route/`,
+    to: `${INFERENCE_NEXT}(roles|resolve)/`,
+  },
+  {
+    name: "inference-next-catalog-below-route",
+    from: `${INFERENCE_NEXT}catalog/`,
+    to: `${INFERENCE_NEXT}(roles|resolve|route)/`,
+  },
+  {
+    name: "inference-next-backends-floor-only",
+    comment: "A wire sends the plan; it reads the floor and nothing in the shell.",
+    from: `${INFERENCE_NEXT}backends/`,
+    to: `${INFERENCE_NEXT}(roles|resolve|route|catalog)/`,
+  },
+  {
+    name: "inference-next-floor-below-wire",
+    comment: "The floor is pure: it reads kit and contracts, never a wire or the shell.",
+    from: `${INFERENCE_NEXT}(plan|capability|identity|contract)/`,
+    to: `${INFERENCE_NEXT}(roles|resolve|route|catalog|backends)/`,
+  },
+  {
+    name: "inference-next-capability-below-plan",
+    from: `${INFERENCE_NEXT}capability/`,
+    to: `${INFERENCE_NEXT}plan/`,
+  },
+  {
+    name: "inference-next-identity-below-capability",
+    from: `${INFERENCE_NEXT}identity/`,
+    to: `${INFERENCE_NEXT}(plan|capability)/`,
+  },
+  {
+    name: "inference-next-contract-below-identity",
+    from: `${INFERENCE_NEXT}contract/`,
+    to: `${INFERENCE_NEXT}(plan|capability|identity)/`,
+  },
   {
     name: "server-primitives-reaches-up-to-nothing",
     from: "^packages/server/src/primitives/",
@@ -1197,6 +1247,7 @@ const PACKAGE_DOORS = [
     ...exportedDoors("contracts", contractsPackage.exports),
     ...exportedDoors("db", dbPackage.exports),
     ...exportedDoors("inference", inferencePackage.exports),
+    ...exportedDoors("inference-next", inferenceNextPackage.exports),
     ...exportedDoors("kit", kitPackage.exports),
     ...exportedDoors("server", serverPackage.exports),
     ...exportedDoors("ui", uiPackage.exports),
@@ -2234,7 +2285,7 @@ const SERVER_AUTHORITY = [
     comment:
       "createRequire loads any specifier at runtime, so it walks around every db door rule; only the resolve-only sites MODULE_LOADER_RESOLVERS names may import it (D335).",
     severity: "error",
-    from: { path: [SRV, DB, INFERENCE, WORKBENCH], pathNot: Object.keys(MODULE_LOADER_RESOLVERS) },
+    from: { path: [SRV, DB, INFERENCE, INFERENCE_NEXT, WORKBENCH], pathNot: Object.keys(MODULE_LOADER_RESOLVERS) },
     to: { path: "^(node:)?module$" },
   },
   {
@@ -2520,6 +2571,16 @@ const EXECUTOR_BOUNDARIES = [
     },
   },
   {
+    name: "inference-next-public-surface-only",
+    comment: "Deep imports bypass the rebuilt inference package's public surface and can expose credential-bearing backend internals.",
+    severity: "error",
+    from: { pathNot: [INFERENCE_NEXT, "^tooling/", TEST_TREES] },
+    to: {
+      path: INFERENCE_NEXT,
+      pathNot: `${INFERENCE_NEXT}index\\.ts$`,
+    },
+  },
+  {
     name: "tests-providers-public-surface-only",
     comment: "A test enters inference through its public surface, or reads a listed Spine-Testing §9 symbol from its owning file.",
     severity: "error",
@@ -2527,6 +2588,16 @@ const EXECUTOR_BOUNDARIES = [
     to: {
       path: INFERENCE,
       pathNot: [`${INFERENCE}index\\.ts$`, ...TEST_CONSTANT_HOME_PATHS],
+    },
+  },
+  {
+    name: "tests-inference-next-public-surface-only",
+    comment: "A test enters the rebuilt inference package through its public surface, or reads a listed Spine-Testing §9 symbol from its owning file.",
+    severity: "error",
+    from: { path: TEST_TREES },
+    to: {
+      path: INFERENCE_NEXT,
+      pathNot: [`${INFERENCE_NEXT}index\\.ts$`, ...TEST_CONSTANT_HOME_PATHS],
     },
   },
   {
@@ -2562,6 +2633,16 @@ const EXECUTOR_BOUNDARIES = [
     },
   },
   {
+    name: "inference-next-infra-strategy-isolation",
+    comment: "Backends share only the explicit pure seams; sibling implementations remain private.",
+    severity: "error",
+    from: { path: `${INFERENCE_NEXT}backends/([^/]+)/` },
+    to: {
+      path: `${INFERENCE_NEXT}backends/([^/]+)/`,
+      pathNot: [`${INFERENCE_NEXT}backends/$1/`, `${INFERENCE_NEXT}backends/(http|wire|v4)/`],
+    },
+  },
+  {
     name: "credential-firewall-openrouter-not-agent-sdk",
     comment: "Hosted execution paths must not reach subscription credentials, including through shared helpers (D8).",
     severity: "error",
@@ -2570,6 +2651,16 @@ const EXECUTOR_BOUNDARIES = [
       pathNot: `${INFERENCE}backends/agent-sdk/`,
     },
     to: { path: `${INFERENCE}backends/agent-sdk/`, reachable: true },
+  },
+  {
+    name: "inference-next-credential-firewall-openrouter-not-agent-sdk",
+    comment: "Hosted execution paths must not reach subscription credentials, including through shared helpers (D8).",
+    severity: "error",
+    from: {
+      path: [`${INFERENCE_NEXT}backends/([^/]+)/`, `${INFERENCE_NEXT}(catalog|capability/sources/[^/]+)/openrouter\\.ts$`],
+      pathNot: `${INFERENCE_NEXT}backends/agent-sdk/`,
+    },
+    to: { path: `${INFERENCE_NEXT}backends/agent-sdk/`, reachable: true },
   },
   {
     name: "persistence-no-io",

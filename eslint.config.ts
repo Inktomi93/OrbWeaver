@@ -948,6 +948,7 @@ const AUTHORED_SRC = rootSources(
   "@workbench",
   "@default-content",
   "@inference",
+  "@inference-next",
   "@tooling",
   "@tests",
   "@scripts",
@@ -2051,6 +2052,7 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
       files: [
         "packages/server/src/**/*.ts",
         "packages/inference/src/**/*.ts",
+        "packages/inference-next/src/**/*.ts",
         "packages/workbench/src/**/*.ts",
         "packages/client/src/**/*.{ts,tsx}",
         "packages/kit/src/**/*.ts",
@@ -2319,17 +2321,32 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
     },
     { files: ["packages/server/src/domain/chat/**/*.{ts,tsx}"], rules: { "orb/membership-fan-guard": "error" } },
     {
-      files: ["packages/server/src/**/*.{ts,tsx}", "packages/inference/src/**/*.{ts,tsx}", "packages/workbench/src/**/*.{ts,tsx}"],
+      files: [
+        "packages/server/src/**/*.{ts,tsx}",
+        "packages/inference/src/**/*.{ts,tsx}",
+        "packages/inference-next/src/**/*.{ts,tsx}",
+        "packages/workbench/src/**/*.{ts,tsx}",
+      ],
       ignores: homes("packages/server/src/infra/network/egress.ts"),
       rules: { "orb/no-raw-egress": "error" },
     },
     {
-      files: ["packages/server/src/**/*.{ts,tsx}", "packages/inference/src/**/*.{ts,tsx}", "packages/workbench/src/**/*.{ts,tsx}"],
+      files: [
+        "packages/server/src/**/*.{ts,tsx}",
+        "packages/inference/src/**/*.{ts,tsx}",
+        "packages/inference-next/src/**/*.{ts,tsx}",
+        "packages/workbench/src/**/*.{ts,tsx}",
+      ],
       ignores: homes("packages/server/src/infra/network/tls-terminator.ts"),
       rules: { "orb/no-raw-http-client": "error" },
     },
     {
-      files: ["packages/server/src/**/*.{ts,tsx}", "packages/inference/src/**/*.{ts,tsx}", "packages/workbench/src/**/*.{ts,tsx}"],
+      files: [
+        "packages/server/src/**/*.{ts,tsx}",
+        "packages/inference/src/**/*.{ts,tsx}",
+        "packages/inference-next/src/**/*.{ts,tsx}",
+        "packages/workbench/src/**/*.{ts,tsx}",
+      ],
       ignores: homes("packages/server/src/foundation/env/index.ts", "packages/server/src/foundation/env/launch/index.ts"),
       rules: { "orb/sole-env-reader": "error" },
     },
@@ -2344,6 +2361,7 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
         "packages/showcase-plugins/src/**/*.{ts,tsx}",
         "packages/default-content/src/**/*.{ts,tsx}",
         "packages/inference/src/**/*.{ts,tsx}",
+        "packages/inference-next/src/**/*.{ts,tsx}",
         "packages/workbench/src/**/*.{ts,tsx}",
         "packages/plugin-toolchain/src/**/*.{ts,tsx}",
       ],
@@ -2429,6 +2447,7 @@ const LOCAL_RULE_BLOCKS: FlatConfig.Config[] = (
         "packages/client/src/**/*.{ts,tsx}",
         "packages/server/src/**/*.{ts,tsx}",
         "packages/inference/src/**/*.{ts,tsx}",
+        "packages/inference-next/src/**/*.{ts,tsx}",
         "packages/workbench/src/**/*.{ts,tsx}",
       ],
       rules: { "orb/wire-json-parsed-at-consumer": "error" },
@@ -2524,7 +2543,7 @@ const MODULE_STATE_OWN_PROCESS = homes(
   // The read grants and flags each workbench child kind starts with, built from the install layout once per process.
   "packages/workbench/src/sandbox.ts",
 );
-const PRINCIPAL_SCOPE = rootSources("@server", "@inference", "@workbench");
+const PRINCIPAL_SCOPE = rootSources("@server", "@inference", "@inference-next", "@workbench");
 
 // Hand-rolled DOM and style work in the client (docs/law/client-architecture-lockdown.md §0 and §4, motion-and-animation-guide.md §5.3).
 const CLIENT_DOM_LOCK_BLOCKS: FlatConfig.Config[] = [
@@ -2545,7 +2564,10 @@ export default [
   ...CLIENT_DOM_LOCK_BLOCKS,
   ...UI_LAW_BLOCKS,
   ...SERVER_IMPORT_BLOCKS,
-  { files: rootSources("@inference", "@workbench"), rules: { "no-restricted-syntax": restrictedSyntax(...SERVER_SYNTAX, CLOCK_SYNTAX) } },
+  {
+    files: rootSources("@inference", "@inference-next", "@workbench"),
+    rules: { "no-restricted-syntax": restrictedSyntax(...SERVER_SYNTAX, CLOCK_SYNTAX) },
+  },
   {
     files: rootSources("@server"),
     ignores: [
@@ -2653,26 +2675,36 @@ export default [
     rules: { "orb/disable-directive-reason": "error" },
   },
   {
-    files: rootSources("@server", "@inference", "@workbench"),
+    files: rootSources("@server", "@inference", "@inference-next", "@workbench"),
     ignores: ["packages/server/src/**/persistence/**"],
     plugins: { orb: localPlugin },
     rules: { "orb/assumes-single-replica": "error" },
   },
   {
-    files: rootSources("@server", "@inference", "@workbench"),
+    files: rootSources("@server", "@inference", "@inference-next", "@workbench"),
     ignores: MODULE_STATE_OWN_PROCESS,
     plugins: { orb: localPlugin },
     rules: { "orb/no-module-state": "error" },
   },
-  { files: rootSources("@server", "@inference", "@workbench"), plugins: { orb: localPlugin }, rules: { "orb/detached-work-traced": "error" } },
   {
-    files: rootSources("@server", "@inference", "@workbench", "@db", "@client", "@kit", "@contracts", "@ui"),
+    files: rootSources("@server", "@inference", "@inference-next", "@workbench"),
+    plugins: { orb: localPlugin },
+    rules: { "orb/detached-work-traced": "error" },
+  },
+  {
+    files: rootSources("@server", "@inference", "@inference-next", "@workbench", "@db", "@client", "@kit", "@contracts", "@ui"),
     plugins: { orb: localPlugin },
     rules: { "orb/no-blind-catch": "error" },
   },
   { files: [...rootSources("@tooling"), ...PLAYWRIGHT_TESTS], plugins: { orb: localPlugin }, rules: { "orb/evaluate-no-scope-capture": "error" } },
   {
-    files: ["packages/server/src/domain/**/*.{ts,tsx}", "packages/server/src/entry/**/*.{ts,tsx}"],
+    // The new package's side-generation request builders sit where `resolveSideGenSampling` will live; a planner
+    // literal outside the posture table is refused there as it is in the server's callers.
+    files: [
+      "packages/server/src/domain/**/*.{ts,tsx}",
+      "packages/server/src/entry/**/*.{ts,tsx}",
+      "packages/inference-next/src/{backends,roles,resolve}/**/*.{ts,tsx}",
+    ],
     ignores: ["**/*.test.{ts,tsx}"],
     plugins: { orb: localPlugin },
     rules: { "orb/no-hardcoded-side-gen-sampling": "error" },

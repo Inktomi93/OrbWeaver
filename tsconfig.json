@@ -8,6 +8,7 @@
     { "path": "./packages/db/tsconfig.json" },
     { "path": "./packages/default-content/tsconfig.json" },
     { "path": "./packages/inference/tsconfig.json" },
+    { "path": "./packages/inference-next/tsconfig.json" },
     { "path": "./packages/kit/tsconfig.json" },
     { "path": "./packages/plugin-toolchain/tsconfig.json" },
     { "path": "./packages/server/tsconfig.json" },
