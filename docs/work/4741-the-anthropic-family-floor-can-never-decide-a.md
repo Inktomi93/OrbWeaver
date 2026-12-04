@@ -25,4 +25,4 @@ Either the floor is gone from the rebuilt package with its readers, or a case sh
 
 ## Evidence
 
-Filled at landing: what ran and where its output is.
+Chose delete, in the rebuilt package only. The curated Claude row (^(anthropic/)?claude\[-/], no provider or wire scope, the same anchor detectModelFamily uses) states tools, schema output and image input for every id the floor covered, so the floor could only act by overriding a higher tier: it ORed image onto a declared or listed text-only input, a leaf the explain view does not carry. History: commit 466bc10113 added the floor for an uncurated Claude newer than the old curated shortlist; the rebuilt row subsumed that. Removed with withDeclaredNoTools (the fold already clears tools: null) and the family argument of synthesizeCapability. Pinned by tests/inference-next/resolve/claude-family-leaves.int.test.ts (red with the floor restored) and recorded in the parity register as 4741: a resolved-capability claim on anthropic-messages/chat, old differs, new matches (tests/inference-next/parity/register.ts, matrix.ts).

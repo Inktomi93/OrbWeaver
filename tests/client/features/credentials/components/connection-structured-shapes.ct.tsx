@@ -43,8 +43,7 @@ const READS = [
 const LABEL = "Hosted structured row";
 const MODEL = "vendor/structured-model";
 // Two Claude rows on the router that the resolver decides from different sources. The curated Claude row states the schema
-// carrier, so the family floor only re-states it and is never a source; the router's list outranks the curated row where it
-// states the parameter itself.
+// carrier; the router's list outranks the curated row where it states the parameter itself.
 const CLAUDE_CASES = [
   { label: "Hosted Claude curated row", model: "anthropic/claude-curated-witness", parameters: ["temperature"], decidedBy: "curated" },
   { label: "Hosted Claude listed row", model: "anthropic/claude-listed-witness", parameters: ["temperature", "structured_outputs"], decidedBy: "advertised" },

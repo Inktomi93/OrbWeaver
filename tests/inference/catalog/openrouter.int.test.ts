@@ -105,6 +105,20 @@ test("a chat row the schema cannot read is skipped and reported, and never costs
   ]);
 });
 
+test("a chat row stating a window of zero is skipped and reported, and never costs the models beside it", async () => {
+  const zeroWindowRow = { id: "vendor/zero-window-model", ["context_length"]: 0 };
+  const host: typeof fetch = (input, init) => {
+    const list = listNameOf(new URL(new Request(input, init).url));
+    return Promise.resolve(Response.json({ data: list === "chat" ? [zeroWindowRow, ROWS.chat] : [ROWS[list]] }));
+  };
+  await using root = await createRuntimeRoot({ providerFetch: host });
+  expect(listedIds(await draftList(root))).toEqual([CHAT_MODEL, EMBEDDING_MODEL, RERANK_MODEL]);
+
+  const warnings: string[] = [];
+  await fetchOpenRouterCatalog({ fetch: host, baseUrl: openRouterBaseUrl(), signal: new AbortController().signal, warn: (message) => warnings.push(message) });
+  expect(warnings).toEqual([expect.stringMatching(/^inference: OpenRouter models: skipped 1 of 2 rows the schema cannot read — vendor\/zero-window-model: /u)]);
+});
+
 test.for(KIND_LISTS)("the add dialog lists the chat models when only the %s list fails", async (failed) => {
   await using root = await createRuntimeRoot({ providerFetch: catalogHost(new Set([failed])) });
   const answered = LIST_NAMES.filter((name) => name !== failed).map((name) => ROWS[name]["id"]);

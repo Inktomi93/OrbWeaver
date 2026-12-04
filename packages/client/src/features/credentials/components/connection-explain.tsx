@@ -9,25 +9,25 @@ import { Row, Stack } from "@orb/ui/layout";
 import { Select } from "@orb/ui/select";
 import { Text } from "@orb/ui/text";
 import type { ReactElement } from "react";
-import { useState } from "react";
 import { QueryBoundary } from "#components";
 import type { Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQuery } from "#data";
 import { PROVIDER_TASK_LABELS } from "#lib";
-import { explainedTask, explainRows, generationTasksOf } from "../lib/connection-explain-model.ts";
+import { explainRows, generationTasksOf } from "../lib/connection-explain-model.ts";
 import { CONNECTION_EXPLAIN_GLOSS, CONNECTION_EXPLAIN_LABEL, CONNECTION_EXPLAIN_READ_LABEL, CONNECTION_EXPLAIN_TASK_NAME } from "../lib/credentials-names.ts";
 
 export interface ConnectionExplainProps {
   readonly connectionId: UserConnectionId;
   readonly tasks: readonly Task[];
+  /** The task being explained. The editor owns it, so the Advanced rows read the same explanation as this block. */
+  readonly selected: Task | undefined;
+  readonly onSelect: (task: Task) => void;
   readonly trpc: Trpc;
 }
 
 /** The facts a generation turn reads; a connection that serves no generation task has no turn to explain. */
-export function ConnectionExplain({ connectionId, tasks, trpc }: ConnectionExplainProps): ReactElement | null {
+export function ConnectionExplain({ connectionId, tasks, selected, onSelect, trpc }: ConnectionExplainProps): ReactElement | null {
   const generationTasks = generationTasksOf(tasks);
-  const [picked, setPicked] = useState<Task | undefined>(undefined);
-  const selected = explainedTask(picked, generationTasks);
   if (selected === undefined) {
     return null;
   }
@@ -44,7 +44,7 @@ export function ConnectionExplain({ connectionId, tasks, trpc }: ConnectionExpla
           layout="inline"
           onValueChange={(next): void => {
             if (next !== null) {
-              setPicked(next);
+              onSelect(next);
             }
           }}
           value={selected}

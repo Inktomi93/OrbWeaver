@@ -92,3 +92,26 @@ test("a server with no model-info reader lists bare entries", async () => {
   const models = await draftEntries("vllm", localServer({ [MODELS_PATH]: { data: [{ id: "served/model", ["max_model_len"]: 8192 }] } }));
   expect(chipFacts(models)).toEqual([{ id: "served/model", input: [], params: [] }]);
 });
+
+const LOG_SCAN_LIMIT = 200;
+
+test("a listed row stating a window of zero is skipped with its reason, and the models beside it still list", async () => {
+  const server = localServer({
+    [MODELS_PATH]: {
+      data: [
+        { id: "served/zero", ["max_model_len"]: 0 },
+        { id: "served/model", ["max_model_len"]: 8192 },
+      ],
+    },
+  });
+  await using root = await createRuntimeRoot({ providerFetch: server, logLevel: "warn" });
+  const listing = await root.services.connection.draftCatalogModels({
+    principal: await root.principalFor(root.ownerId),
+    providerId: "vllm",
+    baseUrl: SERVER_ROOT,
+    signal: new AbortController().signal,
+  });
+  expect(listing.listed ? listing.models.map((model) => [model.id, model.contextLength]) : listing).toEqual([["served/model", 8192]]);
+  // The skip is on the catalog's warn line with the row and the field, so a vendor's bad number is findable.
+  expect(root.observability.logLines(LOG_SCAN_LIMIT).join("\n")).toMatch(/skipped 1 of 2 rows the schema cannot read — served\/zero: max_model_len: /u);
+});

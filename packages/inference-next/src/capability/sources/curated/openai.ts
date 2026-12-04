@@ -4,8 +4,9 @@
 
 import type { CapabilityOverrideInput } from "@orb/contracts/inference";
 
-// The OpenAI ids the hosted family sweep measured, per route: exact ids, no
-// dated snapshots. o1 was reached on the direct API only.
+// Every pattern here is tested against the model key (`packages/inference-next/src/identity/model-key.ts`), so a dated snapshot reads its
+// generation's rows and no row spells a date. The OpenAI ids the hosted family sweep measured, per route; o1 was
+// reached on the direct API only.
 const SWEPT_IDS =
   "gpt-4\\.1(-mini|-nano)?|gpt-4o(-mini)?|gpt-5(-mini|-nano)?|gpt-5\\.[125]|gpt-5\\.4(-mini|-nano)?|gpt-5\\.6-(luna|sol|terra)|gpt-6-(astra|luna|sol)|gpt-6\\.1-sol|o3(-mini)?|o4-mini";
 const SWEPT_DIRECT_IDS = `^(${SWEPT_IDS}|o1)$`;
@@ -55,7 +56,7 @@ export const openaiRows = [
         evidence: {
           tier: "curated",
           dated: "2026-10-05",
-          cite: "https://developers.openai.com/api/docs/guides/prompt-caching.md: earlier models support implicit caching only; minimum depends on request settings and retention depends on model/organization. Extended-retention list names GPT-4.1, GPT-5/5-codex/5.1 variants/5.2/5.4/5.5/5.5-pro; https://developers.openai.com/api/docs/models/{gpt-4o,gpt-4o-mini,gpt-4.1-mini,gpt-4.1-nano,gpt-5-mini,gpt-5-nano,o1,o3,o3-mini,o4-mini}.md documents cached-input pricing and Chat Completions support. https://openrouter.ai/docs/guides/best-practices/prompt-caching.md documents automatic OpenAI caching. Exact aliases only, no inferred snapshots or Custom routes",
+          cite: "https://developers.openai.com/api/docs/guides/prompt-caching.md: earlier models support implicit caching only; minimum depends on request settings and retention depends on model/organization. Extended-retention list names GPT-4.1, GPT-5/5-codex/5.1 variants/5.2/5.4/5.5/5.5-pro; https://developers.openai.com/api/docs/models/{gpt-4o,gpt-4o-mini,gpt-4.1-mini,gpt-4.1-nano,gpt-5-mini,gpt-5-nano,o1,o3,o3-mini,o4-mini}.md documents cached-input pricing and Chat Completions support. https://openrouter.ai/docs/guides/best-practices/prompt-caching.md documents automatic OpenAI caching. Exact aliases only, no Custom routes; a dated snapshot reads its alias's row through the model key, as a snapshot is that generation at a fixed version",
         },
       }) as const,
   ),
@@ -108,7 +109,7 @@ export const openaiRows = [
       }) as const,
   ),
   {
-    match: { model: "^(openai/)?gpt-(4\\.1|5\\.4-mini|5\\.5)(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$", wire: "openai-compat", api: "chat-completions" },
+    match: { model: "^(openai/)?gpt-(4\\.1|5\\.4-mini|5\\.5)$", wire: "openai-compat", api: "chat-completions" },
     generation: { image: { detail: true } },
     evidence: {
       tier: "curated",
@@ -142,7 +143,7 @@ export const openaiRows = [
   // The non-reasoning chat ids take OpenAI's own sampler set and nothing else: a Custom endpoint proxying them
   // would otherwise be offered vLLM's extras, which OpenAI refuses by name.
   {
-    match: { model: "^(openai/)?gpt-4(\\.1|o)(-mini|-nano)?(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$", wire: "openai-compat" },
+    match: { model: "^(openai/)?gpt-4(\\.1|o)(-mini|-nano)?$", wire: "openai-compat" },
     generation: {
       sampling: {
         temperature: { min: 0, max: 2 },
@@ -189,7 +190,7 @@ export const openaiRows = [
   // a page that lists no `none` makes the row `mandatory`, so off clamps to the lowest level instead of a refused word.
   {
     match: {
-      model: "^(openai/)?gpt-5(-mini|-nano)?(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-5(-mini|-nano)?$",
     },
     generation: {
       reasoning: {
@@ -207,7 +208,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-5\\.1(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-5\\.1$",
     },
     generation: {
       reasoning: {
@@ -224,7 +225,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-5\\.(2|3-codex|4|4-mini|4-nano|5)(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-5\\.(2|3-codex|4|4-mini|4-nano|5)$",
     },
     generation: {
       reasoning: {
@@ -241,7 +242,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-5\\.3-codex(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-5\\.3-codex$",
     },
     generation: {
       reasoning: {
@@ -256,7 +257,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-(5\\.6-(sol|terra|luna)|6-(astra|sol|luna)|6\\.[12]-sol|6\\.2-astra)(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-(5\\.6-(sol|terra|luna)|6-(astra|sol|luna)|6\\.[12]-sol|6\\.2-astra)$",
     },
     generation: {
       reasoning: {
@@ -273,7 +274,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-6(\\.2)?-astra(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-6(\\.2)?-astra$",
     },
     generation: {
       reasoning: {
@@ -296,7 +297,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^(openai/)?gpt-6\\.[12]-sol(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$" },
+    match: { model: "^(openai/)?gpt-6\\.[12]-sol$" },
     generation: { reasoning: { mode: "effort", enabled: true, mandatory: true, effortLevels: ["low", "medium", "high", "xhigh", "max"] } },
     evidence: {
       tier: "curated",
@@ -305,7 +306,7 @@ export const openaiRows = [
     },
   },
   {
-    match: { model: "^gpt-6(\\.1-sol|\\.2-(astra|sol))(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$", provider: "openai", wire: "openai-compat", api: "chat-completions" },
+    match: { model: "^gpt-6(\\.1-sol|\\.2-(astra|sol))$", provider: "openai", wire: "openai-compat", api: "chat-completions" },
     generation: { tools: null },
     evidence: {
       tier: "curated",
@@ -317,7 +318,7 @@ export const openaiRows = [
     // The other half of the strike above, and the reason the row offers `/responses`: the same models DO call tools
     // there. No `requiresReasoningOff` — that restriction is Chat Completions', and the whole point of the route is
     // that it carries tools beside the reasoning the model mandates.
-    match: { model: "^gpt-6(\\.1-sol|\\.2-(astra|sol))(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$", provider: "openai", wire: "openai-compat", api: "responses" },
+    match: { model: "^gpt-6(\\.1-sol|\\.2-(astra|sol))$", provider: "openai", wire: "openai-compat", api: "responses" },
     generation: { tools: { parallel: true } },
     evidence: {
       tier: "curated",
@@ -327,7 +328,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?o[13](-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?o[13]$",
     },
     generation: {
       reasoning: {
@@ -376,7 +377,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?o(3|4)-mini(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?o(3|4)-mini$",
     },
     generation: {
       reasoning: {
@@ -393,7 +394,7 @@ export const openaiRows = [
     },
   },
   // Every id of the GPT-5, GPT-6 and o1/o3/o4 reasoning families, with any variant suffix (-pro, -codex, -image,
-  // -high, a date) or OpenRouter's `:batch`. A `-chat` id is the non-reasoning chat snapshot and takes neither cell;
+  // -high) or OpenRouter's `:batch`. A `-chat` id is the non-reasoning chat snapshot and takes neither cell;
   // gpt-oss is open-weight and served by third-party hosts with no encrypted reasoning, so it stays out.
   {
     match: {
@@ -424,7 +425,7 @@ export const openaiRows = [
   // strips both upstream at every effort and advertises neither, so this row is the direct route's alone.
   {
     match: {
-      model: "^gpt-(5\\.1|5\\.2|5\\.4-mini|5\\.5|6-(sol|luna))(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^gpt-(5\\.1|5\\.2|5\\.4-mini|5\\.5|6-(sol|luna))$",
       provider: "openai",
     },
     generation: {
@@ -447,7 +448,7 @@ export const openaiRows = [
   // cap. The older ids share one window between input and output and carry no marker.
   {
     match: {
-      model: "^(openai/)?gpt-(6(\\.[12])?-(astra|sol|luna)|5\\.6-(sol|terra|luna)|5\\.5|5\\.4)(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-(6(\\.[12])?-(astra|sol|luna)|5\\.6-(sol|terra|luna)|5\\.5|5\\.4)$",
     },
     generation: {
       context: {
@@ -466,7 +467,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-(5(-mini|-nano)?|5\\.1|5\\.2|5\\.3-codex|5\\.4-(mini|nano))(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-(5(-mini|-nano)?|5\\.1|5\\.2|5\\.3-codex|5\\.4-(mini|nano))$",
     },
     generation: {
       context: {
@@ -485,7 +486,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?o(1|3|3-mini|4-mini)(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?o(1|3|3-mini|4-mini)$",
     },
     generation: {
       context: {
@@ -503,7 +504,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-4\\.1(-mini|-nano)?(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-4\\.1(-mini|-nano)?$",
     },
     generation: {
       context: {
@@ -521,7 +522,7 @@ export const openaiRows = [
   },
   {
     match: {
-      model: "^(openai/)?gpt-4o(-mini)?(-[0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+      model: "^(openai/)?gpt-4o(-mini)?$",
     },
     generation: {
       context: {

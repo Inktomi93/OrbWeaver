@@ -7,44 +7,34 @@
 // trailing assistant row is continued, and the server's sampler defaults. Every native read is optional
 // evidence: a server that does not answer it still lists, the reason goes to `warn`, and the facts stay unreported.
 
-import type { GenerationInputModality, ModelInfoApi, ModelKind } from "@orb/contracts/inference";
+import type { GenerationInputModality, ModelKind } from "@orb/contracts/inference";
 import { EFFORT_LEVELS, generationInputOf, parseModalities } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
 import { z } from "zod";
+import { sameModel } from "#identity";
 import { deadlineSignal } from "../backends/http/abort-flatten.ts";
 import { authHeaders, fetchJson, openAiPath, SERVER_READ_TIMEOUT_MS, serverRootOf } from "../backends/http/fetch-json.ts";
 import type { EndpointFetchArgs } from "../contract/catalog.ts";
 import { assertNever, ProviderError } from "../contract/errors.ts";
 import type { FetchJsonArgs, FetchJsonResult } from "../contract/http.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
+import { decodeRows, reportSkipped } from "./rows.ts";
+
+// A window of zero or less is a list error, not a model that takes no input: the row is skipped with its reason.
+const LISTED_WINDOW = z.number().positive().nullable().optional();
 
 const rowSchema = z.looseObject({
   id: z.string(),
-  max_model_len: z.number().nullable().optional(),
-  context_length: z.number().nullable().optional(),
-  max_context_length: z.number().nullable().optional(),
+  max_model_len: LISTED_WINDOW,
+  context_length: LISTED_WINDOW,
+  max_context_length: LISTED_WINDOW,
 });
 type RawRow = z.infer<typeof rowSchema>;
 
-const listSchema = z.looseObject({ data: z.array(rowSchema) });
-
-/** Ollama resolves an untagged name to `:latest`, so `llama3` and `llama3:latest` are one model. A `:` that
- *  precedes a `/` is a registry port, not a tag. */
-function withImplicitLatest(id: string): string {
-  return id.lastIndexOf(":") > id.lastIndexOf("/") ? id : `${id}:latest`;
-}
-
-/** Whether a listed id names `model` on a server read through `reader`: exact, except that Ollama's untagged
- *  name is its `:latest` tag. */
-export function sameModelId(reader: ModelInfoApi | undefined, listed: string, model: string | undefined): boolean {
-  if (model === undefined) {
-    return false;
-  }
-  return reader === "ollama" ? withImplicitLatest(listed) === withImplicitLatest(model) : listed === model;
-}
+const listSchema = z.looseObject({ data: z.array(z.unknown()) });
 
 function isProbeModel(args: EndpointFetchArgs, id: string): boolean {
-  return sameModelId(args.modelInfoApi, id, args.probeModel);
+  return args.probeModel !== undefined && sameModel(id, args.probeModel);
 }
 
 /** One read that loads nothing on the server, bounded by {@link SERVER_READ_TIMEOUT_MS} and the caller's cancel. */
@@ -72,7 +62,9 @@ export async function fetchEndpointModels(args: EndpointFetchArgs): Promise<Endp
     headers: authHeaders(args.secret, args.headers),
     label: "endpoint models",
   });
-  const raw = listSchema.parse(listed).data;
+  const listedRows = listSchema.parse(listed).data;
+  const { rows: raw, skipped } = decodeRows(listedRows, rowSchema);
+  reportSkipped(args.warn, "endpoint models", listedRows.length, skipped);
   const rows = raw.map(
     (row): EndpointModel => ({
       id: row.id,

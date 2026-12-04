@@ -16,7 +16,7 @@ import { Switch } from "@orb/ui/switch";
 import { Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement, ReactNode, RefObject } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { QueryBoundary, useEmbedRefusalToastAfterUnmount, useReindexConfirm, useUpdateConnection } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQueries, useSuspenseQuery } from "#data";
@@ -155,10 +155,13 @@ function AvailableConnectionEditorBody({
   readonly providers: readonly ProviderDef[];
 }): ReactElement {
   const { data: capabilityView } = useSuspenseQuery(trpc.connection.capabilities.queryOptions({ connectionId }));
-  // The Advanced rows read their source from the resolver's explanation of the task the explain block opens on, the same
+  // The Advanced rows read their source from the resolver's explanation of the task the explain block shows, the same
   // cached answer, so a fact never names one source in the block and another in its row. A row that serves no generation
-  // task has no explanation and none of its rows is one the resolver explains.
-  const explainTask = explainedTask(undefined, generationTasksOf(capabilityView.tasks));
+  // task has no explanation and none of its rows is one the resolver explains. The pick lives here, and changes in a
+  // transition: the new explanation suspends this body, and the editor keeps what it shows until that answer lands.
+  const [pickedTask, setPickedTask] = useState<Task | undefined>(undefined);
+  const [, startPick] = useTransition();
+  const explainTask = explainedTask(pickedTask, generationTasksOf(capabilityView.tasks));
   const explainTasks: readonly Task[] = explainTask === undefined ? [] : [explainTask];
   const [explained] = useSuspenseQueries({
     queries: explainTasks.map((task) => trpc.connection.resolveExplain.queryOptions({ connectionId, task })),
@@ -320,7 +323,13 @@ function AvailableConnectionEditorBody({
               <CapabilityRail roles={servableRoles(capabilityView.capability, capabilityView.tasks)} />
               <Text voice="gloss">This connection is greyed out in Model roles for a role it can't serve, with the reason.</Text>
             </Stack>
-            <ConnectionExplain connectionId={connectionId} tasks={capabilityView.tasks} trpc={trpc} />
+            <ConnectionExplain
+              connectionId={connectionId}
+              onSelect={(task): void => startPick(() => setPickedTask(task))}
+              selected={explainTask}
+              tasks={capabilityView.tasks}
+              trpc={trpc}
+            />
             <PurposeNotes
               notes={[...purposeNotes(capabilityView.capability, provider.auth === "endpoint"), ...capabilityView.warnings.map((warning) => warning.message)]}
             />

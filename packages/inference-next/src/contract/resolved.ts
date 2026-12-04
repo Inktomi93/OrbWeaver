@@ -54,9 +54,10 @@ export interface Resolved<T extends Task = Task> extends ResolvedConnectionView 
   /** The connection's prompt-cache settings, folded once at resolve: the row's own, or `SHIPPED_PROMPT_CACHE`
    *  when it stored none. Read only by a runner that places explicit cache markers (`backends/wire/cache-control.ts`). */
   readonly promptCache: PromptCacheSettings;
-  /** The id the model's FACTS come from: `model` itself, or the id an OpenRouter catalog row says it shares
-   *  them with (a floating alias's target, a `:batch` variant's base). The capability fold read it, so every
-   *  wire decision keyed on the vendor (routing, cache placement) reads it too, never the raw `model`. */
+  /** The model key the model's FACTS come from (`packages/inference-next/src/identity/model-key.ts`): `model`, or the
+   *  id an OpenRouter catalog row says it shares them with (a floating alias's target, a `:batch` variant's base),
+   *  with its spelling folded. The capability fold read it, so every wire decision keyed on the vendor (routing, cache
+   *  placement) reads it too, never the raw `model`. It never names what a request sends: `model` does. */
   readonly factsModel: ModelId;
   /** The own-server features this metered row's connection declared and the fold dropped, so each turn can say so.
    *  Absent ⇒ none. */

@@ -159,6 +159,15 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     observable: { kind: "fixture" },
   },
   {
+    item: 4741,
+    fixture: "a Claude connection that declares text-only input",
+    expected: "the declaration stands: a declared text-only Claude resolves text-only, because declared outranks every lower tier",
+    source:
+      "the evidence ladder in `packages/contracts/src/inference/evidence.ts`: the declared tier is the connection's own block and wins; the family floor was the one stage that added over it",
+    old: { kind: "still-differs", why: "the shipped family floor ORs `image` onto any recognised Claude id's input, over a declared or listed text-only set" },
+    observable: { kind: "fixture" },
+  },
+  {
     item: 4730,
     fixture: "a chat request that states every field, on each route",
     expected:
@@ -167,6 +176,19 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     old: {
       kind: "still-differs",
       why: "the old package sends no Responses image detail or breakpoints and no Google `mediaResolution`, drops the agent-sdk fields at its projection, and names no dropped field; it is frozen",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
+    item: 4666,
+    fixture: "a dated snapshot and a dashed version spelling of a model with curated cells",
+    expected:
+      "each reads its generation's cells through the model key: a dated `gpt-6.2-sol` states the explicit prompt cache and `gpt-5-5` states the 24h retention of `gpt-5.5`, while the request sends the connection's own spelling",
+    source:
+      "https://developers.openai.com/api/docs/models: a dated snapshot is its model at a fixed version, listed under the same model page and price; the model-facts plan's model key folds dotted, dashed and dated spellings",
+    old: {
+      kind: "still-differs",
+      why: "the old package matches each row's regex against the raw id: only rows that spell an optional date suffix see a dated snapshot, so the explicit-cache rows miss it, and a dashed `gpt-5-5` misses every dotted-only row; it is frozen",
     },
     observable: { kind: "fixture" },
   },
