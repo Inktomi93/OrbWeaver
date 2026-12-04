@@ -250,7 +250,7 @@ test("a tool round sends the tool and returns the call with the vendor's own cal
   expect(JSON.stringify(sent.turn.toolCalls?.[0]?.arguments)).toContain("Oslo");
 });
 
-test("the row's raw-reasoning dialect folds onto reasoning deltas; without the flag the vendor's reasoning silently drops", async () => {
+test("the row's raw-reasoning dialect folds onto reasoning deltas; another spelling refuses the raw frames by name", async () => {
   // The vendor form the SDK's chunk union never models; the tape is shared with the vLLM row's own case below.
   const frames = RAW_REASONING_FRAMES;
   const rawFetch: typeof fetch = () => {
@@ -265,12 +265,17 @@ test("the row's raw-reasoning dialect folds onto reasoning deltas; without the f
   // The effort injection survived the dialect path too.
   expect(folded.body["reasoning"]).toEqual({ effort: "medium" });
 
-  // Red-proof pair: the SAME bytes on a connection pinned to the summary spelling meet the SDK catch-all
-  // `unknown_chunk` and drop silently — empty reasoning, text still fine. Without this pair the fold
-  // above could pass on a fixture that never sent the dialect.
-  const dropped = await send({ declaredFeatures: { responsesReasoningStream: "summary" } }, { fetch: rawFetch });
-  expect(dropped.turn.reasoning).toBe("");
-  expect(dropped.turn.reply).toBe("391");
+  // The SAME bytes on a connection pinned to the summary spelling: that row declared no fold, so the guard
+  // refuses the raw spelling BY NAME. The old runner left these frames to the SDK catch-all and resolved the
+  // turn with empty reasoning — the silent drop this guard exists to end. A resolved turn here means the
+  // refusal stopped happening, so the case fails instead of reading an empty string as success.
+  const refusedRaw = rejectedTurn(
+    await send({ declaredFeatures: { responsesReasoningStream: "summary" } }, { fetch: rawFetch }).catch(providerRejection),
+    "raw frames on a summary row",
+  );
+  expect(refusedRaw.kind).toBe("invalid");
+  expect(refusedRaw.message).toContain(`"${DELTA_FRAME_TYPE}"`);
+  expect(refusedRaw.message).toMatch(/declares no responsesReasoningStream "text"/u);
 
   // The SSE spec makes the post-`data:` space OPTIONAL and both line endings LEGAL (WHATWG §9.2.5/§9.2.6):
   // a conformant vendor or a rewriting proxy may send either, and reasoning must survive both. The
@@ -347,16 +352,25 @@ test("the row's raw-reasoning dialect folds onto reasoning deltas; without the f
       ),
     );
   // Multi-line `data:` accumulation is a frame the dialect does not name: rewriting the first line only
-  // would corrupt it, so it rides untouched (byte-identical). MEASURED here: the SDK parses EVERY frame's
-  // payload, so the accumulated JSON pair surfaces as a ProviderError — the #758 policy (a malformed
-  // data line is a protocol error the caller sees), not a silent drop. The class guard plus the
-  // feature-OFF control below are what make that attribution honest: the same failure with the
-  // transformer absent proves the dialect neither hid the malformation nor manufactured one.
+  // would corrupt it, so it rides untouched (byte-identical) in BOTH spellings — the guard has no legal way
+  // to name a frame it cannot parse, and refusing it would manufacture a failure the vendor did not send.
+  // MEASURED here: the SDK parses EVERY frame's payload, so the accumulated JSON pair surfaces as a
+  // ProviderError — the #758 policy (a malformed data line is a protocol error the caller sees), not a
+  // silent drop. The guarded-spelling arm uses an allowlisted frame type so the raw-spelling refusal above
+  // cannot shadow it: the failure it reports is the SDK's parse error, not the guard's own class.
   const surfaced = await send({ declaredFeatures: {} }, { fetch: accTape }).catch(providerRejection);
   expect(rejectedTurn(surfaced, "multi-line accumulation").kind).toBe("unknown");
   expect(rejectedTurn(surfaced, "multi-line accumulation").message).toMatch(/JSON parsing failed/);
-  const untouched = await send({ declaredFeatures: { responsesReasoningStream: "summary" } }, { fetch: accTape }).catch(providerRejection);
-  expect(rejectedTurn(untouched, "feature-ON repeat").kind).toBe("unknown");
+  const guardedAccTape: typeof fetch = () =>
+    Promise.resolve(
+      new Response(
+        `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", ["item_id"]: "msg-1", ["output_index"]: 0, delta: "A" })}\ndata: ${JSON.stringify({ type: "response.output_text.delta", ["item_id"]: "msg-1", ["output_index"]: 0, delta: "B" })}\n\n`,
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      ),
+    );
+  const untouched = await send({ declaredFeatures: { responsesReasoningStream: "summary" } }, { fetch: guardedAccTape }).catch(providerRejection);
+  expect(rejectedTurn(untouched, "guarded-spelling repeat").kind).toBe("unknown");
+  expect(rejectedTurn(untouched, "guarded-spelling repeat").message).toMatch(/JSON parsing failed/);
   // The classification control the feature-OFF repeat could not give: a plain 400 on the SAME feature-ON
   // path must classify as "invalid" (error-classify maps every 400 there, and unlike a 5xx it is never
   // retried), so the multi-line arm's "unknown" is a kind doing real work — not the catch-all everything
@@ -439,4 +453,64 @@ test("the turn's capability and sampling receipts reach the root log with the fu
   const silentSampling = lastReceipt(silent.receipts, PROVIDER_SAMPLING_EVENT);
   expect(silentSampling).not.toHaveProperty(["applied", "verbosity"]);
   expect(silentSampling["dropped"]).toContainEqual(expect.objectContaining({ reason: expect.stringContaining("verbosity ignored") }));
+});
+
+// A frame type the route's allowlist does not name is a NAMED refusal. `@ai-sdk/openai@4.0.99`'s chunk union
+// has a catch-all arm that turns every unknown frame into an `unknown_chunk` it drops, so a vendor that starts
+// streaming a new content kind would lose it in silence — no error, no deltas, just an empty slot in the turn.
+// The rewrite seam is the only place that still sees the vendor's own type name.
+test("a frame outside the /responses allowlist is a named refusal, not the SDK's silent drop", async () => {
+  const tape: typeof fetch = () =>
+    Promise.resolve(
+      new Response(
+        [
+          { type: "response.created", response: { id: "resp-new", ["created_at"]: 1, model: "m" } },
+          { type: "response.future_content_kind.delta", ["item_id"]: "new-1", delta: "something new" },
+        ]
+          .map((frame) => `event: ${frame.type}\ndata: ${JSON.stringify(frame)}\n\n`)
+          .join(""),
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      ),
+    );
+  const refused = rejectedTurn(await send({ declaredFeatures: {} }, { fetch: tape }).catch(providerRejection), "unknown frame");
+  expect(refused.kind).toBe("invalid");
+  expect(refused.retryable).toBe(false);
+  expect(refused.message).toMatch(/the openai-compat \/responses wire received the unmodelled frame "response\.future_content_kind\.delta"/u);
+
+  // The guard installs on EVERY `/responses` route, not only the spelling this file rewrites: an admin row may
+  // pin `summary`, and it meets the same catch-all. The SAME unknown frame on that row is refused by name too.
+  const summaryRow = rejectedTurn(
+    await send({ declaredFeatures: { responsesReasoningStream: "summary" } }, { fetch: tape }).catch(providerRejection),
+    "unknown frame on a summary row",
+  );
+  expect(summaryRow.kind).toBe("invalid");
+  expect(summaryRow.message).toContain('"response.future_content_kind.delta"');
+
+  // Positive control: the SAME machinery on a tape made only of allowlisted frames folds the turn. Two of those
+  // frames (`response.content_part.added`, `response.output_text.done`) are ones the SDK itself drops by name —
+  // they ride the table's `dropped:` verdict — so the refusal above is the unknown NAME, not the presence of a
+  // frame this route does not fold.
+  const allowed: typeof fetch = () =>
+    Promise.resolve(
+      new Response(
+        [
+          ...RAW_REASONING_FRAMES.slice(0, 3),
+          { type: "response.content_part.added", ["item_id"]: "rs-1", ["output_index"]: 0, part: { type: "summary_text", text: "" } },
+          ...RAW_REASONING_FRAMES.slice(3, -3),
+          { type: "response.output_text.done", ["item_id"]: "msg-1", ["output_index"]: 1, text: "391" },
+          ...RAW_REASONING_FRAMES.slice(-3),
+        ]
+          .map((frame) => `event: ${frame.type}\ndata: ${JSON.stringify(frame)}\n\n`)
+          .join(""),
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      ),
+    );
+  const folded = await send({ declaredFeatures: {} }, { fetch: allowed });
+  expect(folded.turn.reasoning).toBe("Thinking hard.");
+  expect(folded.turn.reply).toBe("391");
+
+  // The summary row's control cannot reuse the raw tape — that spelling refuses it BY DESIGN (the case above).
+  // Its own scripted endpoint speaks the SDK-native summary frames, and those fold.
+  const summaryFold = await send({ declaredFeatures: { responsesReasoningStream: "summary" } }, { reply: { kind: "text", text: "Summary row." } });
+  expect(summaryFold.turn.reply).toBe("Summary row.");
 });

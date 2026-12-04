@@ -10,7 +10,9 @@
 // openai-compatible chat SDK's own "Response stream ended without a finish reason." sentinel: that sentence IS
 // its missing-finish verdict, raised as an error part on flush, and is typed `truncated` here.
 // A tool-input triple is dropped by contract (the terminal `tool-call` part is mandatory), and a stream that
-// opens one and never sends that call fails closed by the same rule.
+// opens one and never sends that call fails closed by the same rule. A text or reasoning block the stream OPENS
+// is the same shape: the paired `*-end` part is what closes it, and a stream that leaves one open fails closed
+// rather than committing the prose around a block the provider never finished.
 
 import type {
   JSONObject,
@@ -93,6 +95,44 @@ interface TextBlockAcc {
   atChars: number;
 }
 
+/** Which member of the SDK's stream union the fold hands to which stage. TOTAL over
+ *  `LanguageModelV4StreamPart["type"]`: a part type a newer provider SDK adds fails `satisfies` here until it is
+ *  mapped by the fold (`content`), folded for its warnings/finish (`control`), held for a mandatory terminal
+ *  (`recorded`), forwarded to the caller's raw tap (`raw`), or ruled harmless by name (`ignored`, with the
+ *  reason it carries nothing this reducer replays). The dispatch below is this table, so no part disappears
+ *  through a cascade that forgot an `else`. */
+const PART_ROLE = {
+  "stream-start": "control",
+  "response-metadata": "control",
+  finish: "control",
+  error: "control",
+  raw: "raw",
+  "text-start": "content",
+  "text-delta": "content",
+  "text-end": "content",
+  "reasoning-start": "content",
+  "reasoning-delta": "content",
+  "reasoning-end": "content",
+  "tool-input-start": "recorded",
+  "tool-input-delta": "recorded",
+  "tool-input-end": "recorded",
+  "tool-call": "content",
+  file: "content",
+  source: "content",
+  // A reasoning attachment (`reasoning-file`) is the wire's thought picture. The reply's image slot is the
+  // assistant's own output (`GeneratedImage`), and no part of the replay contract carries a picture that belongs
+  // to thinking, so this one is dropped BY NAME rather than through a missing `else`.
+  "reasoning-file": "ignored",
+  // A provider-executed call's result carries nothing this router replays: the `tool-call` part already opened
+  // the call and the result rides the provider's own turn, not ours.
+  "tool-result": "ignored",
+  // Approval is a host surface (the buddy's bash tool, the agent-sdk wire); this reducer drives the four hosted
+  // chat wires, which never ask.
+  "tool-approval-request": "ignored",
+  // Custom content is an opaque provider payload with no slot in `ChatResult`.
+  custom: "ignored",
+} satisfies Record<LanguageModelV4StreamPart["type"], "content" | "control" | "recorded" | "raw" | "ignored">;
+
 interface Accumulator {
   nextPartOrdinal: number;
   reply: string;
@@ -106,6 +146,11 @@ interface Accumulator {
    *  tool are two ids, and a name-keyed check would excuse a truncated second call. The drain refuses any entry
    *  with no terminal `tool-call` — see the contract note at the `tool-input-*` arm. */
   readonly toolInputsStarted: Map<string, string | undefined>;
+  /** Text and reasoning blocks the stream OPENED and has not closed with their `*-end` part. Keyed by the SDK's
+   *  block id, one set per channel because the id namespaces are the wire's, not ours. The drain refuses any
+   *  entry left here — the same rule the tool-input triple guard applies to a call (see {@link trackChannel}). */
+  readonly openTextBlocks: Set<string>;
+  readonly openReasoningBlocks: Set<string>;
   readonly images: GeneratedImage[];
   /** Every source the wire cited, in arrival order and never deduplicated (see {@link citedSource}). */
   readonly sources: ChatSource[];
@@ -327,6 +372,25 @@ function recordToolInput(acc: Accumulator, part: LanguageModelV4StreamPart): voi
   acc.toolInputsStarted.set(part.id, part.type === "tool-input-start" ? part.toolName : acc.toolInputsStarted.get(part.id));
 }
 
+/** Records which text/reasoning blocks are OPEN, so the drain can refuse a stream whose channel it recognised but
+ *  whose terminal part never arrived. Every installed wire closes its blocks before its `finish` part
+ *  (`@ai-sdk/openai-compatible@3.0.75`, `@ai-sdk/openai@4.0.99`, `@ai-sdk/anthropic@4.0.85`,
+ *  `@ai-sdk/google@4.0.102` and `@openrouter/ai-sdk-provider@3.1.0` all pair `*-start` with `*-end`, and their
+ *  flush arms close whatever is still open), so a start with no end is a provider contract violation and the
+ *  turn fails closed instead of committing the prose around it. A delta is itself a promise of a block, the same
+ *  way a tool-input delta is a promise of a call, so it opens the channel too. */
+function trackChannel(acc: Accumulator, part: LanguageModelV4StreamPart): void {
+  if (part.type === "text-start" || part.type === "text-delta") {
+    acc.openTextBlocks.add(part.id);
+  } else if (part.type === "text-end") {
+    acc.openTextBlocks.delete(part.id);
+  } else if (part.type === "reasoning-start" || part.type === "reasoning-delta") {
+    acc.openReasoningBlocks.add(part.id);
+  } else if (part.type === "reasoning-end") {
+    acc.openReasoningBlocks.delete(part.id);
+  }
+}
+
 function applyContentPart(acc: Accumulator, part: LanguageModelV4StreamPart, callbacks: DrainCallbacks): void {
   applyTextSignature(acc, part);
   applySourcePart(acc, part);
@@ -475,6 +539,22 @@ function isSynthesizedFinish(finish: LanguageModelV4FinishReason, usage: Languag
   return usage === undefined || (usage.inputTokens.total === undefined && usage.outputTokens.total === undefined);
 }
 
+interface OpenChannel {
+  readonly channel: "text" | "reasoning";
+  readonly id: string;
+  readonly terminal: "text-end" | "reasoning-end";
+}
+
+/** The first channel block left open at drain end, in the order {@link trackChannel} closes them. */
+function openChannelOf(acc: Accumulator): OpenChannel | undefined {
+  const [textId] = acc.openTextBlocks;
+  if (textId !== undefined) {
+    return { channel: "text", id: textId, terminal: "text-end" };
+  }
+  const [reasoningId] = acc.openReasoningBlocks;
+  return reasoningId === undefined ? undefined : { channel: "reasoning", id: reasoningId, terminal: "reasoning-end" };
+}
+
 export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPart>, callbacks: DrainCallbacks): Promise<StreamDrain> {
   const acc: Accumulator = {
     nextPartOrdinal: 0,
@@ -485,6 +565,8 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
     toolCalls: [],
     toolMetadata: new Map(),
     toolInputsStarted: new Map(),
+    openTextBlocks: new Set(),
+    openReasoningBlocks: new Set(),
     images: [],
     sources: [],
     warnings: [],
@@ -502,18 +584,43 @@ export async function drainStream(stream: ReadableStream<LanguageModelV4StreamPa
         break;
       }
       callbacks.onPart?.();
-      if (value.type === "raw") {
-        callbacks.onRaw?.(value.rawValue);
+      switch (PART_ROLE[value.type]) {
+        case "raw":
+          // The role comes off the table; the check narrows the union to the member that role names.
+          if (value.type === "raw") {
+            callbacks.onRaw?.(value.rawValue);
+          }
+          break;
+        case "content":
+          trackChannel(acc, value);
+          applyContentPart(acc, value, callbacks);
+          break;
+        case "recorded":
+          recordToolInput(acc, value);
+          break;
+        case "control":
+          applyControlPart(acc, value, callbacks);
+          break;
+        case "ignored":
+          break;
       }
-      applyContentPart(acc, value, callbacks);
-      recordToolInput(acc, value);
-      applyControlPart(acc, value, callbacks);
     }
   } finally {
     reader.releaseLock();
   }
   if (acc.finish === undefined || isSynthesizedFinish(acc.finish, acc.usage)) {
     throw new ProviderError({ kind: "truncated", retryable: true, message: `${callbacks.label}: the stream ended without a finish part (truncated turn)` });
+  }
+  // A channel the fold recognised — it opened a text or reasoning block — whose terminal part never arrived. The
+  // same rule as the tool-input triple below, for the two channels the SDK models with a paired `*-start`/`*-end`:
+  // a wire that cuts mid-block must not resolve as a successful turn whose block simply ends where the bytes did.
+  const unfinishedChannel = openChannelOf(acc);
+  if (unfinishedChannel !== undefined) {
+    throw new ProviderError({
+      kind: "truncated",
+      retryable: true,
+      message: `${callbacks.label}: the stream opened the ${unfinishedChannel.channel} block "${unfinishedChannel.id}" but never sent its ${unfinishedChannel.terminal} part (provider contract violation)`,
+    });
   }
   // A tool-input triple that never reached its mandatory terminal `tool-call` part (see the arm in
   // `applyContentPart`) would leave the turn with the prose around a call that does not exist. The `tool-call`
