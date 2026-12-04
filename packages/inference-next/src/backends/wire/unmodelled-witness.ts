@@ -38,7 +38,7 @@ interface Witnessed {
 
 /** What a turn's stream carried that no table names: the first {@link MAX_WITNESSES_PER_TURN} things, once each, in
  *  arrival order, and whether more arrived than were named. */
-export interface WitnessReport {
+interface WitnessReport {
   readonly things: readonly Witnessed[];
   readonly truncated: boolean;
 }

@@ -206,7 +206,7 @@ function appliedSampling(sampling: ResolvedSampling, warnings: readonly Resolved
 /** The cache line for wires that place explicit-cache breakpoints; the breakpoint COUNTS stay with the
  *  placer (only the placer knows its block kinds — the anthropic receipt names its tool-list breakpoint,
  *  the openai-compat one has no such block). */
-export interface TurnReceiptCache {
+interface TurnReceiptCache {
   readonly breakpointsPlaced: number;
   readonly breakpointOffsets: readonly number[];
 }

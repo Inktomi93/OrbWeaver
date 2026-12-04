@@ -17,7 +17,7 @@ type KeysOfUnion<T> = T extends unknown ? keyof T : never;
 type ChatRequestKey = KeysOfUnion<ChatRequest>;
 
 /** The keys a request carries that are not statements to the model, each with what it is instead. */
-export const CHAT_REQUEST_PLUMBING = {
+const CHAT_REQUEST_PLUMBING = {
   api: "the arm's discriminant: the protocol the route speaks",
   connection: "the resolved route the turn runs on",
   signal: "the caller's abort",
@@ -172,7 +172,7 @@ export const CHAT_REQUEST_WITNESS = {
 
 /** The drops a runner reports under a code of its own, and the routes whose runner does: the authored reasoning's drop
  *  is shown in the room, and a response cache is refused by the cache resolver every hosted runner calls. */
-export const OWN_DROP_CODES = {
+const OWN_DROP_CODES = {
   prefillReasoning: { code: WARNING_CODE.prefillReasoningDropped, apis: CHAT_APIS },
   responseCache: { code: WARNING_CODE.cacheControlAdjusted, apis: ["chat-completions", "responses", "anthropic-messages", "google-generative-ai"] },
 } as const satisfies Partial<Record<ChatRequestField, { readonly code: WarningCode; readonly apis: readonly ChatApi[] }>>;

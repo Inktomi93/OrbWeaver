@@ -101,7 +101,7 @@ const OPENROUTER_USAGE_ACCOUNTING: Source & { readonly kind: "vendor-doc" } = {
 };
 
 /** The register item for the two deprecated usage switches the old package still sends. */
-export const OPENROUTER_DEPRECATED_USAGE_ITEM = 4736;
+const OPENROUTER_DEPRECATED_USAGE_ITEM = 4736;
 
 const GOOGLE_GENERATE: Source & { readonly kind: "vendor-doc" } = {
   kind: "vendor-doc",
