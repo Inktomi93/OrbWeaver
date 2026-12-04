@@ -24,6 +24,7 @@ import { effortWordOf } from "../wire/applied-effort.ts";
 import { assertModelledGoogleFrame } from "./frames.ts";
 import { GOOGLE_KEY, googleModelId, googleProviderFor } from "./model.ts";
 import { googleOptions, googleToolAsk } from "./options.ts";
+import { googleRefusalOf } from "./refusal.ts";
 import { googleServedModelOf, googleTokenDetailsOf, googleTokenUsageOf } from "./usage.ts";
 
 function isJsonObject(value: unknown): value is JSONObject {
@@ -135,18 +136,8 @@ export async function runGoogleChat(req: GoogleChatRequest, deps: GoogleBackendD
     tokenDetails: googleTokenDetailsOf(drain.usage?.raw),
   });
   await observeChatResult(req, folded);
-  const turn: ChatResult = structuredChatResult(
-    folded.finishReason === "filter"
-      ? {
-          ...folded,
-          events: [
-            ...folded.events,
-            { kind: "refusal", at: deps.now(), model: connection.model, category: folded.stopReason, explanation: null, retried: false, fallbackModel: null },
-          ],
-        }
-      : folded,
-    structured,
-  );
+  const refusal = googleRefusalOf(drain, connection.model, deps.now());
+  const turn: ChatResult = structuredChatResult(refusal === null ? folded : { ...folded, events: [...folded.events, refusal] }, structured);
   emitTurnReceipts({
     log,
     knobs,
