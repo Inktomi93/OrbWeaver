@@ -46,7 +46,7 @@ Each axis has **one upper-level API** the product speaks, and a provider/model l
 | structured | `output.structured` and `structuredLimits`, and the task's demand | `features.structuredMode` (`hosted-common`, `guided-decoding`, `strict-compatible`), `strictJson`, and the per-provider limits table | route |
 | reasoning | `generation.reasoning` — mode, effort levels, budget, mandatory, summary | `features.effort`, `thinkingOff`, `reasoningKeys`, `reasoningBudgetField`, and the measured spellings (adaptive vs effort vs budget) | route |
 | turns | `turns` — mid-conversation system, role handling floor, assistant prefill | `features.prefill` (four modes), `betaChatPath`, and the curated wire rules | route |
-| cache | the prompt-cache policy | `features.cacheFormat`, explicit-cache ids, and whether the wire honours a marker at all | route |
+| cache | `CachePolicy` — action `none`/`markers`/`automatic-request`, format, TTL, retention, depth | the route's marker spelling, its breakpoint limit and lookback, whether it caches implicitly at all, and its cache read/write price | route |
 | limits | `context.window`, `context.maxInputTokens`, `output.maxTokens` | the served and settable window, the output-cap spelling, and the derivation (window − output) | model, with the served window deployment-scoped |
 | modalities | `generation.input`, `output.modalities` | image size tiers and aspect ratios, media placement on a deployment | model, route for a deployment's own input |
 | price | none — it is a route statement | `features.pricing`, the catalogue's advertised rate, context tiers | route |
@@ -80,6 +80,25 @@ A route's catalog that lists a knob is a *name*, not a range; the ranges live in
         │                    strict-compatible), strictJson, assistantAfterTool
         └── measured         a route that strips a knob, or a tool flag an api drops
 ```
+
+**Caching, drawn.** Some routes cache a prefix automatically, some need a marker at a position the app chooses, some need a request key — and one router forwards a marker only from certain places. The upper API is a policy; the route supplies the spelling.
+
+```
+ CachePolicy   action: none | markers | automatic-request
+               format: cache-control | openai-breakpoint
+               ttl: 5m | 1h · retention: in_memory | 24h · depth: 1..20
+        │
+        ├── anthropic    cache_control on the last blocks, the system prompt marked first;
+        │                up to four breakpoints; lookback ~20 blocks; 5m/1h; writes priced higher
+        ├── openai       automatic prefix cache, plus an optional prompt_cache_key
+        ├── google       implicit cache on 2.5 and newer, plus explicit cached contents (parked)
+        ├── deepseek     automatic disk cache, no markers
+        ├── vllm/llama   automatic prefix cache, no markers
+        └── openrouter   forwards a content-part marker to Anthropic only and drops a
+                         message-level one; an unknown ttl answers 200 and drops the block
+```
+
+A route that caches implicitly takes no markers — sending one is noise, and the policy says `none` there. The user chooses the **policy** (on or off, TTL, depth), never a wire position; the placer turns depth into that route's spelling. Response caching, which replays a stored answer, is a different axis with its own control.
 
 **The one rule.** The generic is a default; the specific is a statement. A fact moves up to the model only when it is the same on every route. Sampling, tools, structured, reasoning, turns, cache and price are the route's — they never move up, and the model-facts stage has no slot for them.
 
