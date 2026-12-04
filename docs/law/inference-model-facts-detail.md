@@ -608,11 +608,7 @@ value and neither does anything you write. Tag a case `@live`, read through the 
 skip on absence: a suite that reads `process.env` directly skips in silence in a worktree with no env
 file, which is how the literouter suite sat unrun until its first real run found two live defects.
 
-**An unusable key is not an absent one.** The direct OpenAI probe key is expired, so OpenAI-family
-models are measured through OpenRouter (`openai/gpt-6.2-sol`), which 4635 ruled as the only cell, and a
-direct-key cell stays unmeasured until a fresh key exists. `skipIf(KEY === null)` will not skip an
-expired key, so a live suite treats a 401 or 403 as *"key unusable"* and skips with that reason;
-otherwise a dead key reads as a product failure.
+**An unusable key is not an absent one.** Every operator key answers its provider, the direct OpenAI key included, so a direct-key OpenAI cell can be measured beside the OpenRouter one (`openai/gpt-6.2-sol`). `skipIf(KEY === null)` will not skip an expired key, so a live suite treats a 401 or 403 as *"key unusable"* and skips with that reason; otherwise a dead key reads as a product failure.
 
 ## Why the plan is split
 
