@@ -95,6 +95,18 @@ Five consequences, and they tighten the plan rather than loosen it:
 4. **`structuredOutputs` is a per-provider option** on OpenAI chat and Google, sitting beside our `strictJson` feature. 4660 must reconcile the two rather than add a third switch.
 5. **Responses has its own system-message and tool-result option schemas.** The turns planner (4669) has an SDK handle for the exact case — a mid-conversation system row on the Responses api — that today it would have to spell, which is a reason to read those schemas before designing the turns plan.
 
+**Debugging a route, before we need it.** The vendors are not equivalent here, and almost all of the useful tooling is ours:
+
+| vendor | what it gives you when a turn goes wrong |
+| - | - |
+| **OpenRouter** | the only one that echoes anything: `debug.echo_upstream_body` returns the forwarded body as the stream's first frame, and we already parse it and strip the api key (`tests/inference/backends/v4/wire-capture-echo.test.ts`). `reasoning_details` replays through `providerMetadata.openrouter` |
+| **OpenAI** | no echo. `/responses` takes `include` and `store` (server-side state) and `metadata` for tagging; reasoning replay needs `include` with the encrypted content |
+| **Anthropic** | no echo. `anthropicBeta` opts into previews; the metadata carries `signature`, `redactedData`, `safeguards`, `iterations` and `contextManagement` |
+| **Google** | no echo. `promptFeedback.blockReason`, `safetyRatings`, `groundingMetadata` and `continuationToken` are *the* answer when it refuses — and **none of them is read anywhere in the package** (4692) |
+| **compatible / local** | no echo. `transformRequestBody` and `metadataExtractor` are the two hooks a row can use to see or shape a body, and we already use the second |
+
+What we have is better than an echo and it already exists: a `WireCaptureSink` in the backend contract, capture in `backends/v4/fetch.ts` and `http/turn-span.ts`, a spill directory, a ring the buddy trace joins by step, and the bug-report capture window. Three things are missing, and they are the three that make the difference between "we can debug" and "we can debug in an hour": the switch is **server-wide** rather than per route (4693), the vendor's **refusal metadata** is unread (4692), and an unmodelled **frame** used to disappear (decision 18, 4691).
+
 **Three things the surface read settled, and none of them is a preference.** They are the reason three "hand-rolls" are not laziness:
 
 - **The factory is a route fact.** The OpenAI row's chat route is built by the *compatible* factory, which types none of `promptCacheKey`, `serviceTier`, `logitBias`, `user`, `prediction` or `safetyIdentifier`; the same row's `/responses` route is built natively and already receives the cache trio (`backends/openai-compat/responses.ts:99-111`). So one server has two routes built by two SDKs, and only one can express its own options (4689). Which factory builds a route belongs with the wire and dialect in the route's data, not in a branch inside `model.ts`.
