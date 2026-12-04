@@ -20,7 +20,7 @@ import type { ImageGenerateRequest, ImageryContext, ImageryService, ResolvedGene
 import { runGeneration } from "../persistence/generate-core.ts";
 import { findReusableGeneration } from "../persistence/queries.ts";
 import { identityHashFor } from "../substrate/identity-hash.ts";
-import { assertSizeOffered, defaultSizeFor, SIZE_PRESETS } from "../substrate/size.ts";
+import { assertSizeOffered, defaultSizeFor, SIZE_PRESETS, statedRatioAndSeed } from "../substrate/size.ts";
 import { composeNegative, ensurePrefix } from "../substrate/templates.ts";
 
 /** Default fan-out when the caller omits `n` (the wire clamps to 1..4). */
@@ -135,7 +135,13 @@ function reusedResult(hits: readonly ReuseRow[]): GeneratedPicture {
 }
 
 function customizesPicture(p: GeneratePictureParams): boolean {
-  return (p.n ?? DEFAULT_IMAGE_COUNT) > DEFAULT_IMAGE_COUNT || p.size !== undefined || (p.negative?.trim() ?? "").length > 0;
+  return (
+    (p.n ?? DEFAULT_IMAGE_COUNT) > DEFAULT_IMAGE_COUNT ||
+    p.size !== undefined ||
+    p.aspectRatio !== undefined ||
+    p.seed !== undefined ||
+    (p.negative?.trim() ?? "").length > 0
+  );
 }
 
 /** Step 2 (doc 03 §4.4): the B2 reuse gate + the identity hash the miss path stores. Runs only for a portrait
@@ -273,6 +279,7 @@ function createGenerate(ctx: ImageryContext, deps: { readonly resolvePrompt: Res
         n: p.n ?? DEFAULT_IMAGE_COUNT,
         negativePrompt,
         size,
+        ...statedRatioAndSeed(p),
         ...(edit !== undefined ? { edit } : {}),
         signal: p.signal,
       },

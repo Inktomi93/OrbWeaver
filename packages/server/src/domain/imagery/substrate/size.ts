@@ -6,7 +6,7 @@
 // rides I2 in the same commit as the domain-mirror widening — so SIZE_PRESETS/defaultSizeFor have no I1
 // consumer yet (the born-compliant substrate posture, mirroring the INERT I0 contract widening).
 
-import type { PromptTemplateMode, SizePresetName } from "@orb/contracts/imagery";
+import type { ImageAspectRatio, PromptTemplateMode, SizePresetName } from "@orb/contracts/imagery";
 import { SIZE_PRESET_DIMENSIONS, sizePresetsOffered, sizePresetTier } from "@orb/contracts/imagery";
 import type { GenerationCapability } from "@orb/contracts/inference";
 import { ImageSizeUnsupportedError } from "../contract/errors.ts";
@@ -36,4 +36,16 @@ const DEFAULT_SIZE_BY_MODE: Record<PromptTemplateMode, SizePresetName> = {
 
 export function defaultSizeFor(mode: PromptTemplateMode): SizePresetName {
   return DEFAULT_SIZE_BY_MODE[mode];
+}
+
+/** The ratio and seed a caller stated, as the request fields that carry them. An unstated one is absent, never `undefined`,
+ *  so the request names exactly what the caller asked for. */
+export function statedRatioAndSeed(stated: { readonly aspectRatio?: ImageAspectRatio | undefined; readonly seed?: number | undefined }): {
+  readonly aspectRatio?: ImageAspectRatio;
+  readonly seed?: number;
+} {
+  return {
+    ...(stated.aspectRatio === undefined ? {} : { aspectRatio: stated.aspectRatio }),
+    ...(stated.seed === undefined ? {} : { seed: stated.seed }),
+  };
 }

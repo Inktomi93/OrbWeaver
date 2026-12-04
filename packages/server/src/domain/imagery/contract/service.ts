@@ -71,7 +71,7 @@ interface ImageryCard extends CharacterCard {
 }
 
 /** The text→image request the domain hands the sealed executor. Free mode fills the connection/prompt/
- *  negativePrompt/size/n fields; `edit` rides B3/editImage (I4).
+ *  negativePrompt/size/aspectRatio/seed/n fields; `edit` rides B3/editImage (I4).
  *  Structural over contract/kit types (no `#infra`) — the widened twin of the infra `ImageGenerateRequest`
  *  (two spellings of one request must not drift). The executor reads the whole object, so each field here
  *  is read by the backend wires; the edit belt reads the capability off `connection`. */
@@ -84,6 +84,10 @@ export interface ImageGenerateRequest {
   readonly negativePrompt?: string | undefined;
   /** A hint (same posture as `n`) — passed where the wire supports it. */
   readonly size?: { readonly width: number; readonly height: number } | undefined;
+  /** The ratio a wire carries on its own channel; one with none names it dropped on the result. */
+  readonly aspectRatio?: InferenceImageGenerateRequest["aspectRatio"];
+  /** The sampler seed a wire carries on its own channel; one with none names it dropped on the result. */
+  readonly seed?: InferenceImageGenerateRequest["seed"];
   readonly edit?: InferenceImageGenerateRequest["edit"];
   readonly signal: AbortSignal;
 }

@@ -1,6 +1,6 @@
 // Pins warning code spellings as wire values: it asserts their membership in two vocabularies, which a derived value would not test.
 import { ADJUSTED_KNOBS } from "@orb/contracts/chat";
-import { resolvedWarningSchema, WARNING_CODE } from "@orb/contracts/inference";
+import { emittedWarningSchema, resolvedWarningSchema, WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
 import { CHAT_WARNING_CODES, PROVIDER_ADJUSTMENT_KINDS } from "#contracts/chat/bus.ts";
 
@@ -18,4 +18,18 @@ test("cold inference and chat imports initialize shared warning vocabulary witho
   expect(resolvedWarningSchema.safeParse({ code: "sampling_knob_dropped", message: "operator context", knob: "privateKnob" }).success).toBe(false);
   expect(resolvedWarningSchema.safeParse({ code: "reasoning_mandatory_clamp", message: "operator context", appliedEffort: "none" }).success).toBe(false);
   expect(resolvedWarningSchema.safeParse({ code: "cache_control_adjusted", message: "operator context", privateInput: true }).success).toBe(false);
+});
+
+test("an image feature drop is emitted only with the field it names and the value it was asked", () => {
+  const code = WARNING_CODE.imageFeatureDropped;
+  const dropped = { code, message: "the images API has no seed channel", field: "seed", value: "42" };
+  expect(emittedWarningSchema.parse(dropped)).toEqual(dropped);
+  expect(emittedWarningSchema.safeParse({ code, message: dropped.message, value: "42" }).success).toBe(false);
+  expect(emittedWarningSchema.safeParse({ code, message: dropped.message, field: "seed" }).success).toBe(false);
+  expect(emittedWarningSchema.safeParse({ ...dropped, field: "size" }).success).toBe(false);
+  // The one other code that names a `field` keeps its own shape: it carries no `value`.
+  expect(emittedWarningSchema.safeParse({ code: WARNING_CODE.declaredOverridesMeasured, message: "declared wins", field: "window", value: "1" }).success).toBe(
+    false,
+  );
+  expect(emittedWarningSchema.safeParse({ code: WARNING_CODE.declaredOverridesMeasured, message: "declared wins", field: "window" }).success).toBe(true);
 });

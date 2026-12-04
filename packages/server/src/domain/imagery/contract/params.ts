@@ -1,5 +1,5 @@
 import type { Principal } from "@orb/contracts/identity";
-import type { PromptTemplateMode, SizePresetName } from "@orb/contracts/imagery";
+import type { ImageAspectRatio, PromptTemplateMode, SizePresetName } from "@orb/contracts/imagery";
 import type { AssetId, CharacterId, ChatId } from "@orb/kit/ids";
 import type { IanaTimeZone } from "@orb/kit/time";
 
@@ -52,4 +52,8 @@ export interface EditImageParams {
   readonly referenceAssetIds?: readonly AssetId[] | undefined;
   /** Omit to preserve the source dimensions (forcing a preset onto an edit crops/distorts the subject — doc 02 §4). */
   readonly size?: SizePresetName | undefined;
+  /** The ratio the edit asks for instead of the source's own; a wire with no ratio channel names it dropped. */
+  readonly aspectRatio?: ImageAspectRatio | undefined;
+  /** The sampler seed the edit asks for; a wire with no seed channel names it dropped. */
+  readonly seed?: number | undefined;
 }

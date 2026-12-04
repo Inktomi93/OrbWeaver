@@ -35,9 +35,14 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
   {
     item: 4663,
     fixture: "an image request carrying an aspect ratio and a seed",
-    expected: "both reach the wire, or the route refuses the parameter it cannot honour by name",
-    source: "the vendor's own image request fields (Google's `aspectRatio`, the images API's size channel)",
-    old: { kind: "corrected-in-place", why: "stage 0: the image leaves reach the wire instead of arriving as undefined" },
+    expected:
+      "the imagery service states both; a route with a channel for each carries it in its body, and a route without one drops it with a warning naming the field and the value",
+    source:
+      "the vendors' own fields: Google's `imageConfig.aspectRatio` and `generationConfig.seed`, OpenRouter's `/images` `aspect_ratio` and `seed`, and the OpenAI images API, which the SDK reports unsupported for both",
+    old: {
+      kind: "corrected-in-place",
+      why: "stage 0 and 4717: the image leaves reach the wire instead of arriving as undefined, the imagery service sets them, and the drop has its own code",
+    },
     observable: { kind: "fixture" },
   },
   {

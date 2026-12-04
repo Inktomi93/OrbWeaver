@@ -21,9 +21,10 @@ import type { NormalizeImageBytes } from "#src/contract/wire.ts";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
 import { responseCacheOf } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
-import { generationUsageOf, measuredCostOf, rawMeasuredOpenRouterCostOf } from "../v4/result.ts";
+import { generationUsageOf, measuredCostOf, rawMeasuredOpenRouterCostOf, sdkWarnings } from "../v4/result.ts";
 import { generatedImageOf } from "../v4/stream.ts";
 import { toImageUrl } from "../wire/image-normalize.ts";
+import { carries, IMAGE_WITNESS, imageFeatureWarnings } from "../wire/image-witness.ts";
 import { imageModelFor, languageModelFor } from "./model.ts";
 
 const MAX_REFERENCE_IMAGES = IMAGE_EDIT_REFERENCES_MAX;
@@ -170,6 +171,8 @@ async function toImageFile(image: ImageInput, normalize: NormalizeImageBytes): P
 
 async function runImagesApi(req: ImageGenerateRequest, deps: ImagesDeps, call: ModelCall, warnings: ResolvedWarning[]): Promise<ImageGenerateResult> {
   const sources = editSources(req, warnings);
+  const witness = IMAGE_WITNESS[req.connection.dialect === "openrouter" ? "openrouter-images" : "openai-images"];
+  warnings.push(...imageFeatureWarnings(req.connection.model, witness, req));
   const files = await Promise.all(sources.map((image) => toImageFile(image, deps.normalize)));
   const mask = req.edit?.mask !== undefined && sources.length > 0 ? await toImageFile(req.edit.mask, deps.normalize) : undefined;
   let usage = generationUsageOf(undefined, undefined, null);
@@ -189,8 +192,9 @@ async function runImagesApi(req: ImageGenerateRequest, deps: ImagesDeps, call: M
     prompt: foldNegative(req.prompt, req.negativePrompt),
     n: req.n ?? DEFAULT_N,
     size: req.size !== undefined ? `${req.size.width}x${req.size.height}` : undefined,
-    aspectRatio: req.aspectRatio,
-    seed: req.seed,
+    // The SDK model reports a ratio or seed it was handed as unsupported, so a field the wire drops is not handed over.
+    aspectRatio: carries(witness, "aspectRatio") ? req.aspectRatio : undefined,
+    seed: carries(witness, "seed") ? req.seed : undefined,
     files: files.length > 0 ? files : undefined,
     mask,
     providerOptions: {},
@@ -201,16 +205,7 @@ async function runImagesApi(req: ImageGenerateRequest, deps: ImagesDeps, call: M
     base64: typeof image === "string" ? image : Buffer.from(image).toString("base64"),
     mediaType: PNG_MEDIA,
   }));
-  // The SDK drops a feature it cannot express and says so on the result; that warning is the only thing
-  // standing between "the route ignored your ratio" and silence, so it is forwarded rather than discarded.
-  for (const warning of result.warnings) {
-    if (warning.type === "unsupported") {
-      warnings.push({
-        code: "image_size_dropped",
-        message: `${req.connection.model}: the image endpoint has no ${warning.feature} channel; ${warning.feature} was ignored`,
-      });
-    }
-  }
+  warnings.push(...sdkWarnings(result.warnings));
   if (images.length === 0) {
     throw new ProviderError({ kind: "server", retryable: result.isRetryable ?? true, message: `${call.label}: image generation returned no images` });
   }
@@ -236,18 +231,7 @@ async function runChatModalities(req: ImageGenerateRequest, deps: ImagesDeps, ca
   if (req.size !== undefined) {
     warnings.push({ code: "image_size_dropped", message: `${req.connection.model}: the chat-completions image wire has no size channel; size was ignored` });
   }
-  if (req.aspectRatio !== undefined) {
-    warnings.push({
-      code: "image_size_dropped",
-      message: `${req.connection.model}: the chat-completions image wire has no aspect-ratio channel; the ratio was ignored`,
-    });
-  }
-  if (req.seed !== undefined) {
-    warnings.push({
-      code: "image_size_dropped",
-      message: `${req.connection.model}: the chat-completions image wire has no seed channel; the seed was ignored`,
-    });
-  }
+  warnings.push(...imageFeatureWarnings(req.connection.model, IMAGE_WITNESS["chat-modalities"], req));
   const urls = await Promise.all(sources.map((image) => toImageUrl(image, deps.normalize)));
   const model = languageModelFor({ ...call, replyImages: true });
   const result = await model.doGenerate({
