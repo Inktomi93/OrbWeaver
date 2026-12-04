@@ -3,14 +3,14 @@
 // re-synthesized on current evidence, so a save that moves the model id moves it too: the sentence may name
 // the current fold, but it must never present that fold as a prior reading of the row.
 
-import type { Capability, DeclaredCapability, StructuredShape } from "@orb/contracts/inference";
-import { connectionFieldsSchema, STRUCTURED_SHAPES } from "@orb/contracts/inference";
+import type { Capability, CapabilityExplanation, DeclaredCapability, FactSource, StructuredShape } from "@orb/contracts/inference";
+import { connectionFieldsSchema, modelIdSchema, STRUCTURED_SHAPES } from "@orb/contracts/inference";
 import { makeCapability, makeGenerationCapability } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { capabilityFactRows } from "#client/features/credentials/lib/connection-capability-fact-model.ts";
 import type { FactRow } from "#client/features/credentials/lib/connection-fact-model.ts";
-import { grouped, NOT_STATED, parseFactValue, tokens, withDeclaredOverride } from "#client/features/credentials/lib/connection-fact-model.ts";
-import { STRUCTURED_SHAPE_LABELS, structuredShapesLabel } from "#client/features/credentials/lib/credentials-names.ts";
+import { grouped, NOT_STATED, parseFactValue, setDraftOf, tokens, withDeclaredOverride } from "#client/features/credentials/lib/connection-fact-model.ts";
+import { CONNECTION_EXPLAIN_NO_SOURCE, CONNECTION_EXPLAIN_SOURCES, structuredShapesLabel } from "#client/features/credentials/lib/credentials-names.ts";
 
 const WINDOW_PATH = "generation.context.window";
 
@@ -19,8 +19,8 @@ function generationAt(window: number): Capability {
   return makeCapability(makeGenerationCapability({ context: { window, windowEstimated: false } }));
 }
 
-function windowRow(capability: Capability, declared: DeclaredCapability | null, baseline: Capability): FactRow {
-  const row = capabilityFactRows(capability, declared, baseline).find((candidate) => candidate.path === WINDOW_PATH);
+function windowRow(capability: Capability, declared: DeclaredCapability | null, baseline: Capability, explanation?: CapabilityExplanation): FactRow {
+  const row = capabilityFactRows(capability, declared, baseline, explanation).find((candidate) => candidate.path === WINDOW_PATH);
   if (row === undefined) {
     throw new Error("the editor draws no context-window row");
   }
@@ -67,7 +67,7 @@ function generationWithInput(maxInputTokens: number, inputDerived: boolean): Cap
 }
 
 test("a derived max input names the vendor's pair arithmetic, and a stated one does not", () => {
-  const derived = capabilityFactRows(generationWithInput(922_000, true), null, generationWithInput(922_000, true)).find(
+  const derived = capabilityFactRows(generationWithInput(922_000, true), null, generationWithInput(922_000, true), undefined).find(
     (candidate) => candidate.path === MAX_INPUT_PATH,
   );
   if (derived === undefined) {
@@ -78,7 +78,7 @@ test("a derived max input names the vendor's pair arithmetic, and a stated one d
   expect(derived.source).toContain("window − max output");
 
   // The fold clears the mark when a tier states the number itself, so the row must not repeat the derivation.
-  const stated = capabilityFactRows(generationWithInput(900_000, false), null, generationWithInput(900_000, false)).find(
+  const stated = capabilityFactRows(generationWithInput(900_000, false), null, generationWithInput(900_000, false), undefined).find(
     (candidate) => candidate.path === MAX_INPUT_PATH,
   );
   if (stated === undefined) {
@@ -89,43 +89,98 @@ test("a derived max input names the vendor's pair arithmetic, and a stated one d
 
 const STRUCTURED_PATH = "generation.output.structured";
 
-function structuredRow(shapes: readonly StructuredShape[] | undefined): FactRow {
+function structuredRow(shapes: readonly StructuredShape[] | undefined, explanation?: CapabilityExplanation): FactRow {
   const output = { maxTokens: { min: 1, max: 4096 }, modalities: ["text" as const] };
   const capability = makeCapability(makeGenerationCapability({ output: shapes === undefined ? output : { ...output, structured: [...shapes] } }));
-  const row = capabilityFactRows(capability, null, capability).find((candidate) => candidate.path === STRUCTURED_PATH);
+  const row = capabilityFactRows(capability, null, capability, explanation).find((candidate) => candidate.path === STRUCTURED_PATH);
   if (row === undefined) {
     throw new Error("the editor draws no structured-output row");
   }
   return row;
 }
 
+/** The resolver's record for a structured fact decided by `source`. */
+function structuredExplanation(source: FactSource, shapes: readonly StructuredShape[]): CapabilityExplanation {
+  const capability = makeCapability();
+  return {
+    task: "chat",
+    model: modelIdSchema.parse("anthropic/claude-test"),
+    api: null,
+    capability,
+    countMechanism: "quad-chars",
+    facts: [{ fact: "structured", attempts: [{ source, outcome: "stated", value: [...shapes], won: true }], value: [...shapes] }],
+  };
+}
+
+/** Every subset of the members, each in member order. */
+function subsetsOf(members: readonly string[]): readonly (readonly string[])[] {
+  const [head, ...rest] = members;
+  return head === undefined ? [[]] : subsetsOf(rest).flatMap((subset) => [subset, [head, ...subset]]);
+}
+
+const READING_ORDER = ["schema", "tool-forced", "json-object", "prompted"] as const satisfies readonly StructuredShape[];
+
 test("a route's stated carriers read by their words, the empty set reads no, and nothing stated reads not stated", () => {
   expect(structuredRow(["schema"]).value).toBe(structuredShapesLabel(["schema"]));
-  // A set of several keeps every member, strongest first, instead of collapsing to a yes.
-  expect(structuredRow(["json-object", "tool-forced"]).value).toBe(structuredShapesLabel(["json-object", "tool-forced"]));
+  // A set of several keeps every member, in the one order the list and the reading share, whichever order the route stated them in.
+  expect(structuredRow(["json-object", "tool-forced"]).value).toBe(structuredShapesLabel(["tool-forced", "json-object"]));
+  expect(structuredRow(["tool-forced", "json-object"]).value).toBe(structuredShapesLabel(["tool-forced", "json-object"]));
   expect(structuredRow([]).value).toBe(structuredShapesLabel([]));
   expect(structuredRow(undefined).value).toBe(NOT_STATED);
-  expect(structuredRow(["schema"]).draft).toBe(STRUCTURED_SHAPE_LABELS.schema);
-  // The editor seeds a stated set of two on the answer that names both, whichever order the route stated them in.
-  const both = structuredShapesLabel(["json-object", "schema"]);
-  expect(structuredRow(["schema", "json-object"]).draft).toBe(both);
-  expect(structuredRow(["json-object", "schema"]).draft).toBe(both);
 });
 
-test("every answer the structured-output row offers writes a declaration the connection door accepts", () => {
+test("a stated set seeds its members chosen, an empty stated set and an unstated row seed none", () => {
+  expect(structuredRow(["schema"]).draft).toBe("schema");
+  expect(structuredRow(["json-object", "schema"]).draft).toBe(structuredRow(["schema", "json-object"]).draft);
+  expect(structuredRow([]).draft).toBe("");
+  // The unstated row opens on no answer: an editor seeded on "no" would offer a save that changes nothing.
+  expect(structuredRow(undefined).draft).toBe("");
+});
+
+test("the structured-output row lists each carrier once in reading order, and every subset of them writes a declaration the door accepts", () => {
   const row = structuredRow(["schema"]);
-  if (row.edit.kind !== "choice") {
-    throw new Error("the structured-output row is not a choice over its shapes");
+  if (row.edit.kind !== "set") {
+    throw new Error("the structured-output row is not a set over its carriers");
   }
+  const edit = row.edit;
+  expect(edit.members.map((member) => member.value)).toEqual(READING_ORDER);
+  expect(new Set(edit.members.map((member) => member.value))).toEqual(new Set(STRUCTURED_SHAPES));
+  expect(new Set(edit.members.map((member) => member.label)).size).toBe(STRUCTURED_SHAPES.length);
   const door = connectionFieldsSchema.shape.declared;
-  // A route states a SET, so the answers are every set the shape tuple allows, each by its own words and none twice.
-  const labels = row.edit.choices.map((choice) => choice.label);
-  expect(labels).toHaveLength(2 ** STRUCTURED_SHAPES.length);
-  expect(new Set(labels).size).toBe(labels.length);
-  expect(labels[0]).toBe(structuredShapesLabel([]));
-  for (const choice of row.edit.choices) {
-    const written = withDeclaredOverride(null, row, parseFactValue(row.edit, choice.label));
-    expect(door.safeParse(written).success, choice.label).toBe(true);
-    expect(written.generation?.output?.structured).toEqual(choice.writes);
+  for (const chosen of subsetsOf(edit.members.map((member) => member.value))) {
+    const written = withDeclaredOverride(null, row, parseFactValue(edit, setDraftOf(edit, chosen)));
+    expect(door.safeParse(written).success, chosen.join(",")).toBe(true);
+    expect(written.generation?.output?.structured).toEqual(chosen);
   }
+});
+
+test("a row the resolver explains names the source the explain block names, and says so when it recorded none", () => {
+  const floor = structuredRow(["schema"], structuredExplanation("family-floor", ["schema"]));
+  expect(floor.source).toBe(CONNECTION_EXPLAIN_SOURCES["family-floor"]);
+  expect(floor.source, "a floor guess is not a report").not.toContain("report");
+  // The row follows the winner: the same value decided by another source reads that source.
+  expect(structuredRow(["schema"], structuredExplanation("curated", ["schema"])).source).toBe(CONNECTION_EXPLAIN_SOURCES.curated);
+  expect(structuredRow(["schema"], undefined).source).toBe(CONNECTION_EXPLAIN_NO_SOURCE);
+});
+
+test("an assumed limit keeps its assumed mark and names the source that decided the guess", () => {
+  const guessed = makeCapability(makeGenerationCapability({ context: { window: 8192, windowEstimated: true } }));
+  const explanation: CapabilityExplanation = {
+    task: "chat",
+    model: modelIdSchema.parse("own-model"),
+    api: null,
+    capability: guessed,
+    countMechanism: "quad-chars",
+    facts: [
+      {
+        fact: "window",
+        attempts: [{ source: "kind-floor", outcome: "stated", value: 8192, won: true }],
+        value: { window: 8192, estimated: true, declared: false, sendsWindow: false },
+      },
+    ],
+  };
+  const row = windowRow(guessed, null, guessed, explanation);
+  expect(row.estimated).toBe(true);
+  expect(row.source).toContain(CONNECTION_EXPLAIN_SOURCES["kind-floor"]);
+  expect(row.source).toContain("assumed");
 });

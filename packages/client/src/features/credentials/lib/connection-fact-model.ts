@@ -123,10 +123,28 @@ function erasePath(root: Record<string, unknown>, path: string): Record<string, 
   return Object.keys(pruned).length === 0 ? omitKey(root, head) : { ...root, [head]: pruned };
 }
 
+const SET_DRAFT_SEPARATOR = ",";
+
+/** The members a set fact's draft names. An empty draft names none. */
+export function setSelection(draft: string): string[] {
+  return draft === "" ? [] : draft.split(SET_DRAFT_SEPARATOR);
+}
+
+/** A set fact's draft for the members chosen, always in the fact's own member order so equal choices spell one draft. */
+export function setDraftOf(edit: Extract<FactRow["edit"], { kind: "set" }>, chosen: readonly string[]): string {
+  return edit.members
+    .filter((member) => chosen.includes(member.value))
+    .map((member) => member.value)
+    .join(SET_DRAFT_SEPARATOR);
+}
+
 /** The raw value an Override control's text produces, by control kind. */
 export function parseFactValue(edit: FactRow["edit"], raw: string): unknown {
   if (edit.kind === "number") {
     return numberOf(edit, raw);
+  }
+  if (edit.kind === "set") {
+    return setSelection(raw);
   }
   if (edit.kind === "boolean") {
     return raw === "true";
@@ -156,10 +174,19 @@ function unstatedDraft(edit: FactRow["edit"]): string {
 }
 
 /** The control's seed for a resolved value — the inverse of {@link parseFactValue}. An unstated leaf seeds the
- *  control's first choice (a boolean seeds "no", the cautious answer) or an empty field. */
+ *  control's first choice (a boolean seeds "no", the cautious answer) or an empty field, and a set leaf seeds nothing
+ *  chosen. */
 export function draftOf(edit: FactRow["edit"], value: unknown): string {
   if (edit.kind === "choice") {
     return (value === undefined ? edit.choices[0] : edit.choices.find((choice) => choice.matches(value)))?.label ?? "";
+  }
+  if (edit.kind === "set") {
+    return Array.isArray(value)
+      ? setDraftOf(
+          edit,
+          value.map((member) => String(member)),
+        )
+      : "";
   }
   if (value === undefined) {
     return unstatedDraft(edit);

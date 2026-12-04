@@ -186,23 +186,34 @@ export const FACT_NAMES = {
   turns: "message handling",
 } as const;
 
-/** How each structured carrier a route accepts reads, for the editor row and the explain block alike. */
+/** How each structured carrier a route accepts reads, for the editor row and the explain block alike. Every label is a noun phrase. */
 export const STRUCTURED_SHAPE_LABELS: Readonly<Record<StructuredShape, string>> = {
   schema: "JSON schema",
   "json-object": "JSON object",
   "tool-forced": "forced tool call",
-  prompted: "asked for in the prompt",
+  prompted: "parsed reply",
 };
-/** A route's stated carriers, strongest first as the shape tuple orders them. A stated empty set reads "no", which is a
- *  different answer from a route that states nothing. */
+/** The one order carriers are listed and read in, strongest first. A total `Record`, so a new carrier fails `tsc` until it is ranked. */
+const STRUCTURED_SHAPE_RANK: Readonly<Record<StructuredShape, number>> = { schema: 0, "tool-forced": 1, "json-object": 2, prompted: 3 };
+/** The carriers given, in the one order the editor's list and the reading both use. */
+export function structuredShapesInOrder(shapes: readonly StructuredShape[]): readonly StructuredShape[] {
+  return shapes.toSorted((a, b) => STRUCTURED_SHAPE_RANK[a] - STRUCTURED_SHAPE_RANK[b]);
+}
+/** A route's stated carriers, whatever order they arrived in. A stated empty set reads "no", which is a different answer
+ *  from a route that states nothing. */
 export function structuredShapesLabel(shapes: readonly StructuredShape[]): string {
   return shapes.length === 0
     ? "no"
-    : shapes
-        .toReversed()
+    : structuredShapesInOrder(shapes)
         .map((shape) => STRUCTURED_SHAPE_LABELS[shape])
         .join(", ");
 }
+
+/** The line under an Override field that is typed into, and under one that is chosen from. */
+export const FACT_TYPED_HINT = "What you type here is what we believe about this server. It does not change what the server does.";
+export const FACT_CHOSEN_HINT = "What you choose here is what we believe about this server. It does not change what the server does.";
+/** What a multiple-select fact's trigger reads while nothing is chosen. */
+export const FACT_SET_PLACEHOLDER = "none chosen";
 
 /** A count fact's line under its Override field. */
 export const FACT_COUNT_HINT = "A number of tokens, like 128000, 128k or 1m. What you type here is what we believe about this server.";

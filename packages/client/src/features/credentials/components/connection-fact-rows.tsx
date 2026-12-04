@@ -29,11 +29,14 @@ import { useEffect, useRef, useState } from "react";
 import { DestructiveAction } from "#components";
 import { DIALOG_VERBS } from "#lib";
 import type { BooleanLabels, FactRow, QuirkProvider } from "../lib/connection-fact-model.ts";
-import { boundRefusal, PLAIN_BOOLEAN_LABELS, parseFactValue, quirkFactRows } from "../lib/connection-fact-model.ts";
+import { boundRefusal, PLAIN_BOOLEAN_LABELS, parseFactValue, quirkFactRows, setDraftOf, setSelection } from "../lib/connection-fact-model.ts";
 import {
   ENDPOINT_QUIRKS_LABEL,
+  FACT_CHOSEN_HINT,
   FACT_COUNT_HINT,
   FACT_RESET_VERB,
+  FACT_SET_PLACEHOLDER,
+  FACT_TYPED_HINT,
   factOverrideName,
   factResetName,
   factSaveName,
@@ -216,7 +219,7 @@ function FactOverrideEditor({
         </Button>
         <Button
           aria-label={factSaveName(row.name)}
-          disabled={busy || draft.trim() === "" || refusal !== null}
+          disabled={busy || refusal !== null || isUnsaveable(row, draft)}
           onClick={(): void => onCommit(parseFactValue(row.edit, draft))}
           size="sm"
         >
@@ -225,6 +228,11 @@ function FactOverrideEditor({
       </Row>
     </Row>
   );
+}
+
+/** A set fact may be saved empty (a stated empty set), so it only waits for a change from what it opened on; any other fact waits for an answer. */
+function isUnsaveable(row: FactRow, draft: string): boolean {
+  return row.edit.kind === "set" ? draft === row.draft : draft.trim() === "";
 }
 
 function booleanItems(labels: BooleanLabels): readonly { readonly label: string; readonly value: string }[] {
@@ -276,6 +284,18 @@ function FactEditControl({
       />
     );
   }
+  if (edit.kind === "set") {
+    return (
+      <FactSelect
+        items={edit.members}
+        label={label}
+        multiple={true}
+        onChange={(chosen): void => onChange(setDraftOf(edit, chosen))}
+        triggerRef={trigger}
+        value={setSelection(value)}
+      />
+    );
+  }
   return (
     <Field label={label}>
       <Input
@@ -289,22 +309,33 @@ function FactEditControl({
   );
 }
 
-function FactSelect({
-  items,
-  label,
-  value,
-  onChange,
-  triggerRef,
-}: {
+type FactSelectProps = {
   readonly items: readonly { readonly label: string; readonly value: string }[];
   readonly label: string;
-  readonly value: string;
-  readonly onChange: (next: string) => void;
   readonly triggerRef: RefObject<HTMLButtonElement | null>;
-}): ReactElement {
+} & (
+  | { readonly multiple?: false; readonly value: string; readonly onChange: (next: string) => void }
+  | { readonly multiple: true; readonly value: string[]; readonly onChange: (next: string[]) => void }
+);
+
+/** One select for every closed fact: single for a boolean, an enum or a choice, multiple for a set. */
+function FactSelect(props: FactSelectProps): ReactElement {
+  const { items, label, triggerRef } = props;
   return (
     <Field label={label}>
-      <Select aria-label={label} items={items} onValueChange={(next): void => onChange(String(next))} triggerRef={triggerRef} value={value} />
+      {props.multiple === true ? (
+        <Select
+          aria-label={label}
+          items={items}
+          multiple={true}
+          onValueChange={props.onChange}
+          placeholder={FACT_SET_PLACEHOLDER}
+          triggerRef={triggerRef}
+          value={props.value}
+        />
+      ) : (
+        <Select aria-label={label} items={items} onValueChange={(next): void => props.onChange(String(next))} triggerRef={triggerRef} value={props.value} />
+      )}
     </Field>
   );
 }
@@ -319,7 +350,7 @@ function editHint(edit: FactRow["edit"]): string {
   if (edit.kind === "number") {
     return "A number. What you type here is what we believe about this server.";
   }
-  return "What you type here is what we believe about this server. It does not change what the server does.";
+  return edit.kind === "text" ? FACT_TYPED_HINT : FACT_CHOSEN_HINT;
 }
 
 /** "Endpoint quirks" — the `features` block's rows, or nothing when the fold has none to show. */

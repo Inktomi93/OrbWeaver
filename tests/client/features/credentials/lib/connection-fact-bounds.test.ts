@@ -37,7 +37,7 @@ function rowAt(rows: readonly FactRow[], path: string): FactRow {
   return row;
 }
 
-const capabilityRows = (capability: Capability): readonly FactRow[] => capabilityFactRows(capability, null, capability);
+const capabilityRows = (capability: Capability): readonly FactRow[] => capabilityFactRows(capability, null, capability, undefined);
 const quirkRows = (): readonly FactRow[] =>
   quirkFactRows({ layers: [STATED_QUIRKS], label: "Provider", servedAs: providerIdSchema.parse(VLLM_PROVIDER_ID), ownServer: true }, undefined);
 
