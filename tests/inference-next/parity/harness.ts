@@ -1,7 +1,7 @@
-// The differential harness: one comparison surface both packages can produce, and a report that is total over the
-// matrix and says what it did NOT compare. The surface is deliberately narrow — the resolved capability values and the
-// captured wire body — because package internals are not shared (each package owns its `ProviderExecutor`), while both
-// of those are contract and JSON shapes.
+// The differential harness: one comparison surface both packages can produce, the diff it actually runs, and a report
+// that is total over the matrix and says what it did NOT compare. The surface is deliberately narrow — the resolved
+// capability values and the captured wire body — because package internals are not shared (each package owns its
+// `ProviderExecutor`), while both of those are contract and JSON shapes.
 import type { Capability, Wire } from "@orb/contracts/inference";
 import type { JsonValue } from "@orb/kit/json";
 import type { ParityCell, ParityTask } from "./matrix.ts";
@@ -27,36 +27,63 @@ export function cellKeyOf(cell: Pick<ParityCell, "wire" | "task">): CellKey {
 }
 
 /** The observers in hand. A cell is compared only when BOTH tables name it: a wire-wide entry would claim a task
- *  nobody drove, and the new package exports no door yet (`packages/inference-next` ships an empty `exports`), so its
- *  table stays empty until a port leg adopts its own cells. */
+ *  nobody drove. */
 export interface Observers {
   readonly old: Partial<Record<CellKey, Observer>>;
   readonly next: Partial<Record<CellKey, Observer>>;
 }
 
-/** `compared` needs both packages. `old-only` is the honest half-built state of a port in progress; `next-only` means
- *  the harness is misconfigured, because a cell the old package cannot drive has no counterpart to compare. */
-const CELL_STATES = ["compared", "old-only", "next-only", "unported"] as const;
-type CellState = (typeof CELL_STATES)[number];
+/** `compared` means both packages produced an observation and they were diffed. `same` and `differs` are that diff's
+ *  two answers; `one-sided` is the honest half-built state of a port in progress. */
+const CELL_STATES = ["same", "differs", "one-sided", "unported"] as const;
+export type CellState = (typeof CELL_STATES)[number];
 
 export interface CellReport {
   readonly cell: CellKey;
   readonly state: CellState;
+  /** The two sides' canonical text, present exactly when the cell was diffed. A difference is read here, not guessed
+   *  from the state alone. */
+  readonly oldText?: string;
+  readonly nextText?: string;
 }
 
-function stateOf(old: boolean, next: boolean): CellState {
-  if (old && next) {
-    return "compared";
-  }
-  if (old) {
-    return "old-only";
-  }
-  return next ? "next-only" : "unported";
+/** JSON with sorted keys, so two structurally equal observations compare equal whatever order either package built
+ *  them in. A wire body's key order is not a fact about behaviour. */
+/** A plain object, narrowed by a guard rather than a cast: the canonical form is read from untrusted shapes. */
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null;
 }
 
-export function parityReport(observers: Observers): readonly CellReport[] {
-  return PARITY_CELLS.map((cell) => {
+export function canonical(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(canonical).join(",")}]`;
+  }
+  if (isRecord(value)) {
+    const entries = Object.entries(value)
+      .filter(([, held]) => held !== undefined)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, held]) => `${JSON.stringify(key)}:${canonical(held)}`);
+    return `{${entries.join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/** Run every cell both tables can drive, and diff the two observations. A cell without both observers is reported as
+ *  it stands; nothing is compared that was not run. */
+export async function parityReport(observers: Observers): Promise<readonly CellReport[]> {
+  const rows: CellReport[] = [];
+  for (const cell of PARITY_CELLS) {
     const key = cellKeyOf(cell);
-    return { cell: key, state: stateOf(observers.old[key] !== undefined, observers.next[key] !== undefined) };
-  });
+    const old = observers.old[key];
+    const next = observers.next[key];
+    if (old === undefined || next === undefined) {
+      rows.push({ cell: key, state: old === undefined && next === undefined ? "unported" : "one-sided" });
+      continue;
+    }
+    const [before, after] = await Promise.all([old(cell), next(cell)]);
+    const oldText = canonical({ resolved: before.resolved, body: before.body });
+    const nextText = canonical({ resolved: after.resolved, body: after.body });
+    rows.push({ cell: key, state: oldText === nextText ? "same" : "differs", oldText, nextText });
+  }
+  return rows;
 }

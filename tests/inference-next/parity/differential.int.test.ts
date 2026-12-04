@@ -8,10 +8,10 @@
 import { WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import { nonEmpty } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { CONFORMANCE_WIRES, hasDriver } from "../../inference/conformance/runtime.fixtures.ts";
 import type { Observers } from "./harness.ts";
 import { cellKeyOf, parityReport } from "./harness.ts";
 import { declaredByWire, PARITY_CELLS, PARITY_TASKS, servedByWire } from "./matrix.ts";
+import { NEXT_OBSERVERS } from "./next-package.ts";
 import { OLD_OBSERVERS } from "./old-package.ts";
 import type { RegisterEntry } from "./register.ts";
 import { DIVERGENCE_REGISTER } from "./register.ts";
@@ -70,35 +70,25 @@ test("the register keeps both halves explicit: corrected in place, or still diff
   expect(differing.toSorted((a, b) => a - b)).toEqual([4688, 4689]);
 });
 
-const OBSERVERS: Observers = { old: OLD_OBSERVERS, next: {} };
+const OBSERVERS: Observers = { old: OLD_OBSERVERS, next: NEXT_OBSERVERS };
 
-test("the report is total over the matrix and never claims a comparison it did not run", () => {
-  const report = parityReport(OBSERVERS);
+test("the report is total, diffs every cell both packages can drive, and claims nothing it did not run", async () => {
+  const report = await parityReport(OBSERVERS);
   expect(report.map((row) => row.cell).toSorted()).toEqual(PARITY_CELLS.map((cell) => cellKeyOf(cell)).toSorted());
-  expect(
-    report.filter((row) => row.state === "next-only"),
-    "a cell the old package cannot drive has no counterpart",
-  ).toEqual([]);
-  expect(
-    report.filter((row) => row.state === "compared"),
-    "parity before the port would be a claim with no second column",
-  ).toEqual([]);
-});
-
-test("the old column covers exactly the chat cells the conformance fixtures can already drive", () => {
-  const report = parityReport(OBSERVERS);
-  const driven = CONFORMANCE_WIRES.filter((wire) => hasDriver(wire, "chat"))
-    .map((wire) => `${wire}/chat`)
+  // The compared set is DERIVED from the two tables, not restated: a cell is diffed exactly when both sides exist.
+  const compared = report
+    .filter((row) => row.state === "same" || row.state === "differs")
+    .map((row) => row.cell)
     .toSorted();
-  expect(driven.length, "the fixtures drive at least one chat cell").toBeGreaterThan(0);
+  const bothTables = Object.keys(OLD_OBSERVERS)
+    .filter((key) => key in NEXT_OBSERVERS)
+    .toSorted();
+  expect(compared, "every cell both tables drive is diffed").toEqual(bothTables);
+  expect(bothTables.length, "the tables drive at least one cell").toBeGreaterThan(0);
   expect(
-    report
-      .filter((row) => row.state === "old-only")
-      .map((row) => row.cell)
-      .toSorted(),
-    "old-only, and only where a real chat turn runs",
-  ).toEqual(driven);
-  // The control for the absence above: every other row is `unported`, not silently dropped.
+    report.filter((row) => row.state === "one-sided"),
+    "a cell only one table drives is a misconfigured table",
+  ).toEqual([]);
   expect(
     report
       .filter((row) => row.state === "unported")
@@ -106,9 +96,17 @@ test("the old column covers exactly the chat cells the conformance fixtures can 
       .toSorted(),
   ).toEqual(
     PARITY_CELLS.map((cell) => cellKeyOf(cell))
-      .filter((cell) => !driven.includes(cell))
+      .filter((cell) => !bothTables.includes(cell))
       .toSorted(),
   );
+});
+
+test("a difference is read, not guessed: today the two packages agree on every driven cell", async () => {
+  const report = await parityReport(OBSERVERS);
+  const differs = report.filter((row) => row.state === "differs");
+  // A difference is either fixed or listed with its reason; the list is empty today, and this line is where a new one
+  // must be justified rather than absorbed.
+  expect(differs.map((row) => ({ cell: row.cell, old: row.oldText, next: row.nextText }))).toEqual([]);
 });
 
 test("one old observation is a real turn: a resolved window and a body on the wire", async () => {
