@@ -52,7 +52,7 @@ interface AvatarReference {
 
 /** Step 7 — B3 avatar-reference gate (doc 03 §3): condition a portrait generation on the subject's avatar for
  *  identity consistency. Applies only to a subject (portrait) mode carrying `useAvatarReference`; absent avatar
- *  ⇒ skip silently; a model without `input.imageEdit` ⇒ drop-with-warning (the asymmetric posture — never
+ *  ⇒ skip silently; a model without `image.edit` ⇒ drop-with-warning (the asymmetric posture — never
  *  throws, unlike `editImage`). The avatar rides the img2img INIT channel (`image`). The card and the bytes are
  *  read as the run-as principal, which is the host only for a subject the room seats (`resolveRoomRunAs`). */
 async function avatarReferenceGate(

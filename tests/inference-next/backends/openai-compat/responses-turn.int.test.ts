@@ -359,7 +359,8 @@ test("the row's raw-reasoning dialect folds onto reasoning deltas; another spell
   // silent drop. The guarded-spelling arm uses an allowlisted frame type so the raw-spelling refusal above
   // cannot shadow it: the failure it reports is the SDK's parse error, not the guard's own class.
   const surfaced = await send({ declaredFeatures: {} }, { fetch: accTape }).catch(providerRejection);
-  expect(rejectedTurn(surfaced, "multi-line accumulation").kind).toBe("unknown");
+  expect(rejectedTurn(surfaced, "multi-line accumulation").kind).toBe("invalid");
+  expect(rejectedTurn(surfaced, "multi-line accumulation").retryable).toBe(false);
   expect(rejectedTurn(surfaced, "multi-line accumulation").message).toMatch(/JSON parsing failed/);
   const guardedAccTape: typeof fetch = () =>
     Promise.resolve(
@@ -369,13 +370,12 @@ test("the row's raw-reasoning dialect folds onto reasoning deltas; another spell
       ),
     );
   const untouched = await send({ declaredFeatures: { responsesReasoningStream: "summary" } }, { fetch: guardedAccTape }).catch(providerRejection);
-  expect(rejectedTurn(untouched, "guarded-spelling repeat").kind).toBe("unknown");
+  expect(rejectedTurn(untouched, "guarded-spelling repeat").kind).toBe("invalid");
+  expect(rejectedTurn(untouched, "guarded-spelling repeat").retryable).toBe(false);
   expect(rejectedTurn(untouched, "guarded-spelling repeat").message).toMatch(/JSON parsing failed/);
-  // The classification control the feature-OFF repeat could not give: a plain 400 on the SAME feature-ON
-  // path must classify as "invalid" (error-classify maps every 400 there, and unlike a 5xx it is never
-  // retried), so the multi-line arm's "unknown" is a kind doing real work — not the catch-all everything
-  // fails into. If the malformed-JSON classification ever drifts, this pair fails instead of agreeing
-  // with itself.
+  // The classification control: a plain 400 on the SAME feature-ON path reaches the same kind by its status, where
+  // the malformed frames above reach it by the SDK's own error class, which decides before any word of the quoted
+  // body is read. Neither is the catch-all, which would read "unknown".
   const refused = await send({ declaredFeatures: {} }, { fetch: () => Promise.resolve(new Response("bad request", { status: 400 })) }).catch(providerRejection);
   expect(rejectedTurn(refused, "400 classification control").kind).toBe("invalid");
 });

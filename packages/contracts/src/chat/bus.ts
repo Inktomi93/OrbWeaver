@@ -122,7 +122,7 @@ const PLAIN_CHAT_WARNING_CODES = [
   // Emitted from the registry's apply pass so a host sees a misbehaving rule/plugin without losing the reply.
   "prompt_transform_skipped",
   // An image generation dropped its edit/avatar-reference input because the resolved image model lacks
-  // `input.imageEdit` (the domain gate drops-with-warning, or the runner belt strips
+  // `image.edit` (the domain gate drops-with-warning, or the runner belt strips
   // a stale-capability edit). Emitted from `chat.generateImage`, mapping `GeneratedPicture.warnings` onto the
   // one chat `warning` surface so the user sees "generated without the avatar reference (model can't edit)".
   "image_edit_dropped",

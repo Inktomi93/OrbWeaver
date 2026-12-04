@@ -502,8 +502,9 @@ const CONFORMANCE_RESPONSE_FORMAT: ResponseFormat = {
 
 const TRUNCATED_JSON_EVENT = 'data: {"choices": \n\n';
 
-const truncatedEventFetch: typeof fetch = () =>
-  Promise.resolve(new Response(TRUNCATED_JSON_EVENT, { status: 200, headers: { "content-type": "text/event-stream" } }));
+function eventStreamFetch(body: string): typeof fetch {
+  return () => Promise.resolve(new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } }));
+}
 
 function agentSdkStructuredFrames(model: string, structuredOutput: unknown): Record<string, unknown>[] {
   return [
@@ -527,12 +528,14 @@ function agentSdkStructuredFrames(model: string, structuredOutput: unknown): Rec
   ];
 }
 
-export async function driveStructuredMalformed(wire: Wire): Promise<unknown> {
+/** A structured turn whose hosted reply is `events`, a stream the SDK cannot parse: the truncated event unless a case
+ *  states its own bytes. */
+export async function driveStructuredMalformed(wire: Wire, events: string = TRUNCATED_JSON_EVENT): Promise<unknown> {
   const model = modelForWire(wire);
   await using root = await conformanceRoot(
     wire === "agent-sdk"
       ? { sdkSpawn: physicalSdkScenario({ frames: agentSdkStructuredFrames(model, undefined) }).spawn }
-      : { providerFetch: truncatedEventFetch },
+      : { providerFetch: eventStreamFetch(events) },
   );
   const request: StructuredRequest = {
     connection: await wireConnection(root, {

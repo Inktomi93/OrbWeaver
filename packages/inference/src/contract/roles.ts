@@ -122,7 +122,7 @@ export interface ImageGenerateRequest extends TaskRequestCommon<"generateImage">
   readonly aspectRatio?: `${number}:${number}` | undefined;
   /** The sampler seed where a route accepts one; absent ⇒ the route chooses. */
   readonly seed?: number | undefined;
-  /** Present ⇒ img2img/edit; stripped-with-warning by the belt when the capability lacks `imageEdit`. */
+  /** Present ⇒ img2img/edit; stripped-with-warning by the belt when the capability lacks `image.edit`. */
   readonly edit?: ImageEditInput | undefined;
 }
 

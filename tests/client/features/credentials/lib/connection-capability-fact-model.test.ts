@@ -106,6 +106,10 @@ test("a route's stated carriers read by their words, the empty set reads no, and
   expect(structuredRow([]).value).toBe(structuredShapesLabel([]));
   expect(structuredRow(undefined).value).toBe(NOT_STATED);
   expect(structuredRow(["schema"]).draft).toBe(STRUCTURED_SHAPE_LABELS.schema);
+  // The editor seeds a stated set of two on the answer that names both, whichever order the route stated them in.
+  const both = structuredShapesLabel(["json-object", "schema"]);
+  expect(structuredRow(["schema", "json-object"]).draft).toBe(both);
+  expect(structuredRow(["json-object", "schema"]).draft).toBe(both);
 });
 
 test("every answer the structured-output row offers writes a declaration the connection door accepts", () => {
@@ -114,10 +118,11 @@ test("every answer the structured-output row offers writes a declaration the con
     throw new Error("the structured-output row is not a choice over its shapes");
   }
   const door = connectionFieldsSchema.shape.declared;
-  // The offered answers are the stated empty set and each shape the contract names, and nothing else.
-  expect(row.edit.choices.map((choice) => choice.label).toSorted()).toEqual(
-    [structuredShapesLabel([]), ...STRUCTURED_SHAPES.map((shape) => STRUCTURED_SHAPE_LABELS[shape])].toSorted(),
-  );
+  // A route states a SET, so the answers are every set the shape tuple allows, each by its own words and none twice.
+  const labels = row.edit.choices.map((choice) => choice.label);
+  expect(labels).toHaveLength(2 ** STRUCTURED_SHAPES.length);
+  expect(new Set(labels).size).toBe(labels.length);
+  expect(labels[0]).toBe(structuredShapesLabel([]));
   for (const choice of row.edit.choices) {
     const written = withDeclaredOverride(null, row, parseFactValue(row.edit, choice.label));
     expect(door.safeParse(written).success, choice.label).toBe(true);

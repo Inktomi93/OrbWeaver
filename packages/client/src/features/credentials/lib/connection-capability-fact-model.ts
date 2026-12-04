@@ -3,13 +3,13 @@
 // field, so it states the folded value, "assumed" where the fold marks a floor guess, and the baseline the fold
 // would use without the declaration — computed on CURRENT evidence, never a stored prior.
 
-import type { Capability, DeclaredCapability } from "@orb/contracts/inference";
+import type { Capability, DeclaredCapability, StructuredShape } from "@orb/contracts/inference";
 import { embeddingCapabilitySchema, REASONING_MODES, RERANK_MIN_WINDOW_TOKENS, rerankCapabilitySchema, STRUCTURED_SHAPES } from "@orb/contracts/inference";
 import { numberEdit } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import type { FactChoice, FactLeaf, FactRow } from "./connection-fact-model.ts";
 import { draftOf, formatLeaf, grouped, NOT_STATED, readPath, tokens, unsetRow, withDeclaredOverride } from "./connection-fact-model.ts";
-import { FACT_NAMES, STRUCTURED_SHAPE_LABELS, structuredShapesLabel, VECTOR_WIDTH_FACT_NAME } from "./credentials-names.ts";
+import { FACT_NAMES, structuredShapesLabel, VECTOR_WIDTH_FACT_NAME } from "./credentials-names.ts";
 
 /** The source line for a capability row this client cannot attribute per field. Deliberately NOT one of the
  *  mock's invented strings — see `connection-fact-model.ts`'s header. */
@@ -55,18 +55,25 @@ const TOOL_CALL_CHOICES: readonly FactChoice[] = [
   { label: "no", writes: null, matches: (value): boolean => value === null || value === undefined },
 ];
 
-/** The leaf is a SET of carriers a route accepts, not a boolean. The editor offers the stated empty set and each carrier
- *  alone, strongest first; a stored set of several carriers still reads in full through the leaf's `format`. */
-const STRUCTURED_CHOICES: readonly FactChoice[] = [
-  { label: structuredShapesLabel([]), writes: [], matches: (value): boolean => Array.isArray(value) && value.length === 0 },
-  ...STRUCTURED_SHAPES.toReversed().map(
-    (shape): FactChoice => ({
-      label: STRUCTURED_SHAPE_LABELS[shape],
-      writes: [shape],
-      matches: (value): boolean => Array.isArray(value) && value.length === 1 && value[0] === shape,
-    }),
-  ),
-];
+/** Every set of carriers a route can state, members in tuple order, the empty set first and then by size. The leaf is a
+ *  SET a route may state in full (`["schema", "json-object"]`), so the answers are all of them. */
+function subsetsOf(shapes: readonly StructuredShape[]): StructuredShape[][] {
+  const [head, ...rest] = shapes;
+  return head === undefined ? [[]] : subsetsOf(rest).flatMap((subset) => [subset, [head, ...subset]]);
+}
+
+function structuredSets(): readonly (readonly StructuredShape[])[] {
+  return subsetsOf(STRUCTURED_SHAPES).toSorted((a, b) => a.length - b.length);
+}
+
+/** A stated value reads as a set whatever order its members came in. */
+const STRUCTURED_CHOICES: readonly FactChoice[] = structuredSets().map(
+  (set): FactChoice => ({
+    label: structuredShapesLabel(set),
+    writes: set,
+    matches: (value): boolean => Array.isArray(value) && value.length === set.length && set.every((shape) => value.includes(shape)),
+  }),
+);
 
 const GENERATION_LEAVES: readonly FactLeaf[] = [
   {
