@@ -4,9 +4,9 @@
 import { CONNECTION_OP_CODES } from "@orb/contracts/inference";
 import { CLAUDE_OAUTH_TOKEN_ENV } from "@orb/contracts/preset";
 import { expect, test } from "@orb/testkit/node";
-import { createServerHarness } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 import { vi } from "vitest";
+import { createServerHarness } from "../../roles/runtime.fixtures.ts";
 import { physicalSdkScenario } from "./regression-edge.fixtures.ts";
 
 // A synthetic token of the real shape: the controlled daemon must see and redact exactly this value, so it cannot be an env read.

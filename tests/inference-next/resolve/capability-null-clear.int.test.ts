@@ -4,7 +4,7 @@
 
 import type { StructuredShape } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness } from "../roles/runtime.fixtures.ts";
 
 test("a curated null clears the tools block for the model it names and no other", async () => {
   await using root = await createServerHarness({ providerFetch: () => Promise.reject(new Error("the capability read must not reach the network")) });

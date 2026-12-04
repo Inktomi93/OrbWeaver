@@ -9,10 +9,11 @@ import { BUILTIN_PROVIDERS, primaryRoute, VLLM_PROVIDER_ID } from "@orb/contract
 import type { ChatHistoryMessage, Resolved } from "@orb/inference-next";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness, freshDb, plantForeignCatalogSnapshot } from "@orb/testkit/node/composed";
+import { freshDb, plantForeignCatalogSnapshot } from "@orb/testkit/node/composed";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { openAiServer } from "@orb/testkit/node/helpers";
 import { endpointDetectKey } from "#inference-next/contract/catalog-keys.ts";
+import { createServerHarness } from "../roles/runtime.fixtures.ts";
 
 const ROOT = "http://8.8.8.8:9999";
 const BASE_URL = `${ROOT}/v1`;

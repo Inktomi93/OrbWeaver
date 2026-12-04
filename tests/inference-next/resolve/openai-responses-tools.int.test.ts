@@ -5,8 +5,8 @@
 
 import { providerIdSchema } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
-import { createServerHarness } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
+import { createServerHarness } from "../roles/runtime.fixtures.ts";
 
 const MODEL = "gpt-6.2-sol";
 const KEY = "openai-route-key";

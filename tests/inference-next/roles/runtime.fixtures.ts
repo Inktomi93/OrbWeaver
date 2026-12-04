@@ -8,7 +8,7 @@ import type { ScheduleOp } from "@orb/kit/time";
 import type { ControlledTimers } from "@orb/testkit/iso";
 import { createControlledTimers, createFrozenClock, makeCapability, makeGenerationCapability, PUBLIC_PEER_ADDRESS } from "@orb/testkit/iso";
 import type { ServerHarnessOptions, ServerTestHarness } from "@orb/testkit/node/composed";
-import { createServerHarness } from "@orb/testkit/node/composed";
+import { createServerHarness as composeServerRoot } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
 
 type ConnectionFields = Omit<Parameters<ServerTestHarness["services"]["connection"]["create"]>[0], "principal">;
@@ -59,8 +59,14 @@ export function anthropicOwnerDigest(ownerId: UserId): string {
 }
 
 /** Only the owned graph's external bytes and address resolution are scripted. */
+/** The mirror's root builder the suites already use: the same graph, ids and debug log the shipped fixtures give, over
+ *  the rebuilt package. */
 export function createRuntimeRoot(options: ServerHarnessOptions = {}): Promise<ServerTestHarness> {
-  return createServerHarness({
+  return composeRebuiltRoot(options);
+}
+
+async function composeRebuiltRoot(options: ServerHarnessOptions = {}): Promise<ServerTestHarness> {
+  return await composeServerRoot({
     // The rebuilt package under every case here: a mirror that drove the shipped runtime would prove the wrong thing.
     inferenceRuntime: createInferenceRuntime,
     startJobs: false,
@@ -200,4 +206,10 @@ export function wireConnection<T extends Task>(root: ServerTestHarness, input: W
     // The row states the kind its task names, as a stated capability does, so its create reads no model list either.
     declared: declared ?? declaredCapabilitySchema.parse({ kind: taskDef(task).kind, ...capability, features: { detectServer: false, ...declaredFeatures } }),
   });
+}
+
+/** The mirror's own root builder: the composed graph over the REBUILT package. A case that calls `createServerHarness`
+ *  directly gets the shipped runtime, so every mirror case imports this one instead. */
+export async function createServerHarness(options: ServerHarnessOptions = {}): Promise<ServerTestHarness> {
+  return await composeRebuiltRoot({ inferenceRuntime: createInferenceRuntime, ...options });
 }
