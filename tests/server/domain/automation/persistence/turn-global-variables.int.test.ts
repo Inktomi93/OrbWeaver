@@ -26,7 +26,7 @@ import type { ChatRoot } from "@orb/testkit/node/composed";
 import { connectDevice, seedChatInvite, seedCorpusConnections } from "@orb/testkit/node/composed";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE, SETTINGS_ADJUSTED_CODE } from "#contracts/chat/bus.ts";
+import { IMAGE_FEATURE_DROPPED_CODE, REGEX_NOT_APPLIED_OVERFLOW_CODE, REGEX_SCRIPT_NOT_APPLIED_CODE, SETTINGS_ADJUSTED_CODE } from "#contracts/chat/bus.ts";
 import type { CoreWireReply } from "../../chat/engine/core-physical.ts";
 import { coreHeldReply, coreHttpRoom, coreProse } from "../../chat/engine/core-physical.ts";
 import { attachPersonaLore, invitePerson } from "../../chat/persona-cache-physical.ts";
@@ -55,6 +55,7 @@ function warningsOf(h: ChatRoot): { readonly codes: PlainChatWarningCode[] } & D
       event.type === "warning" &&
       event.chatId === h.chatId &&
       event.code !== SETTINGS_ADJUSTED_CODE &&
+      event.code !== IMAGE_FEATURE_DROPPED_CODE &&
       event.code !== REGEX_SCRIPT_NOT_APPLIED_CODE &&
       event.code !== REGEX_NOT_APPLIED_OVERFLOW_CODE
     ) {

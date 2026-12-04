@@ -88,7 +88,7 @@ test("an edit asked for a ratio and a seed on an images API with no channel for 
   const stated = await root.services.imagery.editImage({ ...edit, aspectRatio: RATIO, seed: SEED });
   expect(stated.warnings).toEqual([
     { code: WARNING_CODE.imageFeatureDropped, detail: expect.stringContaining(EDIT_MODEL), field: "aspectRatio", value: RATIO },
-    { code: WARNING_CODE.imageFeatureDropped, detail: expect.stringContaining(EDIT_MODEL), field: "seed", value: String(SEED) },
+    { code: WARNING_CODE.imageFeatureDropped, detail: expect.stringContaining(EDIT_MODEL), field: "seed", value: SEED },
   ]);
 
   // The control: the same edit asking for neither warns of nothing, so the two warnings above came from what the caller stated.

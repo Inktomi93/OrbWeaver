@@ -1,7 +1,7 @@
 // Request controls override configured cache headers without changing unrelated headers.
 
 import type { CachePolicy, CachePolicyContext, Dialect, GenerationCapability, ResponseCache, Task } from "@orb/contracts/inference";
-import { PROMPT_CACHE_RETENTIONS, responseCacheSchema } from "@orb/contracts/inference";
+import { builtinProvider, PROMPT_CACHE_RETENTIONS, responseCacheSchema } from "@orb/contracts/inference";
 import type { ResponseCacheControl } from "@orb/contracts/preset";
 import { RESPONSE_CACHE_TTL_BOUNDS } from "@orb/contracts/preset";
 import type { ChatId } from "@orb/kit/ids";
@@ -55,9 +55,25 @@ export function effectiveDialectOf(connection: Pick<Resolved, "dialect">): Diale
   return connection.dialect;
 }
 
-/** Only implemented OpenRouter endpoints documented by the response-cache contract are eligible. */
-export function responseReplaySupportedFor(connection: Pick<Resolved, "wire" | "dialect" | "features" | "task">): boolean {
-  if (connection.wire !== "openai-compat" || effectiveDialectOf(connection) !== "openrouter") {
+/** Whether the route reaches OpenRouter. The openai-compat wire says so with its dialect. The Messages wire has no
+ *  dialect, so a row reaches OpenRouter's `/messages` by pointing its base URL there. */
+function reachesOpenRouter(connection: Pick<Resolved, "wire" | "dialect" | "baseUrl">): boolean {
+  if (connection.wire === "openai-compat") {
+    return effectiveDialectOf(connection) === "openrouter";
+  }
+  const openRouterOrigin = builtinProvider("openrouter")?.baseUrl;
+  return (
+    connection.wire === "anthropic-messages" &&
+    connection.baseUrl !== null &&
+    openRouterOrigin !== undefined &&
+    URL.parse(connection.baseUrl)?.origin === URL.parse(openRouterOrigin)?.origin
+  );
+}
+
+/** Only implemented OpenRouter endpoints documented by the response-cache contract are eligible: chat completions,
+ *  `/responses` and `/messages` (https://openrouter.ai/docs/guides/features/response-caching). */
+export function responseReplaySupportedFor(connection: Pick<Resolved, "wire" | "dialect" | "features" | "task" | "baseUrl">): boolean {
+  if (!reachesOpenRouter(connection)) {
     return false;
   }
   const tasks: Readonly<Record<Task, boolean>> = {

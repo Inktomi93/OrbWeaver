@@ -1,6 +1,6 @@
 import type { RequestTurnOp, ToolCallId, ToolCallRecord, TurnInitiator } from "@orb/contracts/chat";
 import type { Principal, ResolveHostPrincipalOp } from "@orb/contracts/identity";
-import type { GeneratePicture } from "@orb/contracts/imagery";
+import type { GeneratePicture, ImageryWarning } from "@orb/contracts/imagery";
 import type { BindingActor } from "@orb/contracts/inference";
 import type { ResolveUtilityPresetParams } from "@orb/contracts/preset";
 import type { GetUserSettingsOp } from "@orb/contracts/settings";
@@ -23,7 +23,7 @@ export interface AutomationRuntimeDeps<TSet> {
   ) => Promise<void>;
   readonly imagery: { readonly generatePicture: GeneratePicture<AbortSignal> };
   /** Raise a picture's dropped-knob warnings in its room, the notices the explicit generate verb raises. */
-  readonly emitPictureWarnings: (chatId: ChatId, warnings: readonly { readonly code: string }[]) => Promise<void>;
+  readonly emitPictureWarnings: (chatId: ChatId, warnings: readonly ImageryWarning[]) => Promise<void>;
   readonly settings: { readonly getUserSettings: GetUserSettingsOp };
   readonly toolUse: {
     readonly isToolDrivableBy: IsToolDrivableByOp;

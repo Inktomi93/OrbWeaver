@@ -55,6 +55,7 @@ const JSON_CONTENT_TYPE = "application/json";
 const EVENT_STREAM = "text/event-stream";
 const CONTENT_TYPE = "content-type";
 const REASONING_CONTENT_KEY = "reasoning_content";
+const REFUSAL_KEY = "refusal";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -195,12 +196,17 @@ function reshapedError(raw: unknown, map: FullResponseMap): Record<string, unkno
   return typeof errorMessage === "string" ? { error: { message: errorMessage, code: readPath(raw, map.errorCodePath) ?? null } } : {};
 }
 
+/** OpenAI's refusal channel has no map path: a vendor that sends one sends it under the OpenAI spelling, so it is carried
+ *  through the rebuild from there. Rebuilt away, the raw-chunk tap (`openai-compat/raw-tap.ts`) never sees it and a refused
+ *  turn reads as an empty answer. */
 function reshapedSlot(raw: unknown, map: FullResponseMap, stream: boolean): Record<string, unknown> {
   const content = readPath(raw, map.contentPath);
   const reasoning = readPath(raw, map.reasoningPath);
   const toolCalls = readPath(raw, map.toolCallsPath);
+  const refusal = readPath(raw, `choices.0.${stream ? "delta" : "message"}.${REFUSAL_KEY}`);
   return {
     content: typeof content === "string" ? content : null,
+    ...(typeof refusal === "string" ? { [REFUSAL_KEY]: refusal } : {}),
     ...(typeof reasoning === "string" ? { [REASONING_CONTENT_KEY]: reasoning } : {}),
     ...(Array.isArray(toolCalls) ? { tool_calls: toolCalls } : {}),
     ...(stream ? {} : { role: "assistant" }),
