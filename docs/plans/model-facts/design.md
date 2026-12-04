@@ -122,6 +122,39 @@ A route that caches implicitly takes no markers — sending one is noise, and th
 
 **The one rule.** The generic is a default; the specific is a statement. A fact moves up to the model only when it is the same on every route. Sampling, tools, structured, reasoning, turns, cache and price are the route's — they never move up, and the model-facts stage has no slot for them.
 
+## The target shape
+
+```
+SERVER      provider row: baseUrl · auth · catalog · ONE key
+            routes: [{ wire, apis, serves?, serverFeatures, apiFeatures }]
+   │
+ROUTE       (provider, wire, api, nativeChat, samplerEnvelope) — what the endpoint DOES
+   │
+FACTS       per leaf, per kind: { value, tier, sourceRoute, cite, derived }
+            one entry per leaf, not a nested patch and not a separate *Estimated boolean
+   │
+RESOLVED    capability for (model, route) + every attempt that produced it
+   │
+PLANNERS    one per axis: pure; the one request this route can carry, or every reason it cannot
+   │
+SELECTOR    asks the planners which route carries the need; provider order; pin overrides; refuse named
+   │
+BACKEND     sends the plan; spells nothing of its own
+```
+
+Cross-cutting: **discovery** writes facts with their source; **explain** reads facts, for every kind, with route and cite.
+
+Six things to do before more data is written against the old shapes:
+
+1. **Keys before facts.** The model key and the route key above, plus the server row with routes; the served window stays deployment-scoped. A key is the most expensive thing to change once rows exist.
+2. **The fact record before more leaves.** Keep the stored `declared` patch and plugin manifest shape (a stable wire); replace the **internal** nested fold and the `*Estimated` bits with one typed per-leaf record. That is what makes estimation, attribution and a cross-route read one mechanism instead of three.
+3. **A planner per axis before the next axis lands**, extracting reasoning and turns out of the backends into pure planners with `Record<Wire, …>` tables. Structured, cache, sampling and imaging are the pattern to follow.
+4. **The selector on the planners** (4641): "can this route carry this need?" is a planner query, never a heuristic over capability fields.
+5. **Explain from the record**, per kind: leaf, value, tier, source route, cite, derived. Not a parallel structure.
+6. **Discovery writes facts, never routes**; per-row decode; a persisted snapshot with ETag/digest; no estimation mark inside a hashed identity.
+
+Order: keys → fact record → planners → selector → explain → discovery polish. Each stage's data is written in the previous stage's shape; doing the selector first hard-codes reads the planners will contradict, and doing explain first grows the parallel structure the record exists to delete.
+
 ## Prerequisites
 
 - **4650** — detection supplies the route list, through `resolveApi` and `behave-as.ts`; it must state facts only.
