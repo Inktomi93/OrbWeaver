@@ -42,9 +42,13 @@ const READS = [
 ] as const;
 const LABEL = "Hosted structured row";
 const MODEL = "vendor/structured-model";
-// A Claude newer than any curated row: the router lists no structured parameter for it, so the family floor decides.
-const CLAUDE_MODEL = "anthropic/claude-structured-witness";
-const CLAUDE_LABEL = "Hosted Claude row";
+// Two Claude rows on the router that the resolver decides from different sources. The curated Claude row states the schema
+// carrier, so the family floor only re-states it and is never a source; the router's list outranks the curated row where it
+// states the parameter itself.
+const CLAUDE_CASES = [
+  { label: "Hosted Claude curated row", model: "anthropic/claude-curated-witness", parameters: ["temperature"], decidedBy: "curated" },
+  { label: "Hosted Claude listed row", model: "anthropic/claude-listed-witness", parameters: ["temperature", "structured_outputs"], decidedBy: "advertised" },
+] as const;
 const STRUCTURED_ROW = "generation.output.structured";
 // The router lists `structured_outputs` for this model, which its advertised tier reads as a native schema carrier.
 const CARRIES_SCHEMA = ["schema"] as const;
@@ -215,8 +219,8 @@ test.describe("on a phone", () => {
     await expect.poll(async () => (await caller.connection.get({ connectionId: created.id })).declared?.generation?.output?.structured).toEqual(["schema"]);
   });
 
-  test("a value the family floor decided names the floor in the row and in the explain block alike", async ({ mount, page }) => {
-    const providerFetch = routerWire([{ id: CLAUDE_MODEL, parameters: ["temperature"] }]);
+  test("a structured value names the same source in the row and in the explain block, whichever source decided it", async ({ mount, page }) => {
+    const providerFetch = routerWire(CLAUDE_CASES.map(({ model, parameters }) => ({ id: model, parameters })));
     await using root = await createServerHarness({
       secretBoxKey: Buffer.alloc(32, 17),
       startJobs: false,
@@ -225,36 +229,36 @@ test.describe("on a phone", () => {
     });
     const caller = await root.internalCallerFor(root.ownerId);
     const credential = await caller.credentials.add({ provider: "openrouter", key: "synthetic-claude-key" });
-    const created = await caller.connection.create({
-      providerId: "openrouter",
-      credentialId: credential.id,
-      baseUrl: null,
-      model: CLAUDE_MODEL,
-      label: CLAUDE_LABEL,
-    });
-    await caller.connection.update({ connectionId: created.id, patch: { modelCheck: "listed" } });
+    for (const { label, model } of CLAUDE_CASES) {
+      const created = await caller.connection.create({ providerId: "openrouter", credentialId: credential.id, baseUrl: null, model, label });
+      await caller.connection.update({ connectionId: created.id, patch: { modelCheck: "listed" } });
+    }
     await routeTrpc(page, serveCorpusProcedures(caller, READS));
-    await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
-    await openAdvanced(page, CLAUDE_LABEL);
 
-    const explained = page.locator('[data-slot="connection-explain"]');
-    const explainedSource = (fact: string): Locator => explained.locator(`[data-fact="${fact}"] [data-slot="connection-explain-source"]`);
-    await expect(explainedSource("structured")).toHaveText(CONNECTION_EXPLAIN_SOURCES["family-floor"]);
-    await expect(rowAt(page, STRUCTURED_ROW).getByText(CONNECTION_EXPLAIN_SOURCES["family-floor"], { exact: true })).toBeVisible();
+    for (const { label, decidedBy } of CLAUDE_CASES) {
+      await mount<typeof ConnectionActionGroupsStory>(STORY, { width: 390, appearance: appearanceSettingsSchema.parse({}) });
+      await openAdvanced(page, label);
 
-    // Every Advanced row the block explains names the source the block names for that fact.
-    const rowsOfFact = {
-      window: ["generation.context.window"],
-      maxOutput: ["generation.output.maxTokens.max"],
-      tools: ["generation.tools"],
-      structured: [STRUCTURED_ROW],
-      reasoning: ["generation.reasoning.enabled", "generation.reasoning.mode"],
-    } as const;
-    for (const [fact, paths] of Object.entries(rowsOfFact)) {
-      const source = (await explainedSource(fact).textContent()) ?? "";
-      expect(source, `the explain block names a source for ${fact}`).not.toBe("");
-      for (const path of paths) {
-        await expect(rowAt(page, path), `${path} names the source of ${fact}`).toContainText(source);
+      const explained = page.locator('[data-slot="connection-explain"]');
+      const explainedSource = (fact: string): Locator => explained.locator(`[data-fact="${fact}"] [data-slot="connection-explain-source"]`);
+      // The resolver's own winner, and the row naming that same source in its words.
+      await expect(explainedSource("structured")).toHaveText(CONNECTION_EXPLAIN_SOURCES[decidedBy]);
+      await expect(rowAt(page, STRUCTURED_ROW).getByText(CONNECTION_EXPLAIN_SOURCES[decidedBy], { exact: true })).toBeVisible();
+
+      // Every Advanced row the block explains names the source the block names for that fact.
+      const rowsOfFact = {
+        window: ["generation.context.window"],
+        maxOutput: ["generation.output.maxTokens.max"],
+        tools: ["generation.tools"],
+        structured: [STRUCTURED_ROW],
+        reasoning: ["generation.reasoning.enabled", "generation.reasoning.mode"],
+      } as const;
+      for (const [fact, paths] of Object.entries(rowsOfFact)) {
+        const source = (await explainedSource(fact).textContent()) ?? "";
+        expect(source, `the explain block names a source for ${fact}`).not.toBe("");
+        for (const path of paths) {
+          await expect(rowAt(page, path), `${path} names the source of ${fact}`).toContainText(source);
+        }
       }
     }
   });
