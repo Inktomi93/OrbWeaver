@@ -202,6 +202,8 @@ Each decision names its reason, so a later author can overturn it knowingly.
 
 17. **One provider SDK for OpenRouter, not two.** OpenRouter runs on the `openai-compat` wire with `dialect: "openrouter"` (`builtin-providers.ts:23-26`); the body shaping is already ours (`shapeOutboundBody`) and `createOpenRouter` is called only to attach two headers and a base URL (`openai-compat/model.ts:235-246`). So `@openrouter/ai-sdk-provider` is dropped **when parity holds**, and parity is a narrow, testable claim: the referer and title headers, the fetch wrapper, and any OR-only routing field. `ai` stays regardless, because `wrapLanguageModel` and `extractReasoningMiddleware` are our middleware seam — dropping the provider SDK does not drop its peer. The port keeps it until the parity case passes, then removes the package and its manifest line in the same commit.
 
+18. **No frame may be swallowed.** The SDK's stream union is not exhaustive over what vendors send, and the repository has already paid for this once: DeepSeek streams `response.reasoning_text.delta/done`, content-index-addressed, which `@ai-sdk/openai`'s catch-all turns into `unknown_chunk` and ignores, so the reasoning text vanishes with no error and no deltas. `backends/openai-compat/responses-dialect.ts` handles that one spelling and its header records the trap, but nothing general stops the next one. The rule is general: **a wire that receives a frame it cannot model maps it or fails naming the frame and the route, never drops it**, and the stream fold refuses a frame whose channel it recognises but whose terminal it never sees — the tool-input triple guard (`backends/v4/stream.ts:314-328`) is the same rule for a different shape. A new vendor spelling is a table row; an unmodelled one is a named error. Silence is the defect.
+
 ## The target shape
 
 ```
@@ -226,7 +228,8 @@ provider order; pin overrides; refuse named
 │
 BACKEND     sends the plan; spells nothing of its own
 
-````
+```
+```
 
 ## The record's exact shape
 
@@ -241,7 +244,7 @@ export const LEAF_GRANULARITY = {
   fieldMerged: ["generation.tools", "generation.output.structuredLimits"],  // one fact whose value merges per field
   perCell: ["generation.turns"],                                          // each estimable cell is its own fact
 } as const;
-````
+```
 
 `sampling` is in none of the lists: it is one fact because a stated set replaces whole, the rule the fold already applies. Contracts sits below both packages, so the old fold and the new record read the same declaration — which is the only way the two cannot disagree about what a leaf is.
 

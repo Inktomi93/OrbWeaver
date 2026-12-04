@@ -21,7 +21,7 @@ Every axis without a planner becomes a place a new provider adds a branch. Reaso
 
 ## Done when
 
-A reasoning planner and a request-shape planner each return a plan or named reasons, use `Record<Wire, …>` tables that fail `tsc` on a new wire, read only the folded capability and features, and are called by the roles and the funnel; the reasoning planner owns the funnel policy as well as the backend spelling, and `applied-effort` keeps only a read-back; the backends contain no per-provider reasoning or turn spelling; cases pin each wire's mapping and a refusal.
+A reasoning planner and a request-shape planner each return a plan or named reasons, use `Record<Wire, …>` tables that fail `tsc` on a new wire, read only the folded capability and features, and are called by the roles and the funnel; the reasoning planner owns the funnel policy as well as the backend spelling, and `applied-effort` keeps only a read-back; **the turns planner owns provider-owned replay** — reasoning items re-sent with their stored item id, provider-executed tool items re-sent verbatim, because a stateless replay that drops or re-mints them is a different conversation — and the prefill-versus-thinking conflict is a row in the compose table rather than an unguarded trailing assistant message, which is what the direct Anthropic wire does today; the backends contain no per-provider reasoning or turn spelling; cases pin each wire's mapping and a refusal.
 
 ## Evidence
 
