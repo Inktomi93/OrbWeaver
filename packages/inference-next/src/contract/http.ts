@@ -79,7 +79,7 @@ export interface ProviderTurnUsage {
 }
 
 /** The (model × wire-shape) cell the funnel resolved, plus every dropped/ignored knob. Report-only. */
-export interface ProviderCapabilityLog {
+interface ProviderCapabilityLog {
   readonly turnId: string;
   readonly api: string | null;
   readonly providerId: ProviderId;
@@ -142,13 +142,13 @@ export interface TurnCacheSpan {
   readonly writeTokens: number | null;
 }
 
-export interface ProviderCapabilityDrop {
+interface ProviderCapabilityDrop {
   readonly code: string;
   readonly message: string;
 }
 
 /** The cache-rot signal: a collapsed hitRatio with a spiked cacheWriteTokens is the re-bill, in one grep. */
-export interface ProviderCacheLog {
+interface ProviderCacheLog {
   readonly turnId: string;
   readonly cacheReadTokens: number | null;
   readonly cacheWriteTokens: number | null;
@@ -159,7 +159,7 @@ export interface ProviderCacheLog {
 }
 
 /** Which sampling knobs survived the funnel: requested vs applied vs dropped-with-reason. */
-export interface ProviderSamplingLog {
+interface ProviderSamplingLog {
   readonly turnId: string;
   readonly requested: Record<string, unknown>;
   readonly applied: Record<string, unknown>;
@@ -168,7 +168,7 @@ export interface ProviderSamplingLog {
 
 /** The per-ITEM batch turn for the `summarize` + `structured` tasks, TAGGED BY task (owner ruling) so a
  *  diagnosis of an rpg extraction never greps "summarize". Metadata only. */
-export interface ProviderSummarizeItemLog {
+interface ProviderSummarizeItemLog {
   readonly task: "summarize" | "structured";
   readonly model: string;
   readonly index: number;
@@ -182,11 +182,11 @@ export interface ProviderSummarizeItemLog {
   readonly errorKind?: ProviderErrorKind;
 }
 
-export type ProviderLogLevel = (typeof PROVIDER_LOG_LEVELS)[number];
+type ProviderLogLevel = (typeof PROVIDER_LOG_LEVELS)[number];
 
-export interface ProviderSamplingDrop {
+interface ProviderSamplingDrop {
   readonly knob: string;
   readonly reason: string;
 }
 
-export const PROVIDER_LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
+const PROVIDER_LOG_LEVELS = ["debug", "info", "warn", "error"] as const;

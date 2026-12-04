@@ -165,7 +165,7 @@ export class ExplanationTrace {
     if (!isDeepStrictEqual(from.tools, to.tools)) {
       this.tools.push({ source, outcome: "stated", value: to.tools });
     }
-    if (from.structured !== to.structured) {
+    if (!isDeepStrictEqual(from.structured, to.structured)) {
       this.structured.push({ source, outcome: "stated", value: to.structured });
     }
     if (!isDeepStrictEqual(from.reasoning, to.reasoning)) {

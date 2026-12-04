@@ -9,7 +9,7 @@ import { WARNING_CODE } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ExtractionRefs } from "@orb/contracts/rpg";
 import { buildToolRoundWireTools, rpgGameConfigSchema, withStateToolExamples } from "@orb/contracts/rpg";
-import type { ChatHistoryMessage, ChatResult, ToolChoice, WireTool } from "@orb/inference-next";
+import type { ChatHistoryMessage, ChatRequest, ChatResult, WireTool } from "@orb/inference-next";
 import { ProviderError } from "@orb/inference-next";
 import { isPlainObject } from "@orb/kit/guards";
 import type { UserId } from "@orb/kit/ids";
@@ -61,6 +61,9 @@ function refusalReply(model: string): AnthropicStreamEvent[] {
     ...messageEnd({ stopReason: "refusal", stopDetails: { type: "refusal", category: "cyber", explanation: "blocked under the Usage Policy" } }),
   ];
 }
+
+// The door names the request, so the choice a hosted request carries is read off it (the agent-sdk wire has none).
+type ToolChoice = NonNullable<(ChatRequest & { readonly api: "anthropic-messages" })["toolChoice"]>;
 
 interface Drive {
   readonly model: string;

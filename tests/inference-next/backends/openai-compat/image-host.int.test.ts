@@ -4,7 +4,7 @@
 // call goes there with the row's key. The host comes only from the built-in row's id, so a Custom connection on the
 // same chat base URL, or a plugin row under the same name, keeps its own base URL.
 import { builtinImageBaseUrl, GENERATION_FLOOR, WARNING_CODE } from "@orb/contracts/inference";
-import type { ImageGenerateResult, ProviderError, Resolved } from "@orb/inference-next";
+import type { ProviderError, ProviderExecutor, Resolved } from "@orb/inference-next";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
@@ -46,7 +46,7 @@ async function literouterImage(root: ServerTestHarness): Promise<Resolved<"gener
   return { ...resolved, task: "generateImage" };
 }
 
-function generate(root: ServerTestHarness, connection: Resolved<"generateImage">): Promise<ImageGenerateResult> {
+function generate(root: ServerTestHarness, connection: Resolved<"generateImage">): ReturnType<ProviderExecutor["generateImage"]> {
   return root.app.runtime.executor.generateImage({ signal: new AbortController().signal, connection, prompt: "a lake at dusk", size: SIZE });
 }
 

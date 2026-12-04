@@ -47,13 +47,13 @@ export interface CellReport {
   readonly nextText?: string;
 }
 
-/** JSON with sorted keys, so two structurally equal observations compare equal whatever order either package built
- *  them in. A wire body's key order is not a fact about behaviour. */
 /** A plain object, narrowed by a guard rather than a cast: the canonical form is read from untrusted shapes. */
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null;
 }
 
+/** JSON with sorted keys, so two structurally equal observations compare equal whatever order either package built
+ *  them in. A wire body's key order is not a fact about behaviour. */
 export function canonical(value: unknown): string {
   if (Array.isArray(value)) {
     return `[${value.map(canonical).join(",")}]`;

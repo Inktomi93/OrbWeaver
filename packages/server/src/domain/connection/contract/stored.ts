@@ -4,6 +4,7 @@ import type { UserConnection } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, STRUCTURED_SHAPES, SUMMARIZE_CONCURRENCY_MAX, userConnectionSchema } from "@orb/contracts/inference";
 import type { userConnections } from "@orb/db";
 import { DomainOperationError } from "@orb/kit/errors";
+import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
 import { STORED_CONFIG_UNREADABLE } from "#primitives/stored-config";
 
@@ -19,14 +20,14 @@ const declaredOutputSchema = declaredGenerationSchema.shape.output.unwrap();
  *  carries them flat, so the read lifts them rather than refusing the whole connection. The canonical block wins where
  *  both are present: a row that already states `image` is a current write. */
 function liftLegacyImage(value: unknown): unknown {
-  if (typeof value !== "object" || value === null) {
+  if (!isPlainObject(value)) {
     return value;
   }
-  const { imageEdit, imageDetail, imageSizes, imageAspectRatios, ...rest } = value as Readonly<Record<string, unknown>>;
+  const { imageEdit, imageDetail, imageSizes, imageAspectRatios, ...rest } = value;
   if (imageEdit === undefined && imageDetail === undefined && imageSizes === undefined && imageAspectRatios === undefined) {
     return value;
   }
-  const current = (rest["image"] ?? {}) as Readonly<Record<string, unknown>>;
+  const current = isPlainObject(rest["image"]) ? rest["image"] : {};
   return {
     ...rest,
     image: {

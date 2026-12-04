@@ -5,9 +5,9 @@
 import type { ResolvedWarning } from "@orb/contracts/inference";
 import { z } from "zod";
 
-export const COMPACTION_TRIGGERS = ["manual", "auto"] as const;
+const COMPACTION_TRIGGERS = ["manual", "auto"] as const;
 export const compactionTriggerSchema = z.enum(COMPACTION_TRIGGERS);
-export const COMPACT_RESULTS = ["success", "failed"] as const;
+const COMPACT_RESULTS = ["success", "failed"] as const;
 export const compactResultSchema = z.enum(COMPACT_RESULTS);
 
 const RATE_LIMIT_STATUSES = ["allowed", "allowed_warning", "rejected"] as const;
