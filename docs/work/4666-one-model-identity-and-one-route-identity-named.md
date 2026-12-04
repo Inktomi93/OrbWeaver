@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-`factsModel` exists on the wire but is fed ad hoc: `canonical_slug` is not persisted, alias folding runs only for the OpenRouter dialect (`factsModelFor`), several resolve sites key on dialect rather than the row, and the route key used by capability cells includes fields (`samplerEnvelope`, `nativeChat`) that no single identity function names. `sameModelId` and `normalizeModelId` are separate normalisers that can drift from the curated patterns.
+`factsModel` exists on the wire but is fed ad hoc: alias folding runs only for the OpenRouter dialect (`factsModelFor`), several resolve sites key on the dialect rather than the row, and the route key used by capability cells includes fields (`samplerEnvelope`, `nativeChat`) that no single function names. The raw `canonical_slug` has no column of its own, though the identity derived from it is already persisted as `aliasOf`. `sameModelId` and `normalizeModelId` are separate normalisers that can drift from the curated patterns.
 
 ## Why
 
@@ -21,7 +21,7 @@ Every later stage keys on these two identities. Changing a key after rows and fa
 
 ## Done when
 
-A model key (canonical id, dotted/dashed/dated spellings folded, aliases unresolved to their target) and a route key (provider, wire, api, nativeChat, samplerEnvelope) each have one home; `canonical_slug` is persisted; every dialect-keyed and pattern-keyed site reads the identity rather than spelling it; cases pin the fold and refuse to merge a free variant with its paid model or a preview with its GA id.
+A model key (canonical id, dotted, dashed and dated spellings folded, an alias resolved to its target for facts while the alias id still resolves) and a route key (provider, wire, api, nativeChat, samplerEnvelope) each have one home; every dialect-keyed and pattern-keyed site reads it, and the duplicate spellings (`factsModelFor`, `sameModelId`, `normalizeModelId`, `alias_target`) are gone rather than joined by an eighth; the canonical key never enters `connectionFingerprint`, `embedSpaceOf` or the space tag; the dated-snapshot cache rows fold through the same key instead of a per-row regex, which absorbs the old dated-row defect; cases pin the fold and refuse to merge a free variant with its paid model or a preview with its GA id.
 
 ## Evidence
 

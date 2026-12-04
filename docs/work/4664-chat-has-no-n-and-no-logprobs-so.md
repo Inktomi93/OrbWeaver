@@ -1,11 +1,12 @@
 ---
 kind: work
-status: open
+status: blocked
 updated: 2026-12-04
 priority: P3
 challenge: C
 scores: 1,1,1,1,1
 area: inference
+blocked: wake path packages/inference/src/contract/chat.ts
 plan: model-facts
 ---
 

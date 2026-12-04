@@ -1,8 +1,8 @@
 ---
 kind: bug
 status: open
-updated: 2026-12-03
-priority: P2
+updated: 2026-12-04
+priority: P3
 challenge: B
 scores: 1,2,1,2,1
 area: inference

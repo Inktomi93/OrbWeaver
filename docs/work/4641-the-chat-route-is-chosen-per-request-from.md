@@ -1,7 +1,7 @@
 ---
 kind: decision
 status: open
-updated: 2026-12-03
+updated: 2026-12-04
 priority: P2
 challenge: S
 scores: 2,2,3,3,2
@@ -13,9 +13,7 @@ plan: model-facts
 
 ## What
 
-`resolve/coherence.ts:9-29` picks one chat api per model kind, and a connection's `auto` means *the provider's first api*, not what the request needs. Capability cells are already api-scoped (`match {provider, wire, api, model}`) — the 6.2 row states tools only on the Responses api — and the Responses runner exists, but a tool-needing task on a provider whose first api is chat-completions never reaches the route where the model can call tools.
-
-A user cannot be asked to pick Responses sometimes and Chat Completions other times; that is a protocol choice leaking into the product.
+`resolve/coherence.ts:9-29` picks one chat api per model kind, and a connection's `auto` means the provider's first api, not what the request needs. Capability cells are already api-scoped (`match {provider, wire, api, model}`) and the Responses path exists, but a tool-needing task on a provider whose first api is chat-completions never reaches an api where the model can call tools. Its original premise was wrong: it claimed the 6.2 row states tools on a Responses api, where `builtin-providers.ts:70` declares only `chat-completions` and `curated/openai.ts:305-310` strikes tools on that api. 4672 adds the route; this item chooses among routes that exist.
 
 ## Why
 
@@ -23,7 +21,7 @@ Every provider that serves more than one protocol makes this a per-request quest
 
 ## Done when
 
-`auto` selects a route per request from the routes the connection offers, using the task's hard needs and each route's folded api-scoped capability, preferring the provider row's declared order at equal fit and recording the chosen route on the resolved connection; a pinned `api` stays an override and a pin that cannot satisfy the task refuses by name with Auto offered. A tool task on a model that states tools only on Responses sends there with no user choice, a model that states tools on chat with a reasoning constraint sends chat and applies it, and a model with tools on neither route refuses by name. No selector names a model or vendor.
+`auto` selects a route per request from the route entries the connection offers, using the task's hard needs and each route's folded api-scoped capability, preferring the provider row's declared order at equal fit and recording the chosen route on the resolved connection; a pinned `api` stays an override and a pin that cannot satisfy the task refuses by name with Auto offered. A model that states tools on chat with a reasoning constraint sends chat and applies it, a model with tools on neither route refuses by name, and once 4672 has added a tool-capable Responses route a task that needs tools sends there with no user choice. No selector names a model or vendor.
 
 ## Evidence
 

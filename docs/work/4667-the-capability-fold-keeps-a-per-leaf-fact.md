@@ -13,15 +13,15 @@ plan: model-facts
 
 ## What
 
-Synthesis merges partial patches one level deep and tracks estimation with separate booleans (`windowEstimated`, `maxTokensEstimated`, `dimsEstimated`, `modalitiesEstimated`). A fact's tier is known to the fold but is not kept per leaf, the attempts survive only in the explain trace, and no attempt carries the route or the cite. A guessed leaf and a stated one are indistinguishable to every reader except the explainer.
+Synthesis merges partial patches one level deep and then re-derives facts the merge threw away, in five passes after the fold: `withInputLimit`, `withDeclaredLimits`, `withTurnsProvenance`, `withDeclaredNoTools` and the family floor, plus an insert-then-strip dance around `windowEstimated` and `maxTokensEstimated` (`capability/synthesize.ts:173-195`). Provenance is therefore a set of booleans riding on the value objects, and `capability/explain.ts` keeps a second, hand-written provenance model beside it. A guessed leaf and a stated one are distinguishable only by reading a mark whose meaning depends on which pass wrote it.
 
 ## Why
 
-Estimation, attribution and cross-route merging are three readers of the same fact, and today each is a separate mechanism. One typed per-leaf record makes them one: a guess is a property of the fact, a source is a property of the fact, and a route is a property of the fact.
+Estimation, attribution and cross-route merging are three readers of the same fact, and today each is a separate mechanism. One typed per-leaf record makes them one: a guess is a property of the fact, a source is a property of the fact, and a route is a property of the fact. The five post-fold passes are the fold saying it could not keep what it knew.
 
 ## Done when
 
-An internal record maps each allowed leaf, per kind, to `{value, tier, sourceRoute, cite, derived}`; synthesis fills it; the external `declared` patch and plugin manifest shapes stay as they are; no `*Estimated` boolean remains; explain and the client fact rows read the record; a case shows a stated leaf, a measured leaf and a derived leaf each carrying their own source.
+An internal record maps every leaf, per kind, to `{value, tier, sourceRoute, cite, derived}` and is the fold's only output; one declared leaf-path tuple is checked in both directions at `tsc`, so a path that is not a leaf fails and a leaf missing from the tuple fails; `valuesOf` and `explainOf` are each a single generic walk with no per-leaf switch; the external `declared` patch and plugin manifest shapes stay as they are; no `*Estimated` boolean remains and the post-fold passes are derived facts; a case shows a stated leaf, a measured leaf and a derived leaf each carrying its own source.
 
 ## Evidence
 

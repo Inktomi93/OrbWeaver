@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-`generation.imageReferences` is declared and appears in curated rows, and `moderated` is declared and written, and neither has a reader: no request path forwards image references and nothing acts on the moderation flag. The shapes catalogue counts zero reads for both.
+`generation.imageReferences` is declared and appears in curated rows, and `moderated` is declared and written, and neither has a reader: no request path forwards image references and nothing acts on the moderation flag. A reads count across the tree finds zero for both.
 
 ## Why
 
@@ -21,7 +21,7 @@ A declared capability with no consumer is the same lie as an image route with no
 
 ## Done when
 
-Each field either has a reader that changes a request or a report, or is removed from the capability and the rows that state it; a curated row cannot state a capability nothing consumes.
+Each of the two fields either has a reader that changes a request or a report, or is removed from the capability and from the curated rows that state it. The rule is scoped to these two: `audio` and `file` stay declarable and unsent by decision, and this item does not reopen that pile.
 
 ## Evidence
 

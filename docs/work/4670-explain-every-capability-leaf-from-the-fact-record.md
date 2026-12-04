@@ -13,7 +13,7 @@ plan: model-facts
 
 ## What
 
-The explain contract covers six generation facts, has no maximum-input or modality fact, carries only a tier with no route and no cite, and covers nothing for embedding or rerank. A wrong system-row placement had no explanation until 4649 added one fact; the rest of the turns cells still have none.
+The explain contract covers a handful of generation facts, has no maximum-input or modality fact, carries only a tier with no route and no cite, and covers nothing for embedding or rerank. A wrong system-row placement had no explanation until one fact was added; the rest of the turns cells still have none. Its header already warns that a consumer must not re-derive a fact from the capability's marks, which is what the per-fact hand-written union forces every consumer to do.
 
 ## Why
 
@@ -21,7 +21,7 @@ The explainer is where a user learns why a request was refused. It must read the
 
 ## Done when
 
-One explain surface reads the fact record and reports, for every kind and every axis, the leaf, its value, its tier, the route that stated it, its cite and whether it was derived; 4645's maximum-input fact is part of it; a case pins a cross-route and a derived leaf to their explanations.
+One explain surface reports, for every kind and every axis, the leaf, its value, its tier, the route that stated it, its cite and whether it was derived, produced by the single generic `explainOf` walk over the record rather than one hand-written union per fact; the maximum input is one of those facts, and no limit for the input fit is named by the total window; a case pins a cross-route leaf and a derived leaf to their explanations.
 
 ## Evidence
 
