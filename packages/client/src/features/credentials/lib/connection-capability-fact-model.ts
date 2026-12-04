@@ -4,12 +4,12 @@
 // would use without the declaration — computed on CURRENT evidence, never a stored prior.
 
 import type { Capability, DeclaredCapability } from "@orb/contracts/inference";
-import { embeddingCapabilitySchema, REASONING_MODES, RERANK_MIN_WINDOW_TOKENS, rerankCapabilitySchema } from "@orb/contracts/inference";
+import { embeddingCapabilitySchema, REASONING_MODES, RERANK_MIN_WINDOW_TOKENS, rerankCapabilitySchema, STRUCTURED_SHAPES } from "@orb/contracts/inference";
 import { numberEdit } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import type { FactChoice, FactLeaf, FactRow } from "./connection-fact-model.ts";
 import { draftOf, formatLeaf, grouped, NOT_STATED, readPath, tokens, unsetRow, withDeclaredOverride } from "./connection-fact-model.ts";
-import { FACT_NAMES, VECTOR_WIDTH_FACT_NAME } from "./credentials-names.ts";
+import { FACT_NAMES, STRUCTURED_SHAPE_LABELS, structuredShapesLabel, VECTOR_WIDTH_FACT_NAME } from "./credentials-names.ts";
 
 /** The source line for a capability row this client cannot attribute per field. Deliberately NOT one of the
  *  mock's invented strings — see `connection-fact-model.ts`'s header. */
@@ -55,6 +55,19 @@ const TOOL_CALL_CHOICES: readonly FactChoice[] = [
   { label: "no", writes: null, matches: (value): boolean => value === null || value === undefined },
 ];
 
+/** The leaf is a SET of carriers a route accepts, not a boolean. The editor offers the stated empty set and each carrier
+ *  alone, strongest first; a stored set of several carriers still reads in full through the leaf's `format`. */
+const STRUCTURED_CHOICES: readonly FactChoice[] = [
+  { label: structuredShapesLabel([]), writes: [], matches: (value): boolean => Array.isArray(value) && value.length === 0 },
+  ...STRUCTURED_SHAPES.toReversed().map(
+    (shape): FactChoice => ({
+      label: STRUCTURED_SHAPE_LABELS[shape],
+      writes: [shape],
+      matches: (value): boolean => Array.isArray(value) && value.length === 1 && value[0] === shape,
+    }),
+  ),
+];
+
 const GENERATION_LEAVES: readonly FactLeaf[] = [
   {
     path: WINDOW_PATH,
@@ -85,7 +98,13 @@ const GENERATION_LEAVES: readonly FactLeaf[] = [
   { path: "generation.output.modalities", name: "gives back", edit: { kind: "list" } },
   { path: "generation.reasoning.enabled", name: FACT_NAMES.thinking, edit: { kind: "boolean" } },
   { path: "generation.reasoning.mode", name: FACT_NAMES.thinkingDial, edit: { kind: "enum", options: REASONING_MODES } },
-  { path: "generation.output.structured", name: FACT_NAMES.structuredOutput, edit: { kind: "boolean" }, unset: NOT_STATED },
+  {
+    path: "generation.output.structured",
+    name: FACT_NAMES.structuredOutput,
+    edit: { kind: "choice", choices: STRUCTURED_CHOICES },
+    format: (value): string => structuredShapesLabel(STRUCTURED_SHAPES.filter((shape) => Array.isArray(value) && value.includes(shape))),
+    unset: NOT_STATED,
+  },
   { path: "generation.tools", name: FACT_NAMES.toolCalls, edit: { kind: "choice", choices: TOOL_CALL_CHOICES }, unset: NOT_STATED },
 ];
 

@@ -79,4 +79,7 @@ export interface StructuredTarget extends StructuredSchemaTarget {
   readonly noneChoice: boolean;
   readonly toolsSupported: boolean;
   readonly requiresReasoningOff: boolean;
+  /** Where a tool's `inputExamples` ride: the wire's own `input_examples` slot, or the tool's description, the one
+   *  channel every other tool array has. */
+  readonly toolExamples: "input-examples" | "description";
 }

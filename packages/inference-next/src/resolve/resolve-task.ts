@@ -693,13 +693,13 @@ async function resolveTaskFold(
     connectionCapability(ctx, { provider, behaved, connection: target, kind, baselineKind }, trace);
   const carries = (candidate: ReturnType<typeof foldOf>): RequirementVerdict =>
     withWireRequirement(requirementMet(candidate.capability, taskDef(args.task).requires), args.task, candidate.wire, candidate.features);
-  const first = foldOf(connection, explanation);
+  const first = foldOf(connection);
   // The interim selector (4641 replaces it): on `auto`, a task the first route cannot carry is offered the row's other
   // routes that serve it, before the resolve refuses. The trigger is the TASK'S requirement, whatever it names — a
   // missing tool surface, a window, an input modality — so a turn the first route cannot carry reaches the one that
   // can instead of reading as "this model cannot do that". A PINNED api never falls through: the user asked for it.
-  // The alternatives fold WITHOUT the explanation, because a trace belongs to the route that won; filing another
-  // route's attempts under it would be a lie the explain view would repeat.
+  // Every candidate folds WITHOUT the explanation, because a trace belongs to the route that won; filing another
+  // route's attempts under it would be a lie the explain view would repeat. Only the winner folds with it, below.
   const chosen =
     connection.api === "auto"
       ? firstCarrying(
@@ -709,7 +709,9 @@ async function resolveTaskFold(
           (candidate) => carries(candidate).ok,
         )
       : first;
-  const folded = chosen === first ? first : foldOf({ ...connection, api: chosen.api ?? connection.api }, explanation);
+  const winner = chosen === first ? connection : { ...connection, api: chosen.api ?? connection.api };
+  // With no trace nothing records, so the candidate already folded is the answer.
+  const folded = explanation === undefined ? chosen : foldOf(winner, explanation);
   const requirement = carries(folded);
   const { wire, dialect, api, model, factsModel, features, capability: foldedCapability, baseline: foldedBaseline, warnings: synthesisWarnings } = folded;
   const capability = withLocalLightEmbedDtype(foldedCapability, provider, connection.declared?.embedding?.dtype, ctx.deps.localLight?.embedDtype);

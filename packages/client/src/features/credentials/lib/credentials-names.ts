@@ -1,7 +1,7 @@
 // The words the connection editor, the add dialog and the saved-key rows print and a spec locates them by. A
 // leaf with no runtime import (its one import is a type), so a spec of another feature reads them without the component graph.
 
-import type { FactSource, ProviderId } from "@orb/contracts/inference";
+import type { FactSource, ProviderId, StructuredShape } from "@orb/contracts/inference";
 
 /** The Connections config group's label: its rail entry and its heading. */
 export const CONNECTIONS_GROUP_LABEL = "Connections";
@@ -185,6 +185,24 @@ export const FACT_NAMES = {
   thinkingDial: "thinking dial",
   turns: "message handling",
 } as const;
+
+/** How each structured carrier a route accepts reads, for the editor row and the explain block alike. */
+export const STRUCTURED_SHAPE_LABELS: Readonly<Record<StructuredShape, string>> = {
+  schema: "JSON schema",
+  "json-object": "JSON object",
+  "tool-forced": "forced tool call",
+  prompted: "asked for in the prompt",
+};
+/** A route's stated carriers, strongest first as the shape tuple orders them. A stated empty set reads "no", which is a
+ *  different answer from a route that states nothing. */
+export function structuredShapesLabel(shapes: readonly StructuredShape[]): string {
+  return shapes.length === 0
+    ? "no"
+    : shapes
+        .toReversed()
+        .map((shape) => STRUCTURED_SHAPE_LABELS[shape])
+        .join(", ");
+}
 
 /** A count fact's line under its Override field. */
 export const FACT_COUNT_HINT = "A number of tokens, like 128000, 128k or 1m. What you type here is what we believe about this server.";

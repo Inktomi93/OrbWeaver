@@ -3,7 +3,9 @@
 // and connection serve both — the pin chooses, and no user has to know which protocol carries the tools.
 // @subject packages/inference/src/capability/sources/curated/openai.ts
 
+import type { CapabilityExplanation } from "@orb/contracts/inference";
 import { providerIdSchema } from "@orb/contracts/inference";
+import type { UserConnectionId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import { createServerHarness } from "@orb/testkit/node/composed";
 import { SECRET_BOX_TEST_KEY } from "@orb/testkit/node/helpers";
@@ -80,4 +82,22 @@ test("an auto connection falls through to the route that carries the task, and s
 
   // The control: an ordinary chat turn keeps the first route in row order, which is what row order is for.
   expect((await on("chat")).api).toBe("chat-completions");
+});
+
+test("an auto connection that falls through explains the winning route, exactly as the same connection pinned to it", async () => {
+  await using root = await createServerHarness({ startJobs: false, providerFetch: server, secretBoxKey: SECRET_BOX_TEST_KEY });
+  const caller = await root.internalCallerFor(root.ownerId);
+  const credential = await caller.credentials.add({ provider: "openai", key: KEY });
+  const principal = await root.principalFor(root.ownerId);
+  const connect = async (api: "auto" | "responses"): Promise<Awaited<ReturnType<typeof caller.connection.create>>> =>
+    await caller.connection.create({ providerId: providerIdSchema.parse("openai"), credentialId: credential.id, baseUrl: null, model: MODEL, api });
+  const explainOn = async (connectionId: UserConnectionId): Promise<CapabilityExplanation> =>
+    await root.services.connection.explain({ principal, connectionId, task: "buddy", signal: new AbortController().signal });
+
+  const auto = await explainOn((await connect("auto")).id);
+  const pinned = await explainOn((await connect("responses")).id);
+
+  // The chat route lost this task, so its attempts are not tried sources of the route that won.
+  expect(pinned.api).toBe("responses");
+  expect(auto).toEqual(pinned);
 });
