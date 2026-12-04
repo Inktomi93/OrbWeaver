@@ -21,6 +21,36 @@ It recurs because every layer's default is to ignore what it does not model: the
 
 The rule is one sentence: **every stated thing has a witness — carried, or refused by name; every reported thing has a reader.** That is why the record keeps every attempt, why a refusal carries its kind, why an unmodelled frame fails loudly (decision 18), why the SDK's `warnings` array is forwarded rather than discarded, why a vendor's block reason is read (4692), and why a capability leaf with no reader is scheduled for deletion (4662) instead of being left as a promise.
 
+**How rigor handles it: a table per seam, not a reminder.** Three seams drop things, so there are three tables, and each is written so a new member fails `tsc`:
+
+```ts
+// 1. What a request can state → what each wire does with it.
+const IMAGE_FEATURES = ["prompt", "negativePrompt", "n", "size", "aspectRatio", "seed", "edit"] as const;
+type UnlistedImageField = Exclude<keyof ImageGenerateRequest, (typeof IMAGE_FEATURES)[number]>; // must be never
+type Witness = "carried" | `dropped: ${string}`;
+const OPENAI_IMAGES_WITNESS = {
+  prompt: "carried", negativePrompt: "carried", n: "carried", size: "carried",
+  aspectRatio: "dropped: the images API has no ratio channel", seed: "dropped: the images API has no seed channel",
+  edit: "carried",
+} satisfies Record<(typeof IMAGE_FEATURES)[number], Witness>;
+```
+
+One case per wire walks the table: every `carried` feature appears in the captured body, every `dropped:` feature appears in the returned warnings. A new field on the request fails the `Exclude` check; a new wire fails the `Record`; a lying verdict fails the walk.
+
+```ts
+// 2. What a vendor reports → who reads it.
+const VENDOR_METADATA = ["promptFeedback", "safetyRatings", "blockReason", "continuationToken", "serviceTier"] as const;
+const VENDOR_READERS = { promptFeedback: "read: google/usage", safetyRatings: "read: google/usage", … } as const;
+
+// 3. What a stream can carry → mapped or refused, never skipped.
+const FRAME_KINDS = ["text", "reasoning_text", "reasoning_summary", "tool_input", "tool_call", "response", "error"] as const;
+const FRAME_HANDLING = { reasoning_text: "mapped: responses-dialect", … } as const;
+```
+
+The third is the one decision 18 enforces at runtime: a frame kind that is not in the table is a **named refusal**, so the table is the allowlist and silence cannot happen. The second is what 4692 fills in: a field we know a vendor reports but do not read says so, in one place, with the reason.
+
+That is the whole mechanism: **derive the list from the type, make the verdict a total `Record`, walk it in a case.** The list is not a second home — it is the type, enumerated, and the `Exclude` check proves it.
+
 **Its check is a case per wire, not a lint rule.** No linter can see that a returned warning was ignored, or that a caller's field was dropped two layers down; the only proof is a case that states the thing and asserts a named warning or refusal rather than an empty result.
 
 ## Vocabulary
