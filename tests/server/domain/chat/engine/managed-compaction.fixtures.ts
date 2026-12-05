@@ -5,11 +5,10 @@ import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { ProviderError } from "@orb/inference";
 import { makePromptConfig } from "@orb/testkit/iso";
 import { expect } from "@orb/testkit/node";
-import { sdkEngineRoom } from "./engine-physical.ts";
-import { ENGINE_SDK_MARKER } from "./engine-sdk-physical.mjs";
+import { SDK_ROOM_MARKER, sdkRoom } from "@orb/testkit/node/composed";
 
 /** A bootstrap turn run before the measured one; `count` is the room's canon length after it. */
-export type RecordedSystemProbe = (fixture: Awaited<ReturnType<typeof sdkEngineRoom>>, count: number, heavy: boolean) => Promise<void>;
+export type RecordedSystemProbe = (fixture: Awaited<ReturnType<typeof sdkRoom>>, count: number, heavy: boolean) => Promise<void>;
 
 export interface ThresholdSearch {
   readonly foregroundFails: boolean;
@@ -20,7 +19,7 @@ export interface ThresholdSearch {
 
 async function markerAt(count: number, search: ThresholdSearch): Promise<{ readonly compacted: boolean; readonly nativeExchanges: number }> {
   const heavy = search.heavy === true;
-  await using fixture = await sdkEngineRoom({
+  await using fixture = await sdkRoom({
     history: search.record === undefined ? count : count - 1,
     window: 8192,
     characters: [createCharacterSchema.parse({ handle: "priced-keeper", name: "Aria", description: heavy ? "word ".repeat(2000) : "A bold knight." })],
@@ -32,7 +31,7 @@ async function markerAt(count: number, search: ThresholdSearch): Promise<{ reado
   const expected = search.foregroundFails ? { status: "rejected", reason: expect.any(ProviderError) } : { status: "fulfilled", value: { aborted: false } };
   expect(result).toMatchObject(expected);
   await fixture.h.root.settleBackground();
-  return { compacted: (await fixture.marker()).compactSummary === ENGINE_SDK_MARKER, nativeExchanges: fixture.receipts.length };
+  return { compacted: (await fixture.marker()).compactSummary === SDK_ROOM_MARKER, nativeExchanges: fixture.receipts.length };
 }
 
 // Each round probes this many canon lengths side by side, so the search needs a few rounds of one room's wall time

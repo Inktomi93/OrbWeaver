@@ -18,11 +18,12 @@ import {
   CORPUS_TEXT_MODEL,
   createChatRoot,
   createCorpusProviderExecution,
+  readDebugOutcomes,
   refuseWrites,
+  SDK_ROOM_MODEL,
+  sdkRoom,
 } from "@orb/testkit/node/composed";
 import { SETTINGS_ADJUSTED_CODE } from "#contracts/chat/bus.ts";
-import { readDebugOutcomes, sdkEngineRoom } from "./engine-physical.ts";
-import { ENGINE_SDK_MODEL } from "./engine-sdk-physical.mjs";
 
 const DEBUG_TOKEN = "controlled-engine-outcome-debug-token";
 const outcomeIds = createSeededIds();
@@ -31,7 +32,7 @@ const outcomeServer = { ids: outcomeIds, wireCapture: true, debugToken: DEBUG_TO
 const outcomes = (h: ChatRoot): Promise<JsonValue[]> => readDebugOutcomes(h, DEBUG_TOKEN);
 
 test("a provider fault records disposition:error with the native provider terminalReason and requested route", async () => {
-  await using fixture = await sdkEngineRoom({ history: 2, policy: { foreground: "fail" }, server: outcomeServer });
+  await using fixture = await sdkRoom({ history: 2, policy: { foreground: "fail" }, server: outcomeServer });
   await expect(fixture.turn({ effort: "high" })).toThrowProviderError("server");
   expect(await outcomes(fixture.h)).toEqual([
     expect.objectContaining({
@@ -39,7 +40,7 @@ test("a provider fault records disposition:error with the native provider termin
       disposition: "error",
       terminalReason: "api_error",
       contentChars: 0,
-      model: ENGINE_SDK_MODEL,
+      model: SDK_ROOM_MODEL,
       reasoningEffort: "high",
       tokensOut: null,
       modelCalls: null,
@@ -50,7 +51,7 @@ test("a provider fault records disposition:error with the native provider termin
 });
 
 test("a real database refusal still records the non-provider lifecycle classification", async () => {
-  await using fixture = await sdkEngineRoom({ history: 2, server: outcomeServer });
+  await using fixture = await sdkRoom({ history: 2, server: outcomeServer });
   await using _refusal = await refuseWrites(fixture.h.root.db, { table: messageVariants, event: "INSERT", message: "controlled outcome canon refusal" });
   await expect(fixture.turn()).rejects.toThrow("controlled outcome canon refusal");
   expect((await outcomes(fixture.h))[0]).toMatchObject({ disposition: "error", terminalReason: "error" });
@@ -183,7 +184,7 @@ test("a faulted turn records the effort its model was sent, and none for a model
 });
 
 test("a physical caller cancellation records user, never a provider fault", async () => {
-  await using fixture = await sdkEngineRoom({ history: 2, policy: { foreground: "hold" }, server: outcomeServer });
+  await using fixture = await sdkRoom({ history: 2, policy: { foreground: "hold" }, server: outcomeServer });
   const running = fixture.turn();
   const settled = Promise.allSettled([running]);
   try {
@@ -200,7 +201,7 @@ test("a physical caller cancellation records user, never a provider fault", asyn
 
 test("the outcome row is a passenger: the public service rethrows the actual observed provider error by identity", async () => {
   let observed: Error | undefined;
-  await using fixture = await sdkEngineRoom({
+  await using fixture = await sdkRoom({
     history: 2,
     policy: { foreground: "fail" },
     server: {

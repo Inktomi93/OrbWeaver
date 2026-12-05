@@ -12,7 +12,7 @@ import type { ChatId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest, ResponsesReply } from "@orb/testkit/node/helpers";
 import { makeChatId, openAiResponsesServer, openAiServer } from "@orb/testkit/node/helpers";
-import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
+import { createRuntimeRoot, generationCapability, retentionStatingCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Connection = Parameters<typeof wireConnection<"chat">>[1];
 
@@ -31,24 +31,6 @@ interface PromptCacheControls {
 
 function controlsOf(body: RecordedRequest["body"]): PromptCacheControls {
   return { key: body["prompt_cache_key"], options: body["prompt_cache_options"], retention: body["prompt_cache_retention"] };
-}
-
-/** A row whose capability documents the key, the breakpoint format and 24h retention, with the settings asking
- *  for 24h — every gate open, so a missing control on either route is a defect and not a setting. */
-function gatedCapability(): ReturnType<typeof generationCapability> {
-  return generationCapability({
-    turns: {
-      assistantPrefill: false,
-      midConversationSystem: false,
-      historySystemRows: false,
-      roleHandlingFloor: "strict",
-      explicitPromptCache: false,
-      promptCacheFormat: "openai-breakpoint",
-      providerImplicitPromptCache: true,
-      promptCacheKey: true,
-      promptCacheRetentions: ["in_memory", "24h"],
-    },
-  });
 }
 
 const PROMPT_CACHE = { enabled: true, cacheSystem: false, historyDepth: null, ttl: "1h", retention: "24h" } as const;
@@ -108,7 +90,7 @@ async function responsesBody(row: Partial<Connection>, chatId: ChatId): Promise<
 
 test("every prompt-cache gate open ⇒ the /responses body carries exactly the chat body's three controls", async () => {
   const chatId = makeChatId();
-  const row = { capability: gatedCapability(), promptCache: PROMPT_CACHE };
+  const row = { capability: retentionStatingCapability(), promptCache: PROMPT_CACHE };
   const responses = await responsesBody(row, chatId);
   const chat = await chatBody(row, chatId);
   // The chat route's own spelling first: this test would pass vacuously if BOTH routes dropped the controls.
@@ -134,16 +116,7 @@ test("a retention the route does not document is dropped with the policy's warni
   const chatId = makeChatId();
   // The row documents `24h` only; the settings ask for `in_memory`.
   const row = {
-    capability: generationCapability({
-      turns: {
-        assistantPrefill: false,
-        midConversationSystem: false,
-        historySystemRows: false,
-        roleHandlingFloor: "strict",
-        explicitPromptCache: false,
-        promptCacheRetentions: ["24h"],
-      },
-    }),
+    capability: retentionStatingCapability(["24h"]),
     promptCache: { enabled: true, cacheSystem: false, historyDepth: null, ttl: "1h", retention: "in_memory" },
   } as const;
   const responses = await responsesBody(row, chatId);

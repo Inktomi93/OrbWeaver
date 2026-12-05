@@ -5,13 +5,12 @@ import { createCharacterSchema } from "@orb/contracts/character";
 import { parseVariantMetadata } from "@orb/contracts/chat";
 import { characters, chatGenerationObservations, messages, messageVariants, ownerStats } from "@orb/db";
 import { expect, test } from "@orb/testkit/node";
-import { freshHeldDb } from "@orb/testkit/node/composed";
+import { freshHeldDb, sdkRoom } from "@orb/testkit/node/composed";
 import { captureSdkSessionRows } from "@orb/testkit/node/rows";
 import { eq } from "drizzle-orm";
-import { coreSdkRoom } from "../engine/core-sdk-fixture.ts";
 
 test("a failed actual SDK terminal result retains paid facts without committing its reply", async () => {
-  await using fixture = await coreSdkRoom({ text: "API Error: 400 controlled core refusal", failed: true, cost: 0.25 });
+  await using fixture = await sdkRoom({ script: { text: "API Error: 400 controlled core refusal", failed: true, cost: 0.25 } });
   const { h } = fixture;
   const before = await h.root.db.select().from(messages).where(eq(messages.chatId, h.chatId)).orderBy(messages.seq);
   const priorStats = await h.root.db.select().from(ownerStats).where(eq(ownerStats.ownerId, h.owner.userId)).get();
@@ -51,7 +50,7 @@ test("a failed actual SDK terminal result retains paid facts without committing 
 test.for(["cohort", "voice"] as const)("an actual paid SDK commit refuses stale retained %s without redirecting the paid facts", async (race) => {
   using held = await freshHeldDb();
   await using ownership = new AsyncDisposableStack();
-  const fixture = ownership.use(await coreSdkRoom({ text: "A completed paid reply.", failed: false, cost: 0.125 }, { db: held.db }));
+  const fixture = ownership.use(await sdkRoom({ script: { text: "A completed paid reply.", failed: false, cost: 0.125 }, server: { db: held.db } }));
   const { h } = fixture;
   const a = await h.root.actor();
   const c = await h.root.actor();
@@ -117,7 +116,7 @@ test.for(["cohort", "voice"] as const)("an actual paid SDK commit refuses stale 
 });
 
 test("actual SDK continuation replaces operation economics while retaining the native session's paid total", async () => {
-  await using fixture = await coreSdkRoom({ text: "A retained reply.", failed: false, cost: 0.25 });
+  await using fixture = await sdkRoom({ script: { text: "A retained reply.", failed: false, cost: 0.25 } });
   const { h } = fixture;
   const first = await h.root.services.chat.send({ principal: h.owner, chatId: h.chatId, content: "Record the paid reply before its continuation." });
   expect(first.aborted).toBe(false);

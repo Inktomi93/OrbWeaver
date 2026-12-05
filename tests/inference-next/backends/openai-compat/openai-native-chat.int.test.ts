@@ -13,7 +13,7 @@ import type { ChatId } from "@orb/kit/ids";
 import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { makeChatId, openAiServer } from "@orb/testkit/node/helpers";
-import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
+import { createRuntimeRoot, generationCapability, retentionStatingCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Connection = Parameters<typeof wireConnection<"chat">>[1];
 
@@ -24,32 +24,18 @@ const CUSTOM_OPENAI: ProviderId = providerIdSchema.parse("custom-openai");
 const SERVICE_TIER = "flex";
 const MODEL = "gpt-5.4";
 
-/** A capability that documents the key, the breakpoint format and 24h retention, with the settings asking for 24h, so
- *  every control is earned and a missing one is a defect and not a setting. */
-function gatedCapability(): ReturnType<typeof generationCapability> {
-  return generationCapability({
-    turns: {
-      assistantPrefill: false,
-      midConversationSystem: false,
-      historySystemRows: false,
-      roleHandlingFloor: "strict",
-      explicitPromptCache: false,
-      promptCacheFormat: "openai-breakpoint",
-      providerImplicitPromptCache: true,
-      promptCacheKey: true,
-      promptCacheRetentions: ["in_memory", "24h"],
-    },
-  });
-}
-
 const PROMPT_CACHE = { enabled: true, cacheSystem: false, historyDepth: null, ttl: "1h", retention: "24h" } as const;
 
 async function chatBody(
   providerId: ProviderId,
   chatId: ChatId,
-  turn: { readonly model?: string; readonly capability?: ReturnType<typeof gatedCapability>; readonly params?: UserIntent } = {},
+  turn: { readonly model?: string; readonly capability?: ReturnType<typeof retentionStatingCapability>; readonly params?: UserIntent } = {},
 ): Promise<RecordedRequest["body"]> {
-  const row: Partial<Connection> = { capability: turn.capability ?? gatedCapability(), promptCache: PROMPT_CACHE, extras: { ["service_tier"]: SERVICE_TIER } };
+  const row: Partial<Connection> = {
+    capability: turn.capability ?? retentionStatingCapability(),
+    promptCache: PROMPT_CACHE,
+    extras: { ["service_tier"]: SERVICE_TIER },
+  };
   const recorded: RecordedRequest[] = [];
   using server = openAiServer(recorded, () => ({}));
   await using root = await createRuntimeRoot({ providerFetch: server.execute });
@@ -109,7 +95,7 @@ test("a preset logit bias rides the native OpenAI chat body as the vendor's logi
   const chatId = makeChatId();
   const turn = {
     model: BIAS_MODEL,
-    capability: generationCapability({ ...gatedCapability(), sampling: { logitBias: true } }),
+    capability: generationCapability({ ...retentionStatingCapability(), sampling: { logitBias: true } }),
     params: { logitBias: LOGIT_BIAS },
   };
   const native = await chatBody(OPENAI, chatId, turn);

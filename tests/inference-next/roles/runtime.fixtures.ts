@@ -176,6 +176,29 @@ export function generationCapability(overrides: Partial<GenerationCapability> = 
   );
 }
 
+/**
+ * A capability that documents the prompt-cache key, the breakpoint format and the stated retentions, so a control the
+ * settings ask for is earned and a missing one is a defect and not a setting. The default states both retentions the
+ * OpenAI rows document.
+ */
+export function retentionStatingCapability(
+  retentions: NonNullable<NonNullable<GenerationCapability["turns"]>["promptCacheRetentions"]> = ["in_memory", "24h"],
+): Capability {
+  return generationCapability({
+    turns: {
+      assistantPrefill: false,
+      midConversationSystem: false,
+      historySystemRows: false,
+      roleHandlingFloor: "strict",
+      explicitPromptCache: false,
+      promptCacheFormat: "openai-breakpoint",
+      providerImplicitPromptCache: true,
+      promptCacheKey: true,
+      promptCacheRetentions: retentions,
+    },
+  });
+}
+
 /** Persist the caller's real credential and connection, then let production resolve their authority. */
 export async function runtimeConnection<T extends Task>(
   root: ServerTestHarness,

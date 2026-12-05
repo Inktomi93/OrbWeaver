@@ -13,11 +13,9 @@ import type { UserId } from "@orb/kit/ids";
 import { UTC_TIME_ZONE } from "@orb/kit/time";
 import { expect, test } from "@orb/testkit/node";
 import type { ChatRoot } from "@orb/testkit/node/composed";
-import { freshHeldDb, readRoomCanon, SECRET_BOX_TEST_KEY, seedChatInvite, seedPeerLease } from "@orb/testkit/node/composed";
+import { freshHeldDb, readRoomCanon, SDK_ROOM_MARKER, SECRET_BOX_TEST_KEY, sdkRoom, seedChatInvite, seedPeerLease } from "@orb/testkit/node/composed";
 import { eq } from "drizzle-orm";
 import { CHAT_OP_CODES, ChatNotFoundError } from "#server/domain/chat/contract/errors.ts";
-import { sdkEngineRoom } from "../engine/engine-physical.ts";
-import { ENGINE_SDK_MARKER } from "../engine/engine-sdk-physical.mjs";
 import { invitePerson } from "../persona-cache-physical.ts";
 import { ARIA, LIST, nominee, providerRefusal, queued, stillOutgoing, transferred } from "../verbs/handoff-settlement.fixtures.ts";
 import type { SpeakerRoom } from "../verbs/speaker-funding-physical.ts";
@@ -369,7 +367,7 @@ test("an early native lock-loss rejection cannot release handoff before the actu
 
 test("a detached native SDK marker settles before the accepted copy and authority swap", async () => {
   const coveredRows = 4;
-  await using fixture = await sdkEngineRoom({
+  await using fixture = await sdkRoom({
     history: MANAGED_VERBATIM_TAIL + coveredRows,
     policy: { foreground: "reply", marker: "hold", inputTokens: 20_000 },
   });
@@ -398,7 +396,7 @@ test("a detached native SDK marker settles before the accepted copy and authorit
     expect(await fixture.marker()).toMatchObject({ compactSummary: null });
     fixture.release();
     await accepted;
-    expect((await fixture.marker(recipient)).compactSummary).toBe(ENGINE_SDK_MARKER);
+    expect((await fixture.marker(recipient)).compactSummary).toBe(SDK_ROOM_MARKER);
     expect((await fixture.marker(recipient)).compactedAtSeq).toBe(await fixture.seqOfRow(coveredRows));
     expect(await hostSeats(h, recipient)).toMatchObject([{ userId: recipient.userId }]);
     expect(fixture.held.size).toBe(0);

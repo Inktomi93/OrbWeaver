@@ -9,13 +9,13 @@ import { cruiseRules } from "./_native-cruise.ts";
 const NODE_TEST = "tests/tooling/native-testkit-rows-boundary.test.ts";
 const NODE_HELPER = "tests/support/node/helpers.ts";
 const NODE_SERVER = "tests/support/node/server.ts";
-const NODE_FEATURE_HELPER = "tests/server/domain/chat/engine/engine-physical.ts";
+const NODE_FEATURE_HELPER = "tests/server/domain/chat/engine/core-physical.ts";
 const ISO_DOOR = "tests/support/iso/index.ts";
 const ISO_HELPER = "tests/support/iso/probe.ts";
 const BROWSER_DOOR = "tests/support/browser/index.ts";
 const BROWSER_PROBE = "tests/support/browser/probe.ts";
 const MODES = "tests/e2e/support/modes.ts";
-const SDK_STAND_IN = "tests/server/domain/chat/engine/engine-sdk-physical.mjs";
+const SDK_STAND_IN = "tests/support/node/sdk-scripted-child.ts";
 const MOUNT = "tests/client/probe-stories.tsx";
 const TRAIL_HELPER = "tests/client/features/app-shell/surfaces/trail-projection.ts";
 const SERVER_FILE = "packages/server/src/probe.ts";
@@ -90,8 +90,8 @@ test.for<Row>([
     name: "a Node test reaching a browser helper through an SDK stand-in",
     files: { [NODE_TEST]: [SDK_STAND_IN], [SDK_STAND_IN]: [BROWSER_PROBE] },
     refusedBy: [
-      ["node-tests-no-browser-helpers", NODE_TEST],
-      ["node-test-side-no-browser-helpers", SDK_STAND_IN],
+      ["node-tests-no-browser-helpers", SDK_STAND_IN],
+      ["test-helper-world-direction", SDK_STAND_IN],
     ],
   },
   {

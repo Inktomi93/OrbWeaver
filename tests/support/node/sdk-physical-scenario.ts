@@ -1,13 +1,27 @@
+// A frames scenario of the scripted agent-sdk child (`sdk-scripted-child.ts`) for suites that drive the SDK route without
+// a server room: it records what the native Query spawned and joins every child it left.
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { SdkScriptSpawn } from "@orb/testkit/node/helpers";
-import { createSdkProcessSpawner } from "@orb/testkit/node/helpers";
-import { afterEach } from "vitest";
+import { onTestFinished } from "vitest";
+import type { SdkScriptSpawn } from "./contract/sdk-process.ts";
+import { createSdkProcessSpawner } from "./sdk-process.ts";
+import type { SdkFrames } from "./sdk-scenario.ts";
+import { SDK_SCENARIO_ARG } from "./sdk-scenario.ts";
 
-const leases = new Set<AsyncDisposable>();
+interface PhysicalSdkScenario extends AsyncDisposable {
+  readonly directory: string;
+  readonly children: readonly ChildProcessWithoutNullStreams[];
+  readonly args: readonly (readonly string[])[];
+  readonly environments: readonly Readonly<Record<string, string | undefined>>[];
+  readonly initialized: Promise<void>;
+  readonly peak: () => number;
+  readonly spawn: SdkScriptSpawn;
+}
+
+const SDK_CHILD = new URL("./sdk-scripted-child.ts", import.meta.url);
 
 function cleanupError(error: unknown): Error {
   return error instanceof Error ? error : new Error("controlled SDK cleanup failed", { cause: error });
@@ -35,41 +49,8 @@ async function cancelAndJoin(children: readonly ChildProcessWithoutNullStreams[]
   return failures;
 }
 
-afterEach(async () => {
-  const owned = [...leases];
-  leases.clear();
-  const settled = await Promise.allSettled(owned.map((lease) => lease[Symbol.asyncDispose]()));
-  const failures: Error[] = [];
-  for (const result of settled) {
-    if (result.status === "rejected") {
-      failures.push(cleanupError(result.reason));
-    }
-  }
-  if (failures.length > 0) {
-    throw new AggregateError(failures, "controlled SDK resources did not settle");
-  }
-});
-
-export interface PhysicalSdkScenario extends AsyncDisposable {
-  readonly directory: string;
-  readonly children: readonly ChildProcessWithoutNullStreams[];
-  readonly args: readonly (readonly string[])[];
-  readonly environments: readonly Readonly<Record<string, string | undefined>>[];
-  readonly initialized: Promise<void>;
-  readonly peak: () => number;
-  readonly spawn: SdkScriptSpawn;
-}
-
-/** Closed physical replies; native Query still owns decoding, controls and cancellation. */
-export function physicalSdkScenario(options: {
-  readonly frames?: readonly Record<string, unknown>[];
-  readonly models?: readonly Record<string, unknown>[];
-  readonly catalogError?: string;
-  readonly hang?: boolean;
-  readonly delayMs?: number;
-  /** Ask every in-process MCP server the turn mounted what it offers, and state the answer as the assistant's text. */
-  readonly probeMcp?: boolean;
-}): PhysicalSdkScenario {
+/** Closed physical replies; native Query still owns decoding, controls and cancellation. The test that calls it owns its disposal. */
+export function physicalSdkScenario(options: SdkFrames): PhysicalSdkScenario {
   const directory = mkdtempSync(join(tmpdir(), "orb-sdk-regression-"));
   const children: ChildProcessWithoutNullStreams[] = [];
   const closeReceipts: Promise<void>[] = [];
@@ -79,8 +60,8 @@ export function physicalSdkScenario(options: {
   let active = 0;
   let peak = 0;
   const initialized = Promise.withResolvers<void>();
-  const spawn = createSdkProcessSpawner(new URL("./regression-edge.mjs", import.meta.url), [JSON.stringify(options)]);
-  // biome-ignore lint/nursery/useDisposables: ownership transfers to the returned scenario and the test-scope leases, which dispose every entry in afterEach.
+  const spawn = createSdkProcessSpawner(SDK_CHILD, [`${SDK_SCENARIO_ARG}${JSON.stringify({ kind: "frames", ...options })}`]);
+  // biome-ignore lint/nursery/useDisposables: ownership transfers to the returned scenario and the test-scope lease below, which disposes it when the test ends.
   const result = {
     directory,
     children,
@@ -114,7 +95,6 @@ export function physicalSdkScenario(options: {
       return child;
     }) satisfies SdkScriptSpawn,
     async [Symbol.asyncDispose](): Promise<void> {
-      leases.delete(result);
       const outstanding = children.filter((child) => !closedChildren.has(child));
       const failures: Error[] = [];
       if (outstanding.length > 0) {
@@ -131,6 +111,7 @@ export function physicalSdkScenario(options: {
       }
     },
   };
-  leases.add(result);
+  // A scenario handed to a root as a bare `spawn` has no `await using`; the lease joins it when the test ends.
+  onTestFinished(() => result[Symbol.asyncDispose]());
   return result;
 }

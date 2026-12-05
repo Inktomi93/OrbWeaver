@@ -4,8 +4,7 @@
 import { DEFAULT_PROMPT_CONFIG } from "@orb/contracts/preset";
 import { makePromptConfig } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { sdkEngineRoom } from "./engine-physical.ts";
-import { ENGINE_SDK_MARKER } from "./engine-sdk-physical.mjs";
+import { SDK_ROOM_MARKER, sdkRoom } from "@orb/testkit/node/composed";
 
 // Past where an 8,192-token window compacts, and far below the preset's own context.
 const LONG_HISTORY = 150;
@@ -17,14 +16,14 @@ const STATED_WINDOW = 32_000;
 // A model id no catalog row names, so its max output is a guess.
 const UNLISTED_MODEL = "engine-uncurated-model";
 
-async function compacts(options: Parameters<typeof sdkEngineRoom>[0], params: Record<string, unknown>): Promise<boolean> {
-  await using fixture = await sdkEngineRoom({
+async function compacts(options: Parameters<typeof sdkRoom>[0], params: Record<string, unknown>): Promise<boolean> {
+  await using fixture = await sdkRoom({
     ...options,
     policy: { foreground: "fail" },
     promptConfig: makePromptConfig({ params: { ...DEFAULT_PROMPT_CONFIG.params, compaction: { mode: "managed" }, ...params } }),
   });
   await expect(fixture.turn()).toThrowProviderError("server");
-  return (await fixture.marker()).compactSummary === ENGINE_SDK_MARKER;
+  return (await fixture.marker()).compactSummary === SDK_ROOM_MARKER;
 }
 
 test("a guessed max output beside a stated window reserves the reply the turn sends, so a large reply ask compacts a chat a small one leaves alone", async () => {

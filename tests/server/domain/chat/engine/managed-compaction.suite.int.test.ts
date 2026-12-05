@@ -6,35 +6,33 @@ import { DEFAULT_COMPACT_INSTRUCTIONS, DEFAULT_PROMPT_CONFIG } from "@orb/contra
 import { ID_PREFIX, typeIdSchema } from "@orb/kit/ids";
 import { makePromptConfig, present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
-import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL } from "@orb/testkit/node/composed";
-import { sdkEngineRoom } from "./engine-physical.ts";
-import { ENGINE_SDK_MARKER, ENGINE_SDK_MODEL, ENGINE_SDK_REPLY } from "./engine-sdk-physical.mjs";
+import { CORPUS_PROVIDER_ENDPOINT, CORPUS_TEXT_MODEL, SDK_ROOM_MARKER, SDK_ROOM_MODEL, SDK_ROOM_REPLY, sdkRoom } from "@orb/testkit/node/composed";
 
 const SMALL_INTENT = { compaction: { mode: "managed" }, maxContextTokens: 200, maxOutputTokens: 64 } as const satisfies UserIntent;
 
 const PRESET_PARAMS = { ...DEFAULT_PROMPT_CONFIG.params, ...SMALL_INTENT };
 
 test("agent-sdk fit drops rebuild the durable marker through the chat's own native model", async () => {
-  await using fixture = await sdkEngineRoom({ history: 8 });
+  await using fixture = await sdkRoom({ history: 8 });
   expect((await fixture.turn(SMALL_INTENT)).aborted).toBe(false);
   await fixture.h.root.settleBackground();
-  expect(await fixture.marker()).toMatchObject({ compactSummary: ENGINE_SDK_MARKER });
+  expect(await fixture.marker()).toMatchObject({ compactSummary: SDK_ROOM_MARKER });
   expect((await fixture.marker()).compactedAtSeq).toBeGreaterThan(0);
   const markerRequest = fixture.receipts.find(({ marker }) => marker);
   expect(markerRequest).toBeDefined();
-  expect(markerRequest?.argv.join(" ")).toContain(ENGINE_SDK_MODEL);
+  expect(markerRequest?.argv.join(" ")).toContain(SDK_ROOM_MODEL);
   expect(markerRequest?.prompt).toContain("Conversation to summarize:");
   expect(markerRequest?.prompt).toContain("turn 1 —");
   expect(fixture.receipts.filter(({ marker }) => !marker)).toHaveLength(1);
 });
 
 test("the detached post-turn marker opens its own successful request trace", async () => {
-  await using fixture = await sdkEngineRoom({ history: 8 });
+  await using fixture = await sdkRoom({ history: 8 });
   const before = new Set(fixture.h.root.observability.traces(50).map(({ requestId }) => requestId));
   const outer = `controlled-foreground-compaction:${fixture.h.chatId}`;
   expect((await fixture.h.root.observability.inRequestSpan(outer, "controlled public generate", () => fixture.turn(SMALL_INTENT))).aborted).toBe(false);
   await fixture.h.root.settleBackground();
-  expect(await fixture.marker()).toMatchObject({ compactSummary: ENGINE_SDK_MARKER });
+  expect(await fixture.marker()).toMatchObject({ compactSummary: SDK_ROOM_MARKER });
   const traces = fixture.h.root.observability
     .traces(50)
     .filter(
@@ -55,18 +53,18 @@ test("the detached post-turn marker opens its own successful request trace", asy
 });
 
 test("the active preset's mode, threshold and cap drive compaction", async () => {
-  await using fixture = await sdkEngineRoom({
+  await using fixture = await sdkRoom({
     history: 16,
     promptConfig: makePromptConfig({ params: { ...PRESET_PARAMS, maxContextTokens: 400, compaction: { mode: "managed", thresholdPct: 0.5 } } }),
   });
   expect((await fixture.turn({})).aborted).toBe(false);
   await fixture.h.root.settleBackground();
-  expect(await fixture.marker()).toMatchObject({ compactSummary: ENGINE_SDK_MARKER });
+  expect(await fixture.marker()).toMatchObject({ compactSummary: SDK_ROOM_MARKER });
   expect((await fixture.marker()).compactedAtSeq).toBeGreaterThan(0);
 });
 
 test("an active preset under its own threshold leaves both marker and physical marker requests absent", async () => {
-  await using fixture = await sdkEngineRoom({
+  await using fixture = await sdkRoom({
     history: 4,
     promptConfig: makePromptConfig({ params: { ...DEFAULT_PROMPT_CONFIG.params, maxOutputTokens: 64, compaction: { mode: "managed" } } }),
   });
@@ -77,32 +75,32 @@ test("an active preset under its own threshold leaves both marker and physical m
 });
 
 test("an over-threshold doomed foreground still has a durable pre-dispatch marker", async () => {
-  await using fixture = await sdkEngineRoom({ history: 16, policy: { foreground: "fail" } });
+  await using fixture = await sdkRoom({ history: 16, policy: { foreground: "fail" } });
   await expect(fixture.turn(SMALL_INTENT)).toThrowProviderError("server");
-  expect(await fixture.marker()).toMatchObject({ compactSummary: ENGINE_SDK_MARKER });
+  expect(await fixture.marker()).toMatchObject({ compactSummary: SDK_ROOM_MARKER });
   expect((await fixture.marker()).compactedAtSeq).toBeGreaterThan(0);
   expect(fixture.receipts.map(({ marker }) => marker)).toEqual([true, false]);
 });
 
 test("verbatimTail4 covers exactly twelve of sixteen real canon rows before a doomed dispatch", async () => {
-  await using fixture = await sdkEngineRoom({ history: 16, policy: { foreground: "fail" } });
+  await using fixture = await sdkRoom({ history: 16, policy: { foreground: "fail" } });
   await expect(fixture.turn({ ...SMALL_INTENT, compaction: { mode: "managed", verbatimTail: 4 } })).toThrowProviderError("server");
-  expect(await fixture.marker()).toMatchObject({ compactSummary: ENGINE_SDK_MARKER, compactedAtSeq: await fixture.seqOfRow(12) });
+  expect(await fixture.marker()).toMatchObject({ compactSummary: SDK_ROOM_MARKER, compactedAtSeq: await fixture.seqOfRow(12) });
   expect(fixture.receipts.map(({ marker }) => marker)).toEqual([true, false]);
 });
 
 test("a failed physical pre-turn marker cannot prevent a successful foreground commit", async () => {
-  await using fixture = await sdkEngineRoom({ history: 8, policy: { marker: "fail" } });
+  await using fixture = await sdkRoom({ history: 8, policy: { marker: "fail" } });
   const outcome = await fixture.turn(SMALL_INTENT);
   expect(outcome.aborted).toBe(false);
-  expect(outcome.messages).toMatchObject([{ content: ENGINE_SDK_REPLY }]);
+  expect(outcome.messages).toMatchObject([{ content: SDK_ROOM_REPLY }]);
   await fixture.h.root.settleBackground();
   expect((await fixture.marker()).compactSummary).toBeNull();
   expect(fixture.receipts.some(({ marker }) => marker)).toBe(true);
 });
 
 test("the stateless route under the same blown fit never requests or stamps a managed marker", async () => {
-  await using fixture = await sdkEngineRoom({ history: 16 });
+  await using fixture = await sdkRoom({ history: 16 });
   const stateless = await fixture.h.root.services.connection.create({
     principal: fixture.h.owner,
     providerId: "custom-openai",
@@ -121,7 +119,7 @@ test("the stateless route under the same blown fit never requests or stamps a ma
 });
 
 test("SDK auto mode never runs the app's marker generation even when the fit drops canon", async () => {
-  await using fixture = await sdkEngineRoom({ history: 8 });
+  await using fixture = await sdkRoom({ history: 8 });
   expect((await fixture.turn({ ...SMALL_INTENT, compaction: { mode: "auto" } })).aborted).toBe(false);
   await fixture.h.root.settleBackground();
   expect(fixture.receipts.filter(({ marker }) => marker)).toEqual([]);
@@ -129,7 +127,7 @@ test("SDK auto mode never runs the app's marker generation even when the fit dro
 });
 
 test("no fit drop and usage below threshold leave managed compaction idle", async () => {
-  await using fixture = await sdkEngineRoom({ history: 4 });
+  await using fixture = await sdkRoom({ history: 4 });
   expect((await fixture.turn({ compaction: { mode: "managed" }, maxOutputTokens: 64 })).aborted).toBe(false);
   await fixture.h.root.settleBackground();
   expect(fixture.receipts.filter(({ marker }) => marker)).toEqual([]);
@@ -137,18 +135,18 @@ test("no fit drop and usage below threshold leave managed compaction idle", asyn
 });
 
 test("tiny native per-call token deltas cannot blind cumulative managed fit usage", async () => {
-  await using fixture = await sdkEngineRoom({ history: 8, window: 200_000, policy: { inputTokens: 2 } });
+  await using fixture = await sdkRoom({ history: 8, window: 200_000, policy: { inputTokens: 2 } });
   const outcome = await fixture.turn(SMALL_INTENT);
   expect(outcome.aborted).toBe(false);
   await fixture.h.root.settleBackground();
-  expect(await fixture.marker()).toMatchObject({ compactSummary: ENGINE_SDK_MARKER });
+  expect(await fixture.marker()).toMatchObject({ compactSummary: SDK_ROOM_MARKER });
   const assistant = outcome.messages[0];
   expect(assistant?.tokensIn).toBe(2);
   expect((await fixture.marker()).compactedAtSeq).toBeGreaterThan(0);
 });
 
 test("the public manual lever at unchanged durable coverage generates nothing and reports updated:false", async () => {
-  await using fixture = await sdkEngineRoom({ history: 8 });
+  await using fixture = await sdkRoom({ history: 8 });
   const first = await fixture.h.root.services.chat.compact({ signal: new AbortController().signal, principal: fixture.h.owner, chatId: fixture.h.chatId });
   expect(first.updated).toBe(true);
   expect(first.compactedAtSeq).toBe(await fixture.seqOfRow(8));
@@ -157,12 +155,12 @@ test("the public manual lever at unchanged durable coverage generates nothing an
     compactedAtSeq: first.compactedAtSeq,
     updated: false,
   });
-  expect(await fixture.marker()).toMatchObject({ compactSummary: ENGINE_SDK_MARKER });
+  expect(await fixture.marker()).toMatchObject({ compactSummary: SDK_ROOM_MARKER });
   expect(fixture.receipts).toHaveLength(calls);
 });
 
 test("a held physical post-turn marker remains single-flight across the next real turn", async () => {
-  await using fixture = await sdkEngineRoom({ history: 8, policy: { marker: "hold" } });
+  await using fixture = await sdkRoom({ history: 8, policy: { marker: "hold" } });
   try {
     expect((await fixture.turn(SMALL_INTENT)).aborted).toBe(false);
     await expect.poll(() => fixture.held.size).toBe(1);
@@ -175,11 +173,11 @@ test("a held physical post-turn marker remains single-flight across the next rea
   }
   await fixture.h.root.settleBackground();
   expect(fixture.held.size).toBe(0);
-  expect(await fixture.marker()).toMatchObject({ compactSummary: ENGINE_SDK_MARKER });
+  expect(await fixture.marker()).toMatchObject({ compactSummary: SDK_ROOM_MARKER });
 });
 
 test("configured compaction instructions reach the actual marker prompt instead of the default", async () => {
-  await using fixture = await sdkEngineRoom({ history: 16 });
+  await using fixture = await sdkRoom({ history: 16 });
   expect((await fixture.turn({ ...SMALL_INTENT, compaction: { mode: "managed", instructions: "CUSTOM-STEER-XYZ" } })).aborted).toBe(false);
   await fixture.h.root.settleBackground();
   const prompt = fixture.receipts.find(({ marker }) => marker)?.prompt;
@@ -189,7 +187,7 @@ test("configured compaction instructions reach the actual marker prompt instead 
 });
 
 test("owner cancellation stops the held physical pre-turn marker and never dispatches foreground", async () => {
-  await using fixture = await sdkEngineRoom({ history: 16, policy: { marker: "hold" } });
+  await using fixture = await sdkRoom({ history: 16, policy: { marker: "hold" } });
   const running = fixture.turn(SMALL_INTENT);
   const settled = Promise.allSettled([running]);
   try {
@@ -207,10 +205,10 @@ test("owner cancellation stops the held physical pre-turn marker and never dispa
 });
 
 test("a native marker throw with a live caller is failure, not cancellation, and foreground still commits", async () => {
-  await using fixture = await sdkEngineRoom({ history: 16, policy: { marker: "fail" } });
+  await using fixture = await sdkRoom({ history: 16, policy: { marker: "fail" } });
   const outcome = await fixture.turn(SMALL_INTENT);
   expect(outcome.aborted).toBe(false);
-  expect(outcome.messages).toMatchObject([{ content: ENGINE_SDK_REPLY }]);
+  expect(outcome.messages).toMatchObject([{ content: SDK_ROOM_REPLY }]);
   await fixture.h.root.settleBackground();
   expect(fixture.receipts.some(({ marker }) => marker)).toBe(true);
   expect(fixture.receipts.filter(({ marker }) => !marker)).toHaveLength(1);

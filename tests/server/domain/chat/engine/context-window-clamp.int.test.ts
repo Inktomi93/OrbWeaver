@@ -5,7 +5,7 @@
 import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { WARNING_CODE } from "@orb/contracts/inference";
 import { expect, test } from "@orb/testkit/node";
-import { sdkEngineRoom } from "./engine-physical.ts";
+import { sdkRoom } from "@orb/testkit/node/composed";
 
 const WINDOW = 32_000;
 const OVER = WINDOW * 2;
@@ -13,7 +13,7 @@ const FITS = WINDOW / 2;
 const AUTO = { mode: "auto", thresholdPct: 0.8 } as const;
 
 test("a Max context past the window raises one notice naming both figures, and one inside the window raises none", async () => {
-  await using fixture = await sdkEngineRoom({ window: WINDOW });
+  await using fixture = await sdkRoom({ window: WINDOW });
 
   expect((await fixture.turn({ maxContextTokens: FITS, compaction: AUTO })).aborted).toBe(false);
   expect(await fixture.warnings()).toEqual([]);

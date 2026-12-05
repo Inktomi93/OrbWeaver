@@ -35,7 +35,7 @@ import { expect, test } from "@orb/testkit/node";
 import type { RecordedRequest } from "@orb/testkit/node/helpers";
 import { makeChatId, openAiServer } from "@orb/testkit/node/helpers";
 import { z } from "zod";
-import { createRuntimeRoot, generationCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
+import { createRuntimeRoot, generationCapability, retentionStatingCapability, wireConnection } from "../../roles/runtime.fixtures.ts";
 
 type Connection = Parameters<typeof wireConnection<"chat">>[1];
 
@@ -230,16 +230,7 @@ test("a row-stated service tier reaches the body ungated, because the SDK's tier
 
 // A capability that documents 24h retention, with the settings asking for it, so the retention reaches the SDK as the
 // typed `promptCacheRetention` option and only the SDK's own gate is in the way.
-const RETENTION_STATED = generationCapability({
-  turns: {
-    assistantPrefill: false,
-    midConversationSystem: false,
-    historySystemRows: false,
-    roleHandlingFloor: "strict",
-    explicitPromptCache: false,
-    promptCacheRetentions: ["in_memory", "24h"],
-  },
-});
+const RETENTION_STATED = retentionStatingCapability();
 const RETENTION = "24h";
 const PROMPT_CACHE = { enabled: true, cacheSystem: false, historyDepth: null, ttl: "1h", retention: RETENTION } as const;
 
