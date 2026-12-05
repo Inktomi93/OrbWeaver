@@ -269,6 +269,22 @@ const ROW_CASES: { readonly [Id in ConflictRowId]: (root: Root) => Promise<void>
     );
     expect(terminal.chosen.tools).toEqual({ tag: "demanded", trait: "required" });
   },
+  "continue-uncarried": async (root) => {
+    // The Responses route cannot continue a trailing row: it rides plain, and the fallback says the continuation was lost.
+    const route = await vllm(root);
+    const turn = composed(composeTurn("responses", route.connection, route.generation, askOf(route, { endsOnAssistant: true, params: OFF })));
+    expect(turn.turns).toEqual({ stamp: { kind: "none" }, betaRoute: false });
+    expect(turn.chosen.turns).toEqual({ tag: "fallback", trait: "plain-trailing-row" });
+    expect(turn.fallbacks).toEqual([
+      { axis: "turns", row: "continue-uncarried", warning: WARNING_CODE.prefillContinuationLost, demanded: "continue-uncarried", chosen: "plain-trailing-row" },
+    ]);
+    expect(turn.warnings).toContainEqual(expect.objectContaining({ code: WARNING_CODE.prefillContinuationLost }));
+    // Controls: the same turn on the route that stamps the continuation gives nothing up, and a closed turn on the
+    // Responses route has no continuation to lose.
+    const continued = composed(composeTurn("chat-completions", route.connection, route.generation, askOf(route, { endsOnAssistant: true, params: OFF })));
+    expect([continued.turns.stamp, continued.fallbacks]).toEqual([{ kind: "continue-final-message" }, []]);
+    expect(composed(composeTurn("responses", route.connection, route.generation, askOf(route, { params: OFF }))).fallbacks).toEqual([]);
+  },
 };
 
 for (const [row, drive] of Object.entries(ROW_CASES)) {

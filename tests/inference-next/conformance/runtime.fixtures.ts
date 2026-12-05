@@ -6,7 +6,7 @@ import type { Capability, ChatApi, DeclaredCapability, GenerationCapability, Mod
 import { BUILTIN_PROVIDERS, EMBEDDING_FLOOR, WIRE_DEFS, WIRES } from "@orb/contracts/inference";
 import type { UserIntent } from "@orb/contracts/preset";
 import type { ResponseFormat } from "@orb/contracts/role-clients";
-import type { ChatEvent, ChatRequest, ProviderExecutor, WireTool } from "@orb/inference-next";
+import type { ChatEvent, ChatHistoryMessage, ChatRequest, ProviderExecutor, WireTool } from "@orb/inference-next";
 import { ProviderError } from "@orb/inference-next";
 import type { ChatId } from "@orb/kit/ids";
 import type { JsonValue } from "@orb/kit/json";
@@ -321,6 +321,8 @@ export interface ChatArmOptions {
   /** Tools a hosted wire's turn carries. Separate from `terminalTools` because the agent-sdk takes the other channel;
    *  a tool that states `inputExamples` is what 4688's register entry drives. */
   readonly tools?: readonly WireTool[] | undefined;
+  /** The history a hosted wire's turn carries; absent: the one conformance prompt row. Ignored on the agent-sdk. */
+  readonly history?: readonly ChatHistoryMessage[] | undefined;
   /** The authored chain of thought (`prefillReasoning`): the seed the model continues FROM. Rides only a wire
    *  that stamps a continue row; every other route must announce the drop. */
   readonly prefillReasoning?: string | undefined;
@@ -343,6 +345,14 @@ interface ChatEventSink {
   readonly events: ChatEvent[];
 }
 
+function declaredOf(options: Pick<ChatArmOptions, "declared">): { readonly declared?: DeclaredCapability } {
+  return options.declared === undefined ? {} : { declared: options.declared };
+}
+
+function historyOf(options: Pick<ChatArmOptions, "history">): readonly ChatHistoryMessage[] {
+  return options.history ?? [{ role: "user", content: [{ type: "text", text: CONFORMANCE_PROMPT }] }];
+}
+
 async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options: ChatArmOptions, sink: ChatEventSink): Promise<ChatRequest> {
   const { wire, api } = route;
   const capability = options.capability ?? chatCapability();
@@ -352,7 +362,7 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
     model: modelForWire(wire),
     api,
     capability,
-    ...(options.declared === undefined ? {} : { declared: options.declared }),
+    ...declaredOf(options),
     declaredFeatures: {
       ...(options.pricing === true ? { pricing: PRICING } : {}),
       ...(options.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: options.requestTimeoutMs }),
@@ -376,7 +386,7 @@ async function chatRequestFor(root: ServerTestHarness, route: ChatRoute, options
     signal: options.signal ?? new AbortController().signal,
     ...(options.prefillReasoning === undefined ? {} : { prefillReasoning: options.prefillReasoning }),
   };
-  const history = [{ role: "user" as const, content: [{ type: "text" as const, text: CONFORMANCE_PROMPT }] }];
+  const history = historyOf(options);
   if (wire === "agent-sdk") {
     return {
       ...common,

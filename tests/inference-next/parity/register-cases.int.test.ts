@@ -6,7 +6,7 @@
 // is the register's expected value, so a port that re-inherits the silence fails here.
 import type { Capability, DeclaredCapability, GenerationCapability } from "@orb/contracts/inference";
 import { declaredCapabilitySchema, WARNING_CODE } from "@orb/contracts/inference";
-import type { WireTool } from "@orb/inference-next";
+import type { ChatHistoryMessage, WireTool } from "@orb/inference-next";
 import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import { mountedDescriptions as oldMountedDescriptions } from "../../inference/backends/agent-sdk/tool-input-examples.fixtures.ts";
@@ -305,4 +305,27 @@ test("4770, the chat-completions route keeps the switch the old package sent, an
   expect(compat.captured[0]).toMatchObject({ ["parallel_tool_calls"]: false });
   const anthropic = await driveChat("anthropic-messages", { script: SCRIPT, capability: chatCapability({ tools: { parallel: true } }), tools: [TOOL], params });
   expect(JSON.stringify(anthropic.captured[0])).toContain("disable_parallel_tool_use");
+});
+
+// 4771: a turn that ends on an assistant row, on a route that cannot continue it. The old package sends the row plain with
+// no warning; the new column names the lost continuation.
+const CONTINUED_HISTORY = [
+  { role: "user", content: [{ type: "text", text: "Say something." }] },
+  { role: "assistant", content: [{ type: "text", text: "The answer is" }] },
+] as const satisfies readonly ChatHistoryMessage[];
+
+test("4771, old column: a trailing assistant row on the Responses route is sent plain, and nothing says the continuation was lost", async () => {
+  const turn = await driveOld(RESPONSES, { script: SCRIPT, capability: oldChatCapability({}), history: CONTINUED_HISTORY });
+  expect(JSON.stringify(turn.captured[0])).toContain("The answer is");
+  expect(turn.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.prefillContinuationLost)).toEqual([]);
+  expect(turn.turn.events.filter((event) => event.kind === "warning" && event.message.includes("continu"))).toEqual([]);
+});
+
+test("4771, new column: a trailing assistant row on the Responses route is sent plain and the turn says the continuation was lost", async () => {
+  const turn = await driveChat(RESPONSES, { script: SCRIPT, capability: chatCapability({}), history: CONTINUED_HISTORY });
+  expect(JSON.stringify(turn.captured[0])).toContain("The answer is");
+  expect(turn.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.prefillContinuationLost }));
+  // Control: a turn that ends on the user's row has no continuation to lose.
+  const closed = await driveChat(RESPONSES, { script: SCRIPT, capability: chatCapability({}) });
+  expect(closed.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.prefillContinuationLost)).toEqual([]);
 });

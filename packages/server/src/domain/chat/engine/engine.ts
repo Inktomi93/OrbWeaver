@@ -2667,6 +2667,7 @@ function toChatWarning(warning: ResolvedWarning): ChatWarning {
     case "reasoning_dropped_for_prefill":
     case "prefill_reasoning_dropped":
     case "prefill_suppressed_by_tools":
+    case "prefill_continuation_lost":
     case "tool_choice_downgraded":
     case "carry_reasoning_downgraded":
     case "cache_control_adjusted":

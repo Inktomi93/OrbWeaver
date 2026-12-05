@@ -183,8 +183,9 @@ test("OpenAI 6: tools with thinking move to Responses, and the same tools with t
 test("DeepSeek: a continued turn with tools stays on chat completions and says the stamp gave way to the tools", async () => {
   const sent = await send(DEEPSEEK_ROW, { tools: [LOOKUP], endsOnAssistant: true }, "chat-completions");
   expect(sent.api).toBe("chat-completions");
-  // Route order outranks a clean composition later in the row: the first route carries the turn with a fallback, and
-  // the fallback's warning names the axis and what it ran instead.
+  // Neither route of the row carries the continued turn with tools whole (the Responses route cannot continue the row),
+  // so row order decides: the first route carries it with a fallback, and the fallback's warning names the axis and what
+  // it ran instead.
   expect(sent.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.prefillSuppressedByTools }));
   expect((await send(DEEPSEEK_ROW, {}, "chat-completions")).api).toBe("chat-completions");
 });
@@ -193,6 +194,17 @@ test("vLLM: a continued thinking turn stays on chat completions with thinking of
   const sent = await send(VLLM_THINKING, { params: { effort: "high" }, endsOnAssistant: true }, "chat-completions");
   expect(sent.api).toBe("chat-completions");
   expect(sent.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.reasoningDroppedForPrefill }));
+});
+
+test("a continued turn no route of the row can continue goes out on the first route and says the continuation was lost", async () => {
+  // A model that takes no prefill: the row's routes all send the trailing row as a plain message.
+  const noPrefill = declaredCapabilitySchema.parse({ ...generationCapability(), features: { detectServer: false } });
+  const lost = await send({ providerId: VLLM, model: "qwen3-32b", declared: noPrefill }, { endsOnAssistant: true }, "chat-completions");
+  expect(lost.api).toBe("chat-completions");
+  expect(lost.turn.events).toContainEqual(expect.objectContaining({ kind: "warning", code: WARNING_CODE.prefillContinuationLost }));
+  // Control: a model that takes a prefill continues it on the first route, and nothing is lost.
+  const kept = await send(VLLM_THINKING, { endsOnAssistant: true }, "chat-completions");
+  expect(kept.turn.events.filter((event) => event.kind === "warning" && event.code === WARNING_CODE.prefillContinuationLost)).toEqual([]);
 });
 
 test("a turn no offered route carries is refused naming each route and what collided there", async () => {

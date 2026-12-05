@@ -12,7 +12,7 @@ import type { Resolved } from "../contract/resolved.ts";
 import { planStructuredFor } from "../plan/structured.ts";
 import { structuredTargetOf } from "../plan/target.ts";
 import { planTools } from "../plan/tools.ts";
-import { selectChatRequest } from "../route/select.ts";
+import { selectChatRequest } from "../route/index.ts";
 import { sideGenChatRequest, sideGenReplyOf } from "./side-gen.ts";
 
 /** A forced round's demand: the model answers with calls, never prose. The tools planner sends it as `auto` where

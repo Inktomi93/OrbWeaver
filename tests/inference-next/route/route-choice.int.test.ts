@@ -100,13 +100,13 @@ interface Checked {
   readonly broken: readonly string[];
 }
 
-/** Whether a route's plan gave an axis up outright, as a route that cannot carry the caller's tools does. */
-function givesAxisUp(composed: ComposedTurn<ChatApi> | ComposeRefusal): boolean {
-  return composed.ok && composed.fallbacks.some((fallback) => fallback.chosen === "absent");
+/** Whether a route's plan took a fallback: some axis ran as something other than what the turn demanded. */
+function givesSomethingUp(composed: ComposedTurn<ChatApi> | ComposeRefusal): boolean {
+  return composed.ok && composed.fallbacks.length > 0;
 }
 
-/** The selector's invariant for one turn: it chose the first route that composes without giving an axis up, else the
- *  first that composes; a refusal lists every route in row order and its error names each one. */
+/** The selector's invariant for one turn: it chose the first route that composes with every axis demanded, else the
+ *  first that composes at all; a refusal lists every route in row order and its error names each one. */
 function checkChoice(connection: Resolved, routes: readonly Route[], shape: Shape, choice: RouteChoice<Route>): Checked {
   const composed = routes.map((route) => composedOn(connection, route, shape));
   const outcomes = composed.map((turn) => turn.ok);
@@ -128,8 +128,11 @@ function checkChoice(connection: Resolved, routes: readonly Route[], shape: Shap
     outcome: index === 0 ? "first-route" : "later-route",
     broken: [
       ...(outcomes[index] === true ? [] : ["chose a route that refuses the turn"]),
-      ...(composed.slice(0, index).some((turn) => turn.ok && !givesAxisUp(turn)) ? ["skipped an earlier route that carries the turn whole"] : []),
-      ...(givesAxisUp(choice.composed) && composed.some((turn) => turn.ok && !givesAxisUp(turn)) ? ["gave an axis up where a later route keeps it"] : []),
+      ...(composed.slice(0, index).some((turn) => turn.ok && !givesSomethingUp(turn)) ? ["skipped an earlier route that carries the turn whole"] : []),
+      ...(givesSomethingUp(choice.composed) && composed.some((turn) => turn.ok && !givesSomethingUp(turn))
+        ? ["took a fallback where a route keeps every axis"]
+        : []),
+      ...(givesSomethingUp(choice.composed) && composed.slice(0, index).some((turn) => turn.ok) ? ["skipped an earlier route that composes"] : []),
     ],
   };
 }

@@ -225,6 +225,16 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     observable: { kind: "fixture" },
   },
   {
+    item: 4771,
+    fixture: "a turn that ends on an assistant row, on a route that cannot continue it (the Responses API, or a model that takes no prefill)",
+    expected:
+      "the row rides as a plain message and the turn names the lost continuation in a `prefill_continuation_lost` warning; on an auto row a later route that does continue the row beats an earlier route that cannot, and among routes that all give something up the row's order decides",
+    source:
+      "the Responses API reference, whose input items carry an assistant message as a prior turn and name no continue-final-message or prefix flag (https://developers.openai.com/api/reference/resources/responses/methods/create); docs/law/deepseek-api-surface.md for the one server whose beta route continues a row",
+    old: { kind: "still-differs", why: "the old package sends the row plain on a route that cannot continue it, with no warning; it is frozen" },
+    observable: { kind: "fixture" },
+  },
+  {
     item: 4770,
     fixture: "a `/responses` turn with tools whose preset asks for one tool call at a time",
     expected: "the body carries `parallel_tool_calls: false`; a server that does not read the field is not sent it, and the turn names the knob as ignored",

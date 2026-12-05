@@ -1,10 +1,9 @@
 // The route selector: compose one level up. An `auto` connection offers its routes in row order, and each chat turn is
-// composed on them in that order, through the planner each route's own runner sends with, and the first route that
-// yields a plan carries the turn. Route order is the top of the priority list, so a route that composes with a fallback
-// still wins over a later one that composes clean: a turn moves only when an earlier route cannot carry it at all. The
-// one exception is a fallback that gave an axis up outright (its chosen trait is `absent`, as when a route cannot carry
-// the caller's tools): that is not a spelling traded for another, so a later route that keeps the axis beats it, and
-// the turn goes without the axis only when no route keeps it.
+// composed on them in that order, through the planner each route's own runner sends with. The first route whose plan
+// keeps every axis at its demanded candidate carries the turn; only when no route manages that does the first route
+// whose plan took a fallback carry it, with the fallback's warning. That is compose's own ordering one level up: a
+// fallback is a demand given up, so a later route that gives up nothing beats it, and among routes that all give
+// something up, row order decides.
 //
 // Nothing here names a model, a vendor or an api, and the user never chooses: a pinned connection and a one-route row
 // offer no routes, so their request is sent as it is. A pin is never moved: a pin that composes sends, fallback
@@ -36,28 +35,25 @@ export type RouteChoice<R> =
   | { readonly ok: true; readonly route: R; readonly composed: ComposedTurn<ChatApi> }
   | { readonly ok: false; readonly refusals: readonly RouteRefusal[] };
 
-/** The trait a fallback leaves an axis at when it gave the axis up outright. */
-const AXIS_GIVEN_UP = "absent";
-
-/** The first route, in the order given, whose plan gives no axis up outright; else the first that composes at all; else
+/** The first route, in the order given, whose plan gives nothing up; else the first whose plan took a fallback; else
  *  every route's refusal in that order. */
 export function chooseRoute<R extends { readonly api: ChatApi }>(
   routes: readonly R[],
   compose: (route: R) => ComposedTurn<ChatApi> | ComposeRefusal,
 ): RouteChoice<R> {
   const refusals: RouteRefusal[] = [];
-  let givingUp: RouteChoice<R> | undefined;
+  let withFallback: RouteChoice<R> | undefined;
   for (const route of routes) {
     const composed = compose(route);
     if (!composed.ok) {
       refusals.push({ api: route.api, refusal: composed });
-    } else if (composed.fallbacks.some((fallback) => fallback.chosen === AXIS_GIVEN_UP)) {
-      givingUp ??= { ok: true, route, composed };
-    } else {
+    } else if (composed.fallbacks.length === 0) {
       return { ok: true, route, composed };
+    } else {
+      withFallback ??= { ok: true, route, composed };
     }
   }
-  return givingUp ?? { ok: false, refusals };
+  return withFallback ?? { ok: false, refusals };
 }
 
 /** The refusal when no offered route carries the turn: each route by its api, with what collided there. */

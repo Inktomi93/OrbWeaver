@@ -181,6 +181,16 @@ const CONFLICT_TABLE: { readonly [Id in ConflictRowId]: ConflictRowBody } = {
     reason: "this model's selected API route does not support tool calls, and this turn cannot go without its tools",
     cause: "tools-unsupported",
   },
+  // A route that cannot continue a trailing assistant row offers the continuation as the demanded candidate and the plain
+  // row as its fallback, so the loss is a visible fallback and a route that does continue it can win the selector.
+  "continue-uncarried": {
+    wires: ["openai-compat"],
+    fact: "any-route",
+    when: { turns: ["continue-uncarried"] },
+    yields: ["turns"],
+    warning: "prefill_continuation_lost",
+    reason: "this route cannot continue a trailing assistant row, so it rides as a plain message and the model answers it fresh",
+  },
 };
 
 /** The conflict rows, in id order. */

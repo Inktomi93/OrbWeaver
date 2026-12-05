@@ -20,8 +20,8 @@ import type { Resolved } from "../contract/resolved.ts";
 import { generationOf, withPresetWindow } from "../contract/resolved.ts";
 import type { StructuredRequest, SummarizeRequest } from "../contract/roles.ts";
 import type { SideGenDeps, SideGenItem } from "../contract/side-generation.ts";
-import type { IntentOn } from "../route/select.ts";
-import { routedChatRequest } from "../route/select.ts";
+import type { IntentOn } from "../route/index.ts";
+import { routedChatRequest } from "../route/index.ts";
 
 const SIDE_GEN_POSTURE = "side-gen";
 /** A prose item splits inline reasoning out of its reply, on a row with no native reasoning field, with the role

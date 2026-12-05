@@ -164,6 +164,7 @@ function adjustmentNamesParamsSetting(adjustment: ChatSettingsAdjustedWarning["a
     case "reasoning_dropped_for_prefill":
     case "prefill_reasoning_dropped":
     case "prefill_suppressed_by_tools":
+    case "prefill_continuation_lost":
     case "tool_choice_downgraded":
     case "cache_control_adjusted":
       return false;

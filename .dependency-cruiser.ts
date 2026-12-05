@@ -87,7 +87,7 @@ export const INFERENCE_NEXT_AREAS = {
   // the dispatch point. The per-axis planners are doors too: a caller names the planner it needs, so `plan/index.ts`
   // would be a hand-kept list (ADR 0015's ruled third exception).
   grouping: ["backends", "contract", "plan"],
-  directory: ["capability", "catalog", "identity", "resolve", "roles"],
+  directory: ["capability", "catalog", "identity", "resolve", "roles", "route"],
 } as const;
 const GROUPING_DIRS = {
   server: ["entry", "transport", "domain", "infra", "foundation", "primitives"],
