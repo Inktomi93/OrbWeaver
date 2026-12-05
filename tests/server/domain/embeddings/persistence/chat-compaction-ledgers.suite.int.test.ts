@@ -61,7 +61,7 @@ for (const phase of PHASES) {
       providerId: providerIdSchema.parse("claude-sub"),
       baseUrl: null,
       credentialId: key.id,
-      cachedFacts: true,
+      reach: "held",
       allowBackground: false,
     });
     await ownerCaller.connection.setBinding({ task: "chat", connectionId: connection.connectionId });
@@ -127,7 +127,7 @@ test("a real native SDK stream strikes its late auth failure only after terminal
     providerId: providerIdSchema.parse("claude-sub"),
     baseUrl: null,
     credentialId: key.id,
-    cachedFacts: true,
+    reach: "held",
   });
   const { chat } = await ownerCaller.chat.startChat({ characterIds: [], opening: "none" });
   const prefix = Promise.withResolvers<void>();
@@ -198,7 +198,7 @@ test("a native funding turn captures only its genuine canon-seeded session linea
     providerId: providerIdSchema.parse("claude-sub"),
     credentialId: key.id,
     baseUrl: null,
-    cachedFacts: true,
+    reach: "held",
   });
   await ownerCaller.connection.setBinding({ task: "chat", connectionId: connection.connectionId });
   const preset = await ownerCaller.preset.create({

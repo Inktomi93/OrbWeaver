@@ -143,7 +143,9 @@ test("quiet extraction sends only the caller's visible scene through the host's 
   const hostCaller = await root.internalCallerFor(host.userId);
   const memberCaller = await root.internalCallerFor(member.userId);
   await root.services.connection.setBinding({ principal: member, task: "summarize", connectionId: null });
-  expect(await root.services.connection.availability({ principal: member, task: "summarize", signal: new AbortController().signal })).toMatchObject({
+  expect(
+    await root.services.connection.availability({ reach: "full", principal: member, task: "summarize", signal: new AbortController().signal }),
+  ).toMatchObject({
     available: false,
   });
   const subject = await hostCaller.character.create({

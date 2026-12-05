@@ -49,7 +49,7 @@ async function counterFor(root: ServerTestHarness, providerId: "vllm" | "custom-
     model: MODEL,
     declared: { kind: "generation", generation: { input: ["text"], context: { window: WINDOW } }, features: { detectServer: false } },
   });
-  const { resolved } = await root.app.runtime.resolve({ signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
+  const { resolved } = await root.app.runtime.resolve({ reach: "full", signal: new AbortController().signal, principal, task: "chat", connectionId: row.id });
   return root.app.runtime.catalogs.passageCounter(resolved, "turn");
 }
 

@@ -274,6 +274,7 @@ export function planAnthropicTurn(req: AnthropicChatRequest): AnthropicTurnPlan 
     splitSystem: true,
   });
   const composed = composeTurn("anthropic-messages", connection, generation, {
+    routeOffer: req.routeOffer,
     params: req.params,
     posture: req.posture,
     terminalToolsAttached: req.terminalToolsAttached,

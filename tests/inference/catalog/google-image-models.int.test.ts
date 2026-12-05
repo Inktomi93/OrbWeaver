@@ -28,7 +28,7 @@ test.for(LISTED_IMAGE_MODELS)("a Google connection on %s serves image generation
   const credential = await root.services.credentials.add({ principal, provider: GOOGLE_PROVIDER, key: RUNTIME_KEY });
   const row = await root.services.connection.create({ principal, providerId: GOOGLE_PROVIDER, credentialId: credential.id, baseUrl: null, model });
   root.clock.advance(MS_PER_MINUTE);
-  const view = await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal, listFacts: true });
+  const view = await root.services.connection.capabilities({ principal, connectionId: row.id, signal: new AbortController().signal, reach: "list" });
   expect({
     image: view.tasks.includes("generateImage"),
     outputs: view.capability.kind === "generation" ? view.capability.generation.output.modalities : [],

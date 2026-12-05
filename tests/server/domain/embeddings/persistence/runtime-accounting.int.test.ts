@@ -24,7 +24,7 @@ test("the real executor attributes and settles each completed embedding batch un
   ownerCaller,
   fundingProvider,
 }) => {
-  const connection = await fundingConnection({ ownerCaller, harness, task: "embed" });
+  const connection = await fundingConnection({ reach: "full", ownerCaller, harness, task: "embed" });
   const result = await app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "banana" });
   expect(result.vectors).toEqual([new Float32Array([1, 0, 0])]);
   expect(fundingProvider.calls).toEqual(["/v1/embeddings"]);
@@ -51,7 +51,7 @@ test("durable batch append and settlement failures retain both causes without bu
   fundingProvider,
   fundingDriver,
 }) => {
-  const connection = await fundingConnection({ ownerCaller, harness, task: "embed" });
+  const connection = await fundingConnection({ reach: "full", ownerCaller, harness, task: "embed" });
   const client = fundingDriver.client;
   if (client === null) {
     throw new Error("the native database client was not observed");
@@ -98,7 +98,7 @@ test("durable batch append and settlement failures retain both causes without bu
 });
 
 test("the real executor records a rerank call's usage like an embedding batch", async ({ app, harness, db, ownerCaller, fundingProvider }) => {
-  const connection = await fundingConnection({ ownerCaller, harness, task: "rerank" });
+  const connection = await fundingConnection({ reach: "full", ownerCaller, harness, task: "rerank" });
   const result = await app.runtime.executor.rerank({
     signal: new AbortController().signal,
     connection,

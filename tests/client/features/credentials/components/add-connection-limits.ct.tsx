@@ -6,11 +6,20 @@
 // opening on the guess and writing only an answer the user changes, and the connection editor's switch states the same
 // stored fact in all three states: stated, assumed and set. A failed read or a refused save still leaves a way on, a
 // close while the read is out never leaves the next open on a stale step, and the Advanced tier's override of the same
-// limit reads and refuses them the same way.
+// limit reads and refuses them the same way. A guessed window shows the model's native window beside it where the
+// list states one.
 
 import type { DeclaredKeys } from "@orb/client/lib";
-import { DIALOG_VERBS, factRowId } from "@orb/client/lib";
-import { contextLimitSource, isGuessed, leafAt, outputLimitSource, providerDisplayLabel, requireGenerationRead } from "@orb/contracts/inference";
+import { DIALOG_VERBS, factRowId, tokens } from "@orb/client/lib";
+import {
+  contextLimitSource,
+  GENERATION_FLOOR,
+  isGuessed,
+  leafAt,
+  outputLimitSource,
+  providerDisplayLabel,
+  requireGenerationRead,
+} from "@orb/contracts/inference";
 import { appearanceSettingsSchema } from "@orb/contracts/settings/appearance";
 import { setRootFontScale } from "@orb/testkit/browser/spec";
 import type { ServedHold, TrpcRecorder } from "@orb/testkit/ct";
@@ -27,6 +36,8 @@ import {
   CONNECTION_LIMITS_KEEP_NAME,
   CONNECTION_LIMITS_TITLE,
   CONNECTION_SERVER_URL_FIELD_NAME,
+  connectionLimitGuessLabel,
+  connectionLimitTrainedLabel,
   FACT_COUNT_INVALID,
   FACT_NAMES,
   FIRST_MODEL_FINISH_NAME,
@@ -80,6 +91,11 @@ const ROUTER_NO_WINDOW_MODEL = { id: "vendor/unlisted-window", name: "Vendor: Un
 // An image model the catalog lists with its window: it makes pictures and answers no chat.
 const ROUTER_IMAGE_MODEL = { id: "vendor/painter", name: "Vendor: Painter" };
 const ROUTER_KEY = "synthetic-limits-key-never-returned";
+// LiteRouter's list states a model's native window; a plain variant runs the account's chat-memory window, which nothing states.
+const LITEROUTER_HOST = "api.literouter.com";
+const LITEROUTER_PROVIDER = "literouter";
+const LITEROUTER_MODEL = { id: "lr/plain-chat", name: "Plain chat" };
+const LITEROUTER_NATIVE = 131_072;
 // The model's real limits, as its provider's page states them, and the ways a newcomer copies them off it.
 const REAL = { window: 1_000_000, output: 32_000 } as const;
 const TYPED = { window: "1,000,000", output: "32k" } as const;
@@ -119,6 +135,24 @@ const scriptedServers: typeof fetch = (input, init) => {
       }),
     );
   }
+  if (request.method === "GET" && url.hostname === LITEROUTER_HOST && url.pathname === "/v1/models") {
+    return Promise.resolve(
+      Response.json({
+        object: "list",
+        data: [
+          {
+            id: LITEROUTER_MODEL.id,
+            ["display_name"]: LITEROUTER_MODEL.name,
+            object: "model",
+            type: "chat",
+            variant: "base",
+            ["context_window"]: LITEROUTER_NATIVE,
+            ["input_modalities"]: ["text"],
+          },
+        ],
+      }),
+    );
+  }
   // Every other read (a server-identity probe, a native model-info route) answers as a server without that route.
   return Promise.resolve(new Response("{}", { status: HTTP_NOT_FOUND }));
 };
@@ -130,7 +164,9 @@ async function freshRoot(): Promise<ServerTestHarness> {
     networkExecution: {
       fetch: scriptedServers,
       resolver: (hostname: string): Promise<string[]> =>
-        hostname === PROXY_HOST || hostname === ROUTER_HOST ? Promise.resolve([PUBLIC_ADDRESS]) : Promise.reject(new Error(`Unscripted address: ${hostname}`)),
+        hostname === PROXY_HOST || hostname === ROUTER_HOST || hostname === LITEROUTER_HOST
+          ? Promise.resolve([PUBLIC_ADDRESS])
+          : Promise.reject(new Error(`Unscripted address: ${hostname}`)),
     },
     secretBoxKey: Buffer.alloc(32, 23),
   });
@@ -194,6 +230,16 @@ async function saveRouter(page: Page, caller: Caller, model: { readonly name: st
   await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
 }
 
+async function saveLiteRouter(page: Page, caller: Caller): Promise<void> {
+  const dialog = await pickProvider(page, caller, LITEROUTER_PROVIDER);
+  await dialog.getByLabel(API_KEY_FIELD_NAME, { exact: true }).fill(ROUTER_KEY);
+  await dialog
+    .getByRole("option", { name: new RegExp(LITEROUTER_MODEL.name, "u") })
+    .first()
+    .click();
+  await dialog.getByRole("button", { name: ADD_CONNECTION_NAME, exact: true }).click();
+}
+
 function limitsStep(page: Page): Locator {
   return page.getByRole("dialog", { name: CONNECTION_LIMITS_TITLE, exact: true });
 }
@@ -229,7 +275,7 @@ test("a server that states no window asks for the real limits as it is added, re
   const step = limitsStep(page);
   await expect(step.getByLabel(CONNECTION_LIMIT_FIELD_NAMES.window, { exact: true })).toBeVisible();
   // The step asks for the list-only read; that it runs no per-model probe is `tests/server/domain/connection/verbs/capabilities-list-read.int.test.ts`.
-  expect(calls.inputs("connection.capabilities")).toContainEqual(expect.objectContaining({ listFacts: true }));
+  expect(calls.inputs("connection.capabilities")).toContainEqual(expect.objectContaining({ reach: "list" }));
 
   await step.getByLabel(CONNECTION_LIMIT_FIELD_NAMES.window, { exact: true }).fill(TYPED.window);
   await step.getByLabel(CONNECTION_LIMIT_FIELD_NAMES.output, { exact: true }).fill(TYPED.output);
@@ -239,7 +285,7 @@ test("a server that states no window asks for the real limits as it is added, re
 
   const connection = await addedConnection(caller, PROXY_PROVIDER);
   expect(connection.declared?.generation).toMatchObject({ context: { window: REAL.window }, output: { maxTokens: { max: REAL.output } } });
-  const after = await caller.connection.capabilities({ connectionId: connection.id, listFacts: true });
+  const after = await caller.connection.capabilities({ connectionId: connection.id, reach: "list" });
   expect(after.capability).toMatchObject({ generation: { context: { window: REAL.window }, output: { maxTokens: { max: REAL.output } } } });
   expect(contextLimitSource(requireGenerationRead(after))).toBe("override");
 });
@@ -331,7 +377,7 @@ test("a provider that states its window adds with no limits step", async ({ moun
   await expect(limitsStep(page)).toHaveCount(0);
   expect(calls.count("connection.capabilities")).toBeGreaterThan(0);
   const added = await addedConnection(caller, ROUTER_PROVIDER);
-  const view = await caller.connection.capabilities({ connectionId: added.id });
+  const view = await caller.connection.capabilities({ reach: "full", connectionId: added.id });
   expect(view.capability).toMatchObject({ generation: { context: { window: REAL.window }, output: { maxTokens: { max: REAL.output } } } });
   // The first chat model takes the Chat role.
   await expect.poll(() => chatBinding(caller)).toBe(added.id);
@@ -366,6 +412,21 @@ test("a guessed window beside a stated max output asks only for the window", asy
   const step = limitsStep(page);
   await expect(step.getByLabel(CONNECTION_LIMIT_FIELD_NAMES.window, { exact: true })).toBeVisible();
   await expect(step.getByLabel(CONNECTION_LIMIT_FIELD_NAMES.output, { exact: true })).toHaveCount(0);
+  // A list that states no window for the model gives the field no trained maximum to show.
+  await expect(step.getByLabel(CONNECTION_LIMIT_FIELD_NAMES.window, { exact: true })).toHaveAccessibleDescription(
+    connectionLimitGuessLabel(tokens(GENERATION_FLOOR.context.window)),
+  );
+});
+
+test("a guessed window shows the model's native window beside the guess where the list states one", async ({ mount, page }) => {
+  await using root = await freshRoot();
+  const caller = await root.internalCallerFor(root.ownerId);
+  await mountList({ page, mount }, caller, WIDE_PROPS);
+  await saveLiteRouter(page, caller);
+  const step = limitsStep(page);
+  await expect(step.getByLabel(CONNECTION_LIMIT_FIELD_NAMES.window, { exact: true })).toHaveAccessibleDescription(
+    `${connectionLimitGuessLabel(tokens(GENERATION_FLOOR.context.window))} ${connectionLimitTrainedLabel(tokens(LITEROUTER_NATIVE))}`,
+  );
 });
 
 test("a stated window beside a guessed max output adds with no limits step", async ({ mount, page }) => {
@@ -376,7 +437,7 @@ test("a stated window beside a guessed max output adds with no limits step", asy
   await expect(finish(page)).toBeVisible();
   await expect(limitsStep(page)).toHaveCount(0);
   expect(calls.count("connection.capabilities")).toBeGreaterThan(0);
-  const view = await caller.connection.capabilities({ connectionId: (await addedConnection(caller, PROXY_PROVIDER)).id, listFacts: true });
+  const view = await caller.connection.capabilities({ connectionId: (await addedConnection(caller, PROXY_PROVIDER)).id, reach: "list" });
   // The premise: the window is stated and only the max output is a guess, beside an image answer that is a guess too.
   const read = requireGenerationRead(view);
   expect({
@@ -468,7 +529,7 @@ test("a model whose inputs nobody reports shows the image switch on as a guess, 
   expect(storedInput(connection.declared)).toContain("text");
   // The window box was left empty, so the guess stays on the window.
   expect(connection.declared?.generation?.context).toBeUndefined();
-  const after = await caller.connection.capabilities({ connectionId: connection.id, listFacts: true });
+  const after = await caller.connection.capabilities({ connectionId: connection.id, reach: "list" });
   expect(after.capability.kind === "generation" ? after.capability.generation.input : null).not.toContain("image");
 });
 

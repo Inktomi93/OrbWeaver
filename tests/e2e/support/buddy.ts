@@ -329,7 +329,7 @@ export async function buddyRig(options: {
   const input =
     hostedInput ??
     (tape === undefined
-      ? // The hatch's own binding write reads the engine's facts (`requireStatedWindow`'s listFacts), so the rig must
+      ? // The hatch's own binding write reads the engine's facts (`requireStatedWindow`'s `list` reach), so the rig must
         // not make a second `/v1/models` listing: on llama-swap that request selects a lane and unloads a concurrent
         // run's model, which is why the e2e setup refuses to make it (`global-setup`).
         {

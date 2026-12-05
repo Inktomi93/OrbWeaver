@@ -66,7 +66,7 @@ export function createRoleClientsFor(args: {
 
   return (funder: Principal, actor?: BindingActor): RoleClientsWithSignal => {
     const live = async <T extends RoleClientTask>(task: T, signal: AbortSignal): Promise<Resolved<T>> => {
-      const { resolved } = await resolveTask(ctx, { task, principal: funder, signal, ...(actor !== undefined ? { actor } : {}) });
+      const { resolved } = await resolveTask(ctx, { task, principal: funder, signal, reach: "full", ...(actor !== undefined ? { actor } : {}) });
       // The owner's per-row consent to unattended spend: a background task on a row that withholds it runs
       // nothing, and reads as the same "nothing ran" class as no binding (the callers' existing degrade).
       if (!canFund(resolved, task)) {

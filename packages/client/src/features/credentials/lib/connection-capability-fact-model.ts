@@ -161,6 +161,8 @@ export const GENERATION_ROWS: CapabilityRowTable<"generation"> = {
   image: NONE,
   "context>settable": NONE,
   "context>sendsWindow": NONE,
+  // The server list's fact, never a declaration: the limits step shows it beside a guessed window.
+  "context>trained": NONE,
   contextCompression: NONE,
   "turns>assistantPrefill": NONE,
   "turns>midConversationSystem": NONE,
@@ -459,6 +461,8 @@ const LIMIT_KEYS: Readonly<Record<LimitKind, DeclaredKeys>> = { window: WINDOW_K
 export interface GuessedLimit {
   readonly kind: LimitKind;
   readonly row: FactRow;
+  /** The model's trained maximum, on the window where the server's list states one: how far a declared window can go. */
+  readonly trained?: number | undefined;
 }
 
 /** The limits the add dialog asks for, written through the same rows the Advanced tier overrides: none unless the
@@ -467,9 +471,13 @@ export interface GuessedLimit {
  *  (`setElsewhere`) is never a guess. */
 export function guessedLimits(view: CapabilityFactView, declared: DeclaredCapability | null): readonly GuessedLimit[] {
   const rows = capabilityFactRows(view, declared, undefined);
-  const guessed = LIMIT_KINDS.flatMap((kind) => {
+  const trained = view.capability.kind === "generation" ? view.capability.generation.context.trained : undefined;
+  const guessed = LIMIT_KINDS.flatMap((kind): GuessedLimit[] => {
     const row = rows.find((candidate) => sameKeys(candidate.keys, LIMIT_KEYS[kind]));
-    return row?.estimated === true ? [{ kind, row }] : [];
+    if (row?.estimated !== true) {
+      return [];
+    }
+    return [kind === "window" && trained !== undefined ? { kind, row, trained } : { kind, row }];
   });
   return guessed.some((limit) => limit.kind === "window") ? guessed : [];
 }

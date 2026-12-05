@@ -2,9 +2,10 @@
 // The dropped-settings notice after a turn, as the host's room shows it. It is said once per preset and connection pair:
 // the same drops on the same pair stay quiet, and another model or another default preset says its set again. The
 // notice's door opens the host's default preset on its Params view; a cache control, which is no setting of the preset,
-// offers no such door. The turns arrive over the room's scripted socket as the server sends them.
+// offers no such door, and neither does a pinned Protocol that names the one Auto would use. The turns arrive over
+// the room's scripted socket as the server sends them.
 
-import { MAX_CONTEXT_NAME } from "@orb/client/lib";
+import { CHAT_API_LABELS, MAX_CONTEXT_NAME } from "@orb/client/lib";
 import type { ChatWarning } from "@orb/contracts/chat";
 import { SETTINGS_ADJUSTED_CODE } from "@orb/contracts/chat";
 import { BUILTIN_PROVIDERS, WARNING_CODE } from "@orb/contracts/inference";
@@ -45,6 +46,8 @@ const MODEL = "vendor/first";
 const OTHER_MODEL = "vendor/second";
 const TOP_K: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.samplingKnobDropped, knob: "topK" };
 const CACHE: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.cacheControlAdjusted };
+// A pinned Protocol that gave up a setting while the Responses route would have kept every one.
+const PINNED_FELL_BACK: ChatWarning = { code: SETTINGS_ADJUSTED_CODE, adjustment: WARNING_CODE.pinnedRouteFellBack, autoApi: "responses" };
 // Two banned phrases of three left out while one rode, and all of them left out.
 const SOME_PHRASES: ChatWarning = {
   code: SETTINGS_ADJUSTED_CODE,
@@ -306,6 +309,31 @@ test("a dropped setting's notice opens the host's default preset on Params, and 
   // The preset editor is open on its Params view, on the preset the host's turns run.
   await expect(page.getByRole("tab", { name: PRESET_EDITOR_VIEW_LABELS.params, exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText(preset.name, { exact: false }).first()).toBeVisible();
+});
+
+test("a pinned Protocol that gave up a setting names the Protocol Auto would send the turn with, and offers no Params door", async ({
+  corpus,
+  mount,
+  page,
+}) => {
+  await using root = await createCorpusHarness();
+  const host = await root.internalCallerFor(root.ownerId);
+  const chatId = await findHostedRoom(host);
+  await serveRoom(page, { root, corpus, host, chatId });
+  const socket = await routeOrbSocket(page, {
+    awaitRooms: [{ channel: "chat", chatId }, { channel: "user" }],
+    dropConnectionCount: RECONNECTS_UNTIL_CLOSED,
+    frames: (): Promise<readonly StreamFrame[]> =>
+      Promise.resolve(turnFrames({ root, chatId }, { model: MODEL, warnings: [PINNED_FELL_BACK], from: FIRST_SEQ })),
+  });
+  await mount<typeof TurnDropsRoomStory>(STORY, { chatId });
+  await socket.served();
+
+  const notice = noticeToast(page, warningNotice(PINNED_FELL_BACK));
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText(CHAT_API_LABELS.responses);
+  // The Protocol is a connection setting, not a preset one.
+  await expect(notice.getByRole("button", { name: OPEN_PARAMS_NAME, exact: true })).toHaveCount(0);
 });
 
 test("a stop list clipped to the model's ceiling raises a notice that states the asked and kept counts, apart from the phrase notice", async ({

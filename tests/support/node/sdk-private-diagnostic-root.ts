@@ -45,7 +45,7 @@ const connections = await Promise.all(
       task: "summarize",
       connectionId: connection.id,
       principal,
-      cachedFacts: true,
+      reach: "held",
     });
     return { ...resolved, task: "summarize" as const };
   }),

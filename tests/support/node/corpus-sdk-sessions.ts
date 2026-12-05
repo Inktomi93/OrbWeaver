@@ -69,7 +69,7 @@ export async function seedCorpusSdkSessions(root: ServerTestHarness, wire: Retur
   const { principal, credential, connection } = await seedCorpusSdkActor(root);
   const caller = await root.internalCallerFor(principal.userId);
   const resolve = async (connectionId: UserConnectionId): Promise<Resolved<"chat">> => {
-    const { resolved } = await root.app.runtime.resolve({ signal: new AbortController().signal, principal, connectionId, task: "chat", cachedFacts: true });
+    const { resolved } = await root.app.runtime.resolve({ signal: new AbortController().signal, principal, connectionId, task: "chat", reach: "held" });
     if (resolved.task !== "chat") {
       throw new Error("native SDK corpus lost its actual chat task");
     }
@@ -148,7 +148,7 @@ export async function seedCorpusSdkSessions(root: ServerTestHarness, wire: Retur
   const callsBefore = wire.children.length;
   const foreign = await seedCorpusAccount(root);
   const refusal = await root.app.runtime
-    .resolve({ signal: new AbortController().signal, principal: foreign, connectionId: connection.id, task: "chat", cachedFacts: true })
+    .resolve({ signal: new AbortController().signal, principal: foreign, connectionId: connection.id, task: "chat", reach: "held" })
     .then(
       () => {
         throw new Error("foreign native SDK connection unexpectedly resolved");

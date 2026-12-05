@@ -6,8 +6,8 @@ import { expect } from "@orb/testkit/node";
 import { EMBEDDING_PATH, fundingConnection, INPUTS, pinGeneration, REPOINTED_MODEL, test } from "./runtime-funding.fixtures.ts";
 
 test("the role bundle follows a repointed binding on its next call", async ({ harness, ownerCaller, fundingProvider }) => {
-  const first = await fundingConnection({ ownerCaller, harness, task: "summarize" });
-  const second = await fundingConnection({ ownerCaller, harness, task: "summarize" });
+  const first = await fundingConnection({ reach: "full", ownerCaller, harness, task: "summarize" });
+  const second = await fundingConnection({ reach: "full", ownerCaller, harness, task: "summarize" });
   await ownerCaller.connection.setBinding({ task: "summarize", connectionId: first.connectionId });
   const roles = await harness.roleClientsFor(harness.ownerId);
   expect((await roles.resolved("summarize", new AbortController().signal))?.connectionId).toBe(first.connectionId);
@@ -19,7 +19,7 @@ test("the role bundle follows a repointed binding on its next call", async ({ ha
 });
 
 test("a pinned encoder rechecks authority without changing its admitted model or geometry", async ({ harness, ownerCaller, fundingProvider }) => {
-  const captured = await fundingConnection({ ownerCaller, harness, task: "embed" });
+  const captured = await fundingConnection({ reach: "full", ownerCaller, harness, task: "embed" });
   const pinned = await pinGeneration(harness, "embed", captured.connectionId);
   const snapshot = pinned.connection;
   expect(pinned.dims).toBe(3);

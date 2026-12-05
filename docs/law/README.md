@@ -12,6 +12,7 @@ The locked principles are the first section of Core-0, the enforcement catalog i
 | Law | Status |
 | - | - |
 | [Vercel AI SDK surface — installed packages, our use, and the hand-roll ledger](ai-sdk-surface.md) | active |
+| [Anthropic API surface — vendor facts for the direct Messages wire](anthropic-api-surface.md) | active |
 | [Challenge rating: the scored rubric behind an item's challenge rank](challenge-rating.md) | active |
 | [Chat macro/persona resolution — the one home](Chat-Macro-Resolution.md) | active |
 | [Client Architecture Lockdown](client-architecture-lockdown.md) | active |
@@ -24,6 +25,7 @@ The locked principles are the first section of Core-0, the enforcement catalog i
 | [Integer line boxes — the crispness doctrine (Law 1: the crisp type scale; Laws 2-4: §9-§12)](integer-line-boxes.md) | active |
 | [Knowledge cluster — the producer → store → consumer boundary](Knowledge-Cluster.md) | active |
 | [Motion & Animation Guide](motion-and-animation-guide.md) | active |
+| [OpenAI API surface — vendor facts for the direct Chat Completions route](openai-api-surface.md) | active |
 | [Plugin system](plugin-system.md) | active |
 | [Orbweaver — Spine: Config, Settings, and Serialization](Spine-Config-and-Serialization.md) | active |
 | [Orbweaver — Spine: Identity, Auth, and Permission](Spine-Identity-and-Auth.md) | active |

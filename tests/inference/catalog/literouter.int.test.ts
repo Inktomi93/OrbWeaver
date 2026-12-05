@@ -90,7 +90,9 @@ async function readOf(root: ServerTestHarness, model: string): Promise<Generatio
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: PROVIDER, key: RUNTIME_KEY });
   const created = await root.services.connection.create({ principal, providerId: PROVIDER, credentialId: credential.id, baseUrl: null, model });
-  return requireGenerationRead(await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal }));
+  return requireGenerationRead(
+    await root.services.connection.capabilities({ reach: "full", principal, connectionId: created.id, signal: new AbortController().signal }),
+  );
 }
 
 async function capabilityOf(root: ServerTestHarness, model: string): Promise<GenerationCapability> {
@@ -116,6 +118,16 @@ test.for(WINDOWS)("$model reports window $window, or stays assumed when null", a
   // An unreported window is the generic floor, a guess.
   const expected = window === null ? { window: GENERATION_FLOOR.context.window, source: "guessed" } : { window, source: "reported" };
   expect({ window: read.generation.context.window, source: contextLimitSource(read) }).toEqual(expected);
+});
+
+test("an assumed window carries the native window beside it as the trained maximum", async () => {
+  await using root = await createRuntimeRoot({ providerFetch: host() });
+  const read = await readOf(root, "lr/base");
+  expect({ window: read.generation.context.window, source: contextLimitSource(read), trained: read.generation.context.trained }).toEqual({
+    window: GENERATION_FLOOR.context.window,
+    source: "guessed",
+    trained: NATIVE,
+  });
 });
 
 test("an assumed window never runs past a small native window", async () => {

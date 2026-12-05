@@ -344,7 +344,7 @@ export async function engineConnectionInput(
   // the listing names, or leave the id out and let the rig resolve that lane.
   if (pinnedModel !== undefined) {
     // The catalog call is not discovery here — it is the FACT the hatch reads. A binding write resolves the role with
-    // `cachedFacts` (`bindings.ts::requireStatedWindow`: a write must not dial the model it judges), so a pinned row
+    // a `list` reach (`bindings.ts::requireStatedWindow`: a write must not dial the model it judges), so a pinned row
     // that skipped the call was refused as a guessed window even for a model the engine states one for. A caller that
     // must not dial at all (the e2e setup) opts out and lets the hatch's own facts read answer.
     if (options.readFacts !== false) {

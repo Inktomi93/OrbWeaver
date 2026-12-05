@@ -23,7 +23,12 @@ async function generationOf(providerId: string, model: string, row: Readonly<Rec
   const principal = await root.principalFor(root.ownerId);
   const credential = await root.services.credentials.add({ principal, provider: providerId, key: RUNTIME_KEY });
   const created = await root.services.connection.create({ principal, providerId, credentialId: credential.id, baseUrl: null, model });
-  const { capability } = await root.services.connection.capabilities({ principal, connectionId: created.id, signal: new AbortController().signal });
+  const { capability } = await root.services.connection.capabilities({
+    reach: "full",
+    principal,
+    connectionId: created.id,
+    signal: new AbortController().signal,
+  });
   if (capability.kind !== "generation") {
     throw new Error(`${model} resolved as ${capability.kind}`);
   }

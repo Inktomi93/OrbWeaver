@@ -40,7 +40,13 @@ test("a connection declared rerank never takes an embedding list row's input lim
       model,
       declared: { kind: "rerank" },
     });
-    const { resolved } = await root.app.runtime.resolve({ signal: new AbortController().signal, principal, task: "rerank", connectionId: row.id });
+    const { resolved } = await root.app.runtime.resolve({
+      reach: "full",
+      signal: new AbortController().signal,
+      principal,
+      task: "rerank",
+      connectionId: row.id,
+    });
     if (resolved.capability.kind !== "rerank") {
       throw new Error(`expected a rerank capability for ${model}, got ${resolved.capability.kind}`);
     }

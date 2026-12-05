@@ -37,7 +37,7 @@ for (const kind of PROVIDER_ERROR_KINDS) {
 
 test("a genuinely keyless provider rejection cannot strike an unrelated owned key", async ({ app, harness, db, ownerCaller, fundingProvider }) => {
   const spare = await ownerCaller.credentials.add({ provider: TEST_PROVIDER_ID, key: "keyless-spare-key" });
-  const connection = await fundingConnection({ ownerCaller, harness, task: "embed" });
+  const connection = await fundingConnection({ reach: "full", ownerCaller, harness, task: "embed" });
   expect(credentialExecutionEvidenceOf(connection.credential)).toEqual({ credentialId: null, executionWitness: null });
   fundingProvider.status(401);
   await expect(app.runtime.executor.embed({ signal: new AbortController().signal, connection, input: "the keyless rejection control" })).toThrowProviderError(

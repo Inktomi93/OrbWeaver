@@ -4,10 +4,11 @@
 // so the step adds no second home for a limit, the image answer or their rules. The image switch opens on the guess and
 // writes only when the user changes it.
 //
-// The dialog moves here as soon as the row is created and the step reads the capability itself, with `listFacts`: the
+// The dialog moves here as soon as the row is created and the step reads the capability itself, with a `list` reach: the
 // server's model list states what it states about the model, but the per-model probe that loads or wakes a local
 // model is never run just to learn its limits. A row with nothing to ask goes straight on, and a failed read offers
-// the same way on as keeping the guess. Both add dialogs mount this one step.
+// the same way on as keeping the guess. Both add dialogs mount this one step. A guessed window shows the model's trained
+// maximum beside it where the server's list states one.
 
 import type { DeclaredCapability, ProviderId } from "@orb/contracts/inference";
 import { errorMessage } from "@orb/kit/error-message";
@@ -33,6 +34,7 @@ import {
   connectionLimitGuessLabel,
   connectionLimitsFailureLabel,
   connectionLimitsLead,
+  connectionLimitTrainedLabel,
 } from "../lib/credentials-names.ts";
 import { ConnectionImageSwitch } from "./connection-image-switch.tsx";
 
@@ -74,7 +76,7 @@ export function ConnectionLimitsStep(props: ConnectionLimitsStepProps): ReactEle
 }
 
 function ConnectionLimitsBody(props: ConnectionLimitsStepProps): ReactElement | null {
-  const { data: view } = useSuspenseQuery(props.trpc.connection.capabilities.queryOptions({ connectionId: props.connectionId, listFacts: true }));
+  const { data: view } = useSuspenseQuery(props.trpc.connection.capabilities.queryOptions({ connectionId: props.connectionId, reach: "list" }));
   // Frozen at the first read: the save's own invalidation re-reads a capability whose answers are no longer guesses.
   // A guessed window raises the step; an assumed image answer rides along but never raises it alone, since every add on
   // a server that reports no inputs would otherwise stop here.
@@ -138,9 +140,12 @@ function LimitsForm({
           </Text>
         ))}
       </Stack>
-      {limits.map(({ kind, row }, index) => (
+      {limits.map(({ kind, row, trained }, index) => (
         <Field
-          description={connectionLimitGuessLabel(tokens(Number(row.draft)))}
+          description={[
+            connectionLimitGuessLabel(tokens(Number(row.draft))),
+            ...(trained === undefined ? [] : [connectionLimitTrainedLabel(tokens(trained))]),
+          ].join(" ")}
           error={refusals[index] ?? undefined}
           key={kind}
           label={CONNECTION_LIMIT_FIELD_NAMES[kind]}

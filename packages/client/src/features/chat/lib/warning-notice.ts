@@ -42,8 +42,8 @@ import type { ImageDropField } from "@orb/contracts/inference";
 import { IMAGE_DROP_FIELDS } from "@orb/contracts/inference";
 import { groupThousands } from "@orb/kit/strings";
 import type { NotifyNotice } from "#lib";
-import { BUG_REPORT_NAME, MAX_CONTEXT_NAME } from "#lib";
-import { CHAT_CONTINUE_REPLY_NAME } from "./chat-surface-names.ts";
+import { BUG_REPORT_NAME, CHAT_API_LABELS, MAX_CONTEXT_NAME } from "#lib";
+import { CHAT_CONTINUE_REPLY_NAME, PINNED_ROUTE_FELL_BACK_TITLE, pinnedRouteFellBackDescription } from "./chat-surface-names.ts";
 import { regexNotAppliedDescription, regexNotAppliedTitle } from "./regex-stop-copy.ts";
 
 /** The user-visible notice for a chat `warning` — honest, plain-language copy voiced like the
@@ -449,6 +449,12 @@ function settingsAdjustedNotice(warning: ChatSettingsAdjustedWarning): NotifyNot
             ? "This model spells one of your settings differently, so the provider used its own value for this reply."
             : `This model spells ${ADJUSTED_KNOB_NAMES[warning.knob].label} differently, so the provider used its own value for this reply.`,
         title: "The provider adjusted a setting for this model",
+      };
+    // The pin still sent the turn; the notice names the Protocol that would have kept every setting.
+    case "pinned_route_fell_back":
+      return {
+        description: pinnedRouteFellBackDescription(warning.autoApi === undefined ? null : CHAT_API_LABELS[warning.autoApi]),
+        title: PINNED_ROUTE_FELL_BACK_TITLE,
       };
     default:
       return assertNeverAdjustment(kind);
