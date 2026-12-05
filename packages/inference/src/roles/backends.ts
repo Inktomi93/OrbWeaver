@@ -77,6 +77,7 @@ export function buildBackends(deps: InferenceDeps, captureWireScope: WireCapture
     listGoogleModels,
     now: deps.now,
     random: deps.random,
+    ids: deps.ids,
     scheduleTimeout: deps.scheduleTimeout,
     log: deps.log,
     addSpanEvent: deps.addSpanEvent,

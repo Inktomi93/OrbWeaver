@@ -719,6 +719,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
 
   const runtime = await createInferenceRuntime({
     random: deps.random,
+    ids: idSource,
     ...(deps.providerSeams ?? {}),
     beginEmbeddingAccounting: createRecordUsage({
       db,

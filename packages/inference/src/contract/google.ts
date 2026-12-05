@@ -15,6 +15,7 @@ export interface GoogleBackendDeps {
   readonly runSideGen: RunSideGen;
   readonly now: InferenceDeps["now"];
   readonly random: InferenceDeps["random"];
+  readonly ids: InferenceDeps["ids"];
   readonly scheduleTimeout: InferenceDeps["scheduleTimeout"];
   readonly log: InferenceDeps["log"];
   readonly addSpanEvent?: InferenceDeps["addSpanEvent"];

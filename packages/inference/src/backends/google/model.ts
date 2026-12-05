@@ -41,6 +41,7 @@ export function googleProviderFor(call: GoogleCall): GoogleProvider {
     apiKey: connection.credential.secret,
     baseURL: googleBaseUrl(connection.baseUrl),
     ...(connection.transport?.headers === undefined ? {} : { headers: connection.transport.headers }),
+    generateId: deps.ids.unprefixed,
     fetch: wrapFetch({
       fetch: deps.fetch,
       secrets: resolvedScrubSet(connection),

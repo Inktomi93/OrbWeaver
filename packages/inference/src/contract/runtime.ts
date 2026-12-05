@@ -14,7 +14,7 @@ import type {
 } from "@orb/contracts/inference";
 import { generationInputModalitySchema, modalitySchema, modelCatalogEntrySchema, PREFILL_MODES, VLLM_PROVIDER_ID } from "@orb/contracts/inference";
 import type { SettingsKvPort } from "@orb/contracts/settings";
-import type { PluginId, UserCredentialId, UserId } from "@orb/kit/ids";
+import type { IdSource, PluginId, UserCredentialId, UserId } from "@orb/kit/ids";
 import type { RandomSource } from "@orb/kit/macro";
 import type { Clock, ScheduleOp } from "@orb/kit/time";
 import { z } from "zod";
@@ -327,4 +327,6 @@ export interface InferenceDeps {
     | undefined;
   readonly sdkFetch: typeof fetch;
   readonly random: RandomSource;
+  /** The ids the SDK factories mint where a reply names none, such as a Gemini tool call. */
+  readonly ids: IdSource;
 }

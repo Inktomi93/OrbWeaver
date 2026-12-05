@@ -97,6 +97,7 @@ export function createAnthropicBackend(deps: AnthropicBackendDeps): ProviderBack
   const normalize: NormalizeImageBytes = imageNormalizerFor(deps.imageToPng);
   const transport: AnthropicTransportDeps = {
     fetch: deps.fetch,
+    ids: deps.ids,
     ...(deps.captureWire !== undefined ? { captureWire: deps.captureWire } : {}),
     ...(deps.captureWireScope !== undefined ? { captureWireScope: deps.captureWireScope } : {}),
     ...(deps.captureWireReply !== undefined ? { captureWireReply: deps.captureWireReply } : {}),

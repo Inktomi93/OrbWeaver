@@ -73,6 +73,7 @@ export function anthropicModelFor(call: AnthropicCall): LanguageModelV4 {
     ...(connection.credential.secret !== null ? { apiKey: connection.credential.secret } : {}),
     // OpenRouter's response replay covers `/messages` (https://openrouter.ai/docs/guides/features/response-caching).
     ...(call.cachePolicy?.replay.supported === true ? { headers: responseCacheHeaders({ plan: call.cachePolicy }) } : {}),
+    generateId: deps.ids.unprefixed,
     fetch: wrapFetch({
       fetch: deps.fetch,
       secrets: resolvedScrubSet(connection),

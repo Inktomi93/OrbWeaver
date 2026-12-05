@@ -107,11 +107,11 @@ Verdicts: **necessary** (the SDK cannot do it at our floor, or the package direc
 8. The SDKs' exported metadata types as the key sets of the vendor metadata witness (`packages/inference/src/backends/wire/vendor-metadata-witness.ts`): `GoogleProviderMetadata`, `AnthropicMessageMetadata`, `OpenaiResponsesProviderMetadata`, `OpenaiResponsesReasoningProviderMetadata` and the OpenRouter chat model's `providerMetadata`, so a field an SDK bump adds fails `tsc` until it has a verdict.
 9. The SDKs' exported provider-option types on every modelled option bag; see the "Provider options" row.
 10. `APICallError.isInstance` in `packages/inference/src/backends/http/error-classify.ts`: the status, the body and the headers are read only off the SDK's own failure, so a `statusCode` field on another error never classifies.
+11. The factory `generateId` setting on `createGoogle` and `createAnthropic`: both mint from the runtime's injected `IdSource`, so a Gemini tool call with no id and an Anthropic citation source get a deterministic id. `@ai-sdk/openai` and `@ai-sdk/openai-compatible` take no such setting.
 
 ## Unused capability
 
 - **Typed metadata bags.** `AnthropicMessageMetadata` and `OpenRouterUsageAccounting` type the bags `packages/inference/src/backends/wire/provider-metadata.ts` parses with hand-written zod schemas.
-- **The factory `generateId` setting** on `createGoogle` and `createAnthropic`. The Google converter uses it for every tool-call id Gemini omits, and the Anthropic model for citation source ids. `@ai-sdk/openai` and `@ai-sdk/openai-compatible` take no such setting and call the module generator directly.
 - **`startWithReasoning`** on `extractReasoningMiddleware` (`ai` dist `index.js:15791`) treats the reply as reasoning until the closing tag, for a template that puts the opening tag in the prompt. No preset field reaches it.
 - **Google `continuationToken`, Google server-side tools and Anthropic safeguards** are covered by rulings 3, 4 and 5 below.
 
