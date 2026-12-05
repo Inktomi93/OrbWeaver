@@ -19,18 +19,18 @@ import { CONNECTION_EXPLAIN_GLOSS, CONNECTION_EXPLAIN_LABEL, CONNECTION_EXPLAIN_
 export interface ConnectionExplainProps {
   readonly connectionId: UserConnectionId;
   readonly tasks: readonly Task[];
-  /** The task being explained. The editor owns it, so the Advanced rows read the same explanation as this block. */
+  /** The task the picker names. The editor owns it, so the Advanced rows read the same explanation as this block. */
   readonly selected: Task | undefined;
+  /** The task whose facts are on screen: it trails `selected` while the picked task's explanation loads. */
+  readonly shown: Task | undefined;
   readonly onSelect: (task: Task) => void;
-  /** The picked task's explanation is still loading: the facts on show are the previous task's, so the skeleton stands in for them. */
-  readonly pending: boolean;
   readonly trpc: Trpc;
 }
 
 /** The facts a generation turn reads; a connection that serves no generation task has no turn to explain. */
-export function ConnectionExplain({ connectionId, tasks, selected, onSelect, pending, trpc }: ConnectionExplainProps): ReactElement | null {
+export function ConnectionExplain({ connectionId, tasks, selected, shown, onSelect, trpc }: ConnectionExplainProps): ReactElement | null {
   const generationTasks = generationTasksOf(tasks);
-  if (selected === undefined) {
+  if (selected === undefined || shown === undefined) {
     return null;
   }
   return (
@@ -52,26 +52,25 @@ export function ConnectionExplain({ connectionId, tasks, selected, onSelect, pen
           value={selected}
         />
       </Row>
-      {pending ? (
-        <SkeletonRows count={3} />
-      ) : (
-        <QueryBoundary
-          fallback={<SkeletonRows count={3} />}
-          renderError={(_error, retry): ReactElement => <QueryErrorState label={CONNECTION_EXPLAIN_READ_LABEL} onRetry={retry} />}
-          resetKeys={[connectionId, selected]}
-        >
-          <ExplainFacts connectionId={connectionId} task={selected} trpc={trpc} />
-        </QueryBoundary>
-      )}
+      <QueryBoundary
+        fallback={<SkeletonRows count={3} />}
+        renderError={(_error, retry): ReactElement => <QueryErrorState label={CONNECTION_EXPLAIN_READ_LABEL} onRetry={retry} />}
+        resetKeys={[connectionId, shown]}
+      >
+        <ExplainFacts busy={selected !== shown} connectionId={connectionId} task={shown} trpc={trpc} />
+      </QueryBoundary>
     </Stack>
   );
 }
 
 function ExplainFacts({
+  busy,
   connectionId,
   task,
   trpc,
 }: {
+  /** The picked task's facts are still loading: these are the previous task's, kept on screen until they land. */
+  readonly busy: boolean;
   readonly connectionId: UserConnectionId;
   readonly task: Task;
   readonly trpc: Trpc;
@@ -82,7 +81,7 @@ function ExplainFacts({
     return null;
   }
   return (
-    <Stack gap="tight">
+    <Stack aria-busy={busy} gap="tight">
       {rows.map((row) => (
         <Stack key={row.fact} data-fact={row.fact} data-slot="connection-explain-row" gap="tight">
           <Row align="start" alignBelow="stretch-cq-32" gap="field" justify="between" stackBelow="cq-32">

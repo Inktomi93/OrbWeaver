@@ -87,11 +87,15 @@ function imageFeatureDroppedNotice(warning: ChatImageFeatureDroppedWarning): Not
   }
   const names = dropped.map(({ name }) => name).join(" and ");
   const askedFor = dropped.map(({ name, asked }) => `${name} ${asked}`).join(" and ");
-  const one = dropped.length === 1;
-  return {
-    description: `This connection has no setting for the picture's ${names}, so it was made without ${one ? "it" : "them"}.`,
-    title: `Your ${askedFor} ${one ? "wasn't" : "weren't"} used`,
-  };
+  const noSetting = `This connection has no setting for the picture's ${names}, so it was made without ${dropped.length === 1 ? "it" : "them"}.`;
+  // One setting keeps its value in a title that fits a line. Two would wrap it, so the title names them and the description carries the values.
+  return dropped.length === 1
+    ? { description: noSetting, title: `Your ${askedFor} wasn't used` }
+    : { description: `You asked for ${askedFor}. ${noSetting}`, title: `${sentenceCase(names)} weren't used` };
+}
+
+function sentenceCase(text: string): string {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 
 /** The label of the door a dropped-setting notice offers: the preset editor's Params view. */
