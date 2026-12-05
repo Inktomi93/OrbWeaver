@@ -44,6 +44,10 @@ export const MUTATION_TARGETS: readonly MutationTarget[] = [
     reason: "the capability fold: the tier order, the catalog miss, the budget-mode exception and the two derived leaves",
   },
   {
+    file: "packages/inference-next/src/capability/explain.ts",
+    reason: "the explainer: every leaf with its attempts, roles and cites, and the wire projection that marks only the record's own winner",
+  },
+  {
     file: "packages/inference-next/src/capability/sources/sibling-route/openrouter.ts",
     reason: "the sibling-route whitelist: the leaves another route's catalog may fill, the ones it never takes, and stated against estimated",
   },

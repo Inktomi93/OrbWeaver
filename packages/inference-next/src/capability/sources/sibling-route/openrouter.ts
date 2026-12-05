@@ -13,8 +13,14 @@ import type { CapabilityOverride, ModelCatalogEntry } from "@orb/contracts/infer
 import { generationInputOf, parseModalities } from "@orb/contracts/inference";
 import type { LookupText, ModelId } from "@orb/kit/ids";
 import { findSiblingModel } from "#identity";
+import type { AttemptCite } from "#src/capability/record.ts";
 
 type GenerationPatch = NonNullable<CapabilityOverride["generation"]>;
+
+/** Where every sibling-route statement can be checked: the OpenRouter models API the persisted snapshot is read from. */
+export const SIBLING_ROUTE_CITE = {
+  cite: "https://openrouter.ai/api/v1/models: the model's row, its context_length and architecture.input_modalities",
+} as const satisfies AttemptCite;
 
 /** Whether the row the stage writes onto answers for its own server (`auth: endpoint`). */
 export interface SiblingTarget {

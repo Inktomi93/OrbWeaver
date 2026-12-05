@@ -46,7 +46,7 @@ import { findModel, modelKeyOf, routeKeyOf } from "#identity";
 import { googleModelId } from "../backends/google/model.ts";
 import { abortableWait, RESOLUTION_ABORTED_MESSAGE, requireActiveSignal } from "../backends/http/abort-wait.ts";
 import { resolveEmbedDtype } from "../backends/local-light/model-cache.ts";
-import { explainFacts } from "../capability/explain.ts";
+import { explainFacts, explainOf } from "../capability/explain.ts";
 import type { RouteFacts } from "../capability/floor.ts";
 import {
   applyEndpointPosture,
@@ -69,6 +69,7 @@ import { synthesizeCapability } from "../capability/synthesize.ts";
 import type { Evidence, ServedWindow } from "../contract/capability.ts";
 import type { Mirror } from "../contract/catalog.ts";
 import { ProviderError } from "../contract/errors.ts";
+import type { RouteKey } from "../contract/identity.ts";
 import type { Resolved } from "../contract/resolved.ts";
 import type { EndpointModel } from "../contract/runtime.ts";
 import type { FactsReach, ResolveArgs, ResolveOutcome, ResolverContext } from "../contract/task-resolution.ts";
@@ -519,6 +520,7 @@ function connectionCapability(
     readonly baselineKind?: ModelKind | undefined;
   },
 ): Pick<Resolved, "wire" | "dialect" | "api" | "model" | "factsModel" | "features" | "capability"> & {
+  readonly route: RouteKey;
   readonly record: CapabilityRecord;
   readonly baseline: Capability | undefined;
   readonly warnings: readonly ResolvedWarning[];
@@ -622,6 +624,7 @@ function connectionCapability(
     factsModel,
     features: pricing === undefined ? features : { ...features, pricing },
     capability: valuesOf(record),
+    route: rowQuery.route,
     record,
     baseline,
     warnings: synthesized.warnings,
@@ -660,10 +663,11 @@ interface CapabilityResolveOutcome extends ResolveOutcome {
   readonly baseline: Capability;
 }
 
-/** A resolve beside the fact record the winning route folded, which only the explanation reads. */
+/** A resolve beside the fact record the winning route folded and that route's key, which only the explanation reads. */
 interface FoldedResolve<Outcome> {
   readonly outcome: Outcome;
   readonly record: CapabilityRecord;
+  readonly route: RouteKey;
 }
 
 async function resolveTaskFold(ctx: ResolverContext, args: ResolveArgs, includeBaseline: false): Promise<FoldedResolve<ResolveOutcome>>;
@@ -716,19 +720,15 @@ async function resolveTaskFold(
         )
       : first;
   const requirement = carries(chosen);
-  const {
-    wire,
-    dialect,
-    api,
-    model,
-    factsModel,
-    features,
-    capability: foldedCapability,
-    record,
-    baseline: foldedBaseline,
-    warnings: synthesisWarnings,
-  } = chosen;
-  const capability = withLocalLightEmbedDtype(foldedCapability, provider, connection.declared?.embedding?.dtype, ctx.deps.localLight?.embedDtype);
+  const { wire, dialect, api, model, factsModel, features, route, record: foldedRecord, baseline: foldedBaseline, warnings: synthesisWarnings } = chosen;
+  // The served dtype is a stage of its own, restated into the record, so the explanation names the dtype a resolve hands
+  // back and the stage that set it.
+  const record = restate(
+    foldedRecord,
+    "served-dtype",
+    withLocalLightEmbedDtype(valuesOf(foldedRecord), provider, connection.declared?.embedding?.dtype, ctx.deps.localLight?.embedDtype),
+  );
+  const capability = valuesOf(record);
   const baseline = foldedBaseline === undefined ? undefined : withLocalLightEmbedDtype(foldedBaseline, provider, undefined, ctx.deps.localLight?.embedDtype);
   const refused = ownServerFeaturesRefused(provider, connection);
   const modelServer = modelServerUrl(ctx, behaved, connection);
@@ -766,7 +766,7 @@ async function resolveTaskFold(
       message: `"${args.task}" is a background task and connection "${connection.label}" does not allow background work`,
     });
   }
-  return { outcome: baseline === undefined ? { resolved, warnings } : { resolved, warnings, baseline }, record };
+  return { outcome: baseline === undefined ? { resolved, warnings } : { resolved, warnings, baseline }, record, route };
 }
 
 export async function resolveTask(ctx: ResolverContext, args: ResolveArgs): Promise<ResolveOutcome> {
@@ -789,7 +789,7 @@ export interface ExplanationResolveOutcome extends ResolveOutcome {
 
 export async function resolveTaskExplanation(ctx: ResolverContext, args: ResolveArgs): Promise<ExplanationResolveOutcome> {
   requireActiveSignal(args.signal);
-  const { outcome, record } = await abortableWait(resolveTaskFold(ctx, args, false), args.signal, RESOLUTION_ABORTED_MESSAGE);
+  const { outcome, record, route } = await abortableWait(resolveTaskFold(ctx, args, false), args.signal, RESOLUTION_ABORTED_MESSAGE);
   return {
     ...outcome,
     explanation: {
@@ -798,7 +798,7 @@ export async function resolveTaskExplanation(ctx: ResolverContext, args: Resolve
       api: outcome.resolved.api,
       capability: outcome.resolved.capability,
       countMechanism: planTokenCount(outcome.resolved).mechanism,
-      facts: explainFacts(record),
+      facts: explainFacts(record, explainOf(record, route)),
     },
   };
 }

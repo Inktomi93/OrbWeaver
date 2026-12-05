@@ -14,7 +14,7 @@
 //   value comes from a parse and never from a cast.
 
 import { isDeepStrictEqual } from "node:util";
-import type { BlockKeys, Capability, CapabilityBlockName, CapabilityBlocks, FactSource, GranularityOf } from "@orb/contracts/inference";
+import type { BlockKeys, Capability, CapabilityBlockName, CapabilityBlocks, CapabilityOverride, FactSource, GranularityOf } from "@orb/contracts/inference";
 import { embeddingCapabilitySchema, generationCapabilitySchema, granularityOf, rerankCapabilitySchema } from "@orb/contracts/inference";
 import { isPlainObject } from "@orb/kit/guards";
 import { z } from "zod";
@@ -27,12 +27,15 @@ type ValueOutcome = Extract<AttemptOutcome, "stated" | "estimated">;
 /** The stages that compute a leaf from other leaves rather than read it from a source. */
 const DERIVATION_STAGES = ["input-limit", "rerank-min-window"] as const;
 export type DerivationStage = (typeof DERIVATION_STAGES)[number];
+/** The post-fold stages the wire's source list has no word for: the local encoder's served dtype. */
+const UNLISTED_STAGES = ["served-dtype"] as const;
+type UnlistedStage = (typeof UNLISTED_STAGES)[number];
 
 /** The evidence tiers this package adds to the shipped ladder. They join `EVIDENCE_TIERS` and the explain wire's sources
  *  at the swap: in contracts now they would widen the live package's fold (step 6 of the model-facts plan). */
 const PACKAGE_TIERS = ["sibling-route"] as const;
 export type PackageTier = (typeof PACKAGE_TIERS)[number];
-export type RecordSource = FactSource | PackageTier | DerivationStage;
+export type RecordSource = FactSource | PackageTier | DerivationStage | UnlistedStage;
 
 /** What a source is to the record: `tier` evidence (and the floors) always explains, a post-fold `stage` explains only
  *  where it changed a value, and a `derivation` computes a leaf and has no wire source. */
@@ -51,13 +54,15 @@ export const SOURCE_ROLES = {
   "trained-window": "stage",
   "served-window": "stage",
   route: "stage",
+  "served-dtype": "stage",
   "sibling-route": "tier",
   "input-limit": "derivation",
   "rerank-min-window": "derivation",
 } as const satisfies Record<RecordSource, SourceRole>;
 
-/** The sources the explain wire has no word for: a derivation, and a tier this package adds before the swap. */
-const UNWIRED_SOURCES: readonly (DerivationStage | PackageTier)[] = [...DERIVATION_STAGES, ...PACKAGE_TIERS];
+/** The sources the explain wire has no word for: a derivation, a stage the wire's list lacks, and a tier this package
+ *  adds before the swap. */
+const UNWIRED_SOURCES: readonly (DerivationStage | UnlistedStage | PackageTier)[] = [...DERIVATION_STAGES, ...UNLISTED_STAGES, ...PACKAGE_TIERS];
 
 function isWireSource(source: RecordSource): source is FactSource {
   return !UNWIRED_SOURCES.some((unwired) => unwired === source);
@@ -68,11 +73,17 @@ export function wireSourceOf(source: RecordSource): FactSource | undefined {
   return isWireSource(source) ? source : undefined;
 }
 
+/** Where a statement can be checked: its citation, and the date an evidence row states it was checked. A snapshot the
+ *  sibling-route tier reads carries no date of its own. */
+export type AttemptCite = Pick<NonNullable<CapabilityOverride["evidence"]>, "cite"> & Partial<Pick<NonNullable<CapabilityOverride["evidence"]>, "dated">>;
+
 interface AttemptBase {
   readonly source: RecordSource;
   /** The resolver's application index: attempts that share a step were written by one patch or one stage. */
   readonly step: number;
   readonly won: boolean;
+  /** The evidence row the attempt's patch came from; a floor, a list, a declaration or a stage has none. */
+  readonly cite?: AttemptCite;
 }
 export interface ValueAttempt<Value> extends AttemptBase {
   readonly outcome: ValueOutcome;
@@ -383,6 +394,11 @@ interface RawAttempt {
   readonly step: number;
   readonly outcome: AttemptOutcome;
   readonly value?: unknown;
+  readonly cite?: AttemptCite;
+}
+
+function citeField(attempt: { readonly cite?: AttemptCite }): { readonly cite?: AttemptCite } {
+  return attempt.cite === undefined ? {} : { cite: attempt.cite };
 }
 
 /** A leaf's identity inside a builder: a fact spec, or a members spec with one of its members. */
@@ -468,8 +484,8 @@ function frozenFact(attempts: readonly RawAttempt[]): Fact<unknown> {
   const frozen = attempts.map((attempt): AnyAttempt => {
     const won = attempt === winner;
     return attempt.outcome === "stated" || attempt.outcome === "estimated"
-      ? { source: attempt.source, step: attempt.step, outcome: attempt.outcome, value: attempt.value, won }
-      : { source: attempt.source, step: attempt.step, outcome: attempt.outcome, won };
+      ? { source: attempt.source, step: attempt.step, outcome: attempt.outcome, value: attempt.value, won, ...citeField(attempt) }
+      : { source: attempt.source, step: attempt.step, outcome: attempt.outcome, won, ...citeField(attempt) };
   });
   return winner !== undefined && hasValue(winner) ? { outcome: "stated", value: winner.value, attempts: frozen } : { outcome: "absent", attempts: frozen };
 }
@@ -617,8 +633,8 @@ function readInto(builder: RecordBuilder, spec: NodeSpec, node: TreeNode | undef
 
 function rawOf(attempt: AnyAttempt): RawAttempt {
   return attempt.outcome === "stated" || attempt.outcome === "estimated"
-    ? { source: attempt.source, step: attempt.step, outcome: attempt.outcome, value: attempt.value }
-    : { source: attempt.source, step: attempt.step, outcome: attempt.outcome };
+    ? { source: attempt.source, step: attempt.step, outcome: attempt.outcome, value: attempt.value, ...citeField(attempt) }
+    : { source: attempt.source, step: attempt.step, outcome: attempt.outcome, ...citeField(attempt) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -698,10 +714,11 @@ function leafValueOf(value: Plain, leaf: LeafRef): unknown {
   return position < 0 ? undefined : position;
 }
 
-/** A tier's patch: an attempt on every leaf it states, in one step. A field-merged leaf's attempt holds the merged
- *  value, which is what the source left the leaf at; `null` states an absence. A set states every member. */
-function writePatch(builder: RecordBuilder, source: RecordSource, patch: Plain): void {
-  const statement: Statement = { block: builder.block, value: patch, source, step: builder.nextStep() };
+/** A tier's patch: an attempt on every leaf it states, in one step, each carrying the patch's cite. A field-merged leaf's
+ *  attempt holds the merged value, which is what the source left the leaf at; `null` states an absence. A set states
+ *  every member. */
+function writePatch(builder: RecordBuilder, source: RecordSource, patch: Plain, cite: AttemptCite | undefined): void {
+  const statement: Statement = { block: builder.block, value: patch, source, step: builder.nextStep(), ...(cite === undefined ? {} : { cite }) };
   patchCells(builder, statement, SPECS[builder.block], patch);
 }
 
@@ -730,27 +747,29 @@ function patchCells(builder: RecordBuilder, statement: Statement, spec: CellsSpe
 }
 
 /** A stated set states every member: a listed one at its position, every other one absent. */
-function patchMembers(builder: RecordBuilder, { block, value, source, step }: Statement, spec: MembersSpec, stated: unknown): void {
+function patchMembers(builder: RecordBuilder, statement: Statement, spec: MembersSpec, stated: unknown): void {
+  const { block, value, source, step } = statement;
   for (const member of spec.options) {
     const leaf = { spec, member };
     const position = Array.isArray(stated) ? stated.indexOf(member) : -1;
     if (position < 0) {
-      builder.push(leaf, { source, step, outcome: "absent" });
+      builder.push(leaf, { source, step, outcome: "absent", ...citeField(statement) });
     } else {
-      builder.push(leaf, { source, step, outcome: estimatedIn(block, value, leaf, true) ? "estimated" : "stated", value: position });
+      builder.push(leaf, { source, step, outcome: estimatedIn(block, value, leaf, true) ? "estimated" : "stated", value: position, ...citeField(statement) });
     }
   }
 }
 
-function patchFact(builder: RecordBuilder, { block, value, source, step }: Statement, spec: FactSpec, stated: unknown): void {
+function patchFact(builder: RecordBuilder, statement: Statement, spec: FactSpec, stated: unknown): void {
+  const { block, value, source, step } = statement;
   const leaf = { spec };
   if (stated === null) {
-    builder.push(leaf, { source, step, outcome: "absent" });
+    builder.push(leaf, { source, step, outcome: "absent", ...citeField(statement) });
     return;
   }
   const prior = builder.winner(leaf);
   const merged = spec.merge && isPlainObject(stated) && hasValue(prior) && isPlainObject(prior?.value) ? { ...prior.value, ...stated } : stated;
-  builder.push(leaf, { source, step, outcome: estimatedIn(block, value, leaf, true) ? "estimated" : "stated", value: merged });
+  builder.push(leaf, { source, step, outcome: estimatedIn(block, value, leaf, true) ? "estimated" : "stated", value: merged, ...citeField(statement) });
 }
 
 /** One source's statement of a whole or partial block value, written in one step. */
@@ -759,6 +778,7 @@ interface Statement {
   readonly value: Plain;
   readonly source: RecordSource;
   readonly step: number;
+  readonly cite?: AttemptCite;
 }
 
 /** A model list that was read and carries no row: a miss on every leaf the list could have stated. */
@@ -846,14 +866,6 @@ function restateInto(builder: RecordBuilder, source: RecordSource, value: Plain)
   }
 }
 
-/** The record a single source states a whole capability with: the inverse of {@link valuesOf}. */
-export function factsOf(capability: Capability, source: RecordSource): CapabilityRecord {
-  const { block, value } = blockValueOf(capability);
-  const builder = new RecordBuilder(block, 0);
-  restateInto(builder, source, value);
-  return freeze(builder);
-}
-
 /** The leaf value type a key tuple names in a block. */
 export type ValueAt<Block, Keys> = Keys extends readonly [infer Key extends keyof Block]
   ? NonNullable<Block[Key]>
@@ -903,9 +915,52 @@ export function attemptsAt<Name extends CapabilityBlockName>(
     .map(
       ({ attempt, won }): AnyAttempt =>
         hasValue(attempt)
-          ? { source: attempt.source, step: attempt.step, outcome: attempt.outcome === "estimated" ? "estimated" : "stated", value: attempt.value, won }
-          : { source: attempt.source, step: attempt.step, outcome: attempt.outcome === "absent" ? "absent" : "catalog-miss", won },
+          ? {
+              source: attempt.source,
+              step: attempt.step,
+              outcome: attempt.outcome === "estimated" ? "estimated" : "stated",
+              value: attempt.value,
+              won,
+              ...citeField(attempt),
+            }
+          : { source: attempt.source, step: attempt.step, outcome: attempt.outcome === "absent" ? "absent" : "catalog-miss", won, ...citeField(attempt) },
     );
+}
+
+type FactKeysOf<Facts, Prefix extends readonly string[]> = {
+  readonly [Key in keyof Facts & string]-?: Facts[Key] extends Cells<infer Inner> | AbsentCells
+    ? FactKeysOf<Inner, readonly [...Prefix, Key]>
+    : readonly [...Prefix, Key];
+}[keyof Facts & string];
+
+/** The key tuple of every fact a block's record holds: a fact's own keys, or a closed set's keys for its members. A
+ *  key above a per-cell level or a mark is no leaf, so it is no member of this union. */
+export type LeafKeys<Name extends CapabilityBlockName> = FactKeysOf<BlockFacts[Name], readonly []>;
+
+/** One fact of a record by its key tuple; a closed set's fact also names its member. */
+export interface RecordLeaf<Name extends CapabilityBlockName> {
+  readonly keys: LeafKeys<Name>;
+  readonly member?: string;
+  readonly fact: Fact<unknown>;
+}
+
+function isLeafKeys<Name extends CapabilityBlockName>(block: Name, keys: readonly string[]): keys is LeafKeys<Name> {
+  const spec = specAt(block, keys);
+  return spec !== undefined && spec.node !== "cells";
+}
+
+/** Every fact of a record, in schema order: the one walk the explainer reads. */
+export function leavesOf<Name extends CapabilityBlockName>(record: Extract<CapabilityRecord, { readonly kind: Name }>): readonly RecordLeaf<Name>[] {
+  const builder = builderOf(record);
+  const block: Name = record.kind;
+  return leavesUnder(SPECS[block]).map((leaf): RecordLeaf<Name> => {
+    const keys = leaf.spec.keys;
+    if (!isLeafKeys(block, keys)) {
+      throw new Error(`the ${block} record holds a fact at ${keys.join(" > ")}, deeper than a key tuple names`);
+    }
+    const attempts = builder.attemptsOf(leaf);
+    return "member" in leaf ? { keys, member: leaf.member, fact: frozenMemberFact(attempts) } : { keys, fact: frozenFact(attempts) };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -919,8 +974,8 @@ export class FoldWriter {
     this.builder = seeded(block, floor);
   }
 
-  patch(source: RecordSource, patch: Plain): void {
-    writePatch(this.builder, source, patch);
+  patch(source: RecordSource, patch: Plain, cite?: AttemptCite): void {
+    writePatch(this.builder, source, patch, cite);
   }
 
   catalogMiss(silent: readonly (readonly string[])[]): void {

@@ -1,5 +1,6 @@
 // @subject packages/inference-next/src/capability/sources/sibling-route/openrouter.ts
 // @subject packages/inference-next/src/resolve/resolve-task.ts
+// @subject packages/inference-next/src/capability/explain.ts
 // The sibling-route tier through the real door: one process reads the router's catalog and persists it, and a restarted
 // process resolves a direct route that never dials the router. A window only the router states resolves there from the
 // stored snapshot; the router's own route keeps its advertised value and never reads a relative's row; a curated cite
@@ -7,6 +8,7 @@
 // the snapshot warm, cold or edited.
 import type { Capability, GenerationCapability } from "@orb/contracts/inference";
 import { GENERATION_FLOOR } from "@orb/contracts/inference";
+import { present } from "@orb/testkit/iso";
 import { expect, test } from "@orb/testkit/node";
 import type { ServerTestHarness } from "@orb/testkit/node/composed";
 import { freshDb } from "@orb/testkit/node/composed";
@@ -157,6 +159,24 @@ test.each(["full", "held"] as const)(
     });
   },
 );
+
+test("a direct route's explanation never crowns the kind floor over the router's stored window", async () => {
+  using held = await freshDb();
+  const { connections, ...lineage } = await warmRouter(held, ROUTER_ROWS, [DIRECT_MODEL]);
+  await using second = await createServerHarness({ db: held.db, providerFetch: edge(ROUTER_ROWS).fetch, ...lineage });
+  const connectionId = connections.get(DIRECT_MODEL);
+  if (connectionId === undefined) {
+    throw new Error("the first process saved no such connection");
+  }
+  const principal = await second.principalFor(second.ownerId);
+  const explanation = await second.services.connection.explain({ principal, connectionId, task: "chat", signal: new AbortController().signal });
+  const window = present(explanation.facts.find((fact) => fact.fact === "window"));
+  expect(window.value).toMatchObject({ window: ROUTER_WINDOW, estimated: false });
+  // The winner is the sibling route, which the wire has no word for until the swap, so no shown attempt claims the win.
+  expect(window.attempts.map(({ source, value, won }) => ({ source, value, won }))).toEqual([
+    { source: "kind-floor", value: GENERATION_FLOOR.context.window, won: false },
+  ]);
+});
 
 test("the router's own route keeps its advertised window and never reads a relative's row for an unlisted id", async () => {
   await using root = await createServerHarness({ providerFetch: edge(ROUTER_ROWS).fetch });
