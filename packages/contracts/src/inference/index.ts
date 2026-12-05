@@ -26,9 +26,9 @@ export * from "./model-schema.ts";
 export type {
   BindBuddyRoleOp,
   BuddyRoleStanding,
-  CredentialOwned,
   JudgeBuddyModelOp,
   ListOwnConnectionIdsOp,
+  OwnedCredentialProvider,
   ReleaseBuddyRoleOp,
   ResolveChatCapabilityOp,
   ResolveChatCapabilityParams,

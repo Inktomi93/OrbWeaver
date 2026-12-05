@@ -45,6 +45,7 @@ const SOURCES = {
   anthropic: { kind: "family", model: "claude-sonnet-4-5", waitsOn: "direct Anthropic states no ranges until a measured entry (D68)" },
   // curated/anthropic.ts: the Claude runtime exposes no sampler knob.
   "claude-sub": { kind: "none-by-wire", why: "the Claude runtime exposes no sampler knob" },
+  "claude-api": { kind: "none-by-wire", why: "the Claude runtime exposes no sampler knob" },
   openai: {
     kind: "family",
     model: "gpt-4.1",

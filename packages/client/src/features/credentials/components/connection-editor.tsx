@@ -16,11 +16,11 @@ import { Switch } from "@orb/ui/switch";
 import { Text } from "@orb/ui/text";
 import type { inferOutput } from "@trpc/tanstack-react-query";
 import type { ReactElement, ReactNode, RefObject } from "react";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { QueryBoundary, useEmbedRefusalToastAfterUnmount, useReindexConfirm, useUpdateConnection } from "#components";
 import type { Invalidation, Trpc } from "#data";
 import { QueryErrorState, SkeletonRows, useSuspenseQueries, useSuspenseQuery } from "#data";
-import { ALLOW_BACKGROUND_SETTING, allowBackgroundSwitchName, clearedFieldLine, embedRefusalText } from "#lib";
+import { ALLOW_BACKGROUND_SETTING, allowBackgroundSwitchName, clearedFieldLine, embedRefusalText, useFocusOnSwap } from "#lib";
 import type { ConnectionEditorFact } from "#state";
 import { useEditorWriteFailure } from "../hooks/use-editor-write-failure.ts";
 import { isClaudeSubscription } from "../lib/add-connection-form-model.ts";
@@ -157,12 +157,15 @@ function AvailableConnectionEditorBody({
   const { data: capabilityView } = useSuspenseQuery(trpc.connection.capabilities.queryOptions({ connectionId }));
   // The Advanced rows read their source from the resolver's explanation of the task the explain block shows, the same
   // cached answer, so a fact never names one source in the block and another in its row. A row that serves no generation
-  // task has no explanation and none of its rows is one the resolver explains. The pick lives here, and changes in a
-  // transition: the new explanation suspends this body, and the editor keeps what it shows until that answer lands.
+  // task has no explanation and none of its rows is one the resolver explains. The pick is plain state, so the picker names
+  // it at once. Only the read follows a deferred copy: its new explanation suspends the deferred render, and the editor keeps
+  // the previous facts on screen until that answer lands.
   const [pickedTask, setPickedTask] = useState<Task | undefined>(undefined);
-  const [pickPending, startPick] = useTransition();
-  const explainTask = explainedTask(pickedTask, generationTasksOf(capabilityView.tasks));
-  const explainTasks: readonly Task[] = explainTask === undefined ? [] : [explainTask];
+  const readPick = useDeferredValue(pickedTask);
+  const generationTasks = generationTasksOf(capabilityView.tasks);
+  const explainTask = explainedTask(pickedTask, generationTasks);
+  const readTask = explainedTask(readPick, generationTasks);
+  const explainTasks: readonly Task[] = readTask === undefined ? [] : [readTask];
   const [explained] = useSuspenseQueries({
     queries: explainTasks.map((task) => trpc.connection.resolveExplain.queryOptions({ connectionId, task })),
   });
@@ -205,6 +208,9 @@ function AvailableConnectionEditorBody({
   const declared = connection.declared;
   const imageSwitch = imageInputSwitch(capabilityView.capability, declared, capabilityView.baseline);
   const busy = update.isPending;
+  // The editor takes focus as a whole on arrival: the header's Back is DetailHeader's own, so it has no ref to take it.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useFocusOnSwap(rootRef);
 
   // A patch to an identity field of the user's embedder can rebuild their index, so the server is asked first; any other
   // field is written straight through. A fact row's Override or Reset button goes away with the change, so focus returns
@@ -245,7 +251,7 @@ function AvailableConnectionEditorBody({
   return (
     // THE NAMED CONTAINER (see the header): every reflow below keys off THIS box, not the viewport.
     <Container name="connection-editor">
-      <Stack aria-busy={checking !== null} data-slot="connection-editor" gap="block">
+      <Stack aria-busy={checking !== null} data-slot="connection-editor" focusTarget={true} gap="block" ref={rootRef} tabIndex={-1}>
         {/* The field errors are not live regions themselves; this one says a refused field out loud. */}
         <AriaAnnouncer message={failure.announcement} />
         <ConnectionEditorHeader label={connection.label} onDone={onDone} />
@@ -325,9 +331,9 @@ function AvailableConnectionEditorBody({
             </Stack>
             <ConnectionExplain
               connectionId={connectionId}
-              onSelect={(task): void => startPick(() => setPickedTask(task))}
-              pending={pickPending}
+              onSelect={setPickedTask}
               selected={explainTask}
+              shown={readTask}
               tasks={capabilityView.tasks}
               trpc={trpc}
             />

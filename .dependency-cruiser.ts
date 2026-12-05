@@ -78,14 +78,23 @@ const MODULE_LOADER_RESOLVERS = {
   "^packages/server/src/infra/plugin-host/broker-preload\\.ts$":
     "takes only syncBuiltinESMExports, so the builtins' ESM views lose the calls the plugin broker's preload removes; it loads nothing",
 } as const satisfies Readonly<Record<string, string>>;
+// Every area directly under `packages/inference-next/src/`, classified once. A grouping area's files are each a module;
+// a directory area is one module behind its front door. An area in neither list fails
+// `tests/tooling/native-inference-next-area-classification.test.ts`, so a new area is never classified by the catch-all.
+export const INFERENCE_NEXT_AREAS = {
+  // Each `contract/` file is its own module, as each ui `lib/` file is: the package's internal type home is its files,
+  // and the barrel stays the deliberate subset the package root forwards. `backends/` holds one module per wire plus
+  // the dispatch point. The per-axis planners are doors too: a caller names the planner it needs, so `plan/index.ts`
+  // would be a hand-kept list (ADR 0015's ruled third exception).
+  grouping: ["backends", "contract", "plan"],
+  directory: ["capability", "catalog", "identity", "resolve", "roles"],
+} as const;
 const GROUPING_DIRS = {
   server: ["entry", "transport", "domain", "infra", "foundation", "primitives"],
   // Each `contract/` file is its own module, as each ui `lib/` file is: the package's internal type home is its files,
   // and the barrel stays the deliberate subset the package root forwards.
   inference: ["backends", "contract"],
-  // The rebuild's per-axis planners are doors too: a caller names the planner it needs, so `plan/index.ts` would be a
-  // hand-kept list (ADR 0015's ruled third exception).
-  "inference-next": ["backends", "contract", "plan"],
+  "inference-next": INFERENCE_NEXT_AREAS.grouping,
   client: ["features"],
   ui: ["*"],
   db: [],
@@ -1006,13 +1015,28 @@ const TEST_CONSTANT_HOMES = {
     "fetchGoogleModels: the native Google list read its suite drives over a scripted page, whose per-row skip report no inference door forwards",
   "packages/inference-next/src/catalog/openrouter.ts":
     "fetchOpenRouterCatalog: the keyless catalog read its suite drives over a scripted list, whose per-row skip report no inference door forwards",
+  "packages/inference-next/src/capability/sources/measured/loader.ts":
+    "measuredRows: the measured-row lookup its suite drives over a route key the shipped OpenRouter provider has no second route for, which no inference door forwards",
   "packages/inference-next/src/identity/model-key.ts":
     "modelKeyOf, sameModel and findModel: the model-key fold its unit, property and mutation suites drive over every spelling, which no inference door forwards because nothing outside the package keys a model",
+  "packages/inference-next/src/capability/record.ts":
+    "the fact record, its per-block types and projection, and restate, factsOf, attemptsAt, winnerAt and wireSourceOf: the record's type case, leaf walk, round-trip property and mutation suites name the internal record, which no inference door forwards until the swap",
+  "packages/inference-next/src/capability/synthesize.ts":
+    "synthesizeCapability and Evidence: the fold the record and mutation suites drive over stated evidence, whose record no inference door forwards until the swap",
   "packages/inference-next/src/contract/identity.ts":
     "RouteKey and RouteScope: the route key's shape the identity type case proves is a record and never a string, which no inference door forwards",
   "packages/inference-next/src/contract/catalog-keys.ts":
     "endpointDetectKey: the store key a detecting row's server answer sits under, which detect suites read back",
-  "packages/inference-next/src/contract/errors.ts": "PROVIDER_ERROR_KINDS: the provider error vocabulary",
+  "packages/inference-next/src/contract/errors.ts":
+    "PROVIDER_ERROR_KINDS and SCHEMA_REJECTED_DETAIL: the provider error vocabulary and the detail a structured refusal carries",
+  "packages/inference-next/src/contract/compose.ts":
+    "COMPOSE_AXES, ConflictRowId, ComposedTurn and ComposeRefusal: the axis tuple and the composed turn's shape the compose suite walks, which no inference door forwards because only the backends compose a turn",
+  "packages/inference-next/src/plan/compose.ts":
+    "composeTurn, composeRefusalError, CONFLICT_ROWS, rowsFor, rowMatches, fallbackWarning and ComposeAsk: the axis composer and its conflict table, which each row case, the completeness property and the mutation target drive, and which no inference door forwards because only the backends compose a turn",
+  "packages/inference-next/src/plan/reasoning.ts":
+    "planReasoning: the reasoning planner whose suite pins each chat api's spelling, which no inference door forwards because only compose and the agent-sdk backend plan reasoning",
+  "packages/inference-next/src/plan/turns.ts":
+    "planTurns, agentSdkTurn and TurnsAsk: the turns planner whose suite pins each chat api's trailing-row plan, which no inference door forwards because only compose and the agent-sdk backend plan a turn",
   "packages/inference-next/src/contract/runtime.ts":
     "DetectedServer and endpointModelsSchema: the answer shape a detection suite's fixtures name and the stored-snapshot schema the mirror suite reads a seeded snapshot through, which the inference door does not re-export",
   "packages/inference/src/backends/agent-sdk/wire-read.ts": "assertSdkMessageRead: the parser's malformed-fields refusal, whose class no door forwards",
@@ -1356,6 +1380,10 @@ const PACKAGE_TEST_REACHES = {
       "boundRefusal, quirkFactRows, parseFactValue and withDeclaredOverride: the feature-private fact grammar whose refusals the case compares with the contract's declared schema",
     "packages/client/src/features/credentials/lib/connection-capability-fact-model.ts":
       "capabilityFactRows: the feature-private capability rows whose number facts the case compares with the contract's declared schema",
+  },
+  "tests/client/features/credentials/lib/connection-pricing-tiers.test.ts": {
+    "packages/client/src/features/credentials/lib/connection-fact-model.ts":
+      "quirkFactRows, parseFactValue, withDeclaredOverride and withoutDeclaredOverride: the feature-private fact grammar whose price-step rows and patches the case builds and parses through the contract's declared schema",
   },
   "tests/client/features/credentials/lib/connection-capability-fact-model.test.ts": {
     "packages/client/src/features/credentials/lib/connection-capability-fact-model.ts":

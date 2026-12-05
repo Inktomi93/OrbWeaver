@@ -87,11 +87,15 @@ function imageFeatureDroppedNotice(warning: ChatImageFeatureDroppedWarning): Not
   }
   const names = dropped.map(({ name }) => name).join(" and ");
   const askedFor = dropped.map(({ name, asked }) => `${name} ${asked}`).join(" and ");
-  const one = dropped.length === 1;
-  return {
-    description: `This connection has no setting for the picture's ${names}, so it was made without ${one ? "it" : "them"}.`,
-    title: `Your ${askedFor} ${one ? "wasn't" : "weren't"} used`,
-  };
+  const noSetting = `This connection has no setting for the picture's ${names}, so it was made without ${dropped.length === 1 ? "it" : "them"}.`;
+  // One setting keeps its value in a title that fits a line. Two would wrap it, so the title names them and the description carries the values.
+  return dropped.length === 1
+    ? { description: noSetting, title: `Your ${askedFor} wasn't used` }
+    : { description: `You asked for ${askedFor}. ${noSetting}`, title: `${sentenceCase(names)} weren't used` };
+}
+
+function sentenceCase(text: string): string {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 
 /** The label of the door a dropped-setting notice offers: the preset editor's Params view. */
@@ -301,10 +305,20 @@ function sentClause(sent: number): string {
   return sent === 1 ? "The other one was sent." : `The other ${String(sent)} were sent.`;
 }
 
+// The count ceiling on the stop list: the first `sent` of the `sent + dropped` the user wrote rode, so the notice states
+// both numbers instead of the banned-phrase reason, which is not why a stop list was cut.
+function stopClipDescription(dropped: number, sent: number): string {
+  const lastClause = dropped === 1 ? "the last 1 was" : `the last ${String(dropped)} were`;
+  return `This model takes at most ${String(sent)} stop sequences, so ${String(sent)} of your ${String(sent + dropped)} were sent and ${lastClause} left out. Remove some to use them all.`;
+}
+
 // A list setting the server took in part: how many entries did not ride, why, and that the rest did. The phrases
 // themselves never reach the bus, so the reason is a closed cause and the way out is a place, not a phrase.
 function partialDropNotice({ knob, dropped, sent }: PartialDrop, cause: BannedPhraseCause | undefined): NotifyNotice {
   const droppedClause = dropped === 1 ? "1 wasn't" : `${String(dropped)} weren't`;
+  if (knob === "stop") {
+    return { description: stopClipDescription(dropped, sent), title: `${ADJUSTED_KNOB_NAMES[knob].label}: ${droppedClause} used for this reply` };
+  }
   const one = dropped === 1;
   const cannot =
     cause === "tokenizer"

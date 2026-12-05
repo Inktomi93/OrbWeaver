@@ -2698,11 +2698,13 @@ export default [
   },
   { files: [...rootSources("@tooling"), ...PLAYWRIGHT_TESTS], plugins: { orb: localPlugin }, rules: { "orb/evaluate-no-scope-capture": "error" } },
   {
-    // The new package's side-generation request builders sit where `resolveSideGenSampling` will live; a planner
-    // literal outside the posture table is refused there as it is in the server's callers.
+    // The code that folds and builds a side-generation request is where `resolveSideGenSampling` lives, so a literal
+    // there is refused as it is in the server's callers. The capability and catalog areas are out of scope on purpose:
+    // curated rows state a route's sampling defaults, and a wire backend spells the plan it is handed.
     files: [
       "packages/server/src/domain/**/*.{ts,tsx}",
       "packages/server/src/entry/**/*.{ts,tsx}",
+      "packages/inference/src/{funnel,roles}/**/*.{ts,tsx}",
       "packages/inference-next/src/{roles,resolve,plan}/**/*.{ts,tsx}",
     ],
     ignores: ["**/*.test.{ts,tsx}"],

@@ -25,6 +25,7 @@ import type { EmbedRequest, Resolved } from "#contract";
 import { embedRequestTimeoutMs, ProviderError } from "#contract";
 import type { EmbedDeps, ModelCall } from "#src/contract/openai-backend.ts";
 import type { VectorFit } from "#src/contract/wire.ts";
+import { NO_CHAT_BODY } from "#src/plan/turns.ts";
 import { deadlineSignal } from "../http/abort-flatten.ts";
 import { providerErrorFromHttp } from "../http/error-classify.ts";
 import { EMBED_CLAMPED_EVENT, providerLogger } from "../http/provider-log.ts";
@@ -222,9 +223,7 @@ export async function runOpenAiCompatEmbed(req: EmbedRequest, deps: EmbedDeps): 
     label,
     api: "embed",
     plan: null,
-    prefillAllowed: false,
-    templateThinking: undefined,
-    templatePreserveReasoning: undefined,
+    chatBody: NO_CHAT_BODY,
     foldSameRole: false,
     replyImages: false,
     warnings: [],

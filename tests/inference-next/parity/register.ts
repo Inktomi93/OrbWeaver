@@ -193,6 +193,19 @@ export const DIVERGENCE_REGISTER: readonly RegisterEntry[] = [
     observable: { kind: "fixture" },
   },
   {
+    item: 4669,
+    fixture: "a turn whose axes collide on one route: a trailing assistant row, caller tools, a structured payload and thinking",
+    expected:
+      "every fallback the composed turn takes is told with a payload naming the axis, what it ran instead and the row that required it: a stamped prefill beside caller tools rides unstamped with `prefill_suppressed_by_tools`, a structured payload moved off its carrier says `sdk_compatibility` or `tool_choice_downgraded`; a route whose tools need reasoning off reads off from what the wire is told, so a turn whose template is told not to think may carry tools; an empty caller tool list is no tools; and a user-owned `messages` array on a `prefix-flag` row keeps the beta route beside caller tools; a prefill turn whose thinking gave way to the continuation asks the sampler envelope for no `close_thinking`",
+    source:
+      "`packages/inference-next/src/plan/compose.ts` CONFLICT_TABLE, each row with the vendor rule it rests on: vLLM's measured continue-and-think interlock, the Messages API tool-use docs on manual thinking and a forced choice, its JSON-outputs docs on prefill, and DeepSeek's `/beta` route taking both prefill spellings",
+    old: {
+      kind: "still-differs",
+      why: "the old package decides each collision inside its backend: it drops the prefill stamp, moves the structured carrier and downgrades the forced choice without a fallback warning, reads reasoning off from the resolved knobs alone, treats an empty tool list as tools, keeps a user-owned array on the prod route when tools ride, and asks for `close_thinking` from the knob the user set; it is frozen",
+    },
+    observable: { kind: "fixture" },
+  },
+  {
     item: 4689,
     fixture: "the OpenAI row's chat route reaching its own model's typed options",
     expected:

@@ -46,7 +46,6 @@ export {
   AGENT_PROMPT_TAIL_JOINER,
   GenerationObservationPersistenceError,
   normalizeFinishReason,
-  prefillSeedDrop,
   toolCallPart,
   toolResultRow,
 } from "./chat.ts";
@@ -79,6 +78,7 @@ export type {
   AddSpanEvent,
   AnthImageBlock,
   AnthImageMediaType,
+  ClaudeRuntimeScope,
   EndpointModel,
   LocalLightModelSlot,
   Reachability,

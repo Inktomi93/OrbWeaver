@@ -44,7 +44,7 @@ function createDraftCatalogModels(ctx: ConnectionContext): ConnectionService["dr
     const baseUrl = params.baseUrl ?? null;
     const credentialId = params.credentialId ?? null;
     await requireBaseUrl(ctx, provider, baseUrl);
-    await requireCredential(ctx, params.principal.userId, credentialId);
+    await requireCredential(ctx, params.principal.userId, credentialId, provider);
     return ctx.runtime.catalogs.models({
       principal: params.principal,
       providerId: provider.id,

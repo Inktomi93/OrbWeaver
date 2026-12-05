@@ -30,6 +30,9 @@ contracts, and the fold, the record, the explainer and the client's editor rows 
 // contracts: the one declaration; replaces NESTED_GENERATION_KEYS
 // Keys are TUPLES typed against the block, never dotted strings: type law 8 applies here too.
 export const LEAF_GRANULARITY = [
+  { block: "generation", keys: ["reasoning"], mode: "perCell" },
+  { block: "generation", keys: ["output"], mode: "perCell" },
+  { block: "generation", keys: ["context"], mode: "perCell" },
   { block: "generation", keys: ["tools"], mode: "fieldMerged" },
   { block: "generation", keys: ["image"], mode: "fieldMerged" },
   { block: "generation", keys: ["output", "maxTokens"], mode: "atomic" },
@@ -41,9 +44,11 @@ export const LEAF_GRANULARITY = [
 ] as const satisfies readonly GranularityRow[];
 ```
 
-`sampling` is in none of the lists: it is one fact because a stated set replaces whole, the rule the
-fold already applies. Contracts sits below both packages, so the old fold and the new record read the
-same declaration — the only way the two cannot disagree about what a leaf is.
+A key no row names is one atomic fact. `sampling` is in no row: it is one fact because a stated set
+replaces whole, the rule the fold already applies. `reasoning`, `output` and `context` are required
+blocks whose fields are each a fact, so they carry `perCell` rows. Contracts sits below both packages,
+so the new record and, after the swap, the only fold read one declaration. The old package keeps its
+own `NESTED_GENERATION_KEYS` until the swap deletes it, because the freeze forbids restructuring it.
 
 **The generic recursion was written and does not round-trip.** Compiled against
 `GenerationCapability` with the repo's flags (`strict`, `exactOptionalPropertyTypes`,
@@ -608,11 +613,7 @@ value and neither does anything you write. Tag a case `@live`, read through the 
 skip on absence: a suite that reads `process.env` directly skips in silence in a worktree with no env
 file, which is how the literouter suite sat unrun until its first real run found two live defects.
 
-**An unusable key is not an absent one.** The direct OpenAI probe key is expired, so OpenAI-family
-models are measured through OpenRouter (`openai/gpt-6.2-sol`), which 4635 ruled as the only cell, and a
-direct-key cell stays unmeasured until a fresh key exists. `skipIf(KEY === null)` will not skip an
-expired key, so a live suite treats a 401 or 403 as *"key unusable"* and skips with that reason;
-otherwise a dead key reads as a product failure.
+**An unusable key is not an absent one.** Every operator key answers its provider, the direct OpenAI key included, so a direct-key OpenAI cell can be measured beside the OpenRouter one (`openai/gpt-6.2-sol`). `skipIf(KEY === null)` will not skip an expired key, so a live suite treats a 401 or 403 as *"key unusable"* and skips with that reason; otherwise a dead key reads as a product failure.
 
 ## Why the plan is split
 

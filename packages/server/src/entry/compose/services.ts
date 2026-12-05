@@ -56,7 +56,7 @@ import type { ImportWorldInfoPort } from "@orb/contracts/world-info";
 import type { BuddyDatabaseHandle, DatabaseHandle } from "@orb/db/wiring";
 import { SEED_MANIFEST } from "@orb/default-content";
 import type { InferenceDeps, InferenceRuntime, Resolved, RoleClientsWithSignal } from "@orb/inference";
-import { availableClaudeExecutable, createInferenceRuntime, toChatRequest } from "@orb/inference";
+import { availableClaudeExecutable, claudeRuntimeScopeOf, createInferenceRuntime, toChatRequest } from "@orb/inference";
 import { createBinding } from "@orb/kit/binding";
 import type { AssetId, IdSource, UserId } from "@orb/kit/ids";
 import { ID_PREFIX } from "@orb/kit/ids";
@@ -92,7 +92,7 @@ import {
 } from "#domain/chat";
 import type { ConnectionAssemblyContext } from "#domain/connection";
 import { createConnectionPorts, createConnectionService, createSessionEntryWriter } from "#domain/connection";
-import { createCredentialHealthThrottle, createCredentialOwned, createCredentialsService, createProviderKeysHeld } from "#domain/credentials";
+import { createCredentialHealthThrottle, createCredentialsService, createOwnedCredentialProvider, createProviderKeysHeld } from "#domain/credentials";
 import type { DatabankIngest } from "#domain/databank";
 import { createGatherDatabankForTurn } from "#domain/databank";
 import type { EmbeddingReindexTriggers, EmbeddingsIndexer, EmbeddingsService } from "#domain/embeddings";
@@ -165,7 +165,7 @@ import { createImageAdapter } from "#infra/image";
 import { createVideoPreparer } from "#infra/media";
 import type { ScopedEgress, ScopedEgressOptions } from "#infra/network";
 import { createScopedEgress } from "#infra/network";
-import { createCas, createEnvFileEditor, createUserRuntimeDirs, createVariantCache, RUNTIME_TOOL_OF_WIRE } from "#infra/storage";
+import { createCas, createEnvFileEditor, createUserRuntimeDirs, createVariantCache } from "#infra/storage";
 import type { BackgroundWork } from "#infra/tasks";
 import { createBackgroundWork } from "#infra/tasks";
 import { createScopedTimers } from "#infra/timers";
@@ -708,16 +708,12 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     findProvider: (providerId, viewer) => runtimeRef().providers.registry.get(providerId, viewer),
     audit,
     emitUserEvent: publishUserEvent,
-    releaseRuntimeState: (ownerId, wire) => {
-      const tool = RUNTIME_TOOL_OF_WIRE[wire];
-      if (tool !== undefined) {
-        userRuntimeDirs.remove(ownerId, tool);
-      }
-    },
-    providerWire: async (providerId, ownerId) => {
+    runtimeScopeOf: async (providerId, ownerId, credentialId) => {
       const row = runtimeRef().providers.registry.get(providerId, ownerId);
-      return row === undefined ? await ports.claimedProviderWire(providerId, ownerId) : providerWire(row);
+      const signIn = row === undefined ? await ports.claimedProviderSignIn(providerId, ownerId) : { wire: providerWire(row), auth: row.auth };
+      return signIn === undefined ? undefined : claudeRuntimeScopeOf(signIn, credentialId);
     },
+    releaseRuntimeScope: (ownerId, scope) => userRuntimeDirs.remove(ownerId, scope),
   });
 
   const buildRuntime = deps.inferenceRuntime ?? createInferenceRuntime;
@@ -767,7 +763,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
       sessionWriter: createSessionEntryWriter(db, minter(ID_PREFIX.sessionEntry, idSource)),
       ...(deps.providerSeams?.agentSdk ?? {}),
     },
-    userRuntimeDir: (ownerId, tool) => userRuntimeDirs.dirFor(ownerId, tool),
+    userRuntimeDir: (ownerId, scope) => userRuntimeDirs.dirFor(ownerId, scope),
     // Configured provider URLs use this graph's egress guard before its injected raw transport.
     // URL validation always runs; EGRESS_FIREWALL additionally gates scoped endpoint pins/admission
     // and the physical connector's hostname/address/port verdict. Untrusted or provider-returned URLs
@@ -817,7 +813,7 @@ export async function createServices(deps: ServicesDeps): Promise<ServicesResult
     newBindingId: minter(ID_PREFIX.connectionBinding, idSource),
     runtime,
     audit,
-    credentialOwned: createCredentialOwned(db),
+    ownedCredentialProvider: createOwnedCredentialProvider(db),
     relabelCredential: credentials.relabel,
     providerKeysHeld: createProviderKeysHeld(db),
     ruleOwnedBy: createRuleOwnedBy(db),

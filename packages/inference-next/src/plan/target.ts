@@ -59,7 +59,6 @@ export function structuredTargetOf(connection: Resolved): StructuredTarget {
       namedChoice: false,
       noneChoice: false,
       toolsSupported: false,
-      requiresReasoningOff: false,
       toolExamples,
     };
   }
@@ -87,7 +86,6 @@ export function structuredTargetOf(connection: Resolved): StructuredTarget {
     namedChoice,
     noneChoice: acceptsNoneToolChoice(generation),
     toolsSupported: takesTools,
-    requiresReasoningOff: generation.tools?.requiresReasoningOff === true,
     toolExamples,
   };
 }

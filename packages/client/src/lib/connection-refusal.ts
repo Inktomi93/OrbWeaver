@@ -64,6 +64,9 @@ export function connectionFieldRefusalOf(error: unknown, context?: ConnectionRef
   if (reason === CONNECTION_OP_CODES.credentialForeign) {
     return fieldRefusal("credential", "That saved key is no longer available", "Pick another key, or paste a new one");
   }
+  if (reason === CONNECTION_OP_CODES.credentialProviderMismatch) {
+    return fieldRefusal("credential", "That saved key belongs to another provider", "Pick a key saved for this one, or paste a new one");
+  }
   return null;
 }
 

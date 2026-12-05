@@ -24,14 +24,15 @@ import type { EffortLevel } from "@orb/contracts/preset";
 import { wrapLanguageModel } from "ai";
 import type { Resolved } from "#contract";
 import { ProviderError } from "#contract";
-import type { ModelCall, NativeThink, ShapeArgs } from "#src/contract/openai-backend.ts";
+import type { ModelCall, ShapeArgs } from "#src/contract/openai-backend.ts";
 import type { WrapFetchArgs } from "#src/contract/v4.ts";
 import { resolveCachePolicy } from "#src/plan/cache.ts";
+import { userOwnedBodyKeys } from "#src/plan/turns.ts";
 import { authHeaders, onBaseOrigin, openAiPath } from "../http/fetch-json.ts";
 import { cachePolicyContextOf, effectiveDialectOf, responseCacheHeaders } from "../http/response-cache.ts";
 import { resolvedScrubSet } from "../http/sanitize.ts";
 import { captureOf, wrapFetch } from "../v4/fetch.ts";
-import { applyRowExtras, shapeOutboundBody, userOwnedKeys } from "./body.ts";
+import { applyRowExtras, shapeOutboundBody } from "./body.ts";
 import { fromOllamaChat, ollamaNativeFetch, toOllamaChat } from "./ollama-native.ts";
 import { responsesFrameStream } from "./responses-dialect.ts";
 import { samplerBodyKeys } from "./sampling.ts";
@@ -49,11 +50,7 @@ function shapeArgs(call: ModelCall, dialect: Dialect): ShapeArgs {
     extras: call.connection.extras,
     transport: call.connection.transport,
     dialect,
-    prefillAllowed: call.prefillAllowed,
-    prefillReasoning: call.prefillReasoning,
-    templateThinking: call.templateThinking,
-    templatePreserveReasoning: call.templatePreserveReasoning,
-    reasoningMandatory: call.connection.capability.kind === "generation" && call.connection.capability.generation.reasoning.mandatory === true,
+    chatBody: call.chatBody,
     foldSameRole: call.foldSameRole,
     replyImages: call.replyImages,
     imageDetail: call.imageDetail,
@@ -163,16 +160,6 @@ function nativeWindow(call: ModelCall): number | undefined {
   return capability.kind === "generation" ? Math.max(capability.generation.context.window, SETTABLE_WINDOW_FLOOR) : undefined;
 }
 
-/** What Ollama's `think` is spelled from: the resolved effort, the levels the model names, and the template switch. */
-function nativeThink(call: ModelCall): NativeThink {
-  const capability = call.connection.capability;
-  return {
-    effort: call.reasoningEffort,
-    levels: capability.kind === "generation" ? capability.generation.reasoning.effortLevels : undefined,
-    on: call.templateThinking,
-  };
-}
-
 /** A row whose folded `features.nativeChat` is `ollama` (D310): the same SDK and the same body shaping, with
  *  the request translated to `/api/chat` in `shapeBody` (so the capture holds the native body) and the reply
  *  translated back underneath `wrapFetch`. */
@@ -182,13 +169,13 @@ function ollamaNativeProvider(call: ModelCall): ReturnType<typeof createOpenAICo
   const args = shapeArgs(call, "openai-compatible");
   const withExtra = (body: Record<string, unknown>): Record<string, unknown> => shapeOutboundBody({ ...body, ...(call.extraBody ?? {}) }, args);
   const samplerKeys = samplerBodyKeys(connection.features);
-  const userOwned = userOwnedKeys(args);
+  const userOwned = userOwnedBodyKeys(args);
   const toNative = (body: Record<string, unknown>): Record<string, unknown> => {
     const native = toOllamaChat(body, {
       numCtx: nativeWindow(call),
       samplerKeys,
       label: call.label,
-      think: nativeThink(call),
+      think: call.chatBody.nativeThink,
       userOwned,
       keepAlive: connection.features.keepAlive,
       numBatch: connection.features.numBatch,

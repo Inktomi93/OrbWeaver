@@ -7,7 +7,7 @@ import { lookupBinding } from "./bindings.ts";
 import { createSnapshotStore } from "./catalog-snapshot.ts";
 import { fetchConnectionById } from "./connections.ts";
 import {
-  claimedProviderWire,
+  claimedProviderSignIn,
   createAdminProviderRow,
   deleteAdminProviderRow,
   listProviderRows,
@@ -35,6 +35,6 @@ export function createConnectionPorts(input: DbAssemblyInput<ConnectionPortsDeps
       removePlugin: (pluginId) => releasePluginProviderClaims(db, pluginId),
     },
     snapshotStore: createSnapshotStore(deps.catalogSettings),
-    claimedProviderWire: (providerId, ownerId) => claimedProviderWire(db, ownerId, providerId),
+    claimedProviderSignIn: (providerId, ownerId) => claimedProviderSignIn(db, ownerId, providerId),
   };
 }

@@ -25,11 +25,11 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatUsage, ResolvedWarning } from "@orb/contracts/inference";
 import { contextLimitSource, outputCeilingOf } from "@orb/contracts/inference";
-import { errorMessage } from "@orb/kit/error-message";
 import type { ChatId, ModelId } from "@orb/kit/ids";
 import { secondsToMs } from "@orb/kit/time";
 import type {
   AgentSdkChatRequest,
+  AgentSdkQueryLease,
   AgentSdkSessionId,
   AgentSdkSessionTotals,
   AnthImageBlock,
@@ -42,7 +42,7 @@ import type {
   ResponseFormat,
   ToolCallInput,
 } from "#contract";
-import { agentSdkSessionIdSchema, normalizeFinishReason, ProviderError, prefillSeedDrop } from "#contract";
+import { agentSdkSessionIdSchema, normalizeFinishReason, ProviderError } from "#contract";
 import type { AgentSdkDeps, AgentSdkLog, SeededSessionDecision, TurnStreamContext } from "#src/contract/agent-sdk-backend.ts";
 import type { IdleAbort } from "#src/contract/http.ts";
 import type { PlannedResponseFormat } from "#src/contract/structured.ts";
@@ -191,13 +191,15 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
     throw new ProviderError({ kind: "invalid", retryable: false, message: `agent-sdk chat: the connection's model is a ${connection.capability.kind} model` });
   }
   const generation = connection.capability.generation;
-  const gen = toSdkGeneration(req.params, generation, req.posture);
-  const warnings = [
-    ...gen.warnings,
-    ...parallelToolWarnings(req),
-    ...(req.prefillReasoning === undefined ? [] : [prefillSeedDrop("the agent-sdk wire (the SDK owns the prompt)", connection.model)]),
-    ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["agent-sdk"]["agent-sdk"]),
-  ];
+  const gen = toSdkGeneration(connection, generation, {
+    params: req.params,
+    posture: req.posture,
+    terminalToolsAttached: (req.terminalTools ?? []).length > 0,
+    // The request carries one user prompt, never a trailing assistant row.
+    endsOnAssistant: false,
+    prefillReasoning: req.prefillReasoning,
+  });
+  const warnings = [...gen.warnings, ...parallelToolWarnings(req), ...requestFieldWarnings(req, CHAT_REQUEST_WITNESS["agent-sdk"]["agent-sdk"])];
   const { systemPrompt, dynamicHook } = systemChannels(req);
   const { resume, disposition, savedTotals } = await resolveResume(req, sessions);
   logSessionDecision(req.chatId, resume, disposition, log);
@@ -248,7 +250,7 @@ export async function runChatTurn(req: AgentSdkChatRequest, deps: AgentSdkDeps, 
       safeErrorMessage: lease.safeErrorMessage,
       settleExecution: () => lease[Symbol.asyncDispose](),
       signal: lease.signal,
-      probeContextUsage: () => probeContextUsage(stream, deps),
+      probeContextUsage: () => probeContextUsage(stream, deps, lease.safeErrorMessage),
       ...(chatId !== undefined ? { chatId } : {}),
       ...(req.onEvent !== undefined ? { onEvent: req.onEvent } : {}),
       ...(req.onDelta !== undefined ? { onDelta: req.onDelta } : {}),
@@ -446,8 +448,13 @@ function toContextUsage(res: SDKControlGetContextUsageResponse): ContextUsage {
   return { totalTokens: res.totalTokens, maxTokens: res.maxTokens, percentage: res.percentage, model: res.model };
 }
 
-/** Bounded context-fill probe: a timeout or a failed control call resolves `undefined`; an abort rejects. */
-async function probeContextUsage(query: Query, deps: Pick<AgentSdkDeps, "scheduleTimeout" | "log">): Promise<ContextUsage | undefined> {
+/** Bounded context-fill probe: a timeout or a failed control call resolves `undefined`; an abort rejects. The runtime's
+ *  refusal can quote the credential, so the logged text is the lease's scrubbed projection. */
+async function probeContextUsage(
+  query: Query,
+  deps: Pick<AgentSdkDeps, "scheduleTimeout" | "log">,
+  safeErrorMessage: AgentSdkQueryLease["safeErrorMessage"],
+): Promise<ContextUsage | undefined> {
   if (typeof query.getContextUsage !== "function") {
     return;
   }
@@ -466,7 +473,7 @@ async function probeContextUsage(query: Query, deps: Pick<AgentSdkDeps, "schedul
     if (isQueryAbort(error)) {
       throw error;
     }
-    deps.log.warn({ err: errorMessage(error) }, "agent-sdk: the context-usage probe failed; the turn reports no context fill");
+    deps.log.warn({ err: safeErrorMessage(error) }, "agent-sdk: the context-usage probe failed; the turn reports no context fill");
   } finally {
     cancelTimer?.();
   }
