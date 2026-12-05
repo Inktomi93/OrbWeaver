@@ -1,0 +1,13 @@
+schema_version: "1.0"
+name: "swap-workspace-package"
+version: "0.1.0"
+description: "Fold a rebuilt workspace package into the name of the package it replaces: rename every spelling, delete the retired twin of each gate row, and refuse every site no rule or plan row decides."
+author: "Orbweaver"
+license: "MIT"
+targets:
+  languages: ["typescript", "tsx"]
+capabilities: []
+workflows:
+  - name: main
+    default: true
+    path: workflow.yaml

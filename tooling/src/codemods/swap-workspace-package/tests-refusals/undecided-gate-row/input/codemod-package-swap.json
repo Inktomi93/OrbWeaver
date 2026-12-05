@@ -1,0 +1,10 @@
+{
+  "retire": "p",
+  "adopt": "p-next",
+  "gates": [
+    "config.ts"
+  ],
+  "rows": [],
+  "deleteFiles": [],
+  "cites": {}
+}
